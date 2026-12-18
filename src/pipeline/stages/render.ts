@@ -44,7 +44,8 @@ export const SHOT_ATTEMPTS = RENDER_RETRY.threejs.attempts;
 
 /** What the render stage leaves to the outside world; tests replace them with fakes (no browser, no Blender, no ffprobe). */
 export interface RenderStageDeps {
-  planBackends: (spec: ProductionSpec, quality: QualityName, log: Logger) => Promise<BackendPlan>;
+  /** the backend of every shot, decided against `registry` (the stage passes `backends`, so a plan names only its backends) */
+  planBackends: (spec: ProductionSpec, quality: QualityName, log: Logger, registry: readonly RenderBackend[]) => Promise<BackendPlan>;
   openSession: (quality: QualityProfile, log: Logger) => Promise<RuntimeSession>;
   renderShot: typeof renderOneShot;
   verifyShot: typeof verifyShotFile;
@@ -59,12 +60,12 @@ export interface RenderStageDeps {
   bench: () => RenderBenchmarks | undefined;
   /** the planner's view of kept frames; default: the shot's frame folder (resources.ts keptFrameInspector) */
   inspect?: InspectFrames;
-  /** the render backends a plan's names are looked up in (default RENDER_BACKENDS) */
+  /** the render backends the stage plans with (handed to `planBackends`) and looks a plan's names up in (default RENDER_BACKENDS) */
   backends: readonly RenderBackend[];
 }
 
 const DEFAULT_DEPS: RenderStageDeps = {
-  planBackends: (spec, quality, log) => planBackends(spec, quality, log),
+  planBackends: (spec, quality, log, registry) => planBackends(spec, quality, log, process.env, registry),
   openSession: (quality, log) => RuntimeSession.open(quality, log),
   renderShot: renderOneShot,
   verifyShot: verifyShotFile,
@@ -184,7 +185,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const { spec, opts, log, dirs, timeline, quality, state } = ctx;
   const runtimeHash = needs(ctx.runtimeHash, 'the runtime hash');
   const renderStats = ctx.renderStats;
-  const backends = await deps.planBackends(spec, opts.quality, log);
+  const backends = await deps.planBackends(spec, opts.quality, log, deps.backends);
   ctx.backends = backends;
   const backendOfShot = (id: string) => backendOf(backends.shots[id].backend, deps.backends);
   // generated bodies (cast[].body) before any Blender build needs them; a body the gates refused stops the run

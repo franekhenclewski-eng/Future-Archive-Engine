@@ -101,9 +101,10 @@ const DIAGNOSTICS = { ok: true, controls: [], unknownTracks: [], drawCalls: 0, t
  * The third backend: opt-in (switched on by FAE_STUB_BACKEND=1 in the env the planner is given), its own blockers and
  * preparation, a key salt, one ffmpeg slot and 64 MB per job, one attempt, and a render that writes a synthetic MP4
  * (ffmpeg testsrc2 at the run's size and frame count), verifies it and moves it into place. `unverified` skips the
- * verification and writes one frame too few (the shot renderer must catch it).
+ * verification and writes one frame too few (the shot renderer must catch it); `elsewhere` verifies its file but leaves
+ * it beside the shot file and returns that path (the shot renderer must refuse it).
  */
-function stubBackend(o: { blockers?: (shot: string) => string[]; refuse?: string; unverified?: boolean } = {}) {
+function stubBackend(o: { blockers?: (shot: string) => string[]; refuse?: string; unverified?: boolean; elsewhere?: boolean } = {}) {
   const requests: ShotRenderRequest[] = [];
   const prepared: string[][] = [];
   const peak = { now: 0, max: 0 };
@@ -149,9 +150,10 @@ function stubBackend(o: { blockers?: (shot: string) => string[]; refuse?: string
         ]);
         for (let f = 0; f < n; f++) req.onFrame(f, req.timing.renderFrames);
         if (!o.unverified) await req.verify(part);
-        fs.renameSync(part, req.outFile);
+        const file = o.elsewhere ? `${req.outFile}.elsewhere.mp4` : req.outFile;
+        fs.renameSync(part, file);
         const seconds = (Date.now() - t0) / 1000;
-        return { result: { file: req.outFile, frames: n, seconds, msPerFrame: (seconds * 1000) / n, diagnostics: DIAGNOSTICS, framing: [] } };
+        return { result: { file, frames: n, seconds, msPerFrame: (seconds * 1000) / n, diagnostics: DIAGNOSTICS, framing: [] } };
       } finally {
         peak.now--;
       }
@@ -479,5 +481,26 @@ describe.skipIf(!HAS_FFMPEG)('conformance: a third backend through the real rend
     await expect(renderStage(ctx, stageDeps([...RENDER_BACKENDS, stub.backend]))).rejects.toThrow(/rendered file failed verification: 35 frames, expected 36/);
     expect(stub.requests.map((r) => r.shotId)).toEqual(['S01']);
     expect(loadState(ID).shots.draft?.S01).toBeUndefined();
+  });
+
+  it('a result that names another file than the shot file fails the shot (the stage hands on the shot file)', async () => {
+    const stub = stubBackend({ elsewhere: true });
+    const ctx = runContext(scratchDir(), 'run-1', { only: ['S01'] });
+    const shot = shotFile(ctx.dirs.shots, 'draft', 'S01');
+    await expect(renderStage(ctx, stageDeps([...RENDER_BACKENDS, stub.backend]))).rejects.toThrow(`the Stub backend returned ${shot}.elsewhere.mp4, not the shot's file ${shot}`);
+    expect(stub.requests.map((r) => r.shotId)).toEqual(['S01']);
+    expect(loadState(ID).shots.draft?.S01).toBeUndefined();
+    expect(fs.existsSync(shot)).toBe(false);
+  });
+
+  it('the stage plans with the registry it is given: a planner of its own is not needed', async () => {
+    const stub = stubBackend();
+    const ctx = runContext(scratchDir(), 'run-1', { only: ['S01'] });
+    vi.stubEnv('FAE_STUB_BACKEND', '1');
+    const { planBackends: _own, ...deps } = stageDeps([...RENDER_BACKENDS, stub.backend]);
+    expect(await renderStage(ctx, deps)).toEqual([shotFile(ctx.dirs.shots, 'draft', 'S01')]);
+    expect(ctx.backends?.shots.S01).toEqual({ backend: STUB, salt: SALT });
+    expect(stub.prepared).toEqual([['S01', 'S02', 'S03']]);
+    expect(loadState(ID).shots.draft?.S01?.backend).toBe(STUB);
   });
 });

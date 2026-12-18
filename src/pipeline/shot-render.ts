@@ -11,6 +11,7 @@
  * and let `render --shot S --frames a-b` re-render a few frames. A backend whose frames are `always` kept (Cycles)
  * keeps them whatever the run asks, as before.
  */
+import path from 'node:path';
 import type { Logger } from '../core/logger.js';
 import { loadRenderConfig, type FramePersistence, type FrameRetention } from '../core/config.js';
 import type { RuntimeSession } from '../engines/render/host/index.js';
@@ -123,8 +124,8 @@ function frameEvent(ctx: RunContext, log: Logger, event: Record<string, unknown>
 
 /**
  * Render shot `shotId` with the backend `plan` names into output/<id>/shots/<quality>/<shot>.mp4; verified. A backend
- * verifies its file before the file replaces the shot's (`request.verify`); a file no verification has seen is verified
- * here, so no backend can record an unverified shot.
+ * writes `request.outFile` (a result naming another file fails the shot) and verifies its file before the file replaces
+ * the shot's (`request.verify`); when a backend never called `request.verify`, the shot file is verified here.
  */
 export async function renderOneShot(ctx: RunContext, shotId: string, session: RuntimeSession, plan: ShotPlan, onFrame: (frame: number, total: number) => void, aux: ShotRenderAux): Promise<ShotState> {
   assertFrameOptionsAvailable(ctx.opts);
@@ -167,7 +168,9 @@ export async function renderOneShot(ctx: RunContext, shotId: string, session: Ru
   let out: BackendRenderOutput;
   try {
     out = await backend.render(request, plan);
-    if (!verified) await verify(out.result.file);
+    // the stage hands on, and the next run verifies, the shot file: a backend that drew another file breaks the contract
+    if (path.resolve(out.result.file) !== path.resolve(outFile)) throw new PermanentError(`the ${backend.label} backend returned ${out.result.file}, not the shot's file ${outFile}`);
+    if (!verified) await verify(outFile);
   } catch (e) {
     throw permanentFrameError(e);
   }
