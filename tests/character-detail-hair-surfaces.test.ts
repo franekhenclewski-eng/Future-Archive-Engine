@@ -181,19 +181,63 @@ describe('L3 envelope edges (round B2)', () => {
       for (let j = 0; j < E; j++) if (cells.fraction[j * A + i] >= 0.5) return j;
       return -1;
     });
-    const h: number[] = [];
+    // A height above the head is measured where the head surface has data ('cut'), as the braid nape test
+    // (character-detail-hair.test.ts) and every reading of the head as a position on it in groom 1.4.1 do: beyond the
+    // data, collision 1.5.1's default 'fade' radius falls to 0 over the edge cell and is no height above the head.
+    // Both edges are measured (Part V carryover 9, X10): on this fixture no envelope point of the front hairline lies
+    // in that fade strip, so the two give the same 35 points and the same median (31.19 mm); before this change the
+    // test read the 'fade' default, which agreed here only because the strip is empty.
+    const h: number[] = [],
+      hFade: number[] = [];
+    let strip = 0;
     for (let v = 0; v < env.positions.length / 3; v++) {
       const d: V3 = [env.positions[3 * v] - c[0], env.positions[3 * v + 1] - c[1], env.positions[3 * v + 2] - c[2]];
       if (Math.abs(Math.atan2(d[0], -d[1])) > Math.PI / 4) continue;
       const [i, j] = envelopeCell(d);
       if (low[i] < 0 || j < low[i] || j > low[i] + 1) continue;
       const rel: V3 = [env.positions[3 * v] - HEAD.center[0], env.positions[3 * v + 1] - HEAD.center[1], env.positions[3 * v + 2] - HEAD.center[2]];
-      const r = radialRadius(HEAD, rel);
+      const r = radialRadius(HEAD, rel, 'cut');
+      const rFade = radialRadius(HEAD, rel);
       if (r > 0) h.push(Math.hypot(...rel) - r);
+      if (rFade > 0) hFade.push(Math.hypot(...rel) - rFade);
+      if (rFade > 0 && !(r > 0)) strip++;
     }
     h.sort((a, b) => a - b);
+    hFade.sort((a, b) => a - b);
+    expect(strip).toBe(0);
+    expect(hFade).toEqual(h);
     expect(h.length).toBeGreaterThan(20);
     expect(h[Math.floor(h.length / 2)]).toBeLessThan(0.045);
+  });
+
+  it('torso as a groom collider (pinned at 120 guides): long, braid and ponytail lie on it, and no point of any style stays inside it', () => {
+    // Part V carryover 11, reproduced at the X10 head against the extracted collision 1.5.0 / groom 1.4.0 (scratch,
+    // docs/production/CHARACTER_CARRYOVER.md): with the torso, long hair differs from 1.4.0 in 154 of 2880 points by up
+    // to 20.19 mm (120 guides; 353 of 9600, 26.90 mm at the default count), and 1.5.0 left 5 (10) points up to 25.3 mm
+    // inside the strip beyond the torso's data. Here: what the torso itself changes against the same groom without it,
+    // the points left inside it (the strip included), and the digest of the 120-guide result.
+    const torso = fixtureTorsoSurface(FX)!;
+    const got: Record<string, unknown> = {};
+    for (const style of ['long', 'short', 'bob', 'buzz', 'ponytail', 'afro', 'braid'] as HairStyle[]) {
+      const without = growGroom(groomPreset(style, { guides: 120 }), CTX).strands.positions;
+      const P = growGroom(groomPreset(style, { guides: 120 }), { ...CTX, colliders: [NECK, ...SHOULDERS, torso] }).strands.positions;
+      let moved = 0,
+        maxMove = 0,
+        inside = 0,
+        inStrip = 0;
+      for (let i = 0; i < P.length; i += 3) {
+        const m = Math.hypot(P[i] - without[i], P[i + 1] - without[i + 1], P[i + 2] - without[i + 2]);
+        if (m > 0) moved++;
+        maxMove = Math.max(maxMove, m);
+        const p: V3 = [P[i], P[i + 1], P[i + 2]];
+        if (penetration(torso, p) > 0) {
+          inside++;
+          if (!(radialRadius(torso, [p[0] - torso.center[0], p[1] - torso.center[1], p[2] - torso.center[2]], 'cut') > 0)) inStrip++;
+        }
+      }
+      got[style] = { points: P.length / 3, moved, maxMoveMm: Math.round(maxMove * 1e5) / 100, inside, inStrip, ...(style === 'long' ? { digest: digest(P) } : {}) };
+    }
+    expect(got).toEqual(TORSO_GROOM_120);
   });
 
   it('the edge cap applies above a height only: the forehead and temples, not where hair hangs beside the ears (synthetic)', () => {
@@ -1082,3 +1126,14 @@ describe('radial container normal (collision 1.1.0 with hair dynamics 1.3.0)', (
     expect(angle(surfaceNormal(plain, q)!, surfaceNormal(c, q)!)).toBeLessThan(2);
   });
 });
+
+// measured at the X10 head (collision 1.5.1, groom 1.4.1) on the e2e-01 scalp fixture, 120 guides
+const TORSO_GROOM_120: Record<string, unknown> = {
+  long: { points: 2880, moved: 2550, maxMoveMm: 118.35, inside: 0, inStrip: 0, digest: '2701cbb779f1fdc264321bb7cdb17062275b02ec372d7bbf9b5529ebe2b8c104' },
+  short: { points: 960, moved: 0, maxMoveMm: 0, inside: 0, inStrip: 0 },
+  bob: { points: 1920, moved: 0, maxMoveMm: 0, inside: 0, inStrip: 0 },
+  buzz: { points: 480, moved: 0, maxMoveMm: 0, inside: 0, inStrip: 0 },
+  ponytail: { points: 2880, moved: 1045, maxMoveMm: 30.46, inside: 0, inStrip: 0 },
+  afro: { points: 3840, moved: 0, maxMoveMm: 0, inside: 0, inStrip: 0 },
+  braid: { points: 2880, moved: 904, maxMoveMm: 80.26, inside: 0, inStrip: 0 },
+};
