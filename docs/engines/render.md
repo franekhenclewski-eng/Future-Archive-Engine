@@ -48,10 +48,12 @@ match is re-rendered (`verifyShotFile` in the pipeline). Transient browser failu
 
 A shot's frames are piped into one ffmpeg process (`ffmpegPipe` in `src/lib/media/ffmpeg.ts`). An encoder that exits
 before the shot's last frame (a full disk, a kill, a binary that does not start) fails that shot with the encoder's
-own error, `ffmpeg exited <code>` and the end of its output: the frame loop stops at the failed write and the
+own error (`ffmpeg exited <code>` and the end of its output, the error of the start, or
+`ffmpeg exited before its input ended` for an exit 0): the frame loop stops at the failed write and the
 `.partial.mp4` is removed. It does not end the process, as it did while nothing handled the pipe's error or the
 encoder's exit, so the other shots of the run are not lost with it. The Cycles look grade
-(`src/engines/cycles/grade-stage.ts`) and the exposure preview's PNG decode feed ffmpeg under the same rule.
+(`src/engines/cycles/grade-stage.ts`) and the exposure preview's PNG decode also fail with the child's error and never
+end the process.
 
 ## Cache
 

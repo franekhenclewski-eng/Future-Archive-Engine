@@ -74,10 +74,11 @@ export function escapeDrawtextText(text: string): string {
  * `stdin.end()` and await `done`.
  *
  * An encoder that exits before its input ended (a full disk, a kill, a binary that does not start) fails the caller:
- * `write` rejects with the encoder's own error, which is `done`'s (the exit code and the end of its output). It never
- * ends the Node process: `done` is observed here, so an exit nobody awaits yet is not an unhandled rejection, and
- * the pipe's own error (EPIPE) has a listener. Waiting for 'drain' is not a way to feed it: a pipe whose reader has
- * exited never drains.
+ * `write` rejects with the encoder's own error, which is `done`'s (the exit code and the end of its output, or the
+ * error of the start), or `ffmpeg exited before its input ended` when the encoder exited 0. It never ends the Node
+ * process: `done` is observed here, so an exit nobody awaits yet is not an unhandled rejection, and the pipe's own
+ * error (EPIPE) has a listener. Waiting for 'drain' is not a way to feed it: a pipe whose reader has exited never
+ * drains.
  */
 export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<RunResult>; write: (chunk: Uint8Array) => Promise<void> } {
   const p = spawn(ffmpegBin(), ['-hide_banner', '-y', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
