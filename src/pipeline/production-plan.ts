@@ -26,6 +26,7 @@ import path from 'node:path';
 import type { PointRef, ProductionSpec, ShotSpec } from '../core/schema.js';
 import { QC_DECLARABLE_CHECKS } from '../core/schema.js';
 import { buildTimeline, type TimelineShot } from '../core/timeline.js';
+import { sortedJson } from '../core/canonical.js';
 import { lensGrammar } from '../core/style.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
 import { outDir } from '../core/paths.js';
@@ -254,17 +255,13 @@ const fail = (shot: string | null, field: string, msg: string): never => {
   throw new PlanError(`production plan: ${shot ? `shot ${shot} ` : ''}field ${field}: ${msg}`);
 };
 
-/** A copy of JSON data with object keys in sorted order at every level: the plan's bytes never depend on the spec file's key order. */
+/**
+ * A copy of JSON data with object keys in sorted order at every level and `undefined` object values left out: the
+ * plan's bytes never depend on the spec file's key order. The key sort is core's sortedJson (src/core/canonical.ts,
+ * ADR-049: tests/canonical.test.ts allows no second copy of it); an absent value stays `undefined`.
+ */
 function sortedCopy<T>(v: T): T {
-  if (Array.isArray(v)) return v.map(sortedCopy) as T;
-  if (v && typeof v === 'object')
-    return Object.fromEntries(
-      Object.keys(v)
-        .sort()
-        .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
-        .map((k) => [k, sortedCopy((v as Record<string, unknown>)[k])]),
-    ) as T;
-  return v;
+  return v === undefined ? v : (JSON.parse(sortedJson(v)) as T);
 }
 
 function deepFreeze<T>(v: T): T {
