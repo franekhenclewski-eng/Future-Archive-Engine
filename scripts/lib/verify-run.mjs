@@ -10,6 +10,7 @@
  * when verify itself is ended with SIGKILL.
  */
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -119,4 +120,33 @@ export function copyListedFiles(root, dest, files, deleted = []) {
     }
   }
   return { copied, unreadable };
+}
+
+/**
+ * A fingerprint of each path, for the end guard (endGuard in verify-steps.mjs): the SHA-256 of a file's content, the
+ * target of a symbolic link, "directory", or "absent". A file over `maxBytes` is not read: its size and modification
+ * time stand in for its content, so a rewrite that keeps both is not seen.
+ * @param {string} root
+ * @param {string[]} paths repository-relative
+ * @param {number} [maxBytes]
+ * @returns {Record<string, string>}
+ */
+export function fingerprints(root, paths, maxBytes = 16 * 1024 * 1024) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const p of new Set(paths)) {
+    try {
+      const file = path.join(root, p);
+      const st = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (!st) out[p] = 'absent';
+      else if (st.isSymbolicLink()) out[p] = `link to ${fs.readlinkSync(file)}`;
+      else if (st.isDirectory()) out[p] = 'directory';
+      else if (!st.isFile()) out[p] = 'not a regular file';
+      else if (st.size > maxBytes) out[p] = `${st.size} bytes, modified ${st.mtimeMs}`;
+      else out[p] = `sha256 ${createHash('sha256').update(fs.readFileSync(file)).digest('hex')}`;
+    } catch (e) {
+      out[p] = `unreadable (${e?.code ?? 'error'})`;
+    }
+  }
+  return out;
 }

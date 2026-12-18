@@ -146,7 +146,19 @@ export declare function porcelainRecords(text: string): { xy: string; path: stri
 export declare function porcelainEntries(text: string): string[];
 export declare function porcelainPaths(text: string): string[];
 export declare function changeSet(diffNames: string, status: string): string[];
-export declare function endGuard(start: string[], end: string[]): { status: 'pass' | 'fail'; reason: string; added: string[]; removed: string[] };
+export declare const GIT_UNTRACKED_FILES_ARGS: readonly string[];
+export declare const GIT_STAGED_ARGS: readonly string[];
+/** What the end guard compares: the status entries, HEAD, the staged changes and a fingerprint per changed or untracked file. */
+export interface TreeState {
+  porcelain: string[];
+  head?: string | null;
+  index?: string | null;
+  content?: Record<string, string>;
+}
+export declare function endGuard(
+  start: string[] | TreeState,
+  end: string[] | TreeState,
+): { status: 'pass' | 'fail'; reason: string; added: string[]; removed: string[]; changed: string[]; headMoved: boolean };
 export declare function parseWorktrees(text: string): { path: string; head: string; branch: string | null; locked: boolean; detached: boolean }[];
 export declare const READ_BY_STEPS: RegExp;
 export declare function assessGit(s: GitState): { status: 'pass' | 'blocked'; reason: string; warnings: string[] };

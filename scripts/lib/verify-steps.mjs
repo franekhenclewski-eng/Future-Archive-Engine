@@ -79,7 +79,13 @@ export const STEPS = Object.freeze(
     { id: 'F11', scope: 'local', readOnly: true, tiers: { full: true }, title: 'registry signatures: npm audit signatures' },
     { id: 'F12', scope: 'local', readOnly: true, tiers: { full: false }, title: 'secret scan: gitleaks over history and tree' },
     { id: 'F13', scope: 'local', readOnly: false, tiers: { full: false }, title: 'draft shot render (--with-render)' },
-    { id: 'E1', scope: 'local', readOnly: true, tiers: { preflight: true, quick: true, full: true }, title: 'end guard: git status --porcelain unchanged' },
+    {
+      id: 'E1',
+      scope: 'local',
+      readOnly: true,
+      tiers: { preflight: true, quick: true, full: true },
+      title: 'end guard: HEAD, git status and the content of changed and untracked files as at the start',
+    },
   ].map((s) => Object.freeze({ ...s, tiers: Object.freeze(s.tiers) })),
 );
 
@@ -596,18 +602,68 @@ export function changeSet(diffNames, status) {
   return [...new Set([...nulFields(diffNames), ...porcelainPaths(status)])];
 }
 
+/** `git ls-files` for the end guard: every untracked file that is not ignored, also inside an untracked directory (which `git status` lists as one entry). */
+export const GIT_UNTRACKED_FILES_ARGS = Object.freeze(['ls-files', '-z', '-o', '--exclude-standard']);
+
+/** The staged changes with their blob ids, for the end guard: staging other content leaves the status letters as they were. */
+export const GIT_STAGED_ARGS = Object.freeze(['diff-index', '--cached', '--no-abbrev', '-z', 'HEAD']);
+
 /**
- * The end guard: the working tree must look exactly as it did at the start (tracked changes and untracked files).
- * @param {string[]} start porcelainEntries at the start
- * @param {string[]} end porcelainEntries at the end
+ * The end guard: nothing may have changed while verification ran. Given the status entries alone (two arrays), it
+ * compares those. Given the state at the start and at the end, it also fails on:
+ * - a moved HEAD (a commit, checkout or reset meanwhile: the steps did not all run on the commit the report names);
+ * - other content in a file that was already modified or untracked, whose status entry stays as it was, and a new
+ *   file inside an untracked directory (`content`: a fingerprint per changed or untracked file);
+ * - other staged content (`index`).
+ * What it cannot see: a git-ignored file (the steps write under output/), a change that was undone before the end, a
+ * file compared by size and time only (fingerprints of scripts/lib/verify-run.mjs: over 16 MiB), and the inside of a
+ * nested repository.
+ * @param {string[] | { porcelain: string[], head?: string | null, index?: string | null, content?: Record<string, string> }} start
+ *   porcelainEntries at the start, or the whole state
+ * @param {string[] | { porcelain: string[], head?: string | null, index?: string | null, content?: Record<string, string> }} end
+ *   the same at the end; its `content` covers the files of the start too
+ * @returns {{ status: 'pass' | 'fail', reason: string, added: string[], removed: string[], changed: string[], headMoved: boolean }}
  */
 export function endGuard(start, end) {
-  const a = new Set(start);
-  const b = new Set(end);
-  const added = end.filter((l) => !a.has(l));
-  const removed = start.filter((l) => !b.has(l));
-  if (!added.length && !removed.length) return { status: 'pass', reason: `git status --porcelain unchanged (${start.length} entr${start.length === 1 ? 'y' : 'ies'})`, added, removed };
-  return { status: 'fail', reason: `verification modified the working tree: ${[...added.map((l) => `now "${l}"`), ...removed.map((l) => `was "${l}"`)].join('; ')}`, added, removed };
+  const s = Array.isArray(start) ? { porcelain: start } : start;
+  const e = Array.isArray(end) ? { porcelain: end } : end;
+  const a = new Set(s.porcelain);
+  const b = new Set(e.porcelain);
+  const added = e.porcelain.filter((l) => !a.has(l));
+  const removed = s.porcelain.filter((l) => !b.has(l));
+  const headMoved = Boolean(s.head && e.head && s.head !== e.head);
+  const before = s.content ?? {};
+  const after = e.content ?? {};
+  // a file with a new status entry is named by that entry ("now …"): not once more here
+  const named = added.map((l) => l.slice(3));
+  const inNewEntry = (p) => named.some((n) => n === p || (n.endsWith('/') && p.startsWith(n)) || n.endsWith(` -> ${p}`) || n.startsWith(`${p} -> `));
+  const changed = Object.keys(after)
+    .filter((p) => (p in before ? before[p] !== after[p] : !inNewEntry(p)))
+    .sort();
+  const staged = s.index != null && e.index != null && s.index !== e.index;
+  const short = (sha) => String(sha).slice(0, 7);
+  const tree = [
+    ...added.map((l) => `now "${l}"`),
+    ...removed.map((l) => `was "${l}"`),
+    ...(changed.length ? [`other content in ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ` and ${changed.length - 5} more` : ''}`] : []),
+    ...(staged && !headMoved ? ['other staged content'] : []),
+  ];
+  const problems = [
+    ...(headMoved ? [`HEAD moved from ${short(s.head)} to ${short(e.head)} while verification ran: its steps did not all run on the commit this report names`] : []),
+    ...(tree.length ? [`verification modified the working tree: ${tree.join('; ')}`] : []),
+  ];
+  if (problems.length) return { status: 'fail', reason: problems.join('; '), added, removed, changed, headMoved };
+  const n = s.porcelain.length;
+  const entries = `git status --porcelain unchanged (${n} entr${n === 1 ? 'y' : 'ies'})`;
+  const files = Object.values(before).filter((print) => print !== 'directory').length;
+  return {
+    status: 'pass',
+    reason: Array.isArray(start) ? entries : `HEAD and ${entries}; the content of its ${files} changed or untracked file(s) and the staged changes are as at the start`,
+    added,
+    removed,
+    changed,
+    headMoved,
+  };
 }
 
 /**

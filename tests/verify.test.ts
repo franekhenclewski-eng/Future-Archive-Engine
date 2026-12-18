@@ -53,7 +53,7 @@ import {
   type StepResult,
   type VitestRunErrors,
 } from '../scripts/lib/verify-steps.mjs';
-import { copyListedFiles, endRunning, run as runCommand } from '../scripts/lib/verify-run.mjs';
+import { copyListedFiles, endRunning, fingerprints, run as runCommand } from '../scripts/lib/verify-run.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const tracked = () => execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -900,6 +900,86 @@ describe('npm run verify: the secret scan of the tree (F12)', () => {
   });
 });
 
+describe('npm run verify: the script in a scratch repository (--preflight)', () => {
+  const GIT_ENV = {
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'test',
+    GIT_AUTHOR_EMAIL: 'test@example.com',
+    GIT_COMMITTER_NAME: 'test',
+    GIT_COMMITTER_EMAIL: 'test@example.com',
+  };
+  // gh as P2 calls it: `gh --version`, then `gh api …`. The first query runs $GH_HOOK (something that happens while
+  // verify runs) and every query fails, so the CI verdict is "not checked"
+  const GH_STUB =
+    '#!/bin/sh\n[ "$1" = "--version" ] && { echo "gh version 0.0.0-test"; exit 0; }\nif [ -n "$GH_HOOK" ] && [ ! -e "$GH_ONCE" ]; then : > "$GH_ONCE"; sh -c "$GH_HOOK"; fi\necho "no network in this test" >&2\nexit 1\n';
+
+  /** A git repository with this checkout's verify scripts and one commit; `output/` is ignored, as here. */
+  const scratch = <T>(
+    body: (repo: { dir: string; git: (...args: string[]) => string; write: (file: string, text: string) => void; verify: (hook?: string) => ReturnType<typeof spawnSync> }) => T,
+  ): T => {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-scratch-')));
+    const dir = path.join(top, 'repo');
+    const env = { ...process.env, ...GIT_ENV, PATH: `${path.join(top, 'bin')}${path.delimiter}${process.env.PATH}`, GH_ONCE: path.join(top, 'gh-once') };
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env });
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    };
+    const verify = (hook = '') => {
+      fs.rmSync(env.GH_ONCE, { force: true });
+      return spawnSync(process.execPath, ['scripts/verify.mjs', '--preflight', '--no-fetch'], { cwd: dir, env: { ...env, GH_HOOK: hook }, encoding: 'utf8', timeout: 60_000 });
+    };
+    try {
+      fs.mkdirSync(path.join(top, 'bin'));
+      fs.writeFileSync(path.join(top, 'bin', 'gh'), GH_STUB, { mode: 0o755 });
+      for (const f of ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs']) write(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
+      write('.gitignore', 'output/\n');
+      write('src/a.ts', 'export const a = 1;\n');
+      git('init', '-q', '-b', 'main');
+      git('remote', 'add', 'origin', 'https://github.com/example/scratch.git');
+      git('add', '-A');
+      git('commit', '-q', '-m', 'base');
+      return body({ dir, git, write, verify });
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true });
+    }
+  };
+  const e1 = (stdout: string) => stdout.split('\n').find((l) => l.startsWith('| E1 ')) ?? '';
+
+  it('E1 fails when a commit is made, or a changed or untracked file is rewritten, while verify runs', () => {
+    scratch(({ git, write, verify }) => {
+      // nothing happens meanwhile: pass, exit 0
+      const quiet = verify();
+      expect(quiet.status, String(quiet.stderr)).toBe(0);
+      expect(e1(String(quiet.stdout))).toMatch(/\| pass \| yes \|.*HEAD and git status --porcelain unchanged \(0 entries\)/);
+
+      // a commit meanwhile: the tree is clean at both ends, but the steps ran on two commits
+      const before = git('rev-parse', '--short=7', 'HEAD').trim();
+      const committed = verify('echo "export const a = 2;" > src/a.ts && git commit -q -a -m meanwhile');
+      const after = git('rev-parse', '--short=7', 'HEAD').trim();
+      expect(after).not.toBe(before);
+      expect(e1(String(committed.stdout))).toContain(`| **FAIL** | yes |`);
+      expect(e1(String(committed.stdout))).toContain(`HEAD moved from ${before} to ${after} while verification ran`);
+      expect(committed.status).toBe(1);
+
+      // a modified file, an untracked file and an untracked directory at the start; meanwhile each gets other content
+      write('src/a.ts', 'export const a = 3;\n');
+      write('notes.txt', 'first\n');
+      write('scratch/old.txt', 'kept\n');
+      const rewritten = verify('echo "export const a = 4;" > src/a.ts && echo second > notes.txt && echo new > scratch/new.txt');
+      expect(e1(String(rewritten.stdout))).toContain('| **FAIL** | yes |');
+      expect(e1(String(rewritten.stdout))).toContain('verification modified the working tree: other content in notes.txt, scratch/new.txt, src/a.ts');
+      expect(rewritten.status).toBe(1);
+
+      // the same start, nothing touched: E1 passes (P1 still blocks on the uncommitted change: incomplete, exit 2)
+      const untouched = verify();
+      expect(e1(String(untouched.stdout))).toMatch(/\| pass \| yes \|.*unchanged \(3 entries\); the content of its 4 changed or untracked file\(s\)/);
+      expect(untouched.status).toBe(2);
+    });
+  });
+});
+
 describe('npm run verify: git, environment and report helpers', () => {
   const state = (over: Partial<GitState> = {}): GitState => ({
     branch: 'claude/x',
@@ -1048,6 +1128,78 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(g.status).toBe('fail');
     expect(g.reason).toBe('verification modified the working tree: now " M projects/archive-001-the-last-signal/production.json"');
     expect(endGuard([' M a.ts'], []).status).toBe('fail');
+  });
+
+  it('the end guard also fails on a moved HEAD, on other content behind an unchanged status entry and on other staged content', () => {
+    const start = {
+      head: 'a'.repeat(40),
+      porcelain: [' M src/a.ts', '?? notes.txt', '?? scratch/'],
+      index: '',
+      content: { 'src/a.ts': 'sha256 1', 'notes.txt': 'sha256 2', 'scratch/': 'directory', 'scratch/old.txt': 'sha256 3' },
+    };
+    expect(endGuard(start, { ...start, content: { ...start.content } })).toMatchObject({
+      status: 'pass',
+      reason: 'HEAD and git status --porcelain unchanged (3 entries); the content of its 3 changed or untracked file(s) and the staged changes are as at the start',
+    });
+    // a commit made meanwhile: the tree looks the same at both ends, on another commit
+    expect(endGuard(start, { ...start, head: 'b'.repeat(40), index: 'other' })).toMatchObject({
+      status: 'fail',
+      headMoved: true,
+      reason: 'HEAD moved from aaaaaaa to bbbbbbb while verification ran: its steps did not all run on the commit this report names',
+    });
+    // a file that was already modified, and an untracked one, rewritten: their status entries stay as they were
+    expect(endGuard(start, { ...start, content: { ...start.content, 'src/a.ts': 'sha256 9', 'notes.txt': 'sha256 8' } })).toMatchObject({
+      status: 'fail',
+      changed: ['notes.txt', 'src/a.ts'],
+      reason: 'verification modified the working tree: other content in notes.txt, src/a.ts',
+    });
+    // a file written into, or removed from, an untracked directory, which git status lists as one entry
+    expect(endGuard(start, { ...start, content: { ...start.content, 'scratch/new.txt': 'sha256 7' } })).toMatchObject({ status: 'fail', changed: ['scratch/new.txt'] });
+    expect(endGuard(start, { ...start, content: { ...start.content, 'scratch/old.txt': 'absent' } })).toMatchObject({ status: 'fail', changed: ['scratch/old.txt'] });
+    // other content staged for a file whose status letters stay
+    expect(endGuard(start, { ...start, index: ':100644 100644 1111 2222 M\0src/a.ts\0' }).reason).toBe('verification modified the working tree: other staged content');
+    // a file with a new status entry is named once, by that entry; a moved HEAD and a changed tree are both reported
+    const both = endGuard(start, {
+      ...start,
+      head: 'c'.repeat(40),
+      porcelain: [...start.porcelain, '?? new.txt', '?? made/'],
+      content: { ...start.content, 'new.txt': 'sha256 6', 'made/x.txt': 'sha256 5' },
+    });
+    expect(both.reason).toBe(
+      'HEAD moved from aaaaaaa to ccccccc while verification ran: its steps did not all run on the commit this report names; verification modified the working tree: now "?? new.txt"; now "?? made/"',
+    );
+    expect(endGuard(start, { ...start, content: Object.fromEntries(Object.keys(start.content).map((p, i) => [p, `other ${i}`])) }).reason).toMatch(
+      /other content in notes\.txt, scratch\/, scratch\/old\.txt, src\/a\.ts$/,
+    );
+  });
+
+  it('fingerprints tell a rewritten file from an untouched one; a file over the size limit is compared by size and time', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-prints-')));
+    try {
+      fs.mkdirSync(path.join(dir, 'scratch'));
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n');
+      fs.writeFileSync(path.join(dir, 'scratch/b ł.txt'), 'two\n');
+      fs.symlinkSync('a.txt', path.join(dir, 'link'));
+      const paths = ['a.txt', 'scratch/b ł.txt', 'scratch/', 'link', 'missing.txt'];
+      const before = fingerprints(dir, paths);
+      expect(before).toMatchObject({ 'scratch/': 'directory', link: 'link to a.txt', 'missing.txt': 'absent' });
+      expect(before['a.txt']).toMatch(/^sha256 [0-9a-f]{64}$/);
+      expect(fingerprints(dir, paths)).toEqual(before);
+      // the same size, other content: only the content tells
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'eno\n');
+      fs.rmSync(path.join(dir, 'scratch/b ł.txt'));
+      fs.writeFileSync(path.join(dir, 'missing.txt'), 'now here\n');
+      const after = fingerprints(dir, paths);
+      expect(after['a.txt']).not.toBe(before['a.txt']);
+      expect(after['scratch/b ł.txt']).toBe('absent');
+      expect(after['missing.txt']).toMatch(/^sha256 /);
+      expect(after.link).toBe(before.link);
+      expect(endGuard({ porcelain: [], content: before }, { porcelain: [], content: after }).changed).toEqual(['a.txt', 'missing.txt', 'scratch/b ł.txt']);
+      // over the limit the file is not read
+      expect(fingerprints(dir, ['a.txt'], 2)['a.txt']).toMatch(/^4 bytes, modified \d/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('reads worktrees, GitHub remotes, Node ranges and npm audit results', () => {

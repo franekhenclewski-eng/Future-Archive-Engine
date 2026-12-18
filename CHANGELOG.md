@@ -268,6 +268,16 @@ cycles engine changelogs.
   in `scripts/lib/verify-steps.mjs`), so the verdict is `incomplete` (exit 2); a real failure next to it still
   fails. Tests: "a command that did not run to a result blocks its step with the reason: never a fail, never a pass"
   and "a re-run that gave no result is blocked: the tests neither passed alone nor failed again".
+- **`npm run verify` E1: the end guard compared only the lines of `git status`.** A step that rewrote a file which
+  was already modified or untracked, or wrote into an untracked directory, left every line as it was; and a commit
+  made while verify ran left the tree clean at both ends, with a report that named the old commit for steps that
+  ran partly on the new one. E1 now also compares HEAD, the staged changes and a SHA-256 of every changed or
+  untracked file (those git reports, not the whole tree), and fails on a moved HEAD or other content. It still
+  cannot see a git-ignored file, a change undone before the end, or a file over 16 MiB that keeps its size and
+  time. Tests: "the end guard also fails on a moved HEAD, on other content behind an unchanged status entry and on
+  other staged content", "fingerprints tell a rewritten file from an untouched one; a file over the size limit is
+  compared by size and time" and "E1 fails when a commit is made, or a changed or untracked file is rewritten,
+  while verify runs".
 
 ### Repository reorganization: verification, guards, documentation map
 

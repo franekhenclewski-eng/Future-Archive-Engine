@@ -12,8 +12,9 @@
  * The report goes to output/verify/<sha>-<UTC>.{json,md}; the Markdown summary is printed for the integration
  * merge-commit or pull request body (output/ does not survive the container).
  *
- * Nothing is rendered on ARCHIVE 001–003 and no tracked file is written: the end guard compares
- * `git status --porcelain` with the start. The report records no host name, user name or home path. The step table,
+ * Nothing is rendered on ARCHIVE 001–003 and no tracked file is written: the end guard compares HEAD,
+ * `git status --porcelain`, the staged changes and the content of every changed or untracked file with the start (it
+ * cannot see git-ignored files). The report records no host name, user name or home path. The step table,
  * the verdict rules and the parsers are pure functions in scripts/lib/verify-steps.mjs (tests/verify.test.ts).
  *
  * Every command runs in its own process group (scripts/lib/verify-run.mjs): one that runs past its step's limit, or
@@ -97,8 +98,22 @@ if (!sha) {
 }
 const short = await git('rev-parse', '--short', 'HEAD');
 const branch = await git('symbolic-ref', '--quiet', '--short', 'HEAD');
-const statusStart = (await gitRaw(...V.GIT_STATUS_ARGS)) ?? '';
-const porcelainStart = V.porcelainEntries(statusStart);
+/**
+ * What the end guard compares (V.endGuard): HEAD, the status entries, the staged changes, and the content of every
+ * file with a local change and of every untracked file that is not ignored; `also`: paths to fingerprint as well.
+ * `unread` names what git could not tell.
+ */
+async function treeState(also = []) {
+  const [head, status, index, untracked] = [await git('rev-parse', 'HEAD'), await gitRaw(...V.GIT_STATUS_ARGS), await gitRaw(...V.GIT_STAGED_ARGS), await gitRaw(...V.GIT_UNTRACKED_FILES_ARGS)];
+  const unread = Object.entries({ HEAD: head, 'git status': status, 'git diff-index': index, 'git ls-files': untracked })
+    .filter(([, v]) => v === null)
+    .map(([k]) => k);
+  const paths = [...V.porcelainPaths(status ?? ''), ...V.nulFields(untracked ?? ''), ...also];
+  return { head, status: status ?? '', porcelain: V.porcelainEntries(status ?? ''), index, content: R.fingerprints(ROOT, paths), unread };
+}
+const stateStart = await treeState();
+const statusStart = stateStart.status;
+const porcelainStart = stateStart.porcelain;
 const stamp = startedAt
   .toISOString()
   .replace(/[-:]/g, '')
@@ -477,9 +492,13 @@ const STEP_IMPL = {
   },
 
   async E1() {
-    const end = V.porcelainEntries((await gitRaw(...V.GIT_STATUS_ARGS)) ?? '');
-    const g = V.endGuard(porcelainStart, end);
-    return { status: g.status, reason: g.reason, command: 'git status --porcelain (start and end)' };
+    const command = 'git rev-parse HEAD; git status --porcelain=v1 -z; git diff-index --cached HEAD; the content of the changed and untracked files (start and end)';
+    const end = await treeState(Object.keys(stateStart.content));
+    const unread = [...stateStart.unread.map((w) => `${w} at the start`), ...end.unread.map((w) => `${w} at the end`)];
+    const g = V.endGuard(stateStart, end);
+    // a difference that was seen is a failure; with none seen, a state git could not tell leaves the question open
+    if (g.status === 'pass' && unread.length) return blocked(`git could not tell the state to compare (${unread.join(', ')})`, { command });
+    return { status: g.status, reason: g.reason, command };
   },
 };
 
