@@ -400,8 +400,10 @@ describe('character plan: cross-check against the runtime (gate G-B3)', () => {
         expect(x.height.within).toBe(3);
         expect(Math.abs(x.height.worstRatio! - 1)).toBeLessThanOrEqual(CROSS_CHECK_RULE.heightTolerance);
         expect(x.agrees).toBe(true);
-        // reported, not gated: the plan's head lands where the runtime drew it (a mirrored or turned body would not)
-        expect(x.headOffset, `${cast} ${r.record.basis}`).toBeLessThan(0.1);
+        // reported, not gated: the plan's head lands where the runtime drew it (a mirrored or turned body would not);
+        // the sampled basis fits its camera to the runtime's head and height, so there both hold by construction
+        expect(x.headOffset, `${cast} ${r.record.basis}`).toBeLessThan(r.record.basis === 'sampled-runtime' ? 1e-5 : 0.1);
+        if (r.record.basis === 'sampled-runtime') expect(Math.abs(x.height.worstRatio! - 1)).toBeLessThan(1e-4);
       }
     }
   });

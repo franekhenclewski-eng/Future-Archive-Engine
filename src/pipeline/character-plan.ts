@@ -734,10 +734,16 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
         // not in frame: a camera looking away from the character
         camera = { position: [0, -3, 0.5 * H], target: [0, -4, 0.5 * H], fovYDeg: opts.fovYDeg, width: size.width, height: size.height };
       } else {
-        const d = zh / (2 * v.height * tanV);
-        const zc = zh - v.headNdc[1] * d * tanV;
-        const xc = -v.headNdc[0] * d * tanH;
-        camera = { position: [xc, -d, zc], target: [xc, -d + 1, zc], fovYDeg: opts.fovYDeg, width: size.width, height: size.height };
+        // a level camera looking along +Y (at the character's face) that puts the plan's head point at the runtime's
+        // head position and the head-to-feet height at the runtime's: the head at depth d, the feet (the root, on the
+        // floor at y = 0) δ further away; solving both projections for d gives d = (zh + (hy − 2h)·δ·tanV) / (2h·tanV)
+        const [hx, hy] = v.headNdc;
+        const delta = -pts.head[1];
+        const d = (zh + (hy - 2 * v.height) * delta * tanV) / (2 * v.height * tanV);
+        const cy = pts.head[1] - d;
+        const zc = zh - hy * d * tanV;
+        const xc = pts.head[0] - hx * d * tanH;
+        camera = { position: [xc, cy, zc], target: [xc, cy + 1, zc], fovYDeg: opts.fovYDeg, width: size.width, height: size.height };
         if (v.headOccluded) {
           // the runtime saw something on the line of sight to the head: an opaque sphere close to it stands in
           const toHead = sub(pts.head, camera.position);
