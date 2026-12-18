@@ -486,6 +486,12 @@ cycles engine changelogs.
   changed after the content key was made changed later frames, and every frame after `reset()`, under the same key.
   The copies keep every value: keys and results are what they were. Test "keeps its own head surface, head solids,
   containers, parameters and segment lengths" in `tests/character-detail-dynamics.test.ts` (failed on the old code).
+- Secondary dynamics (`secondaryDefinition`): a sequence definition keeps its own copy of the sequence. The content
+  key was made once, and the steps then read the caller's head and bone frames, body capsules (per frame and carried
+  by a bone), accessories and tissue and ear anchors in every frame, so a value the caller changed after that changed
+  later frames, and after `reset()`, under the same key. The copy keeps every value: keys and results are what they
+  were. Test "keeps its own copy of the sequence" in `tests/character-detail-secondary.test.ts` (failed on the old
+  code).
 
 ### Repository reorganization: verification, guards, documentation map
 
