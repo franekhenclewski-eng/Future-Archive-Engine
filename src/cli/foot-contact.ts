@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseProductionSpec } from '../core/schema.js';
 import { Logger } from '../core/logger.js';
+import { paths } from '../core/paths.js';
 import { QUALITY } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt } from '../engines/render/host/index.js';
 import { measureFootContact, type FootContactResult } from '../engines/character/index.js';
@@ -28,7 +29,8 @@ export const DRIFT_LIMIT = 0.01;
 const log = new Logger('foot-contact');
 /** the spec as JSON (validated by parseProductionSpec after the case is put in) */
 type RawSpec = Record<string, unknown> & { shots: Array<Record<string, unknown> & { characters: unknown[] }> };
-const base = JSON.parse(fs.readFileSync(path.resolve('testbeds/testbed-material-parity/project.json'), 'utf8')) as RawSpec;
+// the checkout's testbed, wherever the tool is started from
+const base = JSON.parse(fs.readFileSync(path.join(paths.testbeds, 'testbed-material-parity', 'project.json'), 'utf8')) as RawSpec;
 
 interface Case {
   name: string;

@@ -181,6 +181,11 @@ cycles engine changelogs.
   0.06 degrees raises. The loop ended without a check, so a pose with the palms still turned was measured and exported
   as P0. The MakeHuman rig needs one pass per side (measured on Blender 5.0.1). Test in
   `tests/identity-asset-reference-pose.test.ts`, on a stand-in rig with the system Python (failed on the old code).
+- Foot-contact and tablet-grip tools (`src/cli/foot-contact.ts`, `src/cli/grip.ts`): each reads its testbed from the
+  checkout (`paths.testbeds`). They read `testbeds/…` through the working directory, so started from any other
+  directory they stopped with ENOENT before measuring anything. Started from the checkout, nothing changes. Test in
+  `tests/architecture.test.ts`: no tool under `src/cli` reads one of the repository's trees through the working
+  directory (failed on the old code).
 
 ### Automated review of pull request 7
 
