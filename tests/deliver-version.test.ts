@@ -19,7 +19,7 @@ import { approveFilm } from '../src/cli/commands/approve.js';
 import { catalogueFile, filmOf, resolveStoredPath, storedPath, versionDirOf } from '../src/pipeline/catalogue.js';
 import { DELIVERY_PACKAGE_SCHEMA, TransportUnavailableError, deliver, deliverVersion, packageVersion, verifyDelivery, versionPackageName } from '../src/pipeline/deliver.js';
 import { CommandNotAllowedError } from '../src/pipeline/lifecycle.js';
-import { fileSha256 } from '../src/pipeline/production.js';
+import { fileSha256, updateRecord } from '../src/pipeline/production.js';
 import { TRANSPORTS } from '../src/pipeline/transports/index.js';
 import type { TransportContext } from '../src/pipeline/transports/types.js';
 import { ID, cat, deliveryFixture, entry, holdRunLock, register, scratch, snapshot, type DeliveryFixture } from './delivery-fixtures.js';
@@ -182,6 +182,25 @@ describe('deliver by version: refusals write nothing', () => {
   it("batch 1's deliver of the last film takes the run lock too", async () => {
     root = scratch('fae-dv-');
     await register(f, 'final');
+    // a last film batch 1's deliver can package: the history run names the working film and the QC report is for it
+    // (without the lock check, deliver builds a package here while the run holds the lock)
+    const o = outDir(ID);
+    const film = path.join(o.final, `${ID}.mp4`);
+    fs.writeFileSync(path.join(o.qc, 'report.json'), JSON.stringify({ ...readJson(path.join(o.qc, 'report.json')), file: film }));
+    await updateRecord(
+      ID,
+      (r) =>
+        void r.history.push({
+          runId: 'run-last',
+          startedAt: '2026-12-18T19:00:00.000Z',
+          finishedAt: '2026-12-18T19:01:00.000Z',
+          status: 'succeeded',
+          quality: 'final',
+          stages: {},
+          qc: 'pass',
+          output: { file: film, sha256: fileSha256(film), bytes: fs.statSync(film).size, duration: 2 },
+        }),
+    );
     const release = holdRunLock();
     try {
       expect(() => deliver(ID)).toThrow(CommandNotAllowedError);
