@@ -4,9 +4,9 @@
  *
  * Both run under the project's run lock, taken at once (no approval while a run is in progress, none of a retired
  * production), and write under the record lock. `approve film` approves a catalogue version: the one `--version=<n>`
- * names, else the newest final-quality version in review. The version must be in review (or approved already, which
- * changes nothing), final quality, not blocked by QC, not sent back by a creative review, validated, and its film on disk
- * with the registered SHA-256. The version becomes approved, the version approved before it superseded, and
+ * names, else the newest final-quality version in review (with none in review, the approved version, which changes
+ * nothing). The version must be in review, final quality, not blocked by QC, not sent back by a creative review,
+ * validated, and its film on disk with the registered SHA-256. The version becomes approved, the version approved before it superseded, and
  * `approvals.film` in production.json stays the single slot that binds the approved film's hash. A production whose
  * films were made before the catalogue (it has no versions) is approved as before: its last film.
  */
@@ -109,10 +109,10 @@ export function approveFilm(id: string, o: { by: string; note?: string; version?
       if (o.version !== undefined) throw new Error(`${id} has no catalogue versions (a run registers the first; older films: fae catalogue backfill ${id})`);
       return approveLastFilm(id, record, o);
     }
-    const target =
-      o.version !== undefined
-        ? versionOf(catalogue, o.version)
-        : catalogue.entries.filter((e) => e.quality === 'final' && e.status === 'review').reduce<CatalogueEntry | undefined>((a, b) => (!a || b.version > a.version ? b : a), undefined);
+    const newest = (status: CatalogueEntry['status']) =>
+      catalogue.entries.filter((e) => e.quality === 'final' && e.status === status).reduce<CatalogueEntry | undefined>((a, b) => (!a || b.version > a.version ? b : a), undefined);
+    // by default the newest final in review; with none, the approved version (approving it again changes nothing)
+    const target = o.version !== undefined ? versionOf(catalogue, o.version) : (newest('review') ?? newest('approved'));
     if (!target) {
       const listed = catalogue.entries.map((e) => `${versionTag(e.version)} ${e.quality} ${e.status}`).join(', ');
       if (o.version !== undefined) throw new CommandNotAllowedError('approve film', 'no version', `${id} has no version ${o.version} (versions: ${listed})`);
