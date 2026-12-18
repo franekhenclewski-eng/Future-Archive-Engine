@@ -194,6 +194,30 @@ describe('addEntry', () => {
     expect(() => add(add(emptyRegister('t')), { id: 'V001' })).toThrow(/V001: the id is used twice/);
   });
 
+  it('records the re-inspection of a changed image although the register still holds the stale entry', () => {
+    // the stale message says "inspect it again and record a new entry": recording it must not be refused because of
+    // the stale entry it replaces (a problem the new entry did not bring)
+    const reg = add(emptyRegister('t'));
+    const sheet = path.join(root, reg.entries[0].file);
+    fs.writeFileSync(sheet, 'the sheet, rendered again');
+    expect(validateEvidence(reg, root, { places, requireAllKinds: false })).toEqual([expect.stringMatching(/^V001: .* stale/)]);
+    const again = {
+      kind: 'contact-sheet' as const,
+      file: sheet,
+      configuration: { project: 'testbed-production-film', quality: 'draft', commit: '204d121' },
+      inspectedBy: 'agent' as const,
+      finding: 'rendered again: the five shots read as before, S04 still darker by intent',
+      verdict: 'acceptable' as const,
+    };
+    const next = addEntry(reg, again, root, { places });
+    expect(next.entries.map((e) => [e.id, e.sha256 === sha(Buffer.from('the sheet, rendered again'))])).toEqual([
+      ['V001', false],
+      ['V002', true],
+    ]);
+    // a problem the new entry brings is still refused
+    expect(() => addEntry(reg, { ...again, id: 'V001' }, root, { places })).toThrow(/V001: the id is used twice/);
+  });
+
   it('refuses a file under output/ for a committed register', () => {
     const f = path.join(root, file('output/x/qc/contact-sheet.jpg').file);
     expect(() => add(emptyRegister('t'), { file: f })).toThrow(/under output\/, which git ignores/);

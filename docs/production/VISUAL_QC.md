@@ -230,7 +230,9 @@ npx tsx src/cli/visual-evidence.ts add <register.json> --kind contact-sheet --fi
 npx tsx src/cli/visual-evidence.ts check <register.json>
 ```
 
-`--commit` defaults to the checkout's HEAD. Images in a committed register are small JPEGs under `docs/` (no frame
+`--commit` defaults to the checkout's HEAD. When an image changes after it was inspected, its entry is stale: look
+at the new image, `add` it (a problem the register already had does not refuse the new entry), then remove the stale
+entry; git keeps the old one. Images in a committed register are small JPEGs under `docs/` (no frame
 dumps, see [../ASSET_STRATEGY.md](../ASSET_STRATEGY.md)); the Part VI register is
 `docs/production/evidence/<register>.json`. Look at the image before writing its finding.
 

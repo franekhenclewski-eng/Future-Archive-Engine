@@ -181,7 +181,9 @@ export function validateEvidence(register: unknown, root: string, opts: Validate
     }
     const now = sha256File(abs);
     if (now !== e.sha256)
-      problems.push(`${e.id}: the file ${e.file} changed since it was inspected (sha256 ${now.slice(0, 12)}…, recorded ${e.sha256.slice(0, 12)}…): stale; inspect it again and record a new entry`);
+      problems.push(
+        `${e.id}: the file ${e.file} changed since it was inspected (sha256 ${now.slice(0, 12)}…, recorded ${e.sha256.slice(0, 12)}…): stale; inspect it again, record a new entry and remove this one`,
+      );
   }
   const absentKinds = new Set<EvidenceKind>();
   for (const a of reg.absent) {
@@ -231,8 +233,8 @@ export function nextEvidenceId(reg: EvidenceRegister): string {
 
 /**
  * The register with one more entry. Refused (EvidenceRefused, nothing returned) when the finding says nothing, the
- * file is missing, or the result is not a valid register (every rule but "every kind present", which a register in
- * progress cannot meet yet).
+ * file is missing, or the entry makes the register invalid (every rule but "every kind present", which a register in
+ * progress cannot meet yet). Problems the register already had (a stale entry this one re-records) do not refuse it.
  */
 export function addEntry(reg: EvidenceRegister, add: NewEvidence, root: string, opts: Omit<ValidateEvidenceOptions, 'requireAllKinds'> = {}): EvidenceRegister {
   const places: LocalPlaces = { ...(opts.places ?? localPlaces()), root };
@@ -250,7 +252,10 @@ export function addEntry(reg: EvidenceRegister, add: NewEvidence, root: string, 
     verdict: add.verdict,
   };
   const next: EvidenceRegister = { ...reg, entries: [...reg.entries, entry] };
-  const problems = validateEvidence(next, root, { ...opts, places, requireAllKinds: false });
+  // only the problems the new entry brings: a stale entry it re-records (and any other problem already there) is for
+  // `check` to report, not a reason to refuse the re-inspection
+  const before = new Set(validateEvidence(reg, root, { ...opts, places, requireAllKinds: false }));
+  const problems = validateEvidence(next, root, { ...opts, places, requireAllKinds: false }).filter((p) => !before.has(p));
   if (problems.length) throw new EvidenceRefused(problems);
   return next;
 }
