@@ -666,6 +666,16 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `src/cli/commands/` as well, and names each place by file and line; test "`fae characters
   check` reads the identities file from the checkout, whatever the working directory" in
   `tests/character-visual-poc.test.ts`. Both failed on the old code.
+- Committed records (`localPlaces` and `withoutLocalPaths` in `src/core/paths.ts`): the home directory is written `~`
+  as HOME gives it and as the user database does (`os.userInfo().homedir`), each only when it is an absolute path
+  other than the filesystem root, as `npm run verify` already did for its report. With HOME empty, `/` or `//`, no
+  home directory was rewritten, and with HOME naming another directory, the user's own one was not: an error naming
+  `/home/user/…` then kept it in `production.json`. `~/…` in a record is still read back from HOME's directory when
+  it is usable (`resolveRecordedPath`), else from the user database's. A user database that knows no user (no passwd
+  entry) adds nothing. `tests/operator.test.ts`, which keeps sources from reading the OS user name, lets
+  `os.userInfo().homedir` through, and still catches `os.userInfo().username`. Test "writes the user database's home
+  directory as ~ when HOME is empty, the filesystem root or another directory" in `tests/local-paths.test.ts` (failed
+  on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

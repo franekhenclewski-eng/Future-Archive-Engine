@@ -107,13 +107,61 @@ describe('withoutLocalPaths', () => {
     const homedir = vi.spyOn(os, 'homedir').mockImplementation(() => {
       throw new Error('A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)');
     });
+    // no passwd entry: the user database knows no home directory either
+    const userInfo = vi.spyOn(os, 'userInfo').mockImplementation(() => {
+      throw new Error('A system error occurred: uv_os_get_passwd returned ENOENT (no such file or directory)');
+    });
     try {
       expect(localPlaces()).toEqual({ root: paths.root, output: paths.output, home: undefined });
       expect(withoutLocalPaths(`open '${path.join(paths.root, 'x.ass')}'`)).toBe(`open '.${path.sep}x.ass'`);
       expect(recordedPath(path.join(paths.root, 'output', 'x.mp4'))).toBe(path.join('output', 'x.mp4'));
     } finally {
       homedir.mockRestore();
+      userInfo.mockRestore();
     }
+  });
+
+  it("writes the user database's home directory as ~ when HOME is empty, the filesystem root or another directory", () => {
+    // HOME as os.homedir() returns it, and the home directory of the user database (os.userInfo().homedir)
+    const withHome = (home: string, user: string | Error, check: () => void) => {
+      const homedir = vi.spyOn(os, 'homedir').mockReturnValue(home);
+      const userInfo = vi.spyOn(os, 'userInfo').mockImplementation(() => {
+        if (user instanceof Error) throw user;
+        return { uid: 1000, gid: 1000, username: 'user', homedir: user, shell: '/bin/sh' };
+      });
+      try {
+        check();
+      } finally {
+        homedir.mockRestore();
+        userInfo.mockRestore();
+      }
+    };
+    for (const home of ['', '/', '//', 'relative/dir'])
+      withHome(home, '/home/user', () => {
+        expect(localPlaces().home, JSON.stringify(home)).toBe('/home/user');
+        expect(withoutLocalPaths('cannot open /home/user/x.onnx')).toBe('cannot open ~/x.onnx');
+        // ~/… in a record is read back from the home directory the record was written with
+        expect(recordedPath('/home/user/films/x.mp4')).toBe('~/films/x.mp4');
+        expect(resolveRecordedPath('~/films/x.mp4')).toBe('/home/user/films/x.mp4');
+      });
+    // HOME names another directory: both are written ~, and ~/… is still read back from HOME
+    withHome('/home/runner', '/home/user', () => {
+      expect(localPlaces()).toMatchObject({ home: '/home/runner', userHome: '/home/user' });
+      expect(withoutLocalPaths('cannot open /home/user/x.onnx or /home/runner/y.onnx')).toBe('cannot open ~/x.onnx or ~/y.onnx');
+      expect(resolveRecordedPath('~/films/x.mp4')).toBe('/home/runner/films/x.mp4');
+    });
+    // the same directory twice is one home directory
+    withHome('/home/user', '/home/user', () => expect(localPlaces()).toEqual({ root: paths.root, output: paths.output, home: '/home/user' }));
+    // no passwd entry: HOME alone
+    withHome('/home/user', new Error('uv_os_get_passwd returned ENOENT'), () => {
+      expect(localPlaces()).toEqual({ root: paths.root, output: paths.output, home: '/home/user' });
+      expect(withoutLocalPaths('cannot open /home/user/x.onnx')).toBe('cannot open ~/x.onnx');
+    });
+    // neither is usable: no home directory, and nothing is written ~
+    withHome('/', '/', () => {
+      expect(localPlaces().home).toBeUndefined();
+      expect(withoutLocalPaths('cannot open /var/x.onnx')).toBe('cannot open /var/x.onnx');
+    });
   });
 });
 

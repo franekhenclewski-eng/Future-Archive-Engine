@@ -135,23 +135,33 @@ export interface LocalPlaces {
   root: string;
   /** the output directory, written `$FAE_OUTPUT_DIR` when it is outside the checkout (inside it, it is part of `.`) */
   output?: string;
-  /** the home directory, written `~` (never when it is the filesystem root) */
+  /** the home directory, written `~` (never when it is the filesystem root); `~/…` in a record is read back from it */
   home?: string;
+  /** the user database's home directory when HOME names another one: also written `~`, never read back */
+  userHome?: string;
 }
 
+/** the home directory `read` gives when it is an absolute path other than the filesystem root, else undefined */
+const homeFrom = (read: () => string) => {
+  try {
+    const dir = read();
+    return path.isAbsolute(dir) && trimDir(dir) ? dir : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
- * This checkout, its output directory and this user's home directory, as they are now. No home directory when the
- * system knows none: os.homedir() throws when HOME is unset and the user has no passwd entry, and a run must still
- * record its result then.
+ * This checkout, its output directory and this user's home directory, as they are now: as HOME gives it
+ * (os.homedir()), else as the user database does (os.userInfo().homedir), which is also `userHome` when HOME names
+ * another one. HOME can be empty, `/` or another directory while tools still print the user's own home
+ * directory, which names them. No home directory when the system knows none: both throw when HOME is unset and the
+ * user has no passwd entry, and a run must still record its result then.
  */
 export function localPlaces(): LocalPlaces {
-  let home: string | undefined;
-  try {
-    home = os.homedir();
-  } catch {
-    home = undefined;
-  }
-  return { root: paths.root, output: paths.output, home };
+  const home = homeFrom(() => os.homedir());
+  const user = homeFrom(() => os.userInfo().homedir);
+  return { root: paths.root, output: paths.output, home: home ?? user, userHome: home && user !== home ? user : undefined };
 }
 
 /** Is `dir` the directory `parent` or inside it? */
@@ -195,11 +205,11 @@ const AFTER = String.raw`(?=$|[\\/\s'"\x60:;,()\[\]{}<>|]|[.!?]+(?:$|[\s'"\x60)\
 export function withoutLocalPaths(text: string, places: LocalPlaces = localPlaces()): string {
   const root = trimDir(places.root);
   const output = trimDir(places.output);
-  const home = trimDir(places.home);
+  const homes = [trimDir(places.home), trimDir(places.userHome)];
   const names: Array<[string, string]> = [];
   if (root) names.push(...spellings(root).map((d): [string, string] => [d, '.']));
   if (output && !(root && within(output, root))) names.push(...spellings(output).map((d): [string, string] => [d, '$FAE_OUTPUT_DIR']));
-  if (home) names.push(...spellings(home).map((d): [string, string] => [d, '~']));
+  for (const home of homes) if (home) names.push(...spellings(home).map((d): [string, string] => [d, '~']));
   if (!text || !names.length) return text;
   names.sort((a, b) => b[0].length - a[0].length); // stable: of one spelling, the checkout comes before the others
   const as = new Map<string, string>();
