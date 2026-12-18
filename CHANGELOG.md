@@ -184,8 +184,9 @@ cycles engine changelogs.
 - Foot-contact and tablet-grip tools (`src/cli/foot-contact.ts`, `src/cli/grip.ts`): each reads its testbed from the
   checkout (`paths.testbeds`). They read `testbeds/…` through the working directory, so started from any other
   directory they stopped with ENOENT before measuring anything. Started from the checkout, nothing changes. Test in
-  `tests/architecture.test.ts`: no tool under `src/cli` reads one of the repository's trees through the working
-  directory (failed on the old code).
+  `tests/architecture.test.ts`: no tool in `src/cli/*.ts` passes a relative path into one of the repository's trees
+  to `path.resolve` or a file read (failed on the old code). `character history` still reads its history file
+  through the working directory.
 
 ### Automated review of pull request 7
 
