@@ -3,6 +3,8 @@
  * again, prepared one after another in one process, each into its own empty output directory. A's geometry hash is
  * the same both times and differs from B's; each contract is ready and passes the rig check on the real MakeHuman
  * skeleton. Identity models stay off (env {}), so no identity asset is built.
+ * A body that is ready and fails C1 or C4 is refused before any other body is generated (with Blender at hand, the
+ * render stage's order would generate the others first).
  * Skipped without the generation Blender or without the MakeHuman assets (FAE_MAKEHUMAN_DIR or assets/cache/makehuman),
  * as in CI. Three body generations: a heavy test (tests/tiers.json).
  */
@@ -16,7 +18,7 @@ import { Logger } from '../src/core/logger.js';
 import { findBlender } from '../src/engines/cycles/index.js';
 import { generatedBodyRef } from '../src/engines/character/index.js';
 import { makehumanRoot } from '../src/pipeline/appearance.js';
-import { prepareCharacters } from '../src/pipeline/character-production.js';
+import { CharacterPreparationError, prepareCharacters } from '../src/pipeline/character-production.js';
 
 const blender = findBlender(loadRenderConfig(), process.env, 'generation').install;
 const assets = fs.existsSync(path.join(makehumanRoot(), 'base.obj'));
@@ -70,4 +72,24 @@ describe.skipIf(!blender || !assets)('character preparation with generated bodie
     // differ exactly as the shot keys would (tests/character-production.test.ts holds key ⇔ shot key)
     expect(b.key).not.toBe(a1.key);
   }, 1_500_000);
+
+  it('a ready body that fails C4 is refused before any other body is generated', async () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-char-prep-blender-'));
+    dirs.push(out);
+    vi.stubEnv('FAE_OUTPUT_DIR', out);
+    // B as the generator would leave a body that fails C4: its report and body.blend
+    const ref = generatedBodyRef(B.body);
+    fs.mkdirSync(ref.dir, { recursive: true });
+    fs.writeFileSync(path.join(ref.dir, 'report.json'), JSON.stringify({ c1: { pass: true, checks: [] }, c4: { pass: false, checks: [] }, result: { geometryHash: 'fixture' } }));
+    fs.writeFileSync(ref.blend, 'blend placeholder');
+    // A (cast before B) still has to be generated
+    const spec: ProductionSpec = { ...base, cast: base.cast.map((m) => (m.id === A.cast ? { ...m, body: A.body } : m.id === B.cast ? { ...m, body: B.body } : m)) };
+    const err = await prepareCharacters(spec, { env: {}, log: new Logger('test', { quiet: true }) }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(CharacterPreparationError);
+    expect((err as CharacterPreparationError).refusals).toEqual([expect.objectContaining({ cast: B.cast, field: 'cast[].body', reason: expect.stringMatching(/fails C4/) })]);
+    expect(fs.readdirSync(path.join(out, '_characters'))).toEqual([path.basename(ref.id)]);
+  }, 600_000);
 });

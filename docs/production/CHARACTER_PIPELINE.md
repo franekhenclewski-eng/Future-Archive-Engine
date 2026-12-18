@@ -65,11 +65,13 @@ arrays it takes from them).
 | 9. Prepare renderer-compatible data | `prepareIdentityModels` (identity assets for Three.js when `threejs.cinematicIdentities` is on), `identityAsset` names | inspect predicts; prepare builds |
 | 10. Character-level validation | `castBodyIssues`, `castAppearanceIssues`, the gates of the generated body (C1, C4 refuse; C10 is reported), the rig check | both |
 
-`prepareCharacters` keeps the render stage's order: the cast checks and the rig check first (a refusal stops the run
-before anything is built), then `ensureGeneratedBodies` when a cast member has a body, then `prepareIdentityModels`
-when a shot of the run is drawn by Three.js. A body whose existing report fails C1 or C4 is refused through
-`ensureGeneratedBodies`' own outcome, as today, so a stale report without `body.blend` is still regenerated first. Any
-failure that is not a refusal (no Blender, a crashed generation) is passed on unchanged.
+`prepareCharacters` keeps the render stage's order: the cast checks, the rig check and the gates of every generated
+body that is ready first (a refusal stops the run before anything is built), then `ensureGeneratedBodies` when a cast
+member has a body, then `prepareIdentityModels` when a shot of the run is drawn by Three.js. A ready body whose report
+fails C1 or C4 is final (`ensureGeneratedBodies` would not regenerate it), so it is refused at once; with the render
+stage's order alone, the bodies of the cast members before it would be generated first. A failing report without
+`body.blend` is left to `ensureGeneratedBodies`, which regenerates it, as today, and its refusal becomes a
+`cast[].body` refusal. Any failure that is not a refusal (no Blender, a crashed generation) is passed on unchanged.
 
 `inspectCharacters` does not probe Blender: with identity models on it names the model a run would use and says
 whether it is built (`modelReady`); a run without a usable Blender would then stand the member in procedurally, and
@@ -184,4 +186,4 @@ section that names the engine records what it consumed.
   with a negative control.
 - `tests/character-production-blender.test.ts` (heavy; skipped without the generation Blender or the MakeHuman
   assets, as in CI): bodies A, B, A prepared in one process; A's geometry hash is the same both times and differs
-  from B's.
+  from B's. A ready body that fails C4 is refused before the body of a cast member before it is generated.

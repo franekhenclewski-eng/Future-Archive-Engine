@@ -36,7 +36,7 @@ that tell configurations apart (§3.3). The pieces exist but were never joined p
   renderers, usage per shot, substitutions, limitations, validation state and a key. Sections hold ids, hashes and
   `id@version` references only. The module is pure and imports the character engine and `src/core` only.
 - **Two functions** (`src/pipeline/character-production.ts`). `inspectCharacters` reads only. `prepareCharacters`
-  refuses first (the validator's cast checks and the rig check), then calls `ensureGeneratedBodies` and
+  refuses first (the validator's cast checks, the rig check and the gates of a generated body that is ready), then calls `ensureGeneratedBodies` and
   `prepareIdentityModels` in the render stage's order and returns the same `models`. They re-implement none of the
   existing functions; their records are deep-frozen.
 - **One error for every refusal.** `CharacterPreparationError` (a `PermanentError`) lists each refusal with the cast

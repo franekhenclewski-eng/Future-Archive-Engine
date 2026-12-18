@@ -507,21 +507,29 @@ export function inspectCharacters(spec: ProductionSpec, opts: CharacterPreparati
 export async function prepareCharacters(spec: ProductionSpec, opts: CharacterPreparationOptions = {}): Promise<CharacterPreparation> {
   const run = runOf(spec, opts);
   const log = opts.log ?? new Logger('characters');
-  // steps 1–2 and 10 before anything is built: the validator's cast checks and the rig check
-  const before = preparation(spec, opts, run, { mode: 'prepare', bodies: inspectBodies(spec), models: {}, skipped: {} });
-  const early = before.record.refusals.filter((r) => r.field !== 'cast[].body' || !/ fails C[14]/.test(r.reason));
+  // steps 1–2 and 10 before anything is built: the validator's cast checks, the rig check, and the gates of a body that
+  // is ready (ensureGeneratedBodies would not regenerate it, so its failing report is final). A failing report without
+  // body.blend is left to ensureGeneratedBodies, which regenerates it first, as the render stage does today.
+  const bodies = inspectBodies(spec);
+  const before = preparation(spec, opts, run, { mode: 'prepare', bodies, models: {}, skipped: {} });
+  const regenerated = (r: CharacterRefusal) => {
+    const b = bodies.get(r.cast);
+    return r.field === 'cast[].body' && / fails C[14]/.test(r.reason) && !!b && !('error' in b) && b.state !== 'ready';
+  };
+  const early = before.record.refusals.filter((r) => !regenerated(r));
   if (early.length) throw new CharacterPreparationError(spec.id, early);
   // the render stage's order: generated bodies first (a body the gates refuse stops the run), then the identity models
   if (spec.cast.some((m) => m.body))
     try {
       await ensureGeneratedBodies(spec, log);
     } catch (e) {
-      const refused = [...inspectBodies(spec)].flatMap(([cast, b]) =>
-        'error' in b || !b.refused.length || b.state !== 'ready'
+      // ensureGeneratedBodies' own refusal of a regenerated body becomes a refusal; any other failure is passed on
+      const failing = [...inspectBodies(spec)].flatMap(([cast, b]) =>
+        'error' in b || !b.refused.length || b.state !== 'ready' || !(e as Error).message?.includes(`cast "${cast}": generated body ${b.spec} fails `)
           ? []
           : [refusal(cast, 'cast[].body', `generated body ${b.spec} fails ${refusingGates(b.report!).join(', ')}: a production never draws it`)],
       );
-      if (refused.length) throw new CharacterPreparationError(spec.id, refused);
+      if (failing.length) throw new CharacterPreparationError(spec.id, failing);
       throw e;
     }
   const { models, skipped } = run.needModels ? await prepareIdentityModels(spec, log, run.env) : { models: {}, skipped: {} };
