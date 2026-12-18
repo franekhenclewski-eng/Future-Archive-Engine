@@ -1,7 +1,8 @@
 // A child process fed through stdin (src/lib/media/ffmpeg.ts ffmpegPipe and run, the host frame loop, the Cycles grade
 // stage, pngToLuma): a child that exits before its input ended fails its caller with the child's own error. It never
 // ends the Node process (an unhandled rejection, an EPIPE on a stream without an 'error' listener), and no wait for
-// the pipe hangs. The stand-ins for ffmpeg are shell scripts set through FAE_FFMPEG.
+// the pipe hangs. The stand-ins for ffmpeg are shell scripts set through FAE_FFMPEG. The grade stage also ends both
+// of its processes when a frame fails, and reports a decode that fails in the decoder's words.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -172,7 +173,7 @@ describe.skipIf(!POSIX)('the host frame loop (renderShot)', () => {
 describe.skipIf(!POSIX || !HAS_FFMPEG)('the Cycles grade stage (encodeGraded)', () => {
   const NEUTRAL: GradeParams = { saturation: 1, contrast: 1, shadowTint: [1, 1, 1], highlightTint: [1, 1, 1], vignette: 0, grain: 0, chromaticAberration: 0, distortion: 0 };
   const framesDir = path.join(dir, 'cycles-frames');
-  const graded = (outFile: string, grade = NEUTRAL) => encodeGraded({ framesDir, width: 64, height: 64, fps: 24, grade, outFile, scale: { width: 64, height: 64 } });
+  const graded = (outFile: string, grade = NEUTRAL, from = framesDir) => encodeGraded({ framesDir: from, width: 64, height: 64, fps: 24, grade, outFile, scale: { width: 64, height: 64 } });
   const frames = async () => {
     if (fs.existsSync(framesDir)) return;
     fs.mkdirSync(framesDir);
@@ -191,6 +192,53 @@ describe.skipIf(!POSIX || !HAS_FFMPEG)('the Cycles grade stage (encodeGraded)', 
     expect((await graded(out)).frames).toBe(24);
     const counted = await run('ffprobe', ['-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', out]);
     expect(counted.stdout.trim()).toBe('24');
+    await expectNothingUnhandled();
+  });
+
+  it('a frame that cannot be graded ends the encoder and the decoder before the graded encode rejects', async () => {
+    await frames();
+    // the real ffmpeg, behind a script that notes the process it becomes
+    const pidList = path.join(dir, 'grade-pids');
+    const bin = path.join(dir, 'ffmpeg-noted.sh');
+    fs.writeFileSync(bin, `#!/bin/sh\necho $$ >>"${pidList}"\nexec ffmpeg "$@"\n`, { mode: 0o755 });
+    vi.stubEnv('FAE_FFMPEG', bin);
+    const pids = () => fs.readFileSync(pidList, 'utf8').trim().split('\n').map(Number);
+    const running = (pid: number) => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    try {
+      const noTint = { ...NEUTRAL, shadowTint: undefined } as unknown as GradeParams; // gradeImage throws on the first frame
+      await expect(graded(path.join(dir, 'graded-throw.mp4'), noTint)).rejects.toThrow(TypeError);
+      expect(pids()).toHaveLength(2); // the encoder and the decoder
+      // an encoder left waiting for input keeps the Node process alive after the failure was reported
+      expect(pids().filter(running)).toEqual([]);
+      await expectNothingUnhandled();
+    } finally {
+      for (const pid of pids().filter(running)) process.kill(pid, 'SIGKILL');
+    }
+  });
+
+  it('a decode that fails rejects with the reason of the decoder, not the statistics of the encoder', async () => {
+    const empty = path.join(dir, 'no-frames');
+    fs.mkdirSync(empty);
+    const error: Error | null = await graded(path.join(dir, 'graded-none.mp4'), NEUTRAL, empty).then(
+      () => null,
+      (e: Error) => e,
+    );
+    expect(error?.message).toMatch(/^graded encode failed \(decode \d+\): /);
+    expect(error?.message).toMatch(/No such file or directory/); // what the decoder said about the frames it did not find
+    expect(error?.message).not.toMatch(/nothing was encoded|frame=/);
+    await expectNothingUnhandled();
+  });
+
+  it('a decoder that cannot be started fails the graded encode', async () => {
+    await frames();
+    vi.stubEnv('FAE_FFMPEG', path.join(dir, 'no-such-ffmpeg'));
+    await expect(graded(path.join(dir, 'graded-missing.mp4'))).rejects.toThrow(/^graded encode failed \(decode -1\): spawn .*no-such-ffmpeg ENOENT/);
     await expectNothingUnhandled();
   });
 });

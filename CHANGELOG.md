@@ -195,6 +195,13 @@ cycles engine changelogs.
   `run` with `input` and the exposure preview's PNG decode (`pngToLuma`) had the same unguarded pipe and no longer end
   the process either. A successful encode writes the same bytes as before (the same SHA-256 for a shot and for a
   graded shot, old code against new). Tests in `tests/ffmpeg-pipe.test.ts` (failed on the old code).
+- Cycles look grade (`encodeGraded` in `src/engines/cycles/grade-stage.ts`): a frame that cannot be graded or written
+  ends the encoder and the decoder, and waits for both, before the shot fails. The encoder used to be left waiting for
+  input: the failure was reported, and the ffmpeg process kept the Node process alive after it. A decode that fails is
+  reported in the decoder's words, `graded encode failed (decode <code>)` and the end of its output: that output was
+  never read, so the message carried the encoder's statistics, and a decoder that could not be started was an `error`
+  event without a listener, which ended the process. The test of the encoder's exit code that could never be true is
+  gone (`ffmpegPipe` rejects on any exit but 0). Tests in `tests/ffmpeg-pipe.test.ts` (failed on the old code).
 - glTF reader (`readGltf`): a buffer view's `byteStride` that glTF 2.0 does not allow is an error finding, and the
   asset is refused. That is a stride that is not a multiple of 4 from 4 to 252, or one shorter than the element of an
   accessor that reads through the view. The reader used any non-negative integer as the stride, so with
