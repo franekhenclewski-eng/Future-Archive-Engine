@@ -177,6 +177,10 @@ cycles engine changelogs.
   −1: NaN angles and no problem in TypeScript, so the staging check said nothing, and a `math domain error` that
   stopped the Blender build. Tests in `tests/posture.test.ts`, one of them running the Blender function with the
   system Python (both failed on the old code).
+- Identity asset (`identity_asset.reference_pose`, Blender): a palm twist that six passes did not bring within
+  0.06 degrees raises. The loop ended without a check, so a pose with the palms still turned was measured and exported
+  as P0. The MakeHuman rig needs one pass per side (measured on Blender 5.0.1). Test in
+  `tests/identity-asset-reference-pose.test.ts`, on a stand-in rig with the system Python (failed on the old code).
 
 ### Automated review of pull request 7
 
