@@ -222,7 +222,7 @@ export async function generateBody(
     fs.writeFileSync(reqFile, JSON.stringify(req, null, 1));
     opts.log?.info('generating body', { id: req.id, hash: req.requestHash, blender: install.version, sources: sourceKey, because: refusal });
     const env = Object.fromEntries(Object.entries(provider.env ?? {}).map(([k, v]) => [k, opts.env?.[k] ?? process.env[k] ?? v.replace(/^~(?=\/)/, os.homedir())]));
-    const run = await runBlender(install.path, path.join(paths.root, provider.script), [reqFile, dir], {
+    const run = await runBlender(install.path, script, [reqFile, dir], {
       env,
       timeoutMs: 30 * 60_000,
       onLine: (l) => {
