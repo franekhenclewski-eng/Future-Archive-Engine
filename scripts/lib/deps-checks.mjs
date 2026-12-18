@@ -279,11 +279,18 @@ function requiredKeys(packages) {
 }
 
 /**
- * The entry that bundles a bundled (`inBundle`) entry: the nearest enclosing entry that is not itself bundled. npm
- * makes it a bundler even when its own entry declares no bundleDependencies: arborist's loadVirtual adds the name of
- * an inBundle entry to its parent's bundleDependencies (load-virtual.js, #assignBundles), and reify then unpacks the
- * bundle from the parent's tarball. Null for an entry bundled by the root project (npm installs those from the
- * registry like any other) and for one whose enclosing entries are missing.
+ * Does an entry declare a bundle: `bundleDependencies` true, or an array that is not empty (arborist reify.js unpacks
+ * the bundle of a package whose `bundleDependencies` has a length; `true` is rejected with it, since it names nothing
+ * a BUNDLES record could match).
+ */
+const declaresBundle = (e) => e.bundleDependencies === true || (Array.isArray(e.bundleDependencies) && e.bundleDependencies.length > 0);
+
+/**
+ * The entry that bundles a bundled (`inBundle`) entry: the nearest enclosing entry that is not itself bundled, if it
+ * declares `bundleDependencies`. Null for an entry bundled by the root project (npm installs those from the
+ * registry like any other), for one whose enclosing entries are missing, and for one below an entry that declares no
+ * bundle: for lockfileVersion 2 and 3 npm does not read the `inBundle` flag, it goes by the enclosing entries'
+ * `bundleDependencies` (arborist node.js, getBundler), so such an entry is an ordinary one.
  */
 function bundlerOf(key, packages) {
   for (let k = key; ;) {
@@ -292,12 +299,9 @@ function bundlerOf(key, packages) {
     k = k.slice(0, at);
     const p = Object.hasOwn(packages, k) ? packages[k] : undefined;
     if (!p || typeof p !== 'object') return null;
-    if (!p.inBundle) return k;
+    if (!p.inBundle) return declaresBundle(p) ? k : null;
   }
 }
-
-/** Does an entry declare a bundle: `bundleDependencies` true or a non-empty array (reify unpacks one when it has a length). */
-const declaresBundle = (e) => e.bundleDependencies === true || (Array.isArray(e.bundleDependencies) && e.bundleDependencies.length > 0);
 
 /**
  * Why the bundler `b` at `key` is not a reviewed bundle, or null when it is: it matches its BUNDLES record (version,
@@ -347,8 +351,8 @@ function bundleProblem(key, version, bundlerKey, packages, bundles) {
  *    root project;
  *  - has no `hasShrinkwrap`: npm installs the dependencies of such a package from the npm-shrinkwrap.json in its
  *    tarball and ignores the lock's entries below it;
- *  - when npm unpacks a bundle from its tarball (it declares bundleDependencies, or has inBundle entries below it),
- *    matches its BUNDLES record, whether or not the lock lists the bundled entries;
+ *  - when it declares a bundle (`bundleDependencies` true or a non-empty array), matches its BUNDLES record, whether
+ *    or not the lock lists the bundled entries: npm unpacks the bundle from the package's tarball either way;
  *  - runs no install script unless its package is on the install-script allow-list (bundled packages included);
  *  - has a key made of node_modules folders of package names, a valid `name` if it has one (an npm alias), and an
  *    exact semver `version`, so the registry URL built from them has no "." or ".." segment;
@@ -371,11 +375,6 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
   const root = packages[''];
   if (isMap(root)) problems.push(...mapProblems(where(''), root, [...DEPENDENCY_MAPS, 'devDependencies']), ...metaProblems(where(''), root));
   const required = requiredKeys(packages);
-  const bundlers = new Set();
-  for (const [key, entry] of Object.entries(packages)) {
-    const bundler = key !== '' && entry && typeof entry === 'object' && entry.inBundle ? bundlerOf(key, packages) : null;
-    if (bundler !== null) bundlers.add(bundler);
-  }
   for (const [key, entry] of Object.entries(packages)) {
     if (key === '') continue;
     const e = entry && typeof entry === 'object' ? entry : {};
@@ -390,9 +389,9 @@ export function lockfileProblems(lock, installScripts = INSTALL_SCRIPTS, bundles
     problems.push(...mapProblems(key, e, DEPENDENCY_MAPS), ...metaProblems(key, e));
     if (e.optional && required.has(key)) problems.push(`${key}: marked optional, but the root needs it through dependencies that are not optional`);
     if (e.hasShrinkwrap) problems.push(`${key}: hasShrinkwrap: npm installs this package's dependencies from the npm-shrinkwrap.json in its tarball, which the gate cannot check`);
-    if (declaresBundle(e) || bundlers.has(key)) {
+    if (declaresBundle(e)) {
       const why = bundlerProblem(key, e, bundles);
-      if (why) problems.push(`${key}: npm unpacks a bundle from its tarball (bundleDependencies, or inBundle entries below it), but ${why}`);
+      if (why) problems.push(`${key}: bundleDependencies: npm unpacks a bundle from this package's tarball, but ${why}`);
     }
     const name = lockEntryName(key, e);
     if (e.hasInstallScript && !installScripts.has(name)) problems.push(`${key}: ${name} has an install script and is not on the install-script allow-list`);

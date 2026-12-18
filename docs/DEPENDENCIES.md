@@ -137,11 +137,10 @@ check fail until the gate is updated (docs/TECH_STACK.md). The rules are in `scr
 - an entry has `hasShrinkwrap`: npm installs that package's dependencies from the npm-shrinkwrap.json inside its
   tarball and ignores the lock's entries below it. npm 10.9.9 `npm ci` installed the URL tarball such a shrinkwrap
   named, and ran its install script, whether the lock listed a clean entry in its place or none;
-- npm unpacks a bundle from an entry's tarball and the entry does not match its `BUNDLES` record. npm does so when
-  the entry's `bundleDependencies` is `true` or a non-empty array, whether or not the lock lists the bundled entries
-  (npm 10.9.9 `npm ci` unpacked such a bundle and ran its install script), and when an `inBundle` entry sits below an
-  entry that declares no bundle: npm adds the bundled entry's name to its parent's `bundleDependencies`, and npm
-  10.9.9 then installed the bundle's copy in place of the registry tarball the bundled entry pinned;
+- an entry declares a bundle (`bundleDependencies` is `true` or an array that is not empty) and does not match its
+  `BUNDLES` record, whether or not the lock lists the bundled entries: npm unpacks the bundle with the entry's
+  tarball either way. npm 10.9.9 `npm ci` unpacked such a bundle, for a lock with no `inBundle` entry, and ran its
+  install script. `true` matches no record, so it always fails;
 - an `npm-shrinkwrap.json` sits next to `package.json`, in any letter case: npm installs from it in place of
   `package-lock.json`;
 - an entry is marked `optional` although the root reaches it through dependencies that are not optional. The rule
@@ -182,6 +181,12 @@ It does not check:
 - what an install script does, or whether a package has one: it trusts the `hasInstallScript` flag npm writes into
   the lock and does not open the packages (a `scripts` field in the lock itself fails, above). npm also builds a
   package that ships a `binding.gyp` with node-gyp without that flag. Review lockfile diffs;
+- what a tarball holds besides the package: the check opens none. A tarball can ship files under its own
+  `node_modules` with no `bundleDependencies`, and npm unpacks them with the package. With npm 10.9.9 `npm ci`, in 3
+  of 3 runs, such a copy replaced the registry package of the entry the lock nests at that path (pinned by its own
+  `integrity`, with or without an `inBundle` flag), and when that entry had `hasInstallScript`, npm ran the shipped
+  copy's install script (3 of 3 runs). The check can only say that each tarball is a registry tarball with the
+  locked hash: a new package in a lockfile diff needs the same review as its install script;
 - that the lock's dependency maps, `bin`, `os`, `cpu`, `libc` and `engines` match the packages' own `package.json`
   files. npm reads each entry as the package's manifest, so the lock decides which registry dependencies, bin links
   and platforms npm goes by (a registry spec that the locked package does not satisfy is reported, above);

@@ -239,7 +239,7 @@ describe('dependency gate: adversarial review', () => {
   ]);
   const unrecorded = (key: string, why: string) => [`${key}: inBundle, but ${why}`, `${key}: integrity is not sha512 (missing)`, `${key}: no resolved URL`];
   // the bundler itself: npm unpacks its bundle whatever the lock lists below it
-  const unpacked = (key: string, why: string) => `${key}: npm unpacks a bundle from its tarball (bundleDependencies, or inBundle entries below it), but ${why}`;
+  const unpacked = (key: string, why: string) => `${key}: bundleDependencies: npm unpacks a bundle from this package's tarball, but ${why}`;
 
   it('bundled dependencies that npm writes without resolved or integrity pass when their bundle is reviewed', () => {
     expect(lockfileProblems(bundling(), INSTALL_SCRIPTS, FSEVENTS)).toEqual([]);
@@ -312,15 +312,11 @@ describe('dependency gate: adversarial review', () => {
       'node_modules/x: integrity is not sha512 (missing)',
       'node_modules/x: no resolved URL',
     ]);
-    // its parent declares no bundle: npm makes the parent a bundler all the same when it depends on the entry (loadVirtual
-    // adds the entry's name to the parent's bundleDependencies), so the gate treats it as one either way
+    // its parent bundles nothing, or is not in the lock
     expect(lockfileProblems(bundling({ 'node_modules/zod': entry('zod', '4.6.7'), 'node_modules/zod/node_modules/x': { version: '1.0.0', inBundle: true } }), INSTALL_SCRIPTS, FSEVENTS)).toEqual([
-      unpacked('node_modules/zod', 'no BUNDLES record for zod@4.6.7'),
-      'node_modules/zod/node_modules/x: inBundle, but no BUNDLES record for zod@4.6.7',
       'node_modules/zod/node_modules/x: integrity is not sha512 (missing)',
       'node_modules/zod/node_modules/x: no resolved URL',
     ]);
-    // its parent is not in the lock
     expect(lockfileProblems(lock({ 'node_modules/ghost/node_modules/x': { version: '1.0.0', inBundle: true } }))).toEqual([
       'node_modules/ghost/node_modules/x: integrity is not sha512 (missing)',
       'node_modules/ghost/node_modules/x: no resolved URL',
@@ -617,7 +613,7 @@ describe('dependency gate: adversarial review', () => {
   it('a bundler needs its BUNDLES record whether or not the lock lists the bundled entries: npm unpacks the bundle anyway', () => {
     const bundler = (extra: Record<string, unknown> = {}) => entry('bundler', '1.0.0', { dependencies: { bundled: '1.0.0' }, bundleDependencies: ['bundled'], ...extra });
     const B = 'node_modules/bundler';
-    const unpacked = (why: string) => `${B}: npm unpacks a bundle from its tarball (bundleDependencies, or inBundle entries below it), but ${why}`;
+    const unpacked = (why: string) => `${B}: bundleDependencies: npm unpacks a bundle from this package's tarball, but ${why}`;
     const record = new Map([['bundler@1.0.0', { integrity: SHA512, bundleDependencies: ['bundled'], entries: ['node_modules/bundled@1.0.0'] }]]);
     // no inBundle entry: npm 10.9.9 `npm ci` unpacked the bundled package from the bundler's tarball and ran its install script
     expect(lockfileProblems(lock({ [B]: bundler() }))).toEqual([unpacked('no BUNDLES record for bundler@1.0.0')]);
@@ -630,10 +626,11 @@ describe('dependency gate: adversarial review', () => {
       `${B}/node_modules/bundled: inBundle = 1: npm writes a flag only as true, and reads any other value by its truthiness`,
       `${B}/node_modules/bundled: inBundle, but no BUNDLES record for bundler@1.0.0`,
     ]);
-    // a bundler whose entry declares no bundleDependencies: npm adds the names of the inBundle entries below it, and
-    // npm 10.9.9 `npm ci` installed the bundle's copy, not the registry tarball that the bundled entry pins
+    // an empty array bundles nothing (npm writes no such field), and for lockfileVersion 2 and 3 npm does not read an
+    // `inBundle` flag below a package that declares no bundle: both are ordinary entries
+    expect(lockfileProblems(lock({ [B]: bundler({ bundleDependencies: [] }) }))).toEqual([]);
     expect(lockfileProblems(lock({ [B]: entry('bundler', '1.0.0', { dependencies: { bundled: '1.0.0' } }), [`${B}/node_modules/bundled`]: { ...entry('bundled', '1.0.0'), inBundle: true } }))).toEqual(
-      [unpacked('no BUNDLES record for bundler@1.0.0'), `${B}/node_modules/bundled: inBundle, but no BUNDLES record for bundler@1.0.0`],
+      [],
     );
   });
 
