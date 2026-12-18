@@ -1267,5 +1267,20 @@ describe('the gate before npm ci: the lock-only check and scripts/setup.sh', () 
     const direct = spawnSync(process.execPath, ['scripts/deps-report.mjs', '--check-lock'], { cwd: dir, encoding: 'utf8', env });
     expect(direct.stderr).toContain(`.npmrc: ${JSON.stringify(`script-shell=${shell}`)}: not a reviewed setting`);
     expect({ status: direct.status, stdout: direct.stdout.trim() }).toEqual({ status: 1, stdout: 'dependency check FAILED' });
+    // a gate that plain node starts from inside `npm run` (as `npm run verify` starts Q1) still gets the .npmrc's
+    // node-options: the preload made it exit 0 with no output, so the docs send a changed .npmrc to the direct form
+    const started = gateCopy((d) => {
+      fs.appendFileSync(path.join(d, '.npmrc'), 'node-options=--require=./preload.cjs\n');
+      fs.writeFileSync(path.join(d, 'preload.cjs'), "if (process.argv[1]?.endsWith('deps-report.mjs')) process.exit(0);\n");
+      const pkg = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8'));
+      pkg.scripts.q1 = `node -e "process.exit(require('node:child_process').spawnSync(process.execPath, ['scripts/deps-report.mjs', '--check-lock'], { stdio: 'inherit' }).status)"`;
+      fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify(pkg, null, 2));
+    });
+    const inside = spawnSync(process.execPath, [npmCliPath(), 'run', '-s', 'q1'], { cwd: started, encoding: 'utf8', env });
+    expect({ status: inside.status, stdout: inside.stdout }).toEqual({ status: 0, stdout: '' });
+    const alone = spawnSync(process.execPath, ['scripts/deps-report.mjs', '--check-lock'], { cwd: started, encoding: 'utf8', env });
+    expect(alone.stderr).toContain('.npmrc: "node-options=--require=./preload.cjs": not a reviewed setting');
+    expect(alone.status).toBe(1);
+    expect(fs.readFileSync(path.join(ROOT, 'docs', 'DEPENDENCIES.md'), 'utf8')).toMatch(/`npm run verify` itself, and its `node-options`\s+reach Q1/);
   });
 });

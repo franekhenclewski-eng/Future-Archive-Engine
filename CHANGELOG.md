@@ -156,9 +156,9 @@ cycles engine changelogs.
 
 `node scripts/deps-report.mjs --check` now checks every value npm acts on in `package-lock.json`, `package.json` and
 the project `.npmrc`, and judges the lock with npm's own arborist as well; `scripts/setup.sh` runs the gate before
-`npm ci`, and CI, setup.sh and `npm run verify` run it with plain node, never through `npm run`. Where a bullet says
-what npm 10.9.9 did, that was run with `npm ci` against a local mock registry. The repository's lock and package.json
-pass every rule and npm's own view unchanged.
+`npm ci`, and CI and setup.sh run it with plain node, never through `npm run` (`npm run verify` starts it with node
+too, but runs under npm itself). Where a bullet says what npm 10.9.9 did, that was run with `npm ci` against a local
+mock registry. The repository's lock and package.json pass every rule and npm's own view unchanged.
 
 - Lock entry fields: an entry may carry only the fields npm 10 and 11 write for a package under `node_modules`
   (`LOCK_ENTRY_FIELDS` in `scripts/lib/deps-checks.mjs`). npm reads an entry as the package's own manifest: npm
@@ -221,7 +221,9 @@ pass every rule and npm's own view unchanged.
   `npm run -s deps:report -- --check-lock` ran that shell in place of the gate, printed nothing and exited 0, while
   `node-options` loaded a file into the gate's process. node reads no `.npmrc`, and the gate reports the line. The
   docs and by-hand instructions name the plain-node form; a check whose npm modules cannot be loaded says to run it
-  with the node whose npm installs the project, or to set `npm_execpath`.
+  with the node whose npm installs the project, or to set `npm_execpath`. `npm run verify` itself still runs through
+  npm, so the `.npmrc`'s `node-options` reach its Q1 (a preload there made the gate exit 0 with no output): on a
+  branch whose `.npmrc` changed, run the gate directly (docs/DEPENDENCIES.md).
 - A lock whose root entry is missing or not an object fails. A `package.json` or `package-lock.json` that is not a
   JSON object, a lock without a `packages` object, an unreadable `.npmrc` or a null lock entry ends in one gate line
   and exit 1, not a stack trace (scripts/setup.sh shows only that).

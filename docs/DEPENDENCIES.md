@@ -100,7 +100,10 @@ the lock it is given:
 Always with plain node, never through `npm run`: npm applies the project `.npmrc` to `npm run`, so the gate could not
 vouch for that file there. With `script-shell=/bin/true` in it, npm 10.9.9 `npm run -s deps:report -- --check-lock`
 ran that shell in place of the gate, printed nothing and exited 0, and `node-options` loads code into the gate's own
-process. node reads no `.npmrc`, and the gate reports every setting there that is not reviewed (below).
+process. node reads no `.npmrc`, and the gate reports every setting there that is not reviewed (below). That protects
+only a gate that npm did not start: `npm run verify` starts its step Q1 with node, but npm applies the `.npmrc` to
+`npm run verify` itself, and its `node-options` reach Q1 (a preload there made the gate exit 0 with no output). On a
+branch whose `.npmrc` changed, run `node scripts/deps-report.mjs --check` directly.
 
 The gate is the checked-out branch's own code. It says nothing about a branch that also changes
 `scripts/deps-report.mjs`, `scripts/lib/deps-checks.mjs` or the step that runs it (`.github/workflows/ci.yml`,
