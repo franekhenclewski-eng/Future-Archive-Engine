@@ -367,7 +367,11 @@ describe('the CLI reads only', () => {
       cwd: REPO,
       env: { ...process.env, NODE_NO_WARNINGS: '1', FAE_OUTPUT_DIR: OUTPUT, FAE_PROJECTS_DIR: '', FAE_CYCLES: '' },
     });
-  const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(path.join(REPO, f))).digest('hex');
+  const sha = (f: string) =>
+    crypto
+      .createHash('sha256')
+      .update(fs.readFileSync(path.join(REPO, f)))
+      .digest('hex');
 
   it('prints the plan of ARCHIVE 001 byte for byte as this process makes it, and writes nothing', () => {
     const RECORD = 'projects/archive-001-the-last-signal/production.json';

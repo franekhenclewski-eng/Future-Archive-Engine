@@ -424,12 +424,9 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
       const f = floorAt(shot.environment.template, p[0], p[2]);
       return { at, point: p.map(r4) as V3, floor: f.y, surface: f.surface, below: f.range !== null && p[1] < f.range[0] };
     });
-    belowFloor = planned(
-      { below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest) },
-      'derived',
-      'floorAt (src/engines/render/library/floors.ts)',
-      { note: 'end points only; report-only, never a QC verdict' },
-    );
+    belowFloor = planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest) }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
+      note: 'end points only; report-only, never a QC verdict',
+    });
   }
   return {
     rig: planned(sortedCopy(cam.rig), 'spec', `${S}.rig`),
@@ -439,7 +436,9 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
     roll: planned(cam.roll, 'spec', `${S}.roll`),
     depthOfField: planned({ mode: cam.dof, fStop: cam.fStop ?? null, focus: cam.focus !== undefined ? sortedCopy(cam.focus) : null }, 'spec', `${S}.dof, fStop, focus`),
     depthOfFieldRendered: planned(QUALITY[quality].dof, 'tier', `QUALITY.${quality}.dof`),
-    profile: look?.refs.camera ? planned(look.refs.camera, 'spec', 'look.camera (resolveLook)') : none('spec', 'look.camera (resolveLook)', 'no camera profile: the camera block alone sets the optics'),
+    profile: look?.refs.camera
+      ? planned(look.refs.camera, 'spec', 'look.camera (resolveLook)')
+      : none('spec', 'look.camera (resolveLook)', 'no camera profile: the camera block alone sets the optics'),
     lensGrammar: planned({ range: [range![0], range![1]] as [number, number], within: cam.lens >= range![0] && cam.lens <= range![1] }, 'derived', `lensGrammar['${cam.size}'] (src/core/style.ts)`),
     belowFloor,
   };
@@ -466,9 +465,18 @@ function validationPlan(spec: ProductionSpec, shot: ShotSpec, eligible: RenderBa
         SHOT_QC_DETECTORS.filter((d) => d in SHOT_QC_NOT_RUN),
         'derived',
         'runShotQc (src/pipeline/shot-qc.ts)',
-        { note: Object.entries(SHOT_QC_NOT_RUN).map(([d, why]) => `${d}: ${why}`).join('; ') },
+        {
+          note: Object.entries(SHOT_QC_NOT_RUN)
+            .map(([d, why]) => `${d}: ${why}`)
+            .join('; '),
+        },
       ),
-      backend: planned(backend, 'derived', 'backendChecks (src/pipeline/backends.ts)', eligible === 'cycles' ? { note: 'cycles-contact is reported only when the adapter measured a fingertip contact' } : {}),
+      backend: planned(
+        backend,
+        'derived',
+        'backendChecks (src/pipeline/backends.ts)',
+        eligible === 'cycles' ? { note: 'cycles-contact is reported only when the adapter measured a fingertip contact' } : {},
+      ),
     },
     'derived',
     'the shot QC, backend and declaration lists',
@@ -511,7 +519,9 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
         at: sortedCopy(c.at),
         rotationY: c.rotationY,
         expression: c.expression,
-        framing: c.framing ? planned(c.framing, 'spec', `${S}.characters[${i}].framing`) : planned('required' as const, 'derived', 'CharacterPlacement.framing (src/core/schema.ts)', { note: 'omitted in the spec: required' }),
+        framing: c.framing
+          ? planned(c.framing, 'spec', `${S}.characters[${i}].framing`)
+          : planned('required' as const, 'derived', 'CharacterPlacement.framing (src/core/schema.ts)', { note: 'omitted in the spec: required' }),
       };
     });
     const asked: RenderBackendName = shot.render?.backend ?? cfg.backends.default;
@@ -573,16 +583,23 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
         'spec',
         `${S}.characters[].holding, grip; the character library`,
       ),
-      materials: planned({ library: `look@${LOOK_LIBRARY_VERSION}`, set: `${shot.environment.template}@${env.version}`, props: [...new Set(shot.props.map((p) => p.asset))].sort() }, 'derived', 'environment template, prop assets, look library', {
-        note: 'the spec chooses no material: the set and each prop asset carry their own, drawn with the look library PBR presets',
-      }),
+      materials: planned(
+        { library: `look@${LOOK_LIBRARY_VERSION}`, set: `${shot.environment.template}@${env.version}`, props: [...new Set(shot.props.map((p) => p.asset))].sort() },
+        'derived',
+        'environment template, prop assets, look library',
+        {
+          note: 'the spec chooses no material: the set and each prop asset carry their own, drawn with the look library PBR presets',
+        },
+      ),
       camera: planned(cameraPlan(shot, quality, look), 'spec', `${S}.camera`),
       lighting: planned(
         {
           preset: shot.lighting.preset,
           presetDescription,
           exposure: shot.lighting.exposure,
-          intent: shot.lighting.intent ? planned(shot.lighting.intent, 'spec', `${S}.lighting.intent`) : planned('normal' as const, 'derived', 'LightingSpec.intent (src/core/schema.ts)', { note: 'omitted in the spec: normal' }),
+          intent: shot.lighting.intent
+            ? planned(shot.lighting.intent, 'spec', `${S}.lighting.intent`)
+            : planned('normal' as const, 'derived', 'LightingSpec.intent (src/core/schema.ts)', { note: 'omitted in the spec: normal' }),
           look: look ? planned(sortedCopy(look.refs), 'spec', 'look (production and shot, resolveLook)') : none('spec', 'look', 'no look selection: the set preset and the house grade'),
         },
         'spec',
@@ -634,7 +651,12 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
           eligible:
             asked === 'cycles' && eligible === 'threejs'
               ? planned(eligible, 'derived', 'cyclesCandidates (src/pipeline/backends.ts)', { note: candidates.refused[shot.id] })
-              : planned(eligible, 'derived', 'cyclesCandidates (src/pipeline/backends.ts)', eligible === 'cycles' ? { note: 'drawn by Cycles if a usable Blender is installed at run time, else Three.js' } : {}),
+              : planned(
+                  eligible,
+                  'derived',
+                  'cyclesCandidates (src/pipeline/backends.ts)',
+                  eligible === 'cycles' ? { note: 'drawn by Cycles if a usable Blender is installed at run time, else Three.js' } : {},
+                ),
           cyclesProfile,
         },
         'derived',
@@ -679,7 +701,9 @@ export function productionPlan(spec: ProductionSpec, opts: PlanOptions): Product
       {
         film: planned(film, 'derived', 'finalFileOf (src/pipeline/stages/compose.ts)'),
         format: planned({ width: spec.format.width, height: spec.format.height, fps: spec.format.fps }, 'spec', 'format'),
-        deliveryColor: spec.delivery?.color ? planned(spec.delivery.color, 'spec', 'delivery.color') : planned('legacy', 'derived', 'ProductionSpec.delivery.color (src/core/schema.ts)', { note: 'omitted in the spec: legacy' }),
+        deliveryColor: spec.delivery?.color
+          ? planned(spec.delivery.color, 'spec', 'delivery.color')
+          : planned('legacy', 'derived', 'ProductionSpec.delivery.color (src/core/schema.ts)', { note: 'omitted in the spec: legacy' }),
       },
       'derived',
       'relative to the project output folder <output>/<id>',
