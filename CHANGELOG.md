@@ -369,8 +369,6 @@ cycles engine changelogs.
   difference in what both ends read still fails it. Test "the end guard compares only what git told at both ends: a
   state it could not read is no difference" in `tests/verify.test.ts` (failed on the old code).
 
-### Internal review of the pull request 7 changes
-
 - Frame encoding (`ffmpegPipe` in `src/lib/media/ffmpeg.ts`, the host frame loop, the Cycles look grade): an encoder
   that exits before its input ended (a full disk, a kill, a binary that does not start) fails the shot with the
   encoder's own error: `ffmpeg exited <code>` and the end of its output, the error of the start, or
