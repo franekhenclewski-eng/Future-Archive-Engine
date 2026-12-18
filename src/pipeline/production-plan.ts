@@ -322,17 +322,23 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
     const n = (perTemplate.get(template) ?? 0) + 1;
     perTemplate.set(template, n);
     const cast = [...new Set(shots.flatMap((s) => s.characters.map((c) => c.cast)))];
-    const members = cast.map((id) => spec.cast.find((m) => m.id === id) ?? fail(shots.find((s) => s.characters.some((c) => c.cast === id))!.id, 'characters.cast', `no cast member "${id}"`));
+    // each cast member as drawn: the library character (a generated body changes it), the body and appearance files
+    const members = cast.map((id) => {
+      const where = shots.find((s) => s.characters.some((c) => c.cast === id))!.id;
+      const m = spec.cast.find((x) => x.id === id) ?? fail(where, 'characters.cast', `no cast member "${id}"`);
+      const def = castCharacter(spec, id) ?? fail(where, 'characters.cast', `cast member "${id}" names character "${m.character}", which is not in the character library`);
+      return { id, character: m.character, identity: identityHash(def), body: m.body ?? null, appearance: m.appearance ?? null };
+    });
     const looks = shots.flatMap((s) => Object.values(shotLook(spec, s)?.refs ?? {}).filter((r): r is string => typeof r === 'string'));
     const environment = { template, params: sortedCopy(shots[0].environment.params), version: env.version };
     // the configuration a scene is: its set, the visual fields of its shots, the cast they show and the production's
-    // visual settings (look, contact model, fps, seed). Not a render-cache key: visualShotKey stays that.
+    // visual settings (look, contact model, size and fps, seed). Not a render-cache key: visualShotKey stays that.
     const sceneKey = hashJson({
       v: 1,
       environment,
       shots: shots.map(visualShot),
       cast: members,
-      production: { look: spec.look ?? null, animation: spec.animation ?? null, fps: spec.format.fps, seed: spec.seed },
+      production: { look: spec.look ?? null, animation: spec.animation ?? null, format: { width: spec.format.width, height: spec.format.height, fps: spec.format.fps }, seed: spec.seed },
     });
     return {
       id: `${template}#${n}`,
@@ -473,10 +479,12 @@ function validationPlan(spec: ProductionSpec, shot: ShotSpec, eligible: RenderBa
 export function shotManifest(spec: ProductionSpec, opts: PlanOptions): ShotPlan[] {
   const quality = requireQuality(opts.quality);
   const cfg = opts.renderConfig ?? loadRenderConfig();
-  const enabled = opts.cyclesEnabled ?? cfg.backends.cycles.enabled;
-  const timeline = buildTimeline(spec);
   const scenes = deriveScenes(spec);
-  const sequences = deriveSequences(spec, scenes);
+  return manifest(spec, quality, cfg, opts.cyclesEnabled ?? cfg.backends.cycles.enabled, scenes, deriveSequences(spec, scenes));
+}
+
+function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig, enabled: boolean, scenes: readonly SceneRecord[], sequences: readonly SequenceRecord[]): ShotPlan[] {
+  const timeline = buildTimeline(spec);
   const sceneOf = new Map(scenes.flatMap((s) => s.shots.map((id) => [id, s.id] as const)));
   const sequenceOf = new Map(sequences.flatMap((q) => q.shots.map((id) => [id, q.id] as const)));
   const candidates = cyclesCandidates(spec, enabled, cfg.backends.default);
@@ -653,7 +661,7 @@ export function productionPlan(spec: ProductionSpec, opts: PlanOptions): Product
   const enabled = opts.cyclesEnabled ?? cfg.backends.cycles.enabled;
   const scenes = deriveScenes(spec);
   const sequences = deriveSequences(spec, scenes);
-  const shots = shotManifest(spec, { ...opts, quality, renderConfig: cfg, cyclesEnabled: enabled });
+  const shots = manifest(spec, quality, cfg, enabled, scenes, sequences);
   const dirs = outDir(spec.id);
   const film = posix(path.relative(dirs.base, finalFileOf({ projectId: spec.id, opts: { quality }, dirs })));
   const body: Omit<ProductionPlan, 'planKey'> = {
