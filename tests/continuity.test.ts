@@ -1,0 +1,522 @@
+// Continuity across shots (src/pipeline/continuity.ts, docs/production/CONTINUITY.md): the facts and the listed changes
+// of small specs built from testbed-production-film, the designed facts of that testbed, the invariants and the state
+// across cuts from synthetic records, the check (pass or fail, never warn), and ARCHIVE 001–003 read from their spec
+// files (nothing rendered or written). Pure, apart from two runs of the CLI without --resolve (child processes).
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
+import { characters, identityHash } from '../src/engines/character/index.js';
+import { productionPlan } from '../src/pipeline/production-plan.js';
+import {
+  CHANGE_KINDS,
+  CHANGE_SCOPE,
+  CONTINUITY_FACTS_SCHEMA,
+  CONTINUITY_LIMITS,
+  continuityCheck,
+  continuityFacts,
+  drawnIdentities,
+  headingDifferenceDeg,
+  resolvedContinuity,
+  resolveShots,
+  runRecords,
+  type ContinuityChange,
+  type ContinuityFacts,
+  type ContinuitySession,
+  type ResolvedShotRecord,
+} from '../src/pipeline/continuity.js';
+
+const REPO = path.join(import.meta.dirname, '..');
+type Raw = Record<string, any>;
+const read = (file: string): Raw => JSON.parse(fs.readFileSync(path.join(REPO, file), 'utf8'));
+const FILM = 'testbeds/testbed-production-film/project.json';
+const ARCHIVES = ['archive-001-the-last-signal', 'archive-002-the-unsent-reply', 'archive-003-the-third-signature'];
+
+const specOf = (raw: Raw): ProductionSpec => parseProductionSpec(structuredClone(raw));
+const factsOf = (raw: Raw, quality = 'draft'): ContinuityFacts => {
+  const spec = specOf(raw);
+  return continuityFacts(spec, productionPlan(spec, { quality, cyclesEnabled: false }));
+};
+
+/**
+ * A film of `n` shots, each a copy of testbed-production-film's S01 with the researcher alone (the control centre,
+ * operations light, lab-clean look, a static camera, cut out, no track), then `edit(shot, i)` applied to each.
+ */
+function film(n: number, edit: (shot: Raw, i: number) => void = () => undefined): Raw {
+  const raw = read(FILM);
+  const base = structuredClone(raw.shots[0]);
+  base.characters = base.characters.filter((c: Raw) => c.cast === 'researcher');
+  base.narration = [];
+  raw.shots = Array.from({ length: n }, (_, i) => {
+    const s = structuredClone(base);
+    s.id = `S0${i + 1}`;
+    edit(s, i);
+    return s;
+  });
+  return raw;
+}
+const researcher = (s: Raw) => s.characters.find((c: Raw) => c.cast === 'researcher');
+const brief = (c: ContinuityChange) => `${c.shot}<${c.previousShot} ${c.kind}${c.cast ? ` ${c.cast}` : ''}${c.control ? ` ${c.control}` : ''} ${c.from}->${c.to}${c.review ? ' review' : ''}`;
+
+describe('continuity facts: what is listed, compared across what', () => {
+  it('a three-shot sequence with one cast member and nothing changed lists no change and passes', () => {
+    const f = factsOf(film(3));
+    expect(f.schema).toBe(CONTINUITY_FACTS_SCHEMA);
+    expect(f.scenes.map((s) => s.shots)).toEqual([['S01', 'S02', 'S03']]);
+    expect(f.sequences).toEqual([{ id: 'S01-S03', scene: 'control-center#1', shots: ['S01', 'S02', 'S03'] }]);
+    expect(f.changes).toEqual([]);
+    expect(f.counts).toEqual({ changes: 0, review: 0, byKind: {} });
+    const check = continuityCheck(f);
+    expect(check.status).toBe('pass');
+    expect(check.id).toBe('continuity');
+  });
+
+  it('a held tablet that disappears inside a sequence is one equipment change with both values, for review', () => {
+    const f = factsOf(
+      film(3, (s, i) => {
+        if (i === 2) Object.assign(researcher(s), { holding: 'none', grip: undefined });
+      }),
+    );
+    expect(f.changes.map(brief)).toEqual(['S03<S02 cast.holding researcher tablet->none review', 'S03<S02 cast.grip researcher carry->null']);
+    expect(f.changes[0]).toMatchObject({ within: 'S01-S03', review: true });
+    expect(f.changes[0].note).toMatch(/tablet disappears/);
+    expect(f.counts.review).toBe(1);
+    // it informs a person; it moves no verdict
+    expect(continuityCheck(f).status).toBe('pass');
+  });
+
+  it('a cast member is compared with their previous appearance in the sequence, skipping a shot without them', () => {
+    const f = factsOf(
+      film(3, (s, i) => {
+        if (i === 1) s.characters = [];
+        if (i === 2) researcher(s).holding = 'none';
+      }),
+    );
+    expect(f.changes.filter((c) => c.kind === 'cast.holding').map(brief)).toEqual(['S03<S01 cast.holding researcher tablet->none review']);
+  });
+
+  it('a lighting preset change inside a scene is listed; an exposure step above 0.3 stop is for review, below is not', () => {
+    const preset = factsOf(film(2, (s, i) => i === 1 && (s.lighting.preset = 'night')));
+    expect(preset.changes.map(brief)).toEqual(['S02<S01 lighting.preset operations->night']);
+    expect(preset.changes[0].within).toBe('control-center#1');
+
+    const big = factsOf(film(2, (s, i) => (s.lighting.exposure = i ? 1.5 : 1.0)));
+    expect(big.changes.map(brief)).toEqual(['S02<S01 lighting.exposure 1->1.5 review']);
+    expect(big.changes[0].note).toMatch(/0\.585 stop/);
+    const small = factsOf(film(2, (s, i) => (s.lighting.exposure = i ? 1.2 : 1.0)));
+    expect(small.changes.map(brief)).toEqual(['S02<S01 lighting.exposure 1->1.2']);
+    expect(Math.log2(1.2)).toBeLessThan(CONTINUITY_LIMITS.exposureStops);
+  });
+
+  it('different environment params make two scenes: only the place change is listed between them', () => {
+    const f = factsOf(
+      film(2, (s, i) => {
+        if (i === 1) {
+          s.environment.params = { ...s.environment.params, clock: '04:00' };
+          s.lighting = { preset: 'night', exposure: 2 };
+          researcher(s).holding = 'none';
+        }
+      }),
+    );
+    expect(f.scenes.map((s) => s.id)).toEqual(['control-center#1', 'control-center#2']);
+    expect(f.sequences).toEqual([]);
+    expect(f.changes.map(brief)).toEqual(['S02<S01 place control-center#1->control-center#2']);
+  });
+
+  it('a dissolve splits a sequence: equipment across it is not compared, lighting inside the scene still is', () => {
+    const f = factsOf(
+      film(3, (s, i) => {
+        if (i === 1) s.transitionOut = { type: 'dissolve', duration: 0.5 };
+        if (i === 2) {
+          researcher(s).holding = 'none';
+          s.lighting.preset = 'night';
+        }
+      }),
+    );
+    expect(f.sequences.map((q) => q.id)).toEqual(['S01-S02']);
+    expect(f.changes.map(brief)).toEqual(['S03<S02 lighting.preset operations->night']);
+  });
+
+  it('a scene is compared over its own shots, which need not be adjacent', () => {
+    const f = factsOf(
+      film(3, (s, i) => {
+        if (i === 1) {
+          s.environment = { template: 'lab-interior', params: {} };
+          s.lighting.preset = 'work';
+          s.camera.rig = { type: 'static', position: [2.6, 1.5, 4.6], target: [0.8, 1.1, 1.4] };
+          researcher(s).at = [1.2, 0, 1.6];
+        }
+        if (i === 2) s.lighting.preset = 'night';
+      }),
+    );
+    expect(f.changes.map(brief)).toEqual(['S02<S01 place control-center#1->lab-interior#1', 'S03<S02 place lab-interior#1->control-center#1', 'S03<S01 lighting.preset operations->night']);
+    expect(f.changes[2].within).toBe('control-center#1');
+  });
+
+  it('a track ending at 0 followed by a first key at 1 jumps across the cut (review); a continuous track lists nothing', () => {
+    const jump = factsOf(
+      film(2, (s, i) => {
+        s.tracks = {
+          'ctl.screens': i
+            ? [[0, 1]]
+            : [
+                [0, 1],
+                [2, 0],
+              ],
+        };
+      }),
+    );
+    expect(jump.changes.map(brief)).toEqual(['S02<S01 track ctl.screens 0->1 review']);
+    expect(jump.changes[0].note).toMatch(/jumps across the cut/);
+    // a ramp that ends at the cut and goes on from its value in the next shot: continuous (compared at the cut time, not
+    // on the last drawn frame, which is one frame short of it)
+    const ramp = factsOf(
+      film(2, (s, i) => {
+        s.tracks = {
+          'ctl.screens': i
+            ? [
+                [0, 0.5],
+                [2, 1],
+              ]
+            : [
+                [0, 0],
+                [2, 0.5],
+              ],
+        };
+      }),
+    );
+    expect(ramp.changes).toEqual([]);
+    expect(ramp.shots[0].tracks['ctl.screens']).toEqual({ first: 0, last: 0.5 });
+  });
+
+  it('a track on one side of a cut is listed with the other side unknown (the runtime default), not for review', () => {
+    const f = factsOf(film(2, (s, i) => i === 0 && (s.tracks = { 'post.shake': [[0, 0.4]] })));
+    expect(f.changes.map(brief)).toEqual(['S02<S01 track post.shake 0.4->null']);
+    expect(f.changes[0].note).toMatch(/runtime default/);
+  });
+
+  it('the camera profile is compared over the whole film, across scenes', () => {
+    const f = factsOf(
+      film(2, (s, i) => {
+        if (i === 1) s.environment.params = { ...s.environment.params, clock: '04:00' };
+        if (i === 1) s.look = { preset: 'low-key-mystery@1.1.0' };
+      }),
+    );
+    expect(f.changes.map(brief)).toEqual(['S02<S01 place control-center#1->control-center#2', 'S02<S01 camera.profile documentary-s35@1.0.0->cinema-ff-prime@1.0.0']);
+  });
+
+  it('the facts do not depend on the quality, are frozen, and refuse the plan of another spec', () => {
+    const raw = read(FILM);
+    expect(JSON.stringify(factsOf(raw, 'final'))).toBe(JSON.stringify(factsOf(raw, 'draft')));
+    expect(Object.isFrozen(factsOf(raw).changes)).toBe(true);
+    const other = specOf(film(2));
+    expect(() => continuityFacts(specOf(raw), productionPlan(other, { quality: 'draft', cyclesEnabled: false }))).toThrow(/production plan is of/);
+  });
+
+  it('every change kind has a scope, and the counts are by kind in CHANGE_KINDS order', () => {
+    for (const k of CHANGE_KINDS) expect(['production', 'scene', 'sequence']).toContain(CHANGE_SCOPE[k]);
+    const f = factsOf(read('projects/archive-001-the-last-signal/project.json'));
+    expect(Object.keys(f.counts.byKind)).toEqual(CHANGE_KINDS.filter((k) => f.counts.byKind[k]));
+  });
+});
+
+describe('continuity facts: the designed facts of testbed-production-film', () => {
+  const f = factsOf(read(FILM));
+
+  it('two scenes, one sequence S01–S04 (the dissolve S04→S05 and the change of place end it)', () => {
+    expect(f.scenes).toEqual([
+      { id: 'control-center#1', shots: ['S01', 'S02', 'S03', 'S04'] },
+      { id: 'lab-interior#1', shots: ['S05'] },
+    ]);
+    expect(f.sequences).toEqual([{ id: 'S01-S04', scene: 'control-center#1', shots: ['S01', 'S02', 'S03', 'S04'] }]);
+    expect(f.identities).toEqual({ operator: [identityHash(characters['operator-ops11'])], researcher: [identityHash(characters['researcher-hb04'])] });
+  });
+
+  it('the lighting change S02→S03, the grip change S03→S04 and the place change S04→S05 are listed, with both values', () => {
+    const find = (kind: string, shot: string) => f.changes.find((c) => c.kind === kind && c.shot === shot);
+    expect(find('lighting.rig', 'S03')).toMatchObject({ previousShot: 'S02', from: 'laboratory@1.0.0', to: 'low-key@1.0.0', within: 'control-center#1', review: false });
+    expect(find('cast.grip', 'S04')).toMatchObject({ previousShot: 'S03', cast: 'researcher', from: 'carry', to: 'read', within: 'S01-S04', review: false });
+    expect(find('place', 'S05')).toMatchObject({ previousShot: 'S04', from: 'control-center#1', to: 'lab-interior#1', within: null });
+  });
+
+  it('pins the whole list: the looks change on both cuts S02→S03 and S03→S04 (the lighting preset never does), nothing for review', () => {
+    // X11's review note: the film's looks also change S03→S04 (low-key-mystery → cold-scifi), so its light rig does too
+    expect(f.changes.map(brief)).toEqual([
+      'S03<S02 camera.profile documentary-s35@1.0.0->cinema-ff-prime@1.0.0',
+      'S03<S02 lighting.rig laboratory@1.0.0->low-key@1.0.0',
+      'S03<S02 look.preset lab-clean@1.1.0->low-key-mystery@1.1.0',
+      'S03<S02 look.atmosphere lab-haze@1.0.0->volumetric-shafts@1.0.0',
+      'S03<S02 look.grade cinematic-neutral@1.1.0->teal-amber@1.1.0',
+      'S04<S03 lighting.rig low-key@1.0.0->cold-scifi@1.0.0',
+      'S04<S03 look.preset low-key-mystery@1.1.0->cold-scifi@1.1.0',
+      'S04<S03 look.atmosphere volumetric-shafts@1.0.0->lab-haze@1.0.0',
+      'S04<S03 look.grade teal-amber@1.1.0->cold-scifi@1.1.0',
+      'S04<S03 cast.grip researcher carry->read',
+      'S04<S03 cast.expression researcher neutral->focus',
+      'S05<S04 place control-center#1->lab-interior#1',
+    ]);
+    expect(f.shots.map((s) => s.lighting.preset)).toEqual(['operations', 'operations', 'operations', 'operations', 'work']);
+    expect(continuityCheck(f).status).toBe('pass');
+  });
+
+  it('S01–S04 share their set inputs (equal place, props, light preset and no set track): the environment invariant compares them', () => {
+    expect(new Set(f.shots.slice(0, 4).map((s) => s.setInputs)).size).toBe(1);
+    expect(f.shots[4].setInputs).not.toBe(f.shots[0].setInputs);
+  });
+});
+
+describe('continuity: ARCHIVE 001–003 from their spec files (read only)', () => {
+  // A later edit of a film changes these numbers on purpose: re-pin them with the change, after looking at the list.
+  const PINNED: Record<string, { changes: number; review: number; byKind: Record<string, number> }> = {
+    'archive-001-the-last-signal': { changes: 46, review: 9, byKind: { place: 2, 'lighting.preset': 3, 'lighting.exposure': 8, 'cast.holding': 4, track: 29 } },
+    'archive-002-the-unsent-reply': { changes: 27, review: 5, byKind: { place: 4, 'lighting.preset': 3, 'lighting.exposure': 4, 'lighting.intent': 2, 'cast.expression': 1, track: 13 } },
+    'archive-003-the-third-signature': { changes: 36, review: 10, byKind: { place: 2, 'lighting.preset': 3, 'lighting.exposure': 5, 'cast.holding': 3, 'cast.expression': 3, track: 20 } },
+  };
+
+  for (const id of ARCHIVES)
+    it(`${id}: no invariant violated, the check passes, and the count of changes is pinned`, () => {
+      const f = factsOf(read(`projects/${id}/project.json`));
+      for (const hashes of Object.values(f.identities)) expect(hashes).toHaveLength(1);
+      const check = continuityCheck(f);
+      expect(check.status).toBe('pass');
+      expect((check.data as { violations: unknown[] }).violations).toEqual([]);
+      expect(f.counts).toEqual(PINNED[id]);
+    });
+});
+
+/** Records for the facts' shots: every cast member with the library identity, no set, no pose (then overridden). */
+function records(f: ContinuityFacts, edit: (r: ResolvedShotRecord) => void = () => undefined): ResolvedShotRecord[] {
+  return f.shots.map((s) => {
+    const r: ResolvedShotRecord = { shot: s.shot, backend: 'threejs', identities: Object.fromEntries(s.cast.map((c) => [c.cast, c.identity])) };
+    edit(r);
+    return r;
+  });
+}
+const pose = (x: number, z: number, headingDeg: number) => ({ position: [x, 0, z] as [number, number, number], heading: (headingDeg * Math.PI) / 180 });
+
+describe('resolved continuity: invariants and the state across cuts', () => {
+  const f = factsOf(read(FILM));
+
+  it('one identity per cast member over the run passes; two hashes for one cast member fail, naming the shots and both hashes', () => {
+    const ok = resolvedContinuity(f, records(f));
+    expect(ok.invariants.find((i) => i.id === 'identity')).toMatchObject({ tested: 9, untested: [], violations: [] });
+    expect(continuityCheck(f, ok).status).toBe('pass');
+
+    const bad = resolvedContinuity(
+      f,
+      records(f, (r) => {
+        if (r.shot === 'S03') r.identities.researcher = 'ffffffffffffffff';
+      }),
+    );
+    const [v] = bad.invariants.find((i) => i.id === 'identity')!.violations;
+    expect(v).toEqual({ invariant: 'identity', shot: 'S03', firstShot: 'S01', cast: 'researcher', hashes: [identityHash(characters['researcher-hb04']), 'ffffffffffffffff'] });
+    const check = continuityCheck(f, bad);
+    expect(check.status).toBe('fail');
+    expect(check.detail).toContain('researcher is ffffffffffffffff in S03');
+    expect(check.detail).toContain(`but ${identityHash(characters['researcher-hb04'])} in S01`);
+  });
+
+  it('a Cycles shot built from an older library definition fails the identity invariant against the Three.js shots (run records)', () => {
+    const spec = specOf(read(FILM));
+    const stale = { ...characters['researcher-hb04'], height: characters['researcher-hb04'].height + 0.01 };
+    const shots = {
+      S01: { backend: 'threejs' as const },
+      S02: { backend: 'cycles' as const, cycles: { identities: { researcher: identityHash(stale), operator: identityHash(characters['operator-ops11']) }, warnings: [] } },
+    };
+    const recs = runRecords(spec, shots);
+    expect(recs.map((r) => [r.shot, r.backend])).toEqual([
+      ['S01', 'threejs'],
+      ['S02', 'cycles'],
+    ]);
+    expect(recs[0].identities).toEqual(drawnIdentities(spec, spec.shots[0]));
+    const check = continuityCheck(f, resolvedContinuity(f, recs));
+    expect(check.status).toBe('fail');
+    expect(check.detail).toBe(`identity: researcher is ${identityHash(stale)} in S02 but ${identityHash(characters['researcher-hb04'])} in S01`);
+  });
+
+  it('unequal set hashes for equal set inputs fail; shots with other set inputs are not compared', () => {
+    const sets: Record<string, string> = { S01: 'a'.repeat(64), S02: 'a'.repeat(64), S03: 'a'.repeat(64), S04: 'b'.repeat(64), S05: 'c'.repeat(64) };
+    const bad = resolvedContinuity(
+      f,
+      records(f, (r) => (r.setSha256 = sets[r.shot])),
+    );
+    const env = bad.invariants.find((i) => i.id === 'environment')!;
+    // S05 is alone in its scene: nothing to compare it with, so it is neither tested nor untested
+    expect(env).toMatchObject({ tested: 4, untested: [] });
+    expect(env.violations).toEqual([{ invariant: 'environment', shot: 'S04', firstShot: 'S01', scene: 'control-center#1', hashes: ['a'.repeat(64), 'b'.repeat(64)] }]);
+    expect(continuityCheck(f, bad).detail).toMatch(/^environment: scene control-center#1 exports set b+ in S04 but a+ in S01/);
+
+    const ok = resolvedContinuity(
+      f,
+      records(f, (r) => (r.setSha256 = r.shot === 'S05' ? 'c'.repeat(64) : 'a'.repeat(64))),
+    );
+    expect(continuityCheck(f, ok).status).toBe('pass');
+    // a shot of the compared group without a set hash is named, not passed over
+    const partial = resolvedContinuity(
+      f,
+      records(f, (r) => r.shot !== 'S02' && (r.setSha256 = 'a'.repeat(64))),
+    );
+    expect(partial.invariants.find((i) => i.id === 'environment')!.untested).toEqual(['S02: no set hash in the record']);
+  });
+
+  it('measures each cast member across each cut of the sequence, in metres and degrees; beyond the limits it is for review', () => {
+    const at: Record<string, { first: ReturnType<typeof pose>; last: ReturnType<typeof pose> }> = {};
+    const res = resolvedContinuity(
+      f,
+      records(f, (r) => {
+        const i = Number(r.shot.slice(1));
+        r.poses = Object.fromEntries(
+          Object.keys(r.identities).map((c) => {
+            // the researcher ends S02 at x = 1.70 and starts S03 1 m further; everything else carries over exactly
+            const shift = c === 'researcher' && i === 3 ? 1 : 0;
+            at[c] = { first: pose(1.7 + shift, -4.05, -103.24), last: pose(1.7 + shift, -4.05, -103.24) };
+            return [c, at[c]];
+          }),
+        );
+      }),
+    );
+    expect(res.state.map((s) => `${s.previousShot}→${s.shot} ${s.cast} ${s.distanceM} ${s.headingDeg} ${s.review}`)).toEqual([
+      'S01→S02 operator 0 0 false',
+      'S01→S02 researcher 0 0 false',
+      'S02→S03 operator 0 0 false',
+      'S02→S03 researcher 1 0 true',
+      'S03→S04 operator 0 0 false',
+      'S03→S04 researcher 1 0 true',
+    ]);
+    expect(res.unmeasured).toEqual([]);
+    // the cast member list order is the first shot's; the S04 operator is offscreen but still measured
+    const check = continuityCheck(f, res);
+    expect(check.status).toBe('pass');
+    expect(check.detail).toContain('state: 6 cut(s) measured, 2 for review, 0 not measured');
+  });
+
+  it('a heading difference is the smallest angle (179° and −179° are 2° apart), and a cut without poses is named', () => {
+    expect(headingDifferenceDeg(Math.PI * (179 / 180), -Math.PI * (179 / 180))).toBeCloseTo(2, 9);
+    expect(headingDifferenceDeg(0, Math.PI * 4 + 0.1)).toBeCloseTo((0.1 * 180) / Math.PI, 9);
+    const res = resolvedContinuity(f, records(f));
+    expect(res.state).toEqual([]);
+    expect(res.unmeasured).toEqual(['S01→S02 operator', 'S01→S02 researcher', 'S02→S03 operator', 'S02→S03 researcher', 'S03→S04 operator', 'S03→S04 researcher']);
+  });
+
+  it('refuses a record of an unknown shot and two records of one shot', () => {
+    expect(() => resolvedContinuity(f, [{ shot: 'S99', backend: 'threejs', identities: {} }])).toThrow(/S99/);
+    const r: ResolvedShotRecord = { shot: 'S01', backend: 'threejs', identities: {} };
+    expect(() => resolvedContinuity(f, [r, r])).toThrow(/two records of shot S01/);
+  });
+
+  it('names what the records do not hold instead of passing it', () => {
+    const res = resolvedContinuity(f, [{ shot: 'S01', backend: 'threejs', identities: { researcher: f.identities.researcher[0] } }]);
+    expect(res.invariants.find((i) => i.id === 'identity')!.untested).toEqual([
+      'S01 operator: no identity in the record',
+      'S02 operator: no record',
+      'S02 researcher: no record',
+      'S03 operator: no record',
+      'S03 researcher: no record',
+      'S04 researcher: no record',
+      'S04 operator: no record',
+      'S05 researcher: no record',
+    ]);
+  });
+});
+
+describe('the continuity check never warns', () => {
+  it('returns pass or fail only, over every spec of the repository and every synthetic case above', () => {
+    const statuses = new Set<string>();
+    const specs = ['projects', 'testbeds'].flatMap((tree) =>
+      fs
+        .readdirSync(path.join(REPO, tree), { withFileTypes: true })
+        .filter((d) => d.isDirectory() && fs.existsSync(path.join(REPO, tree, d.name, 'project.json')))
+        .map((d) => `${tree}/${d.name}/project.json`),
+    );
+    for (const file of specs) {
+      const f = factsOf(read(file));
+      statuses.add(continuityCheck(f).status);
+      statuses.add(continuityCheck(f, resolvedContinuity(f, records(f))).status);
+      statuses.add(
+        continuityCheck(
+          f,
+          resolvedContinuity(
+            f,
+            records(f, (r) => {
+              for (const c of Object.keys(r.identities)) r.identities[c] = r.shot;
+            }),
+          ),
+        ).status,
+      );
+    }
+    expect([...statuses].sort()).toEqual(['fail', 'pass']);
+  });
+});
+
+describe('resolveShots with an injected session (no Chromium)', () => {
+  it('records identities, poses on the first and last editorial frames, camera continuity and the set where it is compared', async () => {
+    const spec = specOf(read(FILM));
+    const f = factsOf(read(FILM));
+    const calls: string[] = [];
+    let loaded = '';
+    const session: ContinuitySession = {
+      load: async (p) => {
+        loaded = p.shot.id;
+        calls.push(`load ${loaded}`);
+      },
+      sample: async (frame) => ({ camera: { position: [frame * 0.001, 1.5, 3], quaternion: [0, 0, 0, 1], fovDeg: 40 } }),
+      feet: async (frames) => {
+        calls.push(`feet ${loaded} ${frames.join(',')}`);
+        const shot = spec.shots.find((s) => s.id === loaded)!;
+        return Object.fromEntries(shot.characters.map((c) => [c.cast, frames.map((frame) => ({ frame, root: [frame, 0, 0] as [number, number, number], heading: 0 }))]));
+      },
+      exportSet: async () => {
+        calls.push(`set ${loaded}`);
+        // a minimal GLB: header and a JSON chunk naming the shot's scene only
+        const json = Buffer.from(JSON.stringify({ asset: { version: '2.0' } }).padEnd(24, ' '));
+        const glb = Buffer.alloc(12 + 8 + json.length);
+        glb.writeUInt32LE(0x46546c67, 0);
+        glb.writeUInt32LE(2, 4);
+        glb.writeUInt32LE(glb.length, 8);
+        glb.writeUInt32LE(json.length, 12);
+        glb.writeUInt32LE(0x4e4f534a, 16);
+        json.copy(glb, 20);
+        return { glb };
+      },
+    };
+    const res = await resolveShots(session, spec, f);
+    // the set is exported for S01–S04 (one scene, equal set inputs) and not for S05 (alone in its scene)
+    expect(calls.filter((c) => c.startsWith('set'))).toEqual(['set S01', 'set S02', 'set S03', 'set S04']);
+    expect(calls.filter((c) => c.startsWith('feet'))).toEqual(f.shots.map((s) => `feet ${s.shot} 0,${s.frames - 1}`));
+    expect(res.map((r) => r.record.shot)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05']);
+    expect(res[0].record.identities).toEqual(drawnIdentities(spec, spec.shots[0]));
+    expect(res[1].record.poses!.researcher).toEqual({ first: { position: [0, 0, 0], heading: 0 }, last: { position: [f.shots[1].frames - 1, 0, 0], heading: 0 } });
+    expect(res.every((r) => r.camera && r.camera.findings.length === 0)).toBe(true);
+    expect(res[3].camera!.frames).toBe(f.shots[3].renderFrames);
+    const resolved = resolvedContinuity(
+      f,
+      res.map((r) => r.record),
+    );
+    expect(resolved.invariants.find((i) => i.id === 'environment')).toMatchObject({ tested: 4, violations: [] });
+    await expect(resolveShots(session, spec, f, { shots: ['S09'] })).rejects.toThrow(/no shot "S09"/);
+  });
+});
+
+describe('the continuity CLI without --resolve (reads the spec, writes nothing)', () => {
+  const cli = (...args: string[]) => spawnSync(process.execPath, ['--import', 'tsx', path.join(REPO, 'src/cli/continuity.ts'), ...args], { encoding: 'utf8', cwd: REPO });
+
+  it('prints the changes and the check of a film, and --json prints the facts', () => {
+    const r = cli('testbed-production-film');
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('S04 ← S03  cast.grip researcher: carry → read  [S01-S04]');
+    expect(r.stdout).toMatch(/check continuity: PASS — 12 change\(s\) listed/);
+    const j = cli('testbed-production-film', '--json');
+    expect(j.status, j.stderr).toBe(0);
+    expect(JSON.parse(j.stdout)).toEqual(JSON.parse(JSON.stringify(factsOf(read(FILM)))));
+  });
+
+  it('exits 1 with the reason for an unknown project or option', () => {
+    const r = cli('no-such-project');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/Project "no-such-project" not found/);
+    const o = cli('testbed-production-film', '--resolv');
+    expect(o.status).toBe(1);
+    expect(o.stderr).toMatch(/^usage:/);
+  });
+});
