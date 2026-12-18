@@ -48,15 +48,21 @@ and its garment engine are opt-in and disabled by default (docs/physics/FEATURE_
 
 `npm run deps:report -- --check` (`npmLockProblems` in `scripts/lib/deps-checks.mjs`) loads `@npmcli/arborist` and
 `npm-package-arg` from the npm that runs it (`npm_execpath`, else the npm that ships with node), not from
-`package.json`: no dependency is added, and the modules exist before `npm ci`, which is when CI runs the check. They
-are the code that reads the lock when npm installs it, so the gate judges the lock as that npm does: it loads the lock
-offline (`loadVirtual`), compares the lock's dependency flags with the flags npm computes (`lib/calc-dep-flags.js`,
-`lib/reset-dep-flags.js`), lists the dependencies npm would resolve again outside the lock, and checks the gate's own
-spec rule against `npm-package-arg` in the tests. The loader refuses any module that resolves inside the project or
-its `node_modules`, so the check never runs code the project installs. The coupling is deliberate: those are npm's
-internal modules (npm 10.9.9, arborist 8.0.5 and npm-package-arg 12.0.2 when this was written). An npm that moves or
-changes them makes the check fail closed with a message saying how to run it, and the gate must then be updated; it
-never falls back to the project's modules.
+`package.json`: no dependency is added, and the modules exist before `npm ci`, which is when CI and
+`scripts/setup.sh` run the check. They are the code that reads the lock when npm installs it, so the gate judges the
+lock as that npm does: it loads the lock offline (`loadVirtual`), compares the lock's dependency flags with the flags
+npm computes (`lib/calc-dep-flags.js`, `lib/reset-dep-flags.js`), lists the dependencies npm would resolve again
+outside the lock, and checks the gate's own spec rule against `npm-package-arg` in the tests. The loader refuses any
+module that resolves inside the project or its `node_modules`, so the check never runs code the project installs.
+
+The coupling is deliberate: those are npm's internal modules, with no promise of stability. The gate was written
+against npm 10.9.9 (arborist 8.0.5, npm-package-arg 12.0.2). With the modules of npm 9.9.4 (arborist 6.5.1), 11.21.3
+(arborist 9.9.4) and 12.2.3 (arborist 10.0.5) it gave the same verdicts on this repository's lock and on three
+crafted locks (a peer that resolves to a nested copy, a `dev` flag on a runtime package, a URL spec). An npm that
+moves these modules, or changes them so that the gate cannot use them, makes the check fail closed, with a message
+that says how to run it or that the gate needs an update; it never falls back to the project's modules and never
+passes without npm's verdict. An npm that changes what they mean without breaking them would not be noticed: review
+the gate when the npm major changes.
 
 ## Measured performance (4 vCPU cloud container, no GPU)
 

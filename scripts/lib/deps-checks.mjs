@@ -553,37 +553,42 @@ export async function npmLockProblems(root, cli = npmCliPath()) {
     return [`npm cannot load the lock: ${err.message}`];
   }
   const problems = [];
-  const entries = JSON.parse(fs.readFileSync(tree.meta.filename, 'utf8')).packages ?? {};
-  const cast = (f) => ({ extraneous: !!f.extraneous, dev: !!f.dev, optional: !!f.optional, devOptional: !!(f.devOptional || f.dev || f.optional), peer: !!f.peer });
-  const written = (node) => (node.extraneous ? { extraneous: true } : { dev: node.dev, optional: node.optional, devOptional: node.devOptional && !node.dev && !node.optional, peer: node.peer });
-  const label = (f) => DEP_FLAGS.filter((k) => f[k] && !(k === 'devOptional' && (f.dev || f.optional))).join(' and ');
-  const nodes = [...tree.inventory.values()].filter((node) => !node.isRoot && !node.isLink);
-  const fromLock = new Map(nodes.map((node) => [node, cast(isMap(entries[node.location]) ? entries[node.location] : {})]));
-  npm.resetDepFlags(tree);
-  npm.calcDepFlags(tree);
-  for (const [node, lock] of fromLock) {
-    const computed = cast(written(node));
-    if (DEP_FLAGS.some((k) => lock[k] !== computed[k])) problems.push(`${node.location}: the lock marks it ${label(lock) || 'with no flag'}, npm computes ${label(computed) || 'no flag'}`);
-  }
-  for (const node of tree.inventory.values()) {
-    const from = node.isRoot ? 'package.json' : node.location;
-    const bundled = new Set(node.isProjectRoot || node.isWorkspace ? [] : (node.package.bundleDependencies ?? []));
-    for (const edge of node.edgesOut.values()) {
-      try {
-        const error = edge.error;
-        if (!error || (error === 'MISSING' && edge.optional)) continue;
-        // where npm takes such a dependency from (build-ideal-tree.js, #buildDepStep and #problemEdges)
-        const source =
-          node.hasShrinkwrap || edge.to?.inShrinkwrap
-            ? "npm takes it from a package's own npm-shrinkwrap.json, not from the lock"
-            : bundled.has(edge.name)
-              ? `npm takes it from the bundle in ${from}'s tarball, not from the lock`
-              : 'npm ci would resolve it again, outside the lock';
-        problems.push(`${from} → ${edge.name}@${edge.spec}: ${error}: ${source}`);
-      } catch (err) {
-        problems.push(`${from} → ${edge.name}: npm cannot evaluate this dependency (${err.message})`);
+  try {
+    const entries = JSON.parse(fs.readFileSync(tree.meta.filename, 'utf8')).packages ?? {};
+    const cast = (f) => ({ extraneous: !!f.extraneous, dev: !!f.dev, optional: !!f.optional, devOptional: !!(f.devOptional || f.dev || f.optional), peer: !!f.peer });
+    const written = (node) => (node.extraneous ? { extraneous: true } : { dev: node.dev, optional: node.optional, devOptional: node.devOptional && !node.dev && !node.optional, peer: node.peer });
+    const label = (f) => DEP_FLAGS.filter((k) => f[k] && !(k === 'devOptional' && (f.dev || f.optional))).join(' and ');
+    const nodes = [...tree.inventory.values()].filter((node) => !node.isRoot && !node.isLink);
+    const fromLock = new Map(nodes.map((node) => [node, cast(Object.hasOwn(entries, node.location) && isMap(entries[node.location]) ? entries[node.location] : {})]));
+    npm.resetDepFlags(tree);
+    npm.calcDepFlags(tree);
+    for (const [node, lock] of fromLock) {
+      const computed = cast(written(node));
+      if (DEP_FLAGS.some((k) => lock[k] !== computed[k])) problems.push(`${node.location}: the lock marks it ${label(lock) || 'with no flag'}, npm computes ${label(computed) || 'no flag'}`);
+    }
+    for (const node of tree.inventory.values()) {
+      const from = node.isRoot ? 'package.json' : node.location;
+      const bundled = new Set(node.isProjectRoot || node.isWorkspace ? [] : (node.package.bundleDependencies ?? []));
+      for (const edge of node.edgesOut.values()) {
+        try {
+          const error = edge.error;
+          if (!error || (error === 'MISSING' && edge.optional)) continue;
+          // where npm takes such a dependency from (build-ideal-tree.js, #buildDepStep and #problemEdges)
+          const source =
+            node.hasShrinkwrap || edge.to?.inShrinkwrap
+              ? "npm takes it from a package's own npm-shrinkwrap.json, not from the lock"
+              : bundled.has(edge.name)
+                ? `npm takes it from the bundle in ${from}'s tarball, not from the lock`
+                : 'npm ci would resolve it again, outside the lock';
+          problems.push(`${from} → ${edge.name}@${edge.spec}: ${error}: ${source}`);
+        } catch (err) {
+          problems.push(`${from} → ${edge.name}: npm cannot evaluate this dependency (${err.message})`);
+        }
       }
     }
+  } catch (err) {
+    // an npm whose arborist differs from the one this was written for (NPM_MODULES): no verdict is a failed check
+    problems.push(`npm's arborist, loaded from ${cli}, cannot judge the lock (${err?.message ?? err}): the gate needs an update for this npm (docs/TECH_STACK.md)`);
   }
   return problems;
 }

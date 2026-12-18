@@ -637,13 +637,24 @@ describe('dependency gate: adversarial review', () => {
   it('CI runs the check before npm ci, so a lock that breaks a rule fails before any install script runs', () => {
     // the script needs nothing that npm installs: it imports only node's own modules and its library, and the library
     // loads code only through loadNpm, which takes npm's own modules and refuses the project's (tested below)
-    const staticImports = (file: string) => [...fs.readFileSync(path.join(ROOT, 'scripts', file), 'utf8').matchAll(/^import [^;]* from '([^']+)';$/gm)].map((m) => m[1]);
-    expect(staticImports('deps-report.mjs').every((m) => m.startsWith('node:') || m.startsWith('./lib/'))).toBe(true);
-    expect(staticImports(path.join('lib', 'deps-checks.mjs')).every((m) => m.startsWith('node:'))).toBe(true);
-    const library = fs.readFileSync(path.join(ROOT, 'scripts', 'lib', 'deps-checks.mjs'), 'utf8');
-    expect(library).not.toMatch(/\bimport\s*\(/);
+    const source = (file: string) => fs.readFileSync(path.join(ROOT, 'scripts', file), 'utf8');
+    // every module a file names in an import or a re-export, whatever the statement's form (default, named, bare, over several lines)
+    const imported = (text: string) => [...text.matchAll(/^import\b[^'"`;]*?['"]([^'"]+)['"]|^export\b[^'"`;=()]*?\bfrom\s*['"]([^'"]+)['"]/gm)].map((m) => m[1] ?? m[2]);
+    expect(imported("import a from 'x';\nimport 'y';\nimport {\n  b,\n} from \"z\";\nexport * from 'w';\nexport const c = 'not a module';")).toEqual(['x', 'y', 'z', 'w']);
+    const report = source('deps-report.mjs');
+    const library = source(path.join('lib', 'deps-checks.mjs'));
+    expect(imported(report).length).toBeGreaterThan(0);
+    expect(imported(report).filter((m) => !m.startsWith('node:') && m !== './lib/deps-checks.mjs')).toEqual([]);
+    expect(imported(library).length).toBeGreaterThan(0);
+    expect(imported(library).filter((m) => !m.startsWith('node:'))).toEqual([]);
+    // no other way to load code: no dynamic import in either file, no require in the script, and in the library only
+    // loadNpm's own createRequire, from the npm CLI's path
+    for (const text of [report, library]) expect(text).not.toMatch(/\bimport\s*\(/);
+    expect(report).not.toMatch(/\brequire\b|\bcreateRequire\b/);
     expect([...library.matchAll(/createRequire\(/g)]).toHaveLength(1);
-    expect(library.slice(library.indexOf('export function loadNpm('))).toContain('createRequire(path.resolve(cli))');
+    const loader = library.slice(library.indexOf('export function loadNpm('), library.indexOf('\n}\n', library.indexOf('export function loadNpm(')));
+    expect(loader).toContain('createRequire(path.resolve(cli))');
+    expect(library.replace(loader, '')).not.toMatch(/\brequire\s*[.(]/);
     const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
     const job = ci.slice(ci.indexOf('\n  static-and-unit:'), ci.indexOf('\n  integration-render:'));
     expect(job.indexOf('deps:report -- --check')).toBeGreaterThan(0);
@@ -652,15 +663,8 @@ describe('dependency gate: adversarial review', () => {
 });
 
 // npm's own view: the lock loaded by the arborist of the npm that installs it, its flags compared with the flags npm
-// computes, and the dependencies npm would resolve again. These tests need npm's own modules, as the check does.
-const npmLoadable = (() => {
-  try {
-    loadNpm(ROOT);
-    return true;
-  } catch {
-    return false;
-  }
-})();
+// computes, and the dependencies npm would resolve again. These tests need npm's own modules, as the check does: where
+// they cannot be loaded the check fails, and so do they.
 const tmpDirs: string[] = [];
 afterAll(() => {
   for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
@@ -695,6 +699,37 @@ describe("npm's own view of the lock", () => {
     expect(problems[0]).toMatch(/^npm's own @npmcli\/arborist and npm-package-arg cannot be loaded from .*: run the check through npm, `npm run -s deps:report -- --check`/);
   });
 
+  it('an npm whose arborist the gate cannot work with fails the check: no verdict is not a pass', async () => {
+    // a stand-in for an npm that changed its internals, outside the project (the loader refuses modules inside it)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deps-npm-'));
+    tmpDirs.push(dir);
+    const file = (name: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      fs.writeFileSync(path.join(dir, name), text);
+    };
+    const arborist = 'npm/node_modules/@npmcli/arborist';
+    file('npm/bin/npm-cli.js', '');
+    file(`${arborist}/package.json`, JSON.stringify({ name: '@npmcli/arborist', version: '99.0.0', main: 'lib/index.js' }));
+    file(
+      `${arborist}/lib/index.js`,
+      `module.exports = class Arborist {
+  constructor({ path }) { this.path = path; }
+  async loadVirtual() { return { meta: { filename: require('node:path').join(this.path, 'package-lock.json') }, inventory: new Map() }; }
+};`,
+    );
+    file(`${arborist}/lib/calc-dep-flags.js`, `module.exports = () => { throw new Error('calcDepFlags takes other arguments now'); };`);
+    file(`${arborist}/lib/reset-dep-flags.js`, 'module.exports = () => {};');
+    file('npm/node_modules/npm-package-arg/package.json', JSON.stringify({ name: 'npm-package-arg', version: '99.0.0', main: 'index.js' }));
+    file('npm/node_modules/npm-package-arg/index.js', 'module.exports = {};');
+    const cli = path.join(dir, 'npm', 'bin', 'npm-cli.js');
+    expect(await npmLockProblems(ROOT, cli)).toEqual([
+      `npm's arborist, loaded from ${cli}, cannot judge the lock (calcDepFlags takes other arguments now): the gate needs an update for this npm (docs/TECH_STACK.md)`,
+    ]);
+    // a module that npm no longer ships at that path
+    fs.rmSync(path.join(dir, arborist, 'lib', 'reset-dep-flags.js'));
+    expect(await npmLockProblems(ROOT, cli)).toEqual([expect.stringMatching(/^npm's own @npmcli\/arborist and npm-package-arg cannot be loaded from .*reset-dep-flags\.js/)]);
+  });
+
   it("the loader refuses the project's own modules, through a linked node_modules too, and never runs them", () => {
     const marker = path.join(os.tmpdir(), `fae-deps-ran-${process.pid}`);
     const fakeNpm = (dir: string) => {
@@ -718,7 +753,7 @@ describe("npm's own view of the lock", () => {
     expect(fs.existsSync(marker)).toBe(false);
   });
 
-  it.runIf(npmLoadable)('the repository passes: its lock and package.json, and npm agrees with every flag and finds every dependency', async () => {
+  it('the repository passes: its lock and package.json, and npm agrees with every flag and finds every dependency', async () => {
     const files = loadNpm(ROOT).files;
     for (const file of Object.values(files)) expect(file.startsWith(fs.realpathSync(ROOT) + path.sep), file).toBe(false);
     expect(lockfileProblems(JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')))).toEqual([]);
@@ -726,7 +761,7 @@ describe("npm's own view of the lock", () => {
     expect(await npmLockProblems(ROOT)).toEqual([]);
   });
 
-  it.runIf(npmLoadable)('a full check loads no module from the project or its node_modules', () => {
+  it('a full check loads no module from the project or its node_modules', () => {
     // a fresh node, as CI runs the check: every CommonJS module it loads is one of npm's (the check's own files are ES modules)
     const script = `import { npmLockProblems } from ${JSON.stringify(path.join(ROOT, 'scripts', 'lib', 'deps-checks.mjs'))};
 import { createRequire } from 'node:module';
@@ -741,7 +776,7 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     expect(out.files.filter((file: string) => !file.startsWith(npmDir + path.sep))).toEqual([]);
   });
 
-  it.runIf(npmLoadable)('registrySpec agrees with npm-package-arg, as npm loads it, on every spec of the repository and on each kind of spec', () => {
+  it('registrySpec agrees with npm-package-arg, as npm loads it, on every spec of the repository and on each kind of spec', () => {
     const { npa } = loadNpm(ROOT);
     const kind = (spec: string) => {
       try {
@@ -781,7 +816,7 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     expect(new Set(table.map(kind))).toEqual(new Set(['registry', 'git', 'remote', 'file', 'directory', 'invalid']));
   });
 
-  it.runIf(npmLoadable)("a lock flag that differs from npm's own is reported: an optional, dev or peer lie, and the forms the pure rules miss", async () => {
+  it("a lock flag that differs from npm's own is reported: an optional, dev or peer lie, and the forms the pure rules miss", async () => {
     const required = (extra: Record<string, unknown>) => npmProject({ dependencies: { x: '1.0.0' } }, { 'node_modules/x': entry('x', '1.0.0', extra) });
     // an optional flag on a required package: npm 10.9.9 `npm ci` removed the project when such a package failed
     for (const optional of [true, 1, 'false'])
@@ -814,7 +849,7 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     expect(await npmLockProblems(peers(1))).toEqual([]);
   });
 
-  it.runIf(npmLoadable)('a lock that makes npm ci re-resolve a dependency is reported: npm then keeps the optional flag of the copy it moves to', async () => {
+  it('a lock that makes npm ci re-resolve a dependency is reported: npm then keeps the optional flag of the copy it moves to', async () => {
     // r's peer x resolves to r's own nested copy (PEER LOCAL), so `npm ci` resolves it again, keeps the outer copy the lock
     // marks optional and prunes the nested one: npm 10.9.9 then removed the project when x failed. The pure rules see
     // only the nested copy, which they count as required, and pass the lock.
@@ -834,7 +869,7 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     ]);
   });
 
-  it.runIf(npmLoadable)('a dependency npm would not take from the lock is reported, with where npm takes it from', async () => {
+  it('a dependency npm would not take from the lock is reported, with where npm takes it from', async () => {
     const url = 'http://127.0.0.1:47311/x/evil-url.tgz';
     const via = (spec: string) =>
       npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { evil: spec } }), 'node_modules/evil': entry('evil', '1.0.0') });
@@ -867,7 +902,7 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     ]);
   });
 
-  it.runIf(npmLoadable)('a lock npm cannot load fails the check', async () => {
+  it('a lock npm cannot load fails the check', async () => {
     expect(await npmLockProblems(npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { b: 1 } }) }))).toEqual([
       'npm cannot load the lock: must provide string spec',
     ]);
