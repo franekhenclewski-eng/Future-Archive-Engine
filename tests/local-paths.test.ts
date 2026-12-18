@@ -30,6 +30,8 @@ describe('withoutLocalPaths', () => {
     expect(withoutLocalPaths('cwd /srv/fae', plain)).toBe('cwd .');
     expect(withoutLocalPaths('/srv/fae', plain)).toBe('.');
     expect(withoutLocalPaths('ran in /srv/fae.', plain)).toBe('ran in ..');
+    // whitespace on either side is a boundary: BEFORE and AFTER are String.raw, so `\s` reaches the RegExp as `\s`
+    expect(withoutLocalPaths('cwd /srv/fae then\t/home/user exited', plain)).toBe('cwd . then\t~ exited');
     expect(withoutLocalPaths('at render (file:///srv/fae/src/x.ts:3:1)', plain)).toBe('at render (file://./src/x.ts:3:1)');
     expect(withoutLocalPaths('blender --python=/srv/fae/src/engines/cycles/blender/x.py', plain)).toBe('blender --python=./src/engines/cycles/blender/x.py');
   });
