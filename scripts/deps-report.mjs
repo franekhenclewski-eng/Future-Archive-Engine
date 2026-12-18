@@ -13,8 +13,9 @@
  *                                              the lock and the repository root say. scripts/setup.sh runs it before
  *                                              `npm ci`, where a stale document must not stop a session
  * The allow-lists and the checks are in scripts/lib/deps-checks.mjs. Both checks run before `npm ci`: they import
- * nothing the project installs, and load only the arborist that ships with npm (run them through npm:
- * `npm run -s deps:report -- --check`).
+ * nothing the project installs, and load only the arborist that ships with npm (npm_execpath, else the npm next to
+ * node). Run them with plain node, never through `npm run`: npm applies the project .npmrc to `npm run`, whose
+ * script-shell or node-options would replace the gate or load code into it, and node reads no .npmrc.
  */
 import fs from 'node:fs';
 import { INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockEntryName, lockfileProblems, npmLockProblems, projectProblems } from './lib/deps-checks.mjs';

@@ -71,32 +71,39 @@ Policy:
 - MPL-2.0 (dev tooling, unmodified);
 - LGPL-3.0-or-later (libvips binaries of `sharp`, dynamically linked, unmodified).
 
-`npm run deps:report -- --check` fails on anything else, including `UNKNOWN`.
+The dependency gate (`node scripts/deps-report.mjs --check`) fails on anything else, including `UNKNOWN`.
 
-## What `npm run deps:report -- --check` verifies, and what it does not
+## What `node scripts/deps-report.mjs --check` verifies, and what it does not
 
 It reads only `package.json`, `package-lock.json`, the project `.npmrc`, the names in the repository root and this
 file, offline, and needs no `node_modules`: it runs before `npm ci`, so a lock that breaks a rule fails before any
 install script runs. Besides its own rules it loads the lock with the arborist of the npm that installs it: `@npmcli/arborist` and
 `npm-package-arg` from the npm that runs the check (`npm_execpath`, else the npm that ships with node), never from
-the project or its `node_modules` (the loader refuses those, links followed). Run it through npm:
-`npm run -s deps:report -- --check`. These are npm's internal modules: an npm that moves or changes them makes the
-check fail until the gate is updated (docs/TECH_STACK.md). The rules are in `scripts/lib/deps-checks.mjs` and tested in
-`tests/deps-report.test.ts`.
+the project or its `node_modules` (the loader refuses those, links followed). Run it with plain node, never through
+`npm run` (below): `node scripts/deps-report.mjs --check`. It then judges the lock with the npm that ships with that
+node; `npm_execpath` set to another npm's `bin/npm-cli.js` makes it use that one. These are npm's internal modules: an
+npm that moves or changes them makes the check fail until the gate is updated (docs/TECH_STACK.md). The rules are in
+`scripts/lib/deps-checks.mjs` and tested in `tests/deps-report.test.ts`.
 
 The order is always the gate, then `npm ci`, then `npm run check`, because `npm ci` runs the install scripts of
 the lock it is given:
-- CI runs `npm run -s deps:report -- --check` as the step before `npm ci` (`static-and-unit` in
+- CI runs `node scripts/deps-report.mjs --check` as the step before `npm ci` (`static-and-unit` in
   `.github/workflows/ci.yml`);
-- `scripts/setup.sh` runs `npm run -s deps:report -- --check-lock` before its `npm ci` and stops when it fails.
+- `scripts/setup.sh` runs `node scripts/deps-report.mjs --check-lock` before its `npm ci` and stops when it fails.
   `--check-lock` is the same check without the last rule below, the generated part of this file: a stale document
   must not stop a session, and that rule protects no install;
 - by hand, on a branch whose lock someone else wrote (a Dependabot branch, for example): run
-  `npm run -s deps:report -- --check-lock` before `npm ci`, never after it.
+  `node scripts/deps-report.mjs --check-lock` before `npm ci`, never after it.
+
+Always with plain node, never through `npm run`: npm applies the project `.npmrc` to `npm run`, so the gate could not
+vouch for that file there. With `script-shell=/bin/true` in it, npm 10.9.9 `npm run -s deps:report -- --check-lock`
+ran that shell in place of the gate, printed nothing and exited 0, and `node-options` loads code into the gate's own
+process. node reads no `.npmrc`, and the gate reports every setting there that is not reviewed (below).
 
 The gate is the checked-out branch's own code. It says nothing about a branch that also changes
-`scripts/deps-report.mjs`, `scripts/lib/deps-checks.mjs` or the `scripts` of `package.json`: read those changes
-first. An option the script does not know is an error (exit 2), so a mistyped mode does not pass for a check.
+`scripts/deps-report.mjs`, `scripts/lib/deps-checks.mjs` or the step that runs it (`.github/workflows/ci.yml`,
+`scripts/setup.sh`): read those changes first. An option the script does not know is an error (exit 2), so a
+mistyped mode does not pass for a check.
 
 `--check` fails when:
 - a locked package's `license` does not satisfy the licence allow-list. The field is read as an SPDX expression:
@@ -188,8 +195,8 @@ first. An option the script does not know is an error (exit 2), so a mistyped mo
   npm 10.9.9 `npm ci` removed the project for a lock whose peer resolved to a nested copy while the outer copy, which
   npm moved the dependency to, was marked optional; the pure rules saw only the nested copy. When a bundle or a
   package's own npm-shrinkwrap.json provides a dependency, the message says so;
-- npm cannot load the lock, or npm's own modules cannot be loaded (another npm layout, or the check run outside npm
-  with no npm next to node): the check fails closed;
+- npm cannot load the lock, or npm's own modules cannot be loaded (another npm layout, or no npm next to node and no
+  `npm_execpath`): the check fails closed;
 - the generated part of this file is out of date.
 
 It does not check:

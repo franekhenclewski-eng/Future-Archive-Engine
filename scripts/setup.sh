@@ -27,8 +27,10 @@ if [ ${#missing[@]} -gt 0 ]; then echo "ffmpeg lacks: ${missing[*]}" >&2; exit 1
 echo "· ffmpeg ok ($(ffmpeg -version | head -1 | cut -d' ' -f3))"
 
 # the dependency gate before the install, as in CI: `npm ci` runs install scripts, so a lock or package.json that
-# breaks a rule must not reach it (docs/DEPENDENCIES.md). --check-lock leaves out the docs/DEPENDENCIES.md check
-npm run -s deps:report -- --check-lock >/dev/null || { echo "dependency gate failed (npm run -s deps:report -- --check-lock): not running npm ci" >&2; exit 1; }
+# breaks a rule must not reach it (docs/DEPENDENCIES.md). --check-lock leaves out the docs/DEPENDENCIES.md check.
+# Plain node, never `npm run`: npm applies the project .npmrc to `npm run`, whose script-shell or node-options would
+# replace the gate or load code into it; node reads no .npmrc, and the gate itself checks that file
+node scripts/deps-report.mjs --check-lock >/dev/null || { echo "dependency gate failed (node scripts/deps-report.mjs --check-lock): not running npm ci" >&2; exit 1; }
 echo "· dependency gate ok"
 npm ci --no-audit --no-fund
 if ! node -e "require('playwright').chromium.executablePath()" >/dev/null 2>&1 || [ ! -e "$(node -e "console.log(require('playwright').chromium.executablePath())")" ]; then

@@ -46,7 +46,7 @@ and its garment engine are opt-in and disabled by default (docs/physics/FEATURE_
 
 ## The dependency gate uses npm's own arborist
 
-`npm run deps:report -- --check` (`npmLockProblems` in `scripts/lib/deps-checks.mjs`) loads `@npmcli/arborist` and
+`node scripts/deps-report.mjs --check` (`npmLockProblems` in `scripts/lib/deps-checks.mjs`) loads `@npmcli/arborist` and
 `npm-package-arg` from the npm that runs it (`npm_execpath`, else the npm that ships with node), not from
 `package.json`: no dependency is added, and the modules exist before `npm ci`, which is when CI and
 `scripts/setup.sh` run the check. They are the code that reads the lock when npm installs it, so the gate judges the

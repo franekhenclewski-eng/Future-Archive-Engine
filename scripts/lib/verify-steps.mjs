@@ -65,7 +65,7 @@ export const STEPS = Object.freeze(
     { id: 'P3', scope: 'graphify', readOnly: true, tiers: { preflight: false, quick: false, full: false }, title: 'Graphify review for the HEAD commit (agent step)' },
     { id: 'P4', scope: 'info', readOnly: true, tiers: { preflight: false, full: false }, title: 'GitHub settings that guard main (pull requests, rulesets)' },
     { id: 'Q0', scope: 'local', readOnly: true, tiers: { quick: true, full: true }, title: 'environment: Node range, ffmpeg, python3, Blender, Chromium, gitleaks, load' },
-    { id: 'Q1', scope: 'local', readOnly: true, tiers: { full: true }, title: 'dependency gate: npm run -s deps:report -- --check' },
+    { id: 'Q1', scope: 'local', readOnly: true, tiers: { full: true }, title: 'dependency gate: node scripts/deps-report.mjs --check' },
     { id: 'Q2', scope: 'local', readOnly: true, tiers: { quick: true, full: true }, title: 'typecheck: npm run -s typecheck' },
     { id: 'Q3', scope: 'local', readOnly: true, tiers: { quick: true, full: true }, title: 'format: npm run -s format:check' },
     { id: 'Q4', scope: 'local', readOnly: true, tiers: { full: true }, title: 'engine compatibility: npm run -s fae -- engines' },

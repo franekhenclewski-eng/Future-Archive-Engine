@@ -711,10 +711,12 @@ describe('dependency gate: adversarial review', () => {
     const loader = library.slice(library.indexOf('export function loadNpm('), library.indexOf('\n}\n', library.indexOf('export function loadNpm(')));
     expect(loader).toContain('createRequire(path.resolve(cli))');
     expect(library.replace(loader, '')).not.toMatch(/\brequire\s*[.(]/);
+    // with plain node, never through `npm run`: npm applies the project .npmrc to `npm run` (tested below)
     const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
     const job = ci.slice(ci.indexOf('\n  static-and-unit:'), ci.indexOf('\n  integration-render:'));
-    expect(job.indexOf('deps:report -- --check')).toBeGreaterThan(0);
-    expect(job.indexOf('deps:report -- --check')).toBeLessThan(job.indexOf('run: npm ci'));
+    expect(job.indexOf('run: node scripts/deps-report.mjs --check\n')).toBeGreaterThan(0);
+    expect(job.indexOf('run: node scripts/deps-report.mjs --check\n')).toBeLessThan(job.indexOf('run: npm ci'));
+    expect(ci).not.toMatch(/\bnpm\s+run\b[^\n]*\bdeps:report\b/);
   });
 });
 
@@ -752,7 +754,9 @@ describe("npm's own view of the lock", () => {
     const missing = path.join(os.tmpdir(), 'fae-no-npm', 'bin', 'npm-cli.js');
     const problems = await npmLockProblems(ROOT, missing);
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^npm's own @npmcli\/arborist and npm-package-arg cannot be loaded from .*: run the check through npm, `npm run -s deps:report -- --check`/);
+    expect(problems[0]).toMatch(
+      /^npm's own @npmcli\/arborist and npm-package-arg cannot be loaded from .*: run the check with the node whose npm installs the project, `node scripts\/deps-report\.mjs --check`/,
+    );
   });
 
   it('an npm whose arborist the gate cannot work with fails the check: no verdict is not a pass', async () => {
@@ -1055,12 +1059,15 @@ describe('the gate before npm ci: the lock-only check and scripts/setup.sh', () 
     expect(r.stderr).toContain('unknown option --check-lok');
   });
 
-  it('scripts/setup.sh runs the gate before npm ci and stops when it fails: no install script of a lock that breaks a rule runs', () => {
+  it('scripts/setup.sh runs the gate with plain node before npm ci and stops when it fails: no install script of a lock that breaks a rule runs', () => {
     const script = fs.readFileSync(path.join(ROOT, 'scripts', 'setup.sh'), 'utf8');
-    expect(script.indexOf('npm run -s deps:report -- --check-lock')).toBeGreaterThan(0);
-    expect(script.indexOf('npm run -s deps:report -- --check-lock')).toBeLessThan(script.search(/^npm ci\b/m));
-    // setup.sh in a scratch copy, with stubs first on PATH: `npm` records each call and runs only the gate (the real
-    // one, with the modules of the real npm), `npx` does nothing, `ffmpeg` has what setup.sh asks for
+    const gateAt = script.search(/^node scripts\/deps-report\.mjs --check-lock\b/m);
+    expect(gateAt).toBeGreaterThan(0);
+    expect(gateAt).toBeLessThan(script.search(/^npm ci\b/m));
+    // never through `npm run`, which applies the project .npmrc to the gate (tested below)
+    expect(script).not.toMatch(/\bnpm\s+run\b[^\n]*\bdeps:report\b/);
+    // setup.sh in a scratch copy, with stubs first on PATH: `npm` records each call and does nothing (so a gate run
+    // through it would pass unseen), `npx` does nothing, `ffmpeg` has what setup.sh asks for; the gate is the real one
     const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
     const filters = /for f in ([a-z0-9 ]+); do/.exec(script)?.[1].split(' ') ?? ['subtitles', 'flite', 'rubberband', 'xfade', 'ebur128', 'blackdetect', 'signalstats', 'atempo'];
     const setup = (change: (dir: string) => void = () => {}) => {
@@ -1069,11 +1076,7 @@ describe('the gate before npm ci: the lock-only check and scripts/setup.sh', () 
       const calls = path.join(dir, 'npm-calls.log');
       fs.mkdirSync(bin);
       const stub = (name: string, lines: string[]) => fs.writeFileSync(path.join(bin, name), ['#!/usr/bin/env bash', ...lines, ''].join('\n'), { mode: 0o755 });
-      stub('npm', [
-        `echo "$*" >> ${quote(calls)}`,
-        `if [ "$1 $2 $3 $4" = "run -s deps:report --" ]; then shift 4; npm_execpath=${quote(npmCliPath())} exec ${quote(process.execPath)} scripts/deps-report.mjs "$@"; fi`,
-        'exit 0',
-      ]);
+      stub('npm', [`echo "$*" >> ${quote(calls)}`, 'exit 0']);
       stub('npx', ['exit 0']);
       stub('ffmpeg', [
         'case "$*" in',
@@ -1090,20 +1093,41 @@ describe('the gate before npm ci: the lock-only check and scripts/setup.sh', () 
     for (const change of [() => {}, staleDocument]) {
       const ok = setup(change);
       expect(ok.status, ok.stderr).toBe(0);
-      expect(ok.calls[0]).toBe('run -s deps:report -- --check-lock');
-      expect(ok.calls[1]).toMatch(/^ci\b/);
+      expect(ok.stdout).toContain('· dependency gate ok\n');
+      expect(ok.calls[0]).toMatch(/^ci\b/);
       expect(installs(ok.calls)).toHaveLength(1);
+      expect(ok.calls.filter((call) => call.includes('deps:report'))).toEqual([]);
     }
     // a package with an install script that is not on the allow-list, from outside the registry (the reviewers' case)
     const marker = { version: '1.0.0', resolved: 'file:marker-pkg-1.0.0.tgz', integrity: SHA512, hasInstallScript: true };
     const bad = setup(editLock((p) => void (p['node_modules/marker-pkg'] = marker)));
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain('node_modules/marker-pkg: marker-pkg has an install script and is not on the install-script allow-list');
-    expect(bad.stderr).toContain('dependency gate failed (npm run -s deps:report -- --check-lock): not running npm ci');
-    expect(bad.calls).toEqual(['run -s deps:report -- --check-lock']);
+    expect(bad.stderr).toContain('dependency gate failed (node scripts/deps-report.mjs --check-lock): not running npm ci');
+    expect(bad.calls).toEqual([]);
     // npm would install from an npm-shrinkwrap.json, which the gate did not read
     const shrinkwrapped = setup((dir) => fs.copyFileSync(path.join(dir, 'package-lock.json'), path.join(dir, 'npm-shrinkwrap.json')));
     expect(shrinkwrapped.status).toBe(1);
     expect(installs(shrinkwrapped.calls)).toEqual([]);
+    // a setting in .npmrc that npm would apply to npm ci
+    const npmrc = setup((dir) => fs.appendFileSync(path.join(dir, '.npmrc'), 'registry=http://127.0.0.1:9/\n'));
+    expect(npmrc.status).toBe(1);
+    expect(npmrc.stderr).toContain('.npmrc: "registry=http://127.0.0.1:9/": not a reviewed setting');
+    expect(installs(npmrc.calls)).toEqual([]);
+  });
+
+  it('the gate runs with plain node: through `npm run`, the script-shell of the project .npmrc replaced the gate and passed', () => {
+    const shell = ['/bin/true', '/usr/bin/true'].find((file) => fs.existsSync(file));
+    expect(shell).toBeDefined();
+    const dir = gateCopy((d) => fs.appendFileSync(path.join(d, '.npmrc'), `script-shell=${shell}\n`));
+    // nothing from an npm that may run these tests (npm_config_*, npm_execpath): only the copy's .npmrc speaks
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^npm_/i.test(key))), npm_config_update_notifier: 'false' };
+    // the npm behaviour this relies on: `npm run` ran the script shell in place of the gate, which printed nothing and passed
+    const viaNpm = spawnSync(process.execPath, [npmCliPath(), 'run', '-s', 'deps:report', '--', '--check-lock'], { cwd: dir, encoding: 'utf8', env });
+    expect({ status: viaNpm.status, stdout: viaNpm.stdout }).toEqual({ status: 0, stdout: '' });
+    // plain node reads no .npmrc: the gate runs, and reports the line
+    const direct = spawnSync(process.execPath, ['scripts/deps-report.mjs', '--check-lock'], { cwd: dir, encoding: 'utf8', env });
+    expect(direct.stderr).toContain(`.npmrc: ${JSON.stringify(`script-shell=${shell}`)}: not a reviewed setting`);
+    expect({ status: direct.status, stdout: direct.stdout.trim() }).toEqual({ status: 1, stdout: 'dependency check FAILED' });
   });
 });

@@ -4,7 +4,7 @@ Verification has five levels. They answer different questions and are never merg
 
 | Level | Question | How | Where |
 |---|---|---|---|
-| 1. Static | Does it compile? Is it formatted? Are the engines compatible? Are the dependencies allowed and the lockfile sound? Is no secret in the history or the tree? | `npm run typecheck`, `npm run format:check`, `npm run fae -- engines`, `npm run -s deps:report -- --check`, `npm audit --omit=dev --audit-level=high`, `npm audit signatures`, gitleaks with `.gitleaks.toml` | CI `static-and-unit` and `secret-scan` |
+| 1. Static | Does it compile? Is it formatted? Are the engines compatible? Are the dependencies allowed and the lockfile sound? Is no secret in the history or the tree? | `npm run typecheck`, `npm run format:check`, `npm run fae -- engines`, `node scripts/deps-report.mjs --check`, `npm audit --omit=dev --audit-level=high`, `npm audit signatures`, gitleaks with `.gitleaks.toml` | CI `static-and-unit` and `secret-scan` |
 | 2. Unit and architecture | Are pure functions, contracts, boundaries and docs right? | `npm test` (vitest, every file); `npm run test:quick` for the inner loop | CI `static-and-unit` |
 | 3. Integration and render | Do the projects validate? Does the runtime build? Do a draft still and a draft shot render? | see the CI job | CI `integration-render` |
 | 4. Production-quality verification | Does a whole film pass technical QC, and is it production-ready? | `npm run fae -- produce <id> --quality draft\|preview\|final`, then `output/<id>/qc/report.md` | manually, or the `draft-film` CI job (draft + scratch voice: a pipeline check, never a production-ready film) |
@@ -26,7 +26,7 @@ npm run -s verify -- --quick                    # inner loop, never a gate: envi
 npm run -s verify                               # the full procedure at the end of a stage (vitest alone ≈ 10 min on 4 vCPU: run it in the background)
 npm run test:quick                              # every test file except the heavy ones in tests/tiers.json
 npx vitest run tests/architecture.test.ts       # boundaries, entry points, cycles
-npm run deps:report -- --check                  # licences, lockfile sources/integrity/install scripts, docs/DEPENDENCIES.md up to date
+node scripts/deps-report.mjs --check            # licences, lockfile sources/integrity/install scripts, .npmrc, docs/DEPENDENCIES.md up to date
 npm run fae -- validate <id>                    # spec, story critique, series voice
 npx tsx src/cli/lookdev.ts <id> preview S05:1.8 # look-dev stills
 npm run fae -- produce <id> --quality draft     # whole film, fast (unapproved scripts allowed, labelled)
@@ -63,7 +63,7 @@ are reported. Times are measured on the 4-vCPU container unless marked CI.
 | P3 Graphify | the review tool | P, Q, F (Graphify verdict) | agent | none | always not run by the script (see the Graphify verdict) | — |
 | P4 GitHub settings | `gh api repos/<owner>/<repo>` and `…/rulesets/<id>` | P, F (reported) | GitHub | real query | skipped when unreadable; warns while pull requests are disabled or the token can bypass a ruleset (owner actions O1, O2) | ~1 s |
 | Q0 environment | Node against `engines.node`; npm; `ffmpeg -filters` (the filters `scripts/setup.sh` checks); python3; Blender (`FAE_BLENDER`, PATH, `/opt/blender-*`); Playwright's Chromium path; gitleaks | Q, F (yes) | local | as listed | fail: Node outside `engines.node`. Missing tools are listed; they decide later skips | 1 s idle, 17.5 s under load |
-| Q1 dependency gate | `npm run -s deps:report -- --check` | F (yes) | both (CI runs it before `npm ci`) | — | — | <1 s |
+| Q1 dependency gate | `node scripts/deps-report.mjs --check` | F (yes) | both (CI runs it before `npm ci`) | — | — | <1 s |
 | Q2 typecheck | `npm run -s typecheck` | Q, F (yes) | both | — | — | ~13 s |
 | Q3 format | `npm run -s format:check` | Q, F (yes) | both | — | — | ~13 s |
 | Q4 engines | `npm run -s fae -- engines` (must print `compatibility: OK`) | F (yes) | both | — | — | ~2 s |
@@ -145,7 +145,7 @@ What some of these files check:
 | `engine-contracts.test.ts` | SemVer ranges, compatibility check, config validation, bundle hash |
 | `docs.test.ts` | Relative Markdown links resolve to tracked files or folders; every backticked `src/`, `tests/`, `scripts/`, `config/`, `poc/`, `docs/` path is tracked in git (a file, a folder holding tracked files, or a glob matching one; an untracked local file does not count, so the check gives the same answer locally and in CI). The old side of a move record (`` `old` → `new` ``, e.g. in CHANGELOG.md) must exist in git history instead, so history stays valid without exempting files. Docs paths named in tracked code and data must be tracked files; the allowlist needs a reason per entry and fails on a stale entry. Every `docs/*.md` file must be reachable from README.md through links (docs/production/ is exempt until Part VI writes its index). Fixtures prove each check still fails on a broken input. CI checks out full history for it. |
 | `docs-images.test.ts` | every tracked image under `docs/` is at most 300 KiB (307,200 bytes), except the legacy sheets allowlisted by name in docs/ASSET_STRATEGY.md; a stale allowlist entry fails |
-| `ci-workflow.test.ts` | the public-repository CI rules, line-based: SHA-pinned actions, `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression (`inputs`, `github.event`, `github.head_ref`, `env`, by property, index or whole context) in a `run:` script, dispatch inputs validated before use, steps in a layout the rules can read, the `ci.yml` job ids, `deps:report -- --check` before `npm ci`, the gitleaks pin equal to `config/resources.json`, grouped Dependabot entries; each rule has an inline negative control |
+| `ci-workflow.test.ts` | the public-repository CI rules, line-based: SHA-pinned actions, `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression (`inputs`, `github.event`, `github.head_ref`, `env`, by property, index or whole context) in a `run:` script, dispatch inputs validated before use, steps in a layout the rules can read, the `ci.yml` job ids, the dependency gate with plain node (`node scripts/deps-report.mjs --check`, never through `npm run`) before `npm ci`, the gitleaks pin equal to `config/resources.json`, grouped Dependabot entries; each rule has an inline negative control |
 | `python-syntax.test.ts` | a syntax check only, not a compatibility guarantee: every tracked `.py` file parses and compiles with the Python of the Blender install pinned in `config/blender.json` when it is present, otherwise with the system `python3` and `feature_version=(3, 11)` (best effort); skipped without Python |
 | `asset-manifest-paths.test.ts` | every `fetch` script and non-URL `source` in `src/engines/cycles/assets.manifest.json` is a tracked file, and every asset with third-party files names its fetch script |
 | `repo-hygiene.test.ts` | no secrets, local settings, heavy media, personal data or session links in tracked files |

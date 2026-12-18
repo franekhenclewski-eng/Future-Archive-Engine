@@ -1,5 +1,5 @@
 /**
- * The checks behind `npm run deps:report -- --check` (scripts/deps-report.mjs): the licence and install-script
+ * The checks behind `node scripts/deps-report.mjs --check`: the licence and install-script
  * allow-lists, an SPDX licence-expression evaluator, the package-lock.json and package.json rules for sources,
  * integrity, install scripts and the other values npm acts on, as pure functions with no I/O so tests can import them,
  * and npm's own view of the lock (npmLockProblems), which loads the lock with the arborist of the npm that installs
@@ -581,7 +581,7 @@ export async function npmLockProblems(root, cli = npmCliPath()) {
     npm = loadNpm(root, cli);
   } catch (err) {
     return [
-      `npm's own @npmcli/arborist and npm-package-arg cannot be loaded from ${cli} (${err.message.split('\n')[0]}): run the check through npm, \`npm run -s deps:report -- --check\`, with the npm that installs the project`,
+      `npm's own @npmcli/arborist and npm-package-arg cannot be loaded from ${cli} (${err.message.split('\n')[0]}): run the check with the node whose npm installs the project, \`node scripts/deps-report.mjs --check\`, or set npm_execpath to that npm's bin/npm-cli.js`,
     ];
   }
   let tree;

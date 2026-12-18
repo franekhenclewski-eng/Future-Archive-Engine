@@ -1,6 +1,6 @@
 # Dependabot version updates (security updates are enabled in the repository settings).
 # Monthly, grouped, few open pull requests: every update still has to pass `npm run check` and the licence and
-# lockfile check (`npm run -s deps:report -- --check`) before it is merged. See docs/DEPENDENCIES.md.
+# lockfile check (`node scripts/deps-report.mjs --check`) before it is merged. See docs/DEPENDENCIES.md.
 version: 2
 updates:
   - package-ecosystem: npm
