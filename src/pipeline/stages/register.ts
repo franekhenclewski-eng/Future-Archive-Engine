@@ -7,8 +7,10 @@
  * approvable). Drafts are no longer copied into history/ (draft-history.ts): the version directory is their copy.
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { recordedPath } from '../../core/paths.js';
 import { probe } from '../../lib/media/ffmpeg.js';
+import { PermanentError, type EngineVersion } from '../cache.js';
 import { registerVersion, storedPath, type CatalogueEntry, type RegisterInput } from '../catalogue.js';
 import { limitationsOf } from '../deliver.js';
 import { runDir } from '../journal.js';
@@ -48,16 +50,36 @@ function shotsOf(ctx: RunContext): CatalogueEntry['shots'] {
   });
 }
 
+/**
+ * The SHA-256 the compose stage computed when it validated the film (runs/<runId>/validation.json), or undefined when
+ * the journal does not have it (the journal is evidence only: compose never fails for a journal it cannot write).
+ */
+function validatedSha256(journalDir: string): string | undefined {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(journalDir, 'validation.json'), 'utf8')) as { facts?: { sha256?: unknown } };
+    return typeof v.facts?.sha256 === 'string' ? v.facts.sha256 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function registerStage(ctx: RunContext): Promise<NonNullable<HistoryEntry['output']>> {
   const { projectId, opts, runId, spec, dirs, entry, timeline, log } = ctx;
   const finalFile = needs(ctx.finalFile, 'the film');
   const report = needs(ctx.report, 'the QC report');
   const composed = needs(ctx.composed, 'the validated film (the compose stage)');
-  const engine = needs(entry.engine, 'the engine versions');
+  const recorded = needs(entry.engine, 'the engine versions');
+  const engine: EngineVersion = { ...recorded, engines: recorded.engines ?? {} };
+  const journalDir = runDir(projectId, runId);
+  const sha256 = fileSha256(finalFile);
+  // the film registered is the film that was validated: nothing may have written it since (QC only reads it)
+  const validated = validatedSha256(journalDir);
+  if (validated !== undefined && validated !== sha256)
+    throw new PermanentError(`the film changed after its validation (sha256 ${sha256.slice(0, 12)}… now, ${validated.slice(0, 12)}… when validated): it is not registered`);
   const p = await probe(finalFile);
   const output: NonNullable<HistoryEntry['output']> = {
     file: recordedPath(finalFile),
-    sha256: fileSha256(finalFile),
+    sha256,
     bytes: Number(p.format.size),
     duration: Number(p.format.duration),
     ...composedOutput(ctx),
@@ -111,7 +133,7 @@ export async function registerStage(ctx: RunContext): Promise<NonNullable<Histor
     },
     captions: finalFile.replace(/\.mp4$/, '.srt'),
     qcDir: dirs.qc,
-    runDir: runDir(projectId, runId),
+    runDir: journalDir,
     posterAt: (spec.delivery as { poster?: { at?: number } } | undefined)?.poster?.at,
     states,
     limitations: limitationsOf(made, report.checks, states, true),
