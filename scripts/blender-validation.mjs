@@ -349,9 +349,7 @@ await step('V6', async (item) => {
     const r = exec(item.id, TSX, ['src/cli/detail.ts', 'check', name, '--write', write]);
     if (r.code !== 0 || !fs.existsSync(write)) return { status: 'fail', reason: `exit ${r.code ?? r.signal}: ${r.text.trim().split('\n').slice(-2).join(' | ')}`, log: r.log, seconds: r.seconds };
     const row = JSON.parse(fs.readFileSync(write, 'utf8')).rows[0];
-    // statuses are upper case (PASS, FAIL, PARTIAL, NOT TESTED, SKIPPED)
-    const failing = row.checks.filter((c) => c.status === 'FAIL').map((c) => c.id);
-    const partial = row.checks.filter((c) => c.status === 'PARTIAL').map((c) => c.id);
+    const { failing, partial } = B.detailStatuses(row);
     return {
       status: 'pass',
       reason: `checks ran: ${Object.entries(row.counts)

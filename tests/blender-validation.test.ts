@@ -162,6 +162,17 @@ describe('C10 rows (production rule c10Checks) and their verdict', () => {
     });
     expect(B.remeasureLine('e2e-03: Blender re-measure equals result.json — generated true, reference false')).toEqual({ generated: true, reference: false });
     expect(B.remeasureLine('nothing')).toBeNull();
+    // the detail check writes upper-case statuses: a lower-case comparison listed no FAIL of 17 (first run, V6.check)
+    const row = {
+      checks: [
+        { id: 'a', status: 'FAIL' },
+        { id: 'b', status: 'PASS' },
+        { id: 'c', status: 'PARTIAL' },
+        { id: 'd', status: 'NOT TESTED' },
+        { id: 'e', status: 'FAIL' },
+      ],
+    };
+    expect(B.detailStatuses(row)).toEqual({ failing: ['a', 'e'], partial: ['c'] });
   });
 });
 

@@ -100,6 +100,7 @@ export declare function c10Row(
 ): C10Row;
 export declare function c10Verdict(row: C10Row): Verdict;
 export declare function mirrorCounts(text: string): { stack: string; passBefore: number; passAfter: number; total: number } | null;
+export declare function detailStatuses(row: { checks: { id: string; status: string }[] }): { failing: string[]; partial: string[] };
 export declare function remeasureLine(text: string): { generated: boolean; reference: boolean } | null;
 export declare function exitCodeOf(results: Iterable<{ status: string }>): 0 | 1 | 2;
 export declare function countsOf(results: Iterable<{ status: string }>): Record<Status, number>;

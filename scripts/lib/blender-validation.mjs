@@ -287,6 +287,16 @@ export function mirrorCounts(text) {
   return m ? { stack: m[1], passBefore: Number(m[2]), passAfter: Number(m[4]), total: Number(m[3]) } : null;
 }
 
+/**
+ * The checks of one `detail check --write` row by status: the detail check writes upper-case statuses (PASS, FAIL,
+ * PARTIAL, NOT TESTED, SKIPPED).
+ * @param {{ checks: { id: string, status: string }[] }} row
+ */
+export function detailStatuses(row) {
+  const ids = (status) => row.checks.filter((c) => c.status === status).map((c) => c.id);
+  return { failing: ids('FAIL'), partial: ids('PARTIAL') };
+}
+
 /** The line `measure` prints: does Blender's re-measure of the stored body equal its result.json? */
 export function remeasureLine(text) {
   const m = /Blender re-measure equals result\.json — generated (true|false), reference (true|false)/.exec(String(text));
