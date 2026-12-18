@@ -35,11 +35,18 @@ describe('pipeline seams', () => {
     expect([...runContext.STAGES]).toEqual(['validate', 'script-approval', 'preflight', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval']);
   });
 
-  it('refuses kept frames and frame ranges with a permanent error until they are implemented', () => {
-    expect(() => assertFrameOptionsAvailable({ frames: 'png' })).toThrow(PermanentError);
-    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 } })).toThrow('--frames is not available yet');
+  // WP4 (ADR-037) implemented kept frames and frame ranges: the guard now refuses only what cannot be honoured
+  it('accepts kept frames, and a frame range of exactly one selected shot; refuses the rest with a permanent error', () => {
+    expect(() => assertFrameOptionsAvailable({ frames: 'png' })).not.toThrow();
     expect(() => assertFrameOptionsAvailable({ frames: 'none' })).not.toThrow();
     expect(() => assertFrameOptionsAvailable({})).not.toThrow();
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 }, only: ['S01'] })).not.toThrow();
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 } })).toThrow(PermanentError);
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 } })).toThrow('a frame range (--frames a-b) needs exactly one shot (--shot S)');
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 }, only: ['S01', 'S02'] })).toThrow(PermanentError);
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 4, last: 3 }, only: ['S01'] })).toThrow('--frames 4-3 is not a frame range');
+    expect(() => assertFrameOptionsAvailable({ frames: 'none', frameRange: { first: 0, last: 3 }, only: ['S01'] })).toThrow(/cannot run with --frames none/);
+    expect(() => assertFrameOptionsAvailable({ frames: 'tiff' as never })).toThrow(PermanentError);
   });
 
   it('accepts a film without audio (--audio none, ADR-039) and refuses an audio mode it does not know', () => {
@@ -63,7 +70,6 @@ describe('pipeline seams', () => {
       const ctx = (opts: RunOptions) => ({ projectId: id, spec: loadSpec(id), opts, log: new Logger('test', { quiet: true }) }) as unknown as RunContext;
       for (const opts of [
         { quality: 'draft', audio: 'surround' },
-        { quality: 'draft', frames: 'png' },
         { quality: 'draft', frameRange: { first: 0, last: 3 } },
       ] as RunOptions[]) {
         const err = await validateStage(ctx(opts)).then(
@@ -71,7 +77,7 @@ describe('pipeline seams', () => {
           (e: unknown) => e,
         );
         expect(err).toBeInstanceOf(PermanentError);
-        expect((err as Error).message).toMatch(/^(--frames is not available yet|--audio takes mix or none, not "surround")$/);
+        expect((err as Error).message).toMatch(/^(--audio takes mix or none, not "surround"|a frame range \(--frames a-b\) needs exactly one shot \(--shot S\))$/);
         expect(fs.existsSync(path.join(projects, id, 'script.md'))).toBe(false);
       }
     } finally {

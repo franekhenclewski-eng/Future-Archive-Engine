@@ -13,7 +13,7 @@ const REPO = path.join(import.meta.dirname, '..');
 describe('fae command modules', () => {
   it('discovers every command module (and no `_` helper), each named after its file', async () => {
     const files = fs.readdirSync(COMMANDS_DIR).filter((f) => f.endsWith('.ts') && !f.startsWith('_'));
-    expect(files.sort()).toEqual(['approve.ts', 'cancel.ts', 'deliver.ts', 'preflight.ts', 'produce.ts', 'queue.ts', 'render.ts', 'resume.ts', 'retire.ts', 'status.ts']);
+    expect(files.sort()).toEqual(['approve.ts', 'cancel.ts', 'deliver.ts', 'frames.ts', 'preflight.ts', 'produce.ts', 'queue.ts', 'render.ts', 'resume.ts', 'retire.ts', 'status.ts']);
     expect(commandFiles().map((f) => path.basename(f))).toEqual(files.sort());
     const commands = await discoverCommands();
     expect([...commands.keys()].sort()).toEqual(files.map((f) => f.replace(/\.ts$/, '')).sort());
