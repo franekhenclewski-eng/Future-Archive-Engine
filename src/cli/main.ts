@@ -258,14 +258,14 @@ async function main() {
       const [id] = positional;
       const topic = opt('topic');
       if (!id || !topic) throw new Error('usage: new <id> --topic "<topic>"');
-      const { generateProject } = await import('../engines/story/index.js');
+      const { generateProject, generateStory } = await import('../engines/story/index.js');
       // titles already used by other files in the series (the generator penalises repeats)
       const usedTitles = fs
         .readdirSync(paths.projects)
         .filter((d) => d !== id && fs.existsSync(path.join(paths.projects, d, 'project.json')))
         .map((d) => JSON.parse(fs.readFileSync(path.join(paths.projects, d, 'project.json'), 'utf8')).title as string);
       const base = { id, topic, archiveNumber: Number(opt('archive') ?? 0) || undefined, seed: Number(opt('seed') ?? 0) || undefined, usedTitles };
-      const r = flag('legacy') ? generateProject(base) : (await import('../engines/story/index.js')).generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
+      const r = flag('legacy') ? generateProject(base) : generateStory({ ...base, structure: opt('structure'), world: opt('world'), title: opt('title') });
       const dir = projectDir(id);
       if (fs.existsSync(path.join(dir, 'project.json')) && !flag('overwrite')) throw new Error(`${dir}/project.json exists (use --overwrite)`);
       // new-production defaults (decision D1): each option on its own, written into the spec, recorded in spec.defaults
