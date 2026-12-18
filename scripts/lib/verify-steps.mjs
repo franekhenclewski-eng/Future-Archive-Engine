@@ -468,11 +468,21 @@ export function vitestAudit(report, root, runErrors) {
 }
 
 /**
+ * The signal named by the exit code of a vitest that an outside SIGHUP, SIGINT or SIGTERM ended, or null: vitest's
+ * own handler exits 128 + the signal's number (130, 143) without writing its JSON report, and a shell reports a
+ * SIGHUP as 129.
+ * @param {number | null} exitCode
+ */
+const signalExit = (exitCode) => ({ 129: 'SIGHUP', 130: 'SIGINT', 143: 'SIGTERM' })[exitCode ?? -1] ?? null;
+
+/**
  * The status of a vitest step. A failure that is only timeouts may be re-run once alone (--maxWorkers=1); if it then
  * passes it is "timeout-under-load": blocked, so the verdict is incomplete, never pass. A re-run that did not run to a
  * result (`unfinished`) settles nothing either way: blocked too, never "failed again". So does a run with no exit
  * code, the first or the re-run (null: a signal ended it, as `unfinished` reads run()'s result): blocked, whatever its
- * report says, also when the caller gave the re-run no `unfinished` reason.
+ * report says, also when the caller gave the re-run no `unfinished` reason; and a run that exited 129, 130 or 143 with
+ * no JSON report (`signalExit`: an outside signal ended it). A report that shows a failure is a fail whatever the exit
+ * code, and any other exit with no report is a fail.
  * @param {number | null} exitCode
  * @param {ReturnType<typeof vitestAudit> | null} audit
  * @param {{ exitCode: number | null, audit: ReturnType<typeof vitestAudit> | null, unfinished?: string | null } | null} [rerun]
@@ -480,13 +490,17 @@ export function vitestAudit(report, root, runErrors) {
  */
 export function testStepStatus(exitCode, audit, rerun = null) {
   if (exitCode === null) return { status: 'blocked', reason: 'vitest was ended by a signal before it finished (no exit code)' };
+  if (!audit && signalExit(exitCode)) return { status: 'blocked', reason: `vitest was ended by ${signalExit(exitCode)} before it finished (exit ${exitCode}, no JSON report)` };
   if (!audit) return { status: 'fail', reason: `no JSON report (vitest exit ${exitCode})` };
   const counts = `${audit.files} files, ${audit.passed} passed, ${audit.failed.length} failed, ${audit.skipped.length} skipped`;
   if (exitCode === 0 && audit.failed.length === 0 && audit.fileErrors.length === 0) return { status: 'pass', reason: counts };
   if (audit.failed.length === 0 && audit.fileErrors.length === 0) return { status: 'fail', reason: `vitest exit ${exitCode} with no failed test (an unhandled error?); ${counts}` };
   const names = [...audit.fileErrors.map((e) => `${e.file}: ${e.message}`), ...audit.failed.map((t) => `${t.file} › ${t.name}${t.timeout ? ' (timeout)' : ''}`)];
   if (audit.timeoutOnly && rerun) {
-    const noResult = rerun.unfinished || (rerun.exitCode === null ? 'the re-run was ended by a signal before it finished' : null);
+    const noResult =
+      rerun.unfinished ||
+      (rerun.exitCode === null ? 'the re-run was ended by a signal before it finished' : null) ||
+      (!rerun.audit && signalExit(rerun.exitCode) ? `the re-run was ended by ${signalExit(rerun.exitCode)} before it finished (exit ${rerun.exitCode}, no JSON report)` : null);
     if (noResult) return { status: 'blocked', reason: `timed out, and the re-run alone gave no result (${noResult}): ${names.join('; ')}; ${counts}` };
     const ok = rerun.exitCode === 0 && rerun.audit !== null && rerun.audit.failed.length === 0 && rerun.audit.fileErrors.length === 0;
     if (ok)

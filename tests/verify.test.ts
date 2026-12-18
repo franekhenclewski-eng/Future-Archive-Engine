@@ -495,6 +495,55 @@ describe('npm run verify: the vitest report', () => {
     expect(testStepStatus(1, slow, { exitCode: 1, audit: slow }).status).toBe('fail');
   });
 
+  // FU-2 (a): on an outside SIGINT or SIGTERM vitest's own handler exits 128 + the signal (130, 143) and writes no JSON
+  // report (vitest 5.1.2, checked with kill on a real run; a shell reports SIGHUP as 129). That came out as a fail,
+  // "no JSON report (vitest exit 143)", although the run taught nothing about the code
+  it('a run that an outside signal ended (exit 129, 130 or 143, no JSON report) is blocked, never a fail', () => {
+    for (const [code, signal] of [
+      [129, 'SIGHUP'],
+      [130, 'SIGINT'],
+      [143, 'SIGTERM'],
+    ] as const) {
+      const s = testStepStatus(code, null);
+      expect(s).toEqual({ status: 'blocked', reason: `vitest was ended by ${signal} before it finished (exit ${code}, no JSON report)` });
+      expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], null).verdict).toBe('incomplete');
+    }
+    // a report that shows a failure is a fail whatever the exit code; one that shows none is never a pass
+    const wrong = vitestAudit(report([{ file: 'tests/a.test.ts', status: 'failed', tests: [['x', 'failed', 'AssertionError: expected 1 to be 2']] }]), root, {
+      reason: 'failed',
+      suites: [],
+      unhandled: [],
+    });
+    const green = vitestAudit(report([{ file: 'tests/a.test.ts', status: 'passed', tests: [['x', 'passed']] }]), root, { reason: 'passed', suites: [], unhandled: [] });
+    for (const code of [129, 130, 143]) {
+      expect(testStepStatus(code, wrong).status).toBe('fail');
+      expect(testStepStatus(code, green).status).not.toBe('pass');
+    }
+    // any other exit with no report stays a fail (137 is SIGKILL as a shell reports it: vitest has no handler for it)
+    for (const code of [0, 1, 2, 128, 131, 137, 142, 144]) expect(testStepStatus(code, null), String(code)).toEqual({ status: 'fail', reason: `no JSON report (vitest exit ${code})` });
+  });
+
+  it('a re-run that an outside signal ended (exit 129, 130 or 143, no JSON report) is blocked, never "failed again"', () => {
+    const slow = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'failed', tests: [['dark', 'failed', TIMEOUT]] }]), root);
+    for (const [code, signal] of [
+      [129, 'SIGHUP'],
+      [130, 'SIGINT'],
+      [143, 'SIGTERM'],
+    ] as const) {
+      // as verify.mjs builds it: unfinished() reads an exit code of its own as a result, so it gives no reason
+      const s = testStepStatus(1, slow, { exitCode: code, audit: null, unfinished: unfinished({ code, signal: null }, 'the re-run', 20) });
+      expect(s).toEqual({
+        status: 'blocked',
+        reason: `timed out, and the re-run alone gave no result (the re-run was ended by ${signal} before it finished (exit ${code}, no JSON report)): tests/shot-qc.test.ts › suite › dark (timeout); 1 files, 0 passed, 1 failed, 0 skipped`,
+      });
+      expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], []).verdict).toBe('incomplete');
+      // a re-run report that shows a failure is still "failed again"
+      expect(testStepStatus(1, slow, { exitCode: code, audit: slow, unfinished: null }).status).toBe('fail');
+    }
+    // any other exit of the re-run with no report is judged as before
+    for (const code of [0, 1, 137]) expect(testStepStatus(1, slow, { exitCode: code, audit: null, unfinished: null }).status, String(code)).toBe('fail');
+  });
+
   it('any other failure is a fail; so is a missing report or an error outside any test', () => {
     const mixed = vitestAudit(
       report([
