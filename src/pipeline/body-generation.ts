@@ -71,6 +71,52 @@ export function judge(req: cs.BodyRequest, result: GenerationReport['result']) {
   };
 }
 
+/** The fields of an earlier result.json the reuse decision reads. */
+export interface BodyResultFacts {
+  requestHash?: unknown;
+  generatorVersion?: unknown;
+  blender?: unknown;
+  files?: { views?: Record<string, unknown> };
+}
+
+/** What a body's directory holds from an earlier generation. */
+export interface StoredBody {
+  /** its result.json */
+  result: BodyResultFacts;
+}
+
+/** What an earlier result must have been made with to be reused now. */
+export interface BodyReuseWant {
+  requestHash: string;
+  /** the provider's version (BODY_PROVIDERS) */
+  generatorVersion: string;
+  /** the Blender version that would run the provider now */
+  blender: string;
+  /** the views are asked for: a result without them is made again */
+  views: boolean;
+}
+
+/**
+ * Why the earlier result in a body's directory may not be reused, or undefined when it may (pure: tests). It is reused
+ * when its request hash, provider version and Blender version are the current ones and it has the views asked for.
+ */
+export function bodyReuseRefusal(stored: StoredBody | undefined, want: BodyReuseWant): string | undefined {
+  if (!stored) return 'no earlier result';
+  const prev = stored.result;
+  if (prev.requestHash !== want.requestHash) return `made for request ${String(prev.requestHash)}, not ${want.requestHash}`;
+  if (prev.generatorVersion !== want.generatorVersion) return `made by generator ${String(prev.generatorVersion)}, not ${want.generatorVersion}`;
+  if (prev.blender !== want.blender) return `made with Blender ${String(prev.blender)}, not ${want.blender}`;
+  if (want.views && !Object.keys(prev.files?.views ?? {}).length) return 'made without the views asked for';
+  return undefined;
+}
+
+/** The earlier result in `dir` (undefined when there is none). */
+export function readStoredBody(dir: string): StoredBody | undefined {
+  const resultFile = path.join(dir, 'result.json');
+  if (!fs.existsSync(resultFile)) return undefined;
+  return { result: JSON.parse(fs.readFileSync(resultFile, 'utf8')) as BodyResultFacts };
+}
+
 export async function generateBody(
   specInput: unknown,
   opts: { specFile?: string; outDir?: string; views?: boolean; force?: boolean; log?: Logger; env?: NodeJS.ProcessEnv; provider?: string; index?: string } = {},
@@ -86,10 +132,9 @@ export async function generateBody(
   fs.mkdirSync(dir, { recursive: true });
   const resultFile = path.join(dir, 'result.json');
   let cached = false;
-  if (!opts.force && fs.existsSync(resultFile)) {
-    const prev = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
-    const viewsOk = !(opts.views ?? true) || Object.keys(prev.files?.views ?? {}).length > 0;
-    cached = prev.requestHash === req.requestHash && prev.generatorVersion === provider.version && prev.blender === install.version && viewsOk;
+  if (!opts.force) {
+    const want: BodyReuseWant = { requestHash: req.requestHash!, generatorVersion: provider.version, blender: install.version, views: opts.views ?? true };
+    cached = bodyReuseRefusal(readStoredBody(dir), want) === undefined;
   }
   if (!cached) {
     fs.rmSync(resultFile, { force: true });
