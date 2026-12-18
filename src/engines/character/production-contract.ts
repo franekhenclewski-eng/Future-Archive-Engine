@@ -18,10 +18,11 @@ import { identityHash } from './identity.js';
 export const CHARACTER_PRODUCTION_SCHEMA = 'fae.character.production/1' as const;
 
 /**
- * The bones of the MakeHuman default skeleton that the Blender modules posing and dressing a cinematic character
- * address by name (src/engines/cycles/blender/{acting,locomotion,pose,grip,costume,secondary}.py). A rig without one
- * of them fails inside Blender, mid-render; `rigIssues` refuses it before anything is built. Derived from the Python
- * sources and held equal to them by tests/character-production-rig.test.ts.
+ * The bones of the MakeHuman default skeleton that the Blender modules of a production run address by name: the
+ * modules a Cycles shot (render_contract.py) and an identity model (identity_asset.py) run, among them
+ * src/engines/cycles/blender/{acting,locomotion,pose,grip,costume,secondary}.py. A rig without one of them fails inside
+ * Blender, mid-render; `rigIssues` refuses it before anything is built. Derived from the Python sources and held equal
+ * to them by tests/character-production-rig.test.ts.
  */
 export const PRODUCTION_RIG_BONES: readonly string[] = Object.freeze([
   'clavicle.L',
@@ -121,44 +122,76 @@ export function characterContractKey(drawn: CharacterDef): string {
 }
 
 /**
- * Known limitations a contract refers to by id. Sources are tracked documents (tests check they exist). `drawn`: a
- * property of what the production renderers draw today; `upstream`: open in an engine a production does not load.
+ * Known limitations a contract refers to by id. Sources are tracked documents, and `quote` is the text in the source
+ * the statement rests on (tests check that the source holds it). `drawn`: a property of what the production renderers
+ * draw today; `upstream`: open in an engine a production does not load.
  */
 export const LIMITATIONS = Object.freeze({
   'lod-none': {
     scope: 'drawn',
     source: 'docs/production/CHARACTER_PIPELINE.md',
     statement: 'neither production renderer has a level of detail: every character is drawn at full detail; the Part V planner has no production consumer',
+    quote: 'Neither production renderer has a level of detail: every character is drawn at full detail',
   },
   'sealed-suit-only': {
     scope: 'drawn',
     source: 'docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md',
     statement: 'the cinematic build dresses every cast member in the sealed-suit costume (body hidden, helmet on): no uncovered face, no hair',
+    quote: "the sealed suit's hood and visor cover the face",
   },
   'appearance-not-drawn': {
     scope: 'drawn',
     source: 'docs/character-system/PRODUCTION_APPEARANCE.md',
     statement: 'generated clothing and hair are not drawn by the production renderers (S3-9): an appearance is refused, never replaced by the costume silently',
+    quote: 'The production renderers do not draw generated clothing and hair yet.',
   },
   'procedural-stand-in': {
     scope: 'drawn',
     source: 'docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md',
     statement: 'without an identity model Three.js draws a cinematic cast member procedurally from the library numbers, not its cinematic build or generated body',
+    quote: 'otherwise it draws the procedural character',
   },
   H1: {
     scope: 'upstream',
     source: 'docs/character-detail/CARRYOVER.md',
     statement: 'deformation correctives are not continuous along real animation tracks on the default stack (H1 FAIL)',
+    quote: 'H1 FAIL for the default stack',
   },
-  H2: { scope: 'upstream', source: 'docs/character-detail/CARRYOVER.md', statement: 'deformation jumps explained for the measured worst steps only (PARTIAL)' },
-  C10: { scope: 'upstream', source: 'docs/character-detail/CARRYOVER.md', statement: 'deformation in the C10 poses: Blender baseline 71 of 72 (PARTIAL)' },
-  C5: { scope: 'upstream', source: 'docs/character-detail/CARRYOVER.md', statement: 'garment layer fit on e2e-02 in the sit pose 2.42 % (FAIL, pre-existing)' },
-  'motion-running': { scope: 'upstream', source: 'docs/character-detail/CARRYOVER.md', statement: 'the run gait of the motion engine is not validated' },
-  'motion-grasp': { scope: 'upstream', source: 'docs/character-detail/CARRYOVER.md', statement: 'grasping beyond the reference cup scenario is not built' },
+  H2: {
+    scope: 'upstream',
+    source: 'docs/character-detail/CARRYOVER.md',
+    statement: 'deformation jumps explained for the measured worst steps only (PARTIAL)',
+    quote: '| H2 explained jumps | deformation, Part III–IV | PARTIAL |',
+  },
+  C10: {
+    scope: 'upstream',
+    source: 'docs/character-detail/CARRYOVER.md',
+    statement: 'deformation in the C10 poses: Blender baseline 71 of 72 (PARTIAL)',
+    quote: '| C10 Blender baseline 71 of 72 | Stage 2, deformation | PARTIAL |',
+  },
+  C5: {
+    scope: 'upstream',
+    source: 'docs/character-detail/CARRYOVER.md',
+    statement: 'garment layer fit on e2e-02 in the sit pose 2.42 % (FAIL, pre-existing)',
+    quote: '| C5 e2e-02 `sit` layer fit 2.42 % | garment engine, Part II | FAIL (pre-existing) |',
+  },
+  'motion-running': {
+    scope: 'upstream',
+    source: 'docs/character-detail/CARRYOVER.md',
+    statement: 'the run gait of the motion engine is not validated',
+    quote: '| running | motion, Part IV | not validated |',
+  },
+  'motion-grasp': {
+    scope: 'upstream',
+    source: 'docs/character-detail/CARRYOVER.md',
+    statement: 'grasping beyond the reference cup scenario is not built',
+    quote: '| grasping beyond the cup | motion, Part IV | not built |',
+  },
   'hair-dynamics': {
     scope: 'upstream',
     source: 'docs/character-detail/README.md',
-    statement: 'hair and secondary motion of the character-detail engine are kinematic approximations; braid and afro settling over complete sequences are open',
+    statement: 'hair and secondary motion of the character-detail engine are approximate dynamics, not a physical hair simulation; several hair motion items are open',
+    quote: 'Approximate dynamics, labelled `APPROXIMATION_LABEL` in every result; not a physical hair simulation.',
   },
 } as const);
 export type LimitationId = keyof typeof LIMITATIONS;
@@ -202,7 +235,8 @@ export interface CharacterProductionContract {
   body: {
     threejs: 'procedural-library';
     cinematic: 'none' | 'makehuman-macro' | 'generated';
-    generated?: { spec: string; requestHash: string; generator: string; state: 'ready' | 'to-generate' | 'unreadable'; geometryHash?: string; artifact?: string };
+    /** `unreadable`: the spec, or what the generator left (report.json), cannot be read; the request only when the spec can */
+    generated?: { spec: string; requestHash?: string; generator?: string; state: 'ready' | 'to-generate' | 'unreadable'; geometryHash?: string; artifact?: string };
   };
   rig: {
     threejs: 'procedural-runtime-rig';

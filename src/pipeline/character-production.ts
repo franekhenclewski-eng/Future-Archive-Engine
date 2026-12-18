@@ -37,6 +37,7 @@ import {
   castCharacter,
   characterContract,
   characters,
+  generatedBodyRef,
   loadLookApprovals,
   lookApprovalKey,
   manifest as characterManifest,
@@ -46,6 +47,7 @@ import {
   type CharacterDef,
   type CharacterProductionContract,
   type CharacterRefusal,
+  type GeneratedBodyRef,
   type LimitationId,
   type LookApprovals,
   type Substitution,
@@ -184,6 +186,7 @@ const REMEDIES: Record<CharacterRefusal['field'], Array<[RegExp, string]>> = {
     [/has no cinematic build/, 'cast a library character that has a cinematic build (src/engines/character/characters.ts), or remove cast[].body'],
     [/^stature /, "use a character spec whose stature equals the library character's height within 5 mm, or cast a library character of that height"],
     [/fails C[14]/, 'change the character spec until its body passes C1 and C4 (npx tsx src/cli/character.ts generate <spec> reports the gates)'],
+    [/^the generation report in .* cannot be read/, 'delete that directory, so that the next run generates the body again'],
     [/./, 'fix cast[].body: it must name a readable character spec (config/characters/…)'],
   ],
   'cast[].appearance': [
@@ -226,8 +229,8 @@ const MODELS_OFF = 'threejs.cinematicIdentities is off (FAE_CINEMATIC_IDENTITIES
 
 interface Facts {
   mode: 'inspect' | 'prepare';
-  /** cast id → the generated body as it is on disk (or why it cannot be read) */
-  bodies: Map<string, GeneratedBodyInspection | { error: string }>;
+  /** cast id → the generated body as it is on disk, or why it cannot be inspected (`ref`: its request, when the spec can be read) */
+  bodies: Map<string, GeneratedBodyInspection | { error: string; ref?: GeneratedBodyRef }>;
   models: Record<string, string>;
   /** cast id → why prepareIdentityModels left it procedural (prepare), or the predicted reason (inspect) */
   skipped: Record<string, string>;
@@ -343,8 +346,13 @@ function contractsOf(spec: ProductionSpec, run: Run, facts: Facts): { contracts:
 
     const body = facts.bodies.get(m.id);
     let generated: CharacterProductionContract['body']['generated'];
-    if (m.body && body && 'error' in body) generated = { spec: m.body, requestHash: '', generator: '', state: 'unreadable' };
-    else if (m.body && body && !('error' in body)) {
+    if (m.body && body && 'error' in body) {
+      generated = { spec: m.body, ...(body.ref ? { requestHash: body.ref.requestHash, generator: body.ref.generator } : {}), state: 'unreadable' };
+      // the spec can be read, but what the generator left cannot (a truncated report.json): ensureGeneratedBodies throws on
+      // it (inspectGeneratedBody parses the report) at every run until the directory is removed, so it is refused like a
+      // body that fails its gates; an unreadable spec is castBodyIssues' refusal
+      if (body.ref && !issues.some((i) => i.field === 'cast[].body')) issues.push(refusal(m.id, 'cast[].body', `the generation report in ${body.ref.dir} cannot be read (${body.error})`));
+    } else if (m.body && body && !('error' in body)) {
       const a = body.report?.artifact;
       generated = {
         spec: m.body,
@@ -465,7 +473,13 @@ function inspectBodies(spec: ProductionSpec): Facts['bodies'] {
     try {
       out.set(m.id, inspectGeneratedBody({ id: m.id, body: m.body }));
     } catch (e) {
-      out.set(m.id, { error: (e as Error).message.split('\n')[0] });
+      let ref: GeneratedBodyRef | undefined;
+      try {
+        ref = generatedBodyRef(m.body);
+      } catch {
+        // the spec itself cannot be read: castBodyIssues refuses it
+      }
+      out.set(m.id, { error: (e as Error).message.split('\n')[0], ...(ref ? { ref } : {}) });
     }
   }
   return out;

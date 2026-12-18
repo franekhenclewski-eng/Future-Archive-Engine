@@ -203,6 +203,17 @@ describe('character production contract: states needs-generation → ready → r
     expect(p.record.refusals).toHaveLength(1);
   });
 
+  it('a generated body whose report cannot be read: refused with its request (not "needs-generation"), as ensureGeneratedBodies would throw on it', () => {
+    const spec = testbed('testbed-generated-body');
+    writeBody(OPERATOR_BODY);
+    const ref = writeBody(SECURITY_BODY);
+    fs.writeFileSync(path.join(ref.dir, 'report.json'), '{"c1": {"pass": tr');
+    const c = contractOf(inspectCharacters(spec, OFF), 'security');
+    expect(c.body.generated).toEqual({ spec: SECURITY_BODY, requestHash: ref.requestHash, generator: 'mh-skeletal@1.5.0', state: 'unreadable' });
+    expect(c.validation.state).toBe('refused');
+    expect(c.validation.issues).toEqual([expect.objectContaining({ cast: 'security', field: 'cast[].body', reason: expect.stringContaining(ref.dir) })]);
+  });
+
   it('prepareCharacters with ready bodies and identity models off: contracts ready, nothing built, stand-ins recorded, nothing thrown', async () => {
     writeBody(OPERATOR_BODY);
     writeBody(SECURITY_BODY);
@@ -334,6 +345,15 @@ describe('character production: refusals name the cast member, the field and the
       setup: () => writeBody(SECURITY_BODY, { c4: false }),
     },
     {
+      name: 'generation report that cannot be read',
+      spec: generated,
+      cast: 'security',
+      field: 'cast[].body',
+      reason: /^the generation report in .* cannot be read \(/,
+      remedy: /delete that directory/,
+      setup: () => fs.writeFileSync(path.join(writeBody(SECURITY_BODY).dir, 'report.json'), '{"c1": {"pass": tr'),
+    },
+    {
       name: 'rig without a bone the Blender modules address',
       spec: generated,
       cast: 'operator',
@@ -435,6 +455,8 @@ describe('character production: multiple configurations', () => {
     const unbuilt = rows.filter((r) => r.c.body.generated?.state === 'unreadable');
     expect(unbuilt.map((r) => r.body)).toEqual(['config/characters/example-senior-biotechnologist.json']);
     expect(unbuilt[0].c.validation.state).toBe('refused');
+    // no request can be computed from it, and none is made up
+    expect(unbuilt[0].c.body.generated).toEqual({ spec: 'config/characters/example-senior-biotechnologist.json', state: 'unreadable' });
     expect(unbuilt[0].c.validation.issues[0].reason).toMatch(/generator/);
     // different statures are supported only where they match the library height: the rest are refused, by name
     const statureRefused = built.filter((r) => r.c.validation.issues.some((i) => /^stature /.test(i.reason)));
@@ -576,8 +598,14 @@ describe('character production: upstream engines and limitations', () => {
     ).toBe(true);
   });
 
-  it('every limitation a contract names has a tracked source document', () => {
-    for (const [id, l] of Object.entries(LIMITATIONS)) expect(fs.existsSync(path.join(REPO, l.source)), `${id}: ${l.source}`).toBe(true);
+  it('every limitation a contract names has a tracked source document, which holds the text the statement rests on', () => {
+    const flat = (t: string) => t.replace(/\s+/g, ' ');
+    for (const [id, l] of Object.entries(LIMITATIONS)) {
+      expect(fs.existsSync(path.join(REPO, l.source)), `${id}: ${l.source}`).toBe(true);
+      expect(flat(fs.readFileSync(path.join(REPO, l.source), 'utf8')), `${id}: ${l.quote}`).toContain(flat(l.quote));
+    }
+    // the statement says what its source says: approximate dynamics, not kinematics
+    expect(LIMITATIONS['hair-dynamics'].statement).toContain('not a physical hair simulation');
     const ids = new Set(Object.keys(LIMITATIONS));
     for (const u of UPSTREAM_ENGINES) for (const l of u.limitations) expect(ids.has(l), l).toBe(true);
     const p = inspectCharacters(testbed('testbed-generated-body'), OFF);
