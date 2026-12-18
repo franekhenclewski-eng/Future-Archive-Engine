@@ -91,14 +91,15 @@ export function drawtextFromFile(fontfile: string, textfile: string, style: stri
  * Run `fn` with each label written to its own file in a new private temporary directory (mode 0700, files 0600), to
  * draw it with drawtextFromFile, and remove the directory afterwards, also when `fn` fails. Text from a spec reaches
  * FFmpeg only as the content of such a file, never as filtergraph syntax: quotes, `:`, `%`, `\` and anything that
- * reads like a filter option are drawn as written. A line break becomes a space (a label is one line).
+ * reads like a filter option are drawn as written. A label is one line: each character drawtext breaks a line at (`\n`,
+ * `\r`, `\f`, `\v`) becomes a space, and so does NUL, which would end the text drawtext reads.
  */
 export async function withLabelFiles<T>(labels: readonly string[], fn: (files: string[]) => Promise<T>): Promise<T> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-labels-'));
   try {
     const files = labels.map((label, i) => {
       const file = path.join(dir, `label-${i}.txt`);
-      fs.writeFileSync(file, label.replace(/[\r\n]/g, ' '), { mode: 0o600, flag: 'wx' });
+      fs.writeFileSync(file, label.replace(/[\0\n\r\f\v]/g, ' '), { mode: 0o600, flag: 'wx' });
       return file;
     });
     return await fn(files);

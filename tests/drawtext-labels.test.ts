@@ -140,6 +140,12 @@ describe('the drawtext filter for a label file (pure)', () => {
     expect(fs.existsSync(path.dirname(seen[0]))).toBe(false);
   });
 
+  it('writes a label as one line: each character drawtext breaks a line at (\\n \\r \\f \\v), and NUL, becomes a space', async () => {
+    // drawtext starts a new line at \f and \v as at \n, and a NUL ends the text it reads from a file
+    const written = await withLabelFiles(['S06 a\vb\fc\0d\re\nf'], async (files) => fs.readFileSync(files[0], 'utf8'));
+    expect(written).toBe('S06 a b c d e f');
+  });
+
   it('lookdev-story draws its labels from label files, with no drawtext text option', () => {
     const src = fs.readFileSync(path.join(paths.root, 'src/cli/lookdev-story.ts'), 'utf8');
     expect(src).toMatch(/withLabelFiles\(/);
@@ -148,11 +154,17 @@ describe('the drawtext filter for a label file (pure)', () => {
   });
 });
 
+/**
+ * Frame width: the longest label and one more character (16 px JetBrains Mono advances 9.6 px), so a frame shows a
+ * whole label and the `${label}_` comparison below sees its last character, however long os.tmpdir() makes a label.
+ */
+const WIDTH = 2 * Math.ceil((16 + 10 * (Math.max(...LABELS.map(([, label]) => label.length)) + 1)) / 2);
+
 /** One grey frame with `drawtext` on it, as 8-bit luma, and the values FFmpeg set for the text options (debug log). */
 async function frame(drawtext: string): Promise<{ pixels: Buffer; text: string[]; textfile: string[] }> {
   const r = await run(
     'ffmpeg',
-    ['-hide_banner', '-nostdin', '-v', 'debug', '-filter_complex', `color=c=gray:s=640x32:d=1,${drawtext}[out]`, '-map', '[out]', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+    ['-hide_banner', '-nostdin', '-v', 'debug', '-filter_complex', `color=c=gray:s=${WIDTH}x32:d=1,${drawtext}[out]`, '-map', '[out]', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
     { binary: true },
   );
   // FFmpeg may parse the graph more than once: each distinct value counts once
@@ -182,6 +194,11 @@ describe.skipIf(!HAS_DRAWTEXT)('labels drawn by FFmpeg', () => {
     expect(drawn.pixels.equals(await reference('INJECTED'))).toBe(false);
     expect(drawn.pixels.equals(await reference(`${label}_`))).toBe(false);
     expect(fs.existsSync(path.dirname(files[0]))).toBe(false);
+  });
+
+  it('draws a label on one line and in full: a vertical tab, a form feed or a NUL in it is drawn as a space', async () => {
+    const drawn = await withLabelFiles(['S06 a\vb\fc\0d'], (f) => frame(drawtextFromFile(FONT, f[0], STYLE)));
+    expect(drawn.pixels.equals(await reference('S06 a b c d'))).toBe(true);
   });
 
   it.skipIf(!POSIX)('reads a label file from a directory whose path holds every filtergraph special character', async () => {
