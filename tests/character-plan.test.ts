@@ -439,21 +439,60 @@ describe('character plan: cross-check against the runtime (gate G-B3)', () => {
     expect(s.record.components.every((c) => (c.levels.off ?? 0) === 3)).toBe(true);
     expect(p.crossCheck(s, away).inFrame).toMatchObject({ compared: 9, agreed: 9 });
   });
+
+  it('a sample the runtime saw the character in but that cannot be fitted is listed as unfitted, never planned as out of frame', async () => {
+    const p = await validationPlanner();
+    const def = characters['operator-ops11'];
+    const plan = (framing: FramingSample[]) => p.shotPlanFromSamples(framing, 'operator', FIXTURE, { def, shot: 'S03', fovYDeg: 65.47 });
+    const edit = (frames: number[], fn: (v: FramingSample['views'][number]) => void): FramingSample[] =>
+      FIXTURE.framing.map((s) => ({ ...s, views: s.views.map((v) => (v.cast === 'operator' && frames.includes(s.frame) ? (fn((v = { ...v })), v) : v)) }));
+    // no head position (the shape QC reads has it optional): the camera cannot be fitted
+    const noHead = edit([23, 45, 68], (v) => delete (v as { headNdc?: unknown }).headNdc);
+    const a = plan(noHead);
+    expect(a.record.frames).toEqual({ count: 0, sampled: [], unfitted: [23, 45, 68] });
+    expect(a.points).toEqual([]);
+    const xa = p.crossCheck(a, noHead);
+    expect(xa.inFrame).toEqual({ compared: 0, agreed: 0, ambiguous: 0 });
+    expect(xa.unplanned).toEqual([23, 45, 68]);
+    expect(xa.agrees).toBeNull();
+    // a projected height of 0 while in frame (a camera straight above) and a height no level camera can give
+    for (const height of [0, Number.NaN, 1000]) {
+      const one = edit([45], (v) => (v.height = height));
+      const b = plan(one);
+      expect(b.record.frames, `height ${height}`).toEqual({ count: 2, sampled: [23, 68], unfitted: [45] });
+      const xb = p.crossCheck(b, one);
+      expect(xb.inFrame, `height ${height}`).toEqual({ compared: 6, agreed: 6, ambiguous: 0 });
+      expect(xb.unplanned).toEqual([45]);
+      expect(xb.agrees).toBe(true);
+    }
+    // out of frame is still planned (looking away), not unfitted
+    const away = edit([23], (v) => Object.assign(v, { head: false, chest: false, feet: false, height: 0 }));
+    expect(plan(away).record.frames).toEqual({ count: 3, sampled: [23, 45, 68], unfitted: [] });
+    expect(p.crossCheck(plan(away), away).unplanned).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
  * The string literals of a TypeScript source that name the engine's folder, each with where it stands: a static import
- * or export, a dynamic `import(...)` call, an `import(...)` type, or anything else. Comments are not code and are not
- * collected.
+ * or export, a dynamic `import(...)` call, an `import(...)` type, or anything else. A literal names the folder when its
+ * text contains the folder path, or when, read as a specifier relative to `file` (a repository-relative path with `/`),
+ * it resolves into the folder: inside src/engines a sibling engine is reached by `../character-detail/…`, which does
+ * not contain the path as text. Comments are not code and are not collected.
  */
 type Use = 'static' | 'dynamic-import' | 'import-type' | 'other';
-function engineUses(file: string, text: string, needle = 'engines/character-detail/'): Array<{ use: Use; spec: string }> {
+const ENGINE_DIR = 'src/engines/character-detail';
+function engineUses(file: string, text: string, needle = 'engines/character-detail/'): Array<{ use: Use; spec: string; resolved: string }> {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const out: Array<{ use: Use; spec: string }> = [];
+  const out: Array<{ use: Use; spec: string; resolved: string }> = [];
+  const resolve = (spec: string) => (spec.startsWith('./') || spec.startsWith('../') ? path.posix.join(path.posix.dirname(file), spec) : spec);
+  const names = (spec: string) => {
+    const r = resolve(spec);
+    return spec.includes(needle) || r === ENGINE_DIR || r.startsWith(`${ENGINE_DIR}/`);
+  };
   const visit = (n: ts.Node) => {
-    if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) && n.text.includes(needle)) {
+    if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) && names(n.text)) {
       const p = n.parent;
       const use: Use =
         (ts.isImportDeclaration(p) || ts.isExportDeclaration(p)) && p.moduleSpecifier === n
@@ -463,7 +502,7 @@ function engineUses(file: string, text: string, needle = 'engines/character-deta
             : ts.isLiteralTypeNode(p) && ts.isImportTypeNode(p.parent)
               ? 'import-type'
               : 'other';
-      out.push({ use, spec: n.text });
+      out.push({ use, spec: n.text, resolved: resolve(n.text) });
     }
     ts.forEachChild(n, visit);
   };
@@ -488,12 +527,21 @@ describe('character plan: the one production importer of the engine', () => {
     expect(t('const p = `../engines/character-detail/${x}`;')).toEqual(['other']);
     expect(t(`const p = '../engines/character-detail/index.js'; await import(p);`)).toEqual(['other']);
     expect(t(`// see src/engines/character-detail/timeline.ts\n/* engines/character-detail/ */ const a = 1;`)).toEqual([]);
+    // a relative specifier is resolved from the file that holds it: inside src/engines a sibling engine is reached by
+    // '../character-detail/…', which does not contain the folder path as text
+    const at = (file: string, src: string) => engineUses(file, src).map((u) => [u.use, u.resolved]);
+    expect(at('src/engines/cycles/x.ts', `import { a } from '../character-detail/index.js';`)).toEqual([['static', 'src/engines/character-detail/index.js']]);
+    expect(at('src/engines/render/runtime/x.ts', `const m = await import('../../character-detail/shot.js');`)).toEqual([['dynamic-import', 'src/engines/character-detail/shot.js']]);
+    expect(at('src/engines/render/x.ts', `export * from '../character-detail';`)).toEqual([['static', 'src/engines/character-detail']]);
+    expect(at('src/pipeline/stages/x.ts', `import '../../engines/character-detail/index.js';`)).toEqual([['static', 'src/engines/character-detail/index.js']]);
+    // no false positive: another engine, a folder whose name only starts the same, a bare package name
+    expect(at('src/engines/cycles/x.ts', `import { a } from '../character/index.js'; import b from '../character-detail-extra/x.js'; import c from 'character-detail';`)).toEqual([]);
   });
 
   it('under src/pipeline, src/core, src/lib and the renderer engines the engine folder appears only in engines.ts and inside import( in this module', () => {
     const all = ROOTS.flatMap(files);
     expect(all).toContain(path.join('src', 'pipeline', 'character-plan.ts'));
-    const found = all.flatMap((f) => engineUses(f, fs.readFileSync(f, 'utf8')).map((u) => ({ file: f.split(path.sep).join('/'), ...u })));
+    const found = all.flatMap((f) => engineUses(f.split(path.sep).join('/'), fs.readFileSync(f, 'utf8')).map((u) => ({ file: f.split(path.sep).join('/'), ...u })));
     const allowed = (u: (typeof found)[number]) =>
       (u.file === 'src/pipeline/engines.ts' && u.use === 'static' && u.spec === '../engines/character-detail/manifest.js') ||
       (u.file === 'src/pipeline/character-plan.ts' && (u.use === 'dynamic-import' || u.use === 'import-type') && u.spec === '../engines/character-detail/index.js');
@@ -502,6 +550,8 @@ describe('character plan: the one production importer of the engine', () => {
     const own = found.filter((u) => u.file === 'src/pipeline/character-plan.ts');
     expect(own.filter((u) => u.use === 'dynamic-import')).toHaveLength(1);
     expect(own.filter((u) => u.use === 'static')).toEqual([]);
-    expect(found.filter((u) => u.file === 'src/pipeline/engines.ts')).toEqual([{ file: 'src/pipeline/engines.ts', use: 'static', spec: '../engines/character-detail/manifest.js' }]);
+    expect(found.filter((u) => u.file === 'src/pipeline/engines.ts')).toEqual([
+      { file: 'src/pipeline/engines.ts', use: 'static', spec: '../engines/character-detail/manifest.js', resolved: 'src/engines/character-detail/manifest.js' },
+    ]);
   });
 });

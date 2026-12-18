@@ -5,7 +5,7 @@
     "shot": "S03",
     "commit": "a776401ebc12b889c6c1e0e3dc635964030dc8f4",
     "contractVersion": "1.5.0",
-    "note": "camera samples and character tracks of the scene contract buildSceneContract wrote at this commit (lights, set, look and profile left out), and the runtime framing samples (FAE.inspect at 25/50/75 % of the editorial frames) of the same session; numbers rounded to 6 decimals"
+    "note": "camera samples and character tracks of the scene contract buildSceneContract wrote at this commit (lights, set, look and profile left out), and the runtime framing samples (FAE.inspect at 25/50/75 % of the editorial frames) of the same session; camera and track numbers rounded to 6 decimals, the framing samples as FAE.inspect returned them"
   },
   "fps": 30,
   "frames": 90,

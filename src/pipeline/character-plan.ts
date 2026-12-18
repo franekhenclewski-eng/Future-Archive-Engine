@@ -329,8 +329,11 @@ export interface ShotPlanRecord {
   feedsRenderer: false;
   engine: string;
   contract: string;
-  /** the planned frames: every frame of the shot, or the sampled ones */
-  frames: { count: number; sampled?: number[] };
+  /**
+   * the planned frames: every frame of the shot, or the sampled ones; `unfitted`: samples in which the runtime saw the
+   * cast member but no level camera fits them (sampled-runtime basis), not planned
+   */
+  frames: { count: number; sampled?: number[]; unfitted?: number[] };
   coverage: CastCoverage;
   /** what the plan does not model, stated */
   assumptions: string[];
@@ -398,6 +401,8 @@ export interface CrossCheck {
   }>;
   inFrame: { compared: number; agreed: number; ambiguous: number };
   height: { compared: number; within: number; worstRatio: number | null };
+  /** samples in which the runtime has the cast member but the plan has no point (an unfitted sample): not compared */
+  unplanned: number[];
   /** the largest head offset over the samples (NDC; reported, not part of the gate) */
   headOffset: number | null;
   /** every compared flag equal and every compared height within the tolerance; null when nothing could be compared */
@@ -720,6 +725,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     const tanH = tanV * (size.width / size.height);
     const zh = pts.head[2];
     const sampled: number[] = [];
+    const unfitted: number[] = [];
     const plans: ComponentPlan[][] = [];
     const visibility: ComponentVisibility[][] = [];
     const points: PlanPoints[] = [];
@@ -727,19 +733,24 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     for (const s of framing) {
       const v = s.views.find((x) => x.cast === cast);
       if (!v) continue;
-      sampled.push(s.frame);
       let camera: DetailCamera;
       const occluders: Occluder[] = [];
-      if ((!v.head && !v.chest && !v.feet) || !v.headNdc || !(v.height > 0)) {
+      if (!v.head && !v.chest && !v.feet) {
         // not in frame: a camera looking away from the character
         camera = { position: [0, -3, 0.5 * H], target: [0, -4, 0.5 * H], fovYDeg: opts.fovYDeg, width: size.width, height: size.height };
       } else {
         // a level camera looking along +Y (at the character's face) that puts the plan's head point at the runtime's
         // head position and the head-to-feet height at the runtime's: the head at depth d, the feet (the root, on the
-        // floor at y = 0) δ further away; solving both projections for d gives d = (zh + (hy − 2h)·δ·tanV) / (2h·tanV)
-        const [hx, hy] = v.headNdc;
+        // floor at y = 0) δ further away; solving both projections for d gives d = (zh + (hy − 2h)·δ·tanV) / (2h·tanV).
+        // In frame without a head position or a positive height, or with a solution that puts the head or the feet
+        // at or behind the camera, no such camera exists: the sample is listed as unfitted, never planned as unseen.
         const delta = -pts.head[1];
+        const [hx, hy] = v.headNdc ?? [Number.NaN, Number.NaN];
         const d = (zh + (hy - 2 * v.height) * delta * tanV) / (2 * v.height * tanV);
+        if (!v.headNdc || !(v.height > 0) || !(d > CROSS_CHECK_RULE.nearDepth && d + delta > CROSS_CHECK_RULE.nearDepth)) {
+          unfitted.push(s.frame);
+          continue;
+        }
         const cy = pts.head[1] - d;
         const zc = zh - hy * d * tanV;
         const xc = pts.head[0] - hx * d * tanH;
@@ -752,6 +763,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
           occluders.push({ id: 'runtime:head-occluded', center: add(camera.position, mul(toHead, Math.max(0.5, 1 - (3 * r) / len(toHead)))), radius: r, transmission: 0 });
         }
       }
+      sampled.push(s.frame);
       const input = { camera, bones, items: cov.items, hair: { style: cov.hair.style }, occluders, jawDeg: 0 };
       inputs.push({ frame: s.frame, camera, occluders });
       const vis = E.componentVisibility(input);
@@ -762,7 +774,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     const components = E.DETAIL_COMPONENTS.filter((c) => visibility.some((fr) => fr.some((v) => v.component === c)));
     const simulated = components.filter((c) => plans.some((fr) => fr.find((p) => p.component === c)?.simulate));
     const digest = hashOf('stable-strict', { components, visibility, plans });
-    const inputKey = hashOf('stable-strict', { engine, contract: E.manifest.contract, bones, coverage: cov.items, hair: cov.hair.style, samples: inputs });
+    const inputKey = hashOf('stable-strict', { engine, contract: E.manifest.contract, bones, coverage: cov.items, hair: cov.hair.style, samples: inputs, unfitted });
     const record: ShotPlanRecord = {
       schema: CHARACTER_PLAN_SCHEMA,
       ...(opts.project ? { project: opts.project } : {}),
@@ -776,10 +788,10 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
       feedsRenderer: false,
       engine,
       contract: E.manifest.contract,
-      frames: { count: sampled.length, sampled },
+      frames: { count: sampled.length, sampled, unfitted },
       coverage: cov,
       assumptions: [
-        `camera: a level camera rebuilt from each sample's projected height and head position (vertical field of view ${r6(opts.fovYDeg)}°)`,
+        `camera: a level camera rebuilt from each sample's projected height and head position (vertical field of view ${r6(opts.fovYDeg)}°); a sample in which the runtime saw the character but no such camera exists (no head position, no positive height, the head or feet at or behind the camera) is not planned (frames.unfitted)`,
         `body: the reference rig (${REFERENCE_RIG.body}) standing and facing the camera, scaled to ${H} m: the facing is not in the samples, so the face is planned seen (the most demanding case)`,
         'occlusion: only what the runtime reported (head occluded), as an opaque sphere before the head',
         'levels: per sample from the screen size, without the whole-shot schedule (the samples are not every frame)',
@@ -799,6 +811,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     const R = CROSS_CHECK_RULE;
     const cast = plan.record.cast;
     const samples: CrossCheck['samples'] = [];
+    const unplanned: number[] = [];
     let compared = 0;
     let agreed = 0;
     let ambiguous = 0;
@@ -809,7 +822,11 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     for (const s of framing) {
       const v = s.views.find((x) => x.cast === cast);
       const p = plan.points.find((x) => x.frame === s.frame);
-      if (!v || !p) continue;
+      if (!v) continue;
+      if (!p) {
+        unplanned.push(s.frame);
+        continue;
+      }
       const flags = (['head', 'chest', 'feet'] as const).map((point) => {
         const q = p[point];
         const m = Math.max(Math.abs(q.x), Math.abs(q.y));
@@ -847,6 +864,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
       samples,
       inFrame: { compared, agreed, ambiguous },
       height: { compared: hCompared, within: hWithin, worstRatio: worst },
+      unplanned,
       headOffset: maxOffset,
       agrees: any ? agreed === compared && hWithin === hCompared : null,
     };

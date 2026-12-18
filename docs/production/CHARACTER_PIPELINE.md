@@ -193,12 +193,15 @@ order, give the digests of fresh caches.
 - The sampled-runtime basis has no camera of its own: it fits a level camera to each sample's head position and
   head-to-feet height, with the character facing it (the face is planned seen, the most demanding case). Its head
   offset and height ratio against the same samples are therefore exact by construction; only its in-frame flags of the
-  chest and feet are independent.
+  chest and feet are independent. A sample in which the runtime saw the character but no such camera exists (no head
+  position, no positive height, or a solution with the head or feet at or behind the camera) is not planned: the
+  record lists it in `frames.unfitted` and `crossCheck` in `unplanned`, so it is neither planned as unseen nor
+  compared.
 
 **What the plan says for the production characters.**
 
 - *Sealed suit (every Cycles cast member):* face, eyes, teeth, hair and the other head components are enclosed on
-  every frame (`contained`, level `off`), the body and hands are occluded, no hidden component needs a simulation
+  every frame (`contained`, level `off`), the body, hands and feet are occluded, no hidden component needs a simulation
   (no `hidden-simulation-relevant` frame). The one simulation the engine's graph would use is the visible suit's cloth
   simulation: Cycles draws the suit shell skinned to the rig (costume.py), so `unmet` names `clothing`. The brief's
   "sealed suit → no simulation needed" holds for everything the suit hides, not for the suit itself.
@@ -206,9 +209,9 @@ order, give the digests of fresh caches.
   `unmet` names the hair simulation and says that Three.js draws a static procedural hair mesh. Under headgear that
   covers the hair (`coversHair`) the builder builds no hair at all, and `unmet` says so: a ponytail the engine sees
   below a helmet rim (`mira-solberg`) is not drawn.
-- *Level schedule on a real shot:* on `testbed-hybrid-control` S03 (90 frames, 28 mm, two sealed-suit characters 4 to
-  5 m from the camera) no component changes level: the suit at L1, the helmet at L1 (operator) or L2 (security), everything
-  sealed off. A synthetic dolly from 10 m to 4.5 m crosses one threshold and gives exactly one transition (helmet
+- *Level schedule on a real shot:* on `testbed-hybrid-control` S03 (90 frames, 28 mm, two sealed-suit characters about
+  3.9 to 4.8 m from the camera) no component changes level: the suit at L1, the helmet at L1 (operator) or L2
+  (security), everything else off (sealed or occluded). A synthetic dolly from 10 m to 4.5 m crosses one threshold and gives exactly one transition (helmet
   L2 → L1, prewarmed 12 frames); the dolly out leaves L1 later (hysteresis); no level run is shorter than the hold.
 
 **Gate G-B3** (pre-registered): the plan against `FAE.inspect` on every sampled frame. In-frame flags of head, chest
@@ -280,10 +283,11 @@ section that names the engine records what it consumed.
   flags for every library character, the chest share against the builder's proportions, the sealed suit and the
   visible long hair against `RENDERER_PROVIDES`, the pose convention (a rotation, facing and left side per heading),
   the whole-shot schedule on S03 and a synthetic dolly (frame by frame in any order equals the whole shot, the hold,
-  one transition, cache order, identical JSON), gate G-B3 on S03 with negative controls, and the one-importer
-  boundary: under `src/pipeline`, `src/core`, `src/lib` and the renderer engines the engine's folder appears in code
-  only in `src/pipeline/engines.ts` (the manifest) and inside `import(` in this module, read from the TypeScript syntax
-  tree so comments do not count.
+  one transition, cache order, identical JSON), gate G-B3 on S03 with negative controls, unfitted samples listed and
+  not compared, and the one-importer boundary: under `src/pipeline`, `src/core`, `src/lib` and the renderer engines the
+  engine's folder appears in code only in `src/pipeline/engines.ts` (the manifest) and inside `import(` in this module,
+  read from the TypeScript syntax tree so comments do not count, and with relative specifiers resolved from the file
+  that holds them (inside `src/engines` a sibling engine is reached by `../character-detail/…`).
 - `tests/character-production-rig.test.ts`: the bone list against the Blender modules a production run executes and the
   MakeHuman skeleton, with a negative control.
 - `tests/character-production-blender.test.ts` (heavy; skipped without the generation Blender or the MakeHuman
