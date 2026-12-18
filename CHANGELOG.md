@@ -273,6 +273,11 @@ cycles engine changelogs.
   and then "the spec changed, so its script needs a fresh approval", while no field of the spec had changed, so the
   script hash an approval is bound to was the same and the approval still held. Test "retitle with the current title
   asks for no fresh approval; a new title does" in `tests/paths.test.ts` (failed on the old code).
+- `npm run verify` reads the newer of two `ci.yml` runs for HEAD that were created in the same second for the same
+  event. `created_at` has whole seconds, and `readCi` kept the run the GitHub API listed first, so the CI verdict
+  described the older run when the API listed the lower id first; it now keeps the higher id, as `ciVerdict` does.
+  Test "verify.mjs reads the newer of two ci.yml runs created in the same second, whatever order the API lists them
+  in" in `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

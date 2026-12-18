@@ -250,6 +250,59 @@ describe('npm run verify: CI for the HEAD commit', () => {
     expect(ciVerdict([old, rerun, other]).verdict).toBe('success');
     expect(ciVerdict([rerun, run(4, 'pull_request', [job('static-and-unit', 'failure'), ...green.slice(1)])]).verdict).toBe('failure');
   });
+
+  // Regression (Graphify review of pull request 7, G7-39): verify.mjs keeps one run per event before ciVerdict sees the
+  // runs, and of two runs created in the same second (created_at has whole seconds) it kept the one the API listed
+  // first, which is the older one when the API lists the lower id first. The API documents no order.
+  it('verify.mjs reads the newer of two ci.yml runs created in the same second, whatever order the API lists them in', () => {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-ci-tie-'));
+    try {
+      // a scratch repository with a github.com origin, and a gh on PATH that answers the two queries readCi makes
+      const repo = path.join(t, 'repo');
+      fs.mkdirSync(repo);
+      const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'GIT_DIR' && k !== 'GIT_WORK_TREE'));
+      const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env });
+      git('init', '-q', '-b', 'work');
+      fs.writeFileSync(path.join(repo, 'a.txt'), 'a\n');
+      git('add', 'a.txt');
+      git('-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'a');
+      git('remote', 'add', 'origin', 'https://github.com/acme/tool.git');
+      const ok = (name: string) => ({ name, status: 'completed', conclusion: 'success', steps: [{ conclusion: 'success' }] });
+      const jobs = {
+        100: [{ name: 'static-and-unit', status: 'completed', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }, ok('integration-render'), ok('secret-scan')],
+        200: [ok('static-and-unit'), ok('integration-render'), ok('secret-scan')],
+      };
+      const ciRun = (id: number) => ({ id, path: '.github/workflows/ci.yml', name: 'ci', event: 'push', status: 'completed', created_at: '2026-12-18T09:14:56Z' });
+      const ciLine = (ids: number[]) => {
+        const bin = path.join(t, `bin-${ids.join('-')}`);
+        fs.mkdirSync(bin);
+        const gh = [
+          '#!/usr/bin/env node',
+          'const [cmd, p] = process.argv.slice(2);',
+          "if (cmd === '--version') { console.log('gh version 0.0.0 (stub)'); process.exit(0); }",
+          `if (cmd === 'api' && p.includes('/actions/runs?head_sha=')) { console.log(${JSON.stringify(JSON.stringify({ workflow_runs: ids.map(ciRun) }))}); process.exit(0); }`,
+          `const jobs = ${JSON.stringify(jobs)}; const m = /\\/actions\\/runs\\/(\\d+)\\/jobs/.exec(p ?? '');`,
+          "if (cmd === 'api' && m && jobs[m[1]]) { console.log(JSON.stringify({ jobs: jobs[m[1]] })); process.exit(0); }",
+          "console.error('HTTP 404: Not Found'); process.exit(1);",
+        ].join('\n');
+        fs.writeFileSync(path.join(bin, 'gh'), gh + '\n', { mode: 0o755 });
+        const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/verify.mjs'), '--preflight', '--no-fetch'], {
+          cwd: ROOT,
+          encoding: 'utf8',
+          env: { ...env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GIT_DIR: path.join(repo, '.git'), GIT_WORK_TREE: repo },
+        });
+        // the run writes its report to output/verify/: remove it
+        const report = /report: (output\/verify\/\S+)\.md/.exec(r.stderr)?.[1];
+        if (report) for (const ext of ['.md', '.json']) fs.rmSync(path.join(ROOT, report + ext), { force: true });
+        return r.stdout.split('\n').find((l) => l.startsWith('- **CI for HEAD:**')) ?? r.stderr;
+      };
+      const newer = '- **CI for HEAD:** success — run 200 (push): static-and-unit success, integration-render success, secret-scan success';
+      expect(ciLine([200, 100])).toBe(newer);
+      expect(ciLine([100, 200])).toBe(newer);
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe('npm run verify: the vitest report', () => {

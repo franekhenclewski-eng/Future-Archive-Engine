@@ -152,7 +152,11 @@ function readCi() {
   if (runs.error) return { error: runs.error };
   const ci = (runs.data.workflow_runs ?? []).filter((r) => (r.path ?? '').replace(/@.*$/, '') === '.github/workflows/ci.yml');
   const newest = new Map();
-  for (const r of ci) if (!newest.has(r.event) || r.created_at > newest.get(r.event).created_at) newest.set(r.event, r);
+  // created_at has whole seconds: of two runs created in the same second the higher id is the newer, as in ciVerdict
+  for (const r of ci) {
+    const cur = newest.get(r.event);
+    if (!cur || r.created_at > cur.created_at || (r.created_at === cur.created_at && r.id > cur.id)) newest.set(r.event, r);
+  }
   const withJobs = [];
   for (const r of newest.values()) {
     const jobs = ghJson(`repos/${ctx.repo}/actions/runs/${r.id}/jobs?per_page=100`);
