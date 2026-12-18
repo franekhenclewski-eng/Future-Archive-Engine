@@ -335,6 +335,12 @@ version changes.
   force only with `--shot` and lets the shared option parsing read `--force[=list]`; the render usage lists `--force`.
   Test "forces the shots --force lists, for render as for produce; --shot forces its own shots" in the new
   `tests/cli-run-options.test.ts` (failed on the old code: render passed `true`).
+- Run summary: `fae produce` tells how to approve only a final-quality film, with its id ("after watching it, run: npm
+  run fae -- approve <id> film"); a draft, preview or high film reads "for review only (a draft film cannot be
+  approved)". The summary told every run that was not blocked to "run: approve <id> film", with `<id>` left as written,
+  although `fae approve` refuses any film but a final one and the run records such a film for review only. Test "tells
+  how to approve only a final film, with its id; a draft, preview or high film is for review only" in
+  `tests/cli-run-options.test.ts` (failed on the old code: a draft film was told to be approved).
 
 ### Repository reorganization: verification, guards, documentation map
 

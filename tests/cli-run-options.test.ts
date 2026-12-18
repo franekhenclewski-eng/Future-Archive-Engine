@@ -44,3 +44,27 @@ describe('produce and render: run options', () => {
     expect((await run(['render', 'X', '--shot', 'S03', '--quality', 'draft'])).opts).toMatchObject({ force: ['S03'], only: ['S03'], stopAfter: 'render' });
   });
 });
+
+describe('produce: the run summary', () => {
+  const finished = (quality: string, production: { state: 'ready-for-review' | 'blocked'; blockers: string[] } = { state: 'ready-for-review', blockers: [] }) =>
+    ({
+      status: quality === 'final' ? 'awaiting-approval' : 'succeeded',
+      runId: 'r',
+      logFile: 'x.jsonl',
+      finalFile: `out/my-film.${quality}.mp4`,
+      report: { status: 'pass', production, checks: [] },
+    }) as unknown as RunResult;
+
+  it('tells how to approve only a final film, with its id; a draft, preview or high film is for review only', async () => {
+    for (const quality of ['draft', 'preview', 'high']) {
+      h.result = finished(quality);
+      const ready = (await run(['produce', 'my-film', '--quality', quality])).lines.find((l) => l.startsWith('ready:'));
+      expect(ready).toBe(`ready:  for review only (a ${quality} film cannot be approved)`);
+    }
+    h.result = finished('final');
+    const ready = (await run(['produce', 'my-film', '--quality', 'final'])).lines.find((l) => l.startsWith('ready:'));
+    expect(ready).toBe('ready:  ready for review (NOT approved — after watching it, run: npm run fae -- approve my-film film)');
+    h.result = finished('final', { state: 'blocked', blockers: ['scratch narration'] });
+    expect((await run(['produce', 'my-film', '--quality', 'final'])).lines).toContain('ready:  BLOCKED — scratch narration');
+  });
+});
