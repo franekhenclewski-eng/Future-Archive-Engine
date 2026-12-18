@@ -1,8 +1,15 @@
 /**
  * The in-process render scheduler (ADR-036): runs a job graph (jobs.ts) on bounded slots. A job starts when its
  * dependencies are done, a unit of every slot it names is free (chromium: the run's browser sessions; blender: one;
- * ffmpeg), the memory it needs fits beside the reserve, and the disk check (when one is given) passes. Failed attempts
- * are retried by the job's rule; a PermanentError is not.
+ * ffmpeg), the memory it needs fits beside the reserve, and the disk check (when one is given) passes for the bytes it
+ * will write beside what the jobs in flight have still to write (ADR-043). Failed attempts are retried by the job's
+ * rule; a PermanentError is not, and neither is a full disk (DiskFullError: ENOSPC, or a tool that says "No space left
+ * on device"): a retry would fill the disk again.
+ *
+ * While jobs run, the resident memory of the run's processes is sampled (when `rss` is given, every RSS_SAMPLE_MS and at
+ * every start and end of an attempt): each job records the peak seen while it ran (`peakRssMB`), the graph the peak of
+ * the whole stage. Sessions are pooled and shots run side by side, so a job's figure is the run's processes while it
+ * ran, not its own.
  *
  * After a job fails for good, the run stops claiming work: no job of a shot that has not started yet starts, and no
  * attempt is retried (also not one whose backoff is over and that waits for a slot). Under `drain` (the default) the jobs
@@ -22,6 +29,9 @@ export const MEMORY_RESERVE_MB = 1024;
 
 /** How often a job waiting for memory checks again while other jobs run (ms). */
 export const MEMORY_POLL_MS = 2_000;
+
+/** How often the resident memory of the run's processes is sampled while jobs run (ms). */
+export const RSS_SAMPLE_MS = 2_000;
 
 /** The unit of each slot a running job holds (an index per slot kind: chromium 0 is the first browser session). */
 export type SlotGrant = Partial<Record<SlotKind, number>>;
@@ -47,8 +57,51 @@ export interface DiskAdmission {
   detail?: string;
 }
 
-/** A job refused because the disk check failed: the run cannot go on until space is freed. */
-export class DiskAdmissionError extends PermanentError {}
+/**
+ * The disk is full (or will be): a write failed with ENOSPC, a tool said "No space left on device", or the disk check
+ * refused a job. Permanent: a retry would fill the disk again. A run that ends with it is interrupted (reason `disk`),
+ * not failed: its inputs are fine, and `fae clean` then `fae resume` is the remedy (ADR-043).
+ */
+export class DiskFullError extends PermanentError {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'DiskFullError';
+  }
+}
+
+/** A job refused because the disk check failed (a prediction, before it wrote anything): the run cannot go on until space is freed. */
+export class DiskAdmissionError extends DiskFullError {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'DiskAdmissionError';
+  }
+}
+
+/** A write that failed for want of space: the error code, or the text a tool prints. */
+const NO_SPACE = /\bENOSPC\b|no space left on device/i;
+
+/**
+ * Whether `e`, an error it wraps (`cause`, up to 8 deep) or one of an AggregateError's errors says the disk is full:
+ * a DiskFullError, the code ENOSPC, or the text of ENOSPC or "No space left on device" (ffmpeg, Blender and Python
+ * print it; a child's error carries its stderr).
+ */
+export function isDiskFull(e: unknown, depth = 0): boolean {
+  for (let x: unknown = e, d = depth; x && d < 8; x = (x as { cause?: unknown }).cause, d++) {
+    if (x instanceof DiskFullError) return true;
+    if ((x as NodeJS.ErrnoException).code === 'ENOSPC') return true;
+    if (x instanceof AggregateError && x.errors.some((y) => isDiskFull(y, d + 1))) return true;
+    if (x instanceof Error && NO_SPACE.test(x.message)) return true;
+    if (typeof x === 'string' && NO_SPACE.test(x)) return true;
+  }
+  return false;
+}
+
+/** `e` as a DiskFullError (its message kept, `e` its cause) when it says the disk is full; else undefined. */
+export function asDiskFull(e: unknown): DiskFullError | undefined {
+  if (e instanceof DiskFullError) return e;
+  if (!isDiskFull(e)) return undefined;
+  return new DiskFullError(e instanceof Error ? e.message : String(e), { cause: e });
+}
 
 export type SchedulerEvent =
   | { type: 'transition'; job: Readonly<Job>; from: JobState; to: JobState; event: JobEvent; grant?: Readonly<SlotGrant>; at: string }
@@ -63,8 +116,12 @@ export interface RunJobsOptions {
   memory?: () => number;
   reserveMB?: number;
   memoryPollMs?: number;
-  /** checks that `bytes` more fit on the disk; absent: the disk is not checked; a check that throws refuses the job */
-  disk?: (bytes: number) => DiskAdmission;
+  /**
+   * checks that `bytes` more fit on the disk, beside `inFlightBytes` the jobs in flight have still to write (their
+   * diskBytes less the share their progress says is written); absent: the disk is not checked; a check that throws
+   * refuses the job
+   */
+  disk?: (bytes: number, inFlightBytes: number) => DiskAdmission;
   /** the run's signal: an abort stops the graph (jobs end interrupted, or cancelled when `isCancel` says so) */
   signal?: AbortSignal;
   /** was the abort a cancel request (asked once, at the first abort-ended job; a throw counts as no) */
@@ -72,6 +129,13 @@ export interface RunJobsOptions {
   failurePolicy?: FailurePolicy;
   /** every transition, progress report and memory decision; it must not throw (an error it throws is collected) */
   onEvent?: (e: SchedulerEvent) => void;
+  /**
+   * the resident memory of the run's processes now (MB), e.g. treeRssMB (resources.ts); null when it cannot be read.
+   * Absent: not sampled. An error it throws is collected, and that sample is skipped.
+   */
+  rss?: () => number | null;
+  /** how often rss is sampled while jobs run (ms; default RSS_SAMPLE_MS) */
+  rssSampleMs?: number;
 }
 
 export interface GraphFailure {
@@ -91,8 +155,10 @@ export interface GraphResult {
   aborted: boolean;
   abortReason?: unknown;
   counts: JobCounts;
-  /** errors thrown by onEvent, memory or isCancel (they never stop the graph) */
+  /** errors thrown by onEvent, memory, rss or isCancel (they never stop the graph) */
   listenerErrors: Error[];
+  /** the highest resident memory of the run's processes sampled while jobs ran (MB); absent when not sampled */
+  peakRssMB?: number;
 }
 
 const FAILED_OR_STOPPED: ReadonlySet<JobState> = new Set<JobState>(['failed', 'cancelled', 'interrupted', 'blocked']);
@@ -154,6 +220,7 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
   let abortReason: unknown;
   let cancelAnswer: boolean | undefined;
   let committedMB = 0;
+  let peakRssMB: number | undefined;
 
   // one pending wake-up at most: a notify before the loop sleeps is kept, so no wake-up is lost
   let woken = false;
@@ -187,6 +254,41 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
     }
   };
   const baselineMB = memoryNow();
+  /** a sampler that threw once is not asked again (its error is returned once, not every 2 s) */
+  let rssBroken = false;
+  /** one sample of the run's resident memory: the graph's peak, and the peak of every job running now */
+  const sampleRss = () => {
+    if (!opts.rss || rssBroken) return;
+    let mb: number | null;
+    try {
+      mb = opts.rss();
+    } catch (err) {
+      rssBroken = true;
+      listenerErrors.push(toError(err));
+      return;
+    }
+    if (mb === null || !Number.isFinite(mb) || mb < 0) return;
+    const v = Math.round(mb);
+    peakRssMB = Math.max(peakRssMB ?? 0, v);
+    for (const id of running.keys()) jobs[id].peakRssMB = Math.max(jobs[id].peakRssMB ?? 0, v);
+  };
+  /**
+   * what the jobs in flight have still to write: their diskBytes less the share their progress says is done. A job's
+   * diskBytes are for the units it has to make (its total less those it reuses), and its progress counts the units it
+   * made in this attempt: the share is done / (total − reused), never done / total, which would count the reused units
+   * as written and keep most of a resumed job's bytes in flight after it has written them
+   */
+  const inFlightBytes = () => {
+    let n = 0;
+    for (const id of running.keys()) {
+      const j = jobs[id];
+      const bytes = Math.max(0, j.slots.diskBytes ?? 0);
+      const toMake = Math.max(0, (j.progress?.total ?? 0) - Math.max(0, j.progress?.reused ?? 0));
+      const done = Math.min(toMake, Math.max(0, j.progress?.done ?? 0));
+      n += toMake > 0 ? bytes * (1 - done / toMake) : bytes;
+    }
+    return Math.ceil(n);
+  };
   const move = (j: Job, to: JobState, event: JobEvent, extra: { grant?: SlotGrant; reason?: string } = {}) => {
     const from = transitionJob(j, to, event);
     if (extra.reason !== undefined) j.reason = extra.reason;
@@ -244,13 +346,16 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
   };
   const settle = (j: Job, attempt: number, err: unknown) => {
     const r = running.get(j.id)!;
+    // the attempt's last sample, while it still counts as running
+    sampleRss();
     running.delete(j.id);
     release(r);
     if (err === undefined) {
       move(j, 'done', 'finished', { grant: r.grant });
       return;
     }
-    const e = toError(err);
+    // a full disk is never retried: the next attempt would fill it again
+    const e = asDiskFull(err) ?? toError(err);
     j.error = { message: e.message.slice(0, 2000), permanent: false, at: now() };
     if (aborted) {
       move(j, abortedState(), 'aborted', { grant: r.grant, reason: abortNote() });
@@ -287,6 +392,7 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
     for (const k of SLOT_KINDS) if (grant[k] !== undefined) busy[k][grant[k]!] = true;
     committedMB += memMB;
     running.set(j.id, { grant, memMB });
+    sampleRss();
     const x: ExecutorContext = {
       signal: stop.signal,
       attempt,
@@ -391,7 +497,7 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
       if (bytes > 0 && opts.disk) {
         let d: DiskAdmission;
         try {
-          d = opts.disk(bytes);
+          d = opts.disk(bytes, inFlightBytes());
         } catch (err) {
           d = { ok: false, detail: `the check failed: ${toError(err).message}` };
         }
@@ -416,6 +522,8 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
 
   if (opts.signal?.aborted) onAbort();
   else opts.signal?.addEventListener('abort', onAbort, { once: true });
+  const rssTimer = opts.rss ? setInterval(sampleRss, Math.max(10, opts.rssSampleMs ?? RSS_SAMPLE_MS)) : undefined;
+  rssTimer?.unref?.();
   try {
     for (;;) {
       if (!defects.length) {
@@ -435,6 +543,7 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
     }
   } finally {
     opts.signal?.removeEventListener('abort', onAbort);
+    clearInterval(rssTimer);
   }
 
   // every job that has not finished ends now: blocked → cancelled; never started → interrupted/cancelled (abort) or
@@ -450,7 +559,7 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
   }
   const allDone = graph.order.every((id) => jobs[id].state === 'done');
   const status: GraphResult['status'] = failures.length ? 'failed' : aborted ? (abortedState() as 'interrupted' | 'cancelled') : allDone ? 'done' : 'failed';
-  return { status, graph, failures, aborted, ...(aborted ? { abortReason } : {}), counts: jobCounts(graph), listenerErrors };
+  return { status, graph, failures, aborted, ...(aborted ? { abortReason } : {}), counts: jobCounts(graph), listenerErrors, ...(peakRssMB !== undefined ? { peakRssMB } : {}) };
 }
 
 /** What a pooled session must offer: closing it (RuntimeSession). */

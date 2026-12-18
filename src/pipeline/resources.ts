@@ -16,9 +16,13 @@ import path from 'node:path';
 import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { loadRenderConfig, type FrameRetention, type RenderConfig } from '../core/config.js';
-import { QUALITY, type QualityName } from '../engines/render/index.js';
-import { profileFor, renderSize } from '../engines/cycles/index.js';
+import { outDir } from '../core/paths.js';
+import { QUALITY, QUALITY_ORDER, QUALITY_VERSIONS, profileHash, type QualityName } from '../engines/render/index.js';
+import { payloadHashOf, runtimeBuildCurrent, runtimeBundleHash } from '../engines/render/host/index.js';
+import { cyclesAssetPinsHash, cyclesSourceHash, profileFor, renderSize } from '../engines/cycles/index.js';
+import { frameResumeCapable, inspectFrames, readManifest, FRAME_RESUME_CAPABLE, type FrameBackend, type FrameInspection } from '../lib/media/frames.js';
 import type { RenderBenchmarks } from './estimate.js';
+import type { FrameInspectionSummary, InspectFrames } from './run-context.js';
 
 export type DiskBasis = 'measured' | 'benchmark' | 'bound';
 
@@ -276,4 +280,408 @@ export function freeBytes(dir: string): number | null {
   } catch {
     return null;
   }
+}
+
+// ------------------------------------------------------------------------------------------- run-time admission
+// (ADR-043, docs/production/adr/ADR-043-resources-retention.md)
+
+const mbOf = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${Math.ceil(b / 1e6)} MB`);
+
+/** The answer of the disk check before a render job starts (the scheduler's `disk` option). */
+export interface DiskAdmissionCheck {
+  ok: boolean;
+  /** `need X (…), free Y`: the reason the run ends with when it does not fit */
+  detail: string;
+  /** free bytes where the job writes (null: cannot be read; the job is admitted, the full disk is still caught) */
+  free: number | null;
+  /** bytes + inFlight + reserve */
+  need: number;
+}
+
+/**
+ * Whether a job that writes `bytes` fits on the file system of `dir` beside `inFlight` bytes the jobs in flight have
+ * still to write and the reserve (config/render.json frames.reserveMB, in MiB). A free space that cannot be read admits
+ * the job (a prediction is not needed for correctness: a full disk is still caught as ENOSPC, DiskFullError). Never a
+ * mode change: a job that does not fit is refused, and the run ends interrupted with `disk: need X, free Y`.
+ */
+export function diskCheck(o: { dir: string; bytes: number; inFlight?: number; reserveMB: number; free?: (dir: string) => number | null }): DiskAdmissionCheck {
+  const reserve = Math.max(0, o.reserveMB) * 2 ** 20;
+  const inFlight = Math.max(0, o.inFlight ?? 0);
+  const bytes = Math.max(0, o.bytes);
+  const need = Math.ceil(bytes + inFlight + reserve);
+  const free = (o.free ?? freeBytes)(o.dir);
+  const parts = `${mbOf(bytes)} for this job${inFlight ? `, ${mbOf(inFlight)} still to be written by the jobs in flight` : ''}, ${mbOf(reserve)} reserve`;
+  if (free === null) return { ok: true, free, need, detail: `free space unknown (not checked): need ${mbOf(need)} (${parts})` };
+  return { ok: free >= need, free, need, detail: `need ${mbOf(need)} (${parts}), free ${mbOf(free)}` };
+}
+
+/** The bytes of one kept frame of a backend at a quality: the benchmark where one was measured, else the bound. */
+export function frameBytesFigure(o: { spec: ProductionSpec; quality: QualityName; backend: 'threejs' | 'cycles'; bench?: RenderBenchmarks; cfg?: RenderConfig }): DiskFigure {
+  if (o.backend === 'cycles') return cyclesFramesFigure({ spec: o.spec, quality: o.quality, frames: 1, bench: o.bench, cfg: o.cfg });
+  const c = benchCost(o.bench, 'threejs', o.quality);
+  if (c?.frameBytes) return { bytes: c.frameBytes, basis: 'benchmark', detail: `${c.frameBytes} B (threejs ${o.quality})` };
+  const q = QUALITY[o.quality];
+  return { bytes: frameBytesBound(q.width, q.height), basis: 'bound', detail: `PNG bound at ${q.width}x${q.height}` };
+}
+
+/**
+ * What a render job will write to disk that the disk check admits: the frames it keeps (`frames` frames to render;
+ * none when a Three.js shot streams them into the encoder). The intermediate a job writes is small next to its frames
+ * and is not predicted: a full disk while it is written is caught as ENOSPC (DiskFullError).
+ */
+export function renderJobDiskBytes(o: {
+  spec: ProductionSpec;
+  quality: QualityName;
+  backend: 'threejs' | 'cycles';
+  kept: boolean;
+  frames: number;
+  bench?: RenderBenchmarks;
+  cfg?: RenderConfig;
+}): number {
+  if (!o.kept || o.frames <= 0) return 0;
+  return Math.ceil(o.frames * frameBytesFigure(o).bytes);
+}
+
+// ------------------------------------------------------------------------------------------------------ memory
+
+/** Resident memory of one process (MB), from /proc/<pid>/status: now (VmRSS) and its peak so far (VmHWM). */
+export interface ProcessMemory {
+  pid: number;
+  rssMB: number;
+  /** the process's own peak resident memory (VmHWM) */
+  peakMB: number;
+}
+
+/** Linux: /proc/<pid>/status VmRSS and VmHWM of `pid` in MB; null elsewhere, or when there is no such process. */
+export function sampleRss(pid: number, root = '/proc'): ProcessMemory | null {
+  let text: string;
+  try {
+    text = fs.readFileSync(path.join(root, String(pid), 'status'), 'utf8');
+  } catch {
+    return null;
+  }
+  const kb = (field: string) => {
+    const m = new RegExp(`^${field}:\\s+(\\d+)\\s+kB`, 'm').exec(text);
+    return m ? Number(m[1]) : null;
+  };
+  const rss = kb('VmRSS');
+  if (rss === null) return null; // a kernel thread or a zombie: no memory of its own
+  return { pid, rssMB: rss / 1024, peakMB: (kb('VmHWM') ?? rss) / 1024 };
+}
+
+/** Linux: `pid` and every process descended from it (by the parent pid in /proc/<n>/stat); [pid] when /proc cannot be listed. */
+export function processTree(pid: number, root = '/proc'): number[] {
+  let names: string[];
+  try {
+    names = fs.readdirSync(root);
+  } catch {
+    return [pid];
+  }
+  const children = new Map<number, number[]>();
+  for (const n of names) {
+    if (!/^\d+$/.test(n)) continue;
+    let stat: string;
+    try {
+      stat = fs.readFileSync(path.join(root, n, 'stat'), 'utf8');
+    } catch {
+      continue; // ended meanwhile
+    }
+    // the command name (field 2) may hold spaces and parentheses: the parent pid is field 4, the second after its ')'
+    const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+    if (!Number.isFinite(ppid)) continue;
+    const list = children.get(ppid) ?? [];
+    list.push(Number(n));
+    children.set(ppid, list);
+  }
+  const out: number[] = [];
+  const seen = new Set<number>();
+  for (const queue = [pid]; queue.length;) {
+    const p = queue.shift()!;
+    if (seen.has(p)) continue;
+    seen.add(p);
+    out.push(p);
+    queue.push(...(children.get(p) ?? []));
+  }
+  return out;
+}
+
+/** The resident memory of a process and its descendants now: their summed VmRSS (MB), and how many were counted. */
+export interface TreeMemory {
+  mb: number;
+  processes: number;
+  /** pages shared between the processes (libraries, shared memory) are counted once per process: an upper bound */
+  basis: 'sum of VmRSS';
+}
+
+/**
+ * Linux: the resident memory of `pid` (this process by default) and every process descended from it (Chromium, ffmpeg,
+ * Blender), summed; null where /proc is not there (macOS, Windows). An upper bound: shared pages count once per
+ * process. Sampled every 2 s it gives the run's peak (ADR-043).
+ */
+export function treeMemory(pid = process.pid, root = '/proc'): TreeMemory | null {
+  if (!sampleRss(pid, root)) return null;
+  let mb = 0;
+  let processes = 0;
+  for (const p of processTree(pid, root)) {
+    const m = sampleRss(p, root);
+    if (!m) continue;
+    mb += m.rssMB;
+    processes++;
+  }
+  return { mb, processes, basis: 'sum of VmRSS' };
+}
+
+/** treeMemory's MB (null off Linux): the scheduler's `rss` option. */
+export const treeRssMB = (pid = process.pid): number | null => treeMemory(pid)?.mb ?? null;
+
+/**
+ * Linux: the CPU time of the processes this one started and has reaped (ffmpeg, Blender, a closed browser), in seconds,
+ * from /proc/self/stat (cutime + cstime, at USER_HZ = 100 ticks a second, the Linux ABI); null elsewhere. A process
+ * still running is not in it yet.
+ */
+export function reapedChildrenCpuSeconds(root = '/proc'): number | null {
+  try {
+    const stat = fs.readFileSync(path.join(root, 'self', 'stat'), 'utf8');
+    const f = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    // fields 16 and 17 (cutime, cstime) are at 13 and 14 counted from field 3 (the state)
+    const ticks = Number(f[13]) + Number(f[14]);
+    return Number.isFinite(ticks) ? ticks / 100 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A running record of a run's memory and free disk, sampled by the runner (render report, ADR-043). */
+export interface ResourceSampler {
+  /** take one sample, counted for `stage` (null: between stages) */
+  sample(stage: string | null): void;
+  /** what was sampled so far */
+  summary(): ResourceSummary;
+}
+
+export interface ResourceSummary {
+  samples: number;
+  /** the highest summed resident memory of this process and its descendants (MB); null off Linux */
+  peakRssMB: number | null;
+  /** the same, per stage */
+  stagePeakRssMB: Record<string, number>;
+  /** this process's own peak resident memory (VmHWM, MB); null off Linux */
+  nodePeakRssMB: number | null;
+  disk: { freeAtStart: number | null; freeMin: number | null; freeNow: number | null };
+}
+
+/** A sampler of the run's process tree and the free space of `dir` (its output directory). */
+export function resourceSampler(dir: string, probes: { tree?: () => TreeMemory | null; self?: () => ProcessMemory | null; free?: (dir: string) => number | null } = {}): ResourceSampler {
+  const tree = probes.tree ?? (() => treeMemory());
+  const self = probes.self ?? (() => sampleRss(process.pid));
+  const free = probes.free ?? freeBytes;
+  const freeAtStart = free(dir);
+  let freeMin = freeAtStart;
+  let freeNow = freeAtStart;
+  let peak: number | null = null;
+  let nodePeak: number | null = null;
+  let samples = 0;
+  const stagePeak: Record<string, number> = {};
+  return {
+    sample(stage) {
+      samples++;
+      const t = tree();
+      if (t) {
+        const mb = Math.round(t.mb);
+        peak = Math.max(peak ?? 0, mb);
+        if (stage) stagePeak[stage] = Math.max(stagePeak[stage] ?? 0, mb);
+      }
+      const s = self();
+      if (s) nodePeak = Math.max(nodePeak ?? 0, Math.round(s.peakMB));
+      freeNow = free(dir);
+      if (freeNow !== null) freeMin = freeMin === null ? freeNow : Math.min(freeMin, freeNow);
+    },
+    summary: () => ({ samples, peakRssMB: peak, stagePeakRssMB: { ...stagePeak }, nodePeakRssMB: nodePeak, disk: { freeAtStart, freeMin, freeNow } }),
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ kept frames
+
+/** A recorded input as a message shows it: a long hash by its first 12 characters, anything else whole. */
+export const shortFact = (v: string): string => (v.length > 16 && /^[0-9a-f]+$/i.test(v) ? v.slice(0, 12) : v);
+
+/** Where a shot keeps its frames: Three.js output/<id>/frames/<quality>/<shot>/, Cycles output/<id>/cycles/<quality>/<shot>/frames/. */
+export function keptFramesDir(id: string, quality: string, shot: string, backend: FrameBackend): string {
+  const dirs = outDir(id);
+  return backend === 'threejs' ? path.join(dirs.frames, quality, shot) : path.join(dirs.base, 'cycles', quality, shot, 'frames');
+}
+
+/** A shot's kept-frame folder, inspected without changing it, and whether it still fits the project. */
+export interface KeptFrameSet {
+  shot: string;
+  quality: QualityName;
+  backend: FrameBackend;
+  dir: string;
+  /** against the folder's own set (its key, size and layout), over the shot's frame count now */
+  inspection: FrameInspection;
+  /**
+   * recorded inputs of the set that differ from the project now: the next render discards these frames (stale).
+   * A folder of a shot the spec no longer has is stale too (fact `shot`).
+   */
+  stale: Array<{ fact: string; was: string; now: string }>;
+  /** recorded inputs that cannot be re-checked here (a browser, Blender or the identity models would be needed) */
+  unchecked: string[];
+}
+
+/** What is known now of the inputs of a project's frame sets, beyond the spec (all optional). */
+export interface FrameFactsNow {
+  /** the runtime bundle's hash; undefined: read it when the bundle is current; null: unknown */
+  runtimeHash?: string | null;
+  /** the render key of each shot (visualShotKey), as the render stage computes it */
+  shotKeys?: Readonly<Record<string, string>>;
+}
+
+const safeHash = (f: () => string): string | null => {
+  try {
+    return f();
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Inspect one kept-frame folder (null when it does not exist) and compare its recorded inputs (`facts`) with what can be
+ * computed now without a browser or Blender: for Three.js the frame count, fps, seed, quality profile, host payload,
+ * runtime bundle, size and (when given) the shot key; for Cycles the frame count, profile, render size and adapter
+ * sources. A difference proves the set stale; what cannot be computed is listed as unchecked, never as matching. Reads
+ * only (`hash: false` checks file sizes instead of hashes).
+ */
+export function keptFrameSet(
+  id: string,
+  spec: ProductionSpec,
+  quality: QualityName,
+  shot: string,
+  backend: FrameBackend,
+  now: FrameFactsNow & { hash?: boolean; cfg?: RenderConfig; runtime?: () => string | null; cycles?: () => { source: string | null; assets: string | null } } = {},
+): KeptFrameSet | null {
+  const dir = keptFramesDir(id, quality, shot, backend);
+  if (!fs.existsSync(dir)) return null;
+  const s = spec.shots.find((x) => x.id === shot);
+  const timing = s ? buildTimeline(spec).shots.find((t) => t.id === shot) : undefined;
+  const own = readManifest(dir);
+  const total = timing?.renderFrames ?? own?.total ?? 0;
+  const inspection = inspectFrames(dir, own ? { key: own.key, width: own.width, height: own.height, total, ...(own.channels ? { channels: own.channels } : {}) } : undefined, {
+    hash: now.hash !== false,
+  });
+  const stale: KeptFrameSet['stale'] = [];
+  const unchecked: string[] = [];
+  if (!s) {
+    stale.push({ fact: 'shot', was: shot, now: '(not in the spec)' });
+    return { shot, quality, backend, dir, inspection, stale, unchecked };
+  }
+  if (!own) return { shot, quality, backend, dir, inspection, stale, unchecked: ['every input (no manifest: the files are unrecorded)'] };
+  const facts = own.facts ?? {};
+  const want: Record<string, string> = { renderFrames: String(total) };
+  if (backend === 'threejs') {
+    let models: Record<string, string> | undefined;
+    try {
+      models = facts.models && facts.models !== 'none' ? (JSON.parse(facts.models) as Record<string, string>) : undefined;
+    } catch {
+      models = undefined;
+    }
+    Object.assign(want, {
+      fps: String(spec.format.fps),
+      seed: String(spec.seed),
+      qualityProfile: `${QUALITY_VERSIONS[quality]} ${profileHash(QUALITY[quality])}`,
+      payloadHash: payloadHashOf(spec, s, QUALITY[quality], models),
+    });
+    const runtime = now.runtimeHash !== undefined ? now.runtimeHash : (now.runtime ?? (() => (runtimeBuildCurrent() ? runtimeBundleHash() : null)))();
+    if (runtime) want.runtimeHash = runtime;
+    else unchecked.push('runtimeHash (the runtime bundle is not built or not current)');
+    if (now.shotKeys?.[shot]) want.shotKey = now.shotKeys[shot];
+    else unchecked.push('shotKey (identity models, generated bodies)');
+    unchecked.push('chromium', 'gl');
+    const q = QUALITY[quality];
+    if (own.width !== q.width || own.height !== q.height) stale.push({ fact: 'size', was: `${own.width}x${own.height}`, now: `${q.width}x${q.height}` });
+  } else {
+    const profile = profileFor(now.cfg ?? loadRenderConfig(), quality);
+    const size = renderSize(spec.format.width, spec.format.height, profile.spec);
+    Object.assign(want, { profile: profile.name, renderSize: `${size.width}x${size.height}` });
+    const c = (now.cycles ?? (() => ({ source: safeHash(() => cyclesSourceHash()), assets: safeHash(() => cyclesAssetPinsHash()) })))();
+    if (c.source) want.source = c.source;
+    else unchecked.push('source');
+    if (c.assets) want.assets = c.assets;
+    else unchecked.push('assets');
+    unchecked.push('blender', 'scene', 'set', 'device');
+  }
+  if (!Object.keys(facts).length) unchecked.unshift('every input (the frames were recorded before their inputs were)');
+  else for (const [fact, v] of Object.entries(want)) if (facts[fact] !== undefined && facts[fact] !== v) stale.push({ fact, was: facts[fact], now: v });
+  return { shot, quality, backend, dir, inspection, stale, unchecked };
+}
+
+/**
+ * Every kept-frame folder of a project (at `quality`, or at every tier), including folders of shots the spec no longer
+ * has, inspected and compared (keptFrameSet). Reads only.
+ */
+export function keptFrameSets(id: string, spec: ProductionSpec, o: FrameFactsNow & { quality?: QualityName; hash?: boolean; cfg?: RenderConfig } = {}): KeptFrameSet[] {
+  const out: KeptFrameSet[] = [];
+  const dirs = outDir(id);
+  const list = (d: string) => {
+    try {
+      return fs.readdirSync(d).filter((n) => fs.statSync(path.join(d, n)).isDirectory());
+    } catch {
+      return [];
+    }
+  };
+  // the runtime bundle and the Cycles sources are read once, not per folder
+  let runtime: string | null | undefined = o.runtimeHash;
+  const runtimeOnce = () => (runtime === undefined ? (runtime = runtimeBuildCurrent() ? runtimeBundleHash() : null) : runtime);
+  let cycles: { source: string | null; assets: string | null } | undefined;
+  const cyclesOnce = () => (cycles ??= { source: safeHash(() => cyclesSourceHash()), assets: safeHash(() => cyclesAssetPinsHash()) });
+  for (const q of o.quality ? [o.quality] : QUALITY_ORDER) {
+    const shots = new Set([...list(path.join(dirs.frames, q)), ...list(path.join(dirs.base, 'cycles', q))]);
+    for (const shot of [...shots].sort()) {
+      for (const backend of ['threejs', 'cycles'] as const) {
+        const set = keptFrameSet(id, spec, q, shot, backend, { ...o, runtime: runtimeOnce, cycles: cyclesOnce });
+        if (set) out.push(set);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The planner's view of a shot's kept frames (run-context.ts InspectFrames; jobs.ts planJobs), built on keptFrameSet:
+ * null when the shot keeps none this run would use (none kept, released by the retention rule, or a Three.js shot
+ * that streams this run); stale when a recorded input differs; the frames a resume reuses otherwise (none for a partial
+ * Three.js set on a tier that is not resume-capable: it renders again from frame 0). Evidence only (progress, the
+ * render report): the shot render itself decides with the full key (prepareFrames).
+ */
+export function keptFrameInspector(
+  id: string,
+  spec: ProductionSpec,
+  o: FrameFactsNow & {
+    threejsKept: boolean;
+    capable?: typeof FRAME_RESUME_CAPABLE;
+    hash?: boolean;
+    cfg?: RenderConfig;
+    /** hears every shot inspected: its set (null: none kept) and the summary the planner gets */
+    onInspect?: (shot: string, set: KeptFrameSet | null, summary: FrameInspectionSummary | null) => void;
+  },
+): InspectFrames {
+  let cycles: { source: string | null; assets: string | null } | undefined;
+  const cyclesOnce = () => (cycles ??= { source: safeHash(() => cyclesSourceHash()), assets: safeHash(() => cyclesAssetPinsHash()) });
+  return (q) => {
+    const set = keptFrameSet(id, spec, q.quality, q.shot, q.backend, { ...o, cycles: cyclesOnce, shotKeys: { ...o.shotKeys, [q.shot]: q.key } });
+    // a Three.js shot that streams this run uses no kept frame (its folder is left as it is)
+    const summary = set && (q.backend === 'cycles' || o.threejsKept) ? frameSummary(set, q.total, o.capable) : null;
+    o.onInspect?.(q.shot, set, summary);
+    return summary;
+  };
+}
+
+/** A kept set as the planner sees it (keptFrameInspector). */
+export function frameSummary(set: KeptFrameSet, total: number, capable: typeof FRAME_RESUME_CAPABLE = FRAME_RESUME_CAPABLE): FrameInspectionSummary | null {
+  const i = set.inspection;
+  if (!i.manifest || i.released) return null;
+  const all = Array.from({ length: total }, (_, f) => f);
+  if (set.stale.length) return { total, reusable: 0, missing: all, failed: i.failed, stale: true };
+  const partial = i.reusable > 0 && i.missing.length > 0;
+  if (set.backend === 'threejs' && partial && !frameResumeCapable('threejs', set.quality, capable)) return { total, reusable: 0, missing: all, failed: i.failed, stale: false };
+  return { total, reusable: i.reusable, missing: i.missing, failed: i.failed, stale: false };
 }
