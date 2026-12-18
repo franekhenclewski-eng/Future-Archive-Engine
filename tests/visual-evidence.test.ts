@@ -39,7 +39,7 @@ function file(rel: string, content = `image ${rel}`): { file: string; sha256: st
 const entry = (id: string, kind: EvidenceEntry['kind'], over: Partial<EvidenceEntry> = {}): EvidenceEntry => ({
   id,
   kind,
-  ...file(`docs/production/evidence/${id}.jpg`),
+  ...file(`evidence/${id}.jpg`),
   configuration: { project: 'testbed-production-film', shot: 'S02', frames: '0-71', quality: 'draft', backend: 'threejs', runId: '20261218-1010-ab12', commit: '204d120' },
   inspectedBy: 'agent',
   inspectedAt: '2026-12-18T10:10:00Z',
@@ -83,13 +83,13 @@ describe('validateEvidence', () => {
     fs.writeFileSync(path.join(root, reg.entries[2].file), 'a different picture');
     const p = validateEvidence(reg, root, { places });
     expect(p).toHaveLength(1);
-    expect(p[0]).toMatch(/^V003: the file docs\/production\/evidence\/V003\.jpg changed since it was inspected .*stale/);
+    expect(p[0]).toMatch(/^V003: the file evidence\/V003\.jpg changed since it was inspected .*stale/);
   });
 
   it('a missing file, an empty finding and a missing kind are each refused with the entry or kind named', () => {
     const missing = validRegister();
     fs.rmSync(path.join(root, missing.entries[1].file));
-    expect(validateEvidence(missing, root, { places })).toEqual(['V002: the file docs/production/evidence/V002.jpg is missing']);
+    expect(validateEvidence(missing, root, { places })).toEqual(['V002: the file evidence/V002.jpg is missing']);
 
     const empty = validRegister();
     empty.entries[3].finding = '   ';
@@ -147,12 +147,12 @@ describe('validateEvidence', () => {
     text.entries[2].finding = `rendered from ${path.join(root, 'output')} and looked at: feet stay on the floor`;
     expect(validateEvidence(text, root, { places })).toEqual(['entries[2].finding: names a local directory (the checkout, the output directory or the home directory)']);
     const home = validRegister();
-    home.entries[2].finding = 'copied from /home/someone/frames and looked at: feet stay on the floor';
+    home.entries[2].finding = 'copied from /home/runner/frames and looked at: feet stay on the floor';
     expect(validateEvidence(home, root, { places })).toEqual(['entries[2].finding: names a home directory']);
   });
 
   it('a register is committed when it is inside the checkout and outside output/', () => {
-    expect(isTrackedPlace(path.join(root, 'docs/production/evidence/r.json'), places)).toBe(true);
+    expect(isTrackedPlace(path.join(root, 'evidence/r.json'), places)).toBe(true);
     expect(isTrackedPlace(path.join(root, 'output/_scratch/r.json'), places)).toBe(false);
     expect(isTrackedPlace(path.join(os.tmpdir(), 'elsewhere/r.json'), places)).toBe(false);
     expect(isTrackedPlace(path.join(root, 'out/r.json'), { ...places, output: path.join(root, 'out') })).toBe(false);
@@ -165,7 +165,7 @@ describe('addEntry', () => {
       reg,
       {
         kind: 'contact-sheet',
-        file: path.join(root, file('docs/production/evidence/sheet.jpg').file),
+        file: path.join(root, file('evidence/sheet.jpg').file),
         configuration: { project: 'testbed-production-film', quality: 'draft', commit: '204d120' },
         inspectedBy: 'agent',
         finding: 'five shots, every one readable; S04 is darker than the rest by intent (low-key look)',
@@ -180,7 +180,7 @@ describe('addEntry', () => {
     const reg = add(emptyRegister('t'));
     expect(reg.entries).toHaveLength(1);
     const e = reg.entries[0];
-    expect(e).toMatchObject({ id: 'V001', file: 'docs/production/evidence/sheet.jpg', kind: 'contact-sheet', inspectedBy: 'agent', verdict: 'acceptable' });
+    expect(e).toMatchObject({ id: 'V001', file: 'evidence/sheet.jpg', kind: 'contact-sheet', inspectedBy: 'agent', verdict: 'acceptable' });
     expect(e.sha256).toBe(sha(fs.readFileSync(path.join(root, e.file))));
     expect(Number.isNaN(Date.parse(e.inspectedAt))).toBe(false);
     expect(nextEvidenceId(reg)).toBe('V002');
