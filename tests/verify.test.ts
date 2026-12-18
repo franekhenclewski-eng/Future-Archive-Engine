@@ -659,6 +659,20 @@ describe('npm run verify: the vitest report', () => {
     expect(gatedSkips([{ file: 'tests/voice.test.ts', name: 'kokoro' }], ['src/engines/cycles/blender/acting.py'])).toEqual([]);
   });
 
+  it('counts a change to a Blender-gated test file itself as Blender code', () => {
+    // the gated test was skipped, so its own changed lines never ran: no pass
+    const skipped = [
+      { file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders' },
+      { file: 'tests/face-corrections-blender.test.ts', name: 'face corrections' },
+    ];
+    for (const f of GATES[0].tests) {
+      expect(gatedSkips(skipped, [f]), f).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: [f], tests: skipped }]);
+      expect(skipAudit(skipped, [f], 'full').status, f).toBe('blocked');
+    }
+    // another test file is not the gate's code
+    expect(gatedSkips(skipped, ['tests/verify.test.ts'])).toEqual([]);
+  });
+
   it('F7 never claims that no gated code changed when origin/main could not be compared', () => {
     const blender = { file: 'tests/cycles-blender5.test.ts', name: 'cycles adapter › renders' };
     const voice = { file: 'tests/voice.test.ts', name: 'kokoro' };

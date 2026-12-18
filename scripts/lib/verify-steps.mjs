@@ -270,8 +270,9 @@ export const SKIP_HINTS = Object.freeze({
 });
 
 /**
- * Tests behind a tool that a stage may change. When the change set since origin/main touches `sources` and a test of
- * `tests` was skipped, the skip blocks a local pass: the changed code was not exercised. Part VI adds Chromium here.
+ * Tests behind a tool that a stage may change. When the change set since origin/main touches `sources`, or one of the
+ * `tests` files itself, and a test of `tests` was skipped, the skip blocks a local pass: the changed code was not
+ * exercised. Part VI adds Chromium here.
  */
 export const GATES = Object.freeze([
   {
@@ -420,7 +421,8 @@ export function testStepStatus(exitCode, audit, rerun = null) {
 export function gatedSkips(skipped, changedFiles) {
   const out = [];
   for (const g of GATES) {
-    const touched = changedFiles.filter((f) => g.sources.test(f));
+    // a gated test file is the gate's code too: a change to it is exercised only when the test runs
+    const touched = changedFiles.filter((f) => g.sources.test(f) || g.tests.includes(f));
     const tests = skipped.filter((t) => g.tests.includes(t.file));
     if (touched.length && tests.length) out.push({ gate: g.id, enable: g.enable, touched, tests });
   }

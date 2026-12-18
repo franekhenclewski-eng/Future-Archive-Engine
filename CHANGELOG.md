@@ -249,6 +249,11 @@ cycles engine changelogs.
   where `BEFORE` in `src/core/paths.ts` lets one begin, or right after a colour code or a JSON escape (`\n`, `\r`,
   `\t`): tool output and the JSON report put those before a path, and a path there is still redacted. Test "redacts a
   path only where it begins at a path boundary" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`'s skip audit (F7) counts a change to a Blender-gated test file itself as Blender code. A branch that
+  changed `tests/cycles-blender5.test.ts` or `tests/face-corrections-blender.test.ts` where Blender is missing got a
+  local pass, although the changed test was skipped and never ran. Found while checking the gate's `.py` rule. Test
+  "counts a change to a Blender-gated test file itself as Blender code" in `tests/verify.test.ts` (failed on the old
+  code).
 
 ### Repository reorganization: verification, guards, documentation map
 
