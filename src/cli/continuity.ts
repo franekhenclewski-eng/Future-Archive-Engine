@@ -6,9 +6,9 @@
  * Without `--resolve` it reads the spec only (no Chromium, nothing written): the facts per shot, every change between
  * shots with both values and whether a person should look at it, and the `continuity` check over the spec. With
  * `--resolve` it also loads each shot in the Three.js runtime at draft quality (Chromium; no frame is rendered): the
- * identity each cast member is drawn with, the set the runtime exports (where the environment invariant can compare
- * it), each cast member's root on the first and last frame, and the camera of every drawn frame (camera continuity,
- * report-only). It then writes `<output>/<id>/qc/continuity.json` (CONTINUITY_SCHEMA) and prints the check over the
+ * identity each cast member is drawn with, the set the runtime exports for every shot of a scene with two or more
+ * shots (and once more for the first of them, the environment invariant), each cast member's root on the first and last
+ * frame, and the camera of every drawn frame (camera continuity, report-only). It then writes `<output>/<id>/qc/continuity.json` (CONTINUITY_SCHEMA) and prints the check over the
  * resolved data. `--json` prints the facts (or, with `--resolve`, the whole file) instead of the summary.
  *
  * Exit 0 when the check passes, 1 when it fails (an invariant is violated) or the facts cannot be made (an unknown
@@ -70,10 +70,17 @@ function resolvedSummary(shots: ResolvedShot[], r: ResolvedContinuity): string[]
     out.push(
       `  ${s.record.shot}  identities ${Object.entries(s.record.identities)
         .map(([c, h]) => `${c} ${h}`)
-        .join(', ')} · set ${s.record.setSha256?.slice(0, 16) ?? '—'} · ${camText} · ms load ${s.ms.load}, poses ${s.ms.poses}, camera ${s.ms.camera}, set ${s.ms.set}`,
+        .join(
+          ', ',
+        )} · seed ${s.record.seed ?? '—'} · set ${s.record.setSha256 ?? '—'}${s.record.setSha256Repeat ? ` (again ${s.record.setSha256Repeat})` : ''} · ${camText} · ms load ${s.ms.load}, poses ${s.ms.poses}, camera ${s.ms.camera}, set ${s.ms.set}, repeat ${s.ms.repeat}`,
     );
   }
   for (const i of r.invariants) out.push(`  invariant ${i.id}: ${i.tested} compared, ${i.violations.length} violation(s)${i.untested.length ? `; not tested: ${i.untested.join('; ')}` : ''}`);
+  for (const s of r.sets)
+    out.push(
+      `  set ${s.previousShot}→${s.shot} (${s.scene}): ${s.from.set} → ${s.to.set}, seed ${s.from.seed ?? '—'} → ${s.to.seed ?? '—'}${s.sameSetInputs ? ', same set inputs' : ''}${s.review ? '  REVIEW' : ''}`,
+    );
+  if (r.unmeasuredSets.length) out.push(`  sets not compared: ${r.unmeasuredSets.join(', ')}`);
   for (const s of r.state) out.push(`  state ${s.previousShot}→${s.shot} ${s.cast}: ${s.distanceM} m, ${s.headingDeg}°${s.review ? '  REVIEW' : ''}`);
   if (r.unmeasured.length) out.push(`  not measured: ${r.unmeasured.join(', ')}`);
   return out;
@@ -90,7 +97,8 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
   const spec = loadSpec(id);
-  const facts = continuityFacts(spec, productionPlan(spec, { quality: 'draft' }));
+  // the facts do not depend on the quality or the Cycles switch: plan at draft, Cycles off (no Cycles profile is needed)
+  const facts = continuityFacts(spec, productionPlan(spec, { quality: 'draft', cyclesEnabled: false }));
   if (!args.flags.has('resolve')) {
     const check = continuityCheck(facts);
     process.stdout.write(

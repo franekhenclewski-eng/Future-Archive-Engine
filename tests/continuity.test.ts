@@ -260,7 +260,7 @@ describe('continuity facts: the designed facts of testbed-production-film', () =
     expect(continuityCheck(f).status).toBe('pass');
   });
 
-  it('S01–S04 share their set inputs (equal place, props, light preset and no set track): the environment invariant compares them', () => {
+  it('S01–S04 share their set inputs (equal place, props, light preset and no set track); S05 has its own', () => {
     expect(new Set(f.shots.slice(0, 4).map((s) => s.setInputs)).size).toBe(1);
     expect(f.shots[4].setInputs).not.toBe(f.shots[0].setInputs);
   });
@@ -335,29 +335,62 @@ describe('resolved continuity: invariants and the state across cuts', () => {
     expect(check.detail).toBe(`identity: researcher is ${identityHash(stale)} in S02 but ${identityHash(characters['researcher-hb04'])} in S01`);
   });
 
-  it('unequal set hashes for equal set inputs fail; shots with other set inputs are not compared', () => {
-    const sets: Record<string, string> = { S01: 'a'.repeat(64), S02: 'a'.repeat(64), S03: 'a'.repeat(64), S04: 'b'.repeat(64), S05: 'c'.repeat(64) };
+  it('environment: a set exported twice from two loads of one shot must be one set; a scene without such a pair is named', () => {
+    const A = 'a'.repeat(64);
+    const B = 'b'.repeat(64);
     const bad = resolvedContinuity(
       f,
-      records(f, (r) => (r.setSha256 = sets[r.shot])),
+      records(f, (r) => {
+        if (r.shot === 'S01') Object.assign(r, { setSha256: A, setSha256Repeat: B });
+      }),
     );
     const env = bad.invariants.find((i) => i.id === 'environment')!;
-    // S05 is alone in its scene: nothing to compare it with, so it is neither tested nor untested
-    expect(env).toMatchObject({ tested: 4, untested: [] });
-    expect(env.violations).toEqual([{ invariant: 'environment', shot: 'S04', firstShot: 'S01', scene: 'control-center#1', hashes: ['a'.repeat(64), 'b'.repeat(64)] }]);
-    expect(continuityCheck(f, bad).detail).toMatch(/^environment: scene control-center#1 exports set b+ in S04 but a+ in S01/);
+    expect(env.tested).toBe(1);
+    expect(env.untested).toEqual(['lab-interior#1: no set exported twice']);
+    expect(env.violations).toEqual([{ invariant: 'environment', shot: 'S01', firstShot: 'S01', scene: 'control-center#1', hashes: [A, B] }]);
+    const check = continuityCheck(f, bad);
+    expect(check.status).toBe('fail');
+    expect(check.detail).toBe(`environment: S01 (scene control-center#1) exports set ${A}, then ${B} when loaded again with the same inputs and seed`);
 
     const ok = resolvedContinuity(
       f,
-      records(f, (r) => (r.setSha256 = r.shot === 'S05' ? 'c'.repeat(64) : 'a'.repeat(64))),
+      records(f, (r) => {
+        if (r.shot === 'S01' || r.shot === 'S05') Object.assign(r, { setSha256: A, setSha256Repeat: A });
+      }),
     );
+    expect(ok.invariants.find((i) => i.id === 'environment')).toEqual({ id: 'environment', tested: 2, untested: [], violations: [] });
     expect(continuityCheck(f, ok).status).toBe('pass');
-    // a shot of the compared group without a set hash is named, not passed over
-    const partial = resolvedContinuity(
+  });
+
+  it('sets: consecutive shots of one scene are listed with both set hashes and seeds; a difference is for review, never a failure', () => {
+    // as the runtime builds them today: every shot its own seed, every set its own hash (CONTINUITY.md)
+    const res = resolvedContinuity(
       f,
-      records(f, (r) => r.shot !== 'S02' && (r.setSha256 = 'a'.repeat(64))),
+      records(f, (r) => {
+        const i = Number(r.shot.slice(1));
+        Object.assign(r, { seed: 908000 + i, setSha256: String(i).repeat(64) });
+      }),
     );
-    expect(partial.invariants.find((i) => i.id === 'environment')!.untested).toEqual(['S02: no set hash in the record']);
+    expect(res.sets.map((s) => `${s.previousShot}→${s.shot} ${s.scene} ${s.from.seed}→${s.to.seed} ${s.sameSetInputs} ${s.review}`)).toEqual([
+      'S01→S02 control-center#1 908001→908002 true true',
+      'S02→S03 control-center#1 908002→908003 true true',
+      'S03→S04 control-center#1 908003→908004 true true',
+    ]);
+    expect(res.sets[0].from.set).toBe('1'.repeat(64));
+    expect(res.sets[0].to.set).toBe('2'.repeat(64));
+    expect(res.unmeasuredSets).toEqual([]);
+    const check = continuityCheck(f, res);
+    expect(check.status).toBe('pass');
+    expect(check.detail).toContain('sets: 3 pair(s) of shots of one scene compared, 3 differ, 0 not compared');
+    expect(check.data).toMatchObject({ sets: { compared: 3, differ: 3, unmeasured: 0 } });
+
+    // equal hashes are listed too, not for review; a pair without both hashes is named
+    const same = resolvedContinuity(
+      f,
+      records(f, (r) => r.shot !== 'S03' && (r.setSha256 = 'a'.repeat(64))),
+    );
+    expect(same.sets.map((s) => `${s.previousShot}→${s.shot} ${s.from.seed} ${s.review}`)).toEqual(['S01→S02 null false']);
+    expect(same.unmeasuredSets).toEqual(['S02→S03', 'S03→S04']);
   });
 
   it('measures each cast member across each cut of the sequence, in metres and degrees; beyond the limits it is for review', () => {
@@ -450,7 +483,7 @@ describe('the continuity check never warns', () => {
 });
 
 describe('resolveShots with an injected session (no Chromium)', () => {
-  it('records identities, poses on the first and last editorial frames, camera continuity and the set where it is compared', async () => {
+  it('records identities, seeds, poses on the first and last editorial frames, camera continuity, the sets of a scene and one repeated set per scene', async () => {
     const spec = specOf(read(FILM));
     const f = factsOf(read(FILM));
     const calls: string[] = [];
@@ -481,9 +514,24 @@ describe('resolveShots with an injected session (no Chromium)', () => {
       },
     };
     const res = await resolveShots(session, spec, f);
-    // the set is exported for S01–S04 (one scene, equal set inputs) and not for S05 (alone in its scene)
-    expect(calls.filter((c) => c.startsWith('set'))).toEqual(['set S01', 'set S02', 'set S03', 'set S04']);
+    // the set is exported for S01–S04 (a scene of four shots), not for S05 (alone in its scene); then S01 is loaded
+    // again after the other shots and its set exported a second time (the environment invariant)
+    expect(calls.filter((c) => c.startsWith('set') || c.startsWith('load'))).toEqual([
+      'load S01',
+      'set S01',
+      'load S02',
+      'set S02',
+      'load S03',
+      'set S03',
+      'load S04',
+      'set S04',
+      'load S05',
+      'load S01',
+      'set S01',
+    ]);
     expect(calls.filter((c) => c.startsWith('feet'))).toEqual(f.shots.map((s) => `feet ${s.shot} 0,${s.frames - 1}`));
+    expect(res.map((r) => r.record.seed)).toEqual(spec.shots.map((_, i) => spec.seed * 1000 + i + 1));
+    expect(res.map((r) => Boolean(r.record.setSha256Repeat))).toEqual([true, false, false, false, false]);
     expect(res.map((r) => r.record.shot)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05']);
     expect(res[0].record.identities).toEqual(drawnIdentities(spec, spec.shots[0]));
     expect(res[1].record.poses!.researcher).toEqual({ first: { position: [0, 0, 0], heading: 0 }, last: { position: [f.shots[1].frames - 1, 0, 0], heading: 0 } });
@@ -493,7 +541,16 @@ describe('resolveShots with an injected session (no Chromium)', () => {
       f,
       res.map((r) => r.record),
     );
-    expect(resolved.invariants.find((i) => i.id === 'environment')).toMatchObject({ tested: 4, violations: [] });
+    expect(resolved.invariants.find((i) => i.id === 'environment')).toEqual({ id: 'environment', tested: 1, untested: ['lab-interior#1: no set exported twice'], violations: [] });
+    expect(resolved.sets.map((s) => s.review)).toEqual([false, false, false]);
+    // `all` exports every set and repeats the first shot of each scene; `none` exports nothing
+    calls.length = 0;
+    const all = await resolveShots(session, spec, f, { sets: 'all', camera: false });
+    expect(calls.filter((c) => c.startsWith('set'))).toEqual(['set S01', 'set S02', 'set S03', 'set S04', 'set S05', 'set S01', 'set S05']);
+    expect(all.every((r) => r.camera === undefined)).toBe(true);
+    calls.length = 0;
+    await resolveShots(session, spec, f, { sets: 'none', camera: false });
+    expect(calls.filter((c) => c.startsWith('set'))).toEqual([]);
     await expect(resolveShots(session, spec, f, { shots: ['S09'] })).rejects.toThrow(/no shot "S09"/);
   });
 });

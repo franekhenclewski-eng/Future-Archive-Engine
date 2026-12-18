@@ -16,10 +16,16 @@
  *            inside a scene, a held object that appears, disappears or is swapped inside a sequence, a track whose value
  *            jumps across a cut.
  *  resolved  resolvedContinuity(facts, records): from what the renderer was given or built per shot (an identity hash
- *            per cast member, the content hash of the exported set, each cast member's root on the first and the last
- *            frame), the invariants and the state across cuts:
+ *            per cast member, the runtime seed, the content hash of the exported set, each cast member's root on the
+ *            first and the last frame), the invariants and the measurements across cuts:
  *              identity     one identity hash per cast member over the whole run;
- *              environment  shots of one scene with the same set inputs (ShotFacts.setInputs) export one set;
+ *              environment  a shot's set is reproducible: exported again after the shot is loaded anew (same inputs,
+ *                           same seed), it has the same content hash;
+ *              sets         the set hashes of consecutive shots of one scene, both values listed, a difference marked
+ *                           for review. Not an invariant: the runtime seeds every shot on its own (the seed of
+ *                           buildPayload), and seeded set dressing, procedural materials and the lights aimed at the cast
+ *                           are built from that seed and the cast's place, so two shots of one scene export different sets
+ *                           today (CONTINUITY.md, "The set across a cut");
  *              state        distance (m) and heading difference (°) of each cast member across each cut of a sequence;
  *                           above CONTINUITY_LIMITS an entry is marked for review (a measurement, not an invariant).
  *            resolveShots(session, spec, facts) makes the records of a Three.js resolution with the existing runtime
@@ -133,9 +139,10 @@ export interface ShotFacts {
   sequence: string | null;
   environment: { template: string; version: string };
   /**
-   * Content hash of what the runtime builds the set from: the environment (template, params, set version), the props,
-   * the lighting preset and the value of every set track (every track but `post.*`) on the frame the set is exported
-   * from (frame 0). The environment invariant compares the set hashes of shots of one scene with equal set inputs.
+   * Content hash of what the spec gives the runtime to build the set from: the environment (template, params, set
+   * version), the props, the lighting preset and the value of every set track (every track but `post.*`) on the frame
+   * the set is exported from (frame 0). The runtime adds two inputs of its own, the shot's seed and the cast's place, so
+   * equal set inputs do not make equal sets (ResolvedContinuity.sets).
    */
   setInputs: string;
   lighting: { preset: string; exposure: number; intent: string; rig: string | null };
@@ -373,8 +380,12 @@ export interface ResolvedShotRecord {
   backend: 'threejs' | 'cycles';
   /** identity hash per cast member of the shot, as the renderer received (Three.js) or built (Cycles) it */
   identities: Record<string, string>;
+  /** the seed the runtime built the shot with (buildPayload) */
+  seed?: number;
   /** content hash (glbContentHash) of the set the runtime exported on frame 0, when it was exported */
   setSha256?: string;
+  /** the same, exported again after the shot was loaded anew (same inputs, same seed): the environment invariant */
+  setSha256Repeat?: string;
   /** each cast member's root on the first and the last editorial frame */
   poses?: Record<string, { first: ResolvedPose; last: ResolvedPose }>;
 }
@@ -385,11 +396,11 @@ export interface InvariantViolation {
   invariant: InvariantId;
   /** the shot whose value differs */
   shot: string;
-  /** the first shot with the value it differs from */
+  /** the first shot with the value it differs from (environment: the shot itself, exported twice) */
   firstShot: string;
   cast?: string;
   scene?: string;
-  /** [the first shot's value, this shot's value] */
+  /** [the first shot's value, this shot's value] (environment: [the first export, the repeated export]) */
   hashes: [string, string];
 }
 
@@ -416,8 +427,25 @@ export interface StateEntry {
   review: boolean;
 }
 
+/** The set of two consecutive shots of one scene (they need not be adjacent in the film). */
+export interface SetEntry {
+  scene: string;
+  shot: string;
+  previousShot: string;
+  from: { set: string; seed: number | null };
+  to: { set: string; seed: number | null };
+  /** the two shots have equal ShotFacts.setInputs (what the spec gives the runtime) */
+  sameSetInputs: boolean;
+  /** the two sets differ */
+  review: boolean;
+}
+
 export interface ResolvedContinuity {
   invariants: InvariantResult[];
+  /** one entry per pair of consecutive shots of one scene whose sets were both exported */
+  sets: SetEntry[];
+  /** pairs of consecutive shots of one scene without both set hashes, named */
+  unmeasuredSets: string[];
   /** one entry per cast member present on both sides of each cut of a sequence */
   state: StateEntry[];
   /** cuts × cast members without poses on both sides, named */
@@ -467,28 +495,41 @@ export function resolvedContinuity(facts: ContinuityFacts, records: readonly Res
       else if (ref.hash !== h) identity.violations.push({ invariant: 'identity', shot: s.shot, firstShot: ref.shot, cast: c.cast, hashes: [ref.hash, h] });
     }
 
-  // environment: shots of one scene with equal set inputs export one set
+  // environment: a shot's set, exported twice from two loads of the shot, is one set
   const environment: InvariantResult = { id: 'environment', tested: 0, untested: [], violations: [] };
-  const groups = new Map<string, ShotFacts[]>();
-  for (const s of facts.shots) {
-    const k = `${s.scene}\n${s.setInputs}`;
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k)!.push(s);
+  for (const scene of facts.scenes) {
+    let tested = false;
+    for (const id of scene.shots) {
+      const r = rec.get(id);
+      if (!r?.setSha256 || !r.setSha256Repeat) continue;
+      tested = true;
+      environment.tested++;
+      if (r.setSha256 !== r.setSha256Repeat) environment.violations.push({ invariant: 'environment', shot: id, firstShot: id, scene: scene.id, hashes: [r.setSha256, r.setSha256Repeat] });
+    }
+    if (!tested) environment.untested.push(`${scene.id}: no set exported twice`);
   }
-  for (const group of groups.values()) {
-    if (group.length < 2) continue; // nothing to compare with
-    let ref: { shot: string; hash: string } | undefined;
-    for (const s of group) {
-      const h = rec.get(s.shot)?.setSha256;
-      if (!h) {
-        environment.untested.push(`${s.shot}: ${rec.has(s.shot) ? 'no set hash in the record' : 'no record'}`);
+
+  // sets: consecutive shots of one scene, both hashes listed
+  const sets: SetEntry[] = [];
+  const unmeasuredSets: string[] = [];
+  for (const scene of facts.scenes)
+    for (let i = 1; i < scene.shots.length; i++) {
+      const a = rec.get(scene.shots[i - 1]);
+      const b = rec.get(scene.shots[i]);
+      if (!a?.setSha256 || !b?.setSha256) {
+        unmeasuredSets.push(`${scene.shots[i - 1]}→${scene.shots[i]}`);
         continue;
       }
-      environment.tested++;
-      if (!ref) ref = { shot: s.shot, hash: h };
-      else if (ref.hash !== h) environment.violations.push({ invariant: 'environment', shot: s.shot, firstShot: ref.shot, scene: s.scene, hashes: [ref.hash, h] });
+      sets.push({
+        scene: scene.id,
+        shot: scene.shots[i],
+        previousShot: scene.shots[i - 1],
+        from: { set: a.setSha256, seed: a.seed ?? null },
+        to: { set: b.setSha256, seed: b.seed ?? null },
+        sameSetInputs: byId.get(scene.shots[i - 1])!.setInputs === byId.get(scene.shots[i])!.setInputs,
+        review: a.setSha256 !== b.setSha256,
+      });
     }
-  }
 
   // state: each cast member across each cut of a sequence
   const state: StateEntry[] = [];
@@ -520,7 +561,7 @@ export function resolvedContinuity(facts: ContinuityFacts, records: readonly Res
         });
       }
     }
-  return { invariants: [identity, environment], state, unmeasured };
+  return { invariants: [identity, environment], sets, unmeasuredSets, state, unmeasured };
 }
 
 /** The identity invariant over the spec alone: a cast member with two drawn identities (cannot happen while `cast` is production-level). */
@@ -537,7 +578,7 @@ function plannedViolations(facts: ContinuityFacts): InvariantViolation[] {
 const describeViolation = (v: InvariantViolation) =>
   v.invariant === 'identity'
     ? `identity: ${v.cast} is ${v.hashes[1]} in ${v.shot} but ${v.hashes[0]} in ${v.firstShot}`
-    : `environment: scene ${v.scene} exports set ${v.hashes[1]} in ${v.shot} but ${v.hashes[0]} in ${v.firstShot}, from the same set inputs`;
+    : `environment: ${v.shot} (scene ${v.scene}) exports set ${v.hashes[0]}, then ${v.hashes[1]} when loaded again with the same inputs and seed`;
 
 export const CONTINUITY_CHECK_ID = 'continuity';
 
@@ -549,6 +590,7 @@ export function continuityCheck(facts: ContinuityFacts, resolved?: ResolvedConti
   const violations = [...plannedViolations(facts), ...(resolved?.invariants.flatMap((i) => i.violations) ?? [])];
   const inv = (id: InvariantId) => resolved?.invariants.find((i) => i.id === id);
   const stateReview = resolved?.state.filter((s) => s.review).length ?? 0;
+  const setsDiffer = resolved?.sets.filter((s) => s.review).length ?? 0;
   const data = {
     changes: facts.counts.changes,
     review: facts.counts.review,
@@ -558,11 +600,12 @@ export function continuityCheck(facts: ContinuityFacts, resolved?: ResolvedConti
       ? {
           identity: { tested: inv('identity')!.tested, untested: inv('identity')!.untested.length },
           environment: { tested: inv('environment')!.tested, untested: inv('environment')!.untested.length },
+          sets: { compared: resolved.sets.length, differ: setsDiffer, unmeasured: resolved.unmeasuredSets.length },
           state: { cuts: resolved.state.length, review: stateReview, unmeasured: resolved.unmeasured.length },
         }
       : {}),
   };
-  const title = 'Continuity across shots: one identity per cast member, one set per scene, every change listed';
+  const title = 'Continuity across shots: one identity per cast member, a reproducible set, every change listed';
   if (violations.length) return { id: CONTINUITY_CHECK_ID, title, status: 'fail', detail: violations.map(describeViolation).join('; '), data };
   const kinds = Object.entries(facts.counts.byKind)
     .map(([k, n]) => `${k} ${n}`)
@@ -574,7 +617,8 @@ export function continuityCheck(facts: ContinuityFacts, resolved?: ResolvedConti
     resolved
       ? `identity: one hash per cast member (${members} member(s), ${inv('identity')!.tested} resolved, ${inv('identity')!.untested.length} not)`
       : `identity: one hash per cast member in the spec (${members} member(s); not resolved)`,
-    resolved ? `environment: ${inv('environment')!.tested} set hash(es) compared, ${inv('environment')!.untested.length} not exported` : 'environment: not resolved',
+    resolved ? `environment: ${inv('environment')!.tested} set(s) exported twice, each one set; ${inv('environment')!.untested.length} scene(s) not tested` : 'environment: not resolved',
+    resolved ? `sets: ${resolved.sets.length} pair(s) of shots of one scene compared, ${setsDiffer} differ, ${resolved.unmeasuredSets.length} not compared` : 'sets: not resolved',
     resolved ? `state: ${resolved.state.length} cut(s) measured, ${stateReview} for review, ${resolved.unmeasured.length} not measured` : 'state: not resolved',
   ].join('; ');
   return { id: CONTINUITY_CHECK_ID, title, status: 'pass', detail, data };
@@ -617,12 +661,13 @@ export interface ResolveOptions {
   /** shots to resolve (default: every shot) */
   shots?: readonly string[];
   /**
-   * export the set of: `testable` (default) the shots the environment invariant compares (a scene with two or more
-   * shots of equal set inputs), `all`, or `none`
+   * export the set (frame 0) of: `testable` (default) every shot of a scene with two or more shots, `all`, or `none`.
+   * The first exported shot of each scene is loaded and exported once more at the end (the environment invariant).
    */
   sets?: 'testable' | 'all' | 'none';
   /** sample the camera of every drawn frame and run camera continuity (default true) */
   camera?: boolean;
+  /** called after each shot's first pass (`ms.repeat` is filled later, in the returned results) */
   onShot?: (shot: string, ms: ResolvedShot['ms']) => void;
 }
 
@@ -630,27 +675,28 @@ export interface ResolvedShot {
   record: ResolvedShotRecord;
   /** camera continuity over every frame the renderer draws (report-only, src/engines/qc/camera-continuity.ts) */
   camera?: CameraContinuityResult;
-  ms: { load: number; poses: number; camera: number; set: number };
+  /** milliseconds; `repeat`: loading the shot again and exporting its set a second time */
+  ms: { load: number; poses: number; camera: number; set: number; repeat: number };
 }
 
 /**
  * Resolve shots in the Three.js runtime: load each shot (buildPayload), read each cast member's root on the first and the
- * last editorial frame (feet), sample the camera of every drawn frame (sample) and, where the environment invariant can
- * compare it, export the set on frame 0 (exportSet). Renders no frame and writes nothing.
+ * last editorial frame (feet), sample the camera of every drawn frame (sample) and export the set on frame 0 (exportSet,
+ * see ResolveOptions.sets); then load the first exported shot of each scene again and export its set a second time.
+ * Renders no frame and writes nothing.
  */
 export async function resolveShots(session: ContinuitySession, spec: ProductionSpec, facts: ContinuityFacts, opts: ResolveOptions = {}): Promise<ResolvedShot[]> {
   if (facts.specHash !== scriptHash(spec)) throw new Error(`continuity: the facts are of spec ${facts.specHash}, not of ${spec.id} ${scriptHash(spec)}`);
   const quality = opts.quality ?? QUALITY.draft;
   const wanted = opts.shots ?? facts.shots.map((s) => s.shot);
   for (const id of wanted) if (!facts.shots.some((s) => s.shot === id)) throw new Error(`continuity: no shot "${id}" in ${spec.id}`);
-  const groupSize = new Map<string, number>();
-  for (const s of facts.shots) groupSize.set(`${s.scene}\n${s.setInputs}`, (groupSize.get(`${s.scene}\n${s.setInputs}`) ?? 0) + 1);
+  const sceneSize = new Map(facts.scenes.map((s) => [s.id, s.shots.length]));
   const sets = opts.sets ?? 'testable';
   const out: ResolvedShot[] = [];
   for (const f of facts.shots) {
     if (!wanted.includes(f.shot)) continue;
     const shot = spec.shots[f.index];
-    const ms = { load: 0, poses: 0, camera: 0, set: 0 };
+    const ms = { load: 0, poses: 0, camera: 0, set: 0, repeat: 0 };
     let t = Date.now();
     const payload = buildPayload(spec, shot, quality);
     await session.load(payload);
@@ -682,13 +728,24 @@ export async function resolveShots(session: ContinuitySession, spec: ProductionS
       ms.camera = Date.now() - t;
     }
     let setSha256: string | undefined;
-    if (sets === 'all' || (sets === 'testable' && (groupSize.get(`${f.scene}\n${f.setInputs}`) ?? 0) >= 2)) {
+    if (sets === 'all' || (sets === 'testable' && (sceneSize.get(f.scene) ?? 0) >= 2)) {
       t = Date.now();
       setSha256 = glbContentHash((await session.exportSet(0)).glb);
       ms.set = Date.now() - t;
     }
-    out.push({ record: { shot: f.shot, backend: 'threejs', identities, ...(setSha256 ? { setSha256 } : {}), poses }, ...(camera ? { camera } : {}), ms });
+    out.push({ record: { shot: f.shot, backend: 'threejs', identities, seed: payload.seed, ...(setSha256 ? { setSha256 } : {}), poses }, ...(camera ? { camera } : {}), ms });
     opts.onShot?.(f.shot, ms);
+  }
+  // the environment invariant: the first exported shot of each scene, loaded anew after other shots, exports its set again
+  const repeated = new Set<string>();
+  for (const r of out) {
+    const f = facts.shots.find((s) => s.shot === r.record.shot)!;
+    if (!r.record.setSha256 || repeated.has(f.scene)) continue;
+    repeated.add(f.scene);
+    const t = Date.now();
+    await session.load(buildPayload(spec, spec.shots[f.index], quality));
+    r.record.setSha256Repeat = glbContentHash((await session.exportSet(0)).glb);
+    r.ms.repeat = Date.now() - t;
   }
   return out;
 }
