@@ -238,6 +238,11 @@ cycles engine changelogs.
   compared by real path, so a `FAE_PROJECTS_DIR` that leads to the repository's `projects/` or `testbeds/` through a
   link still gets the git step for that tree, never "nothing needs committing". Test in `tests/identity.test.ts`
   (failed with the first version of this fix, which compared the spelling).
+- `npm run verify` runs, and writes its report, where the system knows no home directory. `os.homedir()` throws when
+  `HOME` is unset and the user has no passwd entry, and `scripts/verify.mjs` called it unguarded while it set up its
+  path redaction, so it stopped with an uncaught `SystemError` before any step and wrote no report. It now redacts no
+  home path then, as `localPlaces()` in `src/core/paths.ts` already did. Test "starts where the system knows no home
+  directory" in `tests/verify.test.ts`, which runs `verify.mjs` with a throwing `os.homedir()` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

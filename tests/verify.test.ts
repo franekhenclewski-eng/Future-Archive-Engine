@@ -758,6 +758,19 @@ describe('npm run verify: git, environment and report helpers', () => {
     ).toBe('run npm ci in <repository>. Home is ~.\n~/repo.git');
   });
 
+  it('starts where the system knows no home directory: os.homedir() throws (HOME unset, a user with no passwd entry) (G7-28)', () => {
+    // verify.mjs runs with os.homedir() throwing, as Node's does then; GIT_DIR names no repository, so the run stops at
+    // its first git query, after it has set up its path redaction (PATHS)
+    const noHome = `data:text/javascript,${encodeURIComponent("import os from 'node:os'; os.homedir = () => { throw new Error('A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)'); };")}`;
+    const r = spawnSync(process.execPath, ['--import', noHome, path.join(ROOT, 'scripts/verify.mjs'), '--preflight'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, GIT_DIR: path.join(os.tmpdir(), 'fae-verify-no-repository') },
+    });
+    expect(r.stderr).not.toMatch(/uv_os_homedir/);
+    expect(r.stderr).toMatch(/not a git checkout/);
+  });
+
   it('the Markdown summary puts the three verdicts first and never calls Graphify passed', () => {
     const md = markdownSummary({
       tier: 'full',

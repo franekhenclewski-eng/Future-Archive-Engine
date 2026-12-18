@@ -73,8 +73,16 @@ const MAIN_ROOT = commonDir ? path.dirname(commonDir) : ROOT;
 const PATHS = [
   [ROOT, '.'],
   [MAIN_ROOT, '<repository>'],
-  [os.homedir(), '~'],
+  [homeDir(), '~'],
 ];
+/** No home directory when the system knows none: os.homedir() throws when HOME is unset and the user has no passwd entry. */
+function homeDir() {
+  try {
+    return os.homedir();
+  } catch {
+    return '';
+  }
+}
 const redact = (text) => V.redact(text, PATHS);
 const shownPath = (p) => {
   const rel = path.relative(MAIN_ROOT, p);
