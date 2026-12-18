@@ -1,10 +1,10 @@
 /**
  * An abort stops the real Blender in the middle of a Cycles shot (the production Blender of config/blender.json, 5.0.1):
  * tests/cycles-abort.test.ts with Blender itself. The contract is the small walking one of tests/cycles-blender5.test.ts
- * (the hybrid testbed's S02 character on an empty set, one spot light), six frames at the draft profile; the scene build
- * is stubbed (no runtime). Blender is asked to stop after its third frame: it must be gone within 5 s, the render throws
- * the abort reason, the three frames are kept and no frame is recorded as failed, and a second render draws only
- * frames 3-5 and encodes the shot.
+ * (the hybrid testbed's S02 character on an empty set, one spot light), twelve frames at the draft profile; the scene
+ * build is stubbed (no runtime). Blender is asked to stop after its third frame: it must be gone within 5 s (a Blender
+ * that is not stopped draws the nine frames left, about 1.5 s each here), the render throws the abort reason, the three
+ * frames are kept and no frame is recorded as failed, and a second render draws only frames 3-11 and encodes the shot.
  *
  * Heavy (two Blender processes that each build a MakeHuman character): runs only where Blender, the MakeHuman assets
  * (FAE_MAKEHUMAN_DIR or assets/cache/makehuman) and ffmpeg exist; skipped otherwise, as in CI.
@@ -78,7 +78,7 @@ vi.mock('../src/engines/cycles/contract.js', async (importOriginal) => {
   };
 });
 
-const TOTAL = 6;
+const TOTAL = 12;
 // 360x640 at the draft profile's resolutionScale 0.3: Blender renders 108x192, as tests/cycles-blender5.test.ts does
 const spec = { id: 'cycles-abort-blender-test', seed: 1, format: { width: 360, height: 640, fps: 30 }, shots: [] } as unknown as ProductionSpec;
 const shot = { id: 'S02', characters: [] } as unknown as ShotSpec;
@@ -126,7 +126,7 @@ const blenderPids = () =>
     .filter((pid) => pid !== process.pid);
 
 describe.skipIf(!blender || !assets || !HAS_FFMPEG)('an abort stops the production Blender in the middle of a Cycles shot', () => {
-  it('Blender is gone within 5 s of the abort, three frames are kept, none failed, and the next render draws only frames 3-5', async () => {
+  it('Blender is gone within 5 s of the abort, three frames are kept, none failed, and the next render draws only frames 3-11', async () => {
     const log = new Logger('test', { quiet: true });
     const info = vi.spyOn(log, 'info');
     const stop = new AbortController();
@@ -167,8 +167,8 @@ describe.skipIf(!blender || !assets || !HAS_FFMPEG)('an abort stops the producti
     console.log(
       `cycles-abort-blender: second render ${((Date.now() - t1) / 1000).toFixed(1)} s, report ${JSON.stringify({ buildSeconds: r.report.buildSeconds, frameSeconds: r.report.frameSeconds, blender: r.report.blender })}`,
     );
-    expect(r).toMatchObject({ resumedFrames: 3, frameSet: { count: TOTAL, reused: 3, rendered: 3 } });
-    expect(r.report.frameSeconds).toHaveLength(3);
+    expect(r).toMatchObject({ resumedFrames: 3, frameSet: { count: TOTAL, reused: 3, rendered: TOTAL - 3 } });
+    expect(r.report.frameSeconds).toHaveLength(TOTAL - 3);
     expect(r.report.blender.split(' ')[0]).toBe(blender!.version);
     expect(fs.statSync(outFile).size).toBeGreaterThan(0);
     const after = readManifest(framesDir)!;
