@@ -1,6 +1,7 @@
 // A run that renders only some shots (`only`: `fae render --shot`) leaves the other shots as they are, so no film can be
-// made from it: it must end with the render stage. A run that would go on is refused in the validate stage, before any
-// work, not after the render (src/pipeline/stages/prepare.ts, runner.ts). The runtime, framing and render stages are
+// made from it: it must end with the render stage. A run that would go on is refused before any work, not after the
+// render: with no stop, in the validate stage (src/pipeline/stages/prepare.ts); with a stop the runner cannot stop
+// after, before the run records anything (assertRunnable in runner.ts). The runtime, framing and render stages are
 // fakes: nothing is built or rendered here.
 import fs from 'node:fs';
 import os from 'node:os';
