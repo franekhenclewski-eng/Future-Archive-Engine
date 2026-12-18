@@ -155,9 +155,10 @@ A hard link shares its inode with every other link, so:
 The register stage refuses a film whose SHA-256 is not the one the compose stage validated.
 
 **The preview and the poster** (`src/pipeline/derive.ts`): `derivePreview` and `derivePoster` encode with the presets of
-ADR-039 and validate the result at once (`validateVideo`, every stream decoded). The poster is the frame at
-`delivery.poster.at` seconds, or at 40 % of the film. A derived file that cannot be made or fails its validation is
-removed, recorded in `missing[]` with the reason and logged as a warning: the film is registered all the same.
+ADR-039 and validate the result at once (`validateVideo`, every stream decoded). The poster is the frame at 40 % of the
+film; the register stage passes `delivery.poster.at` (seconds) when a spec carries it, a field the spec schema gains
+with the quality-modes package (ADR-042). A derived file that cannot be made or fails its validation is removed,
+recorded in `missing[]` with the reason and logged as a warning: the film is registered all the same.
 
 ### Pruning
 
@@ -282,6 +283,9 @@ output/<id>/
   invalid preview or poster removed with its reason, the poster's frame time.
 - `tests/approve-version.test.ts`: approval by version, the superseded approval, every refusal with nothing
   written, an approved version after a failed draft run, a production without versions, the run lock.
+- `tests/register-stage.test.ts`: the register stage on a film the compose stage made from test patterns: the output
+  record (`version`, `path`), the evidence, the entry, a film that changed after its validation refused, a QC-failed
+  film kept, a second run beside the first, the chain of resumed runs.
 - `tests/pipeline-run.test.ts` (needs Chromium and ffmpeg, skipped without them): a whole draft run of a scratch copy of
   `testbed-temporal-reference` ends `running → succeeded` with version 1 registered, the film, the preview (540×960)
   and the poster (1080×1920) validated, every file read-only, the film the working copy's inode, and
@@ -309,3 +313,8 @@ output/<id>/
   it missing, not changed.
 - **`renderConfig`**, the frames library's manifest hashes and the mandatory `render-report.json` and
   `render-config.json` are recorded when present; the packages that write them make them mandatory.
+- **`derivePreview(film, out, facts)` and `derivePoster(film, out, facts, at)`** take the output file and what the film
+  is (its size, frame rate, length and soundtrack), which their validation needs; the plan names only the film and the
+  preset or the time.
+- **A register-stage test without a renderer** (`tests/register-stage.test.ts`) was added to the plan's list: the whole
+  run test needs Chromium and is skipped in CI, and the stage would otherwise have no test there.
