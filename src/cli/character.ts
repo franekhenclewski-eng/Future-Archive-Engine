@@ -33,6 +33,7 @@ import { runVisualBenchmark } from '../pipeline/visual-benchmark.js';
 import { runVisualQuality } from '../pipeline/visual-quality.js';
 import { e2eFailureCases, runCharacterE2E } from '../pipeline/character-e2e.js';
 import { Logger } from '../core/logger.js';
+import { paths } from '../core/paths.js';
 import { CHARACTER_INDEX, readIndex } from '../pipeline/artifact-index.js';
 import { indexPlan, indexStatus } from '../core/generation/artifact-index.js';
 
@@ -249,7 +250,7 @@ else if (cmd === 'generate' && rest[0]) {
   if (!r.ok) process.exitCode = 1;
 } else if ((cmd === 'history' || cmd === 'rollback') && rest[0]) {
   const spec = parseCharacterSpec(JSON.parse(fs.readFileSync(rest[0], 'utf8')));
-  const file = path.join('config', 'characters', 'history', `${spec.identity.id}.json`);
+  const file = path.join(paths.root, 'config', 'characters', 'history', `${spec.identity.id}.json`);
   let h: ReturnType<typeof characterSystem.emptyHistory> = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : characterSystem.emptyHistory(spec.identity.id);
   if (cmd === 'rollback') {
     if (!rest[1]) throw new Error('rollback <spec.json> <version> [--out=<file>]');
