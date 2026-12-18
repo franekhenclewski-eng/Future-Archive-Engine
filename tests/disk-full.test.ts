@@ -24,7 +24,7 @@ import { renderStageError } from '../src/pipeline/stages/render.js';
 
 type FakeStage = (ctx: RunContext) => Promise<unknown>;
 const { fake, pick } = vi.hoisted(() => {
-  const fake = { stages: {} as Record<string, FakeStage | undefined>, calls: [] as string[] };
+  const fake = { stages: {} as Record<string, FakeStage | undefined>, calls: [] as string[], report: undefined as undefined | ((report: unknown) => void) };
   const pick =
     <F extends (...a: never[]) => unknown>(name: string, real: F) =>
     (...a: Parameters<F>) => {
@@ -63,6 +63,17 @@ vi.mock('../src/pipeline/stages/compose.js', async (importOriginal) => {
 vi.mock('../src/pipeline/stages/qc.js', async (importOriginal) => {
   const o = await importOriginal<typeof import('../src/pipeline/stages/qc.js')>();
   return { ...o, qcStage: pick('qc', o.qcStage) };
+});
+// the render report's writer, with a hook before it (a full disk under the report)
+vi.mock('../src/pipeline/journal.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/pipeline/journal.js')>();
+  return {
+    ...o,
+    writeRenderReport: (...a: Parameters<typeof o.writeRenderReport>) => {
+      fake.report?.(a[1]);
+      return o.writeRenderReport(...a);
+    },
+  };
 });
 vi.mock('../src/pipeline/stages/register.js', async (importOriginal) => {
   const o = await importOriginal<typeof import('../src/pipeline/stages/register.js')>();
@@ -113,6 +124,7 @@ beforeEach(() => {
   fs.copyFileSync(SPEC, path.join(projectDir(ID), 'project.json'));
   fake.stages = {};
   fake.calls = [];
+  fake.report = undefined;
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -206,6 +218,24 @@ describe('a run that meets a full disk', () => {
     expect(lastEntry().transitions!.at(-1)).toMatchObject({ from: 'running', to: 'interrupted', reason: 'disk full: ENOSPC: no space left on device, write' });
     // the atomic write left no temporary file behind
     expect(fs.readdirSync(outDir(ID).audio).filter((n) => n.includes('.fae-tmp'))).toEqual([]);
+  });
+
+  it('a full disk under the render report before register ends the run interrupted, never registered nor failed', async () => {
+    // Review fix (ADR-042): the register stage refuses a run without its render report, so the report's write, once
+    // evidence only, decides the run; a full disk there ended it failed ("no render report") instead of interrupted
+    fakePipeline();
+    let writes = 0;
+    fake.report = () => {
+      if (writes++ === 0) throw enospc();
+    };
+    const res = await runPipeline(ID, { quality: 'draft', log: quiet() });
+    expect(res.status).toBe('interrupted');
+    expect(fake.calls).toContain('qc');
+    expect(fake.calls).not.toContain('register');
+    expect(lastEntry().transitions!.at(-1)).toMatchObject({ from: 'running', to: 'interrupted', reason: 'disk full: ENOSPC: no space left on device, write' });
+    // the report of the run's end is written all the same (the disk had room again)
+    expect(writes).toBe(2);
+    expect(fs.existsSync(path.join(outDir(ID).runs, res.runId, 'render-report.json'))).toBe(true);
   });
 
   it('a tool that runs out of space in a stage with retries ends the run interrupted after one attempt', async () => {

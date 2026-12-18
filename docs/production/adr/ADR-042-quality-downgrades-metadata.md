@@ -197,7 +197,9 @@ film's size per version, so it is a decision per production.
 - `render-config.json` and `render-report.json` are mandatory in the version directory: the run journal is lost with the
   container, so without them the version would carry a hash and nothing it is the hash of. A missing
   `render-config.json` is written again from the run context; a missing render report refuses the registration (a
-  permanent error), before a version number is reserved.
+  permanent error), before a version number is reserved. The runner writes the report just before the register stage; a full disk that
+  stops that write interrupts the run (resumable once space is freed), as a full disk does anywhere else, rather than
+  letting the register stage end it failed.
 
 ## Consequences
 
