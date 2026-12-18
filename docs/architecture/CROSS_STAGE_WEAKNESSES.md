@@ -1,0 +1,474 @@
+# Cross-stage weakness register
+
+Brief §17.2: the weaknesses of FAE as one system, across Stage I, II and III, each classified, with its evidence and
+what was decided. Written at `a776401` (2026-12-18). Rows W1–W16 were found by the Part VI cross-stage plan and are
+re-checked here at the head; W17–W32 are new in this review or were handed over by the Part VI packages. The open
+findings of those packages that are defects rather than weaknesses of the architecture are listed after the
+deferred items (CF1–CF16). Evidence labels and the commands M1–M14 are defined in [README.md](README.md).
+
+## Status words
+
+| Status | Meaning |
+|---|---|
+| FIXED | fixed at the head; the fix commit and the test that fails on the old code are named |
+| PARTIAL | part of it fixed (commit and test named); what remains is named with its owner |
+| PLANNED | a named Part VI package fixes it; until it merges the row is open |
+| DEFERRED | not done in Part VI on purpose; the D row below gives the reason, the risk, what it depends on and the remaining work |
+| STILL_OPEN | reproduced at the head (by a test, a run or a measured key) and not fixed; owner named |
+| NEEDS_REPRODUCTION | found by reading, neither confirmed nor refuted; the row says what would settle it |
+
+Severity: **high** — can make a production use a wrong or stale result, or let a protected gate open; **medium** — can
+make a validation result or a diagnostic wrong, or makes a change in one place silently miss another; **low** — costs
+maintenance or clarity only.
+
+## Summary
+
+| # | Weakness | Severity | Stages | Status | Owner or decision |
+|---|---|---|---|---|---|
+| W1 | Run-mode gating written four times | medium | III | FIXED | X7 |
+| W2 | `config/engines.json` "disabled" switched one engine of six and ignored the rest | medium | I, III | FIXED | X7 |
+| W3 | The production preflight imports the experimental appearance runner | low | II, III | PLANNED | X18 |
+| W4 | `src/pipeline` mixes the production run and validation harnesses; "validation only" is tested by three different word greps | medium | II, III | PLANNED | X18 (guard); DF3 (move) |
+| W5 | Canonical JSON and content hashing in eight forms | medium | I, II, III | PARTIAL | X8; rest W19 and owners |
+| W6 | Three conventions for data-format versions and no registry | low | I, II, III | PLANNED | X18 (registry); X20 (stale doc) |
+| W7 | An engine's `contract` version is not tied to its public surface | medium | I, II, III | PLANNED | X18 |
+| W8 | The environment-variable registry lists 15 of the 27 names the code reads | low | I, III | PARTIAL | X7 (data); WP11 (registry); X18 (test) |
+| W9 | 23 verdict and severity unions | low | I, II, III | DEFERRED | DF4 |
+| W10 | The `character` engine is two systems under one manifest and one version | medium | I, II, III | DEFERRED | DF2 |
+| W11 | Engine boundaries stop at the Python files | medium | I, II, III | PLANNED | X18 (declare and test); DF10 (shared package) |
+| W12 | Two rules for when a Blender-side result may be reused | high | I, II | PARTIAL | X9; production path X17 |
+| W13 | Character motion in four generations, no path to one | medium | I, II, III | DEFERRED | DF1 |
+| W14 | Stage III results are outside Stage II's artefact record | low | II, III | DEFERRED | DF5 |
+| W15 | Small vector helpers redefined per file | low | II, III | DEFERRED | DF6 |
+| W16 | `fae` has two dispatch mechanisms; engine tools have their own entry points | low | I, III | DEFERRED | DF8 |
+| W17 | The render and character engines depend on each other | low | I | DEFERRED | DF2 |
+| W18 | The stop stages of a run are listed twice | low | III | PLANNED | X17 |
+| W19 | New content keys do not use the strict canonical encoding ADR-049 prescribes | low | II, III | PLANNED | X17 (character keys); X5 owner (scene and plan keys) |
+| W20 | An appearance result is reused whatever its generator script says | high | II | NEEDS_REPRODUCTION | appearance runner owner |
+| W21 | The MakeHuman asset files a body is built from are not in the body's key | medium | II | NEEDS_REPRODUCTION | body generation owner |
+| W22 | The MPFB add-on version is recorded but not compared on reuse | low | II | NEEDS_REPRODUCTION | body generation owner |
+| W23 | Caches downstream of a body do not see a body generated again in place | high | I, II | STILL_OPEN | rule documented; X17 |
+| W24 | Character contract keys and shot keys depend on where the output directory is | low | I, II | STILL_OPEN | product decision; X17 or X13 |
+| W25 | The preflight's brief coverage says the character contract does not exist | low | III | PLANNED | X17 |
+| W26 | The story validator accepts `@prop` targets the runtime cannot resolve | medium | I | STILL_OPEN | story validator owner or runtime prop builders |
+| W27 | The QC report names the film by an absolute local path, and delivery compares that path | medium | I, III | STILL_OPEN | WP9 / WP10 |
+| W28 | Blender process control residuals after X1 | medium | I, III | STILL_OPEN | X16, X19 (run R2) |
+| W29 | The reference check skips a region a run lacks; the renderer-compare summary does not escape table cells | low | I | NEEDS_REPRODUCTION | X14 / reference library owner |
+| W30 | Documents that contradict the code | low | I, II, III | PARTIAL | this package; the rest named per document |
+| W31 | No render-backend interface: orchestration dispatches by backend name | medium | I, III | PLANNED | X16 |
+| W32 | Unified character preparation exists but no run calls it | medium | II, III | PLANNED | X17 |
+
+## Rows
+
+### W1 — Run-mode gating written four times
+
+- **Class:** duplicated functionality; inconsistent interfaces and contracts.
+- **Evidence (base of Part VI):** the `modes.ts` of the motion, deformation and character-detail engines were the same
+  40 lines with the engine's name changed, and `src/engines/physics/garment/modes.ts` ordered the checks differently and
+  returned `solves` where the others returned `runs`; each re-implemented the refusal for ARCHIVE 001–003
+  (plan-cross-stage §2, read at `eb2ac9f`).
+- **At the head (measured, M6):** one resolver, `src/core/run-mode.ts` (81 lines); the four `modes.ts` are a frozen
+  definition plus a call (43, 45, 47 and 58 lines).
+- **Status:** FIXED. Fix: X7, commits `da73e6e` and `72a6503` (the definitions frozen), merged in `b7bfbb7`. Test:
+  `tests/run-mode.test.ts`, a characterisation table of the four old resolvers (5,832 cases, pinned by sha256) written
+  and run on the old code first (`40bde95`), unchanged and green on the new code; the freeze test fails on `da73e6e`.
+  Decision record: `docs/production/adr/ADR-048-engine-activation.md`.
+
+### W2 — `config/engines.json` "disabled" switched one engine of six and ignored the rest
+
+- **Class:** incomplete orchestration; inconsistent interfaces and contracts (a configuration silently ignored).
+- **Evidence (base):** `isEnabled` in `src/pipeline/engines.ts` had no caller; `disabled` was read only by `offline()`
+  (models); five mechanisms switched engines and no place listed them.
+- **At the head (read, measured M8):** `isEnabled` is gone; every manifest has an `activation`
+  (`src/core/engine.ts`); `checkCompatibility` (`src/core/engine.ts`:154) refuses an id in `disabled` that the file
+  cannot switch and names the right switch; `npm run -s fae -- engines` prints each engine's activation and state.
+- **Status:** FIXED. Fix: X7 `da73e6e`, merged `b7bfbb7`. Test: `tests/engine-contracts.test.ts` ("a configuration that
+  switches an engine the wrong way is refused" fails with that branch removed).
+- **Remaining:** (1) the rule "a dependency on a disabled engine is refused whatever its `required`" was not added:
+  it would refuse the one valid use of the file (models off, while audio and qc depend on models); a recorded
+  deviation of X7 awaiting the coordinator's acknowledgement. (2) Three nits of the X7 review, not changed: the
+  activation report labels a garment refusal "physics"; the `fae engines` summary line prints DISABLED for an engine
+  the file cannot switch; `resolveRunMode` accepts a definition whose modes omit `disabled`. (3) `docs/ARCHITECTURE.md`
+  still describes the old rule (W30).
+
+### W3 — The production preflight imports the experimental appearance runner
+
+- **Class:** unnecessary coupling.
+- **Evidence (read, measured M2):** `src/pipeline/preflight.ts`:52 imports `makehumanRoot` from
+  `src/pipeline/appearance.ts`, whose header (`src/pipeline/appearance.ts`:6) says "Nothing here is reachable from a
+  production"; the production closure reaches it (it is not in M2's "not reached" list), and with it the appearance
+  runner's imports of the Cycles engine and the character system.
+- **Status:** PLANNED, X18 (the boundary repair: the asset root moves to a module a production may import; a closure
+  guard test).
+
+### W4 — The production run and validation harnesses side by side in `src/pipeline`
+
+- **Class:** poorly defined responsibilities; systems that technically work but are architecturally suboptimal.
+- **Evidence (measured M2):** from the production entry points 43 pipeline modules are reached and 13 are not
+  (`appearance-compare`, `bench-meta`, `character-e2e`, `character-production`, `exchange`, `grasp-render`,
+  `production-plan`, `reference-library`, `renderer-comparison`, `storyboard-test`, `visual-benchmark`,
+  `visual-evidence`, `visual-quality`). Of physics, deformation, motion and character-detail only `manifest.ts` is
+  reached: the "validation only" claim holds at the head. It is tested per engine by three different word greps
+  (`tests/physics-garment-pipeline.test.ts`, `tests/deformation-engine.test.ts`, `tests/character-detail-boundary.test.ts`),
+  not by one closure test.
+- **Status:** PLANNED, X18 (a closure guard with a negative control). Moving the harnesses out of `src/pipeline` is
+  DEFERRED (DF3).
+
+### W5 — Canonical JSON and content hashing in eight forms
+
+- **Class:** duplicated functionality; inconsistent interfaces and contracts.
+- **Evidence (base):** three identical `canon` copies (`hashJson`, `profileHash`, `componentHash`), the lenient
+  `stableJson` (NaN and Infinity become `null`), the throwing physics `canonicalJson`, and private sha256 helpers.
+- **At the head (read, measured M6):** `src/core/canonical.ts` holds `sortedJson`, `stableJson` (lenient, or strict
+  with the path of a non-finite value), `sha256Hex` and `hashOf`; the seven listed copies call it.
+- **Status:** PARTIAL. Fix: X8 `6deb802`, `5986d84`, review fix `4c1942b`, merged `6b1130f`. Test:
+  `tests/canonical.test.ts` (golden vectors from frozen copies of the replaced code; 2 of 13 tests fail with the seven
+  edited files put back). Decision record: `docs/production/adr/ADR-049-canonical-hashing.md`.
+- **Remaining (read):** `canon` in `src/pipeline/catalogue.ts`:348 (compares two catalogue records, hashes nothing;
+  the guard in `tests/canonical.test.ts` fails if it ever hashes); `hash16` in
+  `src/engines/character/system/fingerprint.ts`:29 (its own `createHash` over the same `stableJson`); `createHash(` in
+  32 files under `src` (M6). Kept apart on purpose (ADR-049): `canon` in `src/lib/media/frames.ts`, `digest` in
+  `src/engines/character-detail/timeline.ts`, the Cycles fingerprint. New keys written since: W19.
+
+### W6 — Three conventions for data-format versions and no registry
+
+- **Class:** inconsistent versioning; missing infrastructure.
+- **Evidence (measured M4, read):** 35 `fae.<area>.<name>/<n>` ids in TypeScript and 5 in Python, each a private string
+  literal; `fae.deformation.c10-measure/1` is written by `src/engines/deformation/blender/rig_tool.py`:143 and named by
+  no TypeScript file; two motion-track formats (`fae.motion.track/1` in `src/engines/motion/track.ts`:14 and
+  `fae.deformation.motion-track/2` in `src/cli/deformation.ts`:518); numeric `schema: 2`
+  (`src/engines/character/identity.ts`:42); `schemaVersion` in the spec (`src/core/schema.ts`:405); SemVer for the
+  scene contract (`src/core/scene-contract.ts`:18). `docs/deformation/CACHE.md`:94 still names manifest contract
+  `1.1.0`; the manifest says `1.4.0` (`src/engines/deformation/manifest.ts`:9).
+- **Status:** PLANNED: X18 (a data-format registry and a test that Python writers and TypeScript readers agree); X20
+  (the stale line of `docs/deformation/CACHE.md`). One naming scheme is not worth a migration (plan-cross-stage §6).
+
+### W7 — An engine's `contract` version is not tied to its public surface
+
+- **Class:** inconsistent versioning; missing infrastructure.
+- **Evidence (measured M3):** `tests/engine-contracts.test.ts` tests range arithmetic and the shipped set; nothing fails
+  when a name leaves an engine's entry. Surfaces: character-detail 714 names through 21 `export *` lines, motion 377
+  through 18, physics 306, deformation 229; any inner file that gains an export changes those surfaces.
+- **Status:** PLANNED, X18 (an engine-surface fixture test: a removed or changed name without a major contract bump
+  fails).
+
+### W8 — The environment-variable registry lists 15 of the 27 names the code reads
+
+- **Class:** inconsistent interfaces and contracts (configuration); missing infrastructure.
+- **Evidence (measured M7):** `ENV_VARS` (`src/core/config.ts`:143) registers 15 names; 27 are read. Not registered:
+  the four run-mode switches `FAE_DEFORMATION`, `FAE_MOTION`, `FAE_CHARACTER_DETAIL`, `FAE_GARMENT_PHYSICS`; the cache
+  and asset locations `FAE_BUILD_CACHE`, `FAE_PHYSICS_CACHE`, `FAE_MAKEHUMAN_DIR`; and five that a tool sets for a
+  Blender child or a diagnostic (`FAE_POSE_FILE`, `FAE_PARITY_PASSES`, `FAE_CYCLES_SPEC_MATERIALS`, `FAE_CHAR_ITER`,
+  `FAE_GEN_EXPERIMENT`).
+- **Status:** PARTIAL. X7 (`da73e6e`) wrote the four run-mode names into the manifests' `activation.env`, tested
+  against each definition in `tests/engine-contracts.test.ts`. The registry entries are a documentation delta of WP11
+  (it owns `ENV_VARS`); a code-to-registry test is X18's.
+
+### W9 — 23 verdict and severity unions
+
+- **Class:** inconsistent diagnostics.
+- **Evidence (measured M11):** 23 distinct quoted unions that start with a pass, fail, warn, error or info word in
+  `src` (for example `'error' | 'warn' | 'info'` beside `'error' | 'warning' | 'info'`, `'pass' | 'fail' | 'skipped'`
+  beside `'PASS' | 'FAIL'`).
+- **Status:** DEFERRED (DF4).
+
+### W10 — The `character` engine is two systems under one manifest and one version
+
+- **Class:** poorly defined responsibilities; unnecessary coupling; inefficient data flows (a rebuild).
+- **Evidence (measured M1, M2; read):** `src/engines/character/runtime` (15 files, 3,921 lines, in the browser bundle)
+  and `src/engines/character/system` (27 files, 7,606 lines, Node only, Stage II) share version 2.8.1
+  (`src/engines/character/manifest.ts`:8). The motion engine's `cupScenarioKey` hashes that version
+  (`src/engines/motion/fingerprint.ts`:53), so a fix in the Stage I rig re-keys Stage III validation tracks. The
+  production closure reaches all 27 system files through the engine's one entry. The runtime bundle's source hash
+  covers the whole `src/engines/character` folder, Python included (`src/engines/render/host/runtime-build.ts`:18), so
+  a Stage II edit rebuilds the runtime bundle (the bundle hash, which keys shots, stays the same).
+- **Status:** DEFERRED (DF2).
+
+### W11 — Engine boundaries stop at the Python files
+
+- **Class:** inconsistent interfaces and contracts; missing infrastructure (no test at the seam).
+- **Evidence (measured M9, read):** Python adds engine edges the manifests do not declare: deformation → character
+  (`src/engines/deformation/blender/rig_tool.py`:32) while `src/engines/deformation/manifest.ts`:15 declares
+  `dependsOn: {}` and `docs/ARCHITECTURE.md`:222 says the engine "depends on no other engine"; physics → character and
+  cycles (`src/engines/physics/blender/export_dressed.py`:26-27); character → cycles (`body_gen.py`:51 and three more
+  files) while Cycles depends on character in TypeScript (`src/engines/cycles/manifest.ts`:15): a cycle across the
+  two languages; character-detail → character (`head_export.py`:61-62).
+- **Status:** PLANNED, X18 (a declared Python dependency table and its test). A shared Python package is DEFERRED
+  (DF10).
+
+### W12 — Two rules for when a Blender-side result may be reused
+
+- **Class:** inconsistent versioning; weak error handling and recovery.
+- **Evidence (base):** Cycles frames are keyed by the hash of the adapter's Python sources; a generated body was reused
+  when the request hash, the provider's hand-written version and the Blender version matched, so an edit of
+  `body_gen.py` or of `mh.py` without a version bump reused the old body.
+- **Status:** PARTIAL. Fix on the generator path: X9 `5e8e092` (with `9d10ab0`, `7dea71c`), merged `bb5e975`: a
+  `source.key` (the provider script, the modules it imports and their data) beside `result.json`; reuse needs an
+  equal key. Test: `tests/body-generation-reuse.test.ts` (11 of 15 fail on the extracted old rule, 13 of 15 on the
+  base); reproduced with a real Blender generation before and after (X9 record).
+- **Remaining, STILL_OPEN (read, reproduced in the X9 record with real data):** the production path.
+  `ensureGeneratedBodies` (`src/pipeline/generated-bodies.ts`:63-76) calls the generator only when `body.blend` or
+  `report.json` is missing; a body whose two files exist is used whatever `source.key` says. Owner X17 (or a follow-up
+  now that X2 is merged); the fix is sketched in the X9 record (`inspectGeneratedBody` compares the stored key with
+  `generatorSourceKey`; X2's ready-body fixture then writes a `source.key`). Until then
+  `docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md` tells the operator to run `character generate <spec>`
+  after a generator edit. Related rows: W20–W23.
+
+### W13 — Character motion in four generations, no path to one
+
+- **Class:** fragmented implementations; technical debt that limits future development; systems that technically work
+  but are architecturally suboptimal.
+- **Evidence (read, all files exist at the head):** locomotion in `src/engines/character/locomotion.ts` (Three.js and
+  footstep audio), `src/engines/cycles/blender/locomotion.py` and `src/engines/cycles/blender/acting.py` (Cycles
+  production shots, 1,032 lines together), `src/engines/motion/locomotion.ts` (validation); IK in
+  `src/engines/character/runtime/ik.ts` and `src/engines/motion/ik.ts`; grasp in
+  `src/engines/character/runtime/grip-fit.ts`, `src/engines/cycles/blender/grip.py`,
+  `src/engines/character/system/grasp.ts`, `src/engines/motion/grasp.ts`; foot contact in
+  `src/engines/character/foot-contact.ts`, `src/engines/physics/foot-contact.ts`, `src/engines/motion/stance.ts`. The
+  Part 3 audit's finding 1 ("two animation systems") is open and wider.
+- **Status:** DEFERRED (DF1).
+
+### W14 — Stage III results are outside Stage II's artefact record
+
+- **Class:** missing abstractions or integration layers; fragmented implementations.
+- **Evidence (measured M13):** the artefact index (`src/core/generation/artifact-index.ts`) is written by
+  `src/pipeline/appearance.ts`, `src/pipeline/artifact-index.ts` and `src/pipeline/body-generation.ts` only; physics,
+  deformation, motion and character-detail keep their own fingerprints and stores (`output/_physics`, `_deformation`,
+  `_motion`, `_detail`).
+- **Status:** DEFERRED (DF5).
+
+### W15 — Small vector helpers redefined per file
+
+- **Class:** duplicated functionality.
+- **Evidence (measured M6):** `cross` 15 top-level definitions (19 at any indentation), `dot` 13 (17), `clamp` 4 (5),
+  `lerp` 5 (6). The exact duplicates were already merged (`tests/shared-helpers.test.ts`).
+- **Status:** DEFERRED (DF6).
+
+### W16 — `fae` has two dispatch mechanisms; engine tools have their own entry points
+
+- **Class:** fragmented implementations; technical debt that limits future development.
+- **Evidence (measured M12):** 13 command modules in `src/cli/commands` beside 20 inline `case` branches in a 498-line
+  `src/cli/main.ts`; four engine CLIs with their own npm scripts (`physics`, `deformation`, `motion`, `detail`); 31
+  files in `src/cli`, most of them tools started with `npx tsx`.
+- **Status:** DEFERRED (DF8).
+
+### W17 — The render and character engines depend on each other (new)
+
+- **Class:** unnecessary coupling; poorly defined responsibilities; systems that technically work but are
+  architecturally suboptimal.
+- **Evidence (measured M2, read):** render → character 4 value and 3 type-only imports, character → render 4 and 2.
+  The render runtime builds characters from the character runtime (`src/engines/render/runtime/main.ts`:22-23); the
+  character runtime draws with the render runtime's helpers (`src/engines/character/runtime/character.ts`:15-19); both
+  manifests declare the other (`src/engines/render/manifest.ts`:14-15, `src/engines/character/manifest.ts`:14).
+  `tests/architecture.test.ts`:114 forbids import cycles between files, not between engines, so this passes.
+- **Judgement:** harmless at run time (both halves are one browser bundle), but the two engines cannot be versioned,
+  tested or replaced apart, and "character" holds both the rig of the renderer and the Stage II system (W10).
+- **Status:** DEFERRED, with DF2 (the split of the character engine decides where the rig belongs).
+
+### W18 — The stop stages of a run are listed twice (handed over by the pull-request-7 sync)
+
+- **Class:** duplicated functionality.
+- **Evidence (read):** `STOPS_BY_RENDER` in `src/pipeline/stages/prepare.ts`:21 repeats `STOP_STAGES` of
+  `src/pipeline/lifecycle.ts`:342; since the runner rejects any other `--stop-after` first
+  (`src/pipeline/runner.ts`:138), the copy only catches `--shot` without a stop.
+- **Status:** PLANNED, X17 (run wiring), or WP11's clean-up.
+
+### W19 — New content keys do not use the strict canonical encoding (handed over by the A1 and A2 integrations)
+
+- **Class:** inconsistent interfaces and contracts.
+- **Evidence (read):** ADR-049 prescribes `hashOf('stable-strict', …)` for a new key. Written since: `sceneKey` and
+  `planKey` use `hashJson` (`src/pipeline/production-plan.ts`:375, :788; X5); `characterContractKey` and
+  `rigRequirementHash` use the lenient `hash16` (`src/engines/character/production-contract.ts`:112, :120; X2);
+  `readRigSource` (`src/pipeline/character-production.ts`:118, X2) and `generatorSourceKey`
+  (`src/pipeline/body-generation.ts`:126, X9) call `createHash` directly.
+- **Judgement:** no stored record depends on these keys yet, so the change is free now and costs a migration later.
+- **Status:** PLANNED: X17 (it edits `src/pipeline/character-production.ts` next); the X5 owner for the plan keys.
+
+### W20 — An appearance result is reused whatever its generator script says (handed over by X9)
+
+- **Class:** inconsistent versioning; weak error handling and recovery (same shape as W12).
+- **Evidence (read):** `reusableAppearance` (`src/pipeline/appearance.ts`:159-171) compares the request hash,
+  `APPEARANCE_VERSION`, the Blender version and the asset-files key; `appearance_gen.py` and the modules it imports
+  (`body_gen`, `vertex_labels`, `identity_asset`) are not an input.
+- **Status:** NEEDS_REPRODUCTION. Settled by a failing test as X9 wrote for bodies (same request and versions, an
+  edited generator script → reused today).
+
+### W21 — The MakeHuman asset files a body is built from are not in the body's key (handed over by X9)
+
+- **Class:** inconsistent versioning.
+- **Evidence (read):** the body's reuse decision (W12) covers the request, the versions and the generator sources;
+  the MakeHuman files `body_gen.py` reads are not part of it, while the Cycles key has its asset pins and the
+  appearance key its asset-files key.
+- **Status:** NEEDS_REPRODUCTION (a test with an edited asset file under a temporary `FAE_MAKEHUMAN_DIR`).
+
+### W22 — The MPFB add-on version is recorded but not compared on reuse (handed over by X9)
+
+- **Class:** inconsistent versioning.
+- **Evidence (read):** the comparison provider records `mpfbVersion` in its result; the add-on is installed outside the
+  repository (`scripts/setup-mpfb.sh`) and its version is not part of the reuse decision. MPFB is a comparison
+  provider, never a production one.
+- **Status:** NEEDS_REPRODUCTION.
+
+### W23 — Caches downstream of a body do not see a body generated again in place (handed over by X9)
+
+- **Class:** inconsistent versioning.
+- **Evidence (measured in the X9 review, key level, no render):** one comment line in `body_gen.py` moves the body
+  source key while both identity-asset names of `testbed-generated-body`, the generated records, `cyclesSourceHash`,
+  the identity source hash and every `visualShotKey` stay the same: the identity assets, the Blender build cache and
+  the shot caches are keyed by the request hash, not by the body's geometry.
+- **Status:** STILL_OPEN at the key level; that a render then uses a stale asset is NEEDS_REPRODUCTION (a render). The
+  rule in force is written in `docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md` (X9 `8909f35`): a generator
+  change that changes geometry takes a new provider version, which gives a new request hash. Owner X17 with W12.
+
+### W24 — Character contract keys and shot keys depend on where the output directory is (handed over by X2)
+
+- **Class:** inconsistent interfaces and contracts.
+- **Evidence (read; measured in the X2 record):** `withGeneratedBody` names `body.blend` relative to the checkout only
+  when the output directory is inside it, absolutely otherwise (`src/engines/character/cast.ts`:42-48); the identity
+  hash, so `characterContractKey` and `visualShotKey`, includes that path. Two runs with `FAE_OUTPUT_DIR` in two
+  places outside the checkout get different keys for the same body.
+- **Status:** STILL_OPEN, a product decision: making the keys location-independent changes the shot keys of runs with
+  `FAE_OUTPUT_DIR` outside the checkout only. Owner X17 or X13.
+
+### W25 — The preflight's brief coverage says the character contract does not exist (handed over by X2)
+
+- **Class:** inconsistent diagnostics.
+- **Evidence (read):** `BRIEF_COVERAGE` (`src/pipeline/preflight.ts`:118-124): "the character contract … does not
+  exist yet: not checked, not passed"; X2 added it (`src/pipeline/character-production.ts`), not yet wired (W32).
+- **Status:** PLANNED, X17 (it wires the contract into the run and the preflight).
+
+### W26 — The story validator accepts `@prop` targets the runtime cannot resolve (handed over by X11)
+
+- **Class:** inconsistent interfaces and contracts (validator and renderer disagree, which CLAUDE.md forbids).
+- **Evidence (read; reproduced by a real look-dev run in the X11 package, no committed failing test):**
+  `src/engines/story/validate.ts`:33 lists named targets for `unit7` only and falls back to `['']` for every other
+  prop (`src/engines/story/validate.ts`:133), so `@<propId>` passes validation for every prop, while the runtime
+  registers named targets only in the unit7 and note builders.
+- **Status:** STILL_OPEN. Owner: the story validator or the runtime prop builders (the latter under the bundle gate);
+  a failing test comes first. Until then specs use coordinates.
+
+### W27 — The QC report names the film by an absolute local path (handed over by Q1)
+
+- **Class:** inconsistent interfaces and contracts.
+- **Evidence (read):** the QC report records `file` (`src/engines/qc/report.ts`:28) as the local absolute path;
+  delivery compares `path.resolve(qc.file)` with the recorded film (`src/pipeline/deliver.ts`:151). A report made in
+  one checkout does not match the same film in another; the recorded film path is relative.
+- **Status:** STILL_OPEN; handed to WP9 / WP10 (their files, group GC).
+
+### W28 — Blender process control residuals after X1 (handed over by X1)
+
+- **Class:** weak error handling and recovery.
+- **Evidence (X1 record and review, read):** the Blender runs before a shot's render (scene builds, identity assets)
+  take no abort signal; a `kill -9` of the run orphans its Blender; SIGTERM during a build-cache write leaves a
+  `tmp*.blend` in the build cache; Cycles shots cached before X1 keep `meshes: 0` in their state until re-rendered.
+- **Status:** STILL_OPEN. Owners: X16 (the render-backend interface carries the signal) and X19 run R2 (its `kill -9`
+  step decides whether a process guard is needed).
+
+### W29 — Reference check and renderer-compare summary gaps (handed over by X3)
+
+- **Class:** inconsistent diagnostics.
+- **Evidence (read):** the reference-library check skips a region that the recorded reference has and a run lacks
+  (`src/cli/reference-library.ts`, pre-existing), which is a pass without a measurement; the renderer-compare
+  `summary.md` writes tool error text into table cells without escaping, so a `|` would split a row.
+- **Status:** NEEDS_REPRODUCTION (a fixture run without one region; an error text with a `|`). Owner: X14 or the
+  reference library's owner. The X3 review's third note is not a weakness: only parity's `total` pair decides parity's
+  exit, by its documented rule (CF16).
+
+### W30 — Documents that contradict the code
+
+- **Class:** technical debt that limits future development; inconsistent diagnostics (for an operator).
+- **Fixed in this package:** `docs/character-system/BLENDER_GENERATION_PIPELINE.md` "Versions" named the default
+  provider `mh-skeletal@1.2.0`; the code is 1.5.0 (`src/engines/character/system/generation.ts`:40,
+  `body_gen.py`:55). Now 1.5.0, with the provider history 1.3.0–1.5.0; test `tests/generation-docs.test.ts` (fails on
+  the old text).
+- **Remaining, with owners (read):** `docs/ARCHITECTURE.md`:75-79 (the compatibility check runs "in its `validate`
+  stage", and only `models` can be disabled; both stale since X7; WP11); `docs/ARCHITECTURE.md`:222 (W11; WP11 or X18);
+  `docs/README.md` ADR register (written ADRs listed as reserved; WP11); `docs/deformation/CACHE.md`:94 (W6; X20);
+  `src/pipeline/appearance.ts`:6 (W3; X18); `docs/production/BLENDER_VALIDATION.md` still describes the `delete_verts`
+  block as open, fixed at `a776401` by `7079ba7` (X4 owner or WP11); the header comment of
+  `src/engines/character/system/generation.ts`:13 names `mh-skeletal@1.1.1` (`docs/deformation/AUDIT.md` item 12;
+  not edited here: the file is in the runtime bundle's source folder); `docs/motion/README.md`:10-11 (the motion
+  flag's value now lives in the manifest; X7 follow-up).
+
+### W31 — No render-backend interface (orchestration dispatches by backend name)
+
+- **Class:** missing abstractions or integration layers; inconsistent interfaces and contracts.
+- **Evidence (measured M13):** `'cycles'` is named 19 times in orchestration (`src/pipeline/backends.ts` 7,
+  `src/pipeline/jobs.ts` 4, `src/pipeline/shot-render.ts` 5, `src/pipeline/stages/render.ts` 2,
+  `src/pipeline/stages/register.ts` 1); a third backend would edit each.
+- **Status:** PLANNED, X16 (`ShotRenderRequest`, capabilities, a registry; a stub third backend through the unedited
+  stage and scheduler; ADR-046).
+
+### W32 — Unified character preparation exists but no run calls it
+
+- **Class:** incomplete orchestration; missing abstractions or integration layers.
+- **Evidence (measured M2):** `src/pipeline/character-production.ts` (X2: `inspectCharacters`, `prepareCharacters`, the
+  contract `fae.character.production/1`) is in M2's "not reached" list; the render stage still prepares characters
+  its own way.
+- **Status:** PLANNED, X17 (one preparation call per run, recorded per run).
+
+## The fifteen classes of §17.2
+
+| Class (brief §17.2) | Rows | Examined, where nothing new was found |
+|---|---|---|
+| Duplicated functionality | W1, W5, W15, W18 | |
+| Fragmented implementations | W13, W14, W16 | |
+| Inconsistent interfaces and contracts | W1, W2, W5, W8, W11, W19, W24, W26, W27, W31 | |
+| Unnecessary coupling | W3, W10, W17 | |
+| Poorly defined responsibilities | W4, W10, W17 | |
+| Missing abstractions or integration layers | W14, W31, W32 | |
+| Inconsistent versioning | W6, W7, W10, W12, W20, W21, W22, W23 | |
+| Inefficient data flows | W10 | the production run's data flow (spec → frames → film → catalogue) moves each frame once and keeps a frame set across a resume (ADR-037); the costume rebuild of the Part 3 audit has had a build cache since then (STAGE_I_REVIEW.md); the one finding is the runtime rebuild of W10 |
+| Incomplete orchestration | W2, W12, W32 | |
+| Weak error handling and recovery | W12, W20, W28 | the production run: lifecycle, directory lock, atomic records, exit hooks, frame resume (STAGE_III_REVIEW.md) |
+| Inconsistent diagnostics | W9, W25, W29, W30 | logging: `console.*` is used in `src/cli` only (0 uses in core, lib, engines, pipeline and integrations; measured, M14), the JSON Lines logger is the one channel |
+| Performance bottlenecks caused by architecture | — | none found: the measured costs are per-frame render cost on a CPU without a GPU (`config/render-benchmarks.json`, docs/PERFORMANCE.md) and the test run (629 s at `a776401`, README.md), handled by the quick tier (`tests/tiers.json`); STAGE_I_REVIEW.md, "Performance and scalability" |
+| Missing infrastructure | W6, W7, W8, W11 | no type-aware linter (DF7) |
+| Technical debt that limits future development | W13, W16, W30 | |
+| Systems that technically work but are architecturally suboptimal | W4, W10, W13, W17 | |
+
+## Deferred items (DF1–DF10)
+
+The ids start with DF (deferred) so that they cannot be read as the decision ids D1, D2, … of the Stage 1 and
+Stage 2 decision records.
+
+Re-checked at `a776401`: none of them was done by a Part VI package, and none became necessary for a Part VI criterion.
+
+| # | Improvement (rows) | Reason it is not done in Part VI | Risk | Depends on | Remaining work |
+|---|---|---|---|---|---|
+| DF1 | One motion source for both renderers and for validation (W13) | it changes the pixels of Cycles production shots and the production motion path, which the brief puts behind the owner; the motion engine is validation only and H1 still fails for the default deformation stack (CF1) | not doing it: every animation fix is made up to four times, or diverges; doing it: visible changes to Cycles shots | owner approval; the parity pose path (`FAE_POSE_FILE`) promoted to a contract; a per-project opt-in | the contract, the opt-in, visual acceptance on testbeds, then the motion engine's activation gate (ADR-048) |
+| DF2 | Split `src/engines/character` into the runtime rig and the character system (W10, W17) | about 54 files and their documentation paths move; `cupScenarioKey` hashes the shared version, so the split must be planned with the validation digests; no behaviour is gained now | not doing it: a rig fix re-keys Stage III tracks, the bundle rebuilds on Stage II edits, render and character stay mutually dependent; doing it: path churn and digest re-pins | a quiet tree after Part VI; the bundle gate | a re-export entry for one release; the digests re-pinned once, on purpose; decide whether the rig joins the render engine |
+| DF3 | Move the validation harnesses out of `src/pipeline`; Blender process management out of the Cycles engine into `src/lib` (W4) | path churn in documents (the docs test checks every named path), tests and CLIs; the guarantee itself comes from X18's closure test | low either way once the guard exists | X18 merged | one mechanical commit each, with a `harness` area that `pipeline` may not import |
+| DF4 | One verdict and severity vocabulary (W9) | the unions are in committed reports, benchmark JSON and public contracts; a rename breaks each, and nothing aggregates across engines yet | not doing it: a reader maps words by hand; doing it: format breaks in stored records | a consumer (a cross-engine report) | a mapping layer in core, not a rename |
+| DF5 | Stage III results in the shared artefact record; one result-store API for `_physics`, `_deformation`, `_motion`, `_detail` (W14) | no production consumer while the four engines are validation only; three stores are built in CLI files, so it is an API change in four engines | low now; it grows with the first activation | the first activation of a Stage III engine | the activation path of ADR-048 lists "results recorded in the artefact index" as a precondition |
+| DF6 | Shared vector math (W15) | pinned digests (hair dynamics, motion tracks) depend on the order of float operations; a mathematically equal helper can still move a digest; the gain is small | not doing it: small; doing it: digest churn | none | new code uses `src/core/math.ts`; an existing helper is replaced only with its digest test |
+| DF7 | Type-aware linting (unhandled promises first) | a new dev dependency tree while the dependency gate is being hardened; a first run over 108 k lines needs triage | not doing it: promise misuse found by review only | a reason in `docs/TECH_STACK.md`; an MIT dev-only package set through the dependency gate | one rule at first, then more |
+| DF8 | Finish the command-line seam: the 20 inline commands into `src/cli/commands`, the four engine CLIs behind `fae` (W16) | mechanical; no behaviour gained; better done when a command changes | low | none | one command per commit, `tests/cli-commands.test.ts` as the control |
+| DF9 | Scene contract 2.0 in physical units; engine-specific types out of `src/core/scene-contract.ts` | a contract major re-keys every Cycles shot for no consumer | low | a second consumer of the contract (X16's backends) | the contract, its adapters, a re-baseline of Cycles frames |
+| DF10 | A shared Python package for the Blender-side helpers (`mh.py`, the generator helpers) (W11) | moving `mh.py` changes `cyclesSourceHash`, re-keying every Cycles frame and the reference library's fingerprints | not doing it: the Python edges stay undeclared until X18's table | a Cycles adapter version bump that re-keys anyway | the package, the edges declared in it, one re-baseline |
+
+## Open findings handed over by the Part VI packages (CF1–CF16)
+
+Defects and open measurements, not weaknesses of the architecture; listed here so that one place holds every open
+item. Classes are those of CLAUDE.md ("Graphify findings"). Rows CF1–CF13 are measured in
+`docs/production/CHARACTER_CARRYOVER.md` (X10, merged `85656bf`; numbers, commands and load there); CF14 in
+`docs/production/BLENDER_VALIDATION.md` and the integration note of `a776401`.
+
+| # | Finding | Class | Evidence | Production reach | Owner, or what settles it |
+|---|---|---|---|---|---|
+| CF1 | H1: the default corrective stack is not temporally stable on real animation (4 of 4 probed steps FAIL; S4n1 PASS) | STILL_OPEN, isolated | CHARACTER_CARRYOVER.md §1; the full e2e-01 track identical to the committed one | none: `PRODUCTION_STAGES_USE_DEFORMATION` is `false` | deformation engine; reported as "isolated and documented", never as passed |
+| CF2 | C5: 90 of 91 garment checks (e2e-02 `sit` 2.07 → 2.42 %) | STILL_OPEN | CHARACTER_CARRYOVER.md §2 | none (`PRODUCTION_STAGES_USE_GARMENT_PHYSICS`) | garment engine |
+| CF3 | Braid and afro not at rest: the afro in the e2e-01 helmet (4.02 mm at frame 104) and hood (3.66 mm at 400 guides); the braid at 400 guides in the hood | STILL_OPEN | CHARACTER_CARRYOVER.md §4 | none (`PRODUCTION_STAGES_USE_CHARACTER_DETAIL`) | character-detail engine |
+| CF4 | The hood is a container; its release step on hood down | STILL_OPEN, by design | CHARACTER_CARRYOVER.md §5 | none | a hood garment and the character-detail gate |
+| CF5 | Human visual acceptance of the character detail | STILL_OPEN | CHARACTER_CARRYOVER.md §6 | none | the owner |
+| CF6 | elMin: `radialRadius` jumps across a radial surface's lowest grid row (158.0 / 173.1 / 138.2 mm on the e2e heads) | STILL_OPEN by the literal pre-registered rule; no measured effect (0 points inside the row, 0 mm moved) | CHARACTER_CARRYOVER.md §7, `tests/character-detail-elmin.test.ts` | none | a separate change, proposed there |
+| CF7 | Cycles S02: the researcher's `Belt` changes its evaluated vertex count (864 → 872 at frame 21): an angle-limited bevel after the armature | STILL_OPEN | CHARACTER_CARRYOVER.md §13 | only with the Cycles backend switched on | Cycles adapter; the fix re-keys every Cycles frame with a belt |
+| CF8 | Cycles S03: the operator leans 23–27 cm in one frame at the press start (probable cause `lean_to_reach`, `src/engines/cycles/blender/acting.py`:539, read, not run) | STILL_OPEN | CHARACTER_CARRYOVER.md §13 | only with Cycles | Cycles adapter (acting) |
+| CF9 | Cycles S03: the operator's right hand jumps 12 cm when the fingertip contact switches on (w > 0.99, `src/engines/cycles/blender/render_contract.py`:394, read) | STILL_OPEN | CHARACTER_CARRYOVER.md §13 | only with Cycles | Cycles adapter (acting) |
+| CF10 | Cycles S03: `Pouch-1` fails the probe's step rule (the secondary swing anticipates CF8's jump) | STILL_OPEN | CHARACTER_CARRYOVER.md §13 | only with Cycles | follows CF8 |
+| CF11 | Cycles S02: `SoleL` / `KneeGuardL` four frames over the rigid-part factor | NEEDS_REPRODUCTION | CHARACTER_CARRYOVER.md §13 | only with Cycles | a measurement that separates skinning from the rule's reference lever |
+| CF12 | `character-sequence` CLI: a flag given without a value falls back to its default silently | STILL_OPEN (read, minor) | X10 review | none (validation CLI) | WP11 or the CLI's owner |
+| CF13 | The Three.js runtime's character is not measured over a whole shot (no probe like the Cycles one) | NEEDS_REPRODUCTION (not measured) | CHARACTER_CARRYOVER.md "What a Cycles shot draws" | — | X19's runs |
+| CF14 | C10 Blender validation: PARTIAL. At `a776401` (after `7079ba7`) `blender-validation --only V1,V6`: 21 checks pass, 0 fail (56 not selected); dressing works again (e2e-01-field 34/34, e2e-02 33/48, e2e-03 20/26 appearance checks); V3, V4, V5 not re-run | NEEDS_REPRODUCTION (V3–V5 since the fix) | `docs/production/BLENDER_VALIDATION.md`; the integration note of `a776401` | none | X4 owner (re-run V3–V5; update the document) |
+| CF15 | X4 review nits: the glTF import throws a TypeError on an appearance without hair; `report.json` `dirty` ignores untracked files; new `c10.json` rows lack regions and diagnostics | NEEDS_REPRODUCTION (read) | X4 review | none | X4 owner |
+| CF16 | renderer-compare: only parity's `total` pair decides the exit | FALSE_POSITIVE: the documented rule of parity (`docs/BENCHMARKING.md`), read in `src/cli/parity.ts` `verdict()`; gating the renderer pair would be a new, stricter verdict | X3 review | — | none |

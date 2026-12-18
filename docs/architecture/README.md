@@ -9,7 +9,7 @@ there with the commands at the end of this page.
 | [STAGE_I_REVIEW.md](STAGE_I_REVIEW.md) | Stage I: the foundation (runtime, story, audio, editing, QC, the production run, look library, Cycles backend) |
 | [STAGE_II_REVIEW.md](STAGE_II_REVIEW.md) | Stage II: the universal character system (specification, generation, appearance, artefact record) |
 | [STAGE_III_REVIEW.md](STAGE_III_REVIEW.md) | Stage III Parts I–VI: physics, deformation, motion, character detail (validation only) and the Part VI production modules |
-| [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md) | the register: weaknesses W1–W32 with class, severity, evidence, decision, fix and test; the fifteen classes of §17.2 mapped to rows; deferred items D1–D10; open findings handed over by the Part VI packages |
+| [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md) | the register: weaknesses W1–W32 with class, severity, evidence, decision, fix and test; the fifteen classes of §17.2 mapped to rows; deferred items DF1–DF10; open findings handed over by the Part VI packages |
 
 ## How this folder relates to the other architecture documents
 
@@ -39,7 +39,7 @@ The brief's Stage I, II and III are the repository's internal stages ([../GLOBAL
 
 Every statement in the reviews carries one of three labels, the ones the engine evaluation already uses:
 
-- **measured** — a command printed below (M1–M13) or in the row, run at `a776401`; the number is its output.
+- **measured** — a command printed below (M1–M14) or in the row, run at `a776401`; the number is its output.
 - **read** — a file and line (`src/<file>.ts`:12) read at `a776401`, or a committed record (a test, an ADR, a
   register) named by path.
 - **judgement** — an assessment by the reviewer, said so. A judgement never stands in for a measurement.
@@ -48,7 +48,7 @@ Register rows use the six verdict words only where a test or a run is reported (
 SKIPPED, BLOCKED); weakness rows have a status of their own (CROSS_STAGE_WEAKNESSES.md, "Status words"). Nothing in
 this folder was rendered: no film, no Blender run and no ARCHIVE production was started for it.
 
-## Measurement commands (M1–M13)
+## Measurement commands (M1–M14)
 
 Run from the repository root of a checkout at `a776401` with `node_modules` installed. Outputs are quoted in the
 reviews where they are used.
@@ -87,7 +87,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 const files = walk('src').filter((f) => f.endsWith('.ts'));
-const re = /(?:import|export)\s+(type\s+)?[^'"]*?from\s+['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]\s*\)|^\s*import\s+['"](\.[^'"]+)['"]/gm;
+const re = /(?:import|export)\s+(type\s+)?[^'"]*?from\s+(?:'|")(\.[^'"]+)(?:'|")|import\(\s*(?:'|")(\.[^'"]+)(?:'|")\s*\)|^\s*import\s+(?:'|")(\.[^'"]+)(?:'|")/gm;
 const area = (f) => { const p = f.split('/'); return ['engines', 'integrations', 'lib'].includes(p[1]) ? p[1] + '/' + p[2] : p[1]; };
 const g = Object.fromEntries(files.map((f) => [f, [...fs.readFileSync(f, 'utf8').matchAll(re)].map((m) => ({ to: path.join(path.dirname(f), (m[2] ?? m[3] ?? m[4]).replace(/\.js$/, '.ts')), type: Boolean(m[1]) }))]));
 console.log('# import edges between areas: from -> to, value imports, type-only imports');
@@ -254,6 +254,9 @@ Output: `'cycles'` in `backends.ts` 7 times, `jobs.ts` 4, `shot-render.ts` 5, `s
 1, `scheduler.ts` 0; the five production flags are read from the manifests (`runModeActivation(manifest).production`,
 `featureFlag(manifest, 'production-appearance')`), all `false` (`tests/engine-contracts.test.ts`); the artefact index is
 written by `src/pipeline/appearance.ts`, `src/pipeline/artifact-index.ts` and `src/pipeline/body-generation.ts` only.
+
+**M14 — logging channels:** `git grep -c "console\.\(log\|error\|warn\)" -- src/core src/lib src/engines src/pipeline src/integrations`
+prints nothing (no use outside `src/cli`); `git grep -l "console\.\(log\|error\|warn\)" -- src/cli | wc -l` prints 40.
 
 **Test run timing (measured, not repeated for this folder).** `env VITEST_MAX_WORKERS=2 npm run check` at `a776401`,
 2026-12-18 18:41–18:55 UTC, load average 1.06 at the start and about 2.2 at the end, 4 vCPU: exit 0; 221 test files
