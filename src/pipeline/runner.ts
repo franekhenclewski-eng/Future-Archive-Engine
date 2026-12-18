@@ -99,24 +99,25 @@ async function runLocked(projectId: string, opts: RunOptions, lock: DirLockOwner
   };
   // runs that ended without recording it (killed, or their container gone) are recorded as interrupted now
   const marked = await updateRecords(projectId, (rec) => {
-    const m = markInterruptedRuns(rec, lock).map((h) => ({ runId: h.runId, pid: h.runner?.pid, host: h.runner?.host }));
+    const m = markInterruptedRuns(rec, lock).map((h) => ({ runId: h.runId, status: h.status, pid: h.runner?.pid, host: h.runner?.host }));
     rec.history.push(structuredClone(entry));
     return m;
   });
-  for (const h of marked) log.warn('an earlier run ended without finishing — recorded as interrupted', h);
+  for (const h of marked) log.warn(`an earlier run ended without recording its end — recorded as ${h.status}`, h);
   const putEntry = (rec: { history: HistoryEntry[] }) => {
     rec.history = rec.history.filter((h) => h.runId !== runId).concat(entry);
   };
   /** the run's final status is on disk (or being written by the signal handler): nothing more to record */
   let ended = false;
   // a signal (or any exit) before the run finishes: record it (interrupted, or the status a finish in progress set) and
-  // release its lock, which withDirLock no longer can once the process exits. Synchronous: nothing awaited here runs
+  // release its lock, which withDirLock no longer can once the process exits. Synchronous: nothing awaited here runs.
+  // When the record lock stays held, the run's journal carries its entry whole, so the next load records it as it ended
   const unwatch = onInterruption((reason) => {
     if (ended) return;
     ended = true;
     if (entry.status === 'running') Object.assign(entry, { status: 'interrupted', finishedAt: new Date().toISOString(), error: withoutLocalPaths(reason) });
     try {
-      recordRunEndSync(projectId, runId, { status: 'interrupted', reason: withoutLocalPaths(reason), at: entry.finishedAt ?? new Date().toISOString() }, putEntry);
+      recordRunEndSync(projectId, runId, { status: 'interrupted', reason: withoutLocalPaths(reason), at: entry.finishedAt ?? new Date().toISOString(), entry: structuredClone(entry) }, putEntry);
     } finally {
       if (dirLockHolder(dirs.base)?.token === lock.token) fs.rmSync(path.join(dirs.base, DIR_LOCK_FILE), { force: true });
     }

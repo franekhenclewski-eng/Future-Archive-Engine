@@ -80,7 +80,10 @@ Without seams, the later packages would edit the same lines in parallel and thei
 - **Signal path.** `onInterruption` moved unchanged to `src/pipeline/run-signals.ts`, which imports no pipeline module,
   so a child process that loads it does not compile the pipeline. The runner's handler records the run's end through
   `recordRunEndSync`: under the record lock when it can take it within the bound, otherwise it writes
-  `output/<id>/runs/<runId>/interrupted.json`, which `markInterruptedRuns` applies at the next run start.
+  `output/<id>/runs/<runId>/interrupted.json`, which `markInterruptedRuns` applies at the next run start. The journal
+  carries the run's entry as it ended (`entry`), which the next load records whole: it said only `interrupted` or
+  `cancelled`, so a run whose finish (stopped, succeeded, awaiting approval) was waiting for the record lock when the
+  signal came was recorded interrupted (automated review of pull request 7; `tests/run-lifecycle.test.ts`).
   `src/core/exit-hooks.ts` provides `registerSyncExitHook` and `runSyncExitHooks` for synchronous flushes before
   `process.exit`; nothing calls `runSyncExitHooks` yet.
 - **Lock owners and boots.** `DirLockOwner` gains `bootId` (Linux: a hash of `/proc/sys/kernel/random/boot_id`; elsewhere
