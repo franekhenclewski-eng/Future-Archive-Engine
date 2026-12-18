@@ -9,7 +9,7 @@ there with the commands at the end of this page.
 | [STAGE_I_REVIEW.md](STAGE_I_REVIEW.md) | Stage I: the foundation (runtime, story, audio, editing, QC, the production run, look library, Cycles backend) |
 | [STAGE_II_REVIEW.md](STAGE_II_REVIEW.md) | Stage II: the universal character system (specification, generation, appearance, artefact record) |
 | [STAGE_III_REVIEW.md](STAGE_III_REVIEW.md) | Stage III Parts I–VI: physics, deformation, motion, character detail (validation only) and the Part VI production modules |
-| [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md) | the register: weaknesses W1–W32 with class, severity, evidence, decision, fix and test; the fifteen classes of §17.2 mapped to rows; deferred items DF1–DF10; open findings handed over by the Part VI packages |
+| [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md) | the register: weaknesses W1–W33 with class, severity, evidence, decision, fix and test; the fifteen classes of §17.2 mapped to rows; deferred items DF1–DF10; open findings handed over by the Part VI packages |
 
 ## How this folder relates to the other architecture documents
 

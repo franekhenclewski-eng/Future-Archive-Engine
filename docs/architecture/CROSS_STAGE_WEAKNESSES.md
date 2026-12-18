@@ -2,7 +2,7 @@
 
 Brief §17.2: the weaknesses of FAE as one system, across Stage I, II and III, each classified, with its evidence and
 what was decided. Written at `a776401` (2026-12-18). Rows W1–W16 were found by the Part VI cross-stage plan and are
-re-checked here at the head; W17–W32 are new in this review or were handed over by the Part VI packages. The open
+re-checked here at the head; W17–W33 are new in this review or were handed over by the Part VI packages. The open
 findings of those packages that are defects rather than weaknesses of the architecture are listed after the
 deferred items (CF1–CF16). Evidence labels and the commands M1–M14 are defined in [README.md](README.md).
 
@@ -57,6 +57,7 @@ maintenance or clarity only.
 | W30 | Documents that contradict the code | low | I, II, III | PARTIAL | this package; the rest named per document |
 | W31 | No render-backend interface: orchestration dispatches by backend name | medium | I, III | PLANNED | X16 |
 | W32 | Unified character preparation exists but no run calls it | medium | II, III | PLANNED | X17 |
+| W33 | Render cost and size estimates predate the production Blender and the build cache | low | I, III | NEEDS_REPRODUCTION | the next Cycles benchmark (X19's runs) |
 
 ## Rows
 
@@ -191,8 +192,10 @@ maintenance or clarity only.
   (`src/engines/deformation/blender/rig_tool.py`:32) while `src/engines/deformation/manifest.ts`:15 declares
   `dependsOn: {}` and `docs/ARCHITECTURE.md`:222 says the engine "depends on no other engine"; physics → character and
   cycles (`src/engines/physics/blender/export_dressed.py`:26-27); character → cycles (`body_gen.py`:51 and three more
-  files) while Cycles depends on character in TypeScript (`src/engines/cycles/manifest.ts`:15): a cycle across the
+  files) while Cycles depends on character in TypeScript (`src/engines/cycles/manifest.ts`:15-17): a cycle across the
   two languages; character-detail → character (`head_export.py`:61-62).
+  In TypeScript the declarations and the imports also differ the other way: motion declares deformation
+  (`src/engines/motion/manifest.ts`:15-19) and imports nothing of it (measured, M2: no motion → deformation edge).
 - **Status:** PLANNED, X18 (a declared Python dependency table and its test). A shared Python package is DEFERRED
   (DF10).
 
@@ -259,7 +262,7 @@ maintenance or clarity only.
 - **Evidence (measured M2, read):** render → character 4 value and 3 type-only imports, character → render 4 and 2.
   The render runtime builds characters from the character runtime (`src/engines/render/runtime/main.ts`:22-23); the
   character runtime draws with the render runtime's helpers (`src/engines/character/runtime/character.ts`:15-19); both
-  manifests declare the other (`src/engines/render/manifest.ts`:14-15, `src/engines/character/manifest.ts`:14).
+  manifests declare the other (`src/engines/render/manifest.ts`:14-15, `src/engines/character/manifest.ts`:14-15).
   `tests/architecture.test.ts`:114 forbids import cycles between files, not between engines, so this passes.
 - **Judgement:** harmless at run time (both halves are one browser bundle), but the two engines cannot be versioned,
   tested or replaced apart, and "character" holds both the rig of the renderer and the Stage II system (W10).
@@ -407,6 +410,20 @@ maintenance or clarity only.
   its own way.
 - **Status:** PLANNED, X17 (one preparation call per run, recorded per run).
 
+### W33 — Render cost and size estimates predate the production Blender and the build cache (new)
+
+- **Class:** inconsistent versioning; inconsistent diagnostics.
+- **Evidence (read):** `config/render-benchmarks.json` was measured on 2026-12-04 with Blender 4.5.17; its Cycles row
+  (4.71 s per frame, about 50 s of build per character, frame sizes) was not measured again after the production role
+  moved to Blender 5.0.1 on 2026-12-06 (`config/blender.json`, `docs/BLENDER_ENVIRONMENT.md`) and after the scene-build
+  cache (`docs/PERFORMANCE.md`, "Scene-build cache"). The preflight, the admission and disk budget, and the render stage
+  read these numbers through `src/pipeline/estimate.ts`:56; the file records the Blender version in a free-text
+  `machine` field that nothing compares.
+- **Judgement:** an estimate, not a gate on correctness; a wrong number makes the preflight's time and the admission's
+  disk figures wrong in proportion.
+- **Status:** NEEDS_REPRODUCTION: settled by one Cycles draft benchmark on 5.0.1 with a warm and a cold build cache
+  (a heavy run; not done for this review, which renders nothing). Owner: the next Cycles benchmark, X19's runs.
+
 ## The fifteen classes of §17.2
 
 | Class (brief §17.2) | Rows | Examined, where nothing new was found |
@@ -417,11 +434,11 @@ maintenance or clarity only.
 | Unnecessary coupling | W3, W10, W17 | |
 | Poorly defined responsibilities | W4, W10, W17 | |
 | Missing abstractions or integration layers | W14, W31, W32 | |
-| Inconsistent versioning | W6, W7, W10, W12, W20, W21, W22, W23 | |
+| Inconsistent versioning | W6, W7, W10, W12, W20, W21, W22, W23, W33 | |
 | Inefficient data flows | W10 | the production run's data flow (spec → frames → film → catalogue) moves each frame once and keeps a frame set across a resume (ADR-037); the costume rebuild of the Part 3 audit has had a build cache since then (STAGE_I_REVIEW.md); the one finding is the runtime rebuild of W10 |
 | Incomplete orchestration | W2, W12, W32 | |
 | Weak error handling and recovery | W12, W20, W28 | the production run: lifecycle, directory lock, atomic records, exit hooks, frame resume (STAGE_III_REVIEW.md) |
-| Inconsistent diagnostics | W9, W25, W29, W30 | logging: `console.*` is used in `src/cli` only (0 uses in core, lib, engines, pipeline and integrations; measured, M14), the JSON Lines logger is the one channel |
+| Inconsistent diagnostics | W9, W25, W29, W30, W33 | logging: `console.*` is used in `src/cli` only (0 uses in core, lib, engines, pipeline and integrations; measured, M14), the JSON Lines logger is the one channel |
 | Performance bottlenecks caused by architecture | — | none found: the measured costs are per-frame render cost on a CPU without a GPU (`config/render-benchmarks.json`, docs/PERFORMANCE.md) and the test run (629 s at `a776401`, README.md), handled by the quick tier (`tests/tiers.json`); STAGE_I_REVIEW.md, "Performance and scalability" |
 | Missing infrastructure | W6, W7, W8, W11 | no type-aware linter (DF7) |
 | Technical debt that limits future development | W13, W16, W30 | |
@@ -440,7 +457,7 @@ Re-checked at `a776401`: none of them was done by a Part VI package, and none be
 | DF2 | Split `src/engines/character` into the runtime rig and the character system (W10, W17) | about 54 files and their documentation paths move; `cupScenarioKey` hashes the shared version, so the split must be planned with the validation digests; no behaviour is gained now | not doing it: a rig fix re-keys Stage III tracks, the bundle rebuilds on Stage II edits, render and character stay mutually dependent; doing it: path churn and digest re-pins | a quiet tree after Part VI; the bundle gate | a re-export entry for one release; the digests re-pinned once, on purpose; decide whether the rig joins the render engine |
 | DF3 | Move the validation harnesses out of `src/pipeline`; Blender process management out of the Cycles engine into `src/lib` (W4) | path churn in documents (the docs test checks every named path), tests and CLIs; the guarantee itself comes from X18's closure test | low either way once the guard exists | X18 merged | one mechanical commit each, with a `harness` area that `pipeline` may not import |
 | DF4 | One verdict and severity vocabulary (W9) | the unions are in committed reports, benchmark JSON and public contracts; a rename breaks each, and nothing aggregates across engines yet | not doing it: a reader maps words by hand; doing it: format breaks in stored records | a consumer (a cross-engine report) | a mapping layer in core, not a rename |
-| DF5 | Stage III results in the shared artefact record; one result-store API for `_physics`, `_deformation`, `_motion`, `_detail` (W14) | no production consumer while the four engines are validation only; three stores are built in CLI files, so it is an API change in four engines | low now; it grows with the first activation | the first activation of a Stage III engine | the activation path of ADR-048 lists "results recorded in the artefact index" as a precondition |
+| DF5 | Stage III results in the shared artefact record; one result-store API for `_physics`, `_deformation`, `_motion`, `_detail` (W14) | no production consumer while the four engines are validation only; three stores are built in CLI files, so it is an API change in four engines | low now; it grows with the first activation | the first activation of a Stage III engine | the activation path of ADR-048 requires a run-mode engine's results to be recorded in the run's artefact record |
 | DF6 | Shared vector math (W15) | pinned digests (hair dynamics, motion tracks) depend on the order of float operations; a mathematically equal helper can still move a digest; the gain is small | not doing it: small; doing it: digest churn | none | new code uses `src/core/math.ts`; an existing helper is replaced only with its digest test |
 | DF7 | Type-aware linting (unhandled promises first) | a new dev dependency tree while the dependency gate is being hardened; a first run over 108 k lines needs triage | not doing it: promise misuse found by review only | a reason in `docs/TECH_STACK.md`; an MIT dev-only package set through the dependency gate | one rule at first, then more |
 | DF8 | Finish the command-line seam: the 20 inline commands into `src/cli/commands`, the four engine CLIs behind `fae` (W16) | mechanical; no behaviour gained; better done when a command changes | low | none | one command per commit, `tests/cli-commands.test.ts` as the control |
