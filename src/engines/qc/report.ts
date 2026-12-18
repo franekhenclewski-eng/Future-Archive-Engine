@@ -49,6 +49,16 @@ export function contextBlockers(c: RunContext): string[] {
 }
 
 /**
+ * The frame the thumbnail shows: 30 frames into the sixth shot (the last, in a shorter film), and never past that shot's
+ * last frame. A shot of 30 frames or fewer would otherwise put it in a later shot or, for the last shot, past the film's
+ * end, where ffmpeg selects nothing and writes no file (tests/qc-thumbnail.test.ts).
+ */
+export function thumbnailFrame(timeline: Pick<Timeline, 'shots'>): number {
+  const shot = timeline.shots[Math.min(5, timeline.shots.length - 1)];
+  return shot.startFrame + Math.max(0, Math.min(30, shot.frames - 1));
+}
+
+/**
  * The contact sheet, the thumbnail and (with a soundtrack) the waveform of the film, in `dir`. Each is rendered into a
  * temporary directory beside them, with the same ffmpeg arguments as ever, and renamed over the old file. A film without
  * audio (`audio: false`) has no waveform: an earlier one is removed, so no stale picture of another soundtrack stays.
@@ -76,7 +86,7 @@ export async function makePreviews(finalFile: string, timeline: Timeline, dir: s
       '1',
       path.join(tmp, 'contact-sheet.jpg'),
     ]);
-    const thumbFrame = timeline.shots[Math.min(5, timeline.shots.length - 1)].startFrame + 30;
+    const thumbFrame = thumbnailFrame(timeline);
     await ffmpeg(['-i', finalFile, '-vf', `select='eq(n\\,${thumbFrame})'`, '-frames:v', '1', '-q:v', '2', '-update', '1', path.join(tmp, 'thumbnail.jpg')]);
     if (audio)
       await ffmpeg(['-i', finalFile, '-filter_complex', 'aformat=channel_layouts=mono,showwavespic=s=1600x240:colors=0x9dffb0', '-frames:v', '1', '-update', '1', path.join(tmp, 'waveform.png')]);
