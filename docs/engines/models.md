@@ -51,11 +51,10 @@ The models are pinned like `config/resources.json`: one Hugging Face commit per 
 - **`modelCached`** checks that every pinned file is present at its pinned size, without hashing: it runs in provider
   availability, `models status`, the QC skip decision and test collection, many times per process. A file it cannot
   inspect (no permission on the cache, a link loop) counts as not cached, so these report the model missing instead
-  of failing. The hash is
-  checked when a file is written (the only writer is `fetchModel`, since transformers.js cannot download), before
-  every model load, at every `models fetch`, and on demand with `npm run fae -- models verify` (re-hashes every cached
-  file, no download, exit 1 on a missing or different file). A same-size file changed after it was fetched therefore
-  shows as cached in `models status` but is refused or replaced at the next load.
+  of failing. The hash is checked when a file is written (the only writer is `fetchModel`, since transformers.js cannot
+  download), before every model load, at every `models fetch`, and on demand with `npm run fae -- models verify`
+  (re-hashes every cached file, no download, exit 1 on a missing or different file). A same-size file changed after it
+  was fetched therefore shows as cached in `models status` but is refused or replaced at the next load.
 - **What is outside the pins.** The voice packs are read from the kokoro-js npm package (`voices/*.bin`, locked by
   `package-lock.json`), not from Hugging Face. Only the pinned files are loaded: transformers.js 3.8.1 reads no other
   file for these two models (its optional reads, `generation_config.json` for Whisper, are pinned), and a file
