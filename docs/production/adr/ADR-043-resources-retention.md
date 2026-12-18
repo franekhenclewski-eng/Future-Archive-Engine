@@ -213,9 +213,12 @@ every ARCHIVE output, verdict and default.
   temporary files of ended writers were still there when the first stage ran (now removed, and a live writer's kept).
   The scheduler's sampler test (a sampler that throws is asked once) fails on this package's own earlier scheduler,
   which asked it again on every sample.
-- **Tests** (all run with `VITEST_MAX_WORKERS=2`): `tests/clean.test.ts` 12, `tests/disk-full.test.ts` 9,
-  `tests/render-report.test.ts` 12, the new cases in `tests/scheduler.test.ts` (5), `tests/render-stage.test.ts` (5)
-  and `tests/preflight.test.ts` (8).
+- **Tests** (all run with `VITEST_MAX_WORKERS=2`): `tests/clean.test.ts` 15, `tests/disk-full.test.ts` 9,
+  `tests/render-report.test.ts` 13, the new cases in `tests/scheduler.test.ts` (6), `tests/render-stage.test.ts` (5)
+  and `tests/preflight.test.ts` (8). The review added six of them, each failing on the code before its fix: in
+  `tests/clean.test.ts`, a production without a catalogue, outbox staging matched to its own send, an id that is a
+  path, and the output directory of another projects tree; in `tests/scheduler.test.ts`, a resumed job's bytes in
+  flight; in `tests/render-report.test.ts`, the encode throughput of the report a version keeps.
 
 ## Differences from the plan
 
