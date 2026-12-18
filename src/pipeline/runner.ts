@@ -457,6 +457,13 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
         config = { error: (e as Error).message.slice(0, 300) };
       }
       const only = opts.only ? new Set(opts.only) : undefined;
+      // the composed film's size: before register the record has no output yet (the version keeps that copy)
+      let filmBytes: number | undefined;
+      try {
+        if (ctx.finalFile) filmBytes = fs.statSync(ctx.finalFile).size;
+      } catch {
+        // not composed (yet)
+      }
       writeRenderReport(
         ctx,
         buildRenderReport({
@@ -472,6 +479,7 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
           events,
           config,
           filmFrames: timeline.totalFrames,
+          ...(filmBytes !== undefined ? { filmBytes } : {}),
           resources: sampler?.summary() ?? null,
           cpu: { userSeconds: cpu.user / 1e6, systemSeconds: cpu.system / 1e6, childrenSeconds: children !== null && children0 !== null ? children - children0 : null },
         }),

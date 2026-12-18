@@ -191,6 +191,11 @@ export interface RenderReportInput {
   config: unknown;
   /** the film's frame count (the timeline's) */
   filmFrames: number;
+  /**
+   * the composed film's bytes, read from the file (before the film is registered the run's record has no output yet,
+   * and the copy of the report the version keeps is written then); the record's output bytes win when there are some
+   */
+  filmBytes?: number;
   resources: {
     samples: number;
     peakRssMB: number | null;
@@ -248,7 +253,7 @@ export function buildRenderReport(i: RenderReportInput): RenderReport {
     k.retries += Math.max(0, j.attempts - 1);
   }
   const compose = i.entry.stages.compose;
-  const bytes = i.entry.output?.bytes;
+  const bytes = i.entry.output?.bytes ?? i.filmBytes;
   const encode =
     compose?.status === 'done' && compose.seconds && compose.seconds > 0 && bytes && i.filmFrames > 0
       ? {

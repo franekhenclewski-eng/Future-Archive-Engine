@@ -337,6 +337,31 @@ describe('a run writes its render report', () => {
     expect(loadRecord(ID).history.at(-1)!.status).toBe('succeeded');
   });
 
+  it('the copy the version keeps (written before register) has the encode throughput, from the composed film on disk', async () => {
+    let atRegister: RenderReport | undefined;
+    fakePipeline({
+      compose: async (ctx) => {
+        fs.mkdirSync(path.dirname(ctx.finalFile!), { recursive: true });
+        fs.writeFileSync(ctx.finalFile!, Buffer.alloc(3 * 2 ** 20)); // a 3 MiB film
+        await new Promise((r) => setTimeout(r, 20)); // a stage with a wall time
+        ctx.entry.evidence = { ...ctx.entry.evidence, video: { ok: true, at: new Date().toISOString() } };
+        return ctx.finalFile!;
+      },
+      register: async (ctx) => {
+        atRegister = reportOf(ctx.runId);
+        ctx.entry.evidence = { ...ctx.entry.evidence, registered: 1 };
+        return { file: ctx.finalFile!, sha256: 'f'.repeat(64), bytes: 5, duration: 1, version: 1 };
+      },
+    });
+    const res = await runPipeline(ID, { quality: 'draft', log: quiet() });
+    expect(res.status).toBe('succeeded');
+    expect(atRegister!.ended).toBe(false);
+    expect(atRegister!.encode).toMatchObject({ bytes: 3 * 2 ** 20, frames: expect.any(Number) });
+    expect(atRegister!.encode!.mbPerSecond).toBeGreaterThan(0);
+    // once registered, the record's figure is the one the run reports
+    expect(reportOf(res.runId).encode).toMatchObject({ bytes: 5 });
+  });
+
   it('when the run fails or stops early, with what it reached', async () => {
     fakePipeline({
       render: async () => {
