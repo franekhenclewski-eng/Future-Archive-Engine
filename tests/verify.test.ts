@@ -758,6 +758,26 @@ describe('npm run verify: git, environment and report helpers', () => {
     ).toBe('run npm ci in <repository>. Home is ~.\n~/repo.git');
   });
 
+  it('redacts a path only where it begins at a path boundary, never as the tail of a longer path (G7-29)', () => {
+    const pairs: [string, string][] = [
+      ['/work/fae', '.'],
+      ['/root', '~'],
+    ];
+    // other directories whose names end with the same names stay as they are
+    expect(redact('see /mnt/work/fae/x and /work/fae/y', pairs)).toBe('see /mnt/work/fae/x and ./y');
+    expect(redact('src/root/x and /srv/chroot/root/y, /root/.npm', pairs)).toBe('src/root/x and /srv/chroot/root/y, ~/.npm');
+    // what may come before a path, as BEFORE in src/core/paths.ts
+    expect(redact("cwd=/work/fae/x (/root/a) [/root/b] '/root/c' `/root/d` </root/e> {/root/f} a|/root/g;/root/h,/root/i:/root/j", pairs)).toBe(
+      "cwd=./x (~/a) [~/b] '~/c' `~/d` <~/e> {~/f} a|~/g;~/h,~/i:~/j",
+    );
+    expect(redact('at file:///work/fae/x.ts:1:2\n/root/y\r\n\t/root/z', pairs)).toBe('at file://./x.ts:1:2\n~/y\r\n\t~/z');
+    // and what tool output and the JSON report put right before a path: a colour code, a JSON escape
+    expect(redact(' RUN  v5 \x1b[90m/work/fae/tests\x1b[39m', pairs)).toBe(' RUN  v5 \x1b[90m./tests\x1b[39m');
+    expect(redact(JSON.stringify({ out: 'a\n/work/fae/x\t/root/y\r/root/z', colour: '\x1b[2m/root/w' }), pairs)).toBe(
+      JSON.stringify({ out: 'a\n./x\t~/y\r~/z', colour: '\x1b[2m~/w' }),
+    );
+  });
+
   it('starts where the system knows no home directory: os.homedir() throws (HOME unset, a user with no passwd entry) (G7-28)', () => {
     // verify.mjs runs with os.homedir() throwing, as Node's does then; GIT_DIR names no repository, so the run stops at
     // its first git query, after it has set up its path redaction (PATHS)
