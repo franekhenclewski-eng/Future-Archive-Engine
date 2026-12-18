@@ -20,8 +20,9 @@ Shot QC and its limits are described in [../SHOT_QC.md](../SHOT_QC.md); the limi
 
 `VISUAL_QC_COVERAGE` in `src/engines/qc/coverage.ts` has one entry per brief item, in the brief's order: 14 of §10.1
 and 13 of §10.2. Each entry names its detectors, whether they decide the item (`automated`: yes, partial or no),
-whether a person must look (`humanReview`), where that person looks (`inspection`) and, when the detectors do not
-decide, why (`reason`).
+whether a person must look even when the detectors pass (`humanReview`), where that person looks (`inspection`) and,
+when the detectors do not decide, why (`reason`). A finding a detector itself marks for a person (shot QC marks
+shimmer, grain, colour shift, popping and others so) is looked at in any case.
 
 A detector is named by its source and id:
 
@@ -50,7 +51,7 @@ fully automated, and that an item whose every detector is report-only is never m
 
 A star (\*) marks a report-only detector: it measures, gives no verdict, and production QC does not call it.
 
-| § | Item | Detectors | Automated | Person looks |
+| § | Item | Detectors | Automated | Person looks even on a pass |
 |---|---|---|---|---|
 | 10.1 | Missing frames | `frames` missing, `qc` shots, `video` frames | yes | no |
 | 10.1 | Corrupted frames | `frames` corrupt, `shot-qc` corrupt-frame, `qc` decode, `video` decode | yes | no |
