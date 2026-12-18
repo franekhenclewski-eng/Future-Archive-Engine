@@ -173,9 +173,10 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
    `no render backend named "<name>" is registered`. Unreachable today: the spec and configuration enums allow only the
    registered names.
 2. `renderOneShot` verifies the shot file when the backend did not call `request.verify` before returning. Both
-   backends verify before their file replaces the shot's, so for them nothing changes; a backend that forgets fails its
-   shot instead of recording an unverified one (tested). A backend that verifies one file and then puts another in
-   place is not caught: the verification is not repeated, since it would decode every shot twice.
+   backends verify before their file replaces the shot's, so for them nothing changes; for a backend that forgets, the
+   shot renderer verifies the shot file, so a file with the wrong frame count or size fails its shot instead of being
+   recorded (tested). A backend that verifies one file and then puts another in place is not caught: the verification
+   is not repeated, since it would decode every shot twice.
 3. `planJobs` fails a shot without a planned backend with the old message, and a name the registry lacks with the
    registry's message (`no render backend named …`). Unreachable from the render stage.
 4. The production plan (`src/pipeline/production-plan.ts`, printed by `fae production-plan`) names the source of a
@@ -247,8 +248,8 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
   render stage, shot renderer, job planner and scheduler plan it, give its jobs one ffmpeg slot, 64 MB and one attempt,
   render a synthetic MP4 per shot with ffmpeg, verify it, record it under the backend's key and reuse it on the next
   run; QC lists its shots under its label and runs its own check. No file under `src/` names it. The stage plans it when
-  the registry is its only replaced dependency; a backend that skips verification, or returns another file than the
-  shot file, fails its shot and nothing is recorded. With a third name in the two enums (given to the type checker in
+  the registry is its only replaced dependency; a backend that skips verification and writes a frame too few, or
+  returns another file than the shot file, fails its shot and nothing is recorded. With a third name in the two enums (given to the type checker in
   memory), the job planner, the shot renderer, the scheduler, `backends.ts` and `render-backends/` type-check
   unedited, and the render stage reports only its call into `resources.ts` (L11, item 4).
 - **Not covered here.** A real Cycles render through the moved code: the Cycles path is exercised by the existing
