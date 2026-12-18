@@ -515,8 +515,8 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     if (o.gear.includes('glasses')) items.push({ id: 'gear:glasses', kind: 'glasses' });
     const headgear = E.legacyHeadgearItems(o.headgear, o.visor);
     items.push(...headgear);
-    for (const g of o.gear) if (g !== 'glasses') notes.push(`gear ${g}: not a coverer of a tracked region`);
-    if (o.headgear === 'headset') notes.push('headgear headset: covers nothing the engine tracks');
+    for (const g of o.gear) if (g !== 'glasses') notes.push(`gear ${g}: not modelled as coverage`);
+    if (o.headgear === 'headset') notes.push('headgear headset: not modelled as coverage (the builder covers neither hair nor face)');
     const builder = E.legacyFlags(E.combineCoverage(headgear));
     return { renderer, character: def.id, source: 'library-outfit', items, hair, builder, notes };
   };
