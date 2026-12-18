@@ -155,8 +155,9 @@ cycles engine changelogs.
 ### Dependency gate: fields npm reads from the lock
 
 `npm run deps:report -- --check` now checks every value npm acts on in `package-lock.json` and `package.json`, and
-judges the lock with npm's own arborist as well. Where a bullet says what npm 10.9.9 did, that was run with `npm ci`
-against a local mock registry. The repository's lock and package.json pass every rule and npm's own view unchanged.
+judges the lock with npm's own arborist as well; `scripts/setup.sh` runs the gate before `npm ci`. Where a bullet says
+what npm 10.9.9 did, that was run with `npm ci` against a local mock registry. The repository's lock and package.json
+pass every rule and npm's own view unchanged.
 
 - Lock entry fields: an entry may carry only the fields npm 10 and 11 write for a package under `node_modules`
   (`LOCK_ENTRY_FIELDS` in `scripts/lib/deps-checks.mjs`). npm reads an entry as the package's own manifest: npm
@@ -179,10 +180,10 @@ against a local mock registry. The repository's lock and package.json pass every
   and the prepare script of the git copy. `1.0.0-x.tgz` counts as the local file npm reads it as. The tests check
   `registrySpec` against npm-package-arg, as npm loads it, on every spec in the repository and on each kind of spec.
 - An entry with `hasShrinkwrap` fails: npm 10.9.9 installed what the package's own npm-shrinkwrap.json named, not the
-  lock's entries. A package npm unpacks a bundle from needs its `BUNDLES` record whether or not the lock lists the
-  bundled entries: one that declares `bundleDependencies`, and one with an `inBundle` entry below it, which npm makes a
-  bundler (npm 10.9.9 installed the bundle's copy in place of the registry tarball the bundled entry pinned). An
-  `npm-shrinkwrap.json` next to package.json fails (`projectProblems`).
+  lock's entries. An entry that declares a bundle (`bundleDependencies` true or an array that is not empty) needs its
+  `BUNDLES` record whether or not the lock lists the bundled entries: npm 10.9.9 unpacked such a bundle, for a lock with
+  no `inBundle` entry, and ran the bundled package's install script. An `npm-shrinkwrap.json` next to package.json fails
+  (`projectProblems`): npm installs from it in place of the lock.
 - npm's own view (`npmLockProblems`): the check loads the lock with the `@npmcli/arborist` of the npm that runs it
   (`npm_execpath`, else the npm next to node), never with a module from the project or its `node_modules`, and fails
   when the lock's dependency flags differ from the ones npm computes, when npm finds an error on a dependency
@@ -190,16 +191,34 @@ against a local mock registry. The repository's lock and package.json pass every
   missing optional one, or when npm cannot load the lock. It catches what the pure rules cannot: a peer that resolves
   to a nested copy while the outer copy is marked optional (npm 10.9.9 `npm ci` removed the project), a runtime
   dependency marked `dev` (`npm ci --omit=dev` did not install it), `peer`, `devOptional` and `extraneous` flags npm
-  does not compute, and registry ranges the locked copy does not satisfy. No dependency is added, and the check fails
-  closed when npm's modules cannot be loaded (docs/TECH_STACK.md).
-- The success message says what was checked, and `docs/DEPENDENCIES.md` lists every rule and what the check does
-  not cover: `bin` names, `engines`, `deprecated` text, whether a declared licence is true, `.npmrc` settings such as
-  `legacy-peer-deps`.
-- Tests in `tests/deps-report.test.ts`: 27 are new or changed, and 22 of them failed on the old gate (50dbcfd). The
-  other five must pass on any gate (every field npm writes, an entry reached only through optional dependencies, the
-  repository) or test the new loader of npm's modules. Against the first draft of the field and `optional` rules, 23
-  failed. Among them, the draft reported `libc` and a truthy optional peer, passed `optional: 1`, `"false"`, array
-  maps and flag values other than `true`, and reported the same fields as the new rule with another message.
+  does not compute, and registry ranges the locked copy does not satisfy. No dependency is added. The check fails
+  closed when npm's modules cannot be loaded, or load but cannot be used (docs/TECH_STACK.md); with the modules of
+  npm 9.9.4, 11.21.3 and 12.2.3 it gave the same verdicts as with 10.9.9 on this repository and on three crafted
+  locks.
+- `scripts/setup.sh` ran `npm ci`, and with it every install script the checked-out lock names, without the gate
+  that CI runs first: with a lock whose package came from a `file:` tarball, its postinstall ran. It now runs the
+  gate before `npm ci` and stops when it fails. It uses the new `--check-lock` mode of `scripts/deps-report.mjs`,
+  the same check without the docs/DEPENDENCIES.md comparison, so a stale document does not stop a session. An option
+  the script does not know is an error (exit 2); it used to print the report and exit 0.
+- The success message says what was checked and no more. `docs/DEPENDENCIES.md` lists every rule, the order (the
+  gate, `npm ci`, `npm run check`), and what the check does not cover: `bin` names, `engines`, `deprecated` text,
+  whether a declared licence is true, `.npmrc` settings such as `legacy-peer-deps`, and what a tarball ships under
+  its own `node_modules` (npm 10.9.9 left such a copy in place of the registry entry the lock nested at that path,
+  and ran its install script when that entry had `hasInstallScript`).
+- False positives, measured on the 59 locks of the earlier reviews that npm wrote itself (npm 9 to 12; other
+  projects, and fresh locks of this repository): 42 pass; 15 failed on the old gate too (install scripts off this
+  repository's allow-list, a workspace, unreviewed bundles, a package with its own shrinkwrap, a mock-registry URL);
+  the new rules fail two more, both written with `legacy-peer-deps` on, which the check assumes off. Two locks that
+  npm 10.9.9 wrote for this repository, one keeping the locked versions and one from scratch, pass. The 976 distinct
+  dependency specs in these locks and the repository's are registry specs for the gate and for npm-package-arg.
+- Tests in `tests/deps-report.test.ts`: 27 are new and 5 changed; none was removed, and the changed ones expect more
+  than before (exact problem lists in place of counts, the bundler's own line, `hasInstallScript: false` reported, more
+  forms of import refused in the gate's scripts). Run against the old gate (50dbcfd, where a check that did not exist
+  reports nothing), 26 of these 32 fail. Three more fail only because the function they test did not exist (the loader
+  of npm's modules, twice, and the repository against npm's view). Three pass on the old gate by design: two must pass
+  on any gate (every field npm writes, `libc` included; an entry reached only through optional dependencies, with a
+  truthy optional peer) and guard against false positives that an unmerged draft of these rules had, and one keeps a
+  50dbcfd rule, now with exact lists (an `inBundle` entry below a package that bundles nothing is an ordinary entry).
 
 ### Automated review of pull request 7
 
