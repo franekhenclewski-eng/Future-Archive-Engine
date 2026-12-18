@@ -193,6 +193,17 @@ describe('npm run verify: the local verdict', () => {
     expect(localVerdict([step('P1', 'pass')], null).line).toBe('pass — every required step passed');
   });
 
+  it('says "no test report" when the test step left none, never "no test skipped"', () => {
+    // F6 blocked (no ffmpeg), timed out or wrote no readable JSON: not one test ran, and the line is pasted into a merge commit
+    const blockedRun = localVerdict([step('Q2', 'pass'), step('F6', 'blocked'), step('F7', 'blocked')], null);
+    expect(blockedRun).toMatchObject({ verdict: 'incomplete', exitCode: 2, line: 'incomplete — required but F6 blocked, F7 blocked; no test report (F6 blocked)' });
+    expect(localVerdict([step('Q2', 'pass'), step('F6', 'fail'), step('F7', 'blocked')], null).line).toBe('fail — failed: F6; required but F7 blocked; no test report (F6 fail)');
+    for (const status of ['blocked', 'fail', 'skipped', 'not-run']) expect(localVerdict([step('F6', status)], null).line, status).not.toMatch(/no test skipped/);
+    // with a report the line is as before, and a tier without a test step says nothing about tests
+    expect(localVerdict([step('F6', 'pass')], []).line).toBe('pass — no test skipped');
+    expect(localVerdict([step('P1', 'pass'), step('E1', 'pass')], null).line).toBe('pass — every required step passed');
+  });
+
   it('the Graphify verdict is never a pass', () => {
     expect(GRAPHIFY_NOT_CHECKED).toBe('not checked by this script (agent step)');
     expect(GRAPHIFY_NOT_CHECKED).not.toMatch(/\bpass/);

@@ -516,8 +516,8 @@ if (opts.tier === 'full' && ctx.ciRead && ['in progress', 'none'].includes(ctx.c
   }
 }
 
-const skippedTests = ctx.tests ? ctx.tests.skipped : opts.tier === 'preflight' ? null : [];
-const local = V.localVerdict(results, skippedTests);
+// null when there is no vitest report (no test step in the tier, or the step left none): never "no test skipped" then
+const local = V.localVerdict(results, ctx.tests?.skipped ?? null);
 const ciLine = plan.some((s) => s.id === 'P2') ? (ctx.ci?.line ?? 'not checked') : 'not checked in the quick tier (npm run verify -- --preflight reads it)';
 const report = {
   schema: 1,

@@ -215,6 +215,10 @@ cycles engine changelogs.
   `testbeds/`, `assets/` and the top-level `.ts`, `.js` and `.json` files. Any other untracked file is still a
   warning. Test "an untracked file that the steps read blocks P1: the steps would pass on code that HEAD does not
   contain" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`, the local verdict line: when the test step left no report (F6 blocked for want of ffmpeg, timed
+  out, or no readable JSON), the line says "no test report (F6 blocked)". It said "no test skipped" although not one
+  test had run, in the line meant for the merge commit or pull request body. Test "says "no test report" when the test
+  step left none, never "no test skipped"" in `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

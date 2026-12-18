@@ -153,15 +153,20 @@ export function parseArgs(argv, env = {}) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Verdicts
 
+/** The step whose vitest JSON report lists the tests that ran, failed and were skipped. */
+const TEST_STEP = 'F6';
+
 /** Exit codes of the local verdict. */
 export const EXIT = Object.freeze({ pass: 0, fail: 1, incomplete: 2 });
 
 /**
  * The local verdict: `fail` if any local step failed (required or not: a failure is never hidden); `incomplete` if a
  * required local step was skipped, blocked or not run; `pass` otherwise. CI and Graphify have their own verdicts and
- * never change this one. Skipped tests are listed in the line, never counted as passed.
+ * never change this one. Skipped tests are listed in the line, never counted as passed; when the test step (F6) was
+ * planned and left no report, the line says so and never "no test skipped".
  * @param {{ id: string, scope: string, required: boolean, status: string, reason?: string }[]} results
- * @param {{ file: string, name: string }[] | null} [skippedTests] null when no test step ran (preflight)
+ * @param {{ file: string, name: string }[] | null} [skippedTests] the skipped tests of the vitest report; null when
+ *   there is no report: no test step in the tier (preflight), or the test step did not produce one
  * @returns {{ verdict: 'pass' | 'fail' | 'incomplete', exitCode: number, line: string }}
  */
 export function localVerdict(results, skippedTests = null) {
@@ -175,6 +180,7 @@ export function localVerdict(results, skippedTests = null) {
   if (open.length) parts.push(`required but ${open.map((r) => `${r.id} ${r.status}`).join(', ')}`);
   if (skippedTests?.length) parts.push(`${skippedTests.length} test${skippedTests.length === 1 ? '' : 's'} skipped: ${skippedTests.map((t) => `${t.file} › ${t.name}`).join('; ')}`);
   else if (skippedTests) parts.push('no test skipped');
+  else for (const r of local.filter((x) => x.id === TEST_STEP)) parts.push(`no test report (${r.id} ${r.status})`);
   if (!parts.length) parts.push('every required step passed');
   return { verdict, exitCode: EXIT[verdict], line: `${verdict} — ${parts.join('; ')}` };
 }
