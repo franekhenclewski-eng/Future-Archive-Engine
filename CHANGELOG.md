@@ -482,9 +482,11 @@ cycles engine changelogs.
   and compare the identities and measurements files, in the checkout (`paths.root`). They built these paths from the
   working directory, so started from any other directory `characters check` reported the identities file out of date
   and exited 1, `export` and `measure` stopped with ENOENT (`measure` after measuring every identity), and `history`
-  listed no recorded versions. Started from the checkout, nothing changes. The rule in `tests/architecture.test.ts`
-  now also catches a repository tree named as the first segment of `path.join` or `path.resolve` and a path joined on
-  `process.cwd()`, scans `src/cli/commands/` as well, and names each place by file and line; test "`fae characters
+  listed no recorded versions. Started from the checkout, nothing changes (`history --record` still prints the history
+  file relative to the working directory). The rule in `tests/architecture.test.ts` now also catches a repository tree
+  named as the first segment of `path.join` or `path.resolve`, a path joined on `process.cwd()` and a literal relative
+  path into a tree passed to a file write (`writeFileSync`, `appendFileSync`, `mkdirSync` and the like), scans
+  `src/cli/commands/` as well, and names each place by file and line; test "`fae characters
   check` reads the identities file from the checkout, whatever the working directory" in
   `tests/character-visual-poc.test.ts`. Both failed on the old code.
 

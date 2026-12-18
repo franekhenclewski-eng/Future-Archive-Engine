@@ -149,8 +149,11 @@ describe('architecture', () => {
     // `path.resolve('testbeds/…')` names the working directory's testbeds: a tool started anywhere else found no file
     const tree = '(?:testbeds|projects|config|assets|docs|scripts|src)';
     const viaCwd = [
-      // a literal relative path into a tree: path.resolve('testbeds/…'), readFileSync('config/…')
-      new RegExp(String.raw`(?:path\.resolve|readFileSync|existsSync|readdirSync)\(\s*['"\x60](?:\./)?${tree}/`, 'g'),
+      // a literal relative path into a tree: path.resolve('testbeds/…'), readFileSync('config/…'), writeFileSync('src/…')
+      new RegExp(
+        String.raw`(?:path\.resolve|readFileSync|existsSync|readdirSync|statSync|writeFileSync|appendFileSync|mkdirSync|rmSync|copyFileSync|createReadStream|createWriteStream)\(\s*['"\x60](?:\./)?${tree}/`,
+        'g',
+      ),
       // a tree name as the first segment of a path: path.join('config', 'characters', …)
       new RegExp(String.raw`path\.(?:join|resolve)\(\s*['"\x60](?:\./)?${tree}['"\x60/]`, 'g'),
       // a path built on the working directory: path.join(process.cwd(), IDENTITIES_FILE)
@@ -162,6 +165,8 @@ describe('architecture', () => {
     for (const bad of [
       "path.resolve('testbeds/foot-contact')",
       "fs.readFileSync('./config/x.json')",
+      "fs.writeFileSync('src/engines/cycles/blender/identities.json', json)",
+      "fs.appendFileSync('docs/benchmarks/history.jsonl', line)",
       "path.join('config', 'characters')",
       'path.join(`src/engines`, f)',
       'path.join(process.cwd(), IDENTITIES_FILE)',

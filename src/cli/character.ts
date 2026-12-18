@@ -266,7 +266,7 @@ else if (cmd === 'generate' && rest[0]) {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, JSON.stringify(h, null, 1) + '\n');
       }
-      console.log(r.recorded ? `recorded ${spec.identity.id}@${spec.identity.version} in ${file}` : 'already recorded (same content)');
+      console.log(r.recorded ? `recorded ${spec.identity.id}@${spec.identity.version} in ${path.relative(process.cwd(), file)}` : 'already recorded (same content)');
     }
     for (const e of h.entries)
       console.log(`  ${e.version.padEnd(8)} ${e.recorded}  identity ${e.fingerprints.identity}  appearance ${e.fingerprints.appearance}  changed ${e.changedLayers.join(', ')}  ${e.note}`);
