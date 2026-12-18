@@ -187,8 +187,8 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
 9. **Regression tests across affected systems.** `tests/render-backends.test.ts` (new); unchanged and green
    `tests/render-stage.test.ts`, `tests/render-retry.test.ts`, `tests/shot-render-frames.test.ts`,
    `tests/cycles.test.ts`, `tests/cycles-diagnostics.test.ts`, `tests/cycles-stop.test.ts`,
-   `tests/architecture.test.ts`, `tests/pipeline-seams.test.ts`, `tests/preflight.test.ts`, `tests/estimate.test.ts`,
-   `tests/scheduler.test.ts`; `tests/jobs.test.ts` and `tests/production-plan.test.ts` with the edits named; then the
+   `tests/architecture.test.ts`, `tests/pipeline-seams.test.ts`, `tests/preflight.test.ts`, `tests/estimate-disk.test.ts`,
+   `tests/scheduler.test.ts`, `tests/render-workers.test.ts`; `tests/jobs.test.ts` and `tests/production-plan.test.ts` with the edits named; then the
    full `npm run check`.
 10. **Validation on the final state.** The key gate, E1 and E2 again on the integration head after merge; the Cycles
     production run of the renderer package (R2) on the head that contains this change.
