@@ -219,7 +219,7 @@ describe('canonical encodings: golden vectors against the frozen code', () => {
   it('every tracked project and testbed JSON file, raw and (for a spec) parsed', () => {
     const files = [...trackedJson('projects'), ...trackedJson('testbeds')];
     const specs = files.filter((f) => f.endsWith('/project.json'));
-    // three ARCHIVE specs and at least the nine testbeds of the base
+    // three ARCHIVE specs and at least the eight testbed specs of the base
     expect(specs.filter((f) => f.startsWith('projects/')).length).toBeGreaterThanOrEqual(3);
     expect(specs.filter((f) => f.startsWith('testbeds/')).length).toBeGreaterThanOrEqual(8);
     for (const f of files) expectSameAsBefore(readJson(f), f);
@@ -358,8 +358,13 @@ describe('canonical encodings: the two encodings and the non-finite rule', () =>
     const src = path.join(ROOT, 'src');
     const ts = files(src).map((f) => [path.relative(src, f).split(path.sep).join('/'), fs.readFileSync(f, 'utf8')] as const);
     const where = (re: RegExp) => ts.filter(([, text]) => re.test(text)).map(([f]) => f);
+    // Key-sorting copies that only compare two values and hash nothing, in files this module does not own: the
+    // catalogue's immutability check (`canon` in src/pipeline/catalogue.ts, a JSON.stringify replacer that sorts keys).
+    // It is listed for the weakness register; it may stay apart only while it hashes nothing.
+    const COMPARE_ONLY = ['pipeline/catalogue.ts'];
+    for (const [f, text] of ts.filter(([p]) => COMPARE_ONLY.includes(p))) expect(text, f).not.toMatch(/createHash\(|sha256Hex\(|hashOf\(|hash16\(|hashJson\(/);
     // sortedJson: a copy whose keys were inserted in sorted order (hashJson, profileHash and componentHash had one each)
-    expect(where(/Object\.fromEntries\(\s*Object\.keys\([^)]*\)\s*\.sort\(\)/)).toEqual(['core/canonical.ts']);
+    expect(where(/Object\.fromEntries\(\s*Object\.keys\([^)]*\)\s*\.sort\(\)/).filter((f) => !COMPARE_ONLY.includes(f))).toEqual(['core/canonical.ts']);
     // stableJson: `"key":value` written by hand (artifact.ts and the physics fingerprint had one each)
     expect(where(/JSON\.stringify\(\w*\)\}:\$\{/)).toEqual(['core/canonical.ts']);
     // the name `stableJson` keeps one declaration (tests/shared-helpers.test.ts), a one-line call to core
