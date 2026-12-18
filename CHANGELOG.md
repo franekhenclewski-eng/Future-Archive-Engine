@@ -171,6 +171,12 @@ cycles engine changelogs.
   caller's arrays in every step, so a frame the caller changed after the content key was made was simulated under the
   key of the unchanged frames. The copies keep every value: keys and results are what they were. Test in
   `tests/character-detail-dynamics.test.ts` (failed on the old code).
+- Seated posture (`seatedLegs` in `src/engines/character/posture.ts` and `seated_legs` in the Blender acting
+  library): a seat so far below the character's floor point that the knee would be more than a shin under the ankle
+  (0.57 m below it for the test rig) is reported as too low to sit on. The shin tilt was the arc cosine of less than
+  −1: NaN angles and no problem in TypeScript, so the staging check said nothing, and a `math domain error` that
+  stopped the Blender build. Tests in `tests/posture.test.ts`, one of them running the Blender function with the
+  system Python (both failed on the old code).
 
 ### Automated review of pull request 7
 
