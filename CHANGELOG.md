@@ -151,6 +151,11 @@ cycles engine changelogs.
 - `faceNormals` and `faceCos` (skin-contact correctives) share one `faceCross` helper instead of two copies of the
   edge and cross-product code; outputs are bit-identical (checked over 40,000 random faces, a degenerate one included)
   and timing is unchanged.
+- Image reader: `pixFmtInfo` read the digits before `le`/`be` in a pixel format's name as the depth of a component, so
+  `rgb565le` reported 65 bits, `rgb444le` 44, `ayuv64le` 64 and `nv20le` 20. Names whose number counts the bits of a
+  pixel, or one digit for each component, now give the depth of their deepest component as `ffmpeg -pix_fmts` lists it
+  (6, 4, 16 and 10 for those four). No caller reads `bitsPerComponent` yet, so no output changes. Test in
+  `tests/image-io.test.ts` (failed on the old code).
 
 ### Automated review of pull request 7
 

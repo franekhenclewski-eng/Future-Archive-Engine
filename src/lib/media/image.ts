@@ -54,8 +54,31 @@ export interface ImageInfo {
   grey: boolean;
   /** YUV (a video frame or a YUV still) */
   yuv: boolean;
+  /** bits of the deepest component (rgb565: 6) */
   bitsPerComponent: number;
 }
+
+/**
+ * Pixel formats whose name ends in a number that is not the depth of a component: the bits of a whole pixel (rgb48,
+ * ayuv64, xv36, nv20) or one digit for each component (rgb565: 5, 6 and 5 bits). The value is the depth of their deepest
+ * component, as `ffmpeg -pix_fmts` lists it.
+ */
+const NAMED_DEPTH: Record<string, number> = {
+  rgb48: 16,
+  bgr48: 16,
+  rgba64: 16,
+  bgra64: 16,
+  ayuv64: 16,
+  xv36: 12,
+  xv30: 10,
+  nv20: 10,
+  rgb565: 6,
+  bgr565: 6,
+  rgb555: 5,
+  bgr555: 5,
+  rgb444: 4,
+  bgr444: 4,
+};
 
 /** Pixel format facts from ffprobe's pix_fmt name. */
 export function pixFmtInfo(pixFmt: string): Pick<ImageInfo, 'alpha' | 'grey' | 'yuv' | 'bitsPerComponent'> {
@@ -65,7 +88,7 @@ export function pixFmtInfo(pixFmt: string): Pick<ImageInfo, 'alpha' | 'grey' | '
   const grey = /^(gray|ya\d)/.test(f);
   const yuv = /^(yuv|yuva|yuvj|nv\d|yuyv|uyvy)/.test(f);
   const deep = /(\d+)(le|be)$/.exec(f);
-  const bits = /^(rgb48|rgba64|bgr48|bgra64)/.test(f) ? 16 : deep ? Number(deep[1].slice(-2)) : 8;
+  const bits = NAMED_DEPTH[f.replace(/(le|be)$/, '')] ?? (deep ? Number(deep[1].slice(-2)) : 8);
   return { alpha, grey, yuv, bitsPerComponent: bits };
 }
 
