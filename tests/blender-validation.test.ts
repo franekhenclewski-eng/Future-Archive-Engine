@@ -89,7 +89,8 @@ describe('classification of a vitest JSON report: a skip is never a pass', () =>
   });
   const classify = (r: ReturnType<typeof report>) => {
     const tests = r.testResults.flatMap((f) => f.assertionResults.map((a) => ({ file: 'tests/gltf-import.test.ts', name: `glTF reader › ${a.title}`, status: a.status })));
-    return B.gatedFileStatus(gated, vitestAudit(r, root), tests);
+    const exitCode = r.testResults.some((f) => f.status === 'failed') ? 1 : 0;
+    return B.gatedFileStatus(gated, vitestAudit(r, root), tests, { exitCode, files: [gated.file] });
   };
 
   it('all passed → pass', () => {
@@ -108,7 +109,30 @@ describe('classification of a vitest JSON report: a skip is never a pass', () =>
   });
   it('a file error → fail; a file missing from the report → not-run', () => {
     expect(classify(report(['passed'], 'Error: hook timed out')).status).toBe('fail');
-    expect(B.gatedFileStatus(gated, vitestAudit({ testResults: [] }, root), [])).toMatchObject({ status: 'not-run', reason: 'tests/gltf-import.test.ts is not in the vitest report' });
+    expect(B.gatedFileStatus(gated, vitestAudit({ testResults: [] }, root), [], { exitCode: 0, files: [gated.file] })).toMatchObject({
+      status: 'not-run',
+      reason: 'tests/gltf-import.test.ts is not in the vitest report',
+    });
+  });
+  it('regression: an error no gated file is blamed for, or a non-zero vitest exit without a failure → fail, never pass', () => {
+    // the runner ignored vitest's exit code and every error outside the gated files: all gated tests passed, vitest
+    // exited 1 on an unhandled rejection, and V1 still reported pass
+    const r = report(['passed', 'passed']);
+    const tests = r.testResults[0].assertionResults.map((a) => ({ file: gated.file, name: `glTF reader › ${a.title}`, status: a.status }));
+    const run = { exitCode: 1, files: [gated.file] };
+    const unhandled = vitestAudit(r, root, { reason: 'failed', suites: [], unhandled: [{ file: null, type: 'Unhandled Rejection', error: 'Error: boom' }] });
+    expect(B.gatedFileStatus(gated, unhandled, tests, run)).toMatchObject({ status: 'fail', reason: expect.stringContaining('(no test file): Unhandled Rejection: Error: boom') });
+    // the errors report is missing: what happened outside the tests is unknown
+    expect(B.gatedFileStatus(gated, vitestAudit(r, root, null), tests, { exitCode: 0, files: [gated.file] }).status).toBe('fail');
+    // vitest exit 1 with every test passed and no error in its reports
+    expect(B.gatedFileStatus(gated, vitestAudit(r, root, { reason: 'failed', suites: [], unhandled: [] }), tests, run)).toMatchObject({
+      status: 'fail',
+      reason: 'vitest exit 1 with no failed test and no error in its reports',
+    });
+    // another gated file of the same run failed: this file keeps its own verdict
+    const other = { file: 'tests/interaction.test.ts', name: 'x', status: 'failed' };
+    const audit = { ...vitestAudit(r, root, { reason: 'failed', suites: [], unhandled: [] }), failed: [{ file: other.file, name: other.name, timeout: false, message: 'AssertionError' }] };
+    expect(B.gatedFileStatus(gated, audit, [...tests, other], { exitCode: 1, files: [gated.file, other.file] }).status).toBe('pass');
   });
 });
 
@@ -151,6 +175,29 @@ describe('C10 rows (production rule c10Checks) and their verdict', () => {
     expect(e2e01.reason).toContain('documented 24/24, measured');
     expect(B.c10Verdict(B.c10Row({ ...base, id: 'bench-04-heavy' }, c10Checks))).toMatchObject({ status: 'pass', reason: expect.stringMatching(/^measured: 16\/24 before, 23\/24 after/) });
     expect(B.c10Verdict(B.c10Row({ ...base, stack: 'S4n2', id: 'e2e-01-standard' }, c10Checks)).status).toBe('pass');
+  });
+
+  it('regression: a row whose Blender re-measure differs from result.json fails its item and is not written', () => {
+    // the runner wrote every measured row to c10.json, also when the re-measure showed it measured another body
+    const row = B.c10Row({ ...base, id: 'e2e-03-senior-petite' }, c10Checks);
+    expect(B.c10Result(row, { generated: true, reference: true })).toMatchObject({ status: 'pass', write: true });
+    expect(B.c10Result(row, { generated: false, reference: true })).toMatchObject({ status: 'fail', write: false, reason: expect.stringContaining('row not written') });
+    expect(B.c10Result(row, null)).toMatchObject({ status: 'fail', write: false });
+    // a measured regression is still written: it is what Blender measured
+    expect(B.c10Result(B.c10Row({ ...base, id: 'e2e-01-standard' }, c10Checks), { generated: true, reference: true })).toMatchObject({ status: 'fail', write: true });
+  });
+
+  it('regression: a rig export passes only when it rebuilt exactly the stored body', () => {
+    // the runner accepted any export that exited 0; the CLI exits 0 also when the hashes or the C10 measures differ
+    const line = 'EXPORT_OK e2e-03-senior-petite hash=3f23daf4823609e9 stored=3f23daf4823609e9 c10_same=True c10_ref_same=True maxk=9 t=9.0s';
+    expect(B.rigExportResult(`Blender 5.0.1\n${line}\n`)).toEqual({ status: 'pass', reason: line });
+    expect(B.rigExportResult(line.replace('stored=3f23daf4823609e9', 'stored=0000000000000000'))).toMatchObject({
+      status: 'fail',
+      reason: expect.stringContaining('is not the stored 0000000000000000'),
+    });
+    expect(B.rigExportResult(line.replace('c10_same=True', 'c10_same=False')).status).toBe('fail');
+    expect(B.rigExportResult(line.replace('c10_ref_same=True', 'c10_ref_same=False')).status).toBe('fail');
+    expect(B.rigExportResult('[exit 0]')).toEqual({ status: 'fail', reason: 'no EXPORT_OK line in the export output' });
   });
 
   it('reads the mirror and re-measure lines of the deformation CLI', () => {

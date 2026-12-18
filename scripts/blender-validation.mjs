@@ -221,7 +221,9 @@ await step('artefacts', async (item) => {
     const r = exec(item.id, TSX, ['src/cli/deformation.ts', 'export', state.bodies[id]]);
     const rig = path.join(ROOT, 'output', '_deformation', id, 'rig', 'rig.json');
     if (r.code !== 0 || !fs.existsSync(rig)) return { status: 'fail', reason: `exit ${r.code ?? r.signal}: ${r.text.trim().split('\n').slice(-3).join(' | ')}`, log: r.log, seconds: r.seconds };
-    return { status: 'pass', reason: (/^EXPORT_OK.*$/m.exec(r.text)?.[0] ?? `${rel(rig)} written`).slice(0, 200), evidence: { rig: rel(path.dirname(rig)) }, log: r.log, seconds: r.seconds };
+    // the body was generated in this run: the export must rebuild exactly the stored body
+    const x = B.rigExportResult(r.text);
+    return { status: x.status, reason: x.reason.slice(0, 300), evidence: { rig: rel(path.dirname(rig)) }, log: r.log, seconds: r.seconds };
   }
   return { status: 'fail', reason: `unknown artefact item ${item.id}` };
 });
@@ -249,7 +251,7 @@ await step('artefacts', async (item) => {
   await step('V1', async (item) => {
     const gated = B.GATED_FILES.find((g) => B.gatedId(g.file) === item.id);
     if (!audit) return { status: 'fail', reason: `no vitest JSON report (vitest exit ${vr?.code ?? vr?.signal})`, log: vr?.log, ran: false };
-    const s = B.gatedFileStatus(gated, audit, tests);
+    const s = B.gatedFileStatus(gated, audit, tests, { exitCode: vr.code, files: runnable.map((i) => i.files[0]) });
     return { ...s, ran: s.status !== 'not-run', tests: tests.filter((t) => t.file === gated.file), log: vr.log, seconds: vr.seconds };
   });
 }
@@ -310,11 +312,10 @@ async function c10(item, stack, id) {
     TS.generation.c10Checks,
   );
   const remeasure = B.remeasureLine(m.text);
-  state.c10.push(row);
-  let v = B.c10Verdict(row);
-  // the body was generated in this run, so the rig export rebuilds exactly the stored body
-  if (!remeasure || !remeasure.generated || !remeasure.reference)
-    v = { status: 'fail', reason: `Blender's re-measure of the stored body differs from its result.json (${JSON.stringify(remeasure)}); ${v.reason}` };
+  // the body was generated in this run, so the rig export rebuilds exactly the stored body; a row whose re-measure
+  // differs is not written to c10.json
+  const v = B.c10Result(row, remeasure);
+  if (v.write) state.c10.push(row);
   return {
     status: v.status,
     reason: `${v.reason}; mirror ${mirror.passBefore}/${mirror.total} before, ${mirror.passAfter}/${mirror.total} after`,

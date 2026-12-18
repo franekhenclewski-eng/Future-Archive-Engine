@@ -190,19 +190,25 @@ export function blockedBy(item, results) {
 
 /**
  * The status of one gated vitest file from vitestAudit (scripts/lib/verify-steps.mjs) of the run: `fail` when a test of
- * the file failed or the file had an error, else `not-run` when a test of the file was skipped (named, with what it
- * needs), else `pass`. A file missing from the report did not run.
+ * the file failed or the file had an error; `fail` too when the run itself went wrong in a way no file is blamed for (an
+ * error vitest names no gated file for, such as an unhandled rejection or a missing errors report, or a non-zero vitest
+ * exit with no failed test and no error): then no file of the run can be trusted. Else `not-run` when a test of the file
+ * was skipped (named, with what it needs), else `pass`. A file missing from the report did not run.
  * @param {{ file: string, gated: number, needs: string }} gated
  * @param {{ total: number, passed: number, failed: { file: string, name: string, message: string }[], skipped: { file: string, name: string }[], fileErrors: { file: string, message: string }[] }} audit
  * @param {{ file: string, name: string, status: string }[]} tests every test of the run (file, name, status)
+ * @param {{ exitCode: number | null, files: string[] }} run vitest's exit code and the files the run was given
  */
-export function gatedFileStatus(gated, audit, tests) {
+export function gatedFileStatus(gated, audit, tests, run) {
   const mine = tests.filter((t) => t.file === gated.file);
   const failed = audit.failed.filter((t) => t.file === gated.file);
   const errors = audit.fileErrors.filter((e) => e.file === gated.file);
   const skipped = audit.skipped.filter((t) => t.file === gated.file);
   const counts = { tests: mine.length, passed: mine.filter((t) => t.status === 'passed').length, failed: failed.length, skipped: skipped.length };
   if (errors.length || failed.length) return { status: 'fail', reason: [...errors.map((e) => `file error: ${e.message}`), ...failed.map((t) => `failed: ${t.name}: ${t.message}`)].join('; '), counts };
+  const outside = audit.fileErrors.filter((e) => !run.files.includes(e.file));
+  if (outside.length) return { status: 'fail', reason: `vitest run error no gated file is blamed for: ${outside.map((e) => `${e.file}: ${e.message}`).join('; ')}`, counts };
+  if (run.exitCode !== 0 && !audit.failed.length && !audit.fileErrors.length) return { status: 'fail', reason: `vitest exit ${run.exitCode} with no failed test and no error in its reports`, counts };
   if (!mine.length) return { status: 'not-run', reason: `${gated.file} is not in the vitest report`, counts };
   if (skipped.length) return { status: 'not-run', reason: `skipped (needs ${gated.needs}): ${skipped.map((t) => t.name).join('; ')}`, counts };
   return { status: 'pass', reason: `${counts.passed} of ${counts.tests} passed, 0 skipped`, counts };
@@ -279,6 +285,38 @@ export function c10Verdict(row) {
   return same
     ? { status: 'pass', reason: `reproduces the documented ${doc.passAfter}/24: ${counts}` }
     : { status: 'fail', reason: `documented ${doc.passAfter}/24${doc.failingAfter.length ? ` failing ${doc.failingAfter.join(', ')}` : ''}, measured ${counts}` };
+}
+
+/**
+ * The result of one V4/V5 item: the verdict of its row (c10Verdict), unless Blender's re-measure of the stored body
+ * differs from its result.json (or `measure` printed no re-measure line): then the item fails and its row is not
+ * written to c10.json (`write: false`), because the run measured something other than the stored body. A row that
+ * measures a regression is written: it is what Blender measured.
+ * @param {Parameters<typeof c10Verdict>[0]} row
+ * @param {{ generated: boolean, reference: boolean } | null} remeasure remeasureLine of the `measure` output
+ */
+export function c10Result(row, remeasure) {
+  const v = c10Verdict(row);
+  if (!remeasure || !remeasure.generated || !remeasure.reference)
+    return { status: 'fail', reason: `Blender's re-measure of the stored body differs from its result.json (${JSON.stringify(remeasure)}), row not written; ${v.reason}`, write: false };
+  return { ...v, write: true };
+}
+
+/**
+ * The rig export (`deformation export`) of a body generated in this run must rebuild exactly the stored body: its
+ * `EXPORT_OK` line names the rebuilt and the stored geometry hash and whether Blender's C10 measures of the rebuilt
+ * generated and reference bodies equal result.json. The CLI exits 0 either way, so the runner checks the line.
+ * @param {string} text the output of `deformation export`
+ */
+export function rigExportResult(text) {
+  const m = /^EXPORT_OK (\S+) hash=(\S+) stored=(\S+) c10_same=(\w+) c10_ref_same=(\w+).*$/m.exec(String(text));
+  if (!m) return { status: 'fail', reason: 'no EXPORT_OK line in the export output' };
+  const line = m[0];
+  const problems = [];
+  if (m[2] !== m[3]) problems.push(`rebuilt geometry ${m[2]} is not the stored ${m[3]}`);
+  if (m[4] !== 'True') problems.push('C10 of the rebuilt generated body differs from result.json');
+  if (m[5] !== 'True') problems.push('C10 of the rebuilt reference body differs from result.json');
+  return problems.length ? { status: 'fail', reason: `${problems.join('; ')}: ${line}` } : { status: 'pass', reason: line };
 }
 
 /** The mirror line `run` prints: `<id> C10 mirror (<stack>): <b>/<n> before, <a>/<n> after`. */

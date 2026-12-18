@@ -77,6 +77,7 @@ export declare function gatedFileStatus(
   gated: GatedFile,
   audit: VitestAudit,
   tests: { file: string; name: string; status: string }[],
+  run: { exitCode: number | null; files: string[] },
 ): Verdict & { counts: { tests: number; passed: number; failed: number; skipped: number } };
 export declare function pocResult(
   text: string,
@@ -99,6 +100,8 @@ export declare function c10Row(
   c10Checks: (d: never) => { id: string; target?: number; measured: number; limit: string; pass: boolean }[],
 ): C10Row;
 export declare function c10Verdict(row: C10Row): Verdict;
+export declare function c10Result(row: C10Row, remeasure: { generated: boolean; reference: boolean } | null): Verdict & { write: boolean };
+export declare function rigExportResult(text: string): Verdict;
 export declare function mirrorCounts(text: string): { stack: string; passBefore: number; passAfter: number; total: number } | null;
 export declare function mergeC10Rows<T extends { id: string; stack?: string }>(existing: T[], rows: T[]): T[];
 export declare function detailStatuses(row: { checks: { id: string; status: string }[] }): { failing: string[]; partial: string[] };
