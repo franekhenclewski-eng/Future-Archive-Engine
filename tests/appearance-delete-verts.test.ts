@@ -11,7 +11,7 @@
  * Everywhere with python3: appearance_gen.py imported with stand-ins for Blender's modules (the import builds
  * nothing); the bound is the expression main() itself passes, evaluated with a base mesh and a body of MakeHuman's
  * sizes, and read_delete_verts reads fittings with it. With Blender (role `generation`) and the MakeHuman assets: a body
- * generated and dressed in shoes06 (heavy: about a minute alone on 4 vCPU).
+ * generated and dressed in shoes06 (heavy: 20 s on 4 vCPU, body generation without views included).
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
