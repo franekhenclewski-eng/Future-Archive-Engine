@@ -56,7 +56,7 @@ sheets made from these views.
 
 | Item | Version | Where |
 |---|---|---|
-| provider | `mh-skeletal@1.2.0` (default), `mpfb@1.0.0` (comparison) | `BODY_PROVIDERS` and `GENERATOR_VERSION` in `body_gen.py` (they must agree: a test checks it, and the pipeline refuses a result that does not) |
+| provider | `mh-skeletal@1.5.0` (default), `mpfb@1.0.0` (comparison) | `BODY_PROVIDERS` and `GENERATOR_VERSION` in `body_gen.py` (they must agree: a test checks it, and the pipeline refuses a result that does not) |
 | foundation | `fae-anthro@1.1.0` | chosen by `spec.generation.generator` |
 | interpreter | `fae-describe@1.0.0` | only for described specs |
 | Blender | 5.0.1 (`generation` role) | `config/blender.json` |
@@ -78,6 +78,15 @@ Provider history:
   - C4 judged by named new pairs and per proxy;
   - face close-up view;
   - `body.blend`.
+- `1.3.0`: rest-shape weights smoothed at the neck-head and seat transitions (`REST_SMOOTHING`); the rest finger
+  segment lengths are measured.
+- `1.4.0`: the foot's vertical scale is solved to the planned ankle height (C1 `ankleHeight`); proxy weights are
+  non-negative (the eye-to-lid C4 failure on e2e-03).
+- `1.5.0`: P0 with the upper arms turned out 6 degrees (`reference_pose`), so the hands are no longer inside the
+  thighs in P0 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)).
+
+The provider row above is checked against `BODY_PROVIDERS`, the foundation row against `FOUNDATION_VERSION` and the
+interpreter row against `INTERPRETER` by `tests/generation-docs.test.ts`.
 
 ## Cost
 
