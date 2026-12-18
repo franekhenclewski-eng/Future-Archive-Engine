@@ -327,6 +327,9 @@ describe('transports end to end on a real version', () => {
     await deliverCommand.run(parseArgs(['deliver', ID, '--version=1', '--transport=local']));
     const out = log.join('\n');
     expect(out).toContain('staged for local; retrieval not verified');
+    // the person needs the folder and the manifest's SHA-256 (printed only, never recorded)
+    expect(out).toMatch(/^manifest\.json sha256 [0-9a-f]{64}$/m);
+    expect(out).toMatch(new RegExp(`^folder: ${path.join(root, 'output', ID, 'delivery').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/v0001-`, 'm'));
     expect(out).not.toMatch(/available for download/i);
     expect(out).toMatch(/delivery local:\S+ /);
     expect(out).toMatch(/fae catalogue confirm testbed-temporal-reference v1 --delivery=local:\S+ --note/); // the id is filled in
