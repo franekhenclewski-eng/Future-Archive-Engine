@@ -10,7 +10,8 @@ This page is the contract that puts both into the production spec, and the part 
 ## The spec
 
 A cast member that draws a generated body (`cast[].body`) may name an appearance file, `cast[].appearance`. The file
-has the same fields as the appearance block of an e2e run:
+has the same fields as the appearance block of an e2e run, and an e2e run file can be named as it is (its `appearance`
+block is read):
 
 - items from the catalogue (garments, shoes, headwear, hair);
 - skin and eyes;
@@ -23,7 +24,7 @@ has the same fields as the appearance block of an e2e run:
   "character": "operator-ops11",
   "role": "operator",
   "body": "config/characters/testbed/testbed-operator-athletic.json",
-  "appearance": "config/characters/testbed/operator-look.json"
+  "appearance": "config/characters/e2e/runs/e2e-01.json"
 }
 ```
 
@@ -67,7 +68,7 @@ Generation is deterministic, so equal inputs and versions rebuild exactly the re
 counts, and the validator says so ("given for other inputs or versions").
 
 ```bash
-npx tsx src/cli/character.ts look-key config/characters/testbed/testbed-operator-athletic.json config/characters/testbed/operator-look.json
+npx tsx src/cli/character.ts look-key config/characters/testbed/testbed-operator-athletic.json config/characters/e2e/runs/e2e-01.json
 ```
 
 ## The MakeHuman appearance pack
