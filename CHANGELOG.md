@@ -261,6 +261,20 @@ version changes.
   host id it recorded. A boot time (the boot id of a machine without `/proc/sys/kernel/random/boot_id`) never names a
   machine, so there such a run is still judged by the run lock alone. Test "checks a run of this machine by its
   process whatever host its record names (a run of another output directory)" in `tests/run-lifecycle.test.ts`.
+- Record lock: two writers of one `production.json` whose temporary directories differ now exclude each other. The
+  lock was `<tmpdir>/fae-records-<uid>/<hash>`, and `os.tmpdir()` follows `TMPDIR`: a terminal and a cron or launchd
+  job, a sandboxed shell, a unit with a private `/tmp` or two containers sharing a checkout took different locks, and
+  the writer that had read the record first silently wrote the other's approval, review or history entry away. The
+  lock is now the directory `.fae-record-lock-<uid>` beside the record, in the production's own directory (its real
+  path), the one place every writer of the record shares; `.gitignore` ignores it and it is empty between writes. The
+  trust rule is unchanged: the directory is used only when it is a real directory of this user that group and others
+  cannot write (a link, another owner or a writable mode fails the write), so it stays per user and writers of
+  different users still do not exclude each other. It is never made in a production directory that does not exist.
+  A lock left in the old place by an older version is no longer read: it blocks nothing and is not removed, and a
+  writer of an older version that is still running does not exclude a writer of this one, so let a run started before
+  the update end first. `docs/production/adr/ADR-044-pipeline-seams.md` describes the place. Test "keeps the updates
+  of two processes whose temporary directories differ" in `tests/records.test.ts` (failed on the old code: the second
+  writer's entry was lost); the tests of the lock directory's place and trust rule are ported to the new place.
 
 ### Repository reorganization: verification, guards, documentation map
 

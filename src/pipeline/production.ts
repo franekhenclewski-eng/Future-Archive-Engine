@@ -9,10 +9,11 @@
  *
  * Every write of production.json (and of the production's catalogue, catalogue.ts) goes through updateRecords: a
  * short lock per record, then re-read, mutate (synchronously), write atomically. A 25-minute run and a `fae approve`
- * in between then never lose each other's update. The lock is keyed by the record's real location, in the system's
- * temporary directory, so two processes with different FAE_OUTPUT_DIR values still exclude each other. One exception
- * remains: `fae retitle --rename` (identity.ts) moves the project directory and rewrites the record's project id
- * directly, outside the lock and not atomically (a known limitation; do not rename a production while it runs).
+ * in between then never lose each other's update. The lock is beside the record, in the production's own directory
+ * (recordLockDir; git-ignored), so every process that writes the record meets on it, whatever its FAE_OUTPUT_DIR and
+ * whatever its temporary directory. One exception remains: `fae retitle --rename` (identity.ts) moves the project
+ * directory and rewrites the record's project id directly, outside the lock and not atomically (a known limitation; do
+ * not rename a production while it runs).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -439,43 +440,53 @@ const realDir = (dir: string) => {
 
 /** The user, as a directory name may carry it (the record locks of two users never share a directory). */
 function userTag(): string {
-  // the numeric user id, never the user name (no source reads it: tests/operator.test.ts); none on Windows, whose
-  // temporary directory is per user already
+  // the numeric user id, never the user name (no source reads it: tests/operator.test.ts); none on Windows
   const uid = process.getuid?.();
   return uid === undefined ? 'user' : String(uid);
 }
 
+/** The name of a production's record lock directory starts with this (git-ignored: `**` + `/.fae-record-lock-*` + `/`). */
+export const RECORD_LOCK_PREFIX = '.fae-record-lock-';
+
 /**
- * The directory of the record lock of production `id`: `<tmp>/fae-records-<uid>/<16 hex>`, the hex being the start of
- * the SHA-256 of the real path of the production's directory. Keyed by where the record really is, so every process
- * that writes this record takes the same lock, whatever its FAE_OUTPUT_DIR; outside the repository, never committed.
+ * The directory of the record lock of production `id`: `.fae-record-lock-<uid>` in the production's own directory (its
+ * real path), beside the record. Every process of this user that writes the record takes the same lock there, whatever
+ * its FAE_OUTPUT_DIR and whatever its temporary directory (TMPDIR differs between a terminal and a cron or launchd job,
+ * in a sandboxed shell, in a unit with a private /tmp, and between containers that share a checkout). It is git-ignored,
+ * never committed, and stays (empty) between writes. Per user, as before: a directory two users could both write would
+ * be one neither can trust (assertPrivateDir), so writers of different users do not exclude each other.
+ *
+ * Versions before this kept the lock in `<tmpdir>/fae-records-<uid>/<16 hex>`. That place is no longer read: a lock
+ * file left there blocks nothing and is never removed here (the directory can be deleted), and a writer of such a
+ * version that is still running takes its lock there, so it and a writer of this version do not exclude each other:
+ * let a run started before the update end before the record is written with this version.
  */
 export function recordLockDir(id: string): string {
-  const key = crypto
-    .createHash('sha256')
-    .update(realDir(projectDir(id)))
-    .digest('hex')
-    .slice(0, 16);
-  return path.join(os.tmpdir(), `fae-records-${userTag()}`, key);
+  return path.join(realDir(projectDir(id)), `${RECORD_LOCK_PREFIX}${userTag()}`);
 }
 
 function ensureRecordLockDir(id: string): string {
   const dir = recordLockDir(id);
-  const base = path.dirname(dir);
-  fs.mkdirSync(base, { recursive: true, mode: 0o700 });
-  assertPrivateDir(base);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    // never `recursive`: a record is locked only in a production's directory that exists (none is made for a typo)
+    fs.mkdirSync(dir, { mode: 0o700 });
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') throw new Error(`record lock: the production's directory ${path.dirname(dir)} does not exist`, { cause: e });
+    if (code !== 'EEXIST') throw e;
+  }
+  assertPrivateDir(dir);
   return dir;
 }
 
 /**
- * The lock base has a fixed name in the shared temporary directory, so another user could have made it first (and hold
- * every record lock of this user) or put a link there (and have lock files written where it points): use it only when
- * it is a real directory of this user that nobody else may write to.
+ * The lock directory has a fixed name in a directory others may be able to write (a shared checkout), so another user
+ * could have made it first (and hold every record lock of this user) or put a link there (and have lock files written
+ * where it points): use it only when it is a real directory of this user that nobody else may write to.
  */
 function assertPrivateDir(dir: string): void {
   const uid = process.getuid?.();
-  if (uid === undefined) return; // Windows: the temporary directory is per user already
+  if (uid === undefined) return; // Windows: no owner or mode to check
   const st = fs.lstatSync(dir);
   if (st.isSymbolicLink() || !st.isDirectory() || st.uid !== uid || (st.mode & 0o022) !== 0) {
     throw new Error(`record lock: ${dir} is not a private directory of this user (a link, another owner, or writable by others); remove it and retry`);

@@ -72,13 +72,24 @@ Without seams, the later packages would edit the same lines in parallel and thei
   a newline), so a record that is not changed stays byte-identical. A mutator that returns a promise is refused, so the
   lock is never held across an `await`. `approve` and `addReview` go through it and are now async. Nested calls are not
   supported.
-- **Where the record lock lives.** In the system temporary directory, per user and per record:
-  `<tmpdir>/fae-records-<uid>/<sha256(realpath(projectDir(id)))[:16]>`. Two processes that write the same
-  `production.json` meet on the same lock whatever their `FAE_OUTPUT_DIR`; the lock is never in git. The async writer
-  waits up to 30 s, the synchronous one up to 2 s (bounded `Atomics.wait` polling), then fails naming the holder. The
-  base `fae-records-<uid>` has a fixed name in a shared directory, so on POSIX it is used only when it is a real
-  directory of this user that group and others cannot write; a link, another owner or a writable mode fails the write,
-  naming the directory.
+- **Where the record lock lives.** Beside the record, per user: the directory `.fae-record-lock-<uid>` in the
+  production's own directory (its real path), git-ignored (`**/.fae-record-lock-*/`), empty between writes. Two
+  processes of one user that write the same `production.json` meet on the same lock whatever their `FAE_OUTPUT_DIR`
+  and whatever their temporary directory. The async writer waits up to 30 s, the synchronous one up to 2 s (bounded
+  `Atomics.wait` polling), then fails naming the holder. The directory has a fixed name in a directory that others may
+  be able to write (a shared checkout), so on POSIX it is used only when it is a real directory of this user that
+  group and others cannot write; a link, another owner or a writable mode fails the write, naming the directory.
+  Writers of different users therefore do not exclude each other, as before. The lock is never made in a production
+  directory that does not exist.
+
+  The lock was first kept in the system temporary directory
+  (`<tmpdir>/fae-records-<uid>/<sha256(realpath(projectDir(id)))[:16]>`). `os.tmpdir()` follows `TMPDIR`, which differs
+  between a terminal and a cron or launchd job, in a sandboxed shell, in a unit with a private `/tmp` and between
+  containers that share a checkout: two such writers took different locks, and the one that had read the record first
+  wrote the other's update away (internal review of the run lifecycle; `tests/records.test.ts`). The old place is no
+  longer read. A lock file an older version left there blocks nothing and is not removed (the directory can be
+  deleted). A writer of an older version that is still running takes its lock there, so it and a writer of this
+  version do not exclude each other: let a run started before the update end before the record is written again.
 - **Signal path.** `onInterruption` moved unchanged to `src/pipeline/run-signals.ts`, which imports no pipeline module,
   so a child process that loads it does not compile the pipeline. The runner's handler records the run's end through
   `recordRunEndSync`: under the record lock when it can take it within the bound, otherwise it writes
@@ -143,8 +154,9 @@ the shot render, and `tests/cycles-stop.test.ts` with the real shot render and C
 - Stage and command modules give each later package its own files, so parallel packages do not edit the same function.
 - A synchronous mutator under a short lock is the simplest rule that the signal handler can also follow: an async lock
   cannot complete in a handler that calls `process.exit`.
-- The lock follows the record (its real path), not the output directory, because the output directory can differ between
-  two processes that write the same record.
+- The lock follows the record (its real path), not the output directory and not the temporary directory, because both
+  can differ between two processes that write the same record. The production's directory is the one place every
+  writer of the record has in common.
 - Explicit `none` settings and refusal guards keep every film's output unchanged until the gated packages turn features on.
 
 ## Consequences
@@ -164,8 +176,8 @@ the shot render, and `tests/cycles-stop.test.ts` with the real shot render and C
 ## Differences from the plan
 
 - `ShotState.frameSet`, not `ShotState.frames`: `frames` is already the shot's frame count.
-- No `outDir().records`: the record lock is in the system temporary directory (see above). The per-user part (`-<uid>`)
-  is an addition, so two users on one machine do not share a lock directory.
+- No `outDir().records`: the record lock is beside the record (see above). The per-user part (`-<uid>`) is an
+  addition, so two users on one machine do not share a lock directory.
 - `src/cli/args.ts` gains `frames` and `audio` as value options; the plan did not list the file, but the parser rejects
   unknown value options otherwise.
 - Three existing source-structure tests assumed that every entry of `src/cli` is a file or that the operator helper is
