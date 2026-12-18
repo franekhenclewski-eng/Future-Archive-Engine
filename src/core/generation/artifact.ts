@@ -18,21 +18,18 @@
  * The record is deliberately small and domain-free. A domain adds its own detail in `detail`; the shared code never
  * reads it.
  */
-import crypto from 'node:crypto';
+import { hashOf, stableJson as canonicalStableJson } from '../canonical.js';
 
-/** JSON with object keys sorted at every level (engines/character/identity.ts re-exports it for identity hashes). */
+/**
+ * JSON with object keys sorted at every level (engines/character/identity.ts re-exports it for identity hashes): the
+ * lenient stableJson encoding of core/canonical.ts (NaN and ±Infinity are written `null`).
+ */
 export function stableJson(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`;
-  if (v && typeof v === 'object')
-    return `{${Object.keys(v as Record<string, unknown>)
-      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`)
-      .join(',')}}`;
-  return JSON.stringify(v);
+  return canonicalStableJson(v);
 }
 
-export const hash16 = (v: unknown) => crypto.createHash('sha256').update(stableJson(v)).digest('hex').slice(0, 16);
+/** SHA-256 (16 hex) of the lenient stableJson encoding (core/canonical.ts). */
+export const hash16 = (v: unknown) => hashOf('stable', v, 16);
 
 /** Domains that generate artefacts. Their status is in DOMAIN_AUDIT (domains.ts). */
 export const DOMAINS = [

@@ -11,8 +11,8 @@
  * not inputs and never invalidate a result. Numbers are hashed as float64 bit patterns, so equal fingerprints mean bit-equal
  * inputs. Cross-machine reproducibility of the *outputs* is not claimed: it has not been tested (docs/deformation/CACHE.md).
  */
-import crypto from 'node:crypto';
 import { stableJson } from '../../core/generation/artifact.js';
+import { sha256Hex } from '../../core/canonical.js';
 import { manifest } from './manifest.js';
 import { DEFORMATION_CONTRACT, type DeformationConfig } from './contracts.js';
 import type { SkinRig, SkinWeights } from './skinning.js';
@@ -20,7 +20,7 @@ import type { SkinRig, SkinWeights } from './skinning.js';
 /** Version of the skinning algorithms in skinning.ts (Blender-compatible LBS and DQS with the scale path). */
 export const SKINNING_VERSION = '1.0.0';
 
-export const sha256 = (s: string | Uint8Array): string => crypto.createHash('sha256').update(s).digest('hex');
+export const sha256 = (s: string | Uint8Array): string => sha256Hex(s);
 
 /** SHA-256 (24 hex) of numbers as float64 bit patterns. */
 export function hashNumbers(values: ArrayLike<number>): string {

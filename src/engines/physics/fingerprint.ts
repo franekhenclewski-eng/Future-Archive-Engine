@@ -4,27 +4,20 @@
  * with the same input fingerprint must give the same state hash (tested, see tests/physics-determinism.test.ts);
  * the cache relies on it.
  */
-import { createHash } from 'node:crypto';
+import { sha256Hex, stableJson } from '../../core/canonical.js';
 import { PHYSICS_CONTRACT, type PhysicsWorldSpec } from './contracts.js';
 import { CLOTH_MATERIALS, PHYSICAL_MATERIALS_VERSION, RIGID_MATERIALS, SOFT_MATERIALS } from './materials.js';
 import { manifest } from './manifest.js';
 
-/** JSON with sorted keys and no whitespace: the same value always gives the same text */
+/**
+ * JSON with sorted keys and no whitespace: the same value always gives the same text. The strict stableJson encoding of
+ * core/canonical.ts: a non-finite number is refused, with its path.
+ */
 export function canonicalJson(v: unknown): string {
-  if (v === null || typeof v !== 'object') {
-    if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`canonicalJson: non-finite number ${v}`);
-    return JSON.stringify(v);
-  }
-  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
-  const o = v as Record<string, unknown>;
-  return `{${Object.keys(o)
-    .filter((k) => o[k] !== undefined)
-    .sort()
-    .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
-    .join(',')}}`;
+  return stableJson(v, { nonFinite: 'throw' });
 }
 
-export const sha256 = (s: string | Uint8Array): string => createHash('sha256').update(s).digest('hex');
+export const sha256 = (s: string | Uint8Array): string => sha256Hex(s);
 
 export interface SolverIdentity {
   id: string;

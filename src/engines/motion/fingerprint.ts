@@ -14,8 +14,8 @@
  * `trackHash` hashes a built track's numbers as float64 bit patterns: two equal hashes mean bit-identical tracks. It
  * is how same-machine determinism is checked; cross-machine equality has not been tested (docs/motion/README.md).
  */
-import crypto from 'node:crypto';
 import { stableJson } from '../../core/generation/artifact.js';
+import { sha256Hex } from '../../core/canonical.js';
 import { manifest } from './manifest.js';
 import { MOTION_TRACK_SCHEMA, type MotionTrack } from './track.js';
 import { CUP_SCENARIO_GENERATOR, CUP_SCENARIO_GENERATOR_1_1, CUP_SCENARIO_RATIOS, CUP_TIMING, MOTION_SCENARIO_VERSION, type CupScenarioSpec } from './scenario.js';
@@ -29,7 +29,7 @@ import { JOINT_LIMITS, LIMIT_TOLERANCE_DEG } from './anatomy.js';
 import { manifest as characterManifest } from '../character/manifest.js';
 import { characterSystem } from '../character/index.js';
 
-const sha = (s: string | Uint8Array): string => crypto.createHash('sha256').update(s).digest('hex');
+const sha = (s: string | Uint8Array): string => sha256Hex(s);
 
 /**
  * The generator-side constants of the cup scenario, by value: timing, ratios, gaits, locomotion, QC thresholds, the
