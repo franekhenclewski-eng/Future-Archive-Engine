@@ -22,7 +22,7 @@ import { outDir } from '../core/paths.js';
 import { tempPath } from '../core/atomic-write.js';
 import { validateSpec } from '../engines/story/index.js';
 import type { QualityName } from '../engines/render/index.js';
-import { dirLockHolder, dirLockOwnerEnded, type DirLockOwner } from './dir-lock.js';
+import { DIR_LOCK_FILE, dirLockHolder, dirLockOwnerEnded, type DirLockOwner } from './dir-lock.js';
 import { loadRecord, scriptHash, type HistoryEntry, type ProductionRecord, type RunEvidence, type RunOptionsRecord, type RunStatus, type RunTransition } from './production.js';
 import type { CatalogueEntry, CatalogueFile, CatalogueStatus } from './catalogue.js';
 import { REQUIRED_EVIDENCE, type EvidenceKey } from './evidence.js';
@@ -213,7 +213,9 @@ const finalOutput = (v: CatalogueEntry) => v.outputs.find((o) => o.kind === 'fin
 /**
  * The production's phase, derived (the first rule that matches wins):
  *  1. retired: the record is retired (`fae retire`);
- *  2. in-production: the run lock is held by an owner that has not ended;
+ *  2. in-production: the run lock is held by an owner that has not ended, or it is there but cannot be read (`lockOwner`
+ *     null, as dirLockHolder gives it): the next run waits for such a lock, so a run may be in progress, and the
+ *     production is never reported as having none;
  *  3. interrupted / failed / cancelled: the status of the latest run (a latest run still recorded running, with no live
  *     lock holder, has ended without finishing: interrupted);
  *  4. delivered: an approved version has a delivery whose retrieval was verified (automated or confirmed by a person);
@@ -227,13 +229,13 @@ const finalOutput = (v: CatalogueEntry) => v.outputs.find((o) => o.kind === 'fin
 export function productionPhase(
   record: ProductionRecord,
   spec: ProductionSpec | undefined,
-  lockOwner: DirLockOwner | undefined,
+  lockOwner: DirLockOwner | null | undefined,
   catalogue: CatalogueFile | undefined,
   opts: PhaseOptions = {},
 ): ProductionPhase {
   if (record.retired) return 'retired';
   const ended = opts.ownerEnded ?? ((o: DirLockOwner) => dirLockOwnerEnded(o, o));
-  if (lockOwner && !ended(lockOwner)) return 'in-production';
+  if (lockOwner === null || (lockOwner && !ended(lockOwner))) return 'in-production';
   const latest = record.history.at(-1);
   if (latest?.status === 'interrupted' || latest?.status === 'failed' || latest?.status === 'cancelled') return latest.status;
   if (latest?.status === 'running') return 'interrupted';
@@ -479,9 +481,19 @@ export function runOfLock(record: ProductionRecord, holder: DirLockOwner): Histo
   return record.history.find((h) => h.status === 'running' && h.runner?.token === holder.token);
 }
 
-/** The run in progress in production `projectId`: the running entry of the live holder of its run lock (undefined: none). */
-export function runInProgress(projectId: string): HistoryEntry | undefined {
+/** What `fae cancel` and `fae status` say about a run lock that is there but cannot be read (dirLockHolder gave null). */
+export function unreadableLockNote(projectId: string): string {
+  return `the run lock ${path.join(outDir(projectId).base, DIR_LOCK_FILE)} is there but cannot be read (a read error, another format, or still being written): a run may be in progress, and the next run waits for this lock`;
+}
+
+/**
+ * The run in progress in production `projectId`: the running entry of the live holder of its run lock. undefined: none.
+ * null: the run lock is there but cannot be read (dirLockHolder), so a run may be in progress and which one cannot be
+ * told; a caller must not take that for "no run".
+ */
+export function runInProgress(projectId: string): HistoryEntry | null | undefined {
   const holder = dirLockHolder(outDir(projectId).base);
+  if (holder === null) return null;
   if (!holder || dirLockOwnerEnded(holder, holder)) return undefined;
   try {
     return runOfLock(loadRecord(projectId), holder);
@@ -541,15 +553,23 @@ export interface CancelOutcome {
 
 /**
  * `fae cancel`: find the run in progress (the running entry whose runner token is the run lock's), write its cancel
- * request, and SIGTERM its process where cancelSignalDecision says so. Throws when no run is in progress. The queue job
- * of the run is marked by the caller (queue.ts cancelJobByRun).
+ * request, and SIGTERM its process where cancelSignalDecision says so. Throws when no run is in progress, and when the
+ * run lock is there but cannot be read (`holder` null): a run may be in progress then, but neither its entry (found by
+ * the lock's token) nor its process is known, so nothing is requested and nothing is signalled. The queue job of the run
+ * is marked by the caller (queue.ts cancelJobByRun).
  */
 export function requestCancel(
   projectId: string,
   o: { by: string; reason?: string; force?: boolean; now?: number },
-  deps: { kill?: (pid: number, signal: NodeJS.Signals) => void; holder?: DirLockOwner; record?: ProductionRecord; local?: (owner: DirLockOwner) => boolean } = {},
+  deps: { kill?: (pid: number, signal: NodeJS.Signals) => void; holder?: DirLockOwner | null; record?: ProductionRecord; local?: (owner: DirLockOwner) => boolean } = {},
 ): CancelOutcome {
   const holder = 'holder' in deps ? deps.holder : dirLockHolder(outDir(projectId).base);
+  if (holder === null)
+    throw new CommandNotAllowedError(
+      'cancel',
+      'in-production',
+      `${projectId}: ${unreadableLockNote(projectId)}. Which run that is cannot be told, so nothing was requested: try again in a moment (a lock that stays unreadable needs a look by hand)`,
+    );
   if (!holder || dirLockOwnerEnded(holder, holder)) throw new CommandNotAllowedError('cancel', 'not in production', `${projectId}: no run in progress`);
   const record = deps.record ?? loadRecord(projectId);
   const run = runOfLock(record, holder);

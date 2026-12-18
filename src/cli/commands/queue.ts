@@ -1,4 +1,4 @@
-import { CommandNotAllowedError, RESUMABLE_STATUSES, runInProgress, writeCancelRequest } from '../../pipeline/lifecycle.js';
+import { CommandNotAllowedError, RESUMABLE_STATUSES, runInProgress, unreadableLockNote, writeCancelRequest } from '../../pipeline/lifecycle.js';
 import { PermanentError } from '../../pipeline/cache.js';
 import { loadSpec } from '../../pipeline/production.js';
 import { attachRun, cancelJob, claimNext, completeJob, deferJob, enqueue, readQueue, recordedRun, type QueueJob } from '../../pipeline/queue.js';
@@ -92,7 +92,10 @@ export const command: CliCommand = {
         if (run && run.runId === before.runId) {
           const { request } = writeCancelRequest(before.project, run.runId, { by: job.cancel!.by, at: job.cancel!.at, ...(reason ? { reason } : {}) });
           console.log(`  run ${run.runId} asked to stop (${request.by}, ${request.at}); it records itself cancelled at its next check`);
-        } else console.log('  no run of it is in progress: a run that starts for it is asked to stop as it starts, before its first stage');
+        } else if (run === null)
+          // the run lock cannot be read: whether the job's run is in progress cannot be told, and no run is asked to stop
+          console.log(`  ${unreadableLockNote(before.project)}. No run was asked to stop: if one goes on, run "fae cancel ${before.project}" once the lock can be read`);
+        else console.log('  no run of it is in progress: a run that starts for it is asked to stop as it starts, before its first stage');
       }
     } else throw new Error('usage: queue add|list|run|cancel');
   },

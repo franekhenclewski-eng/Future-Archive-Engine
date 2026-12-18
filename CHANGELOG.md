@@ -171,6 +171,67 @@ cycles engine changelogs.
   the gate had passed it. An `inBundle` entry outside a reviewed bundle is now reported and checked like an ordinary
   entry. `docs/DEPENDENCIES.md` says what a bundle review must cover and what the gate still does not check. The lock
   bundles nothing, so its result is unchanged. Tests in `tests/deps-report.test.ts` (failed on the old code).
+- `fae states`: a film recorded through `$FAE_OUTPUT_DIR` (an output directory outside the checkout) is no longer
+  reported as "not in this container" while it is there. The command now resolves the recorded path
+  (`resolveRecordedPath`) before it looks for the file, as `fae review`, `fae approve` and delivery already did. Test
+  "states finds a film recorded through $FAE_OUTPUT_DIR, and still reports one that is gone" in
+  `tests/paths.test.ts` (failed on the old code).
+- `npm run verify`, step F6: an error vitest reports for a test file itself, such as a top-level `afterAll` hook that
+  throws or times out, is listed and fails the step also when a test of that file timed out. `vitestAudit` dropped the
+  error whenever a test of the file failed, so the failure counted as timeouts only; when the file then passed on its
+  re-run alone, the step came out as "timeout-under-load" (blocked) and did not name the error. Test "an error of the
+  file next to a timed-out test is listed and fails: it is not timeout-under-load" in `tests/verify.test.ts`, on a
+  report shaped like real vitest 5.1.2 output (failed on the old code).
+- `npm run verify`, step F6: an error that vitest's JSON report leaves out also fails the step next to a timed-out
+  test, and is named: an error of a describe block (its `beforeAll` or `afterAll` hook threw or timed out) and an
+  unhandled error or rejection, in any file. vitest 5.1.2 writes neither to its JSON report, so such a run counted as
+  timeouts only; when the timed-out tests then passed on their re-run alone (which covers only their own files), the
+  step came out as "timeout-under-load" (blocked). F6 now adds its own reporter,
+  `scripts/lib/vitest-errors-reporter.mjs`, which writes these errors from vitest's reporter API next to the JSON
+  report; `vitestAudit` lists them as file errors, and a missing or unreadable record of them is a fail. A timed-out
+  test on its own is still timeout-under-load. Tests in `tests/verify.test.ts`, on reports shaped like real vitest
+  5.1.2 output and on one real vitest run (failed on the old code).
+- `npm run verify`, step F6: a timed-out test that also failed for another reason is a fail. `vitestAudit` looked for
+  a timeout message anywhere in a test's joined failure messages, so a test that timed out and whose `afterEach` hook
+  then threw, or that had a failed soft assertion before it timed out, counted as a timeout only and could come out as
+  "timeout-under-load" (blocked). Every failure message of a test must now be a test or hook timeout. `verify.mjs`
+  also removes the vitest report and the errors record of an earlier run before it starts vitest, so a file left behind
+  never stands in for this run's record. Test "a timed-out test that also failed for another reason (an afterEach
+  hook, a soft assertion) is a fail, not timeout-under-load" in `tests/verify.test.ts` (failed on the old code).
+- `fae status`: a live run of another host or PID namespace is no longer reported as interrupted while its run lock
+  is there but cannot be read: a read error (another user's lock, EACCES; EIO; EMFILE), JSON of another format, or a
+  lock damaged after it was written. `dirLockHolder` gave `undefined` for such a lock, as for no lock, so
+  `dirLockOwnerEnded` judged that the run no longer held its lock and had ended. It now gives `null` for a lock that
+  the next run waits for, and a run whose pid this host cannot check has not ended while there is one. It gives
+  `undefined` when there is no lock, and for an empty or cut-short lock that has stayed unchanged for 30 s (a damaged
+  one included), which the next run takes over: `fae status` shows that run as interrupted, as the next run records
+  it. A run records its `running` entry only once its lock is written whole, so an empty lock that is being written is
+  never its own: the run is shown running only while the next run waits for that lock (`src/pipeline/dir-lock.ts`).
+  `dirLockOwnerEnded` never decided a takeover: `withDirLock` waits for a lock it cannot read (a read error, or JSON of
+  another format), and takes over an empty or cut-short one only through `halfWritten`, once it has stayed unchanged
+  for 30 s. `fae status` writes nothing. Tests "reports a run of another host as running while its run lock is there
+  but cannot be read (fae status)" and "shows a run of another host as the next run records it, also when its run
+  lock has stayed unchanged for a minute (fae status)" in `tests/run-lifecycle.test.ts`, and "tells a lock that cannot
+  be read from no lock" in `tests/dir-lock.test.ts` (failed on the old code).
+- Render stage: once the render stops (another shot has failed for good, or the run was aborted), no new attempt is
+  made, and no attempt begins work it has not begun: no browser is opened for a retry, an attempt whose browser opens
+  after the stop renders nothing, and a Cycles render that gets the Blender slot after the stop does nothing in it.
+  The retry loop in `renderStage` never asked whether the render stops (`runShotWorkers` checked it only before a
+  worker took its next shot), so a shot whose attempt failed after the stop opened a new browser and rendered again,
+  up to its third attempt, before the stage could fail. An attempt whose browser was still opening at the stop
+  rendered, and a Cycles render waiting for the Blender slot (a retry, or a shot's first attempt) ran Blender once the
+  slot freed. `runShotWorkers` now gives `renderOne` its `stopped` check, read after a failed attempt that has attempts
+  left (`shot not retried: the render stops`), once the attempt's browser is open, and once a Cycles render holds the
+  Blender slot (`shot not started: the render stops`). Neither fails the shot; the stage fails with the failure or the
+  abort reason that stopped it. An attempt that has begun its work when the stop comes still finishes, because nothing
+  reads the signal per frame yet: a Three.js render, and a Cycles render that holds the Blender slot, which still
+  starts Blender if the stop comes while it builds its scene contract. Tests in `tests/render-retry.test.ts`, with
+  fakes for the browser and the shot render (failed on the old code).
+- Render progress: the `overall` frame count and the ETA in the render log count each frame of a shot once. A retry
+  renders the frames of its failed attempt again, and they were counted again, so `overall` went past the total
+  (202/162 in the test) and the ETA, computed from the frames left, went negative. A Cycles retry keeps the frames of
+  its failed attempt and does not report them again, so those frames still count once. The rendered shots and the
+  saved state are unchanged. Test in `tests/render-retry.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

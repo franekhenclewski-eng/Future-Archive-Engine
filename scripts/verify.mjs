@@ -166,13 +166,23 @@ function changedFiles() {
 }
 
 function runVitest(args, outFile, timeoutMin) {
-  const r = run(process.execPath, [vitestBin, 'run', '--reporter=default', '--reporter=json', `--outputFile.json=${outFile}`, ...workersArgs, ...args], {
-    env: { FAE_TEST_TIER: opts.tier === 'quick' ? 'quick' : 'full' },
+  const v = V.vitestRunArgs(ROOT, outFile, [...workersArgs, ...args]);
+  // a file left from an earlier run must never stand in for this run's record
+  for (const f of [outFile, v.errorsFile]) fs.rmSync(f, { force: true });
+  const r = run(process.execPath, [vitestBin, ...v.args], {
+    env: { FAE_TEST_TIER: opts.tier === 'quick' ? 'quick' : 'full', ...v.env },
     timeoutMin,
   });
+  // the errors the JSON report leaves out (describe-level hooks, unhandled errors); null if missing: vitestAudit fails it
+  let runErrors = null;
+  try {
+    runErrors = JSON.parse(fs.readFileSync(v.errorsFile, 'utf8'));
+  } catch {
+    runErrors = null;
+  }
   let audit = null;
   try {
-    audit = V.vitestAudit(JSON.parse(fs.readFileSync(outFile, 'utf8')), ROOT);
+    audit = V.vitestAudit(JSON.parse(fs.readFileSync(outFile, 'utf8')), ROOT, runErrors);
   } catch {
     audit = null;
   }
@@ -362,7 +372,7 @@ const STEP_IMPL = {
 
   F6() {
     const quick = opts.tier === 'quick';
-    const command = `${quick ? 'FAE_TEST_TIER=quick ' : ''}npx vitest run --reporter=default --reporter=json --outputFile.json=output/verify/${base}.vitest.json${workersArgs.length ? ' ' + workersArgs.join(' ') : ''}`;
+    const command = `${quick ? 'FAE_TEST_TIER=quick ' : ''}${V.VITEST_ERRORS_ENV}=output/verify/${base}.vitest.errors.json npx vitest run --reporter=default --reporter=json --outputFile.json=output/verify/${base}.vitest.json --reporter=./${V.VITEST_ERRORS_REPORTER}${workersArgs.length ? ' ' + workersArgs.join(' ') : ''}`;
     const tool = `vitest ${ctx.tools.vitest ?? pkgVersion('vitest')}`;
     if (!ctx.ffmpegOk) return blocked('ffmpeg with the filters scripts/setup.sh checks is missing: the encode and analysis tests cannot run', { command, tool });
     const out = path.join(outDir, `${base}.vitest.json`);

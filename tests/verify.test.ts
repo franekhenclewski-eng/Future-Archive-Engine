@@ -1,6 +1,7 @@
 // The verification tooling (docs/TESTING.md): the quick test tier (tests/tiers.json, vitest.config.ts) and the pure
 // logic of `npm run verify` (scripts/lib/verify-steps.mjs).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +11,8 @@ import {
   GRAPHIFY_NOT_CHECKED,
   RENDER_NOT_RUN,
   STEPS,
+  VITEST_ERRORS_ENV,
+  VITEST_ERRORS_REPORTER,
   assessGit,
   ciVerdict,
   classifyJob,
@@ -29,9 +32,12 @@ import {
   testTierExclude,
   tierProblems,
   vitestAudit,
+  vitestRunArgs,
+  vitestRunErrors,
   type CiRun,
   type GitState,
   type StepResult,
+  type VitestRunErrors,
 } from '../scripts/lib/verify-steps.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -325,6 +331,311 @@ describe('npm run verify: the vitest report', () => {
     const green = vitestAudit(report([{ file: 'tests/a.test.ts', status: 'passed', tests: [['x', 'passed']] }]), root);
     expect(testStepStatus(0, green)).toEqual({ status: 'pass', reason: '1 files, 1 passed, 0 failed, 0 skipped' });
     expect(testStepStatus(1, green).status).toBe('fail');
+  });
+
+  it('an error of the file next to a timed-out test is listed and fails: it is not timeout-under-load', () => {
+    // vitest 5.1.2 --reporter=json, captured from a real run (paths rewritten, stack trimmed): the file's afterAll hook
+    // threw and one of its tests timed out. vitest reports the hook's error as the file's message, next to that test.
+    const slow =
+      'TestTimeoutError: Test timed out in 100ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".\n    at task (file:///work/repo/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2763:43)\n    at /work/repo/tests/cleanup.test.ts:3:1';
+    const first = {
+      numTotalTestSuites: 1,
+      numPassedTestSuites: 0,
+      numFailedTestSuites: 1,
+      numPendingTestSuites: 0,
+      numTotalTests: 2,
+      numPassedTests: 1,
+      numFailedTests: 1,
+      numPendingTests: 0,
+      numTodoTests: 0,
+      snapshot: {
+        added: 0,
+        failure: false,
+        filesAdded: 0,
+        filesRemoved: 0,
+        filesRemovedList: [],
+        filesUnmatched: 0,
+        filesUpdated: 0,
+        matched: 0,
+        total: 0,
+        unchecked: 0,
+        uncheckedKeysByFile: [],
+        unmatched: 0,
+        updated: 0,
+        didUpdate: false,
+      },
+      startTime: 1797536882977,
+      success: false,
+      testResults: [
+        {
+          assertionResults: [
+            { ancestorTitles: [], fullName: 'slow', status: 'failed', title: 'slow', duration: 104.05669499999999, failureMessages: [slow], meta: {}, tags: [], benchmarks: [] },
+            { ancestorTitles: [], fullName: 'ok', status: 'passed', title: 'ok', duration: 0.304963999999984, failureMessages: [], meta: {}, tags: [], benchmarks: [] },
+          ],
+          startTime: 1797536883142,
+          endTime: 1797536883246.305,
+          status: 'failed',
+          message: 'afterAll cleanup failed: file-level failure',
+          name: `${root}/tests/cleanup.test.ts`,
+        },
+      ],
+    };
+    // the file re-run alone passes, as the real re-run did: the old code then said "blocked" and named no hook error
+    const passing = first.testResults[0].assertionResults.map((a) => ({ ...a, status: 'passed', failureMessages: [] }));
+    const rerun = { exitCode: 0, audit: vitestAudit({ ...first, success: true, testResults: [{ ...first.testResults[0], status: 'passed', message: '', assertionResults: passing }] }, root) };
+    const audit = vitestAudit(first, root);
+    expect(audit.fileErrors).toEqual([{ file: 'tests/cleanup.test.ts', message: 'afterAll cleanup failed: file-level failure' }]);
+    expect(audit.failed).toEqual([{ file: 'tests/cleanup.test.ts', name: 'slow', timeout: true, message: 'TestTimeoutError: Test timed out in 100ms.' }]);
+    expect(audit.timeoutOnly).toBe(false);
+    expect(testStepStatus(1, audit, rerun)).toEqual({
+      status: 'fail',
+      reason: 'tests/cleanup.test.ts: afterAll cleanup failed: file-level failure; tests/cleanup.test.ts › slow (timeout); 1 files, 1 passed, 1 failed, 0 skipped',
+    });
+    // the file's own hook timing out is an error of the file too, as it already was with no failed test
+    const hookMessage = 'Hook timed out in 100ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".';
+    const hook = vitestAudit({ ...first, testResults: [{ ...first.testResults[0], message: hookMessage }] }, root);
+    expect(hook).toMatchObject({ fileErrors: [{ file: 'tests/cleanup.test.ts', message: 'Hook timed out in 100ms.' }], timeoutOnly: false });
+    expect(testStepStatus(1, hook, rerun).status).toBe('fail');
+    // when only tests failed, vitest writes an empty message: a timed-out test alone stays timeout-under-load
+    const onlyTimeout = vitestAudit({ ...first, testResults: [{ ...first.testResults[0], message: '' }] }, root);
+    expect(onlyTimeout).toMatchObject({ fileErrors: [], timeoutOnly: true });
+    expect(testStepStatus(1, onlyTimeout, rerun).status).toBe('blocked');
+  });
+
+  // vitest 5.1.2 runs with the reporters of step F6, captured from real runs (paths rewritten, stacks trimmed). In each
+  // run one test timed out under load (it passed when re-run alone) and the JSON report shows nothing else: every file
+  // has an empty message and no other test failed. Only vitest's reporter API has the other errors, which
+  // scripts/lib/vitest-errors-reporter.mjs wrote (runErrors).
+  const slowTest = () => ({
+    ancestorTitles: [],
+    fullName: 'slow',
+    status: 'failed',
+    title: 'slow',
+    duration: 304.83,
+    failureMessages: ['TestTimeoutError: Test timed out in 300ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".'],
+    meta: {},
+    tags: [],
+    benchmarks: [],
+  });
+  const otherTest = (title: string, ancestorTitles: string[] = [], status = 'passed') => ({
+    ancestorTitles,
+    fullName: [...ancestorTitles, title].join(' '),
+    status,
+    title,
+    ...(status === 'passed' ? { duration: 1.85 } : {}),
+    failureMessages: [],
+    meta: {},
+    tags: [],
+    benchmarks: [],
+  });
+  const fileResult = <A>(file: string, status: string, assertionResults: A[]) => ({
+    assertionResults,
+    startTime: 1797541914697,
+    endTime: 1797541915007.83,
+    status,
+    message: '',
+    name: `${root}/${file}`,
+  });
+  const jsonReport = <T>([suites, passedSuites, failedSuites]: number[], [tests, passed, failed, pending]: number[], testResults: T[]) => ({
+    numTotalTestSuites: suites,
+    numPassedTestSuites: passedSuites,
+    numFailedTestSuites: failedSuites,
+    numPendingTestSuites: 0,
+    numTotalTests: tests,
+    numPassedTests: passed,
+    numFailedTests: failed,
+    numPendingTests: pending,
+    numTodoTests: 0,
+    startTime: 1797541914470,
+    success: failedSuites === 0 && failed === 0,
+    testResults,
+  });
+  const stack = (message: string, at: string) => `${message}\n    at ${root}/${at}\n    at wrapper (file://${root}/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2219:28)`;
+  // the timed-out test passed when re-run alone
+  const cleanRerun = () => ({ exitCode: 0, audit: vitestAudit(jsonReport([1, 1, 0], [1, 1, 0, 0], [fileResult('tests/x.test.ts', 'passed', [otherTest('slow')])]), root) });
+
+  it('an error the JSON report leaves out fails next to a timed-out test: a describe block hook, an unhandled rejection', () => {
+    const cases = [
+      {
+        // a describe block's afterAll threw: vitest counts the block as a failed suite but writes no message for it
+        report: jsonReport([2, 0, 2], [2, 1, 1, 0], [fileResult('tests/a.test.ts', 'failed', [otherTest('ok', ['cleanup suite']), slowTest()])]),
+        runErrors: {
+          reason: 'failed',
+          suites: [{ file: `${root}/tests/a.test.ts`, suite: 'cleanup suite', error: stack('Error: describe-level afterAll failed: cleanup', 'tests/a.test.ts:6:39') }],
+          unhandled: [],
+        },
+        reason: 'tests/a.test.ts: describe "cleanup suite": Error: describe-level afterAll failed: cleanup; tests/a.test.ts › slow (timeout); 1 files, 1 passed, 1 failed, 0 skipped',
+      },
+      {
+        // a describe block's beforeAll threw: its test is reported as skipped, with no word on why
+        report: jsonReport([2, 0, 2], [2, 0, 1, 1], [fileResult('tests/b.test.ts', 'failed', [otherTest('needs the setup', ['setup suite'], 'skipped'), slowTest()])]),
+        runErrors: {
+          reason: 'failed',
+          suites: [{ file: `${root}/tests/b.test.ts`, suite: 'setup suite', error: stack('Error: describe-level beforeAll failed: setup', 'tests/b.test.ts:5:40') }],
+          unhandled: [],
+        },
+        reason: 'tests/b.test.ts: describe "setup suite": Error: describe-level beforeAll failed: setup; tests/b.test.ts › slow (timeout); 1 files, 0 passed, 1 failed, 1 skipped',
+      },
+      {
+        // a rejection left unhandled in a file whose tests all passed: the re-run covers only the timed-out test's file
+        report: jsonReport(
+          [2, 1, 1],
+          [4, 3, 1, 0],
+          [
+            fileResult('tests/c-rejects.test.ts', 'passed', [otherTest('passes but leaves a rejection unhandled'), otherTest('passes')]),
+            fileResult('tests/c-slow.test.ts', 'failed', [slowTest(), otherTest('ok')]),
+          ],
+        ),
+        runErrors: {
+          reason: 'failed',
+          suites: [],
+          unhandled: [{ file: `${root}/tests/c-rejects.test.ts`, type: 'Unhandled Rejection', error: stack('Error: unhandled rejection in a passing file', 'tests/c-rejects.test.ts:3:18') }],
+        },
+        reason: 'tests/c-rejects.test.ts: Unhandled Rejection: Error: unhandled rejection in a passing file; tests/c-slow.test.ts › slow (timeout); 2 files, 3 passed, 1 failed, 0 skipped',
+      },
+      {
+        // a rejection left unhandled in the timed-out test's own file
+        report: jsonReport([1, 0, 1], [2, 1, 1, 0], [fileResult('tests/d.test.ts', 'failed', [otherTest('passes but leaves a rejection unhandled'), slowTest()])]),
+        runErrors: {
+          reason: 'failed',
+          suites: [],
+          unhandled: [{ file: `${root}/tests/d.test.ts`, type: 'Unhandled Rejection', error: stack('Error: unhandled rejection next to a timed-out test', 'tests/d.test.ts:4:47') }],
+        },
+        reason: 'tests/d.test.ts: Unhandled Rejection: Error: unhandled rejection next to a timed-out test; tests/d.test.ts › slow (timeout); 1 files, 1 passed, 1 failed, 0 skipped',
+      },
+    ];
+    for (const c of cases) {
+      // the JSON report alone looks like timeouts only: the old code re-ran the file and said timeout-under-load
+      expect(testStepStatus(1, vitestAudit(c.report, root), cleanRerun()).status, c.reason).toBe('blocked');
+      const audit = vitestAudit(c.report, root, c.runErrors);
+      expect(audit.timeoutOnly, c.reason).toBe(false);
+      expect(testStepStatus(1, audit, cleanRerun())).toEqual({ status: 'fail', reason: c.reason });
+    }
+    // a timed-out test on its own is still timeout-under-load: the reporter found no other error
+    const alone = vitestAudit(jsonReport([1, 0, 1], [2, 1, 1, 0], [fileResult('tests/e.test.ts', 'failed', [slowTest(), otherTest('ok')])]), root, { reason: 'failed', suites: [], unhandled: [] });
+    expect(alone).toMatchObject({ fileErrors: [], timeoutOnly: true });
+    expect(testStepStatus(1, alone, cleanRerun()).status).toBe('blocked');
+  });
+
+  it('a missing or unreadable report of the errors reporter is a fail, never timeout-under-load', () => {
+    const report = jsonReport([1, 0, 1], [2, 1, 1, 0], [fileResult('tests/e.test.ts', 'failed', [slowTest(), otherTest('ok')])]);
+    const missing = { file: 'scripts/lib/vitest-errors-reporter.mjs', message: 'no readable report of the errors outside tests (describe-level hooks, unhandled errors)' };
+    for (const unreadable of [null, {}, { reason: 'failed', suites: [] }, { suites: 'x', unhandled: [] }] as unknown as (VitestRunErrors | null)[]) {
+      const audit = vitestAudit(report, root, unreadable);
+      expect(audit, JSON.stringify(unreadable)).toMatchObject({ fileErrors: [missing], timeoutOnly: false });
+      expect(testStepStatus(1, audit, cleanRerun())).toEqual({
+        status: 'fail',
+        reason: `${missing.file}: ${missing.message}; tests/e.test.ts › slow (timeout); 1 files, 1 passed, 1 failed, 0 skipped`,
+      });
+    }
+    // also after a clean run: the step has no record of the errors outside tests
+    const green = jsonReport([1, 1, 0], [1, 1, 0, 0], [fileResult('tests/e.test.ts', 'passed', [otherTest('ok')])]);
+    expect(testStepStatus(0, vitestAudit(green, root, null)).status).toBe('fail');
+    expect(testStepStatus(0, vitestAudit(green, root, { reason: 'passed', suites: [], unhandled: [] }))).toEqual({ status: 'pass', reason: '1 files, 1 passed, 0 failed, 0 skipped' });
+    // a run without that reporter (the re-run alone, which its exit code judges) records nothing
+    expect(vitestAudit(report, root).fileErrors).toEqual([]);
+  });
+
+  it('vitestRunErrors reads describe-block errors and unhandled errors from vitest’s reporter API', () => {
+    const module = { type: 'module' };
+    const outer = { type: 'suite', name: 'outer', parent: module, errors: () => [] };
+    const inner = { type: 'suite', name: 'inner', parent: outer, errors: () => [{ name: 'Error', message: 'cleanup failed', stack: 'Error: cleanup failed\n    at hook' }] };
+    const other = { type: 'suite', name: 'other', parent: module, errors: () => [{ message: 'no stack' }] };
+    const modules = [{ moduleId: `${root}/tests/a.test.ts`, children: { allSuites: () => [outer, inner, other] } }];
+    const unhandled = [
+      { type: 'Unhandled Rejection', name: 'Error', message: 'left unhandled', stack: 'Error: left unhandled\n    at test', VITEST_TEST_PATH: `${root}/tests/b.test.ts`, VITEST_TEST_NAME: 'b' },
+      { type: 'Uncaught Exception', message: 'thrown outside any test file' },
+      {},
+    ];
+    const errors = vitestRunErrors(modules, unhandled, 'failed');
+    expect(errors).toEqual({
+      reason: 'failed',
+      suites: [
+        { file: `${root}/tests/a.test.ts`, suite: 'outer › inner', error: 'Error: cleanup failed\n    at hook' },
+        { file: `${root}/tests/a.test.ts`, suite: 'other', error: 'no stack' },
+      ],
+      unhandled: [
+        { file: `${root}/tests/b.test.ts`, type: 'Unhandled Rejection', error: 'Error: left unhandled\n    at test' },
+        { file: null, type: 'Uncaught Exception', error: 'thrown outside any test file' },
+        { file: null, type: 'Unhandled Error', error: 'unknown error' },
+      ],
+    });
+    expect(vitestAudit({ testResults: [] }, root, errors).fileErrors).toEqual([
+      { file: 'tests/a.test.ts', message: 'describe "outer › inner": Error: cleanup failed' },
+      { file: 'tests/a.test.ts', message: 'describe "other": no stack' },
+      { file: 'tests/b.test.ts', message: 'Unhandled Rejection: Error: left unhandled' },
+      { file: '(no test file)', message: 'Uncaught Exception: thrown outside any test file' },
+      { file: '(no test file)', message: 'Unhandled Error: unknown error' },
+    ]);
+    expect(vitestRunErrors([])).toEqual({ reason: null, suites: [], unhandled: [] });
+  });
+
+  it('verify runs vitest with a reporter that records what the JSON report leaves out (real vitest)', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-vitest-')));
+    try {
+      fs.writeFileSync(path.join(dir, 'vitest.config.mjs'), "export default { test: { include: ['*.test.mjs'], globals: true, testTimeout: 100 } };\n");
+      const hooks = [
+        "describe('setup', () => {",
+        "  beforeAll(() => { throw new Error('setup failed'); });",
+        "  it('needs the setup', () => {});",
+        '});',
+        "describe('cleanup', () => {",
+        "  describe('inner', () => {",
+        "    it('ok', () => {});",
+        "    afterAll(() => { throw new Error('cleanup failed'); });",
+        '  });',
+        '});',
+        "it('slow', () => new Promise((resolve) => setTimeout(resolve, 600)));",
+      ];
+      fs.writeFileSync(path.join(dir, 'hooks.test.mjs'), hooks.join('\n') + '\n');
+      fs.writeFileSync(path.join(dir, 'rejects.test.mjs'), "it('passes', () => { Promise.reject(new Error('left unhandled')); });\n");
+      const out = path.join(dir, 'out', 'run.json');
+      const v = vitestRunArgs(ROOT, out, ['--maxWorkers=1']);
+      // the reporters of step F6: the log, the JSON report, and the errors reporter, loaded from the repository
+      expect(v.args).toEqual(['run', '--reporter=default', '--reporter=json', `--outputFile.json=${out}`, `--reporter=${ROOT}/${VITEST_ERRORS_REPORTER}`, '--maxWorkers=1']);
+      expect(fs.existsSync(path.join(ROOT, VITEST_ERRORS_REPORTER))).toBe(true);
+      expect(v.errorsFile).toBe(path.join(dir, 'out', 'run.errors.json'));
+      expect(v.env).toEqual({ [VITEST_ERRORS_ENV]: v.errorsFile });
+      const r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/vitest/vitest.mjs'), ...v.args], { cwd: dir, encoding: 'utf8', env: { ...process.env, ...v.env } });
+      expect(r.status, `${r.stdout}${r.stderr}`).toBe(1);
+      const report = JSON.parse(fs.readFileSync(out, 'utf8'));
+      // the JSON report alone shows one timed-out test and nothing else
+      expect(vitestAudit(report, dir)).toMatchObject({ fileErrors: [], failed: [{ file: 'hooks.test.mjs', name: 'slow', timeout: true }], timeoutOnly: true });
+      const audit = vitestAudit(report, dir, JSON.parse(fs.readFileSync(v.errorsFile, 'utf8')));
+      expect(audit.fileErrors).toEqual([
+        { file: 'hooks.test.mjs', message: 'describe "setup": Error: setup failed' },
+        { file: 'hooks.test.mjs', message: 'describe "cleanup › inner": Error: cleanup failed' },
+        { file: 'rejects.test.mjs', message: 'Unhandled Rejection: Error: left unhandled' },
+      ]);
+      expect(testStepStatus(r.status, audit, { exitCode: 0, audit: vitestAudit({ testResults: [] }, dir) }).status).toBe('fail');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Review of the reporter fix: one timeout message among a test's failures made the whole test count as a timeout,
+  // so a test that timed out and also failed for another reason came out as timeout-under-load once it passed alone
+  it('a timed-out test that also failed for another reason (an afterEach hook, a soft assertion) is a fail, not timeout-under-load', () => {
+    const TEST_TIMEOUT = 'TestTimeoutError: Test timed out in 300ms.\nIf this is a long-running test, pass a timeout value';
+    const withFailures = (failureMessages: string[]) => ({
+      testResults: [{ name: `${root}/tests/e.test.ts`, status: 'failed', message: '', assertionResults: [{ ancestorTitles: ['suite'], title: 'slow', status: 'failed', failureMessages }] }],
+    });
+    const clean = vitestAudit(report([{ file: 'tests/e.test.ts', status: 'passed', tests: [['slow', 'passed']] }]), root);
+    // as vitest 5.1.2 reports them: the timeout, then the hook's error; a soft assertion, then the timeout
+    for (const messages of [
+      [TEST_TIMEOUT, 'Error: afterEach cleanup failed\n    at tests/e.test.ts:4:9'],
+      ['AssertionError: expected 1 to be 2 // Object.is equality', TEST_TIMEOUT],
+    ]) {
+      const audit = vitestAudit(withFailures(messages), root);
+      expect(audit.failed).toMatchObject([{ file: 'tests/e.test.ts', name: 'suite › slow', timeout: false }]);
+      expect(audit.timeoutOnly).toBe(false);
+      expect(testStepStatus(1, audit, { exitCode: 0, audit: clean }).status).toBe('fail');
+    }
+    // a test timeout and a hook timeout of the same test are still timeouts only
+    const both = vitestAudit(withFailures([TEST_TIMEOUT, 'Error: Hook timed out in 10000ms.\nIf this is a long-running hook, pass a timeout value']), root);
+    expect(both.failed).toMatchObject([{ timeout: true }]);
+    expect(both.timeoutOnly).toBe(true);
+    expect(testStepStatus(1, both, { exitCode: 0, audit: clean }).status).toBe('blocked');
   });
 
   it('requires the Blender-gated tests when the branch changes Blender code', () => {

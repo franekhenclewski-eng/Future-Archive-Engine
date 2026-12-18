@@ -301,10 +301,19 @@ Approval is always a separate, human step.
   committed), so this container can match its own entries and nobody can read a machine name from the record.
   `markInterruptedRuns` marks a `running` entry `interrupted` once its run has certainly ended: on this host and PID
   namespace, its pid is gone or reused; anywhere else (another host, or this one after the salt was lost), it no
-  longer holds the run lock. An entry without `runner` (from before run locks) is never marked.
+  longer holds the run lock. A run lock that is there but cannot be read (a read error, another format) may still be
+  that run's, so such an entry stays `running` as long as the next run would wait for that lock; an empty or
+  cut-short one unchanged for 30 s, which the next run takes over, counts as no lock. An entry without `runner` (from
+  before run locks) is never marked.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
-  - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser;
+  - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser. Once the render
+    stops (another shot has failed for good, or the run was aborted), no shot or retry begins its work: no browser is
+    opened for it, and it begins no render and nothing in the Blender slot. An attempt whose browser was still opening,
+    or whose Cycles render was waiting for the Blender slot, starts nothing and does not fail its shot. An attempt
+    already rendering when the stop comes still finishes (a Cycles render that holds the Blender slot included: it
+    still starts Blender if the stop comes while it builds its scene contract), because nothing reads the signal per
+    frame yet; if it fails, it is not tried again;
   - audio, captions and compose retried once;
   - a run log per run, plus `output/<id>/timing.json`;
   - one run per project at a time: a run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`)

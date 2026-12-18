@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ORIGIN_FILE, ROOT, bindOutputOrigin, outDir, outputRoot, paths, projectDir, scratchProjectsDir } from '../src/core/paths.js';
+import { ORIGIN_FILE, ROOT, bindOutputOrigin, outDir, outputRoot, paths, projectDir, recordedPath, scratchProjectsDir } from '../src/core/paths.js';
 
 let root: string;
 beforeEach(() => {
@@ -85,6 +85,40 @@ describe('commands in a scratch projects tree', () => {
     expect(fs.existsSync(path.join(ROOT, 'projects', id))).toBe(false);
     expect(tracked()).toBe(before);
   }, 30_000);
+
+  // Regression (Graphify review of pull request 7): `states` looked for the film under the path as production.json
+  // records it, so a film recorded through $FAE_OUTPUT_DIR (an output directory outside the checkout) was reported "not in
+  // this container" while it was there. It resolves the recorded path now, as review, approve and deliver do.
+  it('states finds a film recorded through $FAE_OUTPUT_DIR, and still reports one that is gone', () => {
+    const id = 'testbed-states-scratch'; // in no tracked tree
+    const projects = path.join(root, 'projects');
+    const out = path.join(root, 'out');
+    fs.mkdirSync(path.join(projects, id), { recursive: true });
+    const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'testbeds', 'testbed-temporal-reference', 'project.json'), 'utf8'));
+    fs.writeFileSync(path.join(projects, id, 'project.json'), JSON.stringify({ ...spec, id }, null, 2) + '\n');
+    const film = path.join(out, id, 'final', `${id}.draft.mp4`);
+    fs.mkdirSync(path.dirname(film), { recursive: true });
+    fs.writeFileSync(film, 'film bytes');
+    const recorded = `$FAE_OUTPUT_DIR/${id}/final/${id}.draft.mp4`;
+    expect(recordedPath(film, { root: ROOT, output: out })).toBe(recorded); // as the register stage records it
+    const output = { file: recorded, sha256: '0'.repeat(64), bytes: 10, duration: 1 };
+    const history = [{ runId: 'r1', startedAt: '', status: 'awaiting-approval', quality: 'draft', stages: {}, output }];
+    fs.writeFileSync(path.join(projects, id, 'production.json'), JSON.stringify({ project: id, approvals: {}, history }, null, 2) + '\n');
+    // run outside the checkout: the answer must not depend on the current directory
+    const states = () =>
+      spawnSync(path.join(ROOT, 'node_modules', '.bin', 'tsx'), [path.join(ROOT, 'src', 'cli', 'main.ts'), 'states', id], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, FAE_PROJECTS_DIR: projects, FAE_OUTPUT_DIR: out },
+      });
+    const there = states();
+    expect(there.status).toBe(0);
+    expect(there.stdout).toContain(`last film:           ${recorded} (draft)\n`);
+    fs.rmSync(film);
+    const gone = states();
+    expect(gone.status).toBe(0);
+    expect(gone.stdout).toContain(`last film:           ${recorded} (draft) — file not in this container\n`);
+  }, 60_000);
 });
 
 describe('output directory bound to one projects tree', () => {
