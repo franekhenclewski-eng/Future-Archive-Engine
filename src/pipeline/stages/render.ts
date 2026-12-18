@@ -3,6 +3,12 @@
  * (jobs.ts: one job per shot, longest first), run by the scheduler (scheduler.ts) on the run's browser sessions (one
  * per chromium slot, reused across shots, a fresh one after a failed attempt) and the one Blender slot. What the jobs
  * do is recorded as evidence in output/<id>/runs/<runId>/ (jobs.json, events.jsonl, progress.json).
+ *
+ * Resources (ADR-043, docs/production/adr/ADR-043-resources-retention.md): the planner sees each shot's kept frames
+ * (resources.ts keptFrameInspector: what a resume would reuse, what is stale), a job that keeps frames is admitted only
+ * when they fit on the disk beside the reserve (config/render.json frames.reserveMB) and what the jobs in flight still
+ * write, else the run ends interrupted (`disk: need X, free Y`); a full disk during a job is never retried
+ * (DiskFullError); the resident memory of the run's processes is sampled every 2 s (each job's peak, the stage's peak).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,12 +23,15 @@ import { prepareIdentityModels, shotModels } from '../identity-models.js';
 import { ensureGeneratedBodies } from '../generated-bodies.js';
 import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualShotKey } from '../cache.js';
 import { saveState, shotFile, type ShotState } from '../state.js';
-import { assertFrameOptionsAvailable, renderOneShot, type SerialSlot } from '../shot-render.js';
-import { NO_FRAME_INSPECTION, needs, type RenderStats, type RunContext } from '../run-context.js';
+import { assertFrameOptionsAvailable, frameModeOf, framePolicy, renderOneShot, type SerialSlot } from '../shot-render.js';
+import { diskCheck, freeBytes, keptFrameInspector, renderJobDiskBytes, treeRssMB, type KeptFrameSet } from '../resources.js';
+import { loadBenchmarks, type RenderBenchmarks } from '../estimate.js';
+import { loadRenderConfig } from '../../core/config.js';
+import { needs, type FrameInspectionSummary, type InspectFrames, type RenderStats, type RunContext } from '../run-context.js';
 import type { HistoryEntry } from '../production.js';
 import { PROGRESS_INTERVAL_MS, appendEvent, writeProgress, writeRunFile, type JournalRun } from '../journal.js';
 import { RENDER_RETRY, cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, type Job, type JobGraph } from '../jobs.js';
-import { SessionPool, runJobs, type ExecutorContext, type FailurePolicy, type GraphResult, type SchedulerEvent } from '../scheduler.js';
+import { SessionPool, runJobs, type DiskAdmission, type ExecutorContext, type FailurePolicy, type GraphResult, type SchedulerEvent } from '../scheduler.js';
 
 /** How often a Three.js shot is tried at most before the run gives it up (each failed attempt reopens the browser session). */
 export const SHOT_ATTEMPTS = RENDER_RETRY.threejs.attempts;
@@ -36,6 +45,14 @@ export interface RenderStageDeps {
   /** memory this process may still use (MB) */
   memory: () => number;
   cpus: () => number;
+  /** free bytes on the file system of a directory (null: cannot be read; the disk check then admits) */
+  freeBytes: (dir: string) => number | null;
+  /** the resident memory of the run's processes now (MB), sampled every 2 s; null: not readable here */
+  rss: () => number | null;
+  /** the measured frame sizes (config/render-benchmarks.json); undefined: the bounds are used */
+  bench: () => RenderBenchmarks | undefined;
+  /** the planner's view of kept frames; default: the shot's frame folder (resources.ts keptFrameInspector) */
+  inspect?: InspectFrames;
 }
 
 const DEFAULT_DEPS: RenderStageDeps = {
@@ -45,7 +62,45 @@ const DEFAULT_DEPS: RenderStageDeps = {
   verifyShot: verifyShotFile,
   memory: availableMemoryMB,
   cpus: () => os.cpus().length,
+  freeBytes,
+  rss: () => treeRssMB(),
+  bench: () => {
+    try {
+      return loadBenchmarks();
+    } catch {
+      return undefined;
+    }
+  },
 };
+
+/** What the planner saw of a shot's kept frames (jobs.json `frames`, the render report). */
+export interface PlannedFrames {
+  /** frames kept in the folder (recorded) */
+  kept: number;
+  /** frames a resume reuses */
+  reusable: number;
+  /** kept frames the render discards: stale, or a partial Three.js set on a tier that is not resume-capable */
+  discard: number;
+  reason?: string;
+  /** recorded inputs that could not be re-checked at plan time */
+  unchecked?: string[];
+}
+
+/** What the planner saw of one shot's kept set, as recorded (null when nothing is kept). */
+export function plannedFrames(set: KeptFrameSet | null, summary: FrameInspectionSummary | null): PlannedFrames | null {
+  if (!set?.inspection.manifest || set.inspection.released) return null;
+  const kept = set.inspection.recorded;
+  if (!summary) return { kept, reusable: 0, discard: 0, reason: 'not used by this run' };
+  if (summary.stale) return { kept, reusable: 0, discard: kept, reason: `stale: ${set.stale.map((d) => `${d.fact} ${d.was.slice(0, 16)} → ${d.now.slice(0, 16)}`).join('; ')}` };
+  const discard = Math.max(0, kept - summary.reusable);
+  return {
+    kept,
+    reusable: summary.reusable,
+    discard,
+    ...(discard && summary.reusable === 0 && set.inspection.reusable > 0 ? { reason: `${set.quality} is not resume-capable for ${set.backend}: rendered again from frame 0` } : {}),
+    ...(set.unchecked.length ? { unchecked: set.unchecked } : {}),
+  };
+}
 
 /** The render stage's failure policy: the jobs in flight finish, no new shot starts, nothing is retried (ADR-036). */
 const FAILURE_POLICY: FailurePolicy = 'drain';
@@ -148,8 +203,41 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
     if (problem) log.warn('cached shot is unusable — re-rendering', { shot: id, problem });
     else log.info('shot up to date (cached, verified)', { shot: id });
   }
-  // no kept-frame inspection yet (frame persistence, ADR-037, wires it here): no shot has kept frames, each one renders whole
-  const graph = planJobs({ runId: ctx.runId, ...source, verified, inspect: NO_FRAME_INSPECTION, size: { width: quality.width, height: quality.height } });
+  // the kept frames of each shot (ADR-037): what a resume reuses, what is stale (evidence: the shot render decides by key)
+  const policy = framePolicy();
+  const threejsKept = frameModeOf(opts, 'threejs', policy.persist) === 'png';
+  const planned: Record<string, PlannedFrames> = {};
+  const inspect: InspectFrames =
+    deps.inspect ??
+    keptFrameInspector(ctx.projectId, spec, {
+      threejsKept,
+      runtimeHash,
+      shotKeys: keys,
+      capable: policy.capable,
+      hash: false,
+      onInspect: (shot, set, summary) => {
+        const p = plannedFrames(set, summary);
+        if (p) planned[shot] = p;
+      },
+    });
+  const graph = planJobs({ runId: ctx.runId, ...source, verified, inspect, size: { width: quality.width, height: quality.height } });
+  for (const [shot, p] of Object.entries(planned)) if (p.discard) log.info('kept frames the render discards', { shot, ...p });
+  // what each job writes that the disk check admits: the frames it keeps and has still to render (ADR-043)
+  const bench = deps.bench();
+  const cfg = loadRenderConfig();
+  for (const id of graph.order) {
+    const j = graph.jobs[id];
+    if (j.state === 'done') continue;
+    const backend = backends.shots[j.shot!].backend;
+    const toRender = j.frames ? j.frames[1] - j.frames[0] : (j.progress?.total ?? 0) - (j.progress?.reused ?? 0);
+    const bytes = renderJobDiskBytes({ spec, quality: opts.quality, backend, kept: backend === 'cycles' || threejsKept, frames: toRender, bench, cfg });
+    if (bytes > 0) j.slots.diskBytes = bytes;
+  }
+  const disk = (bytes: number, inFlight: number): DiskAdmission => {
+    const d = diskCheck({ dir: dirs.base, bytes, inFlight, reserveMB: cfg.frames.reserveMB, free: deps.freeBytes });
+    if (!d.ok) log.error('a render job does not fit on the disk: the run stops (interrupted, disk)', { need: d.need, free: d.free, detail: d.detail });
+    return { ok: d.ok, detail: d.detail };
+  };
   const jobOf = new Map(graph.order.map((id) => [graph.jobs[id].shot!, graph.jobs[id]]));
   const pending = graph.order.filter((id) => graph.jobs[id].state !== 'done').map((id) => graph.jobs[id].shot!);
   const plan = planWorkers({ requested: opts.workers, cpus: deps.cpus(), availableMB: deps.memory(), perWorkerMB: WORKER_MEMORY_MB[opts.quality], pending: pending.length });
@@ -173,7 +261,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const pool = new SessionPool((slot) => deps.openSession(quality, workerLog(slot)));
   const run: JournalRun = { projectId: ctx.projectId, runId: ctx.runId, journal: ctx.journal };
   const slots = { chromium: workers, blender: 1, ffmpeg: 1 };
-  const journal = renderJournal(ctx, run, graph, { t0, slots, pool });
+  const journal = renderJournal(ctx, run, graph, { t0, slots, pool, planned, reserveMB: cfg.frames.reserveMB });
 
   const renderFrames = async (job: Readonly<Job>, x: ExecutorContext) => {
     const id = job.shot!;
@@ -238,13 +326,13 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
     result = await runJobs(
       graph,
       { 'render-frames': renderFrames },
-      { slots, memory: deps.memory, signal: ctx.signal, isCancel: () => cancelRequested(run), failurePolicy: FAILURE_POLICY, onEvent: journal.onEvent },
+      { slots, memory: deps.memory, disk, rss: deps.rss, signal: ctx.signal, isCancel: () => cancelRequested(run), failurePolicy: FAILURE_POLICY, onEvent: journal.onEvent },
     );
   } finally {
     await pool.closeAll();
   }
   for (const e of [...pool.closeErrors, ...result.listenerErrors]) log.warn('render stage: a browser session or the run journal reported an error', { error: e.message.slice(0, 300) });
-  journal.settled();
+  journal.settled(result.peakRssMB);
   renderStats.seconds = (Date.now() - t0) / 1000;
   const failure = renderStageError(result);
   if (failure) throw failure;
@@ -258,9 +346,15 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
  * progress.json (at every transition, and at most every 2 s while frames come in). A write that fails is logged once and
  * the render goes on. Also closes a browser session once no job will need its slot again (as a worker without shots did).
  */
-function renderJournal(ctx: RunContext, run: JournalRun, graph: JobGraph, o: { t0: number; slots: Record<string, number>; pool: SessionPool<RuntimeSession> }) {
+function renderJournal(
+  ctx: RunContext,
+  run: JournalRun,
+  graph: JobGraph,
+  o: { t0: number; slots: Record<string, number>; pool: SessionPool<RuntimeSession>; planned: Record<string, PlannedFrames>; reserveMB: number },
+) {
   const log = ctx.log;
   let warned = false;
+  let peakRssMB: number | undefined;
   const attemptStart = new Map<string, number>();
   const safe = (what: string, write: () => void) => {
     try {
@@ -273,7 +367,19 @@ function renderJournal(ctx: RunContext, run: JournalRun, graph: JobGraph, o: { t
   };
   const writeJobs = () =>
     safe('jobs.json', () =>
-      writeRunFile(run, 'jobs.json', { schema: 'fae.jobs/1', runId: graph.runId, stage: 'render', failurePolicy: FAILURE_POLICY, slots: o.slots, order: graph.order, jobs: graph.jobs }),
+      writeRunFile(run, 'jobs.json', {
+        schema: 'fae.jobs/1',
+        runId: graph.runId,
+        stage: 'render',
+        failurePolicy: FAILURE_POLICY,
+        slots: o.slots,
+        order: graph.order,
+        jobs: graph.jobs,
+        // ADR-043: the kept frames the plan found, the disk reserve the admission kept, the stage's peak resident memory
+        frames: o.planned,
+        disk: { reserveMB: o.reserveMB },
+        ...(peakRssMB !== undefined ? { peakRssMB } : {}),
+      }),
     );
   const progress = (force: boolean) =>
     safe('progress.json', () => {
@@ -323,7 +429,8 @@ function renderJournal(ctx: RunContext, run: JournalRun, graph: JobGraph, o: { t
       // a slot no job will use again gives its browser back now, not at the end of the stage
       if (e.from === 'running' && e.grant?.chromium !== undefined && !needsChromiumLater()) void o.pool.discard(e.grant.chromium);
     },
-    settled() {
+    settled(peak?: number) {
+      peakRssMB = peak;
       writeJobs();
       progress(true);
     },
