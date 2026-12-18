@@ -449,8 +449,10 @@ export interface StepRun {
   runId?: string;
   /** the parsed report; undefined when there is none */
   report?: unknown;
-  /** the child's exit code; null when the run was reused (not run here) or did not start */
+  /** the child's exit code; null when the run was reused (not run here), did not start, or was ended by a signal */
   exitCode: number | null;
+  /** the signal that ended the child, when it did not exit by itself */
+  signal?: string;
   reused: boolean;
   /** stdout of the step (the reference check's result is only printed) */
   output?: string;
@@ -687,7 +689,9 @@ export function propertyRows(runs: StepRun[], properties: readonly RendererPrope
 export function stepSummary(run: StepRun): StepSummary {
   const { step } = run;
   const base = { id: step.id, tool: step.tool, project: step.project, runId: run.runId, dir: run.dir, reused: run.reused, exitCode: run.exitCode, seconds: run.seconds, load: run.load };
-  const exitNote = run.exitCode ? [`exit code ${run.exitCode}`] : [];
+  // a step run here that ended without an exit code was killed (or never started): never a finished run
+  const abnormal = !run.reused && run.exitCode === null;
+  const exitNote = run.exitCode ? [`exit code ${run.exitCode}`] : abnormal && run.signal ? [`ended by ${run.signal}`] : [];
   if (step.tool === 'reference-library') {
     if (run.output === undefined) return { ...base, status: 'not-run', detail: [run.error ?? 'did not run'] };
     const entries = parseReferenceCheck(run.output);
@@ -717,7 +721,7 @@ export function stepSummary(run: StepRun): StepSummary {
     }
   }
   if (missing.length) return { ...base, status: 'incomplete', detail };
-  if (run.exitCode) return { ...base, status: 'incomplete', detail: [...exitNote, 'the tool failed although its report looks complete'] };
+  if (run.exitCode || abnormal) return { ...base, status: 'incomplete', detail: [...exitNote, `the tool ${run.exitCode ? 'failed' : 'did not exit normally'} although its report looks complete`] };
   return { ...base, status: 'ok', detail: step.tool === 'parity' ? ['parity verdict: acceptable'] : [] };
 }
 

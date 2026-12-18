@@ -315,6 +315,13 @@ describe('summarise: the tools own verdicts, folded per property', () => {
     expect(s.verdict.exitCode).toBe(2);
   });
 
+  it('a tool run here that was killed by a signal (no exit code) is incomplete, even with a complete report; a reused run is not', () => {
+    const s = summarise(quickRuns({ baseline: { exitCode: null, signal: 'SIGKILL' }, 'parity-material': { exitCode: null, reused: true } }));
+    expect(s.steps.find((x) => x.id === 'baseline')).toMatchObject({ status: 'incomplete', detail: ['ended by SIGKILL', 'the tool did not exit normally although its report looks complete'] });
+    expect(s.steps.find((x) => x.id === 'parity-material')!.status).toBe('ok');
+    expect(s.verdict.exitCode).toBe(2);
+  });
+
   it('a CHANGED reference scene fails the suite, in the properties whose region and metric changed', () => {
     const output = ['metal-glass            CHANGED', '   cycles reflective luminance: 0.2 → 0.3 (limit 0.05)', 'emergency-smoke        matches', ''].join('\n');
     const s = summarise(quickRuns({ 'reference-check': { output, exitCode: 1 } }), { coverage: COVERAGE });

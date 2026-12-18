@@ -22,8 +22,9 @@
  * Output: $FAE_OUTPUT_DIR/_renderers/<run>/summary.json and summary.md; one `renderer-compare` line in
  * docs/benchmarks/history.jsonl unless --no-history. Exit code 0: every step reported and every verdict passed;
  * 1: parity's own verdict is not acceptable (a regression or new failure of the total pair, or an error) or the
- * reference check found a CHANGED scene; 2: incomplete (a step wrote no report or left out a shot). The suite reads
- * the tools' own verdicts and changes no limit. An error of the suite itself (an unreadable --reuse directory) exits 2.
+ * reference check found a CHANGED scene; 2: incomplete (a step wrote no report, left out a shot, or its tool exited
+ * non-zero or was ended by a signal). The suite reads the tools' own verdicts and changes no limit. An error of the
+ * suite itself (a --reuse directory that is not a comparison run) exits 2.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -109,7 +110,7 @@ function readReport(tool: SuiteTool, dir: string): { report?: unknown; error?: s
 }
 
 /** Run one tool; its output goes to the console and to <step>.log, stdout is also returned. */
-function runTool(step: SuiteStep, args: string[], logFile: string): Promise<{ code: number | null; stdout: string }> {
+function runTool(step: SuiteStep, args: string[], logFile: string): Promise<{ code: number | null; signal?: string; stdout: string }> {
   const script = path.join(paths.root, TOOL_SCRIPTS[step.tool]);
   const full = [...args, ...(!HISTORY && step.history ? ['--no-history'] : [])];
   const log = fs.createWriteStream(logFile);
@@ -131,9 +132,10 @@ function runTool(step: SuiteStep, args: string[], logFile: string): Promise<{ co
       log.end(`\n${e.message}\n`);
       resolve({ code: null, stdout });
     });
-    child.on('close', (code) => {
-      log.end();
-      resolve({ code, stdout });
+    child.on('close', (code, signal) => {
+      if (signal) log.end(`\nended by ${signal}\n`);
+      else log.end();
+      resolve({ code, ...(signal ? { signal } : {}), stdout });
     });
   });
 }
@@ -191,9 +193,9 @@ async function main() {
     const before = new Set(listDirs(root));
     const loadBefore = load();
     const t0 = Date.now();
-    const { code, stdout } = await runTool(step, args, path.join(out, `${step.id}.log`));
+    const { code, signal, stdout } = await runTool(step, args, path.join(out, `${step.id}.log`));
     const seconds = Math.round((Date.now() - t0) / 100) / 10;
-    const timing = { seconds, load: { before: loadBefore, after: load() } };
+    const timing = { seconds, load: { before: loadBefore, after: load() }, ...(signal ? { signal } : {}) };
     if (step.tool === 'reference-library') {
       runs.push({ step, exitCode: code, reused: false, output: stdout, expectedShots: expected, ...timing });
       continue;

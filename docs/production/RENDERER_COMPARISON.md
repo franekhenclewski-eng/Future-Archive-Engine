@@ -40,9 +40,9 @@ npx tsx src/cli/renderer-compare.ts --dry-run              # print the steps
 
 **Exit code.** 0: every step reported and every verdict passed. 1: parity's own verdict is not acceptable (a
 regression or a new failure of the total pair, or a comparison error), or the reference check found a CHANGED scene.
-2: incomplete: a step wrote no report, a report lacks a shot the step asked for, a tool exited non-zero although its
-report looks complete, or the suite itself failed (an unreadable `--reuse` directory). A failure outranks
-incompleteness.
+2: incomplete: a step wrote no report, a report lacks a shot the step asked for, a tool exited non-zero or was ended
+by a signal although its report looks complete, or the suite itself failed (a `--reuse` directory that is not a run
+of a comparison tool, or a run of another testbed). A failure outranks incompleteness.
 
 ## How a property's status is read
 
