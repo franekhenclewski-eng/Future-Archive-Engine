@@ -13,7 +13,8 @@
  *  - refuses `extensionsRequired` FAE cannot honour (an asset that needs them would render wrong), and lists every
  *    used extension the renderers drop, so no feature is lost silently;
  *  - checks every accessor and buffer view against its buffer (no read past the end), counting an accessor's bytes
- *    with a byteStride only when the stride is one glTF allows (a multiple of 4 from 4 to 252, at least one element);
+ *    with a byteStride only when the stride is one glTF allows (a multiple of 4 from 4 to 252, at least one element,
+ *    at most the view's byteLength);
  *  - reports geometry (meshes, primitives, vertices, triangles), skins (joint counts, influences per vertex),
  *    morph targets, animations, materials (and which features each uses), images and the bounding box;
  *  - reads the scale: glTF is metres and +Y up by specification; a figure whose height is not a plausible metre value
@@ -287,6 +288,11 @@ export function readGltf(file: string, bytes: Uint8Array): GltfReadResult {
     // does), and an accessor's bytes cannot be counted with a stride outside the range: nothing is read against it
     if (v.byteStride !== undefined && (v.byteStride < 4 || v.byteStride > 252 || v.byteStride % 4 !== 0)) {
       add('error', `bufferView ${i}: byteStride ${v.byteStride} is not a multiple of 4 from 4 to 252`);
+      viewSized[i] = false;
+    } else if (v.byteStride !== undefined && v.byteStride > v.byteLength) {
+      // the same section: at most the view's byteLength. Three.js reads count × byteStride bytes, so even one element
+      // through a view shorter than its stride reads past the view
+      add('error', `bufferView ${i}: byteStride ${v.byteStride} is longer than the view (${v.byteLength} bytes)`);
       viewSized[i] = false;
     }
   });

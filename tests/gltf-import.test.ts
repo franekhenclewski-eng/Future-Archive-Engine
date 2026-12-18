@@ -139,6 +139,27 @@ describe('glTF reader', () => {
     expect(read(8, 3, int16)).toEqual([]);
   });
 
+  // glTF 2.0, "Buffer Views": a byteStride is also at most the view's byteLength. Three.js reads count × byteStride
+  // bytes, so one element through a view shorter than its stride already reads past the view (GLTFLoader: "Invalid
+  // typed array length"); the reader counted only the element and accepted the asset
+  it('refuses a byteStride longer than its buffer view', () => {
+    const read = (byteStride: number, count: number) => {
+      const { j, bin } = doc((d) => {
+        d.bufferViews[0].byteStride = byteStride;
+        d.accessors[0].count = count;
+      });
+      const r = readGltf('a.glb', glb(j, bin));
+      expect(gltfAccepted(r)).toBe(errors(r).length === 0);
+      return errors(r);
+    };
+    // the view holds 36 bytes: a stride of 36 is the longest one it allows
+    expect(read(36, 1)).toEqual([]);
+    expect(read(40, 1)).toEqual(['bufferView 0: byteStride 40 is longer than the view (36 bytes)']);
+    expect(read(252, 1)).toEqual(['bufferView 0: byteStride 252 is longer than the view (36 bytes)']);
+    // the accessor's own bounds check is unchanged for a stride the view allows
+    expect(read(36, 2)).toEqual(['accessor 0: needs 48 bytes, its bufferView has 36']);
+  });
+
   it('flags a figure exported in centimetres and more than four influences', () => {
     const { j, bin } = doc((d) => {
       d.accessors[0].max = [50, 175, 0];

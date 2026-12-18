@@ -203,12 +203,14 @@ cycles engine changelogs.
   event without a listener, which ended the process. The test of the encoder's exit code that could never be true is
   gone (`ffmpegPipe` rejects on any exit but 0). Tests in `tests/ffmpeg-pipe.test.ts` (failed on the old code).
 - glTF reader (`readGltf`): a buffer view's `byteStride` that glTF 2.0 does not allow is an error finding, and the
-  asset is refused. That is a stride that is not a multiple of 4 from 4 to 252, or one shorter than the element of an
-  accessor that reads through the view. The reader used any non-negative integer as the stride, so with
-  `byteStride: 0` or a short stride it counted fewer bytes than a loader reads, and it accepted an accessor that reads
-  past its buffer view (Three.js fails on such an asset). The 352 `.glb` and `.gltf` files on the development
-  container give the same result as before. Test "refuses a byteStride outside the glTF range, or shorter than the
-  element, instead of counting bytes with it" in `tests/gltf-import.test.ts` (failed on the old code).
+  asset is refused. That is a stride that is not a multiple of 4 from 4 to 252, one longer than the view's
+  `byteLength`, or one shorter than the element of an accessor that reads through the view. The reader used any
+  non-negative integer as the stride, so with `byteStride: 0` or a short stride it counted fewer bytes than a loader
+  reads, and it accepted an accessor that reads past its buffer view (Three.js fails on such an asset). A stride longer
+  than its view was accepted for a single element, and Three.js reads `count × byteStride` bytes, past the view. The
+  310 `.glb` and `.gltf` files on the development container give the same result as before. Tests "refuses a
+  byteStride outside the glTF range, or shorter than the element, instead of counting bytes with it" and "refuses a
+  byteStride longer than its buffer view" in `tests/gltf-import.test.ts` (failed on the old code).
 - `character gltf`: an external buffer or image that is not a regular file (a directory of that name, a socket, a
   FIFO, a device) or that cannot be read (a file without read permission) is an error finding in the report,
   `referenced by the asset and not readable as a file next to it (<reason>)`, with `not a regular file` or the error
