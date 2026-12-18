@@ -24,9 +24,10 @@ import { approveFilm } from '../src/cli/commands/approve.js';
 import { command as deliverCommand } from '../src/cli/commands/deliver.js';
 import { outDir } from '../src/core/paths.js';
 import { confirmRetrieval, recordReceipt, resolveStoredPath, type CatalogueEntry } from '../src/pipeline/catalogue.js';
-import { deliverVersion } from '../src/pipeline/deliver.js';
+import { deliverVersion, retrievalCheck } from '../src/pipeline/deliver.js';
+import { fileSha256 } from '../src/pipeline/production.js';
 import { CLAUDE_ARTIFACT_MAX_BYTES, TRANSPORTS, insideDir, isCloudContainer, repositoryIsPrivate, stagedLine, targetOf, transportOf, type TransportContext } from '../src/pipeline/transports/index.js';
-import { ID, deliveryFixture, entry, register, scratch, type DeliveryFixture } from './delivery-fixtures.js';
+import { ID, deliveryFixture, entry, register, rewriteInPackage, scratch, type DeliveryFixture } from './delivery-fixtures.js';
 
 const { local, outbox } = TRANSPORTS;
 const github = TRANSPORTS['github-artifact'];
@@ -271,6 +272,49 @@ describe('transports end to end on a real version', () => {
     expect(log.join('\n')).toMatch(/recorded: delivery local:.* is automated/);
     expect(entry(1).deliveries[0].retrieval).toMatchObject({ state: 'automated', manifestVerified: true, decodeOk: true, framesDecoded: f.fx.timeline.totalFrames });
     process.exitCode = 0;
+  }, 60_000);
+
+  it('a package whose manifest names a film it does not list fails the check (the preview and the poster are not the film)', async () => {
+    root = scratch('fae-tr-');
+    await register(f, 'final');
+    const r = await deliverVersion(ID, { version: 1 });
+    const copy = path.join(root, 'retrieved');
+    fs.cpSync(r.package.dir, copy, { recursive: true });
+    const film = `${ID}-v0001-final.mp4`;
+    fs.chmodSync(path.join(copy, film), 0o644);
+    fs.rmSync(path.join(copy, film));
+    const mf = path.join(copy, 'manifest.json');
+    fs.chmodSync(mf, 0o644);
+    const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
+    m.files = m.files.filter((x: { path: string }) => x.path !== film);
+    fs.writeFileSync(mf, JSON.stringify(m, null, 2));
+    expect(m.film.file).toBe(film);
+    const check = await retrievalCheck(copy);
+    expect(check).toMatchObject({ ok: false, manifestVerified: true, decodeOk: false });
+    expect(check.problems.join('\n')).toMatch(new RegExp(`the film ${ID}-v0001-final\\.mp4 that manifest\\.json names is not among its files`));
+  }, 60_000);
+
+  it('`fae deliver --verify` of a local package that changed after delivery (its manifest rewritten to match) fails and records nothing', async () => {
+    root = scratch('fae-tr-');
+    await register(f, 'final');
+    const r = await deliverVersion(ID, { version: 1, transport: local, context: ctxOf() });
+    const delivered = r.delivery!.manifestSha256;
+    const now = rewriteInPackage(r.package.dir, 'README.md');
+    expect(now).not.toBe(delivered);
+    vi.stubEnv('CLAUDE_CODE_REMOTE', '');
+    vi.stubEnv('GITHUB_ACTIONS', '');
+    const log: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((s: unknown) => void log.push(String(s)));
+    try {
+      await deliverCommand.run(parseArgs(['deliver', '--verify', r.package.dir]));
+      expect(process.exitCode).toBe(1);
+    } finally {
+      process.exitCode = 0;
+    }
+    expect(log.join('\n')).toMatch(/not the .* that delivery local:\S+ recorded: the package changed after it was delivered/);
+    expect(log.join('\n')).not.toMatch(/recorded: delivery/);
+    expect(entry(1).deliveries[0].retrieval.state).toBe('staged');
+    expect(fileSha256(path.join(r.package.dir, 'manifest.json'))).toBe(now);
   }, 60_000);
 
   it('`fae deliver` prints "staged for …; retrieval not verified", never "available for download"; a value after a space is refused', async () => {

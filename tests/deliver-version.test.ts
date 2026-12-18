@@ -22,7 +22,9 @@ import { CommandNotAllowedError } from '../src/pipeline/lifecycle.js';
 import { fileSha256, updateRecord } from '../src/pipeline/production.js';
 import { TRANSPORTS } from '../src/pipeline/transports/index.js';
 import type { TransportContext } from '../src/pipeline/transports/types.js';
-import { ID, cat, deliveryFixture, entry, holdRunLock, register, scratch, snapshot, type DeliveryFixture } from './delivery-fixtures.js';
+import { parseArgs } from '../src/cli/args.js';
+import { command as deliverCommand } from '../src/cli/commands/deliver.js';
+import { ID, cat, deliveryFixture, entry, holdRunLock, register, rewriteInPackage, scratch, snapshot, type DeliveryFixture } from './delivery-fixtures.js';
 
 const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deliver-version-'));
 let f: DeliveryFixture;
@@ -142,6 +144,24 @@ describe('deliver by version: the package', () => {
     expect(verifyDelivery(second.package.dir).problems).toEqual([]);
   }, 60_000);
 
+  it('a package whose files and manifest.json were both rewritten is not reused (its files are not what the inputs make)', async () => {
+    root = scratch('fae-dv-');
+    await register(f, 'final');
+    const first = await deliverVersion(ID, { version: 1 });
+    const key = readJson(path.join(first.package.dir, 'manifest.json')).package.key;
+    const sha = rewriteInPackage(first.package.dir, 'README.md');
+    // consistent: the re-hash finds nothing wrong, and the key the package carries is unchanged
+    expect(verifyDelivery(first.package.dir).problems).toEqual([]);
+    expect(readJson(path.join(first.package.dir, 'manifest.json')).package.key).toBe(key);
+    const second = await deliverVersion(ID, { version: 1 });
+    expect(second.package.reused).toBe(false);
+    expect(second.package.dir).not.toBe(first.package.dir);
+    expect(fileSha256(path.join(first.package.dir, 'manifest.json'))).toBe(sha); // left as it was found
+    expect(fs.readFileSync(path.join(second.package.dir, 'README.md'), 'utf8')).not.toContain('changed after delivery');
+    // the new package is what the inputs make: the next delivery reuses it
+    expect((await deliverVersion(ID, { version: 1 })).package).toMatchObject({ reused: true, dir: second.package.dir });
+  }, 60_000);
+
   it('names every package anew: the version, the time and a random suffix', () => {
     const at = new Date('2026-12-18T19:04:05.678Z');
     expect(versionPackageName(7, at, 'a1b2c3')).toBe('v0007-20261218T190405Z-a1b2c3');
@@ -153,6 +173,45 @@ describe('deliver by version: the package', () => {
 });
 
 describe('deliver by version: refusals write nothing', () => {
+  it('an id that is not a plain name is refused before any directory is made for it', async () => {
+    root = scratch('fae-dv-');
+    for (const bad of ['../escaped', 'x/../../escaped-too']) {
+      expect(() => deliver(bad)).toThrow(/Invalid project id/);
+      await expect(deliverVersion(bad)).rejects.toThrow(/Invalid project id/);
+    }
+    // nothing beside the scratch output directory (output/../escaped would be root/escaped)
+    expect(fs.readdirSync(root).sort()).toEqual(['projects']);
+  });
+
+  it("`fae deliver <id>` of a production whose versions are all QC-failed is refused, not given batch 1's package of that film", async () => {
+    root = scratch('fae-dv-');
+    await register(f, 'final', { qc: { status: 'fail', production: { state: 'blocked', blockers: ['QC FAIL'] }, qcEngine: 'qc@1.0.0' } });
+    expect(entry(1).status).toBe('qc-failed');
+    // a last film batch 1's deliver could package: the history run names the working film, the QC report is for it
+    const o = outDir(ID);
+    const film = path.join(o.final, `${ID}.mp4`);
+    fs.writeFileSync(path.join(o.qc, 'report.json'), JSON.stringify({ ...readJson(path.join(o.qc, 'report.json')), file: film }));
+    await updateRecord(
+      ID,
+      (r) =>
+        void r.history.push({
+          runId: 'run-last',
+          startedAt: '2026-12-18T19:00:00.000Z',
+          finishedAt: '2026-12-18T19:01:00.000Z',
+          status: 'succeeded',
+          quality: 'final',
+          stages: {},
+          qc: 'fail',
+          output: { file: film, sha256: fileSha256(film), bytes: fs.statSync(film).size, duration: 2 },
+        }),
+    );
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const e = await deliverCommand.run(parseArgs(['deliver', ID])).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(CommandNotAllowedError);
+    expect((e as Error).message).toMatch(/no version in review or approved to deliver \(versions: v0001 final qc-failed\)/);
+    expect(fs.existsSync(path.join(o.base, 'delivery'))).toBe(false);
+  }, 60_000);
+
   /** what a refused delivery must leave as it was */
   const state = () => [
     fs.existsSync(path.join(outDir(ID).base, 'delivery'))

@@ -136,3 +136,21 @@ export function snapshot(dir: string): Array<[string, number, number, string]> {
       return [n, st.ino, st.mtimeMs, fileSha256(path.join(dir, n))];
     });
 }
+
+/**
+ * Change file `name` of package `dir` after delivery and rewrite its manifest.json to match (a whole, consistent
+ * rewrite: verifyDelivery finds nothing wrong with it). Returns the new manifest.json SHA-256.
+ */
+export function rewriteInPackage(dir: string, name: string): string {
+  const file = path.join(dir, name);
+  fs.chmodSync(file, 0o644);
+  fs.appendFileSync(file, 'changed after delivery\n');
+  const mf = path.join(dir, 'manifest.json');
+  fs.chmodSync(mf, 0o644);
+  const m = JSON.parse(fs.readFileSync(mf, 'utf8')) as { files: Array<{ path: string; sha256: string; bytes: number }> };
+  const listed = m.files.find((f) => f.path === name)!;
+  listed.sha256 = fileSha256(file);
+  listed.bytes = fs.statSync(file).size;
+  fs.writeFileSync(mf, JSON.stringify(m, null, 2) + '\n');
+  return fileSha256(mf);
+}
