@@ -577,7 +577,7 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   lands" in `tests/atomic-write.test.ts` (failed on the old code).
 - Appearance: items whose `delete_verts` list MakeHuman helper vertices can be dressed again (female_casualsuit01,
   female_elegantsuit01, female_sportsuit01, male_casualsuit02, shoes01, shoes02, shoes06, so every end-to-end outfit).
-  This was a regression from the code-scanning autofix merged in PR #8 (894a9b9). It bounded the list in
+  This was a regression from the code-scanning autofix merged in pull request 9 (894a9b9). It bounded the list in
   `appearance_gen.py` `main()` by the body's 13380 vertices. But `delete_verts` index the whole base mesh, helpers
   included (19158 vertices, the count `validateMhclo` already uses), so the dressing stopped with "delete_verts range
   13662 - 13837 outside 0..13379". The bound is now the vertex count of the base mesh the fitting indexes. As before

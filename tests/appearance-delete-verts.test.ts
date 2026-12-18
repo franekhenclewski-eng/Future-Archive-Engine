@@ -1,8 +1,8 @@
 /**
  * MakeHuman's `delete_verts` (the skin an item hides, kept as a render mask) index the base mesh, helper geometry
  * included: base.obj has 19158 vertices, the body (group `body`) is 0..13379 and the helpers follow it. The
- * code-scanning autofix merged in PR #8 (894a9b9) bounded the list in appearance_gen.py main() by the body's vertex
- * count instead, so every item that lists a helper vertex (female_casualsuit01, female_elegantsuit01,
+ * code-scanning autofix merged in pull request 9 (894a9b9) bounded the list in appearance_gen.py main() by the body's
+ * vertex count instead, so every item that lists a helper vertex (female_casualsuit01, female_elegantsuit01,
  * female_sportsuit01, male_casualsuit02, shoes01, shoes02, shoes06: every end-to-end outfit) stopped the dressing with
  * "delete_verts range 13662 - 13837 outside 0..13379". The bound is the base mesh the fitting indexes; helper vertices
  * are then left out of the mask by the body remap, as before the autofix, and an index outside the base mesh is still
@@ -73,16 +73,16 @@ const FITTINGS = {
 let ran: { expr: string; bound: number; reads: Record<keyof typeof FITTINGS, { count?: number; max?: number; error?: string }> } | undefined;
 const run = () => {
   if (ran) return ran;
-  const r = spawnSync(python!, ['-I', '-c', SCRIPT, DIR, String(BASE_VERTICES), String(BODY_VERTICES), JSON.stringify(FITTINGS)], {
+  // -B: -I ignores PYTHONDONTWRITEBYTECODE, and the import would leave appearance_gen's bytecode in the source tree
+  const r = spawnSync(python!, ['-I', '-B', '-c', SCRIPT, DIR, String(BASE_VERTICES), String(BODY_VERTICES), JSON.stringify(FITTINGS)], {
     encoding: 'utf8',
-    env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
   });
   expect(r.status, r.stderr).toBe(0);
   ran = JSON.parse(r.stdout.trim().split('\n').at(-1)!);
   return ran!;
 };
 
-describe.skipIf(!python)('appearance_gen.py main(): the delete_verts bound (regression from the PR #8 autofix)', () => {
+describe.skipIf(!python)('appearance_gen.py main(): the delete_verts bound (regression from the pull request 9 autofix)', () => {
   it('is the vertex count of the base mesh the fitting indexes, helpers included, not the body’s', () => {
     const { expr, bound } = run();
     expect(bound, `main() bounds delete_verts with ${expr}`).toBe(BASE_VERTICES);
