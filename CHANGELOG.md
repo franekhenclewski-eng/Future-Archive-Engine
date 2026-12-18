@@ -459,6 +459,11 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   Chromium, failed with "Cannot read properties of undefined (reading 'width')" and then did not exit (still running
   after 5 minutes), since the browser it had launched stayed open. Test "stills refuses an unknown --quality before it renders, naming the qualities" in
   `tests/cli-commands.test.ts` (failed on the old code).
+- A catalogue file that is empty, truncated or `null` is refused with its path ("<file>: not a catalogue ..."), like
+  one of another schema or project. `readCatalogue` passed the text straight to `JSON.parse`, so such a file threw a
+  bare "Unexpected end of JSON input" (or, for `null`, "Cannot read properties of null"), naming no file, from every
+  record update. Test "refuses an empty, truncated or null catalogue, naming the file" in `tests/records.test.ts`
+  (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 
