@@ -43,7 +43,7 @@ an `output/_characters` directory by hash again.
 ## How to run
 
 ```bash
-npx tsx scripts/blender-validation.mjs                 # everything: 36 min on 4 vCPU at load 2-3 (V3 alone 18 min; 25 min at load 8)
+npx tsx scripts/blender-validation.mjs                 # everything: about 36 min on 4 vCPU (V3 alone 18 min; 25 min at load 7-10)
 npx tsx scripts/blender-validation.mjs --only V4       # one step and what it needs (or item ids: V5.S4n1:e2e-01-standard)
 npx tsx scripts/blender-validation.mjs --write-c10     # also write this run's Blender rows to docs/deformation/benchmarks/c10.json
 npx tsx scripts/blender-validation.mjs --reuse         # reuse bodies and dressed characters this checkout already made
@@ -61,14 +61,18 @@ npx tsx scripts/blender-validation.mjs --reuse         # reuse bodies and dresse
   JSON report. `output/` is git-ignored and does not survive a cloud container.
 - Exit code: `0` every item passed; `1` an item failed; `2` an item did not run (not selected, its prerequisite
   failed, or a gated test was skipped). A skip is never a pass.
+- What makes an item pass, beyond its command's exit code: a rig export passes only when its `EXPORT_OK` line shows
+  the rebuilt geometry hash equal to the stored one and both C10 re-measures equal to `result.json` (the CLI exits 0
+  either way); a V1 file fails also when vitest reports an error it blames on no gated file (an unhandled rejection, a
+  missing errors report) or exits non-zero with no failed test; a V4 or V5 item fails when Blender's re-measure of the
+  stored body differs from its `result.json`, and its row is then not written to `c10.json`.
 - The only tracked file it may change is `docs/deformation/benchmarks/c10.json`, and only with `--write-c10`; the end
   guard compares `git status --porcelain` with the start.
 
 ## The C10 rows in `docs/deformation/benchmarks/c10.json`
 
-The brief asked for `deformation measure --write`. There is no `--write` on `measure`: the CLI writes the measure to
-the run directory (`c10-blender.json`), and the three existing Blender rows were put together from `measure` and `run`
-outside the CLI. The runner's `--write-c10` does that assembly: one row per measured body and stack, with the stack,
+There is no `--write` on `deformation measure`: the CLI writes the measure to the run directory (`c10-blender.json`),
+and the three existing Blender rows were put together from `measure` and `run` outside the CLI. The runner's `--write-c10` does that assembly: one row per measured body and stack, with the stack,
 correctives and options, Blender version, generator, commit, run directory name and fingerprint, and per check the
 limit, reference, before and after values and both verdicts, judged by `c10Checks` from
 `src/engines/character/system/generation.ts`. A row replaces the earlier row of the same body and stack; every other
@@ -84,6 +88,14 @@ auto → cpu). Through the heavy-lane lock; 14:52:23 to 15:28:12 UTC, 35.8 min; 
 and 2.26 at the end, 1.5 to 5.8 at the ends of the items (other agents shared the machine). Result: **66 pass,
 3 fail, 8 not-run, exit 1**. The three failures are one defect (below); the eight not-run items are the ones that need
 a dressed character.
+
+Verdict at head: the C10 Blender-dependent validation is **PARTIAL**. Everything that does not need a dressed character
+ran in Blender at head; the three dressings, their dressed exports, the two dressed-character test files of V1 and V6
+are BLOCKED at head by the defect below (their evidence comes from a separately labelled run). An item's `pass` says
+that the step ran and its result is consistent (for V4 on the three e2e bodies: the documented result was reproduced);
+it does not say that C10 passed. After correction 378 of the 384 C10 checks pass, so C10 itself stays FAIL on
+e2e-03-senior-petite, bench-02-petite-slim, bench-05-muscular-female and bench-06-tall-lean-asymmetric (table below),
+and the generator's own C10 verdict is unchanged.
 
 | Step | Result at head | Time |
 | --- | --- | --- |
@@ -107,8 +119,9 @@ vertex count (13 380), but an mhclo's `delete_verts` index the whole MakeHuman b
 vertices in `base.obj`); the TypeScript validation (`src/pipeline/appearance.ts`) already uses the base-mesh count.
 Seven of the cached clothing items reach past the body (female_casualsuit01, female_elegantsuit01, female_sportsuit01,
 male_casualsuit02, shoes01, shoes02, shoes06), so no e2e character can be dressed. CI cannot see it: it has no
-Blender. X4 may not change `src/engines/character/**`; the one-line fix (bound by the base mesh, `len(B)`) and its
-regression test belong to the package that owns the appearance stage.
+Blender. X4 may not change `src/engines/character/**`. The fix (bound `delete_verts` by the base mesh `B`, not by the
+body) and its regression test were made outside this package and are not in its base; until they are integrated,
+dressing fails in Blender at this package's head.
 
 **Run with the fix applied, uncommitted** (`20261218T144543Z-9c6fa14`, its report marks the tree dirty and names the
 changed file; evidence for the items above, not a result at head): the three e2e characters dress to the directory
@@ -125,7 +138,8 @@ and `gltf-import` (52/52, the dressed e2e-03 GLB found by the pattern) pass with
   weights (`rig.scope.jaw15/22/30`), closed-bite occlusion, the tongue in every state, and teeth against skin from jaw
   22° (PARTIAL at 15° and closed). The other PARTIALs: `eyes.lookLeft`, `eyes.lookRight`, `eyes.lid-visible`, and
   the rig scopes of jaw 8° and the four gaze directions.
-- `detail views`, five Cycles pictures (32 samples, 512 × 512), opened and looked at: *face-key* and *face-34-key* a
+- `detail views`, five Cycles pictures (32 samples, 512 × 512), opened and described by the agent (agent inspection,
+  not the owner's visual acceptance): *face-key* and *face-34-key* a
   senior woman with short white hair (short02) and blue eyes, skin wrinkles readable, no garment or hair through the
   face, ear and hairline clean in three-quarter; *eyes-key* blue irises with lashes and white brows, the lids sit on
   the eyes, no red band at the inner corners; *mouth-jaw15* upper and lower teeth visible in an open mouth, the
@@ -156,7 +170,7 @@ measured rows (V4 and V5) Blender re-measured the stored generated and reference
 | e2e-03-senior-petite | 18 → 23 | 24 | `P0.newIntersections` (666 → 560, reference 559) |
 | testbed-operator-athletic | 23 → 24 | 24 | |
 | testbed-security-heavy | 24 → 24 | 24 | |
-| **total** | **334 → 378 of 384** | **379** | |
+| **total** | **326 → 378 of 384** | **379** | |
 
 - The documented Blender result of the default stack on the three e2e bodies, **71 of 72 with the one failure e2e-03
   `P0` by one finger pair (560 against 559), is reproduced** at head.

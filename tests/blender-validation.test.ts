@@ -253,6 +253,26 @@ describe('C10 rows (production rule c10Checks) and their verdict', () => {
   });
 });
 
+describe('the validation document states the committed Blender rows', () => {
+  it('regression: the V4 table of BLENDER_VALIDATION.md equals the default-stack rows of c10.json, total included', () => {
+    // the total line said 334 before, while the rows it sums (and c10.json) give 326
+    const doc = fs.readFileSync('docs/production/BLENDER_VALIDATION.md', 'utf8');
+    const rows = (
+      JSON.parse(fs.readFileSync('docs/deformation/benchmarks/c10.json', 'utf8')).blender as { id: string; stack?: string; passBefore: number; passAfter: number; checks: unknown[] }[]
+    ).filter((r) => r.stack === 'default');
+    expect(rows.map((r) => r.id)).toEqual(B.BODY_SPECS.map(B.bodyId));
+    for (const r of rows) {
+      const m = new RegExp(`^\\| ${r.id} \\| (\\d+) → (\\d+) \\|`, 'm').exec(doc);
+      expect(m, r.id).not.toBeNull();
+      expect([Number(m![1]), Number(m![2])], r.id).toEqual([r.passBefore, r.passAfter]);
+    }
+    const total = /^\| \*\*total\*\* \| \*\*(\d+) → (\d+) of (\d+)\*\* \|/m.exec(doc);
+    expect(total).not.toBeNull();
+    const sum = (k: 'passBefore' | 'passAfter') => rows.reduce((n, r) => n + r[k], 0);
+    expect(total!.slice(1).map(Number)).toEqual([sum('passBefore'), sum('passAfter'), rows.reduce((n, r) => n + r.checks.length, 0)]);
+  });
+});
+
 describe('exit code and report', () => {
   it('1 when an item failed, else 2 when one did not run, else 0', () => {
     expect(B.exitCodeOf([{ status: 'pass' }, { status: 'pass' }])).toBe(0);
