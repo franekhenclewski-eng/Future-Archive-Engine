@@ -49,7 +49,8 @@ For where a film goes:
 1. The transport's availability is checked first; one that cannot deliver here is refused before anything is built or
    written (`TransportUnavailableError`). A target without a transport is refused.
 2. Under the project's **run lock**, taken at once (a run in progress fails the command, naming the holder, as every
-   writer under `output/<id>/` does, ADR-035): the production's phase must allow `deliver` (not in production, not
+   writer under `output/<id>/` does, ADR-035; the id is checked to be a plain name before any directory is made for
+   it): the production's phase must allow `deliver` (not in production, not
    retired), and the version must be in review or approved (`assertVersionCommandAllowed`), with its film present. A
    backfilled entry (no version directory) is refused.
 3. The version directory must still be what was registered: `verifyDelivery` on it is clean (nothing missing, changed
@@ -62,9 +63,12 @@ For where a film goes:
    directory is built under a temporary name and renamed into place; an existing target is never overwritten.
 5. **Reuse.** The package's content key is `hashOf('stable-strict', …)` (ADR-049) of the version's manifest hash, the
    spec's and the configuration's hashes, the timing file's, the four states and the limitations. An existing package
-   of the version is reused only when its manifest carries the same schema, version and key **and** `verifyDelivery`
-   passes on it unchanged. Otherwise a new package is built beside it: a changed package is neither reused nor
-   repaired.
+   of the version is reused only when its manifest carries the same schema, version and key, its file list is exactly
+   the one these inputs make (every name, SHA-256 and size, computed before anything is looked at), **and**
+   `verifyDelivery` passes on it unchanged. The key alone is a claim the package makes about itself: a package whose
+   files and `manifest.json` were both rewritten keeps its key and passes the re-hash, but not the file list. Otherwise
+   a new package is built beside it: a changed package is neither reused nor repaired. The package's own files are
+   written as new files only (never through an existing name, which could be a hard link of a version file).
 6. With a transport: the transport stages the package, and the catalogue records the delivery
    (`recordDelivery`, ADR-040) as `staged`, with the package directory, the package manifest's SHA-256, the staged
    files (relative paths and hashes), where they are, and a note naming anything blocked or refused.
@@ -72,13 +76,18 @@ For where a film goes:
 The default version is the approved one (with a version directory), else the newest in review. Without a transport the
 package is built and nothing is recorded as a delivery.
 
-A production without a deliverable catalogue version (none in review or approved, or films made before the catalogue)
-keeps batch 1's package of its last film, unchanged except that it now takes the run lock too.
+A production whose catalogue has no version directory (films made before the catalogue, or only backfilled entries)
+keeps batch 1's package of its last film, unchanged except that it now takes the run lock too. A production with
+versions, none of them in review or approved (all superseded or QC-failed), is refused: `deliver` is guarded by the
+version's status (ADR-035), and batch 1's package of that film would bypass it.
 
 `fae deliver --verify <dir>` re-hashes any package against its `manifest.json`. A version package's media (the film,
 the preview, the poster, a master) are also validated with every stream decoded and their SHA-256 compared
-(`retrievalCheck`, `verifyFile` of ADR-040). When the catalogue has a `local` delivery of exactly that package, still
-`staged` or `sent`, and `local` is a transport here, a clean check is recorded as `automated` with what was checked.
+(`retrievalCheck`, `verifyFile` of ADR-040); when the manifest names the film, that film must be among the files
+checked. When the catalogue has a `local` delivery of exactly that package, still `staged` or `sent`, and `local` is a
+transport here, a clean check is recorded as `automated` with what was checked, and only when the package's
+`manifest.json` is the one the delivery recorded (its SHA-256). A `local` delivery of the package that recorded another
+manifest means the package changed after it was delivered: the check fails (exit 1) and nothing is recorded.
 
 ### Transports
 
@@ -145,7 +154,14 @@ BLOCKED (public repository)).
 - The CI delivery is recorded in the runner's catalogue, which ends with the runner; the uploaded delivery record and
   the fetch script's output are the evidence. A final-tier CI delivery would need the speech models on the runner: not
   assumed.
-- An outbox directory is not removed after a confirmed send (`fae clean` does not know it yet).
+- An outbox directory is not removed after a confirmed send. `fae clean`'s `outbox` category (ADR-043) matches a
+  staging directory named `v<NNNN>-<target>` to the latest send of that version to that target; the directories here
+  are named `v<NNNN>-<target>-<6 hex>` (one per delivery, never rewritten), so it matches none of them and keeps every
+  one, confirmed or not: nothing is removed by mistake, and nothing is reclaimed. Matching a staging directory to its
+  delivery by the delivery's `location.path` is a follow-up for integration (clean is not this package's file).
+- A crash between staging and the catalogue record leaves an outbox directory, or a crash while a package is built
+  leaves its `.v<NNNN>-….tmp-<pid>` directory, with no record. Neither is ever reused or delivered; both stay until
+  removed by hand.
 - Batch 1's package of the last film is still rewritten when delivered again (unchanged for productions without
   versions). Its QC-report comparison reads the absolute film path the QC report records (the Q1 item); the version
   path does not depend on it, since the version directory holds its own QC report.
@@ -165,13 +181,24 @@ BLOCKED (public repository)).
   `deliver --verify` recording `automated` only where `local` is available, and the printed line.
 - `tests/ci-workflow.test.ts`: the delivery job, the uploads and their conditions, concurrency, the validate loop and
   the Chromium list, each failing on the workflow before this change.
+- The review of this package added, each failing on the code before its fix: an id such as `../x` makes no directory
+  outside the output directory; a package whose files and manifest were both rewritten is not reused; `fae deliver <id>`
+  of a production whose versions are all QC-failed is refused, never given batch 1's package; a manifest naming a film
+  it does not list fails `retrievalCheck`; `deliver --verify` of a local package that changed after delivery fails and
+  records nothing (`tests/deliver-version.test.ts`, `tests/transports.test.ts`); and
+  `tests/fetch-delivery-artifact.test.ts` for the script: its refusals before any download, BLOCKED only for an artifact
+  of exactly `manifest.json` and `qc-report.json`, FAILED for a film package without its film, and a real package
+  VERIFIED.
 - Scenario H procedures and their results: `docs/production/SCENARIO_H.md`.
 
 ## Differences from the plan
 
 - The plan's `deliver(id, {version})` is a separate function, `deliverVersion`; `deliver(id)` stays batch 1's package of
   the last film for productions without versions. `fae deliver <id>` takes the version path whenever the catalogue has a
-  deliverable version, or when `--version`, `--transport` or `--target` is given.
+  version with a version directory (deliverable or not), or when `--version`, `--transport` or `--target` is given.
+- The outbox directory is `outbox/v<NNNN>-<target>-<6 hex>/`, not `outbox/v<n>-claude-file/`: an outbox is never
+  rewritten, so a second send of the same version to the same target gets its own directory (see the `fae clean` limit
+  above).
 - The package directory is `v<NNNN>-<time>-<6 hex>`, not `v<NNNN>-<deliveryId>`: one package serves every delivery that
   reuses it, so it cannot be named after one of them. The delivery id is the catalogue's (`<transport>:<time>:<6 hex>`).
 - Reuse needs the same content key as well as a clean `verifyDelivery`, so a package whose states or limitations are

@@ -109,8 +109,9 @@ match, and the transport is reported **BLOCKED (public repository)**, never PASS
 2. to 4. `scripts/fetch-delivery-artifact.sh <run id> <new empty directory>`: it lists the run's artifacts (size,
    digest, expiry), downloads each, compares its SHA-256 with the API digest, unzips it into a new directory, and checks
    it. A film package: `fae deliver --verify`, `fae catalogue verify-file <film> --manifest=<manifest.json>` and the
-   frame at 50 % extracted to look at (`result=VERIFIED`). The manifest only: the QC report against the manifest
-   (`result=BLOCKED`). `--check-dir=<dir>` runs the check alone on a directory already unzipped.
+   frame at 50 % extracted to look at (`result=VERIFIED`). An artifact of exactly `manifest.json` and `qc-report.json`:
+   the QC report against the manifest (`result=BLOCKED`). Anything else without its film is `result=FAILED`, never
+   BLOCKED. `--check-dir=<dir>` runs the check alone on a directory already unzipped.
 5. The run's catalogue is the runner's: the script prints the receipt that delivery would get there, from the uploaded
    delivery record. Keep the output as the evidence.
 6. The person, logged in to GitHub: Actions → the run → Artifacts → download → unzip → play, then
