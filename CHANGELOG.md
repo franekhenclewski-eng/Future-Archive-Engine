@@ -477,6 +477,16 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `kokoroProvider.available()` and with it narration preparation, and the QC intelligibility check stopped with
   `EACCES` or `ELOOP`. Test "modelCached reports a model it cannot inspect in the cache as not cached, and so does the
   Kokoro provider" in `tests/models-pinning.test.ts` (failed on the old code).
+- Run end journal: a run that a signal ends while its finish waits for the record lock is recorded as it finished, not
+  `interrupted`. The finish sets the run's end (stopped, succeeded, awaiting approval with its film, failed) and then
+  waits for the record lock (an approval or another run's start holding it); a Ctrl-C then found the lock still held,
+  and the handler's journal (`output/<id>/runs/<runId>/interrupted.json`) said `interrupted` whatever the entry said,
+  so the next run recorded the finished run as interrupted. The journal now also carries the run's entry as it ended
+  (`entry`), which `markInterruptedRuns` records whole; a journal without it is applied as before. The start's warning
+  reads "an earlier run ended without recording its end" and names the status recorded. The same change as the run
+  lifecycle's internal review (LC-7); `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "journals a run
+  that a signal ends while its finish waits for the record lock as it finished, not interrupted" in
+  `tests/run-lifecycle.test.ts` (failed on the old code: the next load recorded it interrupted).
 
 ### Internal review of the pull request 7 changes
 

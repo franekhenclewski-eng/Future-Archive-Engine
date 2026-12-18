@@ -14,7 +14,7 @@ import { command as statusCommand } from '../src/cli/commands/status.js';
 import { Logger } from '../src/core/logger.js';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
 import { DIR_LOCK_FILE, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
-import { filmStates, loadRecord, markInterruptedRuns, recordedHost, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
+import { filmStates, loadRecord, markInterruptedRuns, recordLockDir, recordedHost, runEndFile, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
 import { runPipeline } from '../src/pipeline/runner.js';
 
 vi.mock('../src/core/paths.js', async (importOriginal) => {
@@ -271,6 +271,41 @@ describe('production run lifecycle', () => {
     release();
     await run;
     expect(listeners()).toEqual(before);
+  });
+
+  // Regression (automated review of pull request 7, an earlier round): the finish sets the run's end and then waits for
+  // the record lock; a signal then found the lock still held, and the handler's journal said only `interrupted`, so the
+  // next run recorded a finished run as interrupted. The same fix as the run lifecycle's internal review (LC-7).
+  it('journals a run that a signal ends while its finish waits for the record lock as it finished, not interrupted', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    let release!: () => void;
+    gate.hold = new Promise<void>((r) => (release = r));
+    const reached = new Promise<void>((r) => (gate.reached = r));
+    const run = runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
+    await reached; // recorded running; now another process (an approval, another run's start) holds the record lock
+    const recordLock = path.join(recordLockDir(ID), DIR_LOCK_FILE);
+    fs.writeFileSync(recordLock, JSON.stringify(owner()));
+    gate.hold = undefined;
+    release();
+    // the run ends stopped and its finish waits for the record lock (its second record write)
+    for (let i = 0; i < 500 && recordGate.calls < 2; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(recordGate.calls).toBe(2);
+    // Ctrl-C now: the handler cannot take the record lock within its bound and writes the run's journal
+    (process.listeners('SIGINT')[0] as (s: NodeJS.Signals) => void)('SIGINT');
+    expect(exit).toHaveBeenCalledWith(130);
+    const runId = lastEntry().runId;
+    expect(lastEntry().status).toBe('running'); // the process would exit here: production.json was never written
+    expect(fs.existsSync(runEndFile(ID, runId)!)).toBe(true);
+    // the next load records the run as it ended
+    const rec = loadRecord(ID);
+    expect(markInterruptedRuns(rec, undefined).map((h) => [h.runId, h.status])).toEqual([[runId, 'stopped']]);
+    expect(rec.history.at(-1)).toMatchObject({ runId, status: 'stopped', stages: { validate: { status: 'done' } } });
+    expect(rec.history.at(-1)!.finishedAt).toBeDefined();
+    expect(rec.history.at(-1)!.error).toBeUndefined();
+    // (this process goes on: the record lock is released, and the finish writes the same end)
+    fs.rmSync(recordLock);
+    expect((await run).status).toBe('stopped');
+    expect(lastEntry()).toMatchObject({ runId, status: 'stopped' });
   });
 
   it('ends the process on SIGINT/SIGTERM after recording, while the exit handlers that stop child processes still run', async () => {
