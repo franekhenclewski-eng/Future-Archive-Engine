@@ -24,7 +24,12 @@ It runs without Blender and without fetching or executing anything:
 - **Container.** GLB magic, version 2, JSON chunk and optional BIN chunk, or a `.gltf` JSON text.
 - **References.** A URI may only be a plain file name next to the asset, or a base64 `data:` URI. `http(s):`, `file:`,
   absolute paths and `..` are errors. External files are listed in `externalFiles`. They are not opened by the reader:
-  the caller fingerprints them, as for any import.
+  the caller fingerprints them, as for any import. `character gltf` fingerprints each one that is a regular file
+  (sha256); a link to a regular file counts as one. One that is missing, that is not a regular file (a directory of
+  that name, a socket, a FIFO, a device), or that cannot be read (a file without read permission), is an error finding
+  with the reason, and the asset is refused (exit 1). Such a directory used to end the command with an `EISDIR` stack
+  trace and no report, a FIFO of that name was read without end, and a link to a device was read as a file
+  (`/dev/zero` without end).
 - **Extensions.**
   - `extensionsRequired` that FAE cannot honour: the asset is refused.
   - Extensions one renderer drops or approximates: a warning per extension, so nothing is lost silently
@@ -45,7 +50,15 @@ It runs without Blender and without fetching or executing anything:
   (a JSON object whose `toString` and `valueOf` members are not functions, for example as a primitive `mode`, an image
   `mimeType` or a node `scale` entry) still make `readGltf` throw; `character gltf` reports that as an error finding
   (exit 1) instead of a stack trace.
-- **Bounds.** Every buffer view and accessor is checked against its buffer, so nothing reads past the end.
+- **Bounds.** Every buffer view and accessor is checked against its buffer, so nothing reads past the end. An
+  accessor's bytes are counted with its buffer view's `byteStride` only when the stride is one glTF 2.0 allows: a
+  multiple of 4 from 4 to 252 and at most the view's `byteLength` (specification, "Buffer Views", and
+  `bufferView.schema.json`), and at least the element size of the accessor that reads through the view ("Accessing
+  Data from Buffer Views"). Any other stride is an error finding and the asset is refused. Before this check, any
+  non-negative integer was used as the stride. With `byteStride: 0`, or a stride shorter than the element, the reader
+  counted fewer bytes than a loader reads (Three.js reads a stride of 0 as tightly packed), so an accessor that reads
+  past its buffer view was accepted. A stride longer than its view was accepted for a single element, and Three.js
+  reads `count × byteStride` bytes, past the view.
 - **Summary.**
   - geometry (meshes, primitives, vertices, triangles);
   - skins (joints, maximum influences);

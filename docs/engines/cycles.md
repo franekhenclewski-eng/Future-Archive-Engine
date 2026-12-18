@@ -146,6 +146,12 @@ docs/character-visual/07-production-integration.md.
   back to Three.js and logs the reasons, and the validator reports them.
 - Blender's exit code, its last lines and the report's warnings go to the run log. A frame count that differs from
   the contract fails the shot.
+- The look grade (`grade-stage.ts`) runs two ffmpeg processes, one decoding the frames and one encoding the graded
+  ones. A frame that cannot be graded or written ends both, and waits for them, before the shot fails: an encoder left
+  waiting for input keeps the Node process alive after the failure is reported. An encoder that exits early fails the
+  shot with its own error (`ffmpeg exited <code>` and the end of its output). A decode that fails is reported as
+  `graded encode failed (decode <code>)` with the end of the decoder's output; a decoder that cannot be started has
+  the code -1 and the error of the start.
 
 ## Tests
 
@@ -156,6 +162,9 @@ docs/character-visual/07-production-integration.md.
   Blender version and the adapter facts; they do not change with parity-only modules, or with comments and pin
   order in the fetch script.
 - `tests/cycles-resume.test.ts`: frame-level resume (PNG integrity, frame folder, resume key, GLB content hash).
+- `tests/ffmpeg-pipe.test.ts`: the look grade against an encoder that cannot write its output, a frame that cannot be
+  graded (no ffmpeg process is left), a decode that fails and a decoder that cannot be started; a graded encode that
+  succeeds holds every frame.
 - `tests/character-visual-poc.test.ts`: asset manifest, pinned fetch script, identities export up to date.
 - `poc/character-visual/blender/tests.py` (Blender; not in CI): body, costume, gloves, helmets, locomotion metrics,
   contact, identities.

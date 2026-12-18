@@ -369,6 +369,47 @@ cycles engine changelogs.
   difference in what both ends read still fails it. Test "the end guard compares only what git told at both ends: a
   state it could not read is no difference" in `tests/verify.test.ts` (failed on the old code).
 
+### Internal review of the pull request 7 changes
+
+- Frame encoding (`ffmpegPipe` in `src/lib/media/ffmpeg.ts`, the host frame loop, the Cycles look grade): an encoder
+  that exits before its input ended (a full disk, a kill, a binary that does not start) fails the shot with the
+  encoder's own error: `ffmpeg exited <code>` and the end of its output, the error of the start, or
+  `ffmpeg exited before its input ended` for an encoder that exits 0. The host frame loop removes its partial file. It
+  used to end the whole process: nothing awaited the encoder's exit while a frame rendered (an unhandled rejection),
+  and the pipe had no `error` listener (an uncaught `EPIPE`). The host frame loop also waited for `drain`, which a pipe
+  whose reader is gone never gives. The run was then recorded as interrupted
+  (`the process exited (code 1) before the run finished`), without the encoder's reason. `ffmpegPipe` now returns
+  `write`, which both callers use: it rejects with the encoder's error. `run` with `input` and the exposure preview's
+  PNG decode (`pngToLuma`) had the same unguarded pipe and no longer end the process either. A successful encode
+  writes the same bytes as before (the same SHA-256 for a shot and for a graded shot, old code against new). Tests in
+  `tests/ffmpeg-pipe.test.ts` (failed on the old code).
+- Cycles look grade (`encodeGraded` in `src/engines/cycles/grade-stage.ts`): a frame that cannot be graded or written
+  ends the encoder and the decoder, and waits for both, before the shot fails. The encoder used to be left waiting for
+  input: the failure was reported, and the ffmpeg process kept the Node process alive after it. A decode that fails is
+  reported in the decoder's words, `graded encode failed (decode <code>)` and the end of its output: that output was
+  never read, so the message carried the encoder's statistics, and a decoder that could not be started was an `error`
+  event without a listener, which ended the process. The test of the encoder's exit code that could never be true is
+  gone (`ffmpegPipe` rejects on any exit but 0). Tests in `tests/ffmpeg-pipe.test.ts` (failed on the old code).
+- glTF reader (`readGltf`): a buffer view's `byteStride` that glTF 2.0 does not allow is an error finding, and the
+  asset is refused. That is a stride that is not a multiple of 4 from 4 to 252, one longer than the view's
+  `byteLength`, or one shorter than the element of an accessor that reads through the view. The reader used any
+  non-negative integer as the stride, so with `byteStride: 0` or a short stride it counted fewer bytes than a loader
+  reads, and it accepted an accessor that reads past its buffer view (Three.js fails on such an asset). A stride longer
+  than its view was accepted for a single element, and Three.js reads `count × byteStride` bytes, past the view. The
+  310 `.glb` and `.gltf` files on the development container give the same result as before. Tests "refuses a
+  byteStride outside the glTF range, or shorter than the element, instead of counting bytes with it" and "refuses a
+  byteStride longer than its buffer view" in `tests/gltf-import.test.ts` (failed on the old code).
+- `character gltf`: an external buffer or image that is not a regular file (a directory of that name, a socket, a
+  FIFO, a device) or that cannot be read (a file without read permission) is an error finding in the report,
+  `referenced by the asset and not readable as a file next to it (<reason>)`, with `not a regular file` or the error
+  code as the reason, and the asset is refused with exit 1. The command read every listed name that exists. A
+  directory named like a `uri` ended it with an `EISDIR` stack trace and no report. The read of a FIFO never ended.
+  A link to a device was read as a file: `/dev/null` as an empty one, fingerprinted and accepted, and `/dev/zero`
+  without end and into memory. A link to a regular file is read as before. Tests "the character gltf command reports
+  an external file it cannot read (a directory, a socket, no permission) as a finding, never a crash" and "the
+  character gltf command reads no FIFO and no device as an external file: a finding, never a read without end" in
+  `tests/gltf-import.test.ts` (failed on the old code).
+
 ### Repository reorganization: verification, guards, documentation map
 
 No production output, default, engine version or look approval changes. Merged as three packages and one

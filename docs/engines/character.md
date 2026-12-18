@@ -43,8 +43,12 @@ character changes are not in it.
 - 2.8.1, Stage III Part VI batch 1 (fixes; contract unchanged) —
   - glTF reader 1.0.1 (`GLTF_READER_VERSION`): values of the wrong JSON type are refused with an error finding that
     names the member, never coerced (a numeric or null `uri`, a string `extensionsRequired`, `"0"` or `[0]` as an
-    index, a missing `byteLength` or `count`). `character gltf` reports anything the reader still throws on as an
-    error finding (exit 1). [GLTF_ADAPTER.md](../character-system/GLTF_ADAPTER.md).
+    index, a missing `byteLength` or `count`). A buffer view's `byteStride` that glTF 2.0 does not allow (not a
+    multiple of 4 from 4 to 252, longer than the view, or shorter than the element of an accessor that reads through
+    the view) is an error finding as well: the bounds check counted too few bytes with it. `character gltf` reports anything the reader
+    still throws on as an error finding (exit 1), and so an external file that is not a regular file (a directory of
+    that name, a FIFO, a device) or that it cannot read (no read permission).
+    [GLTF_ADAPTER.md](../character-system/GLTF_ADAPTER.md).
   - `appearanceRequest` gives every request its own copies of the body, the items' `covers` and `material`, the poses,
     the equipment `size` and the skin preset's subsurface radius (`principledInputs`), and `APPEARANCE_CATALOG` is
     deep-frozen: editing one request changed other requests, the caller's spec, the catalogue and the look-library

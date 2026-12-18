@@ -34,6 +34,9 @@ export function pngToLuma(png: Buffer): Promise<Uint8Array> {
       if (code !== 0 || buf.length < W * H) return reject(new Error(`ffmpeg png decode failed: ${err.slice(-300)}`));
       resolve(new Uint8Array(buf.subarray(0, W * H)));
     });
+    // a decoder that exits before it has read the PNG fails this write (EPIPE): its exit, above, is the result, and
+    // a stream error without a listener would end the Node process
+    p.stdin.on('error', () => undefined);
     p.stdin.end(png);
   });
 }
