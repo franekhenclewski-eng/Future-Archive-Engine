@@ -508,6 +508,8 @@ export function testStepStatus(exitCode, audit, rerun = null) {
         status: 'blocked',
         reason: `timeout-under-load: ${audit.failed.length} test(s) timed out under load and passed when re-run alone with --maxWorkers=1 (not a pass): ${names.join('; ')}; ${counts}`,
       };
+    // a re-run that wrote no report taught nothing: still a fail, as a first run with no report is, but never "failed again"
+    if (!rerun.audit) return { status: 'fail', reason: `timed out, and the re-run alone wrote no JSON report (vitest exit ${rerun.exitCode}): ${names.join('; ')}; ${counts}` };
     return { status: 'fail', reason: `timed out, and failed again when re-run alone: ${names.join('; ')}; ${counts}` };
   }
   return { status: 'fail', reason: `${names.join('; ')}; ${counts}` };

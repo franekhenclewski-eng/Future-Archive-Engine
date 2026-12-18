@@ -540,8 +540,14 @@ describe('npm run verify: the vitest report', () => {
       // a re-run report that shows a failure is still "failed again"
       expect(testStepStatus(1, slow, { exitCode: code, audit: slow, unfinished: null }).status).toBe('fail');
     }
-    // any other exit of the re-run with no report is judged as before
-    for (const code of [0, 1, 137]) expect(testStepStatus(1, slow, { exitCode: code, audit: null, unfinished: null }).status, String(code)).toBe('fail');
+    // any other exit of the re-run with no report is a fail, as before; Graphify review of pull request 15: the reason
+    // said "failed again" although that re-run gave no result to fail
+    for (const code of [0, 1, 137]) {
+      expect(testStepStatus(1, slow, { exitCode: code, audit: null, unfinished: null }), String(code)).toEqual({
+        status: 'fail',
+        reason: `timed out, and the re-run alone wrote no JSON report (vitest exit ${code}): tests/shot-qc.test.ts › suite › dark (timeout); 1 files, 0 passed, 1 failed, 0 skipped`,
+      });
+    }
   });
 
   it('any other failure is a fail; so is a missing report or an error outside any test', () => {
@@ -1667,7 +1673,7 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
       // the re-run wrote no report and exited 0, which is not a pass alone; the stale report had made it
       // "timeout-under-load" (blocked: "passed when re-run alone"), exit 2
       expect(f6, String(r.stderr)).toContain('| **FAIL** | yes |');
-      expect(f6).toContain('timed out, and failed again when re-run alone: tests/slow.test.ts › slow (timeout)');
+      expect(f6).toContain('timed out, and the re-run alone wrote no JSON report (vitest exit 0): tests/slow.test.ts › slow (timeout)');
       expect(r.status).toBe(1);
       const left = fs.readdirSync(path.join(dir, 'output/verify'));
       expect(left.filter((f) => f.endsWith('.vitest.json'))).toHaveLength(1);

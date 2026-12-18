@@ -10,6 +10,9 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ### Follow-ups after pull request 7
 
+- `npm run verify` F6: when the timeout re-run writes no JSON report and is not ended by a signal, the reason now says
+  that the re-run wrote no report (with its exit code) instead of "failed again". The status stays a fail, as for a first
+  run with no report.
 - Asset import: the `delete_verts` info message of an mhclo counts each vertex once. A repeated or overlapping index or
   range was counted again, so the message could name more vertices than the file lists, more even than the base mesh
   has; `appearance_gen.py`'s `read_delete_verts` already collected them in a set.
