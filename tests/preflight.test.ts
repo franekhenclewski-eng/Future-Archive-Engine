@@ -44,6 +44,8 @@ import {
 import { preflightDetail, preflightStage } from '../src/pipeline/stages/preflight.js';
 import { inspectGeneratedBody, refusingGates, type GeneratedBodyInspection } from '../src/pipeline/generated-bodies.js';
 import type { GenerationReport } from '../src/pipeline/body-generation.js';
+import type { KeptFrameSet } from '../src/pipeline/resources.js';
+import type { FrameInspection } from '../src/lib/media/frames.js';
 import { clone, loadArchive001 } from './helpers.js';
 
 const REPO = path.join(import.meta.dirname, '..');
@@ -103,6 +105,7 @@ function probes(over: Partial<PreflightProbes> = {}): PreflightProbes {
     scriptApproved: () => true,
     existing: () => ({ shots: {} }),
     bench: () => BENCH,
+    keptFrames: () => [],
     renderConfig: () => cfg,
     seriesNarration: () => loadSeriesConfig().narration,
     ...over,
@@ -157,6 +160,8 @@ describe('preflight report', () => {
       'output.writable',
       'disk.space',
       'memory.worker',
+      'resume.frames',
+      'resume.stale',
       'protection.archive',
       'protection.optins',
     ]);
@@ -883,5 +888,123 @@ describe('preflight stage', () => {
 
   it('keeps "no checks yet" for an empty outcome', () => {
     expect(preflightDetail({ checks: [], blocking: false })).toBe('no checks yet');
+  });
+});
+
+describe('resume checks (ADR-043)', () => {
+  // ARCHIVE 001 S01: 3.6 s at 30 fps, cut out = 108 frames
+  const S01 = 108;
+  const kept = (o: {
+    shot?: string;
+    backend?: 'threejs' | 'cycles';
+    quality?: 'draft' | 'preview';
+    reusable: number;
+    stale?: KeptFrameSet['stale'];
+    released?: boolean;
+    manifest?: boolean;
+  }): KeptFrameSet => {
+    const recorded = o.stale?.length ? 64 : o.reusable;
+    const inspection: FrameInspection = {
+      dir: '/frames',
+      manifest: o.manifest === false ? null : ({ key: 'k1' } as FrameInspection['manifest']),
+      stale: false,
+      total: S01,
+      recorded: o.manifest === false ? 0 : recorded,
+      reusable: o.reusable,
+      missing: Array.from({ length: S01 - o.reusable }, (_, i) => o.reusable + i),
+      failed: [],
+      corrupt: [],
+      unrecorded: o.manifest === false ? ['f00000.png', 'f00001.png'] : [],
+      bytes: recorded * 1000,
+      ...(o.released ? { released: { at: '2026-12-01T00:00:00.000Z', reason: 'intermediate verified', frames: S01, bytes: 0 } as unknown as FrameInspection['released'] } : {}),
+    };
+    return { shot: o.shot ?? 'S01', quality: o.quality ?? 'draft', backend: o.backend ?? 'threejs', dir: '/frames', inspection, stale: o.stale ?? [], unchecked: ['chromium', 'gl'] };
+  };
+  const findings = (r: PreflightReport, id: string) => r.checks.filter((c) => c.id === id);
+
+  it('kept frames a resume reuses are info, with what is left to render', async () => {
+    const r = await run(loadArchive001(), { ...renderS01, frames: 'png' }, { keptFrames: () => [kept({ reusable: 40 })] });
+    expect(findings(r, 'resume.frames')).toEqual([
+      expect.objectContaining({ severity: 'info', subject: 'S01', detail: `40 of ${S01} frame(s) kept: reused, ${S01 - 40} to render (not checked before the render: chromium, gl)` }),
+    ]);
+    expect(findings(r, 'resume.stale')).toEqual([expect.objectContaining({ severity: 'info', detail: 'no stale kept frames at draft' })]);
+  });
+
+  it('a stale set the run uses is a warning naming the frames and the input that changed', async () => {
+    const stale = [{ fact: 'runtimeHash', was: 'a1', now: 'b2' }];
+    const r = await run(loadArchive001(), { ...renderS01, frames: 'png' }, { keptFrames: () => [kept({ reusable: 0, stale })] });
+    expect(findings(r, 'resume.stale')).toEqual([expect.objectContaining({ severity: 'warn', subject: 'S01', detail: 'S01: 64 frames will be discarded: runtimeHash a1 → b2' })]);
+    // and resume.frames does not count it again
+    expect(findings(r, 'resume.frames')).toEqual([expect.objectContaining({ severity: 'info', detail: 'no kept frames for the shots of this run at draft: every frame is rendered' })]);
+    expect(r.blocking).toBe(false);
+  });
+
+  it('long hashes are shortened; a stale set this run does not use (another shot, or not in the spec) is info', async () => {
+    const stale = [{ fact: 'payloadHash', was: 'a'.repeat(64), now: 'b'.repeat(64) }];
+    const r = await run(
+      loadArchive001(),
+      { ...renderS01, frames: 'png' },
+      { keptFrames: () => [kept({ shot: 'S09', reusable: 0, stale: [{ fact: 'shot', was: 'S09', now: '(not in the spec)' }] }), kept({ shot: 'S02', reusable: 0, stale })] },
+    );
+    const f = findings(r, 'resume.stale');
+    expect(f.map((c) => c.severity)).toEqual(['info', 'info']);
+    expect(f[1].detail).toContain(`payloadHash ${'a'.repeat(12)} → ${'b'.repeat(12)}`);
+    expect(f[1].detail).toContain('npm run fae -- clean archive-001-the-last-signal --frames');
+  });
+
+  it('a run that streams its Three.js frames ignores the kept ones (and leaves them)', async () => {
+    const r = await run(
+      loadArchive001(),
+      { ...renderS01, frames: 'none' },
+      { keptFrames: () => [kept({ reusable: 40 }), kept({ reusable: 0, shot: 'S01', stale: [{ fact: 'seed', was: '1', now: '2' }] })] },
+    );
+    expect(findings(r, 'resume.frames')).toEqual([
+      expect.objectContaining({ severity: 'info', subject: 'S01', detail: '40 kept frame(s) not used: this run streams its frames (--frames none); the folder is left as it is' }),
+    ]);
+    // a stale set a streaming run does not touch is no warning
+    expect(findings(r, 'resume.stale').map((c) => c.severity)).toEqual(['info']);
+  });
+
+  it('a partial Three.js set on a tier that is not resume-capable renders from frame 0 (FRAME_RESUME_CAPABLE)', async () => {
+    const r = await run(loadArchive001(), { quality: 'preview', stopAfter: 'render', only: ['S01'], frames: 'png' }, { keptFrames: () => [kept({ reusable: 40, quality: 'preview' })] });
+    expect(findings(r, 'resume.frames')).toEqual([
+      expect.objectContaining({
+        severity: 'info',
+        subject: 'S01',
+        detail: `40 of ${S01} frame(s) kept, not reused: Three.js frame resume is not enabled at preview (FRAME_RESUME_CAPABLE): the shot renders again from frame 0`,
+      }),
+    ]);
+  });
+
+  it('released sets and unrecorded files are reported for what the render does with them', async () => {
+    const released = await run(loadArchive001(), { ...renderS01, frames: 'png' }, { keptFrames: () => [kept({ reusable: 0, released: true })] });
+    expect(findings(released, 'resume.frames')[0].detail).toMatch(/^the kept frames were released \(intermediate verified\)/);
+    const unrecorded = await run(loadArchive001(), { ...renderS01, frames: 'png' }, { keptFrames: () => [kept({ reusable: 0, manifest: false })] });
+    expect(findings(unrecorded, 'resume.frames')[0].detail).toBe('2 frame file(s) no manifest records: the render deletes them and draws every frame');
+  });
+
+  it('are not probed for a run that stops before the render, and a probe that throws is a warning', async () => {
+    const early = await run(loadArchive001(), { quality: 'draft', stopAfter: 'preflight' }, { keptFrames: boom });
+    expect(findings(early, 'resume.frames').map((c) => c.severity)).toEqual(['info']);
+    expect(findings(early, 'resume.stale').map((c) => c.severity)).toEqual(['info']);
+    const broken = await run(loadArchive001(), { ...renderS01, frames: 'png' }, { keptFrames: boom });
+    expect(findings(broken, 'resume.frames')).toEqual([expect.objectContaining({ severity: 'warn', detail: 'the check could not run: probe exploded' })]);
+  });
+
+  it('the default probe reads a real folder without changing it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-resume-'));
+    try {
+      const prev = process.env.FAE_OUTPUT_DIR;
+      process.env.FAE_OUTPUT_DIR = dir;
+      try {
+        expect(defaultProbes.keptFrames('archive-001-the-last-signal', loadArchive001(), 'draft')).toEqual([]);
+      } finally {
+        if (prev === undefined) delete process.env.FAE_OUTPUT_DIR;
+        else process.env.FAE_OUTPUT_DIR = prev;
+      }
+      expect(fs.readdirSync(dir)).toEqual([]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

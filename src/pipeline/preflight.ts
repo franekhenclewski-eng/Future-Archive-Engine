@@ -29,6 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ProductionSpec } from '../core/schema.js';
 import { Logger } from '../core/logger.js';
+import { buildTimeline } from '../core/timeline.js';
 import { cinematicIdentitiesEnabled, cyclesEnabled, loadRenderConfig, loadSeriesConfig, offline, type RenderConfig, type SeriesConfig } from '../core/config.js';
 import { PROTECTED_PRODUCTIONS } from '../core/delivery.js';
 import { outDir, paths, projectDir, scratchProjectsDir } from '../core/paths.js';
@@ -52,7 +53,7 @@ import { makehumanRoot } from './appearance.js';
 import { cinematicCast } from './identity-models.js';
 import { loadRecord, scriptHash, type Downgrade } from './production.js';
 import { loadBenchmarks, type RenderBenchmarks } from './estimate.js';
-import { checkDisk, diskPlan, emptyDiskPlan, freeBytes, type DiskPlan } from './resources.js';
+import { checkDisk, diskPlan, emptyDiskPlan, frameSummary, freeBytes, keptFrameSets, type DiskPlan, type KeptFrameSet } from './resources.js';
 import { shotFile } from './state.js';
 import { finalFileOf } from './stages/compose.js';
 import { assertFrameOptionsAvailable } from './shot-render.js';
@@ -95,6 +96,8 @@ export const PREFLIGHT_CHECKS: readonly string[] = Object.freeze([
   'output.writable',
   'disk.space',
   'memory.worker',
+  'resume.frames',
+  'resume.stale',
   'protection.archive',
   'protection.optins',
 ]);
@@ -315,6 +318,8 @@ export interface PreflightProbes {
   /** sizes of this project's files at this quality that exist now */
   existing(projectId: string, quality: QualityName): { shots: Record<string, number>; film?: number };
   bench(): RenderBenchmarks;
+  /** the kept-frame folders of this project at `quality`, inspected and compared with the project now, without changing them (resources.ts keptFrameSets) */
+  keptFrames(projectId: string, spec: ProductionSpec, quality: QualityName): KeptFrameSet[];
   renderConfig(): RenderConfig;
   seriesNarration(): SeriesConfig['narration'];
 }
@@ -515,6 +520,8 @@ export const defaultProbes: PreflightProbes = {
     return found;
   },
   bench: () => loadBenchmarks(),
+  // sizes only (hash: false): preflight runs before every run, and the shot render checks every reused file in full
+  keptFrames: (projectId, spec, quality) => keptFrameSets(projectId, spec, { quality, hash: false }),
   renderConfig: () => loadRenderConfig(),
   seriesNarration: () => loadSeriesConfig().narration,
 };
@@ -1083,6 +1090,105 @@ export async function preflight(
         detail: `${Math.floor(mem)} MB available < ${want} MB for one ${quality} worker and the reserve: the run renders with 1 worker, slowly`,
         remedy: 'close other programs',
       });
+  });
+
+  // ------------------------------------------------------------------ resume (ADR-043)
+  // what the render will do with the frames kept from earlier runs: reuse them (info), render a shot again from frame 0
+  // (info), or discard a stale set (warn). Read without changing anything; the shot render decides with the full key
+  const threejsKept = !!opts.frameRange || frames === 'png';
+  let kept: KeptFrameSet[] | undefined;
+  const keptSets = () => (kept ??= outBase ? probes.keptFrames(projectId, spec, quality) : []);
+  const used = (s: KeptFrameSet) => selected.includes(s.shot) && s.backend === backends[s.shot] && (s.backend === 'cycles' || threejsKept);
+  const short = (v: string) => (v.length > 16 ? v.slice(0, 12) : v);
+  const keptCount = (s: KeptFrameSet) => s.inspection.recorded || s.inspection.unrecorded.length;
+  let timeline: ReturnType<typeof buildTimeline> | undefined;
+  const totalOf = (shot: string) => (timeline ??= buildTimeline(spec)).shots.find((t) => t.id === shot)?.renderFrames ?? 0;
+  await guard('resume.frames', 'resume', () => {
+    if (!scoped('resume.frames', 'resume', 'render')) return;
+    if (!outBase) {
+      add({ id: 'resume.frames', area: 'resume', severity: 'info', detail: 'not checked: not a project id (spec.id)' });
+      return;
+    }
+    let n = 0;
+    for (const set of keptSets()) {
+      if (!selected.includes(set.shot) || set.backend !== backends[set.shot] || set.stale.length) continue; // resume.stale, or not this run's
+      n++;
+      const subject = set.shot;
+      const count = keptCount(set);
+      if (set.backend === 'threejs' && !threejsKept) {
+        add({ id: 'resume.frames', area: 'resume', severity: 'info', subject, detail: `${count} kept frame(s) not used: this run streams its frames (--frames none); the folder is left as it is` });
+        continue;
+      }
+      const i = set.inspection;
+      if (i.released) {
+        add({
+          id: 'resume.frames',
+          area: 'resume',
+          severity: 'info',
+          subject,
+          detail: `the kept frames were released (${i.released.reason}): the shot's intermediate is reused, or the shot is rendered again`,
+        });
+        continue;
+      }
+      if (!i.manifest) {
+        add({ id: 'resume.frames', area: 'resume', severity: 'info', subject, detail: `${i.unrecorded.length} frame file(s) no manifest records: the render deletes them and draws every frame` });
+        continue;
+      }
+      const total = totalOf(set.shot);
+      const summary = frameSummary(set, total);
+      const unchecked = set.unchecked.length ? ` (not checked before the render: ${set.unchecked.join(', ')})` : '';
+      if (summary && summary.reusable > 0)
+        add({
+          id: 'resume.frames',
+          area: 'resume',
+          severity: 'info',
+          subject,
+          detail: `${summary.reusable} of ${total} frame(s) kept: reused, ${summary.missing.length} to render${unchecked}`,
+          data: { reusable: summary.reusable, missing: summary.missing.length, total },
+        });
+      else if (i.reusable > 0)
+        add({
+          id: 'resume.frames',
+          area: 'resume',
+          severity: 'info',
+          subject,
+          detail: `${i.reusable} of ${total} frame(s) kept, not reused: Three.js frame resume is not enabled at ${quality} (FRAME_RESUME_CAPABLE): the shot renders again from frame 0`,
+        });
+      else add({ id: 'resume.frames', area: 'resume', severity: 'info', subject, detail: `no usable kept frame (${i.corrupt.length} corrupt, ${i.failed.length} failed): every frame is rendered` });
+    }
+    if (!n) add({ id: 'resume.frames', area: 'resume', severity: 'info', detail: `no kept frames for the shots of this run at ${quality}: every frame is rendered` });
+  });
+  await guard('resume.stale', 'resume', () => {
+    if (!scoped('resume.stale', 'resume', 'render')) return;
+    if (!outBase) {
+      add({ id: 'resume.stale', area: 'resume', severity: 'info', detail: 'not checked: not a project id (spec.id)' });
+      return;
+    }
+    let n = 0;
+    for (const set of keptSets()) {
+      if (!set.stale.length) continue;
+      n++;
+      const why = set.stale.map((d) => `${d.fact} ${short(d.was)} → ${short(d.now)}`).join(', ');
+      if (used(set))
+        add({
+          id: 'resume.stale',
+          area: 'resume',
+          severity: 'warn',
+          subject: set.shot,
+          detail: `${set.shot}: ${keptCount(set)} frames will be discarded: ${why}`,
+          remedy: `nothing to do: the render draws the shot again; npm run fae -- clean ${projectId} --frames frees them now`,
+          data: { stale: set.stale, frames: keptCount(set), bytes: set.inspection.bytes },
+        });
+      else
+        add({
+          id: 'resume.stale',
+          area: 'resume',
+          severity: 'info',
+          subject: set.shot,
+          detail: `${set.shot} (${set.backend}): ${keptCount(set)} stale kept frame(s) this run does not use (${why}): npm run fae -- clean ${projectId} --frames frees them`,
+        });
+    }
+    if (!n) add({ id: 'resume.stale', area: 'resume', severity: 'info', detail: `no stale kept frames at ${quality}` });
   });
 
   // ------------------------------------------------------------------ protection
