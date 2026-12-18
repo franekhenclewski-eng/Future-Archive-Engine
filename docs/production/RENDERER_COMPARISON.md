@@ -31,6 +31,9 @@ npx tsx src/cli/renderer-compare.ts --dry-run              # print the steps
 - `--reuse` reads earlier runs instead of rendering them again (a parity, lookref or baseline run directory,
   `output/_bench/temporal/<run>`, `output/_color/<run>`). The reference check and colorcheck still run on a reused
   lookref run; they render nothing.
+- A reused parity run carries the verdict parity wrote when it ran, against `config/parity-known.json` as it was
+  then; the suite does not classify it again. When the known gaps have changed since, run
+  `npx tsx src/cli/parity.ts --verdict=<run dir>` to see the current classification, or run parity again.
 - Output: `$FAE_OUTPUT_DIR/_renderers/<run>/summary.json` and `summary.md`, and each step's console output in
   `<step>.log`. Each step records its duration and the load average before and after it; the summary also records the
   machine, software and fingerprints of `src/pipeline/bench-meta.ts`, which now include the load average.
@@ -110,10 +113,13 @@ test checks that this table lists every property with its class.
 
 - `src/cli/parity.ts` appends one `parity` line per finished run to `docs/benchmarks/history.jsonl` (metrics of every
   pair and the verdict counts; `--no-history` turns it off) and records the reproducibility metadata in its report.
-  Parity results were the only comparison results without a history line.
+  Before, parity results had no history line (lookref, baseline and cycles-temporal had one; the reference check and
+  colorcheck still have none).
 - `src/cli/bench-render.ts` takes `--project <id>` (default unchanged: ARCHIVE 001, which agents never run), `--shots`
   and `--variants`. Besides the five variants it always had (`base`: the tier with ambient occlusion, depth of field
   and environment reflections off; `envMap`, `ao`, `dof`, `all`), it varies `samples`, `shadowMapSize` and
   `textureSize` one at a time from the base, and writes `output/_bench/render/<run>/report.json`: per variant the
   median ms per frame and the difference of each still to the base still (PSNR on luma, mean ΔE): an effect's cost
-  and its visual contribution (brief §4.5).
+  and its visual contribution (brief §4.5). A still identical to the base has an infinite PSNR, which JSON cannot hold:
+  it is written as `"psnr": null` with ΔE 0, counted in `toBase.identicalStills` and left out of `toBase.psnrMean`.
+  An unknown option, an option without a value or a third positional argument is refused before any spec is read.
