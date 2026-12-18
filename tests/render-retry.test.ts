@@ -1,12 +1,20 @@
 /**
  * The render stage's retries and progress (src/pipeline/stages/render.ts, renderStage), without a browser: the browser
  * session, the shot render, the backend plan and the free memory are fakes (vi.mock), on a scratch copy of a testbed
- * (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR). Regressions from the automated review of pull request 7:
+ * (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR). The fakes replace the modules themselves, so the stage runs with its default
+ * wiring (tests/render-stage.test.ts replaces the same things through the stage's overrides). Regressions from the
+ * automated review of pull request 7, found in the worker loop the stage had then:
  * - a shot whose attempt failed after the render had stopped (another shot failed for good, or the run's signal was
  *   aborted) was tried again, each time in a new browser: the retry loop never asked whether the render stops;
  * - nor did an attempt that had not begun its work when the render stopped: one whose browser was still opening
  *   rendered, and a Cycles render waiting for the Blender slot ran Blender once the slot freed;
  * - the overall progress counted the frames of a failed attempt again on its retry, so it went past the total.
+ *
+ * The stage now runs its shots as jobs of the scheduler (src/pipeline/scheduler.ts, ADR-036), which decides what starts
+ * and what is retried; these cases are those regressions on that stage. What the stage did not do is read from the job
+ * records in the run journal (jobs.json: state, attempts, reason), where the loop logged a line. Where the scheduler
+ * leaves no room for the old scenario, the case says so: a job starts only once it holds every slot it needs, so no
+ * browser is opened for a Cycles shot that still waits for the Blender slot.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,6 +27,7 @@ import { buildTimeline } from '../src/core/timeline.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import { PermanentError } from '../src/pipeline/cache.js';
 import { openJournal } from '../src/pipeline/journal.js';
+import type { Job } from '../src/pipeline/jobs.js';
 import { loadSpec, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import type { renderOneShot } from '../src/pipeline/shot-render.js';
@@ -144,12 +153,14 @@ const range = (from: number, to: number) => Array.from({ length: Math.max(0, to 
 /**
  * The fake shot render: reports the frames `frames` names (all of them by default) and writes a small file. `hold` keeps
  * an attempt open until the test rejects it (as a browser that crashes ends a real render) or releases it; `fail` makes
- * an attempt throw after its frames. The shots in `cycles` are planned on Cycles, and their render runs inside the
- * Blender slot, as renderOneShot runs renderShotCycles there. `opening` runs before the n-th browser (from 0, in the
- * order they are asked for) opens: it can hold the opening or fail it.
- * `started` lists the renders whose work began (for Cycles: Blender ran) and `queued` the Cycles renders that asked for
- * the Blender slot. Both number a shot's renders (calls of renderOneShot), not the stage's attempts: an attempt whose
- * browser failed to open rendered nothing.
+ * an attempt throw after its frames. It does not read the run's signal: a held attempt ends only when the test ends it.
+ * The shots in `cycles` are planned on Cycles, and their render runs inside the Blender slot the stage hands it, as
+ * renderOneShot runs renderShotCycles there (the scheduler holds the slot for the job, so the work begins at once).
+ * `opening` runs before the n-th browser (from 0, in the order they are asked for) opens: it can hold the opening or fail
+ * it.
+ * `started` lists the renders whose work began (for Cycles: Blender ran), `queued` the Cycles renders handed to the shot
+ * render, and `on` the browser each render was given. All number a shot's renders (calls of renderOneShot), not the
+ * stage's attempts: an attempt whose browser opened after the stop rendered nothing.
  */
 function world(
   o: {
@@ -162,14 +173,16 @@ function world(
 ) {
   const started: string[] = [];
   const queued: string[] = [];
+  const on: Record<string, number> = {};
   const renders: Record<string, number> = {};
   const held = new Map<string, { release: () => void; reject: (e: Error) => void }>();
   fake.sessions = [];
   fake.opens = 0;
   fake.opening = o.opening;
   fake.cycles = new Set(o.cycles);
-  fake.render = async (ctx, id, _session, plan, onFrame, aux) => {
+  fake.render = async (ctx, id, session, plan, onFrame, aux) => {
     const attempt = (renders[id] = (renders[id] ?? 0) + 1);
+    on[`${id}#${attempt}`] = (session as unknown as { id: number }).id;
     const work = async () => {
       started.push(`${id}#${attempt}`);
       const total = ctx.timeline.shots.find((t) => t.id === id)!.renderFrames;
@@ -198,7 +211,7 @@ function world(
     queued.push(`${id}#${attempt}`);
     return aux.blender(work);
   };
-  return { started, queued, held, reject: (shot: string, e: Error) => held.get(shot)!.reject(e), release: (shot: string) => held.get(shot)!.release() };
+  return { started, queued, on, held, reject: (shot: string, e: Error) => held.get(shot)!.reject(e), release: (shot: string) => held.get(shot)!.release() };
 }
 
 /** A gate the test opens: `passed` resolves once `release()` is called. */
@@ -223,15 +236,30 @@ const failureOf = (p: Promise<unknown>) =>
   );
 
 const attemptFailed = (log: MemLog, shot: string) => log.records.some((r) => r.msg === 'shot render attempt failed' && r.data?.shot === shot);
+const failedAttempts = (log: MemLog) => log.records.filter((r) => r.msg === 'shot render attempt failed').map((r) => [r.data?.shot, r.data?.attempt]);
+
+/** A shot's render job as the run journal records it (runs/<runId>/jobs.json); undefined before the stage wrote it. */
+function jobOf(ctx: RunContext, shot: string): Job | undefined {
+  try {
+    return (JSON.parse(fs.readFileSync(path.join(ctx.journal.dir, 'jobs.json'), 'utf8')) as { jobs: Record<string, Job> }).jobs[`render-frames:${shot}`];
+  } catch {
+    return undefined;
+  }
+}
 
 describe('render stage: retries', () => {
-  it('tries a failed attempt again, in a new browser, while the render goes on', async () => {
+  it('tries a failed attempt again while the render goes on, on a browser that has not failed', async () => {
     const { ctx } = scratchRun({ workers: 1 });
     const w = world({ fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('Target crashed') : undefined) });
     await renderStage(ctx);
-    expect(w.started).toEqual(['S03#1', 'S03#2', 'S02#1', 'S01#1']);
+    // the retry is a job like any other: it waits for the worker, and the other shots may render before it
+    expect(w.started[0]).toBe('S03#1');
+    expect([...w.started].sort()).toEqual(['S01#1', 'S02#1', 'S03#1', 'S03#2']);
+    // the browser of the failed attempt was closed, and no later render was given it
     expect(fake.sessions).toHaveLength(2);
+    expect(w.on).toEqual({ 'S03#1': 0, 'S02#1': 1, 'S01#1': 1, 'S03#2': 1 });
     expect(fake.sessions.every((s) => s.closed)).toBe(true);
+    expect(jobOf(ctx, 'S03')).toMatchObject({ state: 'done', attempts: 2 });
     expect(Object.keys(loadState(ID).shots.draft).sort()).toEqual(['S01', 'S02', 'S03']);
   });
 
@@ -248,7 +276,7 @@ describe('render stage: retries', () => {
     expect(w.started).toEqual(['S03#1', 'S02#1']);
     expect(fake.sessions).toHaveLength(2);
     expect(fake.sessions.every((s) => s.closed)).toBe(true);
-    expect(log.records.filter((r) => r.msg === 'shot not retried: the render stops').map((r) => r.data)).toEqual([{ shot: 'S03', attempt: 1 }]);
+    expect(jobOf(ctx, 'S03')).toMatchObject({ state: 'cancelled', attempts: 1, reason: 'not retried: the run stops after render-frames:S02 failed' });
     expect(loadState(ID).shots.draft ?? {}).toEqual({});
   });
 
@@ -265,12 +293,14 @@ describe('render stage: retries', () => {
     expect(w.started).toEqual(['S03#1']);
     expect(fake.sessions).toHaveLength(1);
     expect(fake.sessions[0].closed).toBe(true);
+    expect(jobOf(ctx, 'S03')).toMatchObject({ state: 'interrupted', attempts: 1, reason: 'the run was interrupted: cancelled by the user' });
     expect(loadState(ID).shots.draft ?? {}).toEqual({});
   });
 
   it('starts no render in a retry whose browser opens only after the run was aborted', async () => {
     const ac = new AbortController();
-    const { ctx, log } = scratchRun({ workers: 1 }, ac.signal);
+    // S03 alone, so that its retry is the next job the one worker takes
+    const { ctx } = scratchRun({ workers: 1, only: ['S03'] }, ac.signal);
     const retryBrowser = gate();
     let retryOpening = false;
     // S03's first attempt fails at once; the browser of its retry (the second browser) is still opening at the abort
@@ -290,93 +320,102 @@ describe('render stage: retries', () => {
     expect(await run).toBe(reason);
     // before the fix the retry rendered S03 again in that browser, and S03 was saved: started [S03#1, S03#2]
     expect(w.started).toEqual(['S03#1']);
-    expect(log.records.filter((r) => r.msg === 'shot not started: the render stops').map((r) => r.data)).toEqual([{ shot: 'S03', attempt: 2 }]);
+    // the second attempt began (its browser was opening) and ended with the abort, without a render
+    expect(jobOf(ctx, 'S03')).toMatchObject({ state: 'interrupted', attempts: 2, reason: 'the run was interrupted: cancelled by the user' });
     // the browser that finished opening after the abort was closed unused
     expect(fake.sessions).toHaveLength(2);
     expect(fake.sessions.every((s) => s.closed)).toBe(true);
     expect(loadState(ID).shots.draft ?? {}).toEqual({});
   });
 
-  it('runs no Blender for a retry that gets the Blender slot only after another shot failed for good', async () => {
+  it('runs no Blender for a retry that waits for the Blender slot when another shot fails for good', async () => {
     const { ctx, log } = scratchRun({ workers: 3 });
     const fatal = new PermanentError('the scene contract is invalid');
-    // S03 and S02 on Cycles, S01 on Three.js. S02's first browser fails to open (a launch timeout), so its retry asks for
-    // the Blender slot while S03 renders in it; then S01 fails for good, and then S03 finishes
+    // S03 and S02 on Cycles, S01 on Three.js. S03's first attempt fails, so S02 gets the Blender slot and S03's retry
+    // waits for it; then S01 fails for good, and then S02 finishes. (In the worker loop a browser was opened before the
+    // shot asked for the slot, and could fail first; a job now starts only once it holds both.)
     const w = world({
       cycles: ['S03', 'S02'],
-      opening: async (n) => {
-        if (n === 1) throw new Error('browserType.launch: Timeout 180000ms exceeded');
-      },
-      hold: (shot, attempt) => (shot === 'S03' || shot === 'S01') && attempt === 1,
+      fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('blender exited with code 1') : undefined),
+      hold: (shot, attempt) => (shot === 'S02' || shot === 'S01') && attempt === 1,
     });
     const run = failureOf(renderStage(ctx));
-    await until(() => w.held.has('S03') && w.held.has('S01') && w.queued.includes('S02#1'), "S02's retry waits for the Blender slot S03 holds");
+    await until(() => w.held.has('S02') && w.held.has('S01') && jobOf(ctx, 'S03')?.state === 'ready', "S03's retry waits for the Blender slot S02 holds");
     w.reject('S01', fatal);
     await until(() => attemptFailed(log, 'S01'), 'S01 failed for good');
-    w.release('S03');
+    w.release('S02');
     expect(await run).toBe(fatal);
-    // before the fix S02's retry ran Blender once S03 left the slot, and S02 was saved
+    // before the fix the retry ran Blender once the slot freed, and its shot was saved
     expect(w.queued).toEqual(['S03#1', 'S02#1']);
-    expect([...w.started].sort()).toEqual(['S01#1', 'S03#1']);
-    expect(log.records.filter((r) => r.msg === 'shot not started: the render stops').map((r) => r.data)).toEqual([{ shot: 'S02', attempt: 2 }]);
+    expect([...w.started].sort()).toEqual(['S01#1', 'S02#1', 'S03#1']);
+    expect(jobOf(ctx, 'S03')).toMatchObject({ state: 'cancelled', attempts: 1, reason: 'not retried: the run stops after render-frames:S01 failed' });
     // a retry that starts nothing is not a failed attempt
-    expect(log.records.filter((r) => r.msg === 'shot render attempt failed').map((r) => [r.data?.shot, r.data?.attempt])).toEqual([
-      ['S02', 1],
+    expect(failedAttempts(log)).toEqual([
+      ['S03', 1],
       ['S01', 1],
     ]);
-    // S03 was rendering when the render stopped: it finished and was saved
-    expect(Object.keys(loadState(ID).shots.draft ?? {})).toEqual(['S03']);
+    // S02 was rendering when the render stopped: it finished and was saved
+    expect(Object.keys(loadState(ID).shots.draft ?? {})).toEqual(['S02']);
     expect(fake.sessions.every((s) => s.closed)).toBe(true);
   });
 
-  it('runs no Blender for a shot that gets the Blender slot only after the run was aborted', async () => {
+  it('runs no Blender, and opens no browser, for a shot that still waits for the Blender slot when the run is aborted', async () => {
     const ac = new AbortController();
-    const { ctx, log } = scratchRun({ workers: 2 }, ac.signal);
-    // S03 and S02 on Cycles: S02's first attempt waits for the Blender slot while S03 renders in it
+    // S03 and S02 on Cycles, and only they: S02 waits for the Blender slot while S03 renders in it (S01 would render
+    // beside S03 on the second worker)
+    const { ctx, log } = scratchRun({ workers: 2, only: ['S03', 'S02'] }, ac.signal);
     const w = world({ cycles: ['S03', 'S02'], hold: (shot, attempt) => shot === 'S03' && attempt === 1 });
     const run = failureOf(renderStage(ctx));
-    await until(() => w.held.has('S03') && w.queued.includes('S02#1'), 'S02 waits for the Blender slot S03 holds');
+    await until(() => w.held.has('S03') && jobOf(ctx, 'S02')?.state === 'ready', 'S02 waits for the Blender slot S03 holds');
     const reason = new Error('cancelled by the user');
     ac.abort(reason);
     w.release('S03');
     expect(await run).toBe(reason);
     // before the fix S02 ran Blender once S03 left the slot, and S02 was saved
-    expect(w.queued).toEqual(['S03#1', 'S02#1']);
+    expect(w.queued).toEqual(['S03#1']);
     expect(w.started).toEqual(['S03#1']);
-    expect(log.records.filter((r) => r.msg === 'shot not started: the render stops').map((r) => r.data)).toEqual([{ shot: 'S02', attempt: 1 }]);
-    expect(log.records.some((r) => r.msg === 'shot render attempt failed')).toBe(false);
-    // S03 was rendering when the run was aborted: it finished and was saved
+    expect(jobOf(ctx, 'S02')).toMatchObject({ state: 'interrupted', attempts: 0, reason: 'not started: the run was interrupted: cancelled by the user' });
+    expect(failedAttempts(log)).toEqual([]);
+    // S03's render had begun, and this fake ends it well after the abort: a render that returns its shot is saved (the
+    // real Cycles render reads the signal after Blender ends and fails instead: tests/cycles-stop.test.ts)
     expect(Object.keys(loadState(ID).shots.draft ?? {})).toEqual(['S03']);
-    expect(fake.sessions).toHaveLength(2);
-    expect(fake.sessions.every((s) => s.closed)).toBe(true);
+    expect(jobOf(ctx, 'S03')).toMatchObject({ state: 'done', attempts: 1 });
+    // only S03's browser was opened: S02 never started
+    expect(fake.sessions).toHaveLength(1);
+    expect(fake.sessions[0].closed).toBe(true);
   });
 });
 
 describe('render stage: progress', () => {
   /** The `overall` field of every progress line the workers logged, in order. */
   const overall = (log: MemLog) => log.records.filter((r) => r.data && 'overall' in r.data).map((r) => r.data!.overall);
+  const etas = (log: MemLog) => log.records.filter((r) => r.data && 'overall' in r.data).map((r) => r.data!.etaSec as number);
 
   it("counts each frame of a shot once: a retry that renders a failed attempt's frames again does not pass the total", async () => {
     const { ctx, log } = scratchRun({ workers: 1 });
     // S03's first attempt renders 40 of its 72 frames and fails; its retry renders all 72
-    world({
+    const w = world({
       frames: (shot, attempt, total) => (shot === 'S03' && attempt === 1 ? range(0, 40) : range(0, total)),
       fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('Target crashed') : undefined),
     });
     await renderStage(ctx);
     expect(log.records.find((r) => r.msg === 'rendering shots')?.data?.totalFrames).toBe(162);
-    // before the fix: 70/162 at the retry's 30th frame, then up to 202/162 (and a negative ETA past 162)
-    expect(overall(log)).toEqual(['30/162', '40/162', '60/162', '72/162', '102/162', '126/162', '156/162', '162/162']);
+    // the retry waits for the worker like any job; with these fakes the two other shots render before it
+    expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1', 'S03#2']);
+    // counting a frame each time it is reported: 160/162 at the retry's 30th frame, then up to 202/162 (and a negative ETA)
+    expect(overall(log)).toEqual(['30/162', '70/162', '94/162', '124/162', '130/162', '130/162', '150/162', '162/162']);
+    expect(etas(log).every((eta) => eta >= 0)).toBe(true);
   });
 
   it('counts the frames a retry keeps from its failed attempt (a Cycles resume): the total is still reached', async () => {
     const { ctx, log } = scratchRun({ workers: 1 });
     // as a Cycles retry resumes from the frames its failed attempt kept, S03's retry renders only its last 32 frames
-    world({
+    const w = world({
       frames: (shot, attempt, total) => (shot === 'S03' ? (attempt === 1 ? range(0, 40) : range(40, total)) : range(0, total)),
       fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error('blender exited with code 1') : undefined),
     });
     await renderStage(ctx);
-    expect(overall(log)).toEqual(['30/162', '60/162', '72/162', '102/162', '126/162', '156/162', '162/162']);
+    expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1', 'S03#2']);
+    expect(overall(log)).toEqual(['30/162', '70/162', '94/162', '124/162', '130/162', '150/162', '162/162']);
   });
 });

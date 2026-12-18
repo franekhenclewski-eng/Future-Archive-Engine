@@ -16,10 +16,10 @@ import { drainQueue } from '../src/cli/commands/queue.js';
 import { command as queueCommand } from '../src/cli/commands/queue.js';
 import { planResume, resume } from '../src/cli/commands/resume.js';
 import { retire } from '../src/cli/commands/retire.js';
-import { phaseLines } from '../src/cli/commands/status.js';
-import { dirLockHolder } from '../src/pipeline/dir-lock.js';
-import { CommandNotAllowedError, FORCE_AFTER_MS, cancelRequestFile, productionPhase, requestCancel, writeCancelRequest } from '../src/pipeline/lifecycle.js';
-import { loadRecord, type HistoryEntry } from '../src/pipeline/production.js';
+import { command as statusCommand, phaseLines } from '../src/cli/commands/status.js';
+import { DIR_LOCK_FILE, dirLockHolder } from '../src/pipeline/dir-lock.js';
+import { CommandNotAllowedError, FORCE_AFTER_MS, cancelRequestFile, productionPhase, requestCancel, runInProgress, writeCancelRequest } from '../src/pipeline/lifecycle.js';
+import { loadRecord, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
 import { cancelJob, enqueue, readQueue } from '../src/pipeline/queue.js';
 import { runPipeline, type RunResult } from '../src/pipeline/runner.js';
 import type { RunContext } from '../src/pipeline/run-context.js';
@@ -379,5 +379,106 @@ describe('resume', () => {
     expect(phaseLines('interrupted', legacy, undefined, undefined)).toEqual(['phase:           interrupted']);
     seed([old('running')]);
     expect(() => planResume(ID)).toThrow('only an interrupted, failed or cancelled run can be resumed');
+  });
+});
+
+// A run lock that is there but cannot be read (a read error, JSON of another format, one still being written):
+// dirLockHolder gives null for it, and the next run waits for it. Each command that takes that result reads it as "a
+// run may be in progress", never as "no run". Before dirLockHolder told such a lock from no lock, these commands took
+// it for no lock: status showed the phase of the record, cancel said "no run in progress", resume started a run.
+describe('a run lock that cannot be read', () => {
+  const RUN = '2026-12-01T00-00-00-000Z';
+  const elsewhere = { pid: 4242, host: `not-${os.hostname()}`, token: '0f8fad5b-d9cb-469f-a165-70867728950e', since: '2026-12-01T00:00:00.000Z' };
+  const lockFile = () => path.join(outDir(ID).base, DIR_LOCK_FILE);
+  const record = (status: HistoryEntry['status']): ProductionRecord => ({
+    project: ID,
+    approvals: {},
+    history: [{ runId: RUN, startedAt: '2026-12-01T00:00:00.000Z', status, quality: 'draft', options: { quality: 'draft', stopAfter: 'validate' }, stages: {}, runner: { ...elsewhere } }],
+  });
+  /** A run of another host as recorded, and the run lock in a format this version does not read (its pid is text). */
+  const unreadableLock = (status: HistoryEntry['status'] = 'running') => {
+    fs.writeFileSync(path.join(projectDir(ID), 'production.json'), JSON.stringify(record(status)));
+    fs.mkdirSync(outDir(ID).base, { recursive: true });
+    fs.writeFileSync(lockFile(), JSON.stringify({ ...elsewhere, pid: String(elsewhere.pid) }));
+    expect(dirLockHolder(outDir(ID).base)).toBeNull();
+  };
+  const NOTE = /the run lock \S+\.run\.lock is there but cannot be read \(a read error, another format, or still being written\): a run may be in progress, and the next run waits for this lock/;
+
+  it('makes the production in-production, whatever its latest run recorded (productionPhase)', () => {
+    for (const status of ['running', 'interrupted', 'failed', 'cancelled', 'stopped', 'succeeded'] as const) expect(productionPhase(record(status), undefined, null, undefined)).toBe('in-production');
+    expect(productionPhase({ project: ID, approvals: {}, history: [] }, undefined, null, undefined)).toBe('in-production');
+    // no lock at all: the phase is the record's; and a retired production stays retired, as with a readable lock
+    expect(productionPhase(record('failed'), undefined, undefined, undefined)).toBe('failed');
+    expect(productionPhase({ ...record('running'), retired: { by: 'tester', at: '2026-12-02T00:00:00.000Z' } }, undefined, null, undefined)).toBe('retired');
+  });
+
+  it('is shown by fae status: in-production, the lock cannot be read, the run still running; nothing is written', async () => {
+    unreadableLock();
+    const lines: string[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')));
+    await statusCommand.run(args('status', ID));
+    log.mockRestore();
+    expect(lines[1]).toBe('phase:           in-production');
+    expect(lines[2]).toMatch(new RegExp(`^  run:           \\(not known\\) ${NOTE.source}$`));
+    expect(lines.find((l) => l.startsWith(`  ${RUN} `))).toMatch(/ running /);
+    expect(lines.join('\n')).not.toContain('fae -- resume');
+    expect(loadRecord(ID).history[0].status).toBe('running');
+    // the lines themselves, also before any run is recorded (the lock of a run that is starting)
+    expect(phaseLines('in-production', { project: ID, approvals: {}, history: [] }, null, undefined)).toEqual(['phase:           in-production', expect.stringMatching(NOTE)]);
+    // a readable lock and no lock print no such line
+    expect(phaseLines('in-production', record('running'), { ...elsewhere }, undefined).join('\n')).not.toMatch(/cannot be read/);
+    expect(phaseLines('interrupted', record('interrupted'), undefined, undefined).join('\n')).not.toMatch(/cannot be read/);
+  });
+
+  it('makes fae cancel refuse and say so: no request is written, no process is signalled, and it never says "no run"', async () => {
+    unreadableLock();
+    const kill = vi.spyOn(process, 'kill');
+    const err = await cancelCommand.run(args('cancel', ID)).then(
+      () => undefined,
+      (e: unknown) => e as CommandNotAllowedError,
+    );
+    expect(err).toBeInstanceOf(CommandNotAllowedError);
+    expect(err).toMatchObject({ command: 'cancel', phase: 'in-production' });
+    expect(err!.message).toMatch(NOTE);
+    expect(err!.message).toContain('Which run that is cannot be told, so nothing was requested');
+    expect(err!.message).not.toContain('no run in progress');
+    // requestCancel on its own: given the lock as read, and reading it itself
+    for (const deps of [{ kill: vi.fn(), holder: null }, { kill: vi.fn() }]) {
+      expect(() => requestCancel(ID, { by: 'tester' }, deps)).toThrow(NOTE);
+      expect(deps.kill).not.toHaveBeenCalled();
+    }
+    expect(kill.mock.calls.filter((c) => c[1] === 'SIGTERM')).toEqual([]);
+    expect(fs.existsSync(cancelRequestFile(ID, RUN))).toBe(false);
+    expect(loadRecord(ID).history[0].status).toBe('running');
+    // with no lock at all there is no run to cancel
+    fs.rmSync(lockFile());
+    expect(() => requestCancel(ID, { by: 'tester' }, { kill: vi.fn() })).toThrow(`${ID}: no run in progress`);
+  });
+
+  it('makes fae resume refuse: a run may be in progress', () => {
+    unreadableLock('interrupted');
+    expect(() => planResume(ID)).toThrow(`${ID} is in-production: only an interrupted, failed or cancelled run can be resumed`);
+    // the same record with no lock can be resumed
+    fs.rmSync(lockFile());
+    expect(planResume(ID)).toMatchObject({ runId: RUN, status: 'interrupted' });
+  });
+
+  it('makes fae queue cancel say that no run was asked to stop, not that no run is in progress', async () => {
+    unreadableLock();
+    const job = await enqueue(ID, 'draft');
+    // as a claimed job whose run has started: running, linked to its run
+    fs.writeFileSync(path.join(root, 'output', 'queue.json'), JSON.stringify(readQueue().map((j) => ({ ...j, status: 'running', attempts: 1, runId: RUN }))));
+    expect(runInProgress(ID)).toBeNull();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await queueCommand.run(args('queue', 'cancel', job.id));
+    const said = log.mock.calls.flat().join('\n');
+    expect(said).toMatch(NOTE);
+    expect(said).toContain(`No run was asked to stop: if one goes on, run "fae cancel ${ID}" once the lock can be read`);
+    expect(said).not.toContain('no run of it is in progress');
+    expect(fs.existsSync(cancelRequestFile(ID, RUN))).toBe(false);
+    expect(readQueue()[0]).toMatchObject({ id: job.id, status: 'cancelled', cancel: { by: 'tester' } });
+    // with no lock at all, no run of the job is in progress
+    fs.rmSync(lockFile());
+    expect(runInProgress(ID)).toBeUndefined();
   });
 });
