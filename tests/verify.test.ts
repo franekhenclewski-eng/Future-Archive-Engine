@@ -775,6 +775,17 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(githubRepo('https://github.com/owner/repo/')).toBe('owner/repo');
   });
 
+  it("reads a local git proxy's /git/<owner>/<name> remote only on a loopback host (G7-35)", () => {
+    expect(githubRepo('http://proxy@127.0.0.1:1234/git/owner/repo')).toBe('owner/repo');
+    expect(githubRepo('http://localhost:8080/git/owner/repo.git')).toBe('owner/repo');
+    expect(githubRepo('http://[::1]:8080/git/owner/repo')).toBe('owner/repo');
+    // another server's /git/ path is not a GitHub repository
+    expect(githubRepo('https://git.example.org/git/team/project.git')).toBeNull();
+    expect(githubRepo('https://example.com/git/github.com/tool')).toBeNull();
+    expect(githubRepo('http://127.0.0.1.example.org/git/owner/repo')).toBeNull();
+    expect(githubRepo('http://localhost.example.org:8080/git/owner/repo')).toBeNull();
+  });
+
   it('redacts the repository and home paths, longest first, only at path boundaries', () => {
     const pairs: [string, string][] = [
       ['/srv/u', '~'],

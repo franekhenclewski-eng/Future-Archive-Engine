@@ -264,6 +264,11 @@ cycles engine changelogs.
   or by an escape such as `\n`, not by whitespace or the end of the text, so the path stayed in the `.json` report
   (a vitest failure message, for one). Test "redacts a path that ends a sentence in the JSON report" in
   `tests/verify.test.ts` (failed on the old code).
+- `npm run verify` reads a git proxy's `/git/<owner>/<name>` remote as a GitHub repository only when the proxy is on
+  the loopback address (`127.0.0.1`, `localhost`, `[::1]`). Any host was accepted, so another server's
+  `https://git.example.org/git/team/project.git` gave `team/project`, with the same effect on steps P2 and P4. Test
+  "reads a local git proxy's /git/<owner>/<name> remote only on a loopback host" in `tests/verify.test.ts` (failed on
+  the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
