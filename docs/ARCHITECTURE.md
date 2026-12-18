@@ -61,10 +61,11 @@ Rules enforced by `tests/architecture.test.ts`:
   browser bundle (the character rig is built inside the render runtime).
 - **No runtime import cycles** between files. Type-only and dynamic imports are allowed.
 - **Every engine is registered** in `src/pipeline/engines.ts` and has a doc in `docs/engines/`.
-- **Tools find the checkout themselves.** No tool in `src/cli/*.ts` passes a relative path into one of the repository's
-  trees (`testbeds/`, `projects/`, `config/`, `assets/`, `docs/`, `scripts/`, `src/`) to `path.resolve`,
-  `readFileSync`, `existsSync` or `readdirSync`: they use `src/core/paths.ts`. The character tool's version history
-  (`src/cli/character.ts`) still reads its file through the working directory.
+- **Tools find the checkout themselves.** No tool in `src/cli/*.ts` passes a literal relative path into one of the
+  repository's trees (`testbeds/`, `projects/`, `config/`, `assets/`, `docs/`, `scripts/`, `src/`) to `path.resolve`,
+  `readFileSync`, `existsSync` or `readdirSync`: they use `src/core/paths.ts`. Two places still go through the working
+  directory: the character tool's version history (`src/cli/character.ts`, a path built with `path.join`) and
+  `fae characters export`, `measure` and `check` (`src/cli/main.ts`, through `process.cwd()`).
 
 Each engine has two versions:
 - `version`: its implementation version (SemVer);
