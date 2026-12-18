@@ -108,6 +108,8 @@ export interface CharacterPlanner {
   engine: string;
   contract: string;
   newCache(): PlanCache;
+  /** the reference rig the bodies are posed from (read once) */
+  referenceRig(): ReferenceRig;
   castCoverage(def: CharacterDef, renderer: Renderer): CastCoverage;
   staticDependencyPlan(def: CharacterDef, renderer: Renderer): StaticDependencyPlan;
   shotPlanFromContract(contract: ContractShot, cast: string, opts?: ContractPlanOptions): ShotCharacterPlan;
@@ -391,9 +393,13 @@ export interface CrossCheck {
     frame: number;
     flags: Array<{ point: 'head' | 'chest' | 'feet'; plan: boolean; runtime: boolean; compared: boolean; agree: boolean | null; ndc: [number, number] | null }>;
     height: { plan: number | null; runtime: number; ratio: number | null; within: boolean | null };
+    /** the plan's head point against the runtime's head position on screen (NDC distance): reported, not gated */
+    head: { plan: [number, number] | null; runtime: [number, number] | null; offset: number | null };
   }>;
   inFrame: { compared: number; agreed: number; ambiguous: number };
   height: { compared: number; within: number; worstRatio: number | null };
+  /** the largest head offset over the samples (NDC; reported, not part of the gate) */
+  headOffset: number | null;
   /** every compared flag equal and every compared height within the tolerance; null when nothing could be compared */
   agrees: boolean | null;
 }
@@ -416,7 +422,11 @@ const norm = (a: readonly number[]): V3 => {
 };
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
-/** Runtime coordinates (Y up, facing +Z at heading 0) → the engine's (Z up, facing −Y): (x, y, z) → (x, −z, y). */
+/**
+ * Runtime coordinates (Y up, facing +Z at heading 0) → the engine's (Z up, facing −Y): (x, y, z) → (x, −z, y), the
+ * mapping the Cycles adapter uses for the same contract (render_contract.py) and glTF uses. A proper rotation: a
+ * character's left (+X at heading 0) stays +X.
+ */
 export const toDetail = (p: readonly number[]): V3 => [p[0], -p[2], p[1]];
 
 /** Rotate a vector by a unit quaternion (x, y, z, w). */
@@ -434,8 +444,11 @@ function rotZ(h: number, v: readonly number[]): V3 {
   return [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]];
 }
 
-/** The rest rig scaled to `height`, turned by `heading` and stood at `ground` (engine coordinates). */
-function poseRig(rig: ReferenceRig, bones: readonly string[], ground: V3, heading: number, height: number): Record<string, RigidFrame> {
+/**
+ * The rest rig scaled to `height`, turned by the runtime heading `heading` (the runtime turns a character's root about
+ * its vertical by it: at heading h it faces (sin h, 0, cos h)) and stood at `ground` (engine coordinates).
+ */
+export function poseReferenceRig(rig: ReferenceRig, bones: readonly string[], ground: V3, heading: number, height: number): Record<string, RigidFrame> {
   const s = height / rig.stature;
   const out: Record<string, RigidFrame> = {};
   for (const b of bones) {
@@ -531,7 +544,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     const cov = castCoverage(def, renderer);
     const rig = referenceRig();
     const H = def.height;
-    const bones = poseRig(rig, proxyBones(cov.items, cov.hair.style), [0, 0, 0], 0, H);
+    const bones = poseReferenceRig(rig, proxyBones(cov.items, cov.hair.style), [0, 0, 0], 0, H);
     const fov = 40;
     const d = (1.15 * (H / 2)) / Math.tan((fov * Math.PI) / 360);
     const target: V3 = [0, 0, 0.55 * H];
@@ -650,7 +663,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
       const basis = E.cameraBasis(camera);
       maxRoll = Math.max(maxRoll, (Math.acos(clamp(dot(norm(up), basis.up), -1, 1)) * 180) / Math.PI);
       const ground = toDetail(t.position);
-      const posed = poseRig(rig, boneNames, ground, t.heading, ch.height);
+      const posed = poseReferenceRig(rig, boneNames, ground, t.heading, ch.height);
       cameras.push(camera);
       bones.push(posed);
       const p = checkPoints(posed, rig, ground, t.heading, ch.height);
@@ -701,7 +714,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     const H = def.height;
     const boneNames = proxyBones(cov.items, cov.hair.style);
     // the character stands at the origin facing −Y (towards the camera): the facing is not in the samples
-    const bones = poseRig(rig, boneNames, [0, 0, 0], 0, H);
+    const bones = poseReferenceRig(rig, boneNames, [0, 0, 0], 0, H);
     const pts = checkPoints(bones, rig, [0, 0, 0], 0, H);
     const tanV = Math.tan((opts.fovYDeg * Math.PI) / 360);
     const tanH = tanV * (size.width / size.height);
@@ -786,6 +799,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     let hCompared = 0;
     let hWithin = 0;
     let worst: number | null = null;
+    let maxOffset: number | null = null;
     for (const s of framing) {
       const v = s.views.find((x) => x.cast === cast);
       const p = plan.points.find((x) => x.frame === s.frame);
@@ -812,7 +826,11 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
         if (within) hWithin++;
         if (worst === null || Math.abs(ratio - 1) > Math.abs(worst - 1)) worst = ratio;
       }
-      samples.push({ frame: s.frame, flags, height: { plan: hp, runtime: r6(v.height), ratio, within } });
+      const hPlan: [number, number] | null = p.head.front ? [p.head.x, p.head.y] : null;
+      const hRun: [number, number] | null = v.headNdc && v.head ? [v.headNdc[0], v.headNdc[1]] : null;
+      const offset = hPlan && hRun ? r6(Math.hypot(hPlan[0] - hRun[0], hPlan[1] - hRun[1])) : null;
+      if (offset !== null) maxOffset = Math.max(maxOffset ?? 0, offset);
+      samples.push({ frame: s.frame, flags, height: { plan: hp, runtime: r6(v.height), ratio, within }, head: { plan: hPlan, runtime: hRun, offset } });
     }
     const any = compared + hCompared > 0;
     return {
@@ -823,6 +841,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
       samples,
       inFrame: { compared, agreed, ambiguous },
       height: { compared: hCompared, within: hWithin, worstRatio: worst },
+      headOffset: maxOffset,
       agrees: any ? agreed === compared && hWithin === hCompared : null,
     };
   };
@@ -833,6 +852,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     engine,
     contract: E.manifest.contract,
     newCache: () => new E.DetailCache(),
+    referenceRig,
     castCoverage,
     staticDependencyPlan,
     shotPlanFromContract,
