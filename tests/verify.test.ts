@@ -1,5 +1,5 @@
 // The verification tooling (docs/TESTING.md): the quick test tier (tests/tiers.json, vitest.config.ts) and the pure
-// logic of `npm run verify` (scripts/lib/verify-steps.mjs).
+// logic of `npm run verify` (scripts/lib/verify-steps.mjs), and how it runs its commands (scripts/lib/verify-run.mjs).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -42,6 +42,7 @@ import {
   type StepResult,
   type VitestRunErrors,
 } from '../scripts/lib/verify-steps.mjs';
+import { endRunning, run as runCommand } from '../scripts/lib/verify-run.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const tracked = () => execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -721,6 +722,87 @@ describe('npm run verify: the vitest report', () => {
       reason: '1 skipped test(s) listed below with how to enable them; none is gated by a change in this branch',
     });
     expect(skipAudit([], null, 'quick').reason).toMatch(/^no test skipped; the quick tier leaves out/);
+  });
+});
+
+describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => {
+  // has the process ended? One that only waits to be reaped (a zombie keeps its pid until its parent reads its status) has
+  const ended = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    try {
+      return /^\d+ \(.*\) Z /s.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'));
+    } catch {
+      return false;
+    }
+  };
+  // a command that starts a process and waits for it, as a test waits for the ffmpeg, Chromium or Blender it started
+  const START_AND_WAIT = 'sleep 300 & echo $! > "$PID_FILE"; wait';
+  const withStarted = async (body: (dir: string, env: Record<string, string | undefined>, started: () => number) => Promise<void>) => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-run-')));
+    const pidFile = path.join(dir, 'pid');
+    const started = () => Number(fs.readFileSync(pidFile, 'utf8'));
+    try {
+      await body(dir, { ...process.env, PID_FILE: pidFile }, started);
+    } finally {
+      // never leave the started process behind, also when an expectation failed
+      try {
+        process.kill(started(), 'SIGKILL');
+      } catch {
+        // already gone, or never started
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('a command that runs past its limit is ended together with the processes it started', async () => {
+    await withStarted(async (dir, env, started) => {
+      const r = await runCommand('sh', ['-c', START_AND_WAIT], { cwd: dir, env, timeoutMs: 1500 });
+      expect(r).toMatchObject({ timedOut: true, missing: false, code: null, signal: 'SIGTERM' });
+      expect(r.ms).toBeGreaterThanOrEqual(1400);
+      expect(r.ms).toBeLessThan(5000);
+      // with a limit that signals only the command itself, the process it started ran on (for its full 300 s)
+      await expect.poll(() => ended(started()), { timeout: 3000, interval: 50 }).toBe(true);
+    });
+  });
+
+  it('a command that ignores SIGTERM is killed after the grace period, with what it started', async () => {
+    await withStarted(async (dir, env, started) => {
+      const r = await runCommand('sh', ['-c', `trap "" TERM; ${START_AND_WAIT}; sleep 300`], { cwd: dir, env, timeoutMs: 1000, graceMs: 300 });
+      expect(r).toMatchObject({ timedOut: true, code: null, signal: 'SIGKILL' });
+      expect(r.ms).toBeLessThan(5000);
+      await expect.poll(() => ended(started()), { timeout: 3000, interval: 50 }).toBe(true);
+    });
+  });
+
+  it('when verify itself ends, endRunning ends the commands that are still running', async () => {
+    await withStarted(async (dir, env, started) => {
+      const pending = runCommand('sh', ['-c', START_AND_WAIT], { cwd: dir, env, timeoutMs: 60_000 });
+      await expect.poll(() => fs.existsSync(path.join(dir, 'pid')) && started() > 0, { timeout: 5000, interval: 20 }).toBe(true);
+      endRunning();
+      expect(await pending).toMatchObject({ timedOut: false, code: null, signal: 'SIGTERM' });
+      await expect.poll(() => ended(started()), { timeout: 3000, interval: 50 }).toBe(true);
+    });
+  });
+
+  it('reports the exit code, the output, a missing binary and a signal; a command within its limit is left alone', async () => {
+    expect(await runCommand('sh', ['-c', 'echo out; echo err >&2; exit 3'], { timeoutMs: 30_000 })).toMatchObject({
+      code: 3,
+      signal: null,
+      missing: false,
+      timedOut: false,
+      stdout: 'out\n',
+      out: 'out\nerr\n',
+    });
+    expect(await runCommand('sh', ['-c', 'cat; echo "$GREETING from $(pwd)"'], { cwd: os.tmpdir(), env: { ...process.env, GREETING: 'hello' }, timeoutMs: 30_000 })).toMatchObject({
+      code: 0,
+      stdout: `hello from ${fs.realpathSync(os.tmpdir())}\n`,
+    });
+    expect(await runCommand('fae-no-such-binary', ['--version'], { timeoutMs: 30_000 })).toMatchObject({ code: null, missing: true, timedOut: false, out: '' });
+    expect(await runCommand('sh', ['-c', 'kill -KILL $$'], { timeoutMs: 30_000 })).toMatchObject({ code: null, signal: 'SIGKILL', missing: false, timedOut: false });
   });
 });
 

@@ -1,0 +1,16 @@
+/** Types of scripts/lib/verify-run.mjs, for the TypeScript tests that import it. */
+export interface RunResult {
+  /** null when a signal ended the command or it never started */
+  code: number | null;
+  signal: string | null;
+  /** the binary was not found */
+  missing: boolean;
+  /** the command ran past its limit and its process group was ended */
+  timedOut: boolean;
+  stdout: string;
+  /** stdout followed by stderr */
+  out: string;
+  ms: number;
+}
+export declare function run(cmd: string, args: string[], options?: { cwd?: string; env?: Record<string, string | undefined>; timeoutMs?: number; graceMs?: number }): Promise<RunResult>;
+export declare function endRunning(signal?: NodeJS.Signals): void;

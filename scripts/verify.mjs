@@ -15,12 +15,16 @@
  * Nothing is rendered on ARCHIVE 001–003 and no tracked file is written: the end guard compares
  * `git status --porcelain` with the start. The report records no host name, user name or home path. The step table,
  * the verdict rules and the parsers are pure functions in scripts/lib/verify-steps.mjs (tests/verify.test.ts).
+ *
+ * Every command runs in its own process group (scripts/lib/verify-run.mjs): one that runs past its step's limit, or
+ * that is still running when verify is interrupted (exit 129, 130 or 143: no verdict, no report), is ended together
+ * with everything it started.
  */
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as R from './lib/verify-run.mjs';
 import * as V from './lib/verify-steps.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,21 +41,22 @@ if (opts.help) {
   process.exit(0);
 }
 
-/** Run a command in the repository; never throws. */
-function run(cmd, args, { env = {}, timeoutMin = 10 } = {}) {
-  const t0 = Date.now();
-  const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env }, timeout: timeoutMin * 60_000, maxBuffer: 1024 * 1024 * 1024 });
-  return {
-    code: r.status,
-    missing: r.error?.code === 'ENOENT',
-    timedOut: r.error?.code === 'ETIMEDOUT',
-    stdout: r.stdout ?? '',
-    out: `${r.stdout ?? ''}${r.stderr ?? ''}`,
-    ms: Date.now() - t0,
-  };
-}
-const git = (...args) => {
-  const r = run('git', args, { timeoutMin: 2 });
+// when verify ends before a command does (an interrupt, an error), end that command's process group too
+process.on('exit', () => R.endRunning());
+for (const [signal, number] of [
+  ['SIGHUP', 1],
+  ['SIGINT', 2],
+  ['SIGTERM', 15],
+])
+  process.on(signal, () => process.exit(128 + number));
+
+/**
+ * Run a command in the repository; never throws. A command that runs past its limit is ended with everything it
+ * started (its process group, scripts/lib/verify-run.mjs).
+ */
+const run = (cmd, args, { env = {}, timeoutMin = 10 } = {}) => R.run(cmd, args, { cwd: ROOT, env: { ...process.env, ...env }, timeoutMs: timeoutMin * 60_000 });
+const git = async (...args) => {
+  const r = await run('git', args, { timeoutMin: 2 });
   return r.code === 0 ? r.stdout.trim() : null;
 };
 const firstLine = (s) =>
@@ -68,7 +73,7 @@ const pkgVersion = (name) => {
   }
 };
 
-const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
+const commonDir = await git('rev-parse', '--path-format=absolute', '--git-common-dir');
 const MAIN_ROOT = commonDir ? path.dirname(commonDir) : ROOT;
 const PATHS = [
   [ROOT, '.'],
@@ -82,14 +87,14 @@ const shownPath = (p) => {
 };
 
 const startedAt = new Date();
-const sha = git('rev-parse', 'HEAD');
+const sha = await git('rev-parse', 'HEAD');
 if (!sha) {
   console.error('not a git checkout: npm run verify needs the repository');
   process.exit(1);
 }
-const short = git('rev-parse', '--short', 'HEAD');
-const branch = git('symbolic-ref', '--quiet', '--short', 'HEAD');
-const porcelainStart = V.porcelainEntries(git('status', '--porcelain=v1', '--untracked-files=normal') ?? '');
+const short = await git('rev-parse', '--short', 'HEAD');
+const branch = await git('symbolic-ref', '--quiet', '--short', 'HEAD');
+const porcelainStart = V.porcelainEntries((await git('status', '--porcelain=v1', '--untracked-files=normal')) ?? '');
 const stamp = startedAt
   .toISOString()
   .replace(/[-:]/g, '')
@@ -102,7 +107,7 @@ const workersArgs = opts.workers ? [`--maxWorkers=${opts.workers}`] : [];
 const vitestBin = path.join(ROOT, 'node_modules', 'vitest', 'vitest.mjs');
 
 const ctx = {
-  tools: { node: process.version, git: (git('--version') ?? '').replace(/^git version /, '') },
+  tools: { node: process.version, git: ((await git('--version')) ?? '').replace(/^git version /, '') },
   warnings: [],
   ci: null,
   ciRead: false,
@@ -118,9 +123,9 @@ const skipped = (reason, extra = {}) => ({ status: 'skipped', reason, ...extra }
 const blocked = (reason, extra = {}) => ({ status: 'blocked', reason, ...extra });
 
 /** A command step: pass on exit 0 (and `ok(output)`), blocked on a timeout or a missing binary, fail otherwise. */
-function commandStep(cmd, args, { env, timeoutMin, ok = () => true, tool, display } = {}) {
+async function commandStep(cmd, args, { env, timeoutMin, ok = () => true, tool, display } = {}) {
   const command = display ?? [cmd, ...args].join(' ');
-  const r = run(cmd, args, { env, timeoutMin });
+  const r = await run(cmd, args, { env, timeoutMin });
   if (r.missing) return blocked(`${cmd} not found`, { command, tool });
   if (r.timedOut) return blocked(`timed out after ${timeoutMin} min`, { command, tool, output: tail(r.out) });
   if (r.code === 0 && ok(r.out)) return pass(firstLine(tail(r.out, 1)) || 'exit 0', { command, tool });
@@ -128,8 +133,8 @@ function commandStep(cmd, args, { env, timeoutMin, ok = () => true, tool, displa
 }
 
 /** `gh api <path>` as JSON, or { error } (gh missing, not authorised, offline): the real query decides, not `gh auth status`. */
-function ghJson(apiPath) {
-  const r = run('gh', ['api', apiPath], { timeoutMin: 1 });
+async function ghJson(apiPath) {
+  const r = await run('gh', ['api', apiPath], { timeoutMin: 1 });
   if (r.missing) return { error: 'gh not installed' };
   if (r.code !== 0) return { error: `gh api failed: ${firstLine(r.out).slice(0, 200)}` };
   try {
@@ -139,14 +144,14 @@ function ghJson(apiPath) {
   }
 }
 
-function readCi() {
-  const runs = ghJson(`repos/${ctx.repo}/actions/runs?head_sha=${sha}&per_page=100`);
+async function readCi() {
+  const runs = await ghJson(`repos/${ctx.repo}/actions/runs?head_sha=${sha}&per_page=100`);
   if (runs.error) return { error: runs.error };
   const withJobs = [];
   // per event: the runs of this branch first, and on to the next run only while none has a result (ciVerdict's rule)
   for (const pool of V.ciCandidates(runs.data.workflow_runs ?? [], branch))
     for (const r of pool) {
-      const jobs = ghJson(`repos/${ctx.repo}/actions/runs/${r.id}/jobs?per_page=100`);
+      const jobs = await ghJson(`repos/${ctx.repo}/actions/runs/${r.id}/jobs?per_page=100`);
       if (jobs.error) return { error: jobs.error };
       const run = { id: r.id, path: r.path, name: r.name, event: r.event, status: r.status, created_at: r.created_at, head_branch: r.head_branch, jobs: jobs.data.jobs ?? [] };
       withJobs.push(run);
@@ -155,22 +160,22 @@ function readCi() {
   return { verdict: V.ciVerdict(withJobs, branch) };
 }
 
-function changedFiles() {
-  const mergeBase = git('merge-base', 'HEAD', 'origin/main');
+async function changedFiles() {
+  const mergeBase = await git('merge-base', 'HEAD', 'origin/main');
   if (!mergeBase) {
     ctx.warnings.push('no origin/main to compare with: a skipped gated test (GATES) blocks a pass');
     return null;
   }
-  const committed = (git('diff', '--name-only', mergeBase, 'HEAD') ?? '').split('\n');
+  const committed = ((await git('diff', '--name-only', mergeBase, 'HEAD')) ?? '').split('\n');
   const local = porcelainStart.map((l) => l.slice(3).replace(/^.* -> /, ''));
   return [...new Set([...committed, ...local].filter(Boolean))];
 }
 
-function runVitest(args, outFile, timeoutMin) {
+async function runVitest(args, outFile, timeoutMin) {
   const v = V.vitestRunArgs(ROOT, outFile, [...workersArgs, ...args]);
   // a file left from an earlier run must never stand in for this run's record
   for (const f of [outFile, v.errorsFile]) fs.rmSync(f, { force: true });
-  const r = run(process.execPath, [vitestBin, ...v.args], {
+  const r = await run(process.execPath, [vitestBin, ...v.args], {
     env: { FAE_TEST_TIER: opts.tier === 'quick' ? 'quick' : 'full', ...v.env },
     timeoutMin,
   });
@@ -191,36 +196,36 @@ function runVitest(args, outFile, timeoutMin) {
 }
 
 const STEP_IMPL = {
-  P1() {
+  async P1() {
     let fetchError = null;
     if (opts.fetch) {
-      const f = run('git', ['fetch', '--prune', '--quiet', 'origin'], { timeoutMin: 2 });
+      const f = await run('git', ['fetch', '--prune', '--quiet', 'origin'], { timeoutMin: 2 });
       if (f.code !== 0) fetchError = firstLine(f.out).slice(0, 200) || `exit ${f.code}`;
     }
-    const upstream = branch ? git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}') : null;
-    const track = branch ? (git('for-each-ref', '--format=%(upstream:track)', `refs/heads/${branch}`) ?? '') : '';
-    const counts = (range) => {
-      const c = git('rev-list', '--left-right', '--count', range);
+    const upstream = branch ? await git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}') : null;
+    const track = branch ? ((await git('for-each-ref', '--format=%(upstream:track)', `refs/heads/${branch}`)) ?? '') : '';
+    const counts = async (range) => {
+      const c = await git('rev-list', '--left-right', '--count', range);
       return c ? /** @type {[number, number]} */ (c.split(/\s+/).map(Number)) : null;
     };
-    const hasMain = git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main') !== null;
+    const hasMain = (await git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')) !== null;
     const state = {
       branch,
       porcelain: porcelainStart,
       upstream,
       upstreamGone: track.includes('[gone]'),
-      aheadBehindUpstream: upstream ? counts('HEAD...@{u}') : null,
-      aheadBehindMain: hasMain ? counts('HEAD...origin/main') : null,
-      shallow: git('rev-parse', '--is-shallow-repository') === 'true',
+      aheadBehindUpstream: upstream ? await counts('HEAD...@{u}') : null,
+      aheadBehindMain: hasMain ? await counts('HEAD...origin/main') : null,
+      shallow: (await git('rev-parse', '--is-shallow-repository')) === 'true',
       fetchError,
     };
     const a = V.assessGit(state);
     ctx.warnings.push(...a.warnings);
-    const worktrees = V.parseWorktrees(git('worktree', 'list', '--porcelain') ?? '');
+    const worktrees = V.parseWorktrees((await git('worktree', 'list', '--porcelain')) ?? '');
     const locked = worktrees.filter((w) => w.locked);
     if (worktrees.length > 1)
       ctx.warnings.push(`${worktrees.length} worktrees (${locked.length} locked: in use by a running workflow, never touch them); remove an integrated one with git worktree remove`);
-    const merged = (hasMain ? (git('branch', '--merged', 'origin/main', '--format=%(refname:short)') ?? '') : '').split('\n').filter((b) => b && b !== 'main' && b !== branch);
+    const merged = (hasMain ? ((await git('branch', '--merged', 'origin/main', '--format=%(refname:short)')) ?? '') : '').split('\n').filter((b) => b && b !== 'main' && b !== branch);
     if (merged.length) ctx.warnings.push(`local branches already merged into origin/main (git branch -d once their worktree is gone): ${merged.join(', ')}`);
     return {
       status: a.status,
@@ -231,12 +236,12 @@ const STEP_IMPL = {
     };
   },
 
-  P2() {
-    const gh = run('gh', ['--version'], { timeoutMin: 1 });
+  async P2() {
+    const gh = await run('gh', ['--version'], { timeoutMin: 1 });
     const tool = gh.code === 0 ? firstLine(gh.out) : 'gh not installed';
-    ctx.repo = V.githubRepo(git('remote', 'get-url', 'origin'));
+    ctx.repo = V.githubRepo(await git('remote', 'get-url', 'origin'));
     if (!ctx.repo) return skipped('cannot tell the GitHub repository from the origin remote', { tool });
-    const r = readCi();
+    const r = await readCi();
     if (r.error) {
       ctx.ci = { verdict: 'not checked', line: `not checked — ${r.error}`, runs: [] };
       return skipped(`gh unavailable: ${r.error}`, { command: `gh api repos/${ctx.repo}/actions/runs?head_sha=<HEAD>`, tool });
@@ -253,19 +258,19 @@ const STEP_IMPL = {
     };
   },
 
-  P4() {
+  async P4() {
     if (!ctx.repo) return skipped('no GitHub repository (P2)');
-    const repo = ghJson(`repos/${ctx.repo}`);
+    const repo = await ghJson(`repos/${ctx.repo}`);
     if (repo.error) return skipped(`not readable: ${repo.error}`);
     const notes = [`${repo.data.visibility ?? 'unknown'} repository`, `pull requests ${repo.data.has_pull_requests === false ? 'disabled' : 'enabled'}`];
     if (repo.data.has_pull_requests === false)
       ctx.warnings.push('pull requests are disabled (owner action O1): nothing reaches main without a bypass, Dependabot cannot open updates, and no commit can get a Graphify review');
-    const sets = ghJson(`repos/${ctx.repo}/rulesets`);
+    const sets = await ghJson(`repos/${ctx.repo}/rulesets`);
     if (sets.error) notes.push(`rulesets not readable (${sets.error})`);
     else {
       notes.push(`${sets.data.length} ruleset(s)`);
       for (const s of sets.data) {
-        const d = ghJson(`repos/${ctx.repo}/rulesets/${s.id}`);
+        const d = await ghJson(`repos/${ctx.repo}/rulesets/${s.id}`);
         if (d.error) notes.push(`ruleset ${s.name}: not readable`);
         else if (d.data.current_user_can_bypass && d.data.current_user_can_bypass !== 'never')
           ctx.warnings.push(
@@ -276,11 +281,11 @@ const STEP_IMPL = {
     return pass(`read: ${notes.join('; ')}`, { command: `gh api repos/${ctx.repo} and …/rulesets` });
   },
 
-  Q0() {
+  async Q0() {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     const range = pkg.engines?.node ?? '';
     const ok = V.nodeSatisfies(process.version, range);
-    const npm = run('npm', ['--version'], { timeoutMin: 1 });
+    const npm = await run('npm', ['--version'], { timeoutMin: 1 });
     Object.assign(ctx.tools, {
       npm: npm.code === 0 ? npm.out.trim() : 'missing',
       typescript: pkgVersion('typescript'),
@@ -290,17 +295,17 @@ const STEP_IMPL = {
     });
     const found = [];
     const missing = [];
-    const ff = run('ffmpeg', ['-hide_banner', '-filters'], { timeoutMin: 1 });
+    const ff = await run('ffmpeg', ['-hide_banner', '-filters'], { timeoutMin: 1 });
     if (ff.missing || ff.code !== 0) missing.push('ffmpeg (encode and analysis tests are blocked)');
     else {
       const lacks = ['subtitles', 'flite', 'rubberband', 'xfade', 'ebur128', 'blackdetect', 'signalstats', 'atempo'].filter((f) => !new RegExp(`^ [A-Z.|]+ ${f} `, 'm').test(ff.out));
-      if (!/libx264/.test(run('ffmpeg', ['-hide_banner', '-encoders'], { timeoutMin: 1 }).out)) lacks.push('libx264');
-      ctx.tools.ffmpeg = (firstLine(run('ffmpeg', ['-version'], { timeoutMin: 1 }).out).split(' ')[2] ?? '?') + (lacks.length ? ` (lacks ${lacks.join(', ')})` : '');
+      if (!/libx264/.test((await run('ffmpeg', ['-hide_banner', '-encoders'], { timeoutMin: 1 })).out)) lacks.push('libx264');
+      ctx.tools.ffmpeg = (firstLine((await run('ffmpeg', ['-version'], { timeoutMin: 1 })).out).split(' ')[2] ?? '?') + (lacks.length ? ` (lacks ${lacks.join(', ')})` : '');
       if (lacks.length) missing.push(`ffmpeg filters ${lacks.join(', ')}`);
       else ctx.ffmpegOk = true;
       found.push('ffmpeg');
     }
-    const py = run('python3', ['--version'], { timeoutMin: 1 });
+    const py = await run('python3', ['--version'], { timeoutMin: 1 });
     if (py.code === 0) {
       found.push('python3');
       ctx.tools.python3 = py.out.trim().replace(/^Python /, '');
@@ -317,15 +322,17 @@ const STEP_IMPL = {
             .map((d) => `/opt/${d}/blender`)
         : []),
     ].filter(Boolean);
-    const bl = blenders.map((b) => ({ b, r: run(b, ['--version'], { timeoutMin: 1 }) })).find((x) => x.r.code === 0);
+    const probes = [];
+    for (const b of blenders) probes.push({ b, r: await run(b, ['--version'], { timeoutMin: 1 }) });
+    const bl = probes.find((x) => x.r.code === 0);
     if (bl) {
       found.push('Blender');
       ctx.tools.blender = firstLine(bl.r.out).replace(/^Blender /, '');
     } else missing.push('Blender (Blender-gated tests skip: scripts/setup-blender.sh)');
-    const chrome = run(process.execPath, ['-e', "process.stdout.write(require('playwright').chromium.executablePath())"], { timeoutMin: 1 });
+    const chrome = await run(process.execPath, ['-e', "process.stdout.write(require('playwright').chromium.executablePath())"], { timeoutMin: 1 });
     if (chrome.code === 0 && fs.existsSync(chrome.stdout)) found.push('Chromium');
     else missing.push('Chromium (npx playwright install chromium)');
-    const leaks = gitleaksBinary();
+    const leaks = await gitleaksBinary();
     if (leaks) {
       found.push('gitleaks');
       ctx.tools.gitleaks = leaks.version;
@@ -340,7 +347,7 @@ const STEP_IMPL = {
   Q3: () => commandStep('npm', ['run', '-s', 'format:check'], { timeoutMin: 5, tool: `prettier ${ctx.tools.prettier ?? pkgVersion('prettier')}` }),
   Q4: () => commandStep('npm', ['run', '-s', 'fae', '--', 'engines'], { timeoutMin: 3, ok: (out) => /compatibility: OK/.test(out) }),
 
-  Q5() {
+  async Q5() {
     const ids = ['projects', 'testbeds'].flatMap((dir) =>
       fs.existsSync(path.join(ROOT, dir))
         ? fs
@@ -353,7 +360,7 @@ const STEP_IMPL = {
     const bad = [];
     let warnings = 0;
     for (const { dir, id } of ids) {
-      const r = run('npm', ['run', '-s', 'fae', '--', 'validate', id], { timeoutMin: 3 });
+      const r = await run('npm', ['run', '-s', 'fae', '--', 'validate', id], { timeoutMin: 3 });
       const w = /valid \((\d+) warning/.exec(r.out);
       if (w) warnings += Number(w[1]);
       if (r.code !== 0) bad.push(`${dir}/${id}: ${firstLine(tail(r.out, 1))}`);
@@ -371,19 +378,19 @@ const STEP_IMPL = {
     });
   },
 
-  F6() {
+  async F6() {
     const quick = opts.tier === 'quick';
     const command = `${quick ? 'FAE_TEST_TIER=quick ' : ''}${V.VITEST_ERRORS_ENV}=output/verify/${base}.vitest.errors.json npx vitest run --reporter=default --reporter=json --outputFile.json=output/verify/${base}.vitest.json --reporter=./${V.VITEST_ERRORS_REPORTER}${workersArgs.length ? ' ' + workersArgs.join(' ') : ''}`;
     const tool = `vitest ${ctx.tools.vitest ?? pkgVersion('vitest')}`;
     if (!ctx.ffmpegOk) return blocked('ffmpeg with the filters scripts/setup.sh checks is missing: the encode and analysis tests cannot run', { command, tool });
     const out = path.join(outDir, `${base}.vitest.json`);
-    const first = runVitest([], out, quick ? 30 : 60);
+    const first = await runVitest([], out, quick ? 30 : 60);
     ctx.testsRan = true;
     if (first.timedOut) return blocked(`timed out after ${quick ? 30 : 60} min`, { command, tool, output: tail(first.out) });
     let rerun = null;
     if (first.audit?.timeoutOnly) {
       const files = [...new Set(first.audit.failed.map((t) => t.file))];
-      const r = run(process.execPath, [vitestBin, 'run', '--reporter=json', `--outputFile.json=${out.replace(/\.json$/, '.rerun.json')}`, '--maxWorkers=1', ...files], {
+      const r = await run(process.execPath, [vitestBin, 'run', '--reporter=json', `--outputFile.json=${out.replace(/\.json$/, '.rerun.json')}`, '--maxWorkers=1', ...files], {
         env: { FAE_TEST_TIER: quick ? 'quick' : 'full' },
         timeoutMin: 20,
       });
@@ -400,34 +407,34 @@ const STEP_IMPL = {
     return { ...s, command, tool, ...(s.status === 'pass' ? {} : { output: tail(first.out, 40) }) };
   },
 
-  F7() {
+  async F7() {
     if (!ctx.tests) return blocked(ctx.testsRan ? 'the vitest run wrote no readable JSON report' : 'no vitest run (F6 did not run)');
-    const s = V.skipAudit(ctx.tests.skipped, changedFiles(), opts.tier);
+    const s = V.skipAudit(ctx.tests.skipped, await changedFiles(), opts.tier);
     return s.status === 'pass' ? pass(s.reason) : blocked(s.reason);
   },
 
   F8: () => commandStep('npm', ['run', '-s', 'build:runtime'], { timeoutMin: 10, tool: `vite ${pkgVersion('vite')}` }),
   F9: () => ({ status: 'not-run', reason: V.RENDER_NOT_RUN, command: 'npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft' }),
 
-  F10() {
-    const r = run('npm', ['audit', '--omit=dev', '--audit-level=high'], { timeoutMin: 3 });
+  async F10() {
+    const r = await run('npm', ['audit', '--omit=dev', '--audit-level=high'], { timeoutMin: 3 });
     return { ...V.npmAuditStatus(r.code, r.out), command: 'npm audit --omit=dev --audit-level=high', tool: `npm ${ctx.tools.npm}` };
   },
-  F11() {
-    const r = run('npm', ['audit', 'signatures'], { timeoutMin: 3 });
+  async F11() {
+    const r = await run('npm', ['audit', 'signatures'], { timeoutMin: 3 });
     return { ...V.npmAuditStatus(r.code, r.out), command: 'npm audit signatures', tool: `npm ${ctx.tools.npm}` };
   },
 
-  F12() {
-    const bin = gitleaksBinary();
+  async F12() {
+    const bin = await gitleaksBinary();
     const ciScan = ctx.ci?.runs?.map((r) => r.jobs['secret-scan']).filter(Boolean) ?? [];
     const command = 'gitleaks git --config .gitleaks.toml --redact --no-banner . ; gitleaks dir … <copy of tracked and untracked, not ignored files>';
     if (!bin) return skipped(`gitleaks not on PATH and $GITLEAKS unset; CI secret-scan for HEAD: ${ciScan.join(', ') || (ctx.ciRead ? 'no run' : 'not read')}`, { command });
-    const hist = run(bin.path, ['git', '--config', '.gitleaks.toml', '--redact', '--no-banner', '.'], { timeoutMin: 10 });
+    const hist = await run(bin.path, ['git', '--config', '.gitleaks.toml', '--redact', '--no-banner', '.'], { timeoutMin: 10 });
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-tree-'));
     let tree;
     try {
-      const files = (git('ls-files', '-co', '--exclude-standard') ?? '').split('\n').filter(Boolean);
+      const files = ((await git('ls-files', '-co', '--exclude-standard')) ?? '').split('\n').filter(Boolean);
       for (const f of files) {
         const src = path.join(ROOT, f);
         const st = fs.lstatSync(src, { throwIfNoEntry: false });
@@ -436,7 +443,7 @@ const STEP_IMPL = {
         fs.copyFileSync(src, path.join(tmp, f));
       }
       fs.copyFileSync(path.join(ROOT, '.gitleaks.toml'), path.join(tmp, '.gitleaks.toml'));
-      tree = run(bin.path, ['dir', '--config', path.join(tmp, '.gitleaks.toml'), '--redact', '--no-banner', tmp], { timeoutMin: 10 });
+      tree = await run(bin.path, ['dir', '--config', path.join(tmp, '.gitleaks.toml'), '--redact', '--no-banner', tmp], { timeoutMin: 10 });
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -458,8 +465,8 @@ const STEP_IMPL = {
     };
   },
 
-  E1() {
-    const end = V.porcelainEntries(git('status', '--porcelain=v1', '--untracked-files=normal') ?? '');
+  async E1() {
+    const end = V.porcelainEntries((await git('status', '--porcelain=v1', '--untracked-files=normal')) ?? '');
     const g = V.endGuard(porcelainStart, end);
     return { status: g.status, reason: g.reason, command: 'git status --porcelain (start and end)' };
   },
@@ -467,11 +474,11 @@ const STEP_IMPL = {
 
 let gitleaksCache;
 /** gitleaks from $GITLEAKS or PATH only (config/resources.json keeps the downloaded copy out of package scripts). */
-function gitleaksBinary() {
+async function gitleaksBinary() {
   if (gitleaksCache !== undefined) return gitleaksCache;
   gitleaksCache = null;
   for (const p of [process.env.GITLEAKS, 'gitleaks'].filter(Boolean)) {
-    const r = run(p, ['version'], { timeoutMin: 1 });
+    const r = await run(p, ['version'], { timeoutMin: 1 });
     if (r.code === 0) {
       gitleaksCache = { path: p, version: r.out.trim() };
       break;
@@ -490,7 +497,7 @@ for (const step of plan) {
   const t0 = Date.now();
   let r;
   try {
-    r = STEP_IMPL[step.id]();
+    r = await STEP_IMPL[step.id]();
   } catch (e) {
     r = blocked(`verify.mjs error: ${e?.message ?? e}`);
   }
@@ -510,7 +517,7 @@ for (const step of plan) {
 
 // a full run takes long enough for CI to finish: read it again once if it was not final
 if (opts.tier === 'full' && ctx.ciRead && ['in progress', 'none'].includes(ctx.ci.verdict)) {
-  const again = readCi();
+  const again = await readCi();
   if (!again.error) {
     ctx.ci = again.verdict;
     ctx.warnings.push('CI for HEAD read again at the end of the run');

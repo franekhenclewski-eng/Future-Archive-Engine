@@ -1,0 +1,85 @@
+/**
+ * How `npm run verify` (scripts/verify.mjs) runs its commands. This module does the I/O that the pure rules of
+ * verify-steps.mjs leave out, and tests/verify.test.ts runs it on real processes.
+ *
+ * `run` gives every command its own process group and ends the whole group when the command runs past its time limit.
+ * A limit that signals only the command itself (as child_process.spawnSync does) leaves whatever the command started
+ * running: a test stuck on ffmpeg, Chromium or Blender kept its process after verify had reported "timed out".
+ *
+ * What it cannot end: a process that left the group (it called setsid or was started detached), and anything at all
+ * when verify itself is ended with SIGKILL.
+ */
+import { spawn } from 'node:child_process';
+
+/** The process groups of the commands running now, by the pid of their leader. */
+const running = new Set();
+
+/** Signal a whole process group; false when no process of the group is left. */
+function signalGroup(pid, signal) {
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Run a command to its end; never rejects. stdin is empty. When the command runs longer than `timeoutMs`, its process
+ * group gets SIGTERM, then SIGKILL `graceMs` later, and once more when its output has closed, so nothing of the group
+ * outlives the call; the result then has `timedOut` (a command may still exit with a code of its own on SIGTERM).
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {{ cwd?: string, env?: Record<string, string | undefined>, timeoutMs?: number, graceMs?: number }} [options]
+ * @returns {Promise<{ code: number | null, signal: string | null, missing: boolean, timedOut: boolean, stdout: string, out: string, ms: number }>}
+ *   `code` is null when a signal ended the command or it never started; `missing`: the binary was not found;
+ *   `out` is stdout followed by stderr
+ */
+export function run(cmd, args, { cwd, env, timeoutMs, graceMs = 5000 } = {}) {
+  const t0 = Date.now();
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let settled = false;
+    let timer;
+    let killTimer;
+    /** @type {import('node:child_process').ChildProcess | undefined} */
+    let child;
+    const finish = (code, signal, error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(killTimer);
+      if (child?.pid) {
+        if (timedOut) signalGroup(child.pid, 'SIGKILL');
+        running.delete(child.pid);
+      }
+      resolve({ code: code ?? null, signal: signal ?? null, missing: error?.code === 'ENOENT', timedOut, stdout, out: `${stdout}${stderr}`, ms: Date.now() - t0 });
+    };
+    try {
+      child = spawn(cmd, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) {
+      finish(null, null, e);
+      return;
+    }
+    const pid = child.pid;
+    if (pid) running.add(pid);
+    child.stdout?.setEncoding('utf8').on('data', (d) => (stdout += d));
+    child.stderr?.setEncoding('utf8').on('data', (d) => (stderr += d));
+    child.on('error', (e) => finish(null, null, e));
+    child.on('close', (code, signal) => finish(code, signal, null));
+    if (timeoutMs && pid)
+      timer = setTimeout(() => {
+        timedOut = true;
+        signalGroup(pid, 'SIGTERM');
+        killTimer = setTimeout(() => signalGroup(pid, 'SIGKILL'), graceMs);
+      }, timeoutMs);
+  });
+}
+
+/** End the process group of every command that is still running (when verify itself ends before they do). */
+export function endRunning(signal = 'SIGTERM') {
+  for (const pid of running) signalGroup(pid, signal);
+  running.clear();
+}

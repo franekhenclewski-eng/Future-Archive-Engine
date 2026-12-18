@@ -236,6 +236,13 @@ cycles engine changelogs.
   `npm run -s build:runtime >/dev/null && echo …`, and `set -e` does not act on the left side of `&&`, so setup went
   on, printed "setup complete" and exited 0 with `dist/runtime` missing or stale. Test "stops with an error when the
   runtime build fails, and never prints "setup complete"" in `tests/setup-script.test.ts` (failed on the old script).
+- **`npm run verify`: a step that timed out left its processes running.** The time limit signalled only the command
+  itself (`spawnSync`), so the vitest workers and the ffmpeg, Chromium or Blender a stuck test had started ran on
+  after the report said "timed out", and an interrupted verify left its commands behind as well. Every command now
+  runs in its own process group (`scripts/lib/verify-run.mjs`), and the whole group is ended at the limit (SIGTERM,
+  then SIGKILL after five seconds) and when verify is interrupted (exit 129, 130 or 143). A process that left its
+  group, and a verify ended with SIGKILL, are out of its reach. Test: "a command that runs past its limit is ended
+  together with the processes it started" and the three after it (`tests/verify.test.ts`).
 
 ### Repository reorganization: verification, guards, documentation map
 

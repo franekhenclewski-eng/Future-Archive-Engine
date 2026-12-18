@@ -51,6 +51,13 @@ skips `git fetch`; `--with-render` (full tier only) asks for the draft shot rend
 isolation exists (F13). A missing option value or an unknown option is a usage error: nothing runs. The step table and the verdict rules are pure functions in `scripts/lib/verify-steps.mjs`, tested by
 `tests/verify.test.ts`; Part VI packages add their steps there instead of writing new runners.
 
+Every command of a step runs in its own process group (`scripts/lib/verify-run.mjs`). A command that runs past its
+step's time limit has the whole group ended (SIGTERM, then SIGKILL five seconds later), so a timed-out step leaves no
+vitest worker, ffmpeg, Chromium or Blender running behind the report. The same happens to the commands still running
+when verify itself is interrupted (SIGHUP, SIGINT or SIGTERM: exit 129, 130 or 143, with no verdict and no report).
+What it cannot end: a process that left its group (one started detached), and anything at all when verify is ended
+with SIGKILL.
+
 ## Verification inventory
 
 Tiers: P = `--preflight`, Q = `--quick`, F = full (default). "Required" steps decide the local verdict; the others
