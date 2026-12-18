@@ -470,13 +470,15 @@ export function vitestAudit(report, root, runErrors) {
 /**
  * The status of a vitest step. A failure that is only timeouts may be re-run once alone (--maxWorkers=1); if it then
  * passes it is "timeout-under-load": blocked, so the verdict is incomplete, never pass. A re-run that did not run to a
- * result (`unfinished`) settles nothing either way: blocked too, never "failed again".
+ * result (`unfinished`) settles nothing either way: blocked too, never "failed again". So does a run with no exit
+ * code (null: a signal ended it, as `unfinished` reads run()'s result): blocked, whatever its report says.
  * @param {number | null} exitCode
  * @param {ReturnType<typeof vitestAudit> | null} audit
  * @param {{ exitCode: number | null, audit: ReturnType<typeof vitestAudit> | null, unfinished?: string | null } | null} [rerun]
  * @returns {{ status: 'pass' | 'fail' | 'blocked', reason: string }}
  */
 export function testStepStatus(exitCode, audit, rerun = null) {
+  if (exitCode === null) return { status: 'blocked', reason: 'vitest was ended by a signal before it finished (no exit code)' };
   if (!audit) return { status: 'fail', reason: `no JSON report (vitest exit ${exitCode})` };
   const counts = `${audit.files} files, ${audit.passed} passed, ${audit.failed.length} failed, ${audit.skipped.length} skipped`;
   if (exitCode === 0 && audit.failed.length === 0 && audit.fileErrors.length === 0) return { status: 'pass', reason: counts };

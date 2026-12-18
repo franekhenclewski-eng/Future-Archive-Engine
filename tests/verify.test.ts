@@ -458,6 +458,21 @@ describe('npm run verify: the vitest report', () => {
     expect(testStepStatus(1, slow, { exitCode: 1, audit: slow, unfinished: null }).status).toBe('fail');
   });
 
+  // Graphify review of 46cbd1e: a run with no exit code came out as a plain fail ("vitest exit null with no failed test")
+  it('a run ended by a signal (no exit code) is blocked whatever its report says, never a fail', () => {
+    const green = vitestAudit(report([{ file: 'tests/a.test.ts', status: 'passed', tests: [['x', 'passed']] }]), root, { reason: 'passed', suites: [], unhandled: [] });
+    const wrong = vitestAudit(report([{ file: 'tests/a.test.ts', status: 'failed', tests: [['x', 'failed', 'AssertionError: expected 1 to be 2']] }]), root);
+    for (const audit of [green, wrong, null]) {
+      const s = testStepStatus(null, audit);
+      expect(s).toEqual({ status: 'blocked', reason: 'vitest was ended by a signal before it finished (no exit code)' });
+      expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], []).verdict).toBe('incomplete');
+    }
+    // with an exit code of its own, the same reports are judged as before
+    expect(testStepStatus(1, green).status).toBe('fail');
+    expect(testStepStatus(1, wrong).status).toBe('fail');
+    expect(testStepStatus(0, green).status).toBe('pass');
+  });
+
   it('any other failure is a fail; so is a missing report or an error outside any test', () => {
     const mixed = vitestAudit(
       report([
