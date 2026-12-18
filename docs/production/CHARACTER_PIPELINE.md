@@ -214,8 +214,9 @@ order, give the digests of fresh caches.
   below a helmet rim (`mira-solberg`) is not drawn.
 - *Level schedule on a real shot:* on `testbed-hybrid-control` S03 (90 frames, 28 mm, two sealed-suit characters about
   3.9 to 4.8 m from the camera) no component changes level: the suit at L1, the helmet at L1 (operator) or L2
-  (security), everything else off (sealed or occluded). A synthetic dolly from 10 m to 4.5 m crosses one threshold and gives exactly one transition (helmet
-  L2 → L1, prewarmed 12 frames); the dolly out leaves L1 later (hysteresis); no level run is shorter than the hold.
+  (security), everything else off (sealed or occluded). A synthetic dolly from 10 m to 4.5 m crosses one threshold and
+  gives exactly one transition (helmet L2 → L1, prewarmed 12 frames); the dolly out leaves L1 later (hysteresis); no
+  level run is shorter than the hold.
 
 **Gate G-B3** (pre-registered): the plan against `FAE.inspect` on every sampled frame. In-frame flags of head, chest
 and feet are compared only where the plan's point is clearly inside (|NDC| ≤ 0.9) or clearly outside (|NDC| ≥ 1.1,
