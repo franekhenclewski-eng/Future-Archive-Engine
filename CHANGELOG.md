@@ -302,6 +302,16 @@ version changes.
   the step plus its 2 s, past a container's grace period; stepped forward, a wait ended early with a lock timeout.
   Test "bounds its waits by the time that has passed, not by the wall clock (a clock step during the wait)" in
   `tests/dir-lock.test.ts` (failed on the old code: a 200 ms bound lasted 5.2 s with the clock stepped back 5 s).
+- Run end journal: a run that a signal ends while its finish waits for the record lock is recorded as it finished, not
+  `interrupted`. The finish sets the entry's end (stopped, succeeded, awaiting approval with its film, failed) and then
+  waits for the record lock (an approval or another run's start holding it); a Ctrl-C then found the record lock still
+  held, and the handler's journal (`output/<id>/runs/<runId>/interrupted.json`) said `interrupted` whatever the entry
+  said, so the next run recorded a finished run, a registered film awaiting approval among them, as interrupted. The
+  journal now also carries the run's entry as it ended (`entry`), which `markInterruptedRuns` records whole; a journal
+  without it is applied as before. The start's warning reads "an earlier run ended without recording its end".
+  `docs/production/adr/ADR-035-production-lifecycle.md` and `ADR-044-pipeline-seams.md` say so. Test "journals a run
+  that a signal ends while its finish waits for the record lock as it finished, not interrupted" in
+  `tests/run-lifecycle.test.ts` (failed on the old code: the next load recorded it interrupted).
 
 ### Repository reorganization: verification, guards, documentation map
 

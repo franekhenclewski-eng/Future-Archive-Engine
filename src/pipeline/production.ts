@@ -266,6 +266,12 @@ export interface RunEndJournal {
   status: 'interrupted' | 'cancelled';
   reason: string;
   at: string;
+  /**
+   * the run's own history entry as it ended, recorded whole by the next load: a run whose finish was waiting for the
+   * record lock when a signal came keeps how it finished (stopped, succeeded, awaiting approval with its film, failed),
+   * where `status` would call it interrupted. `status`, `reason` and `at` stay for a journal without it.
+   */
+  entry?: HistoryEntry;
 }
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -281,7 +287,10 @@ function readRunEnd(projectId: string, runId: string): RunEndJournal | undefined
   try {
     const j = JSON.parse(fs.readFileSync(f, 'utf8')) as Partial<RunEndJournal>;
     if (typeof j.reason !== 'string' || typeof j.at !== 'string') return undefined;
-    return { status: j.status === 'cancelled' ? 'cancelled' : 'interrupted', reason: j.reason, at: j.at };
+    const e = j.entry;
+    // the run's entry only if it is this run's and has ended
+    const entry = e && typeof e === 'object' && e.runId === runId && typeof e.status === 'string' && e.status !== 'running' ? e : undefined;
+    return { status: j.status === 'cancelled' ? 'cancelled' : 'interrupted', reason: j.reason, at: j.at, ...(entry ? { entry } : {}) };
   } catch {
     return undefined;
   }
@@ -290,24 +299,26 @@ function readRunEnd(projectId: string, runId: string): RunEndJournal | undefined
 /**
  * Mark 'interrupted' every 'running' entry of `rec` whose run has certainly ended without finishing: its own journal
  * says how it ended (output/<id>/runs/<runId>/interrupted.json, written when production.json could not be; applied as
- * it says), or its process is gone (this host; also when this machine has booted since), or it ran on another host and
- * does not hold the project's run lock (`holder`, as read now, as dirLockHolder gives it: while it is null, a lock the
- * next run waits for but cannot read, such a run stays as it is; see dirLockOwnerEnded). A run is this host's when its
- * record names this host as this output directory's salt hashes it, or when it ran in this boot of this machine and in
- * this PID namespace (ownerOfThisBoot): a run started with another FAE_OUTPUT_DIR records the host with that
- * directory's salt and holds its run lock there, and is checked by its process all the same. A live run is never
- * marked; an entry without `runner` (from before run locks) and without a journal cannot be checked and stays as it
- * is. Returns the entries it marked; saving `rec` is the caller's choice.
+ * it says: the run's entry as it ended when the journal carries it, so a run whose finish a signal cut short keeps how
+ * it finished, else its status and reason), or its process is gone (this host; also when this machine has booted
+ * since), or it ran on another host and does not hold the project's run lock (`holder`, as read now, as dirLockHolder
+ * gives it: while it is null, a lock the next run waits for but cannot read, such a run stays as it is; see
+ * dirLockOwnerEnded). A run is this host's when its record names this host as this output directory's salt hashes it,
+ * or when it ran in this boot of this machine and in this PID namespace (ownerOfThisBoot): a run started with another
+ * FAE_OUTPUT_DIR records the host with that directory's salt and holds its run lock there, and is checked by its
+ * process all the same. A live run is never marked; an entry without `runner` (from before run locks) and without a
+ * journal cannot be checked and stays as it is. Returns the entries it marked; saving `rec` is the caller's choice.
  */
 export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner | null | undefined, at = new Date().toISOString()): HistoryEntry[] {
   const marked: HistoryEntry[] = [];
-  for (const h of rec.history) {
-    if (h.status !== 'running') continue;
+  rec.history.forEach((h, i) => {
+    if (h.status !== 'running') return;
     const end = readRunEnd(rec.project, h.runId);
-    if (!end) continue;
-    Object.assign(h, { status: end.status, finishedAt: end.at, error: end.reason });
+    if (!end) return;
+    if (end.entry) rec.history[i] = h = end.entry;
+    else Object.assign(h, { status: end.status, finishedAt: end.at, error: end.reason });
     marked.push(h);
-  }
+  });
   const salt = hostSalt(false); // none yet: no run of this host is recorded (`fae status` makes none)
   const here = salt && hashHost(salt, os.hostname());
   // a run of this host, as recorded: checked as the lock owner it was (a record that names the host itself is too).

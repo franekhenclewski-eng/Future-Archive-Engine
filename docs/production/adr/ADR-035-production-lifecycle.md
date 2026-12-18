@@ -48,8 +48,9 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   `cancelled` when the run has a cancel request (whatever else ended it), `interrupted` when its abort signal fired
   without one or when the disk is full (ENOSPC: not the run's fault, so it can be resumed). The signal handler:
   `cancelled` with a cancel request, else `interrupted`. The reconciler: `interrupted` for a run whose process ended, or
-  the status the run's end journal names (`interrupted.json`, which the signal handler writes when it cannot write
-  `production.json`).
+  the end the run's journal records (`interrupted.json`, which the signal handler writes when it cannot write
+  `production.json`): the run's entry whole, so a run whose finish was waiting for the record lock when the signal came
+  keeps the end its finish set (stopped, succeeded, awaiting approval with its film, failed), else the status it names.
 - **A finished run keeps its end.** The checks for a cancel request come before every stage and every attempt of a
   stage, never after the last stage a run makes: a run that has done all it was asked (stopped after the requested
   stage, or with its film registered) ends as it finished, and a request that arrives after that changes nothing. A

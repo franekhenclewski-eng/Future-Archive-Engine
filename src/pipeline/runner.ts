@@ -214,7 +214,7 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     await log.close();
     throw e;
   }
-  for (const h of marked) log.warn(`an earlier run ended without finishing — recorded as ${h.status}`, h);
+  for (const h of marked) log.warn(`an earlier run ended without recording its end — recorded as ${h.status}`, h);
   const putEntry = (rec: { history: HistoryEntry[] }) => {
     rec.history = rec.history.filter((h) => h.runId !== runId).concat(entry);
   };
@@ -295,7 +295,8 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
 
   // a signal (or any exit) before the run finishes: record it (interrupted, cancelled when the run has a cancel request,
   // or the status a finish in progress set) and release its lock, which withDirLock no longer can once the process
-  // exits. Synchronous: nothing awaited here runs. The exit hooks (frame manifests) run first (run-signals.ts)
+  // exits. Synchronous: nothing awaited here runs. The exit hooks (frame manifests) run first (run-signals.ts). When the
+  // record lock stays held, the run's journal carries its entry whole, so the next load records it as it ended
   const unwatch = onInterruption((why) => {
     if (ended) return;
     ended = true;
@@ -311,7 +312,7 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       recordRunEndSync(
         projectId,
         runId,
-        { status: entry.status === 'cancelled' ? 'cancelled' : 'interrupted', reason: entry.error ?? withoutLocalPaths(end.reason), at: entry.finishedAt ?? at },
+        { status: entry.status === 'cancelled' ? 'cancelled' : 'interrupted', reason: entry.error ?? withoutLocalPaths(end.reason), at: entry.finishedAt ?? at, entry: structuredClone(entry) },
         putEntry,
       );
     } finally {
