@@ -84,13 +84,16 @@ const MHCLO_KEYS = new Set([
   'vertexboneweights_file',
 ]);
 
-/** How many distinct integers the inclusive spans cover (overlapping and repeated spans counted once). */
+/**
+ * How many distinct integers the inclusive integer spans [a, b] cover (overlapping and repeated spans counted once; an
+ * empty span, b < a, covers none).
+ */
 export function distinctInSpans(spans: readonly (readonly [number, number])[]): number {
   const sorted = [...spans].sort((x, y) => x[0] - y[0]);
   let total = 0;
   let end = -Infinity;
   for (const [a, b] of sorted) {
-    if (b <= end) continue;
+    if (b < a || b <= end) continue;
     total += b - Math.max(a, end + 1) + 1;
     end = b;
   }

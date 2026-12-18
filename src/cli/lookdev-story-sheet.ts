@@ -17,11 +17,16 @@ export interface StorySheetLayout {
   font: string;
 }
 
-/** The filtergraph: tile i is input i scaled to the tile, with the label read from labelFiles[i]. */
+/**
+ * The filtergraph: tile i is input i scaled to the tile, with the label read from labelFiles[i]. A single tile is the
+ * sheet itself (FFmpeg's xstack needs two inputs or more; a spec may have one shot).
+ */
 export function storySheetGraph(labelFiles: readonly string[], { width, height, cols, font }: StorySheetLayout): string {
   const n = labelFiles.length;
+  const tile = (file: string, i: number) => `[${i}]scale=${width}:${height},${drawtextFromFile(font, file, 'x=8:y=8:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.5')}`;
+  if (n === 1) return `${tile(labelFiles[0]!, 0)}[out]`;
   return (
-    labelFiles.map((file, i) => `[${i}]scale=${width}:${height},${drawtextFromFile(font, file, 'x=8:y=8:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.5')}[s${i}]`).join(';') +
+    labelFiles.map((file, i) => `${tile(file, i)}[s${i}]`).join(';') +
     ';' +
     labelFiles.map((_, i) => `[s${i}]`).join('') +
     `xstack=inputs=${n}:layout=${labelFiles.map((_, i) => `${(i % cols) * width}_${Math.floor(i / cols) * height}`).join('|')}:fill=0x111111[out]`
@@ -40,6 +45,7 @@ export async function writeStorySheet(
   runFfmpeg: (args: string[]) => Promise<unknown> = ffmpeg,
 ): Promise<void> {
   if (frames.length !== labels.length) throw new Error(`a story sheet needs one label per frame (${frames.length} frames, ${labels.length} labels)`);
+  if (frames.length === 0) throw new Error('a story sheet needs at least one frame');
   await withLabelFiles([...labels], (labelFiles) =>
     runFfmpeg([...frames.flatMap((f) => ['-i', f]), '-filter_complex', storySheetGraph(labelFiles, layout), '-map', '[out]', '-frames:v', '1', '-q:v', '3', sheet]),
   );

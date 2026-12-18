@@ -231,6 +231,12 @@ describe.skipIf(!HAS_DRAWTEXT)('labels drawn by FFmpeg', () => {
     // the label files are gone once the sheet is written
     expect(seen!.textfile.some((f) => fs.existsSync(f))).toBe(false);
     await expect(writeStorySheet(frames, labels.slice(1), sheet, { width: 64, height: 96, cols: 2, font: FONT })).rejects.toThrow(/one label per frame/);
+    await expect(writeStorySheet([], [], sheet, { width: 64, height: 96, cols: 2, font: FONT })).rejects.toThrow(/at least one frame/);
+    // a spec with one shot: FFmpeg's xstack needs two inputs, so the one tile is the sheet
+    const one = path.join(dir, 'story-sheet-one.jpg');
+    await writeStorySheet(frames.slice(0, 1), labels.slice(0, 1), one, { width: 64, height: 96, cols: 6, font: FONT });
+    const probe = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', one]);
+    expect(probe.stdout.trim()).toBe('64,96');
   });
 
   it('removes the label files when FFmpeg fails', async () => {

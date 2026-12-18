@@ -9,7 +9,8 @@
  * What it cannot end: a process that left the group (it called setsid or was started detached), and anything at all
  * when verify itself is ended with SIGKILL. `run` does not wait for a process that left the group either, although
  * such a process can hold the command's output open: a second after the group is gone (the SIGKILL of a command past
- * its limit, or the command's own exit with no process of its group left) it stops reading and returns.
+ * its limit, or, within a further GROUP_POLL_MS, the command's own exit with no process of its group left) it stops
+ * reading and returns.
  *
  * It also holds the file work of two steps: the scratch copy of the tree that F12 scans (`scratchDir`,
  * `copyListedFiles`, `missingFiles`), removed however verify ends short of SIGKILL (`cleanUpOnExit`), and the content
@@ -25,7 +26,7 @@ const running = new Set();
 
 /**
  * How long `run` still reads a command's output once its group is gone: after the SIGKILL of a timed-out command's
- * group, or after the command exited by itself with no process of its group left.
+ * group, or after the command exited by itself and a look (every GROUP_POLL_MS) found no process of its group left.
  */
 const OUTPUT_GRACE_MS = 1000;
 
@@ -50,8 +51,9 @@ function signalGroup(pid, signal) {
  * the SIGKILL the call stops reading the output and returns, so the limit holds whatever that process does. After a
  * command that exited by itself, the call returns once its output has closed; while the output is open, it waits for a
  * process of its own group that is left (it may hold the output): with no `timeoutMs` for as long as that process runs
- * (as Node's 'close' event does), with one until the limit ends it. Once no process of the group is left, with or
- * without `timeoutMs`, it stops reading OUTPUT_GRACE_MS later and returns the command's own exit code.
+ * (as Node's 'close' event does), with one until the limit ends it. It looks every GROUP_POLL_MS whether one is left;
+ * OUTPUT_GRACE_MS after it finds none (so at most GROUP_POLL_MS + OUTPUT_GRACE_MS after the last one is gone), with or
+ * without `timeoutMs`, it stops reading and returns the command's own exit code.
  * @param {string} cmd
  * @param {string[]} args
  * @param {{ cwd?: string, env?: Record<string, string | undefined>, timeoutMs?: number, graceMs?: number }} [options]

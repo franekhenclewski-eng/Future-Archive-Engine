@@ -258,7 +258,8 @@ describe('safe asset import', () => {
   // Graphify review of pull request 15 (a8e926d): the count collected every listed vertex in a set, so a file of many
   // full-mesh ranges took minutes to validate; spans are merged instead, so the work follows the number of entries.
   // Review of 87b7248: a wall-clock bound could fail on a slow machine; a set of every vertex cannot hold one range of
-  // 100 million (a JavaScript Set stops at 2^24 entries and throws), which merging spans counts at once.
+  // 100 million (a JavaScript Set stops at 2^24 entries and throws), and nothing with a value per vertex can hold one of
+  // 2^40, which merging spans counts at once.
   it('counts the vertices of overlapping spans without a value per vertex, so huge or many full-mesh ranges stay cheap', () => {
     expect(distinctInSpans([])).toBe(0);
     expect(distinctInSpans([[5, 5]])).toBe(1);
@@ -284,9 +285,19 @@ describe('safe asset import', () => {
         [1, 1],
       ]),
     ).toBe(3);
+    // an empty (reversed) span covers nothing: it added a negative count when it ended past the spans before it
+    expect(
+      distinctInSpans([
+        [10, 5],
+        [0, 2],
+      ]),
+    ).toBe(3);
     const huge = validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', '0 - 99999999 5 - 7\n'), 100_000_000);
     expect(huge.findings.filter((f) => f.severity === 'error')).toEqual([]);
     expect(huge.summary.deleteVerts).toBe(100_000_000);
+    // nor can any other structure with a value per vertex: a range of 2^40 vertices (a bitmap of it would be 128 GiB)
+    const vast = validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', `0 - ${2 ** 40 - 1}\n`), 2 ** 40);
+    expect(vast.summary.deleteVerts).toBe(2 ** 40);
     const lines = Array.from({ length: 50_000 }, () => '0 - 18999').join('\n');
     expect(validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', `${lines}\n`), 19158).summary.deleteVerts).toBe(19000);
   });

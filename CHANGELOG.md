@@ -10,6 +10,11 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ### Follow-ups after pull request 7
 
+- Review of the follow-up fixes: the output-grace test of `run` times the simulated group from `run`'s first look at it,
+  so the old once-a-second look fails it on a loaded machine too; `docs/TESTING.md` and `run`'s comments state the
+  100 ms look and the blocked case of a signal after a clean report; `distinctInSpans` ignores an empty (reversed) span
+  instead of counting it negative, and its test adds a range of 2^40 vertices that nothing with a value per vertex can
+  hold; a look-dev story sheet of one shot is drawn without `xstack`, which needs two inputs, and one of none is refused.
 - `npm run verify`: a vitest run (the first or the timeout re-run) that an outside signal ends after it wrote a report
   with no failure is blocked, not a fail: it did not finish. After a command exits, `run` looks at its process group
   every 100 ms instead of every second, so it stops reading output held by a process that left the group one second
