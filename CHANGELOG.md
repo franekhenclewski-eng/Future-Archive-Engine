@@ -160,6 +160,11 @@ cycles engine changelogs.
 - Runner: a run whose journal cannot be opened is recorded as failed and removes its interrupt handler, instead of
   staying `running`. A run whose final record cannot be written is reported as such (`RunRecordError`) and is not
   recorded as failed. Tests in `tests/run-lifecycle.test.ts` (failed on the old code).
+- Runner: a run that renders only some shots (`only`, the option behind `fae render --shot`) and does not stop by the
+  render stage is refused in the validate stage, before any work. The runner refused it only after the render stage,
+  so the selected shots were rendered first and the run then failed. `fae render --shot` always stops after the render
+  stage and is unchanged; only a caller of `runPipeline` could start such a run. Tests in
+  `tests/pipeline-shot-selection.test.ts` (failed on the old code).
 - `FAE_OUTPUT_DIR` and `FAE_PROJECTS_DIR` are trimmed before use. Test in `tests/paths.test.ts`.
 - Models: a cached file that differs from its pin stays in place until a verified download replaces it (atomic
   rename), also when downloads are off. A partial download older than one hour is removed even when its process id

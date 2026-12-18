@@ -132,7 +132,7 @@ files: `npm test`.
 | Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 28 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 5 |
 | Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 14 |
-| Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 11 |
+| Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 12 |
 | Story, spec and editing | `npx vitest run validate story generator storyboard timeline editing catalog cli-args` | 10 |
 | QC | `npx vitest run qc readiness parity visual-quality framing` | 12 |
 | Repository rules (architecture, contracts, docs, hygiene, dependencies, CI workflow, Python syntax, verification) | `npx vitest run architecture engine-contracts docs repo-hygiene resources deps-report models-pinning local-paths ci-workflow python-syntax verify version` | 13 |
