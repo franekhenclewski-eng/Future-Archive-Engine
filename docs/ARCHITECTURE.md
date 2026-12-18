@@ -305,10 +305,12 @@ Approval is always a separate, human step.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
   - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser. Once the render
-    stops (another shot has failed for good, or the run was aborted), no shot or retry starts its work: it opens no
-    browser, renders nothing and runs no Blender. An attempt whose browser was still opening, or whose Cycles render
-    was waiting for the Blender slot, starts nothing and does not fail its shot. An attempt already rendering when the
-    stop comes still finishes, because nothing reads the signal per frame yet; if it fails, it is not tried again;
+    stops (another shot has failed for good, or the run was aborted), no shot or retry begins its work: no browser is
+    opened for it, and it begins no render and nothing in the Blender slot. An attempt whose browser was still opening,
+    or whose Cycles render was waiting for the Blender slot, starts nothing and does not fail its shot. An attempt
+    already rendering when the stop comes still finishes (a Cycles render that holds the Blender slot included: it
+    still starts Blender if the stop comes while it builds its scene contract), because nothing reads the signal per
+    frame yet; if it fails, it is not tried again;
   - audio, captions and compose retried once;
   - a run log per run, plus `output/<id>/timing.json`;
   - one run per project at a time: a run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`)

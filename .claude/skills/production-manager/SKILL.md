@@ -33,9 +33,10 @@ What re-renders:
 
 Retries:
 - A shot gets 3 attempts with a fresh browser. Once another shot has failed for good or the run was aborted, no shot
-  or retry starts its work (opens a browser, renders, runs Blender), and the stage fails with that failure or the
-  abort reason. An attempt already rendering when the stop comes still finishes, because nothing reads the signal per
-  frame yet, and the stage waits for it (a Cycles render included).
+  or retry starts its work (opens a browser, begins a render, or begins its work in the Blender slot), and the stage
+  fails with that failure or the abort reason. An attempt already rendering when the stop comes still finishes, because
+  nothing reads the signal per frame yet, and the stage waits for it (a Cycles render included, also one that holds
+  the Blender slot and is still building its scene contract: it then starts Blender).
 - Audio, captions and compose get 2 attempts (transient ffmpeg failures).
 - Validation and approval failures are never retried.
 
