@@ -540,6 +540,23 @@ describe('npm run verify: the vitest report', () => {
       // a re-run report that shows a failure is still "failed again"
       expect(testStepStatus(1, slow, { exitCode: code, audit: slow, unfinished: null }).status).toBe('fail');
     }
+    // Graphify review of pull request 15 (87b7248): a signal that ends the re-run after it wrote a report with no
+    // failure left it "failed again", and the first run "with no failed test (an unhandled error?)": neither finished
+    for (const [code, signal] of [
+      [129, 'SIGHUP'],
+      [130, 'SIGINT'],
+      [143, 'SIGTERM'],
+    ] as const) {
+      const clean = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'passed', tests: [['dark', 'passed']] }]), root);
+      expect(testStepStatus(1, slow, { exitCode: code, audit: clean, unfinished: null })).toEqual({
+        status: 'blocked',
+        reason: `timed out, and the re-run alone gave no result (the re-run was ended by ${signal} after a report with no failure (exit ${code})): tests/shot-qc.test.ts › suite › dark (timeout); 1 files, 0 passed, 1 failed, 0 skipped`,
+      });
+      expect(testStepStatus(code, clean)).toEqual({
+        status: 'blocked',
+        reason: `vitest was ended by ${signal} after a report with no failure (exit ${code}): it did not finish; 1 files, 1 passed, 0 failed, 0 skipped`,
+      });
+    }
     // any other exit of the re-run with no report is a fail, as before; Graphify review of pull request 15: the reason
     // said "failed again" although that re-run gave no result to fail
     for (const code of [0, 1, 137]) {
@@ -1053,6 +1070,38 @@ describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => 
         expect(r.ms).toBeLessThan(5000);
         expect(r).toMatchObject({ timedOut: false, code: 0, signal: null, out: 'started\n' });
         expect(ended(started())).toBe(false);
+        process.kill(started(), 'SIGKILL');
+      }
+    });
+  });
+
+  // Graphify review of pull request 15 (87b7248): run looked at the group only once a second, so it stopped reading up to
+  // two seconds after the last process of the group was gone, not the one second it states. The group is simulated
+  // (process.kill(-pgid, 0) answers "alive" until a set time): how soon the system reaps an orphan of the group is
+  // not run's to decide, and it would time the test instead.
+  it('stops reading about OUTPUT_GRACE_MS after the last process of the group is gone, not a whole poll later', async () => {
+    await withStarted(async (dir, env, started) => {
+      // the command leaves a process that left the group and keeps the output open, and exits
+      const leaver = [
+        `const c = require('node:child_process').spawn('sleep', ['8'], { detached: true, stdio: 'inherit' });`,
+        `require('node:fs').writeFileSync(process.env.PID_FILE, String(c.pid));`,
+        `c.unref();`,
+      ].join(' ');
+      const realKill = process.kill.bind(process);
+      let aliveUntil = Infinity;
+      const kill = vi
+        .spyOn(process, 'kill')
+        .mockImplementation(((pid: number, signal?: string | number) => (signal === 0 && pid < 0 && Date.now() < aliveUntil ? true : realKill(pid, signal))) as typeof process.kill);
+      try {
+        aliveUntil = Date.now() + 1100;
+        const r = await runCommand(process.execPath, ['-e', leaver], { cwd: dir, env });
+        const after = Date.now() - aliveUntil;
+        expect(r).toMatchObject({ timedOut: false, code: 0 });
+        // OUTPUT_GRACE_MS (1 s) plus at most one 100 ms look; a look once a second gave about 1.9 s here
+        expect(after).toBeGreaterThanOrEqual(950);
+        expect(after).toBeLessThan(1500);
+      } finally {
+        kill.mockRestore();
         process.kill(started(), 'SIGKILL');
       }
     });

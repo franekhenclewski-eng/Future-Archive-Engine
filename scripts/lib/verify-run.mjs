@@ -29,6 +29,9 @@ const running = new Set();
  */
 const OUTPUT_GRACE_MS = 1000;
 
+/** How often `run` looks whether a process of an exited command's group is left (the grace starts when none is). */
+const GROUP_POLL_MS = 100;
+
 /** Signal a whole process group; false when no process of the group is left. */
 function signalGroup(pid, signal) {
   try {
@@ -112,8 +115,9 @@ export function run(cmd, args, { cwd, env, timeoutMs, graceMs = 5000 } = {}) {
     // left (with no limit for as long as it runs, with one until the limit ends it); once none is, the output is held
     // by a process that left the group, which may never exit, and OUTPUT_GRACE_MS later the call stops reading, with
     // or without a limit
+    // (the group is looked at every GROUP_POLL_MS, so the grace starts at most that long after the last one is gone)
     const afterExit = () => {
-      if (!settled) exitTimer = setTimeout(groupLeft() ? afterExit : stopReading, OUTPUT_GRACE_MS);
+      if (!settled) exitTimer = groupLeft() ? setTimeout(afterExit, GROUP_POLL_MS) : setTimeout(stopReading, OUTPUT_GRACE_MS);
     };
     if (pid) child.on('exit', afterExit);
     if (timeoutMs && pid)

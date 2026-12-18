@@ -10,6 +10,10 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ### Follow-ups after pull request 7
 
+- `npm run verify`: a vitest run (the first or the timeout re-run) that an outside signal ends after it wrote a report
+  with no failure is blocked, not a fail: it did not finish. After a command exits, `run` looks at its process group
+  every 100 ms instead of every second, so it stops reading output held by a process that left the group one second
+  after the group is gone, as documented, not up to two.
 - `npm run verify` F6: when the timeout re-run writes no JSON report and is not ended by a signal, the reason now says
   that the re-run wrote no report (with its exit code) instead of "failed again". The status stays a fail, as for a first
   run with no report.
