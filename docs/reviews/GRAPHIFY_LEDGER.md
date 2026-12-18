@@ -39,7 +39,8 @@ checks the format of this file.
   PR #3 description numbered; PR1-n and PR7-n are findings of PR #1 and PR #7 that no reply identified. The ids of
   review 14 (R14-n, and C14 for its cleanup, not C-14 of PR #6), of review 15 (R15-n) and of review 16 (R16-n) are
   this ledger's; our replies to reviews 14 and 15, posted on 2026-12-18, use them, and those to review 16, posted the
-  same day, name each finding by its claim and line instead.
+  same day, name each finding by its claim and line instead. P15-n are the findings of pull request 15, numbered by
+  this ledger in the order of Graphify's list; our comment on that pull request uses them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note
@@ -59,8 +60,8 @@ checks the format of this file.
 
 ## Scope
 
-- The reviews of pull requests 1 to 9, up to review 16 of PR #7 (`162e088`): 201 findings as Graphify counted them,
-  in 167 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
+- The reviews of pull requests 1 to 9, up to review 16 of PR #7 (`162e088`), and review 1 of PR #15 (`33b17ff`): 203
+  findings as Graphify counted them, in 169 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
   review of the same pull request is named in that review's header and in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
   and PR #6 descriptions). They were not raised in a pull request review.
@@ -71,6 +72,7 @@ Claims raised more than once. Check a new finding against this table first.
 
 | Claim (own words) | Where | Raised as | Classification | Why it does not hold | Pinning test |
 |---|---|---|---|---|---|
+| A background process that stays in the command's own process group and holds its output makes `run` wait for it (for ever with no limit; until the limit, then `timedOut`, with one) | `scripts/lib/verify-run.mjs`, `run` (`afterExit`) | R16-4, P15-1 | FALSE_POSITIVE (P15-1 checked at `abe5aa0`) | Such a process is part of the command: what it writes later is the command's output, and while it runs the command has not finished. With no limit `run` waits for it, as Node's `close` event does; with one, the limit ends the whole group and the result says `timedOut`. Only a process that left the group is not waited for (the one-second grace of `af42a6d`). | `tests/verify.test.ts` "a command that exits while a process of its own group holds the output waits for that process, and the limit ends it" |
 | A path next to a space is not redacted, because the `String.raw` boundary class is read as a backslash and an `s` | `src/core/paths.ts`, `BEFORE` / `AFTER` | G7-13, G7-21, G7-25, G7-26, G7-27, G7-31, G7-32, G7-38, G7-45, G7-46, R14-7, R14-3 (R14-6 reads `\x1b` the same wrong way) | FALSE_POSITIVE (each repeat also DUPLICATE of the earlier ones) | `String.raw` keeps a backslash and an `s`, which `new RegExp` reads as the whitespace class; the real function redacts paths before and after a space at each reviewed commit. | `tests/local-paths.test.ts` "writes the home directory as ~" and "writes the checkout as `.`, wherever it appears in a tool message" |
 | `redact` misses a path at a space, quote, full stop or JSON escape, because its boundary pattern is mis-escaped | `scripts/lib/verify-steps.mjs`, `redact` | G7-20, G7-33, G7-34, G7-36, G7-43, G7-44 | FALSE_POSITIVE as to the cause; G7-33 also had a real symptom in the JSON report (fixed in `99a6250`) | The pattern comes from a normal string literal whose doubled backslashes become one, so the classes mean what they should; the real `redact` redacts each example. | `tests/verify.test.ts` "redacts the repository and home paths, longest first, only at path boundaries" |
 | Two machines with the same host name (`vm`) take over each other's live run lock because their boot ids differ | `src/pipeline/dir-lock.ts`, `fromAnotherBoot` / `staleDirLock` | C-21, PR7-3, S11-1, R12-3, R13-1, R16-5 | FALSE_POSITIVE (PR7-3 also DUPLICATE of C-21, classified at `1ec0dc8`; R16-5 also DUPLICATE of C-21, checked at `162e088`) | The lock contract tells hosts apart by host name and requires machines that share a directory to have different ones; within it the boot rule only takes the lock of a machine that has booted since. | `tests/dir-lock-boot.test.ts` "counts an owner of this host name from another boot as ended, even with a live pid and start time" |
@@ -93,6 +95,26 @@ Claims raised more than once. Check a new finding against this table first.
 | A shot's failure is dropped when another shot has already stopped the render | `src/pipeline/stages/render.ts`, `renderOne` (stop check) | R8-R5-render-186 (at `3ed9d61` and `ded77a4`) | FALSE_POSITIVE | A permanent error or a last attempt is thrown before the stop check, which only skips a retry. | `tests/render-retry.test.ts` "does not try a shot again when its attempt fails after another shot failed for good" |
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" |
+
+## Pull request 15
+
+Graphify posted no inline comment and no summary review for `33b17ff`: its findings are in the check run "Graphify" of
+that commit and on its review page (read through Graphify's review status). Our triage is the pull request comment
+[7851288576](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851288576).
+
+### Review 1 of `33b17ff`
+
+Reviewed SHA `33b17ffaddae5b117c84b0e7e5868fa64e1bc8bf`. Graphify reported 2 findings (2 bugs). P15-1 repeats the claim
+of R16-4 of pull request 7 from the other side (with a limit); the fix of P15-2 is in `abe5aa0`. Graphify's formal
+verification of the same commit found `read_delete_verts` (`appearance_gen.py`) distinguished, with a witness it marked
+unconfirmed (path `0`, `max_index` an empty string): run without Blender, the functions of `42e1ce8` and `2c4e2de` both
+raise `FileNotFoundError` on it, and they differ only on a reversed range read without a bound (`TypeError` before,
+`RuntimeError` after), the intended change of this pull request; not a finding.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P15-1 | `scripts/lib/verify-run.mjs`:116, `run` | A command that exits 0 within its limit is reported as timed out when a background process of its own group keeps the output open until the limit | FALSE_POSITIVE | Intended and documented: the doc comment of `run` (lines 48-50 at `33b17ff`) says that while the output is open it waits for a process of its own group, "with one until the limit ends it"; such a process is part of the command, so a run whose work went past the limit is reported `timedOut`, with the shell's own exit code. Pinned by `tests/verify.test.ts` "a command that exits while a process of its own group holds the output waits for that process, and the limit ends it", whose second half expects `timedOut: true` and `code: 0`; `scripts/lib/verify-run.mjs` is unchanged by `abe5aa0`. See "Recurring claims" | [comment 7851288576](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851288576) | n/a |
+| P15-2 | `src/engines/character/system/asset-import.ts`:154, `validateMhclo` (Graphify names it `validateAssetImport`) | The `delete_verts` info message counts a repeated or overlapping index or range again, so it can name more vertices than the file lists, more even than the base mesh has | STILL_OPEN | fixed in `abe5aa0` (the indices are collected in a set, as `read_delete_verts` in `appearance_gen.py` does); the counting predates this pull request, which only reworded the message. Test `tests/appearance.test.ts` "counts each vertex delete_verts lists once, however often an index or a range repeats or overlaps": with the `asset-import.ts` of `2c4e2de` it fails (`expected 224 to be 100`), at `abe5aa0` the file passes (24 of 24) | [comment 7851288576](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851288576) | n/a |
 
 ## Pull request 9
 
