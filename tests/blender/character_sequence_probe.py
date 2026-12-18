@@ -18,7 +18,9 @@ mesh object the character owns (descendants of its rig, and meshes deformed by i
 
 and, on pass (a), the largest vertex step between adjacent frames (with the object and vertex), the largest step of
 any bone's head or tail in the same frame, the step of the rig's origin (the root) and the largest step of the rigid
-helmet parts (objects named *Helmet*, bone-parented, no armature modifier). The verdict is not taken here: the CLI
+helmet parts (objects named *Helmet*, bone-parented, no armature modifier). An object whose evaluated vertex count
+differs from the frame before has no vertex step there: the change is recorded (frame, object, both counts, its
+modifiers) in topologyChanges. The verdict is not taken here: the CLI
 applies the pre-registered rule (docs/production/CHARACTER_CARRYOVER.md) to the numbers this writes. Nothing is
 smoothed and nothing is rendered; the adapter directory is only read (no __pycache__ is written there).
 """
@@ -138,6 +140,11 @@ def pass_in_order(chars, frames, stats):
                 pw, pb, pr = prev[cast]
                 step, at, helmet = 0.0, None, 0.0
                 for o, a, b in zip(objs, pw, world):
+                    if a.shape != b.shape:
+                        # the evaluated mesh has another vertex count than in the frame before: no vertex step exists
+                        # for it; recorded as found (frame, object, both counts), never skipped silently
+                        s['topologyChanges'].append({'frame': f, 'object': o.name, 'from': int(len(a)), 'to': int(len(b)), 'modifiers': [m.type for m in o.modifiers]})
+                        continue
                     if not len(a):
                         continue
                     dv = np.linalg.norm(b - a, axis=1)
@@ -167,7 +174,7 @@ def main():
     t0 = time.time()
     chars, cache_a = build(contract)
     t_build = time.time() - t0
-    stats = {cast: {'vertexStep': [], 'vertexAt': [], 'boneStep': [], 'rootStep': [], 'helmetStep': []} for cast, _ in chars}
+    stats = {cast: {'vertexStep': [], 'vertexAt': [], 'boneStep': [], 'rootStep': [], 'helmetStep': [], 'topologyChanges': []} for cast, _ in chars}
     t1 = time.time()
     a, drawn_a = pass_in_order(chars, frames, stats)
     casts = [cast for cast, _ in chars]

@@ -98,6 +98,20 @@ describe('character sequence probe: the pre-registered rule', () => {
     expect(sequenceVerdict(report(5, [character(5), character(5, { cast: 'b', objects: [{ name: 'bBody', vertices: 9, rigidHelmet: false }] })])).status).toBe('NOT TESTED');
   });
 
+  it('an evaluated vertex count that changes between frames fails, naming the frame, the object and both counts', () => {
+    const change = { frame: 3, object: 'aCable', from: 872, to: 864, modifiers: ['WELD'] };
+    const v = sequenceVerdict(report(5, [character(5, {}, { topologyChanges: [change, { ...change, frame: 4, from: 864, to: 872 }] })]));
+    expect(v.status).toBe('FAIL');
+    expect(v.characters[0].topologyChanges).toHaveLength(2);
+    expect(v.characters[0].reason).toBe('the evaluated vertex count changes between frames 2 time(s) on aCable; first at frame 3: aCable 872 → 864 vertices');
+    // also without a rigid helmet part (where the step rule alone would be NOT TESTED)
+    const bare = character(5, { objects: [{ name: 'aBody', vertices: 100, rigidHelmet: false }] }, { topologyChanges: [change] });
+    expect(sequenceVerdict(report(5, [bare])).status).toBe('FAIL');
+    // a report without the field (or with none found) is unaffected
+    expect(sequenceVerdict(report(5, [character(5, {}, { topologyChanges: [] })])).status).toBe('PASS');
+    expect(sequenceVerdict(report(5, [character(5)])).characters[0].topologyChanges).toEqual([]);
+  });
+
   it('refuses the protected productions, by argument and from the command line', () => {
     for (const id of ['archive-001-the-last-signal', 'archive-002-the-unsent-reply', 'archive-003-the-third-signature']) expect(() => refuseProtected(id)).toThrow(/protected production/);
     expect(() => refuseProtected('testbed-hybrid-control')).not.toThrow();

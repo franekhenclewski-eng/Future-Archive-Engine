@@ -43,7 +43,15 @@ export interface ProbeCharacter {
   sameObjectsAfterReset?: boolean;
   digests: { inOrder: string[]; randomOrder: string[]; afterReset: string[] };
   /** entry i is the step from frames[i] to frames[i + 1] of the in-order pass (metres) */
-  steps: { vertexStep: number[]; vertexAt: Array<[string, number] | null>; boneStep: number[]; rootStep: number[]; helmetStep: number[] };
+  steps: {
+    vertexStep: number[];
+    vertexAt: Array<[string, number] | null>;
+    boneStep: number[];
+    rootStep: number[];
+    helmetStep: number[];
+    /** objects whose evaluated vertex count differs from the frame before (frame: the later frame); no step exists there */
+    topologyChanges?: Array<{ frame: number; object: string; from: number; to: number; modifiers?: string[] }>;
+  };
 }
 
 export interface ProbeReport {
@@ -73,6 +81,8 @@ export interface CharacterVerdict {
   largestRootStepMm: number;
   /** frames (the later frame of the step) whose vertex step breaks the rule, with the vertex */
   violations: Array<{ frame: number; vertexStepMm: number; boneStepMm: number; factor: number | null; object: string; vertex: number }>;
+  /** evaluated vertex count changes between adjacent frames, as the probe found them */
+  topologyChanges: NonNullable<ProbeCharacter['steps']['topologyChanges']>;
   status: 'PASS' | 'FAIL' | 'NOT TESTED';
   reason: string;
 }
@@ -89,8 +99,10 @@ const mm = (m: number): number => Math.round(m * 1e6) / 1000;
  * every frame and no adjacent-frame vertex step is larger than the largest bone step of that frame by a factor above
  * the one measured on a rigid part of the same character (its helmet: the largest helmet step / bone step of the
  * shot). Frames whose bones are at rest (bone step below STILL_STEP_M) need a vertex step below it too. A failure
- * names the frame and the vertex; nothing is smoothed. A character without a rigid helmet part has no reference
- * factor: its step rule is NOT TESTED (the digest rule still applies).
+ * names the frame and the vertex; nothing is smoothed. An object whose evaluated vertex count changes between two
+ * frames has no vertex step there, so the step rule cannot hold for it: that is a FAIL naming the frame, the object
+ * and both counts. A character without a rigid helmet part has no reference factor: its step rule is NOT TESTED (the
+ * digest and topology rules still apply).
  */
 export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
   const characters = report.characters.map((c): CharacterVerdict => {
@@ -136,6 +148,7 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
       largestBoneStepMm: mm(Math.max(0, ...s.boneStep)),
       largestRootStepMm: mm(Math.max(0, ...s.rootStep)),
       violations,
+      topologyChanges: s.topologyChanges ?? [],
     };
     if (!identical) {
       const what = !lengthsOk
@@ -144,6 +157,15 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
           ? 'the rebuilt scene draws other objects'
           : `digests differ: random order at ${mismatches.randomOrder.length}, after the reset at ${mismatches.afterReset.length} frame(s)`;
       return { ...base, status: 'FAIL', reason: what };
+    }
+    if (base.topologyChanges.length) {
+      const t = base.topologyChanges[0];
+      const objects = [...new Set(base.topologyChanges.map((x) => x.object))];
+      return {
+        ...base,
+        status: 'FAIL',
+        reason: `the evaluated vertex count changes between frames ${base.topologyChanges.length} time(s) on ${objects.join(', ')}; first at frame ${t.frame}: ${t.object} ${t.from} → ${t.to} vertices`,
+      };
     }
     if (violations.length) {
       const v = violations[0];
