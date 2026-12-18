@@ -21,8 +21,9 @@ export type EngineActivation =
   /** a required engine: always on; nothing switches it off */
   | { switch: 'always' }
   /**
-   * an optional engine that `disabled` in config/engines.json switches off; the engine's own code reads the list.
-   * `off`: what being listed does, in words (for `models`: no download; cached models are still used)
+   * an optional engine that `disabled` in config/engines.json switches off, read where the engine acts on it (for
+   * `models`, `offline()` in config.ts). `off`: what being listed does, in words (for `models`: no download; cached
+   * models are still used)
    */
   | { switch: 'engines-config'; off: string }
   /** switched by a boolean key of config/render.json (dotted path), or for one session by `env`=1 */
