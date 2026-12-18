@@ -103,8 +103,14 @@ export function blenderLine(line: string): BlenderLine {
  * which recorded input changed. The intermediate is encoded from the validated frames (encode-frames.ts, or the graded
  * encode of a spec look), checked by `verify` before it replaces `outFile`.
  *
- * `signal` is checked before the scene is built, before Blender starts and after it ends. Blender itself is not
- * interrupted (runBlender takes no signal; it stops Blender when this process exits).
+ * `signal` is checked before the scene is built, before Blender starts and after it ends, and it stops a Blender that is
+ * drawing (runBlender: SIGTERM, then SIGKILL): the render then throws the abort reason, the frames Blender finished are
+ * recorded and flushed (a later render with the same inputs draws only the rest), and the frame it was drawing is not
+ * recorded as failed (an abort is not a fault of that frame).
+ *
+ * The result's `diagnostics` are the runtime's, from loading the shot the scene contract is resolved from (the scene
+ * whose set, camera and lights Blender draws): meshes, triangles, lights, unknown tracks and runtime errors, as the
+ * Three.js backend reports them for its own shots.
  */
 export async function renderShotCycles(opts: {
   session: RuntimeSession;
@@ -216,7 +222,14 @@ export async function renderShotCycles(opts: {
           } else if (l?.kind === 'built') sceneBuilt = true;
           else if (l?.kind === 'warn') log.warn('blender', { shot: shot.id, line: line.slice(0, 300) });
         },
+        signal: opts.signal,
       });
+      if (run.aborted) {
+        // stopped by the abort: the frame it was drawing is not a failed frame, and the frames it finished are kept
+        log.info('cycles: Blender stopped by the abort', { shot: shot.id, framesFinished: seen.size, of: todo.length, ...(run.signal ? { signal: run.signal } : {}) });
+        if (recordError) log.warn('cycles: a frame record failed before the abort', { shot: shot.id, error: recordError instanceof Error ? recordError.message : String(recordError) });
+        throw abortReason(opts.signal);
+      }
       if (recordError) throw recordError;
       if (run.code !== 0 || !fs.existsSync(reportFile)) {
         const msg = `blender failed for ${shot.id} (exit ${run.code}): ${outputTail(run.lines.slice(-12).join(' | '), 1500, ' | ')}`;
@@ -301,6 +314,10 @@ export async function renderShotCycles(opts: {
       framing.push({ frame, views: await session.inspect(frame) });
     }
   const seconds = (Date.now() - t0) / 1000;
+  // the runtime's diagnostics of the scene Blender drew, logged as the Three.js backend logs its own
+  const diagnostics = built.diagnostics;
+  if (diagnostics.unknownTracks.length) log.warn('tracks reference unknown controls', { shot: shot.id, unknown: diagnostics.unknownTracks });
+  log.info('cycles shot scene', { shot: shot.id, meshes: diagnostics.drawCalls, triangles: diagnostics.triangles, lights: diagnostics.lights, runtimeErrors: diagnostics.errors.length });
   return {
     backend: 'cycles',
     profile: profile.name,
@@ -312,7 +329,12 @@ export async function renderShotCycles(opts: {
     resumedFrames: total - todo.length,
     frameSet: { key, manifestSha256: v.manifestSha256, count: total, reused: total - todo.length, rendered: todo.length },
     nondeterministic,
-    diagnostics: { ok: true, controls: [], unknownTracks: [], drawCalls: 0, triangles: 0, lights: built.contract.samples[0]?.lights.length ?? 0, errors: [] },
+    diagnostics,
     framing,
   };
+}
+
+/** What an aborted render throws: the signal's reason (AbortSignal.throwIfAborted), as the other abort checks here do. */
+function abortReason(signal: AbortSignal | undefined): unknown {
+  return signal?.reason ?? new Error('the Cycles render was aborted');
 }
