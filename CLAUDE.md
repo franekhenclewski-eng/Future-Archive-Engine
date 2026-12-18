@@ -79,6 +79,9 @@ A Graphify review is evidence about the commit it reviewed, not about HEAD. For 
    classification, the evidence, the fix commit and regression test where there is one, whether the thread is
    resolved, and whether a fresh review is still needed. List historical findings and confirmed current defects
    separately.
+7. **Ledger:** `docs/reviews/GRAPHIFY_LEDGER.md` records every finding. Read it before triage and match each new
+   finding against it by file, symbol and claim; a known claim is still re-checked at the reviewed SHA. Add a row for
+   every finding of every review in the same change that answers it.
 
 ## Public repository safeguards
 

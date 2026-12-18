@@ -606,6 +606,15 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `COLLISION_VERSION` stays 1.5.1 (`src/engines/character-detail/hair/collision.ts`; historical finding C-24 item 6).
   Test "is pushed out straight up and counts as inside, as at the centre of a sphere, capsule or ellipsoid" in
   `tests/character-detail-hair-collision-edges.test.ts` (failed on the old code).
+- Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` records every finding of Graphify's reviews of pull requests 1 to
+  9, up to review 14 of pull request 7 (158 rows for 192 findings), with its classification, evidence and thread, the
+  20 claims raised more than once, and the 20 rows (41 findings) still open: no classification on record, a STILL_OPEN
+  with no fix, NEEDS_REPRODUCTION or an unresolved thread. 60 older rows of pull requests 1, 3, 4, 6 and 7 are
+  classified with evidence taken at `1ec0dc8` ("Later" notes). Six of them are defects reproduced at HEAD with no fix
+  in this history: C-24 item 6, C-24 item 16, PR1-1, PR7-2, R8-P1-production-447 (the owner's decision) and R10 (fixed
+  on the Part VI branch). Six rows (27 findings) whose text was not recovered stay NEEDS_REPRODUCTION. CLAUDE.md now
+  says to read it before a triage and to add a row for every new finding. Format test in
+  `tests/graphify-ledger.test.ts`.
 
 ### Internal review of the pull request 7 changes
 
