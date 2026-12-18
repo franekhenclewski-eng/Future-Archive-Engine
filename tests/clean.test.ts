@@ -460,6 +460,44 @@ describe('versions and outbox', () => {
     expect(fs.readdirSync(box).sort()).toEqual(['notes', 'v0001-claude-artifact', 'v0001-local']);
   }, 60_000);
 
+  it('outbox: a staging named v<NNNN>-<target>-<6 hex> (fae deliver --transport=outbox, ADR-041) goes once its own send, or a later send to that target, is confirmed', async () => {
+    await register(); // v1
+    const box = outDir(ID).outbox;
+    const rel = (n: string) => `${ID}/outbox/${n}`; // the stored path deliverVersion records as location.path
+    const send = (n: string, createdAt: string, state: 'staged' | 'failed' = 'staged') =>
+      recordDelivery(ID, 1, { transport: 'outbox', target: 'claude-file', createdAt, manifestSha256: 'm'.repeat(64), files: [], location: { path: rel(n) }, retrieval: { state } });
+    const confirm = (deliveryId: string) =>
+      updateCatalogue(ID, (c) => {
+        const d = versionOf(c, 1)!.deliveries.find((x) => x.id === deliveryId)!;
+        d.retrieval = { ...d.retrieval, state: 'user-confirmed' };
+      });
+    const failed = await send('v0001-claude-file-0a0a0a', '2026-01-01T00:00:00.000Z', 'failed');
+    const first = await send('v0001-claude-file-1b1b1b', '2026-01-02T00:00:00.000Z');
+    await confirm(first.id);
+    const second = await send('v0001-claude-file-2c2c2c', '2026-01-03T00:00:00.000Z');
+    // a staging whose record was never written (a crash between staging and the record): it is no send's
+    const names = ['v0001-claude-file-0a0a0a', 'v0001-claude-file-1b1b1b', 'v0001-claude-file-2c2c2c', 'v0001-claude-file-3d3d3d'];
+    for (const n of names) {
+      fs.mkdirSync(path.join(box, n), { recursive: true });
+      fs.writeFileSync(path.join(box, n, 'f'), Buffer.alloc(100));
+    }
+    let plan = await planClean(ID, { categories: all('outbox') });
+    // the confirmed send's own staging goes although a later send to the same target is not confirmed yet
+    expect(plan.remove.map((i) => i.rel)).toEqual(['outbox/v0001-claude-file-1b1b1b']);
+    expect(Object.fromEntries(plan.keep.map((i) => [i.rel, i.reason]))).toEqual({
+      'outbox/v0001-claude-file-0a0a0a': expect.stringContaining(`its send ${failed.id} of v0001 to claude-file is failed, and the latest send to claude-file is staged`),
+      'outbox/v0001-claude-file-2c2c2c': expect.stringContaining(`its send ${second.id} of v0001 to claude-file is staged`),
+      'outbox/v0001-claude-file-3d3d3d': expect.stringContaining('no outbox send of v0001 is recorded with this directory'),
+    });
+    // once the latest send is confirmed, the failed send's staging is superseded as well; the unrecorded one stays
+    await confirm(second.id);
+    const r = await cleanProject(ID, { categories: all('outbox') });
+    expect(r.removed.map((i) => i.rel).sort()).toEqual(['outbox/v0001-claude-file-0a0a0a', 'outbox/v0001-claude-file-1b1b1b', 'outbox/v0001-claude-file-2c2c2c']);
+    expect(fs.readdirSync(box)).toEqual(['v0001-claude-file-3d3d3d']);
+    plan = await planClean(ID, { categories: all('outbox') });
+    expect(plan.keep.map((i) => i.rel)).toEqual(['outbox/v0001-claude-file-3d3d3d']);
+  }, 60_000);
+
   it('without a catalogue no version directory is an orphan: nothing goes, even with --yes (a pinned one cannot be told apart)', async () => {
     await register(); // v1: approved, so pinned
     await updateCatalogue(ID, (c) => void approveVersion(c, 1, { by: 'desk', at: AT, hash: filmOf(versionOf(c, 1)!)!.sha256 }));

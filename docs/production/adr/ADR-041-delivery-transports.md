@@ -154,11 +154,11 @@ BLOCKED (public repository)).
 - The CI delivery is recorded in the runner's catalogue, which ends with the runner; the uploaded delivery record and
   the fetch script's output are the evidence. A final-tier CI delivery would need the speech models on the runner: not
   assumed.
-- An outbox directory is not removed after a confirmed send. `fae clean`'s `outbox` category (ADR-043) matches a
-  staging directory named `v<NNNN>-<target>` to the latest send of that version to that target; the directories here
-  are named `v<NNNN>-<target>-<6 hex>` (one per delivery, never rewritten), so it matches none of them and keeps every
-  one, confirmed or not: nothing is removed by mistake, and nothing is reclaimed. Matching a staging directory to its
-  delivery by the delivery's `location.path` is a follow-up for integration (clean is not this package's file).
+- An outbox directory is not removed when its send is confirmed; `fae clean <id> outbox` (ADR-043) removes it. It
+  matches a directory `v<NNNN>-<target>-<6 hex>` to the send whose `location.path` names it, and removes it once that
+  send, or the latest send of the version to the same target, is `automated` or `user-confirmed`; a directory no send
+  records stays (integration of group GC: `tests/clean.test.ts`, and the end-to-end outbox test in
+  `tests/transports.test.ts`).
 - A crash between staging and the catalogue record leaves an outbox directory, or a crash while a package is built
   leaves its `.v<NNNN>-….tmp-<pid>` directory, with no record. Neither is ever reused or delivered; both stay until
   removed by hand.
@@ -197,8 +197,8 @@ BLOCKED (public repository)).
   the last film for productions without versions. `fae deliver <id>` takes the version path whenever the catalogue has a
   version with a version directory (deliverable or not), or when `--version`, `--transport` or `--target` is given.
 - The outbox directory is `outbox/v<NNNN>-<target>-<6 hex>/`, not `outbox/v<n>-claude-file/`: an outbox is never
-  rewritten, so a second send of the same version to the same target gets its own directory (see the `fae clean` limit
-  above).
+  rewritten, so a second send of the same version to the same target gets its own directory (`fae clean` matches it to
+  its send, above).
 - The package directory is `v<NNNN>-<time>-<6 hex>`, not `v<NNNN>-<deliveryId>`: one package serves every delivery that
   reuses it, so it cannot be named after one of them. The delivery id is the catalogue's (`<transport>:<time>:<6 hex>`).
 - Reuse needs the same content key as well as a clean `verifyDelivery`, so a package whose states or limitations are

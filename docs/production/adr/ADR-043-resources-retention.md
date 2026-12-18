@@ -128,7 +128,9 @@ them. Temporary files are always swept. The invariants, enforced in `planClean` 
 adopted. A production without a catalogue has no orphans: every version directory stays, because a pinned version
 cannot be told from an orphan without it. `outbox` removes the staging `v<NNNN>-<target>/` of a version the catalogue
 does not have, and of a version whose latest outbox send to that target is confirmed as retrieved (`automated` or
-`user-confirmed`); a staging whose send is not recorded yet (a send in progress) or not confirmed stays.
+`user-confirmed`); a staging whose send is not recorded yet (a send in progress) or not confirmed stays. A staging of
+one send, `v<NNNN>-<target>-<6 hex>/` (`fae deliver --transport=outbox`, ADR-041), belongs to the send whose
+`location.path` names it: it also goes once that send is confirmed, and a directory no send records stays.
 
 ### Render report (journal.ts, runner.ts)
 

@@ -17,7 +17,8 @@
  *   5. every category says what it frees, in bytes, and a dry run removes nothing.
  * An orphan version directory (no catalogue entry) is removed only after confirmation (`yes`): it is never adopted. A
  * production without a catalogue has no orphans (a pinned version cannot be told from one): its directories stay.
- * Outbox staging goes once the latest send of its version to its target is confirmed as retrieved.
+ * Outbox staging goes once the latest send of its version to its target is confirmed as retrieved; a staging of one send
+ * (`v<NNNN>-<target>-<6 hex>`, recorded as that send's location) also goes once its own send is confirmed.
  *
  * Every function that removes something must run under the project's run lock (output/<id>/.run.lock): a run holds it
  * for its whole length, and `cleanProject` takes it at once (failing, naming the holder, while a run is in progress).
@@ -41,6 +42,7 @@ import {
   pruneVersionBytes,
   readCatalogue,
   resolveStoredPath,
+  storedPath,
   versionDirOf,
   versionOf,
   versionTag,
@@ -326,6 +328,18 @@ const VERSION_QUALITIES = ['draft', 'preview', 'high', 'final'] as const;
 /** A send's retrieval states that confirm it arrived: its outbox staging has done its work. */
 const CONFIRMED: ReadonlySet<string> = new Set(['automated', 'user-confirmed']);
 
+/** An outbox staging of one send, as `fae deliver --transport=outbox` names it: `v<NNNN>-<target>-<6 hex>` (ADR-041). */
+const OWN_STAGING = /^v\d{4,}-.+-[0-9a-f]{6}$/;
+
+/** The path a catalogue records for `file` (relative to the output directory), or undefined outside it. */
+function storedPathOf(file: string): string | undefined {
+  try {
+    return storedPath(file);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The send recorded last (by its creation time; ties in record order). */
 const latestSend = (sends: CatalogueDelivery[]): CatalogueDelivery | undefined =>
   sends.reduce<CatalogueDelivery | undefined>((last, d) => (!last || Date.parse(d.createdAt) >= Date.parse(last.createdAt) ? d : last), undefined);
@@ -469,8 +483,46 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
         add({ ...it, action: 'remove', version: v, reason: `${name}: the catalogue has no ${versionTag(v)}` }, true);
         continue;
       }
-      // the staging is one send's: the latest outbox send of this version to this target (a later send to the same
-      // target stages the same directory again; a send to another target, or by another transport, is not this one)
+      // `fae deliver --transport=outbox` stages every send in a directory of its own, v<NNNN>-<target>-<6 hex>, and
+      // records it as the send's location.path (ADR-041): that send owns the directory. It goes once its own send, or
+      // the latest send of the version to the same target, is confirmed; a directory no send records stays.
+      const stored = storedPathOf(p);
+      const own = stored === undefined ? undefined : e.deliveries.find((d) => d.transport === 'outbox' && d.location.path === stored);
+      if (own || OWN_STAGING.test(name)) {
+        const latest = own && latestSend(e.deliveries.filter((d) => d.transport === 'outbox' && d.target === own.target));
+        if (!own)
+          add(
+            { ...it, version: v, reason: `${name}: no outbox send of ${versionTag(v)} is recorded with this directory (a send in progress, or a staging whose record was never written): it stays` },
+            false,
+          );
+        else if (CONFIRMED.has(own.retrieval.state))
+          add(
+            { ...it, action: 'remove', version: v, reason: `${name}: its send ${own.id} of ${versionTag(v)} to ${own.target} was retrieved (${own.retrieval.state}); the version keeps the bytes` },
+            true,
+          );
+        else if (latest && CONFIRMED.has(latest.retrieval.state))
+          add(
+            {
+              ...it,
+              action: 'remove',
+              version: v,
+              reason: `${name}: its send ${own.id} is ${own.retrieval.state}, and a later send of ${versionTag(v)} to ${own.target} was retrieved (${latest.retrieval.state}); the version keeps the bytes`,
+            },
+            true,
+          );
+        else
+          add(
+            {
+              ...it,
+              version: v,
+              reason: `${name}: its send ${own.id} of ${versionTag(v)} to ${own.target} is ${own.retrieval.state}${latest && latest !== own ? `, and the latest send to ${own.target} is ${latest.retrieval.state}` : ''}, not confirmed yet`,
+            },
+            false,
+          );
+        continue;
+      }
+      // a staging named v<NNNN>-<target> is the latest outbox send of this version to this target (a send to another
+      // target, or by another transport, is not this one)
       const send = latestSend(e.deliveries.filter((d) => d.transport === 'outbox' && d.target === target));
       if (!send)
         add({ ...it, version: v, reason: `${name}: no outbox send of ${versionTag(v)} to ${target || '(no target)'} is recorded (a send in progress, or one never recorded): it stays` }, false);

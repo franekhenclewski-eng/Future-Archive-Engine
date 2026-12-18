@@ -24,6 +24,7 @@ import { approveFilm } from '../src/cli/commands/approve.js';
 import { command as deliverCommand } from '../src/cli/commands/deliver.js';
 import { outDir } from '../src/core/paths.js';
 import { confirmRetrieval, recordReceipt, resolveStoredPath, type CatalogueEntry } from '../src/pipeline/catalogue.js';
+import { cleanProject } from '../src/pipeline/clean.js';
 import { deliverVersion, retrievalCheck } from '../src/pipeline/deliver.js';
 import { fileSha256 } from '../src/pipeline/production.js';
 import { CLAUDE_ARTIFACT_MAX_BYTES, TRANSPORTS, insideDir, isCloudContainer, repositoryIsPrivate, stagedLine, targetOf, transportOf, type TransportContext } from '../src/pipeline/transports/index.js';
@@ -228,10 +229,23 @@ describe('transports end to end on a real version', () => {
     await expect(recordReceipt(ID, 1, d.id, { state: 'sent', sentSha256: 'f'.repeat(64) })).rejects.toThrow(/no file of delivery/);
     const sent = await recordReceipt(ID, 1, d.id, { state: 'sent', sentSha256: film.sha256, evidence: 'file card shown' });
     expect(sent.retrieval).toMatchObject({ state: 'sent', sha256Match: true });
+    // `fae clean outbox` (ADR-043) keeps the staging while its send is not confirmed
+    const staging = resolveStoredPath(d.location.path!);
+    expect(path.dirname(staging)).toBe(outDir(ID).outbox);
+    const kept = await cleanProject(ID, { categories: new Set(['outbox']) });
+    expect(kept.removed).toEqual([]);
+    expect(kept.keep.map((i) => [i.path, i.reason])).toEqual([[staging, expect.stringContaining(`its send ${d.id} of v0001 to claude-file is sent, not confirmed yet`)]]);
     // only the person who played it confirms it
     const confirmed = await confirmRetrieval(ID, 1, d.id, { by: 'the-owner', note: 'played it, 2.0 s, the test pattern', sha256: film.sha256 });
     expect(confirmed.retrieval).toMatchObject({ state: 'user-confirmed', by: 'the-owner', sha256Match: true });
     expect(entry(1).deliveries[0].retrieval.state).toBe('user-confirmed');
+    // once confirmed, the staging has done its work: `fae clean outbox` removes it; the package and the version stay
+    const cleaned = await cleanProject(ID, { categories: new Set(['outbox']) });
+    expect(cleaned.removed.map((i) => i.path)).toEqual([staging]);
+    expect(fs.existsSync(staging)).toBe(false);
+    expect(fs.existsSync(resolveStoredPath(d.packageDir!))).toBe(true);
+    expect(fs.existsSync(resolveStoredPath(film.path))).toBe(false);
+    expect(sha(fs.readFileSync(path.join(resolveStoredPath(d.packageDir!), path.basename(film.path))))).toBe(film.sha256);
   }, 60_000);
 
   it('local verify: the package re-hashed and its media decoded in full; a changed copy fails', async () => {
