@@ -30,11 +30,15 @@ export const opt = (args: ParsedArgs, name: string) => args.options.get(name);
 /** Who runs the command (FAE_OPERATOR; approvals are recorded under it). */
 export const operator = () => operatorName();
 
-/** --quality, default final; an unknown quality is refused. */
-export function qualityOpt(args: ParsedArgs): QualityName {
-  const q = (opt(args, 'quality') ?? 'final') as QualityName;
+/** A quality name given on the command line; an unknown quality is refused, naming the qualities. */
+export function qualityArg(q: string): QualityName {
   if (!isQualityName(q)) throw new Error(`unknown quality "${q}" (${QUALITY_ORDER.join(', ')})`);
   return q;
+}
+
+/** --quality, default final; an unknown quality is refused. */
+export function qualityOpt(args: ParsedArgs): QualityName {
+  return qualityArg(opt(args, 'quality') ?? 'final');
 }
 
 /** src/cli/commands (or its compiled twin beside this module). */

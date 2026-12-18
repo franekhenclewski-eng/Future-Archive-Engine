@@ -701,6 +701,27 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   longer fails on a machine whose HOME names another directory than the user database. Test "never rewrites the
   filesystem root alone, however the home directory names it" in `tests/local-paths.test.ts` (failed on the old
   code).
+- Render host (`RuntimeSession.open`, `src/engines/render/host/render-shot.ts`): a step after Chromium's launch that
+  failed (an invalid quality profile, the page set-up, loading the runtime page or waiting for it) left the browser
+  open. No caller got a session to close, and the open browser kept the process alive, so `fae`, which reports an
+  error through `process.exitCode`, printed the error and did not exit (`fae stills <id> S01:1 --quality=bogus` was
+  still running 45 s after the error, until stopped). `open()` now closes the browser when a later step fails and
+  rethrows that step's error (a failing close does not hide it), for every caller of `open()`. The other Chromium launches (`runViewer` in
+  `src/pipeline/appearance-compare.ts`, `threeProbe` in `src/pipeline/exchange.ts`) already closed theirs in a
+  `finally` right after the launch. Tests in `tests/runtime-session.test.ts`: "a process whose open() fails after the
+  launch exits on its own, with the error" (still running at its 20 s timeout on the old code; skipped where no
+  Chromium is installed) and two with a stand-in browser that check the close (all three failed on the old code).
+- Look-dev stills (`src/cli/lookdev.ts`): the quality argument was cast to a quality name unchecked, so an unknown
+  name reached the renderer as an undefined profile: the helper built the runtime, launched Chromium and failed with
+  "TypeError: Cannot read properties of undefined (reading 'width')". It now refuses an unknown name before it reads
+  the project, with the message of `--quality` (`unknown quality "bogus" (draft, preview, high, final)`). The check is
+  the one `qualityOpt` made, now `qualityArg` in `src/cli/command.ts` and shared by both. Test "lookdev refuses an
+  unknown quality before it renders, naming the qualities" in `tests/cli-quality.test.ts` (failed on the old code).
+- `fae exposure` with an unknown `--quality` answered "exposure previews run at draft or preview quality; final
+  quality is for approved films", as if the typo were a known quality. An unknown name now gets the message of
+  `--quality` (`qualityArg`); `final` and `high` still get the draft-or-preview rule. Test "exposure refuses an unknown
+  --quality as unknown, and a known one other than draft or preview by its own rule" in `tests/cli-quality.test.ts`
+  (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
