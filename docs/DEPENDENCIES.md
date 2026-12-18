@@ -76,8 +76,9 @@ The dependency gate (`node scripts/deps-report.mjs --check`) fails on anything e
 ## What `node scripts/deps-report.mjs --check` verifies, and what it does not
 
 It reads only `package.json`, `package-lock.json`, the project `.npmrc`, the names in the repository root and this
-file, offline, and needs no `node_modules`: it runs before `npm ci`, so a lock that breaks a rule fails before any
-install script runs. Besides its own rules it loads the lock with the arborist of the npm that installs it: `@npmcli/arborist` and
+file, offline (npm's arborist, as it loads the lock, also looks for `npm-shrinkwrap.json` and `yarn.lock` and reads
+them when they exist; an `npm-shrinkwrap.json` fails the check, below), and needs no `node_modules`: it runs before
+`npm ci`, so a lock that breaks a rule fails before any install script runs. Besides its own rules it loads the lock with the arborist of the npm that installs it: `@npmcli/arborist` and
 `npm-package-arg` from the npm that runs the check (`npm_execpath`, else the npm that ships with node), never from
 the project or its `node_modules` (the loader refuses those, links followed). Run it with plain node, never through
 `npm run` (below): `node scripts/deps-report.mjs --check`. It then judges the lock with the npm that ships with that
@@ -225,8 +226,10 @@ It does not check:
   the shipped copy there in 3 of 3 runs (with or without an `inBundle` flag on the entry), and when that entry had
   `hasInstallScript`, npm ran the shipped copy's install script (3 of 3 runs). So the code under a package's folder is
   whatever its tarball holds, pinned only by that package's `integrity`, and the install-script allow-list, which goes
-  by the entry's name, does not cover a copy of an allow-listed package that another package ships. A new package in
-  a lockfile diff needs the same review as an install script;
+  by the entry's name, does not cover a copy of an allow-listed package that another package ships. This needs no
+  registry compromise, only a newly published package: anyone can publish one whose tarball ships such a copy, and a
+  new dependency or an upgrade brings it into a lock that passes the check. A new package in a lockfile diff needs the
+  same review as an install script;
 - that the lock's dependency maps, `bin`, `os`, `cpu`, `libc` and `engines` match the packages' own `package.json`
   files. npm reads each entry as the package's manifest, so the lock decides which registry dependencies, bin links
   and platforms npm goes by (a registry spec that the locked package does not satisfy is reported, above);
