@@ -245,10 +245,10 @@ cycles engine changelogs.
   directory" in `tests/verify.test.ts`, which runs `verify.mjs` with a throwing `os.homedir()` (failed on the old code).
 - `npm run verify`'s report redacts a local path only where the path begins, never inside a longer path. Its
   `redact` had no left boundary, so the checkout `/work/fae` was also replaced inside `/mnt/work/fae/x`
-  (`/mnt./x`), and a home directory `/root` inside `src/root/x` (`src~/x`). A path now begins where `BEFORE` in
-  `src/core/paths.ts` lets one begin, or right after a colour code or a JSON escape (`\n`, `\r`, `\t`): tool output
-  and the JSON report put those before a path, and a path there is still redacted. Test "redacts a path only where it
-  begins at a path boundary" in `tests/verify.test.ts` (failed on the old code).
+  (`/mnt./x`), and a home directory `/root` inside the relative path `lib/root/x` (`lib~/x`). A path now begins
+  where `BEFORE` in `src/core/paths.ts` lets one begin, or right after a colour code or a JSON escape (`\n`, `\r`,
+  `\t`): tool output and the JSON report put those before a path, and a path there is still redacted. Test "redacts a
+  path only where it begins at a path boundary" in `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
