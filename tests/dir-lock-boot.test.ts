@@ -5,20 +5,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import {
-  BOOT_TIME_TOLERANCE_S,
-  DIR_LOCK_FILE,
-  bootId,
-  bootsDiffer,
-  dirLockOwnerEnded,
-  processStart,
-  staleDirLock,
-  tryDirLockSync,
-  withDirLock,
-  withDirLockSync,
-  type DirLockOwner,
-} from '../src/pipeline/dir-lock.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DIR_LOCK_FILE, bootId, bootsDiffer, dirLockOwnerEnded, processStart, staleDirLock, tryDirLockSync, withDirLock, withDirLockSync, type DirLockOwner } from '../src/pipeline/dir-lock.js';
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -49,9 +37,9 @@ describe('lock owners and machine boots', () => {
     } else expect(id).toMatch(/^t\d+$/);
   });
 
-  it('compares boot times within the tolerance, and never calls an unknown boot different', () => {
-    expect(bootsDiffer('t1000', `t${1000 + BOOT_TIME_TOLERANCE_S}`)).toBe(false);
-    expect(bootsDiffer('t1000', `t${1001 + BOOT_TIME_TOLERANCE_S}`)).toBe(true);
+  it('never calls two boot times different (a step of the clock moves them), nor an unknown boot', () => {
+    expect(bootsDiffer('t1000', 't1010')).toBe(false);
+    expect(bootsDiffer('t1000', 't4600')).toBe(false); // an hour apart: a reboot, or a step of the wall clock
     expect(bootsDiffer('b01', 'b01')).toBe(false);
     expect(bootsDiffer('b01', 'b02')).toBe(true);
     expect(bootsDiffer(undefined, 'b02')).toBe(false);
@@ -97,5 +85,65 @@ describe('lock owners and machine boots', () => {
     expect(() => withDirLockSync(dir, () => 'ran', { maxWaitMs: 100, pollMs: 20 })).toThrow(`locked by pid ${holder.pid}`);
     expect(Date.now() - t0).toBeGreaterThanOrEqual(90);
     expect(Date.now() - t0).toBeLessThan(1_000);
+  });
+});
+
+// Where there is no /proc/sys/kernel/random/boot_id (macOS, Windows, the BSDs; Linux without procfs) bootId is `t` and
+// the boot time read off the wall clock (now minus os.uptime(), which a step of the clock does not move), so a step of
+// the clock (NTP, a manual change, a resumed virtual machine) moves it as a reboot would. It never proves another boot.
+describe('lock owners on a host without boot_id, across a step of the wall clock', () => {
+  const BOOT_ID = '/proc/sys/kernel/random/boot_id';
+  const STEP_MS = 3_600_000; // the clock steps one hour forward; the machine does not reboot
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+  /** the lock module (and production.ts, which uses it) as a process of this host without boot_id loads it now */
+  const load = async () => {
+    vi.resetModules();
+    return { lock: await import('../src/pipeline/dir-lock.js'), production: await import('../src/pipeline/production.js') };
+  };
+  const withoutBootId = () => {
+    const read = fs.readFileSync;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, opts?: unknown) => {
+      if (file === BOOT_ID) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${BOOT_ID}'`), { code: 'ENOENT' });
+      return read(file, opts as never);
+    }) as typeof fs.readFileSync);
+  };
+  const stepClock = () => {
+    const now = Date.now;
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + STEP_MS);
+  };
+
+  it('never takes a live holder, run or record writer for one of another boot after the clock steps', async () => {
+    withoutBootId();
+    const holderBoot = (await load()).lock.bootId();
+    expect(holderBoot).toMatch(/^t\d+$/);
+    const dir = tmp();
+    const holder = live({ bootId: holderBoot });
+    fs.writeFileSync(path.join(dir, DIR_LOCK_FILE), JSON.stringify(holder));
+    const temp = `.production.json.${holder.pid}-${holderBoot}-0a0b0c0d.fae-tmp`; // a live writer's atomic write
+    fs.writeFileSync(path.join(dir, temp), 'x');
+    stepClock();
+    const { lock, production } = await load();
+    expect(Number(lock.bootId().slice(1)) - Number(holderBoot.slice(1))).toBeGreaterThanOrEqual(STEP_MS / 1000 - 2); // moved with the clock
+    expect(lock.staleDirLock(holder)).toBe(false);
+    expect(lock.dirLockOwnerEnded(holder, holder)).toBe(false); // its run is not marked interrupted
+    expect(lock.tryDirLockSync(dir, () => 'ran')).toMatchObject({ taken: false, holder: { token: holder.token } });
+    expect(production.sweepRecordTemps(path.join(dir, 'production.json'))).toEqual([]);
+    expect(fs.readdirSync(dir).sort()).toEqual([DIR_LOCK_FILE, temp].sort());
+  });
+
+  it('never takes over a lock a run of this process holds when the clock steps during the run', async () => {
+    withoutBootId();
+    const before = await load();
+    const dir = tmp();
+    const seen = await before.lock.withDirLock(dir, async (owner) => {
+      stepClock();
+      const { lock } = await load(); // another run, started after the step
+      return { owner, other: lock.tryDirLockSync(dir, () => 'ran') };
+    });
+    expect(seen.owner.bootId).toMatch(/^t\d+$/);
+    expect(seen.other).toMatchObject({ taken: false, holder: { token: seen.owner.token } });
   });
 });
