@@ -51,6 +51,14 @@ check_dir() {
     echo "$name: the frame at ${half} s of ${dur} s is $frames/$name-frame-50.png (look at it)"
     return 0
   fi
+  # no film here. A public repository's artifact holds manifest.json and qc-report.json only; anything more is a film
+  # package that lost its film: FAILED, never BLOCKED
+  local others
+  others="$(cd -- "$dir" && ls -A | grep -vxE 'manifest\.json|qc-report\.json' || true)"
+  if [[ -n "$others" ]]; then
+    fail "$name: the film ${film:-(manifest.json names none)} is not in the package, which holds other files ($(echo "$others" | head -5 | tr '\n' ' '))"
+    return 0
+  fi
   # the manifest and QC report only: the QC report against the manifest; the film was not uploaded
   node -e '
     const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
