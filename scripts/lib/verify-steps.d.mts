@@ -20,7 +20,7 @@ export interface StepResult {
   id: string;
   scope: string;
   required: boolean;
-  status: string;
+  status: Status;
   reason?: string;
 }
 export interface TestRef {
@@ -184,7 +184,7 @@ export declare function markdownSummary(r: {
   durationMs: number;
   machine: { cpus: number; load1Start: number; load1End: number };
   tools: Record<string, string>;
-  steps: { id: string; title: string; required: boolean; status: string; reason: string; durationMs: number }[];
+  steps: { id: string; title: string; required: boolean; status: Status; reason: string; durationMs: number }[];
   tests: { skipped: SkippedTest[] } | null;
   verdicts: { local: { line: string }; ci: { line: string }; graphify: { line: string } };
   warnings: string[];
