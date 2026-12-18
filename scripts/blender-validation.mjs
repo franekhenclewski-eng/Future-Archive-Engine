@@ -236,7 +236,7 @@ await step('artefacts', async (item) => {
     const out = path.join(DIR, 'vitest.json');
     const files = runnable.map((i) => i.files[0]);
     const { args, env, errorsFile } = vitestRunArgs(ROOT, out, ['--maxWorkers=1', ...files]);
-    vr = exec('V1', VITEST, args, { env: { ...ENV, ...env, FAE_TEST_TIER: 'full' } });
+    vr = exec('V1', VITEST, args, { env: { ...ENV, ...env, FAE_TEST_TIER: 'full' }, timeout: 7_200_000 });
     if (fs.existsSync(out)) {
       const report = JSON.parse(fs.readFileSync(out, 'utf8'));
       const runErrors = fs.existsSync(errorsFile) ? JSON.parse(fs.readFileSync(errorsFile, 'utf8')) : null;
@@ -412,6 +412,7 @@ const report = {
   run,
   commit,
   dirty: statusStart.length > 0,
+  workingTree: statusStart,
   started: started.toISOString(),
   finished: new Date().toISOString(),
   options: opts,
