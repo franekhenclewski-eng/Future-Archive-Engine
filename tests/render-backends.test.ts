@@ -48,7 +48,7 @@ import { threejsBackend } from '../src/pipeline/render-backends/threejs.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import { frameModeFor, frameModeOf, framePolicy } from '../src/pipeline/shot-render.js';
 import { loadState, shotFile } from '../src/pipeline/state.js';
-import { renderStage, type RenderStageDeps } from '../src/pipeline/stages/render.js';
+import { SHOT_ATTEMPTS, renderStage, type RenderStageDeps } from '../src/pipeline/stages/render.js';
 
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-hide_banner', '-version']).status === 0 && spawnSync('ffprobe', ['-hide_banner', '-version']).status === 0;
 const ID = 'testbed-temporal-reference';
@@ -237,6 +237,7 @@ describe('what the stage and the planner get from a backend is what they compute
     expect(cyclesBackend.job).toEqual({ slots: { chromium: 1, blender: 1, memMB: 1900 }, retry: { attempts: 2, backoffMs: 0 } });
     expect(BLENDER_MEMORY_MB).toBe(1900);
     expect(RENDER_RETRY).toEqual({ threejs: threejsBackend.job.retry, cycles: cyclesBackend.job.retry });
+    expect(SHOT_ATTEMPTS).toBe(3);
     // the limit of ADR-046: every backend's scene comes from the Three.js runtime, so every job holds a browser
     for (const b of RENDER_BACKENDS) expect(b.job.slots.chromium, b.name).toBe(1);
   });
@@ -346,12 +347,16 @@ describe('no shared code names a backend', () => {
 
   it('the render stage, the job planner, the shot renderer and the scheduler name no backend outside comments', () => {
     for (const f of ['src/pipeline/stages/render.ts', 'src/pipeline/jobs.ts', 'src/pipeline/shot-render.ts', 'src/pipeline/scheduler.ts']) {
-      const code = fs
+      let code = fs
         .readFileSync(f, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/\s\/\/ .*$/gm, '');
-      expect(code.match(/(['"`])(threejs|cycles)\1/g) ?? [], f).toEqual([]);
+        .replace(/\s\/\/ .*$/gm, '')
+        // module paths (shot-render.ts re-exports the Three.js frame helpers from render-backends/threejs.ts)
+        .replace(/^.*\bfrom '[^']*';$/gm, '');
+      // the one table kept by name: RENDER_RETRY stays exported with an entry per backend (ADR-046); planJobs reads `needsOf`
+      if (f.endsWith('jobs.ts')) code = code.replace(/export const RENDER_RETRY\b[\s\S]*?\n\}\);/, '');
+      expect(code.match(/\b(threejs|cycles)\b/gi) ?? [], f).toEqual([]);
     }
   });
 });

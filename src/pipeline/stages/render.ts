@@ -28,7 +28,7 @@ import { ensureGeneratedBodies } from '../generated-bodies.js';
 import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualShotKey } from '../cache.js';
 import { saveState, shotFile, type ShotState } from '../state.js';
 import { assertFrameOptionsAvailable, frameModeFor, framePolicy, renderOneShot, type SerialSlot } from '../shot-render.js';
-import { RENDER_BACKENDS, backendOf } from '../render-backends/index.js';
+import { RENDER_BACKENDS, backendOf, fallbackBackend } from '../render-backends/index.js';
 import type { RenderBackend } from '../render-backends/types.js';
 import { diskCheck, freeBytes, keptFrameInspector, renderJobDiskBytes, shortFact, treeRssMB, type KeptFrameSet } from '../resources.js';
 import { loadBenchmarks, type RenderBenchmarks } from '../estimate.js';
@@ -36,11 +36,14 @@ import { loadRenderConfig } from '../../core/config.js';
 import { needs, type FrameInspectionSummary, type InspectFrames, type RenderStats, type RunContext } from '../run-context.js';
 import type { HistoryEntry } from '../production.js';
 import { PROGRESS_INTERVAL_MS, appendEvent, writeProgress, writeRunFile, type JournalRun } from '../journal.js';
-import { RENDER_RETRY, cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, type Job, type JobGraph } from '../jobs.js';
+import { cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, type Job, type JobGraph } from '../jobs.js';
 import { SessionPool, runJobs, type DiskAdmission, type ExecutorContext, type FailurePolicy, type GraphResult, type SchedulerEvent } from '../scheduler.js';
 
-/** How often a Three.js shot is tried at most before the run gives it up (each failed attempt reopens the browser session). */
-export const SHOT_ATTEMPTS = RENDER_RETRY.threejs.attempts;
+/**
+ * How often a shot of the fallback backend (Three.js) is tried at most before the run gives it up (each failed attempt
+ * reopens the browser session): its `job.retry` in the registry.
+ */
+export const SHOT_ATTEMPTS = fallbackBackend().job.retry.attempts;
 
 /** What the render stage leaves to the outside world; tests replace them with fakes (no browser, no Blender, no ffprobe). */
 export interface RenderStageDeps {
