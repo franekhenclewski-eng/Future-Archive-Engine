@@ -595,3 +595,176 @@ describe('CI workflow rules: negative controls', () => {
     expect(dependabot(['version: 2', 'updates:', ...npm, ...actions, '    groups:', '      actions:', '        patterns:', "          - '*'"].join('\n'))).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// WP10 (docs/production/adr/ADR-041-delivery-transports.md): the delivery job, the uploads it may make from a public
+// repository, the concurrency of manual runs and main, the testbeds in the validate loop and the CI home of the
+// Chromium-gated tests
+
+/** the exact condition the film package's upload carries (only a later change, after the owner's decision, may widen it) */
+const PRIVATE_ONLY = 'github.event.repository.private';
+
+/** the `path:` lines of an upload-artifact step (a single value or a block) */
+function uploadPaths(w: Workflow, s: Step): string[] {
+  const p = childEntries(w.L, stepGet(s, 'with')).find((e) => e.key === 'path');
+  if (!p) return [];
+  return BLOCK.test(p.value)
+    ? w.L.slice(p.children[0], p.children[1])
+        .map((l) => l.trim())
+        .filter(Boolean)
+    : [p.value];
+}
+
+/**
+ * The delivery job's uploads: an upload of anything but the package's manifest.json and qc-report.json, or the QC
+ * report directory, is a film upload and carries exactly `if: github.event.repository.private`; the manifest-only
+ * upload runs only when the repository is not private; the QC upload runs always; nothing names an .mp4.
+ */
+function deliveryUploads(w: Workflow): string[] {
+  const job = w.jobs.find((j) => j.id === 'delivery');
+  if (!job) return [`${w.file}: no delivery job`];
+  const out: string[] = [];
+  const metadata = (l: string) => /\/(manifest|qc-report)\.json$/.test(l) || /^output\/\*\/qc\/report\.(json|md)$/.test(l);
+  let film = 0;
+  for (const s of job.steps) {
+    if (!stepGet(s, 'uses')?.value.startsWith('actions/upload-artifact@')) continue;
+    const paths = uploadPaths(w, s);
+    const cond = stepGet(s, 'if')?.value ?? '';
+    if (paths.length === 0) out.push(`${at(w, s.line)}: an upload without a path`);
+    if (paths.some((l) => /\.mp4\b/.test(l))) out.push(`${at(w, s.line)}: an upload names an .mp4`);
+    if (paths.every(metadata)) {
+      if (paths.some((l) => l.startsWith('output/*/qc/'))) {
+        if (cond !== 'always()') out.push(`${at(w, s.line)}: the QC upload does not run always()`);
+      } else if (!/^\$\{\{\s*!\s*github\.event\.repository\.private\s*\}\}$/.test(cond)) out.push(`${at(w, s.line)}: the manifest-only upload is not limited to a public repository`);
+      continue;
+    }
+    film++;
+    if (cond !== PRIVATE_ONLY) out.push(`${at(w, s.line)}: the film package upload runs under "${cond}", not exactly ${PRIVATE_ONLY}`);
+  }
+  if (film !== 1) out.push(`${w.file}: the delivery job has ${film} film package uploads (exactly one, behind ${PRIVATE_ONLY})`);
+  return out;
+}
+
+/** the test files that skip without Playwright's Chromium (a skipIf on HAS_CHROMIUM) */
+const chromiumGated = (): string[] =>
+  readdirSync('tests')
+    .filter((f) => f.endsWith('.test.ts'))
+    .filter((f) => /skipIf\([^)]*HAS_CHROMIUM/.test(readFileSync(`tests/${f}`, 'utf8')))
+    .map((f) => `tests/${f}`)
+    .sort();
+
+/** Chromium-gated files that need more than CI has: Blender and its assets (they run in the Blender lane, locally) */
+const CHROMIUM_CI_EXCLUDED = ['tests/character-sequence-blender.test.ts'];
+
+describe('CI workflow: delivery, concurrency, validation and the Chromium-gated tests (WP10)', () => {
+  it('the delivery input is a boolean that defaults to false, and reaches nothing but if: conditions', () => {
+    const on = ci.top.find((e) => e.key === 'on')!;
+    const dispatch = childEntries(ci.L, on).find((e) => e.key === 'workflow_dispatch')!;
+    const inputs = childEntries(
+      ci.L,
+      childEntries(ci.L, dispatch).find((e) => e.key === 'inputs'),
+    );
+    const delivery = Object.fromEntries(
+      childEntries(
+        ci.L,
+        inputs.find((e) => e.key === 'delivery'),
+      ).map((e) => [e.key, e.value]),
+    );
+    expect(delivery).toMatchObject({ type: 'boolean', default: 'false' });
+    const uses = ci.L.flatMap((l, i) => (/\binputs\.delivery\b/.test(l) ? [i] : []));
+    expect(uses.length).toBeGreaterThanOrEqual(2);
+    for (const i of uses) expect(ci.ctx[i], at(ci, i)).toBe('if');
+  });
+
+  it('the delivery job runs only on a manual dispatch with delivery=true; draft-film does not run then', () => {
+    const job = ci.jobs.find((j) => j.id === 'delivery')!;
+    expect(job).toBeDefined();
+    const cond = job.entries.find((e) => e.key === 'if')?.value ?? '';
+    expect(cond).toMatch(/^(\$\{\{\s*)?github\.event_name == 'workflow_dispatch' && inputs\.delivery(\s*\}\})?$/);
+    expect(cond).not.toContain('||');
+    const draft = ci.jobs.find((j) => j.id === 'draft-film')!.entries.find((e) => e.key === 'if')?.value ?? '';
+    expect(draft).toMatch(/&& !inputs\.delivery\b/);
+    // the delivery job validates the project id against a testbed before any use
+    expect([...validatedInputs(ci, job).keys()]).toEqual(['project']);
+    const validate = job.steps.find((s) => s.script.some((l) => l.text.includes('testbeds/$PROJECT/project.json')));
+    expect(validate).toBeDefined();
+  });
+
+  it('the film package is uploaded only under exactly `if: github.event.repository.private`; otherwise only manifest.json and the QC report', () => {
+    expect(deliveryUploads(ci)).toEqual([]);
+    // the transport is told the visibility by the same expression, through env:
+    const job = ci.jobs.find((j) => j.id === 'delivery')!;
+    const deliverStep = job.steps.find((s) => s.script.some((l) => /fae -- deliver "\$PROJECT" --transport=github-artifact/.test(l.text)))!;
+    expect(deliverStep).toBeDefined();
+    const env = Object.fromEntries(childEntries(ci.L, stepGet(deliverStep, 'env')).map((e) => [e.key, e.value]));
+    expect(env.FAE_REPOSITORY_PRIVATE).toBe('${{ github.event.repository.private }}');
+    // the package is verified (re-hash and decode) before any upload
+    const verify = job.steps.findIndex((s) => s.script.some((l) => /fae -- deliver --verify "\$PACKAGE"/.test(l.text)));
+    const firstUpload = job.steps.findIndex((s) => stepGet(s, 'uses')?.value.startsWith('actions/upload-artifact@'));
+    expect(verify).toBeGreaterThan(-1);
+    expect(verify).toBeLessThan(firstUpload);
+  });
+
+  it('negative controls: a widened, missing or extra film upload is reported', () => {
+    const text = ci.L.join('\n');
+    const reparsed = (t: string) => parseWorkflow(ci.file, t);
+    expect(deliveryUploads(reparsed(text))).toEqual([]);
+    const widened = text.replace(`        if: ${PRIVATE_ONLY}\n`, '        if: always()\n');
+    expect(widened).not.toBe(text);
+    expect(deliveryUploads(reparsed(widened))).toEqual([expect.stringContaining('not exactly github.event.repository.private')]);
+    const alternative = text.replace(`        if: ${PRIVATE_ONLY}\n`, `        if: ${PRIVATE_ONLY} || github.ref == 'refs/heads/main'\n`);
+    expect(deliveryUploads(reparsed(alternative))).toEqual([expect.stringContaining('not exactly github.event.repository.private')]);
+    const filmInPublic = text.replace(/(\$\{\{ steps\.deliver\.outputs\.package \}\}\/qc-report\.json)/, '$1\n            ${{ steps.deliver.outputs.package }}/');
+    expect(deliveryUploads(reparsed(filmInPublic))).toEqual(expect.arrayContaining([expect.stringContaining('not exactly'), expect.stringContaining('2 film package uploads')]));
+    const mp4 = text.replace(/(\$\{\{ steps\.deliver\.outputs\.package \}\}\/qc-report\.json)/, '$1\n            output/*/delivery/*/*.mp4');
+    expect(deliveryUploads(reparsed(mp4))).toEqual(expect.arrayContaining([expect.stringContaining('names an .mp4')]));
+  });
+
+  it('QC reports are uploaded also after a failure (if: always()) in draft-film and delivery', () => {
+    for (const id of ['draft-film', 'delivery']) {
+      const job = ci.jobs.find((j) => j.id === id)!;
+      const qc = job.steps.filter((s) => stepGet(s, 'uses')?.value.startsWith('actions/upload-artifact@') && uploadPaths(ci, s).some((l) => l.startsWith('output/*/qc/')));
+      expect(qc.length, id).toBe(1);
+      expect(stepGet(qc[0], 'if')?.value, id).toBe('always()');
+    }
+  });
+
+  it('concurrency: per event and ref; a manual run and a run on main are never cancelled', () => {
+    const c = Object.fromEntries(
+      childEntries(
+        ci.L,
+        ci.top.find((e) => e.key === 'concurrency'),
+      ).map((e) => [e.key, e.value]),
+    );
+    expect(c).toEqual({
+      group: 'ci-${{ github.event_name }}-${{ github.ref }}',
+      'cancel-in-progress': "${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}",
+    });
+  });
+
+  it('integration-render validates every project and every testbed spec file', () => {
+    const job = ci.jobs.find((j) => j.id === 'integration-render')!;
+    const loop = job.steps.flatMap((s) => s.script).find((l) => /\bfae -- validate\b/.test(l.text));
+    expect(loop?.text).toMatch(/^for f in projects\/\*\/project\.json testbeds\/\*\/project\.json; do .*\|\| exit 1; done$/);
+  });
+
+  it('every Chromium-gated test file runs in integration-render, after a check that Chromium and flite are there, and a skip fails the step', () => {
+    const gated = chromiumGated();
+    expect(gated).toEqual(expect.arrayContaining(['tests/camera-rigs.test.ts', 'tests/pipeline-run.test.ts', 'tests/render-stage-parity.test.ts', ...CHROMIUM_CI_EXCLUDED]));
+    const job = ci.jobs.find((j) => j.id === 'integration-render')!;
+    const step = job.steps.find((s) => s.script.some((l) => /^npx vitest run /.test(l.text)))!;
+    expect(step).toBeDefined();
+    const run = step.script.find((l) => /^npx vitest run /.test(l.text))!.text;
+    const files = run.split(/\s+/).filter((t) => /^tests\/.*\.test\.ts$/.test(t));
+    expect(files.sort()).toEqual(gated.filter((f) => !CHROMIUM_CI_EXCLUDED.includes(f)));
+    const lines = step.script.map((l) => l.text);
+    const runAt = lines.findIndex((l) => l === run);
+    expect(lines.findIndex((l) => /chromium\.executablePath\(\)/.test(l))).toBeLessThan(runAt);
+    expect(lines.findIndex((l) => /grep -qw flite/.test(l))).toBeLessThan(runAt);
+    expect(lines.slice(runAt + 1).some((l) => /numPendingTests/.test(l) && /process\.exit\(1\)/.test(l))).toBe(true);
+    // after the runtime bundle is built, in the job that installs Chromium
+    const at_ = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
+    expect(at_(/npx playwright install --with-deps chromium/)).toBeGreaterThan(-1);
+    expect(at_(/npm run build:runtime/)).toBeLessThan(job.steps.indexOf(step));
+  });
+});
