@@ -9,7 +9,18 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { threadId } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { breakStaleDirLock, DIR_LOCK_FILE, dirLockHolder, dirLockOwnerEnded, processStart, staleDirLock, withDirLock, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import {
+  breakStaleDirLock,
+  DIR_LOCK_FILE,
+  dirLockHolder,
+  dirLockOwnerEnded,
+  processStart,
+  staleDirLock,
+  withDirLock,
+  withDirLockShort,
+  withDirLockSync,
+  type DirLockOwner,
+} from '../src/pipeline/dir-lock.js';
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -114,6 +125,50 @@ describe('directory lock', () => {
     lockWith(busy, holder);
     await expect(refused).rejects.toThrow(`busy: pid ${holder.pid}`);
     expect(Date.now() - t0).toBeLessThan(5_000);
+  });
+
+  it('bounds its waits by the time that has passed, not by the wall clock (a clock step during the wait)', async () => {
+    const dir = tmp();
+    const holder = owner();
+    lockWith(dir, holder);
+    const now = Date.now.bind(Date);
+    /** the wall clock: stepped by `step` ms after the first time it is read */
+    const stepClock = (step: number) => {
+      let read = false;
+      vi.spyOn(Date, 'now').mockImplementation(() => {
+        const t = now() + (read ? step : 0);
+        read = true;
+        return t;
+      });
+    };
+    const timed = async (wait: () => unknown) => {
+      const t0 = performance.now();
+      let error: unknown;
+      try {
+        await wait();
+      } catch (e) {
+        error = e;
+      }
+      return { error: (error as Error | undefined)?.message ?? '', ms: performance.now() - t0 };
+    };
+    // stepped back: each wait still ends after about its bound (the signal handler's synchronous wait blocks the thread)
+    for (const wait of [
+      () => withDirLockSync(dir, () => 'ran', { maxWaitMs: 200, pollMs: 20 }),
+      () => withDirLockShort(dir, () => 'ran', { maxWaitMs: 200, pollMs: 20 }),
+      () => withDirLock(dir, async () => 'ran', { maxWaitMs: 200, pollMs: 20 }),
+    ]) {
+      stepClock(-5_000);
+      const r = await timed(wait);
+      vi.restoreAllMocks();
+      expect(r.error).toContain(`locked by pid ${holder.pid}`);
+      expect(r.ms).toBeGreaterThanOrEqual(150);
+      expect(r.ms).toBeLessThan(3_000);
+    }
+    // stepped forward: no wait ends early
+    stepClock(60_000);
+    const r = await timed(() => withDirLockShort(dir, () => 'ran', { maxWaitMs: 300, pollMs: 20 }));
+    expect(r.error).toContain(`locked by pid ${holder.pid}`);
+    expect(r.ms).toBeGreaterThanOrEqual(250);
   });
 
   it('takes over a lock whose process has ended, or one naming this process that no run here holds', async () => {

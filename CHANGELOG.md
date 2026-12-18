@@ -296,6 +296,12 @@ version changes.
   line twice. `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "tells onWait of the first live holder it
   reads after a lock it could not read, so a caller can still refuse to wait" in `tests/dir-lock.test.ts` (failed on
   the old code: the callback never heard of the holder).
+- Lock waits: the bounds of the run, queue and record lock waits are measured with a monotonic clock
+  (`performance.now()`), not the wall clock. A clock stepped back by NTP or a resumed VM during a wait made it last that
+  much longer: `withDirLockSync`, which blocks the whole thread, could hold a SIGINT or SIGTERM handler for the size of
+  the step plus its 2 s, past a container's grace period; stepped forward, a wait ended early with a lock timeout.
+  Test "bounds its waits by the time that has passed, not by the wall clock (a clock step during the wait)" in
+  `tests/dir-lock.test.ts` (failed on the old code: a 200 ms bound lasted 5.2 s with the clock stepped back 5 s).
 
 ### Repository reorganization: verification, guards, documentation map
 

@@ -381,6 +381,16 @@ function sweep(dir: string) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * The milliseconds passed since this call, as a function: a monotonic clock, so a wait is bounded by the time that has
+ * passed whatever the wall clock does (stepped back by NTP or a resumed VM, a wait on Date.now lasted that much longer:
+ * in a signal handler, a thread blocked past a container's grace period; stepped forward, it ended early).
+ */
+const elapsedSince = () => {
+  const start = performance.now();
+  return () => performance.now() - start;
+};
+
 export interface DirLockOptions {
   /** how often a waiter tries again (ms) */
   pollMs?: number;
@@ -408,7 +418,7 @@ export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => 
   const maxWaitMs = opts.maxWaitMs ?? 2 * 60 * 60_000;
   const file = path.join(dir, DIR_LOCK_FILE);
   const me = newOwner(opts.role);
-  const t0 = Date.now();
+  const elapsed = elapsedSince();
   /** what onWait has heard: nothing yet, a lock it could not read, or a holder */
   let told: 'nothing' | 'unreadable' | 'holder' = 'nothing';
   for (;;) {
@@ -419,7 +429,7 @@ export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => 
     const holder = readOwner(file);
     const ended = holder ? (staleDirLock(holder) ? holder.token : undefined) : halfWritten(file);
     if (ended && breakStale(file, file, ended)) continue;
-    if (Date.now() - t0 >= maxWaitMs) {
+    if (elapsed() >= maxWaitMs) {
       throw new Error(`${dir}: locked by ${holderText(holder)} for over ${maxWaitMs} ms; remove ${file} (and ${file}.break-*) if that run has ended`);
     }
     // a holder that has ended is not waited for, even when this try could not take its lock over (another breaker is
@@ -477,12 +487,12 @@ export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, 
 export function withDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Omit<DirLockOptions, 'onWait'> = {}): T {
   const pollMs = opts.pollMs ?? 20;
   const maxWaitMs = opts.maxWaitMs ?? 2_000;
-  const t0 = Date.now();
+  const elapsed = elapsedSince();
   const nap = new Int32Array(new SharedArrayBuffer(4));
   for (;;) {
     const r = tryDirLockSync(dir, run, opts);
     if (r.taken) return r.value;
-    if (Date.now() - t0 >= maxWaitMs) throw new DirLockTimeoutError(`${dir}: locked by ${holderText(r.holder)} for over ${maxWaitMs} ms`, r.holder);
+    if (elapsed() >= maxWaitMs) throw new DirLockTimeoutError(`${dir}: locked by ${holderText(r.holder)} for over ${maxWaitMs} ms`, r.holder);
     Atomics.wait(nap, 0, 0, pollMs);
   }
 }
@@ -495,11 +505,11 @@ export function withDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T,
 export async function withDirLockShort<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Omit<DirLockOptions, 'onWait'> = {}): Promise<T> {
   const pollMs = opts.pollMs ?? 20;
   const maxWaitMs = opts.maxWaitMs ?? 30_000;
-  const t0 = Date.now();
+  const elapsed = elapsedSince();
   for (;;) {
     const r = tryDirLockSync(dir, run, opts);
     if (r.taken) return r.value;
-    if (Date.now() - t0 >= maxWaitMs) throw new DirLockTimeoutError(`${dir}: locked by ${holderText(r.holder)} for over ${maxWaitMs} ms`, r.holder);
+    if (elapsed() >= maxWaitMs) throw new DirLockTimeoutError(`${dir}: locked by ${holderText(r.holder)} for over ${maxWaitMs} ms`, r.holder);
     await sleep(pollMs);
   }
 }
