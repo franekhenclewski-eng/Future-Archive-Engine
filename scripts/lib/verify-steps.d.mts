@@ -158,6 +158,8 @@ export interface TreeState {
   head?: string | null;
   index?: string | null;
   content?: Record<string, string>;
+  /** what git could not tell ("git status", "git ls-files", …): not compared */
+  unread?: string[];
 }
 export declare function endGuard(
   start: string[] | TreeState,

@@ -303,6 +303,14 @@ cycles engine changelogs.
   reading the output one second after the SIGKILL of the group and returns the step as timed out
   (`scripts/lib/verify-run.mjs`). Test "a command past its limit returns although a process that left its group
   keeps the output open" in `tests/verify.test.ts` (failed on the old code: 20 s for a 1 s limit).
+- **`npm run verify` E1: a `git status` that failed at one end read as a changed tree.** Its entries were then empty
+  at that end, so every entry of the other end counted as added or removed, and E1 failed with "verification modified
+  the working tree" (exit 1) although nothing had changed; a failed `git ls-files` at the start made the files inside
+  an untracked directory read as other content in the same way. The end guard now compares only what git told at both
+  ends: the status entries when `git status` was read at both, the content of the files fingerprinted at both
+  (`endGuard` in `scripts/lib/verify-steps.mjs`). With no difference seen E1 is blocked (exit 2), as documented; a
+  difference in what both ends read still fails it. Test "the end guard compares only what git told at both ends: a
+  state it could not read is no difference" in `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

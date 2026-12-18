@@ -631,22 +631,30 @@ export const GIT_STAGED_ARGS = Object.freeze(['diff-index', '--cached', '--no-ab
  * What it cannot see: a git-ignored file (the steps write under output/), a change that was undone before the end, a
  * file compared by size and time only (fingerprints of scripts/lib/verify-run.mjs: over 16 MiB), and the inside of a
  * nested repository.
- * @param {string[] | { porcelain: string[], head?: string | null, index?: string | null, content?: Record<string, string> }} start
+ * What git could not tell at one end (`unread`: "git status", "git ls-files", …) is not compared: the status entries
+ * only when `git status` was read at both ends, the content only of the files fingerprinted at both. A pass then
+ * says only that no difference was seen (E1 reports it as blocked).
+ * @param {string[] | { porcelain: string[], head?: string | null, index?: string | null, content?: Record<string, string>, unread?: string[] }} start
  *   porcelainEntries at the start, or the whole state
- * @param {string[] | { porcelain: string[], head?: string | null, index?: string | null, content?: Record<string, string> }} end
+ * @param {string[] | { porcelain: string[], head?: string | null, index?: string | null, content?: Record<string, string>, unread?: string[] }} end
  *   the same at the end; its `content` covers the files of the start too
  * @returns {{ status: 'pass' | 'fail', reason: string, added: string[], removed: string[], changed: string[], headMoved: boolean }}
  */
 export function endGuard(start, end) {
   const s = Array.isArray(start) ? { porcelain: start } : start;
   const e = Array.isArray(end) ? { porcelain: end } : end;
-  const a = new Set(s.porcelain);
-  const b = new Set(e.porcelain);
-  const added = e.porcelain.filter((l) => !a.has(l));
-  const removed = s.porcelain.filter((l) => !b.has(l));
+  const unread = [...(s.unread ?? []), ...(e.unread ?? [])];
+  // a failed `git status` gives no entries: unknown, not gone
+  const sp = unread.includes('git status') ? [] : s.porcelain;
+  const ep = unread.includes('git status') ? [] : e.porcelain;
+  const a = new Set(sp);
+  const b = new Set(ep);
+  const added = ep.filter((l) => !a.has(l));
+  const removed = sp.filter((l) => !b.has(l));
   const headMoved = Boolean(s.head && e.head && s.head !== e.head);
   const before = s.content ?? {};
-  const after = e.content ?? {};
+  // with a list that git could not give at one end, the two ends fingerprinted different sets of files
+  const after = unread.length ? Object.fromEntries(Object.entries(e.content ?? {}).filter(([p]) => p in before)) : (e.content ?? {});
   // a file with a new status entry is named by that entry ("now …"): not once more here
   const named = added.map((l) => l.slice(3));
   const inNewEntry = (p) => named.some((n) => n === p || (n.endsWith('/') && p.startsWith(n)) || n.endsWith(` -> ${p}`) || n.startsWith(`${p} -> `));

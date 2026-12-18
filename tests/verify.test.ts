@@ -1340,6 +1340,35 @@ describe('npm run verify: git, environment and report helpers', () => {
     );
   });
 
+  it('the end guard compares only what git told at both ends: a state it could not read is no difference', () => {
+    const start = {
+      head: 'a'.repeat(40),
+      porcelain: [' M src/a.ts', '?? notes.txt', '?? scratch/'],
+      index: '',
+      content: { 'src/a.ts': 'sha256 1', 'notes.txt': 'sha256 2', 'scratch/': 'directory', 'scratch/old.txt': 'sha256 3' },
+      unread: [] as string[],
+    };
+    // git status failed at the end: its entries are unknown there, not gone (E1 is then blocked, never a fail)
+    const noStatusAtEnd = { ...start, porcelain: [], content: { ...start.content }, unread: ['git status'] };
+    expect(endGuard(start, noStatusAtEnd)).toMatchObject({ status: 'pass', added: [], removed: [], changed: [] });
+    // git status failed at the start: only the untracked files were fingerprinted there
+    const noStatusAtStart = { ...start, porcelain: [], content: { 'notes.txt': 'sha256 2', 'scratch/old.txt': 'sha256 3' }, unread: ['git status'] };
+    expect(endGuard(noStatusAtStart, { ...start, content: { ...start.content } })).toMatchObject({ status: 'pass', added: [], removed: [], changed: [] });
+    // git ls-files failed at the start: the file inside the untracked directory was not fingerprinted there
+    const noListAtStart = { ...start, content: { 'src/a.ts': 'sha256 1', 'notes.txt': 'sha256 2', 'scratch/': 'directory' }, unread: ['git ls-files'] };
+    expect(endGuard(noListAtStart, { ...start, content: { ...start.content } }).status).toBe('pass');
+    // a difference in what both ends read is still a failure
+    expect(endGuard(start, { ...noStatusAtEnd, head: 'b'.repeat(40) })).toMatchObject({ status: 'fail', headMoved: true });
+    expect(endGuard(start, { ...noStatusAtEnd, content: { ...start.content, 'notes.txt': 'sha256 9' } })).toMatchObject({
+      status: 'fail',
+      changed: ['notes.txt'],
+      reason: 'verification modified the working tree: other content in notes.txt',
+    });
+    expect(endGuard(noListAtStart, { ...start, porcelain: [...start.porcelain, '?? new.txt'], content: { ...start.content, 'new.txt': 'sha256 5' } }).reason).toBe(
+      'verification modified the working tree: now "?? new.txt"',
+    );
+  });
+
   it('fingerprints tell a rewritten file from an untouched one; a file over the size limit is compared by size and time', () => {
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-prints-')));
     try {
