@@ -103,15 +103,11 @@ describe('reuse decision (bodyReuseRefusal)', () => {
   const want = (o: Partial<BodyReuseWant> = {}): BodyReuseWant => ({ requestHash: 'r1', generatorVersion: '1.5.0', blender: '5.0.1', views: false, sourceKey: 'k1', ...o });
   const stored = (o: Partial<StoredBody> = {}): StoredBody => ({ result, sourceKey: 'k1', ...o });
 
-  it('W12: same request, provider version and Blender, other generator sources: generated again', () => {
-    // the two keys of a real change: the generator with and without one comment line
-    const c = sourcesCopy();
-    const before = generatorSourceKey(c.script, [c.cycles]);
-    append(c.script, '\n# a comment line\n');
-    const after = generatorSourceKey(c.script, [c.cycles]);
-    fs.rmSync(c.root, { recursive: true, force: true });
-    expect(after).not.toBe(before);
-    expect(bodyReuseRefusal(stored({ sourceKey: before }), want({ sourceKey: after }))).toMatch(/other generator sources/);
+  it('W12: same request, provider version, Blender and views, other generator sources: generated again', () => {
+    // two keys of the same generator, before and after one comment line (the key test above shows they differ)
+    const refusal = bodyReuseRefusal(stored({ sourceKey: '7165f85cea642535' }), want({ sourceKey: '3f0a9c1d2e4b5a69' }));
+    expect(refusal, 'reused: the decision does not compare the generator sources').toBeDefined();
+    expect(refusal).toMatch(/other generator sources/);
   });
 
   it('the same request, versions, views and sources: reused', () => {
@@ -120,7 +116,9 @@ describe('reuse decision (bodyReuseRefusal)', () => {
   });
 
   it('a result without a source key (made before the key, or not finished): generated again', () => {
-    expect(bodyReuseRefusal({ result }, want())).toMatch(/no source\.key/);
+    const refusal = bodyReuseRefusal({ result }, want());
+    expect(refusal, 'reused without a key').toBeDefined();
+    expect(refusal).toMatch(/no source\.key/);
   });
 
   it('keeps the earlier rules: no result, another request, generator version, Blender, or missing views', () => {
@@ -131,7 +129,8 @@ describe('reuse decision (bodyReuseRefusal)', () => {
     expect(bodyReuseRefusal(stored({ result: { ...result, files: { views: {} } } }), want({ views: true }))).toMatch(/views/);
   });
 
-  it('readStoredBody reads result.json and the key beside it', () => {
+  it('readStoredBody reads result.json and the key beside it (source.key)', () => {
+    expect(GENERATOR_SOURCE_KEY_FILE).toBe('source.key');
     const dir = tmp('fae-stored-body-');
     expect(readStoredBody(dir)).toBeUndefined();
     fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result));
@@ -169,7 +168,7 @@ describe('generateBody: the key is written with a complete result and checked be
   let env: NodeJS.ProcessEnv;
   const spec = () => JSON.parse(fs.readFileSync(path.join(paths.root, 'config/characters/testbed/testbed-operator-athletic.json'), 'utf8'));
   const runs = () => (fs.existsSync(path.join(out, 'runs.log')) ? fs.readFileSync(path.join(out, 'runs.log'), 'utf8').trim().split('\n').length : 0);
-  const keyFile = () => path.join(out, GENERATOR_SOURCE_KEY_FILE);
+  const keyFile = () => path.join(out, 'source.key');
   const generate = () => generateBody(spec(), { outDir: out, views: false, env });
 
   beforeAll(() => {
@@ -185,6 +184,7 @@ describe('generateBody: the key is written with a complete result and checked be
   it('generates once, writes the provider sources key, and reuses the result while the sources are the same', async () => {
     const first = await generate();
     expect([first.cached, runs()]).toEqual([false, 1]);
+    expect(fs.existsSync(keyFile()), 'no source.key beside the result').toBe(true);
     expect(fs.readFileSync(keyFile(), 'utf8').trim()).toBe(generatorSourceKey(BODY_GEN));
     const second = await generate();
     expect([second.cached, runs()]).toEqual([true, 1]);
