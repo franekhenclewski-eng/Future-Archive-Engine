@@ -18,6 +18,7 @@ import {
   type Job,
   type PlanInput,
 } from '../src/pipeline/jobs.js';
+import { backendOf } from '../src/pipeline/render-backends/index.js';
 import { NO_FRAME_INSPECTION, type InspectFrames } from '../src/pipeline/run-context.js';
 import type { ShotState } from '../src/pipeline/state.js';
 
@@ -38,6 +39,7 @@ function input(over: Partial<PlanInput> = {}): PlanInput {
     verified: {},
     inspect: NO_FRAME_INSPECTION,
     size: { width: 540, height: 960 },
+    needsOf: (b) => backendOf(b).job,
     ...over,
   };
 }

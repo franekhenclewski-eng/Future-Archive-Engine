@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { outDir } from '../core/paths.js';
 import { writeFileAtomic } from '../core/atomic-write.js';
+import type { RenderBackendName } from '../core/config.js';
 import type { RenderShotResult } from '../engines/render/host/index.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
 
@@ -40,9 +41,12 @@ export interface ShotState {
   scene?: { meshes: number; triangles: number; lights: number; unknownTracks: string[]; runtimeErrors: string[] };
   /** character framing samples (QC) */
   framing?: RenderShotResult['framing'];
-  /** which backend drew the shot (absent = threejs, for records written before the hybrid pipeline) */
-  backend?: 'threejs' | 'cycles';
-  /** Cycles only: profile, device, Blender and the adapter's report (timings, identity hashes, contact, warnings) */
+  /** which backend drew the shot, by its registered name (render-backends/); absent = threejs (records before the hybrid pipeline) */
+  backend?: RenderBackendName;
+  /**
+   * Cycles only (the Cycles backend's own record): profile, device, Blender and the adapter's report (timings, identity
+   * hashes, contact, warnings)
+   */
   cycles?: {
     profile: string;
     device: string;

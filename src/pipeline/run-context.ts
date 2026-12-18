@@ -4,6 +4,7 @@
  * and adds its own result.
  */
 import type { ProductionSpec } from '../core/schema.js';
+import type { RenderBackendName } from '../core/config.js';
 import type { Timeline } from '../core/timeline.js';
 import type { Logger } from '../core/logger.js';
 import type { outDir } from '../core/paths.js';
@@ -106,8 +107,8 @@ export interface FrameInspectionSummary {
   stale: boolean;
 }
 
-/** The frame inspection a planner is given (injected: a planner never reads the disk itself). */
-export type InspectFrames = (q: { shot: string; quality: QualityName; backend: 'threejs' | 'cycles'; key: string; total: number; width: number; height: number }) => FrameInspectionSummary | null;
+/** The frame inspection a planner is given (injected: a planner never reads the disk itself). `backend`: a registered name. */
+export type InspectFrames = (q: { shot: string; quality: QualityName; backend: RenderBackendName; key: string; total: number; width: number; height: number }) => FrameInspectionSummary | null;
 
 /** No kept frames anywhere: every shot is rendered whole (the behaviour before kept frames). */
 export const NO_FRAME_INSPECTION: InspectFrames = () => null;
