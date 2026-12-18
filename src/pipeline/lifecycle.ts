@@ -22,7 +22,7 @@ import { outDir } from '../core/paths.js';
 import { tempPath } from '../core/atomic-write.js';
 import { validateSpec } from '../engines/story/index.js';
 import type { QualityName } from '../engines/render/index.js';
-import { DIR_LOCK_FILE, dirLockHolder, dirLockOwnerEnded, type DirLockOwner } from './dir-lock.js';
+import { DIR_LOCK_FILE, dirLockHolder, dirLockOwnerEnded, ownerOfThisBoot, type DirLockOwner } from './dir-lock.js';
 import { loadRecord, scriptHash, type HistoryEntry, type ProductionRecord, type RunEvidence, type RunOptionsRecord, type RunStatus, type RunTransition } from './production.js';
 import type { CatalogueEntry, CatalogueFile, CatalogueStatus } from './catalogue.js';
 import { REQUIRED_EVIDENCE, type EvidenceKey } from './evidence.js';
@@ -217,7 +217,9 @@ const finalOutput = (v: CatalogueEntry) => v.outputs.find((o) => o.kind === 'fin
  *     null, as dirLockHolder gives it): the next run waits for such a lock, so a run may be in progress, and the
  *     production is never reported as having none;
  *  3. interrupted / failed / cancelled: the status of the latest run (a latest run still recorded running, with no live
- *     lock holder, has ended without finishing: interrupted);
+ *     lock holder, has ended without finishing: interrupted; except a run of this boot of this machine and this PID
+ *     namespace whose process still runs, as markInterruptedRuns checks it: one of another output directory, whose run
+ *     lock is not this one, is in-production);
  *  4. delivered: an approved version has a delivery whose retrieval was verified (automated or confirmed by a person);
  *  5. completed: the film approval binds the sha256 of a catalogue version's film (or, for films approved before the
  *     catalogue, of a recorded run's film);
@@ -238,7 +240,11 @@ export function productionPhase(
   if (lockOwner === null || (lockOwner && !ended(lockOwner))) return 'in-production';
   const latest = record.history.at(-1);
   if (latest?.status === 'interrupted' || latest?.status === 'failed' || latest?.status === 'cancelled') return latest.status;
-  if (latest?.status === 'running') return 'interrupted';
+  if (latest?.status === 'running') {
+    const runner = latest.runner;
+    // its record names its host as another output directory's salt hashes it: checked by its process, as this host's
+    return runner && ownerOfThisBoot(runner) && !ended({ ...runner, host: os.hostname() }) ? 'in-production' : 'interrupted';
+  }
   const versions = catalogue?.entries ?? [];
   if (versions.some((v) => v.status === 'approved' && v.deliveries.some((d) => d.retrieval.state === 'automated' || d.retrieval.state === 'user-confirmed'))) return 'delivered';
   const film = record.approvals.film?.hash;

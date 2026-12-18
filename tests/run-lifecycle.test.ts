@@ -10,6 +10,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/cli/args.js';
+import { retire } from '../src/cli/commands/retire.js';
 import { command as statusCommand } from '../src/cli/commands/status.js';
 import { Logger } from '../src/core/logger.js';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
@@ -107,8 +108,8 @@ const entry = (runId: string, status: HistoryEntry['status'], extra: Partial<His
 const seed = (history: HistoryEntry[]) => fs.writeFileSync(recordFile(), JSON.stringify({ project: ID, approvals: {}, history } satisfies ProductionRecord));
 /** a file last changed a minute ago */
 const aged = (file: string) => fs.utimesSync(file, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
-/** the line `fae status` prints for run a */
-const shown = async () => {
+/** the line `fae status` prints for run a (or the first line that starts with `prefix`) */
+const shown = async (prefix = '  a ') => {
   const lines: string[] = [];
   const log = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')));
   try {
@@ -116,7 +117,7 @@ const shown = async () => {
   } finally {
     log.mockRestore();
   }
-  return lines.find((l) => l.startsWith('  a '));
+  return lines.find((l) => l.startsWith(prefix));
 };
 
 beforeEach(() => {
@@ -294,6 +295,23 @@ describe('production run lifecycle', () => {
     expect(await shown()).toMatch(/^ {2}a draft +running /);
     expect((await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() })).status).toBe('stopped');
     expect(loadRecord(ID).history.map((h) => h.status)).toEqual(['running', 'interrupted', 'stopped']);
+  });
+
+  // Regression (review of the integration): markInterruptedRuns keeps the live run of another output directory running,
+  // but the phase took a latest run still recorded running for one that had ended (rule 3), so `fae status` of this
+  // output directory showed `phase: interrupted` while that run was in progress, and `fae retire`, which in-production
+  // refuses, was allowed
+  it.skipIf(!PID_NS || bootId()[0] !== 'b')('reads the live latest run of another output directory as in production, a dead one as interrupted (fae status)', async () => {
+    const elsewhere = { host: 'host-0123456789abcdef', bootId: bootId() };
+    seed([entry('a', 'running', { runner: owner(elsewhere) })]);
+    expect(await shown('phase:')).toMatch(/^phase: +in-production$/);
+    expect(() => retire(ID, { by: 'test' })).toThrow(expect.objectContaining({ name: 'CommandNotAllowedError', phase: 'in-production' }));
+    expect(loadRecord(ID).retired).toBeUndefined();
+    seed([entry('a', 'running', { runner: owner({ ...deadProcess(), ...elsewhere }) })]);
+    expect(await shown('phase:')).toMatch(/^phase: +interrupted$/);
+    // a run of another host (not this boot and PID namespace) that holds no lock here has ended, as before
+    seed([entry('a', 'running', { runner: owner({ host: 'host-fedcba9876543210', bootId: 'b0000000000000000' }) })]);
+    expect(await shown('phase:')).toMatch(/^phase: +interrupted$/);
   });
 
   it.each([

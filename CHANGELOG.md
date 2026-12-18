@@ -359,6 +359,14 @@ version changes.
   earlier package. Tests "refuses a film another run composes over the recorded one while the package is made, and
   packages none" and "keeps an earlier package of the run whole when another run composes over the film while it is
   delivered again" in `tests/deliver.test.ts` (both failed on the old code: deliver packaged the other run's film).
+- Production phase: the live run of another `FAE_OUTPUT_DIR`, when it is the latest run, now reads `in-production` in
+  `fae status` of this output directory, not `interrupted`. The records kept it `running` (the fix above), but the
+  phase took any latest run still recorded `running`, with no live holder of this directory's run lock, for one that
+  had ended, so the phase line contradicted the history line, and `fae retire`, which `in-production` refuses, was
+  allowed while it ran. Such a run is now checked by its process, as the records check it (this boot of this machine
+  and this PID namespace, its pid and start time); any other latest run still recorded `running` reads `interrupted`,
+  as before. Test "reads the live latest run of another output directory as in
+  production, a dead one as interrupted (fae status)" in `tests/run-lifecycle.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

@@ -61,7 +61,8 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   2. `in-production` (the run lock's owner has not ended, by `dirLockOwnerEnded`; a run lock that is there but cannot
      be read counts as one: a run may be in progress, and the next run waits for that lock);
   3. the latest run's `interrupted`, `failed` or `cancelled` (a latest run still recorded `running` with no live owner
-     reads `interrupted`);
+     reads `interrupted`; one of this boot of this machine and this PID namespace whose process still runs, a run of
+     another output directory whose run lock is not this one, reads `in-production`);
   4. `delivered` (an approved version with a delivery whose retrieval was verified, automated or confirmed by a person);
   5. `completed` (the film approval binds the sha256 of a catalogue version's film);
   6. `review` (the newest catalogue version is in review);
