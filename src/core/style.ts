@@ -163,6 +163,28 @@ export const shotQc = {
 } as const;
 
 /**
+ * Camera continuity (src/engines/qc/camera-continuity.ts, docs/production/VISUAL_QC.md): a camera that jumps inside a
+ * shot. A step between consecutive frames (position, orientation, field of view) is a finding only when it is above its
+ * floor and above `stepRatio` times its reference (the larger of the shot's median step and the median of the `window`
+ * steps on either side), so a fast but smooth move is not one: an ease-out dolly starts at three times its mean speed.
+ * Floors are speeds (divided by the frame rate); `camera.handheld` and the `post.shake` control add the noise the runtime
+ * camera gives them (src/engines/render/runtime/camera.ts). Calibrated on camera samples of the runtime
+ * (RuntimeSession.sample, no frame rendered) of testbed shots: the largest testbed dolly step is 0.25 m/s and 1.4°/s;
+ * handheld 1 adds at most 0.03 m/s and 1.6°/s, post.shake 1 at most 0.73 m/s and 24°/s. Report-only, not a QC gate.
+ */
+export const cameraQc = {
+  positionFloor: 1.5, // m/s: a jump moves the camera faster than this between two frames (5 cm at 30 fps) …
+  rotationFloor: 30, // °/s: … or turns it faster than this (1° at 30 fps) …
+  fovFloor: 3, // °/s: … or changes the field of view faster than this (the runtime keeps a shot's lens fixed) …
+  stepRatio: 4, // … and the step is more than this many times its reference
+  window: 5, // steps on either side of a step whose median is its local reference
+  handheldPosition: 0.1, // m/s added to the position floor per unit of camera.handheld
+  handheldRotation: 5, // °/s added to the rotation floor per unit of camera.handheld
+  shakePosition: 1.5, // m/s added per unit of post.shake, frame by frame
+  shakeRotation: 50, // °/s added per unit of post.shake, frame by frame
+} as const;
+
+/**
  * Reference library regression check (src/pipeline/reference-library.ts, docs/REFERENCE_LIBRARY.md): how far a new
  * render of a reference scene may drift from its recorded measurements before it counts as a change. Renders of the
  * same commit on the same machine are identical (measured, Part 4), so these limits only absorb cross-machine noise.
