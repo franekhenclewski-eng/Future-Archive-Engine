@@ -131,7 +131,7 @@ files: `npm test`.
 | Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 16 |
 | Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 28 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 5 |
-| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 14 |
+| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 15 |
 | Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 12 |
 | Story, spec and editing | `npx vitest run validate story generator storyboard timeline editing catalog cli-args` | 10 |
 | QC | `npx vitest run qc readiness parity visual-quality framing` | 12 |

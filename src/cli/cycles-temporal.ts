@@ -54,6 +54,22 @@ export function parseSetting(name: string): Setting {
   return { name, samples: Number(m[1]), denoise: m[2] === 'd', adaptiveThreshold: 0, animatedSeed: !!m[3] };
 }
 
+/**
+ * Create the directory of a new run under `root` and return it. A run id counts seconds, so a run started in the same
+ * second as another has the same one: it is refused, since both would write the same scene, frame and report files.
+ */
+export function newRunDir(root: string, runId: string): string {
+  const out = path.join(root, runId);
+  fs.mkdirSync(root, { recursive: true });
+  try {
+    fs.mkdirSync(out);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    throw new Error(`${out} exists: another run started in the same second, and two runs must not share their files. Start this one again.`);
+  }
+  return out;
+}
+
 async function main() {
   const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(project), 'project.json'), 'utf8')));
   const timeline = buildTimeline(spec);
@@ -64,8 +80,7 @@ async function main() {
   const device = chooseDevice('cpu', await detectHardware(blender.path));
   const profile = profileFor(cfg, 'preview');
   const runId = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-  const out = path.join(paths.output, '_bench', 'temporal', runId);
-  fs.mkdirSync(out, { recursive: true });
+  const out = newRunDir(path.join(paths.output, '_bench', 'temporal'), runId);
   const settings = SETTINGS.map(parseSetting);
   const reference: Setting = { name: `${REFERENCE}d-reference`, samples: REFERENCE, denoise: true, adaptiveThreshold: 0, animatedSeed: true };
   const report: Record<string, unknown> = { kind: 'cycles-temporal', runId, project, scale: SCALE, frames: FRAMES, device, baseProfile: profile.name, ...benchMeta(blender.version), shots: {} };

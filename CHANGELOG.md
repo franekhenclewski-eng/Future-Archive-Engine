@@ -164,6 +164,9 @@ cycles engine changelogs.
 - Baseline tool (`src/cli/baseline.ts`): a `--frames` value that is not a whole number (`--frames abc`) is refused
   before the project is read. It became NaN, so no steady-state frame was timed and `baseline.json` recorded `null`
   frames per shot, with no error. Tests in `tests/cli-args.test.ts` (failed on the old code).
+- Cycles temporal benchmark (`src/cli/cycles-temporal.ts`): a run whose directory exists is refused. The run id
+  counts seconds and the directory was created with `recursive`, so a run started in the same second as another wrote
+  the same scene, frame and report files. Test in `tests/cycles-temporal-run.test.ts` (failed on the old code).
 
 ### Automated review of pull request 7
 
