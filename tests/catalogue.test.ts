@@ -1289,6 +1289,25 @@ describe('deliveries', () => {
     expect(cat().entries[0].deliveries[0].retrieval.state).toBe('automated');
   }, 60_000);
 
+  it('an automated retrieval is recorded only with the manifest verified and the film decoded; a check that failed is a failed retrieval', async () => {
+    await register({ quality: 'final' });
+    const d = await delivery();
+    // automated counts as a verified retrieval (an approved version with one is delivered): it needs what a program checked
+    await expect(recordReceipt(ID, 1, d.id, { state: 'automated', evidence: 'looked fine' })).rejects.toThrow(/an automated retrieval records what a program checked/);
+    await expect(recordReceipt(ID, 1, d.id, { state: 'automated', manifestVerified: true })).rejects.toThrow(/a full decode \(--decode-ok\)/);
+    await expect(recordReceipt(ID, 1, d.id, { state: 'automated', decodeOk: true })).rejects.toThrow(/the manifest \(--manifest-verified\)/);
+    await expect(recordReceipt(ID, 1, d.id, { state: 'automated', manifestVerified: true, decodeOk: false })).rejects.toThrow(/record it as failed/);
+    expect(cat().entries[0].deliveries[0].retrieval.state).toBe('staged');
+    // the CLI refuses it the same way
+    await expect(catalogueCommand.run(parseArgs(['catalogue', 'receipt', ID, 'v1', `--delivery=${d.id}`, '--state=automated', '--evidence=downloaded']))).rejects.toThrow(
+      /an automated retrieval records what a program checked/,
+    );
+    expect(cat().entries[0].deliveries[0].retrieval.state).toBe('staged');
+    // what a program checked, given together, is recorded
+    const ok = await recordReceipt(ID, 1, d.id, { state: 'automated', manifestVerified: true, decodeOk: true, framesDecoded: 60, sentSha256: 'a'.repeat(64), at: AT });
+    expect(ok.retrieval).toMatchObject({ state: 'automated', manifestVerified: true, decodeOk: true, framesDecoded: 60, sha256Match: true });
+  }, 60_000);
+
   it('a confirmation records who retrieved the film and what they saw; a copy that matches no file is a failed retrieval', async () => {
     await register({ quality: 'final' });
     const d = await delivery();

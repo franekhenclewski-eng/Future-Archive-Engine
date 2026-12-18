@@ -1439,7 +1439,8 @@ function deliveryOf(cat: CatalogueFile, id: string, version: number, deliveryId:
 /**
  * Record what the sending side observed of a delivery (`fae catalogue receipt`): `sent` (the sent file's SHA-256 must be
  * one of the delivery's files; the tool's result is appended to the evidence), `automated` (a retrieval checked by a
- * program: re-hash, manifest, decode), or `failed` (with the reason). The retrieval only moves forward (or to failed).
+ * program: re-hash, manifest, decode; refused unless the manifest check and the full decode are recorded as passed), or
+ * `failed` (with the reason). The retrieval only moves forward (or to failed).
  */
 export async function recordReceipt(
   id: string,
@@ -1468,6 +1469,15 @@ export async function recordReceipt(
     const d = deliveryOf(cat, id, version, deliveryId);
     const file = r.sentSha256 ? d.files.find((f) => f.sha256 === r.sentSha256) : undefined;
     if (r.sentSha256 && !file) throw new Error(`no file of delivery ${deliveryId} has sha256 ${r.sentSha256}`);
+    if (state === 'automated') {
+      // automated is a verified retrieval (an approved version with one is delivered): it stands on what a program checked
+      const manifest = r.manifestVerified ?? d.retrieval.manifestVerified;
+      const decode = r.decodeOk ?? d.retrieval.decodeOk;
+      if (manifest === false || decode === false)
+        throw new Error(`the ${manifest === false ? 'manifest check' : 'decode'} of delivery ${deliveryId} failed: record it as failed (--state=failed --evidence=…)`);
+      const missing = [manifest ? '' : 'the manifest (--manifest-verified)', decode ? '' : 'a full decode (--decode-ok)'].filter(Boolean);
+      if (missing.length) throw new Error(`an automated retrieval records what a program checked, and ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} not recorded as passed`);
+    }
     const evidence = [d.retrieval.evidence, r.evidence && (file ? `${file.path} (${file.sha256.slice(0, 12)}): ${r.evidence}` : r.evidence)].filter(Boolean).join('\n');
     Object.assign(d.retrieval, {
       state,
