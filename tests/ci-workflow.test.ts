@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
  * sequences by indentation, which is all the workflow files use; a `uses:` or `run:` key in any other layout (a
  * sequence not indented under `steps:`, a flow mapping) is reported, so it cannot pass the rules below unseen.
  *
- * - every `uses:` is pinned to a full commit SHA (or is a local action);
+ * - every `uses:` is pinned to a full commit SHA (or is a local action), and in the repository's workflows each pin's
+ *   comment is its exact release, `# vX.Y.Z`, so Dependabot updates the comment with the pin;
  * - every actions/checkout step has `persist-credentials: false`;
  * - the top-level token is exactly `contents: read`, and no permission anywhere grants `write`;
  * - only trusted triggers (no pull_request_target, workflow_run or issue_comment, which run with the base
@@ -174,6 +175,28 @@ function pins(w: Workflow): string[] {
   const out: string[] = [];
   const check = (e: Entry | undefined) => {
     if (e && !SHA_PIN.test(e.value) && !LOCAL_OR_DIGEST.test(e.value)) out.push(`${at(w, e.line)}: action not pinned to a full commit SHA: ${e.value}`);
+  };
+  for (const j of w.jobs) {
+    check(j.entries.find((e) => e.key === 'uses'));
+    for (const s of j.steps) check(stepGet(s, 'uses'));
+  }
+  return out;
+}
+
+/**
+ * every SHA pin carries one comment naming its exact release, `# vX.Y.Z`, the form Dependabot writes itself.
+ * Dependabot rewrites a pin's comment only when the comment ends with the old version (dependabot-core,
+ * github_actions version_commenter.rb), so `# v4 (v4.4.0)` stayed `# v4 (v4.4.0)` on a v7 pin
+ */
+const PIN_COMMENT = /^# v\d+\.\d+\.\d+$/;
+
+function pinComments(w: Workflow): string[] {
+  const out: string[] = [];
+  const check = (e: Entry | undefined) => {
+    if (!e || !SHA_PIN.test(e.value)) return;
+    const line = w.L[e.line];
+    const comment = line.slice(stripComment(line).length).trim();
+    if (!PIN_COMMENT.test(comment)) out.push(`${at(w, e.line)}: pin comment is not one exact release (# vX.Y.Z): ${comment || '(none)'}`);
   };
   for (const j of w.jobs) {
     check(j.entries.find((e) => e.key === 'uses'));
@@ -430,6 +453,10 @@ describe('CI workflows (public repository rules)', () => {
   it('dependabot keeps npm and the action pins current, each in a group', () => {
     expect(dependabot(readFileSync('.github/dependabot.yml', 'utf8'))).toEqual([]);
   });
+
+  it('every SHA pin names its exact release in a comment Dependabot keeps current (# vX.Y.Z)', () => {
+    expect(workflows.flatMap((w) => pinComments(w))).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -581,6 +608,14 @@ describe('CI workflow rules: negative controls', () => {
     ]);
     // another mode is not the full check
     expect(depsBeforeInstall(steps('node scripts/deps-report.mjs --check-lock', 'npm ci'))).toEqual([expect.stringContaining('does not run')]);
+  });
+
+  it('a pin comment that is not one exact release is reported (a stale major with the release in brackets, a major, none)', () => {
+    const pin = (comment: string) => wf([`      - uses: actions/checkout@${SHA}${comment}`, '        with:', '          persist-credentials: false']);
+    expect(pinComments(pin(' # v7.0.1'))).toEqual([]);
+    for (const c of [' # v4 (v4.4.0)', ' # v4', ' # v4 v7.0.1', '']) expect(pinComments(pin(c)), c).toEqual([expect.stringContaining('pin comment is not one exact release')]);
+    // a local action has no release to name
+    expect(pinComments(wf(['      - uses: ./.github/actions/x']))).toEqual([]);
   });
 
   it('dependabot without a group for the action pins, or without the npm entry, is reported', () => {

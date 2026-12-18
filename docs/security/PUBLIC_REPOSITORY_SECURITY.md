@@ -83,7 +83,7 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
 | 4 | GitHub | medium | No private vulnerability reporting and no SECURITY.md: no reporting channel | done ([SECURITY.md](../../SECURITY.md)); owner (O3) |
 | 5 | Agents | medium | The standing merge consent covered any green pull request, including one from a fork; outside text could steer an agent | done (CLAUDE.md "Public repository safeguards") |
 | 6 | Agents | medium | No CODEOWNERS | done ([.github/CODEOWNERS](../../.github/CODEOWNERS)); enforced only if O2 requires code-owner review |
-| 7 | CI | medium | Actions referenced by movable major tags | done: pinned to full commit SHAs (same v4 releases), kept current by Dependabot |
+| 7 | CI | medium | Actions referenced by movable major tags | done: pinned to full commit SHAs, kept current by Dependabot (checkout v7.0.1, setup-node v7.2.0 and upload-artifact v7.0.2 now; v4 releases before). Each pin's comment is its exact release (`# v7.0.1`), a form Dependabot rewrites with the pin (it left `# v4 (v4.4.0)` unchanged); `tests/ci-workflow.test.ts` requires it |
 | 8 | CI | low | `actions/checkout` left the job token in `.git/config` while third-party install scripts ran | done: `persist-credentials: false` |
 | 9 | CI | low | Dispatch input used unvalidated in artifact paths | done: validated against an existing project id first |
 | 10 | CI | low | No secret scan, no vulnerability or signature gate | done: `secret-scan` job (gitleaks 8.30.1, checksum-pinned, `.gitleaks.toml`), `npm audit --omit=dev --audit-level=high`, `npm audit signatures` |
@@ -149,6 +149,7 @@ true and says who can change it.
 - **[.github/dependabot.yml](../../.github/dependabot.yml):** monthly, grouped npm and actions updates (Dependabot
   opens them only while pull requests are enabled).
 - **`tests/ci-workflow.test.ts`** (runs in `npm run check`): guards the CI rules above in every workflow: SHA pins,
+  each with its exact release as the comment (`# vX.Y.Z`, which Dependabot keeps current),
   `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression
   (by property, index or whole context) in a `run:` script, dispatch inputs validated before use, steps in a layout
   the checks can read, the gitleaks pin equal to `config/resources.json`, and grouped Dependabot entries.
