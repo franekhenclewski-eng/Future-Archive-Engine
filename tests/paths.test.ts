@@ -86,6 +86,30 @@ describe('commands in a scratch projects tree', () => {
     expect(tracked()).toBe(before);
   }, 30_000);
 
+  // Regression (Graphify review of pull request 7): `retitle --rename` in a scratch tree moved the copy there but still
+  // told the user to commit the move in the repository's projects/ (git add -A projects/), where nothing had changed.
+  it('retitle --rename in a scratch tree names that tree and no git step for projects/', () => {
+    const id = 'testbed-retitle-rename-scratch'; // in no tracked tree
+    const projects = path.join(root, 'projects');
+    fs.mkdirSync(path.join(projects, id), { recursive: true });
+    const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'testbeds', 'testbed-temporal-reference', 'project.json'), 'utf8'));
+    fs.writeFileSync(path.join(projects, id, 'project.json'), JSON.stringify({ ...spec, id }, null, 2) + '\n');
+    const tracked = () => spawnSync('git', ['status', '--porcelain', '--', 'projects', 'testbeds'], { cwd: ROOT, encoding: 'utf8' }).stdout;
+    const before = tracked();
+    const r = spawnSync(path.join(ROOT, 'node_modules', '.bin', 'tsx'), [path.join(ROOT, 'src', 'cli', 'main.ts'), 'retitle', id, '--title', 'A Scratch Title', '--rename'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, FAE_PROJECTS_DIR: projects, FAE_OUTPUT_DIR: path.join(root, 'out') },
+    });
+    expect(r.status).toBe(0);
+    const renamed = `archive-${spec.archiveNumber}-a-scratch-title`;
+    expect(r.stdout).toContain(`id: ${id} → ${renamed}`);
+    expect(fs.readdirSync(projects)).toEqual([renamed]); // the move happened in the scratch tree
+    expect(r.stdout).not.toContain('git add -A projects/');
+    expect(r.stdout).toContain(`The directory moved in the scratch projects tree ${projects} (FAE_PROJECTS_DIR), not in the repository's projects/`);
+    expect(tracked()).toBe(before);
+  }, 30_000);
+
   // Regression (Graphify review of pull request 7): `states` looked for the film under the path as production.json
   // records it, so a film recorded through $FAE_OUTPUT_DIR (an output directory outside the checkout) was reported "not in
   // this container" while it was there. It resolves the recorded path now, as review, approve and deliver do.

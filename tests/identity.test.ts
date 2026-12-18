@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { identityIssues, parseProjectId, endCardText } from '../src/engines/story/identity.js';
-import { retitleProject, retitleRaw } from '../src/pipeline/identity.js';
+import { retitleMoveNote, retitleProject, retitleRaw } from '../src/pipeline/identity.js';
 import { loadSeriesConfig } from '../src/core/config.js';
 import { parseProductionSpec } from '../src/core/schema.js';
 import { clone, loadArchive001 } from './helpers.js';
@@ -75,6 +75,33 @@ describe('project identity', () => {
       fs.mkdirSync(path.join(projects, 'archive-001-the-last-signal'));
       fs.writeFileSync(path.join(projects, 'archive-001-the-last-signal', 'project.json'), JSON.stringify(raw001()));
       expect(() => retitleProject('archive-001-the-last-signal', 'Signal Lost', { rename: true, projectsRoot: projects, outputRoot: output, series })).toThrow(/already exists/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // Regression (Graphify review of pull request 7, follow-up of G7-24): the git step after `retitle --rename` was printed
+  // only when FAE_PROJECTS_DIR was spelled exactly as the checkout's projects/. Reached through a link, or naming
+  // testbeds/, the tracked tree moved while the command said it was a scratch tree with nothing to commit.
+  it('after retitle --rename, a tracked tree gets the git step however FAE_PROJECTS_DIR spells it', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-retitle-note-'));
+    try {
+      const repo = path.join(root, 'repo');
+      const trees = { projects: path.join(repo, 'projects'), testbeds: path.join(repo, 'testbeds') };
+      fs.mkdirSync(trees.projects, { recursive: true });
+      fs.mkdirSync(trees.testbeds);
+      fs.symlinkSync(repo, path.join(root, 'link'));
+      const scratch = path.join(root, 'scratch', 'projects');
+      fs.mkdirSync(scratch, { recursive: true });
+      const gitStep = (tree: string) => `Commit the directory move with git (git add -A ${tree}/)`;
+      expect(retitleMoveNote(undefined, trees)).toContain(gitStep('projects'));
+      expect(retitleMoveNote(trees.projects, trees)).toContain(gitStep('projects'));
+      expect(retitleMoveNote(path.join(root, 'link', 'projects'), trees)).toContain(gitStep('projects'));
+      expect(retitleMoveNote(path.join(root, 'link', 'testbeds'), trees)).toContain(gitStep('testbeds'));
+      expect(retitleMoveNote(trees.testbeds, trees)).toContain(gitStep('testbeds'));
+      const note = retitleMoveNote(scratch, trees);
+      expect(note).not.toContain('git add');
+      expect(note).toContain(`The directory moved in the scratch projects tree ${scratch} (FAE_PROJECTS_DIR)`);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

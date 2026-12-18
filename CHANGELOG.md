@@ -232,6 +232,12 @@ cycles engine changelogs.
   (202/162 in the test) and the ETA, computed from the frames left, went negative. A Cycles retry keeps the frames of
   its failed attempt and does not report them again, so those frames still count once. The rendered shots and the
   saved state are unchanged. Test in `tests/render-retry.test.ts` (failed on the old code).
+- `fae retitle --rename` with `FAE_PROJECTS_DIR` set: the copy moves in the scratch tree, and the command now says so
+  and names that tree. It no longer tells you to commit the move in the repository's `projects/`
+  (`git add -A projects/`), where nothing changed. Test in `tests/paths.test.ts` (failed on the old code). The tree is
+  compared by real path, so a `FAE_PROJECTS_DIR` that leads to the repository's `projects/` or `testbeds/` through a
+  link still gets the git step for that tree, never "nothing needs committing". Test in `tests/identity.test.ts`
+  (failed with the first version of this fix, which compared the spelling).
 
 ### Repository reorganization: verification, guards, documentation map
 
