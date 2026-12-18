@@ -300,11 +300,14 @@ Approval is always a separate, human step.
   16 hex digits of a salted SHA-256 of the host name. The salt is random and kept in `output/.host-salt` (never
   committed), so this container can match its own entries and nobody can read a machine name from the record.
   `markInterruptedRuns` marks a `running` entry `interrupted` once its run has certainly ended: on this host and PID
-  namespace, its pid is gone or reused; anywhere else (another host, or this one after the salt was lost), it no
-  longer holds the run lock. A run lock that is there but cannot be read (a read error, another format) may still be
-  that run's, so such an entry stays `running` as long as the next run would wait for that lock; an empty or
-  cut-short one unchanged for 30 s, which the next run takes over, counts as no lock. An entry without `runner` (from
-  before run locks) is never marked.
+  namespace, its pid is gone or reused; anywhere else, it no longer holds the run lock. A run is this host's when its
+  record carries this output directory's host id, or, on Linux, this machine's kernel boot id and this PID namespace:
+  a run started with another `FAE_OUTPUT_DIR` hashes the host with that directory's salt and holds its run lock
+  there, and is still checked by its pid. Without that (a salt lost with `output/` and a boot since, or a machine
+  with no kernel boot id), it reads as another host's. A run lock that is there but cannot be read (a read error,
+  another format) may still be that run's, so such an entry stays `running` as long as the next run would wait for
+  that lock; an empty or cut-short one unchanged for 30 s, which the next run takes over, counts as no lock. An entry
+  without `runner` (from before run locks) is never marked.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
   - N parallel render workers (longest shot first), each shot a job of the scheduler (`scheduler.ts`, ADR-036): up to

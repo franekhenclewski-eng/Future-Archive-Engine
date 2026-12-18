@@ -13,7 +13,7 @@ import { parseArgs } from '../src/cli/args.js';
 import { command as statusCommand } from '../src/cli/commands/status.js';
 import { Logger } from '../src/core/logger.js';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
-import { DIR_LOCK_FILE, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { DIR_LOCK_FILE, bootId, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
 import { filmStates, loadRecord, markInterruptedRuns, recordedHost, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
 import { runPipeline } from '../src/pipeline/runner.js';
 
@@ -244,6 +244,35 @@ describe('production run lifecycle', () => {
     expect(h[4].error).toMatch(new RegExp(`^interrupted: its process \\(pid ${dead.pid} on ${os.hostname()}\\) ended without finishing the run`));
     expect(h[4].finishedAt).toBeUndefined(); // when it ended is not known
     expect(h[6].error).toMatch(/^interrupted: its process \(pid 4242 on not-/);
+  });
+
+  // Regression (internal review of the run lifecycle): a run started with another FAE_OUTPUT_DIR recorded its host with
+  // that directory's salt, and holds its run lock there. A run (or `fae status`) of this output directory took it for a
+  // run of another host that does not hold the lock, and recorded it interrupted while its process was running.
+  it.skipIf(!PID_NS || bootId()[0] !== 'b')('checks a run of this machine by its process whatever host its record names (a run of another output directory)', async () => {
+    // as another output directory's run records this machine: its own salt's host id, this boot and PID namespace
+    const elsewhere = { host: 'host-0123456789abcdef', bootId: bootId() };
+    const live = owner(elsewhere);
+    const dead = owner({ ...deadProcess(), ...elsewhere });
+    const rec = (): ProductionRecord => ({ project: ID, approvals: {}, history: [entry('a', 'running', { runner: { ...live } }), entry('b', 'running', { runner: { ...dead } })] });
+    // this output directory's lock is another run's (or there is none): the live run stays running, the dead one is marked
+    for (const holder of [owner(), undefined]) {
+      const r = rec();
+      expect(markInterruptedRuns(r, holder, 'now').map((h) => h.runId)).toEqual(['b']);
+      expect(r.history.map((h) => h.status)).toEqual(['running', 'interrupted']);
+      expect(r.history[1].error).toBe(`interrupted: its process (pid ${dead.pid} on ${elsewhere.host}) ended without finishing the run (found now)`);
+    }
+    // only a kernel boot id and this PID namespace name this machine: a boot time (two machines can share one), another
+    // namespace or no namespace leave the run to the run lock, as before
+    for (const other of [{ bootId: 't1797531246' }, { pidNs: 'pid:[1]' }, { pidNs: undefined }, { bootId: undefined }]) {
+      const r: ProductionRecord = { project: ID, approvals: {}, history: [entry('a', 'running', { runner: { ...live, ...other } })] };
+      expect(markInterruptedRuns(r, undefined, 'now').map((h) => h.runId)).toEqual(['a']);
+    }
+    // the next run of this output directory records the same, and `fae status` shows it
+    seed(rec().history);
+    expect(await shown()).toMatch(/^ {2}a draft +running /);
+    expect((await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() })).status).toBe('stopped');
+    expect(loadRecord(ID).history.map((h) => h.status)).toEqual(['running', 'interrupted', 'stopped']);
   });
 
   it.each([

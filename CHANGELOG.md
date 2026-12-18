@@ -246,6 +246,22 @@ cycles engine changelogs.
   saved state are unchanged. Tests in `tests/render-retry.test.ts` (failed on the old code) and
   `tests/render-stage.test.ts`.
 
+### Internal review of the run lifecycle and the stages
+
+Defects an internal review found in the run lifecycle (locks, records, queue) and in the stage and command modules,
+each fixed at its cause with a regression test that failed on the old code. No production output, default or engine
+version changes.
+
+- Run records: a live run started with another `FAE_OUTPUT_DIR` is no longer recorded `interrupted` by a run, or shown
+  so by `fae status`, of the same project in this output directory. Such a run records its host with the other
+  directory's salt and holds its run lock there, so `markInterruptedRuns` took it for a run of another host that does
+  not hold the lock ("its process … ended without finishing the run"), and `fae resume` could then have resumed a run
+  still in progress. A run is now also known as this machine's by the kernel boot id and the PID namespace its record
+  carries (`ownerOfThisBoot` in `src/pipeline/dir-lock.ts`), and is then checked by its pid and start time, whatever
+  host id it recorded. A boot time (the boot id of a machine without `/proc/sys/kernel/random/boot_id`) never names a
+  machine, so there such a run is still judged by the run lock alone. Test "checks a run of this machine by its
+  process whatever host its record names (a run of another output directory)" in `tests/run-lifecycle.test.ts`.
+
 ### Repository reorganization: verification, guards, documentation map
 
 No production output, default, engine version or look approval changes. Merged as three packages and one

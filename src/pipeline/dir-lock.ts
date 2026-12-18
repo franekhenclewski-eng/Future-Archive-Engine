@@ -345,6 +345,16 @@ export function dirLockOwnerEnded(owner: DirLockOwner, holder: DirLockOwner | nu
   return holder !== null && holder?.token !== owner.token;
 }
 
+/**
+ * Whether `owner` took its lock on this machine since it booted, in this PID namespace, whatever host its record names:
+ * its bootId is this kernel's boot id (never a boot time, which two machines can share) and its PID namespace is this
+ * one, so its pid can be checked here. False wherever there is no kernel boot id or no PID namespace to compare.
+ */
+export function ownerOfThisBoot(owner: DirLockOwner): boolean {
+  const here = bootId();
+  return here[0] === 'b' && owner.bootId === here && owner.pidNs !== undefined && owner.pidNs === pidNamespace();
+}
+
 /** Remove the lock of `dir` if it still carries `token` (a holder that has ended); see breakStale. */
 export function breakStaleDirLock(dir: string, token: string): boolean {
   if (!TOKEN.test(token)) throw new Error(`not a lock token: ${token}`);

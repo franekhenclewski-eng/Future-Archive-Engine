@@ -23,7 +23,7 @@ import { outDir, paths, projectDir } from '../core/paths.js';
 import { tempOwner, writeFileAtomic } from '../core/atomic-write.js';
 import type { DeliveryColor } from '../core/delivery.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
-import { bootId, bootsDiffer, dirLockOwnerEnded, tryDirLockSync, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
+import { bootId, bootsDiffer, dirLockOwnerEnded, ownerOfThisBoot, tryDirLockSync, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
 import { catalogueFile, emptyCatalogue, readCatalogue, type CatalogueFile } from './catalogue.js';
 
 export interface Approval {
@@ -219,8 +219,9 @@ const HOST_SALT = /^[0-9a-f]{32}$/;
  * How production.json records the host of a run: `host-` and 16 hex digits of a salted SHA-256 of the host name. The
  * repository is public and the record is committed, and a host name can name its owner ("<name>s-laptop"); the salt is
  * random, kept in output/.host-salt (never committed), so the record can be matched to this host here and to nothing
- * elsewhere. A new salt (output/ removed) makes this host's earlier runs read as another host's: those are checked by
- * the run lock alone (dirLockOwnerEnded).
+ * elsewhere. Another salt (output/ removed, or a run started with another FAE_OUTPUT_DIR) gives this host another id:
+ * markInterruptedRuns still knows such a run as this machine's by its boot and PID namespace (Linux); where it cannot,
+ * the run reads as another host's and is checked by the run lock alone (dirLockOwnerEnded).
  */
 export function recordedHost(host = os.hostname()): string {
   return hashHost(hostSalt(true)!, host);
@@ -290,9 +291,12 @@ function readRunEnd(projectId: string, runId: string): RunEndJournal | undefined
  * says how it ended (output/<id>/runs/<runId>/interrupted.json, written when production.json could not be; applied as
  * it says), or its process is gone (this host; also when this machine has booted since), or it ran on another host and
  * does not hold the project's run lock (`holder`, as read now, as dirLockHolder gives it: while it is null, a lock the
- * next run waits for but cannot read, such a run stays as it is; see dirLockOwnerEnded). A live run is never marked; an
- * entry without `runner` (from before run locks) and without a journal cannot be checked and stays as it is. Returns
- * the entries it marked; saving `rec` is the caller's choice.
+ * next run waits for but cannot read, such a run stays as it is; see dirLockOwnerEnded). A run is this host's when its
+ * record names this host as this output directory's salt hashes it, or when it ran in this boot of this machine and in
+ * this PID namespace (ownerOfThisBoot): a run started with another FAE_OUTPUT_DIR records the host with that
+ * directory's salt and holds its run lock there, and is checked by its process all the same. A live run is never
+ * marked; an entry without `runner` (from before run locks) and without a journal cannot be checked and stays as it
+ * is. Returns the entries it marked; saving `rec` is the caller's choice.
  */
 export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner | null | undefined, at = new Date().toISOString()): HistoryEntry[] {
   const marked: HistoryEntry[] = [];
@@ -305,8 +309,10 @@ export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner 
   }
   const salt = hostSalt(false); // none yet: no run of this host is recorded (`fae status` makes none)
   const here = salt && hashHost(salt, os.hostname());
-  // a run of this host, as recorded: checked as the lock owner it was (a record that names the host itself is too)
-  const asOwner = (r: DirLockOwner): DirLockOwner => (here && r.host === here ? { ...r, host: os.hostname() } : r);
+  // a run of this host, as recorded: checked as the lock owner it was (a record that names the host itself is too).
+  // So is a run of this boot and PID namespace whose host another output directory's salt hashed: its run lock is in
+  // that directory, so `holder` says nothing about it, and its process can be checked here
+  const asOwner = (r: DirLockOwner): DirLockOwner => ((here && r.host === here) || ownerOfThisBoot(r) ? { ...r, host: os.hostname() } : r);
   const ended = rec.history.filter((h) => h.status === 'running' && h.runner && dirLockOwnerEnded(asOwner(h.runner), holder));
   for (const h of ended) Object.assign(h, { status: 'interrupted', error: `interrupted: its process (pid ${h.runner!.pid} on ${h.runner!.host}) ended without finishing the run (found ${at})` });
   return [...marked, ...ended];

@@ -119,9 +119,12 @@ browser). Run a long production detached from any terminal that may close.
 
 A `running` entry counts as ended (`markInterruptedRuns` in `src/pipeline/production.ts`) when:
 - it ran on this host and in this PID namespace, and its pid is gone or now belongs to a process started at another
-  time;
-- it ran anywhere else (another host, or this one before `output/` and its host salt were removed), and it no longer
-  holds the project's run lock. A run lock that is there but cannot be read (another user's, a read that fails, of
+  time. A run is known as this host's by the host id of this output directory's salt, or, on Linux, by this
+  machine's kernel boot id and PID namespace: a run started with another `FAE_OUTPUT_DIR` (its own salt, its own run
+  lock) is checked by its pid too, so it is never marked while it runs;
+- it ran anywhere else (another host; or this one before a restart, with `output/` and its host salt removed since;
+  or with another output directory on a machine that has no kernel boot id), and it no longer holds the project's
+  run lock. A run lock that is there but cannot be read (another user's, a read that fails, of
   another format, damaged) may still be that run's: such an entry stays `running` as long as the next run would wait
   for that lock. An empty or cut-short lock unchanged for 30 s counts as no lock: the next run takes it over (a run
   records its entry only once its lock is written whole).
