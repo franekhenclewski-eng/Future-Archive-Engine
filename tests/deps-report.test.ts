@@ -742,6 +742,22 @@ const project = (pkg: Record<string, unknown>, lockfile: Record<string, unknown>
 /** package.json and a lock whose root entry matches it, with these entries. */
 const npmProject = (deps: Record<string, unknown>, packages: Record<string, unknown>) =>
   project({ name: 'p', version: '1.0.0', ...deps }, { name: 'p', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'p', version: '1.0.0', ...deps }, ...packages } });
+/**
+ * Is the arborist that judges the lock (npm's own, as the check loads it) at least this version? The gate gives each
+ * npm's own verdict, and two of them changed (docs/TECH_STACK.md): from arborist 9.1.7 (npm 11.6.3) a leftover optional
+ * peer is extraneous, and arborist 10 (npm 12) ignores a package's own npm-shrinkwrap.json.
+ */
+const arboristAtLeast = (version: string) => {
+  let dir = path.dirname(loadNpm(ROOT).files.Arborist);
+  while (!fs.existsSync(path.join(dir, 'package.json')) || JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).name !== '@npmcli/arborist') {
+    expect(path.dirname(dir), 'the package.json of @npmcli/arborist').not.toBe(dir);
+    dir = path.dirname(dir);
+  }
+  const own = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version as string;
+  const [a, b] = [own, version].map((v) => v.split(/[.+-]/).slice(0, 3).map(Number));
+  const at = a.findIndex((n, i) => n !== b[i]);
+  return at < 0 || a[at] > b[at];
+};
 
 describe("npm's own view of the lock", () => {
   it('the npm that judges the lock is the one that runs the check, else the one that ships with node', () => {
@@ -964,8 +980,11 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
           'node_modules/x': entry('x', '1.0.0', { optional: true, peer: true }),
         },
       );
-    expect(await npmLockProblems(peers(true))).toEqual([]);
-    expect(await npmLockProblems(peers(1))).toEqual([]);
+    // npm 9 and 10 compute it optional and peer; from arborist 9.1.7 (npm 11.6.3) npm computes a peer that only an
+    // optional peer edge reaches as extraneous ("only optional peer dependencies should stay extraneous")
+    const leftover = arboristAtLeast('9.1.7') ? ['node_modules/x: the lock marks it optional and peer, npm computes extraneous'] : [];
+    expect(await npmLockProblems(peers(true))).toEqual(leftover);
+    expect(await npmLockProblems(peers(1))).toEqual(leftover);
   });
 
   it('a lock that makes npm ci re-resolve a dependency is reported: npm then keeps the optional flag of the copy it moves to', async () => {
@@ -1016,8 +1035,9 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     expect(await npmLockProblems(npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { b: '1.0.0' }, bundleDependencies: ['b'] }) }))).toEqual([
       "node_modules/a → b@1.0.0: MISSING: npm takes it from the bundle in node_modules/a's tarball, not from the lock",
     ]);
+    // npm 12 (arborist 10) ignores a package's own npm-shrinkwrap.json: for it, the lock's missing entry is resolved again
     expect(await npmLockProblems(npmProject({ dependencies: { a: '1.0.0' } }, { 'node_modules/a': entry('a', '1.0.0', { dependencies: { b: '1.0.0' }, hasShrinkwrap: true }) }))).toEqual([
-      "node_modules/a → b@1.0.0: MISSING: npm takes it from a package's own npm-shrinkwrap.json, not from the lock",
+      `node_modules/a → b@1.0.0: MISSING: ${arboristAtLeast('10.0.0') ? 'npm ci would resolve it again, outside the lock' : "npm takes it from a package's own npm-shrinkwrap.json, not from the lock"}`,
     ]);
   });
 

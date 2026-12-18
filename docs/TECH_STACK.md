@@ -58,10 +58,18 @@ module that resolves inside the project or its `node_modules`, so the check neve
 The coupling is deliberate: those are npm's internal modules, with no promise of stability. The gate was written
 against npm 10.9.9 (arborist 8.0.5, npm-package-arg 12.0.2). With the modules of npm 9.9.4 (arborist 6.5.1), 11.21.3
 (arborist 9.9.4) and 12.2.3 (arborist 10.0.5) it gave the same verdicts on this repository's lock and on three
-crafted locks (a peer that resolves to a nested copy, a `dev` flag on a runtime package, a URL spec). An npm that
-moves these modules, or changes them so that the gate cannot use them, makes the check fail closed, with a message
-that says how to run it or that the gate needs an update; it never falls back to the project's modules and never
-passes without npm's verdict. That includes an arborist that loads but judges nothing: a tree without a package for
+crafted locks (a peer that resolves to a nested copy, a `dev` flag on a runtime package, a URL spec). That holds for
+those inputs, not in general: the gate gives each npm's own verdict, and two are known to differ. From arborist 9.1.7
+(first in npm 11.6.3; seen with npm 11.19.1, 11.21.3 and 12.2.3) npm computes a package that only an optional peer
+edge reaches as `extraneous`, where npm 9 and 10 compute it `optional` and `peer`, so a lock that keeps such a
+leftover passes with npm 10 and fails with those. npm 12 (arborist 10) ignores a package's own npm-shrinkwrap.json, so
+for a dependency below a `hasShrinkwrap` entry its message says npm would resolve it again, not that a shrinkwrap
+provides it (the pure rule reports the entry with every npm). `tests/deps-report.test.ts` expects each npm's answer by
+the version of the arborist it loads, and passes with the modules of npm 9.9.4, 10.9.9, 11.19.1, 11.21.3 and 12.2.3.
+
+An npm that moves these modules, or changes them so that the gate cannot use them, makes the check fail closed, with a
+message that says how to run it or that the gate needs an update; it never falls back to the project's modules and
+never passes without npm's verdict. That includes an arborist that loads but judges nothing: a tree without a package for
 every lock entry, a reset that leaves a flag unset, or a calculation that leaves a dependency of `package.json`
 extraneous or `dev` (tested with stand-in modules). An npm that changes what they mean in any other way would not be
 noticed: review the gate when the npm major changes.
