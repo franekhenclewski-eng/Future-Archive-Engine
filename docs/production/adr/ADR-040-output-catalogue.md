@@ -110,18 +110,27 @@ writes nothing:
   `user-confirmed`) or to `failed`, and nothing leaves `failed`;
 - no invariant that held may be broken (`CatalogueInvariantError`).
 
+A catalogue is read whole or not at all: an entry whose fields are not of their type (a list of outputs that is not a
+list, a QC record without its production readiness, a delivery without its files, an entry of another production) makes
+the read fail with the entry and the field named, and `fae catalogue check` reports it. An appended entry is checked the
+same way before it is written.
+
 ### Registering a version
 
 `registerVersion(input)` is called by the register stage (`src/pipeline/stages/register.ts`) once the film has passed its
 validation (ADR-039) and QC has run. The record lock is never held while files are made:
 
 1. **Under the lock** (milliseconds): the number is reserved and written at once. It is the highest of `nextVersion`,
-   every entry's version plus one and every directory in `outputs/` plus one, so a number is never used twice, even
-   after a directory or an entry was lost. A run registers once.
+   every entry's version plus one, every directory in `outputs/` plus one and every version `production.json` names plus
+   one, so a number is never used twice, even after a directory, an entry or a whole catalogue was lost (the local
+   catalogue of a protected production goes with `output/`; its record stays). A run registers once, and only a run id
+   that is a plain name (letters, digits, `.`, `_`, `-`, no `..`): the id names the temporary directory.
 2. **Without the lock**: the version is built in `outputs/v<NNNN>-<quality>.tmp-<runId>/`, every file made read-only,
    and the directory renamed to `outputs/v<NNNN>-<quality>/`. A directory of that name is never overwritten
    (`VersionExistsError`, a permanent error; the reserved number stays a gap).
 3. **Under the lock**: the entry is appended with its first transition, and the versions it supersedes change status.
+   Two runs of one quality can append in the other order than they reserved; the older version then ends as it would
+   have in order: superseded when it failed QC, or when it is in review and the newer one was registered in review.
 
 Afterwards the bytes of old versions are pruned (below). A crash between 1 and 3 leaves a gap in the numbering, and
 perhaps a directory without an entry: an **orphan**, which `fae catalogue verify` reports and nothing adopts.
@@ -145,14 +154,18 @@ working copy, so the version keeps its inode when a later run replaces the worki
 A hard link shares its inode with every other link, so:
 
 - every file of a version is made read-only (`chmod a-w`); the mode belongs to the inode, so it also protects the
-  working copy and a delivery package that links the same film, while a rename over the working copy still works;
+  working copy and a delivery package that links the same film, while a rename over the working copy still works. The
+  mode stops other users only: a process running as root (the cloud containers do) writes into a read-only file, so
+  there the protection is the rename-replace rule below and the re-hash of `fae catalogue verify`;
 - the rule for `output/<id>/final/` is **rename-replace only**: nothing may open a film there and write into it;
 - `fae catalogue verify` fails a version file that became writable or whose bytes changed;
 - where the link fails with `EXDEV`, `EPERM`, `ENOTSUP`, `EOPNOTSUPP` or `EMLINK` (another device, a filesystem without
   hard links, too many links) the film is copied, the copy's SHA-256 is compared with the film's, and the output records
   `linked: false`. Any other error is an error.
 
-The register stage refuses a film whose SHA-256 is not the one the compose stage validated.
+The register stage refuses a film whose SHA-256 is not the one the compose stage validated. That SHA-256 is read from
+the run journal (`runs/<runId>/validation.json`); when the journal does not have it, the stage logs a warning that the
+film was not compared, and registers it.
 
 **The preview and the poster** (`src/pipeline/derive.ts`): `derivePreview` and `derivePoster` encode with the presets of
 ADR-039 and validate the result at once (`validateVideo`, every stream decoded). The poster is the frame at 40 % of the
@@ -199,7 +212,7 @@ last film.
 |---|---|---|
 | `fae catalogue verify <id> [v<n>] [--decode=strict\|qc\|none]` | re-hashes every output (streaming); checks that every file is read-only; validates the film, preview, master and poster against the recorded SHA-256; checks the directory against its manifest and the manifest against its recorded SHA-256; reports orphans and entries the record does not name; updates `present` | a changed, writable or invalid file, a missing film of the version named, a broken invariant |
 | `fae catalogue verify-file <file> [--manifest=<manifest.json> \| --sha256=<sha>]` | checks a retrieved copy against the manifest it came with or a given SHA-256, and decodes every stream | a mismatch or a decode error |
-| `fae catalogue check [<id>]` | the invariants of the catalogue files: versions and runs unique, `id` matching, `nextVersion` above every version, a known status that the history ends at, at most one approved | any problem |
+| `fae catalogue check [<id>]` | the invariants of the catalogue files: every entry readable, versions and runs unique, `id` matching, `nextVersion` above every version, a known status that the history ends at, at most one approved | any problem |
 
 A verification **never repairs by rewriting a hash**. A missing file (pruned, or made in another container) is reported
 and `present` set to false; it is not a failure unless it is the film of the version asked for.
@@ -219,7 +232,9 @@ The catalogue keeps what the delivery package of ADR-041 will write:
   with their hashes, its location, retrieval `not-tested` (or `staged`).
 - `fae catalogue receipt <id> v<n> --delivery=<id> --sent-sha256=<sha>` records what the sending side observed: `sent`
   (the hash must be one of the delivery's files), `automated` (a retrieval checked by a program) or `failed` (with the
-  reason).
+  reason). `automated` counts as a verified retrieval (an approved version with one is `delivered`), so it needs the
+  manifest check and the full decode recorded as passed (`--manifest-verified --decode-ok`); a check that failed is
+  recorded as `failed`.
 - `fae catalogue confirm <id> v<n> --delivery=<id> --note "…"` records that a person retrieved and played the film
   (`user-confirmed`), by whom and in their words; with `--sha256` of their copy, whether it matches. A copy that matches
   no file of the delivery is a failed retrieval.
@@ -230,8 +245,10 @@ Receipts and confirmations take the record lock only, so they work while a run i
 
 `fae catalogue backfill <id> [--dry-run]` makes entries for the films `production.json` recorded before the catalogue.
 It is opt-in, never automatic, and refused for the protected productions. A backfilled entry has no version directory:
-it names the recorded file, `present` as found on disk, and `unknown` for what the record did not keep. A dry run applies
-the same change to a copy and writes nothing.
+it names the recorded file, `present` as found on disk, and `unknown` for what the record did not keep. The final film
+`approvals.film` names (the newest final run with that SHA-256 whose QC passed or warned) becomes the approved
+version, also when later final runs follow it. Versions are numbered after every version the record names. A dry run
+applies the same change to a copy and writes nothing.
 
 ### Locks
 
@@ -272,20 +289,32 @@ output/<id>/
   that appeared between the two succeeds on POSIX; a non-empty one is refused. Only another process writing into
   `outputs/` by hand can create that case: version numbers are reserved under the lock.
 - Windows is not supported: hard links and the locks rely on POSIX behaviour.
+- `fae retitle --rename` (the identity commands) moves `projects/<id>/` and `output/<id>/` with the catalogue in them,
+  whose `project`, entry ids and output paths still name the old id: the catalogue of the new id is then refused on
+  read, and its paths no longer resolve. Renaming a production with versions is not supported until the identity
+  commands rewrite the catalogue or refuse the rename.
+- The register stage compares the film with the validated one only through the run journal (above). Carrying the
+  SHA-256 in the run context belongs to the compose stage's package.
 
 ## Evidence
 
 - `tests/catalogue.test.ts`: the transition table; allocation under two processes; the publish that never
   overwrites; the link fallbacks; the crash gap and the orphan; immutable-field refusals that write nothing; pruning and
   pinning; verification of changed, writable and missing files; the protected productions' local catalogue; the
-  invariants of every committed catalogue; backfill; deliveries, receipts and confirmations; the commands.
+  invariants of every committed catalogue; backfill; deliveries, receipts and confirmations; the commands. Added by
+  the package's review, each failing on the code before its fix: a run id that is not a plain name refused before
+  anything is made or removed; versions appended out of order ending as in order; numbering after every version the
+  record names when the catalogue was lost; a backfilled approval kept on its version when a later final run follows;
+  an entry of the wrong shape refused on read, by `fae catalogue check` and when appended; an automated receipt refused
+  without the manifest check and the decode.
 - `tests/derive.test.ts`: a preview of half the size with every frame and the audio, a silent preview, an
   invalid preview or poster removed with its reason, the poster's frame time.
 - `tests/approve-version.test.ts`: approval by version, the superseded approval, every refusal with nothing
   written, an approved version after a failed draft run, a production without versions, the run lock.
 - `tests/register-stage.test.ts`: the register stage on a film the compose stage made from test patterns: the output
   record (`version`, `path`), the evidence, the entry, a film that changed after its validation refused, a QC-failed
-  film kept, a second run beside the first, the chain of resumed runs.
+  film kept, a second run beside the first, the chain of resumed runs, the warning when the journal has no SHA-256 of
+  the validated film.
 - `tests/pipeline-run.test.ts` (needs Chromium and ffmpeg, skipped without them): a whole draft run of a scratch copy of
   `testbed-temporal-reference` ends `running → succeeded` with version 1 registered, the film, the preview (540×960)
   and the poster (1080×1920) validated, every file read-only, the film the working copy's inode, and
