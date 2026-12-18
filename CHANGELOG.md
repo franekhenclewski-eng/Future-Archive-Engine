@@ -8,6 +8,70 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Follow-ups after pull request 7
+
+- Review of the follow-up fixes: the output-grace test of `run` times the simulated group from `run`'s first look at it,
+  so the old once-a-second look fails it on a loaded machine too; `docs/TESTING.md` and `run`'s comments state the
+  100 ms look and the blocked case of a signal after a clean report; `distinctInSpans` ignores an empty (reversed) span
+  instead of counting it negative, and its test adds a range of 2^40 vertices that nothing with a value per vertex can
+  hold; a look-dev story sheet of one shot is drawn without `xstack`, which needs two inputs, and one of none is refused.
+- `npm run verify`: a vitest run (the first or the timeout re-run) that an outside signal ends after it wrote a report
+  with no failure is blocked, not a fail: it did not finish. After a command exits, `run` looks at its process group
+  every 100 ms instead of every second, so it stops reading output held by a process that left the group one second
+  after the group is gone, as documented, not up to two.
+- `npm run verify` F6: when the timeout re-run writes no JSON report and is not ended by a signal, the reason now says
+  that the re-run wrote no report (with its exit code) instead of "failed again". The status stays a fail, as for a first
+  run with no report.
+- Asset import: the `delete_verts` info message of an mhclo counts each vertex once. A repeated or overlapping index or
+  range was counted again, so the message could name more vertices than the file lists, more even than the base mesh
+  has. The count merges the listed spans rather than collecting a value per vertex, so a file of many full-mesh ranges
+  is still read in milliseconds (50 000 such lines: 50 ms, against 11 s for a set of every vertex).
+- Look-dev story sheets: the sheet is built by `writeStorySheet` (`src/cli/lookdev-story-sheet.ts`), which an
+  FFmpeg-backed test runs: FFmpeg sets no `text` option, and each `textfile` holds exactly its label. The earlier test
+  only searched the source of `lookdev-story.ts`.
+- Standing rule: CLAUDE.md now asks for a clean-up after every finished stage. Whatever the stage needed only for a
+  while and is certainly dead (one-off scripts and probes, temporary fixtures and test projects, scratch notes,
+  replaced flags and fallbacks, code with no caller, merged worktrees and caches no film needs) is removed. Anything in
+  doubt stays and is listed in the stage report. Kept records, remote branches, pull requests and everything films need
+  are never removed. The steps are in `docs/DEVELOPMENT.md`, "Clean-up after a stage".
+- Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` now covers reviews up to review 16 of pull request 7 (`162e088`)
+  and reviews 1 to 4 of pull request 15 (`33b17ff`, `2c4e2de`, `a8e926d`, `87b7248`). It holds 178 rows for 212
+  findings and 23 claims raised more than once, and 10 rows (31 findings) are still open. All six findings of review
+  16 are false positives, each checked again at the reviewed commit. Five repeat earlier claims: G7-9, G7-30 and
+  R12-1, R14-4 and R15-1, C-21, and C-19. The sixth, R16-4, is a new claim about the intended wait of `run` in
+  `scripts/lib/verify-run.mjs`. Graphify's formal verification of `162e088` again names the `seated_legs` fix of C-24
+  item 10 (`b38f829`), which is not a finding. R15-1's thread has now been answered and resolved, so R15-1 is no
+  longer open, and the rows of R15-2 and R15-3 now link the review 15 triage comment.
+- `npm run verify`: a vitest run (the first or the timeout re-run) that exits 129, 130 or 143 with no JSON report now
+  makes F6 blocked, not failed. Those exits come from an outside signal: vitest's own handler gives 130 on SIGINT and
+  143 on SIGTERM, and 129 is a SIGHUP as a shell reports it. A report that shows a failure is still a fail. F6 now
+  deletes the re-run's report before the re-run, so a file left by another run can no longer stand in for a re-run
+  that wrote none. Path redaction in committed records and verify reports now also recognises a colour code with
+  colon sub-parameters (such as `ESC[38:5:196m`) before a path. The doc comment of the verify command runner now says
+  that once a command has exited, it waits for a process of the command's own group only while the command's output
+  is open, and with no time limit for as long as that process runs.
+- Tests no longer write into the checkout's `projects/`. The project-identity test in `tests/pipeline.test.ts` now
+  uses a temporary `FAE_PROJECTS_DIR` with its own `FAE_OUTPUT_DIR` and removes it afterwards, so tests that read
+  every `projects/*/project.json` in parallel workers (`tests/cycles.test.ts`, `tests/character-e2e.test.ts`) can no
+  longer see a half-written or leftover project. Three Python tests import modules from `src/` with `python3 -I`:
+  posture, head-export-import and identity-asset-reference-pose. `-I` ignores `PYTHONDONTWRITEBYTECODE`, so they left
+  bytecode under `src/`; they now also pass `-B` and leave none. The local-model redirect test restores the stub
+  server's answer in a `finally` block, so a failed expectation no longer leaves the server redirecting later tests.
+  The asset-import `delete_verts` information message and `docs/character-system/ASSET_VALIDATION.md` now say the
+  count is of base-mesh vertices, helper vertices included, and that only the body vertices among them are masked;
+  they used to say "body vertices". The `appearance_gen.py` module docstring no longer says `delete_verts` is unused:
+  it is used only as a render mask, and the skin it hides is never deleted. `read_delete_verts` now refuses a
+  reversed range read without a bound (`max_index=None`, which no caller passes today) with a `RuntimeError` instead
+  of crashing with a `TypeError`.
+- Look-dev story contact sheets now draw each shot label from its own private temporary file (drawtext `textfile`
+  with `expansion=none`), never as text inside the FFmpeg filtergraph. Labels with quotes, `%`, backslashes or text
+  shaped like a filter option (for example a `textfile` option) are now drawn exactly as written instead of breaking
+  the sheet or being parsed by FFmpeg. A label stays on one line and is drawn in full: line breaks, form feeds,
+  vertical tabs and NUL characters in it are drawn as spaces. The font path is now escaped for the filtergraph too.
+  The temporary files are removed afterwards, also when the sheet fails. The `escapeDrawtextText` helper, used only
+  by lookdev-story, is replaced by `escapeFilterValue`, `drawtextFromFile` and `withLabelFiles` in
+  `src/lib/media/ffmpeg.ts`, covered by `tests/drawtext-labels.test.ts`.
+
 ### Public repository security, licence notices
 
 The repository is public. Audit and safeguards: [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/security/PUBLIC_REPOSITORY_SECURITY.md).

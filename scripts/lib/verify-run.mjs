@@ -9,7 +9,8 @@
  * What it cannot end: a process that left the group (it called setsid or was started detached), and anything at all
  * when verify itself is ended with SIGKILL. `run` does not wait for a process that left the group either, although
  * such a process can hold the command's output open: a second after the group is gone (the SIGKILL of a command past
- * its limit, or the command's own exit with no process of its group left) it stops reading and returns.
+ * its limit, or, within a further GROUP_POLL_MS, the command's own exit with no process of its group left) it stops
+ * reading and returns.
  *
  * It also holds the file work of two steps: the scratch copy of the tree that F12 scans (`scratchDir`,
  * `copyListedFiles`, `missingFiles`), removed however verify ends short of SIGKILL (`cleanUpOnExit`), and the content
@@ -25,9 +26,12 @@ const running = new Set();
 
 /**
  * How long `run` still reads a command's output once its group is gone: after the SIGKILL of a timed-out command's
- * group, or after the command exited by itself with no process of its group left.
+ * group, or after the command exited by itself and a look (every GROUP_POLL_MS) found no process of its group left.
  */
 const OUTPUT_GRACE_MS = 1000;
+
+/** How often `run` looks whether a process of an exited command's group is left (the grace starts when none is). */
+const GROUP_POLL_MS = 100;
 
 /** Signal a whole process group; false when no process of the group is left. */
 function signalGroup(pid, signal) {
@@ -44,9 +48,12 @@ function signalGroup(pid, signal) {
  * group gets SIGTERM, then SIGKILL `graceMs` later, and once more when its output has closed, so nothing of the group
  * outlives the call; the result then has `timedOut` (a command may still exit with a code of its own on SIGTERM).
  * A process that left the group can keep the command's output open after the group is gone: OUTPUT_GRACE_MS after
- * the SIGKILL the call stops reading the output and returns, so the limit holds whatever that process does. The same
- * holds after a command that exited by itself, with or without `timeoutMs`: OUTPUT_GRACE_MS once no process of its
- * group is left (one that is left may hold the output, and the limit ends it), with the command's own exit code.
+ * the SIGKILL the call stops reading the output and returns, so the limit holds whatever that process does. After a
+ * command that exited by itself, the call returns once its output has closed; while the output is open, it waits for a
+ * process of its own group that is left (it may hold the output): with no `timeoutMs` for as long as that process runs
+ * (as Node's 'close' event does), with one until the limit ends it. It looks every GROUP_POLL_MS whether one is left;
+ * OUTPUT_GRACE_MS after it finds none (so at most GROUP_POLL_MS + OUTPUT_GRACE_MS after the last one is gone), with or
+ * without `timeoutMs`, it stops reading and returns the command's own exit code.
  * @param {string} cmd
  * @param {string[]} args
  * @param {{ cwd?: string, env?: Record<string, string | undefined>, timeoutMs?: number, graceMs?: number }} [options]
@@ -106,11 +113,13 @@ export function run(cmd, args, { cwd, env, timeoutMs, graceMs = 5000 } = {}) {
         return e?.code === 'EPERM';
       }
     };
-    // the command has exited, and its output is still open: a process of its group may hold it (the limit ends that
-    // one), so wait while one is left; once none is, the output is held by a process that left the group, which may
-    // never exit, and OUTPUT_GRACE_MS later the call stops reading, with or without a limit
+    // the command has exited, and its output is still open: a process of its group may hold it, so wait while one is
+    // left (with no limit for as long as it runs, with one until the limit ends it); once none is, the output is held
+    // by a process that left the group, which may never exit, and OUTPUT_GRACE_MS later the call stops reading, with
+    // or without a limit
+    // (the group is looked at every GROUP_POLL_MS, so the grace starts at most that long after the last one is gone)
     const afterExit = () => {
-      if (!settled) exitTimer = setTimeout(groupLeft() ? afterExit : stopReading, OUTPUT_GRACE_MS);
+      if (!settled) exitTimer = groupLeft() ? setTimeout(afterExit, GROUP_POLL_MS) : setTimeout(stopReading, OUTPUT_GRACE_MS);
     };
     if (pid) child.on('exit', afterExit);
     if (timeoutMs && pid)

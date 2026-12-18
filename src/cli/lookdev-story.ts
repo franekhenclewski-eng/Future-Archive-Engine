@@ -15,7 +15,7 @@ import { Logger } from '../core/logger.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { qualityArg } from './command.js';
 import { renderStills } from '../engines/render/host/index.js';
-import { escapeDrawtextText, ffmpeg } from '../lib/media/ffmpeg.js';
+import { writeStorySheet } from './lookdev-story-sheet.js';
 import { STRUCTURES, WORLDS, composeStory as composeFilm } from '../engines/story/index.js';
 import { loadSpec } from '../pipeline/production.js';
 
@@ -48,17 +48,10 @@ const files = await renderStills(
 const cols = Math.min(files.length, 6);
 const W = 270;
 const H = 480;
-const graph =
-  files
-    .map(
-      (_, i) =>
-        `[${i}]scale=${W}:${H},drawtext=fontfile=${path.join(paths.fonts, 'JetBrainsMono-Bold.ttf')}:text='${escapeDrawtextText(`${spec.shots[i].id} ${spec.shots[i].story?.intent ?? spec.shots[i].beat}`)}':x=8:y=8:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.5[s${i}]`,
-    )
-    .join(';') +
-  ';' +
-  files.map((_, i) => `[s${i}]`).join('') +
-  `xstack=inputs=${files.length}:layout=${files.map((_, i) => `${(i % cols) * W}_${Math.floor(i / cols) * H}`).join('|')}:fill=0x111111[out]`;
+const font = path.join(paths.fonts, 'JetBrainsMono-Bold.ttf');
+// a label is free text from the spec (story.intent): the sheet draws each from its own file (lookdev-story-sheet.ts)
+const labels = files.map((_, i) => `${spec.shots[i].id} ${spec.shots[i].story?.intent ?? spec.shots[i].beat}`);
 const sheet = path.join(paths.output, '_lookdev', 'story', `${name}.jpg`);
-await ffmpeg([...files.flatMap((f) => ['-i', f]), '-filter_complex', graph, '-map', '[out]', '-frames:v', '1', '-q:v', '3', sheet]);
+await writeStorySheet(files, labels, sheet, { width: W, height: H, cols, font });
 console.log(sheet, `${((Date.now() - t0) / 1000).toFixed(0)}s`);
 for (const s of spec.shots) console.log(`${s.id} ${s.story?.role ?? s.beat} ${s.story?.intent ?? ''} ${s.environment.template}/${s.lighting.preset}: ${s.narration[0]?.text ?? ''}`);

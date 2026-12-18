@@ -495,6 +495,84 @@ describe('npm run verify: the vitest report', () => {
     expect(testStepStatus(1, slow, { exitCode: 1, audit: slow }).status).toBe('fail');
   });
 
+  // FU-2 (a): on an outside SIGINT or SIGTERM vitest's own handler exits 128 + the signal (130, 143) and writes no JSON
+  // report (vitest 5.1.2, checked with kill on a real run; a shell reports SIGHUP as 129). That came out as a fail,
+  // "no JSON report (vitest exit 143)", although the run taught nothing about the code
+  it('a run that an outside signal ended (exit 129, 130 or 143, no JSON report) is blocked, never a fail', () => {
+    for (const [code, signal] of [
+      [129, 'SIGHUP'],
+      [130, 'SIGINT'],
+      [143, 'SIGTERM'],
+    ] as const) {
+      const s = testStepStatus(code, null);
+      expect(s).toEqual({ status: 'blocked', reason: `vitest was ended by ${signal} before it finished (exit ${code}, no JSON report)` });
+      expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], null).verdict).toBe('incomplete');
+    }
+    // a report that shows a failure is a fail whatever the exit code; one that shows none is never a pass
+    const wrong = vitestAudit(report([{ file: 'tests/a.test.ts', status: 'failed', tests: [['x', 'failed', 'AssertionError: expected 1 to be 2']] }]), root, {
+      reason: 'failed',
+      suites: [],
+      unhandled: [],
+    });
+    const green = vitestAudit(report([{ file: 'tests/a.test.ts', status: 'passed', tests: [['x', 'passed']] }]), root, { reason: 'passed', suites: [], unhandled: [] });
+    for (const code of [129, 130, 143]) {
+      expect(testStepStatus(code, wrong).status).toBe('fail');
+      expect(testStepStatus(code, green).status).not.toBe('pass');
+    }
+    // any other exit with no report stays a fail (137 is SIGKILL as a shell reports it: vitest has no handler for it)
+    for (const code of [0, 1, 2, 128, 131, 137, 142, 144]) expect(testStepStatus(code, null), String(code)).toEqual({ status: 'fail', reason: `no JSON report (vitest exit ${code})` });
+  });
+
+  it('a re-run that an outside signal ended (exit 129, 130 or 143, no JSON report) is blocked, never "failed again"', () => {
+    const slow = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'failed', tests: [['dark', 'failed', TIMEOUT]] }]), root);
+    for (const [code, signal] of [
+      [129, 'SIGHUP'],
+      [130, 'SIGINT'],
+      [143, 'SIGTERM'],
+    ] as const) {
+      // as verify.mjs builds it: unfinished() reads an exit code of its own as a result, so it gives no reason
+      const s = testStepStatus(1, slow, { exitCode: code, audit: null, unfinished: unfinished({ code, signal: null }, 'the re-run', 20) });
+      expect(s).toEqual({
+        status: 'blocked',
+        reason: `timed out, and the re-run alone gave no result (the re-run was ended by ${signal} before it finished (exit ${code}, no JSON report)): tests/shot-qc.test.ts › suite › dark (timeout); 1 files, 0 passed, 1 failed, 0 skipped`,
+      });
+      expect(localVerdict([{ id: 'F6', scope: 'local', required: true, ...s }], []).verdict).toBe('incomplete');
+      // a re-run report that shows a failure is still "failed again"
+      expect(testStepStatus(1, slow, { exitCode: code, audit: slow, unfinished: null }).status).toBe('fail');
+    }
+    // any other exit of the re-run with no report is a fail, as before; Graphify review of pull request 15: the reason
+    // said "failed again" although that re-run gave no result to fail
+    for (const code of [0, 1, 137]) {
+      expect(testStepStatus(1, slow, { exitCode: code, audit: null, unfinished: null }), String(code)).toEqual({
+        status: 'fail',
+        reason: `timed out, and the re-run alone wrote no JSON report (vitest exit ${code}): tests/shot-qc.test.ts › suite › dark (timeout); 1 files, 0 passed, 1 failed, 0 skipped`,
+      });
+    }
+  });
+
+  // Graphify review of pull request 15 (87b7248): a signal that ends the re-run after it wrote a report with no failure
+  // left it "failed again", and the first run "with no failed test (an unhandled error?)": neither finished
+  it('a run or re-run that an outside signal ended after a report with no failure (exit 129, 130 or 143) is blocked, never a fail', () => {
+    const slow = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'failed', tests: [['dark', 'failed', TIMEOUT]] }]), root);
+    for (const [code, signal] of [
+      [129, 'SIGHUP'],
+      [130, 'SIGINT'],
+      [143, 'SIGTERM'],
+    ] as const) {
+      const clean = vitestAudit(report([{ file: 'tests/shot-qc.test.ts', status: 'passed', tests: [['dark', 'passed']] }]), root);
+      expect(testStepStatus(1, slow, { exitCode: code, audit: clean, unfinished: null })).toEqual({
+        status: 'blocked',
+        reason: `timed out, and the re-run alone gave no result (the re-run was ended by ${signal} after a report with no failure (exit ${code})): tests/shot-qc.test.ts › suite › dark (timeout); 1 files, 0 passed, 1 failed, 0 skipped`,
+      });
+      expect(testStepStatus(code, clean)).toEqual({
+        status: 'blocked',
+        reason: `vitest was ended by ${signal} after a report with no failure (exit ${code}): it did not finish; 1 files, 1 passed, 0 failed, 0 skipped`,
+      });
+    }
+    // a report that shows a failure is still a fail, whatever the signal
+    expect(testStepStatus(143, slow).status).toBe('fail');
+  });
+
   it('any other failure is a fail; so is a missing report or an error outside any test', () => {
     const mixed = vitestAudit(
       report([
@@ -998,6 +1076,44 @@ describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => 
         expect(r.ms).toBeLessThan(5000);
         expect(r).toMatchObject({ timedOut: false, code: 0, signal: null, out: 'started\n' });
         expect(ended(started())).toBe(false);
+        process.kill(started(), 'SIGKILL');
+      }
+    });
+  });
+
+  // Graphify review of pull request 15 (87b7248): run looked at the group only once a second, so it stopped reading up to
+  // two seconds after the last process of the group was gone, not the one second it states. The group is simulated:
+  // process.kill(-pgid, 0) answers "alive" for 1.5 s from run's first look at it, so neither the system's reaping of
+  // orphans nor how long the command takes to exit times the test. With looks once a second (at +0, +1 s alive, +2 s
+  // gone) the call returned 1.5 s after the group was gone; with looks every 100 ms it returns about 1 s after.
+  it('stops reading about OUTPUT_GRACE_MS after the last process of the group is gone, not a whole poll later', async () => {
+    await withStarted(async (dir, env, started) => {
+      // the command leaves a process that left the group and keeps the output open, and exits
+      const leaver = [
+        `const c = require('node:child_process').spawn('sleep', ['8'], { detached: true, stdio: 'inherit' });`,
+        `require('node:fs').writeFileSync(process.env.PID_FILE, String(c.pid));`,
+        `c.unref();`,
+      ].join(' ');
+      const realKill = process.kill.bind(process);
+      let firstLook: number | undefined;
+      const ALIVE_MS = 1500;
+      const kill = vi.spyOn(process, 'kill').mockImplementation(((pid: number, signal?: string | number) => {
+        if (signal === 0 && pid < 0) {
+          firstLook ??= Date.now();
+          if (Date.now() - firstLook < ALIVE_MS) return true;
+        }
+        return realKill(pid, signal);
+      }) as typeof process.kill);
+      try {
+        const r = await runCommand(process.execPath, ['-e', leaver], { cwd: dir, env });
+        expect(r).toMatchObject({ timedOut: false, code: 0 });
+        expect(firstLook).toBeDefined();
+        const after = Date.now() - (firstLook! + ALIVE_MS);
+        // OUTPUT_GRACE_MS (1 s) plus at most one 100 ms look
+        expect(after).toBeGreaterThanOrEqual(950);
+        expect(after).toBeLessThan(1400);
+      } finally {
+        kill.mockRestore();
         process.kill(started(), 'SIGKILL');
       }
     });
@@ -1574,6 +1690,57 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
       for (const HOME of ['', '/', '//']) expect(warning(HOME), JSON.stringify(HOME)).toBe(usual);
     });
   });
+
+  // FU-2 (b): F6 deleted the first run's report before that run, but not the re-run's (<base>.vitest.rerun.json): a
+  // re-run that wrote no report was judged by a file another run had left there
+  it('F6 (--quick): a re-run report left from another run never stands in for a re-run that wrote none', () => {
+    scratch(({ dir, git, write }) => {
+      // --quick runs Q0, Q2, Q3, F6, F7 and E1: npm and ffmpeg (with the filters Q0 checks) are stubs, vitest a fake
+      const bin = path.join(path.dirname(dir), 'bin');
+      fs.writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\necho 0.0.0-test\n', { mode: 0o755 });
+      const filters = ['subtitles', 'flite', 'rubberband', 'xfade', 'ebur128', 'blackdetect', 'signalstats', 'atempo'].map((f) => `echo " ... ${f} A->A stub"`).join('; ');
+      const ffmpeg = ['#!/bin/sh', `case "$2" in -filters) ${filters};; -encoders) echo " V..... libx264 stub";; esac`, '[ "$1" = "-version" ] && echo "ffmpeg version 0.0-test"', 'exit 0', ''];
+      fs.writeFileSync(path.join(bin, 'ffmpeg'), ffmpeg.join('\n'), { mode: 0o755 });
+      // the first run: one test timed out, so F6 re-runs it alone. That run also leaves what another run may have left
+      // at the re-run's path (a re-run in which the test passed); the re-run itself exits 0 and writes no report
+      write(
+        'node_modules/vitest/vitest.mjs',
+        [
+          "import fs from 'node:fs';",
+          "const out = process.argv.find((a) => a.startsWith('--outputFile.json=')).slice('--outputFile.json='.length);",
+          'const report = (status, failure) => JSON.stringify({ testResults: [{ name: `${process.cwd()}/tests/slow.test.ts`, status, assertionResults: [{ ancestorTitles: [], title: "slow", status, failureMessages: failure ? [failure] : [] }] }] });',
+          "if (out.endsWith('.rerun.json')) process.exit(0);",
+          "fs.writeFileSync(out, report('failed', 'Error: Test timed out in 60000ms.'));",
+          "fs.writeFileSync(process.env.FAE_VITEST_ERRORS_FILE, JSON.stringify({ reason: 'failed', suites: [], unhandled: [] }));",
+          "fs.writeFileSync(out.replace(/\\.json$/, '.rerun.json'), report('passed'));",
+          'process.exit(1);',
+          '',
+        ].join('\n'),
+      );
+      write('node_modules/vitest/package.json', '{ "version": "0.0.0-test" }\n');
+      write('package.json', '{ "engines": { "node": ">=18" } }\n');
+      write('.gitignore', 'output/\nnode_modules/\n');
+      git('add', '-A');
+      git('commit', '-q', '-m', 'package');
+      const r = spawnSync(process.execPath, ['scripts/verify.mjs', '--quick'], {
+        cwd: dir,
+        env: { ...process.env, ...GIT_ENV, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+        encoding: 'utf8',
+        timeout: 90_000,
+      });
+      const f6 = String(r.stdout)
+        .split('\n')
+        .find((l) => l.startsWith('| F6 '));
+      // the re-run wrote no report and exited 0, which is not a pass alone; the stale report had made it
+      // "timeout-under-load" (blocked: "passed when re-run alone"), exit 2
+      expect(f6, String(r.stderr)).toContain('| **FAIL** | yes |');
+      expect(f6).toContain('timed out, and the re-run alone wrote no JSON report (vitest exit 0): tests/slow.test.ts › slow (timeout)');
+      expect(r.status).toBe(1);
+      const left = fs.readdirSync(path.join(dir, 'output/verify'));
+      expect(left.filter((f) => f.endsWith('.vitest.json'))).toHaveLength(1);
+      expect(left.filter((f) => f.endsWith('.rerun.json'))).toEqual([]);
+    });
+  }, 120_000);
 });
 
 describe('npm run verify: git, environment and report helpers', () => {
@@ -2000,6 +2167,26 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(redact(JSON.stringify({ reason: '(in /work/fae.) at /root!', colour: '/root\x1b[0m' }), pairs)).toBe(JSON.stringify({ reason: '(in ..) at ~!', colour: '~\x1b[0m' }));
     // a longer name stays: `=`, `!` or `.` followed by more of it, as a digit or an extension
     expect(redact('x=/root=y /root!x /root.bak /work/fae..x /work/fae2', pairs)).toBe('x=/root=y /root!x /root.bak /work/fae..x /work/fae2');
+  });
+
+  // FU-2 (c): the colour code before a path allowed only digits, `;` and `?` as parameters, so a colour with colon
+  // sub-parameters (ITU T.416 form, as some tools write 256-colour and true-colour codes) left the path as it was
+  it('redacts a path next to a colour code with colon sub-parameters (ESC[38:5:196m, ESC[38:2::255:0:0m)', () => {
+    const pairs: [string, string][] = [
+      ['/work/fae', '.'],
+      ['/root', '~'],
+    ];
+    for (const sgr of ['\x1b[38:5:196m', '\x1b[38:2::255:0:0m', '\x1b[1;38:2:0:255:0:0m', '\x1b[4:3m']) {
+      const text = `cannot open ${sgr}/root/x.mp4\x1b[39m in ${sgr}/work/fae${sgr} and ${sgr}/root`;
+      const want = `cannot open ${sgr}~/x.mp4\x1b[39m in ${sgr}.${sgr} and ${sgr}~`;
+      expect(redact(text, pairs), JSON.stringify(sgr)).toBe(want);
+      // the same in the JSON report, where ESC is written \u001b
+      expect(redact(JSON.stringify({ out: text }), pairs), JSON.stringify(sgr)).toBe(JSON.stringify({ out: want }));
+      // still never the tail of a longer path or another name
+      for (const s of [`${sgr}/mnt/root/x`, `${sgr}x/root`, `${sgr}/root2`, `${sgr}/work/fae.bak`]) expect(redact(s, pairs), JSON.stringify(s)).toBe(s);
+    }
+    // what is not a whole colour code before the path is no boundary: no final letter, text after it, no ESC
+    for (const s of ['\x1b[38:5:196/root', '\x1b[38:5:196m-/root', 'x[38:5:196m/root']) expect(redact(s, pairs), JSON.stringify(s)).toBe(s);
   });
 
   it('never redacts with a home directory that is empty or the filesystem root (HOME="", "/" or "//")', () => {

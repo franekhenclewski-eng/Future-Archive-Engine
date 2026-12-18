@@ -186,8 +186,12 @@ describe('local LLM adapter', () => {
   it('does not follow redirects from a loopback endpoint', async () => {
     const original = answer;
     answer = '__redirect__';
-    await expect(localModel(url).complete('system', 'user')).rejects.toThrow(/refused redirect|local LLM 307/);
-    answer = original;
+    try {
+      await expect(localModel(url).complete('system', 'user')).rejects.toThrow(/refused redirect|local LLM 307/);
+    } finally {
+      // restored however the expectation ends, so a failure here does not leave the server redirecting the next test
+      answer = original;
+    }
   });
 
   it('gates proposals: new numbers and over-long lines are rejected, a clean rewording is accepted', async () => {
