@@ -9,6 +9,7 @@ import {
   DOCS_FAST_CHECK,
   GATES,
   GRAPHIFY_NOT_CHECKED,
+  READ_BY_STEPS,
   RENDER_NOT_RUN,
   STEPS,
   VITEST_ERRORS_ENV,
@@ -700,6 +701,27 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(assessGit(state({ upstream: null, upstreamGone: true, aheadBehindUpstream: null })).warnings).toEqual([
       'the upstream of claude/x is gone (deleted on merge?): push with -u to re-create it',
     ]);
+  });
+
+  it('an untracked file that the steps read blocks P1: the steps would pass on code that HEAD does not contain', () => {
+    // a commit imports ./helper.js and src/helper.ts was never added: typecheck passes here and fails on a clean clone
+    const helper = assessGit(state({ porcelain: ['?? src/helper.ts'] }));
+    expect(helper.status).toBe('blocked');
+    expect(helper.reason).toBe(
+      'untracked files that the steps read (1: src/helper.ts): commit first, the verdict must describe HEAD; claude/x; 0 ahead / 0 behind origin/claude/x; 3 ahead / 0 behind origin/main',
+    );
+    expect(helper.warnings).toEqual([]);
+    for (const p of ['tests/new.test.ts', 'tests/fixtures/', 'scripts/lib/x.mjs', 'config/x.json', 'poc/x.py', 'projects/archive-009/', 'testbeds/t/project.json', 'assets/fonts/x.ttf'])
+      expect(assessGit(state({ porcelain: [`?? ${p}`] })).status, p).toBe('blocked');
+    for (const p of ['vitest.workspace.ts', 'tsconfig.build.json', '.prettierrc.json', 'eslint.config.mjs']) expect(READ_BY_STEPS.test(p), p).toBe(true);
+    // with a tracked change too, the reason names both
+    expect(assessGit(state({ porcelain: [' M src/a.ts', '?? src/helper.ts', '?? notes.txt'] })).reason).toMatch(
+      /^uncommitted changes to tracked files \(1\) and untracked files that the steps read \(1: src\/helper\.ts\): commit first/,
+    );
+    // any other untracked file is still a warning (negative controls)
+    const other = assessGit(state({ porcelain: ['?? notes.txt', '?? node_modules', '?? scratch/', '?? DRAFT.md', '?? srcs/x.ts'] }));
+    expect(other.status).toBe('pass');
+    expect(other.warnings).toEqual(['untracked, not ignored: notes.txt, node_modules, scratch/, DRAFT.md, srcs/x.ts']);
   });
 
   it('the end guard fails when the run changed the working tree', () => {

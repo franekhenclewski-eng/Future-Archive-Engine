@@ -208,6 +208,13 @@ cycles engine changelogs.
   line; it was the last line, which only names npm's log file. Test "an HTTP 5xx answer for the registry is "registry
   unreachable", and the reason is the npm error, never the log path" in `tests/verify.test.ts`, on captured npm 10.9.9
   output (failed on the old code).
+- `npm run verify`, step P1: an untracked file that the steps read blocks it, as an uncommitted change to a tracked
+  file already did. With a module under `src/` untracked and imported by a committed file, the full tier passed HEAD
+  (typecheck included) although a clean clone of that commit fails to compile. `READ_BY_STEPS` in
+  `scripts/lib/verify-steps.mjs` lists the paths: `src/`, `tests/`, `scripts/`, `config/`, `poc/`, `projects/`,
+  `testbeds/`, `assets/` and the top-level `.ts`, `.js` and `.json` files. Any other untracked file is still a
+  warning. Test "an untracked file that the steps read blocks P1: the steps would pass on code that HEAD does not
+  contain" in `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

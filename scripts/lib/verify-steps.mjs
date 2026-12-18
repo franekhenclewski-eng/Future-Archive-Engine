@@ -527,15 +527,24 @@ export function parseWorktrees(text) {
 }
 
 /**
- * The P1 verdict from the collected git state. Uncommitted changes to tracked files block it (the result would not
- * describe HEAD: commit first); everything else is a warning.
+ * Untracked paths that the steps read: the code, tests, scripts, configuration, specs and assets of the repository, and
+ * the configuration files at its top level (package.json, tsconfig.json, vitest.config.ts). A step that passes with one
+ * of them present says nothing about HEAD, which does not contain it.
+ */
+export const READ_BY_STEPS = /^(?:src|tests|scripts|config|poc|projects|testbeds|assets)\/|^[^/]+\.(?:[cm]?[jt]s|json)$/;
+
+/**
+ * The P1 verdict from the collected git state. Uncommitted changes to tracked files block it, and so do untracked
+ * files that the steps read (READ_BY_STEPS): the result would not describe HEAD (commit first). Everything else is a
+ * warning.
  * @param {{ branch: string | null, porcelain: string[], upstream: string | null, upstreamGone: boolean, aheadBehindUpstream: [number, number] | null, aheadBehindMain: [number, number] | null, shallow: boolean, fetchError: string | null }} s
  * @returns {{ status: 'pass' | 'blocked', reason: string, warnings: string[] }}
  */
 export function assessGit(s) {
   const warnings = [];
   const tracked = s.porcelain.filter((l) => !l.startsWith('??'));
-  const untracked = s.porcelain.filter((l) => l.startsWith('??'));
+  const read = s.porcelain.filter((l) => l.startsWith('??') && READ_BY_STEPS.test(l.slice(3)));
+  const untracked = s.porcelain.filter((l) => l.startsWith('??') && !READ_BY_STEPS.test(l.slice(3)));
   if (s.fetchError) warnings.push(`git fetch failed (${s.fetchError}): comparisons use the last fetched refs`);
   if (!s.branch) warnings.push('detached HEAD: no branch to compare with a remote');
   else if (s.upstreamGone) warnings.push(`the upstream of ${s.branch} is gone (deleted on merge?): push with -u to re-create it`);
@@ -555,7 +564,11 @@ export function assessGit(s) {
   ]
     .filter(Boolean)
     .join('; ');
-  if (tracked.length) return { status: 'blocked', reason: `uncommitted changes to tracked files (${tracked.length}): commit first, the verdict must describe HEAD; ${where}`, warnings };
+  const open = [
+    tracked.length ? `uncommitted changes to tracked files (${tracked.length})` : null,
+    read.length ? `untracked files that the steps read (${read.length}: ${read.map((l) => l.slice(3)).join(', ')})` : null,
+  ].filter(Boolean);
+  if (open.length) return { status: 'blocked', reason: `${open.join(' and ')}: commit first, the verdict must describe HEAD; ${where}`, warnings };
   return { status: 'pass', reason: where, warnings };
 }
 

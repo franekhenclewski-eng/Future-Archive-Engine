@@ -136,6 +136,7 @@ export declare function githubRepo(url: string | null | undefined): string | nul
 export declare function porcelainEntries(text: string): string[];
 export declare function endGuard(start: string[], end: string[]): { status: 'pass' | 'fail'; reason: string; added: string[]; removed: string[] };
 export declare function parseWorktrees(text: string): { path: string; head: string; branch: string | null; locked: boolean; detached: boolean }[];
+export declare const READ_BY_STEPS: RegExp;
 export declare function assessGit(s: GitState): { status: 'pass' | 'blocked'; reason: string; warnings: string[] };
 export declare function npmAuditStatus(exitCode: number | null, output: string): { status: 'pass' | 'fail' | 'skipped'; reason: string };
 export declare function redact(text: string, pairs: [string, string][]): string;
