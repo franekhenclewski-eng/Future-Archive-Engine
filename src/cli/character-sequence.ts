@@ -8,10 +8,11 @@
  * For each shot: the scene contract a Cycles render of that shot writes (the Three.js runtime samples every frame;
  * needs Chromium), then tests/blender/character_sequence_probe.py in the `production` Blender (config/blender.json),
  * which builds the contract's characters exactly as render_contract.py does and hashes the evaluated vertex positions
- * of every character object at each frame in order, in a seeded random order and in order after a scene reset, with
- * the adjacent-frame vertex, bone, root and rigid-helmet steps. The verdict of the pre-registered rule
- * (sequenceVerdict below) goes with the numbers into <out>/<shot>.json (default
- * output/_scratch/part6-char/sequence/; FAE_OUTPUT_DIR moves output/). Exit 1 when a shot does not pass.
+ * of every object a character draws in a render (render-visible meshes, curves and text, at the render's subdivision
+ * levels) at each frame in order, in a seeded random order and in order after a scene reset, with the adjacent-frame
+ * vertex, bone, root and rigid-helmet steps. The verdict of the pre-registered rule (sequenceVerdict below) goes with
+ * the numbers into <out>/<shot>.json (default output/_scratch/part6-char/sequence/; FAE_OUTPUT_DIR moves output/).
+ * Exit 0 only when every shot passes: 1 when a shot fails or is not tested (shotsExitCode).
  *
  * Validation only: nothing here renders, approves or records a run, and it refuses the protected productions
  * (ARCHIVE 001–003); run it on a testbed or a scratch copy (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR).
@@ -39,6 +40,8 @@ export interface ProbeCharacter {
   cast: string;
   identityHash?: string;
   buildCache?: { first?: unknown; afterReset?: unknown };
+  /** viewport settings the probe set to the render's before measuring (probe 1.1.0: subdivision levels and the like) */
+  renderSettings?: string[];
   objects: Array<{ name: string; vertices: number; rigidHelmet: boolean }>;
   sameObjectsAfterReset?: boolean;
   digests: { inOrder: string[]; randomOrder: string[]; afterReset: string[] };
@@ -108,13 +111,16 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
   const characters = report.characters.map((c): CharacterVerdict => {
     const { inOrder, randomOrder, afterReset } = c.digests;
     const n = report.frames.length;
-    const lengthsOk = inOrder.length === n && randomOrder.length === n && afterReset.length === n;
+    const s = c.steps;
+    // every pass has a digest per frame, and the in-order pass a step between every two adjacent frames: a step the
+    // report lacks was never checked, so it cannot pass
+    const lengthsOk =
+      inOrder.length === n && randomOrder.length === n && afterReset.length === n && [s.vertexStep, s.vertexAt, s.boneStep, s.rootStep, s.helmetStep].every((a) => a.length === Math.max(0, n - 1));
     const mismatches = {
       randomOrder: report.frames.filter((_, i) => randomOrder[i] !== inOrder[i]),
       afterReset: report.frames.filter((_, i) => afterReset[i] !== inOrder[i]),
     };
     const identical = lengthsOk && !mismatches.randomOrder.length && !mismatches.afterReset.length && c.sameObjectsAfterReset !== false;
-    const s = c.steps;
     let rigid: number | null = null;
     if (c.objects.some((o) => o.rigidHelmet)) for (let i = 0; i < s.boneStep.length; i++) if (s.boneStep[i] >= STILL_STEP_M) rigid = Math.max(rigid ?? 0, s.helmetStep[i] / s.boneStep[i]);
     let largestFactor = 0,
@@ -152,7 +158,7 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
     };
     if (!identical) {
       const what = !lengthsOk
-        ? 'a pass is missing frames'
+        ? `a pass is missing frames (${n} frames: digests ${inOrder.length} / ${randomOrder.length} / ${afterReset.length}, steps ${s.vertexStep.length})`
         : c.sameObjectsAfterReset === false
           ? 'the rebuilt scene draws other objects'
           : `digests differ: random order at ${mismatches.randomOrder.length}, after the reset at ${mismatches.afterReset.length} frame(s)`;
@@ -180,6 +186,14 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
   });
   const status = characters.some((c) => c.status === 'FAIL') ? 'FAIL' : characters.length && characters.every((c) => c.status === 'PASS') ? 'PASS' : 'NOT TESTED';
   return { status, characters };
+}
+
+/**
+ * The command's exit code: 0 only when there is a shot and every shot passes. A shot that fails, or whose step rule
+ * could not be tested (NOT TESTED), is not a pass and exits 1, so a script never reads it as one.
+ */
+export function shotsExitCode(statuses: ReadonlyArray<SequenceVerdict['status']>): 0 | 1 {
+  return statuses.length > 0 && statuses.every((st) => st === 'PASS') ? 0 : 1;
 }
 
 /** Refuses the protected productions: their spec files are read by pure tests and read-only commands only. */
@@ -224,7 +238,7 @@ async function main(): Promise<number> {
   fs.mkdirSync(a.out, { recursive: true });
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[a.quality], log);
-  let failed = false;
+  const statuses: Array<SequenceVerdict['status']> = [];
   try {
     for (const shot of shots) {
       const dir = path.join(a.out, shot.id);
@@ -240,7 +254,7 @@ async function main(): Promise<number> {
       const file = path.join(a.out, `${shot.id}.json`);
       const record = { project: spec.id, shot: shot.id, quality: a.quality, blender: blender.version, contractSeconds: contractS, probeSeconds: (Date.now() - t1) / 1000, verdict, probe: report };
       fs.writeFileSync(file, JSON.stringify(record, null, 1) + '\n');
-      if (verdict.status === 'FAIL') failed = true;
+      statuses.push(verdict.status);
       console.log(`${shot.id}: ${verdict.status} (${report.frames.length} frames, ${report.characters.length} character(s)) → ${path.relative(process.cwd(), file)}`);
       for (const c of verdict.characters)
         console.log(
@@ -250,7 +264,7 @@ async function main(): Promise<number> {
   } finally {
     await session.close();
   }
-  return failed ? 1 : 0;
+  return shotsExitCode(statuses);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]))) {

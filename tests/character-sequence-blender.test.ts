@@ -1,6 +1,8 @@
 // The production-path character sequence probe (Stage III Part VI, X10): src/cli/character-sequence.ts and
-// tests/blender/character_sequence_probe.py. The rule (sequenceVerdict) on synthetic probe reports, the refusal of
-// the protected productions, and, where the production Blender, Chromium and the MakeHuman assets exist (heavy: a
+// tests/blender/character_sequence_probe.py. The rule (sequenceVerdict) on synthetic probe reports, the exit code, the
+// refusal of the protected productions; where the production Blender exists, what the probe measures on a small
+// synthetic character (tests/blender/character_sequence_probe_selftest.py: the objects a render draws, at the render's
+// subdivision levels; no assets, about a second); and, where Blender, Chromium and the MakeHuman assets exist (heavy: a
 // Blender build of a cinematic identity and three passes over every frame of one shot), the probe on a scratch copy of
 // testbed-hybrid-control S02 (one character walking with a tablet): the evaluated character meshes are the same bit
 // for bit in order, in a seeded random order and in order after a scene reset.
@@ -9,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { STILL_STEP_M, refuseProtected, sequenceVerdict, type ProbeCharacter, type ProbeReport } from '../src/cli/character-sequence.js';
+import { STILL_STEP_M, refuseProtected, sequenceVerdict, shotsExitCode, type ProbeCharacter, type ProbeReport } from '../src/cli/character-sequence.js';
 import { findBlender } from '../src/engines/cycles/index.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { paths } from '../src/core/paths.js';
@@ -112,6 +114,29 @@ describe('character sequence probe: the pre-registered rule', () => {
     expect(sequenceVerdict(report(5, [character(5)])).characters[0].topologyChanges).toEqual([]);
   });
 
+  it('a report whose in-order pass lacks steps fails: a step that was never measured is never passed', () => {
+    // 5 frames need 4 steps; the last step (frame 3 -> 4) is missing from every step list
+    const cut = character(5);
+    for (const k of ['vertexStep', 'vertexAt', 'boneStep', 'rootStep', 'helmetStep'] as const) cut.steps[k].pop();
+    const v = sequenceVerdict(report(5, [cut]));
+    expect(v.status).toBe('FAIL');
+    expect(v.characters[0].identical).toBe(false);
+    expect(v.characters[0].reason).toBe('a pass is missing frames (5 frames: digests 5 / 5 / 5, steps 3)');
+    // one list short is enough
+    const one = character(5);
+    one.steps.boneStep.pop();
+    expect(sequenceVerdict(report(5, [one])).status).toBe('FAIL');
+  });
+
+  it('exits 0 only when every shot passes: a shot that fails or is not tested exits 1', () => {
+    expect(shotsExitCode(['PASS'])).toBe(0);
+    expect(shotsExitCode(['PASS', 'PASS'])).toBe(0);
+    expect(shotsExitCode(['PASS', 'NOT TESTED'])).toBe(1);
+    expect(shotsExitCode(['NOT TESTED'])).toBe(1);
+    expect(shotsExitCode(['PASS', 'FAIL'])).toBe(1);
+    expect(shotsExitCode([])).toBe(1);
+  });
+
   it('refuses the protected productions, by argument and from the command line', () => {
     for (const id of ['archive-001-the-last-signal', 'archive-002-the-unsent-reply', 'archive-003-the-third-signature']) expect(() => refuseProtected(id)).toThrow(/protected production/);
     expect(() => refuseProtected('testbed-hybrid-control')).not.toThrow();
@@ -123,6 +148,21 @@ describe('character sequence probe: the pre-registered rule', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/archive-001-the-last-signal is a protected production/);
   }, 70_000);
+});
+
+describe.skipIf(!blender)('character sequence probe: what it measures, on the production Blender (no assets)', () => {
+  it('measures the objects a render draws (no render-hidden body; curves and text included) at the render subdivision levels', () => {
+    const r = spawnSync(blender!.path, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', path.join(paths.root, 'tests', 'blender', 'character_sequence_probe_selftest.py')], {
+      encoding: 'utf8',
+      timeout: 110_000,
+      env: { ...process.env, EGL_PLATFORM: 'surfaceless', FAE_BUILD_CACHE: '0' },
+    });
+    const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    for (const t of ['draws_what_the_render_draws', 'evaluates_at_the_render_levels', 'the_digest_follows_the_curve_and_the_text'])
+      expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
+    expect(out).toContain('FAE_PROBE_SELFTEST OK 3/3');
+    expect(r.status).toBe(0);
+  }, 120_000);
 });
 
 describe.skipIf(!blender || !HAS_CHROMIUM || !ASSETS)('character sequence probe on the production Blender (heavy)', () => {
@@ -147,7 +187,11 @@ describe.skipIf(!blender || !HAS_CHROMIUM || !ASSETS)('character sequence probe 
         expect(c.mismatches, c.reason).toEqual({ randomOrder: [], afterReset: [] });
         expect(c.identical).toBe(true);
       }
-      for (const c of rec.probe.characters) expect(c.objects.length).toBeGreaterThan(2);
+      for (const c of rec.probe.characters) {
+        expect(c.objects.length).toBeGreaterThan(2);
+        // the MakeHuman body (named after the cast) is hidden from the render under the suit: not a drawn object
+        expect(c.objects.map((o) => o.name)).not.toContain(c.cast);
+      }
       console.info(`character-sequence S02: ${rec.verdict.status}: ${rec.verdict.characters.map((c) => `${c.cast} ${c.reason}`).join('; ')}`);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });

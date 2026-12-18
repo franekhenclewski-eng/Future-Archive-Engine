@@ -9,12 +9,16 @@ Reads a scene contract (src/core/scene-contract.ts, written by src/cli/character
 characters exactly as src/engines/cycles/blender/render_contract.py does (its own build_character and the secondary
 swing of the belt pouches, imported from that module, never copied; the set, lights and camera are left out: nothing
 in a character's build reads them). Then, for every character, it hashes the evaluated vertex positions of every
-mesh object the character owns (descendants of its rig, and meshes deformed by it) at each frame:
+object the character draws in a render (drawn_objects: the render-visible meshes, curves and text below its rig, and
+the meshes its armature deforms; evaluated with the render's settings, use_render_settings: the render's subdivision
+levels, for one) at each frame:
 
   (a) in order: frames 0 … n−1, as a render draws them;
   (b) in a seeded random order (random.Random(seed).shuffle);
-  (c) in order again after a scene reset: factory settings and a new build from the contract, as a resumed render in a
-      new Blender process builds it (with the scene-build cache, when FAE_BUILD_CACHE names one, as production does).
+  (c) in order again after a scene reset: factory settings and a new build from the contract, as a resumed render
+      builds it (with the scene-build cache, when FAE_BUILD_CACHE names one, as production does). The Python modules
+      stay loaded in this process; their module state (warnings, the material cache, which checks that its materials
+      survived the reset) does not change what is built.
 
 and, on pass (a), the largest vertex step between adjacent frames (with the object and vertex), the largest step of
 any bone's head or tail in the same frame, the step of the rig's origin (the root) and the largest step of the rigid
@@ -39,7 +43,9 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(REPO, 'src', 'engines', 'cycles', 'blender'))
 import render_contract as rc  # noqa: E402
 
-PROBE_VERSION = '1.0.0'
+# 1.1.0: measures what a render draws (render-visible meshes, curves and text, at the render's subdivision levels);
+# 1.0.0 measured every mesh below the rig at the viewport's levels, including the render-hidden body
+PROBE_VERSION = '1.1.0'
 
 
 def args():
@@ -56,12 +62,13 @@ def args():
 
 
 def build(contract):
-    """render_contract.main's character block: a fresh scene, every character built and its pouches swung."""
+    """render_contract.main's character block: a fresh scene, every character built and its pouches swung; then the
+    drawn objects set to evaluate as a render does (use_render_settings, per character: what it changed)."""
     rc.reset()
     rc.LOOK.clear()
     rc.LOOK.update(contract.get('look') or {})
     n, fps = contract['frames'], contract['fps']
-    contact_log, chars, cache = [], [], {}
+    contact_log, chars, cache, settings = [], [], {}, {}
     # build_character writes its solved grips into the character record: every build reads a fresh copy
     for c in json.loads(json.dumps(contract['characters'])):
         rig, _metrics = rc.build_character(c, fps, n, 0.0, contact_log)
@@ -69,14 +76,50 @@ def build(contract):
         rc.secondary.swing(rc.secondary.hinge_parts(rig), n, fps)
         chars.append((c['cast'], rig))
     bpy.context.view_layer.update()
-    return chars, cache
+    for cast, rig in chars:
+        settings[cast] = use_render_settings(drawn_objects(rig))
+    return chars, cache, settings
 
 
-def owned_meshes(rig):
-    """The mesh objects a character draws: every mesh below its rig, and every mesh its armature deforms."""
-    objs = {o for o in rig.children_recursive if o.type == 'MESH'}
-    objs |= {o for o in bpy.data.objects if o.type == 'MESH' and o.find_armature() == rig}
+DRAWN_TYPES = ('MESH', 'CURVE', 'SURFACE', 'META', 'FONT')  # what Cycles draws as geometry (parity.py reads the same)
+
+
+def drawn_objects(rig):
+    """The objects a character draws in a render: every render-visible geometry object below its rig (meshes, and the
+    curve and text parts: hoses, ridges, light strips, markings), and every render-visible mesh its armature deforms.
+    The MakeHuman body under the suit is hidden from the render (costume.py) and is not drawn, so it is not measured."""
+    objs = {o for o in rig.children_recursive if o.type in DRAWN_TYPES and not o.hide_render}
+    objs |= {o for o in bpy.data.objects if o.type == 'MESH' and not o.hide_render and o.find_armature() == rig}
     return sorted(objs, key=lambda o: o.name)
+
+
+def use_render_settings(objs):
+    """Evaluate the drawn objects as a render does. The probe reads the viewport depsgraph, which uses the viewport
+    settings; a render uses the render ones (a Subdivision Surface's render_levels, one level above the viewport on the
+    costume's suit, gloves and boots; a curve's render resolution; a modifier shown only in renders). Copies the render
+    settings onto the viewport ones of these objects (nothing is saved: the scene-build cache was written by the build)
+    and returns what it changed."""
+    changed = []
+    for o in objs:
+        if o.hide_viewport:
+            o.hide_viewport = False
+            changed.append(f'{o.name}: shown in the viewport')
+        for m in o.modifiers:
+            if m.show_viewport != m.show_render:
+                m.show_viewport = m.show_render
+                changed.append(f'{o.name}/{m.name}: shown as in renders')
+            if m.type in ('SUBSURF', 'MULTIRES') and m.levels != m.render_levels:
+                changed.append(f'{o.name}/{m.name}: levels {m.levels} -> {m.render_levels}')
+                m.levels = m.render_levels
+        d = o.data
+        if o.type in ('CURVE', 'SURFACE', 'FONT') and d.render_resolution_u and d.render_resolution_u != d.resolution_u:
+            changed.append(f'{o.name}: resolution_u {d.resolution_u} -> {d.render_resolution_u}')
+            d.resolution_u = d.render_resolution_u
+        if o.type == 'SURFACE' and d.render_resolution_v and d.render_resolution_v != d.resolution_v:
+            changed.append(f'{o.name}: resolution_v {d.resolution_v} -> {d.render_resolution_v}')
+            d.resolution_v = d.render_resolution_v
+    bpy.context.view_layer.update()
+    return changed
 
 
 def is_rigid_helmet(o):
@@ -118,7 +161,7 @@ def frame_set(f):
 def pass_in_order(chars, frames, stats):
     """Digests of every character at `frames`, in that order; with `stats`, the steps between consecutive entries.
     Also what each character draws (object, evaluated vertex count, rigid helmet part) at the first frame."""
-    meshes = {cast: owned_meshes(rig) for cast, rig in chars}
+    meshes = {cast: drawn_objects(rig) for cast, rig in chars}
     digests = {cast: [] for cast, _ in chars}
     drawn = {}
     prev = {}
@@ -172,7 +215,7 @@ def main():
     n = contract['frames']
     frames = only if only is not None else list(range(n))
     t0 = time.time()
-    chars, cache_a = build(contract)
+    chars, cache_a, settings_a = build(contract)
     t_build = time.time() - t0
     stats = {cast: {'vertexStep': [], 'vertexAt': [], 'boneStep': [], 'rootStep': [], 'helmetStep': [], 'topologyChanges': []} for cast, _ in chars}
     t1 = time.time()
@@ -191,7 +234,7 @@ def main():
             b[cast][pos[f]] = d
     t1 = time.time()
     # the first build's objects are gone after the reset: nothing of `chars` is read below this line
-    chars_c, cache_c = build(contract)
+    chars_c, cache_c, _ = build(contract)
     t_build_c = time.time() - t1
     t1 = time.time()
     c, drawn_c = pass_in_order(chars_c, frames, None)
@@ -214,6 +257,7 @@ def main():
             'cast': cast,
             'identityHash': drawn_a[cast]['identityHash'],
             'buildCache': {'first': cache_a.get(cast), 'afterReset': cache_c.get(cast)},
+            'renderSettings': settings_a.get(cast, []),
             'objects': drawn_a[cast]['objects'],
             'sameObjectsAfterReset': drawn_c.get(cast) == drawn_a[cast],
             'digests': {'inOrder': a[cast], 'randomOrder': b[cast], 'afterReset': c.get(cast)},
