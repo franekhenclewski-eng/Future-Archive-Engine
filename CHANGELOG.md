@@ -349,6 +349,16 @@ version changes.
   state could not be written: …", a disk full one recorded as such), and the stats count it only once it is recorded.
   Test "fails a shot whose state cannot be written once it rendered: not rendered again, not counted" in
   `tests/render-retry.test.ts` (failed on the old code: the shot was rendered again and the stage succeeded).
+- Delivery: a film that another run composes over the recorded one while the package is made is no longer packaged.
+  `fae deliver` checked the film's sha256 against the run's record and then, after reading the QC report and the spec,
+  hard-linked whatever was at the film's path then: a run composing the same quality renames its new film over that
+  path, and the package held a film QC never checked under the earlier run's README and manifest (re-delivering a run
+  replaced the film of its earlier package the same way). The film is now placed in the package under a staged name
+  and checked again there (a link or a copy no longer changes); a different one is removed and refused ("film on disk
+  differs from the recorded one: … (it changed while the package was made …)") and never replaces the film of an
+  earlier package. Tests "refuses a film another run composes over the recorded one while the package is made, and
+  packages none" and "keeps an earlier package of the run whole when another run composes over the film while it is
+  delivered again" in `tests/deliver.test.ts` (both failed on the old code: deliver packaged the other run's film).
 
 ### Repository reorganization: verification, guards, documentation map
 

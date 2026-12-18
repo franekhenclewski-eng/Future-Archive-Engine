@@ -58,8 +58,8 @@ About 760 MB per film: fine for a session, never for git.
   `manifest.json` with every file's sha256. A package never changes after delivery: every file but the MP4 is the
   package's own copy, because the next run rewrites `qc/` and the captions in place. The MP4 is hard-linked (no
   second copy while the original exists): compose replaces it in `final/` by renaming a new file over it.
-  Deliver refuses a film whose bytes differ from the recorded sha256, or a QC report that belongs to another
-  file. `npm run fae -- deliver --verify output/<id>/delivery/<quality>-<runId>` re-hashes a package against its
+  Deliver refuses a film whose bytes differ from the recorded sha256, before and again once it is in the package
+  (another run may compose the same quality meanwhile), or a QC report that belongs to another file. `npm run fae -- deliver --verify output/<id>/delivery/<quality>-<runId>` re-hashes a package against its
   `manifest.json` and exits 1 on a changed, missing or extra file; run it before you hand a package on.
 - **Retention in a session:**
   - keep `shots/` while you iterate: it is what makes re-renders cheap;

@@ -158,7 +158,19 @@ export function deliver(projectId: string): DeliveryResult {
   fs.mkdirSync(dir, { recursive: true });
 
   const base = path.basename(film, '.mp4');
-  place(film, path.join(dir, `${base}.mp4`), true);
+  // the film is checked again once it is in the package: another run that composes this quality renames its new film
+  // over the path between the check above and here, and the package would hold that film under this run's record. It
+  // is placed under a staged name first (a link or a copy, once placed, no longer changes), so a different film never
+  // replaces the one an earlier delivery of this run packaged
+  const packaged = path.join(dir, `${base}.mp4`);
+  const staged = path.join(dir, `.${base}.mp4.staged`);
+  place(film, staged, true);
+  if (fileSha256(staged) !== entry.output.sha256) {
+    fs.rmSync(staged, { force: true });
+    throw new Error(`film on disk differs from the recorded one: ${entry.output.file} (it changed while the package was made; deliver again once no run composes it)`);
+  }
+  fs.renameSync(staged, packaged);
+  fs.rmSync(staged, { force: true }); // rename leaves both names when they already link the same file
   const srt = film.replace(/\.mp4$/, '.srt');
   if (fs.existsSync(srt)) place(srt, path.join(dir, `${base}.srt`));
   place(qcJson, path.join(dir, 'qc-report.json'));
