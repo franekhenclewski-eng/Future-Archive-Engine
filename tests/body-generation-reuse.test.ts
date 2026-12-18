@@ -5,6 +5,7 @@
  * body. The source key follows the rule of the Cycles render key (static imports, followed, and the data beside them).
  * Nothing here runs Blender: the generateBody tests use a stand-in executable named by FAE_BLENDER.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -94,6 +95,72 @@ describe('generator source key: what a provider script runs', () => {
     const imported = generatorSourceKey(c.script, dirs);
     append(path.join(c.cycles, 'newmod.py'), 'Z = 3\n');
     expect(generatorSourceKey(c.script, dirs)).not.toBe(imported);
+    fs.rmSync(c.root, { recursive: true, force: true });
+  });
+});
+
+/**
+ * The import walk is a regex over the source text (the rule of the Cycles render key). Forms it cannot see (a one-line
+ * `try: import x`, a backslash continuation, a package directory) would leave a module out of the key without a sign.
+ * Python's own parser lists every import statement at any depth; every module of the two folders it finds must be in
+ * the key. Skipped without a python3.
+ */
+const PY_WALK = `
+import ast, json, os, sys
+req = json.load(sys.stdin)
+dirs = [os.path.dirname(os.path.abspath(req['script']))] + req['dirs']
+def local(name):
+    top = name.split('.')[0]
+    found = []
+    for i, d in enumerate(dirs):
+        if os.path.isfile(os.path.join(d, top + '.py')):
+            found.append((i, top + '.py'))
+        elif os.path.isfile(os.path.join(d, top, '__init__.py')):
+            found.append((i, top + '/'))
+    return found
+seen = {(0, os.path.basename(req['script']))}
+queue = [os.path.abspath(req['script'])]
+while queue:
+    with open(queue.pop(), 'rb') as f:
+        tree = ast.parse(f.read())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names = [node.module]
+        else:
+            names = []
+        for n in names:
+            for i, f in local(n):
+                if (i, f) not in seen:
+                    seen.add((i, f))
+                    if f.endswith('.py'):
+                        queue.append(os.path.join(dirs[i], f))
+print(json.dumps(sorted('%d/%s' % (i, f) for i, f in seen)))
+`;
+const PYTHON = spawnSync('python3', ['-I', '-c', 'import ast, json'], { encoding: 'utf8' }).status === 0 ? 'python3' : undefined;
+/** The modules Python's parser sees `script` run (from its folder and `dirs`) that the source key leaves out. */
+function unkeyedImports(script: string, dirs: string[]): string[] {
+  const r = spawnSync(PYTHON!, ['-I', '-c', PY_WALK], { input: JSON.stringify({ script, dirs }), encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`python import walk failed: ${r.stderr}`);
+  const parsed = JSON.parse(r.stdout) as string[];
+  expect(parsed.length, 'the python walk found the script').toBeGreaterThan(0);
+  const keyed = names(script, dirs);
+  return parsed.filter((f) => !keyed.includes(f));
+}
+
+describe.skipIf(!PYTHON)("generator source key: every module Python's parser sees imported is keyed", () => {
+  it.each(Object.keys(cs.BODY_PROVIDERS))('provider %s', (id) => {
+    expect(unkeyedImports(path.join(paths.root, cs.BODY_PROVIDERS[id]!.script), [PY_DIR])).toEqual([]);
+  });
+
+  it('negative control: an import the text walk cannot see (a package directory) is reported', () => {
+    const c = sourcesCopy();
+    fs.mkdirSync(path.join(c.cycles, 'newpkg'));
+    fs.writeFileSync(path.join(c.cycles, 'newpkg', '__init__.py'), 'X = 1\n');
+    expect(unkeyedImports(c.script, [c.cycles])).toEqual([]);
+    append(path.join(c.cycles, 'mh.py'), '\nimport newpkg  # noqa\n');
+    expect(unkeyedImports(c.script, [c.cycles])).toEqual(['1/newpkg/']);
     fs.rmSync(c.root, { recursive: true, force: true });
   });
 });
