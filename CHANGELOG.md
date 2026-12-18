@@ -562,6 +562,12 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   that holds the output is still waited for and ended at the limit (`scripts/lib/verify-run.mjs`, docs/TESTING.md).
   Test "a command that exits returns although a process that left its group keeps the output open, with or without a
   limit" in `tests/verify.test.ts` (failed on the old code).
+- Atomic writes: a write whose temporary file name is taken (another write with the same explicit `tag`) no longer
+  removes that file. Its exclusive create failed and its cleanup then removed the other write's temporary file, whose
+  rename failed, so that update was lost. A failed write now removes only a temporary file it created
+  (`src/core/atomic-write.ts`). Today's callers pass a tag with a random part or none, so they did not meet it. Test
+  "never removes another write's temporary file when the same tag is taken, so that write still lands" in
+  `tests/atomic-write.test.ts` (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 

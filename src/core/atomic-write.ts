@@ -48,12 +48,17 @@ function syncDir(dir: string) {
   }
 }
 
-/** Write `data` to `file` atomically (same-directory temporary file + rename). The directory must exist. */
+/**
+ * Write `data` to `file` atomically (same-directory temporary file + rename). The directory must exist. A failed write
+ * removes its own temporary file, never one it did not create (another write's with the same tag).
+ */
 export function writeFileAtomic(file: string, data: string | Uint8Array, opts: AtomicWriteOptions = {}): void {
   const tmp = tempPath(file, opts.tag ?? `${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
   let fd: number | undefined;
+  let created = false;
   try {
     fd = fs.openSync(tmp, 'wx');
+    created = true;
     fs.writeFileSync(fd, data);
     if (opts.fsync) fs.fsyncSync(fd);
     fs.closeSync(fd);
@@ -67,7 +72,7 @@ export function writeFileAtomic(file: string, data: string | Uint8Array, opts: A
         // failing already
       }
     }
-    fs.rmSync(tmp, { force: true });
+    if (created) fs.rmSync(tmp, { force: true });
     throw e;
   }
   if (opts.fsync) syncDir(path.dirname(file));
