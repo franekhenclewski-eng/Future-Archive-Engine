@@ -682,6 +682,13 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   though each of those characters right after the directory's name already counted. `/srv/fae.bak`, `/srv/fae!x`,
   `/home/user2` and `.tar.gz` stay as they are. Test "rewrites a directory before sentence punctuation that `,`, `;`,
   `:` or `|` follows" in `tests/local-paths.test.ts` (failed on the old code).
+- Committed records (`withoutLocalPaths` in `src/core/paths.ts`): a colour code (ESC) right before or after a local
+  directory is a boundary, as in `redact` for the verify report. Playwright wraps each line of an error's call log in
+  colour codes when colours are on (the CLI in a terminal, or FORCE_COLOR), so a browser error line ending in the home
+  directory ("cannot write /home/user") kept it in the render stage's detail. ffmpeg and Blender print no colour codes
+  into a pipe (checked with Blender 5.0.1, also with FORCE_COLOR and PYTHON_COLORS); the change only matters for text
+  that has them. Test "rewrites a directory next to a colour code (ESC)" in `tests/local-paths.test.ts` (failed on the
+  old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

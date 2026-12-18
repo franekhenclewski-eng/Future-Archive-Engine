@@ -185,14 +185,16 @@ const spellings = (dir: string) => {
   }
 };
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** what may come right before a path in tool output: start of text, a delimiter, or a file:// URL */
-const BEFORE = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://)`;
+/** what may come right before a path in tool output: start of text, a delimiter, a file:// URL or a colour code */
+const BEFORE = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\x1b\[[\d;?]*[A-Za-z])`;
 /**
- * what may come right after a directory's own name: a separator, a delimiter or the end, or the punctuation that ends a
- * sentence (a full stop, `!`, `?`, an ellipsis) when whitespace, a closing bracket, a quote, `,`, `;`, `:`, `|` or the
- * end follows it (messages joined with `; ` or `, `; `/srv/fae.bak` and `/srv/fae!x` are other names)
+ * what may come right after a directory's own name: a separator, a delimiter, a colour code (ESC) or the end, or the
+ * punctuation that ends a sentence (a full stop, `!`, `?`, an ellipsis) when whitespace, a closing bracket, a quote,
+ * `,`, `;`, `:`, `|`, a colour code or the end follows it (messages joined with `; ` or `, `; `/srv/fae.bak` and
+ * `/srv/fae!x` are other names). Colour codes as in `redact` (scripts/lib/verify-steps.mjs): Playwright wraps each
+ * line of an error's call log in them when colours are on (a terminal, FORCE_COLOR).
  */
-const AFTER = String.raw`(?=$|[\\/\s'"\x60:;,()\[\]{}<>|]|[.!?]+(?:$|[\s'"\x60)\]}>,;:|]))`;
+const AFTER = String.raw`(?=$|[\\/\s'"\x60:;,()\[\]{}<>|\x1b]|[.!?]+(?:$|[\s'"\x60)\]}>,;:|\x1b]))`;
 
 /**
  * Text for a committed record, such as a tool's error message: the checkout written `.`, an output directory outside it

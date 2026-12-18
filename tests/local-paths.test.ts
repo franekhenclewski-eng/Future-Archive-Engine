@@ -75,6 +75,36 @@ describe('withoutLocalPaths', () => {
     for (const s of ['/srv/fae.bak', '/srv/fae!x', '/home/user2', '/srv/fae.tar.gz', '/home/user.d,', '/srv/fae.x;']) expect(withoutLocalPaths(s, plain), s).toBe(s);
   });
 
+  it('rewrites a directory next to a colour code (ESC): Playwright colours the lines of a call log', () => {
+    // a browser launch failure as Playwright reports it with colours on (a terminal, FORCE_COLOR): the browser's own
+    // error lines appear plain under "Browser logs" and dimmed under "Call log"
+    const launch = [
+      'browserType.launch: Target page, context or browser has been closed',
+      'Browser logs:',
+      '[pid=7908][err] cannot write /home/user',
+      'Call log:',
+      '\x1b[2m  - [pid=7908][err] cannot write /home/user\x1b[22m',
+      '\x1b[2m  - [pid=7908][err] /srv/fae.\x1b[22m',
+      '',
+    ].join('\n');
+    expect(withoutLocalPaths(launch, plain)).toBe(
+      [
+        'browserType.launch: Target page, context or browser has been closed',
+        'Browser logs:',
+        '[pid=7908][err] cannot write ~',
+        'Call log:',
+        '\x1b[2m  - [pid=7908][err] cannot write ~\x1b[22m',
+        '\x1b[2m  - [pid=7908][err] ..\x1b[22m',
+        '',
+      ].join('\n'),
+    );
+    // a path right after a colour code, as a coloured `<path>: <error>` line starts
+    expect(withoutLocalPaths('\x1b[1;31m/home/user/x.mp4: No such file or directory\x1b[0m', plain)).toBe('\x1b[1;31m~/x.mp4: No such file or directory\x1b[0m');
+    expect(withoutLocalPaths('\x1b[0;33m/srv/fae\x1b[0m', plain)).toBe('\x1b[0;33m.\x1b[0m');
+    // other names stay
+    for (const s of ['\x1b[1m/srv/fae2\x1b[0m', '\x1b[1m/srv/fae.bak\x1b[0m', '\x1b[1mx/srv/fae\x1b[0m']) expect(withoutLocalPaths(s, plain), JSON.stringify(s)).toBe(s);
+  });
+
   it('leaves Windows-style paths, other absolute paths and text without paths untouched', () => {
     for (const s of ['D:\\work\\fae\\assets\\fonts\\Inter-Medium.otf', '/usr/bin/ffmpeg exited 234', '/tmp/fae-run-x/S01.mp4', 'quality control failed', ''])
       expect(withoutLocalPaths(s, plain), s).toBe(s);
