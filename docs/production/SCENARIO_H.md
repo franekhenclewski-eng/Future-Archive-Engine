@@ -63,7 +63,8 @@ The options `--version`, `--transport` and `--target` of `fae deliver`, and `--d
 The final tier, on the same scratch copy:
 
 - **F1. Narration.** On the scratch copy only, set `voice.provider` to `kokoro` (free, cached models), then
-  `npm run fae -- validate testbed-temporal-reference`.
+  `npm run fae -- validate testbed-temporal-reference`. This testbed has no narration lines, so its films have no voice
+  at all (QC: "film has no narration"); F1 only matters for a spec with narration.
 - **F2. Script approval as a test fixture.**
   `FAE_OPERATOR=claude-agent npm run fae -- approve testbed-temporal-reference script --note "technical test fixture on a scratch copy; not an owner approval"`.
   It is written only to the scratch `production.json`, never committed, and every report says it is a test fixture,
@@ -127,10 +128,15 @@ the viewer plays it). Not needed for scenario H.
 
 ## Results
 
+As of 2026-12-18 (WP10). The ids are those of the scratch catalogue; the scratch copy is not kept.
+
 | Transport | Tier | Steps run | Result |
 |---|---|---|---|
-| `outbox` → `claude-file` | draft (rehearsal) | see the work package record of WP10 | rehearsal only; never PASS |
-| `outbox` → `claude-file` | final | not run in WP10 (F1–F5 are scheduled for WP11) | NOT TESTED |
+| `outbox` → `claude-file` | draft (rehearsal) | 1–4: v1 (draft, flite) verified 12/12; staged as `outbox:2026-12-18T19:43:45.283Z:d95f32`; preview, poster and film sent, recorded `sent` with a SHA-256 match. 5–6 not done | rehearsal only; never PASS |
+| `outbox` → `claude-file` | final | F1–F3, then F4 steps 1–4: v2 (final, `delivery-h264@1.0.0`, 1080×1920, 5.4 s, 2,259,547 B) verified 12/12, its package re-hashed and decoded in full (162 frames); staged as `outbox:2026-12-18T19:53:29.617Z:091635`; preview, poster and film sent, recorded `sent` with a SHA-256 match. F5: no size refusal. Steps 5–6 (the person plays it and confirms) not done | **not PASS yet**: sent, retrieval not confirmed |
 | `local` | – | – | NOT TESTED (no Mac attached) |
 | `github-artifact` | draft | not dispatched: the workflow must be on the default branch, and WP10 pushes nothing | NOT RUN; the film BLOCKED (public repository) |
 | `outbox` → `claude-artifact` | – | – | NOT TESTED |
+
+Scenario H becomes PASS for `claude-file` once the person confirms the final film (step 6 with
+`--delivery=outbox:2026-12-18T19:53:29.617Z:091635`, on the same scratch catalogue; a new container needs F1–F4 again).
