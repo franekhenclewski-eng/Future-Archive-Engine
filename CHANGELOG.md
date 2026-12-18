@@ -199,6 +199,16 @@ cycles engine changelogs.
   never stands in for this run's record. Test "a timed-out test that also failed for another reason (an afterEach
   hook, a soft assertion) is a fail, not timeout-under-load" in `tests/verify.test.ts` (failed on the old code).
 
+### Internal review of the pull request 7 changes
+
+- `npm run verify`, steps F10 and F11: an HTTP 5xx or 429 answer for the registry (npm's `E502` when the proxy cannot
+  reach the host) and a TLS chain error count as "registry unreachable" (skipped, so the verdict is incomplete), as
+  the DNS and connection errors already did. `npm audit signatures` through such a proxy was a `fail` (exit 1) while
+  `npm audit` for the same outage was skipped. The reason of an npm error is now npm's error code and its first message
+  line; it was the last line, which only names npm's log file. Test "an HTTP 5xx answer for the registry is "registry
+  unreachable", and the reason is the npm error, never the log path" in `tests/verify.test.ts`, on captured npm 10.9.9
+  output (failed on the old code).
+
 ### Repository reorganization: verification, guards, documentation map
 
 No production output, default, engine version or look approval changes. Merged as three packages and one

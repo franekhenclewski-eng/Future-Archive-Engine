@@ -739,6 +739,54 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(npmAuditStatus(1, advisory)).toEqual({ status: 'fail', reason: '1 high severity vulnerability' });
   });
 
+  it('an HTTP 5xx answer for the registry is "registry unreachable", and the reason is the npm error, never the log path', () => {
+    const log = 'npm error A complete log of this run can be found in: /work/.npm/_logs/2026-12-17T21_20_45_113Z-debug-0.log';
+    // npm 10.9.9 `npm audit signatures` through a proxy that cannot reach the registry host (captured; log path rewritten)
+    const e502 = ['npm error code E502', 'npm error 502 Bad Gateway - GET https://registry.blocked-host-for-test.invalid/-/npm/v1/keys', log].join('\n');
+    expect(npmAuditStatus(1, e502)).toEqual({
+      status: 'skipped',
+      reason: 'registry unreachable: E502: 502 Bad Gateway - GET https://registry.blocked-host-for-test.invalid/-/npm/v1/keys',
+    });
+    // the same outage for `npm audit` (captured): the audit endpoint answers with an error
+    const audit = [
+      'npm warn audit 502 Bad Gateway - POST https://registry.blocked-host-for-test.invalid/-/npm/v1/security/audits/quick',
+      'upstream dial failed',
+      'npm error audit endpoint returned an error',
+      log,
+    ];
+    expect(npmAuditStatus(1, audit.join('\n'))).toEqual({ status: 'skipped', reason: 'registry unreachable: audit endpoint returned an error' });
+    // a refused connection (captured, stack trimmed): the code and npm's first message line
+    const refused = [
+      'npm error code ECONNREFUSED',
+      'npm error syscall connect',
+      'npm error errno ECONNREFUSED',
+      'npm error FetchError: request to http://127.0.0.1:9/-/npm/v1/keys failed, reason: connect ECONNREFUSED 127.0.0.1:9',
+      'npm error     at ClientRequest.<anonymous> (/work/node/lib/node_modules/npm/node_modules/minipass-fetch/lib/index.js:130:14)',
+      'npm error',
+      log,
+    ];
+    expect(npmAuditStatus(1, refused.join('\n'))).toEqual({
+      status: 'skipped',
+      reason: 'registry unreachable: ECONNREFUSED: FetchError: request to http://127.0.0.1:9/-/npm/v1/keys failed, reason: connect ECONNREFUSED 127.0.0.1:9',
+    });
+    for (const code of ['E500', 'E503', 'E429', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'])
+      expect(npmAuditStatus(1, `npm error code ${code}\nnpm error request to https://registry.npmjs.org/-/npm/v1/keys failed\n${log}`), code).toEqual({
+        status: 'skipped',
+        reason: `registry unreachable: ${code}: request to https://registry.npmjs.org/-/npm/v1/keys failed`,
+      });
+    // any other npm error is a failure, with npm's error as the reason (negative controls)
+    expect(npmAuditStatus(1, `npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/-/npm/v1/keys\n${log}`)).toEqual({
+      status: 'fail',
+      reason: 'E404: 404 Not Found - GET https://registry.npmjs.org/-/npm/v1/keys',
+    });
+    expect(npmAuditStatus(1, `npm error code E5020\n${log}`).status).toBe('fail');
+    // an advisory whose text quotes such a code is still an advisory
+    expect(npmAuditStatus(1, 'proxy-lib  <2.0.0\nSeverity: high\nanswers "npm error code E502" to every client\n\n1 high severity vulnerability')).toEqual({
+      status: 'fail',
+      reason: '1 high severity vulnerability',
+    });
+  });
+
   it('redacts the repository and home paths, longest first, only at path boundaries', () => {
     const pairs: [string, string][] = [
       ['/srv/u', '~'],

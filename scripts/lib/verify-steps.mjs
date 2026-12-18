@@ -560,16 +560,35 @@ export function assessGit(s) {
 }
 
 /**
- * The status of an `npm audit` step: advisories or invalid signatures fail; an unreachable registry is skipped.
+ * npm's own error lines that say the registry could not be reached: a DNS or connection error, an HTTP 5xx or 429
+ * answer (npm's code E502 when the proxy cannot reach the host), a TLS chain the proxy breaks, or the audit endpoint
+ * answering with an error.
+ */
+const REGISTRY_UNREACHABLE =
+  /^npm (?:ERR!|error) (?:(?:code|errno) (?:E(?:NOTFOUND|AI_AGAIN|CONNREFUSED|CONNRESET|TIMEDOUT|5\d\d|429)|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT_LOCALLY)\b|network\b|audit endpoint returned an error)/m;
+
+/**
+ * The status of an `npm audit` step: advisories or invalid signatures fail; an unreachable registry is skipped. The
+ * reason of an npm error is npm's error code and its first message line, never the line that names npm's log file.
  * @param {number | null} exitCode
  * @param {string} output stdout and stderr
  */
 export function npmAuditStatus(exitCode, output) {
   if (exitCode === 0) return { status: 'pass', reason: lastLine(output) };
   // only npm's own error lines say the registry was unreachable: an advisory whose text mentions the network is a failure
-  if (/^npm (?:ERR!|error) (?:(?:code|errno) E(?:NOTFOUND|AI_AGAIN|CONNREFUSED|CONNRESET|TIMEDOUT)\b|network\b|audit endpoint returned an error)/m.test(output))
-    return { status: 'skipped', reason: `registry unreachable: ${lastLine(output)}` };
-  return { status: 'fail', reason: lastLine(output) };
+  if (REGISTRY_UNREACHABLE.test(output)) return { status: 'skipped', reason: `registry unreachable: ${npmError(output)}` };
+  return { status: 'fail', reason: npmError(output) || lastLine(output) };
+}
+
+/** "<code>: <first message line>" of npm's error lines, or '' when the output has none (an advisory report). */
+function npmError(output) {
+  const lines = String(output)
+    .split('\n')
+    .map((l) => /^npm (?:ERR!|error) (.*)$/.exec(l.trim())?.[1].trim())
+    .filter(Boolean);
+  const code = lines.map((l) => /^code (\S+)$/.exec(l)?.[1]).find(Boolean);
+  const message = lines.find((l) => !/^(?:code|errno|syscall) \S+$/.test(l) && !/^A complete log of this run can be found in/.test(l));
+  return [code, message].filter(Boolean).join(': ');
 }
 
 function lastLine(text) {
