@@ -101,10 +101,24 @@ function assertPose(p: CameraPose, f: number) {
     throw new TypeError(`camera sample ${f}: position [x, y, z], quaternion [x, y, z, w] (not zero) and fovDeg must be finite numbers`);
 }
 
+/**
+ * Refuse an option that would make a floor or a reference NaN or infinite: no step is ever above such a limit, so the
+ * check would silently find nothing.
+ */
+function assertOptions(opts: CameraContinuityOptions, L: CameraQcLimits, frames: number) {
+  if (!(Number.isFinite(opts.fps) && opts.fps > 0)) throw new TypeError(`fps must be a positive finite number (got ${opts.fps})`);
+  if (opts.handheld !== undefined && !Number.isFinite(opts.handheld)) throw new TypeError(`handheld must be a finite number (got ${opts.handheld})`);
+  if (typeof opts.shake === 'number' && !Number.isFinite(opts.shake)) throw new TypeError(`shake must be a finite number (got ${opts.shake})`);
+  if (Array.isArray(opts.shake))
+    for (let f = 0; f < Math.min(opts.shake.length, frames); f++) if (!Number.isFinite(opts.shake[f])) throw new TypeError(`shake at frame ${f} must be a finite number (got ${opts.shake[f]})`);
+  for (const [k, v] of Object.entries(L))
+    if (!Number.isFinite(v) || v < 0 || (k === 'stepRatio' && v === 0)) throw new TypeError(`limit ${k} must be a finite number ${k === 'stepRatio' ? 'above' : 'of at least'} 0 (got ${v})`);
+}
+
 /** Find the frames where the camera jumps. See the module comment. */
 export function cameraContinuity(samples: readonly CameraPose[], opts: CameraContinuityOptions): CameraContinuityResult {
   const L = opts.limits ?? cameraQc;
-  if (!(opts.fps > 0)) throw new TypeError(`fps must be positive (got ${opts.fps})`);
+  assertOptions(opts, L, samples.length);
   samples.forEach(assertPose);
   const handheld = Math.max(0, opts.handheld ?? 0);
   const shakeAt = (f: number) => Math.max(0, typeof opts.shake === 'number' ? opts.shake : (opts.shake?.[f] ?? 0));

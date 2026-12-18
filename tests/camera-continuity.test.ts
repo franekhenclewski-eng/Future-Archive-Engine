@@ -211,4 +211,18 @@ describe('camera continuity: input', () => {
     expect(cameraContinuity([], { fps: FPS }).findings).toEqual([]);
     expect(cameraContinuity(dolly('linear').slice(0, 1), { fps: FPS }).findings).toEqual([]);
   });
+
+  it('refuses a non-finite frame rate, handheld, shake or limit instead of finding nothing', () => {
+    // a NaN or infinite allowance makes every floor NaN or infinite, and a comparison with it is never true: the check
+    // would pass a camera that jumps. Each of these used to return no finding for this 0.5 m pop.
+    const popped = dolly('linear').map((p, f) => (f === 37 ? { ...p, position: [p.position[0] + 0.5, p.position[1], p.position[2]] as [number, number, number] } : p));
+    expect(summary(cameraContinuity(popped, { fps: FPS }))).toEqual(['position spike @37']);
+    expect(() => cameraContinuity(popped, { fps: Number.POSITIVE_INFINITY })).toThrow(/fps/);
+    expect(() => cameraContinuity(popped, { fps: FPS, handheld: Number.NaN })).toThrow(/handheld/);
+    expect(() => cameraContinuity(popped, { fps: FPS, handheld: Number.POSITIVE_INFINITY })).toThrow(/handheld/);
+    expect(() => cameraContinuity(popped, { fps: FPS, shake: Number.NaN })).toThrow(/shake/);
+    expect(() => cameraContinuity(popped, { fps: FPS, shake: popped.map((_p, f) => (f === 37 ? Number.NaN : 0)) })).toThrow(/shake at frame 37/);
+    expect(() => cameraContinuity(popped, { fps: FPS, limits: { ...cameraQc, stepRatio: Number.NaN } })).toThrow(/stepRatio/);
+    expect(() => cameraContinuity(popped, { fps: FPS, limits: { ...cameraQc, positionFloor: Number.POSITIVE_INFINITY } })).toThrow(/positionFloor/);
+  });
 });

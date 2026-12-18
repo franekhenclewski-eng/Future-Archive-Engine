@@ -130,7 +130,8 @@ subject exists and, once a register exists, that it names its item's key.
 `cameraContinuity(samples, { fps, handheld, shake, limits })` in `src/engines/qc/camera-continuity.ts` is pure. It
 reads the camera of every frame of one shot (position, orientation quaternion, field of view: the scene contract's
 camera sample, as `RuntimeSession.sample` gives it without rendering a frame) and returns findings, the largest and
-median step of each quantity, and the floors it used.
+median step of each quantity, and the floors it used. It refuses a sample, a frame rate, a handheld or shake value or
+a limit that is not a finite number: a NaN or infinite floor is above no step, so the check would find nothing.
 
 For position (metres), rotation (degrees: the angle of the rotation from one frame's orientation to the next) and
 field of view (degrees), each step between consecutive frames is compared with:
