@@ -1050,6 +1050,31 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     ]);
   });
 
+  // Graphify review of pull request 7 (46cbd1e, R14-4) read `bundleDependencies: true` in a lock entry as reaching
+  // npmLockProblems raw, where `new Set(true)` would throw and replace the per-edge findings with the generic "cannot
+  // judge the lock". npm's arborist normalises the entry when it builds the node (npm 9 to 12: read-package-json-fast or
+  // @npmcli/package-json): true becomes the names of the package's dependencies, as in a package.json.
+  it('a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged', async () => {
+    const dir = npmProject(
+      { dependencies: { a: '1.0.0', z: '1.0.0' } },
+      {
+        'node_modules/a': entry('a', '1.0.0', { dependencies: { b: '1.0.0' }, bundleDependencies: true }),
+        'node_modules/z': entry('z', '1.0.0', { dependencies: { evil: '^2.0.0' } }),
+        'node_modules/evil': entry('evil', '1.0.0'),
+      },
+    );
+    const lockfile = JSON.parse(fs.readFileSync(path.join(dir, 'package-lock.json'), 'utf8'));
+    expect(lockfileProblems(lockfile)).toEqual(["node_modules/a: bundleDependencies: npm unpacks a bundle from this package's tarball, but no BUNDLES record for a@1.0.0"]);
+    type Tree = { children: Map<string, { package: { bundleDependencies?: unknown } }> };
+    const Arborist = loadNpm(dir).Arborist as new (o: { path: string }) => { loadVirtual(): Promise<Tree> };
+    const tree = await new Arborist({ path: dir }).loadVirtual();
+    expect(tree.children.get('a')?.package.bundleDependencies).toEqual(['b']);
+    expect(await npmLockProblems(dir)).toEqual([
+      "node_modules/a → b@1.0.0: MISSING: npm takes it from the bundle in node_modules/a's tarball, not from the lock",
+      'node_modules/z → evil@^2.0.0: INVALID: npm ci would resolve it again, outside the lock',
+    ]);
+  });
+
   it('a peer conflict npm overrode when it wrote the lock is reported, with the way out', async () => {
     // npm 10.9.9 `npm install --package-lock-only`, default settings, wrote this lock itself (`npm warn ERESOLVE
     // overriding peer dependency`, exit 0): y's peer p@^1 against the root's p@^2. `npm ci` then fetches p's packument again
