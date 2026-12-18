@@ -42,14 +42,9 @@ if (opts.help) {
   process.exit(0);
 }
 
-// when verify ends before a command does (an interrupt, an error), end that command's process group too
-process.on('exit', () => R.endRunning());
-for (const [signal, number] of [
-  ['SIGHUP', 1],
-  ['SIGINT', 2],
-  ['SIGTERM', 15],
-])
-  process.on(signal, () => process.exit(128 + number));
+// when verify ends before a command does (an interrupt, an error): end that command's process group too, and remove
+// the copy of the tree that F12 makes for its scan
+R.cleanUpOnExit();
 // an error of this script itself: nothing was verified, which is "incomplete" (exit 2), never "a check failed" (exit 1)
 process.on('uncaughtException', (e) => {
   console.error(`[verify] error in scripts/verify.mjs, no verdict: ${e?.stack ?? e}`);
@@ -470,23 +465,32 @@ const STEP_IMPL = {
     const command = 'gitleaks git --config .gitleaks.toml --redact --no-banner . ; gitleaks dir … <copy of tracked and untracked, not ignored files>';
     if (!bin) return skipped(`gitleaks not on PATH and $GITLEAKS unset; CI secret-scan for HEAD: ${ciScan.join(', ') || (ctx.ciRead ? 'no run' : 'not read')}`, { command });
     const hist = await run(bin.path, ['git', '--config', '.gitleaks.toml', '--redact', '--no-banner', '.'], { timeoutMin: 10 });
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-tree-'));
-    let tree;
-    let unreadable;
+    // why a part was not scanned; a leak that the other part found is a fail all the same (V.secretScanStatus)
+    const gaps = [V.unfinished(hist, 'gitleaks git (history)', 10)];
+    let tree = null;
+    let unreadable = [];
+    let tmp = null;
     try {
+      // the copy holds the untracked files too: it stays inside the checkout, under the git-ignored output/, and is
+      // gone when the step or the process ends; a copy that a killed run left behind is removed first (R.scratchDir)
+      tmp = R.scratchDir(outDir, 'tree-');
       // NUL-separated: a name git would print quoted (non-ASCII, a quote, a backslash) names no file, and was left out
       const listed = await gitRaw(...V.GIT_TREE_FILES_ARGS);
       const deleted = await gitRaw(...V.GIT_DELETED_FILES_ARGS);
-      if (listed === null || deleted === null) return blocked('git ls-files failed: the files of the tree could not be listed for the scan', { command, tool: `gitleaks ${bin.version}` });
-      ({ unreadable } = R.copyListedFiles(ROOT, tmp, V.nulFields(listed), V.nulFields(deleted)));
-      fs.copyFileSync(path.join(ROOT, '.gitleaks.toml'), path.join(tmp, '.gitleaks.toml'));
-      tree = await run(bin.path, ['dir', '--config', path.join(tmp, '.gitleaks.toml'), '--redact', '--no-banner', tmp], { timeoutMin: 10 });
+      if (listed === null || deleted === null) gaps.push('git ls-files failed, so the files of the tree could not be listed and the tree was not scanned');
+      else {
+        ({ unreadable } = R.copyListedFiles(ROOT, tmp, V.nulFields(listed), V.nulFields(deleted)));
+        fs.copyFileSync(path.join(ROOT, '.gitleaks.toml'), path.join(tmp, '.gitleaks.toml'));
+        tree = await run(bin.path, ['dir', '--config', path.join(tmp, '.gitleaks.toml'), '--redact', '--no-banner', tmp], { timeoutMin: 10 });
+        gaps.push(V.unfinished(tree, 'gitleaks dir (tree)', 10));
+      }
+    } catch (e) {
+      gaps.push(`the tree was not scanned: its copy could not be made under output/verify (${e?.code ?? e?.message ?? e})`);
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      if (tmp) R.removeScratch(tmp);
     }
-    const out = V.redact(`${hist.out}\n${tree.out}`, [[tmp, '<tree>']]);
-    const stopped = [V.unfinished(hist, 'gitleaks git (history)', 10), V.unfinished(tree, 'gitleaks dir (tree)', 10)].filter(Boolean);
-    const s = V.secretScanStatus({ history: hist.code, tree: tree.code, unreadable, detail: firstLine(tail(out, 3)), unfinished: stopped });
+    const out = V.redact(`${hist.out}\n${tree?.out ?? ''}`, tmp ? [[tmp, '<tree>']] : []);
+    const s = V.secretScanStatus({ history: hist.code, tree: tree ? tree.code : null, unreadable, detail: firstLine(tail(out, 3)), unfinished: gaps.filter(Boolean) });
     return { ...s, command, tool: `gitleaks ${bin.version}`, ...(s.status === 'pass' ? {} : { output: tail(out) }) };
   },
 

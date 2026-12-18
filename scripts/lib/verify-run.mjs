@@ -8,6 +8,10 @@
  *
  * What it cannot end: a process that left the group (it called setsid or was started detached), and anything at all
  * when verify itself is ended with SIGKILL.
+ *
+ * It also holds the file work of two steps: the scratch copy of the tree that F12 scans (`scratchDir`,
+ * `copyListedFiles`), removed however verify ends short of SIGKILL (`cleanUpOnExit`), and the content fingerprints of
+ * the end guard (`fingerprints`).
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -85,6 +89,77 @@ export function run(cmd, args, { cwd, env, timeoutMs, graceMs = 5000 } = {}) {
 export function endRunning(signal = 'SIGTERM') {
   for (const pid of running) signalGroup(pid, signal);
   running.clear();
+}
+
+/** The scratch directories of this process that are still there. */
+const scratch = new Set();
+
+/**
+ * A new private directory `<parent>/<prefix><pid>-XXXXXX` for content that must not outlive the run: F12's copy of the
+ * working tree, untracked files included. Remove it with `removeScratch` at the end of the step; `cleanUpOnExit`
+ * removes it when the process ends early. A run ended with SIGKILL removes nothing, so directories of the same prefix
+ * that such a run left in `parent` are removed here first: those whose process is gone, or older than `staleMs`.
+ * @param {string} parent an existing directory
+ * @param {string} prefix
+ * @param {number} [staleMs]
+ * @returns {string} the new directory
+ */
+export function scratchDir(parent, prefix, staleMs = 60 * 60 * 1000) {
+  for (const name of fs.readdirSync(parent)) {
+    const pid = name.startsWith(prefix) ? Number(/^(\d+)-/.exec(name.slice(prefix.length))?.[1]) : NaN;
+    if (!Number.isInteger(pid)) continue;
+    const dir = path.join(parent, name);
+    try {
+      if (isRunning(pid) && Date.now() - fs.statSync(dir).mtimeMs < staleMs) continue;
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // not ours to remove, or gone meanwhile
+    }
+  }
+  const dir = fs.mkdtempSync(path.join(parent, `${prefix}${process.pid}-`));
+  scratch.add(dir);
+  return dir;
+}
+
+/** Is there a process with this id? (One of another user counts: the signal is refused, not unknown.) */
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === 'EPERM';
+  }
+}
+
+/** Remove one scratch directory of this process, or all that are left. */
+export function removeScratch(dir) {
+  for (const d of dir ? [dir] : [...scratch]) {
+    fs.rmSync(d, { recursive: true, force: true });
+    scratch.delete(d);
+  }
+}
+
+/**
+ * Make this process clean up however it ends, short of SIGKILL: on exit, every command still running is ended with its
+ * process group and every scratch directory is removed; SIGHUP, SIGINT and SIGTERM end the process with exit code
+ * 128 + the signal's number (a `finally` block does not run then, and with a handler installed the signal no longer
+ * ends the process by itself).
+ */
+export function cleanUpOnExit() {
+  process.on('exit', () => {
+    endRunning();
+    try {
+      removeScratch();
+    } catch {
+      // the process is ending: nothing more can be done about a directory that will not go
+    }
+  });
+  for (const [signal, number] of /** @type {[NodeJS.Signals, number][]} */ ([
+    ['SIGHUP', 1],
+    ['SIGINT', 2],
+    ['SIGTERM', 15],
+  ]))
+    process.on(signal, () => process.exit(128 + number));
 }
 
 /**

@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   DOCS_FAST_CHECK,
@@ -54,7 +55,7 @@ import {
   type StepResult,
   type VitestRunErrors,
 } from '../scripts/lib/verify-steps.mjs';
-import { copyListedFiles, endRunning, fingerprints, run as runCommand } from '../scripts/lib/verify-run.mjs';
+import { copyListedFiles, endRunning, fingerprints, removeScratch, run as runCommand, scratchDir } from '../scripts/lib/verify-run.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const tracked = () => execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -830,6 +831,92 @@ describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => 
     });
   });
 
+  it('a scratch directory is removed at the end of its step, and one left by a run that is gone is removed by the next', () => {
+    const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-scratchdir-')));
+    try {
+      // what a run ended with SIGKILL leaves: its copy of the tree, named after a process that is gone
+      const gone = spawnSync(process.execPath, ['-e', '0']).pid;
+      const left = path.join(parent, `tree-${gone}-AbCdEf`);
+      fs.mkdirSync(left);
+      fs.writeFileSync(path.join(left, 'draft.txt'), 'not committed\n');
+      // a copy of a run that is still going (this process stands in for it), and one too old to belong to any run
+      const live = path.join(parent, `tree-${process.pid}-GhIjKl`);
+      const old = path.join(parent, `tree-${process.pid}-MnOpQr`);
+      for (const d of [live, old]) fs.mkdirSync(d);
+      fs.utimesSync(old, new Date(Date.now() - 2 * 3600_000), new Date(Date.now() - 2 * 3600_000));
+      // never touched: other names
+      fs.mkdirSync(path.join(parent, 'tree-notes'));
+      fs.writeFileSync(path.join(parent, 'abc1234-20261218T000000Z.json'), '{}\n');
+
+      const dir = scratchDir(parent, 'tree-');
+      expect(path.basename(dir)).toMatch(new RegExp(`^tree-${process.pid}-`));
+      expect(fs.readdirSync(parent).sort()).toEqual(['abc1234-20261218T000000Z.json', path.basename(live), path.basename(dir), 'tree-notes'].sort());
+      fs.writeFileSync(path.join(dir, 'draft.txt'), 'not committed\n');
+      removeScratch(dir);
+      expect(fs.existsSync(dir)).toBe(false);
+      // removeScratch() with no argument removes whatever this process still holds
+      const [a, b] = [scratchDir(parent, 'tree-'), scratchDir(parent, 'tree-')];
+      removeScratch();
+      expect([a, b].map((d) => fs.existsSync(d))).toEqual([false, false]);
+      expect(fs.existsSync(live)).toBe(true);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it('an interrupted process removes its scratch copy and ends its running command (cleanUpOnExit, as verify.mjs installs it)', async () => {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-interrupt-')));
+    // what F12 does while gitleaks scans: a scratch copy that holds untracked content, and a command that runs on
+    const script = path.join(top, 'holder.mjs');
+    fs.writeFileSync(
+      script,
+      [
+        `import fs from 'node:fs';`,
+        `import path from 'node:path';`,
+        `import { cleanUpOnExit, run, scratchDir } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts/lib/verify-run.mjs')).href)};`,
+        `cleanUpOnExit();`,
+        `const dir = scratchDir(process.argv[2], 'tree-');`,
+        `fs.writeFileSync(path.join(dir, 'draft.txt'), 'not committed');`,
+        `try {`,
+        `  await run('sh', ['-c', 'echo $$ > "$PID_FILE"; exec sleep 300'], { env: process.env, timeoutMs: 600000 });`,
+        `} finally {`,
+        `  fs.writeFileSync(process.argv[2] + '/finally-ran', '');`, // a finally block does not run on process.exit
+        `}`,
+        '',
+      ].join('\n'),
+    );
+    let started = 0;
+    try {
+      for (const [signal, code] of [
+        ['SIGTERM', 143],
+        ['SIGINT', 130],
+        ['SIGHUP', 129],
+      ] as const) {
+        const parent = path.join(top, signal);
+        const pidFile = path.join(top, `${signal}.pid`);
+        fs.mkdirSync(parent);
+        const child = spawn(process.execPath, [script, parent], { env: { ...process.env, PID_FILE: pidFile }, stdio: 'ignore' });
+        const exit = new Promise<number | null>((resolve) => child.on('close', (c) => resolve(c)));
+        await expect.poll(() => fs.existsSync(pidFile) && Number(fs.readFileSync(pidFile, 'utf8')) > 0, { timeout: 8000, interval: 20 }).toBe(true);
+        started = Number(fs.readFileSync(pidFile, 'utf8'));
+        const copies = fs.readdirSync(parent);
+        expect(copies).toHaveLength(1);
+        expect(fs.readFileSync(path.join(parent, copies[0], 'draft.txt'), 'utf8')).toBe('not committed');
+        child.kill(signal);
+        expect(await exit, signal).toBe(code);
+        expect(fs.readdirSync(parent), signal).toEqual([]);
+        await expect.poll(() => ended(started), { timeout: 3000, interval: 50 }).toBe(true);
+      }
+    } finally {
+      try {
+        if (started) process.kill(started, 'SIGKILL');
+      } catch {
+        // already gone
+      }
+      fs.rmSync(top, { recursive: true, force: true });
+    }
+  });
+
   it('reports the exit code, the output, a missing binary and a signal; a command within its limit is left alone', async () => {
     expect(await runCommand('sh', ['-c', 'echo out; echo err >&2; exit 3'], { timeoutMs: 30_000 })).toMatchObject({
       code: 3,
@@ -916,6 +1003,10 @@ describe('npm run verify: the secret scan of the tree (F12)', () => {
     // a leak is a fail, also next to a file that could not be read
     expect(secretScanStatus({ history: 0, tree: 1, unreadable: ['a.md'], detail: 'leaks found: 1' })).toEqual({ status: 'fail', reason: 'gitleaks exit 0 (history) / 1 (tree): leaks found: 1' });
     expect(secretScanStatus({ history: 1, tree: 0, unreadable: [], detail: 'leaks found: 2' }).status).toBe('fail');
+    // a leak in the history is a fail also when the tree could not be scanned at all
+    const noTree = ['the tree was not scanned: its copy could not be made under output/verify (ENOSPC)'];
+    expect(secretScanStatus({ history: 1, tree: null, unreadable: [], detail: 'leaks found: 2', unfinished: noTree }).status).toBe('fail');
+    expect(secretScanStatus({ history: 0, tree: null, unreadable: [], detail: '', unfinished: noTree })).toEqual({ status: 'blocked', reason: `${noTree[0]}: no leak found in what was scanned` });
   });
 });
 

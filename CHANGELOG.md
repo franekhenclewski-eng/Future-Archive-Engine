@@ -286,6 +286,16 @@ cycles engine changelogs.
   have passed (`withoutReport`); F6 is blocked when it has nowhere to write its own report. Tests: "exits 2, never
   1, when it cannot verify or cannot write its report; the summary is printed all the same" and "a run that could
   not write its report is incomplete when it would have passed; a failure stays a failure".
+- **`npm run verify` F12: an interrupted secret scan left a copy of the working tree in the temporary directory.**
+  The copy for `gitleaks dir`, untracked files included, was made under the system temporary directory and removed
+  in a `finally` block, which does not run when the process is ended by a signal; nothing removed old copies. The
+  copy is now made inside the checkout, in the git-ignored `output/verify/tree-<pid>-…`, and removed when the step
+  ends and when verify gets SIGHUP, SIGINT or SIGTERM or stops on an error (`cleanUpOnExit` in
+  `scripts/lib/verify-run.mjs`). A run ended with SIGKILL still leaves it; the next F12 removes the copy of a
+  process that is gone. A leak that one of the two scans found is no longer dropped when the other could not run.
+  Tests: "an interrupted process removes its scratch copy and ends its running command (cleanUpOnExit, as
+  verify.mjs installs it)" and "a scratch directory is removed at the end of its step, and one left by a run that
+  is gone is removed by the next".
 
 ### Repository reorganization: verification, guards, documentation map
 
