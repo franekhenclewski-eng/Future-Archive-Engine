@@ -616,6 +616,32 @@ describe('bench-render reads the project it is given (it was hard-wired to ARCHI
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('a mistyped option or a --project without a value is refused, never read as the default project (ARCHIVE 001)', () => {
+    // the scratch projects tree holds only a testbed: reading ARCHIVE 001 would fail with ENOENT, rendering it with a
+    // real projects tree would render a protected film
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-bench-render-'));
+    try {
+      fs.mkdirSync(path.join(tmp, 'projects', 'testbed-reference-suite'), { recursive: true });
+      fs.copyFileSync(path.join(REPO, 'testbeds', 'testbed-reference-suite', 'project.json'), path.join(tmp, 'projects', 'testbed-reference-suite', 'project.json'));
+      const env = { ...process.env, FAE_PROJECTS_DIR: path.join(tmp, 'projects'), FAE_OUTPUT_DIR: path.join(tmp, 'output'), NODE_NO_WARNINGS: '1' };
+      const bench = (...args: string[]) =>
+        spawnSync(path.join(REPO, 'node_modules', '.bin', 'tsx'), [path.join(REPO, 'src', 'cli', 'bench-render.ts'), ...args], { cwd: REPO, env, encoding: 'utf8', timeout: 120_000 });
+      for (const [args, message] of [
+        [['preview', '--shots', 'S01', '--project'], /--project needs a value/],
+        [['preview', '--project', '--shots', 'S01'], /--project needs a value/],
+        [['preview', '--projct', 'testbed-reference-suite', '--shots', 'S01'], /unknown option --projct/],
+      ] as const) {
+        const r = bench(...args);
+        expect(r.status, args.join(' ')).not.toBe(0);
+        expect(r.stderr, args.join(' ')).toMatch(message);
+        expect(r.stderr, args.join(' ')).not.toMatch(/archive-001/);
+      }
+      expect(fs.existsSync(path.join(tmp, 'output', '_bench'))).toBe(false);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('docs/production/RENDERER_COMPARISON.md', () => {
