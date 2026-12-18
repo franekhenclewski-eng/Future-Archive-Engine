@@ -684,11 +684,18 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `:` or `|` follows" in `tests/local-paths.test.ts` (failed on the old code).
 - Committed records (`withoutLocalPaths` in `src/core/paths.ts`): a colour code (ESC) right before or after a local
   directory is a boundary, as in `redact` for the verify report. Playwright wraps each line of an error's call log in
-  colour codes when colours are on (the CLI in a terminal, or FORCE_COLOR), so a browser error line ending in the home
-  directory ("cannot write /home/user") kept it in the render stage's detail. ffmpeg and Blender print no colour codes
-  into a pipe (checked with Blender 5.0.1, also with FORCE_COLOR and PYTHON_COLORS); the change only matters for text
-  that has them. Test "rewrites a directory next to a colour code (ESC)" in `tests/local-paths.test.ts` (failed on the
-  old code).
+  colour codes when colours are on (TERM names a colour terminal, also with the output piped, or FORCE_COLOR; not on
+  CI), so a browser error line ending in the home directory ("cannot write /home/user") kept it in the render stage's
+  detail. ffmpeg and Blender print no colour codes into a pipe (checked with Blender 5.0.1, also with FORCE_COLOR and
+  PYTHON_COLORS); the change only matters for text that has them. Test "rewrites a directory next to a colour code
+  (ESC)" in `tests/local-paths.test.ts` (failed on the old code).
+- Committed records (`localPlaces`, `withoutLocalPaths` in `src/core/paths.ts`): a home directory that names the
+  filesystem root another way (HOME `/.`, `/tmp/..`) or is a link to it no longer has `/` alone written `~` (`a / b`
+  read `a ~ b`, and `~/…` was read back from `/`): such a HOME is unusable like `/`, so the user database's home
+  directory is used, and the resolved spelling of a link is never the filesystem root. The default-places test no
+  longer fails on a machine whose HOME names another directory than the user database. Test "never rewrites the
+  filesystem root alone, however the home directory names it" in `tests/local-paths.test.ts` (failed on the old
+  code).
 
 ### Repository reorganization: verification, guards, documentation map
 

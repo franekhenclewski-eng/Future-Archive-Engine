@@ -169,17 +169,25 @@ const within = (dir: string, parent: string) => {
   const r = path.relative(parent, dir);
   return r === '' || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r));
 };
-/** without trailing separators; '' for nothing, or for a filesystem root ('/', 'C:\\'), which is never replaced */
+/** a filesystem root: '/', 'C:\\' */
+const isFsRoot = (dir: string) => /^(?:[\\/]|[A-Za-z]:[\\/]?)$/.test(dir);
+/**
+ * without trailing separators; '' for nothing, or for a filesystem root, however it is written ('/', '//', '/.',
+ * '/tmp/..', 'C:\\'), which is never replaced
+ */
 const trimDir = (dir: string | undefined) => {
   if (!dir) return '';
   const d = dir.replace(/(?<=.)[\\/]+$/, '');
-  return /^(?:[\\/]|[A-Za-z]:[\\/]?)$/.test(d) ? '' : d;
+  return isFsRoot(d) || isFsRoot(path.resolve(d)) ? '' : d;
 };
-/** the directory as given and, when it differs and exists, as the system resolves it (a tool may print either) */
+/**
+ * the directory as given and, when it differs and exists, as the system resolves it (a tool may print either); never
+ * the filesystem root that a link to it resolves to
+ */
 const spellings = (dir: string) => {
   try {
     const real = fs.realpathSync.native(dir);
-    return real === dir ? [dir] : [dir, real];
+    return real === dir || isFsRoot(real) ? [dir] : [dir, real];
   } catch {
     return [dir];
   }
@@ -192,7 +200,8 @@ const BEFORE = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\x1b\[[\d;?]*[
  * punctuation that ends a sentence (a full stop, `!`, `?`, an ellipsis) when whitespace, a closing bracket, a quote,
  * `,`, `;`, `:`, `|`, a colour code or the end follows it (messages joined with `; ` or `, `; `/srv/fae.bak` and
  * `/srv/fae!x` are other names). Colour codes as in `redact` (scripts/lib/verify-steps.mjs): Playwright wraps each
- * line of an error's call log in them when colours are on (a terminal, FORCE_COLOR).
+ * line of an error's call log in them when colours are on: TERM names a colour terminal (also with the output piped)
+ * or FORCE_COLOR is set; not on CI.
  */
 const AFTER = String.raw`(?=$|[\\/\s'"\x60:;,()\[\]{}<>|\x1b]|[.!?]+(?:$|[\s'"\x60)\]}>,;:|\x1b]))`;
 
