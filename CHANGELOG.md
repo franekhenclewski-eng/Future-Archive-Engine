@@ -584,6 +584,26 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   the autofix, helper vertices stay out of the render mask, and an index outside the base mesh is still refused. Tests
   in `tests/appearance-delete-verts.test.ts`: two that run wherever python3 is installed, and a Blender test that
   dresses a generated body in shoes06 (heavy). All three failed on the old code.
+- Models: `fae models fetch` and every model load no longer say that a cached file which differs from its pin is being
+  replaced by a verified download when no download follows. The line came before the refusal with downloads off
+  (`FAE_OFFLINE=1` or "models" disabled) and the refusal behind a proxy without `NODE_USE_ENV_PROXY=1`, so the output
+  announced a replacement, then the fetch failed and left the file as it was. It is now logged only once the download
+  runs (`src/integrations/models/models.ts`; historical Graphify finding PR7-2). Test "says it replaces a cached file
+  that differs from its pin only when the download will run" in `tests/models-pinning.test.ts` (failed on the old code).
+- Hair: the L1 (clumps) level's `resolvedPoints` counts the points its own collision pass moved; it reported the count
+  of the L0 it was built from, so the L1 `clipping.resolvedPoints` in the stats of `npm run detail -- hair-export` was
+  L0's (on the e2e-01 fixture with 120 guides × 16 children, `long`: 563, was 4 600). Positions, widths, tints and
+  versions are unchanged (`src/engines/character-detail/hair/representations.ts`; historical Graphify finding PR1-1).
+  Test "L1 resolvedPoints counts the points L1's own collision pass moved, not those of L0" in
+  `tests/character-detail-hair.test.ts` (failed on the old code).
+- Hair collision: a point exactly at the centre of a radial solid (the head surface) is pushed out straight up to the
+  surface plus the margin, as a sphere, capsule or ellipsoid already pushes such a point, and `penetration` and
+  `touches` read it as inside. The ray from the centre has no direction there, so `projectInPlace` left the point
+  inside the head and the other two read it as outside. Results for points 1e-12 m or more from the centre are
+  bit-identical (800 000 seeded points on the e2e-01 head and torso surfaces), so `COLLISION_VERSION` stays 1.5.1
+  (`src/engines/character-detail/hair/collision.ts`; historical finding C-24 item 6). Test "is pushed out straight up
+  and counts as inside, as at the centre of a sphere, capsule or ellipsoid" in
+  `tests/character-detail-hair-collision-edges.test.ts` (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 
