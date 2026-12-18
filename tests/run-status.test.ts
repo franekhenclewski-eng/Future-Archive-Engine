@@ -83,7 +83,8 @@ const until = async (ok: () => boolean, ms = 10_000) => {
 
 /**
  * Every stage faked: the run reaches its end in milliseconds. The compose fake records the validation of the encoded
- * film as the real stage does; `evidence` decides whether QC records its verdict.
+ * film and the register fake the catalogue version, as the real stages do; `evidence` decides whether QC records its
+ * verdict.
  */
 const fakePipeline = (o: { evidence?: boolean; audio?: FakeStage } = {}) => {
   const report = { status: 'pass', production: { state: 'ready', blockers: [] } };
@@ -104,7 +105,10 @@ const fakePipeline = (o: { evidence?: boolean; audio?: FakeStage } = {}) => {
       if (o.evidence) ctx.entry.evidence = { ...ctx.entry.evidence, qc: 'pass' };
       return report;
     },
-    register: async () => ({ file: 'film.mp4', sha256: 'f'.repeat(64), bytes: 1, duration: 1 }),
+    register: async (ctx) => {
+      ctx.entry.evidence = { ...ctx.entry.evidence, registered: 1 };
+      return { file: 'film.mp4', sha256: 'f'.repeat(64), bytes: 1, duration: 1, version: 1 };
+    },
   };
 };
 

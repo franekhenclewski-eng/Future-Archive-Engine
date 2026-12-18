@@ -105,9 +105,12 @@ describe('run transitions', () => {
       const missing = entry('running');
       expect(transitionRun(missing, to, 'done')).toMatchObject({ from: 'running', to: 'failed', reason: `evidence missing: ${REQUIRED_EVIDENCE.join(', ')}` });
       expect(missing.status).toBe('failed');
-      // with the QC verdict only, the validation of the encoded film is still missing
+      // with the QC verdict only, the validation of the encoded film and the catalogue version are still missing
       const qcOnly = entry('running', { evidence: { qc: 'pass' } });
-      expect(transitionRun(qcOnly, to, 'done')).toMatchObject({ to: 'failed', reason: 'evidence missing: video' });
+      expect(transitionRun(qcOnly, to, 'done')).toMatchObject({ to: 'failed', reason: 'evidence missing: video, registered' });
+      // a film that passed QC and validation but was never registered in the catalogue is not a finished run
+      const unregistered = entry('running', { evidence: { qc: 'pass', video: { ok: true, at: 't1' } } });
+      expect(transitionRun(unregistered, to, 'done')).toMatchObject({ to: 'failed', reason: 'evidence missing: registered' });
       const failing = entry('running', { evidence: { ...COMPLETE, qc: 'fail' } });
       expect(transitionRun(failing, to, 'done').reason).toBe('evidence failed: qc (fail)');
       const invalid = entry('running', { evidence: { ...COMPLETE, video: { ok: false, at: 't1' } } });
@@ -116,10 +119,13 @@ describe('run transitions', () => {
       expect(transitionRun(ok, to, 'done', { evidence: { ...COMPLETE, qc: 'warn' } })).toMatchObject({ to, reason: 'done' });
       expect(ok.evidence).toEqual({ ...COMPLETE, qc: 'warn' });
     }
-    expect(REQUIRED_EVIDENCE).toEqual(['qc', 'video']);
-    // the list grows as packages land: a validated video and a registered version
-    const later = entry('running', { evidence: { qc: 'pass', video: { ok: false, at: 'x' } } });
-    expect(transitionRun(later, 'succeeded', 'done', { required: ['qc', 'video', 'registered'] }).reason).toBe('evidence missing: registered; evidence failed: video (validation failed)');
+    // the QC verdict, the validated video and the registered catalogue version
+    expect(REQUIRED_EVIDENCE).toEqual(['qc', 'video', 'registered']);
+    // what is missing and what failed are both named
+    const both = entry('running', { evidence: { qc: 'pass', video: { ok: false, at: 'x' } } });
+    expect(transitionRun(both, 'succeeded', 'done').reason).toBe('evidence missing: registered; evidence failed: video (validation failed)');
+    // a caller may still name a shorter list (a stage test that stops before register)
+    expect(transitionRun(entry('running', { evidence: { qc: 'pass' } }), 'succeeded', 'done', { required: ['qc'] }).to).toBe('succeeded');
     // stopped, failed, interrupted and cancelled need no evidence
     for (const to of ['stopped', 'failed', 'interrupted', 'cancelled'] as const) expect(transitionRun(entry('running'), to, 'x').to).toBe(to);
     expect(() => assertCompletionEvidence(entry('running'))).toThrow(EvidenceMissingError);
