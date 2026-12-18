@@ -67,6 +67,14 @@ describe('withoutLocalPaths', () => {
     for (const s of ['/srv/fae!x', '/srv/fae?x/y', '/home/user..x', '/home/user.bak.', '/srv/fae.d!']) expect(withoutLocalPaths(s, plain), s).toBe(s);
   });
 
+  it('rewrites a directory before sentence punctuation that `,`, `;`, `:` or `|` follows (messages joined with `; `)', () => {
+    // errors joined without a space before the separator, as `errors.join('; ')` does with messages that end a sentence
+    expect(withoutLocalPaths(['cannot write /srv/fae.', 'no space left in /home/user!', 'done'].join('; '), plain)).toBe('cannot write ..; no space left in ~!; done');
+    expect(withoutLocalPaths('/home/user., /srv/fae!: /home/user?| /srv/fae...;', plain)).toBe('~., .!: ~?| ....;');
+    // still other names: a letter, digit or another extension after the punctuation
+    for (const s of ['/srv/fae.bak', '/srv/fae!x', '/home/user2', '/srv/fae.tar.gz', '/home/user.d,', '/srv/fae.x;']) expect(withoutLocalPaths(s, plain), s).toBe(s);
+  });
+
   it('leaves Windows-style paths, other absolute paths and text without paths untouched', () => {
     for (const s of ['D:\\work\\fae\\assets\\fonts\\Inter-Medium.otf', '/usr/bin/ffmpeg exited 234', '/tmp/fae-run-x/S01.mp4', 'quality control failed', ''])
       expect(withoutLocalPaths(s, plain), s).toBe(s);

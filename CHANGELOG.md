@@ -676,6 +676,12 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `os.userInfo().homedir` through, and still catches `os.userInfo().username`. Test "writes the user database's home
   directory as ~ when HOME is empty, the filesystem root or another directory" in `tests/local-paths.test.ts` (failed
   on the old code).
+- Committed records (`withoutLocalPaths` in `src/core/paths.ts`): the checkout, the output directory and the home
+  directory are also rewritten before the punctuation that ends a sentence when `,`, `;`, `:` or `|` follows it, as
+  in messages joined with `; ` ("cannot write /srv/fae.; no space left in /home/user!; …"). These kept the path,
+  though each of those characters right after the directory's name already counted. `/srv/fae.bak`, `/srv/fae!x`,
+  `/home/user2` and `.tar.gz` stay as they are. Test "rewrites a directory before sentence punctuation that `,`, `;`,
+  `:` or `|` follows" in `tests/local-paths.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
