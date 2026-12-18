@@ -498,6 +498,12 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   a lock left before a reboot whose pid a live process has since taken is waited for. Linux boot ids are compared as
   before (`src/pipeline/dir-lock.ts`). Tests in `tests/dir-lock-boot.test.ts`, which hide the boot id and step the
   clock one hour between holder and waiter (failed on the old code).
+- `npm run verify`: a scratch directory that cannot be removed no longer stops the removal of the others.
+  `removeScratch()` with no argument (what `cleanUpOnExit` calls at exit) stopped at the first `rmSync` that threw, so
+  every directory after it kept its copy of the tree. It now tries them all, keeps each one that would not go listed for
+  a later call, and throws the first error at the end (`scripts/lib/verify-run.mjs`). F12 holds one copy at a time, so
+  verify itself never had a second copy to lose. Test "removeScratch() with no argument removes every other directory
+  when one will not go, keeps that one listed, and throws its error" in `tests/verify.test.ts` (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 

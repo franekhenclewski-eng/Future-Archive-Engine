@@ -147,12 +147,22 @@ function isRunning(pid) {
   }
 }
 
-/** Remove one scratch directory of this process, or all that are left. */
+/**
+ * Remove one scratch directory of this process, or all that are left. One that will not go does not stop the others:
+ * it stays listed, so a later call (the one `cleanUpOnExit` makes at exit) tries it again, and the first error is
+ * thrown once every directory was tried.
+ */
 export function removeScratch(dir) {
+  const errors = [];
   for (const d of dir ? [dir] : [...scratch]) {
-    fs.rmSync(d, { recursive: true, force: true });
-    scratch.delete(d);
+    try {
+      fs.rmSync(d, { recursive: true, force: true });
+      scratch.delete(d);
+    } catch (e) {
+      errors.push(e);
+    }
   }
+  if (errors.length) throw errors[0];
 }
 
 /**

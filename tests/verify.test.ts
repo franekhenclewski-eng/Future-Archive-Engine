@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DOCS_FAST_CHECK,
   GATES,
@@ -983,6 +983,29 @@ describe('npm run verify: running commands (scripts/lib/verify-run.mjs)', () => 
       expect([a, b].map((d) => fs.existsSync(d))).toEqual([false, false]);
       expect(fs.existsSync(live)).toBe(true);
     } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it('removeScratch() with no argument removes every other directory when one will not go, keeps that one listed, and throws its error', () => {
+    const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-scratchrm-')));
+    const [a, b] = [scratchDir(parent, 'tree-'), scratchDir(parent, 'tree-')];
+    for (const d of [a, b]) fs.writeFileSync(path.join(d, 'draft.txt'), 'not committed\n');
+    const realRm = fs.rmSync;
+    // the first will not go (a mount point, an immutable file, no permission): permission bits do not stop root
+    const stuck = vi.spyOn(fs, 'rmSync').mockImplementation((p, o) => {
+      if (p === a) throw Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${String(p)}'`), { code: 'EBUSY' });
+      return realRm(p, o);
+    });
+    try {
+      expect(() => removeScratch()).toThrow(expect.objectContaining({ code: 'EBUSY' }));
+      expect([a, b].map((d) => fs.existsSync(d))).toEqual([true, false]);
+      // the one that stayed is still this process's: the next call (the one at exit) removes it
+      stuck.mockRestore();
+      removeScratch();
+      expect(fs.existsSync(a)).toBe(false);
+    } finally {
+      stuck.mockRestore();
       fs.rmSync(parent, { recursive: true, force: true });
     }
   });
