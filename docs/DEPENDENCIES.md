@@ -272,10 +272,10 @@ Models and fonts are not npm packages:
 | `@types/opentype.js` | ^1.3.10 | 1.3.10 | dev | MIT | types |
 | `@types/three` | ^0.187.0 | 0.187.0 | dev | MIT | types |
 | `playwright` | 1.63.0 | 1.63.0 | dev | Apache-2.0 | headless Chromium driver (pinned to the pre-installed browser) |
-| `prettier` | 3.10.2 | 3.10.2 | dev | MIT | formatting |
-| `tsx` | ^4.23.15 | 4.23.15 | dev | MIT | run TypeScript |
+| `prettier` | 3.10.3 | 3.10.3 | dev | MIT | formatting |
+| `tsx` | ^4.23.16 | 4.23.16 | dev | MIT | run TypeScript |
 | `typescript` | ^5.9.3 | 5.9.3 | dev | Apache-2.0 | typecheck |
-| `vite` | ^8.4.1 | 8.4.1 | dev | MIT | runtime bundle |
+| `vite` | ^8.4.4 | 8.4.4 | dev | MIT | runtime bundle |
 | `vitest` | ^5.1.2 | 5.1.2 | dev | MIT | tests |
 
 ### All installed packages (184, from package-lock.json)
