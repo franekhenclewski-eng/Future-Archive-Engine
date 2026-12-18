@@ -60,8 +60,8 @@ checks the format of this file.
 
 ## Scope
 
-- The reviews of pull requests 1 to 9, up to review 16 of PR #7 (`162e088`), and reviews 1 and 2 of PR #15 (`33b17ff`,
-  `2c4e2de`): 204 findings as Graphify counted them, in 170 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
+- The reviews of pull requests 1 to 9, up to review 16 of PR #7 (`162e088`), and reviews 1 to 3 of PR #15 (`33b17ff`,
+  `2c4e2de`, `a8e926d`): 207 findings as Graphify counted them, in 173 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
   review of the same pull request is named in that review's header and in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
   and PR #6 descriptions). They were not raised in a pull request review.
@@ -98,10 +98,22 @@ Claims raised more than once. Check a new finding against this table first.
 
 ## Pull request 15
 
-Graphify posted no inline comment and no summary review for `33b17ff` or `2c4e2de`: their findings are in the check run
-"Graphify" of each commit and on its review page (read through Graphify's review status). Our triage is in the pull
-request comments [7851288576](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851288576) (review 1) and
-[7851635581](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851635581) (review 2).
+Graphify posted no inline comment and no summary review for `33b17ff`, `2c4e2de` or `a8e926d`: their findings are in the
+check run "Graphify" of each commit and on its review page (read through Graphify's review status). Our triage is in the pull
+request comments [7851288576](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851288576) (review 1),
+[7851635581](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851635581) (review 2) and
+[7852475797](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7852475797) (review 3).
+
+### Review 3 of `a8e926d`
+
+Reviewed SHA `a8e926d386cac90f8a9fecd94390edd79f233919`. Graphify reported 3 findings (3 bugs). P15-4 is a defect that
+`abe5aa0`, the fix of P15-2, brought in; its fix is in `8a5b941`. The fix of P15-5 is in `b4f65dc`.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P15-4 | `src/engines/character/system/asset-import.ts`:124, `validateMhclo` | A `delete_verts` list of many overlapping full-mesh ranges makes validation take a very long time, because every listed vertex is put in a set | STILL_OPEN | fixed in `8a5b941` (the count merges the listed spans, `distinctInSpans`); the set came in with `abe5aa0`. Probe: 50 000 lines of `0 - 18999` took 11 405 ms with the module of `d1b0f9a` and 50 ms with the fix, both counting 19 000. Test `tests/appearance.test.ts` "counts the vertices of overlapping spans without a value per vertex, so many full-mesh ranges stay cheap" (span edge cases, and that file under 3 s); the file passes, 25 of 25 | [comment 7852475797](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7852475797) | n/a |
+| P15-5 | `tests/drawtext-labels.test.ts`:151 (the lookdev-story check) | The test that lookdev-story draws its labels from label files only searches the CLI's source, so it passes with that path in dead code | STILL_OPEN | fixed in `b4f65dc` (the sheet is built by `writeStorySheet` in `src/cli/lookdev-story-sheet.ts`, which `lookdev-story.ts` calls). Test `tests/drawtext-labels.test.ts` "writes the lookdev-story sheet with each label read from its own file, and no text option" runs it with real FFmpeg and reads its debug log: no `text` option, and each `textfile` holds exactly its label; with the graph changed to a `text=` drawtext it fails (`expected [ 'S0', 'S1' ] to deeply equal []`); the file passes, 16 of 16 | [comment 7852475797](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7852475797) | n/a |
+| P15-6 | `tests/appearance-delete-verts.test.ts`:57, `read_with` | The test's fittings are written with a literal backslash-n, so the `delete_verts` header is never read as its own line | FALSE_POSITIVE | The line is inside the Python script the test keeps in a JavaScript template literal: `\\n` there is `\n` in the Python source, a newline. The test needs the header parsed (it expects `reads.helpers` to be `{ count: 181, max: 19157 }`), and it passes at `d1b0f9a`, 4 of 4, the Blender case included | [comment 7852475797](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7852475797) | n/a |
 
 ### Review 2 of `2c4e2de`
 
