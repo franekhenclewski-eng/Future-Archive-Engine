@@ -202,7 +202,9 @@ pass every rule and npm's own view unchanged.
   that CI runs first: with a lock whose package came from a `file:` tarball, its postinstall ran. It now runs the
   gate before `npm ci` and stops when it fails. It uses the new `--check-lock` mode of `scripts/deps-report.mjs`,
   the same check without the docs/DEPENDENCIES.md comparison, so a stale document does not stop a session. An option
-  the script does not know is an error (exit 2); it used to print the report and exit 0.
+  the script does not know is an error (exit 2); it used to print the report and exit 0. Its Node check, which runs
+  before the gate, reads `package.json` as JSON instead of with `require`: with a `package.json` folder holding an
+  `index.js` (or a `package.json.js` next to such a folder), `require` ran that file as code before the gate failed.
 - The success message says what was checked and no more. `docs/DEPENDENCIES.md` lists every rule, the order (the
   gate, `npm ci`, `npm run check`), and what the check does not cover: `bin` names, `engines`, `deprecated` text,
   whether a declared licence is true, the user and global npmrc and `npm_config_*` variables (`legacy-peer-deps`, for

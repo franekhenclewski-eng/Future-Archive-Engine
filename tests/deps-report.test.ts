@@ -1237,6 +1237,21 @@ describe('the gate before npm ci: the lock-only check and scripts/setup.sh', () 
     expect(npmrc.status).toBe(1);
     expect(npmrc.stderr).toContain('.npmrc: "registry=http://127.0.0.1:9/": not a reviewed setting');
     expect(installs(npmrc.calls)).toEqual([]);
+    // setup.sh reads package.json before the gate (engines.node): as JSON, never with require, which ran a
+    // package.json/index.js, or a package.json.js next to a package.json folder, as code before the gate failed
+    for (const file of ['package.json/index.js', 'package.json.js']) {
+      let dir = '';
+      const asCode = setup((d) => {
+        dir = d;
+        const pkg = fs.readFileSync(path.join(d, 'package.json'), 'utf8');
+        fs.rmSync(path.join(d, 'package.json'));
+        fs.mkdirSync(path.join(d, 'package.json'));
+        fs.writeFileSync(path.join(d, file), `require('fs').writeFileSync(${JSON.stringify(path.join(d, 'code-ran'))}, '');\nmodule.exports = ${pkg};\n`);
+      });
+      expect(asCode.status, file).toBe(1);
+      expect(fs.existsSync(path.join(dir, 'code-ran')), `${file} ran as code`).toBe(false);
+      expect(installs(asCode.calls), file).toEqual([]);
+    }
   });
 
   it('the gate runs with plain node: through `npm run`, the script-shell of the project .npmrc replaced the gate and passed', () => {
