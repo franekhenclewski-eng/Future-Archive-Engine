@@ -29,7 +29,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { TEMP_SUFFIX } from '../core/atomic-write.js';
-import { outDir, projectDir } from '../core/paths.js';
+import { ORIGIN_FILE, bindOutputOrigin, outDir, projectDir } from '../core/paths.js';
 import type { ProductionSpec } from '../core/schema.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { FRAME_MANIFEST, releaseFrames } from '../lib/media/frames.js';
@@ -531,6 +531,10 @@ export async function cleanProject(id: string, o: Omit<CleanOptions, 'currentRun
   return withDirLock(
     base,
     async () => {
+      // the output directory belongs to one projects tree, as for a run (bindOutputOrigin): judged against another
+      // tree's spec and catalogue, valid frames would read as stale, and pruning would write that tree's catalogue. A
+      // dry run writes nothing: it checks a recorded origin and binds none
+      if (!o.dryRun || fs.existsSync(path.join(base, ORIGIN_FILE))) bindOutputOrigin(base, path.dirname(projectDir(id)));
       const categories = new Set<CleanCategory>([...o.categories, 'temp']);
       const plan = await planClean(id, { ...o, categories });
       if (o.dryRun) {

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { outDir } from '../src/core/paths.js';
+import { ORIGIN_FILE, outDir } from '../src/core/paths.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { QUALITY, QUALITY_VERSIONS, profileHash } from '../src/engines/render/index.js';
 import { payloadHashOf } from '../src/engines/render/host/index.js';
@@ -476,6 +476,26 @@ describe('versions and outbox', () => {
     expect(r.keep.find((i) => i.rel === 'outputs/v0001-draft')?.reason).toMatch(/has no catalogue \(no catalogue\.json\), so a pinned version cannot be told from an orphan/);
     expect(r.keep.find((i) => i.rel === 'outbox/v0001-claude-file')?.reason).toMatch(/has no catalogue/);
   }, 60_000);
+});
+
+describe('the projects tree', () => {
+  it('refuses an output directory that belongs to another projects tree, as a run does (nothing is judged or removed)', async () => {
+    // frames kept by a run of another tree, whose spec has another seed: judged against this tree's spec they read as stale
+    const k = keptThreejs(S1, { facts: { seed: '999' } });
+    const other = path.join(root, 'other-projects');
+    fs.mkdirSync(other);
+    fs.writeFileSync(path.join(outDir(ID).base, ORIGIN_FILE), fs.realpathSync(other) + '\n');
+    await expect(cleanProject(ID, { categories: all('frames') })).rejects.toThrow(/belongs to the projects tree/);
+    await expect(cleanProject(ID, { categories: all('frames'), dryRun: true })).rejects.toThrow(/belongs to the projects tree/);
+    expect(pngs(k.dir)).toHaveLength(totalOf(S1));
+    // an output directory with no origin yet is bound to this tree, as the first run binds it (not by a dry run, which
+    // writes nothing)
+    fs.rmSync(path.join(outDir(ID).base, ORIGIN_FILE));
+    await cleanProject(ID, { categories: all(), dryRun: true });
+    expect(fs.existsSync(path.join(outDir(ID).base, ORIGIN_FILE))).toBe(false);
+    await cleanProject(ID, { categories: all() });
+    expect(fs.readFileSync(path.join(outDir(ID).base, ORIGIN_FILE), 'utf8').trim()).toBe(fs.realpathSync(path.join(root, 'projects')));
+  });
 });
 
 describe('the project id', () => {

@@ -108,7 +108,8 @@ removed and warns about what it could not.
 ### `fae clean` (clean.ts, cli/commands/clean.ts)
 
 `fae clean <id> [frames] [shots] [versions] [outbox] [--quality q] [--dry-run] [--yes] [--json]` takes the run lock at
-once (a run in progress makes it fail, naming the run and `fae cancel`). Without a category it is a dry run of all of
+once (a run in progress makes it fail, naming the run and `fae cancel`) and, as a run does, refuses an output directory
+that belongs to another projects tree (`.origin`; a dry run checks it and binds none). Without a category it is a dry run of all of
 them. Temporary files are always swept. The invariants, enforced in `planClean` and tested:
 
 1. Kept frames are released only when the shot's intermediate is verified for them: `state.json` records the shot as
