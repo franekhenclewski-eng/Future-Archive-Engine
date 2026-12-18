@@ -1,0 +1,343 @@
+{
+  "schemaVersion": 1,
+  "id": "testbed-lighting-matrix",
+  "archiveNumber": 909,
+  "title": "Testbed Lighting Matrix",
+  "topic": "Technical test scene: one staging under four lighting rigs from the look library, same air and grade",
+  "logline": "One researcher, one equipment case, one locked camera, four light rigs. Not a film of the series.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "minDuration": 5,
+    "maxDuration": 45
+  },
+  "concept": {
+    "title": "Testbed Lighting Matrix",
+    "premise": "A controlled scene that changes only the light.",
+    "hook": "Same room, four lights.",
+    "twist": "Only the rig changes.",
+    "ending": "The rigs are compared."
+  },
+  "setting": {
+    "location": "Signal laboratory (procedural)",
+    "era": "2031",
+    "description": "The lab-interior environment template under work lighting, used as a neutral technical set."
+  },
+  "cast": [
+    {
+      "id": "researcher",
+      "character": "researcher-hb04",
+      "role": "Researcher"
+    }
+  ],
+  "voice": {
+    "provider": "kokoro",
+    "voice": "af_heart",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "music": {
+    "cue": "quiet-hours",
+    "seed": 9
+  },
+  "seed": 909,
+  "shots": [
+    {
+      "id": "S01",
+      "beat": "hook",
+      "duration": 1.3,
+      "description": "Lighting matrix, clean laboratory rig (laboratory@1.0.0): the same staging as every other shot of this testbed.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Testbed",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [
+        {
+          "id": "case",
+          "asset": "equipment-case",
+          "at": [-0.35, 0, 1.6],
+          "rotationY": 0.4,
+          "scale": 1,
+          "params": {}
+        }
+      ],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [0.4, 0, 1.2],
+          "rotationY": 0.5,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "look",
+              "start": 0.2,
+              "target": "@case"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [1.6, 1.4, 4.2],
+          "target": [0.2, 1.0, 1.3]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "look": {
+        "lighting": "laboratory@1.0.0",
+        "atmosphere": "clear@1.0.0",
+        "grade": "cinematic-neutral@1.1.0"
+      }
+    },
+    {
+      "id": "S02",
+      "beat": "escalation",
+      "duration": 1.3,
+      "description": "Lighting matrix, low-key rig (low-key@1.0.0): the same staging as every other shot of this testbed.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Testbed",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [
+        {
+          "id": "case",
+          "asset": "equipment-case",
+          "at": [-0.35, 0, 1.6],
+          "rotationY": 0.4,
+          "scale": 1,
+          "params": {}
+        }
+      ],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [0.4, 0, 1.2],
+          "rotationY": 0.5,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "look",
+              "start": 0.2,
+              "target": "@case"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [1.6, 1.4, 4.2],
+          "target": [0.2, 1.0, 1.3]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "look": {
+        "lighting": "low-key@1.0.0",
+        "atmosphere": "clear@1.0.0",
+        "grade": "cinematic-neutral@1.1.0"
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "climax",
+      "duration": 1.3,
+      "description": "Lighting matrix, backlight and rim rig (backlight-rim@1.0.0): the same staging as every other shot of this testbed.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Testbed",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [
+        {
+          "id": "case",
+          "asset": "equipment-case",
+          "at": [-0.35, 0, 1.6],
+          "rotationY": 0.4,
+          "scale": 1,
+          "params": {}
+        }
+      ],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [0.4, 0, 1.2],
+          "rotationY": 0.5,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "look",
+              "start": 0.2,
+              "target": "@case"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [1.6, 1.4, 4.2],
+          "target": [0.2, 1.0, 1.3]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "look": {
+        "lighting": "backlight-rim@1.0.0",
+        "atmosphere": "clear@1.0.0",
+        "grade": "cinematic-neutral@1.1.0"
+      }
+    },
+    {
+      "id": "S04",
+      "beat": "resolution",
+      "duration": 1.3,
+      "description": "Lighting matrix, emergency rig (emergency@1.0.0): the same staging as every other shot of this testbed.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Testbed",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [
+        {
+          "id": "case",
+          "asset": "equipment-case",
+          "at": [-0.35, 0, 1.6],
+          "rotationY": 0.4,
+          "scale": 1,
+          "params": {}
+        }
+      ],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [0.4, 0, 1.2],
+          "rotationY": 0.5,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "look",
+              "start": 0.2,
+              "target": "@case"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "medium-wide",
+        "lens": 32,
+        "rig": {
+          "type": "static",
+          "position": [1.6, 1.4, 4.2],
+          "target": [0.2, 1.0, 1.3]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": false
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "look": {
+        "lighting": "emergency@1.0.0",
+        "atmosphere": "clear@1.0.0",
+        "grade": "cinematic-neutral@1.1.0"
+      }
+    }
+  ]
+}
