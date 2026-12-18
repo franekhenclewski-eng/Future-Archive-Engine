@@ -173,6 +173,12 @@ describe('scene keys', () => {
     expect(after['control-center#1']).toBe(base['control-center#1']);
   });
 
+  it('a scene key is a property of the spec: the same at every quality and either Cycles switch', () => {
+    const raw = read(HYBRID);
+    const keys = (q: string, c: boolean) => plan(raw, q, c).scenes.map((s) => s.sceneKey);
+    for (const q of QUALITY_ORDER) for (const c of [false, true]) expect(keys(q, c)).toEqual(keys('draft', false));
+  });
+
   it('a lighting edit changes exactly the key of that shot’s scene', () => {
     const raw = read(TEMPORAL);
     const keys = (r: Raw) => Object.fromEntries(plan(r).scenes.map((s) => [s.id, s.sceneKey]));
