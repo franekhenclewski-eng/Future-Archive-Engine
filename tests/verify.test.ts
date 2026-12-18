@@ -810,6 +810,21 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(redact(JSON.stringify({ out: 'a\n/work/fae/x\t/root/y\r/root/z', colour: '\x1b[2m/root/w' }), pairs)).toBe(JSON.stringify({ out: 'a\n./x\t~/y\r~/z', colour: '\x1b[2m~/w' }));
   });
 
+  it('redacts a path that ends a sentence in the JSON report: before the closing quote or a JSON escape (G7-33)', () => {
+    const pairs: [string, string][] = [
+      ['/work/fae', '.'],
+      ['/root', '~'],
+    ];
+    // verify.mjs redacts the report after JSON.stringify, where the full stop of a sentence is followed by the quote that
+    // ends the string, or by an escape (\n, \") instead of a real line break or quote
+    const record = { message: 'npm ci failed in /work/fae.', lines: 'Home is /root.\nnext', quoted: 'said "in /work/fae." then', ext: '/work/fae.bak and /root.d' };
+    const want = { message: 'npm ci failed in ..', lines: 'Home is ~.\nnext', quoted: 'said "in .." then', ext: '/work/fae.bak and /root.d' };
+    expect(redact(JSON.stringify(record), pairs)).toBe(JSON.stringify(want));
+    expect(redact(JSON.stringify(record, null, 2), pairs)).toBe(JSON.stringify(want, null, 2));
+    // the same text before JSON.stringify, as verify.mjs redacts a step's reason and output
+    expect(Object.values(record).map((t) => redact(t, pairs))).toEqual(Object.values(want));
+  });
+
   it('starts where the system knows no home directory: os.homedir() throws (HOME unset, a user with no passwd entry) (G7-28)', () => {
     // verify.mjs runs with os.homedir() throwing, as Node's does then; GIT_DIR names no repository, so the run stops at
     // its first git query, after it has set up its path redaction (PATHS)

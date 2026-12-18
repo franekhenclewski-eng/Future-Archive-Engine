@@ -601,8 +601,9 @@ export function redact(text, pairs) {
   let out = String(text);
   for (const [from, to] of [...pairs].filter(([f]) => f && f.length > 1).sort((a, b) => b[0].length - a[0].length)) {
     const esc = from.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // a boundary is a separator, quote, bracket or punctuation, or a full stop that ends a sentence ("in /x/repo.")
-    out = out.replace(new RegExp(before + esc + '(?=[/\\\\\\s\'"`):,;\\]]|\\.(?:\\s|$)|$)', 'gm'), to);
+    // a boundary is a separator, quote, bracket or punctuation, or a full stop that ends a sentence ("in /x/repo."): one
+    // followed by whitespace or the end, or, in the JSON report, by the quote that ends the string or an escape (\n, \")
+    out = out.replace(new RegExp(before + esc + '(?=[/\\\\\\s\'"`):,;\\]]|\\.(?:[\\s"\\\\]|$)|$)', 'gm'), to);
   }
   return out;
 }

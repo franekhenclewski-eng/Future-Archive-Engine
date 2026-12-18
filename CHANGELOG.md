@@ -259,6 +259,11 @@ cycles engine changelogs.
   `https://example.com/github.com/acme/tool` gave `acme/tool`, and steps P2 and P4 read the CI runs, settings and
   rulesets of that unrelated GitHub repository instead of being skipped. Test "reads a GitHub repository only from a
   remote whose host is github.com" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`'s report redacts a local path that ends a sentence in the JSON record too. `redact` runs on the
+  output of `JSON.stringify`, where the full stop after `in /work/fae.` is followed by the quote that ends the string
+  or by an escape such as `\n`, not by whitespace or the end of the text, so the path stayed in the `.json` report
+  (a vitest failure message, for one). Test "redacts a path that ends a sentence in the JSON report" in
+  `tests/verify.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
