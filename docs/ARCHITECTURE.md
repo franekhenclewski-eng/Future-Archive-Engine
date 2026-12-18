@@ -340,7 +340,10 @@ Approval is always a separate, human step.
   - `engineVersion`: package, git commit, runtime bundle hash, Node and every engine version, recorded in each
     history entry;
   - `withRetries`.
-- `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued. Every add, claim and
+- `queue.ts` — file queue (`output/queue.json`); orphaned jobs (a dead runner) are re-queued. A job records the runner
+  that claimed it as a lock records its owner, and a runner of this host is judged as a lock holder is (another kernel
+  boot, its pid gone, or its pid now a process started at another time); a job claimed by an older version or by a
+  runner of another host is judged by its pid alone. Every add, claim and
   complete reads, changes and writes `queue.json` while holding the directory lock of `output/`
   (`output/.run.lock`, `withDirLock`; a few milliseconds, polled every 20 ms, at most 60 s), so processes that change
   the queue at once never lose a job or claim one twice. Job ids are `job-<time base 36>-<8 random hex>`, unique in

@@ -131,7 +131,11 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   only when it is the job's run: a job claimed again keeps the run id of its previous attempt (an ended run) until its
   new run starts, and that run gets the request as it starts (`onStart`) and stops before its first stage. While the
   project's run lock cannot be read, `queue cancel` cancels the job and says that no run was asked to stop.
-  `completeJob` never queues a cancelled job again. `claimNext` recovers the jobs of a dead runner by their run: a run
+  `completeJob` never queues a cancelled job again. A runner is dead when it has certainly ended as a lock holder has
+  (`staleDirLock`: the job records its runner as a lock records its owner): `process.kill(pid, 0)` alone kept a job
+  `running` for ever once its runner's pid belonged to another process (a reboot, a wrap-around; internal review of the
+  run lifecycle, `tests/queue.test.ts`). A job claimed by an older version, or by a runner of another host, is still
+  judged by its pid alone. `claimNext` recovers the jobs of a dead runner by their run: a run
   that finished (`succeeded`, `awaiting-approval` or `stopped`, the ends `completeJob` records as `done`; the runner died
   before it recorded the job) makes the job `done`, never run again (a second run would make the film again: at final
   quality, another film awaiting approval); a cancelled run, or a run that did not finish and has a cancel request

@@ -4,6 +4,8 @@
  * Deliberately simple: one process drains the queue sequentially (each job is
  * itself parallel across shots). Jobs survive process restarts; a job left
  * "running" by a dead process is re-queued on the next `queue run`, unless its run was cancelled (or has a cancel request).
+ * A job records the runner that claimed it as a lock owner does (pid, host, boot, PID namespace, start time), so a runner
+ * whose pid another process has taken since (a reboot, a wrap-around) counts as dead, as a lock holder's would.
  *
  * Every change to queue.json (add, claim, complete, cancel) reads, changes and writes it while holding the directory
  * lock of the output directory (dir-lock.ts), so processes that change the queue at the same time never lose each
@@ -13,10 +15,11 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { paths } from '../core/paths.js';
 import type { QualityName } from '../engines/render/index.js';
-import { withDirLock } from './dir-lock.js';
+import { newOwner, staleDirLock, withDirLock, type DirLockOwner } from './dir-lock.js';
 import { RESUMABLE_STATUSES, runCancelRequest, transitionQueueJob, type CancelRequest, type QueueStatus } from './lifecycle.js';
 import { loadRecord, type HistoryEntry } from './production.js';
 
@@ -31,6 +34,8 @@ export interface QueueJob {
   finishedAt?: string;
   result?: string;
   pid?: number;
+  /** the queue runner that claimed the job, as a lock records its owner (absent on jobs claimed by older versions) */
+  runner?: DirLockOwner;
   /** the run of the job's latest attempt (production.json history) */
   runId?: string;
   /** who cancelled the job, when, and why */
@@ -95,6 +100,27 @@ function alive(pid?: number) {
   }
 }
 
+/**
+ * This thread as a queue runner: one owner, recorded on every job it claims, and shared by every copy of this module in
+ * the thread's realm (as dir-lock.ts keeps its tokens).
+ */
+const RUNNER = Symbol.for('future-archive-engine/queue/runner');
+const thisRunner = (): DirLockOwner => ((globalThis as unknown as Record<symbol, DirLockOwner | undefined>)[RUNNER] ??= newOwner('queue'));
+
+/**
+ * Whether the runner that claimed job `j` has certainly ended. One of this host is judged as a lock holder is
+ * (staleDirLock): another kernel boot, or in this PID namespace its pid gone or now a process started at another time
+ * (a pid reused after a reboot or a wrap-around: `process.kill(pid, 0)` alone took such a job for running for ever).
+ * This thread's own jobs are running. A job claimed by an older version (no runner recorded), or by a runner of
+ * another host, is judged by its pid alone, as before.
+ */
+function runnerEnded(j: QueueJob): boolean {
+  const r = j.runner;
+  if (!r || r.host !== os.hostname()) return !alive(j.pid);
+  if (r.token === thisRunner().token) return false;
+  return staleDirLock(r);
+}
+
 /** The history entry of a project's run, as production.json records it now (undefined: no such run, or no record). */
 export function recordedRun(project: string, runId: string): Pick<HistoryEntry, 'status' | 'cancel' | 'runner' | 'finishedAt'> | undefined {
   try {
@@ -128,7 +154,7 @@ export function claimNext(opts: ClaimOptions = {}): Promise<QueueJob | undefined
   const cancelOf = opts.cancelOf ?? runCancelRequest;
   return updateQueue((jobs) => {
     for (const j of jobs) {
-      if (j.status !== 'running' || alive(j.pid)) continue;
+      if (j.status !== 'running' || !runnerEnded(j)) continue;
       const run = j.runId ? runOf(j.project, j.runId) : undefined;
       if (run && FINISHED_RUN.has(run.status)) {
         // a second run would make the film again (at final quality: another film awaiting approval)
@@ -151,7 +177,7 @@ export function claimNext(opts: ClaimOptions = {}): Promise<QueueJob | undefined
     const job = jobs.find((j) => j.status === 'queued' && !opts.skip?.has(j.id));
     if (job) {
       transitionQueueJob(job, 'running');
-      Object.assign(job, { startedAt: new Date().toISOString(), pid: process.pid, attempts: job.attempts + 1 });
+      Object.assign(job, { startedAt: new Date().toISOString(), pid: process.pid, runner: thisRunner(), attempts: job.attempts + 1 });
     }
     return job;
   });

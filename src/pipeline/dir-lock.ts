@@ -134,7 +134,8 @@ export function bootsDiffer(a: string | undefined, b: string | undefined): boole
  */
 const fromAnotherBoot = (owner: DirLockOwner) => owner.host === os.hostname() && owner.bootId?.[0] === 'b' && bootsDiffer(owner.bootId, bootId());
 
-function newOwner(role?: DirLockOwner['role']): DirLockOwner {
+/** A new owner for this process's thread (a fresh token): as a lock records it, and as the queue records a job's runner. */
+export function newOwner(role?: DirLockOwner['role']): DirLockOwner {
   const pidNs = pidNamespace();
   const started = processStart(process.pid);
   return {

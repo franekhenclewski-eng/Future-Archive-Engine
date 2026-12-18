@@ -11,7 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
-import { DIR_LOCK_FILE, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { DIR_LOCK_FILE, bootId, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
 import { IllegalTransitionError } from '../src/pipeline/lifecycle.js';
 import { attachRun, cancelJob, cancelJobByRun, claimNext, completeJob, deferJob, enqueue, readQueue, type QueueJob } from '../src/pipeline/queue.js';
 
@@ -190,6 +190,36 @@ describe('queue lifecycle', () => {
     expect(readQueue()[0]).toMatchObject({ cancel: { by: 'tester', reason: 'stop' }, result: 'run run-a was cancelled' });
     // when its run ended, not when its first attempt did
     expect(readQueue()[0].finishedAt).toBe('2026-12-15T10:00:01.000Z');
+  });
+
+  it.runIf(fs.existsSync('/proc/self/ns/pid'))('recovers the job of a dead runner whose pid another process has taken since (a reboot, a wrap-around)', async () => {
+    // the process that has the dead runner's pid now: alive, but started at another time than the runner did
+    const other = spawn('sleep', ['30'], { stdio: 'ignore' });
+    try {
+      for (let i = 0; i < 200 && !processStart(other.pid!); i++) await sleep(10);
+      const pidNs = fs.readlinkSync('/proc/self/ns/pid');
+      const runner = (o: Partial<DirLockOwner>): DirLockOwner => ({ pid: other.pid!, host: os.hostname(), token: crypto.randomUUID(), since: 't', pidNs, bootId: bootId(), role: 'queue', ...o });
+      const live = runner({ pid: process.ppid, started: processStart(process.ppid) }); // another runner, still running
+      writeJobs([
+        job('a', { status: 'running', pid: other.pid, attempts: 1, runner: runner({ started: String(Number(processStart(other.pid!)) - 1000) }) }),
+        job('b', { status: 'running', pid: other.pid, attempts: 1, runner: runner({ started: processStart(other.pid!), bootId: bootId()[0] === 'b' ? 'b0123456789abcdef' : bootId() }) }),
+        job('c', { status: 'running', pid: process.ppid, attempts: 1, runner: live }),
+      ]);
+      const claimed = await claimNext();
+      expect(claimed).toMatchObject({ id: 'a', status: 'running', attempts: 2, pid: process.pid, runner: { pid: process.pid, host: os.hostname(), role: 'queue' } });
+      // b: its runner's machine has booted since (a kernel boot id), whatever has its pid now; c: its runner runs
+      expect(readQueue().map((j) => [j.id, j.status])).toEqual([
+        ['a', 'running'],
+        ['b', bootId()[0] === 'b' ? 'queued' : 'running'],
+        ['c', 'running'],
+      ]);
+      // the next claim of this runner leaves its own running job alone
+      const next = await claimNext();
+      expect(readQueue().find((j) => j.id === 'a')).toMatchObject({ status: 'running', attempts: 2 });
+      expect(next?.id).toBe(bootId()[0] === 'b' ? 'b' : undefined);
+    } finally {
+      other.kill();
+    }
   });
 
   // Review fix: a runner that died after its run had finished (recorded succeeded, awaiting approval or stopped) but

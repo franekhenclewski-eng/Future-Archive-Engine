@@ -319,6 +319,16 @@ version changes.
   also named in the error, which said only "Unexpected end of JSON input" (`loadState` in `src/pipeline/state.ts`).
   Test "leaves no log file open when a run fails before it is recorded (a damaged state.json)" in
   `tests/run-lifecycle.test.ts` (failed on the old code: three failed runs left three log files open).
+- Queue: a job left `running` by a queue runner that died is recovered when the runner's pid now belongs to another
+  process. `claimNext` took a job for running while `process.kill(pid, 0)` succeeded, and after a reboot or a pid
+  wrap-around that pid is often another process's: the job stayed `running` for ever and `fae queue run` printed "queue
+  empty". A job now records the runner that claimed it as a lock records its owner (`runner`: pid, host, boot, PID
+  namespace, start time), and a runner of this host is judged as a lock holder is (`staleDirLock`: another kernel boot,
+  its pid gone, or its pid now a process started at another time); a runner's own jobs stay its own. A job claimed by
+  an older version records no runner and, like a job of another host's runner, is still judged by its pid alone.
+  `docs/ARCHITECTURE.md` and `docs/production/adr/ADR-035-production-lifecycle.md` say so. Test "recovers the job of a
+  dead runner whose pid another process has taken since (a reboot, a wrap-around)" in `tests/queue.test.ts` (failed on
+  the old code: no job was claimed).
 
 ### Repository reorganization: verification, guards, documentation map
 
