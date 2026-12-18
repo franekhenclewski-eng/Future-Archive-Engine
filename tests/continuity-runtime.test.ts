@@ -69,6 +69,13 @@ describe.skipIf(!HAS_CHROMIUM)('continuity in the runtime (Chromium)', () => {
     expect(s0203.distanceM).toBeLessThanOrEqual(0.05);
     expect(s0203.headingDeg).toBeLessThanOrEqual(5);
     expect(resolved.unmeasured).toEqual([]);
+    // measured: the operator ends S03 turned to the key he presses (about 26°) and starts S04 (offscreen) facing the
+    // console again; that is the one cut for review, and a review item moves no verdict
+    const review = resolved.state.filter((s) => s.review);
+    expect(review.map((s) => `${s.previousShot}→${s.shot} ${s.cast}`)).toEqual(['S03→S04 operator']);
+    expect(review[0].distanceM).toBeLessThanOrEqual(0.05);
+    expect(review[0].headingDeg).toBeGreaterThan(20);
+    expect(review[0].headingDeg).toBeLessThan(30);
     // the camera of every drawn frame of every shot: no jump (camera continuity, report-only)
     expect(Object.fromEntries(shots.map((s) => [s.record.shot, s.camera!.findings]))).toEqual({ S01: [], S02: [], S03: [], S04: [], S05: [] });
     expect(continuityCheck(facts, resolved).status).toBe('pass');
