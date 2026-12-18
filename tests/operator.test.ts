@@ -22,9 +22,11 @@ describe('operator recorded with approvals', () => {
     expect(fs.readFileSync(path.join(SRC, 'cli', 'command.ts'), 'utf8')).toMatch(/export const operator = \(\) => operatorName\(\);/);
     for (const f of ['main.ts', path.join('commands', 'approve.ts'), path.join('commands', '_run.ts')])
       expect(fs.readFileSync(path.join(SRC, 'cli', f), 'utf8')).toMatch(/import \{[^}]*\boperator\b[^}]*\} from '\.{1,2}\/command\.js';/);
-    const readers = (fs.readdirSync(SRC, { recursive: true }) as string[])
-      .filter((f) => /\.(ts|mjs|js)$/.test(f))
-      .filter((f) => /\buserInfo\s*\(|process\.env\.(USER|LOGNAME|USERNAME)\b/.test(fs.readFileSync(path.join(SRC, f), 'utf8')));
+    // os.userInfo().homedir is no user name: src/core/paths.ts reads it to write the home directory as ~ in records
+    const readsUser = /\buserInfo\s*\((?!\)\.homedir\b)|process\.env\.(USER|LOGNAME|USERNAME)\b/;
+    for (const s of ['os.userInfo().username', 'const { username } = os.userInfo();', 'os.userInfo({ encoding: "utf8" })']) expect(readsUser.test(s), s).toBe(true);
+    expect(readsUser.test('os.userInfo().homedir')).toBe(false);
+    const readers = (fs.readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.(ts|mjs|js)$/.test(f)).filter((f) => readsUser.test(fs.readFileSync(path.join(SRC, f), 'utf8')));
     expect(readers).toEqual([]);
   });
 });

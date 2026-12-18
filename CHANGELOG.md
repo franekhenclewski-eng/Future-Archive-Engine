@@ -671,6 +671,36 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `src/cli/commands/` as well, and names each place by file and line; test "`fae characters
   check` reads the identities file from the checkout, whatever the working directory" in
   `tests/character-visual-poc.test.ts`. Both failed on the old code.
+- Committed records (`localPlaces` and `withoutLocalPaths` in `src/core/paths.ts`): the home directory is written `~`
+  as HOME gives it and as the user database does (`os.userInfo().homedir`), each only when it is an absolute path
+  other than the filesystem root, as `npm run verify` already did for its report. With HOME empty, `/` or `//`, no
+  home directory was rewritten, and with HOME naming another directory, the user's own one was not: an error naming
+  `/home/user/…` then kept it in `production.json`. `~/…` in a record is still read back from HOME's directory when
+  it is usable (`resolveRecordedPath`), else from the user database's. A user database that knows no user (no passwd
+  entry) adds nothing. `tests/operator.test.ts`, which keeps sources from reading the OS user name, lets
+  `os.userInfo().homedir` through, and still catches `os.userInfo().username`. Test "writes the user database's home
+  directory as ~ when HOME is empty, the filesystem root or another directory" in `tests/local-paths.test.ts` (failed
+  on the old code).
+- Committed records (`withoutLocalPaths` in `src/core/paths.ts`): the checkout, the output directory and the home
+  directory are also rewritten before the punctuation that ends a sentence when `,`, `;`, `:` or `|` follows it, as
+  in messages joined with `; ` ("cannot write /srv/fae.; no space left in /home/user!; …"). These kept the path,
+  though each of those characters right after the directory's name already counted. `/srv/fae.bak`, `/srv/fae!x`,
+  `/home/user2` and `.tar.gz` stay as they are. Test "rewrites a directory before sentence punctuation that `,`, `;`,
+  `:` or `|` follows" in `tests/local-paths.test.ts` (failed on the old code).
+- Committed records (`withoutLocalPaths` in `src/core/paths.ts`): a colour code (ESC) right before or after a local
+  directory is a boundary, as in `redact` for the verify report. Playwright wraps each line of an error's call log in
+  colour codes when colours are on (TERM names a colour terminal, also with the output piped, or FORCE_COLOR; not on
+  CI), so a browser error line ending in the home directory ("cannot write /home/user") kept it in the render stage's
+  detail. ffmpeg and Blender print no colour codes into a pipe (checked with Blender 5.0.1, also with FORCE_COLOR and
+  PYTHON_COLORS); the change only matters for text that has them. Test "rewrites a directory next to a colour code
+  (ESC)" in `tests/local-paths.test.ts` (failed on the old code).
+- Committed records (`localPlaces`, `withoutLocalPaths` in `src/core/paths.ts`): a home directory that names the
+  filesystem root another way (HOME `/.`, `/tmp/..`) or is a link to it no longer has `/` alone written `~` (`a / b`
+  read `a ~ b`, and `~/…` was read back from `/`): such a HOME is unusable like `/`, so the user database's home
+  directory is used, and the resolved spelling of a link is never the filesystem root. The default-places test no
+  longer fails on a machine whose HOME names another directory than the user database. Test "never rewrites the
+  filesystem root alone, however the home directory names it" in `tests/local-paths.test.ts` (failed on the old
+  code).
 
 ### Repository reorganization: verification, guards, documentation map
 

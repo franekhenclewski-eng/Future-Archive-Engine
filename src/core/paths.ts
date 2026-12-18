@@ -135,23 +135,33 @@ export interface LocalPlaces {
   root: string;
   /** the output directory, written `$FAE_OUTPUT_DIR` when it is outside the checkout (inside it, it is part of `.`) */
   output?: string;
-  /** the home directory, written `~` (never when it is the filesystem root) */
+  /** the home directory, written `~` (never when it is the filesystem root); `~/…` in a record is read back from it */
   home?: string;
+  /** the user database's home directory when HOME names another one: also written `~`, never read back */
+  userHome?: string;
 }
 
+/** the home directory `read` gives when it is an absolute path other than the filesystem root, else undefined */
+const homeFrom = (read: () => string) => {
+  try {
+    const dir = read();
+    return path.isAbsolute(dir) && trimDir(dir) ? dir : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
- * This checkout, its output directory and this user's home directory, as they are now. No home directory when the
- * system knows none: os.homedir() throws when HOME is unset and the user has no passwd entry, and a run must still
- * record its result then.
+ * This checkout, its output directory and this user's home directory, as they are now: as HOME gives it
+ * (os.homedir()), else as the user database does (os.userInfo().homedir), which is also `userHome` when HOME names
+ * another one. HOME can be empty, `/` or another directory while tools still print the user's own home
+ * directory, which names them. No home directory when the system knows none: both throw when HOME is unset and the
+ * user has no passwd entry, and a run must still record its result then.
  */
 export function localPlaces(): LocalPlaces {
-  let home: string | undefined;
-  try {
-    home = os.homedir();
-  } catch {
-    home = undefined;
-  }
-  return { root: paths.root, output: paths.output, home };
+  const home = homeFrom(() => os.homedir());
+  const user = homeFrom(() => os.userInfo().homedir);
+  return { root: paths.root, output: paths.output, home: home ?? user, userHome: home && user !== home ? user : undefined };
 }
 
 /** Is `dir` the directory `parent` or inside it? */
@@ -159,30 +169,41 @@ const within = (dir: string, parent: string) => {
   const r = path.relative(parent, dir);
   return r === '' || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r));
 };
-/** without trailing separators; '' for nothing, or for a filesystem root ('/', 'C:\\'), which is never replaced */
+/** a filesystem root: '/', 'C:\\' */
+const isFsRoot = (dir: string) => /^(?:[\\/]|[A-Za-z]:[\\/]?)$/.test(dir);
+/**
+ * without trailing separators; '' for nothing, or for a filesystem root, however it is written ('/', '//', '/.',
+ * '/tmp/..', 'C:\\'), which is never replaced
+ */
 const trimDir = (dir: string | undefined) => {
   if (!dir) return '';
   const d = dir.replace(/(?<=.)[\\/]+$/, '');
-  return /^(?:[\\/]|[A-Za-z]:[\\/]?)$/.test(d) ? '' : d;
+  return isFsRoot(d) || isFsRoot(path.resolve(d)) ? '' : d;
 };
-/** the directory as given and, when it differs and exists, as the system resolves it (a tool may print either) */
+/**
+ * the directory as given and, when it differs and exists, as the system resolves it (a tool may print either); never
+ * the filesystem root that a link to it resolves to
+ */
 const spellings = (dir: string) => {
   try {
     const real = fs.realpathSync.native(dir);
-    return real === dir ? [dir] : [dir, real];
+    return real === dir || isFsRoot(real) ? [dir] : [dir, real];
   } catch {
     return [dir];
   }
 };
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** what may come right before a path in tool output: start of text, a delimiter, or a file:// URL */
-const BEFORE = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://)`;
+/** what may come right before a path in tool output: start of text, a delimiter, a file:// URL or a colour code */
+const BEFORE = String.raw`(?<=^|[\s'"\x60=:;,()\[\]{}<>|]|file://|\x1b\[[\d;?]*[A-Za-z])`;
 /**
- * what may come right after a directory's own name: a separator, a delimiter or the end, or the punctuation that ends a
- * sentence (a full stop, `!`, `?`, an ellipsis) when whitespace, a closing bracket, a quote or the end follows it
- * (`/srv/fae.bak` and `/srv/fae!x` are other names)
+ * what may come right after a directory's own name: a separator, a delimiter, a colour code (ESC) or the end, or the
+ * punctuation that ends a sentence (a full stop, `!`, `?`, an ellipsis) when whitespace, a closing bracket, a quote,
+ * `,`, `;`, `:`, `|`, a colour code or the end follows it (messages joined with `; ` or `, `; `/srv/fae.bak` and
+ * `/srv/fae!x` are other names). Colour codes as in `redact` (scripts/lib/verify-steps.mjs): Playwright wraps each
+ * line of an error's call log in them when colours are on: TERM names a colour terminal (also with the output piped)
+ * or FORCE_COLOR is set; not on CI.
  */
-const AFTER = String.raw`(?=$|[\\/\s'"\x60:;,()\[\]{}<>|]|[.!?]+(?:$|[\s'"\x60)\]}>]))`;
+const AFTER = String.raw`(?=$|[\\/\s'"\x60:;,()\[\]{}<>|\x1b]|[.!?]+(?:$|[\s'"\x60)\]}>,;:|\x1b]))`;
 
 /**
  * Text for a committed record, such as a tool's error message: the checkout written `.`, an output directory outside it
@@ -195,11 +216,11 @@ const AFTER = String.raw`(?=$|[\\/\s'"\x60:;,()\[\]{}<>|]|[.!?]+(?:$|[\s'"\x60)\
 export function withoutLocalPaths(text: string, places: LocalPlaces = localPlaces()): string {
   const root = trimDir(places.root);
   const output = trimDir(places.output);
-  const home = trimDir(places.home);
+  const homes = [trimDir(places.home), trimDir(places.userHome)];
   const names: Array<[string, string]> = [];
   if (root) names.push(...spellings(root).map((d): [string, string] => [d, '.']));
   if (output && !(root && within(output, root))) names.push(...spellings(output).map((d): [string, string] => [d, '$FAE_OUTPUT_DIR']));
-  if (home) names.push(...spellings(home).map((d): [string, string] => [d, '~']));
+  for (const home of homes) if (home) names.push(...spellings(home).map((d): [string, string] => [d, '~']));
   if (!text || !names.length) return text;
   names.sort((a, b) => b[0].length - a[0].length); // stable: of one spelling, the checkout comes before the others
   const as = new Map<string, string>();

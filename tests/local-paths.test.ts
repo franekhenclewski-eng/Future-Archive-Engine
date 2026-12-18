@@ -67,6 +67,44 @@ describe('withoutLocalPaths', () => {
     for (const s of ['/srv/fae!x', '/srv/fae?x/y', '/home/user..x', '/home/user.bak.', '/srv/fae.d!']) expect(withoutLocalPaths(s, plain), s).toBe(s);
   });
 
+  it('rewrites a directory before sentence punctuation that `,`, `;`, `:` or `|` follows (messages joined with `; `)', () => {
+    // errors joined without a space before the separator, as `errors.join('; ')` does with messages that end a sentence
+    expect(withoutLocalPaths(['cannot write /srv/fae.', 'no space left in /home/user!', 'done'].join('; '), plain)).toBe('cannot write ..; no space left in ~!; done');
+    expect(withoutLocalPaths('/home/user., /srv/fae!: /home/user?| /srv/fae...;', plain)).toBe('~., .!: ~?| ....;');
+    // still other names: a letter, digit or another extension after the punctuation
+    for (const s of ['/srv/fae.bak', '/srv/fae!x', '/home/user2', '/srv/fae.tar.gz', '/home/user.d,', '/srv/fae.x;']) expect(withoutLocalPaths(s, plain), s).toBe(s);
+  });
+
+  it('rewrites a directory next to a colour code (ESC): Playwright colours the lines of a call log', () => {
+    // a browser launch failure as Playwright reports it with colours on (TERM names a colour terminal, also piped, or
+    // FORCE_COLOR): the browser's own error lines appear plain under "Browser logs" and dimmed under "Call log"
+    const launch = [
+      'browserType.launch: Target page, context or browser has been closed',
+      'Browser logs:',
+      '[pid=7908][err] cannot write /home/user',
+      'Call log:',
+      '\x1b[2m  - [pid=7908][err] cannot write /home/user\x1b[22m',
+      '\x1b[2m  - [pid=7908][err] /srv/fae.\x1b[22m',
+      '',
+    ].join('\n');
+    expect(withoutLocalPaths(launch, plain)).toBe(
+      [
+        'browserType.launch: Target page, context or browser has been closed',
+        'Browser logs:',
+        '[pid=7908][err] cannot write ~',
+        'Call log:',
+        '\x1b[2m  - [pid=7908][err] cannot write ~\x1b[22m',
+        '\x1b[2m  - [pid=7908][err] ..\x1b[22m',
+        '',
+      ].join('\n'),
+    );
+    // a path right after a colour code, as a coloured `<path>: <error>` line starts
+    expect(withoutLocalPaths('\x1b[1;31m/home/user/x.mp4: No such file or directory\x1b[0m', plain)).toBe('\x1b[1;31m~/x.mp4: No such file or directory\x1b[0m');
+    expect(withoutLocalPaths('\x1b[0;33m/srv/fae\x1b[0m', plain)).toBe('\x1b[0;33m.\x1b[0m');
+    // other names stay
+    for (const s of ['\x1b[1m/srv/fae2\x1b[0m', '\x1b[1m/srv/fae.bak\x1b[0m', '\x1b[1mx/srv/fae\x1b[0m']) expect(withoutLocalPaths(s, plain), JSON.stringify(s)).toBe(s);
+  });
+
   it('leaves Windows-style paths, other absolute paths and text without paths untouched', () => {
     for (const s of ['D:\\work\\fae\\assets\\fonts\\Inter-Medium.otf', '/usr/bin/ffmpeg exited 234', '/tmp/fae-run-x/S01.mp4', 'quality control failed', ''])
       expect(withoutLocalPaths(s, plain), s).toBe(s);
@@ -75,6 +113,20 @@ describe('withoutLocalPaths', () => {
   it('ignores a home directory that is the filesystem root, and a missing one', () => {
     expect(withoutLocalPaths('/var/log/x and /srv/fae/y', { root: '/srv/fae', home: '/' })).toBe('/var/log/x and ./y');
     expect(withoutLocalPaths('/var/log/x and /srv/fae/y', { root: '/srv/fae', home: '' })).toBe('/var/log/x and ./y');
+  });
+
+  it('never rewrites the filesystem root alone, however the home directory names it (`/.`, `/tmp/..`, a link to `/`)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-local-paths-'));
+    const link = path.join(dir, 'root-link');
+    try {
+      fs.symlinkSync(path.parse(dir).root, link);
+      for (const home of ['/.', '//.', '/tmp/..', link]) expect(withoutLocalPaths('a / b, /: c and /var/log/x in /srv/fae', { root: '/srv/fae', home }), home).toBe('a / b, /: c and /var/log/x in .');
+      // the link itself is the home directory as HOME names it
+      expect(withoutLocalPaths(`${link}/x`, { root: '/srv/fae', home: link })).toBe('~/x');
+    } finally {
+      fs.rmSync(link, { force: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('writes the checkout as `.` when it is also the home directory', () => {
@@ -96,16 +148,29 @@ describe('withoutLocalPaths', () => {
   });
 
   it('uses this checkout, its output directory and this home directory by default', () => {
-    expect(localPlaces()).toEqual({ root: paths.root, output: paths.output, home: os.homedir() });
-    expect(withoutLocalPaths(`Loading font file '${path.join(paths.root, 'assets', 'fonts', 'Inter-Medium.otf')}'`)).toBe(
-      `Loading font file '.${path.sep}${path.join('assets', 'fonts', 'Inter-Medium.otf')}'`,
-    );
-    expect(withoutLocalPaths(`error in ${paths.root}`)).not.toContain(paths.root);
+    // HOME and the user database name one home directory here, whatever this machine's HOME is: the test below covers
+    // HOME empty, `/` or naming another directory
+    const homedir = vi.spyOn(os, 'homedir').mockReturnValue('/home/user');
+    const userInfo = vi.spyOn(os, 'userInfo').mockImplementation(() => ({ uid: 1000, gid: 1000, username: 'user', homedir: '/home/user', shell: '/bin/sh' }));
+    try {
+      expect(localPlaces()).toEqual({ root: paths.root, output: paths.output, home: '/home/user' });
+      expect(withoutLocalPaths(`Loading font file '${path.join(paths.root, 'assets', 'fonts', 'Inter-Medium.otf')}'`)).toBe(
+        `Loading font file '.${path.sep}${path.join('assets', 'fonts', 'Inter-Medium.otf')}'`,
+      );
+      expect(withoutLocalPaths(`error in ${paths.root}`)).not.toContain(paths.root);
+    } finally {
+      homedir.mockRestore();
+      userInfo.mockRestore();
+    }
   });
 
   it('works where the system knows no home directory (os.homedir() throws: HOME unset, a user with no passwd entry)', () => {
     const homedir = vi.spyOn(os, 'homedir').mockImplementation(() => {
       throw new Error('A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)');
+    });
+    // no passwd entry: the user database knows no home directory either
+    const userInfo = vi.spyOn(os, 'userInfo').mockImplementation(() => {
+      throw new Error('A system error occurred: uv_os_get_passwd returned ENOENT (no such file or directory)');
     });
     try {
       expect(localPlaces()).toEqual({ root: paths.root, output: paths.output, home: undefined });
@@ -113,7 +178,51 @@ describe('withoutLocalPaths', () => {
       expect(recordedPath(path.join(paths.root, 'output', 'x.mp4'))).toBe(path.join('output', 'x.mp4'));
     } finally {
       homedir.mockRestore();
+      userInfo.mockRestore();
     }
+  });
+
+  it("writes the user database's home directory as ~ when HOME is empty, the filesystem root or another directory", () => {
+    // HOME as os.homedir() returns it, and the home directory of the user database (os.userInfo().homedir)
+    const withHome = (home: string, user: string | Error, check: () => void) => {
+      const homedir = vi.spyOn(os, 'homedir').mockReturnValue(home);
+      const userInfo = vi.spyOn(os, 'userInfo').mockImplementation(() => {
+        if (user instanceof Error) throw user;
+        return { uid: 1000, gid: 1000, username: 'user', homedir: user, shell: '/bin/sh' };
+      });
+      try {
+        check();
+      } finally {
+        homedir.mockRestore();
+        userInfo.mockRestore();
+      }
+    };
+    for (const home of ['', '/', '//', '/.', '/tmp/..', 'relative/dir'])
+      withHome(home, '/home/user', () => {
+        expect(localPlaces().home, JSON.stringify(home)).toBe('/home/user');
+        expect(withoutLocalPaths('cannot open /home/user/x.onnx')).toBe('cannot open ~/x.onnx');
+        // ~/… in a record is read back from the home directory the record was written with
+        expect(recordedPath('/home/user/films/x.mp4')).toBe('~/films/x.mp4');
+        expect(resolveRecordedPath('~/films/x.mp4')).toBe('/home/user/films/x.mp4');
+      });
+    // HOME names another directory: both are written ~, and ~/… is still read back from HOME
+    withHome('/home/runner', '/home/user', () => {
+      expect(localPlaces()).toMatchObject({ home: '/home/runner', userHome: '/home/user' });
+      expect(withoutLocalPaths('cannot open /home/user/x.onnx or /home/runner/y.onnx')).toBe('cannot open ~/x.onnx or ~/y.onnx');
+      expect(resolveRecordedPath('~/films/x.mp4')).toBe('/home/runner/films/x.mp4');
+    });
+    // the same directory twice is one home directory
+    withHome('/home/user', '/home/user', () => expect(localPlaces()).toEqual({ root: paths.root, output: paths.output, home: '/home/user' }));
+    // no passwd entry: HOME alone
+    withHome('/home/user', new Error('uv_os_get_passwd returned ENOENT'), () => {
+      expect(localPlaces()).toEqual({ root: paths.root, output: paths.output, home: '/home/user' });
+      expect(withoutLocalPaths('cannot open /home/user/x.onnx')).toBe('cannot open ~/x.onnx');
+    });
+    // neither is usable: no home directory, and nothing is written ~
+    withHome('/', '/', () => {
+      expect(localPlaces().home).toBeUndefined();
+      expect(withoutLocalPaths('cannot open /var/x.onnx')).toBe('cannot open /var/x.onnx');
+    });
   });
 });
 
