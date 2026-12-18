@@ -48,7 +48,9 @@ checks the format of this file.
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note
   is a classification made afterwards for this ledger, with evidence taken at the commit it names (the code of
   `1ec0dc8` for the notes of 2026-12-18; for a NEEDS_REPRODUCTION, the sources searched that day); it has not been
-  posted as a reply.
+  posted as a reply. The rows of pull requests 11 to 14 are the exception: no reply has been posted in their threads
+  yet, so their classification is this ledger's, made at the reviewed heads, and the replies are to give the same
+  (see "Open").
 - **Evidence**: the fix commit and its regression test, or the test or probe that pins a false positive. Test titles
   are quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`;
   those in review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull

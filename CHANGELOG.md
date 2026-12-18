@@ -16,8 +16,9 @@ numbered section means it is not tagged; tags and releases are the owner's.
   `pull_request_target` and `workflow_run`, which CI does not use; setup-node keeps its explicit `cache: npm` and is
   given no `registry-url`; upload-artifact keeps `name`, `path` and `retention-days`. Each pin's comment is now its
   exact release (`# v7.0.1`) instead of `# v4 (v4.4.0)`: Dependabot rewrites a comment only when it ends with the old
-  version, so pull request 10 left all nine comments at v4. `tests/ci-workflow.test.ts` now requires one exact release
-  per pin comment, and `docs/security/PUBLIC_REPOSITORY_SECURITY.md` (finding 7) names the new releases.
+  version, so pull request 10 left all nine comments at v4. `tests/ci-workflow.test.ts` now requires every pin comment
+  to have the form of one exact release, `# vX.Y.Z` (it checks the form; the releases were checked against the SHAs
+  with `git ls-remote`), and `docs/security/PUBLIC_REPOSITORY_SECURITY.md` (finding 7) names the new releases.
 - Development dependencies from Dependabot's pull request 11: prettier 3.10.2 to 3.10.3, tsx 4.23.15 to 4.23.16 and
   vite 8.4.1 to 8.4.4, with the inventory in `docs/DEPENDENCIES.md` regenerated. The runtime bundle built with vite
   8.4.4 differs from the 8.4.1 one only in two equivalent places, but its hash changes, so cached shots render again
