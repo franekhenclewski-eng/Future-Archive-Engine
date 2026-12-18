@@ -56,7 +56,9 @@ Each measure of a property reads one tool's report:
   limit and are reported (`measured`). Properties that concern particular scenes (volumetrics, transparency) take the
   shots whose reference-library entry covers the named category (`testbeds/reference-library.json`).
 - **reference check** results are `pass` per scene, or `changed` for each deviation in the property's regions and
-  metrics (limits: `referenceQc` in `src/core/style.ts`).
+  metrics (limits: `referenceQc` in `src/core/style.ts`). A scene whose recorded reference has none of the property's
+  regions (a scene without a character has no figure or set region) checked nothing for it and is left out, not
+  counted as a pass.
 - **cycles-temporal** and **colorcheck** values are reported (`measured`).
 - **tests** that enforce a relationship are listed and never counted: the suite does not run them.
 

@@ -333,6 +333,21 @@ describe('summarise: the tools own verdicts, folded per property', () => {
     expect(row(s, 'color-management').status).toBe('pass'); // only luminance changed, not ΔE
   });
 
+  it('a scene whose recorded reference has none of the regions of a property is no pass for it', () => {
+    // metal-glass (S03) has no character: its reference records frame and reflective only (testbeds/reference-library.json)
+    const coverage: CoverageEntry[] = [
+      { ...COVERAGE[0], regions: ['frame', 'reflective'] },
+      { ...COVERAGE[1], regions: ['frame', 'figure', 'set', 'reflective'] },
+    ];
+    const lightingCheck = (cov: CoverageEntry[]) => row(summarise(quickRuns(), { coverage: cov }), 'lighting').measures.find((m) => m.tool === 'reference-library')!;
+    expect(lightingCheck(coverage).values).toEqual([{ at: 'emergency-smoke (S05)', value: null, status: 'pass' }]);
+    expect(row(summarise(quickRuns(), { coverage }), 'reflections').measures.find((m) => m.tool === 'reference-library')!.values).toHaveLength(2);
+    // no recorded figure or set region at all: the check measured nothing for lighting, so it is not-run, not pass
+    const none = lightingCheck([coverage[0], { ...coverage[1], regions: ['frame'] }]);
+    expect(none.status).toBe('not-run');
+    expect(none.values).toEqual([]);
+  });
+
   it('a reference check that stopped without a result is incomplete; without a lookref run it is not-run', () => {
     let s = summarise(quickRuns({ 'reference-check': { output: 'Error: no report.json in x\n', exitCode: 1 } }));
     expect(s.steps.find((x) => x.id === 'reference-check')!.status).toBe('incomplete');

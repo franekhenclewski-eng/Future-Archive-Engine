@@ -209,7 +209,13 @@ async function main() {
     if (step.tool === 'lookref' && dir) lookrefDir = dir;
   }
   if (reused.length) console.warn(`[renderer-compare] not used (no step of this mode reads them): ${reused.map((r) => r.dir).join(', ')}`);
-  const coverage = loadLibrary().entries.map((e) => ({ id: e.id, testbed: e.testbed, shot: e.shot, covers: e.covers }));
+  const coverage = loadLibrary().entries.map((e) => ({
+    id: e.id,
+    testbed: e.testbed,
+    shot: e.shot,
+    covers: e.covers,
+    regions: [...new Set(Object.values(e.reference?.metrics ?? {}).flatMap((r) => Object.keys(r ?? {})))],
+  }));
   const summary = summarise(runs, { coverage });
   const head = { runId, mode: MODE, commit: meta.software.commit };
   fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify({ ...head, ...meta, ...summary }, null, 2) + '\n');

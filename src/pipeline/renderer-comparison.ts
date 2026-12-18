@@ -436,6 +436,8 @@ export interface CoverageEntry {
   testbed: string;
   shot: string;
   covers: readonly string[];
+  /** the regions its recorded reference measures (either renderer); undefined: not known, every region counts */
+  regions?: readonly string[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -629,6 +631,8 @@ function measure(m: PropertyMeasure, runs: StepRun[], coverage: readonly Coverag
         if (e.state === 'no-reference') continue;
         if (m.categories && !(cov && cov.covers.some((c) => m.categories!.includes(c as ReferenceCategory)))) continue;
         if (lookref && cov && cov.testbed !== lookref.project) continue;
+        // a scene whose recorded reference has none of these regions checked nothing for this property: not a pass
+        if (cov?.regions && !m.regions.some((r) => cov.regions!.includes(r))) continue;
         const devs = e.deviations.filter((d) => (m.regions as string[]).includes(d.region) && (m.metrics as string[]).includes(d.metric));
         if (e.state === 'changed' && devs.length) for (const d of devs) values.push({ at: `${e.id} ${d.renderer} ${d.region} ${d.metric}`, value: d.now, status: 'changed' });
         else values.push({ at: `${e.id}${cov ? ` (${cov.shot})` : ''}`, value: null, status: 'pass' });
