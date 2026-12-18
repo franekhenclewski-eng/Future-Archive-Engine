@@ -205,7 +205,7 @@ export async function generateBody(
   const resultFile = path.join(dir, 'result.json');
   const keyFile = path.join(dir, GENERATOR_SOURCE_KEY_FILE);
   const script = path.join(paths.root, provider.script);
-  // fixed before the run, as the script is read when Blender starts: an edit during the run is not taken for this result
+  // computed before the run: a source edited while Blender runs is not in this key, so the next call generates again
   const sourceKey = generatorSourceKey(script);
   let cached = false;
   let refusal: string | undefined = 'forced';

@@ -52,6 +52,10 @@ keys and identity assets as before (`tests/cast-body.test.ts`).
      calls the generator, that is when one of the two files is missing. After an edit of `body_gen.py` or of a Cycles
      module it imports, run `character generate <spec>` once: it sees the changed sources and generates the body
      again in the same directory.
+   - That replaces `body.blend` only. The identity asset, the build cache and the cached shots of the cast member are
+     keyed by the request hash, not by the body, and an edit of `body_gen.py` alone changes none of their keys: what
+     they already hold from the old body is still used. A generator change that changes the geometry therefore takes a
+     new provider version (`BODY_PROVIDERS` and `GENERATOR_VERSION` in `body_gen.py`), which gives a new request hash.
    - It **refuses a body that fails C1 or C4**.
    - It reports a C10 failure but does not refuse it, because C10 is judged relative to the base asset
      (DEFORMATION.md).
