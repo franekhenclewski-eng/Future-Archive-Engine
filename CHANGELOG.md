@@ -191,10 +191,10 @@ cycles engine changelogs.
   `ffmpeg exited before its input ended` for an encoder that exits 0. The host frame loop removes its partial file. It
   used to end the whole process: nothing awaited the encoder's exit while a frame rendered (an unhandled rejection),
   and the pipe had no `error` listener (an uncaught `EPIPE`). The host frame loop also waited for `drain`, which a pipe
-  whose reader is gone never gives. The run was then recorded as interrupted (`the process exited (code 1) before the run finished`), without the
-  encoder's reason. `ffmpegPipe` now returns `write`, which both callers use: it rejects with the encoder's error.
-  `run` with `input` and the exposure preview's PNG decode (`pngToLuma`) had the same unguarded pipe and no longer end
-  the process either. A successful encode writes the same bytes as before (the same SHA-256 for a shot and for a
+  whose reader is gone never gives. The run was then recorded as interrupted
+  (`the process exited (code 1) before the run finished`), without the encoder's reason. `ffmpegPipe` now returns
+  `write`, which both callers use: it rejects with the encoder's error. `run` with `input` and the exposure preview's
+  PNG decode (`pngToLuma`) had the same unguarded pipe and no longer end the process either. A successful encode writes the same bytes as before (the same SHA-256 for a shot and for a
   graded shot, old code against new). Tests in `tests/ffmpeg-pipe.test.ts` (failed on the old code).
 - Cycles look grade (`encodeGraded` in `src/engines/cycles/grade-stage.ts`): a frame that cannot be graded or written
   ends the encoder and the decoder, and waits for both, before the shot fails. The encoder used to be left waiting for
