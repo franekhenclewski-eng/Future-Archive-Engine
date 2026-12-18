@@ -44,6 +44,36 @@ tried for garment contact and rejected (docs/physics/adr/ADR-010-garment-fit.md)
 reference poses, read-only on the character; nothing calls Blender at render time for physics. Both the physics engine
 and its garment engine are opt-in and disabled by default (docs/physics/FEATURE_FLAGS.md).
 
+## The dependency gate uses npm's own arborist
+
+`node scripts/deps-report.mjs --check` (`npmLockProblems` in `scripts/lib/deps-checks.mjs`) loads `@npmcli/arborist` and
+`npm-package-arg` from the npm that runs it (`npm_execpath`, else the npm that ships with node), not from
+`package.json`: no dependency is added, and the modules exist before `npm ci`, which is when CI and
+`scripts/setup.sh` run the check. They are the code that reads the lock when npm installs it, so the gate judges the
+lock as that npm does: it loads the lock offline (`loadVirtual`), compares the lock's dependency flags with the flags
+npm computes (`lib/calc-dep-flags.js`, `lib/reset-dep-flags.js`), lists the dependencies npm would resolve again
+outside the lock, and checks the gate's own spec rule against `npm-package-arg` in the tests. The loader refuses any
+module that resolves inside the project or its `node_modules`, so the check never runs code the project installs.
+
+The coupling is deliberate: those are npm's internal modules, with no promise of stability. The gate was written
+against npm 10.9.9 (arborist 8.0.5, npm-package-arg 12.0.2). With the modules of npm 9.9.4 (arborist 6.5.1), 11.21.3
+(arborist 9.9.4) and 12.2.3 (arborist 10.0.5) it gave the same verdicts on this repository's lock and on three
+crafted locks (a peer that resolves to a nested copy, a `dev` flag on a runtime package, a URL spec). That holds for
+those inputs, not in general: the gate gives each npm's own verdict, and two are known to differ. From arborist 9.1.7
+(first in npm 11.6.3; seen with npm 11.19.1, 11.21.3 and 12.2.3) npm computes a package that only an optional peer
+edge reaches as `extraneous`, where npm 9 and 10 compute it `optional` and `peer`, so a lock that keeps such a
+leftover passes with npm 10 and fails with those. npm 12 (arborist 10) ignores a package's own npm-shrinkwrap.json, so
+for a dependency below a `hasShrinkwrap` entry its message says npm would resolve it again, not that a shrinkwrap
+provides it (the pure rule reports the entry with every npm). `tests/deps-report.test.ts` expects each npm's answer by
+the version of the arborist it loads, and passes with the modules of npm 9.9.4, 10.9.9, 11.19.1, 11.21.3 and 12.2.3.
+
+An npm that moves these modules, or changes them so that the gate cannot use them, makes the check fail closed, with
+a message that says how to run it or that the gate needs an update; it never falls back to the project's modules and
+never passes without npm's verdict. That includes an arborist that loads but judges nothing: a tree without a package
+for every lock entry, a reset that leaves a flag unset, or a calculation that leaves a dependency of `package.json`
+extraneous or `dev` (tested with stand-in modules). An npm that changes what they mean in any other way would not be
+noticed: review the gate when the npm major changes.
+
 ## Measured performance (4 vCPU cloud container, no GPU)
 
 Per-frame cost and per-feature breakdown: docs/RENDERING.md.

@@ -51,7 +51,7 @@ jobs:
           cache: npm
       - name: Dependency licences, lockfile sources, integrity and install scripts
         # before `npm ci`, so a lock that breaks a rule fails before any install script runs (it needs no node_modules)
-        run: npm run -s deps:report -- --check
+        run: node scripts/deps-report.mjs --check
       - name: System packages
         # a hung package mirror fails fast instead of holding the job to its timeout
         timeout-minutes: 6

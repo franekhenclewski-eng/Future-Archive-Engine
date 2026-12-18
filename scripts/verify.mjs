@@ -377,7 +377,8 @@ const STEP_IMPL = {
     return { ...res, command: 'node/npm/ffmpeg/python3/blender --version, playwright chromium path, gitleaks version', tool: `node ${process.version}` };
   },
 
-  Q1: () => commandStep('npm', ['run', '-s', 'deps:report', '--', '--check'], { timeoutMin: 3, tool: `node ${process.version}` }),
+  // plain node, never `npm run`: npm applies the project .npmrc to `npm run` (docs/DEPENDENCIES.md)
+  Q1: () => commandStep(process.execPath, ['scripts/deps-report.mjs', '--check'], { timeoutMin: 3, tool: `node ${process.version}`, display: 'node scripts/deps-report.mjs --check' }),
   Q2: () => commandStep('npm', ['run', '-s', 'typecheck'], { timeoutMin: 10, tool: `typescript ${ctx.tools.typescript ?? pkgVersion('typescript')}` }),
   Q3: () => commandStep('npm', ['run', '-s', 'format:check'], { timeoutMin: 5, tool: `prettier ${ctx.tools.prettier ?? pkgVersion('prettier')}` }),
   Q4: () => commandStep('npm', ['run', '-s', 'fae', '--', 'engines'], { timeoutMin: 3, ok: (out) => /compatibility: OK/.test(out) }),

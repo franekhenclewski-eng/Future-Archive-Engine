@@ -191,6 +191,111 @@ cycles engine changelogs.
   history file, and `fae characters export`, `measure` and `check` the identities and measurements files, through the
   working directory.
 
+### Dependency gate: fields npm reads from the lock
+
+`node scripts/deps-report.mjs --check` now checks every value npm acts on in `package-lock.json`, `package.json` and
+the project `.npmrc`, and judges the lock with npm's own arborist as well; `scripts/setup.sh` runs the gate before
+`npm ci`, and CI and setup.sh run it with plain node, never through `npm run` (`npm run verify` starts it with node
+too, but runs under npm itself). Where a bullet says what npm 10.9.9 did, that was run with `npm ci` against a local
+mock registry. The repository's lock and package.json pass every rule and npm's own view unchanged.
+
+- Lock entry fields: an entry may carry only the fields npm 10 and 11 write for a package under `node_modules`
+  (`LOCK_ENTRY_FIELDS` in `scripts/lib/deps-checks.mjs`). npm reads an entry as the package's own manifest: npm
+  10.9.9 `npm ci` ran a `scripts.postinstall` that only the lock carried, for a package with no install script, and
+  the gate had passed it. `libc` passes (npm 11.11 and later write it; npm 10 reads it only in its platform check),
+  `devDependencies` only on the root entry, and npm 12's `patched`, `packageExtensionsApplied` and
+  `npmExtensionApplied` fail until they are reviewed.
+- Flags are exactly `true` when present (npm writes no other value and reads any value by its truthiness). Dependency
+  maps are objects of strings, `peerDependenciesMeta` an object of objects and `bundleDependencies` true or package
+  names, on every entry and the root entry: npm makes a dependency of each item of an array or a string.
+- An entry the root needs through dependencies that are not optional may not be marked `optional`: npm trusts that
+  flag, and when such an entry failed to install (another platform), npm 10.9.9 `npm ci` removed the whole project
+  directory. The flag and the maps are read as npm reads them: `optional: 1`, `optional: "false"` and an array or
+  string map that makes a required dependency named "0" removed the project too, and are reported; a truthy
+  `peerDependenciesMeta` `optional` is an optional peer, as for npm.
+- Dependency specs are registry specs (`registrySpec`) in every lock entry, the lock's root entry, package.json's
+  dependency maps and its `overrides`: values, `$<name>` references (they must name a dependency of package.json) and
+  keys, whose own spec npm uses when their object has no `"."` value. npm 10.9.9 `npm ci` installed the URL, git or
+  local copy named there in place of the registry entry the gate checked, and ran the install script of the URL copy
+  and the prepare script of the git copy. `1.0.0-x.tgz` counts as the local file npm reads it as. The tests check
+  `registrySpec` against npm-package-arg, as npm loads it, on every spec in the repository and on each kind of spec.
+- An entry with `hasShrinkwrap` fails: npm 10.9.9 installed what the package's own npm-shrinkwrap.json named, not the
+  lock's entries. An entry that declares a bundle (`bundleDependencies` true or an array that is not empty) needs its
+  `BUNDLES` record whether or not the lock lists the bundled entries: npm 10.9.9 unpacked such a bundle, for a lock with
+  no `inBundle` entry, and ran the bundled package's install script. An `npm-shrinkwrap.json` next to package.json fails
+  (`projectProblems`): npm installs from it in place of the lock.
+- npm's own view (`npmLockProblems`): the check loads the lock with the `@npmcli/arborist` of the npm that runs it
+  (`npm_execpath`, else the npm next to node), never with a module from the project or its `node_modules`, and fails
+  when the lock's dependency flags differ from the ones npm computes, when npm finds an error on a dependency
+  (missing, a copy that does not satisfy the spec, a peer that resolves to its dependent's own copy) other than a
+  missing optional one, or when npm cannot load the lock. It catches what the pure rules cannot: a peer that resolves
+  to a nested copy while the outer copy is marked optional (npm 10.9.9 `npm ci` removed the project), a runtime
+  dependency marked `dev` (`npm ci --omit=dev` did not install it), `peer`, `devOptional` and `extraneous` flags npm
+  does not compute, and registry ranges the locked copy does not satisfy. No dependency is added. The check fails
+  closed when npm's modules cannot be loaded, or load but cannot be used (docs/TECH_STACK.md); with the modules of
+  npm 9.9.4, 11.21.3 and 12.2.3 it gave the same verdicts as with 10.9.9 on this repository and on three crafted
+  locks. It also fails closed when npm's arborist loads but judges nothing: a tree without a package for every lock
+  entry, a reset that leaves a flag unset, or a calculation that leaves a dependency of package.json extraneous or
+  `dev` (a stand-in npm with an empty tree or no-op flag functions passed before).
+- `scripts/setup.sh` ran `npm ci`, and with it every install script the checked-out lock names, without the gate
+  that CI runs first: with a lock whose package came from a `file:` tarball, its postinstall ran. It now runs the
+  gate before `npm ci` and stops when it fails. It uses the new `--check-lock` mode of `scripts/deps-report.mjs`,
+  the same check without the docs/DEPENDENCIES.md comparison, so a stale document does not stop a session. An option
+  the script does not know is an error (exit 2); it used to print the report and exit 0. Its Node check, which runs
+  before the gate, reads `package.json` as JSON instead of with `require`: with a `package.json` folder holding an
+  `index.js` (or a `package.json.js` next to such a folder), `require` ran that file as code before the gate failed.
+- The success message says what was checked and no more. `docs/DEPENDENCIES.md` lists every rule, the order (the
+  gate, `npm ci`, `npm run check`), and what the check does not cover: `bin` names, `engines`, `deprecated` text,
+  whether a declared licence is true, the user and global npmrc and `npm_config_*` variables (`legacy-peer-deps`, for
+  example), and what a tarball ships under its own `node_modules` (npm 10.9.9 left such a copy in place of the
+  registry entry the lock nested at that path, and ran its install script when that entry had `hasInstallScript`),
+  which needs only a newly published package, not a registry compromise.
+- The project `.npmrc` may hold only reviewed settings (`NPMRC_SETTINGS`: `onnxruntime-node-install-cuda=skip`), with
+  lines split and comments recognised as npm's ini parser does. npm applies that file to `npm ci`: with
+  `registry=http://127.0.0.1:9/` there, npm 10.9.9 `npm ci` fetched the lock's registry.npmjs.org tarball from that
+  host, while the gate passed and its message claimed registry.npmjs.org. `https-proxy`, `strict-ssl`, `cafile`,
+  `${VAR}`, `script-shell` and `node-options` fail too; so does any setting not on the list.
+- The gate runs with plain node (`node scripts/deps-report.mjs`) in CI, `scripts/setup.sh` and `npm run verify` (Q1),
+  never through `npm run`: npm applies the project `.npmrc` to `npm run`, and with `script-shell=/bin/true` there
+  `npm run -s deps:report -- --check-lock` ran that shell in place of the gate, printed nothing and exited 0, while
+  `node-options` loaded a file into the gate's process. node reads no `.npmrc`, and the gate reports the line. The
+  docs and by-hand instructions name the plain-node form; a check whose npm modules cannot be loaded says to run it
+  with the node whose npm installs the project, or to set `npm_execpath`. `npm run verify` itself still runs through
+  npm, so the `.npmrc`'s `node-options` reach its Q1 (a preload there made the gate exit 0 with no output): on a
+  branch whose `.npmrc` changed, run the gate directly (docs/DEPENDENCIES.md).
+- A lock whose root entry is missing or not an object fails. A `package.json` or `package-lock.json` that is not a
+  JSON object, a lock without a `packages` object, an unreadable `.npmrc` or a null lock entry ends in one gate line
+  and exit 1, not a stack trace (scripts/setup.sh shows only that).
+- False positives, measured on the 59 locks of the earlier reviews that npm wrote itself (npm 9 to 12; other
+  projects, and fresh locks of this repository): 42 pass; 15 failed on the old gate too (install scripts off this
+  repository's allow-list, a workspace, unreviewed bundles, a package with its own shrinkwrap, a mock-registry URL);
+  the new rules fail two more, both written with `legacy-peer-deps` on, which the check assumes off. A class this
+  measurement missed: with its default settings npm writes a peer dependency the locked copy does not satisfy when it
+  overrides a peer conflict (`npm warn ERESOLVE overriding peer dependency`, exit 0). The gate rejects such a lock,
+  since `npm ci` resolves that peer again, and its message names the way out: settle the conflict in package.json (an
+  `overrides` entry such as `{"y": {"p": "$p"}}`, after which npm 10.9.9 wrote the lock without the warning and the
+  gate passed), and write the lock again. Two locks that npm 10.9.9 wrote for this repository, one keeping the locked
+  versions and one from scratch, pass. The 976 distinct dependency specs in these locks and the repository's are
+  registry specs for the gate and for npm-package-arg.
+- Tests in `tests/deps-report.test.ts`: 27 are new and 5 changed; none was removed, and the changed ones expect more
+  than before (exact problem lists in place of counts, the bundler's own line, `hasInstallScript: false` reported, more
+  forms of import refused in the gate's scripts). Run against the old gate (50dbcfd, where a check that did not exist
+  reports nothing), 26 of these 32 fail. Three more fail only because the function they test did not exist (the loader
+  of npm's modules, twice, and the repository against npm's view). Three pass on the old gate by design: two must pass
+  on any gate (every field npm writes, `libc` included; an entry reached only through optional dependencies, with a
+  truthy optional peer) and guard against false positives that an unmerged draft of these rules had, and one keeps a
+  50dbcfd rule, now with exact lists (an `inBundle` entry below a package that bundles nothing is an ordinary entry).
+- Tests after the adversarial review of the gate, each failing on its code before the fix (511ad9a): the `.npmrc`
+  rule, checked against npm's own ini parser on 20,000 generated texts, and through `--check-lock` and setup.sh;
+  setup.sh and ci.yml run the gate with node before `npm ci` and never through `npm run` (with negative controls in
+  `tests/ci-workflow.test.ts`); in a copy whose `.npmrc` sets `script-shell`, the `npm run` form exits 0 with no
+  output (this pins npm's behaviour) and the node form exits 1 naming the line; the peer-conflict message and its
+  way out; stand-in npms that judge nothing; the root-entry shapes; twelve unreadable inputs. Three expectations
+  now follow the arborist the tests load, as each npm gives its own verdict (docs/TECH_STACK.md: from arborist 9.1.7,
+  npm 11.6.3, a leftover optional peer is extraneous; npm 12 ignores a package's own npm-shrinkwrap.json); with npm 9
+  and 10 they are unchanged. `tests/deps-report.test.ts` passes with the modules of npm 9.9.4, 10.9.9, 11.19.1,
+  11.21.3 and 12.2.3.
+
 ### Automated review of pull request 7
 
 - `npm run verify`, step F7: when `origin/main` cannot be compared, it no longer claims that no gated code changed. A

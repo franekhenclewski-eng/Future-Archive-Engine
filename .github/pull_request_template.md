@@ -13,7 +13,7 @@ links or at-sign mentions: the body becomes the merge commit's message, which is
 Skipped is not passed: name every step or test that did not run, and why.
 
 - Local: <`npm run verify` verdict (pass, fail or incomplete); or, at minimum, `npm run check` and
-  `npm run -s deps:report -- --check` with their results>
+  `node scripts/deps-report.mjs --check` with their results>
 - Skipped tests: <file and title with the reason, or "none">
 - CI: run <run id>. static-and-unit: <result>; integration-render: <result>; secret-scan: <result>; draft-film:
   <result, or "not dispatched">
