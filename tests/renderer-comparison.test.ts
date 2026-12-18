@@ -559,10 +559,12 @@ describe('renderer-compare command (reused runs, nothing rendered)', () => {
     const spec = JSON.parse(fs.readFileSync(path.join(REPO, 'testbeds', 'testbed-cinematic-reference', 'project.json'), 'utf8')) as { shots: Array<{ id: string }> };
     return spec.shots.map((s) => s.id);
   }
-  function run(out: string, dirs: string[]) {
-    const env: NodeJS.ProcessEnv = { ...process.env, FAE_OUTPUT_DIR: out, NODE_NO_WARNINGS: '1' };
+  /** `reuse`: the --reuse arguments (default: one with every directory) */
+  function run(out: string, dirs: string[], reuse: string[] = [`--reuse=${dirs.join(',')}`]) {
+    // a Blender that does not exist: a step that is not reused fails at once instead of rendering
+    const env: NodeJS.ProcessEnv = { ...process.env, FAE_OUTPUT_DIR: out, FAE_BLENDER: path.join(out, 'no-blender'), NODE_NO_WARNINGS: '1' };
     delete env.FAE_PROJECTS_DIR;
-    const r = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'renderer-compare.ts'), '--quick', '--no-history', `--reuse=${dirs.join(',')}`], { cwd: REPO, env, encoding: 'utf8', timeout: 120_000 });
+    const r = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'renderer-compare.ts'), '--quick', '--no-history', ...reuse], { cwd: REPO, env, encoding: 'utf8', timeout: 120_000 });
     const runs = fs.existsSync(path.join(out, '_renderers')) ? fs.readdirSync(path.join(out, '_renderers')) : [];
     const summary = runs.length ? JSON.parse(fs.readFileSync(path.join(out, '_renderers', runs[0], 'summary.json'), 'utf8')) : null;
     return { status: r.status, stdout: r.stdout, stderr: r.stderr, summary, runDir: runs.length ? path.join(out, '_renderers', runs[0]) : '' };
@@ -589,6 +591,23 @@ describe('renderer-compare command (reused runs, nothing rendered)', () => {
       expect(fs.readFileSync(path.join(r.runDir, 'summary.md'), 'utf8')).toMatch(/Verdict: \*\*PASS\*\*/);
       expect(fs.readFileSync(path.join(r.runDir, 'reference-check.log'), 'utf8')).toMatch(/reference-library\.ts check/);
       expect(fs.readFileSync(history).equals(before)).toBe(true);
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  it('takes every --reuse argument, not only the first (a dropped one would render its step again)', () => {
+    const { out, dirs } = fixtureTree();
+    try {
+      const r = run(out, dirs, [`--reuse=${dirs.slice(0, 3).join(',')}`, `--reuse=${dirs[3]}`]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.summary.steps.map((s: { id: string; reused: boolean }) => [s.id, s.reused])).toEqual([
+        ['parity-hybrid', true],
+        ['parity-material', true],
+        ['lookref', true],
+        ['reference-check', false],
+        ['baseline', true],
+      ]);
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
     }

@@ -9,7 +9,7 @@
  *                reference-library check of that lookref run, baseline of testbed-reference-suite (--frames 3)
  *   --full       the same over every shot (per-light runs of every reference shot), plus cycles-temporal of
  *                testbed-temporal-reference and colorcheck of the lookref look frames
- *   --reuse      read these earlier runs instead of rendering them again (a parity, lookref or baseline run
+ *   --reuse      read these earlier runs instead of rendering them again (repeatable; a parity, lookref or baseline run
  *                directory, output/_bench/temporal/<run>, output/_color/<run>); the reference check and colorcheck
  *                still run on a reused lookref run (they render nothing)
  *   --no-history no line in docs/benchmarks/history.jsonl, from this command or from the tools it runs
@@ -63,8 +63,10 @@ if (flag('--quick') && flag('--full')) {
 const MODE: SuiteMode = flag('--full') ? 'full' : 'quick';
 const HISTORY = !flag('--no-history');
 const DRY = !!flag('--dry-run');
-const REUSE = (flag('--reuse')?.split('=').slice(1).join('=') ?? '')
-  .split(',')
+// every --reuse counts (a second one must not be dropped: its step would be rendered again)
+const REUSE = argv
+  .filter((a) => a.startsWith('--reuse='))
+  .flatMap((a) => a.slice('--reuse='.length).split(','))
   .filter(Boolean)
   .map((d) => path.resolve(d));
 

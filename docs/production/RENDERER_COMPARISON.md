@@ -28,7 +28,7 @@ npx tsx src/cli/renderer-compare.ts --dry-run              # print the steps
 
 - The tools run one after another as child processes, so there is one Blender process at a time. They inherit the
   environment: renders of scratch copies use `FAE_PROJECTS_DIR` and `FAE_OUTPUT_DIR`. ARCHIVE films are never a step.
-- `--reuse` reads earlier runs instead of rendering them again (a parity, lookref or baseline run directory,
+- `--reuse` reads earlier runs instead of rendering them again (repeatable; a parity, lookref or baseline run directory,
   `output/_bench/temporal/<run>`, `output/_color/<run>`). The reference check and colorcheck still run on a reused
   lookref run; they render nothing.
 - A reused parity run carries the verdict parity wrote when it ran, against `config/parity-known.json` as it was
