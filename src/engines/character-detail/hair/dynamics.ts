@@ -1872,7 +1872,8 @@ export class HairDynamics {
     let slack = 0;
     if (p.donning === 'eased' && e.sinceOn < p.containFrames) {
       const L = this.frame(f).local;
-      const np = d.sequence.groom.strands.points;
+      // the point count the key covers (params.spec), not the caller's groom: it may have changed since
+      const np = d.params.spec.points;
       for (let i = 0; i < L.length; i += 3) if ((i / 3) % np !== 0) slack = Math.max(slack, penetration(c, [L[i], L[i + 1], L[i + 2]]));
     }
     if (!(slack > 0) && !p.collarExit) {

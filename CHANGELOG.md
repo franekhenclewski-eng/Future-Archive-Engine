@@ -486,6 +486,10 @@ cycles engine changelogs.
   changed after the content key was made changed later frames, and every frame after `reset()`, under the same key.
   The copies keep every value: keys and results are what they were. Test "keeps its own head surface, head solids,
   containers, parameters and segment lengths" in `tests/character-detail-dynamics.test.ts` (failed on the old code).
+  `childCollidersAt` also takes the strands' point count from the definition (`params.spec.points`, which the key
+  covers), not from the caller's groom: a point count, or strands, the caller changed afterwards changed the
+  children's widened container while a hood went up. Test "childCollidersAt takes the strands' point count from the
+  definition" in the same file (failed on the old code).
 - Secondary dynamics (`secondaryDefinition`): a sequence definition keeps its own copy of the sequence. The content
   key was made once, and the steps then read the caller's head and bone frames, body capsules (per frame and carried
   by a bone), accessories and tissue and ear anchors in every frame, so a value the caller changed after that changed
