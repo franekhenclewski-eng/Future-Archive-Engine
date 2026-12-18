@@ -187,9 +187,7 @@ cycles engine changelogs.
   checkout (`paths.testbeds`). They read `testbeds/…` through the working directory, so started from any other
   directory they stopped with ENOENT before measuring anything. Started from the checkout, nothing changes. Test in
   `tests/architecture.test.ts`: no tool in `src/cli/*.ts` passes a literal relative path into one of the repository's
-  trees to `path.resolve` or a file read (failed on the old code). `character history` and `rollback` still find the
-  history file, and `fae characters export`, `measure` and `check` the identities and measurements files, through the
-  working directory.
+  trees to `path.resolve` or a file read (failed on the old code).
 
 ### Automated review of pull request 7
 
@@ -479,6 +477,16 @@ cycles engine changelogs.
   an external file it cannot read (a directory, a socket, no permission) as a finding, never a crash" and "the
   character gltf command reads no FIFO and no device as an external file: a finding, never a read without end" in
   `tests/gltf-import.test.ts` (failed on the old code).
+- Character tools: `character history` and `rollback` (`src/cli/character.ts`) read and record
+  `config/characters/history/<id>.json`, and `fae characters export`, `measure` and `check` (`src/cli/main.ts`) write
+  and compare the identities and measurements files, in the checkout (`paths.root`). They built these paths from the
+  working directory, so started from any other directory `characters check` reported the identities file out of date
+  and exited 1, `export` and `measure` stopped with ENOENT (`measure` after measuring every identity), and `history`
+  listed no recorded versions. Started from the checkout, nothing changes. The rule in `tests/architecture.test.ts`
+  now also catches a repository tree named as the first segment of `path.join` or `path.resolve` and a path joined on
+  `process.cwd()`, scans `src/cli/commands/` as well, and names each place by file and line; test "`fae characters
+  check` reads the identities file from the checkout, whatever the working directory" in
+  `tests/character-visual-poc.test.ts`. Both failed on the old code.
 
 ### Repository reorganization: verification, guards, documentation map
 
