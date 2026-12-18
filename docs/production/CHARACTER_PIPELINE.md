@@ -196,7 +196,10 @@ order, give the digests of fresh caches.
   chest and feet are independent. A sample in which the runtime saw the character but no such camera exists (no head
   position, no positive height, or a solution with the head or feet at or behind the camera) is not planned: the
   record lists it in `frames.unfitted` and `crossCheck` in `unplanned`, so it is neither planned as unseen nor
-  compared.
+  compared. The camera is level: a steep high or low angle projects a shorter head-to-feet height, so the fitted camera
+  stands further away than the real one and the planned levels can be coarser (measured on a synthetic shot, 1.5 m
+  from the character and pitched 60° down: suit and helmet at L0 in the scene-contract plan, L1 in the sampled one;
+  at 3 m both give L1).
 
 **What the plan says for the production characters.**
 
