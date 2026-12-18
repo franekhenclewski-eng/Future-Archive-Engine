@@ -143,8 +143,9 @@ export class MeshBvh {
   }
 
   /**
-   * The nearest surface point within `maxDistance` (default: anywhere), or null. `accept`, when given, limits the
-   * search to the triangles it returns true for (self-collision uses it to skip a vertex's own neighbourhood).
+   * The nearest surface point within `maxDistance` (default: anywhere; a point exactly that far is within it), or null.
+   * Of triangles equally near, the one with the lowest index. `accept`, when given, limits the search to the triangles
+   * it returns true for (self-collision uses it to skip a vertex's own neighbourhood).
    */
   nearest(x: number, y: number, z: number, maxDistance = Infinity, accept?: (tri: number) => boolean): Nearest | null {
     if (this.count === 0) return null;
@@ -166,7 +167,8 @@ export class MeshBvh {
           const t = this.order[i];
           if (accept && !accept(t)) continue;
           const d2 = closestOnTriangle(P, T[t * 3], T[t * 3 + 1], T[t * 3 + 2], x, y, z, q, tmpB);
-          if (d2 < best2 || (d2 === best2 && t < bestTri)) {
+          // (a first triangle exactly at the limit is taken too: there is none yet to have the lower index)
+          if (d2 < best2 || (d2 === best2 && (bestTri < 0 || t < bestTri))) {
             best2 = d2;
             bestTri = t;
             bestB[0] = tmpB[0];

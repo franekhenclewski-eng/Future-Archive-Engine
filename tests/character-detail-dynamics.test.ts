@@ -364,6 +364,83 @@ describe('hair dynamics: frames and inputs', () => {
     const b = new HairDynamics(sequence('key', g, head, { headSurface: { ...HEAD, elMax: HEAD.elMax - 0.6 } }));
     expect(a.simulation.key).not.toBe(b.simulation.key);
   });
+
+  it("keeps its own head frames and body capsules: changing the caller's after the key was made changes no result (review of PR #1)", () => {
+    const g = groomOf('short', { guides: 60 });
+    const frames = (): RigidFrame[] => Array.from({ length: 4 }, (_, f) => rotZ(12 * f, [0.01 * f, 0, 1.6]));
+    const reference = new HairDynamics(sequence('own-inputs', g, frames()));
+    const want = [0, 1, 2, 3].map((f) => [digest(reference.frame(f).positions), digest(reference.frame(f).local), digest(reference.collidersAt(f))]);
+    const seq = sequence('own-inputs', g, frames());
+    const d = new HairDynamics(seq);
+    expect(d.simulation.key).toBe(reference.simulation.key);
+    d.frame(0);
+    // the caller moves frame 1's head and frame 2's shoulder after the content key was made
+    (seq.head as RigidFrame[])[1].origin[0] += 0.05;
+    (seq.body as Capsule[][])[2][0].a[2] += 0.05;
+    const got = (): string[][] => [0, 1, 2, 3].map((f) => [digest(d.frame(f).positions), digest(d.frame(f).local), digest(d.collidersAt(f))]);
+    expect(got()).toEqual(want);
+    d.reset();
+    expect(got()).toEqual(want);
+  });
+
+  it("keeps its own head surface, head solids, containers, parameters and segment lengths: changing the caller's after the key was made changes no result (internal review of the PR 7 changes)", () => {
+    const helmet = { id: 'h', kind: 'helmet' as const };
+    const make = (): HairSequence => {
+      const head = Array.from({ length: 4 }, (_, f) => rotZ(12 * f, [0.01 * f, 0, 1.6]));
+      return sequence('own-colliders', structuredClone(groomOf('long', { guides: 60 })), head, {
+        headSurface: structuredClone(HEAD),
+        headSolids: [structuredClone(NECK)],
+        equipment: { initial: [helmet], containers: { helmet: structuredClone(HELMET) } },
+        params: { wind: { direction: [1, 0.2, 0], acceleration: 3, gust: 0.5, seed: 7 } },
+      });
+    };
+    const results = (d: HairDynamics): string[][] => [0, 1, 2, 3].map((f) => [digest(d.frame(f).positions), digest(d.collidersAt(f)), digest(d.childCollidersAt(f))]);
+    const reference = new HairDynamics(make());
+    const want = results(reference);
+    // each a change the caller makes to its own objects after the content key was made
+    const changes: Record<string, (s: HairSequence) => void> = {
+      'neck radius': (s) => ((s.headSolids![0] as Capsule).radius += 0.03),
+      'head surface': (s) => s.headSurface.radius.forEach((r, i, a) => (a[i] = r > 0 ? r + 0.01 : 0)),
+      'helmet radii': (s) => s.equipment!.containers!.helmet!.radii.forEach((r, i, a) => (a[i] = r - 0.01)),
+      'wind gust': (s) => (s.params!.wind!.gust = 1),
+      'segment lengths': (s) => s.groom.strands.segment.forEach((l, i, a) => (a[i] = 1.1 * l)),
+      fps: (s) => (s.fps = 24),
+    };
+    for (const [change, apply] of Object.entries(changes)) {
+      const seq = make();
+      const d = new HairDynamics(seq);
+      expect(d.simulation.key).toBe(reference.simulation.key);
+      d.frame(0);
+      apply(seq);
+      expect({ change, results: results(d) }).toEqual({ change, results: want });
+      d.reset();
+      expect({ change, results: results(d) }).toEqual({ change, results: want });
+    }
+  });
+
+  it("childCollidersAt takes the strands' point count from the definition: changing the caller's groom after the key was made changes no container (internal review of the PR 7 changes)", () => {
+    // a hood that goes up at frame 2 ('eased' donning): the children's container is widened to the guides, the roots
+    // left out by the point count
+    const make = (): HairSequence =>
+      sequence('own-points', structuredClone(groomOf('long', { guides: 60 })), [I, I, I, I], {
+        equipment: { events: [{ frame: 2, item: { id: 'hood', kind: 'hood', up: true }, id: 'hood' }], containers: { hood: hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY) } },
+      });
+    const reference = new HairDynamics(make());
+    const want = [2, 3].map((f) => digest(reference.childCollidersAt(f)));
+    // the widened container, not the one collidersAt gives
+    expect(want[0]).not.toBe(digest(reference.collidersAt(2)));
+    const changes: Record<string, (s: HairSequence) => void> = {
+      'point count': (s) => (s.groom.strands.points = 1),
+      'strands replaced': (s) => (s.groom.strands = { ...s.groom.strands, points: 3 }),
+    };
+    for (const [change, apply] of Object.entries(changes)) {
+      const seq = make();
+      const d = new HairDynamics(seq);
+      expect(d.simulation.key).toBe(reference.simulation.key);
+      apply(seq);
+      expect({ change, children: [2, 3].map((f) => digest(d.childCollidersAt(f))) }).toEqual({ change, children: want });
+    }
+  });
 });
 
 describe('hair dynamics (§7 named tests)', () => {
@@ -1329,17 +1406,19 @@ describe('hair dynamics 1.7.0: friction depth from the push, follow-the-leader s
       ),
     );
 
-  it("a static start in the body-aware hood with the shoulders carried comes to rest (long hair, head pitched −20°; braid), with the default frictionDepth and with 'push'", () => {
-    // collision 1.4.1, dynamics 1.6.0 (frictionDepth 'normal'): long hair at the hood's lower wall (head-local about (±72,
-    // 30, −75 … −130) mm, where the wall stepped between neighbouring azimuth columns) cycled stick/slip with a period of 4
-    // frames: pre-roll not converged after 600 frames, frame 0 0.20 mm from the settled state, 0.52 mm a frame. The
-    // budget was the push along the solved normal, a fraction of the push where the projection turned the corner of the
-    // wall; round R's 'push' settled it. Collision 1.5.0 made that wall continuous, and the default 'normal' (round T)
-    // settles it too; with collision 1.4.1 and the 1.7.0 defaults the long case does not come to rest (this test fails
-    // there: it guards collision 1.5.0 for the defaults and round R's 'push' explicitly)
-    const cases: [HairStyle, V3, number, Partial<HairDynamicsParams>][] = [];
-    for (const params of [{}, { frictionDepth: 'push' as const }]) cases.push(['long', [1, 0, 0], -20, params], ['braid', [1, 0, 0], 20, params], ['braid', [1, 0, 0], 0, params]);
-    for (const [style, axis, deg, params] of cases) {
+  // A static start in the body-aware hood with the shoulders carried comes to rest (long hair, head pitched −20°; braid),
+  // with the default frictionDepth and with 'push'; one test per case (each case is a full pre-roll).
+  // collision 1.4.1, dynamics 1.6.0 (frictionDepth 'normal'): long hair at the hood's lower wall (head-local about (±72,
+  // 30, −75 … −130) mm, where the wall stepped between neighbouring azimuth columns) cycled stick/slip with a period of 4
+  // frames: pre-roll not converged after 600 frames, frame 0 0.20 mm from the settled state, 0.52 mm a frame. The
+  // budget was the push along the solved normal, a fraction of the push where the projection turned the corner of the
+  // wall; round R's 'push' settled it. Collision 1.5.0 made that wall continuous, and the default 'normal' (round T)
+  // settles it too; with collision 1.4.1 and the 1.7.0 defaults the long case does not come to rest (this test fails
+  // there: it guards collision 1.5.0 for the defaults and round R's 'push' explicitly)
+  const staticStartCases: [HairStyle, V3, number, Partial<HairDynamicsParams>][] = [];
+  for (const params of [{}, { frictionDepth: 'push' as const }]) staticStartCases.push(['long', [1, 0, 0], -20, params], ['braid', [1, 0, 0], 20, params], ['braid', [1, 0, 0], 0, params]);
+  for (const [style, axis, deg, params] of staticStartCases)
+    it(`a static start in the body-aware hood with the shoulders carried comes to rest: ${style}, head pitched ${deg}°, frictionDepth ${params.frictionDepth ?? 'default'}`, () => {
       const d = stillInHood(`fd-${style}-${deg}-${params.frictionDepth ?? 'default'}`, style, axis, deg, params);
       const report = d.definition.settle();
       const L0 = d.frame(0).local;
@@ -1359,7 +1438,9 @@ describe('hair dynamics 1.7.0: friction depth from the push, follow-the-leader s
       expect(fromSettled, what).toBeLessThan(0.00001);
       expect(m.move, what).toBeLessThan(0.00001);
       expect(m.lengthError, what).toBeLessThanOrEqual(0.03);
-    }
+    });
+
+  it('a static start in the body-aware hood, not fixed: a braid rolled 30° stays below 0.1 mm a frame from frame 1', () => {
     // not fixed (docs/KNOWN_LIMITATIONS.md): a braid with the head rolled 30° keeps a two-substep cycle of a few points at
     // the hood wall beside the face opening (pre-roll not converged; frame 1 0.044 mm, below 0.001 mm a frame from about
     // frame 15; every version since 1.4.0). Bounded here so that it cannot grow unseen
@@ -1367,6 +1448,9 @@ describe('hair dynamics 1.7.0: friction depth from the push, follow-the-leader s
     const mr = frameMotion(rolled, groomOnNeck('braid'));
     measure('static-start-body-hood', { style: 'braid', roll: 30, preRollFrames: rolled.definition.settle().frames, maxMoveFromFrame1Um: Math.round(mr.move * 1e7) / 10 });
     expect(mr.move).toBeLessThan(0.0001);
+  });
+
+  it('a static start in the body-aware hood, not fixed either: a braid pitched −20° stays below 0.1 mm a frame from frame 1', () => {
     // the same braid pitched −20° (not fixed either; frame 1 0.069 mm, decaying; converged with dynamics 1.4.0 on the round
     // R verifier's fixture, not since 1.5.0): bounded the same way
     const pitched = stillInHood('fd-braid-pitch-20', 'braid', [1, 0, 0], -20);
@@ -1375,36 +1459,38 @@ describe('hair dynamics 1.7.0: friction depth from the push, follow-the-leader s
     expect(mp.move).toBeLessThan(0.0001);
   });
 
-  it("long hair whose rest lies in a shoulder gets the whole of gravity (gravityInBody full): rolled ±30° in the body-aware hood it comes to rest (default frictionDepth and 'push')", () => {
-    // groom grown against the neck only, so rest points of long hair lie inside the shoulder capsules and bendingInBody
-    // 'skip' (1.5.0) leaves them without a rest pull. With gravity relative to the rest ('relative', 1.5.0 / 1.6.0) such a
-    // point had no gravity on a level head and a push of 2 g sin(15°), partly upward in the head frame, on a head rolled
-    // 30°: shoulders of radius 0.055 (the rig's), roll +30°, one point drifted up into the edge of the head surface's data
-    // (head-local about (30, 41, −10) mm, radius 0 → 102 mm across one cell), was thrown 14 mm out and the strand cycled
-    // with a period of 6 frames at up to 14.7 mm a frame (pre-roll not converged; 1.4.0 and 'pull' settled). Shoulders of
-    // radius 0.075: roll −30° 12.0 mm a frame (1.6.0 and 1.7.0 with 'relative'); roll +30° settled with 1.6.0 and moved up
-    // to 4.9 mm a frame with 1.7.0 'relative' (frictionDepth 'push' held a point creeping up the neck longer, then it let go).
-    // Those numbers are collision 1.4.1. With collision 1.5.0 'normal' + 'relative' (1.6.0) rests all three; 'push' +
-    // 'relative' (round R) still leaves radius 0.075 rolled −30° moving (0.9–4.1 mm a frame), so the whole of gravity is
-    // checked with the default frictionDepth and with 'push', and 'push' + 'relative' must still move (not vacuous)
-    const cases: [number, number, Partial<HairDynamicsParams>][] = [];
-    for (const params of [{}, { frictionDepth: 'push' as const }]) cases.push([0.055, 30, params], [0.075, 30, params], [0.075, -30, params]);
-    const g = groomOnNeck('long');
-    const rolled = (radius: number, deg: number, params: Partial<HairDynamicsParams>): HairDynamics => {
-      // the rig's shoulders at this radius, the hood resting on them (as the CLI builds it), carried with the head
-      const shoulders = shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bones, rig.rest), REST_HEAD), radius);
-      const hood = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: Float64Array.from([...FX.cranium, ...SCALP.positions]), body: [...shoulders, NECK] });
-      const head = Array.from({ length: 12 }, () => rotAbout([0, 1, 0], deg));
-      return new HairDynamics(
-        sequence(`gb-long-${radius}-${deg}-${JSON.stringify(params)}`, g, head, {
-          body: head.map((f) => shoulders.map((c) => colliderToWorld(c, f))),
-          equipment: { initial: [{ id: 'hood', kind: 'hood', up: true }], containers: { hood } },
-          params,
-        }),
-      );
-    };
-    for (const [radius, deg, params] of cases) {
-      const d = rolled(radius, deg, params);
+  // Long hair whose rest lies in a shoulder gets the whole of gravity (gravityInBody full): rolled ±30° in the body-aware
+  // hood it comes to rest (default frictionDepth and 'push'); one test per case, and one that 'push' + 'relative' still moves.
+  // groom grown against the neck only, so rest points of long hair lie inside the shoulder capsules and bendingInBody
+  // 'skip' (1.5.0) leaves them without a rest pull. With gravity relative to the rest ('relative', 1.5.0 / 1.6.0) such a
+  // point had no gravity on a level head and a push of 2 g sin(15°), partly upward in the head frame, on a head rolled
+  // 30°: shoulders of radius 0.055 (the rig's), roll +30°, one point drifted up into the edge of the head surface's data
+  // (head-local about (30, 41, −10) mm, radius 0 → 102 mm across one cell), was thrown 14 mm out and the strand cycled
+  // with a period of 6 frames at up to 14.7 mm a frame (pre-roll not converged; 1.4.0 and 'pull' settled). Shoulders of
+  // radius 0.075: roll −30° 12.0 mm a frame (1.6.0 and 1.7.0 with 'relative'); roll +30° settled with 1.6.0 and moved up
+  // to 4.9 mm a frame with 1.7.0 'relative' (frictionDepth 'push' held a point creeping up the neck longer, then it let go).
+  // Those numbers are collision 1.4.1. With collision 1.5.0 'normal' + 'relative' (1.6.0) rests all three; 'push' +
+  // 'relative' (round R) still leaves radius 0.075 rolled −30° moving (0.9–4.1 mm a frame), so the whole of gravity is
+  // checked with the default frictionDepth and with 'push', and 'push' + 'relative' must still move (not vacuous)
+  const gravityCases: [number, number, Partial<HairDynamicsParams>][] = [];
+  for (const params of [{}, { frictionDepth: 'push' as const }]) gravityCases.push([0.055, 30, params], [0.075, 30, params], [0.075, -30, params]);
+  const rolledLong = (radius: number, deg: number, params: Partial<HairDynamicsParams>): HairDynamics => {
+    // the rig's shoulders at this radius, the hood resting on them (as the CLI builds it), carried with the head
+    const shoulders = shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bones, rig.rest), REST_HEAD), radius);
+    const hood = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY, { points: Float64Array.from([...FX.cranium, ...SCALP.positions]), body: [...shoulders, NECK] });
+    const head = Array.from({ length: 12 }, () => rotAbout([0, 1, 0], deg));
+    return new HairDynamics(
+      sequence(`gb-long-${radius}-${deg}-${JSON.stringify(params)}`, groomOnNeck('long'), head, {
+        body: head.map((f) => shoulders.map((c) => colliderToWorld(c, f))),
+        equipment: { initial: [{ id: 'hood', kind: 'hood', up: true }], containers: { hood } },
+        params,
+      }),
+    );
+  };
+  for (const [radius, deg, params] of gravityCases)
+    it(`long hair whose rest lies in a shoulder gets the whole of gravity (gravityInBody full): shoulder radius ${radius}, rolled ${deg}°, frictionDepth ${params.frictionDepth ?? 'default'}, comes to rest in the body-aware hood`, () => {
+      const g = groomOnNeck('long');
+      const d = rolledLong(radius, deg, params);
       const report = d.definition.settle();
       const L0 = d.frame(0).local;
       let fromSettled = 0;
@@ -1423,41 +1509,57 @@ describe('hair dynamics 1.7.0: friction depth from the push, follow-the-leader s
       expect(fromSettled, what).toBeLessThan(0.00001);
       expect(m.move, what).toBeLessThan(0.00001);
       expect(m.lengthError, what).toBeLessThanOrEqual(0.03);
-    }
-    const pushRelative = frameMotion(rolled(0.075, -30, { frictionDepth: 'push', gravityInBody: 'relative' }), g);
+    });
+
+  it("long hair whose rest lies in a shoulder: with 'push' and gravityInBody 'relative' (shoulder radius 0.075, rolled −30°) it still moves, so the cases above are not vacuous", () => {
+    const g = groomOnNeck('long');
+    const pushRelative = frameMotion(rolledLong(0.075, -30, { frictionDepth: 'push', gravityInBody: 'relative' }), g);
     measure('gravity-in-body', { radius: 0.075, roll: -30, frictionDepth: 'push', gravityInBody: 'relative', maxMoveFromFrame1Um: Math.round(pushRelative.move * 1e7) / 10 });
     expect(pushRelative.move).toBeGreaterThan(0.0001);
   });
 
-  it("with the default frictionDepth the whole of gravity (gravityInBody 'full') brings a ponytail pitched −30° in a hood without `body` over still shoulders to rest ('relative', 1.6.0: about 5 mm a frame)", () => {
-    // the round R verifier's plain-hood matrix (round T): shoulder capsules of radius 0.055 that stay while the head
-    // pitches, the hood from the head surface without `body` (its wall passes through the still shoulder), groom grown
-    // against the neck. 'normal' + 'relative' (1.6.0) left the ponytail pitched −20° / −30° moving 0.99 / 5.8 mm a frame (30 frames; 5.1 mm over the 11 here);
-    // 'normal' + 'full' (the round T defaults) brings both to rest from frame 1 (−20° with a pre-roll that does not
-    // converge: a two-substep cycle that returns over a frame). The lengths are not held there (up to 34 % at −30°,
-    // 57 % at −20°: the hair is squeezed between the wall and the shoulder in every version), so only the motion is checked
+  // With the default frictionDepth the whole of gravity (gravityInBody 'full') brings a ponytail pitched −30° in a hood
+  // without `body` over still shoulders to rest ('relative', 1.6.0: about 5 mm a frame); one test per setting.
+  // the round R verifier's plain-hood matrix (round T): shoulder capsules of radius 0.055 that stay while the head
+  // pitches, the hood from the head surface without `body` (its wall passes through the still shoulder), groom grown
+  // against the neck. 'normal' + 'relative' (1.6.0) left the ponytail pitched −20° / −30° moving 0.99 / 5.8 mm a frame (30 frames; 5.1 mm over the 11 here);
+  // 'normal' + 'full' (the round T defaults) brings both to rest from frame 1 (−20° with a pre-roll that does not
+  // converge: a two-substep cycle that returns over a frame). The lengths are not held there (up to 34 % at −30°,
+  // 57 % at −20°: the hair is squeezed between the wall and the shoulder in every version), so only the motion is checked
+  const plainHoodFixture = () => {
     const shoulders: Capsule[] = [
       { kind: 'capsule', id: 'sh.L', a: [0.03, 0, -0.2], b: [0.19, 0, -0.22], radius: 0.055 },
       { kind: 'capsule', id: 'sh.R', a: [-0.03, 0, -0.2], b: [-0.19, 0, -0.22], radius: 0.055 },
     ];
-    const still = shoulders.map((c) => colliderToWorld(c, I));
-    const plain = hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY);
-    const head = Array.from({ length: 12 }, () => rotAbout([1, 0, 0], -30));
-    const run = (params: Partial<HairDynamicsParams>): number =>
-      frameMotion(
-        new HairDynamics(
-          sequence(`gb-plain-ponytail-${JSON.stringify(params)}`, groomOnNeck('ponytail'), head, {
-            body: head.map(() => still),
-            equipment: { initial: [{ id: 'hood', kind: 'hood', up: true }], containers: { hood: plain } },
-            params,
-          }),
-        ),
-        groomOnNeck('ponytail'),
-      ).move;
-    const full = run({});
-    const relative = run({ gravityInBody: 'relative' });
-    measure('gravity-in-body-plain-hood', { style: 'ponytail', pitch: -30, fullUm: Math.round(full * 1e7) / 10, relativeUm: Math.round(relative * 1e7) / 10 });
+    return {
+      still: shoulders.map((c) => colliderToWorld(c, I)),
+      plain: hoodContainerFromSurface(HEAD, SCALP.landmarks.browFrontY),
+      head: Array.from({ length: 12 }, () => rotAbout([1, 0, 0], -30)),
+    };
+  };
+  let plainHood: ReturnType<typeof plainHoodFixture> | undefined;
+  const ponytailInPlainHood = (params: Partial<HairDynamicsParams>): number => {
+    const { still, plain, head } = (plainHood ??= plainHoodFixture());
+    return frameMotion(
+      new HairDynamics(
+        sequence(`gb-plain-ponytail-${JSON.stringify(params)}`, groomOnNeck('ponytail'), head, {
+          body: head.map(() => still),
+          equipment: { initial: [{ id: 'hood', kind: 'hood', up: true }], containers: { hood: plain } },
+          params,
+        }),
+      ),
+      groomOnNeck('ponytail'),
+    ).move;
+  };
+  it("with the default frictionDepth the whole of gravity (gravityInBody 'full') brings a ponytail pitched −30° in a hood without `body` over still shoulders to rest", () => {
+    const full = ponytailInPlainHood({});
+    measure('gravity-in-body-plain-hood', { style: 'ponytail', pitch: -30, fullUm: Math.round(full * 1e7) / 10 });
     expect(full).toBeLessThan(0.00001);
+  });
+
+  it("with gravity relative to the rest ('relative', 1.6.0) the same ponytail pitched −30° in a hood without `body` over still shoulders keeps moving (about 5 mm a frame)", () => {
+    const relative = ponytailInPlainHood({ gravityInBody: 'relative' });
+    measure('gravity-in-body-plain-hood', { style: 'ponytail', pitch: -30, relativeUm: Math.round(relative * 1e7) / 10 });
     expect(relative).toBeGreaterThan(0.001);
   });
 

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { threadId } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { breakStaleDirLock, DIR_LOCK_FILE, processStart, staleDirLock, withDirLock, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { breakStaleDirLock, DIR_LOCK_FILE, dirLockHolder, dirLockOwnerEnded, processStart, staleDirLock, withDirLock, type DirLockOwner } from '../src/pipeline/dir-lock.js';
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -86,6 +86,35 @@ describe('directory lock', () => {
       expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000 })).toBe('ran');
       expect(fs.readdirSync(dir)).toEqual([]);
     }
+  });
+
+  it('tells onWait only of a holder that has not ended: a lock being taken over is retried, its new holder is told', async () => {
+    // a stale lock, and beside it the marker of a breaker that ended in the middle: the first try only takes the marker
+    // away, the next one takes the lock over; nothing is waited for
+    const dir = tmp();
+    const stale = owner(deadHolder());
+    lockWith(dir, stale);
+    lockWith(dir, owner(deadHolder()), `${DIR_LOCK_FILE}.break-${stale.token}`);
+    const waits: Array<string | undefined> = [];
+    expect(await withDirLock(dir, async () => 'ran', { pollMs: 10, maxWaitMs: 1000, onWait: (h) => waits.push(h?.token) })).toBe('ran');
+    expect(waits).toEqual([]);
+    // another breaker, still running, is taking the stale lock over: the run told is the one that then holds the lock
+    lockWith(dir, stale);
+    const marker = path.join(dir, `${DIR_LOCK_FILE}.break-${stale.token}`);
+    lockWith(dir, owner(), path.basename(marker));
+    let ran = false;
+    const run = withDirLock(dir, async () => (ran = true), { pollMs: 10, onWait: (h) => waits.push(h?.token) });
+    await sleep(60);
+    expect(waits).toEqual([]);
+    const taker = owner();
+    lockWith(dir, taker);
+    fs.rmSync(marker);
+    for (let i = 0; i < 300 && !waits.length; i++) await sleep(10);
+    expect(waits).toEqual([taker.token]);
+    expect(ran).toBe(false);
+    fs.rmSync(lockFile(dir));
+    await run;
+    expect(ran).toBe(true);
   });
 
   it.runIf(LINUX)('tells a reused pid by its start time, and does not judge a pid of another PID namespace', () => {
@@ -166,6 +195,73 @@ describe('directory lock', () => {
     const other = owner();
     await withDirLock(dir, async () => lockWith(dir, other));
     expect(tokenIn(lockFile(dir))).toBe(other.token);
+  });
+
+  it('gives the run its lock owner, so a record can name the run, and tells when the run of a recorded owner has ended', async () => {
+    const dir = tmp();
+    expect(dirLockHolder(dir)).toBeUndefined();
+    const mine = await withDirLock(dir, async (o) => {
+      expect(dirLockHolder(dir)).toEqual(o);
+      // this process's run, while it runs, and another live process on this host: not ended, whatever the lock says
+      expect(dirLockOwnerEnded(o, undefined)).toBe(false);
+      expect(dirLockOwnerEnded(owner(), o)).toBe(false);
+      return o;
+    });
+    expect([mine.pid, mine.host]).toEqual([process.pid, os.hostname()]);
+    // ended: a run of this process that no longer holds its lock, and a process on this host that has ended
+    expect(dirLockOwnerEnded(mine, undefined)).toBe(true);
+    expect(dirLockOwnerEnded(owner(deadHolder()), undefined)).toBe(true);
+    // another host: its pid cannot be checked here, so it runs only while it holds the lock
+    const elsewhere = owner({ ...deadHolder(), host: 'another-host' });
+    expect(dirLockOwnerEnded(elsewhere, { ...elsewhere })).toBe(false);
+    expect(dirLockOwnerEnded(elsewhere, owner())).toBe(true);
+    expect(dirLockOwnerEnded(elsewhere, undefined)).toBe(true);
+  });
+
+  // Regression (Graphify review of pull request 7): a lock that is there but cannot be read read as no lock, so the run
+  // of an owner whose pid cannot be checked from here counted as ended while its lock might still be the one it took.
+  it('tells a lock that cannot be read from no lock: a run it cannot check has not ended while one is there', () => {
+    const dir = tmp();
+    const elsewhere = owner({ ...deadHolder(), host: 'another-host' });
+    const otherNamespace = owner({ ...deadHolder(), pidNs: 'pid:[1]' });
+    const readFileSync = fs.readFileSync;
+    const unreadable = (code: string) =>
+      vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, opts?: unknown) => {
+        if (file === lockFile(dir)) throw Object.assign(new Error(code), { code });
+        return readFileSync(file, opts as BufferEncoding);
+      }) as typeof fs.readFileSync);
+    const written = (content: string) => () => fs.writeFileSync(lockFile(dir), content);
+    const failing = (code: string) => () => {
+      lockWith(dir, elsewhere);
+      unreadable(code);
+    };
+    // first the run's own lock, which it may still hold: in a format this version does not read, another user's, one
+    // whose read fails; then locks the next run waits for as well: empty or cut short a moment ago (being written, or
+    // damaged just now), of another format with another token
+    const cases: Array<[string, () => void]> = [
+      ['its own lock, of another format', written(JSON.stringify({ ...elsewhere, pid: String(elsewhere.pid) }))],
+      ["its own lock, another user's (EACCES)", failing('EACCES')],
+      ['its own lock, a read that fails (EIO)', failing('EIO')],
+      ['empty a moment ago', written('')],
+      ['cut short a moment ago', written('{"pid":')],
+      ['of another format, with another token', written(JSON.stringify({ ...elsewhere, token: 'not-a-uuid' }))],
+    ];
+    for (const [name, make] of cases) {
+      make();
+      const holder = dirLockHolder(dir);
+      expect(dirLockOwnerEnded(elsewhere, holder), `another host, ${name}`).toBe(false);
+      expect(dirLockOwnerEnded(otherNamespace, holder), `another PID namespace, ${name}`).toBe(false);
+      expect(holder, name).toBeNull();
+      vi.restoreAllMocks();
+    }
+    // no lock: ended; on this host and in this PID namespace its pid decides, whatever the lock reads
+    fs.rmSync(lockFile(dir));
+    expect(dirLockHolder(dir)).toBeUndefined();
+    expect(dirLockOwnerEnded(elsewhere, dirLockHolder(dir))).toBe(true);
+    expect(dirLockOwnerEnded(otherNamespace, dirLockHolder(dir))).toBe(true);
+    expect(dirLockHolder(path.join(dir, 'missing'))).toBeUndefined();
+    expect(dirLockOwnerEnded(owner(deadHolder()), null)).toBe(true);
+    expect(dirLockOwnerEnded(owner(), null)).toBe(false);
   });
 
   it('breaks a stale lock only while it still carries the stale token, and only one breaker at a time', () => {
@@ -369,7 +465,7 @@ describe('directory lock', () => {
     expect(tokenIn(lockFile(dir))).toBe(live.token);
   });
 
-  it('neither holds nor reports as failed a lock whose write only fails at sync or close (no hard links)', async () => {
+  it('keeps a synced lock whose close fails, and fails leaving no lock of its own when the write fails at sync or at an unsynced close (no hard links)', async () => {
     // no hard links: the lock is created exclusively and written through its file descriptor; `syncError` makes syncing it
     // fail with that code, and closing it fails (unless `closeFails` is false), after really closing it and running
     // `afterClose`; `fstatFails` makes fstat of it fail; `sameInode` makes lstat of the lock path report the inode it

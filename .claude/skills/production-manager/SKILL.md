@@ -12,6 +12,13 @@ description: Run and manage Future Archive productions end to end — approvals,
 `output/<id>/state.json`; the run history (status, timings, QC result, output hash) is appended to
 `projects/<id>/production.json` (committed). Each history entry records the engine version (package version, git
 commit, runtime bundle hash, Node) and where the time went (rendered vs reused shots, frames, ms/frame, workers).
+It also records the process that runs it (`runner`: pid, PID namespace, start time and lock token). The repository
+is public, so `runner.host` names no machine: it is `host-` and 16 hex digits of a salted SHA-256 of the host name
+(the salt is `output/.host-salt`, never committed; `recordedHost` in `src/pipeline/production.ts`).
+Its error text and file paths name no local directory either: the checkout is written `.`, an
+output directory outside it `$FAE_OUTPUT_DIR`, the home directory `~`, as HOME and as the user database name it
+(`withoutLocalPaths`, `recordedPath` in `src/core/paths.ts`); `state.json` and the logs keep the full paths for
+debugging.
 `output/<id>/timing.json` has the per-shot breakdown of the last run.
 Draft and preview runs are also archived to `output/<id>/history/<quality>/<runId>/` (film, captions, QC report,
 contact sheet, manifest with the film's sha256), newest 5 per quality (`src/pipeline/draft-history.ts`); `fae status`
@@ -26,7 +33,11 @@ What re-renders:
 - Cached files are verified before reuse (frame count, size, sha256). Corrupt or truncated files are re-rendered.
 
 Retries:
-- A shot gets 3 attempts with a fresh browser.
+- A shot gets 3 attempts with a fresh browser. Once another shot has failed for good or the run was aborted, no shot
+  or retry starts its work (opens a browser, begins a render, or begins its work in the Blender slot), and the stage
+  fails with that failure or the abort reason. An attempt already rendering when the stop comes still finishes, because
+  nothing reads the signal per frame yet, and the stage waits for it (a Cycles render included, also one that holds
+  the Blender slot and is still building its scene contract: it then starts Blender).
 - Audio, captions and compose get 2 attempts (transient ffmpeg failures).
 - Validation and approval failures are never retried.
 
@@ -44,6 +55,8 @@ npm run fae -- framing <id> [--shot S08]                # framing preflight, no 
 npm run fae -- exposure <id> [--shot S07]               # 3 draft stills per shot judged like QC (~5 s/shot)
 npm run fae -- states <id>                              # the four film states
 npm run fae -- deliver <id>                             # package the last film (see docs/ASSET_STRATEGY.md)
+npm run fae -- deliver --verify <dir>                   # re-hash a package against its manifest.json; exit 1 on a
+                                                        # changed, missing or extra file
 npm run fae -- retitle <id> --title "T" [--rename]      # only on the user's decision
 ```
 
@@ -76,14 +89,45 @@ Approvals:
   after "changes requested". Only on the user's instruction.
 - Run results: a **final** run ends `awaiting-approval` (the film waits for the user). A **draft / preview** run
   ends `succeeded` with the `film-approval` stage `not-applicable`: a review copy is never awaiting approval.
-  `failed` means a stage or QC failed.
+  `failed` means a stage or QC failed. `stopped` means the run ended early on request (`--stop-after validate`
+  or `render`, and `fae render`, which stops after the render stage) and made no film. `interrupted` means it
+  ended without finishing: Ctrl-C (SIGINT) or SIGTERM (recorded, with `finishedAt`, before the process exits with
+  130 or 143), or a process found gone later (see Resuming).
 
 ## Resuming
 
 Cloud containers are ephemeral: `output/` (renders, cache) is lost when the session ends, `projects/` is not.
-In a new session: `scripts/setup.sh`, then re-run the same `produce` command. Within a session, an interrupted
-run resumes from cached shots automatically. A shot failing 3 times stops the run with the error in the log;
-fix and re-run.
+In a new session: `scripts/setup.sh`, then re-run the same `produce` command; it renders the film again from the
+spec. Within a session, an interrupted run resumes from cached shots automatically. A shot failing 3 times stops
+the run with the error in the log; fix and re-run.
+
+One run per project at a time. A run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`) for
+its whole length. A second run of the same project fails at once with "another run of this project is in progress",
+naming the holder's pid, host and start time, and records no history entry. Wait for that run to end. Remove the
+lock by hand only if that run has certainly ended: a lock left by a process that has ended on this host is taken
+over by the next run on its own.
+
+A run killed without a word (SIGKILL, the container gone) stays `running` in `production.json` until it is
+reconciled:
+- the next run of the project records it `interrupted`, with an `error` saying its process ended (no `finishedAt`:
+  when it ended is not known);
+- `npm run fae -- status <id>` already shows it as `interrupted` but writes nothing.
+
+The runner does not handle SIGHUP (a closed terminal). Outside a Three.js render it ends the process without a word,
+as above; during one, Playwright only closes the browser and the process goes on (the shot is retried with a new
+browser). Run a long production detached from any terminal that may close.
+
+A `running` entry counts as ended (`markInterruptedRuns` in `src/pipeline/production.ts`) when:
+- it ran on this host and in this PID namespace, and its pid is gone or now belongs to a process started at another
+  time;
+- it ran anywhere else (another host, or this one before `output/` and its host salt were removed), and it no longer
+  holds the project's run lock. A run lock that is there but cannot be read (another user's, a read that fails, of
+  another format, damaged) may still be that run's: such an entry stays `running` as long as the next run would wait
+  for that lock. An empty or cut-short lock unchanged for 30 s counts as no lock: the next run takes it over (a run
+  records its entry only once its lock is written whole).
+
+A live run is never marked. An entry from before runs recorded their process has no `runner`, cannot be checked,
+and `fae status` shows it as `running?`.
 
 A Cycles shot also resumes inside the shot. Its frame folder keeps `frames.json`, which holds the render key
 (contract, set, Blender sources, Blender version) and a SHA-256 per finished frame. A re-run keeps the frames whose
@@ -92,10 +136,15 @@ discards every frame (`src/engines/cycles/resume.ts`; the log line `cycles resum
 
 ## Render backends
 
-Three.js draws every shot by default. A shot with `render.backend: "cycles"` is drawn by Blender/Cycles only when
-the backend is switched on (`config/render.json` or `FAE_CYCLES=1` for one session), the shot has no blockers and
-Blender is installed; otherwise it falls back to Three.js and the run log and `output/<id>/state.json` say why.
-Profiles follow the run quality (draft → draft, preview → review, final → production). Before a Cycles run:
+Three.js draws every shot by default. A shot asks for a backend with `render.backend`; a shot without one takes
+`backends.default` from `config/render.json` (committed: `"threejs"`, so such a shot asks for Three.js).
+`render.backend` always wins over the default. A shot that asks for Cycles, by either route, is drawn by
+Blender/Cycles only when the backend is switched on (`config/render.json` `backends.cycles.enabled`, or
+`FAE_CYCLES=1` for one session), the shot has no blockers and Blender is installed; otherwise it falls back to
+Three.js and the run log and `output/<id>/state.json` say why. `fae validate` and `fae estimate` follow the same
+default (`src/pipeline/backends.ts`); shot QC judges each shot by the backend that drew it, from its record in
+`state.json` (a shot with no record: the same default; `src/pipeline/shot-qc.ts`). Profiles follow the run quality
+(draft → draft, preview → review, high → high, final → production). Before a Cycles run:
 `npm run fae -- hardware` (Blender, devices) and `npm run fae -- estimate <id> --quality <q> --cycles` (time and
 disk, measured vs theoretical). Cycles renders one shot at a time and costs seconds per frame even at draft on
 CPU. Never switch an ARCHIVE film to Cycles without the user's decision; testbeds in `testbeds/` are for that.

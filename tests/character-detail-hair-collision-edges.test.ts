@@ -12,7 +12,9 @@ import {
   radialRadius,
   radialSurfaceFromMesh,
   surfaceNormal,
+  touches,
   type EquipmentContainer,
+  type HairCollider,
   type RadialSurface,
 } from '../src/engines/character-detail/hair/collision.js';
 
@@ -35,6 +37,42 @@ function surfaceWithGap(): RadialSurface {
   }
   return { kind: 'radial', id: 'gap', center: [0, 0, 0], azimuths: A, elevations: E, elMin, elMax, radius, source: 'test' };
 }
+
+// Regression (review C-24 item 6): a point exactly at the centre of a radial solid (the head surface) has no ray to be
+// pushed out along, so projectInPlace left it there, inside the head, and penetration and touches read it as outside;
+// a sphere, capsule or ellipsoid pushes such a point straight up (+z). The radial solid now does the same.
+describe('a point at the centre of a radial solid', () => {
+  it('is pushed out straight up and counts as inside, as at the centre of a sphere, capsule or ellipsoid', () => {
+    const margin = 0.001;
+    const s: RadialSurface = { ...surfaceWithGap(), center: [0.01, -0.02, 0.03] };
+    const cases: Array<[HairCollider, V3, number]> = [
+      [{ kind: 'sphere', id: 'sphere', center: [0.1, 0.2, 0.3], radius: 0.05 }, [0.1, 0.2, 0.3], 0.05],
+      [{ kind: 'capsule', id: 'capsule', a: [0, 0, 0], b: [0.2, 0, 0], radius: 0.03 }, [0.1, 0, 0], 0.03],
+      [{ kind: 'ellipsoid', id: 'ellipsoid', center: [0, 0, 0], radii: [0.08, 0.1, 0.12] }, [0, 0, 0], 0.12],
+      [s, s.center, radialRadius(s, [0, 0, 1])],
+    ];
+    expect(cases[3][2]).toBeCloseTo(0.1, 12);
+    for (const [c, centre, up] of cases) {
+      const P = Float64Array.from(centre);
+      expect(projectInPlace(P, 0, c, margin)).toBe(true);
+      expect(Array.from(P)).toEqual([centre[0], centre[1], centre[2] + up + margin]);
+      expect(penetration(c, P)).toBeCloseTo(-margin, 12);
+      expect(penetration(c, centre)).toBeGreaterThan(0);
+      expect(touches(c, centre, 0)).toBe(true);
+    }
+    // the radial solid's depth at its centre is its radius straight up, where projectInPlace sends the point
+    expect(penetration(s, s.center)).toBe(cases[3][2]);
+    // a radial solid without surface straight up constrains a point at its centre no more than one in any other
+    // direction without surface: it stays where it is
+    const open: RadialSurface = { ...s, radius: s.radius.map((r, k) => (k >= (s.elevations - 1) * s.azimuths ? 0 : r)) };
+    expect(radialRadius(open, [0, 0, 1])).toBe(0);
+    const Q = Float64Array.from(open.center);
+    expect(projectInPlace(Q, 0, open, margin)).toBe(false);
+    expect(Array.from(Q)).toEqual(open.center);
+    expect(penetration(open, open.center)).toBe(0);
+    expect(touches(open, open.center, 0)).toBe(false);
+  });
+});
 
 describe('radialRadius at the edge of the data (collision 1.5.1)', () => {
   it('is continuous across the edge of a solid: the radius fades to 0 instead of jumping', () => {

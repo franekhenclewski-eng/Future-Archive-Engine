@@ -11,8 +11,10 @@
    motion is seeded fbm noise. Rendering the same spec twice gives the same frames.
 3. **Validate before spending.** `validateSpec` rejects unknown anchors, props, controls, sounds, cast members,
    bad story structure and impossible narration *before* a single frame is rendered.
-4. **Everything is cached by content hash; everything can be resumed.** Cloud sessions end; a production run
-   restarted in a new session continues from the last good shot.
+4. **Everything is cached by content hash; a run can be resumed within a session.** A production run re-run in the
+   same container continues from the last good shot (a Cycles shot from its last good frame). `output/` does not
+   survive the container: in a new session the run renders again from the spec, and only `projects/<id>/`
+   (spec, approvals, run history) carries over.
 5. **Nothing is "ready" without QC and a human.** Script approval gates rendering; film approval is only possible
    after QC passed and is bound to the file hash.
 
@@ -59,6 +61,12 @@ Rules enforced by `tests/architecture.test.ts`:
   browser bundle (the character rig is built inside the render runtime).
 - **No runtime import cycles** between files. Type-only and dynamic imports are allowed.
 - **Every engine is registered** in `src/pipeline/engines.ts` and has a doc in `docs/engines/`.
+- **Tools find the checkout themselves.** No tool in `src/cli/*.ts` or `src/cli/commands/*.ts` passes a literal
+  relative path into one of the repository's trees (`testbeds/`, `projects/`, `config/`, `assets/`, `docs/`,
+  `scripts/`, `src/`) to `path.resolve` or to a file read or write (`readFileSync`, `existsSync`, `readdirSync`,
+  `statSync`, `writeFileSync`, `appendFileSync`, `mkdirSync`, `rmSync`, `copyFileSync`, a file stream), starts a
+  `path.join` or `path.resolve` with such a tree's name, or joins a path on `process.cwd()`: they use
+  `src/core/paths.ts`.
 
 Each engine has two versions:
 - `version`: its implementation version (SemVer);
@@ -98,7 +106,9 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
         │           + music → ducking → mastering to −14 LUFS → mix.wav + stems + cues.json   │
         │ captions─ narration timings → caption chunks + overlays → film.ass + layout.json    │
         │ compose ─ concat / xfade graph + subtitles → delivery encode → final MP4 (+ .srt)   │
-        │ qc      ─ 19 checks → report.json/.md + contact sheet, thumbnail, waveform           │
+        │ qc      ─ up to 20 film checks (src/engines/qc) + render-backends, shot-qc and     │
+        │           shot-logs (+2–3 Cycles checks when Cycles drew a shot): 22–23 for a      │
+        │           Three.js film → report.json/.md + contact sheet, thumbnail, waveform     │
         │           technical PASS/WARN/FAIL ≠ production readiness (blocked/ready-for-review) │
         └────────────────────────────────────────────────────────────────────────────────────┘
                                                               │
@@ -253,8 +263,8 @@ true-peak limiting, cue sheet). See [docs/AUDIO.md](AUDIO.md).
 ### `src/engines/qc`
 `checks.ts` runs the following checks, and `report.ts` writes JSON + Markdown + previews.
 
-- **Files and stream:** shots rendered; format (codec/profile/size/fps/pix_fmt/colour); duration; full decode
-  with frame count; A/V container sync.
+- **Files and stream:** shots rendered; format (H.264 yuv420p at the spec's size and frame rate, square pixels;
+  AAC 48 kHz stereo); duration; full decode with frame count; A/V container sync.
 - **Picture:**
   - black and uniform frames, minus intentional flash/fade windows;
   - per-shot exposure (decoded luma samples; thresholds `imageQc` in style.ts);
@@ -266,9 +276,16 @@ true-peak limiting, cue sheet). See [docs/AUDIO.md](AUDIO.md).
   - **measured** sync at the climax (luma onset vs. audio onset);
   - dead air;
   - narration provenance (voice tier);
-  - ASR intelligibility (local Whisper).
-- **Text and logs:** caption safe area; log errors; shot render errors.
+  - ASR intelligibility (local Whisper) and, when it ran, narration line structure (missing, truncated,
+    duplicated or misassigned lines).
+- **Text and logs:** captions and graphics inside the safe area, captions not overlapping; captions in sync with
+  the narration; log errors.
 - **Story:** the story critique.
+
+That is 20 checks on a finished film, 19 when speech recognition did not complete (no spoken narration, no speech
+model while offline, or a recognition error). The runner adds `render-backends`, `shot-qc` and `shot-logs` (no runtime errors while rendering
+shots), and for shots Cycles drew `cycles-identity`, `cycles-adapter` and, when a fingertip error was measured,
+`cycles-contact` (`src/pipeline/backends.ts`, `src/pipeline/shot-qc.ts`, `src/pipeline/runner.ts`).
 
 The pure analysis (luma statistics, exposure verdicts, framing issues, dead air) lives in `analysis.ts` and is
 unit-tested.
@@ -283,12 +300,38 @@ unit-tested.
 Approval is always a separate, human step.
 
 ### `src/pipeline`
-- `production.ts` — `production.json` (committed): approvals bound to hashes and the full run history.
+- `production.ts` — `production.json` (committed): approvals bound to hashes and the full run history. Each history
+  entry records its `runner`, the owner of the run lock (pid, thread, token, `since`, and on Linux the PID namespace
+  and process start time). The repository is public, so the host is recorded as `recordedHost` gives it: `host-` and
+  16 hex digits of a salted SHA-256 of the host name. The salt is random and kept in `output/.host-salt` (never
+  committed), so this container can match its own entries and nobody can read a machine name from the record.
+  `markInterruptedRuns` marks a `running` entry `interrupted` once its run has certainly ended: on this host and PID
+  namespace, its pid is gone or reused; anywhere else (another host, or this one after the salt was lost), it no
+  longer holds the run lock. A run lock that is there but cannot be read (a read error, another format) may still be
+  that run's, so such an entry stays `running` as long as the next run would wait for that lock; an empty or
+  cut-short one unchanged for 30 s, which the next run takes over, counts as no lock. An entry without `runner` (from
+  before run locks) is never marked.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
-  - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser;
+  - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser. Once the render
+    stops (another shot has failed for good, or the run was aborted), no shot or retry begins its work: no browser is
+    opened for it, and it begins no render and nothing in the Blender slot. An attempt whose browser was still opening,
+    or whose Cycles render was waiting for the Blender slot, starts nothing and does not fail its shot. An attempt
+    already rendering when the stop comes still finishes (a Cycles render that holds the Blender slot included: it
+    still starts Blender if the stop comes while it builds its scene contract), because nothing reads the signal per
+    frame yet; if it fails, it is not tried again;
   - audio, captions and compose retried once;
-  - a run log per run, plus `output/<id>/timing.json`.
+  - a run log per run, plus `output/<id>/timing.json`;
+  - one run per project at a time: a run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`)
+    for its whole length. While another live run holds it, a new run fails at once with "another run of this
+    project is in progress", naming the holder's pid, host and start time, and writes no history entry. A lock
+    whose holder has certainly ended (this host and PID namespace, pid gone or reused) is taken over;
+  - run status in the history: `running` (with the process that runs it), then `succeeded`, `failed` or
+    `awaiting-approval`; `stopped` when it ended early on request (`--stop-after validate` or `render`, and
+    `fae render`); `interrupted` when SIGINT or SIGTERM ended it (recorded with `finishedAt` before the process
+    exits with 130 or 143; any other exit during the run is recorded the same way), or when the next run finds its
+    process gone (`error` says so, no `finishedAt`). `fae status` reports such an entry as `interrupted` without
+    writing it, and an entry from before run locks as `running?`.
 - `cache.ts`:
   - `visualShotKey`: what changes pixels;
   - `verifyShotFile`: integrity of cached intermediates;
@@ -297,7 +340,11 @@ Approval is always a separate, human step.
   - `engineVersion`: package, git commit, runtime bundle hash, Node and every engine version, recorded in each
     history entry;
   - `withRetries`.
-- `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued.
+- `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued. Every add, claim and
+  complete reads, changes and writes `queue.json` while holding the directory lock of `output/`
+  (`output/.run.lock`, `withDirLock`; a few milliseconds, polled every 20 ms, at most 60 s), so processes that change
+  the queue at once never lose a job or claim one twice. Job ids are `job-<time base 36>-<8 random hex>`, unique in
+  the queue.
 - `engines.ts` — registry of manifests, enable/disable, compatibility assertion.
 - `shot-qc.ts` — shot QC as a production check: hard failures block readiness, declared intentional effects are
   listed (decisions D2, D6; [SHOT_QC.md](SHOT_QC.md)).

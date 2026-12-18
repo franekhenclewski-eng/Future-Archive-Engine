@@ -56,11 +56,15 @@ The key comes from `character look-key <spec.json> <appearance.json>`. It is a h
 
 - the character's identity fingerprint (id, body, head);
 - the generator and appearance versions (`mh-skeletal@1.5.0`, appearance 0.5.0);
-- everything the look is made of: items, skin, eyes, colours, weight transfer, equipment.
+- everything the look is made of: items, skin, eyes, colours, weight transfer, equipment;
+- the face-correction profile, when the appearance names one;
+- the wear, when it is above 0. The appearance stage draws it (darker knees, elbows, seat, cuffs, hems and toes),
+  so an approval of the clean look does not count for a worn one. A clean look (no wear, or wear 0) keeps the key it
+  had before wear was part of the key.
 
 Generation is deterministic, so equal inputs and versions rebuild exactly the reviewed result. Any change to them
-(a recolour, another item, a new generator version) changes the key. The old approval then no longer counts, and
-the validator says so ("given for other inputs or versions").
+(a recolour, another item, more wear, a new generator version) changes the key. The old approval then no longer
+counts, and the validator says so ("given for other inputs or versions").
 
 ```bash
 npx tsx src/cli/character.ts look-key config/characters/testbed/testbed-operator-athletic.json config/characters/testbed/operator-look.json

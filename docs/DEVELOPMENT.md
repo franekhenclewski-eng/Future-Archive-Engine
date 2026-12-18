@@ -30,15 +30,104 @@ Claude Code). The architecture and boundaries are in [ARCHITECTURE.md](ARCHITECT
 
 ## Workflow for a change
 
-1. Work on a branch: the session branch or a dedicated branch for a larger change. Never commit directly to
-   `main`. Merging to `main` needs the owner's approval.
-2. Run `npm run check` (typecheck + format + tests) before and after.
+1. Work on a branch: the session branch or a dedicated branch for a larger change. Never commit or push directly to
+   `main`; it changes only through a merged pull request. Who may merge which pull request is set out in CLAUDE.md
+   ("Owner's standing consent" and "Public repository safeguards").
+2. Run `npm run check` (typecheck + format check + all tests) before and after. At the end of a stage, run
+   `npm run verify` in the background (tiers, steps and exit codes in [TESTING.md](TESTING.md)) and paste its
+   printed summary into the merge-commit or pull request body. It gives the local verdict and the CI state of HEAD;
+   the Graphify review of HEAD is checked separately. The three verdicts are reported side by side, never merged
+   into one.
 3. For visual or audio changes, run a look-dev still or a `--quality draft` production and **look at it**, or
    listen to it.
 4. Bump the engine `version` in its `manifest.ts` and add a line to the engine changelog in
    `docs/engines/<id>.md`.
 5. Review `git diff`. Check for secrets: no keys, tokens or `.env` files, and nothing from `output/` or `dist/`.
-6. Commit with a descriptive message, then push the branch. No force-push. No history rewrites.
+6. Commit with a descriptive message, then push the branch. No force-push. No history rewrites. How work moves
+   between branches and reaches `main`: [Branches and worktrees](#branches-and-worktrees),
+   [Integrating into main](#integrating-into-main) and [Releases](#releases).
+
+## Branches and worktrees
+
+- **`main`** changes only through a merged pull request. Never push to it directly; never use an administrator or
+  ruleset bypass.
+- **The session branch** (`claude/<name>`) is assigned by the session tooling. It is the only branch a cloud session
+  pushes, and it is reused for pull request after pull request.
+- **Package branches** live in worktrees under `.claude/worktrees/` (git-ignored): one worktree per work package,
+  local only, never pushed. Their names need no standard because they never reach the remote.
+- Merged branches are deleted on GitHub automatically. Stale remote branches are the owner's to delete (O7 in
+  [PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md)).
+
+**Integrating a package into the session branch**
+
+- One merge per package: `git merge --no-ff -m "WPn: <title>" -m "<body>"`. The body is the package's record: the
+  files it owns, documentation deltas, acceptance evidence, the checks run with their results, and the Graphify
+  state. Documentation deltas are collected later with `git log --merges --format=%B <group-base>..HEAD`.
+- A single-commit fix may be cherry-picked instead, without `-x` (the source SHA never reaches the remote).
+- Never merge the session branch back into a package branch: start the next package from the session head. Never
+  leave a merge subject such as `Merge commit '<sha>'`.
+- Before integrating, the package's own checks are green in its worktree. After integrating, `npm run check` (or
+  `npm run verify`) is green on the session head before you push.
+
+**Worktree hygiene**
+
+- Remove a package's worktree right after its integration merge: `git worktree remove <path>`, then
+  `git branch -d <branch>`. Use `git branch -D` only after `git cherry` or `git range-diff` shows that the content is
+  in the session branch. Run `git worktree prune` at the end of a group.
+- Never touch a locked worktree: a workflow is running in it.
+- `npm run verify -- --preflight` lists the worktrees and the local branches already merged into `origin/main`.
+
+## Integrating into main
+
+**One open pull request per branch.** GitHub allows one open pull request per head branch, and a cloud session can
+push only its session branch. While a pull request from the session branch is open, every push to that branch joins
+it: the head SHA moves, CI runs again and Graphify reviews the new head. So:
+
+- Keep one pull request open at a time. Keep the next group's work in its package worktree, or unpushed, until the
+  open pull request is merged. If it has to be pushed earlier, say in the pull request that it joins it, and wait for
+  the new CI run and review before merging.
+- While pull requests are disabled (owner action O1), nothing reaches `main`. The first pull request after they are
+  re-enabled carries everything the session branch holds beyond `main`; one pull request per group is possible only
+  after that.
+
+**Steps**
+
+1. Open a pull request from the session branch to `main`. Its body follows the template
+   ([pull_request_template.md](../.github/pull_request_template.md)).
+2. Merge only when all three hold:
+   - **Local:** the `npm run verify` verdict is pass. At minimum, `npm run check` and
+     `node scripts/deps-report.mjs --check` pass, and the steps that did not run are named.
+   - **CI on the head SHA:** `static-and-unit`, `integration-render` and `secret-scan` succeeded. `draft-film` runs
+     only when dispatched; skipped is not a pass, and it is not required.
+   - **Graphify:** the review for the head SHA has completed and its findings are triaged (actionable defects fixed,
+     each with a regression test). If it is pending or missing, the pull request and the report say so; it is never
+     reported as passed.
+3. Record the three verdicts (local, CI with the run id, Graphify) and the list of skipped tests in the pull request
+   body, and copy them into the merge commit. `output/verify/` does not survive the container, so the pull request
+   and the merge commit are the lasting record. When no pull request is possible, the integration merge commit's
+   body carries the same.
+4. Merge with a merge commit only (no squash, no rebase: docs and `.git-blame-ignore-revs` cite commits from the
+   branch history): `gh pr merge <n> --merge --subject "<pull request title> (#<n>)" --body-file <summary>`. Do not
+   pass `--delete-branch`: it deletes the local session branch too.
+5. Afterwards, on the session branch: `git fetch --prune`, then `git merge --ff-only origin/main`. Fast-forward
+   works when the branch has no commits beyond the merged head (the merge commit's second parent is that head). If
+   the branch gained commits since, use a plain `git merge origin/main` instead; never rebase or reset. Then
+   `git push -u origin <session-branch>` (GitHub deleted the branch on merge; without `-u` it shows as `[gone]`)
+   and re-index Graphify.
+6. Dependabot pull requests: merge only after `npm run check` and `node scripts/deps-report.mjs --check` pass. On
+   such a branch run the gate before `npm ci`, which runs the lock's install scripts, and with plain node, never
+   through `npm run`, which applies the branch's `.npmrc` to it ([DEPENDENCIES.md](DEPENDENCIES.md)). Pull requests
+   from forks or from any other account: never without the owner's explicit approval in the conversation (CLAUDE.md,
+   "Public repository safeguards").
+
+No force-push and no history rewrite, ever.
+
+## Releases
+
+The pull request that closes a stage part renames the CHANGELOG's "Unreleased" heading to the next version and sets
+`package.json` and `package-lock.json` to the same version. "(unreleased)" after a version heading means "not
+tagged". The owner creates the tag and release `v<version>` on the merge commit: the session cannot push tags and
+CI keeps a read-only token, so there is no tagging workflow.
 
 ## Changing an engine's public interface
 
@@ -63,7 +152,7 @@ selected by `voice.provider` in the spec.
 ## Migrations
 
 If a migration cannot be done safely, keep the original implementation and record the problem in
-`docs/ROADMAP.md` under *Known limitations*. Do not leave a half-migrated module.
+[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), the living list for every engine. Do not leave a half-migrated module.
 
 ## Graphify
 
@@ -71,3 +160,6 @@ The Graphify code graph indexes the repository's **default branch** only. It is 
 before you change it. After a merge to `main`, refresh it from the Graphify workspace (re-index the repository).
 `tests/architecture.test.ts` computes the import graph from the working tree on every test run, so boundary checks
 never depend on a stale index.
+
+Graphify reviews exist only for pull requests. While pull requests are disabled (owner action O1), a commit has
+no review: report it as missing, never as passed.

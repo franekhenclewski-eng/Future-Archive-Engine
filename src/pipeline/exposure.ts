@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { paths } from '../core/paths.js';
+import { ffmpegBin } from '../lib/media/ffmpeg.js';
 import type { Logger } from '../core/logger.js';
 import { QUALITY, type QualityName } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt } from '../engines/render/host/index.js';
@@ -22,7 +23,7 @@ export const EXPOSURE_POINTS = [0.25, 0.5, 0.75] as const;
 /** Decode a PNG to an 8-bit luma image of W×H (the size QC samples the film at). */
 export function pngToLuma(png: Buffer): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
-    const p = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-f', 'png_pipe', '-i', 'pipe:0', '-vf', `scale=${W}:${H},format=gray`, '-f', 'rawvideo', 'pipe:1']);
+    const p = spawn(ffmpegBin(), ['-hide_banner', '-nostdin', '-f', 'png_pipe', '-i', 'pipe:0', '-vf', `scale=${W}:${H},format=gray`, '-f', 'rawvideo', 'pipe:1']);
     const chunks: Buffer[] = [];
     let err = '';
     p.stdout.on('data', (d: Buffer) => chunks.push(d));
@@ -33,6 +34,9 @@ export function pngToLuma(png: Buffer): Promise<Uint8Array> {
       if (code !== 0 || buf.length < W * H) return reject(new Error(`ffmpeg png decode failed: ${err.slice(-300)}`));
       resolve(new Uint8Array(buf.subarray(0, W * H)));
     });
+    // a decoder that exits before it has read the PNG fails this write (EPIPE): its exit, above, is the result, and
+    // a stream error without a listener would end the Node process
+    p.stdin.on('error', () => undefined);
     p.stdin.end(png);
   });
 }

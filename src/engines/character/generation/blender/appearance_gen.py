@@ -2032,8 +2032,10 @@ def main():
         Wp = top4(np.clip((Ws[clo['refs']] * clo['w'][:, :, None]).sum(axis=1), 0.0, None))
         fv = [f[0] for f in pfaces]
         ft = [f[1] for f in pfaces]
-        # the skin this item hides: MakeHuman's delete_verts, kept as a render mask; the body geometry is unchanged
-        dv = read_delete_verts(asset_path(it['mhclo']), len(P_body))
+        # the skin this item hides: MakeHuman's delete_verts, kept as a render mask; the body geometry is unchanged.
+        # They index the base mesh B (helpers included), as the fitting does: bounded by it, not by the body; a helper
+        # vertex is not in the body (remap) and hides nothing
+        dv = read_delete_verts(asset_path(it['mhclo']), len(B))
         mask = np.zeros(len(P_body), dtype=bool)
         for i in dv:
             if i in remap:

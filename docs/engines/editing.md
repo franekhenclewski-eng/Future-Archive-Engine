@@ -17,7 +17,8 @@ audio (`PlacedLine`), lib/media (ffmpeg, delivery args), core (style: typography
 
 ## Errors and logging
 
-ffmpeg failures throw with the tail of stderr; the runner retries the stage once. The delivery encode is
+ffmpeg failures throw with the tail of stderr (whole lines, `outputTail` in `src/core/paths.ts`, so that the run
+record can write a path in it without its local directory); the runner retries the stage once. The delivery encode is
 bit-reproducible (CRF, no VBV) — see the comment in `src/lib/media/encoding.ts`.
 
 ## Tests

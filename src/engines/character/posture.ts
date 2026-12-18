@@ -59,7 +59,8 @@ export function seatedLegs(leg: LegChain, seatHeight: number, height: number): S
   let tilt = 0;
   if (shinDrop > leg.shin + 1e-6) problem = `seat ${seatHeight.toFixed(2)} m is too high: the feet would hang ${((shinDrop - leg.shin) * 100).toFixed(0)} cm above the floor`;
   else {
-    tilt = Math.acos(Math.min(1, shinDrop / leg.shin));
+    // a seat so far below the floor point that the knee is more than a shin under the ankle: the same squat (−1)
+    tilt = Math.acos(Math.max(-1, Math.min(1, shinDrop / leg.shin)));
     if (tilt > TILT_MAX) problem = `seat ${seatHeight.toFixed(2)} m is too low to sit on with the feet on the floor (a squat)`;
   }
   const hipFlex = Math.PI / 2 - pitch;

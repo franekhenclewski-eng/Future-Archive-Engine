@@ -51,7 +51,8 @@ import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { readRgb as readImage, writeRgbPng } from '../lib/media/image.js';
 import { gradeImage, type GradeParams } from '../core/look/grade.js';
 import { resolveLook } from '../core/look/index.js';
-import { QUALITY, type LightingExperiment, type QualityName } from '../engines/render/index.js';
+import { QUALITY, type LightingExperiment } from '../engines/render/index.js';
+import { qualityArg } from './command.js';
 import { RuntimeSession, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, cyclesAdapterFacts, cyclesReuseKey, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 import { compareRegions, erode, litShadowMasks, matteMask, regionMetrics, type ImageLike } from '../engines/qc/index.js';
@@ -88,7 +89,7 @@ const FALLOFF_MODEL = flag('--falloff-model')?.split('=')[1];
 /** --inscatter=<strength>: every Three.js render adds the in-scattering pass (experiment inscatter) */
 const INSCATTER = flag('--inscatter') ? Number(flag('--inscatter')!.split('=')[1]) : undefined;
 const [project = 'testbed-cinematic-reference', q = 'preview', ...only] = argv.filter((a) => !a.startsWith('--'));
-const quality = q as QualityName;
+const quality = qualityArg(q);
 const log = new Logger('lookref');
 
 /** Frames are read with the shared reader; Three.js stills are RGBA with opaque alpha, which is ignored (as before). */

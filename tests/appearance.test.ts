@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   APPEARANCE_CATALOG,
   APPEARANCE_TOLERANCE,
+  FACE_CORRECTIONS,
   LAYER_CLEARANCE,
   SKIN_OPTICS,
   SOCKETS,
@@ -9,9 +10,14 @@ import {
   appearanceFingerprint,
   appearanceIssues,
   appearanceRequest,
+  appearanceRequestHash,
+  catalogItem,
   type AppearanceResult,
+  type AppearanceSpec,
   type BodyRef,
 } from '../src/engines/character/system/appearance.js';
+import { surfacePreset } from '../src/engines/character/system/surfaces.js';
+import { MATERIAL_PRESETS } from '../src/core/look/materials.js';
 import { crossCheck, isContainedPath, isPlainFileName, licenceOf, validateMhclo, validateMhmat, validateObj } from '../src/engines/character/system/asset-import.js';
 import { artifactIssues, type ArtifactRecord } from '../src/core/generation/artifact.js';
 
@@ -56,6 +62,61 @@ describe('appearance catalog and request', () => {
     const b = appearanceRequest(SPEC, BODY);
     expect(b.sockets).toEqual(before);
     expect(b.requestHash).toBe(a.requestHash);
+  });
+
+  it('each request has its own copy of everything it carries: editing one changes no other request, the spec, the body, the catalogue or a material preset (Part V carryover #10)', () => {
+    const spec = (): AppearanceSpec => ({
+      ...SPEC,
+      items: [...SPEC.items],
+      poses: ['stand', 'sit'],
+      colours: { hair: '#3B2A20', items: { shoes02: ['#141414'] } },
+      equipment: [{ id: 'light', shape: 'cylinder', socket: 'chest-badge', size: [0.05, 0.05, 0.03] }],
+      corrections: 'face-eye-oral@1.1.0',
+    });
+    const body = (): BodyRef => ({ ...BODY, request: { id: 'bench-03', proportions: { legs: [1, 2] } }, factors: { mass: [0.5] } });
+    const [s1, b1] = [spec(), body()];
+    const before = { catalogue: structuredClone(APPEARANCE_CATALOG), presets: structuredClone(MATERIAL_PRESETS), spec: structuredClone(s1), body: structuredClone(b1) };
+    const a = appearanceRequest(s1, b1);
+    const b = appearanceRequest(s1, b1);
+    // no object or array of a request is shared with another request, its inputs or a module table
+    const reach = (v: unknown, seen = new Set<object>()): Set<object> => {
+      if (v && typeof v === 'object' && !seen.has(v)) {
+        seen.add(v);
+        for (const x of Object.values(v)) reach(x, seen);
+      }
+      return seen;
+    };
+    const own = reach(a);
+    for (const [name, other] of Object.entries({ b, s1, b1, APPEARANCE_CATALOG, MATERIAL_PRESETS, SOCKETS, FACE_CORRECTIONS })) {
+      const theirs = reach(other);
+      expect([...own].filter((o) => theirs.has(o)).length, `objects shared with ${name}`).toBe(0);
+    }
+    // editing request a in place
+    const hash = b.requestHash;
+    a.items.find((i) => i.id === 'male_worksuit01')!.covers.push('INJECTED');
+    a.items.find((i) => i.id === 'male_worksuit01')!.material.roughness = 0.01;
+    (a.surfaces.skin!.cycles['Subsurface Radius'] as number[])[0] = 999;
+    a.poses.push('reach');
+    a.equipment![0]!.size![0] = 0.4;
+    (a.body.request as { proportions: { legs: number[] } }).proportions.legs.push(3);
+    expect(APPEARANCE_CATALOG).toEqual(before.catalogue);
+    expect(MATERIAL_PRESETS).toEqual(before.presets);
+    expect(surfacePreset('skin').subsurface!.radiusMm).toEqual([3.67, 1.37, 0.68]);
+    expect(s1).toEqual(before.spec);
+    expect(b1).toEqual(before.body);
+    expect(b.items.find((i) => i.id === 'male_worksuit01')!.covers).toEqual(['torso', 'arms', 'legs']);
+    expect(b.surfaces.skin!.cycles['Subsurface Radius']).toEqual([3.67, 1.37, 0.68]);
+    // the hash b stored is still b's, and an equal spec still hashes the same: structural copies only
+    expect(appearanceRequestHash(b)).toBe(hash);
+    expect(appearanceRequest(spec(), body()).requestHash).toBe(hash);
+  });
+
+  it('the catalogue is deep-frozen: catalogItem hands out the catalogue objects themselves', () => {
+    const c = catalogItem('male_worksuit01');
+    expect(Object.isFrozen(APPEARANCE_CATALOG) && Object.isFrozen(c) && Object.isFrozen(c.covers) && Object.isFrozen(c.material)).toBe(true);
+    expect(() => c.covers.push('x')).toThrow(TypeError);
+    expect(() => ((c.material as { roughness: number }).roughness = 0.01)).toThrow(TypeError);
+    expect(c.covers).toEqual(['torso', 'arms', 'legs']);
   });
 
   it('the chest badge and the back pack sit on the chest and the upper back, not at elbow height (Part IV fix)', () => {

@@ -87,11 +87,8 @@ describe('shot QC detectors', () => {
         const v = fly && x % 12 === 5 && y % 12 === 5 ? 255 : 30;
         return [v, v, v];
       });
-    const f = fireflies(
-      Float32Array.from({ length: W * H }, (_v, i) => dark(true).data[i * 3]),
-      W,
-      H,
-    );
+    // the image is built once (lumaOf), not once per pixel inside the map callback
+    const f = fireflies(lumaOf(dark(true)), W, H);
     expect(f.count).toBe(Math.ceil((W - 6) / 12) * Math.ceil((H - 6) / 12));
     expect(checks(analyseShot(seq(3, () => dark(true))))).toContain('fireflies:anomaly');
     const glint = img((x, y) => (x >= 40 && x < 44 && y >= 40 && y < 44 ? [255, 255, 255] : [30, 30, 30]));
@@ -112,13 +109,7 @@ describe('shot QC detectors', () => {
       });
     const r = analyseShot(seq(3, soft), { dof: true });
     expect(r.findings.find((f) => f.check === 'focus')).toMatchObject({ class: 'artistic', humanReview: true });
-    expect(
-      sharpestTile(
-        Float32Array.from({ length: W * H }, (_v, i) => scene(0).data[i * 3]),
-        W,
-        H,
-      ).value,
-    ).toBeGreaterThan(100);
+    expect(sharpestTile(lumaOf(scene(0)), W, H).value).toBeGreaterThan(100);
   });
 
   it('a dark low-key shot with a highlight is intentional; the same frame without intent is underexposed', () => {

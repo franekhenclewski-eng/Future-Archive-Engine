@@ -12,7 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseProductionSpec } from '../core/schema.js';
 import { paths, projectDir } from '../core/paths.js';
-import { shotQcContext } from '../pipeline/shot-qc.js';
+import { drawnBy, shotQcContext } from '../pipeline/shot-qc.js';
+import { loadState } from '../pipeline/state.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { readFramesRgb, readRgb, writeRgbPng, type RgbImage } from '../lib/media/image.js';
 import { analyseShot, NOT_AUTOMATED, type Finding, type FindingClass, type ShotQcContext, type ShotQcResult } from '../engines/qc/index.js';
@@ -153,6 +154,9 @@ async function main() {
   const from = Number(opt('from') ?? 0);
   const count = opt('count') ? Number(opt('count')) : undefined;
   const summary: Record<string, Record<FindingClass, number>> = {};
+  // the backend that drew each shot, from the run's shot state (a shot that fell back was drawn by Three.js); a shot
+  // the state does not list is judged by the backend it asks for
+  const records = loadState(id).shots[quality] ?? {};
   for (const s of shots) {
     const file = path.join(paths.output, id, 'shots', quality, `${s}.mp4`);
     if (!fs.existsSync(file)) {
@@ -161,7 +165,7 @@ async function main() {
     }
     const height = Math.round((width * spec.format.height) / spec.format.width / 2) * 2;
     const frames = await readFramesRgb(file, { width, height, from, count });
-    const res = await report(frames, shotContext(spec, s, from, quality, { width, height }), path.join(paths.output, id, 'qc', 'shots', quality, s), `${id} ${s} ${quality}`);
+    const res = await report(frames, shotContext(spec, s, from, quality, { width, height }, drawnBy(records[s])), path.join(paths.output, id, 'qc', 'shots', quality, s), `${id} ${s} ${quality}`);
     summary[s] = res.counts;
   }
   fs.writeFileSync(path.join(paths.output, id, 'qc', 'shots', quality, 'summary.json'), JSON.stringify(summary, null, 2));

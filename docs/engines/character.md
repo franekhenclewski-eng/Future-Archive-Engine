@@ -26,12 +26,38 @@ render (catalog anchors, runtime build context, textures — same bundle), core.
 Unknown characters or anchors are caught by the story validator before rendering. The rig throws on an unknown
 clip id (logged as a browser error for that shot).
 
+## Look-dev
+
+`src/cli/lookdev-cast.ts` places every cast definition in the lab set, renders acting and close-up stills (hands,
+visor, back view, device operation) and tiles them into `output/_lookdev/cast/sheet.jpg`. Usage:
+`npx tsx src/cli/lookdev-cast.ts [preview|final]`. [../lookdev-cast.jpg](../lookdev-cast.jpg) is a dated sheet:
+it was committed with the tool on 2026-12-03 (character system v2) and has not been re-rendered since, so later
+character changes are not in it.
+
 ## Tests
 
 `tests/character.test.ts`.
 
 ## Changelog
 
+- 2.8.1, Stage III Part VI batch 1 (fixes; contract unchanged) —
+  - glTF reader 1.0.1 (`GLTF_READER_VERSION`): values of the wrong JSON type are refused with an error finding that
+    names the member, never coerced (a numeric or null `uri`, a string `extensionsRequired`, `"0"` or `[0]` as an
+    index, a missing `byteLength` or `count`). A buffer view's `byteStride` that glTF 2.0 does not allow (not a
+    multiple of 4 from 4 to 252, longer than the view, or shorter than the element of an accessor that reads through
+    the view) is an error finding as well: the bounds check counted too few bytes with it. `character gltf` reports anything the reader
+    still throws on as an error finding (exit 1), and so an external file that is not a regular file (a directory of
+    that name, a FIFO, a device) or that it cannot read (no read permission).
+    [GLTF_ADAPTER.md](../character-system/GLTF_ADAPTER.md).
+  - `appearanceRequest` gives every request its own copies of the body, the items' `covers` and `material`, the poses,
+    the equipment `size` and the skin preset's subsurface radius (`principledInputs`), and `APPEARANCE_CATALOG` is
+    deep-frozen: editing one request changed other requests, the caller's spec, the catalogue and the look-library
+    preset. The copies are structural, so request hashes are unchanged.
+  - The look approval key (`lookApprovalKey`) covers `wear` when it is above 0, so the key of a look without wear is
+    unchanged.
+  - This version bump changes the motion engine's `cupScenarioKey`, which hashes this manifest's version (see the
+    2.8.0 entries below). The motion CLI always rebuilds the cup scenario and records the key in its report;
+    `trackHash` does not depend on it.
 - 2.8.0 (unchanged version), Stage III Part V rounds H, L and N — opt-in profiles `face-eye-oral@1.2.0` (lashes take
   the bone weights of the nearest skin vertex, `lashSkinWeights`; down-gaze lid follow 0.5 upper / 0.4 lower),
   `face-eye-oral@1.3.0` (the eye-socket lining on a second skin material slot `fae_skin_socket` coloured from the

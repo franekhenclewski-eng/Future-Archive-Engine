@@ -58,6 +58,7 @@ export interface ShotEstimate {
   seconds: number | null;
   basis: CostBasis;
   note: string;
+  /** bytes of the shot MP4 (and, for Cycles, its PNG frames); null when no size was measured for this backend and quality */
   diskBytes: number | null;
 }
 export interface FilmEstimate {
@@ -72,7 +73,8 @@ export interface FilmEstimate {
   workers: number;
   /** seconds per basis, so a reader sees how much of the total is measured */
   byBasis: Record<CostBasis, number>;
-  diskBytes: number;
+  /** sum of the shots' diskBytes; null when any shot's is unknown (an unknown size is never counted as 0) */
+  diskBytes: number | null;
   assumptions: string[];
 }
 
@@ -94,7 +96,7 @@ export function estimateFilm(
   const size = renderSize(spec.format.width, spec.format.height, profile.spec);
   const pixels = size.width * size.height;
   const timeline = buildTimeline(spec);
-  const { wanted } = cyclesCandidates(spec, opts.cyclesOn);
+  const { wanted } = cyclesCandidates(spec, opts.cyclesOn, cfg.backends.default);
   const assumptions = new Set<string>();
   const shots: ShotEstimate[] = spec.shots.map((shot) => {
     const frames = timeline.shots.find((t) => t.id === shot.id)!.renderFrames;
@@ -102,7 +104,10 @@ export function estimateFilm(
     const seconds = shot.duration;
     const m = opts.measured?.[shot.id];
     const exact = opts.bench.costs.find((c) => c.backend === backend && c.quality === opts.quality);
-    const disk = (c?: z.infer<typeof Cost>) => (c?.mp4BytesPerSecond ? c.mp4BytesPerSecond * seconds : 0) + (backend === 'cycles' && c?.frameBytes ? c.frameBytes * frames : 0) || null;
+    // sizes measured for this backend at this quality: the MP4 rate, and for Cycles also its PNG frames; unknown
+    // (null) when either is missing, never a partial figure
+    const disk = (c?: z.infer<typeof Cost>) =>
+      c?.mp4BytesPerSecond && (backend !== 'cycles' || c.frameBytes) ? c.mp4BytesPerSecond * seconds + (backend === 'cycles' ? c.frameBytes! * frames : 0) : null;
     const gpu = (s: number) => (device === 'gpu' && backend === 'cycles' ? s / opts.bench.gpuAssumption.speedup : s);
     const gpuNote = device === 'gpu' && backend === 'cycles' ? ` ÷ ${opts.bench.gpuAssumption.speedup} (assumed GPU speed-up)` : '';
     if (device === 'gpu' && backend === 'cycles') assumptions.add(`GPU: ${opts.bench.gpuAssumption.speedup}× the CPU — ${opts.bench.gpuAssumption.basis}`);
@@ -137,7 +142,8 @@ export function estimateFilm(
         seconds: Math.round(s),
         basis: 'theoretical',
         note: `${frames} × ${ref.secondsPerFrame} s × ${k.toFixed(2)} (pixels × samples vs ${ref.quality})${gpuNote}`,
-        diskBytes: disk(ref),
+        // the sizes of the measured profile are not this profile's (another frame size): unknown
+        diskBytes: null,
       };
     }
     return { shot: shot.id, backend, frames, seconds: null, basis: 'unknown', note: `no measurement for ${backend} at ${opts.quality}`, diskBytes: null };
@@ -157,9 +163,18 @@ export function estimateFilm(
     wallSeconds,
     workers,
     byBasis,
-    diskBytes: shots.reduce((a, s) => a + (s.diskBytes ?? 0), 0),
+    diskBytes: shots.some((s) => s.diskBytes === null) ? null : shots.reduce((a, s) => a + s.diskBytes!, 0),
     assumptions: [...assumptions],
   };
+}
+
+/** The disk line of `fae estimate`: the total in MB, or "unknown" with the shots that have no measured size. */
+export function diskSummary(e: FilmEstimate): string {
+  if (e.diskBytes !== null) return `${(e.diskBytes / 1e6).toFixed(0)} MB`;
+  const unknown = e.shots.filter((s) => s.diskBytes === null);
+  const known = e.shots.reduce((a, s) => a + (s.diskBytes ?? 0), 0);
+  const backends = [...new Set(unknown.map((s) => s.backend))].join(' and ');
+  return `unknown: no size measured for ${backends} at ${e.quality} (${unknown.map((s) => s.shot).join(', ')})${known ? `; the other shots ${(known / 1e6).toFixed(0)} MB` : ''}`;
 }
 
 /** Shots of this project already rendered at `quality` on this machine (output/<id>/state.json). */

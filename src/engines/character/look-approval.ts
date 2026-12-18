@@ -86,6 +86,8 @@ export function lookApprovalKey(characterSpec: unknown, appearance: AppearanceSp
       equipment: appearance.equipment ?? null,
       // opt-in face corrections: present only when set, so every approval recorded before them keeps its key
       ...(appearance.corrections ? { corrections: appearance.corrections } : {}),
+      // wear is drawn (darker knees, elbows, seat, cuffs, hems, toes): present only above 0, so a clean look keeps its key
+      ...(appearance.wear !== undefined && appearance.wear > 0 ? { wear: appearance.wear } : {}),
     },
   });
 }

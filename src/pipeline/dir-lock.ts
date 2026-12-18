@@ -4,11 +4,14 @@
  *
  * The lock is the file `.run.lock` in the directory, created whole (written aside, then hard-linked into place, which
  * fails when the file exists; where the file system has no hard links, created exclusively), so its holder is always
- * readable: pid, host, token and, on Linux, the PID namespace and the process start time. A lock is taken over only when
- * its holder has certainly ended: same host and PID namespace, and its pid is gone, is a process that has ended but that
- * no parent has reaped (a zombie; told on Linux, from /proc), or now belongs to a process started at another time. Any
- * other holder (another host or namespace, another thread of this process, an unreadable lock) is waited for. Hosts are
- * told apart by host name, so machines that share a directory must have different ones.
+ * readable: pid, host, token, the boot of the machine and, on Linux, the PID namespace and the process start time. A
+ * lock is taken over only when its holder has certainly ended: same host and a boot other than this one, as the kernel's
+ * boot id tells on Linux (the machine restarted since; every cloud container has the host name `vm`; elsewhere boots
+ * are not told apart), or same host and PID namespace, and its pid is gone,
+ * is a process that has ended but that no parent has reaped (a zombie; told on Linux, from /proc), or now belongs to a
+ * process started at another time. Any other holder (another host or namespace, another thread of this process, a lock
+ * that cannot be read or is JSON of another format) is waited for, as is a lock not written yet (but see below). Hosts
+ * are told apart by host name, so machines that share a directory must have different ones.
  *
  * Taking a lock over is serialised: the breaker first creates `.run.lock.break-<token>` the same way, then reads the
  * lock again and removes it only if it still carries that token. Nothing else removes a lock while that marker exists,
@@ -19,9 +22,9 @@
  * cannot be synced, if closing it fails (if the file there still holds its token). One that can be read but is still
  * not JSON HALF_WRITTEN_MS after it last changed counts as left by a creator that ended in between, and is taken over
  * the same way, by its inode. That assumes no creator stops for so long between the two steps and the
- * clocks of hosts sharing the directory agree within that time; a lock that cannot be read is always waited for. A run
- * that holds the lock removes the files of ended processes it finds beside it. A worker thread terminated while it holds
- * the lock keeps it until its process ends.
+ * clocks of hosts sharing the directory agree within that time; a lock that cannot be read (a read error) or that is
+ * JSON of another format is always waited for, however old. A run that holds the lock removes the files of ended
+ * processes it finds beside it. A worker thread terminated while it holds the lock keeps it until its process ends.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -42,6 +45,10 @@ export interface DirLockOwner {
   started?: string;
   /** the process's worker thread that holds it (0: the main thread) */
   thread?: number;
+  /** the boot of the machine the process runs on (bootId); absent on locks taken before it was recorded */
+  bootId?: string;
+  /** who runs under a project's run lock: a `fae produce`/`render` command, or the queue runner (`fae queue run`) */
+  role?: 'cli' | 'queue';
 }
 
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -85,7 +92,39 @@ function pidNamespace(): string | undefined {
   return ns.value;
 }
 
-function newOwner(): DirLockOwner {
+let boot: string | undefined;
+/**
+ * This machine's boot: on Linux the first 16 hex digits of the SHA-256 of /proc/sys/kernel/random/boot_id (a random id
+ * the kernel makes at every boot; hashed, because a committed run record carries it); elsewhere `t` and the boot time
+ * in seconds since the epoch (now minus the uptime), which never proves another boot (see bootsDiffer).
+ */
+export function bootId(): string {
+  if (boot === undefined) {
+    try {
+      const id = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+      if (!id) throw new Error('empty boot_id');
+      boot = `b${crypto.createHash('sha256').update(id).digest('hex').slice(0, 16)}`;
+    } catch {
+      boot = `t${Math.round(Date.now() / 1000 - os.uptime())}`;
+    }
+  }
+  return boot;
+}
+
+/**
+ * Whether two boot ids certainly name different boots (false when either is unknown or they are of different kinds).
+ * Two `t` ids never do: a boot time is read off the wall clock, so a step of the clock (NTP, a manual change, a resumed
+ * virtual machine) moves it as a reboot would, and a live holder would be taken for one that has ended.
+ */
+export function bootsDiffer(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b || a[0] !== b[0] || a[0] === 't') return false;
+  return a !== b;
+}
+
+/** An owner of this host whose machine has booted since it took its lock (so its process has certainly ended). */
+const fromAnotherBoot = (owner: DirLockOwner) => owner.host === os.hostname() && bootsDiffer(owner.bootId, bootId());
+
+function newOwner(role?: DirLockOwner['role']): DirLockOwner {
   const pidNs = pidNamespace();
   const started = processStart(process.pid);
   return {
@@ -96,6 +135,8 @@ function newOwner(): DirLockOwner {
     ...(pidNs ? { pidNs } : {}),
     ...(started ? { started } : {}),
     thread: threadId,
+    bootId: bootId(),
+    ...(role ? { role } : {}),
   };
 }
 
@@ -151,12 +192,14 @@ function alive(pid: number): boolean {
 }
 
 /**
- * Whether the holder of a lock (or of a break marker) has certainly ended: on this host and in this PID namespace, its
- * pid is gone, or has ended and is not yet reaped, or belongs to a process started at another time, or is this thread's
- * but no run here holds the token.
+ * Whether the holder of a lock (or of a break marker) has certainly ended: on this host, its machine has booted since;
+ * or on this host and in this PID namespace, its pid is gone, or has ended and is not yet reaped, or belongs to a
+ * process started at another time, or is this thread's but no run here holds the token.
  */
 export function staleDirLock(owner: DirLockOwner | undefined): boolean {
-  if (!owner || owner.host !== os.hostname() || owner.pidNs !== pidNamespace()) return false;
+  if (!owner || owner.host !== os.hostname()) return false;
+  if (fromAnotherBoot(owner)) return true;
+  if (owner.pidNs !== pidNamespace()) return false;
   if (owner.pid !== process.pid && !alive(owner.pid)) return true;
   const started = processStart(owner.pid);
   if (owner.started !== undefined && started !== undefined && started !== owner.started) return true;
@@ -268,6 +311,38 @@ function breakStale(lockFile: string, target: string, key: string): boolean {
   }
 }
 
+/**
+ * The holder of the lock on `dir` as it reads now. undefined: no live holder, as the next run finds it: there is no
+ * lock, or one its creator never wrote (empty or cut short, unchanged for HALF_WRITTEN_MS), which the next run takes
+ * over (halfWritten). null: a lock that cannot be read and that the next run waits for: a read error (another user's,
+ * no file descriptors left), JSON of another format, or one not written yet that may still be written.
+ */
+export function dirLockHolder(dir: string): DirLockOwner | null | undefined {
+  const file = path.join(dir, DIR_LOCK_FILE);
+  const holder = readOwner(file);
+  if (holder) return holder;
+  if (halfWritten(file)) return undefined;
+  try {
+    fs.lstatSync(file);
+  } catch (e) {
+    if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return undefined;
+  }
+  return null;
+}
+
+/**
+ * Whether the run of `owner` (the owner of a lock that run took, as recorded elsewhere) has certainly ended: on this
+ * host, when its machine has booted since (another bootId); on this host and in this PID namespace, as staleDirLock
+ * tells; elsewhere, where its pid cannot be checked, when it no longer holds the lock it took (`holder`: the lock of
+ * that directory as it reads now, as dirLockHolder gives it; a lock the next run waits for but cannot read, null, may
+ * still be the one it took, so that run has not certainly ended).
+ */
+export function dirLockOwnerEnded(owner: DirLockOwner, holder: DirLockOwner | null | undefined): boolean {
+  if (fromAnotherBoot(owner)) return true;
+  if (owner.host === os.hostname() && owner.pidNs === pidNamespace()) return staleDirLock(owner);
+  return holder !== null && holder?.token !== owner.token;
+}
+
 /** Remove the lock of `dir` if it still carries `token` (a holder that has ended); see breakStale. */
 export function breakStaleDirLock(dir: string, token: string): boolean {
   if (!TOKEN.test(token)) throw new Error(`not a lock token: ${token}`);
@@ -286,16 +361,29 @@ function sweep(dir: string) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+export interface DirLockOptions {
+  /** how often a waiter tries again (ms) */
+  pollMs?: number;
+  /** how long it waits at most before failing with the holder named (ms) */
+  maxWaitMs?: number;
+  /** hears once that the run waits, for a holder that has not ended (undefined: a lock it cannot read) */
+  onWait?: (holder: DirLockOwner | undefined) => void;
+  /** recorded in the lock: who runs under it (a project's run lock) */
+  role?: DirLockOwner['role'];
+}
+
 /**
  * Run `run` while this process holds the lock on `dir` (which must exist), waiting for another holder to finish: every
- * `pollMs`, for at most `maxWaitMs`, then failing with the lock's holder named. `onWait` hears once that the run waits.
- * The lock is removed afterwards only if it is still this run's.
+ * `pollMs`, for at most `maxWaitMs`, then failing with the lock's holder named. `onWait` hears once that the run waits,
+ * for a holder that has not ended (undefined: a lock it cannot read); an error it throws ends the wait, and withDirLock,
+ * with that error. `run` gets the lock's owner, as written in the lock. The lock is removed afterwards only if it is
+ * still this run's.
  */
-export async function withDirLock<T>(dir: string, run: () => Promise<T>, opts: { pollMs?: number; maxWaitMs?: number; onWait?: (holder: DirLockOwner | undefined) => void } = {}): Promise<T> {
+export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => Promise<T>, opts: DirLockOptions = {}): Promise<T> {
   const pollMs = opts.pollMs ?? 250;
   const maxWaitMs = opts.maxWaitMs ?? 2 * 60 * 60_000;
   const file = path.join(dir, DIR_LOCK_FILE);
-  const me = newOwner();
+  const me = newOwner(opts.role);
   const t0 = Date.now();
   let told = false;
   for (;;) {
@@ -307,18 +395,99 @@ export async function withDirLock<T>(dir: string, run: () => Promise<T>, opts: {
     const ended = holder ? (staleDirLock(holder) ? holder.token : undefined) : halfWritten(file);
     if (ended && breakStale(file, file, ended)) continue;
     if (Date.now() - t0 >= maxWaitMs) {
-      const who = holder ? `pid ${holder.pid} on ${holder.host} since ${holder.since}` : 'an unreadable holder';
-      throw new Error(`${dir}: locked by ${who} for over ${maxWaitMs} ms; remove ${file} (and ${file}.break-*) if that run has ended`);
+      throw new Error(`${dir}: locked by ${holderText(holder)} for over ${maxWaitMs} ms; remove ${file} (and ${file}.break-*) if that run has ended`);
     }
-    if (!told) opts.onWait?.(holder);
-    told = true;
+    // a holder that has ended is not waited for, even when this try could not take its lock over (another breaker is
+    // at it, or one that ended left its marker, just taken away): the next try takes the lock or meets the run that did
+    if (!told && !ended) {
+      told = true;
+      opts.onWait?.(holder);
+    }
     await sleep(pollMs);
   }
   try {
     sweep(dir);
-    return await run();
+    return await run({ ...me });
   } finally {
     ours.delete(me.token);
     if (readOwner(file)?.token === me.token) fs.rmSync(file, { force: true });
+  }
+}
+
+/** One try of tryDirLockSync: the lock was taken and `run` ran (`value`), or another live holder has it. */
+export type DirLockTry<T> = { taken: true; value: T } | { taken: false; holder: DirLockOwner | undefined };
+
+/**
+ * Take the lock on `dir` now if no live holder has it (a holder that has ended is taken over), run `run` and release the
+ * lock, all within this call: the lock is never held across a turn of the event loop, so a signal handler of this
+ * process never finds it held by this process. Returns `{ taken: false, holder }` at once when another live holder has
+ * it, or a lock it cannot read (one its creator never wrote, unchanged for HALF_WRITTEN_MS, is taken over instead).
+ */
+export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Pick<DirLockOptions, 'role'> = {}): DirLockTry<T> {
+  const file = path.join(dir, DIR_LOCK_FILE);
+  const me = newOwner(opts.role);
+  for (;;) {
+    if (createWhole(file, file, me)) break;
+    const holder = readOwner(file);
+    const ended = holder ? (staleDirLock(holder) ? holder.token : undefined) : halfWritten(file);
+    if (ended && breakStale(file, file, ended)) continue;
+    return { taken: false, holder };
+  }
+  ours.add(me.token);
+  try {
+    sweep(dir);
+    return { taken: true, value: run({ ...me }) };
+  } finally {
+    ours.delete(me.token);
+    if (readOwner(file)?.token === me.token) fs.rmSync(file, { force: true });
+  }
+}
+
+/**
+ * withDirLock for synchronous work that cannot wait on the event loop (a signal handler, an exit handler): the wait
+ * blocks the thread with Atomics.wait, every `pollMs` (default 20 ms), for at most `maxWaitMs` (default 2 s), then
+ * fails with a DirLockTimeoutError naming the holder. A lock this thread already holds is never taken here (it waits,
+ * then fails): the holder cannot release it while this thread blocks.
+ */
+export function withDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Omit<DirLockOptions, 'onWait'> = {}): T {
+  const pollMs = opts.pollMs ?? 20;
+  const maxWaitMs = opts.maxWaitMs ?? 2_000;
+  const t0 = Date.now();
+  const nap = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) {
+    const r = tryDirLockSync(dir, run, opts);
+    if (r.taken) return r.value;
+    if (Date.now() - t0 >= maxWaitMs) throw new DirLockTimeoutError(`${dir}: locked by ${holderText(r.holder)} for over ${maxWaitMs} ms`, r.holder);
+    Atomics.wait(nap, 0, 0, pollMs);
+  }
+}
+
+/**
+ * tryDirLockSync, retried every `pollMs` (default 20 ms) without blocking the event loop, for at most `maxWaitMs`
+ * (default 30 s), then failing with a DirLockTimeoutError naming the holder. For short synchronous work under a lock
+ * (a record update): the lock is held only within one synchronous call.
+ */
+export async function withDirLockShort<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Omit<DirLockOptions, 'onWait'> = {}): Promise<T> {
+  const pollMs = opts.pollMs ?? 20;
+  const maxWaitMs = opts.maxWaitMs ?? 30_000;
+  const t0 = Date.now();
+  for (;;) {
+    const r = tryDirLockSync(dir, run, opts);
+    if (r.taken) return r.value;
+    if (Date.now() - t0 >= maxWaitMs) throw new DirLockTimeoutError(`${dir}: locked by ${holderText(r.holder)} for over ${maxWaitMs} ms`, r.holder);
+    await sleep(pollMs);
+  }
+}
+
+const holderText = (holder: DirLockOwner | undefined) => (holder ? `pid ${holder.pid} on ${holder.host} since ${holder.since}` : 'an unreadable holder');
+
+/** withDirLockSync gave up waiting: `holder` (undefined: unreadable) still holds the lock. */
+export class DirLockTimeoutError extends Error {
+  constructor(
+    message: string,
+    readonly holder: DirLockOwner | undefined,
+  ) {
+    super(message);
+    this.name = 'DirLockTimeoutError';
   }
 }

@@ -25,6 +25,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { paths } from '../core/paths.js';
+import { ffmpegBin } from '../lib/media/ffmpeg.js';
 import { loadRenderConfig } from '../core/config.js';
 import { findBlender, runBlender } from '../engines/cycles/index.js';
 import {
@@ -215,7 +216,7 @@ async function sheet(skel: Skeleton, r: CupScenarioResult, out: string, opts: { 
     const cols = Math.ceil(Math.sqrt(frames.length * 1.5));
     const rows = Math.ceil(frames.length / cols);
     const jpg = path.join(out, `sheet-${set.name}.jpg`);
-    const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(dir, 'frame_%03d.png'), '-vf', `tile=${cols}x${rows}:padding=4:color=white`, '-frames:v', '1', '-q:v', '3', jpg]);
+    const ff = spawnSync(ffmpegBin(), ['-y', '-loglevel', 'error', '-i', path.join(dir, 'frame_%03d.png'), '-vf', `tile=${cols}x${rows}:padding=4:color=white`, '-frames:v', '1', '-q:v', '3', jpg]);
     if (ff.status !== 0) throw new Error(`motion: ffmpeg tiling failed: ${ff.stderr.toString()}`);
     console.log(`  wrote ${path.relative(paths.root, jpg)} (${frames.length} frames, ${cols}×${rows})`);
   }

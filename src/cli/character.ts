@@ -33,6 +33,7 @@ import { runVisualBenchmark } from '../pipeline/visual-benchmark.js';
 import { runVisualQuality } from '../pipeline/visual-quality.js';
 import { e2eFailureCases, runCharacterE2E } from '../pipeline/character-e2e.js';
 import { Logger } from '../core/logger.js';
+import { paths } from '../core/paths.js';
 import { CHARACTER_INDEX, readIndex } from '../pipeline/artifact-index.js';
 import { indexPlan, indexStatus } from '../core/generation/artifact-index.js';
 
@@ -132,14 +133,33 @@ else if (cmd === 'generate' && rest[0]) {
   artifacts(rest);
 } else if (cmd === 'gltf' && rest[0]) {
   const bytes = new Uint8Array(fs.readFileSync(rest[0]));
-  const r = characterSystem.gltfImport.readGltf(path.basename(rest[0]), bytes);
+  const file = path.basename(rest[0]);
+  let r: ReturnType<typeof characterSystem.gltfImport.readGltf>;
+  try {
+    r = characterSystem.gltfImport.readGltf(file, bytes);
+  } catch (e) {
+    // a reader exception is a malformed asset, not a crash: reported as an error finding, like any other refusal
+    r = { findings: [{ file, severity: 'error', message: `the reader failed on this asset: ${e instanceof Error ? e.message : String(e)}` }] };
+  }
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   // external buffers and images the reader listed: they must exist next to the asset (fingerprinted with it)
   const external = (r.summary?.externalFiles ?? []).map((f) => {
     const p = path.join(path.dirname(rest[0]), f);
-    return fs.existsSync(p) ? { file: f, sha256: createHash('sha256').update(fs.readFileSync(p)).digest('hex') } : { file: f, missing: true };
+    if (!fs.existsSync(p)) return { file: f, missing: true };
+    try {
+      // only a regular file is read: a directory of that name has nothing to read, and the read of a FIFO or of a
+      // device (a link to /dev/zero) does not end
+      if (!fs.statSync(p).isFile()) return { file: f, unreadable: 'not a regular file' };
+      return { file: f, sha256: createHash('sha256').update(fs.readFileSync(p)).digest('hex') };
+    } catch (e) {
+      // something this user may not read: a finding like a missing file, not a crash
+      return { file: f, unreadable: (e as NodeJS.ErrnoException).code ?? (e instanceof Error ? e.message : String(e)) };
+    }
   });
-  for (const e of external) if ('missing' in e) r.findings.push({ severity: 'error', file: e.file, message: 'referenced by the asset and missing next to it' });
+  for (const e of external) {
+    if ('missing' in e) r.findings.push({ severity: 'error', file: e.file, message: 'referenced by the asset and missing next to it' });
+    else if ('unreadable' in e) r.findings.push({ severity: 'error', file: e.file, message: `referenced by the asset and not readable as a file next to it (${e.unreadable})` });
+  }
   const accepted = characterSystem.gltfImport.gltfAccepted(r);
   console.log(JSON.stringify({ reader: characterSystem.gltfImport.GLTF_READER_VERSION, sha256, accepted, external, ...r }, null, 2));
   process.exitCode = accepted ? 0 : 1;
@@ -230,7 +250,7 @@ else if (cmd === 'generate' && rest[0]) {
   if (!r.ok) process.exitCode = 1;
 } else if ((cmd === 'history' || cmd === 'rollback') && rest[0]) {
   const spec = parseCharacterSpec(JSON.parse(fs.readFileSync(rest[0], 'utf8')));
-  const file = path.join('config', 'characters', 'history', `${spec.identity.id}.json`);
+  const file = path.join(paths.root, 'config', 'characters', 'history', `${spec.identity.id}.json`);
   let h: ReturnType<typeof characterSystem.emptyHistory> = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : characterSystem.emptyHistory(spec.identity.id);
   if (cmd === 'rollback') {
     if (!rest[1]) throw new Error('rollback <spec.json> <version> [--out=<file>]');
@@ -246,7 +266,7 @@ else if (cmd === 'generate' && rest[0]) {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, JSON.stringify(h, null, 1) + '\n');
       }
-      console.log(r.recorded ? `recorded ${spec.identity.id}@${spec.identity.version} in ${file}` : 'already recorded (same content)');
+      console.log(r.recorded ? `recorded ${spec.identity.id}@${spec.identity.version} in ${path.relative(process.cwd(), file)}` : 'already recorded (same content)');
     }
     for (const e of h.entries)
       console.log(`  ${e.version.padEnd(8)} ${e.recorded}  identity ${e.fingerprints.identity}  appearance ${e.fingerprints.appearance}  changed ${e.changedLayers.join(', ')}  ${e.note}`);

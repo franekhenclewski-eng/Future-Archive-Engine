@@ -69,7 +69,10 @@ export interface RetitleResult {
   moved: string[];
 }
 
-/** Apply a retitle to projects/<id> (and output/<id> when renaming). Refuses to overwrite an existing project. */
+/**
+ * Apply a retitle to projects/<id> (and output/<id> when renaming). Refuses to overwrite an existing project. With no
+ * change to the spec it writes no file (a directory not named after the spec's id still moves to that name).
+ */
 export function retitleProject(oldId: string, title: string, opts: { rename: boolean; projectsRoot?: string; outputRoot?: string; series?: SeriesConfig }): RetitleResult {
   const projectsRoot = opts.projectsRoot ?? paths.projects;
   const outputRoot = opts.outputRoot ?? paths.output;
@@ -101,7 +104,36 @@ export function retitleProject(oldId: string, title: string, opts: { rename: boo
       fs.writeFileSync(rec, JSON.stringify(j, null, 2) + '\n');
     }
   }
-  fs.writeFileSync(path.join(target, 'project.json'), JSON.stringify(r.raw, null, 2) + '\n');
-  fs.writeFileSync(path.join(target, 'script.md'), renderScript(spec));
+  // nothing changed: leave the files as they are (a rewrite would reformat project.json, `1.0` to `1`, in a tracked tree)
+  if (r.changes.length) {
+    fs.writeFileSync(path.join(target, 'project.json'), JSON.stringify(r.raw, null, 2) + '\n');
+    fs.writeFileSync(path.join(target, 'script.md'), renderScript(spec));
+  }
   return { oldId, id: r.id, changes: r.changes, moved };
+}
+
+/** The repository's tracked spec trees (this checkout's projects/ and testbeds/; other trees in tests). */
+export interface SpecTrees {
+  projects: string;
+  testbeds: string;
+}
+
+/**
+ * What to do after `retitle --rename` moved a project in `projectsRoot` (FAE_PROJECTS_DIR; undefined: the repository's
+ * projects/). A tracked tree is committed with git; a scratch tree has nothing to commit in the repository. Trees are
+ * compared by real path, so a FAE_PROJECTS_DIR that reaches projects/ or testbeds/ through a link still gets the git step.
+ */
+export function retitleMoveNote(projectsRoot: string | undefined, trees: SpecTrees = paths): string {
+  const real = (dir: string) => {
+    try {
+      return fs.realpathSync.native(dir);
+    } catch {
+      return path.resolve(dir);
+    }
+  };
+  const tree = projectsRoot ?? trees.projects;
+  const tracked = (['projects', 'testbeds'] as const).find((k) => real(trees[k]) === real(tree));
+  return tracked
+    ? `Commit the directory move with git (git add -A ${tracked}/). History entries keep their old paths.`
+    : `The directory moved in the scratch projects tree ${tree} (FAE_PROJECTS_DIR), not in the repository's projects/: nothing there needs committing. History entries keep their old paths.`;
 }

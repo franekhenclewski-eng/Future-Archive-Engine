@@ -24,11 +24,14 @@ Output goes to `output/<id>/qc/shots/<quality>/<shot>/`:
 | **potential artistic issue** | a measurement that may be a choice | nothing in focus, a silhouette that does not separate |
 | **intentional effect** | a would-be anomaly the spec asks for | a low-key shot's dark frame (the subject still reads), a high-key shot's clipped white, a `post.flash` / `post.fade` window, low contrast inside a dense atmosphere (smoke, steam) |
 
-Context comes from the spec:
+Context comes from the spec, and the renderer from the run's shot state:
 - `lighting.intent`;
 - the flash/fade windows (`intentionalUniformWindows`, the same windows production QC uses);
 - the look's atmosphere and the camera's depth of field;
-- the renderer (`shot.render.backend`);
+- the renderer: the backend that drew the shot, from the run's shot state (a shot that asked for Cycles and fell back
+  is judged as the Three.js frames it is; the run's `render-backends` check names the fallback). A shot the state does
+  not list (the shot-qc CLI on a render with no state) is judged by the backend it asks for: `shot.render.backend`,
+  else `config/render.json` `backends.default`;
 - the **grain noise floor**: the shimmer and grain that the shot's own film grain produces (a look's grade, else the
   house grade, `grade.grain` 0.055). `gradeNoiseFloor` measures it with the detectors themselves. It grades two flat
   mid-grey frames at the tier's render size with only the grain on (the CPU twin of the shader), at mid luma where

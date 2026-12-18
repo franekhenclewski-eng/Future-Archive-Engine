@@ -34,7 +34,7 @@ Licence evidence levels:
 |---|---|---|---|---|
 | MakeHuman system clothes | casual, formal, sport, work suits; shoes; fedora (15 items pinned) | CC0 (**repo**) | **in use** (opt-in appearance stage) | keep; see coverage in CLOTHING_FIT_SYSTEM.md |
 | MakeHuman community asset repository | user-made clothes (uniforms, lab coats, gloves, helmets...), each with its own licence | per asset: CC0 or CC-BY mostly (**unclear** until each is read) | candidate via the same `makehuman-proxy` adapter | the cheapest way to fill gaps (lab coat, uniform, gloves); licence must be read per item, and each item recorded |
-| Quaternius (Universal Base Characters, Modular Character Outfits) | stylised low-poly characters and modular outfits | CC0 (**source**; UAL pack licence verified in Stage 1) | candidate for props and stylised gear; not body-fitted | low priority for realistic characters |
+| Quaternius (Universal Base Characters, Modular Character Outfits) | stylised low-poly characters and modular outfits | CC0 on the pack pages (**source**), but the site-wide Quaternius Asset License v1.0 conflicts with it (UAL not verified, not downloaded; RESOURCE_REGISTRY.md `quaternius-ual`) | candidate for props and stylised gear; not body-fitted | low priority for realistic characters |
 | FAE procedural costume system | sealed suit, helmets, visors, gloves, boots, gear blocks (Stage 1) | project code | **in use** in productions | keep for protective clothing, spacesuits, uniforms: the CC0 pack has none |
 | Marvelous Designer / CLO | pattern-based garments | paid | — | excluded (paid) |
 

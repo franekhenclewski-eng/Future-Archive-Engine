@@ -11,10 +11,10 @@ and the run logs why. ARCHIVE 001–003 do not ask for it.
 ## How a shot reaches Blender
 
 ```
-spec + shot (render.backend = "cycles")
+spec + shot (render.backend = "cycles", or none and backends.default = "cycles")
   │  Three.js runtime: load the shot, FAE.sample(frame) for every frame, FAE.exportSet(0)
   ▼
-scene.json (src/core/scene-contract.ts, v1.1.0) + set.glb          ← one resolution of the shot, renderer-neutral
+scene.json (src/core/scene-contract.ts, v1.5.0) + set.glb          ← one resolution of the shot, renderer-neutral
   │  blender -b --python src/engines/cycles/blender/render_contract.py -- scene.json frames/ report.json
   ▼
 frames/f0000.png … + report.json (device, per-frame seconds, identity hashes, contact error, warnings)
@@ -56,13 +56,21 @@ Python (Blender) modules in `src/engines/cycles/blender/`:
 | `costume.py`, `materials.py` | sealed-suit costume system (presets, gloves, folds, helmets) and procedural materials |
 | `pose.py`, `acting.py` | bone helpers; acting library (idle, arm IK with fingertip contact, press, point, tablet carry) |
 | `locomotion.py` | footstep planner; follows an external root track (`Gait.drive`) so both backends agree |
+| `anim_compat.py` | F-curves of an action on every Blender the adapter accepts: the channelbag of the assigned slot on a slotted action (Blender 4.4+; 5.0 removed `Action.fcurves`), `Action.fcurves` on a legacy one. Every other script reads F-curves through it (`locomotion.py`, `parity.py`, the PoC's `scenes.py`); [BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md) |
+| `grip.py` | the reading tablet grip (`character/interaction.ts` "read"); kept out of `acting.py` so it is not an identity-asset source |
+| `secondary.py` | secondary motion of costume parts (belt pouches swing as damped pendulums driven by the keyed animation); Cycles only, the identity asset is unchanged |
 | `hardware.py` | device probe (`FAE_HARDWARE {json}`) and device set-up |
+| `parity.py` | cross-renderer parity passes (`own`/`shared` pose, `frame`/`plate`/`matte` mode, lighting modifiers); loaded by name only when `FAE_PARITY_PASSES` is set, so it is outside the production cache key. Never used by a production render |
+| `pose_source.py` | parity only: sets the Blender rig to the Three.js model's bone matrices (`FAE_POSE_FILE`), one authoritative pose for both renderers |
+| `identity_asset.py` | builds one cinematic identity and exports `model.glb` + `measurements.json` in the reference pose P0 (`identity-assets.ts`; its sources are `IDENTITY_SOURCES`) |
+| `check_build_cache.py` | verifies the scene-build cache: a cold, warm and clashing cached build must equal a fresh one (digest of everything a render reads); not imported by `render_contract.py` |
 
 ## How the runner uses it
 
 `src/pipeline/backends.ts` decides per shot, once per run, before rendering:
 
-1. the shot asks for Cycles (`render.backend: "cycles"`), else Three.js;
+1. the shot asks for Cycles (`render.backend: "cycles"`, or no `render.backend` while `backends.default` is
+   `cycles`), else Three.js;
 2. the flag is on, else Three.js ("switched off");
 3. `cyclesBlockers` is empty, else Three.js with the blockers;
 4. `findBlender` finds Blender ≥ `cycles.minVersion`, else Three.js;
@@ -87,11 +95,12 @@ render time and disk per shot (`src/pipeline/estimate.ts`, measurements in `conf
 
 | Key | Meaning |
 |---|---|
+| `backends.default` | backend of a shot without `render.backend`: `threejs` (committed) or `cycles`, which nominates such shots for Cycles under the same steps as an explicit request; an explicit `render.backend` always wins |
 | `backends.cycles.enabled` | the feature flag (`FAE_CYCLES=1` overrides it for a session) |
 | `cycles.blender` | `auto` or a path; `FAE_BLENDER` wins |
 | `cycles.minVersion` | oldest Blender accepted (4.2.0) |
 | `cycles.device` | `auto` (best GPU, else CPU), `cpu`, `gpu` (refused without a GPU); `FAE_CYCLES_DEVICE` wins |
-| `cycles.qualityToProfile` | run quality → profile: draft → `draft`, preview → `review`, final → `production` |
+| `cycles.qualityToProfile` | run quality → profile: draft → `draft`, preview → `review`, high → `high`, final → `production` (`high` is optional: without it, a high-quality run that would draw a shot in Cycles stops with an error) |
 | `cycles.profiles.*` | resolution scale, samples, adaptive threshold, denoise, volumetrics, volume step rate, bounces, motion blur, persistent data |
 
 `npm run fae -- hardware` shows the Blender found, the devices and the device the configuration would use.
@@ -137,16 +146,45 @@ docs/character-visual/07-production-integration.md.
   back to Three.js and logs the reasons, and the validator reports them.
 - Blender's exit code, its last lines and the report's warnings go to the run log. A frame count that differs from
   the contract fails the shot.
+- The look grade (`grade-stage.ts`) runs two ffmpeg processes, one decoding the frames and one encoding the graded
+  ones. A frame that cannot be graded or written ends both, and waits for them, before the shot fails: an encoder left
+  waiting for input keeps the Node process alive after the failure is reported. An encoder that exits early fails the
+  shot with its own error (`ffmpeg exited <code>` and the end of its output). A decode that fails is reported as
+  `graded encode failed (decode <code>)` with the end of the decoder's output; a decoder that cannot be started has
+  the code -1 and the error of the start.
 
 ## Tests
 
-- `tests/cycles.test.ts`: profiles, device choice, version parsing, blockers, contract building from a real spec.
+- `tests/cycles.test.ts`: profiles, device choice, version parsing, blockers, the backend choice per shot (flag,
+  `backends.default`, fallbacks), the estimate, the backend QC checks, contract building from a real spec.
+- `tests/cycles-fingerprint.test.ts`: the adapter source hash, the asset-pin hash, the production frame key and the
+  `lookref --reuse-cycles` key change with the adapter modules (and modules they newly import), the asset pins, the
+  Blender version and the adapter facts; they do not change with parity-only modules, or with comments and pin
+  order in the fetch script.
+- `tests/cycles-resume.test.ts`: frame-level resume (PNG integrity, frame folder, resume key, GLB content hash).
+- `tests/ffmpeg-pipe.test.ts`: the look grade against an encoder that cannot write its output, a frame that cannot be
+  graded (no ffmpeg process is left), a decode that fails and a decoder that cannot be started; a graded encode that
+  succeeds holds every frame.
 - `tests/character-visual-poc.test.ts`: asset manifest, pinned fetch script, identities export up to date.
 - `poc/character-visual/blender/tests.py` (Blender; not in CI): body, costume, gloves, helmets, locomotion metrics,
   contact, identities.
+- `tests/cycles-blender5.test.ts`: Blender 5 compatibility. Everywhere, CI included: no Python file of the repository
+  (adapter, other Blender scripts, PoC) reads `.fcurves` outside `anim_compat.py`; `Action.fcurves` is gone in Blender
+  5.0. With the production Blender installed (skipped otherwise): `tests/blender/anim_compat.py` (slotted actions, per
+  slot, a Blender without `is_action_layered`; no assets, seconds) and, with the MakeHuman assets,
+  `test_version_compatibility`, `test_locomotion_drive_partial_walk` and `test_parity_passes_restore` from `tests.py`
+  (about 2 min), and `render_contract.py` on a 12-frame contract with the walking researcher of the hybrid testbed's
+  S02 (one frame, draft profile, about 1 min).
 
 ## Changelog
 
+- 0.8.1 — Blender 5.0 compatibility of the animation code: Blender 5.0 removed `Action.fcurves` (slotted actions keep
+  the F-curves in layers → strips → the channelbag of a slot), and `locomotion.animate` and the parity `neutral` pass
+  read it, so on the production Blender 5.0.1 every Cycles shot with a walking character and the `neutral` pass
+  failed with an AttributeError. They now read F-curves through `anim_compat.py` (`animation_fcurves`: the channelbag
+  of the slot assigned to the object; `Action.fcurves` on a legacy action before Blender 4.4). The production cache
+  key (the import closure of `render_contract.py`) changes, so cached Cycles shots render again; identity assets and
+  the scene-build cache keep their keys. `tests/cycles-blender5.test.ts`.
 - 0.8.0 + scene contract 1.5.0 — production role Blender 5.0.1 (re-baseline in
   [../BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md)); the identity source hash includes the production Blender
   version. Optional `cinematic.generated` in the contract: the builder appends a generated body's rig and body from

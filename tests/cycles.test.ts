@@ -1,23 +1,32 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
-import { loadRenderConfig, cyclesEnabled, RenderConfig } from '../src/core/config.js';
+import { loadRenderConfig, cyclesEnabled, RenderConfig, type RenderBackendName } from '../src/core/config.js';
+import { Logger } from '../src/core/logger.js';
 import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
 import { PY_DIR, chooseDevice, cyclesBlockers, cyclesSourceFiles, parseBlenderVersion, profileFor, renderSize, resolveCharacters, versionAtLeast } from '../src/engines/cycles/index.js';
-import { backendChecks, backendIssues, cyclesCandidates } from '../src/pipeline/backends.js';
+import { backendChecks, backendIssues, cyclesCandidates, planBackends } from '../src/pipeline/backends.js';
 import { BODY, BODY_SOURCE, measuredBody, reachIssues } from '../src/pipeline/staging.js';
 import { MEASUREMENTS_FILE, loadMeasurements, staleMeasurements } from '../src/pipeline/reference-measurements.js';
 import { characters, identityHash } from '../src/engines/character/index.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
-import { estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
+import { diskSummary, estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
 import { projectDir } from '../src/core/paths.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { clone, loadArchive001 } from './helpers.js';
 
 const TESTBED = 'testbed-hybrid-control';
 const loadTestbed = (): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(TESTBED), 'project.json'), 'utf8')));
+/** The testbed with S01 and S02 naming no backend (they take backends.default) and S03 asking for Three.js. */
+const inheritsDefault = (): ProductionSpec => {
+  const s = clone(loadTestbed());
+  delete s.shots[1].render;
+  s.shots[2].render = { backend: 'threejs' };
+  return s;
+};
+const quiet = new Logger('test', { quiet: true });
 
 describe('testbeds', () => {
   it('resolve after projects/, and films keep their own directory', () => {
@@ -30,12 +39,15 @@ describe('testbeds', () => {
 describe('cycles: configuration and profiles', () => {
   const cfg = loadRenderConfig();
 
-  it('ships switched off, with Three.js as the default backend', () => {
-    expect(cfg.backends.default).toBe('threejs');
+  it('ships switched off, with Three.js as the default backend', async () => {
     expect(cfg.backends.cycles.enabled).toBe(false);
     expect(cyclesEnabled({})).toBe(false);
     expect(cyclesEnabled({ FAE_CYCLES: '1' })).toBe(true);
     expect(cyclesEnabled({ FAE_CYCLES: '0' })).toBe(false);
+    // the committed default: a shot that names no backend is drawn by Three.js even with the Cycles flag on, and
+    // nothing is nominated for Cycles (so nothing falls back)
+    const plan = await planBackends(inheritsDefault(), 'draft', quiet, { FAE_CYCLES: '1' });
+    expect(plan).toEqual({ shots: { S01: { backend: 'threejs' }, S02: { backend: 'threejs' }, S03: { backend: 'threejs' } }, fallbacks: [] });
   });
 
   it('maps every run quality to a defined profile, cheapest for draft', () => {
@@ -102,11 +114,24 @@ describe('cycles: which shots it may draw', () => {
 
   it('switched off, every requested shot falls back with the reason', () => {
     const spec = loadTestbed();
-    const off = cyclesCandidates(spec, false);
+    const off = cyclesCandidates(spec, false, 'threejs');
     expect(off.wanted).toEqual([]);
     expect(Object.keys(off.refused)).toEqual(['S02', 'S03']);
     expect(off.refused.S02).toMatch(/switched off/);
-    expect(cyclesCandidates(spec, true)).toEqual({ wanted: ['S02', 'S03'], refused: {} });
+    expect(cyclesCandidates(spec, true, 'threejs')).toEqual({ wanted: ['S02', 'S03'], refused: {} });
+  });
+
+  it('a shot that names no backend takes backends.default; an explicit render.backend wins', () => {
+    const s = inheritsDefault();
+    expect(cyclesCandidates(s, true, 'threejs')).toEqual({ wanted: [], refused: {} });
+    const on = cyclesCandidates(s, true, 'cycles');
+    expect(on.wanted).toEqual(['S02']);
+    expect(Object.keys(on.refused)).toEqual(['S01']); // inherits Cycles, but its action is not in the Blender library
+    expect(on.refused.S01).toMatch(/not supported by the Cycles backend: .*operate/);
+    const off = cyclesCandidates(s, false, 'cycles');
+    expect(off.wanted).toEqual([]);
+    expect(Object.keys(off.refused)).toEqual(['S01', 'S02']);
+    expect(off.refused.S02).toMatch(/switched off/);
   });
 
   it('refuses characters without a cinematic build, unknown actions and unbuilt props', () => {
@@ -267,8 +292,185 @@ describe('render estimate', () => {
     expect(estimateFilm(spec, { quality: 'draft', cyclesOn: false, bench }).shots.every((s) => s.backend === 'threejs')).toBe(true);
   });
 
+  it('reports a disk size no measurement backs as unknown, never as 0 MB', () => {
+    const spec = loadTestbed();
+    const threejsDraft = { backend: 'threejs', quality: 'draft', secondsPerFrame: 0.3, buildSeconds: 0, mp4BytesPerSecond: 1_000_000, source: 't' } as const;
+    const cyclesDraft = { backend: 'cycles', quality: 'draft', secondsPerFrame: 5, buildSeconds: 60, characters: 2, pixels: 324 * 576, samples: 8, mp4BytesPerSecond: 200_000, source: 't' } as const;
+    const sized: RenderBenchmarks = {
+      ...bench,
+      costs: [threejsDraft, { backend: 'threejs', quality: 'preview', secondsPerFrame: 0.5, buildSeconds: 0, source: 't' }, { ...cyclesDraft, frameBytes: 200_000 }],
+    };
+    const seconds = (shot: string) => spec.shots.find((s) => s.id === shot)!.duration;
+    // every size measured: the MP4 rate × the shot's length, plus the PNG frames of a Cycles shot
+    const draft = estimateFilm(spec, { quality: 'draft', cyclesOn: true, bench: sized });
+    const expected = draft.shots.map((s) => (s.backend === 'cycles' ? 200_000 * seconds(s.shot) + 200_000 * s.frames : 1_000_000 * seconds(s.shot)));
+    expect(draft.shots.map((s) => s.diskBytes)).toEqual(expected);
+    expect(draft.diskBytes).toBe(expected.reduce((a, b) => a + b, 0));
+    expect(diskSummary(draft)).toBe(`${(draft.diskBytes! / 1e6).toFixed(0)} MB`);
+    // the time is measured at preview, the size is not: unknown, not 0 MB
+    const preview = estimateFilm(spec, { quality: 'preview', cyclesOn: false, bench: sized });
+    expect(preview.shots.map((s) => s.diskBytes)).toEqual([null, null, null]);
+    expect(preview.diskBytes).toBeNull();
+    expect(diskSummary(preview)).toBe('unknown: no size measured for threejs at preview (S01, S02, S03)');
+    // Cycles at a profile nobody measured: the sizes of the measured (draft) profile are not this one's
+    expect(estimateFilm(spec, { quality: 'preview', cyclesOn: true, bench: sized }).shots[1]).toMatchObject({ basis: 'theoretical', diskBytes: null });
+    // a Cycles shot without measured frame sizes is unknown, not counted as its MP4 alone; the known part is reported
+    const partial = estimateFilm(spec, { quality: 'draft', cyclesOn: true, bench: { ...bench, costs: [threejsDraft, cyclesDraft] } });
+    expect(partial.shots.map((s) => s.diskBytes)).toEqual([1_000_000 * seconds('S01'), null, null]);
+    expect(partial.diskBytes).toBeNull();
+    expect(diskSummary(partial)).toBe(`unknown: no size measured for cycles at draft (S02, S03); the other shots ${((1_000_000 * seconds('S01')) / 1e6).toFixed(0)} MB`);
+  });
+
   it('the committed benchmark file parses', () => {
     expect(loadBenchmarks().costs.length).toBeGreaterThan(0);
+  });
+});
+
+describe('backends.default (config/render.json) decides for shots that name no backend', () => {
+  /** backends.ts, estimate.ts and shot-qc.ts loaded against the committed render config with only backends.default changed. */
+  async function withDefault(backend: RenderBackendName) {
+    vi.resetModules();
+    vi.doMock('../src/core/config.js', async (importOriginal) => {
+      const real = await importOriginal<typeof import('../src/core/config.js')>();
+      return {
+        ...real,
+        loadRenderConfig: (dir?: string) => {
+          const cfg = real.loadRenderConfig(dir);
+          return { ...cfg, backends: { ...cfg.backends, default: backend } };
+        },
+      };
+    });
+    try {
+      return { ...(await import('../src/pipeline/backends.js')), ...(await import('../src/pipeline/estimate.js')), ...(await import('../src/pipeline/shot-qc.js')) };
+    } finally {
+      vi.doUnmock('../src/core/config.js');
+    }
+  }
+  const byShot = (shots: Array<{ shot: string; backend: string }>) => Object.fromEntries(shots.map((s) => [s.shot, s.backend]));
+  const bench: RenderBenchmarks = {
+    machine: 'test',
+    measuredAt: '2026-12-14',
+    gpuAssumption: { speedup: 10, basis: 'assumed' },
+    costs: [
+      { backend: 'threejs', quality: 'draft', secondsPerFrame: 0.3, buildSeconds: 0, source: 't' },
+      { backend: 'cycles', quality: 'draft', secondsPerFrame: 5, buildSeconds: 60, characters: 1, source: 't' },
+    ],
+  };
+
+  it('"cycles" with the flag off: each shot that names no backend falls back to Three.js with the reason', async () => {
+    const { planBackends: plan } = await withDefault('cycles');
+    const p = await plan(inheritsDefault(), 'draft', quiet, {});
+    expect(p.shots).toEqual({
+      S01: { backend: 'threejs', fallback: expect.stringMatching(/switched off/) },
+      S02: { backend: 'threejs', fallback: expect.stringMatching(/switched off/) },
+      S03: { backend: 'threejs' },
+    });
+    expect(p.fallbacks).toHaveLength(2);
+  });
+
+  it('"cycles" with the flag on: shots that name no backend are nominated for Cycles', async () => {
+    const { planBackends: plan } = await withDefault('cycles');
+    // FAE_BLENDER names a missing binary, so the nominated shot stops at the Blender step without starting Blender
+    const p = await plan(inheritsDefault(), 'draft', quiet, { FAE_CYCLES: '1', FAE_BLENDER: '/nonexistent/blender' });
+    expect(p.shots).toEqual({
+      S01: { backend: 'threejs', fallback: expect.stringMatching(/not supported by the Cycles backend: .*operate/) },
+      S02: { backend: 'threejs', fallback: expect.stringMatching(/no usable Blender .*FAE_BLENDER/) },
+      S03: { backend: 'threejs' },
+    });
+  });
+
+  it('"threejs": nothing is nominated, whatever the flag', async () => {
+    const { planBackends: plan, estimateFilm: estimate } = await withDefault('threejs');
+    for (const env of [{}, { FAE_CYCLES: '1' }])
+      expect(await plan(inheritsDefault(), 'draft', quiet, env)).toEqual({ shots: { S01: { backend: 'threejs' }, S02: { backend: 'threejs' }, S03: { backend: 'threejs' } }, fallbacks: [] });
+    expect(byShot(estimate(inheritsDefault(), { quality: 'draft', cyclesOn: true, bench }).shots)).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
+  });
+
+  it('fae estimate and fae validate follow the same default', async () => {
+    const { estimateFilm: estimate, backendIssues: issues } = await withDefault('cycles');
+    expect(byShot(estimate(inheritsDefault(), { quality: 'draft', cyclesOn: true, bench }).shots)).toEqual({ S01: 'threejs', S02: 'cycles', S03: 'threejs' });
+    expect(byShot(estimate(inheritsDefault(), { quality: 'draft', cyclesOn: false, bench }).shots)).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
+    expect(issues(inheritsDefault())).toEqual([{ severity: 'warning', shot: 'S01', message: expect.stringMatching(/^backends\.default "cycles" → Three\.js: not supported .*operate/) }]);
+    // an explicit request keeps its own wording
+    const s = inheritsDefault();
+    s.shots[0].render = { backend: 'cycles' };
+    expect(issues(s)[0].message).toMatch(/^render\.backend "cycles" → Three\.js/);
+  });
+
+  it('production shot QC judges a shot that names no backend by the same default', async () => {
+    // regression: shot QC read only render.backend, so a shot Cycles drew through backends.default was judged as
+    // Three.js frames (fireflies classed as content instead of path-tracing noise)
+    const analysis = { width: 360, height: 640 };
+    const renderers = async (backend: RenderBackendName) => {
+      const { shotQcContext: ctx } = await withDefault(backend);
+      const s = inheritsDefault();
+      return Object.fromEntries(s.shots.map((shot) => [shot.id, ctx(s, shot.id, 0, 'draft', analysis).renderer]));
+    };
+    expect(await renderers('cycles')).toEqual({ S01: 'cycles', S02: 'cycles', S03: 'threejs' });
+    expect(await renderers('threejs')).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
+  });
+
+  it('production shot QC judges a shot that fell back by the backend that drew it, not by the default it asked for', async () => {
+    // regression (Graphify review 15, R15-2): the renderer came from the request alone, so a shot that asked for Cycles
+    // through backends.default and fell back was judged as Cycles frames although Three.js drew it
+    const analysis = { width: 360, height: 640 };
+    const { planBackends: plan, shotQcContext: ctx } = await withDefault('cycles');
+    const s = inheritsDefault();
+    const p = await plan(s, 'draft', quiet, {}); // the Cycles flag is off: S01 and S02 fall back to Three.js
+    expect(p.fallbacks.map((f) => f.split(':')[0])).toEqual(['S01', 'S02']);
+    const judged = (drawn: (id: string) => 'threejs' | 'cycles' | undefined) => Object.fromEntries(s.shots.map((shot) => [shot.id, ctx(s, shot.id, 0, 'draft', analysis, drawn(shot.id)).renderer]));
+    expect(judged((id) => p.shots[id].backend)).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
+    // what drew the shot wins over what it asked for; without it (no record of the run), the request decides as before
+    expect(judged(() => 'cycles')).toEqual({ S01: 'cycles', S02: 'cycles', S03: 'cycles' });
+    expect(judged(() => undefined)).toEqual({ S01: 'cycles', S02: 'cycles', S03: 'threejs' });
+  });
+});
+
+describe('production shot QC: the backend that drew each shot', () => {
+  /** Isolated bright pixels on a dark frame: path-tracing fireflies from Cycles, content (stars) from Three.js. */
+  const stars = (width: number, height: number) => {
+    const data = new Uint8Array(width * height * 3).fill(20);
+    for (let y = 5; y < height; y += 12) for (let x = 5; x < width; x += 12) data.fill(255, (y * width + x) * 3, (y * width + x) * 3 + 3);
+    return { width, height, data };
+  };
+
+  it('classes isolated bright pixels in a shot that fell back to Three.js as content, by the shot state of the run', async () => {
+    // regression (Graphify review 15, R15-2): runShotQc never saw the run's shot state, so S02 and S03, which ask for
+    // Cycles (render.backend) and fall back with the committed config (the Cycles flag off), were judged as Cycles
+    // frames: their isolated bright pixels were path-tracing fireflies (anomaly) although Three.js drew them
+    vi.resetModules();
+    vi.doMock('../src/lib/media/image.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../src/lib/media/image.js')>()),
+      readFramesRgb: async (_file: string, o: { width: number; height: number }) => [0, 1, 2].map(() => stars(o.width, o.height)),
+    }));
+    let runShotQc: typeof import('../src/pipeline/shot-qc.js').runShotQc;
+    try {
+      ({ runShotQc } = await import('../src/pipeline/shot-qc.js'));
+    } finally {
+      vi.doUnmock('../src/lib/media/image.js');
+    }
+    const spec = loadTestbed();
+    const plan = await planBackends(spec, 'draft', quiet, {});
+    expect(plan.fallbacks.map((f) => f.split(':')[0])).toEqual(['S02', 'S03']);
+    // the shot state the render stage writes: backend, and the fallback reason (shot-render.ts)
+    const states = Object.fromEntries(Object.entries(plan.shots).map(([id, b]) => [id, { backend: b.backend, ...(b.backend === 'threejs' && b.fallback ? { fallback: b.fallback } : {}) }]));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-shot-qc-'));
+    try {
+      const files = spec.shots.map((s) => {
+        const f = path.join(dir, `${s.id}.mp4`);
+        fs.writeFileSync(f, '');
+        return f;
+      });
+      const fireflies = async (records: Record<string, { backend?: 'threejs' | 'cycles' }>) =>
+        Object.fromEntries(Object.entries(await runShotQc(spec, files, 'draft', records)).map(([id, r]) => [id, r.findings.find((f) => f.check === 'fireflies')?.class]));
+      expect(await fireflies(states)).toEqual({ S01: 'artistic', S02: 'artistic', S03: 'artistic' });
+      // the same frames from a shot Cycles drew are path-tracing fireflies
+      expect(await fireflies({ ...states, S03: { backend: 'cycles' } })).toEqual({ S01: 'artistic', S02: 'artistic', S03: 'anomaly' });
+      // a record written before the hybrid pipeline names no backend: Three.js drew it
+      expect(await fireflies({ S01: {}, S02: {}, S03: {} })).toEqual({ S01: 'artistic', S02: 'artistic', S03: 'artistic' });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -20,17 +20,24 @@ same film; editing one shot re-renders only that shot.
 
 ## Quick start
 
-Requirements: Node ≥ 20, ffmpeg/ffprobe (with libx264, libass, flite, rubberband filters), Chromium for
+Requirements: Node ≥ 22.12, ffmpeg/ffprobe (with libx264, libass, flite, rubberband filters), Chromium for
 Playwright 1.63 (pre-installed in Claude Code cloud sessions; elsewhere `npx playwright install chromium`).
 No GPU needed — WebGL runs in SwiftShader. See [docs/TECH_STACK.md](docs/TECH_STACK.md).
 
 ```bash
 scripts/setup.sh                 # apt ffmpeg (if missing) + npm ci + checks
-npm run check                    # typecheck + unit tests
+npm run check                    # typecheck + format check + all tests (vitest); before and after every change
+npm run test:quick               # faster inner loop: skips the heaviest test files; never a gate
+npm run -s verify -- --preflight # read-only: git and CI state of HEAD; Graphify is checked separately
+npm run verify                   # stage end: local verdict (exit 0 pass, 1 fail, 2 incomplete) and CI state of HEAD
 npm run fae -- engines           # engine versions + compatibility check
 npm run fae -- produce archive-001-the-last-signal --quality draft   # fast draft (no approval needed, labelled unapproved)
 # final quality only after YOU have read projects/<id>/script.md and run: npm run fae -- approve <id> script
 ```
+
+What each check covers, the test tiers and the steps of `npm run verify` are in [docs/TESTING.md](docs/TESTING.md).
+The Graphify review of HEAD is checked separately and never counts as passed while it is pending. Every document is
+listed in [docs/README.md](docs/README.md).
 
 The film lands in `output/archive-001-the-last-signal/final/archive-001-the-last-signal.mp4`, the QC report in
 `output/archive-001-the-last-signal/qc/report.md` (with a contact sheet). `output/` is git-ignored — see
@@ -99,6 +106,7 @@ npm run fae -- exposure <id> [--shot S07]        # 3 draft stills per shot judge
 npm run fae -- states <id>                       # technical QC · readiness · creative review · final approval
 npm run fae -- review <id> accept|changes        # your creative verdict on the last film
 npm run fae -- deliver <id>                      # checksummed package of the last film with reports and limitations
+npm run fae -- deliver --verify <dir>            # re-hash a package against its manifest.json; exit 1 on any mismatch
 npm run fae -- retitle <id> --title "T" [--rename]   # carry a new title through spec, end card (and id)
 ```
 
@@ -141,7 +149,10 @@ src/pipeline    production records/approvals, resumable runner, render cache & r
 src/cli         CLI (fae), look-dev helper
 projects/<id>   project.json (spec), script.md, concepts.md, production.json (approvals + history), voice/ (optional recorded VO)
 testbeds/<id>   technical test scenes (same spec format, not films): e.g. the hybrid-backend scene
-assets/fonts    bundled OFL/Apache fonts (only binary assets in git)
+assets/fonts    bundled SIL OFL-1.1 fonts with their licences (the only binary assets in git besides small JPEG
+                sheets in docs/, see docs/ASSET_STRATEGY.md)
+docs            documentation; the map is docs/README.md
+poc             Blender look-dev labs and the Blender-side tests, not production code (poc/README.md)
 tests           vitest unit tests
 .claude/skills  Claude Code skills for each production role
 ```
@@ -159,19 +170,23 @@ tests           vitest unit tests
 | Narration | **Working.** Kokoro-82M local neural TTS (production tier, synthetic voice); recorded VO with automatic take alignment (Whisper); Flite only as a scratch voice, which blocks production readiness |
 | Captions and graphics (libass, safe-area aware) | **Working** |
 | Composition and delivery encode | **Working**, bit-reproducible |
-| QC | **Working.** Shot-QC hard failures block readiness; declared intentional effects are listed for review. 21 checks, among them narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
-| Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, queue |
+| QC | **Working.** Shot-QC hard failures block readiness; declared intentional effects are listed for review. 22–23 checks on a Three.js film (20 film checks, 19 when speech recognition did not complete, plus the runner's `render-backends`, `shot-qc` and `shot-logs`; 2–3 more when Cycles drew a shot), among them narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
+| Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, one run per project at a time (run lock), interrupted and stopped runs recorded, queue with locked updates |
 | Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
+See [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) for the plan and the status of each stage,
+[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the open items and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
 
 ## Documentation
 
+- [docs/README.md](docs/README.md) — the documentation map: every document by purpose, the engine documents, the ADR
+  register, decision series and naming conventions
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — modules, data flow, determinism, caching
 - [docs/TECH_STACK.md](docs/TECH_STACK.md) — technology choices and why
 - [docs/VISUAL_BIBLE.md](docs/VISUAL_BIBLE.md) — the look of Future Archive
 - [docs/STORY_RULES.md](docs/STORY_RULES.md) — how a Future Archive short is written
-- [docs/ROADMAP.md](docs/ROADMAP.md)
+- [docs/ROADMAP.md](docs/ROADMAP.md) — release history (v0.1–v0.3) and the release-level backlog
 - [CLAUDE.md](CLAUDE.md) — working rules for Claude Code sessions
 - [docs/RENDERING.md](docs/RENDERING.md) — render pipeline, quality profiles, measured cost, GPU limits
 - [docs/AUDIO.md](docs/AUDIO.md) — sounds, acoustics, music cues, narration providers and models
@@ -197,3 +212,18 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and [docs/ARCHITECTUR
 - [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) — the nine global stages, their status and the mapping to the
   internal stages; resources audited for them: [docs/resources/RESOURCE_REGISTRY.md](docs/resources/RESOURCE_REGISTRY.md)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/TESTING.md](docs/TESTING.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [CHANGELOG.md](CHANGELOG.md)
+- [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/security/PUBLIC_REPOSITORY_SECURITY.md) — public-repository audit:
+  safeguards in place, remaining risks, owner actions; [SECURITY.md](SECURITY.md) — how to report a vulnerability;
+  [CONTRIBUTING.md](CONTRIBUTING.md) — what is open to outside contributions today (pull requests: collaborators only)
+
+## Licence and ownership
+
+This repository does not include a licence file, and no licence has been chosen yet; that choice is the owner's (the
+options are listed in [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/security/PUBLIC_REPOSITORY_SECURITY.md)).
+The repository is public, and GitHub's Terms of Service let other GitHub users view and fork public repositories on
+GitHub.
+
+Third-party material committed here (the caption fonts) keeps its own licence: see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Material fetched at setup or first use (npm packages, speech
+models, MakeHuman assets, the resources pinned in `config/resources.json`) is not committed; each source, licence
+and hash is recorded where it is fetched, as listed in that file.

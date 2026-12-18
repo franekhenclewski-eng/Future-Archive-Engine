@@ -4,8 +4,8 @@ Verification has five levels. They answer different questions and are never merg
 
 | Level | Question | How | Where |
 |---|---|---|---|
-| 1. Static | Does it compile? Is it formatted? Are the engines compatible? | `npm run typecheck`, `npm run format:check`, `npm run fae -- engines` | CI `static-and-unit` |
-| 2. Unit and architecture | Are pure functions, contracts, boundaries and docs right? | `npm test` (vitest) | CI `static-and-unit` |
+| 1. Static | Does it compile? Is it formatted? Are the engines compatible? Are the dependencies allowed and the lockfile sound? Is no secret in the history or the tree? | `npm run typecheck`, `npm run format:check`, `npm run fae -- engines`, `node scripts/deps-report.mjs --check`, `npm audit --omit=dev --audit-level=high`, `npm audit signatures`, gitleaks with `.gitleaks.toml` | CI `static-and-unit` and `secret-scan` |
+| 2. Unit and architecture | Are pure functions, contracts, boundaries and docs right? | `npm test` (vitest, every file); `npm run test:quick` for the inner loop | CI `static-and-unit` |
 | 3. Integration and render | Do the projects validate? Does the runtime build? Do a draft still and a draft shot render? | see the CI job | CI `integration-render` |
 | 4. Production-quality verification | Does a whole film pass technical QC, and is it production-ready? | `npm run fae -- produce <id> --quality draft\|preview\|final`, then `output/<id>/qc/report.md` | manually, or the `draft-film` CI job (draft + scratch voice: a pipeline check, never a production-ready film) |
 | 5. Human approval | Is the script right? Is the film good? | a person reads `script.md` and watches the MP4, then runs `fae approve <id> script\|film` | never automated |
@@ -14,31 +14,169 @@ In CI, the package install step has a 6-minute limit: on 2026-12-04 a hung apt m
 over 12 minutes. If that step times out, re-run the failed jobs. The code under test is not at fault.
 
 A technical QC PASS is **not** an approval. Production readiness (`ready-for-review` or `blocked`) is reported
-separately from the technical status.
+separately from the technical status. Technical QC, production readiness, creative review and approval are four
+separate states; `npm run verify` checks none of them.
 
 ## Commands
 
 ```bash
-npm run check                                   # typecheck + format + all tests
+npm run check                                   # typecheck + format check + every vitest file: before and after every change
+npm run -s verify -- --preflight                # read-only: git, HEAD against the remote, worktrees, CI runs for HEAD (~3 s)
+npm run -s verify -- --quick                    # inner loop, never a gate: environment, typecheck, format check, test:quick (~3–3.5 min)
+npm run -s verify                               # the full procedure at the end of a stage (vitest alone ≈ 10 min on 4 vCPU: run it in the background)
+npm run test:quick                              # every test file except the heavy ones in tests/tiers.json
 npx vitest run tests/architecture.test.ts       # boundaries, entry points, cycles
-npm run deps:report -- --check                  # licences + docs/DEPENDENCIES.md up to date
+node scripts/deps-report.mjs --check            # licences, lockfile sources/integrity/install scripts, .npmrc, docs/DEPENDENCIES.md up to date
 npm run fae -- validate <id>                    # spec, story critique, series voice
 npx tsx src/cli/lookdev.ts <id> preview S05:1.8 # look-dev stills
 npm run fae -- produce <id> --quality draft     # whole film, fast (unapproved scripts allowed, labelled)
 ```
 
-## Test files
+`npm run check` stays the rule before and after every change (CLAUDE.md). `npm run verify` is the one entry point
+for everything else; it runs the steps below in a fixed order, and a failing step does not stop the run.
+
+## `npm run verify`: three verdicts
+
+| Verdict | Values | Rule |
+|---|---|---|
+| Local | `pass` (exit 0), `fail` (exit 1), `incomplete` (exit 2); 64 is a usage error. Exit 1 means a check failed and nothing else: verify also exits 2 when it could not run (not a git checkout, an error of the script itself) or could not write its report after a run that would have passed (a failed check stays exit 1), and 129, 130 or 143 when it was interrupted | `pass` only when no required step failed, was skipped, blocked or not run. A failure of any local step, required or not, is `fail`. A step whose command did not run to a result (not found, past its time limit, ended by a signal) is `blocked` with that reason, never `fail` and never `pass`: nothing was learnt about the code, so a required one makes the verdict `incomplete`. Skipped tests are listed by name in the verdict line and never counted as passed; when the test step left no report (blocked, timed out, no readable JSON), the line says "no test report", never "no test skipped". When the branch changes Blender code or setup since `origin/main` (the Cycles backend `src/engines/cycles/`, `poc/`, `scripts/setup-blender.sh`, `config/blender.json`, Python files, and what the Blender-gated tests import or read outside them: `src/core/scene-contract.ts`, `src/engines/character/characters.ts`, `config/render.json` (its `cycles.blender` is a Blender they may run, and the walking-character test renders with its draft profile) and the hybrid testbed's `testbeds/testbed-hybrid-control/project.json`, or `projects/testbed-hybrid-control/project.json` should one exist), a skipped Blender-gated test blocks a pass; with no `origin/main` to compare with, any skipped Blender-gated test blocks a pass, since a change to that code cannot be ruled out. A failure that is only timeouts (every failure message of every failed test is a test or hook timeout) is re-run once alone with `--maxWorkers=1`; if it then passes it is "timeout-under-load": `incomplete`, never `pass`. An error vitest reports for a test file itself (a top-level `afterAll` hook that throws or times out, a collection error) is a `fail`, also when a test of that file timed out. So is an error vitest's JSON report leaves out, in any file: an error of a describe block (its `beforeAll` or `afterAll` hook) and an unhandled error or rejection. F6 records those with its own reporter, `scripts/lib/vitest-errors-reporter.mjs`, next to the JSON report, and names them in its reason; a missing or unreadable record of them is a `fail` too. An error of a `globalSetup` teardown is not recorded (vitest reports it after the run ends); the configuration has no `globalSetup`. |
+| CI for HEAD | `success`, `failure`, `blocked`, `in progress`, `incomplete`, `none`, `not checked` | One `ci.yml` run per event (push, pull_request) for the exact HEAD commit: the newest run of the current branch, else the newest of another branch (the same commit can be on several branches, each with its own runs). A run in which no required job ran (cancelled before any had a result, as when its branch was pushed again) is passed over when another run of that event for the commit has a result. Counted jobs: `static-and-unit`, `integration-render`, `secret-scan`. A failed job that executed no step is "blocked (not started)" (for example an Actions billing block), not a failure. `draft-film` is dispatch-only: skipped there is neither a pass nor counted. A required job skipped, cancelled or missing is `incomplete`. The full tier reads CI again at the end when it was `in progress` or `none`; the quick tier does not read it. |
+| Graphify for HEAD | always "not checked by this script (agent step)" | The agent reads the review for HEAD with the review tool and reports it as completed (findings triaged, actionable defects fixed with a regression test), pending or missing. Reviews exist only for pull requests: while pull requests are disabled (owner action O1 in [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md)) a commit's review is missing. Never report it as passed while it is pending or missing. |
+
+The report goes to `output/verify/<sha>-<UTC>.json` and `.md` (with the vitest JSON report next to them). It records
+no host name, user name or home path: the home directory is written `~` as HOME and as the user database name it, so
+also when HOME is empty or `/`. When the report cannot be written (`output/verify` cannot be created, the disk
+is full), the steps still run and the summary is still printed, with "the report was not written" in its local
+verdict line; a run that would have passed is then `incomplete`, and F6 is blocked when it has nowhere to write its
+own report. `output/` does not survive the container: paste the printed Markdown summary
+(the three verdicts, every step, the skipped tests and the warnings) into the integration merge-commit body or the
+pull request body. Options: `--workers N` (or `FAE_TEST_WORKERS`) passes `--maxWorkers` to vitest; `--no-fetch`
+skips `git fetch`; `--with-render` (full tier only) asks for the draft shot render, which is refused until scratch
+isolation exists (F13). A missing option value or an unknown option is a usage error: nothing runs. The step table and the verdict rules are pure functions in `scripts/lib/verify-steps.mjs`, tested by
+`tests/verify.test.ts`; Part VI packages add their steps there instead of writing new runners.
+
+Every command of a step runs in its own process group (`scripts/lib/verify-run.mjs`). A command that runs past its
+step's time limit has the whole group ended (SIGTERM, then SIGKILL five seconds later), so a timed-out step leaves no
+vitest worker, ffmpeg, Chromium or Blender running behind the report. When verify itself is interrupted (SIGHUP,
+SIGINT or SIGTERM: exit 129, 130 or 143, with no verdict and no report), the groups of the commands still running get
+SIGTERM as it exits; there is no SIGKILL after it, so a command that ignores SIGTERM runs on. What it cannot end: a
+process that left its group (one started detached), that command on an interrupt, and anything at all when verify is
+ended with SIGKILL. A process that left its group can keep the command's output open; verify does not wait for it: one
+second after the SIGKILL it stops reading that output and the step is `blocked` as timed out. When the command itself
+has exited, verify stops reading one second after no process of its group is left, and the step goes by the command's
+own exit code (a process of the group that holds the output is waited for, and ended at the limit). The same exit paths
+remove F12's scratch copy of the tree.
+
+## Verification inventory
+
+Tiers: P = `--preflight`, Q = `--quick`, F = full (default). "Required" steps decide the local verdict; the others
+are reported. Times are measured on the 4-vCPU container unless marked CI.
+
+| Step | Command | Tiers (required) | Local / CI | Tool detection | Skipped, blocked or not run means | Time |
+|---|---|---|---|---|---|---|
+| P1 git | `git fetch --prune origin`; `git status --porcelain=v1 -z`; `git rev-list --left-right --count HEAD...@{u}` and `HEAD...origin/main`; `git worktree list`; `git branch --merged origin/main` | P (yes), Q (no), F (yes) | local | git | blocked: uncommitted changes to tracked files, or untracked files that the steps read (under `src/`, `tests/`, `scripts/`, `config/`, `poc/`, `projects/`, `testbeds/` or `assets/`, or a top-level `.ts`, `.js` or `.json` file): commit first, the verdict must describe HEAD, and a step that passes with such a file says nothing about a commit that lacks it. Other untracked files, divergence, a gone upstream, a shallow clone, locked worktrees and merged local branches are warnings | ~1 s |
+| P2 CI for HEAD | `gh api repos/<owner>/<repo>/actions/runs?head_sha=<HEAD>` and the jobs of the `ci.yml` run that decides each event (see the CI verdict) | P, F (CI verdict) | GitHub | runs the real query (not `gh auth status`, which can fail while queries work) | skipped: gh missing or the query failed; the CI verdict is then "not checked" | ~1 s |
+| P3 Graphify | the review tool | P, Q, F (Graphify verdict) | agent | none | always not run by the script (see the Graphify verdict) | — |
+| P4 GitHub settings | `gh api repos/<owner>/<repo>` and `…/rulesets/<id>` | P, F (reported) | GitHub | real query | skipped when unreadable; warns while pull requests are disabled or the token can bypass a ruleset (owner actions O1, O2) | ~1 s |
+| Q0 environment | Node against `engines.node`; npm; `ffmpeg -filters` (the filters `scripts/setup.sh` checks); python3; Blender (`FAE_BLENDER`, PATH, `/opt/blender-*`); Playwright's Chromium path; gitleaks | Q, F (yes) | local | as listed | fail: Node outside `engines.node`. Missing tools are listed; they decide later skips | 1 s idle, 17.5 s under load |
+| Q1 dependency gate | `node scripts/deps-report.mjs --check` | F (yes) | both (CI runs it before `npm ci`) | — | — | <1 s |
+| Q2 typecheck | `npm run -s typecheck` | Q, F (yes) | both | — | — | ~13 s |
+| Q3 format | `npm run -s format:check` | Q, F (yes) | both | — | — | ~13 s |
+| Q4 engines | `npm run -s fae -- engines` (must print `compatibility: OK`) | F (yes) | both | — | — | ~2 s |
+| Q5 validate | `npm run -s fae -- validate <id>` for every `projects/*/project.json` and `testbeds/*/project.json` | F (yes) | both (CI: projects only) | — | warnings allowed; any error fails; blocked when no spec is invalid and a validation gave no result (3 min limit per spec) | ~1.6 s per spec (11 specs) |
+| D1 docs fast check | `npx vitest run tests/docs.test.ts tests/docs-images.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts` | F (yes) | local (part of F6 in CI) | — | — | ~2 s |
+| F6 tests | `npx vitest run --reporter=default --reporter=json --outputFile.json=… --reporter=./scripts/lib/vitest-errors-reporter.mjs` with `FAE_VITEST_ERRORS_FILE=….errors.json` (`--quick`: with `FAE_TEST_TIER=quick`) | Q, F (yes) | both (CI: `npm test`) | ffmpeg with those filters | blocked without ffmpeg; timeout-under-load is blocked (see the local verdict); blocked when the run (limit 60 min, quick 30 min) or the re-run alone (20 min) gave no result | full: 245 s wall in CI with 3 workers (661.6 s summed per-file time, run 49382085660), ≈ 10 min locally under load; quick: 2.7–2.8 min with `--workers 1` (measured before `tests/shot-qc.test.ts` built its fixtures once) |
+| F7 skip audit | from F6's JSON report, against the change set since `origin/main`: `git diff --name-only --no-renames -z <merge base> HEAD` (a moved file counts at both its paths) and the local changes of `git status --porcelain=v1 -z` (both paths of a rename). Paths are read NUL-separated, so a name git would print quoted (non-ASCII, a space, a quote) is compared as it is on disk | Q, F (yes) | local | — | blocked: Blender code changed (or no `origin/main` to compare with) and Blender-gated tests were skipped (enable with `scripts/setup-blender.sh`; two tests also need the MakeHuman assets, see below) | <1 s |
+| F8 runtime bundle | `npm run -s build:runtime` | F (yes) | both (CI `integration-render`) | — | — | ~2 s |
+| F9 draft still | `npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft` | F (no) | CI `integration-render` | — | not run locally: no render runs on ARCHIVE 001–003 (a render writes the tracked `production.json`) until Part VI WP1's `FAE_PROJECTS_DIR`/`FAE_OUTPUT_DIR` scratch isolation exists; then on a scratch copy of a testbed | — |
+| F10 advisories | `npm audit --omit=dev --audit-level=high` | F (yes) | both | npm registry | skipped: registry unreachable (then `incomplete`); blocked: `npm audit` gave no result (3 min limit; then `incomplete` too) | <1 s |
+| F11 signatures | `npm audit signatures` | F (yes) | both | npm registry | skipped: registry unreachable (a DNS, connection or TLS error, or an HTTP 5xx or 429 answer, as through a proxy that cannot reach the host); any other npm error fails, with npm's error code and message as the reason; blocked as F10 | ~5 s |
+| F12 secret scan | `gitleaks git --config .gitleaks.toml --redact --no-banner .`, and `gitleaks dir` over a copy of the tracked and untracked, not ignored files (listed with `git ls-files -z -co --exclude-standard`: NUL-separated, so a file whose name git would print quoted is copied too; symbolic links, nested repositories and files deleted in the working tree have nothing to copy). The copy holds untracked files, so it stays inside the checkout, in `output/verify/tree-<pid>-…` (git-ignored), and is removed when the step ends and when verify is interrupted; a run ended with SIGKILL leaves it there, and the next F12 removes it (once it is an hour old if that run was on Linux, in another PID namespace or on another machine: its pid does not name it here) | F (no) | CI `secret-scan`; locally only with gitleaks on PATH or in `$GITLEAKS` | PATH, `$GITLEAKS` (never the downloaded copy in `assets/cache`: `config/resources.json` keeps it out of package scripts) | skipped without the binary; blocked when the files of the tree could not be listed, a listed file could not be read for the copy, or a gitleaks run gave no result (10 min limit each), or a copied file was gone from the copy after the scan (another run removed the copy meanwhile): nothing was found, but not everything was scanned; blocked too when the copy could not be removed after the scan (verify tries again when it exits). A leak found by either run is a fail whatever else happened. F12 is not required, so its `blocked` shows in the report without changing the local verdict; the CI verdict counts `secret-scan` | — |
+| F13 draft shot render | `npm run -s fae -- render <id> --shot S01 --quality draft --workers 1` | F (no; opt-in `--with-render`) | CI `integration-render` | — | not run, as F9 | — |
+| E1 end guard | at the start and at the end: `git rev-parse HEAD`, `git status --porcelain=v1 -z`, the staged changes (`git diff-index --cached HEAD`) and a SHA-256 of every file with a local change and of every untracked, not ignored file (`git ls-files -z -o --exclude-standard`, so also the files inside an untracked directory) | P, Q, F (yes) | local | git | fail: "HEAD moved … while verification ran" (a commit, checkout or reset meanwhile: the steps did not all run on the commit the report names) or "verification modified the working tree" (a new or gone status entry, other content in a file that was already modified or untracked, a new file in an untracked directory, other staged content). An edit or commit made by anyone while it runs also fails it, so do not touch the tree meanwhile. It cannot see: a git-ignored file (the steps write under `output/` and `dist/`), a change undone before the end, a file over 16 MiB that keeps its size and modification time, the inside of a nested repository. What git could not tell at one end is not compared (a failed `git status` at one end is no difference: its entries are unknown there, not gone); blocked when git could not tell the state and no difference was seen | <1 s |
+
+Not in `npm run verify`, and why: what `npm run fae -- characters check` compares is asserted in `tests/cycles.test.ts`
+and `tests/character-visual-poc.test.ts`, and `tests/resources.test.ts` runs `node scripts/resources-report.mjs --check`,
+all inside F6. Film-level QC (`produce`, then `qc/report.md`) is "not run" unless a `draft-film`
+dispatch exists for HEAD or a scratch-copy film was produced; Flite narration in such a film is scratch.
+
+In a git worktree the git-ignored caches of the main checkout are absent. Two tests in `tests/cycles-blender5.test.ts`
+and one in `tests/interaction.test.ts` then skip for want of the MakeHuman assets, and F7 blocks a pass when Blender code
+changed. Point them at the main checkout's copy (read only):
+`FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman npm run -s verify`.
+
+For F7 a Blender-gated test file counts as Blender code too (`tests/cycles-blender5.test.ts`,
+`tests/face-corrections-blender.test.ts`): a branch that changes one while the test is skipped gets no pass, since
+the changed test never ran.
+
+## CI jobs and verify steps
+
+| CI job (`.github/workflows/ci.yml`) | What it runs | verify steps | In the CI verdict |
+|---|---|---|---|
+| `static-and-unit` | dependency gate (before `npm ci`), typecheck, format check, engines, `npm test`, npm audit and signatures | Q1, Q2, Q3, Q4, F6, F10, F11 | yes |
+| `integration-render` | validate every project, runtime build, draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
+| `secret-scan` | gitleaks 8.30.1 (SHA-256 checked) over the history and the tree | F12 | yes |
+| `draft-film` | dispatch only: a draft film with scratch narration and its QC report | none (film-level QC) | never; skipped is not a pass |
+
+GitHub requires no status check yet; which checks `main` requires is owner action O2. CI has no Blender and no
+speech models, so their tests are skipped there: compare a local run with CI by test name, not by totals.
+
+## Quick tier and focused runs
+
+- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the heavy files listed in `tests/tiers.json`, each with
+  its reason (eight files that take 10 s or more each in CI, and the two Blender-gated ones). `tests/encode.test.ts`
+  and `tests/dir-lock.test.ts` also take 10 s or more in CI but stay in the quick tier: they cover the encode and lock
+  code of the pipeline. `tests/shot-qc.test.ts` took 75.8 s in CI run 49382085660; it now builds each test image
+  once and takes about 1.2 s locally. A new test file is in the quick tier unless it is listed there.
+  It never replaces the full run: `npm test`, `npm run check`, `npm run verify` and CI run every file (`npm test`
+  sets `FAE_TEST_TIER=full` itself, so an exported value cannot shrink it; a bare `npx vitest run` follows the
+  variable). An unknown `FAE_TEST_TIER` value is an error.
+- `npm run test:changed` (`vitest run --changed`) runs the tests that import changed files. It misses tests that
+  read files through fs or git (docs, docs images, repo hygiene, resources): run the docs fast check for those.
+- Docs-only change:
+  `npx vitest run tests/docs.test.ts tests/docs-images.test.ts tests/repo-hygiene.test.ts tests/resources.test.ts`
+  (the same files as step D1; `tests/verify.test.ts` keeps the two equal). A new document must be added with
+  `git add` before this passes: links and paths count only when their target is tracked.
+
+## Tests by area
+
+A vitest filter matches file names as substrings, so an area command can also pick a file of another area. All
+files: `npm test`.
+
+| Area | Focused command | Files |
+|---|---|---|
+| Physics (garment contact, feet, equipment, Rapier) | `npx vitest run physics` | 8 |
+| Deformation (skinning, correctives, contact) | `npx vitest run deformation` | 9 |
+| Motion (rig, locomotion, blending, QC, reference scenario) | `npx vitest run motion` | 7 |
+| Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 16 |
+| Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 30 |
+| Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 5 |
+| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 15 |
+| Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 12 |
+| Story, spec and editing | `npx vitest run validate story generator storyboard timeline editing catalog cli-args` | 10 |
+| QC | `npx vitest run qc readiness parity visual-quality framing` | 12 |
+| Repository rules (architecture, contracts, docs, hygiene, dependencies, CI workflow, Python syntax, verification, setup script) | `npx vitest run architecture engine-contracts docs repo-hygiene resources deps-report models-pinning local-paths ci-workflow python-syntax verify version setup-script` | 14 |
+
+What some of these files check:
 
 | File | Covers |
 |---|---|
-| `architecture.test.ts` | import boundaries from manifests, public entries, no cycles, every engine registered and documented |
+| `architecture.test.ts` | import boundaries from manifests, public entries, no cycles, every engine registered and documented, no tool in `src/cli/` or `src/cli/commands/` reaching a repository tree through the working directory (a literal relative path to `path.resolve` or a file read or write, a `path.join` or `path.resolve` that starts with a tree's name, a path joined on `process.cwd()`) |
 | `engine-contracts.test.ts` | SemVer ranges, compatibility check, config validation, bundle hash |
-| `docs.test.ts` | Markdown links resolve; every backticked `src/`, `tests/`, `scripts/`, `config/`, `poc/` path is tracked in git (a file, a folder holding tracked files, or a glob matching one; an untracked local file does not count, so the check gives the same answer locally and in CI). The old side of a move record (`` `old` → `new` ``, e.g. in CHANGELOG.md) must exist in git history instead, so history stays valid without exempting files. A fixture proves the check still fails on a missing path, a typo in an old path, a missing move target, an empty glob and an untracked file. CI checks out full history for it. |
+| `docs.test.ts` | Relative Markdown links resolve to tracked files or folders; every backticked `src/`, `tests/`, `scripts/`, `config/`, `poc/`, `docs/` path is tracked in git (a file, a folder holding tracked files, or a glob matching one; an untracked local file does not count, so the check gives the same answer locally and in CI). The old side of a move record (`` `old` → `new` ``, e.g. in CHANGELOG.md) must exist in git history instead, so history stays valid without exempting files. Docs paths named in tracked code and data must be tracked files; the allowlist needs a reason per entry and fails on a stale entry. Every `docs/*.md` file must be reachable from README.md through links (docs/production/ is exempt until Part VI writes its index). Fixtures prove each check still fails on a broken input. CI checks out full history for it. |
+| `docs-images.test.ts` | every tracked image under `docs/` is at most 300 KiB (307,200 bytes), except the legacy sheets allowlisted by name in docs/ASSET_STRATEGY.md; a stale allowlist entry fails |
+| `ci-workflow.test.ts` | the public-repository CI rules, line-based: SHA-pinned actions, `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression (`inputs`, `github.event`, `github.head_ref`, `env`, by property, index or whole context) in a `run:` script, dispatch inputs validated before use, steps in a layout the rules can read, the `ci.yml` job ids, the dependency gate with plain node (`node scripts/deps-report.mjs --check`, never through `npm run`) before `npm ci`, the gitleaks pin equal to `config/resources.json`, grouped Dependabot entries; each rule has an inline negative control |
+| `python-syntax.test.ts` | a syntax check only, not a compatibility guarantee: every tracked `.py` file parses and compiles with the Python of the Blender install pinned in `config/blender.json` when it is present, otherwise with the system `python3` and `feature_version=(3, 11)` (best effort); skipped without Python |
+| `asset-manifest-paths.test.ts` | every `fetch` script and non-URL `source` in `src/engines/cycles/assets.manifest.json` is a tracked file, and every asset with third-party files names its fetch script |
+| `repo-hygiene.test.ts` | no secrets, local settings, heavy media, personal data or session links in tracked files; no agent configuration beyond `CLAUDE.md` and one `SKILL.md` per skill in the root `.claude/skills` (front matter: name and description only, written from column 0), no `.claude` directory below the root, no `.npmrc` setting off its list or with another value, none of the ten root scripts an install runs and no root `binding.gyp`; every non-permissive licence of a locked npm package named, as a whole id, in the npm row of `THIRD_PARTY_NOTICES.md` |
+| `verify.test.ts` | the quick tier (`tests/tiers.json`) and the step table, verdict rules and parsers of `npm run verify` |
+| `setup-script.test.ts` | `scripts/setup.sh` run as it is with stubs for ffmpeg, npm and npx first on PATH (nothing is installed, built or fetched): libx264 is found in an encoder list longer than a pipe holds, a missing encoder or filter still stops it, and a failed runtime build stops it with an error instead of "setup complete" |
+| `version.test.ts` | the `package.json` version equals the newest numbered CHANGELOG section; lockfile root and Node range agree |
 | `cli-args.test.ts` | option parsing (`--quality draft` is an option, not a shot) |
 | `validate.test.ts`, `story-engine.test.ts`, `generator.test.ts` | spec validation, story engine, critique |
 | `pipeline.test.ts`, `pipeline-v2.test.ts` | cache keys, verification, workers, QC analysis |
 | `audio*.test.ts`, `voice.test.ts` | DSP, SFX, music, mix, TTS adapters, alignment; the Kokoro/Whisper round-trip runs only when the models are cached |
-| `editing.test.ts`, `encode.test.ts` | captions, layout, reproducible delivery encode |
+| `editing.test.ts`, `encode.test.ts` | captions, layout, reproducible delivery encode (needs ffmpeg) |
 | `catalog.test.ts`, `character.test.ts`, `optics.test.ts`, `timeline.test.ts`, `math.test.ts` | catalog contract, characters, lenses, timeline handles, maths |
 
 Tests must never be skipped, disabled or loosened to get green. Fix the cause, or report it.

@@ -35,6 +35,7 @@ import os
 
 import bpy
 
+import anim_compat
 import pose_source
 
 POSES = ('own', 'shared')
@@ -238,10 +239,7 @@ def _neutral(sample):
     """Khronos PBR Neutral at exposure log2(E) (Three.js NeutralToneMapping multiplies by E, no 0.6 pre-scale)."""
     sc = bpy.context.scene
     vs = sc.view_settings
-    curves = []
-    ad = sc.animation_data
-    if ad and ad.action:
-        curves = [fc for fc in ad.action.fcurves if fc.data_path == 'view_settings.exposure' and not fc.mute]
+    curves = [fc for fc in anim_compat.animation_fcurves(sc) if fc.data_path == 'view_settings.exposure' and not fc.mute]
     saved = (vs.view_transform, vs.look, vs.exposure)
     for fc in curves:
         fc.mute = True  # the keyed AgX exposure would override the value set here

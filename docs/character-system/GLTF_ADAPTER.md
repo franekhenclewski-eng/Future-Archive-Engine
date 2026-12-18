@@ -1,7 +1,7 @@
 # glTF adapter and third-party format priority
 
-Stage 2 Part IV. Code: `src/engines/character/system/gltf-import.ts` (reader 1.0.0, pure), CLI
-`npx tsx src/cli/character.ts gltf <file>`. Tests: `tests/gltf-import.test.ts`. Adapter architecture:
+Stage 2 Part IV. Code: `src/engines/character/system/gltf-import.ts` (reader 1.0.1, `GLTF_READER_VERSION`; pure),
+CLI `npx tsx src/cli/character.ts gltf <file>`. Tests: `tests/gltf-import.test.ts`. Adapter architecture:
 [ASSET_ADAPTER_ARCHITECTURE.md](ASSET_ADAPTER_ARCHITECTURE.md). Licences: [ASSET_LICENSES.md](ASSET_LICENSES.md).
 
 ## Priority of readers
@@ -10,7 +10,7 @@ Ranked by value to FAE and by risk:
 
 | Rank | Format | Decision | Why |
 | --- | --- | --- | --- |
-| 1 | glTF 2.0 / GLB | **implemented (reader 1.0.0)** | What free libraries publish most (Khronos samples, CC0 kits such as Quaternius). Read natively by both renderers. Pure data (JSON and buffers): nothing executes. |
+| 1 | glTF 2.0 / GLB | **implemented (reader 1.0.1)** | What free libraries publish most (Khronos samples, CC0 kits such as Quaternius). Read natively by both renderers. Pure data (JSON and buffers): nothing executes. |
 | 2 | FBX | not implemented | Proprietary binary with no public specification. Blender's importer is reverse-engineered. Skinning and unit conventions vary by exporter. Conversion to glTF in Blender is the recommended path when an asset only exists as FBX; that conversion is a Blender job, not a reader. |
 | 3 | USD / USDZ | not implemented | Composition can reference other layers and assets (arcs, payloads), so "reading a file" means resolving a graph of files. Plug-ins can run. Worth it later for scene assembly, not for single assets. |
 | 4 | third-party `.blend` | refused | A `.blend` can carry Python that runs on open (auto-run is off in FAE's Blender calls, but the risk is not worth it). FAE's own `.blend` files are written by FAE and are not third-party. |
@@ -24,13 +24,41 @@ It runs without Blender and without fetching or executing anything:
 - **Container.** GLB magic, version 2, JSON chunk and optional BIN chunk, or a `.gltf` JSON text.
 - **References.** A URI may only be a plain file name next to the asset, or a base64 `data:` URI. `http(s):`, `file:`,
   absolute paths and `..` are errors. External files are listed in `externalFiles`. They are not opened by the reader:
-  the caller fingerprints them, as for any import.
+  the caller fingerprints them, as for any import. `character gltf` fingerprints each one that is a regular file
+  (sha256); a link to a regular file counts as one. One that is missing, that is not a regular file (a directory of
+  that name, a socket, a FIFO, a device), or that cannot be read (a file without read permission), is an error finding
+  with the reason, and the asset is refused (exit 1). Such a directory used to end the command with an `EISDIR` stack
+  trace and no report, a FIFO of that name was read without end, and a link to a device was read as a file
+  (`/dev/zero` without end).
 - **Extensions.**
   - `extensionsRequired` that FAE cannot honour: the asset is refused.
   - Extensions one renderer drops or approximates: a warning per extension, so nothing is lost silently
     (`GLTF_PARTIAL_EXTENSIONS`).
   - Unknown extensions: a warning.
-- **Bounds.** Every buffer view and accessor is checked against its buffer, so nothing reads past the end.
+- **JSON types (reader 1.0.1).** Values are checked, never coerced. Every top-level list the reader reads must be an
+  array, and each member of a list of objects (`buffers`, `images`, `bufferViews`, `accessors`, `meshes` and their
+  `primitives`, `materials`, `nodes`, `skins`) a JSON object. A `uri`, an `extensionsUsed` or `extensionsRequired`
+  entry and `asset.generator` must be strings, and a buffer's `byteLength` a number. A buffer view's `buffer` and
+  `byteLength` must be non-negative integers, and so must its `byteOffset` and `byteStride` when present. An
+  accessor's `count` must be a non-negative integer, and so must its `bufferView` and `byteOffset` when present; its
+  `componentType` must be a number and its `type` a string, and `POSITION` and `indices` must be accessor indices. A
+  wrong type is an error finding that names the member, and the asset is refused. Reader 1.0.0 coerced such values: a
+  numeric, null or one-element-array `uri` became a file name, a string `extensionsRequired` was read as empty (so a
+  required extension got past the refusal), `"0"` or `[0]` worked as an index, and a missing `byteLength` or `count`
+  let every bounds check pass. For the 352 GLB and glTF files under `output/`, `assets/` and `tests/` on the
+  development container, `readGltf` gives the same result as reader 1.0.0. Some values that cannot be converted at all
+  (a JSON object whose `toString` and `valueOf` members are not functions, for example as a primitive `mode`, an image
+  `mimeType` or a node `scale` entry) still make `readGltf` throw; `character gltf` reports that as an error finding
+  (exit 1) instead of a stack trace.
+- **Bounds.** Every buffer view and accessor is checked against its buffer, so nothing reads past the end. An
+  accessor's bytes are counted with its buffer view's `byteStride` only when the stride is one glTF 2.0 allows: a
+  multiple of 4 from 4 to 252 and at most the view's `byteLength` (specification, "Buffer Views", and
+  `bufferView.schema.json`), and at least the element size of the accessor that reads through the view ("Accessing
+  Data from Buffer Views"). Any other stride is an error finding and the asset is refused. Before this check, any
+  non-negative integer was used as the stride. With `byteStride: 0`, or a stride shorter than the element, the reader
+  counted fewer bytes than a loader reads (Three.js reads a stride of 0 as tightly packed), so an accessor that reads
+  past its buffer view was accepted. A stride longer than its view was accepted for a single element, and Three.js
+  reads `count × byteStride` bytes, past the view.
 - **Summary.**
   - geometry (meshes, primitives, vertices, triangles);
   - skins (joints, maximum influences);
@@ -43,9 +71,9 @@ It runs without Blender and without fetching or executing anything:
 
 ## Test on real CC0 assets
 
-Three assets from the Khronos glTF-Sample-Assets repository were used. Each licence was read from the model's
-`metadata.json`; only CC0-1.0 models were used. They were downloaded into a scratch directory and are not committed
-(the reader needs no asset in git).
+Historical: run with reader 1.0.0 in Stage 2 Part IV. Three assets from the Khronos glTF-Sample-Assets repository were
+used. Each licence was read from the model's `metadata.json`; only CC0-1.0 models were used. They were downloaded into
+a scratch directory and are not committed (the reader needs no asset in git).
 
 | Asset (licence) | Container | Result | Findings |
 | --- | --- | --- | --- |

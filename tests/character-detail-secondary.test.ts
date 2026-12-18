@@ -5,7 +5,16 @@ import { describe, expect, it } from 'vitest';
 import { APPROXIMATION_LABEL, type RigidFrame, type V3 } from '../src/engines/character-detail/contracts.js';
 import { digest } from '../src/engines/character-detail/timeline.js';
 import { frameBefore } from '../src/engines/character-detail/hair/dynamics.js';
-import { NECK_SECONDARY, SecondaryDynamics, accessory, secondaryMagnitude, springTransition, type BoneCapsule, type SecondarySequence } from '../src/engines/character-detail/secondary.js';
+import {
+  NECK_SECONDARY,
+  SecondaryDynamics,
+  accessory,
+  secondaryMagnitude,
+  springTransition,
+  type AccessorySpec,
+  type BoneCapsule,
+  type SecondarySequence,
+} from '../src/engines/character-detail/secondary.js';
 
 const I: RigidFrame = { origin: [0, 0, 1.6], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 const at = (origin: V3): RigidFrame => ({ ...I, origin });
@@ -309,5 +318,42 @@ describe('secondary dynamics: accessory chains and the body (1.2.0)', () => {
     expect(() => mk('b5', chest, { alternations: 0 })).toThrow(/alternations/);
     expect(() => mk('b6', chest, { bodyMargin: -0.001 })).toThrow(/bodyMargin/);
     expect(() => mk('b7', chest, { chainStart: 'groomed' as never })).toThrow(/chainStart/);
+  });
+
+  it("keeps its own copy of the sequence: changing the caller's frames, capsules, accessories or anchors after the key was made changes no result (internal review of the PR 7 changes)", () => {
+    // the start of the jolt of leanJolt (frames 36 to 47), tissue, ears, a pendant and capsules; every object new
+    const make = (): SecondarySequence => {
+      const chest = structuredClone(leanJolt.slice(36, 48));
+      return seq('own-sequence', structuredClone(headOf(chest)), {
+        bones: { chest },
+        accessories: [structuredClone(pendant)],
+        tissue: { 'cheek.L': { anchor: [0.05, -0.06, -0.03] } },
+        ears: { anchors: { L: [0.075, 0.005, 0.02], R: [-0.075, 0.005, 0.02] } },
+        body: { capsules: chest.map(worldCaps), attached: structuredClone(body) },
+      });
+    };
+    const results = (d: SecondaryDynamics): string[] => Array.from({ length: d.frames }, (_, f) => digest(d.frame(f)));
+    const reference = new SecondaryDynamics(make());
+    const want = results(reference);
+    // each a change the caller makes to its own objects after the content key was made
+    const changes: Record<string, (s: SecondarySequence) => void> = {
+      'head frame': (s) => (s.head[6].origin[1] += 0.05),
+      'bone frame': (s) => (s.bones!.chest[6].origin[1] += 0.05),
+      'world capsule': (s) => (s.body!.capsules![6][0].radius += 0.03),
+      'attached capsule': (s) => (s.body!.attached![0].capsule.radius += 0.03),
+      'accessory damping': (s) => ((s.accessories![0] as AccessorySpec).damping = 0.5),
+      'tissue anchor': (s) => ((s.tissue as Record<string, { anchor: V3 }>)['cheek.L'].anchor[2] += 0.05),
+      'ear anchor': (s) => ((s.ears as { anchors: { L: V3 } }).anchors.L[1] += 0.05),
+    };
+    for (const [change, apply] of Object.entries(changes)) {
+      const s = make();
+      const d = new SecondaryDynamics(s);
+      expect(d.simulation.key).toBe(reference.simulation.key);
+      d.frame(0);
+      apply(s);
+      expect({ change, results: results(d) }).toEqual({ change, results: want });
+      d.reset();
+      expect({ change, results: results(d) }).toEqual({ change, results: want });
+    }
   });
 });

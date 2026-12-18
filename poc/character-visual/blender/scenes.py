@@ -40,6 +40,7 @@ from acting import (  # noqa: E402  shared acting library (src/engines/cycles/bl
     idle2,
     bake_key,
 )
+import anim_compat  # noqa: E402
 import builder  # noqa: E402
 import identity  # noqa: E402
 import mh  # noqa: E402
@@ -213,7 +214,7 @@ def walk(rig, suit, start, heading_deg, speed=1.2, period=1.08, frames=(1, 72), 
     print(f'FOOTLOCK max ankle drift during flat stance {worst * 1000:.1f} mm; max leg reach error {reach_err * 1000:.1f} mm at {worst_fr} (swing), {stance_err * 1000:.1f} mm in contact', flush=True)
     for o in [rig]:
         if o.animation_data and o.animation_data.action:
-            for fc in o.animation_data.action.fcurves:
+            for fc in anim_compat.animation_fcurves(o):
                 for kp in fc.keyframe_points:
                     kp.interpolation = 'LINEAR'
     return ws
@@ -385,7 +386,7 @@ def scene_c(frames):
         aim_cam(cam, (0.65 - 0.15 * u, y + 3.3 + 0.25 * u, 0.7 + 0.05 * u), (0.0, y - 0.4, 1.15), roll=-1.0)
         cam.keyframe_insert('location', frame=fr)
         cam.keyframe_insert('rotation_euler', frame=fr)
-        for fc in cam.animation_data.action.fcurves:
+        for fc in anim_compat.animation_fcurves(cam):
             for kp in fc.keyframe_points:
                 kp.interpolation = 'LINEAR'
     # a soft frontal fill so the suit reads against the gate

@@ -1,6 +1,32 @@
-/** Thin, promise-based FFmpeg / FFprobe wrappers with stderr capture. */
+/**
+ * Thin, promise-based FFmpeg / FFprobe wrappers with stderr capture.
+ *
+ * FFmpeg is a separate executable, never linked or bundled: the system build (or FAE_FFMPEG / FAE_FFPROBE) is started
+ * as a process. Every call site resolves the binary through ffmpegBin() / ffprobeBin() (or through run(), which maps the
+ * names `ffmpeg` and `ffprobe`), so one variable switches every use.
+ */
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import type { Writable } from 'node:stream';
+import { outputTail, withoutLocalPaths } from '../../core/paths.js';
+
+/** an environment variable's value, or undefined when it is unset or blank */
+const envBin = (name: string, env: NodeJS.ProcessEnv) => (env[name]?.trim() ? env[name]!.trim() : undefined);
+
+/** The ffmpeg executable: FAE_FFMPEG (read on every call), else `ffmpeg` on PATH. */
+export function ffmpegBin(env: NodeJS.ProcessEnv = process.env): string {
+  return envBin('FAE_FFMPEG', env) ?? 'ffmpeg';
+}
+
+/** The ffprobe executable: FAE_FFPROBE (read on every call), else `ffprobe` on PATH. */
+export function ffprobeBin(env: NodeJS.ProcessEnv = process.env): string {
+  return envBin('FAE_FFPROBE', env) ?? 'ffprobe';
+}
+
+/** The executable to start for `cmd`: the configured ffmpeg / ffprobe for those two names, anything else as given. */
+export function toolBin(cmd: string): string {
+  return cmd === 'ffmpeg' ? ffmpegBin() : cmd === 'ffprobe' ? ffprobeBin() : cmd;
+}
 
 export interface RunResult {
   code: number;
@@ -10,9 +36,10 @@ export interface RunResult {
   stdoutBuffer?: Buffer;
 }
 
+/** Run `cmd` (`ffmpeg` and `ffprobe` resolve through ffmpegBin / ffprobeBin) and collect its output. */
 export function run(cmd: string, args: string[], opts: { input?: Buffer | string; allowFail?: boolean; binary?: boolean } = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn(toolBin(cmd), args, { stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     const chunks: Buffer[] = [];
     let stderr = '';
@@ -21,9 +48,12 @@ export function run(cmd: string, args: string[], opts: { input?: Buffer | string
     p.on('error', reject);
     p.on('close', (code) => {
       const r: RunResult = { code: code ?? -1, stdout, stderr, ...(opts.binary ? { stdoutBuffer: Buffer.concat(chunks) } : {}) };
-      if (code !== 0 && !opts.allowFail) reject(new Error(`${cmd} exited ${code}\n${stderr.slice(-3000)}`));
+      if (code !== 0 && !opts.allowFail) reject(new Error(`${cmd} exited ${code}\n${outputTail(stderr, 3000)}`));
       else resolve(r);
     });
+    // a child that exits before it has read its input fails this write (EPIPE): its exit, above, is the result, and
+    // a stream error without a listener would end the Node process
+    p.stdin.on('error', () => undefined);
     if (opts.input !== undefined) p.stdin.end(opts.input);
     else p.stdin.end();
   });
@@ -39,9 +69,19 @@ export function escapeDrawtextText(text: string): string {
     .replace(/%/g, '%%');
 }
 
-/** Start an ffmpeg process fed through stdin (frames, raw audio). */
-export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<RunResult> } {
-  const p = spawn('ffmpeg', ['-hide_banner', '-y', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
+/**
+ * Start an ffmpeg process fed through stdin (frames, raw audio). Feed it with `write`, end the input with
+ * `stdin.end()` and await `done`.
+ *
+ * An encoder that exits before its input ended (a full disk, a kill, a binary that does not start) fails the caller:
+ * `write` rejects with the encoder's own error, which is `done`'s (the exit code and the end of its output, or the
+ * error of the start), or `ffmpeg exited before its input ended` when the encoder exited 0. It never ends the Node
+ * process: `done` is observed here, so an exit nobody awaits yet is not an unhandled rejection, and the pipe's own
+ * error (EPIPE) has a listener. Waiting for 'drain' is not a way to feed it: a pipe whose reader has exited never
+ * drains.
+ */
+export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<RunResult>; write: (chunk: Uint8Array) => Promise<void> } {
+  const p = spawn(ffmpegBin(), ['-hide_banner', '-y', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
   let stderr = '';
   p.stderr.on('data', (d) => {
     stderr += d;
@@ -50,11 +90,22 @@ export function ffmpegPipe(args: string[]): { stdin: Writable; done: Promise<Run
   const done = new Promise<RunResult>((resolve, reject) => {
     p.on('error', reject);
     p.on('close', (code) => {
-      if (code !== 0) reject(new Error(`ffmpeg exited ${code}\n${stderr.slice(-3000)}`));
+      if (code !== 0) reject(new Error(`ffmpeg exited ${code}\n${outputTail(stderr, 3000)}`));
       else resolve({ code: 0, stdout: '', stderr });
     });
   });
-  return { stdin: p.stdin, done };
+  done.catch(() => undefined); // observed; every later await of `done` still rejects
+  p.stdin.on('error', () => undefined); // reported by `write`, with the encoder's reason
+  /** Resolves once the chunk is in the pipe (a slow encoder slows its caller); rejects once the encoder has exited. */
+  const write = (chunk: Uint8Array) =>
+    new Promise<void>((resolve, reject) => {
+      p.stdin.write(chunk, (e) => {
+        if (!e) return resolve();
+        // the write failed because the encoder is gone: its exit says why (an exit 0 is still an input cut short)
+        void done.then(() => reject(new Error(`ffmpeg exited before its input ended: ${e.message}`)), reject);
+      });
+    });
+  return { stdin: p.stdin, done, write };
 }
 
 export interface ProbeStream {
@@ -101,4 +152,58 @@ export async function hasFfmpeg(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** The ffmpeg build that encodes: what an encoding record keeps, so a film says which encoder made it. */
+export interface EncoderInfo {
+  /** the executable as configured (FAE_FFMPEG or `ffmpeg`), with local directories written as in committed records */
+  path: string;
+  /** the first line of `ffmpeg -version` */
+  version: string;
+  /** the first 16 hex digits of the SHA-256 of `ffmpeg -buildconf` (identifies the build's configuration) */
+  buildconfHash: string;
+  /** configured with --enable-gpl: the binary is GPL (libx264, libx265 inside) */
+  gpl: boolean;
+  /** configured with --enable-nonfree: the binary may not be redistributed */
+  nonfree: boolean;
+  /** the licence the configuration gives the binary */
+  license: 'GPL-2.0-or-later' | 'GPL-3.0-or-later' | 'LGPL-2.1-or-later' | 'LGPL-3.0-or-later' | 'nonfree (unredistributable)';
+}
+
+/** The licence of an ffmpeg build from its configure flags (FFmpeg's LICENSE.md rules). */
+export function ffmpegLicense(buildconf: string): EncoderInfo['license'] {
+  const has = (flag: string) => new RegExp(`(^|\\s)${flag}(\\s|$)`, 'm').test(buildconf);
+  if (has('--enable-nonfree')) return 'nonfree (unredistributable)';
+  const v3 = has('--enable-version3');
+  if (has('--enable-gpl')) return v3 ? 'GPL-3.0-or-later' : 'GPL-2.0-or-later';
+  return v3 ? 'LGPL-3.0-or-later' : 'LGPL-2.1-or-later';
+}
+
+/** Parse `ffmpeg -version` and `ffmpeg -buildconf` output into an EncoderInfo for `bin`. */
+export function parseEncoderInfo(bin: string, version: string, buildconf: string): EncoderInfo {
+  const flags = buildconf.replace(/\s+/g, ' ');
+  return {
+    path: withoutLocalPaths(bin),
+    version: version.split('\n')[0].trim(),
+    buildconfHash: crypto.createHash('sha256').update(buildconf).digest('hex').slice(0, 16),
+    gpl: /(^|\s)--enable-gpl(\s|$)/.test(flags),
+    nonfree: /(^|\s)--enable-nonfree(\s|$)/.test(flags),
+    license: ffmpegLicense(buildconf),
+  };
+}
+
+const encoders = new Map<string, Promise<EncoderInfo>>();
+
+/** The build of the configured ffmpeg (once per binary and process). Fails when ffmpeg cannot be started. */
+export function encoderInfo(bin = ffmpegBin()): Promise<EncoderInfo> {
+  let info = encoders.get(bin);
+  if (!info) {
+    info = (async () => {
+      const [v, b] = await Promise.all([run(bin, ['-hide_banner', '-version']), run(bin, ['-hide_banner', '-buildconf'])]);
+      return parseEncoderInfo(bin, v.stdout, b.stdout);
+    })();
+    info.catch(() => encoders.delete(bin));
+    encoders.set(bin, info);
+  }
+  return info;
 }

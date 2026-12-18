@@ -3,9 +3,29 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ffmpeg } from '../src/lib/media/ffmpeg.js';
-import { DELIVERY_VIDEO_ARGS, REVIEW_VIDEO_ARGS } from '../src/lib/media/encoding.js';
+import { DELIVERY_FPS, DELIVERY_LEVEL, DELIVERY_VIDEO_ARGS, REVIEW_VIDEO_ARGS, frameMacroblocks } from '../src/lib/media/encoding.js';
+import { QUALITY } from '../src/engines/render/index.js';
 
 describe('delivery encode', () => {
+  it('holds the highest frame rate a film may have at the final size within the H.264 level of the delivery encode', () => {
+    expect(DELIVERY_VIDEO_ARGS[DELIVERY_VIDEO_ARGS.indexOf('-level:v') + 1]).toBe('4.2');
+    // H.264 Table A-1: level 4.2 allows 522,240 macroblocks (16x16) a second
+    const macroblocks = Math.ceil(QUALITY.final.width / 16) * Math.ceil(QUALITY.final.height / 16);
+    expect(macroblocks * DELIVERY_FPS.max).toBeLessThanOrEqual(522_240);
+    expect(DELIVERY_FPS.min).toBeGreaterThan(0);
+    expect(Number.isInteger(DELIVERY_FPS.min) && Number.isInteger(DELIVERY_FPS.max)).toBe(true);
+  });
+
+  it('states the limits of the level the delivery encode declares, and a frame inside them is inside the rate at every fps', () => {
+    expect(DELIVERY_VIDEO_ARGS[DELIVERY_VIDEO_ARGS.indexOf('-level:v') + 1]).toBe(DELIVERY_LEVEL.level);
+    // H.264 Table A-1, level 4.2: MaxFS 8,704 macroblocks, MaxMBPS 522,240
+    expect(DELIVERY_LEVEL).toEqual({ level: '4.2', maxFrameMacroblocks: 8704, maxMacroblocksPerSecond: 522_240 });
+    // the validator checks the frame only: that is enough while the largest frame at the highest fps fits the rate
+    expect(DELIVERY_LEVEL.maxFrameMacroblocks * DELIVERY_FPS.max).toBeLessThanOrEqual(DELIVERY_LEVEL.maxMacroblocksPerSecond);
+    expect(frameMacroblocks(QUALITY.final.width, QUALITY.final.height)).toBe(8160);
+    expect(frameMacroblocks(1080, 1922)).toBe(68 * 121); // a partial macroblock counts whole
+  });
+
   it('review args differ from delivery only in preset and CRF', () => {
     const diff = DELIVERY_VIDEO_ARGS.map((a, i) => (a === REVIEW_VIDEO_ARGS[i] ? null : `${DELIVERY_VIDEO_ARGS[i - 1]} ${a}→${REVIEW_VIDEO_ARGS[i]}`)).filter(Boolean);
     expect(diff).toEqual(['-preset slow→veryfast', '-crf 22→23']);

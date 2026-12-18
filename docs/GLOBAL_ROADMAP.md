@@ -5,6 +5,10 @@ persistent record asked for in the owner's addendum (§1 and §7A). It keeps the
 
 Checked on 2026-12-11. Every status below is a fact about the repository on that date, with an evidence path.
 **No global stage is accepted.** A stage is "implemented", "partly implemented" or "not started"; nothing more.
+On 2026-12-14 the policy section was annotated (marked *Annotation*) and the Stage III Part IV and Part VI
+statuses were brought in line with the CHANGELOG and the carryover register; the other statuses were not
+re-checked then. On 2026-12-17 the owner's long-term scope for Stage 9 was appended as that stage's last
+subsection; no status changed.
 
 Related records:
 
@@ -39,13 +43,16 @@ Related records:
 
 ## Policy
 
-From the addendum, §5, §6, §8 and §10. These rules hold for every stage.
+From the addendum, §5, §6, §8 and §10, recorded as written while internal Stage III Part II was under way. These
+rules hold for every stage, with the two annotations below.
 
 - **Part II first (§8).** The current task is internal Stage III, Part II. The audit and the downloads must not
   postpone it. Priorities, in order: complete Part II; keep the existing architecture, tests and decisions; run the
   nine-stage audit; prepare free, correctly licensed resources; keep this roadmap and the registry; keep current
   work and future preparation apart. No acceptance criterion is weakened. No decision reserved to the owner is
   changed.
+  *Annotation (2026-12-14):* "the current task" refers to the time of the addendum; the status of each Part is in the
+  [mapping](#mapping-global-stages-and-internal-work) below. The rest of the rule still holds.
 - **No premature integration (§6).** A future stage may be *prepared*: downloads, checksums, isolated installs,
   compatibility checks, manifests, dependency maps, interface notes, small isolated experiments. It is not
   *implemented* early. No unused dependency enters the production runtime because it was downloaded. No future-stage
@@ -57,6 +64,10 @@ From the addendum, §5, §6, §8 and §10. These rules hold for every stage.
   stays out of the production pool.
 - **Repository safety (§10).** No merge into main, no force-push, no history rewrite. ARCHIVE 001–003 are not
   modified without the owner's authorisation.
+  *Annotation (2026-12-14):* superseded for merges by the owner's standing consent in [CLAUDE.md](../CLAUDE.md)
+  ("Owner's standing consent and direction", recorded 2026-12-14): `main` changes through merged pull requests, under
+  the "Public repository safeguards" there and in [DEVELOPMENT.md](DEVELOPMENT.md#integrating-into-main). No
+  force-push, no history rewrite and the ARCHIVE 001–003 rule still apply.
 
 ## Overview
 
@@ -96,9 +107,9 @@ Part III is work inside global stage 4. It is not global stage 3.
 | Stage III, Part I | foundational architecture, physics, animation ecosystem, deformation systems, production infrastructure | 4 | done, opt-in | [physics/README.md](physics/README.md) |
 | Stage III, Part II | garment–body contact, cloth collision, garment layers, attachments, foot anchoring, opt-in integration | 4 | implemented as opt-in; two C5 failures remain | [physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) |
 | Stage III, Part III | body deformation, skinning, correctives, PSD-based deformation | 4 (on global 3's rig) | implemented as an opt-in deformation engine, disabled by default; partial against its acceptance criteria; C10 passes with the engine's positions on the three e2e bodies, the generator's own C10 verdict is unchanged; the two C5 failures remain | [deformation/README.md](deformation/README.md), [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
-| Stage III, Part IV | animation–physics blending, temporal integration, dynamic interaction and grasp | 4 | implemented as validation-only engines (motion 0.1.0, deformation 0.2.0), disabled in production; not accepted: H1 fails on animation and the reference scenario completes on one of three bodies | [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
+| Stage III, Part IV | animation–physics blending, temporal integration, dynamic interaction and grasp | 4 | implemented as validation-only engines (motion 0.1.0, deformation 0.2.0), disabled in production; not accepted: H1 fails on animation (still FAIL for the default deformation stack); the reference scenario completed on one of three bodies at the end of Part IV and, since Part V rounds B1 and C2 (cup scenario 1.1.0), completes on all three e2e bodies ([character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)) | [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part V | facial and hair physics, teeth–lip contact, character dynamics; delivered as visibility-aware character detail (face, eyes, mouth, hair, approximate secondary motion) | 4 | implemented as an opt-in, validation-only engine (`character-detail`), not used by production; partial against its acceptance criteria; H1 stays FAIL for the default deformation stack; later rounds (G–N) fixed the hood-up jump and the hood collar flips and added opt-in face profiles up to `face-eye-oral@1.4.0`; open items in the carryover register | [character-detail/README.md](character-detail/README.md) |
-| Stage III, Part VI | production integration, validation, renderer compatibility, performance, final technology evaluation | 4 (touches 1 and 2) | planned | [physics/ROADMAP.md](physics/ROADMAP.md) |
+| Stage III, Part VI | production integration, validation, renderer compatibility, performance, final technology evaluation | 4 (touches 1 and 2) | in progress (2026-12-14): batch 1 (pipeline defects from the handover audit) is in the CHANGELOG's Unreleased section; nothing of the Part VI plan is delivered | [physics/ROADMAP.md](physics/ROADMAP.md) |
 
 The criterion J record is an approval of internal Stage 1's human visual review, given before this plan existed.
 It is not an acceptance of global stage 1 or 2 against the criteria on this page.
@@ -298,7 +309,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     uncommitted attempt passed H1 but left more intersections than the default (§10.11); Round F committed it as
     experimental `skin-contact` 4.1.0, and no committed stack passes H1 and is as effective as the default (§10.12).
     The motion engine's cup scenario 1.1.0 completes on e2e-02 and e2e-03 (docs/motion/README.md).
-    Part VI: planned.
+    Part VI: in progress (2026-12-14): batch 1 of pipeline defect fixes; nothing of the Part VI plan is delivered.
   - **Physics is disabled by default.** The garment mode defaults to `disabled`, and production use is refused while
     `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`src/engines/physics/garment/modes.ts`). No production stage
     calls the engine.
@@ -468,6 +479,160 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
 - **Registry resources.** 27: 5 AA, 6 DV, 4 RE, 4 RL, 1 RT, 7 NR. Key: FAE's own runner, queue and cache
   (AA); GitHub Actions (AA); hyperfine 2.0.0 (DV, MIT OR Apache-2.0); Gitleaks 8.30.1 (DV, MIT); BullMQ on Valkey
   (RE); Redis (RL). See [RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md).
+
+### Advanced Film Production, Autonomous Media Intelligence & Unified FAE Orchestration Ecosystem
+
+Appended on 2026-12-17 at the owner's request (the request calls this stage "Milestone 9"). It is the last item of
+this stage's scope and extends the Objective and Owns lists above, which stay as written. It describes the
+**long-term target architecture** of FAE. It adds no tenth stage and moves no work out of stages 1–8: where a
+capability already belongs to an earlier stage, this scope reuses it.
+
+- **Status: long-term target, not started.** Nothing in this subsection is implemented except what a "Today" line
+  names with its evidence. No intelligence, distribution, analytics or learning code exists. No platform API is
+  integrated: the registry entry `youtube-data-api-upload` is NOT REQUIRED, "only on explicit owner request", and
+  stays so until this scope is approached and audited.
+- **Objective.** One unified, extensible FAE ecosystem that plans, generates, produces, quality-checks,
+  distributes, publishes and analyses cinematic video. It combines advanced film production with autonomous
+  content intelligence and distribution management. It is not two disconnected systems, one making films and
+  another trying to manage their distribution: production, distribution, analytics and strategic decisions are
+  coordinated layers of one system, and each layer can be maintained on its own.
+- **Acceptance criteria.** Not defined yet. They are set, and approved by the owner, when this scope is approached.
+
+#### The five layers
+
+1. **Intelligence layer:** strategic intelligence and content planning.
+   - Responsibilities: trends and audience interests; finding and evaluating film topics; estimating a topic's
+     content potential and audience appeal; competitor and format analysis; planning series, formats and future
+     production directions; evaluating the performance of earlier films; turning analytical results into creative
+     and production decisions.
+   - Target: generate and prioritise content proposals from the available data, past performance and the defined
+     production objectives.
+   - Builds on Stage 7. The Story Engine already analyses a topic and scores concepts for it
+     (`src/engines/story/generator.ts`). The Intelligence layer decides which topics, formats and series to pursue
+     and hands them to Stage 7; Stage 7 keeps story development, interpretation and production planning.
+   - Today: none.
+2. **Creative & Production layer:** creative development and advanced film production.
+   - Responsibilities: storytelling and screenplay generation; narrative development and interpretation;
+     character generation and development; environment and scene generation; advanced animation and character
+     interaction; Blender-based production and rendering; camera systems, cinematography and lighting; editing,
+     sound design and audio integration; generating and assembling finished cinematic material.
+   - The aim is not basic video assembly. It is increasingly sophisticated systems that produce complete cinematic
+     content with a high degree of creative and technical automation.
+   - Builds on the existing production architecture and the engines of stages 1–8, which keep owning their work:
+     rendering (1, 2), characters (3), physics and animation (4), assets and environments (5), audio (6), story,
+     interpretation and production planning (7), post-production and delivery (8). This layer is their
+     integration into one production path. A new production capability is planned in the stage that owns it.
+   - Today: the baseline pipeline renders a film from a spec (`src/pipeline/runner.ts`). The Stage III engines are
+     opt-in or validation-only (see the [mapping](#mapping-global-stages-and-internal-work)).
+3. **Distribution & Growth layer:** content distribution and channel management.
+   - Responsibilities: integration with the YouTube Data API and other relevant platform interfaces; titles,
+     descriptions, thumbnails and publishing metadata; scheduling and managing publications; managing generated
+     video assets and their publication status; distribution optimisation; monitoring publishing operations and
+     their results.
+   - Scope: YouTube first, on the owner's existing channel only, without multi-channel complexity. The interfaces
+     leave room for other platforms later without a redesign of the whole system.
+   - Builds on Stage 8: it publishes the delivery package Stage 8 produced (`src/pipeline/deliver.ts`, with its
+     checksummed manifest) and does not re-encode. The verified YouTube upload facts are in the registry entry
+     `platform-upload-specs`.
+   - Gates: only a film that passed QC and the owner's approvals is published. OAuth credentials go through the
+     environment's secret store, never into git (registry entry `youtube-data-api-upload`).
+   - Today: none.
+4. **Analytics & Learning layer:** performance analytics and operational learning.
+   - Responsibilities: views; audience retention and watch time; traffic sources; evaluating formats and content
+     strategies; finding trends and performance patterns; comparing results across earlier productions; delivering
+     actionable insights to the Intelligence layer.
+   - Analytics must change later production decisions: a continuous improvement loop in which the system learns
+     from the available performance data and uses it to plan the next films. Analytics alone does not guarantee
+     audience growth or a film's success; its conclusions are observations, not promises.
+   - Builds on the production history (`src/pipeline/production.ts`), which ties a published film to the spec, the
+     engine versions and the run that made it.
+   - Today: none. No registry entry covers a source of audience analytics yet.
+5. **Orchestration layer:** central process coordination and system management. It coordinates all the other
+   layers.
+   - Responsibilities: starting and scheduling tasks; execution queues; dependencies between modules; the
+     end-to-end production workflow; errors, retries and interrupted operations; task status and execution history;
+     resource allocation; operational costs and usage limits; permissions and execution policies; local and
+     cloud-based workloads.
+   - It does not replace the specialised work of the other layers. It coordinates them through clearly defined
+     interfaces, shared state where appropriate, and reliable workflow management.
+   - Builds on this stage's baseline: the resumable runner and its cache (`src/pipeline/runner.ts`,
+     `src/pipeline/cache.ts`), the file queue (`src/pipeline/queue.ts`), the run policy and approvals
+     (`src/pipeline/policy.ts`), the run history (`src/pipeline/production.ts`) and the render cost estimate
+     (`src/pipeline/estimate.ts`).
+   - Today: baseline only, for production runs. It does not coordinate intelligence, distribution or analytics.
+
+#### The end-to-end workflow
+
+1. **Content intelligence.** The Intelligence layer analyses the available information and proposes a film concept.
+2. **Concept evaluation.** The concept is evaluated against the defined objectives and the available performance
+   data.
+3. **Creative development.** The creative systems (Stage 7) prepare the narrative, the screenplay and the
+   production requirements.
+4. **Production planning.** FAE prepares the scenes, assets, characters, environments and production tasks
+   (Stage 7's Production Planning Engine).
+5. **Film generation.** The Production layer generates and renders the cinematic material.
+6. **Quality control.** The finished material goes through technical and visual quality checks.
+7. **Distribution preparation.** The Distribution layer prepares the publication package, with its metadata and
+   thumbnail.
+8. **Publication.** The film is published or scheduled through the supported platform integration.
+9. **Analytics.** FAE collects and evaluates the available performance data.
+10. **Continuous learning.** The conclusions return to the Intelligence layer and inform later production decisions.
+
+The Orchestration layer coordinates this workflow: task dependencies, execution status, errors and resource use.
+**Quality control is a cross-cutting gate, not a sixth layer.** It gates production (step 6, production QC in
+`src/engines/qc/`) and publication (steps 7–8): nothing is published that has not passed QC. Quality gates block on
+hard errors only (decision D2). Which steps may run without the owner's review is decided when this scope is
+approached; until then Stage 7's rule holds: generated scripts and plans are reviewed by the owner and never
+auto-approved, and a final-quality run needs an approved script (`src/pipeline/policy.ts`).
+
+#### Cloud execution and operational autonomy
+
+- The long-term architecture supports cloud execution and scheduled operations, so that routine management,
+  analytics, scheduling and supported production tasks run without the owner's computer staying on.
+- Cloud execution is introduced when an actual technical requirement needs it.
+- Rendering and other GPU-heavy work runs on demand where practical.
+- The design accounts for infrastructure costs, API usage, resource limits and execution budgets.
+- No assumption is made that a Claude Max subscription provides unlimited API access or unlimited autonomous cloud
+  execution.
+- Paid infrastructure, external APIs and subscriptions stay subject to the owner's explicit authorisation, item by
+  item ([CLAUDE.md](../CLAUDE.md)). Until the owner authorises one, the [Policy](#policy) rule (§5) holds: no paid
+  services or usage charges.
+- The architecture stays modular enough for different execution environments; FAE does not depend on a single
+  cloud provider.
+- Today: production runs in one cloud container per session (4 vCPU, no GPU), and `output/` does not survive it
+  (see Main risks above). Nothing is scheduled.
+
+#### Integration principles
+
+1. All five layers belong to one unified FAE ecosystem.
+2. The layers stay modular and independently maintainable.
+3. Existing FAE systems are extended, not duplicated without need.
+4. The Story & Content Generation capabilities of Stage 7 are dependencies and are reused.
+5. Advanced production and film generation stay a fundamental part of this stage.
+6. YouTube distribution and autonomous channel management are added capabilities; they do not replace the
+   film-production objective.
+7. Analytics feeds information back into content intelligence and future production.
+8. Orchestration coordinates the complete workflow without becoming a monolith that absorbs the specialised
+   responsibilities.
+9. The architecture supports future expansion without a complete redesign.
+10. The system is developed, validated and tested step by step, not built as one oversized feature.
+
+#### When this scope is approached
+
+- Inspect the existing FAE architecture first and list the components to reuse.
+- Establish the dependencies on earlier stages: Stage 7 for intelligence and creative work, Stage 8 for delivery,
+  this stage's baseline for orchestration.
+- Identify the missing capabilities and the technical limits.
+- Propose an incremental implementation order.
+- Add no parallel system without a demonstrated architectural need.
+- Define the interfaces, data contracts, workflow states and validation requirements.
+- Separate the costs of local execution, cloud execution, API usage and GPU rendering.
+- Introduce autonomous operations progressively, with safeguards and observability.
+- Audit every new resource in the [registry](resources/registry.json) first (licence, terms, cost), under the
+  [Policy](#policy) rules.
+
+No cloud provider, orchestration framework, agent framework or paid technology is chosen here. One is chosen only
+when the existing architecture and a later technical assessment justify it.
 
 ## What is next
 

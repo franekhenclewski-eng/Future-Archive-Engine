@@ -1,5 +1,6 @@
 /** Tablet grip contract (character/interaction.ts): selectable, legacy per renderer, carried to Cycles only when set. */
 import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseProductionSpec } from '../src/core/schema.js';
 import { LEGACY_TABLET_GRIP, TABLET_GRIPS, tabletGrip } from '../src/engines/character/interaction.js';
@@ -66,7 +67,7 @@ describe('tablet grip contract', () => {
   });
 
   // regression: read_tablet addressed metacarpal5 (the MakeHuman rig has metacarpal1–4) and failed in Blender
-  const SKEL = 'assets/cache/makehuman/default.mhskel';
+  const SKEL = path.join(process.env.FAE_MAKEHUMAN_DIR ?? 'assets/cache/makehuman', 'default.mhskel');
   it.skipIf(!fs.existsSync(SKEL))('every bone the Cycles reading grip addresses exists in the MakeHuman rig', () => {
     const bones = new Set(Object.keys((JSON.parse(fs.readFileSync(SKEL, 'utf8')) as { bones: Record<string, unknown> }).bones));
     const src = fs.readFileSync('src/engines/cycles/blender/grip.py', 'utf8');

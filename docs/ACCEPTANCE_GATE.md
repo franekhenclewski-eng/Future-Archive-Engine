@@ -220,7 +220,8 @@ document):
 - whether the sequences hold up in motion (B);
 - whether the remaining Three.js–Cycles differences are acceptable per scene (A, D);
 - the opt-in decisions A–F in [engine-evaluation/PART4_DECISIONS.md](engine-evaluation/PART4_DECISIONS.md), and the
-  six open decisions in [engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#9-open-decisions-all-six-remain-open).
+  six Stage 1 decisions in [engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#9-the-six-decisions-decided-2026-12-06-see-stage1_decisionsmd)
+  (open at the time; since decided: [engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md)).
 
 **Outcome (2026-12-06).** The owner accepted J and chose the six decisions. The record is in
 [engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md), with what was implemented for each.

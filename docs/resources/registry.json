@@ -3632,10 +3632,10 @@
       },
       "compatibility": "Runs through kokoro-js / @huggingface/transformers / onnxruntime-node on CPU (repo measures ~0.2x real time). No GPU needed.",
       "dependencies": ["kokoro-js", "@huggingface/transformers", "onnxruntime-node"],
-      "install": "npm run fae -- models fetch (downloads into assets/cache/hf, git-ignored)",
+      "install": "npm run fae -- models fetch (downloads the four pinned files of commit 1939ad2a8e416c0acfeecc08a694d14ef25f2231, each checked against its SHA-256 in src/integrations/models/models.ts, into assets/cache/hf, git-ignored)",
       "download": {
-        "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx",
-        "sizeBytes": 325532232,
+        "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/tree/1939ad2a8e416c0acfeecc08a694d14ef25f2231",
+        "sizeBytes": 325535886,
         "reachable": true
       },
       "alreadyPresent": true,
@@ -3645,7 +3645,7 @@
       "limitations": "English-centred voice set; fixed voices, no cloning; prosody control limited to speed and text.",
       "risks": "Voice timbres derive partly from synthetic audio of closed commercial TTS providers (stated in the model card); a provider could object even though the weights are Apache-2.0. CC BY sources imply an attribution line. G2P depends on eSpeak NG (see espeak-ng-via-phonemizer).",
       "alternatives": ["Piper (GPL-3.0 code, per-voice licences)", "recorded human VO through the existing 'file' provider"],
-      "futureIntegration": "Stage 6: add an attribution note for the CC BY training sets to delivery credits; keep the voice id and model sha256 in production.json (already recorded).",
+      "futureIntegration": "Stage 6: add an attribution note for the CC BY training sets to delivery credits; record the pinned model commit with the voice id in production.json (the narration note names the model and voice, not the commit or a hash; the commit and per-file SHA-256 are pinned in src/integrations/models/models.ts).",
       "auditedIn": ["stages-6-9"]
     },
     {
@@ -3744,10 +3744,10 @@
       },
       "compatibility": "transformers.js + onnxruntime-node on CPU; already wired in src/integrations/models.",
       "dependencies": ["@huggingface/transformers", "onnxruntime-node"],
-      "install": "npm run fae -- models fetch",
+      "install": "npm run fae -- models fetch (downloads the seven pinned files of commit 51eefc0af78b103839eda9e7e4f4186acc6517fe, each checked against its SHA-256 in src/integrations/models/models.ts, into assets/cache/hf, git-ignored)",
       "download": {
-        "url": "https://huggingface.co/onnx-community/whisper-base.en",
-        "sizeBytes": null,
+        "url": "https://huggingface.co/onnx-community/whisper-base.en/tree/51eefc0af78b103839eda9e7e4f4186acc6517fe",
+        "sizeBytes": 293679991,
         "reachable": true
       },
       "alreadyPresent": true,
@@ -3935,7 +3935,7 @@
         "redistribution": "conditional",
         "modification": "conditional",
         "verified": true,
-        "notes": "Code: COPYING read (GPL v3); PyPI says GPL-3.0-or-later (the older rhasspy/piper was MIT, LICENSE.md read). Voices: the voices repo rhasspy/piper-voices is tagged MIT on HF, but each voice's MODEL_CARD names its dataset licence — read: en_US 'ryan' = CC BY-NC-SA 4.0 dataset, en_US 'lessac' = Blizzard 2013 licence, en_US 'libritts_r' = CC BY 4.0. piper1-gpl docs/VOICES.md states: 'Piper is intended for personal use and text to speech research only ... Some voices may have restrictive licenses'."
+        "notes": "Code: COPYING read (GPL v3); PyPI says GPL-3.0-or-later (the older rhasspy/piper was MIT, LICENSE.md read). Voices: the voices repo rhasspy/piper-voices is tagged MIT on HF, but each voice's MODEL_CARD names its dataset licence — read: en_US 'ryan' = CC BY-NC-SA 4.0 dataset, en_US 'lessac' = Blizzard 2013 licence, en_US 'libritts_r' = CC BY 4.0. piper1-gpl's voice list (VOICES.md in that repository's docs folder) states: 'Piper is intended for personal use and text to speech research only ... Some voices may have restrictive licenses'."
       },
       "compatibility": "Python wheel (abi3, manylinux x86_64) in an isolated venv, run as a separate executable; designed for CPU inference (speed not measured here).",
       "dependencies": ["onnxruntime (Python)", "espeak-ng data (GPL)"],
@@ -5007,7 +5007,7 @@
       },
       "compatibility": "Runs on the already installed transformers.js/onnxruntime-node on CPU in milliseconds per sentence; 384-dimensional vectors.",
       "dependencies": ["@huggingface/transformers"],
-      "install": "add to src/integrations/models/models.ts and fetch with 'fae models fetch' into assets/cache/hf",
+      "install": "add to MODELS in src/integrations/models/models.ts with its Hugging Face commit and the size and SHA-256 of every file the loader reads (pinned like Kokoro and Whisper), then fetch with 'fae models fetch' into assets/cache/hf",
       "download": {
         "url": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/onnx/model_int8.onnx",
         "sizeBytes": 22972370,
@@ -6198,7 +6198,7 @@
       "purpose": "Stage execution with per-stage state, parallel render workers capped by memory, retries, resume by content hash, a file queue with orphan recovery and a committed production record.",
       "stages": [9],
       "stage3Parts": [],
-      "source": "/home/user/future-archive-engine/src/pipeline",
+      "source": "src/pipeline",
       "licence": {
         "spdx": "NOASSERTION (project's own code; no LICENSE file in the repository root)",
         "url": "",

@@ -2,7 +2,8 @@
  * Which render backend draws each shot of a run.
  *
  * Three.js is the default and draws every shot unless all of these hold for a shot:
- *   1. the shot asks for it (`render.backend: "cycles"` in the spec);
+ *   1. the shot asks for it (`render.backend: "cycles"` in the spec, or no `render.backend` and config/render.json
+ *      backends.default is "cycles");
  *   2. the Cycles backend is switched on (config/render.json backends.cycles.enabled, or FAE_CYCLES=1);
  *   3. the backend can perform the shot (cyclesBlockers: cinematic build, implemented actions and props);
  *   4. a usable Blender is installed (findBlender).
@@ -12,7 +13,7 @@
  */
 import type { ProductionSpec } from '../core/schema.js';
 import type { Logger } from '../core/logger.js';
-import { cyclesEnabled, loadRenderConfig } from '../core/config.js';
+import { cyclesEnabled, loadRenderConfig, type RenderBackendName } from '../core/config.js';
 import { chooseDevice, cyclesAssetPinsHash, cyclesBlockers, cyclesSourceHash, detectHardware, findBlender, profileFor, type BlenderInstall, type RunQuality } from '../engines/cycles/index.js';
 import type { RenderProfileSpec } from '../core/scene-contract.js';
 import { characters, identityHash } from '../engines/character/index.js';
@@ -29,12 +30,15 @@ export interface BackendPlan {
 
 const DEVICES = ['auto', 'cpu', 'gpu'] as const;
 
-/** Pure part of the decision (steps 1–3): which shots want Cycles and which of those may have it. */
-export function cyclesCandidates(spec: ProductionSpec, enabled: boolean): { wanted: string[]; refused: Record<string, string> } {
+/**
+ * Pure part of the decision (steps 1–3): which shots want Cycles and which of those may have it. A shot without
+ * `render.backend` takes `defaultBackend` (config/render.json backends.default).
+ */
+export function cyclesCandidates(spec: ProductionSpec, enabled: boolean, defaultBackend: RenderBackendName): { wanted: string[]; refused: Record<string, string> } {
   const wanted: string[] = [];
   const refused: Record<string, string> = {};
   for (const shot of spec.shots) {
-    if (shot.render?.backend !== 'cycles') continue;
+    if ((shot.render?.backend ?? defaultBackend) !== 'cycles') continue;
     if (!enabled) {
       refused[shot.id] = 'Cycles backend is switched off (config/render.json backends.cycles.enabled; FAE_CYCLES=1 for one session)';
       continue;
@@ -47,20 +51,25 @@ export function cyclesCandidates(spec: ProductionSpec, enabled: boolean): { want
 }
 
 /**
- * Validator view (`fae validate`): a shot that asks for Cycles but would be drawn by Three.js. Warnings, not errors —
- * the film still renders, on the default backend. Whether the flag is on is a property of the session, not the spec,
- * so it is not reported here (the run logs it).
+ * Validator view (`fae validate`): a shot that asks for Cycles (by `render.backend`, or by backends.default when it
+ * names no backend) but would be drawn by Three.js. Warnings, not errors — the film still renders, on Three.js.
+ * Whether the flag is on is a property of the session, not the spec, so it is not reported here (the run logs it).
  */
 export function backendIssues(spec: ProductionSpec): Array<{ severity: 'warning'; shot: string; message: string }> {
-  return Object.entries(cyclesCandidates(spec, true).refused).map(([shot, why]) => ({ severity: 'warning', shot, message: `render.backend "cycles" → Three.js: ${why}` }));
+  const explicit = (id: string) => spec.shots.find((s) => s.id === id)?.render?.backend !== undefined;
+  return Object.entries(cyclesCandidates(spec, true, loadRenderConfig().backends.default).refused).map(([shot, why]) => ({
+    severity: 'warning',
+    shot,
+    message: `${explicit(shot) ? 'render.backend' : 'backends.default'} "cycles" → Three.js: ${why}`,
+  }));
 }
 
 export async function planBackends(spec: ProductionSpec, quality: RunQuality, log: Logger, env: NodeJS.ProcessEnv = process.env): Promise<BackendPlan> {
+  const cfg = loadRenderConfig();
   const shots: Record<string, ShotBackend> = Object.fromEntries(spec.shots.map((s) => [s.id, { backend: 'threejs' } as ShotBackend]));
-  const { wanted, refused } = cyclesCandidates(spec, cyclesEnabled(env));
+  const { wanted, refused } = cyclesCandidates(spec, cyclesEnabled(env), cfg.backends.default);
   for (const [id, why] of Object.entries(refused)) shots[id] = { backend: 'threejs', fallback: why };
   if (wanted.length) {
-    const cfg = loadRenderConfig();
     const found = findBlender(cfg, env);
     if (!found.install) {
       const why = `no usable Blender ≥ ${cfg.cycles.minVersion} (tried: ${found.tried.join(', ') || 'nothing'}; set FAE_BLENDER)`;

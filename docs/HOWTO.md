@@ -113,7 +113,28 @@ Non-loopback URLs are refused. Hosted and paid APIs are not used.
 `output/` is gone and `projects/` is not. To resume:
 1. Run `scripts/setup.sh`.
 2. Run `npm run fae -- models fetch` if the film uses Kokoro.
-3. Re-run the same `produce` command. Approvals still hold if the spec did not change.
+3. Re-run the same `produce` command. It renders the film again from the spec; approvals still hold if the spec did
+   not change.
+
+Within one session, re-running the same command continues from the last good shot: shots whose content hash is
+unchanged are verified and reused.
+
+What `production.json` records for a run that did not finish:
+- Ctrl-C (SIGINT) or SIGTERM: `interrupted`, written before the process exits.
+- A process that died without a word (killed, or the container ended): `running` until the next run of the project
+  records it `interrupted`. `npm run fae -- status <id>` already reports it so. A `running?` there is an entry from
+  before runs recorded their process, which cannot be checked.
+- An early stop on request (`--stop-after validate` or `render`, and `fae render`): `stopped`, not `succeeded`.
+
+Every run's entry also has a `runner` field: the process that runs it, as the run lock records it (`pid`,
+`thread`, `token`, `since`, and on Linux `pidNs` and `started`, the process start time). This is how a later run or
+`fae status` tells a run that is still going from one whose process ended. `production.json` is committed and the
+repository is public, so `runner.host` names no machine: it is `host-` followed by 16 hex digits, a salted SHA-256
+of the host name (`recordedHost` in `src/pipeline/production.ts`). The salt is random and kept in
+`output/.host-salt`, which is never committed: the record can be matched to this host from this container and to
+nothing elsewhere. Without the salt (a new container), an earlier entry is judged by the run lock alone.
+
+One run per project at a time: a second run fails at once and names the run that holds `output/<id>/.run.lock`.
 
 ## Check what a run cost
 
@@ -134,7 +155,10 @@ validator warns that the id and the title disagree. This is your decision, not t
   and `workingTitle`).
 - **Rename everything:** `npm run fae -- retitle <id> --title "New Title" --rename` also renames the id, moves
   `projects/<id>` and `output/<id>` and updates `production.json`. It refuses to overwrite an existing project.
-  Commit the move with git.
+  Commit the move with git. With `FAE_PROJECTS_DIR` set, the copy moves in that scratch tree instead, the command
+  names it, and nothing in the repository's `projects/` needs committing. A `FAE_PROJECTS_DIR` that leads to the
+  repository's `projects/` or `testbeds/` (through a link, for one) still gets the git step for that tree.
 
-Either way the spec changes, so the script must be approved again by you.
+Either way the spec changes, so the script must be approved again by you. A retitle that changes nothing (the title,
+end card and id are already right) says "nothing to change", writes no file and keeps the script approval.
 

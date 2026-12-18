@@ -10,7 +10,8 @@ import type { Timeline } from '../../core/timeline.js';
 import { sampleTrack } from '../../core/math.js';
 import { safeArea, mix as MIX } from '../../core/style.js';
 import { readLog } from '../../core/logger.js';
-import { parseRate, probe, run } from '../../lib/media/ffmpeg.js';
+import { outputTail } from '../../core/paths.js';
+import { ffmpegBin, parseRate, probe, run } from '../../lib/media/ffmpeg.js';
 import type { LayoutBox } from '../editing/index.js';
 import { type Cue, type PlacedLine, measureLoudness, PRODUCTION_TIERS } from '../audio/index.js';
 import { spawn } from 'node:child_process';
@@ -70,14 +71,14 @@ export function sampleLuma(file: string, frames: number[]): Promise<Map<number, 
   if (!wanted.length) return Promise.resolve(new Map());
   const select = wanted.map((f) => `eq(n\\,${f})`).join('+');
   return new Promise((resolve, reject) => {
-    const p = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-i', file, '-an', '-vf', `select='${select}',scale=${W}:${H},format=gray`, '-vsync', '0', '-f', 'rawvideo', '-']);
+    const p = spawn(ffmpegBin(), ['-hide_banner', '-nostdin', '-i', file, '-an', '-vf', `select='${select}',scale=${W}:${H},format=gray`, '-vsync', '0', '-f', 'rawvideo', '-']);
     const chunks: Buffer[] = [];
     let err = '';
     p.stdout.on('data', (d: Buffer) => chunks.push(d));
     p.stderr.on('data', (d) => (err += d));
     p.on('error', reject);
     p.on('close', (code) => {
-      if (code !== 0) return reject(new Error(`ffmpeg luma sampling failed: ${err.slice(-500)}`));
+      if (code !== 0) return reject(new Error(`ffmpeg luma sampling failed: ${outputTail(err, 500)}`));
       const buf = Buffer.concat(chunks);
       const out = new Map<number, Uint8Array>();
       for (let i = 0, o = 0; o + W * H <= buf.length && i < wanted.length; i++, o += W * H) out.set(wanted[i], new Uint8Array(buf.subarray(o, o + W * H)));
@@ -189,6 +190,11 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
   const v = p.streams.find((s) => s.codec_type === 'video');
   const a = p.streams.find((s) => s.codec_type === 'audio');
   {
+    // the title states the format this film is checked against (its spec), never a fixed one
+    const { width: W, height: H } = spec.format;
+    const gcd = (x: number, y: number): number => (y ? gcd(y, x % y) : x);
+    const g = gcd(W, H) || 1;
+    const title = `Delivery format (H.264/AAC, ${W}x${H}, ${fps} fps, ${W / g}:${H / g})`;
     const issues: string[] = [];
     if (!v) issues.push('no video stream');
     if (!a) issues.push('no audio stream');
@@ -206,10 +212,10 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     }
     results.push(
       issues.length
-        ? fail('format', 'Delivery format (H.264/AAC, 1080x1920, 30 fps, 9:16)', issues.join('; '))
+        ? fail('format', title, issues.join('; '))
         : ok(
             'format',
-            'Delivery format (H.264/AAC, 1080x1920, 30 fps, 9:16)',
+            title,
             `h264 ${v!.profile} ${v!.width}x${v!.height} ${v!.r_frame_rate} ${v!.pix_fmt} SAR ${v!.sample_aspect_ratio ?? '1:1'} DAR ${v!.display_aspect_ratio ?? '9:16'}; aac ${a!.sample_rate} Hz ${a!.channels} ch`,
             {
               video: v,

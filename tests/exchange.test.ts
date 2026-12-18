@@ -133,6 +133,24 @@ describe('exchange verdicts', () => {
     expect(map).toEqual([1]);
     expect(dist[0]).toBeCloseTo(0.0101, 12);
   });
+
+  it('finds the nearest source beyond the widest grid cube, or with nothing inside it (fifth automated review)', () => {
+    // the widest cube reaches 32 cells (0.32 m) round the probe's cell: a source in its corner (0.55 m) is a candidate,
+    // a nearer one at 0.40 m along x lies outside it
+    const corner = nearestMap(
+      [
+        [0.325, 0.325, 0.325],
+        [0.4, 0, 0],
+      ],
+      [0.005, 0, 0],
+    );
+    expect(corner.map).toEqual([1]);
+    expect(corner.dist[0]).toBeCloseTo(0.395, 12);
+    // nothing within the cube: the nearest source is still found, not −1
+    const far = nearestMap([[2, 0, 0]], [0, 0, 0]);
+    expect(far.map).toEqual([0]);
+    expect(far.dist[0]).toBe(2);
+  });
 });
 
 describe('render verdicts', () => {
