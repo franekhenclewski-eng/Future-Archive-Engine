@@ -822,6 +822,16 @@ describe('npm run verify: the vitest report', () => {
       expect(gatedSkips(skipped, [f]), f).toEqual([]);
   });
 
+  it('counts the render configuration the Blender-gated tests read as Blender code', () => {
+    const skipped = [{ file: 'tests/face-corrections-blender.test.ts', name: 'face corrections' }];
+    // both tests call findBlender(loadRenderConfig(), …): config/render.json's cycles.blender is a Blender it tries, so a
+    // change to it can decide whether they run; cycles-blender5 also renders with its draft profile
+    expect(gatedSkips(skipped, ['config/render.json'])).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: ['config/render.json'], tests: skipped }]);
+    expect(skipAudit(skipped, ['config/render.json'], 'full').status).toBe('blocked');
+    // the other configuration files are not read by them
+    for (const f of ['config/series.json', 'config/engines.json', 'config/render.json.bak', 'src/config/render.json']) expect(gatedSkips(skipped, [f]), f).toEqual([]);
+  });
+
   it('counts a change to a Blender-gated test file itself as Blender code', () => {
     // the gated test was skipped, so its own changed lines never ran: no pass
     const skipped = [

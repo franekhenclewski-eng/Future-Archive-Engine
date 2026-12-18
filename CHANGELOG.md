@@ -505,7 +505,10 @@ cycles engine changelogs.
   `project.json`, which `tests/cycles-blender5.test.ts` renders (`testbeds/`, or `projects/` should one exist there).
   A change to one of them with those tests skipped passed F7. The other files they import are still not listed.
   Test "counts what the Blender-gated tests import or read outside the Cycles backend as Blender code" in
-  `tests/verify.test.ts` (failed on the old code).
+  `tests/verify.test.ts` (failed on the old code). The gate also counts `config/render.json`, which both tests read:
+  its `cycles.blender` is a Blender `findBlender` tries, so a change to it can decide whether they run, and
+  `tests/cycles-blender5.test.ts` renders with its draft profile. Test "counts the render configuration the
+  Blender-gated tests read as Blender code" (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

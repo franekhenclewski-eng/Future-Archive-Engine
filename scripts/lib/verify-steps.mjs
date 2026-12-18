@@ -355,10 +355,11 @@ export const GATES = Object.freeze([
     // the whole Cycles backend drives Blender: blender.ts finds and starts it (findBlender decides whether these skip).
     // Outside it: the scene contract both tests import (cycles-blender5 directly, face-corrections through
     // src/core/config.ts), the character library (through src/engines/cycles/contract.ts) and the hybrid testbed's spec
-    // that cycles-blender5 renders (projectDir reads projects/<id> first, then testbeds/<id>). The other files the tests
-    // import are not listed: there is no import-closure rule.
+    // that cycles-blender5 renders (projectDir reads projects/<id> first, then testbeds/<id>), and config/render.json,
+    // which both tests read: its cycles.blender is a Blender findBlender tries, and cycles-blender5 renders with its draft
+    // profile. The other files the tests import are not listed: there is no import-closure rule.
     sources:
-      /^(src\/engines\/cycles\/|poc\/|scripts\/setup-blender\.sh$|config\/blender\.json$|src\/core\/scene-contract\.ts$|src\/engines\/character\/characters\.ts$|(projects|testbeds)\/testbed-hybrid-control\/project\.json$)|\.py$/,
+      /^(src\/engines\/cycles\/|poc\/|scripts\/setup-blender\.sh$|config\/(blender|render)\.json$|src\/core\/scene-contract\.ts$|src\/engines\/character\/characters\.ts$|(projects|testbeds)\/testbed-hybrid-control\/project\.json$)|\.py$/,
     enable: 'scripts/setup-blender.sh (Blender 5.0.1); the MakeHuman assets too (scripts/fetch-makehuman.sh, or in a worktree FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman)',
   },
 ]);
