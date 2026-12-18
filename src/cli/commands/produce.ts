@@ -9,7 +9,8 @@ export const command: CliCommand = {
                                                         run the whole pipeline (resumable, cached). final needs an approved
                                                         script; draft/preview run unapproved scripts, labelled UNAPPROVED.
                                                         --narration flite = explicit scratch voice (never allowed for final);
-                                                        --frames png and --audio none are not available yet`,
+                                                        --frames png keeps the Three.js frames (none streams them);
+                                                        --audio none makes a film without a soundtrack (never approved)`,
   async run(args) {
     const res = await produce(args, args.positional[0], { ...framesOpt(args, false), audio: audioOpt(args) });
     process.exitCode = runExitCode(res.status);

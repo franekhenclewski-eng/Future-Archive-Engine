@@ -6,7 +6,8 @@ export const command: CliCommand = {
   section: 'Production',
   usage: `  render <id> [--shot S05[,S06]] [--quality q] [--workers N] [--frames png|none|a-b]
                                                         render shots only (--shot: only those shots, re-rendered;
-                                                        --frames a-b: those frames of one --shot, not available yet)`,
+                                                        --frames png keeps the Three.js frames, none streams them;
+                                                        --frames a-b: those kept frames of one --shot, rendered again)`,
   async run(args) {
     const shot = opt(args, 'shot');
     const only = shot ? shot.split(',') : undefined;
