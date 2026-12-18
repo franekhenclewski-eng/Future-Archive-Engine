@@ -219,6 +219,13 @@ cycles engine changelogs.
   out, or no readable JSON), the line says "no test report (F6 blocked)". It said "no test skipped" although not one
   test had run, in the line meant for the merge commit or pull request body. Test "says "no test report" when the test
   step left none, never "no test skipped"" in `tests/verify.test.ts` (failed on the old code).
+- `npm run verify`, the CI verdict: of the `ci.yml` runs for the HEAD commit, the runs of the current branch come
+  first, and a run in which no required job ran (cancelled before any had a result) no longer hides another run of
+  the same event. The newest run per event decided whatever its branch, so when the same commit was on two branches
+  and a later push to one cancelled its run, the verdict read `incomplete` although the other branch's run was green
+  (`ciCandidates`, `ciNoResult` and `ciVerdict` in `scripts/lib/verify-steps.mjs`). Test "prefers the run of the
+  current branch, and a run in which no required job ran never hides one with a result" in `tests/verify.test.ts`
+  (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

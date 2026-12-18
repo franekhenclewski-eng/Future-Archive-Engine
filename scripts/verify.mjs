@@ -142,16 +142,17 @@ function ghJson(apiPath) {
 function readCi() {
   const runs = ghJson(`repos/${ctx.repo}/actions/runs?head_sha=${sha}&per_page=100`);
   if (runs.error) return { error: runs.error };
-  const ci = (runs.data.workflow_runs ?? []).filter((r) => (r.path ?? '').replace(/@.*$/, '') === '.github/workflows/ci.yml');
-  const newest = new Map();
-  for (const r of ci) if (!newest.has(r.event) || r.created_at > newest.get(r.event).created_at) newest.set(r.event, r);
   const withJobs = [];
-  for (const r of newest.values()) {
-    const jobs = ghJson(`repos/${ctx.repo}/actions/runs/${r.id}/jobs?per_page=100`);
-    if (jobs.error) return { error: jobs.error };
-    withJobs.push({ id: r.id, path: r.path, name: r.name, event: r.event, status: r.status, created_at: r.created_at, jobs: jobs.data.jobs ?? [] });
-  }
-  return { verdict: V.ciVerdict(withJobs) };
+  // per event: the runs of this branch first, and on to the next run only while none has a result (ciVerdict's rule)
+  for (const pool of V.ciCandidates(runs.data.workflow_runs ?? [], branch))
+    for (const r of pool) {
+      const jobs = ghJson(`repos/${ctx.repo}/actions/runs/${r.id}/jobs?per_page=100`);
+      if (jobs.error) return { error: jobs.error };
+      const run = { id: r.id, path: r.path, name: r.name, event: r.event, status: r.status, created_at: r.created_at, head_branch: r.head_branch, jobs: jobs.data.jobs ?? [] };
+      withJobs.push(run);
+      if (!V.ciNoResult(run)) break;
+    }
+  return { verdict: V.ciVerdict(withJobs, branch) };
 }
 
 function changedFiles() {

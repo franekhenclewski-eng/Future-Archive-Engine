@@ -214,20 +214,51 @@ export function classifyJob(job) {
 }
 
 /**
- * The CI verdict for the HEAD commit from the runs of .github/workflows/ci.yml for it (the newest run per event:
- * push and pull_request test different things). failure > blocked > in progress > incomplete (a required job skipped,
- * cancelled or missing) > success; `none` when no CI run exists for HEAD.
- * @param {{ id: number, path?: string, name?: string, event: string, status: string, created_at: string, jobs: { name: string, status?: string, conclusion?: string | null, steps?: object[] }[] }[]} runs
+ * The runs of .github/workflows/ci.yml for a commit, per event (sorted by event name) and in the order in which they
+ * may decide the CI verdict: the runs of the current branch first, then the runs of other branches, each newest first.
+ * The same commit can be on several branches, and each branch has its own runs (and its own cancellations: ci.yml
+ * cancels a branch's run in progress when that branch is pushed again).
+ * @template {{ id: number, path?: string, name?: string, event: string, created_at: string, head_branch?: string | null }} R
+ * @param {R[]} runs
+ * @param {string | null} [branch] the current branch; null (a detached HEAD) prefers none
+ * @returns {R[][]}
+ */
+export function ciCandidates(runs, branch = null) {
+  const ci = runs.filter((r) => (r.path ?? '').replace(/@.*$/, '') === '.github/workflows/ci.yml' || (!r.path && r.name === 'ci'));
+  const own = (r) => (branch !== null && r.head_branch === branch ? 0 : 1);
+  const byEvent = new Map();
+  for (const r of ci) byEvent.set(r.event, [...(byEvent.get(r.event) ?? []), r]);
+  return [...byEvent.keys()]
+    .sort((a, b) => a.localeCompare(b))
+    .map((event) => byEvent.get(event).sort((a, b) => own(a) - own(b) || (a.created_at === b.created_at ? b.id - a.id : a.created_at < b.created_at ? 1 : -1)));
+}
+
+/**
+ * Did a completed run end with no result for any required job: at least one was cancelled and none succeeded or
+ * failed (the jobs that needed a cancelled one are skipped)? Such a run says nothing about the code.
+ * @param {{ status: string, jobs: { name: string, status?: string, conclusion?: string | null, steps?: object[] }[] }} run
+ */
+export function ciNoResult(run) {
+  if (run.status !== 'completed') return false;
+  const states = REQUIRED_CI_JOBS.map((name) => {
+    const job = run.jobs.find((j) => j.name === name);
+    return job ? classifyJob(job) : 'missing';
+  });
+  return states.includes('cancelled') && states.every((s) => s === 'cancelled' || s === 'skipped' || s === 'missing');
+}
+
+/**
+ * The CI verdict for the HEAD commit from the runs of .github/workflows/ci.yml for it: one run per event (push and
+ * pull_request test different things), the first of ciCandidates that has a result (ciNoResult), so a run that was
+ * cancelled before any required job ran never hides another run of the same commit; with no such run, the first.
+ * failure > blocked > in progress > incomplete (a required job skipped, cancelled or missing) > success; `none` when
+ * no CI run exists for HEAD.
+ * @param {{ id: number, path?: string, name?: string, event: string, status: string, created_at: string, head_branch?: string | null, jobs: { name: string, status?: string, conclusion?: string | null, steps?: object[] }[] }[]} runs
+ * @param {string | null} [branch] the current branch: its runs are preferred
  * @returns {{ verdict: 'success' | 'failure' | 'blocked' | 'in progress' | 'incomplete' | 'none', line: string, runs: { id: number, event: string, jobs: Record<string, string> }[] }}
  */
-export function ciVerdict(runs) {
-  const ci = runs.filter((r) => (r.path ?? '').replace(/@.*$/, '') === '.github/workflows/ci.yml' || (!r.path && r.name === 'ci'));
-  const newest = new Map();
-  for (const r of ci) {
-    const cur = newest.get(r.event);
-    if (!cur || r.created_at > cur.created_at || (r.created_at === cur.created_at && r.id > cur.id)) newest.set(r.event, r);
-  }
-  const picked = [...newest.values()].sort((a, b) => a.event.localeCompare(b.event));
+export function ciVerdict(runs, branch = null) {
+  const picked = ciCandidates(runs, branch).map((pool) => pool.find((r) => !ciNoResult(r)) ?? pool[0]);
   if (!picked.length) return { verdict: 'none', line: 'none — no CI run for this commit (not pushed, or the workflow has not started)', runs: [] };
   const states = [];
   const summary = picked.map((r) => {

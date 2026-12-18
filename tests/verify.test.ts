@@ -15,6 +15,8 @@ import {
   VITEST_ERRORS_ENV,
   VITEST_ERRORS_REPORTER,
   assessGit,
+  ciCandidates,
+  ciNoResult,
   ciVerdict,
   classifyJob,
   endGuard,
@@ -259,6 +261,40 @@ describe('npm run verify: CI for the HEAD commit', () => {
     const other = run(3, 'dynamic', [job('static-and-unit', 'failure')], { path: 'dynamic/dependabot/dependabot-updates', name: 'Dependabot Updates' });
     expect(ciVerdict([old, rerun, other]).verdict).toBe('success');
     expect(ciVerdict([rerun, run(4, 'pull_request', [job('static-and-unit', 'failure'), ...green.slice(1)])]).verdict).toBe('failure');
+  });
+
+  it('prefers the run of the current branch, and a run in which no required job ran never hides one with a result', () => {
+    // the same commit on two branches: ci.yml cancels a branch's run when that branch is pushed again
+    const cancelled = [job('static-and-unit', 'cancelled', 0), job('integration-render', 'skipped', 0), job('secret-scan', 'cancelled', 0), job('draft-film', 'skipped', 0)];
+    const at = (id: number, time: string, head_branch: string, jobs: CiRun['jobs'], event = 'push') => run(id, event, jobs, { created_at: `2026-12-14T${time}:00Z`, head_branch });
+    const greenOnBranch = at(1, '10:00', 'claude/x', green);
+    const cancelledOnMain = at(2, '10:05', 'main', cancelled);
+    const v = ciVerdict([greenOnBranch, cancelledOnMain], 'claude/x');
+    expect(v.verdict).toBe('success');
+    expect(v.runs.map((r) => r.id)).toEqual([1]);
+    // the other way round: this branch's run was cancelled and the commit's run on main is green
+    expect(ciVerdict([at(1, '10:00', 'main', green), at(2, '10:05', 'claude/x', cancelled)], 'claude/x')).toMatchObject({ verdict: 'success', runs: [{ id: 1 }] });
+    // on a detached HEAD no branch is preferred; the cancelled run is still passed over
+    expect(ciVerdict([greenOnBranch, cancelledOnMain]).verdict).toBe('success');
+    expect(ciVerdict([greenOnBranch, cancelledOnMain], null).verdict).toBe('success');
+    // this branch's run decides when it has a result, also against a newer run of another branch
+    const failed = [job('static-and-unit', 'failure'), job('integration-render', 'skipped', 0), job('secret-scan', 'success')];
+    expect(ciVerdict([at(1, '10:00', 'claude/x', failed), at(2, '10:05', 'main', green)], 'claude/x')).toMatchObject({ verdict: 'failure', runs: [{ id: 1 }] });
+    expect(ciVerdict([at(1, '10:00', 'claude/x', failed), at(2, '10:05', 'main', green)], 'main')).toMatchObject({ verdict: 'success', runs: [{ id: 2 }] });
+    // each event keeps its own run
+    expect(ciVerdict([greenOnBranch, cancelledOnMain, at(3, '10:06', 'claude/x', failed, 'pull_request')], 'claude/x')).toMatchObject({ verdict: 'failure', runs: [{ id: 3 }, { id: 1 }] });
+    // negative controls: a cancelled run alone is still incomplete, and so is the newest run when only part of it was cancelled
+    expect(ciVerdict([cancelledOnMain], 'claude/x')).toMatchObject({ verdict: 'incomplete', runs: [{ id: 2 }] });
+    const partly = [job('static-and-unit', 'success'), job('integration-render', 'cancelled'), job('secret-scan', 'success')];
+    expect(ciVerdict([greenOnBranch, at(4, '10:07', 'claude/x', partly)], 'claude/x')).toMatchObject({ verdict: 'incomplete', runs: [{ id: 4 }] });
+    expect(ciNoResult(cancelledOnMain)).toBe(true);
+    expect(ciNoResult(at(4, '10:07', 'claude/x', partly))).toBe(false);
+    expect(ciNoResult(greenOnBranch)).toBe(false);
+    expect(ciNoResult(run(5, 'push', [], { status: 'in_progress' }))).toBe(false);
+    expect(ciNoResult(run(5, 'push', green.slice(0, 2)))).toBe(false); // a job missing, none cancelled: incomplete, as before
+    // the order in which verify reads the jobs of the runs: per event, this branch first, newest first
+    const order = ciCandidates([greenOnBranch, cancelledOnMain, at(3, '10:06', 'claude/x', failed, 'pull_request'), at(6, '10:09', 'claude/x', green), at(7, '10:09', 'claude/x', green)], 'claude/x');
+    expect(order.map((pool) => pool.map((r) => r.id))).toEqual([[3], [7, 6, 1, 2]]);
   });
 });
 
