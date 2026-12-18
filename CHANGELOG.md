@@ -167,6 +167,10 @@ cycles engine changelogs.
 - Cycles temporal benchmark (`src/cli/cycles-temporal.ts`): a run whose directory exists is refused. The run id
   counts seconds and the directory was created with `recursive`, so a run started in the same second as another wrote
   the same scene, frame and report files. Test in `tests/cycles-temporal-run.test.ts` (failed on the old code).
+- Hair dynamics: a sequence definition keeps its own copies of the head frames and body capsules. It read the
+  caller's arrays in every step, so a frame the caller changed after the content key was made was simulated under the
+  key of the unchanged frames. The copies keep every value: keys and results are what they were. Test in
+  `tests/character-detail-dynamics.test.ts` (failed on the old code).
 
 ### Automated review of pull request 7
 
