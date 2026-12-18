@@ -2,15 +2,19 @@
 /**
  * Dependency inventory and licence check, from package.json + package-lock.json (no network).
  *
- *   node scripts/deps-report.mjs            print the report (Markdown)
- *   node scripts/deps-report.mjs --write    rewrite the generated part of docs/DEPENDENCIES.md
- *   node scripts/deps-report.mjs --check    exit 1 if any installed package has a licence outside ALLOWED, the
- *                                           lock breaks a lock rule (lockfileProblems), package.json or the
- *                                           repository root breaks a project rule (projectProblems), npm's own
- *                                           arborist disagrees with the lock (npmLockProblems), or
- *                                           docs/DEPENDENCIES.md is out of date
- * The allow-lists and the checks are in scripts/lib/deps-checks.mjs. The check runs before `npm ci`: it imports
- * nothing the project installs, and loads only the arborist that ships with npm (run it through npm).
+ *   node scripts/deps-report.mjs               print the report (Markdown)
+ *   node scripts/deps-report.mjs --write       rewrite the generated part of docs/DEPENDENCIES.md
+ *   node scripts/deps-report.mjs --check       exit 1 if any locked package declares a licence outside ALLOWED, the
+ *                                              lock breaks a lock rule (lockfileProblems), package.json or the
+ *                                              repository root breaks a project rule (projectProblems), npm's own
+ *                                              arborist disagrees with the lock (npmLockProblems), or
+ *                                              docs/DEPENDENCIES.md is out of date
+ *   node scripts/deps-report.mjs --check-lock  the same without the docs/DEPENDENCIES.md check: only what package.json,
+ *                                              the lock and the repository root say. scripts/setup.sh runs it before
+ *                                              `npm ci`, where a stale document must not stop a session
+ * The allow-lists and the checks are in scripts/lib/deps-checks.mjs. Both checks run before `npm ci`: they import
+ * nothing the project installs, and load only the arborist that ships with npm (run them through npm:
+ * `npm run -s deps:report -- --check`).
  */
 import fs from 'node:fs';
 import { INSTALL_SCRIPTS, NPM_REGISTRY, licenceAllowed, lockEntryName, lockfileProblems, npmLockProblems, projectProblems } from './lib/deps-checks.mjs';
@@ -114,7 +118,8 @@ const mode = process.argv[2];
 if (mode === '--write') {
   fs.writeFileSync(DOC, merged);
   console.log(`wrote ${DOC}`);
-} else if (mode === '--check') {
+} else if (mode === '--check' || mode === '--check-lock') {
+  const lockOnly = mode === '--check-lock';
   let ok = true;
   if (bad.length) {
     console.error(`licences outside the allow-list:\n  ${bad.join('\n  ')}`);
@@ -133,14 +138,19 @@ if (mode === '--write') {
     console.error(`npm's own view of package-lock.json fails the check (docs/DEPENDENCIES.md):\n  ${npmProblems.join('\n  ')}`);
     ok = false;
   }
-  if (merged !== doc) {
+  if (!lockOnly && merged !== doc) {
     console.error(`${DOC} is out of date — run: npm run deps:report -- --write`);
     ok = false;
   }
+  // the message names what was checked and no more: the check opens no package (docs/DEPENDENCIES.md, "It does not check")
   console.log(
     ok
-      ? `dependencies: ${total} packages, all licences allowed, every lock entry a ${NPM_REGISTRY} tarball with sha512 integrity${bundled ? ` (${bundled} bundled inside a reviewed one)` : ''}, only registry specs in the lock and package.json, hasInstallScript only on allow-listed packages, npm's own arborist computes the lock's flags and finds in the lock every dependency it would install, ${DOC} up to date (it lists what the check does not cover)`
+      ? `dependencies: ${total} lock entries pass: declared licences on the allow-list, each entry the ${NPM_REGISTRY} tarball of its own name and version with sha512 integrity${bundled ? ` (${bundled} bundled inside a reviewed one)` : ''}, registry specs only in the lock and package.json, hasInstallScript only on allow-listed packages, the lock's flags as npm computes them, no dependency npm would resolve again${lockOnly ? '' : `, ${DOC} up to date`}. What the check does not cover: ${DOC}`
       : 'dependency check FAILED',
   );
   process.exit(ok ? 0 : 1);
+} else if (mode !== undefined) {
+  // a mistyped mode must not pass for a check that ran
+  console.error(`unknown option ${mode}: use --write, --check or --check-lock, or no option to print the report`);
+  process.exit(2);
 } else console.log(generated);

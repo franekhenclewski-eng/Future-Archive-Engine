@@ -76,13 +76,29 @@ Policy:
 ## What `npm run deps:report -- --check` verifies, and what it does not
 
 It reads only `package.json`, `package-lock.json`, the names in the repository root and this file, offline, and
-needs no `node_modules`: CI runs it before `npm ci`, so a lock that breaks a rule fails before any install script
+needs no `node_modules`: it runs before `npm ci`, so a lock that breaks a rule fails before any install script
 runs. Besides its own rules it loads the lock with the arborist of the npm that installs it: `@npmcli/arborist` and
 `npm-package-arg` from the npm that runs the check (`npm_execpath`, else the npm that ships with node), never from
 the project or its `node_modules` (the loader refuses those, links followed). Run it through npm:
 `npm run -s deps:report -- --check`. These are npm's internal modules: an npm that moves or changes them makes the
 check fail until the gate is updated (docs/TECH_STACK.md). The rules are in `scripts/lib/deps-checks.mjs` and tested in
-`tests/deps-report.test.ts`. It fails when:
+`tests/deps-report.test.ts`.
+
+The order is always the gate, then `npm ci`, then `npm run check`, because `npm ci` runs the install scripts of
+the lock it is given:
+- CI runs `npm run -s deps:report -- --check` as the step before `npm ci` (`static-and-unit` in
+  `.github/workflows/ci.yml`);
+- `scripts/setup.sh` runs `npm run -s deps:report -- --check-lock` before its `npm ci` and stops when it fails.
+  `--check-lock` is the same check without the last rule below, the generated part of this file: a stale document
+  must not stop a session, and that rule protects no install;
+- by hand, on a branch whose lock someone else wrote (a Dependabot branch, for example): run
+  `npm run -s deps:report -- --check-lock` before `npm ci`, never after it.
+
+The gate is the checked-out branch's own code. It says nothing about a branch that also changes
+`scripts/deps-report.mjs`, `scripts/lib/deps-checks.mjs` or the `scripts` of `package.json`: read those changes
+first. An option the script does not know is an error (exit 2), so a mistyped mode does not pass for a check.
+
+`--check` fails when:
 - a locked package's `license` does not satisfy the licence allow-list. The field is read as an SPDX expression:
   parentheses group, `AND` binds tighter than `OR`, an `OR` needs one allowed branch and an `AND` every part (so
   `GPL-3.0-only AND (MIT OR Apache-2.0)` fails); `<id> WITH <exception>` counts only if that whole term is on the

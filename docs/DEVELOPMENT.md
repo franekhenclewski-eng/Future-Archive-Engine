@@ -114,9 +114,10 @@ it: the head SHA moves, CI runs again and Graphify reviews the new head. So:
    the branch gained commits since, use a plain `git merge origin/main` instead; never rebase or reset. Then
    `git push -u origin <session-branch>` (GitHub deleted the branch on merge; without `-u` it shows as `[gone]`)
    and re-index Graphify.
-6. Dependabot pull requests: merge only after `npm run check` and `npm run -s deps:report -- --check` pass. Pull
-   requests from forks or from any other account: never without the owner's explicit approval in the conversation
-   (CLAUDE.md, "Public repository safeguards").
+6. Dependabot pull requests: merge only after `npm run check` and `npm run -s deps:report -- --check` pass. On
+   such a branch run the gate before `npm ci`, which runs the lock's install scripts
+   ([DEPENDENCIES.md](DEPENDENCIES.md)). Pull requests from forks or from any other account: never without the
+   owner's explicit approval in the conversation (CLAUDE.md, "Public repository safeguards").
 
 No force-push and no history rewrite, ever.
 

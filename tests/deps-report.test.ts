@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   ALLOWED,
@@ -910,5 +910,129 @@ console.log(JSON.stringify({ problems, files: Object.keys(createRequire(import.m
     tmpDirs.push(empty);
     fs.writeFileSync(path.join(empty, 'package.json'), '{"name":"p","version":"1.0.0"}');
     expect(await npmLockProblems(empty)).toEqual([expect.stringMatching(/^npm cannot load the lock: /)]);
+  });
+});
+
+// The gate before the install. `--check-lock` is the check without the docs/DEPENDENCIES.md comparison: scripts/setup.sh
+// runs it before `npm ci`, as CI runs the full check there, so no install script of a lock that breaks a rule runs.
+/** A scratch copy of the gate with the repository's package.json, lock, document and setup script, changed by `change`. */
+const gateCopy = (change: (dir: string) => void = () => {}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-gate-'));
+  tmpDirs.push(dir);
+  for (const file of ['package.json', 'package-lock.json', 'docs/DEPENDENCIES.md', 'scripts/deps-report.mjs', 'scripts/lib/deps-checks.mjs', 'scripts/setup.sh']) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, file), path.join(dir, file));
+  }
+  change(dir);
+  return dir;
+};
+const editLock = (edit: (packages: Record<string, Record<string, unknown>>) => void) => (dir: string) => {
+  const file = path.join(dir, 'package-lock.json');
+  const lockfile = JSON.parse(fs.readFileSync(file, 'utf8'));
+  edit(lockfile.packages);
+  fs.writeFileSync(file, JSON.stringify(lockfile, null, 2));
+};
+/** The document as it is after a change of the lock that `--write` did not follow: its generated part differs. */
+const staleDocument = (dir: string) => {
+  const file = path.join(dir, 'docs', 'DEPENDENCIES.md');
+  const text = fs.readFileSync(file, 'utf8');
+  expect(text).toContain('\n### Direct dependencies\n');
+  fs.writeFileSync(file, text.replace('\n### Direct dependencies\n', '\n### Direct dependencies, before the last change\n'));
+};
+const gate = (dir: string, mode: string) => {
+  const r = spawnSync(process.execPath, ['scripts/deps-report.mjs', mode], { cwd: dir, encoding: 'utf8' });
+  return { status: r.status, stdout: r.stdout.trim(), stderr: r.stderr };
+};
+
+describe('the gate before npm ci: the lock-only check and scripts/setup.sh', () => {
+  it('--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock', () => {
+    const fresh = gate(gateCopy(), '--check');
+    expect(fresh.status).toBe(0);
+    expect(fresh.stdout).toContain('docs/DEPENDENCIES.md up to date');
+    const stale = gateCopy(staleDocument);
+    const full = gate(stale, '--check');
+    expect(full.status).toBe(1);
+    expect(full.stderr).toContain('docs/DEPENDENCIES.md is out of date');
+    const lockOnly = gate(stale, '--check-lock');
+    expect(lockOnly.status).toBe(0);
+    expect(lockOnly.stdout).toMatch(/^dependencies: \d+ lock entries pass: /);
+    // the message claims only what ran
+    expect(lockOnly.stdout).not.toContain('up to date');
+  });
+
+  it("--check-lock fails on what --check fails on: a licence, a lock rule, npm's own view, and an npm-shrinkwrap.json next to the lock", () => {
+    const shrinkwrap = (dir: string) => fs.copyFileSync(path.join(dir, 'package-lock.json'), path.join(dir, 'npm-shrinkwrap.json'));
+    const cases: [mode: string, change: (dir: string) => void, line: string][] = [
+      ['--check-lock', editLock((p) => void (p['node_modules/zod'].license = 'GPL-3.0-only')), 'licences outside the allow-list:\n  zod (GPL-3.0-only)'],
+      ['--check-lock', editLock((p) => void (p['node_modules/zod'].scripts = { postinstall: 'node x.js' })), 'node_modules/zod: scripts: not a field npm 10 or 11 writes'],
+      ['--check-lock', editLock((p) => void (p['node_modules/zod'].dev = true)), 'node_modules/zod: the lock marks it dev, npm computes no flag'],
+      // npm installs from an npm-shrinkwrap.json in place of the lock the gate read
+      ['--check-lock', shrinkwrap, 'npm-shrinkwrap.json: npm installs from it in place of package-lock.json'],
+      ['--check', shrinkwrap, 'npm-shrinkwrap.json: npm installs from it in place of package-lock.json'],
+    ];
+    for (const [mode, change, line] of cases) {
+      const r = gate(gateCopy(change), mode);
+      expect(r.stderr, line).toContain(line);
+      expect({ status: r.status, stdout: r.stdout }, line).toEqual({ status: 1, stdout: 'dependency check FAILED' });
+    }
+  });
+
+  it('a mistyped mode is an error, not a check that passed', () => {
+    const r = gate(gateCopy(), '--check-lok');
+    expect(r.status).toBe(2);
+    expect(r.stdout).toBe('');
+    expect(r.stderr).toContain('unknown option --check-lok');
+  });
+
+  it('scripts/setup.sh runs the gate before npm ci and stops when it fails: no install script of a lock that breaks a rule runs', () => {
+    const script = fs.readFileSync(path.join(ROOT, 'scripts', 'setup.sh'), 'utf8');
+    expect(script.indexOf('npm run -s deps:report -- --check-lock')).toBeGreaterThan(0);
+    expect(script.indexOf('npm run -s deps:report -- --check-lock')).toBeLessThan(script.search(/^npm ci\b/m));
+    // setup.sh in a scratch copy, with stubs first on PATH: `npm` records each call and runs only the gate (the real
+    // one, with the modules of the real npm), `npx` does nothing, `ffmpeg` has what setup.sh asks for
+    const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+    const filters = /for f in ([a-z0-9 ]+); do/.exec(script)?.[1].split(' ') ?? ['subtitles', 'flite', 'rubberband', 'xfade', 'ebur128', 'blackdetect', 'signalstats', 'atempo'];
+    const setup = (change: (dir: string) => void = () => {}) => {
+      const dir = gateCopy(change);
+      const bin = path.join(dir, 'stub-bin');
+      const calls = path.join(dir, 'npm-calls.log');
+      fs.mkdirSync(bin);
+      const stub = (name: string, lines: string[]) => fs.writeFileSync(path.join(bin, name), ['#!/usr/bin/env bash', ...lines, ''].join('\n'), { mode: 0o755 });
+      stub('npm', [
+        `echo "$*" >> ${quote(calls)}`,
+        `if [ "$1 $2 $3 $4" = "run -s deps:report --" ]; then shift 4; npm_execpath=${quote(npmCliPath())} exec ${quote(process.execPath)} scripts/deps-report.mjs "$@"; fi`,
+        'exit 0',
+      ]);
+      stub('npx', ['exit 0']);
+      stub('ffmpeg', [
+        'case "$*" in',
+        `  *-filters*) for f in ${filters.join(' ')}; do echo " T.. $f              V->V       stub"; done ;;`,
+        '  *encoder*) echo " V....D libx264              stub" ;;',
+        '  *) echo "ffmpeg version 6.1.1-stub" ;;',
+        'esac',
+      ]);
+      const r = spawnSync('bash', ['scripts/setup.sh'], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+      return { status: r.status, stdout: r.stdout, stderr: r.stderr, calls: fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [] };
+    };
+    const installs = (calls: string[]) => calls.filter((call) => /^(ci|install|i)\b/.test(call));
+    // the repository's lock: the gate, then the install; a stale document does not stop a session
+    for (const change of [() => {}, staleDocument]) {
+      const ok = setup(change);
+      expect(ok.status, ok.stderr).toBe(0);
+      expect(ok.calls[0]).toBe('run -s deps:report -- --check-lock');
+      expect(ok.calls[1]).toMatch(/^ci\b/);
+      expect(installs(ok.calls)).toHaveLength(1);
+    }
+    // a package with an install script that is not on the allow-list, from outside the registry (the reviewers' case)
+    const marker = { version: '1.0.0', resolved: 'file:marker-pkg-1.0.0.tgz', integrity: SHA512, hasInstallScript: true };
+    const bad = setup(editLock((p) => void (p['node_modules/marker-pkg'] = marker)));
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain('node_modules/marker-pkg: marker-pkg has an install script and is not on the install-script allow-list');
+    expect(bad.stderr).toContain('dependency gate failed (npm run -s deps:report -- --check-lock): not running npm ci');
+    expect(bad.calls).toEqual(['run -s deps:report -- --check-lock']);
+    // npm would install from an npm-shrinkwrap.json, which the gate did not read
+    const shrinkwrapped = setup((dir) => fs.copyFileSync(path.join(dir, 'package-lock.json'), path.join(dir, 'npm-shrinkwrap.json')));
+    expect(shrinkwrapped.status).toBe(1);
+    expect(installs(shrinkwrapped.calls)).toEqual([]);
   });
 });

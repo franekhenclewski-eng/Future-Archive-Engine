@@ -26,6 +26,10 @@ ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264 || missing+=("libx26
 if [ ${#missing[@]} -gt 0 ]; then echo "ffmpeg lacks: ${missing[*]}" >&2; exit 1; fi
 echo "· ffmpeg ok ($(ffmpeg -version | head -1 | cut -d' ' -f3))"
 
+# the dependency gate before the install, as in CI: `npm ci` runs install scripts, so a lock or package.json that
+# breaks a rule must not reach it (docs/DEPENDENCIES.md). --check-lock leaves out the docs/DEPENDENCIES.md check
+npm run -s deps:report -- --check-lock >/dev/null || { echo "dependency gate failed (npm run -s deps:report -- --check-lock): not running npm ci" >&2; exit 1; }
+echo "· dependency gate ok"
 npm ci --no-audit --no-fund
 if ! node -e "require('playwright').chromium.executablePath()" >/dev/null 2>&1 || [ ! -e "$(node -e "console.log(require('playwright').chromium.executablePath())")" ]; then
   echo "· Chromium for Playwright not found — installing"
