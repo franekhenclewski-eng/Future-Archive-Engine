@@ -705,7 +705,7 @@ export async function preflight(
     try {
       assertFrameOptionsAvailable(opts);
     } catch (e) {
-      refuse(errorOf(e), 'run without --frames (Three.js frames are streamed into the encoder)');
+      refuse(errorOf(e), '--frames takes png or none; a frame range a-b needs exactly one --shot and kept frames (not --frames none)');
     }
     try {
       assertAudioOptionsAvailable(opts);

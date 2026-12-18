@@ -59,7 +59,9 @@ Without seams, the later packages would edit the same lines in parallel and thei
   or a frame range ("--frames is not available yet") and `--audio none` ("--audio none is not available yet"). The
   guards are defined in the files of the stages that will honour the options (`assertFrameOptionsAvailable` in
   `shot-render.ts`, also called by the render stage and `renderOneShot`; `assertAudioOptionsAvailable` in
-  `stages/audio.ts`, also called by the audio stage), so the packages that implement them relax the guard there.
+  `stages/audio.ts`, also called by the audio stage), so the packages that implement them relax the guard there. Both
+  have since done so: `--frames png|none`, and a frame range for exactly one shot whose frames are kept, are honoured
+  (ADR-037), and so is `--audio none` (ADR-039); the guards still refuse any other value.
 - **Atomic writes.** `src/core/atomic-write.ts` writes a same-directory temporary file and renames it over the target,
   with an optional fsync of the file and its directory. The temporary name is `.<name>.<tag>.fae-tmp`, where the tag of a
   record write is `<pid>-<boot>-<random>`; `.gitignore` ignores `**/.*.fae-tmp`. A record write sweeps temporary files
