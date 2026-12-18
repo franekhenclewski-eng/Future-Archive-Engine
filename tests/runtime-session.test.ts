@@ -91,3 +91,19 @@ describe('RuntimeSession.open', () => {
     40_000,
   );
 });
+
+// The render stage closes a worker's session in its retry handler and at the worker's end (src/pipeline/stages/render.ts)
+// and relies on close() never rejecting: a rejection there would end the shot's retries and hide the attempt's error
+// (Graphify findings G7-17 and R12-5 on pull request 7, both classified FALSE_POSITIVE on this property).
+describe('RuntimeSession.close', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("resolves when the browser's close rejects (a browser that has crashed or is already closed)", async () => {
+    const page = { on: vi.fn(), route: vi.fn().mockResolvedValue(undefined), goto: vi.fn().mockResolvedValue(null), waitForFunction: vi.fn().mockResolvedValue(undefined) };
+    const browser = { newPage: vi.fn().mockResolvedValue(page), close: vi.fn().mockRejectedValue(new Error('Target page, context or browser has been closed')) };
+    vi.spyOn(chromium, 'launch').mockResolvedValue(browser as unknown as Browser);
+    const session = await RuntimeSession.open(QUALITY.draft);
+    await expect(session.close()).resolves.toBeUndefined();
+    expect(browser.close).toHaveBeenCalledOnce();
+  });
+});
