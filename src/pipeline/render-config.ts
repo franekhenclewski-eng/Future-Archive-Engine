@@ -284,7 +284,7 @@ export function downgradesOf(c: ResolvedRenderConfig, o: RunOutcomes = {}): Down
 /** One line of downgrades for the film's `fae_downgrades` tag: `kind:requested>used` (with `subject ` before them), `;` between. */
 export function formatDowngrades(list: readonly Downgrade[]): string {
   if (!list.length) return 'none';
-  return list.map((d) => `${d.kind}:${d.subject ? `${d.subject} ` : ''}${d.requested}>${d.used}`.replace(/[;\r\n]/g, ',')).join(';');
+  return list.map((d) => `${d.kind}:${d.subject ? `${d.subject} ` : ''}${d.requested}>${d.used}`.replace(/\s*[;\r\n]+\s*/g, ', ')).join(';');
 }
 
 /** The `fae_*` tags of a film (spec delivery.metadata fae-tags@1.0.0); the catalogue version is not known yet. */

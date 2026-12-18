@@ -68,7 +68,7 @@ export function deliveryIssues(spec: Pick<ProductionSpec, 'id' | 'delivery'>, fi
   if (outputs.length && protectedId) err(`delivery.outputs ${outputs.join(', ')}: further outputs of ${spec.id} are a decision reserved for the owner (protected production)`);
   const twice = outputs.filter((o, i) => outputs.indexOf(o) !== i);
   if (twice.length) err(`delivery.outputs names ${[...new Set(twice)].join(', ')} more than once`);
-  if (outputs.includes('hevc@1.0.0')) err('delivery.outputs "hevc@1.0.0" is refused, pending owner decision P6-O1 (GPL encoders used only as separate executables)');
+  if (outputs.includes('hevc@1.0.0')) err('delivery.outputs "hevc@1.0.0" is refused, pending owner decision P6-O1');
   if (d.poster && !(d.poster.at < filmSeconds)) err(`delivery.poster.at ${d.poster.at} s is not inside the film (${filmSeconds.toFixed(2)} s long)`);
   return issues;
 }
