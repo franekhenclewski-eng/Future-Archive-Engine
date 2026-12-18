@@ -13,9 +13,9 @@
  *   - frames are written atomically (temporary file + rename) and recorded in memory; the manifest is written every
  *     FLUSH_EVERY_FRAMES frames or FLUSH_EVERY_MS, and at shot end, abort and error (flushManifest). A pending flush is
  *     also registered as a synchronous exit hook (src/core/exit-hooks.ts), so code that ends the process through
- *     runSyncExitHooks loses no recorded frame. The run's signal handler (src/pipeline/run-signals.ts) does not run the
- *     hooks yet: until it does, a SIGINT or SIGTERM loses what a SIGKILL or a power loss loses, at most the frames
- *     recorded since the last flush, whose files are then unrecorded and deleted;
+ *     runSyncExitHooks loses no recorded frame. The run's signal handler (src/pipeline/run-signals.ts) runs the hooks
+ *     before it ends the process, so a SIGINT or SIGTERM loses none either. A SIGKILL or a power loss loses at most the
+ *     frames recorded since the last flush, whose files are then unrecorded and deleted;
  *   - recordFrame names the key it rendered for (R2 guard): a frame is never recorded into a folder prepared for
  *     another key, and a flush that finds another writer's key on disk fails instead of overwriting it;
  *   - validateSequence re-hashes every frame before an encode; inspectFrames reports the same without changing anything.

@@ -86,9 +86,10 @@ tier on is left to a later package, after its gates (see "Consequences").
 - **Batched manifest flush.** Records are kept in memory and written every 8 records or 2 s, and always at shot end, on
   abort and on error (atomic, fsynced). A pending flush is also registered as a synchronous exit hook
   (`src/core/exit-hooks.ts`), so a process that ends through the hooks loses no recorded frame. The run's signal
-  handler (`src/pipeline/run-signals.ts`) does not run the hooks yet; the lifecycle package wires them in. Until then a
-  SIGINT or SIGTERM loses what a SIGKILL or a power loss loses: at most the records since the last flush, whose files
-  are unrecorded and deleted at the next prepare (`tests/frames.test.ts` kills a writer with SIGKILL and checks this).
+  handler (`onInterruption` in `src/pipeline/run-signals.ts`, ADR-035) runs the hooks before it records the run and
+  exits, so a SIGINT or SIGTERM loses none (`tests/run-status.test.ts` checks that the hooks run before the exit). A
+  SIGKILL or a power loss loses at most the records since the last flush, whose files are unrecorded and deleted at the
+  next prepare (`tests/frames.test.ts` kills a writer with SIGKILL and checks this).
 - **Failed frames.** A frame whose render throws gets a failure record (`attempts`, last error) and the shot attempt
   fails. A frame rendered `FRAME_ATTEMPTS` (3) times without success fails the job naming the frame (`frame S03/f0002
   failed 3 times (last: …)`), and the error is not retried. The failure records survive a render of the shot again from
@@ -241,7 +242,7 @@ frame that the render deletes while it is read counts as damaged, not as an erro
 - The key is the only authority: `facts` explain a discard but never decide one, so a missing or renamed fact cannot
   make two configurations look compatible.
 - Batched flushes bound the crash loss to 8 frames without an fsync per frame; the exit hook makes the loss zero for an
-  end that runs the hooks (the signal handler, once it runs them).
+  end that runs the hooks (the signal handler runs them).
 - The capability table and the overlap canary make frame-level resume opt-in per tier and self-checking per shot: a
   shot that does not seek deterministically costs one extra frame and a full render, never a seam.
 - Turning the threaded lookahead off only for kept Three.js frames, and keeping the Cycles arguments as given, keeps

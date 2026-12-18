@@ -213,25 +213,38 @@ cycles engine changelogs.
   but cannot be read (fae status)" and "shows a run of another host as the next run records it, also when its run
   lock has stayed unchanged for a minute (fae status)" in `tests/run-lifecycle.test.ts`, and "tells a lock that cannot
   be read from no lock" in `tests/dir-lock.test.ts` (failed on the old code).
+- Lifecycle commands and a run lock that cannot be read: `productionPhase` reads such a lock as a run in progress
+  (`in-production`), never as no run. `fae status` then prints `run: (not known)` with the lock's path. `fae cancel`
+  refuses, writes no cancel request and signals no process, because it cannot tell which run holds the lock.
+  `fae resume` is refused as for any run in progress. `fae queue cancel` cancels the queue job and says that no run
+  was asked to stop. Tests "a run lock that cannot be read" in `tests/cancel.test.ts`.
 - Render stage: once the render stops (another shot has failed for good, or the run was aborted), no new attempt is
-  made, and no attempt begins work it has not begun: no browser is opened for a retry, an attempt whose browser opens
-  after the stop renders nothing, and a Cycles render that gets the Blender slot after the stop does nothing in it.
-  The retry loop in `renderStage` never asked whether the render stops (`runShotWorkers` checked it only before a
-  worker took its next shot), so a shot whose attempt failed after the stop opened a new browser and rendered again,
-  up to its third attempt, before the stage could fail. An attempt whose browser was still opening at the stop
-  rendered, and a Cycles render waiting for the Blender slot (a retry, or a shot's first attempt) ran Blender once the
-  slot freed. `runShotWorkers` now gives `renderOne` its `stopped` check, read after a failed attempt that has attempts
-  left (`shot not retried: the render stops`), once the attempt's browser is open, and once a Cycles render holds the
-  Blender slot (`shot not started: the render stops`). Neither fails the shot; the stage fails with the failure or the
-  abort reason that stopped it. An attempt that has begun its work when the stop comes still finishes, because nothing
-  reads the signal per frame yet: a Three.js render, and a Cycles render that holds the Blender slot, which still
-  starts Blender if the stop comes while it builds its scene contract. Tests in `tests/render-retry.test.ts`, with
-  fakes for the browser and the shot render (failed on the old code).
+  made, and no shot or retry that has not started starts: no browser is opened for it, and a Cycles render that was
+  waiting for the Blender slot runs nothing in it. The retry loop in the old `renderStage` never asked whether the
+  render stops (`runShotWorkers` checked it only before a worker took its next shot), so a shot whose attempt failed
+  after the stop opened a new browser and rendered again, up to its third attempt, before the stage could fail. An
+  attempt whose browser was still opening at the stop rendered, and a Cycles render waiting for the Blender slot (a
+  retry, or a shot's first attempt) ran Blender once the slot freed. The stage now runs each shot as a job of the
+  scheduler (`src/pipeline/scheduler.ts`, ADR-036), which decides this in one place. A job starts only once it holds
+  every slot it needs (a browser slot, and for a Cycles shot the Blender slot), so a shot or a retry that still waits
+  when the render stops never starts, and a failed attempt is not tried again. Such a job ends `cancelled`
+  (`not started: …` or `not retried: the run stops after … failed`), or `interrupted` after an abort, in the run's
+  `jobs.json`. Neither fails the shot; the stage fails with the failure or the abort reason that stopped it. What an
+  attempt already running does depends on why the render stops. After an abort its job's signal ends it: an attempt
+  whose browser opens after the abort renders nothing, a Three.js render stops at its next frame, and a Cycles shot
+  that is still building its scene contract starts no Blender. A Blender render already running is not interrupted
+  (`runBlender` takes no signal): the stage waits for it, and the attempt then ends with the abort. After another
+  shot failed for good the stage's failure policy is `drain`: the attempts already running finish, including one
+  whose browser is still opening and a Cycles shot that then starts Blender, and one that fails is not tried again.
+  Tests in `tests/render-retry.test.ts` (fakes for the browser and the shot render), `tests/render-stage.test.ts`,
+  `tests/scheduler.test.ts` and `tests/cycles-stop.test.ts` (the real shot render and Cycles render over a stand-in
+  Blender).
 - Render progress: the `overall` frame count and the ETA in the render log count each frame of a shot once. A retry
   renders the frames of its failed attempt again, and they were counted again, so `overall` went past the total
   (202/162 in the test) and the ETA, computed from the frames left, went negative. A Cycles retry keeps the frames of
   its failed attempt and does not report them again, so those frames still count once. The rendered shots and the
-  saved state are unchanged. Test in `tests/render-retry.test.ts` (failed on the old code).
+  saved state are unchanged. Tests in `tests/render-retry.test.ts` (failed on the old code) and
+  `tests/render-stage.test.ts`.
 
 ### Repository reorganization: verification, guards, documentation map
 

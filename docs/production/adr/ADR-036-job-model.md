@@ -156,9 +156,11 @@ worker count, the log lines and `ShotState`.
 
 - A run in which a shot fails for good early leaves fewer shots rendered than before; the resume renders the failed
   shot and the shots that did not start.
-- A Cycles render is not stopped by an abort until its Blender process watches the job's signal (frame persistence,
-  ADR-037, adds that to the Cycles line loop): the stage waits for it to finish, as it did before. A Three.js render stops
-  at its next frame because its browser is closed.
+- A Cycles shot reads the job's signal before it builds its scene, before it starts Blender and after Blender ends
+  (frame persistence, ADR-037), so an abort while the scene contract is built starts no Blender
+  (`tests/cycles-stop.test.ts`). A Blender process already running is not stopped by an abort (`runBlender` takes no
+  signal): the stage waits for it to finish, as it did before. A Three.js render stops at its next frame: the shot render
+  reads the signal before every frame, and its browser is closed.
 - The shot render receives a shallow copy of the run context with the job's signal; it must not assign run-context
   fields (it assigns none).
 - `fail-fast` is available to callers of `runJobs`, but no run option selects it for the render stage yet.

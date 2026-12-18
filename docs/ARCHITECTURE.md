@@ -307,13 +307,16 @@ Approval is always a separate, human step.
   before run locks) is never marked.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
-  - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser. Once the render
-    stops (another shot has failed for good, or the run was aborted), no shot or retry begins its work: no browser is
-    opened for it, and it begins no render and nothing in the Blender slot. An attempt whose browser was still opening,
-    or whose Cycles render was waiting for the Blender slot, starts nothing and does not fail its shot. An attempt
-    already rendering when the stop comes still finishes (a Cycles render that holds the Blender slot included: it
-    still starts Blender if the stop comes while it builds its scene contract), because nothing reads the signal per
-    frame yet; if it fails, it is not tried again;
+  - N parallel render workers (longest shot first), each shot a job of the scheduler (`scheduler.ts`, ADR-036): up to
+    3 attempts per Three.js shot and 2 per Cycles shot, never on a browser that has failed. A job starts only once it
+    holds every slot it needs (a browser slot, and the Blender slot for a Cycles shot). Once the render stops (another
+    shot has failed for good, or the run was aborted), no shot or retry that has not started starts: no browser is
+    opened for it and nothing runs in the Blender slot, a failed attempt is not tried again, and neither fails its
+    shot. After an abort, the job's signal ends the attempts already running: one whose browser opens after the abort
+    renders nothing, a Three.js render stops at its next frame, and a Cycles shot still building its scene contract
+    starts no Blender (a Blender render already running is not interrupted: the stage waits for it). After another
+    shot failed for good, the attempts already running finish (failure policy `drain`), including one whose browser
+    is still opening and a Cycles shot that then starts Blender; one that fails is not tried again;
   - audio, captions and compose retried once;
   - a run log per run, plus `output/<id>/timing.json`;
   - one run per project at a time: a run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`)

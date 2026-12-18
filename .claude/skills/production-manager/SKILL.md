@@ -32,11 +32,12 @@ What re-renders:
 - Cached files are verified before reuse (frame count, size, sha256). Corrupt or truncated files are re-rendered.
 
 Retries:
-- A shot gets 3 attempts with a fresh browser. Once another shot has failed for good or the run was aborted, no shot
-  or retry starts its work (opens a browser, begins a render, or begins its work in the Blender slot), and the stage
-  fails with that failure or the abort reason. An attempt already rendering when the stop comes still finishes, because
-  nothing reads the signal per frame yet, and the stage waits for it (a Cycles render included, also one that holds
-  the Blender slot and is still building its scene contract: it then starts Blender).
+- A Three.js shot gets 3 attempts and a Cycles shot 2; a retry never runs on a browser that failed. Once another shot
+  has failed for good or the run was aborted, no shot or retry that has not started starts (no browser opens for it,
+  nothing runs in the Blender slot), a failed attempt is not tried again, and the stage fails with that failure or the
+  abort reason. After an abort, a Three.js render stops at its next frame and a Cycles shot still building its scene
+  contract starts no Blender; a Blender render already running is not interrupted, and the stage waits for it. After
+  another shot's failure, the attempts already running finish (a Cycles shot that then starts Blender included).
 - Audio, captions and compose get 2 attempts (transient ffmpeg failures).
 - Validation and approval failures are never retried.
 
