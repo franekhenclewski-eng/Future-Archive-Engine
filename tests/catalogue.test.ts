@@ -64,7 +64,7 @@ import { DIR_LOCK_FILE, processStart } from '../src/pipeline/dir-lock.js';
 import { DRAFT_HISTORY_KEEP } from '../src/pipeline/draft-history.js';
 import type { FilmFacts } from '../src/pipeline/derive.js';
 import { verifyDelivery } from '../src/pipeline/deliver.js';
-import { fileSha256, recordFile, updateRecord, type HistoryEntry } from '../src/pipeline/production.js';
+import { fileSha256, RECORD_LOCK_PREFIX, recordFile, updateRecord, type HistoryEntry } from '../src/pipeline/production.js';
 import type { QualityName } from '../src/engines/render/index.js';
 import { composeFixture, FIXTURE_PROJECT, type ComposedFixture } from './film-fixtures.js';
 
@@ -666,7 +666,9 @@ describe('a protected production', () => {
     const v = await register({ project: PROTECTED, quality: 'final' });
     expect(v.entry).toMatchObject({ id: `${PROTECTED}@v1`, status: 'review' });
     expect(fs.existsSync(path.join(outDir(PROTECTED).base, 'catalogue.local.json'))).toBe(true);
-    expect(fs.readdirSync(projectDir(PROTECTED))).toEqual([]); // no catalogue.json, and no record either: nothing was written there
+    // no catalogue.json, and no record either: nothing was written there (the record lock, a git-ignored directory
+    // updateCatalogue takes through updateRecords, is not a file of the project)
+    expect(fs.readdirSync(projectDir(PROTECTED)).filter((f) => !f.startsWith(RECORD_LOCK_PREFIX))).toEqual([]);
     expect(readCatalogue(PROTECTED)!.entries).toHaveLength(1);
     expect(listCatalogues().find((c) => c.id === PROTECTED)).toBeUndefined(); // listed only with a project.json
     fs.writeFileSync(path.join(projectDir(PROTECTED), 'project.json'), '{}');
