@@ -28,7 +28,7 @@ was fixed. `tests/graphify-ledger.test.ts` checks the format of this file.
 ## How to read the tables
 
 - **ID**: the id our replies on GitHub used (G7-n, H6-n, C-n, S11-n, R12-n and so on). PR3#n are the findings that the
-  PR #3 description numbered; PR7-n are findings of PR #7 that no reply identified.
+  PR #3 description numbered; PR1-n and PR7-n are findings of PR #1 and PR #7 that no reply identified.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications.
@@ -44,7 +44,7 @@ was fixed. `tests/graphify-ledger.test.ts` checks the format of this file.
 ## Scope
 
 - The reviews of pull requests 1 to 9, up to review 13 of PR #7 (`2ee1cb5`): 182 findings as Graphify counted them,
-  in 146 rows. A row is one distinct finding (one row holds a group whose text is lost); a repeat of it in a later
+  in 148 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
   review of the same pull request is named in that review's header and in the row.
 - Not yet here: review 14 of PR #7 (6411476995, of `46cbd1e`, 10 findings), which is under triage.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
@@ -61,28 +61,29 @@ Claims raised more than once. Check a new finding against this table first.
 | Two machines with the same host name (`vm`) take over each other's live run lock because their boot ids differ | `src/pipeline/dir-lock.ts`, `fromAnotherBoot` / `staleDirLock` | C-21, PR7-3, S11-1, R12-3, R13-1 | FALSE_POSITIVE (PR7-3 not recorded) | The lock contract tells hosts apart by host name and requires machines that share a directory to have different ones; within it the boot rule only takes the lock of a machine that has booted since. | `tests/dir-lock-boot.test.ts` "counts an owner of this host name from another boot as ended, even with a live pid and start time" |
 | A browser close that fails in the render retry handler hides the render error and ends the retries | `src/pipeline/stages/render.ts`, `renderOne` | G7-17, R12-5 | FALSE_POSITIVE (R12-5 also DUPLICATE of G7-17) | `RuntimeSession.close()` catches the browser's rejection, so it never rejects. | `tests/runtime-session.test.ts` "resolves when the browser's close rejects (a browser that has crashed or is already closed)" |
 | Any `.py` change turns on the Blender skip gate, not only changes to the Blender sources | `scripts/lib/verify-steps.mjs`, `GATES` | G7-30, R12-1 | FALSE_POSITIVE (R12-1 also DUPLICATE of G7-30) | The unanchored rule is the documented one (`docs/TESTING.md`): the gated tests run Blender scripts outside the listed folders, so a narrower rule would let such changes pass untested. | `tests/verify.test.ts` "requires the Blender-gated tests when the branch changes Blender code" |
-| The CI secret-scan result is never found, because the job lookup uses the wrong data shape | `scripts/verify.mjs`, F12 (`readCi`) | G7-22, G7-47 | FALSE_POSITIVE (G7-47 also DUPLICATE of G7-22) | `readCi` returns each run's jobs keyed by job name, so F12 reads the right key. | `tests/verify.test.ts` "is success only when every required job succeeded; draft-film is never required" |
+| The CI secret-scan result is never found, because the job lookup uses the wrong data shape | `scripts/verify.mjs`, F12 (`readCi`) | G7-22, G7-47 | FALSE_POSITIVE (G7-47 also DUPLICATE of G7-22) | The verdict that `readCi` returns is built by `ciVerdict`, which keys each run's jobs by job name, so F12 reads the right key. | `tests/verify.test.ts` "is success only when every required job succeeded; draft-film is never required" |
 | With `--shot` and no stop after the render stage, the shots render before the run fails | `src/pipeline/runner.ts`, `runLocked` | C-19, PR7-1, PR7-4, S11-2 | STILL_OPEN at `9a29626`, fixed in `39cc84f` (S11-2 FIXED_LATER; PR7-1 and PR7-4 not recorded) | It holds: a real defect, now refused in the validate stage. | `tests/pipeline-shot-selection.test.ts` "is refused by the options alone: a whole run, and a selection that stops by the render stage, are not" |
 | A run whose lock cannot be read counts as ended, so a live run on another host can be taken over | `src/pipeline/dir-lock.ts`, `dirLockOwnerEnded` / `dirLockHolder` | C-18, G7-15 | STILL_OPEN at `04e112c`, fixed in `19604a8` and `1cacab0` (C-18 not recorded) | It holds: a real defect. | `tests/dir-lock.test.ts` "tells a lock that cannot be read from no lock: a run it cannot check has not ended while one is there" |
 | `tris_of` is undefined, so the C10 deformation check raises NameError | `src/engines/character/generation/blender/body_gen.py`, `deformation` | PR3#2, C-24 item 1 | FALSE_POSITIVE (PR3#2: "does not reproduce") | `tris_of` is a module-level function resolved at call time; a probe runs `deformation` past that line. | none recorded (probe only) |
 | `containerRadius` is undefined, so the hood open-exit projection throws ReferenceError | `src/engines/character-detail/hair/collision.ts`, `wallPoint` | PR3#1, C-24 item 2 | FALSE_POSITIVE (PR3#1: "does not reproduce") | `containerRadius` is a hoisted function declaration in the same module; the open-exit tests run `wallPoint` without a ReferenceError. | none recorded (probe only) |
 | Garment QC G03 throws RangeError on a very large number of contact diagnostics | `src/engines/physics/garment/qc.ts`, `garmentQc` | PR3#3, C-24 item 7 | not recorded; fixed in `968d544` | It holds: a real defect. | `tests/physics-garment.test.ts` "reports G03 for a solve with more diagnostics than a call takes arguments (review of PR #1)" |
 | `nearestMap` stops at the first grid ring with a candidate and can return a farther vertex | `src/pipeline/exchange.ts`, `nearestMap` | PR3#4, C-24 item 11 | not recorded; fixed in `968d544` and `02f6e96` | It holds: a real defect. | `tests/exchange.test.ts` "finds the nearest source when a farther one lies in the first ring" |
+| The appearance cache key ignores the contents of asset files, so a changed file at the same path can reuse an old dressed result | `src/pipeline/appearance.ts`, `dressBody` (asset key) | PR1-2, PR3#5 | not recorded; fixed in `968d544`, completed in `75c8e04` (PR1-2 NEEDS_REPRODUCTION as one of the findings of C-24 item 22) | It holds: a real defect. | `tests/appearance-cache.test.ts` "the asset key changes when a file changes at the same path: worn items, head proxies, eye texture, body files" |
 | A malformed percent-escape in an asset URI makes the glTF reader throw | `src/engines/character/system/gltf-import.ts`, `uriKind` | H1-6, C-24 item 17 | not recorded; fixed in `431be15` | It holds: a real defect. | `tests/gltf-import.test.ts` "refuses a malformed percent-escaped URI with a finding instead of throwing (review of PR #1)" |
 | `pixFmtInfo` reads `rgb565le` as 65 bits per component | `src/lib/media/image.ts`, `pixFmtInfo` | C-24 item 9 (at `c256f24` and `7ebce4a`) | not recorded; fixed in `969ffeb` | It holds: a real defect. | `tests/image-io.test.ts` "reads no depth from digits that count the bits of a pixel, or of each component" |
 | Two cycles-temporal benchmark runs share a run id and overwrite each other's output | `src/cli/cycles-temporal.ts`, `main` | C-24 item 13 (at `9c524f5` and `f4f8f9c`) | not recorded; fixed in `9601c02` | It holds: a real defect. | `tests/cycles-temporal-run.test.ts` "creates the directory of a run and refuses a run id whose directory exists" |
-| `faceCos` repeats the face cross-product code of `faceNormals` | `src/engines/deformation/correctives/contact2.ts`, `faceCos` | H6-9, C-17 (C-17 at `8469cf9` and `66c0e27`) | not recorded; cleanup done in `02f6e96` | It holds: a valid cleanup (outputs bit-identical). | none (no behaviour change) |
+| `faceCos` repeats the face cross-product code of `faceNormals` | `src/engines/deformation/correctives/contact2.ts`, `faceCos` | C-25, H6-9, C-17 (C-25 at `16abd05` and `6e834e7`; C-17 at `8469cf9` and `66c0e27`) | not recorded; cleanup done in `02f6e96` | It holds: a valid cleanup (outputs bit-identical). | none (no behaviour change) |
 | Importing `head_export.py` changes `sys.path` and can load another `vertex_labels` | `src/engines/character-detail/blender/head_export.py`, module import | H6-4, C-15 | not recorded; docstring corrected in `20bf32f`, import changed in `d24aaf9` | It holds as to the import's side effect, which `d24aaf9` removes. | `tests/head-export-import.test.ts` "and fails, rather than label skin with other code, when another vertex_labels was imported before it" |
 | `ModelInfo` now requires `revision` and `pins`, so existing callers break | `src/integrations/models/models.ts`, `ModelInfo` | PR7-8, S11-5 | FALSE_POSITIVE (S11-5; PR7-8 not recorded) | The package is private and exports nothing; every `ModelInfo` in the repository sets both fields and the typecheck passes. | none (the typecheck) |
 | A shot's failure is dropped when another shot has already stopped the render | `src/pipeline/stages/render.ts`, `renderOne` (stop check) | R8-R5-render-186 (at `3ed9d61` and `ded77a4`) | FALSE_POSITIVE | A permanent error or a last attempt is thrown before the stop check, which only skips a retry. | `tests/render-retry.test.ts` "does not try a shot again when its attempt fails after another shot failed for good" |
 
 ## Pull request 9
 
-Graphify skipped its review of `2ea892d`. No findings.
+Graphify skipped its review of `2ea892d` (static checks clean) and did not review `894a9b9`, because the pull request was merged first. No findings.
 
 ## Pull request 8
 
-No Graphify review. No findings.
+Graphify's review of `45135fd` did not finish, and it did not review `78978e4`, because the pull request was merged first. No findings.
 
 ## Pull request 7
 
@@ -203,9 +204,9 @@ Reviewed SHA `3ed9d6119c94072b1f0f09e58d7a508019f1193c`. Inline review 640433494
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| G7-20 | `scripts/lib/verify-steps.mjs`:596, `redact` (right boundary) | A home or repository path followed by a sentence-ending full stop is not redacted | FALSE_POSITIVE | The boundary is a normal string literal and matches (run at 3ed9d61); test `tests/verify.test.ts` "redacts the repository and home paths, longest first, only at path boundaries", added with the boundary in `1da3590` | [r4972586423](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4972586423) | yes |
+| G7-20 | `scripts/lib/verify-steps.mjs`:596, `redact` (right boundary) | A home or repository path followed by a sentence-ending full stop is not redacted | FALSE_POSITIVE | The boundary is a normal string literal and matches (run at 3ed9d61); test `tests/verify.test.ts` "redacts the repository and home paths, longest first, only at path boundaries", whose case for this boundary was added in `1da3590` | [r4972586423](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4972586423) | yes |
 | G7-21 | `src/core/paths.ts`:179, `BEFORE` | Paths in the middle of an error message keep home and checkout names because whitespace is not a boundary | FALSE_POSITIVE | Pin added in `31ed9fd`; see "Recurring claims" | [r4972586430](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4972586430) | yes |
-| G7-22 | `scripts/verify.mjs`:422, F12 (CI job lookup) | The CI secret-scan result is never shown in the gitleaks fallback line because the job lookup uses the wrong shape | FALSE_POSITIVE | `readCi` returns jobs keyed by job name, so the lookup is right; pin added in `31ed9fd`: `tests/verify.test.ts` "is success only when every required job succeeded; draft-film is never required" | [r4972586437](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4972586437) | yes |
+| G7-22 | `scripts/verify.mjs`:422, F12 (CI job lookup) | The CI secret-scan result is never shown in the gitleaks fallback line because the job lookup uses the wrong shape | FALSE_POSITIVE | The verdict that `readCi` returns is built by `ciVerdict`, which keys each run's jobs by job name, so the lookup is right; pin added in `31ed9fd`: `tests/verify.test.ts` "is success only when every required job succeeded; draft-film is never required" | [r4972586437](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4972586437) | yes |
 | G7-23 | `src/cli/main.ts`:450, `models fetch` | `models fetch` now runs a full fetch for models that are already cached | FALSE_POSITIVE | The fast path was removed on purpose: for a cached model `fetchModel` re-hashes the files and downloads nothing; test `tests/models-pinning.test.ts` "downloads each pinned file from its commit, skips verified files and replaces a corrupted one" | [r4972586443](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4972586443) | yes |
 | PR7-1 | `src/pipeline/runner.ts`:203, `runLocked` (`--shot`) | A `--shot` run that does not stop at render renders the shots and only then fails | not recorded (never triaged) | The claim of C-19 and S11-2 (fixed in `39cc84f`); no reply names this occurrence | summary only | n/a |
 | PR7-2 | `src/integrations/models/models.ts`:250, `fetchModel` | With downloads off, the log says a cached file is being replaced although the function then throws | not recorded (never triaged) | None on record; never triaged | summary only | n/a |
@@ -310,7 +311,7 @@ Reviewed SHA `20bf32f384538415b25dfd4f1c0bb9c8e74411d6`. Inline review 633333931
 
 ### Review 2 of `6e834e7`
 
-Reviewed SHA `6e834e7ead47332fb8776f20540a4319665056e9`. Inline review 6332629774; summary review 6331866687. Graphify reported 3 findings. Also raised in this review: 1 of the 2 findings of C-25 (row under review 1).
+Reviewed SHA `6e834e7ead47332fb8776f20540a4319665056e9`. Inline review 6332629774; summary review 6331866687. Graphify reported 3 findings. Also raised in this review: C-25 (row under review 1).
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -325,7 +326,7 @@ Reviewed SHA `16abd0520cc5c812571e6f97d56bef26618d0e0b`. Inline review 633187182
 |---|---|---|---|---|---|---|
 | H6-1 | `src/pipeline/dir-lock.ts`:196, `createWhole` | A lock written successfully is reported as failed when closing its file throws, and stays held by this process | not recorded (outcome on record) | Outcome on record (reply): confirmed and fixed in `6e834e7`; tests in `tests/dir-lock.test.ts` "keeps a synced lock whose close fails, and fails leaving no lock of its own when the write fails at sync or at an unsynced close (no hard links)" (retitled in `04c7a3c`) and "still runs, and releases, a lock it created when removing the copy it linked from fails" | [r4914021677](https://github.com/franekhenclewski-eng/future-archive-engine/pull/6#discussion_r4914021677) | yes |
 | H6-2 | `tests/character-detail-boundary.test.ts`:123, `imported` | The Blender-script import guard ignores dynamic imports such as a call to `importlib.import_module` | not recorded (outcome on record) | Outcome on record (reply): confirmed (no script loads modules dynamically yet) and fixed in `6e834e7`; sample lines in `tests/character-detail-boundary.test.ts` | [r4914021689](https://github.com/franekhenclewski-eng/future-archive-engine/pull/6#discussion_r4914021689) | yes |
-| C-25 | not recorded | Not recorded: the one cleanup of each of the reviews of 16abd05 and 6e834e7 (2 findings); their text is in no recoverable source | not recorded (never triaged) | None on record; never triaged | summary only | n/a |
+| C-25 | `src/engines/deformation/correctives/contact2.ts`:311, `faceCos` | `faceCos` repeats the face cross-product code of `faceNormals` (the claim of H6-9); the one cleanup of this review, raised again at 6e834e7 | not recorded (never triaged) | Text from Graphify's review status for PR #6 at `16abd05` and `6e834e7`. Never triaged; the cleanup was done in `02f6e96` (see H6-9) | summary only | n/a |
 
 ## Pull request 5
 
@@ -351,7 +352,7 @@ Reviewed SHA `2f91ef26c6ecd2888b81033ea63778268de1afeb`. Summary review 63276852
 |---|---|---|---|---|---|---|
 | C-8 | `src/pipeline/dir-lock.ts`:123, `createWhole` | Without hard links, a failed or cut-short lock write leaves an empty lock that blocks later runs for two hours | not recorded (outcome on record) | Outcome on record: an unwritten lock is taken over (`6b97856`) and a failed exclusive write removes its own file (`16abd05`, PR #6 "finding 6"); tests in `tests/dir-lock.test.ts` | [PR #6 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/6) | n/a |
 | C-9 | `src/pipeline/dir-lock.ts`:104, `staleDirLock` | A holder that exited but was never reaped (a zombie) counts as alive, so waiters wait the full two hours | not recorded (outcome on record) | Outcome on record: such a holder is taken over once no thread is left (`5d15a54`, `633b3cf`, `b7cfcdb`); zombie test in `tests/dir-lock.test.ts` | [PR #4 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/4) | n/a |
-| C-10 | `src/pipeline/appearance.ts`:268, `dressBody` | Assets are validated twice on every dress, before the lock and again inside it | not recorded (outcome on record) | Outcome on record: deliberate (removing either call changes behaviour); a comment saying so was added in `5d15a54` | [PR #4 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/4) | n/a |
+| C-10 | `src/pipeline/appearance.ts`:268, `dressBody` | Assets are validated twice on every dress, before the lock and again inside it | not recorded (outcome on record) | Outcome on record (PR #6 description, finding 5): left on purpose, since removing either call changes behaviour; a comment saying so was added in `5d15a54` (PR #4) | [PR #6 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/6) | n/a |
 
 ### Review 2 of `8f3155d`
 
@@ -402,8 +403,8 @@ Reviewed SHA `431be159b3b7d74e7a13bb3e1069463df3e6e1f0`. Summary review 63197286
 | PR3#3 | `src/engines/physics/garment/qc.ts`:68, `garmentQc` (G03) | A very long list of contact diagnostics makes the G03 check throw instead of reporting | not recorded (outcome on record) | Outcome on record: fixed in `968d544` (a fold instead of a spread); test `tests/physics-garment.test.ts` "reports G03 for a solve with more diagnostics than a call takes arguments (review of PR #1)" | [PR #3 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/3) | n/a |
 | PR3#4 | `src/pipeline/exchange.ts`:71, `nearestMap` | The nearest-vertex search stops at the first grid ring that has a candidate and can return a farther vertex | not recorded (outcome on record) | Outcome on record: fixed in `968d544`, refined in `02f6e96`; test `tests/exchange.test.ts` "finds the nearest source when a farther one lies in the first ring" | [PR #3 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/3) | n/a |
 | PR3#5 | `src/pipeline/appearance.ts`:155, `dressBody` (asset key) | The appearance cache ignores asset contents, so changed asset files can reuse an old dressed result | not recorded (outcome on record) | Outcome on record: fixed in `968d544`, completed in `75c8e04` (PR #4); tests in `tests/appearance-cache.test.ts` | [PR #3 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/3) | n/a |
-| PR3#6 | `src/engines/deformation/skinning.ts` (line not recorded), `vertexRotations` | Text not recorded verbatim; per PR #3, `vertexRotations` rotated the offsets of vertices that dual-quaternion skinning leaves at bind | not recorded (outcome on record) | Outcome on record: fixed in `968d544` (identity under the same condition as `skinDualQuaternion`); test `tests/deformation-engine.test.ts` "a vertex DQS leaves at its bind position (weights summing to at most 1e-4) keeps the identity rotation (review of PR #1)" | [PR #3 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/3) | n/a |
-| C-7 | not recorded | Not recorded: the one cleanup of this review; its text is in no recoverable source | not recorded (outcome on record) | None tied to it. The unused `_down` helper of `body_gen.py` was removed in `7e7e35f` (PR #5), which PR #5 describes as answering a repository scan; that it answers this finding is not verified | summary only | n/a |
+| PR3#6 | `src/engines/deformation/skinning.ts`:271, `vertexRotations` | Very small skin weights rotate the offsets of a vertex that the skin leaves in place (per PR #3: a vertex that dual-quaternion skinning leaves at bind) | not recorded (outcome on record) | Outcome on record: fixed in `968d544` (identity under the same condition as `skinDualQuaternion`); test `tests/deformation-engine.test.ts` "a vertex DQS leaves at its bind position (weights summing to at most 1e-4) keeps the identity rotation (review of PR #1)" | [PR #3 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/3) | n/a |
+| C-7 | `src/engines/character/generation/blender/body_gen.py`:767, `_down` | The `_down` helper is defined and never called (cleanup) | not recorded (outcome on record) | Text from Graphify's own finding list for PR #1 at `431be15`. Outcome on record (PR #5 description, listed with the repository-scan findings): the unused `_down` helper was removed in `7e7e35f`; no reply classified this finding | [PR #5 description](https://github.com/franekhenclewski-eng/future-archive-engine/pull/5) | n/a |
 
 ### Review 8 of `fc37a47`
 
@@ -430,7 +431,7 @@ Reviewed SHA `cbfff51e1173f3b5a9ef3418d6a8c2c189aaea84`. Summary review 63197286
 
 ### Review 6 of `7ebce4a`
 
-Reviewed SHA `7ebce4ae7fb01e1dc20d1ca9a3ab3e94501d9fd7`. Summary review 6319728681. Graphify reported 7 findings. Also raised in this review: C-24 item 9, and 2 of the 11 findings of C-24 item 22.
+Reviewed SHA `7ebce4ae7fb01e1dc20d1ca9a3ab3e94501d9fd7`. Summary review 6319728681. Graphify reported 7 findings. Also raised in this review: C-24 item 9. PR1-1 and PR1-2 are the 2 findings of this review that comment 7839102056 counted in C-24 item 22.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -438,6 +439,8 @@ Reviewed SHA `7ebce4ae7fb01e1dc20d1ca9a3ab3e94501d9fd7`. Summary review 63197286
 | C-24 item 15 | `src/engines/character-detail/hair/representations.ts`:337, `buildClumps` | Level L1 pushes guide strands out of the colliders but L0 does not, so guides differ between levels | not recorded (no classification posted) | Related test: `tests/character-detail-hair.test.ts` "L1 clumps do not cut into the head or body where L0 does not". no classification posted | summary only | n/a |
 | C-24 item 16 | `src/engines/character/system/appearance.ts`:834, `appearanceLayers` | Changing equipment leaves the geometry fingerprint unchanged | not recorded (no classification posted) | Related test: `tests/appearance-equipment.test.ts` "its look layer moves, its geometry layer not". no classification posted | summary only | n/a |
 | C-24 item 17 | `src/engines/character/system/gltf-import.ts`:143, `uriKind` | Malformed escaped asset references make the glTF reader throw (the claim of H1-6) | not recorded (no classification posted) | fixed in `431be15` (see H1-6). Also raised at f4f8f9c, fdbcf98 and cbfff51. no classification posted | summary only | n/a |
+| PR1-1 | `src/engines/character-detail/hair/representations.ts`:343, `buildClumps` | L1 clumps report the L0 count of points moved by collision, leaving out the points the L1 pass moves | NEEDS_REPRODUCTION (as one of the findings of C-24 item 22, whose text was not known) | Text from Graphify's review status for PR #1 at `7ebce4a` (an unfinished investigation, 7 bugs). Not reproduced; the file is unchanged since `7ebce4a` | [comment 7839102056](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7839102056) | n/a |
+| PR1-2 | `src/pipeline/appearance.ts`:116 (Graphify's line; the claim concerns `dressBody`) | A changed asset file at the same request path can leave the cached outfit unchanged (the claim of PR3#5) | NEEDS_REPRODUCTION (as one of the findings of C-24 item 22, whose text was not known) | Text from Graphify's review status for PR #1 at `7ebce4a`, as for PR1-1. Raised again at 431be15 as PR3#5, fixed in `968d544` and completed in `75c8e04` | [comment 7839102056](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7839102056) | n/a |
 
 ### Review 5 of `9c524f5`
 
@@ -451,7 +454,7 @@ Reviewed SHA `9c524f5585d4e3a6d3aff2ad9c9f858cc544f96c`. Summary review 63197286
 
 ### Review 4 of `c256f24`
 
-Reviewed SHA `c256f24f998dc28b347651f7c580ab5b6a5dc5d4`. Summary review 6319728681. Graphify reported 7 findings. Also raised in this review: C-24 item 1, and 2 of the 11 findings of C-24 item 22.
+Reviewed SHA `c256f24f998dc28b347651f7c580ab5b6a5dc5d4`. Summary review 6319728681. Graphify reported 7 findings. Also raised in this review: C-24 item 1, and 2 of the 9 findings of C-24 item 22.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -462,7 +465,7 @@ Reviewed SHA `c256f24f998dc28b347651f7c580ab5b6a5dc5d4`. Summary review 63197286
 
 ### Review 3 of `abc8714`
 
-Reviewed SHA `abc871430cef1e4cd76b5d621cec17449619ed02`. Summary review 6319728681. Graphify reported 8 findings. Also raised in this review: 2 of the 11 findings of C-24 item 22.
+Reviewed SHA `abc871430cef1e4cd76b5d621cec17449619ed02`. Summary review 6319728681. Graphify reported 8 findings. Also raised in this review: 2 of the 9 findings of C-24 item 22.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -475,11 +478,11 @@ Reviewed SHA `abc871430cef1e4cd76b5d621cec17449619ed02`. Summary review 63197286
 
 ### Review 2 of `fdbcf98`
 
-Reviewed SHA `fdbcf9867ebdd6c44564e5a3bdbe950fbed6cf2a`. Summary review 6319728681. Graphify reported 6 findings. Also raised in this review: C-24 item 17. C-24 item 22 holds the findings of reviews 2, 3, 4 and 6 whose text is lost.
+Reviewed SHA `fdbcf9867ebdd6c44564e5a3bdbe950fbed6cf2a`. Summary review 6319728681. Graphify reported 6 findings. Also raised in this review: C-24 item 17. C-24 item 22 holds the findings of reviews 2, 3 and 4 whose text is lost.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| C-24 item 22 | not recorded | Not recorded: 11 findings in no recoverable source (5 of fdbcf98; 2 each of abc8714, c256f24 and 7ebce4a) | NEEDS_REPRODUCTION | Check runs give counts only and the summary body was overwritten. Settles with the finding lists on the Graphify review pages (sign-in) or a later review that raises them | [comment 7839102056](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7839102056) | n/a |
+| C-24 item 22 | not recorded | Not recorded: 9 findings in no recoverable source (5 of fdbcf98; 2 each of abc8714 and c256f24). Comment 7839102056 counted 11: the 2 of 7ebce4a, found since in Graphify's review status, are PR1-1 and PR1-2 | NEEDS_REPRODUCTION | Check runs give counts only and the summary body was overwritten; Graphify's review status for abc8714 and c256f24 describes 5 findings each, all of them rows here. Settles with the finding lists on the Graphify review pages (sign-in) or a later review that raises them | [comment 7839102056](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7839102056) | n/a |
 
 ### Review 1 of `f4f8f9c`
 
@@ -511,6 +514,8 @@ threads of PR #7 then all belonged to review 14).
 | C-24 item 15 | 1 | `7ebce4a` | Answered only in an unposted draft | A classification with evidence at HEAD |
 | C-24 item 16 | 1 | `7ebce4a` | Answered only in an unposted draft | A classification with evidence at HEAD |
 | C-24 item 17 | 1 | `7ebce4a` | Answered only in an unposted draft | A classification with evidence at HEAD |
+| PR1-1 | 1 | `7ebce4a` | NEEDS_REPRODUCTION (as part of C-24 item 22) | A reproduction at HEAD, then a classification |
+| PR1-2 | 1 | `7ebce4a` | NEEDS_REPRODUCTION (as part of C-24 item 22); the claim of PR3#5 | A re-check at HEAD, then DUPLICATE of PR3#5 |
 | C-24 item 18 | 1 | `cbfff51` | Answered only in an unposted draft | A classification with evidence at HEAD |
 | C-24 item 19 | 1 | `cbfff51` | Answered only in an unposted draft | A classification with evidence at HEAD |
 | C-24 item 20 | 1 | `cbfff51` | Answered only in an unposted draft | A classification with evidence at HEAD |
@@ -535,7 +540,7 @@ threads of PR #7 then all belonged to review 14).
 | C-10 | 4 | `2f91ef2` | Outcome on record, no classification | A classification with evidence at HEAD |
 | H6-1 | 6 | `16abd05` | Outcome on record, no classification | A classification with evidence at HEAD |
 | H6-2 | 6 | `16abd05` | Outcome on record, no classification | A classification with evidence at HEAD |
-| C-25 | 6 | `16abd05` | Never triaged; text not recorded | The finding text (Graphify review page, sign-in) or a later review that raises it |
+| C-25 | 6 | `16abd05` | Never triaged; the claim of H6-9 | A re-check at HEAD, then a classification (the cleanup is done in `02f6e96`) |
 | H6-3 | 6 | `6e834e7` | Outcome on record, no classification | A classification with evidence at HEAD |
 | H6-4 | 6 | `6e834e7` | Outcome on record, no classification | A classification with evidence at HEAD |
 | H6-5 | 6 | `20bf32f` | Outcome on record, no classification | A classification with evidence at HEAD |
