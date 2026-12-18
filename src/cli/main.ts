@@ -339,7 +339,7 @@ async function main() {
       const id = positional[0];
       const title = opt('title');
       if (!id || !title) throw new Error('usage: retitle <id> --title "New Title" [--rename]');
-      const { retitleProject } = await import('../pipeline/identity.js');
+      const { retitleMoveNote, retitleProject } = await import('../pipeline/identity.js');
       // a scratch projects tree (FAE_PROJECTS_DIR) is retitled there, never in the repository's projects/
       const scratch = scratchProjectsDir();
       const r = retitleProject(id, title, { rename: flag('rename'), projectsRoot: scratch });
@@ -347,12 +347,7 @@ async function main() {
       for (const m of r.moved) console.log(`  moved ${m}`);
       if (!r.changes.length) console.log('  nothing to change');
       console.log(`\n${r.id}: the spec changed, so its script needs a fresh approval (npm run fae -- approve ${r.id} script, by you).`);
-      if (r.moved.length)
-        console.log(
-          !scratch || scratch === paths.projects
-            ? 'Commit the directory move with git (git add -A projects/). History entries keep their old paths.'
-            : `The directory moved in the scratch projects tree ${scratch} (FAE_PROJECTS_DIR), not in the repository's projects/: nothing there needs committing. History entries keep their old paths.`,
-        );
+      if (r.moved.length) console.log(retitleMoveNote(scratch));
       return;
     }
 
