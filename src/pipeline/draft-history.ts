@@ -1,17 +1,18 @@
 /**
- * Draft history: every draft or preview run keeps its own copy of what was reviewed, so a later run does not
- * overwrite the evidence of an earlier one (until now output/<id>/final/<id>.<quality>.mp4 and output/<id>/qc/
- * were replaced by each run, and production.json kept only the hash of a file that no longer existed).
+ * Draft history (legacy): until the catalogue, every draft or preview run kept its own copy of what was reviewed, so a
+ * later run did not overwrite the evidence of an earlier one:
  *
  *   output/<id>/history/<quality>/<runId>/
  *     film.mp4  captions.srt  qc-report.json  contact-sheet.jpg  manifest.json
  *
  * manifest.json records the run, the film's sha256 (the same hash production.json and reviews bind to), the spec
- * hash and the files. The newest DRAFT_HISTORY_KEEP runs per quality are kept (a preview film is ~5–15 MB).
+ * hash and the files. The newest DRAFT_HISTORY_KEEP runs per quality were kept.
  *
- * Final-quality films are NOT archived here: approval binds to the exact file's hash, delivery copies it out
- * (fae deliver), and a final is large. A draft is never approvable, so its history is review evidence only.
- * Like all of output/, the history does not survive the cloud container (CLAUDE.md); production.json does.
+ * New runs no longer write it: the register stage makes a catalogue version of every film, of every quality, finals
+ * included (output/<id>/outputs/v<NNNN>-<quality>/, catalogue.ts; ADR-040), and catalogue.ts prunes the bytes of the
+ * same DRAFT_HISTORY_KEEP newest unpinned versions per quality (finals are never pruned). `listDrafts` still reads the
+ * history older runs left (`fae status`); archiveDraft is kept for them and is no longer called. Like all of output/,
+ * the history does not survive the cloud container (CLAUDE.md); production.json does.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,6 +36,8 @@ export function historyDir(projectId: string, quality: string, root = outDir(pro
 /**
  * Copy a finished draft/preview run into the history and prune older runs of the same quality.
  * `files` maps the archived name to the source path; missing sources are skipped. Returns the run directory.
+ *
+ * @deprecated no longer called: the register stage makes a catalogue version of every film (catalogue.ts registerVersion).
  */
 export function archiveDraft(opts: {
   projectId: string;
