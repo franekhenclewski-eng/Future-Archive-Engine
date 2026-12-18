@@ -238,6 +238,8 @@ describe('safe asset import', () => {
     expect(r.findings.filter((f) => f.severity === 'error')).toEqual([]);
     expect(r.summary).toMatchObject({ name: 'suit', objFile: 'suit.obj', vertices: 2, nonConvex: 0, deleteVerts: 13, zDepth: 50, licence: 'CC0-1.0' });
     expect(r.findings.some((f) => /render mask only/.test(f.message))).toBe(true);
+    // the count is of base-mesh indices (bounded by baseVertices, helper vertices included), not of body vertices
+    expect(r.findings.find((f) => /^delete_verts lists/.test(f.message))?.message).toMatch(/^delete_verts lists 13 base-mesh vertices, helpers included: /);
   });
 
   it('counts fitted vertices with a negative barycentric weight (shoes: extrapolated fitting)', () => {

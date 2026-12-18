@@ -25,7 +25,8 @@ Information findings that are not errors:
 
 - **Non-convex fitting:** the number of fitted vertices with a negative barycentric weight (`nonConvex`). Such
   vertices are fitted on the final body, never moved by blended bone transforms ([CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md)).
-- **`delete_verts`:** how many body vertices it lists.
+- **`delete_verts`:** how many base-mesh vertices it lists, helper vertices included (indices are bounded by the
+  base mesh, as the fitting's are); the render mask hides only the body vertices among them.
 
 ## Licence
 
