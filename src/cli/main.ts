@@ -359,7 +359,8 @@ async function main() {
       const files = await renderStills(
         spec,
         shots.map((s) => ({ shotId: s.split(':')[0], time: Number(s.split(':')[1] ?? 1) })),
-        QUALITY[(opt('quality') as QualityName) ?? 'preview'],
+        // default preview; a given --quality goes through qualityOpt, which refuses an unknown name
+        QUALITY[opt('quality') === undefined ? 'preview' : qualityOpt()],
         path.join(paths.output, id, 'stills'),
         new Logger('stills'),
       );

@@ -1,7 +1,9 @@
 // The `fae` command modules (src/cli/commands/*.ts, src/cli/command.ts): every module is discovered, the help text
-// lists each of them in its section, and produce/render parse --frames and --audio into run options.
+// lists each of them in its section, produce/render parse --frames and --audio into run options, and `stills` refuses an
+// unknown --quality.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/cli/args.js';
@@ -68,4 +70,27 @@ describe('fae command modules', () => {
     // a value option: the value is not taken for the project id
     expect(a('--frames', 'png').positional).toEqual(['x']);
   });
+
+  // Regression (Graphify review of pull request 7, G7-40): `stills` indexed QUALITY with the raw --quality value, so an
+  // unknown name passed undefined to renderStills. It built the runtime, launched Chromium, failed with "Cannot read
+  // properties of undefined (reading 'width')" and then did not exit, as the browser it had launched was left open.
+  it('stills refuses an unknown --quality before it renders, naming the qualities', () => {
+    const id = 'testbed-tablet-grip';
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-stills-quality-'));
+    try {
+      fs.mkdirSync(path.join(root, 'projects', id), { recursive: true });
+      fs.copyFileSync(path.join(REPO, 'testbeds', id, 'project.json'), path.join(root, 'projects', id, 'project.json'));
+      const tsx = path.join(REPO, 'node_modules', '.bin', 'tsx');
+      const r = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'main.ts'), 'stills', id, 'S01:1', '--quality=bogus'], {
+        encoding: 'utf8',
+        timeout: 30_000,
+        env: { ...process.env, FAE_PROJECTS_DIR: path.join(root, 'projects'), FAE_OUTPUT_DIR: path.join(root, 'output') },
+      });
+      expect(r.stderr).toContain('unknown quality "bogus" (draft, preview, high, final)');
+      expect(r.status).toBe(1);
+      expect(fs.existsSync(path.join(root, 'output', id, 'stills'))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
