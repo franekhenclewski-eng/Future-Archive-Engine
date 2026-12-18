@@ -164,7 +164,8 @@ await step('artefacts', async (item) => {
     const specId = JSON.parse(fs.readFileSync(path.join(ROOT, spec), 'utf8')).identity?.id;
     if (specId !== id) return { status: 'fail', reason: `${spec} names identity ${specId}, not ${id}` };
     const r = exec(item.id, TSX, ['src/cli/character.ts', 'generate', spec, '--no-index', '--no-views', ...(opts.reuse ? [] : ['--force'])]);
-    const m = new RegExp(`^${id}: request ([0-9a-f]{16}), geometry ([0-9a-f]+), Blender (\\S+)( \\(cached\\))?`, 'm').exec(r.text);
+    const c = B.characterLine('generate', id, r.text);
+    const m = c && [null, c.first, c.second, c.blender, c.cached];
     const dir = m && path.join(ROOT, 'output', '_characters', id, m[1]);
     // exit 1 also when the generator's own C1/C4/C10 gate fails: the body is made; the gate lines are evidence
     if (!m || !fs.existsSync(path.join(dir, 'result.json')) || !fs.existsSync(path.join(dir, 'body.blend')))
@@ -175,6 +176,8 @@ await step('artefacts', async (item) => {
       status: 'pass',
       reason: `${rel(dir)}: geometry ${m[2]}, Blender ${m[3]}${m[4] ? ' (cached, --reuse)' : ''}; generator gates: ${gates}`,
       evidence: { dir: rel(dir), requestHash: m[1], geometryHash: m[2], blender: m[3], cached: !!m[4], gates, exitCode: r.code },
+      // a cached body (--reuse) was not made in this run: Blender did not execute the item
+      ran: c.ran,
       log: r.log,
       seconds: r.seconds,
     };
@@ -190,7 +193,8 @@ await step('artefacts', async (item) => {
     fs.writeFileSync(file, JSON.stringify(appearance, null, 1));
     const bodyDir = state.bodies[d.body];
     const r = exec(item.id, TSX, ['src/cli/character.ts', 'dress', bodyDir, file, '--no-index', ...(opts.reuse ? [] : ['--force'])]);
-    const m = new RegExp(`^${id}: body (\\S+), appearance ([0-9a-f]+), Blender (\\S+)( \\(cached\\))?`, 'm').exec(r.text);
+    const c = B.characterLine('dress', id, r.text);
+    const m = c && [null, c.first, c.second, c.blender, c.cached];
     const base = path.join(bodyDir, 'appearance');
     const dir =
       m &&
@@ -206,6 +210,7 @@ await step('artefacts', async (item) => {
       status: 'pass',
       reason: `${rel(dir)}: appearance ${m[2]}, Blender ${m[3]}${m[4] ? ' (cached, --reuse)' : ''}; appearance checks ${checks} pass`,
       evidence: { dir: rel(dir), fingerprint: m[2], blender: m[3], cached: !!m[4], checks, exitCode: r.code },
+      ran: c.ran,
       log: r.log,
       seconds: r.seconds,
     };

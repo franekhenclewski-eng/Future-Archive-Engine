@@ -319,6 +319,20 @@ export function rigExportResult(text) {
   return problems.length ? { status: 'fail', reason: `${problems.join('; ')}: ${line}` } : { status: 'pass', reason: line };
 }
 
+/**
+ * The line `character generate` or `character dress` prints for a character: `<id>: request <hash>, geometry <hash>,
+ * Blender <v>[ (cached)]` or `<run id>: body <hash>, appearance <hash>, Blender <v>[ (cached)]`. A cached character
+ * (`--reuse`) was not made in this run, so Blender did not execute the item (`ran: false`).
+ * @param {'generate' | 'dress'} kind
+ * @param {string} id the body id (generate) or the e2e run id (dress)
+ * @param {string} text the command's output
+ */
+export function characterLine(kind, id, text) {
+  const head = kind === 'generate' ? 'request ([0-9a-f]{16}), geometry ([0-9a-f]+)' : 'body (\\S+), appearance ([0-9a-f]+)';
+  const m = new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: ${head}, Blender (\\S+)( \\(cached\\))?`, 'm').exec(String(text));
+  return m ? { first: m[1], second: m[2], blender: m[3], cached: Boolean(m[4]), ran: !m[4] } : null;
+}
+
 /** The mirror line `run` prints: `<id> C10 mirror (<stack>): <b>/<n> before, <a>/<n> after`. */
 export function mirrorCounts(text) {
   const m = /C10 mirror \(([^)]*)\): (\d+)\/(\d+) before, (\d+)\/(\d+) after/.exec(String(text));

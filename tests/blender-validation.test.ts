@@ -289,6 +289,22 @@ describe('exit code and report', () => {
     expect(B.blenderExecuted({ blender: 'reads' }, { status: 'pass' })).toBe(false);
   });
 
+  it('regression: a character the generator cache already held (--reuse) was not made by Blender in this run', () => {
+    // the report said Blender ran a cached generate (1.3 s, no Blender process) like a fresh one
+    const gen = 'e2e-03-senior-petite: request 6e3157821739d8bd, geometry 3f23daf4823609e9, Blender 5.0.1';
+    expect(B.characterLine('generate', 'e2e-03-senior-petite', `x\n${gen}\n`)).toEqual({ first: '6e3157821739d8bd', second: '3f23daf4823609e9', blender: '5.0.1', cached: false, ran: true });
+    const cached = B.characterLine('generate', 'e2e-03-senior-petite', `${gen} (cached)`)!;
+    expect(cached).toMatchObject({ cached: true, ran: false });
+    expect(B.blenderExecuted({ blender: 'runs' }, { status: 'pass', ran: cached.ran })).toBe(false);
+    expect(B.characterLine('dress', 'e2e-03', 'e2e-03: body 3f23daf4823609e9, appearance 897de573006fcb3f, Blender 5.0.1 (cached)')).toMatchObject({
+      second: '897de573006fcb3f',
+      cached: true,
+      ran: false,
+    });
+    // another body's line is not this body's (e2e-01-standard is a prefix of e2e-01-standard-field)
+    expect(B.characterLine('generate', 'e2e-01-standard', 'e2e-01-standard-field: request 0123456789abcdef, geometry 01, Blender 5.0.1')).toBeNull();
+  });
+
   it('parses its arguments; a partial run is possible but never exits 0', () => {
     expect(B.parseArgs(['--only', 'V3,env', '--write-c10'])).toMatchObject({ only: ['V3', 'env'], writeC10: true, reuse: false, threads: 3 });
     expect(() => B.parseArgs(['--only'])).toThrow(/--only needs a list/);
