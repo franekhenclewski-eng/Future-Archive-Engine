@@ -269,6 +269,19 @@ cycles engine changelogs.
   `https://git.example.org/git/team/project.git` gave `team/project`, with the same effect on steps P2 and P4. Test
   "reads a local git proxy's /git/<owner>/<name> remote only on a loopback host" in `tests/verify.test.ts` (failed on
   the old code).
+- `fae retitle` with the title a film already has asks for no fresh script approval. It printed "nothing to change"
+  and then "the spec changed, so its script needs a fresh approval", while no field of the spec had changed, so the
+  script hash an approval is bound to was the same and the approval still held. Test "retitle with the current title
+  asks for no fresh approval; a new title does" in `tests/paths.test.ts` (failed on the old code).
+- `fae retitle` that changes nothing writes no file. It still rewrote `project.json` in its own layout, so the
+  `1.0` values of `projects/archive-001-the-last-signal/project.json` became `1` (a diff in a tracked file, under
+  "nothing to change"), and wrote a `script.md` into testbeds that have none. Test "retitle with nothing to change
+  writes nothing" in `tests/identity.test.ts` (failed on the old code).
+- `npm run verify` reads the newer of two `ci.yml` runs for HEAD that were created in the same second for the same
+  event. `created_at` has whole seconds, and `readCi` kept the run the GitHub API listed first, so the CI verdict
+  described the older run when the API listed the lower id first; it now keeps the higher id, as `ciVerdict` does.
+  Test "verify.mjs reads the newer of two ci.yml runs created in the same second, whatever order the API lists them
+  in" in `tests/verify.test.ts` (failed on the old code).
 
 ### Internal review of the pull request 7 changes
 

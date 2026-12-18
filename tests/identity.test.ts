@@ -80,6 +80,28 @@ describe('project identity', () => {
     }
   });
 
+  // Regression (verification of G7-37, Graphify review of pull request 7): `retitle` with the title a film already has
+  // printed "nothing to change" and still rewrote project.json in its own layout (projects/archive-001's `1.0` became
+  // `1`, a diff in a tracked file) and wrote a script.md where there was none.
+  it('retitle with nothing to change writes nothing', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-retitle-noop-'));
+    try {
+      const projects = path.join(root, 'projects');
+      const dir = path.join(projects, 'archive-001-the-last-signal');
+      fs.mkdirSync(dir, { recursive: true });
+      const text = JSON.stringify(raw001()); // one line: not the layout retitle writes
+      fs.writeFileSync(path.join(dir, 'project.json'), text);
+      for (const rename of [false, true]) {
+        const r = retitleProject('archive-001-the-last-signal', 'The Last Signal', { rename, projectsRoot: projects, outputRoot: path.join(root, 'output'), series });
+        expect(r).toEqual({ oldId: 'archive-001-the-last-signal', id: 'archive-001-the-last-signal', changes: [], moved: [] });
+        expect(fs.readFileSync(path.join(dir, 'project.json'), 'utf8')).toBe(text);
+        expect(fs.readdirSync(dir)).toEqual(['project.json']);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   // Regression (Graphify review of pull request 7, follow-up of G7-24): the git step after `retitle --rename` was printed
   // only when FAE_PROJECTS_DIR was spelled exactly as the checkout's projects/. Reached through a link, or naming
   // testbeds/, the tracked tree moved while the command said it was a scratch tree with nothing to commit.
