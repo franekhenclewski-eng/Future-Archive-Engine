@@ -528,6 +528,30 @@ describe('scheduler: disk admission and resident memory (ADR-043)', () => {
     expect(calls).toHaveLength(3);
   });
 
+  it('counts a resumed job\'s bytes in flight over the frames it renders, not over all its frames (the reused ones are no writes)', async () => {
+    const f = fakes();
+    const calls: Array<[number, number]> = [];
+    const g = graph([
+      // 100 frames, 90 of them kept from an earlier run: its 1000 bytes are for the 10 frames it renders
+      { id: 'S1', slots: { chromium: 1, diskBytes: 1000 } },
+      { id: 'S2', slots: { chromium: 1, diskBytes: 1000 } },
+      { id: 'S3', slots: { chromium: 1, diskBytes: 1000 } },
+    ]);
+    g.jobs.S1.progress = { done: 0, total: 100, reused: 90, unit: 'frames' };
+    const h = start(g, f.exec, { slots: { chromium: 2 }, disk: (bytes, inFlight) => (calls.push([bytes, inFlight]), { ok: true }) });
+    await flush();
+    expect(calls).toEqual([
+      [1000, 0],
+      [1000, 1000], // S1 has rendered nothing yet
+    ]);
+    f.ctx('S1').progress(5, 100); // 5 of the 10 frames it renders
+    await f.finish('S2');
+    expect(calls.at(-1)).toEqual([1000, 500]); // half its bytes are still to come, not 95 % of them
+    await f.finish('S1');
+    await f.finish('S3');
+    expect((await h.promise).status).toBe('done');
+  });
+
   it('refuses a job the disk will not hold once the bytes in flight are counted, as a disk-full error (never retried)', async () => {
     const f = fakes();
     const g = graph([

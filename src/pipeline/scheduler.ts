@@ -272,15 +272,20 @@ export async function runJobs(graph: JobGraph, executors: Executors, opts: RunJo
     peakRssMB = Math.max(peakRssMB ?? 0, v);
     for (const id of running.keys()) jobs[id].peakRssMB = Math.max(jobs[id].peakRssMB ?? 0, v);
   };
-  /** what the jobs in flight have still to write: their diskBytes less the share their progress says is done */
+  /**
+   * what the jobs in flight have still to write: their diskBytes less the share their progress says is done. A job's
+   * diskBytes are for the units it has to make (its total less those it reuses), and its progress counts the units it
+   * made in this attempt: the share is done / (total − reused), never done / total, which would count the reused units
+   * as written and keep most of a resumed job's bytes in flight after it has written them
+   */
   const inFlightBytes = () => {
     let n = 0;
     for (const id of running.keys()) {
       const j = jobs[id];
       const bytes = Math.max(0, j.slots.diskBytes ?? 0);
-      const total = j.progress?.total ?? 0;
-      const done = Math.min(total, Math.max(0, j.progress?.done ?? 0));
-      n += total > 0 ? bytes * (1 - done / total) : bytes;
+      const toMake = Math.max(0, (j.progress?.total ?? 0) - Math.max(0, j.progress?.reused ?? 0));
+      const done = Math.min(toMake, Math.max(0, j.progress?.done ?? 0));
+      n += toMake > 0 ? bytes * (1 - done / toMake) : bytes;
     }
     return Math.ceil(n);
   };

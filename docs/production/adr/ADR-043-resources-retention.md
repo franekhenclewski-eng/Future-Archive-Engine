@@ -50,7 +50,8 @@ few GB of them. Before this change:
   `slots.diskBytes`: the frames it still has to render times the frame size (benchmark, else the PNG bound;
   `renderJobDiskBytes`). A streaming Three.js job carries none and is never checked.
 - Before such a job starts, the scheduler asks `disk(bytes, inFlight)`, where `inFlight` is what the running jobs still
-  have to write (`diskBytes × (1 − done/total)`). `diskCheck` admits when `free ≥ bytes + inFlight + reserve`, with the
+  have to write (`diskBytes × (1 − done/(total − reused))`: a job's bytes are for the frames it renders, and its
+  progress counts only those). `diskCheck` admits when `free ≥ bytes + inFlight + reserve`, with the
   reserve from `config/render.json` `frames.reserveMB` (2 048 MiB). A free space that cannot be read admits (the check
   says so).
 - A refusal is a `DiskAdmissionError` (a `DiskFullError`, which is a `PermanentError`): no job starts after it, the jobs
@@ -96,8 +97,8 @@ when its owner has ended:
 | Temporary | Owner | Ended when |
 |---|---|---|
 | `<shot>.<runId>.partial.mp4`, `outputs/v####-q.tmp-<runId>/`, frame-writer temporaries tagged with a run | the run | it is not the current run (the lock proves no other run is alive) |
-| `.<name>.<pid>-<hex>.fae-tmp` (atomic writes) | the process | its pid is gone; a file of another boot after 10 minutes |
-| `.<name>.<pid>-<bootId>-<hex>.fae-tmp` (record writes) | the process on that boot | its pid is gone on this boot, or the boot differs |
+| `.<name>.<pid>-<hex>.fae-tmp` (atomic writes) | the process | its pid is gone (the name has no boot: a pid that another process has taken since keeps the file) |
+| `.<name>.<pid>-<bootId>-<hex>.fae-tmp` (record writes) | the process on that boot | its pid is gone on this boot; on another boot, once the file is 10 minutes old |
 | `<shot>.mp4.partial.mp4`, `final/<id>[.q].partial.mp4` | a run (no tag) | always (only runs write them, and the lock holds) |
 
 Partial MP4s are looked for only in `shots/<q>/` and `final/`; `delivery/` is never swept (deliver takes no run lock);
@@ -123,8 +124,10 @@ them. Temporary files are always swept. The invariants, enforced in `planClean` 
 
 `shots` removes intermediates of shots the spec no longer has, unrecorded files and files that fail verification.
 `versions` also lists orphan version directories (no catalogue entry); they are removed only with `--yes`, never
-adopted. `outbox` removes staging of versions the catalogue does not have, and of deliveries whose retrieval is
-confirmed (`automated` or `user-confirmed`).
+adopted. A production without a catalogue has no orphans: every version directory stays, because a pinned version
+cannot be told from an orphan without it. `outbox` removes the staging `v<NNNN>-<target>/` of a version the catalogue
+does not have, and of a version whose latest outbox send to that target is confirmed as retrieved (`automated` or
+`user-confirmed`); a staging whose send is not recorded yet (a send in progress) or not confirmed stays.
 
 ### Render report (journal.ts, runner.ts)
 
@@ -169,9 +172,9 @@ every ARCHIVE output, verdict and default.
 - A run with kept frames on a nearly full disk ends `interrupted` early instead of failing late.
 - The `jobs.json` peak RSS of a job is shared with the jobs that ran beside it; the report says so.
 - Free-space figures include every writer on the file system, not only the run.
-- `fae clean` refuses while a run holds the lock; `fae deliver` (no run lock) and `fae clean outbox` should not run at
-  the same time on one project (a staging directory being written could be judged removable once its version has no
-  catalogue entry).
+- `fae clean` refuses while a run holds the lock. `fae deliver` takes no run lock: an outbox staging directory it is
+  writing stays, because its send is not recorded yet (or not confirmed). Every writer under `output/<id>/` taking the
+  run lock is still to do (see Differences from the plan).
 - Tests: `tests/scheduler.test.ts` (admission and sampling), `tests/render-stage.test.ts` (the stage's disk check, the
   kept-frame plan, the job and stage peaks), `tests/disk-full.test.ts` (ENOSPC in a fake executor, in a stage, in an
   atomic write, and from ffmpeg's message: never retried, run `interrupted`), `tests/clean.test.ts` (the five
