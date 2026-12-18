@@ -30,10 +30,10 @@ numbered section means it is not tagged; tags and releases are the owner's.
   doubt stays and is listed in the stage report. Kept records, remote branches, pull requests and everything films need
   are never removed. The steps are in `docs/DEVELOPMENT.md`, "Clean-up after a stage".
 - Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` now covers reviews up to review 16 of pull request 7 (`162e088`)
-  and reviews 1 to 3 of pull request 15 (`33b17ff`, `2c4e2de`, `a8e926d`). It holds 173 rows for 207 findings and 23
-  claims raised more than once, and 10 rows (31 findings) are still open. All six findings of review 16 are false
-  positives, each checked again at the reviewed commit. Five repeat earlier claims: G7-9, G7-30 and R12-1, R14-4 and
-  R15-1, C-21, and C-19. The sixth, R16-4, is a new claim about the intended wait of `run` in
+  and reviews 1 to 4 of pull request 15 (`33b17ff`, `2c4e2de`, `a8e926d`, `87b7248`). It holds 178 rows for 212
+  findings and 23 claims raised more than once, and 10 rows (31 findings) are still open. All six findings of review
+  16 are false positives, each checked again at the reviewed commit. Five repeat earlier claims: G7-9, G7-30 and
+  R12-1, R14-4 and R15-1, C-21, and C-19. The sixth, R16-4, is a new claim about the intended wait of `run` in
   `scripts/lib/verify-run.mjs`. Graphify's formal verification of `162e088` again names the `seated_legs` fix of C-24
   item 10 (`b38f829`), which is not a finding. R15-1's thread has now been answered and resolved, so R15-1 is no
   longer open, and the rows of R15-2 and R15-3 now link the review 15 triage comment.

@@ -60,8 +60,8 @@ checks the format of this file.
 
 ## Scope
 
-- The reviews of pull requests 1 to 9, up to review 16 of PR #7 (`162e088`), and reviews 1 to 3 of PR #15 (`33b17ff`,
-  `2c4e2de`, `a8e926d`): 207 findings as Graphify counted them, in 173 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
+- The reviews of pull requests 1 to 9, up to review 16 of PR #7 (`162e088`), and reviews 1 to 4 of PR #15 (`33b17ff`,
+  `2c4e2de`, `a8e926d`, `87b7248`): 212 findings as Graphify counted them, in 178 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
   review of the same pull request is named in that review's header and in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
   and PR #6 descriptions). They were not raised in a pull request review.
@@ -72,7 +72,7 @@ Claims raised more than once. Check a new finding against this table first.
 
 | Claim (own words) | Where | Raised as | Classification | Why it does not hold | Pinning test |
 |---|---|---|---|---|---|
-| A background process that stays in the command's own process group and holds its output makes `run` wait for it (for ever with no limit; until the limit, then `timedOut`, with one) | `scripts/lib/verify-run.mjs`, `run` (`afterExit`) | R16-4, P15-1 | FALSE_POSITIVE (P15-1 checked at `abe5aa0`) | Such a process is part of the command: what it writes later is the command's output, and while it runs the command has not finished. With no limit `run` waits for it, as Node's `close` event does; with one, the limit ends the whole group and the result says `timedOut`. Only a process that left the group is not waited for (the one-second grace of `af42a6d`). | `tests/verify.test.ts` "a command that exits while a process of its own group holds the output waits for that process, and the limit ends it" |
+| A background process that stays in the command's own process group and holds its output makes `run` wait for it (for ever with no limit; until the limit, then `timedOut`, with one) | `scripts/lib/verify-run.mjs`, `run` (`afterExit`) | R16-4, P15-1, P15-9 | FALSE_POSITIVE (P15-1 checked at `abe5aa0`; P15-9 also DUPLICATE of P15-1, checked at `dfce8ea`) | Such a process is part of the command: what it writes later is the command's output, and while it runs the command has not finished. With no limit `run` waits for it, as Node's `close` event does; with one, the limit ends the whole group and the result says `timedOut`. Only a process that left the group is not waited for (the one-second grace of `af42a6d`). | `tests/verify.test.ts` "a command that exits while a process of its own group holds the output waits for that process, and the limit ends it" |
 | A path next to a space is not redacted, because the `String.raw` boundary class is read as a backslash and an `s` | `src/core/paths.ts`, `BEFORE` / `AFTER` | G7-13, G7-21, G7-25, G7-26, G7-27, G7-31, G7-32, G7-38, G7-45, G7-46, R14-7, R14-3 (R14-6 reads `\x1b` the same wrong way) | FALSE_POSITIVE (each repeat also DUPLICATE of the earlier ones) | `String.raw` keeps a backslash and an `s`, which `new RegExp` reads as the whitespace class; the real function redacts paths before and after a space at each reviewed commit. | `tests/local-paths.test.ts` "writes the home directory as ~" and "writes the checkout as `.`, wherever it appears in a tool message" |
 | `redact` misses a path at a space, quote, full stop or JSON escape, because its boundary pattern is mis-escaped | `scripts/lib/verify-steps.mjs`, `redact` | G7-20, G7-33, G7-34, G7-36, G7-43, G7-44 | FALSE_POSITIVE as to the cause; G7-33 also had a real symptom in the JSON report (fixed in `99a6250`) | The pattern comes from a normal string literal whose doubled backslashes become one, so the classes mean what they should; the real `redact` redacts each example. | `tests/verify.test.ts` "redacts the repository and home paths, longest first, only at path boundaries" |
 | Two machines with the same host name (`vm`) take over each other's live run lock because their boot ids differ | `src/pipeline/dir-lock.ts`, `fromAnotherBoot` / `staleDirLock` | C-21, PR7-3, S11-1, R12-3, R13-1, R16-5 | FALSE_POSITIVE (PR7-3 also DUPLICATE of C-21, classified at `1ec0dc8`; R16-5 also DUPLICATE of C-21, checked at `162e088`) | The lock contract tells hosts apart by host name and requires machines that share a directory to have different ones; within it the boot rule only takes the lock of a machine that has booted since. | `tests/dir-lock-boot.test.ts` "counts an owner of this host name from another boot as ended, even with a live pid and start time" |
@@ -99,10 +99,27 @@ Claims raised more than once. Check a new finding against this table first.
 ## Pull request 15
 
 Graphify posted no inline comment and no summary review for `33b17ff`, `2c4e2de` or `a8e926d`: their findings are in the
-check run "Graphify" of each commit and on its review page (read through Graphify's review status). Our triage is in the pull
+check run "Graphify" of each commit and on its review page (read through Graphify's review status). Its review of
+`d1b0f9a` failed ("Repository checkout failed") and reported nothing. For `87b7248` it posted summary review 6417861080
+and inline review 6417863763. Our triage is in the pull
 request comments [7851288576](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851288576) (review 1),
 [7851635581](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7851635581) (review 2) and
-[7852475797](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7852475797) (review 3).
+[7852475797](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7852475797) (review 3) and
+[7853300694](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7853300694) (review 4, with a reply in each inline thread).
+
+### Review 4 of `87b7248`
+
+Reviewed SHA `87b7248b236e73251a797c47cc3d638058e386ae`. Summary review 6417861080, inline review 6417863763. Graphify
+reported 5 findings (3 P2, 2 P3). P15-9 repeats the claim of P15-1; P15-7 is a false positive; the fixes of P15-8 and
+P15-10 are in `96ce3ae`, that of P15-11 in `dfce8ea`. Each inline thread has a reply and is resolved.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P15-7 | `src/cli/lookdev-story-sheet.ts`:23, `storySheetGraph` | A frame whose aspect ratio differs from the tile's is stretched to the tile | FALSE_POSITIVE | The only caller, `lookdev-story`, tiles stills that `renderStills` makes at a profile of `src/engines/render/profiles.ts` (1080x1920, 810x1440, 540x960 or 360x640: all 9:16) into 270x480 tiles (9:16), so a frame is scaled, never stretched; the `scale` filter is the one `lookdev-story.ts` had at `42e1ce8` (line 55). `dfce8ea` states in `StorySheetLayout` that a tile has the frames' aspect ratio | [r4983109880](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#discussion_r4983109880) | yes |
+| P15-8 | `scripts/lib/verify-steps.mjs`:513, `testStepStatus` | A timeout re-run that an outside signal ends after it wrote a report with no failure is reported as "failed again" (and a first run so ended as a fail) | STILL_OPEN | fixed in `96ce3ae` (a run that exits 129, 130 or 143 with a report that shows no failure is blocked, first run and re-run). `tests/verify.test.ts` "a re-run that an outside signal ended (exit 129, 130 or 143, no JSON report) is blocked, never "failed again"" gains both cases for the three signals; with the `verify-steps.mjs` of `87b7248` it fails (`expected { status: 'fail', … } to deeply equal { status: 'blocked', … }`) | [r4983109894](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#discussion_r4983109894) | yes |
+| P15-9 | `scripts/lib/verify-run.mjs`:121, `run` | A command that exits 0 within its limit is reported as timed out when a background process of its own group keeps the output open | FALSE_POSITIVE; DUPLICATE of P15-1 | The claim of P15-1, on the next line; `run` is unchanged in that respect, and the pin of P15-1 passes at `dfce8ea`. See "Recurring claims" | [r4983109634](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#discussion_r4983109634) | yes |
+| P15-10 | `scripts/lib/verify-run.mjs`:116, `afterExit` | After a command exits, `run` stops reading up to two seconds after the last process of its group is gone, not the one second it states | STILL_OPEN | fixed in `96ce3ae` (the group is looked at every 100 ms, `GROUP_POLL_MS`, before the one-second grace starts). Test `tests/verify.test.ts` "stops reading about OUTPUT_GRACE_MS after the last process of the group is gone, not a whole poll later" (the group simulated through `process.kill(-pgid, 0)`, so the system's reaping of orphans does not time it): with the `verify-run.mjs` of `87b7248` the call returned 1932 ms after the group was gone (expected under 1500) | [r4983109906](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#discussion_r4983109906) | yes |
+| P15-11 | `tests/appearance.test.ts`:292 | The span-count test bounds a 50 000-line parse by wall-clock time, so it can fail on a slow machine | STILL_OPEN | fixed in `dfce8ea`: the clock is gone; one range of 100 million vertices separates the two counts (a JavaScript `Set` of every vertex throws at 2^24 entries, `RangeError: Set maximum size exceeded`, while merging spans counts it at once); test `tests/appearance.test.ts` "counts the vertices of overlapping spans without a value per vertex, so huge or many full-mesh ranges stay cheap" | [r4983109914](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#discussion_r4983109914) | yes |
 
 ### Review 3 of `a8e926d`
 
