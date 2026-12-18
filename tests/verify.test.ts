@@ -773,9 +773,7 @@ describe('npm run verify: git, environment and report helpers', () => {
     expect(redact('at file:///work/fae/x.ts:1:2\n/root/y\r\n\t/root/z', pairs)).toBe('at file://./x.ts:1:2\n~/y\r\n\t~/z');
     // and what tool output and the JSON report put right before a path: a colour code, a JSON escape
     expect(redact(' RUN  v5 \x1b[90m/work/fae/tests\x1b[39m', pairs)).toBe(' RUN  v5 \x1b[90m./tests\x1b[39m');
-    expect(redact(JSON.stringify({ out: 'a\n/work/fae/x\t/root/y\r/root/z', colour: '\x1b[2m/root/w' }), pairs)).toBe(
-      JSON.stringify({ out: 'a\n./x\t~/y\r~/z', colour: '\x1b[2m~/w' }),
-    );
+    expect(redact(JSON.stringify({ out: 'a\n/work/fae/x\t/root/y\r/root/z', colour: '\x1b[2m/root/w' }), pairs)).toBe(JSON.stringify({ out: 'a\n./x\t~/y\r~/z', colour: '\x1b[2m~/w' }));
   });
 
   it('starts where the system knows no home directory: os.homedir() throws (HOME unset, a user with no passwd entry) (G7-28)', () => {
