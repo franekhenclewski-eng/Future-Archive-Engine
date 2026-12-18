@@ -224,6 +224,10 @@ describe('register stage', () => {
     const v1 = readCatalogue(ID)!.entries[0];
     expect(filmOf(v1)!.validation).toMatchObject({ ok: true });
     expect(v1.outputs.map((x) => x.kind)).toContain('validation');
+    // what was not checked is said: the film registered could not be compared with the one validated
+    expect(ctx.log.records.filter((r) => r.level === 'warn').map((r) => r.msg)).toEqual([
+      'the run journal has no SHA-256 of the validated film: the film registered is not compared with the one validated',
+    ]);
   }, 60_000);
 
   it('registers a film QC failed as qc-failed: kept as evidence, and the run still names its version', async () => {

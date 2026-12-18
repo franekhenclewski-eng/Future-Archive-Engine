@@ -561,6 +561,54 @@ describe('registerVersion', () => {
     expect(findOrphans(ID, cat())).toEqual([{ name: 'v0002-draft', reason: expect.stringContaining('a version directory without a catalogue entry') }]);
   }, 60_000);
 
+  it('refuses a run id that is not a plain name: nothing is reserved, and no directory outside outputs/ is made or removed', async () => {
+    // the temporary directory is outputs/v0001-draft.tmp-<runId>: this one would have been output/victim, removed first
+    const victim = path.join(path.dirname(outDir(ID).base), 'victim');
+    fs.mkdirSync(victim, { recursive: true });
+    fs.writeFileSync(path.join(victim, 'keep.txt'), 'another production');
+    for (const runId of ['x/../../../victim', '..', 'a b', ''])
+      await expect(register({ runId }), runId).rejects.toThrow(`run id ${JSON.stringify(runId)} is not a plain name: it cannot be registered`);
+    expect(fs.readFileSync(path.join(victim, 'keep.txt'), 'utf8')).toBe('another production');
+    expect(readCatalogue(ID)).toBeUndefined();
+    expect(fs.existsSync(outDir(ID).outputs)).toBe(false);
+  }, 60_000);
+
+  it('a version appended after a newer one of its quality ends as it would have in order: superseded', async () => {
+    /** a registration held in its build (its number reserved, its directory being made) until released */
+    const held = (o: Parameters<typeof input>[0] = {}) => {
+      let release!: () => void;
+      let building!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const started = new Promise<void>((r) => (building = r));
+      const deps: RegisterDeps = {
+        ...FAST,
+        derivePreview: async (film, out, f) => {
+          building();
+          await gate;
+          return FAST.derivePreview!(film, out, f);
+        },
+      };
+      return { done: registerVersion(input(o), deps), started, release };
+    };
+    // a film QC failed, appended after the newer version of its quality: superseded, as the newer one's registration
+    // would have made it
+    const failed = held({ qc: { status: 'fail', production: { state: 'blocked', blockers: ['FAIL Loudness'] }, qcEngine: 'qc@1.0.0' } });
+    await failed.started;
+    expect((await register()).entry.version).toBe(2);
+    failed.release();
+    expect((await failed.done).entry).toMatchObject({ version: 1, status: 'superseded' });
+    expect(statuses()).toEqual({ 1: 'superseded', 2: 'review' });
+    // a film in review, appended after a newer one registered in review that was approved meanwhile: superseded too
+    const late = held();
+    await late.started;
+    const newer = await register();
+    await updateCatalogue(ID, (c) => void approveVersion(c, newer.entry.version, { by: 'desk', at: AT, hash: filmOf(newer.entry)!.sha256 }));
+    late.release();
+    expect((await late.done).entry).toMatchObject({ version: 3, status: 'superseded' });
+    expect(statuses()).toEqual({ 1: 'superseded', 2: 'superseded', 3: 'superseded', 4: 'approved' });
+    expect(checkCatalogue(cat())).toEqual([]);
+  }, 60_000);
+
   it('registers a film QC failed as qc-failed (kept as evidence), which supersedes nothing in review', async () => {
     const good = await register();
     const failed = await register({ qc: { status: 'fail', production: { state: 'blocked', blockers: ['FAIL Loudness'] }, qcEngine: 'qc@1.0.0' } });
@@ -627,6 +675,24 @@ describe('a protected production', () => {
     await expect(backfill(PROTECTED, { dryRun: true })).rejects.toThrow(/protected production/);
   }, 60_000);
 
+  it('numbers a new version after every version production.json names, although the catalogue was lost', async () => {
+    // a protected production: its catalogue is in output/, which does not survive the container; production.json does
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    const first = await register({ project: PROTECTED, quality: 'final' });
+    await updateRecord(PROTECTED, (r) => void r.history.push(historyOf(first.entry))); // as the runner records the run
+    fs.rmSync(outDir(PROTECTED).base, { recursive: true, force: true }); // a new container
+    expect(readCatalogue(PROTECTED)).toBeUndefined();
+    const second = await register({ project: PROTECTED, quality: 'final' });
+    expect(second.entry.version).toBe(2); // never v1 again: the record names v1
+    expect(readCatalogue(PROTECTED)!.nextVersion).toBe(3);
+    // a production whose committed catalogue was removed: the same
+    const v1 = await register();
+    await updateRecord(ID, (r) => void r.history.push(historyOf(v1.entry)));
+    fs.rmSync(catalogueFile(ID));
+    fs.rmSync(outDir(ID).outputs, { recursive: true, force: true });
+    expect((await register()).entry.version).toBe(2);
+  }, 60_000);
+
   it('every protected production of the repository has no tracked catalogue.json', () => {
     expect(PROTECTED_PRODUCTIONS.length).toBeGreaterThanOrEqual(3);
     for (const id of PROTECTED_PRODUCTIONS) expect(fs.existsSync(path.join(REPO, 'projects', id, 'catalogue.json')), id).toBe(false);
@@ -688,6 +754,44 @@ describe('checkCatalogue', () => {
     expect(checkCatalogue(of([entry(2, { id: `${ID}@v3` })]))).toEqual([expect.stringContaining(`is not ${ID}@v2`)]);
     expect(checkCatalogue(of([entry(1, { project: 'another' })]))).toEqual([expect.stringContaining('project "another"')]);
   });
+
+  it('refuses an entry of the wrong shape when the catalogue is read, naming the field; `catalogue check` reports it', async () => {
+    await register();
+    const good = fs.readFileSync(catalogueFile(ID), 'utf8');
+    const write = (change: (e: Record<string, unknown>) => void) => {
+      const c = JSON.parse(good) as CatalogueFile;
+      change(c.entries[0] as unknown as Record<string, unknown>);
+      fs.writeFileSync(catalogueFile(ID), JSON.stringify(c, null, 2) + '\n');
+    };
+    // a hand edit (or a merge) lost an entry's deliveries: refused when read, not a TypeError or a refusal of an unrelated write
+    write((e) => void delete e.deliveries);
+    expect(() => readCatalogue(ID)).toThrow(/entries\[0\] \(v1\): deliveries is not a list of deliveries/);
+    await expect(updateCatalogue(ID, (x) => void (x.nextVersion += 1))).rejects.toThrow(/deliveries is not a list of deliveries/);
+    expect(checkCatalogues(ID)).toEqual([{ id: ID, problems: [expect.stringContaining('deliveries is not a list of deliveries')] }]);
+    expect(checkCatalogues()).toEqual([{ id: ID, problems: [expect.stringContaining('deliveries is not a list of deliveries')] }]);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await catalogueCommand.run(parseArgs(['catalogue', 'check', ID]));
+    expect(process.exitCode).toBe(1);
+    expect(log.mock.calls.flat().join('\n')).toContain('deliveries is not a list of deliveries');
+    // other fields its readers use
+    write((e) => void ((e.outputs as Array<Record<string, unknown>>)[0].sha256 = 7));
+    expect(() => readCatalogue(ID)).toThrow(/outputs is not a list of outputs/);
+    write((e) => void (e.qc = { status: 'pass' }));
+    expect(() => readCatalogue(ID)).toThrow(/qc is not a QC record/);
+    write((e) => void delete e.encoder);
+    expect(() => readCatalogue(ID)).toThrow(/encoder is not an encoder record/);
+    // an entry of another production in this one's catalogue (its directory would name the other production's)
+    write((e) => void (e.project = 'another'));
+    expect(() => readCatalogue(ID)).toThrow(`project is "another", not ${ID}`);
+    // and a write never appends an entry that could not be read back
+    fs.writeFileSync(catalogueFile(ID), good);
+    const refused = await updateCatalogue(ID, (x) => void x.entries.push({ ...structuredClone(x.entries[0]), version: 2, id: `${ID}@v2`, runId: 'r2', outputs: [{ kind: 'final' } as never] })).catch(
+      (e: unknown) => e,
+    );
+    expect(refused).toBeInstanceOf(CatalogueImmutableFieldError);
+    expect((refused as Error).message).toMatch(/entries\[1\] \(v2\) could not be read back: outputs is not a list of outputs/);
+    expect(fs.readFileSync(catalogueFile(ID), 'utf8')).toBe(good);
+  }, 60_000);
 
   it('reports a nextVersion not above every version, a status its history does not end at, and two approved versions', () => {
     expect(checkCatalogue(of([entry(1), entry(5)], 5))).toEqual(['nextVersion 5 is not above the highest version 5']);
@@ -1070,6 +1174,36 @@ describe('backfill', () => {
     // a run registers after them
     expect((await register()).entry.version).toBe(3);
     expect(statuses()).toEqual({ 1: 'superseded', 2: 'approved', 3: 'review' });
+  }, 60_000);
+
+  it('keeps the film the record approved as the approved version, although a later final run followed it', async () => {
+    // the legacy `fae approve film` approved the last film, a final; a later final run was never approved
+    const approvedSha = fileSha256(otherFilm);
+    const later = compose('final', fx.film);
+    const final = (runId: string, sha256: string): HistoryEntry => ({
+      runId,
+      startedAt: AT,
+      finishedAt: AT,
+      status: 'awaiting-approval',
+      quality: 'final',
+      stages: {},
+      qc: 'pass',
+      production: { state: 'ready-for-review', blockers: [] },
+      output: { file: `$FAE_OUTPUT_DIR/${ID}/final/${ID}.mp4`, sha256, bytes: 1, duration: 2 },
+    });
+    await updateRecord(ID, (r) => {
+      r.history.push(final('old-approved', approvedSha), final('old-later', fileSha256(later)));
+      r.approvals.film = { hash: approvedSha, by: 'desk', at: AT };
+    });
+    const dry = await backfill(ID, { dryRun: true });
+    expect(dry.entries.map((e) => [e.version, e.runId, e.status])).toEqual([
+      [1, 'old-approved', 'approved'],
+      [2, 'old-later', 'review'],
+    ]);
+    await backfill(ID);
+    expect(statuses()).toEqual({ 1: 'approved', 2: 'review' });
+    expect(versionOf(cat(), 1)).toMatchObject({ approval: { by: 'desk', at: AT, hash: approvedSha } });
+    expect(checkCatalogue(cat())).toEqual([]);
   }, 60_000);
 
   it('records a film that is no longer on disk as not present, and verify reports a replaced working copy as missing', async () => {

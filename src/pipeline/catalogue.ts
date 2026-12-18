@@ -210,7 +210,47 @@ export function parseCatalogue(text: string, id: string, where = 'catalogue'): C
   if (c.schema !== CATALOGUE_SCHEMA) throw new Error(`${where}: not a catalogue of schema ${CATALOGUE_SCHEMA} (schema ${JSON.stringify(c.schema)})`);
   if (c.project !== id) throw new Error(`${where}: the catalogue of ${JSON.stringify(c.project)}, not of ${id}`);
   if (!Array.isArray(c.entries) || !Number.isInteger(c.nextVersion)) throw new Error(`${where}: entries or nextVersion missing`);
+  const bad = c.entries.flatMap((e: unknown, i) => {
+    const problems = entryShapeProblems(e, id);
+    return problems.length ? [`entries[${i}] (v${(e as { version?: unknown } | null)?.version}): ${problems.join(', ')}`] : [];
+  });
+  if (bad.length) throw new Error(`${where}: an entry cannot be read (a hand edit or a merge?): ${bad.join('; ')}`);
   return c as CatalogueFile;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * What makes an entry unreadable (none: it can be read): a field that the catalogue's readers use and that is missing
+ * or of another type, or an entry of another production. A catalogue is committed, so a hand edit or a merge can break
+ * one; it is refused when read, naming the field, rather than failing later in whatever reads it (or, worse, making
+ * every write refused for an unrelated reason). The invariants between entries are checkCatalogue's.
+ */
+export function entryShapeProblems(e: unknown, project: string): string[] {
+  if (!isObject(e)) return ['not an object'];
+  const out: string[] = [];
+  const need = (field: string, ok: boolean, what: string) => void (ok || out.push(`${field} is not ${what}`));
+  need('version', typeof e.version === 'number', 'a number');
+  for (const k of ['id', 'runId', 'quality', 'status']) need(k, typeof e[k] === 'string', 'a string');
+  if (e.project !== project) out.push(`project is ${JSON.stringify(e.project)}, not ${project}`);
+  for (const k of ['resumeOf', 'shots', 'downgrades']) need(k, Array.isArray(e[k]), 'a list');
+  for (const k of ['profile', 'engine', 'audio']) need(k, isObject(e[k]), 'an object');
+  need('encoder', isObject(e.encoder) && typeof e.encoder.video === 'string', 'an encoder record (with its video preset)');
+  need('qc', isObject(e.qc) && typeof e.qc.status === 'string' && isObject(e.qc.production) && Array.isArray(e.qc.production.blockers), 'a QC record (status, production, blockers)');
+  need('missing', e.missing === undefined || Array.isArray(e.missing), 'a list');
+  need('statusHistory', Array.isArray(e.statusHistory) && e.statusHistory.every((h) => isObject(h) && typeof h.to === 'string'), 'a list of status changes');
+  need(
+    'outputs',
+    Array.isArray(e.outputs) && e.outputs.every((o) => isObject(o) && typeof o.kind === 'string' && typeof o.path === 'string' && typeof o.sha256 === 'string' && typeof o.present === 'boolean'),
+    'a list of outputs (kind, path, sha256, present)',
+  );
+  need(
+    'deliveries',
+    Array.isArray(e.deliveries) &&
+      e.deliveries.every((d) => isObject(d) && typeof d.id === 'string' && typeof d.transport === 'string' && Array.isArray(d.files) && isObject(d.retrieval) && typeof d.retrieval.state === 'string'),
+    'a list of deliveries (id, transport, files, retrieval)',
+  );
+  return out;
 }
 
 // -------------------------------------------------------------------------------------------------- transitions
@@ -418,6 +458,9 @@ export function assertCatalogueChange(before: CatalogueFile, after: CatalogueFil
     if (a.status !== status) fail(`${at}.status`, `is ${a.status}, but its history ends at ${status}`);
     if (!Array.isArray(a.outputs) || !Array.isArray(a.deliveries)) fail(at, 'has no outputs or deliveries list');
     a.deliveries.forEach((d, j) => checkRetrieval(`${at}.deliveries[${j}]`, d?.retrieval?.state));
+    // what is written must be readable again (parseCatalogue)
+    const shape = entryShapeProblems(a, before.project);
+    if (shape.length) fail(at, `could not be read back: ${shape.join(', ')}`);
   });
   const held = new Set(checkCatalogue(before));
   const broken = checkCatalogue(after).filter((p) => !held.has(p));
@@ -558,6 +601,20 @@ function highestVersionDir(outputsDir: string): number {
   return max;
 }
 
+/**
+ * The next version number of production `id` that nothing has used: above nextVersion, every entry, every directory in
+ * `outputs/` and every version production.json names. The record counts because it is committed: the catalogue of a
+ * protected production (catalogue.local.json) is in output/, which does not survive the container, and a catalogue
+ * that was lost or reset must not number a new film as one the record already names.
+ */
+function nextFreeVersion(id: string, cat: CatalogueFile, record: Pick<ProductionRecord, 'history'>): number {
+  const recorded = record.history.map((h) => h.output?.version).filter((v): v is number => Number.isSafeInteger(v) && v! > 0);
+  return Math.max(cat.nextVersion, ...cat.entries.map((e) => e.version + 1), highestVersionDir(outDir(id).outputs) + 1, ...recorded.map((v) => v + 1));
+}
+
+/** A run id as a directory name may carry it (registerVersion builds `v0007-final.tmp-<runId>/`). */
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 // ---------------------------------------------------------------------------------------------------- register
 
 export interface RegisterInput {
@@ -697,10 +754,12 @@ const asNamed = (v: VideoValidation | undefined) => v && { ...v, file: path.base
 export async function registerVersion(input: RegisterInput, deps: RegisterDeps = {}): Promise<RegisteredVersion> {
   const id = input.project;
   const outputsDir = outDir(id).outputs;
-  const reserved = await updateCatalogue(id, (cat) => {
+  // the run id names the temporary directory: one that is not a plain name could put it (and its removal) elsewhere
+  if (!RUN_ID.test(input.runId) || input.runId.includes('..')) throw new Error(`run id ${JSON.stringify(input.runId)} is not a plain name: it cannot be registered`);
+  const reserved = await updateCatalogue(id, (cat, record) => {
     const again = cat.entries.find((e) => e.runId === input.runId);
     if (again) throw new Error(`run ${input.runId} is registered already (v${again.version})`);
-    const version = Math.max(cat.nextVersion, ...cat.entries.map((e) => e.version + 1), highestVersionDir(outputsDir) + 1);
+    const version = nextFreeVersion(id, cat, record);
     cat.nextVersion = version + 1;
     return version;
   });
@@ -773,9 +832,12 @@ export async function registerVersion(input: RegisterInput, deps: RegisterDeps =
         superseded.push(o.version);
       }
     }
-    // a newer version of the quality in review was appended first (concurrent registrations): this one is superseded at once
-    const newer = cat.entries.find((o) => o !== e && o.quality === e.quality && o.version > e.version && o.status === 'review');
-    if (newer && e.status === 'review') transitionVersion(e, 'superseded', `superseded by v${newer.version} (registered before it)`, { at, by: input.by });
+    // a newer version of the quality was appended first (concurrent registrations): this one ends as it would have, had
+    // it been appended first and the newer one after it: superseded when it failed QC, or when it is in review and the
+    // newer one was registered in review (whatever has happened to the newer one since: approved, superseded)
+    const registeredAs = (o: CatalogueEntry) => o.statusHistory[0]?.to;
+    const newer = cat.entries.find((o) => o !== e && o.quality === e.quality && o.version > e.version && (e.status === 'qc-failed' || registeredAs(o) === 'review'));
+    if (newer) transitionVersion(e, 'superseded', `superseded by v${newer.version} (registered before it)`, { at, by: input.by });
     return { entry: structuredClone(e), superseded };
   });
   const problems = [...built.problems];
@@ -1227,7 +1289,16 @@ export async function backfill(id: string, o: { dryRun?: boolean; by?: string } 
   const apply = (cat: CatalogueFile, record: ProductionRecord): { entries: CatalogueEntry[]; skipped: string[] } => {
     const entries: CatalogueEntry[] = [];
     const skipped: string[] = [];
-    let next = Math.max(cat.nextVersion, ...cat.entries.map((e) => e.version + 1), highestVersionDir(outDir(id).outputs) + 1);
+    let next = nextFreeVersion(id, cat, record);
+    // the film the record approved (`fae approve film` before the catalogue approved the last film, a final): the newest
+    // final run of it that this backfill registers, approved where it stands in the history, so that a later run
+    // supersedes it no more than a registration supersedes an approved version
+    const film = record.approvals.film;
+    const approvedRun =
+      film && !cat.entries.some((x) => x.status === 'approved')
+        ? [...record.history].reverse().find((h) => h.quality === 'final' && h.output?.sha256 === film.hash && (h.qc === 'pass' || h.qc === 'warn') && !cat.entries.some((x) => x.runId === h.runId))
+            ?.runId
+        : undefined;
     for (const h of record.history) {
       if (!h.output) continue;
       if (cat.entries.some((e) => e.runId === h.runId)) {
@@ -1300,13 +1371,10 @@ export async function backfill(id: string, o: { dryRun?: boolean; by?: string } 
       for (const older of cat.entries)
         if (older !== e && older.quality === e.quality && older.version < e.version && (older.status === 'qc-failed' || (older.status === 'review' && e.status === 'review')))
           transitionVersion(older, 'superseded', `superseded by v${e.version} (backfill)`, { at, by: o.by });
-    }
-    // the approved film of the record: the newest backfilled version of it that is still in review
-    const film = record.approvals.film;
-    const approved = film && !cat.entries.some((x) => x.status === 'approved') ? [...entries].reverse().find((e) => e.status === 'review' && e.outputs[0].sha256 === film.hash) : undefined;
-    if (film && approved) {
-      transitionVersion(approved, 'approved', `approved ${film.at} (backfilled from production.json)`, { at, by: film.by });
-      approved.approval = { by: film.by, at: film.at, hash: film.hash, ...(film.note ? { note: film.note } : {}) };
+      if (film && h.runId === approvedRun && e.status === 'review') {
+        transitionVersion(e, 'approved', `approved ${film.at} (backfilled from production.json)`, { at, by: film.by });
+        e.approval = { by: film.by, at: film.at, hash: film.hash, ...(film.note ? { note: film.note } : {}) };
+      }
     }
     cat.nextVersion = Math.max(cat.nextVersion, ...cat.entries.map((e) => e.version + 1));
     return structuredClone({ entries, skipped });

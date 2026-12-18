@@ -167,8 +167,13 @@ export function verificationLines(r: CatalogueVerification): string[] {
 /** Check the catalogue of `id`, or of every production: the problems by production (none: every invariant holds). */
 export function checkCatalogues(id?: string): Array<{ id: string; problems: string[] }> {
   if (id !== undefined) {
-    const cat = readCatalogue(id);
-    return [{ id, problems: cat ? checkCatalogue(cat) : [] }];
+    // a catalogue that cannot be read is a problem of it, as for every production at once (listCatalogues)
+    try {
+      const cat = readCatalogue(id);
+      return [{ id, problems: cat ? checkCatalogue(cat) : [] }];
+    } catch (e) {
+      return [{ id, problems: [withoutLocalPaths((e as Error).message)] }];
+    }
   }
   return listCatalogues()
     .filter((c) => c.catalogue || c.error)

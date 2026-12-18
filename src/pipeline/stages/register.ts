@@ -76,6 +76,8 @@ export async function registerStage(ctx: RunContext): Promise<NonNullable<Histor
   const validated = validatedSha256(journalDir);
   if (validated !== undefined && validated !== sha256)
     throw new PermanentError(`the film changed after its validation (sha256 ${sha256.slice(0, 12)}… now, ${validated.slice(0, 12)}… when validated): it is not registered`);
+  // the run context carries no SHA-256 of the validated film, only the journal does: without it, say what was not checked
+  if (validated === undefined) log.warn('the run journal has no SHA-256 of the validated film: the film registered is not compared with the one validated');
   const p = await probe(finalFile);
   const output: NonNullable<HistoryEntry['output']> = {
     file: recordedPath(finalFile),
