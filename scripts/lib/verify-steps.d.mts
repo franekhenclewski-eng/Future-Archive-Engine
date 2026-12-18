@@ -20,7 +20,7 @@ export interface StepResult {
   id: string;
   scope: string;
   required: boolean;
-  status: string;
+  status: Status;
   reason?: string;
 }
 export interface TestRef {

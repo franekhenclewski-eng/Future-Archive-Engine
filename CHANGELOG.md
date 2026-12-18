@@ -459,6 +459,12 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   Chromium, failed with "Cannot read properties of undefined (reading 'width')" and then did not exit (still running
   after 5 minutes), since the browser it had launched stayed open. Test "stills refuses an unknown --quality before it renders, naming the qualities" in
   `tests/cli-commands.test.ts` (failed on the old code).
+- `StepResult.status` in `scripts/lib/verify-steps.d.mts` is typed as the `Status` union (`pass`, `fail`, `skipped`,
+  `blocked`, `not-run`), not as any string, so a TypeScript caller that writes a misspelled status such as `'passed'`
+  no longer type-checks; `verify.mjs` is plain JavaScript, and `localVerdict` still rejects an unknown status at run
+  time. Types only, no change in behaviour. The `@ts-expect-error` line in "never hides a failure of an optional step,
+  and ignores optional skips and the CI and Graphify steps" in `tests/verify.test.ts` fails `npm run typecheck` with
+  the old type (unused directive).
 
 ### Internal review of the pull request 7 changes
 

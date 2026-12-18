@@ -179,7 +179,7 @@ describe('npm run verify: steps and tiers', () => {
 });
 
 describe('npm run verify: the local verdict', () => {
-  const step = (id: string, status: string, required = true, scope = 'local'): StepResult => ({ id, status, required, scope });
+  const step = (id: string, status: StepResult['status'], required = true, scope = 'local'): StepResult => ({ id, status, required, scope });
 
   it('is pass only when every required local step passed', () => {
     expect(localVerdict([step('Q2', 'pass'), step('F6', 'pass')], [])).toMatchObject({ verdict: 'pass', exitCode: 0, line: 'pass — no test skipped' });
@@ -193,6 +193,9 @@ describe('npm run verify: the local verdict', () => {
     expect(localVerdict([step('Q2', 'pass'), step('F12', 'fail', false)], []).verdict).toBe('fail');
     expect(localVerdict([step('Q2', 'pass'), step('F12', 'skipped', false), step('F9', 'not-run', false)], []).verdict).toBe('pass');
     expect(localVerdict([step('Q2', 'pass'), step('P2', 'skipped', false, 'ci'), step('P3', 'not-run', false, 'graphify')], []).verdict).toBe('pass');
+    // Regression (Graphify review of pull request 7, S11-7): a misspelled status no longer type-checks; verify.mjs is plain
+    // JavaScript, so localVerdict still rejects one at run time
+    // @ts-expect-error 'passed' is not a Status
     expect(() => localVerdict([step('Q2', 'passed')], [])).toThrow(/unknown status/);
   });
 
@@ -214,7 +217,7 @@ describe('npm run verify: the local verdict', () => {
     const blockedRun = localVerdict([step('Q2', 'pass'), step('F6', 'blocked'), step('F7', 'blocked')], null);
     expect(blockedRun).toMatchObject({ verdict: 'incomplete', exitCode: 2, line: 'incomplete — required but F6 blocked, F7 blocked; no test report (F6 blocked)' });
     expect(localVerdict([step('Q2', 'pass'), step('F6', 'fail'), step('F7', 'blocked')], null).line).toBe('fail — failed: F6; required but F7 blocked; no test report (F6 fail)');
-    for (const status of ['blocked', 'fail', 'skipped', 'not-run']) expect(localVerdict([step('F6', status)], null).line, status).not.toMatch(/no test skipped/);
+    for (const status of ['blocked', 'fail', 'skipped', 'not-run'] as const) expect(localVerdict([step('F6', status)], null).line, status).not.toMatch(/no test skipped/);
     // with a report the line is as before, and a tier without a test step says nothing about tests
     expect(localVerdict([step('F6', 'pass')], []).line).toBe('pass — no test skipped');
     expect(localVerdict([step('P1', 'pass'), step('E1', 'pass')], null).line).toBe('pass — every required step passed');
@@ -1614,7 +1617,7 @@ describe('npm run verify: git, environment and report helpers', () => {
     // npm audit with no exit code was "fail" with an empty reason
     expect(npmAuditStatus(null, '')).toEqual({ status: 'blocked', reason: 'npm audit gave no result: it was ended before it finished' });
     // a required step that is blocked makes the local verdict incomplete (exit 2), not fail (exit 1)
-    const steps = (status: string): StepResult[] => [
+    const steps = (status: StepResult['status']): StepResult[] => [
       { id: 'Q2', scope: 'local', required: true, status: 'pass' },
       { id: 'F10', scope: 'local', required: true, status },
     ];
