@@ -221,7 +221,8 @@ const gateRecords = (b: GeneratedBodyInspection | undefined): GateRecord[] => {
 };
 
 const KINEMATIC = new Set(['type', 'reach', 'operate', 'press', 'kneel', 'sit']);
-const MODELS_OFF = 'identity models are off (threejs.cinematicIdentities; FAE_CINEMATIC_IDENTITIES=1 for a session)';
+/** prepareIdentityModels' own words for a run with identity models off, so an inspection and a preparation record agree */
+const MODELS_OFF = 'threejs.cinematicIdentities is off (FAE_CINEMATIC_IDENTITIES=1 for a session)';
 
 interface Facts {
   mode: 'inspect' | 'prepare';
@@ -278,7 +279,11 @@ function rigCheck(run: Run, m: CastMember, library: CharacterDef, members: Produ
   const issues = rigIssues(run.rig.bones!);
   if (issues.length)
     refusals.push(
-      refusal(m.id, 'rig', `the MakeHuman skeleton lacks ${issues.length} bone${issues.length === 1 ? '' : 's'} the Blender modules address (${issues.map((i) => i.bone).join(', ')}); needed for ${uses.join(', ')}`),
+      refusal(
+        m.id,
+        'rig',
+        `the MakeHuman skeleton lacks ${issues.length} bone${issues.length === 1 ? '' : 's'} the Blender modules address (${issues.map((i) => i.bone).join(', ')}); needed for ${uses.join(', ')}`,
+      ),
     );
   return { ...base, check: issues.length ? ('fail' as const) : ('pass' as const), issues };
 }
@@ -512,7 +517,9 @@ export async function prepareCharacters(spec: ProductionSpec, opts: CharacterPre
       await ensureGeneratedBodies(spec, log);
     } catch (e) {
       const refused = [...inspectBodies(spec)].flatMap(([cast, b]) =>
-        'error' in b || !b.refused.length || b.state !== 'ready' ? [] : [refusal(cast, 'cast[].body', `generated body ${b.spec} fails ${refusingGates(b.report!).join(', ')}: a production never draws it`)],
+        'error' in b || !b.refused.length || b.state !== 'ready'
+          ? []
+          : [refusal(cast, 'cast[].body', `generated body ${b.spec} fails ${refusingGates(b.report!).join(', ')}: a production never draws it`)],
       );
       if (refused.length) throw new CharacterPreparationError(spec.id, refused);
       throw e;

@@ -110,8 +110,14 @@ describe('character production: the bones the Blender modules address', () => {
   it('PRODUCTION_RIG_BONES is exactly the set the acting, locomotion, pose, grip, costume and secondary modules address', () => {
     const addressed = addressedBones(sources());
     expect(addressed.length).toBeGreaterThan(60);
-    expect(addressed.filter((b) => !PRODUCTION_RIG_BONES.includes(b)), 'addressed in Python, missing from PRODUCTION_RIG_BONES').toEqual([]);
-    expect(PRODUCTION_RIG_BONES.filter((b) => !addressed.includes(b)), 'listed but no longer addressed').toEqual([]);
+    expect(
+      addressed.filter((b) => !PRODUCTION_RIG_BONES.includes(b)),
+      'addressed in Python, missing from PRODUCTION_RIG_BONES',
+    ).toEqual([]);
+    expect(
+      PRODUCTION_RIG_BONES.filter((b) => !addressed.includes(b)),
+      'listed but no longer addressed',
+    ).toEqual([]);
     expect([...PRODUCTION_RIG_BONES]).toEqual([...PRODUCTION_RIG_BONES].sort());
     expect(Object.isFrozen(PRODUCTION_RIG_BONES)).toBe(true);
   });

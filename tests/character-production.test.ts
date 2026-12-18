@@ -160,7 +160,14 @@ describe('character production contract: shape', () => {
     expect(op.body).toEqual({
       threejs: 'procedural-library',
       cinematic: 'generated',
-      generated: { spec: OPERATOR_BODY, requestHash: ref.requestHash, generator: 'mh-skeletal@1.5.0', state: 'ready', geometryHash: 'g-op', artifact: 'character-body/testbed-operator-athletic@1.5.0' },
+      generated: {
+        spec: OPERATOR_BODY,
+        requestHash: ref.requestHash,
+        generator: 'mh-skeletal@1.5.0',
+        state: 'ready',
+        geometryHash: 'g-op',
+        artifact: 'character-body/testbed-operator-athletic@1.5.0',
+      },
     });
     expect(op.validation.gates).toEqual([
       { id: 'C1', verdict: 'pass' },
@@ -223,6 +230,10 @@ describe('character production contract: states needs-generation → ready → r
     expect(stand.reason).toMatch(/threejs\.cinematicIdentities is off/);
     expect(stand.requested).toContain(`generated body ${generatedBodyRef(OPERATOR_BODY).requestHash}`);
     expect(contractOf(p, 'operator').limitations.map((l) => l.id)).toContain('procedural-stand-in');
+    // the inspection predicted the same contracts (only the mode differs)
+    const inspected = inspectCharacters(testbed('testbed-generated-body'), OFF);
+    expect(inspected.contracts).toEqual(p.contracts);
+    expect(inspected.substitutions).toEqual(p.substitutions);
   });
 
   it('with the backend plan given: a Cycles shot draws the cinematic build and needs the rig; no stand-in for it', async () => {
@@ -241,7 +252,16 @@ describe('character production contract: states needs-generation → ready → r
 describe('character production: refusals name the cast member, the field and the remedy', () => {
   const look = (body: string, appearance: string): LookApprovals => ({
     schema: '0.1.0',
-    approvals: [{ character: body, appearance, key: lookApprovalKey(JSON.parse(fs.readFileSync(path.join(REPO, body), 'utf8')), readAppearanceFile(appearance)), approvedBy: 'owner', date: '2026-12-18', sheets: [] }],
+    approvals: [
+      {
+        character: body,
+        appearance,
+        key: lookApprovalKey(JSON.parse(fs.readFileSync(path.join(REPO, body), 'utf8')), readAppearanceFile(appearance)),
+        approvedBy: 'owner',
+        date: '2026-12-18',
+        sheets: [],
+      },
+    ],
   });
   const generated = () => testbed('testbed-generated-body');
   const withCast = (spec: ProductionSpec, id: string, patch: Partial<ProductionSpec['cast'][number]>) => ({ ...spec, cast: spec.cast.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
@@ -550,7 +570,10 @@ describe('character production: upstream engines and limitations', () => {
     ])
       expect(text, f).not.toMatch(/engines\/(deformation|physics|motion|character-detail)\/|modes\.js/);
     const imports = [...contract.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    expect(imports.every((i) => i.startsWith('../../core/') || /^\.\/[a-z-]+\.js$/.test(i)), imports.join(', ')).toBe(true);
+    expect(
+      imports.every((i) => i.startsWith('../../core/') || /^\.\/[a-z-]+\.js$/.test(i)),
+      imports.join(', '),
+    ).toBe(true);
   });
 
   it('every limitation a contract names has a tracked source document', () => {
