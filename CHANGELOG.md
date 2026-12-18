@@ -722,6 +722,13 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   `--quality` (`qualityArg`); `final` and `high` still get the draft-or-preview rule. Test "exposure refuses an unknown
   --quality as unknown, and a known one other than draft or preview by its own rule" in `tests/cli-quality.test.ts`
   (failed on the old code).
+- Look-dev, parity, reference and benchmark scripts (`src/cli/lookdev-story.ts`, `lookdev-cycles.ts`, `parity.ts`,
+  `lookref.ts`, `baseline.ts`, `bench-render.ts`): each cast its quality argument to a quality name unchecked, as
+  `lookdev.ts` did. An unknown name failed later and differently in each: "TypeError: Cannot read properties of
+  undefined (reading 'width')" (`lookdev-story.ts`), "cycles.qualityToProfile has no profile for quality bogus" (four
+  scripts) or a missing file (`bench-render.ts`). Each now refuses it first with the message of `--quality`
+  (`qualityArg`). Test "the look-dev, parity, reference and benchmark scripts refuse an unknown quality, naming the
+  qualities" in `tests/cli-quality.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

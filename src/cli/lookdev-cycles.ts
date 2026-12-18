@@ -19,13 +19,14 @@ import { projectDir, paths } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
-import { QUALITY, type QualityName } from '../engines/render/index.js';
+import { QUALITY } from '../engines/render/index.js';
+import { qualityArg } from './command.js';
 import { RuntimeSession, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 import { PY_DIR, buildSceneContract, chooseDevice, cyclesBlockers, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 
 const [project, q = 'draft', ...reqs] = process.argv.slice(2);
-const quality = q as QualityName;
+const quality = qualityArg(q);
 const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(project), 'project.json'), 'utf8')));
 const timeline = buildTimeline(spec);
 const runId = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);

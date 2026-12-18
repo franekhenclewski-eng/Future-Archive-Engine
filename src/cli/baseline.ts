@@ -33,7 +33,8 @@ import { projectDir, paths } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
-import { QUALITY, type QualityName } from '../engines/render/index.js';
+import { QUALITY } from '../engines/render/index.js';
+import { qualityArg } from './command.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt, runtimeBuildCurrent } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, identityAsset, identityAssetReady, profileFor, runBlender } from '../engines/cycles/index.js';
 import { castCharacter, characters } from '../engines/character/index.js';
@@ -49,7 +50,7 @@ const FRAMES = Math.max(2, wholeNumberOption('--frames', flag('--frames'), 3));
 const HISTORY = !argv.includes('--no-history');
 const positional = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--frames');
 const [project = 'testbed-reference-suite', q = 'preview', ...reqArgs] = positional;
-const quality = q as QualityName;
+const quality = qualityArg(q);
 const log = new Logger('baseline');
 
 /** Resident memory of every headless Chromium process (MB, summed; shared pages counted per process, so an upper

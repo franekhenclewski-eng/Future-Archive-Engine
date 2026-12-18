@@ -9,10 +9,11 @@ import path from 'node:path';
 import { parseProductionSpec } from '../core/schema.js';
 import { paths, projectDir } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
-import { QUALITY, type QualityName } from '../engines/render/index.js';
+import { QUALITY } from '../engines/render/index.js';
+import { qualityArg } from './command.js';
 import { renderStills } from '../engines/render/host/index.js';
 
-const q = (process.argv[2] ?? 'final') as QualityName;
+const q = qualityArg(process.argv[2] ?? 'final');
 const shots = (process.argv[3] ?? 'S01,S02,S04,S08').split(',');
 const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir('archive-001-the-last-signal'), 'project.json'), 'utf8')));
 const base = { ...QUALITY[q], ao: false, dof: false, envMap: false };

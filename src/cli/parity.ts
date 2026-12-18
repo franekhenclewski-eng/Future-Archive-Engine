@@ -60,7 +60,8 @@ import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
 import { ffmpeg } from '../lib/media/ffmpeg.js';
 import { readRgb as readImage, writeRgbPng } from '../lib/media/image.js';
-import { QUALITY, type QualityName } from '../engines/render/index.js';
+import { QUALITY } from '../engines/render/index.js';
+import { qualityArg } from './command.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt, renderStills } from '../engines/render/host/index.js';
 import { PY_DIR, buildSceneContract, chooseDevice, detectHardware, findBlender, profileFor, runBlender } from '../engines/cycles/index.js';
 import type { LightingExperiment } from '../engines/render/index.js';
@@ -100,7 +101,7 @@ const LIGHTING: Array<{ id: string; mods: string[]; three?: LightingExperiment; 
   { id: 'noambient', mods: [], three: { noAmbient: true }, why: 'Three.js without hemisphere lights and probe (Cycles as rendered)' },
   { id: 'all', mods: ['shadows', 'direct', 'noemit', 'neutral'], three: { tone: 'neutral' }, why: 'shadows, direct, noemit and neutral at once' },
 ];
-const quality = q as QualityName;
+const quality = qualityArg(q);
 const log = new Logger('parity');
 
 /** Shared reader; Three.js stills are RGBA with opaque alpha, ignored as before. */

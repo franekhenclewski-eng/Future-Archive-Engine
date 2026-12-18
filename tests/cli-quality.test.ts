@@ -65,4 +65,24 @@ describe('quality names on the command line', () => {
       expect(fs.existsSync(path.join(out, id, 'lookdev'))).toBe(false);
     });
   }, 90_000);
+
+  // Regression (verifier of the lookdev fix above): six more look-dev and benchmark scripts cast their quality argument
+  // to a quality name unchecked; an unknown name failed later with "TypeError: Cannot read properties of undefined
+  // (reading 'width')" or rendered nothing useful. Each now refuses it with the message of --quality.
+  it('the look-dev, parity, reference and benchmark scripts refuse an unknown quality, naming the qualities', () => {
+    onScratchProject((run, id) => {
+      const cases: Array<[string, string[]]> = [
+        ['lookdev-story.ts', ['--project', id, 'bogus']],
+        ['bench-render.ts', ['bogus']],
+        ['lookdev-cycles.ts', [id, 'bogus', 'S01:1']],
+        ['parity.ts', [id, 'bogus', 'S01:1']],
+        ['lookref.ts', [id, 'bogus', 'S01:1']],
+        ['baseline.ts', [id, 'bogus']],
+      ];
+      for (const [script, args] of cases) {
+        const r = run(script, args);
+        expect({ script, signal: r.signal, status: r.status, unknown: r.stderr.includes(UNKNOWN) }).toEqual({ script, signal: null, status: 1, unknown: true });
+      }
+    });
+  }, 240_000);
 });
