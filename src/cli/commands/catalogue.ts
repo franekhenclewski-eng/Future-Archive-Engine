@@ -51,6 +51,9 @@ export function valueOpt(args: ParsedArgs, name: string): string | undefined {
   return v;
 }
 
+/** The options of `fae catalogue` that take a value (each written `--name=value`). */
+const VALUE_NAMES = ['decode', 'manifest', 'sha256', 'delivery', 'sent-sha256', 'evidence', 'state', 'url', 'artifact-id', 'workflow-run', 'expires', 'frames-decoded'] as const;
+
 const SHA256 = /^[0-9a-f]{64}$/;
 function sha256Opt(args: ParsedArgs, name: string): string | undefined {
   const v = valueOpt(args, name)?.trim().toLowerCase();
@@ -245,6 +248,8 @@ export const command: CliCommand = {
   async run(args) {
     const sub = (args.positional[0] ?? 'list') as Subcommand;
     if (!SUBCOMMANDS.includes(sub)) throw new Error(`unknown catalogue command "${sub}"\n${USAGE}`);
+    // before any argument is read: a value written after a space was taken for an argument
+    for (const name of VALUE_NAMES) valueOpt(args, name);
     const json = flag(args, 'json');
     if (sub === 'list') return list(args);
 
