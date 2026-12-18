@@ -16,7 +16,7 @@ import { validateSpec, renderScript } from '../engines/story/index.js';
 import { addReview, filmStates, fileSha256, loadRecord, loadSpec, scriptHash } from '../pipeline/production.js';
 import { STAGES } from '../pipeline/run-context.js';
 import { parseArgs } from './args.js';
-import { buildHelp, discoverCommands, flag as flagOf, operator, opt as optOf, qualityOpt as qualityOf, type HelpEntry } from './command.js';
+import { buildHelp, discoverCommands, flag as flagOf, operator, opt as optOf, qualityArg, qualityOpt as qualityOf, type HelpEntry } from './command.js';
 
 const args = parseArgs(process.argv.slice(2));
 const cmd = args.cmd;
@@ -394,7 +394,8 @@ async function main() {
       const spec = loadSpec(id);
       const { exposurePreview } = await import('../pipeline/exposure.js');
       const shot = opt('shot');
-      const q = (opt('quality') ?? 'draft') as QualityName;
+      // an unknown name is refused as unknown (qualityArg); a known one other than draft or preview by this rule
+      const q = qualityArg(opt('quality') ?? 'draft');
       if (q !== 'draft' && q !== 'preview') throw new Error('exposure previews run at draft or preview quality; final quality is for approved films');
       const r = await exposurePreview(spec, { shots: shot ? shot.split(',') : undefined, quality: q, log: new Logger('exposure', { minLevel: 'warn' }) });
       for (const x of r.shots) {

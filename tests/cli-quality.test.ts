@@ -1,6 +1,6 @@
 // Quality names given on the command line outside `--quality` of the command modules: the look-dev helper
-// (src/cli/lookdev.ts, quality as its second argument) refuses an unknown name with the message of qualityOpt
-// (src/cli/command.ts), before it reads a project or renders anything.
+// (src/cli/lookdev.ts, quality as its second argument) and `fae exposure` refuse an unknown name with the message of
+// qualityOpt (src/cli/command.ts), before they read a project or render anything.
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -48,4 +48,21 @@ describe('quality names on the command line', () => {
       expect(fs.existsSync(path.join(out, id, 'lookdev'))).toBe(false);
     });
   }, 60_000);
+
+  // Regression (same review): `exposure --quality=bogus` answered "exposure previews run at draft or preview quality;
+  // final quality is for approved films", which reads as if the typo were the final quality.
+  it('exposure refuses an unknown --quality as unknown, and a known one other than draft or preview by its own rule', () => {
+    onScratchProject((run, id, out) => {
+      const bogus = run('main.ts', ['exposure', id, '--quality=bogus']);
+      expect(bogus.stderr).toContain(UNKNOWN);
+      expect(bogus.stderr).not.toContain('final quality is for approved films');
+      expect(bogus.status).toBe(1);
+      for (const q of ['final', 'high']) {
+        const known = run('main.ts', ['exposure', id, '--quality', q]);
+        expect(known.stderr).toContain('exposure previews run at draft or preview quality; final quality is for approved films');
+        expect(known.status).toBe(1);
+      }
+      expect(fs.existsSync(path.join(out, id, 'lookdev'))).toBe(false);
+    });
+  }, 90_000);
 });

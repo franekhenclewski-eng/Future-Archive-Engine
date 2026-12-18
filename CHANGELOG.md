@@ -682,6 +682,11 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   the project, with the message of `--quality` (`unknown quality "bogus" (draft, preview, high, final)`). The check is
   the one `qualityOpt` made, now `qualityArg` in `src/cli/command.ts` and shared by both. Test "lookdev refuses an
   unknown quality before it renders, naming the qualities" in `tests/cli-quality.test.ts` (failed on the old code).
+- `fae exposure` with an unknown `--quality` answered "exposure previews run at draft or preview quality; final
+  quality is for approved films", as if the typo were a known quality. An unknown name now gets the message of
+  `--quality` (`qualityArg`); `final` and `high` still get the draft-or-preview rule. Test "exposure refuses an unknown
+  --quality as unknown, and a known one other than draft or preview by its own rule" in `tests/cli-quality.test.ts`
+  (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 
