@@ -328,6 +328,31 @@ describe('render stage: retries', () => {
     expect(loadState(ID).shots.draft ?? {}).toEqual({});
   });
 
+  it('renders in an attempt whose browser opens after another shot failed for good: a job in flight finishes', async () => {
+    const { ctx, log } = scratchRun({ workers: 2, only: ['S03', 'S02'] });
+    const fatal = new PermanentError('the scene contract is invalid');
+    const firstBrowser = gate();
+    // S03 starts first, and its browser (the first one asked for) is still opening while S02 renders and fails for good
+    const w = world({
+      fail: (shot) => (shot === 'S02' ? fatal : undefined),
+      opening: async (n) => {
+        if (n === 0) await firstBrowser.passed;
+      },
+    });
+    const run = failureOf(renderStage(ctx));
+    await until(() => attemptFailed(log, 'S02'), "S02 failed for good while S03's browser opens");
+    expect(w.started).toEqual(['S02#1']);
+    firstBrowser.release();
+    expect(await run).toBe(fatal);
+    // the worker loop's stop check ended such an attempt without a render. The stage's failure policy (drain) lets a job
+    // in flight finish, and only an abort reaches its signal: S03 renders on the browser that opened late, and is saved
+    expect(w.started).toEqual(['S02#1', 'S03#1']);
+    expect(w.on).toEqual({ 'S02#1': 0, 'S03#1': 1 });
+    expect(jobOf(ctx, 'S03')).toMatchObject({ state: 'done', attempts: 1 });
+    expect(Object.keys(loadState(ID).shots.draft ?? {})).toEqual(['S03']);
+    expect(fake.sessions.every((s) => s.closed)).toBe(true);
+  });
+
   it('runs no Blender for a retry that waits for the Blender slot when another shot fails for good', async () => {
     const { ctx, log } = scratchRun({ workers: 3 });
     const fatal = new PermanentError('the scene contract is invalid');
