@@ -142,7 +142,11 @@ export interface ShotFacts {
   look: LookFacts;
   cameraProfile: string | null;
   cast: CastFacts[];
-  /** each animation track's value on the first (frame 0) and the last editorial frame (frames − 1) */
+  /**
+   * each animation track's value where the shot starts (t = 0) and where it is cut (t = frames / fps, the time the next
+   * shot's first frame stands for): a track that keeps moving up to the cut and goes on from there in the next shot is
+   * continuous, though its last drawn frame is one frame short of the cut
+   */
   tracks: Record<string, { first: number; last: number }>;
   /** editorial frames and the frames the renderer draws (a transition handle included) */
   frames: number;
@@ -193,9 +197,9 @@ export function continuityFacts(spec: ProductionSpec, plan: ProductionPlan): Con
     const p = plan.shots[index];
     const t = timeline.shots[index];
     const look = p.lighting.value.look.value;
-    const lastT = Math.max(0, t.frames - 1) / fps;
+    const cutT = t.frames / fps;
     const tracks: ShotFacts['tracks'] = {};
-    for (const control of Object.keys(shot.tracks).sort()) tracks[control] = { first: sampleTrack(shot.tracks[control], 0), last: sampleTrack(shot.tracks[control], lastT) };
+    for (const control of Object.keys(shot.tracks).sort()) tracks[control] = { first: sampleTrack(shot.tracks[control], 0), last: sampleTrack(shot.tracks[control], cutT) };
     const equipment = new Map(p.equipment.value.map((e) => [e.cast, e]));
     return {
       shot: shot.id,
@@ -229,8 +233,12 @@ export function continuityFacts(spec: ProductionSpec, plan: ProductionPlan): Con
   const identities: Record<string, string[]> = {};
   for (const s of shots) for (const c of s.cast) if (!(identities[c.cast] ??= []).includes(c.identity)) identities[c.cast].push(c.identity);
   const changes = listChanges(shots, plan);
+  // in CHANGE_KINDS order, so the facts' bytes never depend on which change came first
   const byKind: Partial<Record<ChangeKind, number>> = {};
-  for (const c of changes) byKind[c.kind] = (byKind[c.kind] ?? 0) + 1;
+  for (const k of CHANGE_KINDS) {
+    const n = changes.filter((c) => c.kind === k).length;
+    if (n) byKind[k] = n;
+  }
   return deepFreeze({
     schema: CONTINUITY_FACTS_SCHEMA,
     project: spec.id,
@@ -259,6 +267,8 @@ function setInputsKey(shot: ShotSpec, version: string): string {
   );
 }
 
+/** Track values closer than this are equal (float noise of an eased key, never a visible step). */
+const TRACK_EPSILON = 1e-9;
 const exposureStops = (from: number, to: number) => (from > 0 && to > 0 ? Math.abs(Math.log2(to / from)) : Infinity);
 const r3 = (x: number) => Math.round(x * 1e3) / 1e3;
 
@@ -329,7 +339,7 @@ function listChanges(shots: ShotFacts[], plan: ProductionPlan): ContinuityChange
         const ta = a.tracks[control];
         const tb = b.tracks[control];
         if (ta && tb) {
-          if (ta.last !== tb.first) add({ kind: 'track', ...at, control, from: ta.last, to: tb.first, review: true, note: 'the value jumps across the cut' });
+          if (Math.abs(ta.last - tb.first) > TRACK_EPSILON) add({ kind: 'track', ...at, control, from: ta.last, to: tb.first, review: true, note: 'the value jumps across the cut' });
         } else if (ta) add({ kind: 'track', ...at, control, from: ta.last, to: null, review: false, note: `no track in ${b.shot}: the control takes its runtime default there` });
         else add({ kind: 'track', ...at, control, from: null, to: tb.first, review: false, note: `no track in ${a.shot}: the control had its runtime default there` });
       }
