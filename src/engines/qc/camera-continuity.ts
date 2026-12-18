@@ -135,10 +135,12 @@ export function cameraContinuity(samples: readonly CameraPose[], opts: CameraCon
     const over = d.map((v, t) => t > 0 && v > limitAt(t));
     for (let t = 1; t < d.length; t++) {
       if (!over[t]) continue;
-      // a frame out of place: the steps into and out of frame t are both over, and frames t − 1 and t + 1 agree
-      if (over[t + 1] && difference(q, samples[t - 1], samples[t + 1]) <= Math.min(floorAt(q, t), floorAt(q, t + 1))) {
-        const value = Math.min(d[t], d[t + 1]);
-        const limit = Math.max(limitAt(t), limitAt(t + 1));
+      // a frame out of place: the steps into and out of frame t are both over, and frames t − 1 and t + 1 agree (they
+      // are no further apart than one step may be)
+      const limit = over[t + 1] ? Math.max(limitAt(t), limitAt(t + 1)) : 0;
+      if (over[t + 1] && difference(q, samples[t - 1], samples[t + 1]) <= limit) {
+        // the size of the excursion: the mean of the steps out and back (a move during it adds to one, takes from the other)
+        const value = (d[t] + d[t + 1]) / 2;
         findings.push({
           check: 'camera-continuity',
           class: 'anomaly',
