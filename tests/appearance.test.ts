@@ -256,8 +256,10 @@ describe('safe asset import', () => {
   });
 
   // Graphify review of pull request 15 (a8e926d): the count collected every listed vertex in a set, so a file of many
-  // full-mesh ranges took minutes to validate; spans are merged instead, so the work follows the number of entries
-  it('counts the vertices of overlapping spans without a value per vertex, so many full-mesh ranges stay cheap', () => {
+  // full-mesh ranges took minutes to validate; spans are merged instead, so the work follows the number of entries.
+  // Review of 87b7248: a wall-clock bound could fail on a slow machine; a set of every vertex cannot hold one range of
+  // 100 million (a JavaScript Set stops at 2^24 entries and throws), which merging spans counts at once.
+  it('counts the vertices of overlapping spans without a value per vertex, so huge or many full-mesh ranges stay cheap', () => {
     expect(distinctInSpans([])).toBe(0);
     expect(distinctInSpans([[5, 5]])).toBe(1);
     expect(
@@ -282,14 +284,11 @@ describe('safe asset import', () => {
         [1, 1],
       ]),
     ).toBe(3);
+    const huge = validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', '0 - 99999999 5 - 7\n'), 100_000_000);
+    expect(huge.findings.filter((f) => f.severity === 'error')).toEqual([]);
+    expect(huge.summary.deleteVerts).toBe(100_000_000);
     const lines = Array.from({ length: 50_000 }, () => '0 - 18999').join('\n');
-    const text = mhclo().replace('10 - 19 25 30 - 31\n', `${lines}\n`);
-    const t0 = performance.now();
-    const r = validateMhclo('suit.mhclo', text, 19158);
-    const ms = performance.now() - t0;
-    expect(r.summary.deleteVerts).toBe(19000);
-    // 950 million set insertions took tens of seconds (about 5 s for 20 000 lines here); merging the spans takes milliseconds
-    expect(ms).toBeLessThan(3000);
+    expect(validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', `${lines}\n`), 19158).summary.deleteVerts).toBe(19000);
   });
 
   it('counts fitted vertices with a negative barycentric weight (shoes: extrapolated fitting)', () => {

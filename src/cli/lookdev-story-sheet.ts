@@ -7,7 +7,8 @@
 import { drawtextFromFile, ffmpeg, withLabelFiles } from '../lib/media/ffmpeg.js';
 
 export interface StorySheetLayout {
-  /** Width and height of one tile, in pixels. */
+  /** Width and height of one tile, in pixels: the frames' own aspect ratio (each frame is scaled to the tile; lookdev-story's
+   * stills are 9:16 at every quality, and so are its 270x480 tiles). */
   width: number;
   height: number;
   /** Tiles per row. */
