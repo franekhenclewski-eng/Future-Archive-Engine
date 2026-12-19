@@ -42,7 +42,8 @@ checks the format of this file.
   same day, name each finding by its claim and line instead. P15-n are the findings of pull request 15, numbered by
   this ledger in the order of Graphify's list; our comment on that pull request uses them. P11-n to P14-n are the
   findings of Dependabot's pull requests 11 to 14, numbered the same way (pull request 10 has none); no reply on GitHub
-  uses them yet.
+  uses them yet. P16-n are the findings of pull request 16, numbered the same way; our comment on that pull request uses
+  them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note
@@ -54,7 +55,7 @@ checks the format of this file.
 - **Evidence**: the fix commit and its regression test, or the test or probe that pins a false positive. Test titles
   are quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`;
   those in review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull
-  requests 11 to 14, as they read at `f13564f`. A probe test kept in a
+  requests 11 to 14, as they read at `f13564f`; those of pull request 16, as they read at `274657e`. A probe test kept in a
   scratch copy, not committed, is named as such.
 - **Thread**: the inline review thread (`r…`), the pull request comment that classified a summary finding, the pull
   request description that recorded the outcome, or "summary only" when the finding was only in Graphify's summary
@@ -65,10 +66,11 @@ checks the format of this file.
 
 ## Scope
 
-- The reviews of pull requests 1 to 15: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
-  `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`) and the reviews of Dependabot's pull requests 10 to 14
-  (`f2cdd18`, `bb34f81`, `332ef59`, `3b72502`, `1490009`): 217 findings as Graphify counted them, in 183 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it in a later
-  review of the same pull request is named in that review's header and in the row.
+- The reviews of pull requests 1 to 16: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
+  `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14
+  (`f2cdd18`, `bb34f81`, `332ef59`, `3b72502`, `1490009`) and review 1 of PR #16 (`7aed1d0`): 218 findings as Graphify
+  counted them, in 184 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it
+  in a later review of the same pull request is named in that review's header and in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
   and PR #6 descriptions). They were not raised in a pull request review.
 
@@ -102,6 +104,23 @@ Claims raised more than once. Check a new finding against this table first.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" |
+
+## Pull request 16
+
+Dependency updates: the v7 action pins, prettier, tsx and vite (it supersedes Dependabot's pull requests 10 and 11),
+and the declined updates of pull requests 12 to 14. Graphify's first request, posted in the same second the pull
+request was opened, started no review; a second request did. Our triage is in the pull request comment
+[7857071608](https://github.com/franekhenclewski-eng/future-archive-engine/pull/16#issuecomment-7857071608).
+
+### Review 1 of `7aed1d0`
+
+Reviewed SHA `7aed1d06f698123d48ec15196ef4ee207c04263e`. Summary review 6420009371, no inline review; check run
+155550374797 ("Graphify", success): 4/5, "looks safe to merge", gate passed, coverage complete (3 of 3 changed source
+files). Graphify reported 1 finding (1 cleanup, no bug).
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P16-1 | `tests/ci-workflow.test.ts`:202, `pinComments` | `pinComments` walks the jobs and their steps again, as `pins` does, so a new place where `uses:` can appear would have to be added to both walks | STILL_OPEN (cleanup) | fixed in `274657e`: both rules read one helper, `usesEntries`; no behaviour change. Test `tests/ci-workflow.test.ts` "both pin rules read every uses: a job's reusable workflow as well as each step's action" (new; it fails, 1 of 29, when `pinComments` skips a job's `uses:`) | [comment 7857071608](https://github.com/franekhenclewski-eng/future-archive-engine/pull/16#issuecomment-7857071608) | n/a |
 
 ## Pull request 15
 

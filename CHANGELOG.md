@@ -44,8 +44,10 @@ numbered section means it is not tagged; tags and releases are the owner's.
   coverage. The reviews of Dependabot's pull requests 10 to 14 add five findings (none on pull request 10): P11-1,
   P11-2, P12-1, P13-1 and P14-1, all STILL_OPEN at their heads. P11-2 is fixed in `f13564f`; P11-1 is not taken
   (playwright stays at 1.63.0); P12-1, P13-1 and P14-1 belong to declined updates. All five stay under "Open" until
-  their threads are answered and resolved. The ledger now holds 183 rows for 217 findings and 24 claims raised more
-  than once, and 15 rows (36 findings) are open.
+  their threads are answered and resolved. Graphify's review of this pull request (`7aed1d0`, 4/5, no bug) found one
+  cleanup, P16-1: the two pin rules of `tests/ci-workflow.test.ts` each walked the jobs and steps; they now read one
+  list, `usesEntries` (`274657e`, with a test for a job's reusable workflow). The ledger now holds 184 rows for 218
+  findings and 24 claims raised more than once, and 15 rows (36 findings) are open.
 
 ### Follow-ups after pull request 7
 
