@@ -289,7 +289,9 @@ const mm = (v: readonly number[]) => v.map((x) => Math.round(x * 1e3) / 1e3);
  * directional light of the look's light rig to the scene as an empty node (src/engines/render/runtime/look.ts,
  * applyLook), aimed at the rig's subject (`look.subject`, else the first-listed cast member's feet on frame 0, else a
  * static camera's target on the floor) plus the light's aim height (resolveRig). Null when the rig has no such light.
- * A subject named by a runtime target (`@<id>.<part>`) is kept as its name and, for a cast member, with their place.
+ * A subject named by a runtime target (`@<id>.<part>`) is kept as its name and, for a cast member, with their place;
+ * for a part other than the feet (the root) also with their whole placement, as its position on frame 0 follows the
+ * pose (rotation, actions, held object): that may list equal sets as other inputs, never other sets as equal inputs.
  */
 function lightTargets(spec: ProductionSpec, shot: ShotSpec): unknown {
   const look = resolveLook(spec.look, shot.look, shot.environment.template);
@@ -301,7 +303,12 @@ function lightTargets(spec: ProductionSpec, shot: ShotSpec): unknown {
     return c ? (mm(evaluateLocomotion(env, c, 0, castCharacter(spec, cast)?.gait ?? 1).position) as Vec3) : null;
   };
   // a runtime target (`@<id>.<part>`) is resolved in the runtime only: its name, and the place of a cast member it names
-  const named = (ref: string) => ({ subject: ref, place: placeOf(ref.slice(1).split('.')[0]), aimed });
+  // (with the whole placement unless the part is the root, `feet`)
+  const named = (ref: string) => {
+    const [id, part] = ref.slice(1).split('.');
+    const placement = part === 'feet' ? undefined : shot.characters.find((x) => x.cast === id);
+    return { subject: ref, place: placeOf(id), aimed, ...(placement ? { placement } : {}) };
+  };
   const rig = shot.camera.rig;
   let subject: Vec3;
   if (typeof look.subject === 'string' && look.subject.startsWith('@')) return named(look.subject);

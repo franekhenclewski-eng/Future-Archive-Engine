@@ -298,6 +298,20 @@ describe('continuity facts: the designed facts of testbed-production-film', () =
     const named = withRig('laboratory@1.0.0', (s) => (s.look.subject = [0, 0, 1.9]));
     expect(withRig('laboratory@1.0.0', (s) => ((s.look.subject = [0, 0, 1.9]), (researcher(s).at = [researcher(s).at[0] + 1, 0, researcher(s).at[2]])))).toBe(named);
   });
+
+  it('a subject named by a part of a cast member other than the feet follows the pose: turning her changes the set inputs, unless the part is the feet', () => {
+    const at = (subject: string, rotationY?: number) =>
+      factsOf(
+        film(1, (s) => {
+          s.look = { ...s.look, lighting: 'laboratory@1.0.0', subject };
+          if (rotationY !== undefined) researcher(s).rotationY = rotationY;
+        }),
+      ).shots[0].setInputs;
+    // the chest (`@researcher`) and the head move when she turns on the spot; the root (`.feet`) does not
+    expect(at('@researcher', 0.4)).not.toBe(at('@researcher'));
+    expect(at('@researcher.head', 0.4)).not.toBe(at('@researcher.head'));
+    expect(at('@researcher.feet', 0.4)).toBe(at('@researcher.feet'));
+  });
 });
 
 describe('continuity: ARCHIVE 001–003 from their spec files (read only)', () => {
