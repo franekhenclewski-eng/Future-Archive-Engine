@@ -67,7 +67,9 @@ Details that follow from the code:
   (empty nodes at `subject + (0, aimHeight, 0)`, `resolveRig` in `src/core/look/lighting.ts`); their subject is the
   look's `subject`, else the first-listed cast member's place on frame 0, else the static camera's target on the
   floor, so the cast's order and place are set inputs when the look has an aimed light, and the look's light rig is one
-  in any case. Exposure, grade and the camera are not set inputs. The runtime adds one input of its own, the shot's
+  in any case. A subject named by a runtime target is kept by its name; for a part of a cast member other than the
+  feet (the chest, the head, a hand) with the whole placement, as that part follows the pose: this can call equal sets
+  other inputs, never other sets equal inputs. Exposure, grade and the camera are not set inputs. The runtime adds one input of its own, the shot's
   seed, so equal set inputs do not make equal sets today (next section). Sets are compared by `glbContentHash`, the
   hash the Cycles scene contract records as `setSha256`.
 - **State** is measured with the runtime's own root and heading of each character (`RuntimeSession.feet`, the call the
