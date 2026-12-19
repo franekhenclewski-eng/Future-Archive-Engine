@@ -59,10 +59,12 @@ describe.skipIf(!HAS_CHROMIUM)('continuity in the runtime (Chromium)', () => {
     expect(environment).toEqual({ id: 'environment', tested: 1, untested: ['lab-interior#1: no set exported twice'], violations: [] });
     expect(shots.map((s) => !!s.record.setSha256)).toEqual([true, true, true, true, false]);
     expect(shots[0].record.setSha256Repeat).toBe(shots[0].record.setSha256);
-    // S01–S04 have equal set inputs, but every shot has its own seed: the sets are listed with both hashes, and S01 and
+    // S01–S03 have equal set inputs, but every shot has its own seed: the sets are listed with both hashes, and S01 and
     // S02 differ (seeded set dressing; the measured cause is in CONTINUITY.md). When the runtime seeds a scene's set once,
     // this pin turns: re-pin it with that change.
-    expect(resolved.sets.map((s) => `${s.previousShot}→${s.shot} ${s.sameSetInputs}`)).toEqual(['S01→S02 true', 'S02→S03 true', 'S03→S04 true']);
+    // S04 lists the researcher first, and the look aims its light targets at the first-listed cast member: S03→S04 has
+    // other set inputs as well as another seed
+    expect(resolved.sets.map((s) => `${s.previousShot}→${s.shot} ${s.sameSetInputs}`)).toEqual(['S01→S02 true', 'S02→S03 true', 'S03→S04 false']);
     expect(resolved.sets.every((s) => s.from.seed !== s.to.seed)).toBe(true);
     expect(resolved.sets[0].review).toBe(true);
     // the testbed is authored so the researcher stops in S02 where S03 has her stand

@@ -23,9 +23,9 @@
  *                           same seed), it has the same content hash;
  *              sets         the set hashes of consecutive shots of one scene, both values listed, a difference marked
  *                           for review. Not an invariant: the runtime seeds every shot on its own (the seed of
- *                           buildPayload), and seeded set dressing, procedural materials and the lights aimed at the cast
- *                           are built from that seed and the cast's place, so two shots of one scene export different sets
- *                           today (CONTINUITY.md, "The set across a cut");
+ *                           buildPayload), and seeded set dressing and procedural materials are built from that seed, so
+ *                           two shots of one scene export different sets today even with equal set inputs
+ *                           (CONTINUITY.md, "The set across a cut");
  *              state        distance (m) and heading difference (°) of each cast member across each cut of a sequence;
  *                           above CONTINUITY_LIMITS an entry is marked for review (a measurement, not an invariant).
  *            resolveShots(session, spec, facts) makes the records of a Three.js resolution with the existing runtime
@@ -42,11 +42,12 @@
 import type { ProductionSpec, ShotSpec } from '../core/schema.js';
 import { sampleTrack } from '../core/math.js';
 import { hashOf } from '../core/canonical.js';
+import { resolveLook, resolveRig } from '../core/look/index.js';
 import { buildTimeline } from '../core/timeline.js';
-import { identityHash } from '../engines/character/index.js';
+import { castCharacter, evaluateLocomotion, identityHash } from '../engines/character/index.js';
 import { cameraContinuity, type CameraContinuityResult, type CameraPose, type CheckResult } from '../engines/qc/index.js';
 import { buildPayload } from '../engines/render/host/index.js';
-import { QUALITY, type QualityProfile } from '../engines/render/index.js';
+import { QUALITY, resolveAnchor, type QualityProfile } from '../engines/render/index.js';
 import { glbContentHash } from '../lib/media/frames.js';
 import type { BackendShotRecord } from './backends.js';
 import type { ProductionPlan } from './production-plan.js';
@@ -139,10 +140,11 @@ export interface ShotFacts {
   sequence: string | null;
   environment: { template: string; version: string };
   /**
-   * Content hash of what the spec gives the runtime to build the set from: the environment (template, params, set
-   * version), the props, the lighting preset and the value of every set track (every track but `post.*`) on the frame
-   * the set is exported from (frame 0). The runtime adds two inputs of its own, the shot's seed and the cast's place, so
-   * equal set inputs do not make equal sets (ResolvedContinuity.sets).
+   * Content hash of what the spec gives the runtime to build the exported set from: the environment (template, params,
+   * set version), the props, the lighting preset, the value of every set track (every track but `post.*`) on the frame
+   * the set is exported from (frame 0), and the look's light targets (lightTargets: where the light rig's spot and
+   * directional lights aim, at the first-listed cast member unless the look names a subject). The runtime adds one
+   * input of its own, the shot's seed, so equal set inputs do not make equal sets today (ResolvedContinuity.sets).
    */
   setInputs: string;
   lighting: { preset: string; exposure: number; intent: string; rig: string | null };
@@ -214,7 +216,7 @@ export function continuityFacts(spec: ProductionSpec, plan: ProductionPlan): Con
       scene: p.scene.value,
       sequence: p.sequence.value,
       environment: { template: shot.environment.template, version: p.environment.value.version },
-      setInputs: setInputsKey(shot, p.environment.value.version),
+      setInputs: setInputsKey(spec, shot, p.environment.value.version),
       lighting: { preset: shot.lighting.preset, exposure: shot.lighting.exposure, intent: p.lighting.value.intent.value, rig: look?.lighting ?? null },
       look: { preset: look?.preset ?? null, atmosphere: look?.atmosphere ?? null, grade: look?.grade ?? null, falloff: look?.falloff ?? null, bloomClamp: look?.bloomClamp ?? null },
       cameraProfile: p.camera.value.profile.value,
@@ -260,7 +262,7 @@ export function continuityFacts(spec: ProductionSpec, plan: ProductionPlan): Con
 }
 
 /** See ShotFacts.setInputs. */
-function setInputsKey(shot: ShotSpec, version: string): string {
+function setInputsKey(spec: ProductionSpec, shot: ShotSpec, version: string): string {
   const tracks = Object.fromEntries(
     Object.keys(shot.tracks)
       .filter(isSetTrack)
@@ -269,9 +271,49 @@ function setInputsKey(shot: ShotSpec, version: string): string {
   );
   return hashOf(
     'stable-strict',
-    { environment: { template: shot.environment.template, params: shot.environment.params, version }, props: shot.props, lightingPreset: shot.lighting.preset, tracks },
+    {
+      environment: { template: shot.environment.template, params: shot.environment.params, version },
+      props: shot.props,
+      lightingPreset: shot.lighting.preset,
+      tracks,
+      lightTargets: lightTargets(spec, shot),
+    },
     16,
   );
+}
+
+const mm = (v: readonly number[]) => v.map((x) => Math.round(x * 1e3) / 1e3);
+
+/**
+ * The look's light targets, which are part of the exported set: the runtime adds the target of every spot and
+ * directional light of the look's light rig to the scene as an empty node (src/engines/render/runtime/look.ts,
+ * applyLook), aimed at the rig's subject (`look.subject`, else the first-listed cast member's feet on frame 0, else a
+ * static camera's target on the floor) plus the light's aim height (resolveRig). Null when the rig has no such light.
+ * A subject named by a runtime target (`@<id>.<part>`) is kept as its name and, for a cast member, with their place.
+ */
+function lightTargets(spec: ProductionSpec, shot: ShotSpec): unknown {
+  const look = resolveLook(spec.look, shot.look, shot.environment.template);
+  const aimed = (look?.lighting?.lights ?? []).filter((l) => l.type === 'spot' || l.type === 'directional').length;
+  if (!look?.lighting || !aimed) return null;
+  const env = shot.environment.template;
+  const placeOf = (cast: string): Vec3 | null => {
+    const c = shot.characters.find((x) => x.cast === cast);
+    return c ? (mm(evaluateLocomotion(env, c, 0, castCharacter(spec, cast)?.gait ?? 1).position) as Vec3) : null;
+  };
+  // a runtime target (`@<id>.<part>`) is resolved in the runtime only: its name, and the place of a cast member it names
+  const named = (ref: string) => ({ subject: ref, place: placeOf(ref.slice(1).split('.')[0]), aimed });
+  const rig = shot.camera.rig;
+  let subject: Vec3;
+  if (typeof look.subject === 'string' && look.subject.startsWith('@')) return named(look.subject);
+  else if (look.subject !== undefined) subject = resolveAnchor(env, look.subject);
+  else if (shot.characters[0]) subject = placeOf(shot.characters[0].cast)!;
+  else if (rig.type === 'static') {
+    if (typeof rig.target === 'string' && rig.target.startsWith('@')) return named(rig.target);
+    const p = resolveAnchor(env, rig.target);
+    subject = [p[0], 0, p[2]];
+  } else subject = [0, 0, 0];
+  const targets = resolveRig(look.lighting, subject, [subject[0], subject[1], subject[2] + 1]).filter((l) => l.type === 'spot' || l.type === 'directional');
+  return targets.map((l) => mm(l.target));
 }
 
 /** Track values closer than this are equal (float noise of an eased key, never a visible step). */

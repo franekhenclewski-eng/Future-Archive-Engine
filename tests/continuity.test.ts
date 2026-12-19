@@ -260,9 +260,43 @@ describe('continuity facts: the designed facts of testbed-production-film', () =
     expect(continuityCheck(f).status).toBe('pass');
   });
 
-  it('S01–S04 share their set inputs (equal place, props, light preset and no set track); S05 has its own', () => {
-    expect(new Set(f.shots.slice(0, 4).map((s) => s.setInputs)).size).toBe(1);
+  it('S01–S03 share their set inputs; S04 lists the researcher first, so its look aims its light targets at her: other set inputs; S05 has its own', () => {
+    // measured in the runtime (draft, one seed for all): S03 built with S02's seed exports S02's set (the look's rig
+    // changes from laboratory to low-key, both aim two spots 1.35 m above the operator); S04 built with S03's seed and
+    // look still differs, and with S03's cast order (the operator first) it exports S03's set
+    expect(new Set(f.shots.slice(0, 3).map((s) => s.setInputs)).size).toBe(1);
+    expect(f.shots[3].setInputs).not.toBe(f.shots[2].setInputs);
     expect(f.shots[4].setInputs).not.toBe(f.shots[0].setInputs);
+    const reordered = factsOf(
+      (() => {
+        const raw = read(FILM);
+        raw.shots[3].characters.reverse();
+        return raw;
+      })(),
+    );
+    expect(reordered.shots[3].setInputs).toBe(f.shots[2].setInputs);
+  });
+
+  it("the look's light targets are set inputs: the number of aimed lights and their subject change them, a rig without aimed lights does not", () => {
+    const base = factsOf(film(1)).shots[0].setInputs;
+    const withRig = (rig: string, edit: (s: Raw) => void = () => undefined) =>
+      factsOf(
+        film(1, (s) => {
+          s.look = { ...s.look, lighting: rig };
+          edit(s);
+        }),
+      ).shots[0].setInputs;
+    // lab-clean's rig is laboratory (two spots); low-key aims two spots too, high-contrast one
+    expect(withRig('low-key@1.0.0')).toBe(base);
+    expect(withRig('high-contrast@1.0.0')).not.toBe(base);
+    // the first-listed cast member is the rig's subject: moving her moves the targets
+    expect(withRig('laboratory@1.0.0', (s) => (researcher(s).at = [researcher(s).at[0] + 1, 0, researcher(s).at[2]]))).not.toBe(base);
+    // a rig with no spot or directional light adds no target: moving her changes nothing of the set
+    const practicals = withRig('practicals@1.0.0');
+    expect(withRig('practicals@1.0.0', (s) => (researcher(s).at = [researcher(s).at[0] + 1, 0, researcher(s).at[2]]))).toBe(practicals);
+    // a look that names its subject: the cast's place is not used
+    const named = withRig('laboratory@1.0.0', (s) => (s.look.subject = [0, 0, 1.9]));
+    expect(withRig('laboratory@1.0.0', (s) => ((s.look.subject = [0, 0, 1.9]), (researcher(s).at = [researcher(s).at[0] + 1, 0, researcher(s).at[2]])))).toBe(named);
   });
 });
 
@@ -374,7 +408,8 @@ describe('resolved continuity: invariants and the state across cuts', () => {
     expect(res.sets.map((s) => `${s.previousShot}→${s.shot} ${s.scene} ${s.from.seed}→${s.to.seed} ${s.sameSetInputs} ${s.review}`)).toEqual([
       'S01→S02 control-center#1 908001→908002 true true',
       'S02→S03 control-center#1 908002→908003 true true',
-      'S03→S04 control-center#1 908003→908004 true true',
+      // S04 lists the researcher first: the look's light targets move with her (other set inputs)
+      'S03→S04 control-center#1 908003→908004 false true',
     ]);
     expect(res.sets[0].from.set).toBe('1'.repeat(64));
     expect(res.sets[0].to.set).toBe('2'.repeat(64));
