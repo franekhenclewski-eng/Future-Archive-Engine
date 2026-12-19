@@ -171,16 +171,15 @@ const values = (w: Workflow, e: Entry | undefined): string[] => (!e ? [] : e.val
 const SHA_PIN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+@[0-9a-f]{40}$/;
 const LOCAL_OR_DIGEST = /^(\.\/\S+|docker:\/\/\S+@sha256:[0-9a-f]{64})$/;
 
+/** every `uses:` of the workflow, in file order: a job's reusable workflow and each step's action. Both pin rules read these */
+function usesEntries(w: Workflow): Entry[] {
+  return w.jobs.flatMap((j) => [j.entries.find((e) => e.key === 'uses'), ...j.steps.map((s) => stepGet(s, 'uses'))].filter((e): e is Entry => e !== undefined));
+}
+
 function pins(w: Workflow): string[] {
-  const out: string[] = [];
-  const check = (e: Entry | undefined) => {
-    if (e && !SHA_PIN.test(e.value) && !LOCAL_OR_DIGEST.test(e.value)) out.push(`${at(w, e.line)}: action not pinned to a full commit SHA: ${e.value}`);
-  };
-  for (const j of w.jobs) {
-    check(j.entries.find((e) => e.key === 'uses'));
-    for (const s of j.steps) check(stepGet(s, 'uses'));
-  }
-  return out;
+  return usesEntries(w)
+    .filter((e) => !SHA_PIN.test(e.value) && !LOCAL_OR_DIGEST.test(e.value))
+    .map((e) => `${at(w, e.line)}: action not pinned to a full commit SHA: ${e.value}`);
 }
 
 /**
@@ -193,15 +192,11 @@ const PIN_COMMENT = /^# v\d+\.\d+\.\d+$/;
 
 function pinComments(w: Workflow): string[] {
   const out: string[] = [];
-  const check = (e: Entry | undefined) => {
-    if (!e || !SHA_PIN.test(e.value)) return;
+  for (const e of usesEntries(w)) {
+    if (!SHA_PIN.test(e.value)) continue;
     const line = w.L[e.line];
     const comment = line.slice(stripComment(line).length).trim();
     if (!PIN_COMMENT.test(comment)) out.push(`${at(w, e.line)}: pin comment is not one exact release (# vX.Y.Z): ${comment || '(none)'}`);
-  };
-  for (const j of w.jobs) {
-    check(j.entries.find((e) => e.key === 'uses'));
-    for (const s of j.steps) check(stepGet(s, 'uses'));
   }
   return out;
 }
@@ -617,6 +612,17 @@ describe('CI workflow rules: negative controls', () => {
     for (const c of [' # v4 (v4.4.0)', ' # v4', ' # v4 v7.0.1', '']) expect(pinComments(pin(c)), c).toEqual([expect.stringContaining('pin comment is not one exact release')]);
     // a local action has no release to name
     expect(pinComments(wf(['      - uses: ./.github/actions/x']))).toEqual([]);
+  });
+
+  it("both pin rules read every uses: a job's reusable workflow as well as each step's action", () => {
+    const job = (uses: string, step: string) => wf([`      - uses: ${step}`], { job: [`    uses: ${uses}`] });
+    const WORKFLOW = 'org/repo/.github/workflows/x.yml';
+    expect(usesEntries(job(`${WORKFLOW}@v1`, './.github/actions/x')).map((e) => e.value)).toEqual([`${WORKFLOW}@v1`, './.github/actions/x']);
+    expect(pins(job(`${WORKFLOW}@v1`, './.github/actions/x'))).toEqual([expect.stringMatching(/^t\.yml:\d+: action not pinned to a full commit SHA: org\/repo/)]);
+    expect(pins(job(`${WORKFLOW}@${SHA} # v1.2.3`, `actions/checkout@v4`))).toEqual([expect.stringContaining('not pinned to a full commit SHA: actions/checkout@v4')]);
+    expect(pinComments(job(`${WORKFLOW}@${SHA} # v1`, `actions/checkout@${SHA} # v7.0.1`))).toEqual([expect.stringContaining('pin comment is not one exact release (# vX.Y.Z): # v1')]);
+    expect(pinComments(job(`${WORKFLOW}@${SHA} # v1.2.3`, `actions/checkout@${SHA} # v7`))).toEqual([expect.stringContaining('pin comment is not one exact release (# vX.Y.Z): # v7')]);
+    expect(pinComments(job(`${WORKFLOW}@${SHA} # v1.2.3`, `actions/checkout@${SHA} # v7.0.1`))).toEqual([]);
   });
 
   it('dependabot without a group for the action pins, or without the npm entry, is reported', () => {
