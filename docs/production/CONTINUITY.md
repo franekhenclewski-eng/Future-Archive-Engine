@@ -32,7 +32,7 @@ in Part VI (their spec files are read by the pure test only).
 
 | Brief item | How it is covered | Kind |
 |---|---|---|
-| Character identity | the identity hash of every cast member in every shot, as the renderer received it (Three.js: `buildPayload`) or built it (Cycles: the adapter's `identities`); one hash per cast member over the run | invariant `identity` |
+| Character identity | the identity hash of every cast member in every shot, as the renderer received it (Three.js: `buildPayload`, or the shared identity model where the run drew one) or built it (Cycles: the adapter's `identities`); one hash per cast member over the run | invariant `identity` |
 | Character appearance | the body and the production appearance per cast member per shot (production-level in the spec: they cannot change between shots); the identity hash covers the definition | facts |
 | Equipment | `holding` and `grip` of each cast member, compared with their previous appearance inside a sequence; a held object that appears, disappears or is swapped is for review | change `cast.holding`, `cast.grip` |
 | Materials | the look references per shot (preset, atmosphere, grade, falloff, bloom clamp), compared over the shots of a scene; the set and props carry their own materials | change `look.*` |
@@ -51,7 +51,8 @@ in Part VI (their spec files are read by the pure test only).
 | scene | consecutive shots of one scene, which need not be adjacent (ARCHIVE 001 compares S01 with S03 across the exterior S02) | `lighting.preset`, `lighting.exposure`, `lighting.intent`, `lighting.rig`, `look.preset`, `look.atmosphere`, `look.grade`, `look.falloff`, `look.bloomClamp` |
 | sequence | a cast member's consecutive appearances inside a sequence (a shot without them is skipped), and adjacent shots of a sequence for the tracks | `cast.holding`, `cast.grip`, `cast.expression`, `track` |
 
-Between two scenes only the `place` change is listed: a new scene starts its own light and look. A dissolve or a dip ends
+Between two scenes only the production-scope changes are listed, the `place` and (when it changes) the `camera.profile`:
+a new scene starts its own light and look. A dissolve or a dip ends
 a sequence (X5's derivation), so equipment and tracks are not compared across it; lighting inside the scene still is.
 
 Details that follow from the code:
@@ -61,22 +62,30 @@ Details that follow from the code:
   continuous. A track on one side of a cut only is listed with the other value `null` (the control takes its runtime
   default there, which the spec does not state) and is not marked for review.
 - **Set inputs** (`ShotFacts.setInputs`) are what the spec gives the runtime to build the set from: the environment
-  (template, params, set version), the props, the lighting preset and the value of every track except `post.*` on
-  frame 0. The look, the exposure and the camera are not set inputs. The runtime adds two of its own, the shot's seed
-  and the cast's place, so equal set inputs do not make equal sets today (next section). Sets are compared by
-  `glbContentHash`, the hash the Cycles scene contract records as `setSha256`.
+  (template, params, set version), the props, the lighting preset, the value of every track except `post.*` on
+  frame 0, and the places the look's spot and directional lights aim at. The exported set holds those light targets
+  (empty nodes at `subject + (0, aimHeight, 0)`, `resolveRig` in `src/core/look/lighting.ts`); their subject is the
+  look's `subject`, else the first-listed cast member's place on frame 0, else the static camera's target on the
+  floor, so the cast's order and place are set inputs when the look has an aimed light, and the look's light rig is one
+  in any case. Exposure, grade and the camera are not set inputs. The runtime adds one input of its own, the shot's
+  seed, so equal set inputs do not make equal sets today (next section). Sets are compared by `glbContentHash`, the
+  hash the Cycles scene contract records as `setSha256`.
 - **State** is measured with the runtime's own root and heading of each character (`RuntimeSession.feet`, the call the
   foot-contact measurement uses), so a turn towards an action target is included. The resolution uses only existing
   runtime calls: `load`, `sample` (camera), `feet` (roots), `exportSet` (set); there is no second sampler.
-- **Generated bodies.** The Three.js runtime draws the library character of a cast member (`buildPayload`), the Cycles
-  adapter the generated body (`castCharacter`). A run that draws one cast member with a generated body by both backends
-  therefore fails the identity invariant: the two backends show two different bodies.
+- **Generated bodies.** The Cycles adapter draws the generated body of a cast member (`castCharacter`). The Three.js
+  runtime draws the library character (`buildPayload`) unless the run gives it the shared identity model built from
+  `castCharacter` (`FAE_CINEMATIC_IDENTITIES`, `prepareIdentityModels` in `src/pipeline/identity-models.ts`); the
+  records say which (`runRecords(spec, shots, models)`). A run that draws one cast member with a generated body by
+  both backends therefore passes the identity invariant when the Three.js shots use the shared model, and fails it
+  when they draw the procedural library body: then the two backends show two different bodies.
 
 ## The set across a cut
 
 The plan for this package expected one set hash for the shots of a scene with equal set inputs. Measured, that is not
-what the runtime builds. On testbed-production-film, S01–S04 (one scene, equal set inputs) export four different sets,
-and the cause was found by exporting variants of S01 (Three.js runtime, draft):
+what the runtime builds. On testbed-production-film, S01–S04 (one scene) export four different sets; S01, S02 and S03
+have equal set inputs, S04 lists the researcher first and so aims the look's lights at another place. The causes were
+found by exporting variants of the shots (Three.js runtime, draft):
 
 - S01 built with S02's seed exports exactly S02's set. `buildPayload` gives every shot its own seed
   (`spec.seed × 1000 + shot index + 1`, "per-shot seeded randomness" in `docs/ROADMAP.md`), and the runtime draws set
@@ -85,9 +94,10 @@ and the cause was found by exporting variants of S01 (Three.js runtime, draft):
   (`Math.PI + (rand() - 0.5) * 0.6` with `rand = prng(seed + 404)` in
   `src/engines/render/runtime/environments/control.ts`), and 23 of the 72 textures differ. Props draw their clutter
   the same way (`prng(seed + …)` in `src/engines/render/runtime/props.ts`).
-- S01 without the operator moves two empty nodes from the operator's place to the researcher's: the runtime aims
-  something (light targets, by their place at chest height) at the first cast member, so the cast's place is a set input
-  too.
+- S01 without the operator moves two empty nodes from the operator's place to the researcher's: the look's spot and
+  directional light targets (at 1.35 m above the subject) aim at the first-listed cast member. They are set inputs
+  (previous section). S04 built with S03's seed and look still differs from S03; with S03's cast order as well it
+  exports exactly S03's set, so S03→S04 differs by the seed and by the light targets.
 
 So the environment invariant is narrower than planned, and the rest is listed:
 
@@ -96,12 +106,14 @@ So the environment invariant is narrower than planned, and the rest is listed:
   without such a pair is named as not tested.
 - **`sets`** (resolved, not an invariant): each pair of consecutive shots of one scene whose sets were both exported,
   with both hashes, both seeds and whether their set inputs are equal; a difference is marked for review. Today every
-  pair differs.
+  pair differs; a pair with other set inputs (S03→S04) would differ with any runtime.
 
 A runtime that keeps a scene's set from shot to shot (the set dressing and materials seeded by the scene, not the shot)
 is a change of the runtime bundle and of every Three.js film's frames: it is outside this package and needs its own
-decision. When it lands, `sets` shows equal hashes, and the environment invariant can be widened back to "one set per
-scene" (the runtime test pins the difference of S01 and S02, so it turns with that change).
+decision. When it lands, `sets` shows equal hashes for the pairs with equal set inputs, and the environment invariant
+can be widened to "one set for the shots of a scene with equal set inputs" (not to every shot of a scene: the light
+targets follow the subject). The runtime test pins `sameSetInputs` of every pair and the difference of S01 and S02,
+so it turns with that change.
 
 ## The check
 
@@ -138,8 +150,8 @@ Three.js runtime, draft, `npx tsx src/cli/continuity.ts testbed-production-film 
 - Identity: 9 cast appearances, one hash each for the operator and the researcher, the library's.
 - Environment: S01's set exported again after S05 is the same set (`be776dce…`); lab-interior#1 has one shot and is not
   tested.
-- Sets: S01→S02, S02→S03 and S03→S04 have equal set inputs and four different set hashes (seeds 908001–908004); all
-  three pairs are for review (previous section).
+- Sets: S01→S02 and S02→S03 have equal set inputs, S03→S04 other ones (the light targets); four different set hashes
+  (seeds 908001–908004); all three pairs are for review (previous section).
 - State: six cuts × cast members measured. The researcher carries over every cut within 0.0007°; S02→S03 is 0 m.
   The operator ends S03 turned to the key he presses and starts S04 (where he is offscreen) facing the console again:
   0 m, 25.8°, the one state item for review.
@@ -158,10 +170,12 @@ Production QC does not run the check yet: `src/pipeline/stages/qc.ts` belongs to
 WP9). The hook is one call, with the records of the run:
 
 1. facts: `continuityFacts(spec, productionPlan(spec, { quality }))`;
-2. records: `runRecords(spec, state.shots[quality])` (identities of every shot of the run: Cycles from the adapter's
-   report, Three.js from the payload), and, where the run wrote one, the records of `continuity.json` for the set hashes
-   and poses (a run's shot state holds no set hash: without `continuity.json` the environment invariant and `sets` are
-   reported as not tested, not as passed);
+2. records: `runRecords(spec, state.shots[quality], models)` (identities of every shot of the run: Cycles from the
+   adapter's report, Three.js from the payload or, with `models` = `prepareIdentityModels(spec).models` when the run
+   used `FAE_CINEMATIC_IDENTITIES`, from the shared identity model), and, where the run wrote one for the same spec hash,
+   the set hashes and poses of `continuity.json` merged into those records shot by shot (`resolvedContinuity` refuses
+   two records of one shot; a run's shot state holds no set hash: without `continuity.json` the environment invariant
+   and `sets` are reported as not tested, not as passed);
 3. `checks.push(continuityCheck(facts, resolvedContinuity(facts, records)))`.
 
 Gate, registered before the hook is added: `tests/qc-verdict-stability.test.ts` stays green, the check is `pass` on its

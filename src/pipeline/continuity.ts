@@ -30,8 +30,8 @@
  *                           above CONTINUITY_LIMITS an entry is marked for review (a measurement, not an invariant).
  *            resolveShots(session, spec, facts) makes the records of a Three.js resolution with the existing runtime
  *            calls (RuntimeSession load, sample, feet, exportSet: no second sampler), and the camera continuity of
- *            each shot (src/engines/qc/camera-continuity.ts); runRecords(spec, shots) the identity records of a run's
- *            shot states.
+ *            each shot (src/engines/qc/camera-continuity.ts); runRecords(spec, shots, models?) the identity
+ *            records of a run's shot states.
  *  check     continuityCheck(facts, resolved?): QC CheckResult `continuity`. `fail` only when an invariant is violated
  *            (naming the shots, the cast member and both hashes), otherwise `pass` with the counts in the detail. Never
  *            `warn`: a review item is for a person and moves no verdict (a warning would need the owner's agreement, as
