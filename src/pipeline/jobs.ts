@@ -168,13 +168,13 @@ export function jobId(kind: JobKind, shot?: string, range?: FrameRange): string 
 
 /**
  * Attempts of a shot render, by backend: a fresh browser session each time; Blender restarts with the missing frames.
- * The backends' `job` (render-backends/) holds these; planJobs reads a shot's needs through `needsOf`. Typed by the two
- * backends of today, not by RenderBackendName: a new backend keeps its retry in its own `job` and adds nothing here.
+ * The backends' `job` (render-backends/) holds these; planJobs reads a shot's needs through `needsOf`. Typed by its own
+ * entries, not by RenderBackendName: a new backend keeps its retry in its own `job` and adds nothing here.
  */
-export const RENDER_RETRY: Readonly<Record<'threejs' | 'cycles', JobRetry>> = Object.freeze({
+export const RENDER_RETRY = Object.freeze({
   threejs: Object.freeze({ attempts: 3, backoffMs: 0 }),
   cycles: Object.freeze({ attempts: 2, backoffMs: 0 }),
-});
+} satisfies Record<string, JobRetry>);
 
 /** Memory one Blender render needs beyond the browser session of its job: peak RSS 1.7–1.9 GB measured (docs/PERFORMANCE.md). */
 export const BLENDER_MEMORY_MB = 1900;

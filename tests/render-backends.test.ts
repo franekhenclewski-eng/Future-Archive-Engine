@@ -355,8 +355,10 @@ describe('no shared code names a backend', () => {
         .replace(/\s\/\/ .*$/gm, '')
         // module paths (shot-render.ts re-exports the Three.js frame helpers from render-backends/threejs.ts)
         .replace(/^.*\bfrom '[^']*';$/gm, '');
+      // gate E4 of the plan: no quoted backend name at all, the retry table included (its keys are identifiers)
+      expect(code.match(/(['"`])(threejs|cycles)\1/gi) ?? [], f).toEqual([]);
       // the one table kept by name: RENDER_RETRY stays exported with an entry per backend (ADR-046); planJobs reads `needsOf`
-      if (f.endsWith('jobs.ts')) code = code.replace(/export const RENDER_RETRY\b[\s\S]*?\n\}\);/, '');
+      if (f.endsWith('jobs.ts')) code = code.replace(/export const RENDER_RETRY\b[\s\S]*?\n\}[^\n]*\);/, '');
       expect(code.match(/\b(threejs|cycles)\b/gi) ?? [], f).toEqual([]);
     }
   });
