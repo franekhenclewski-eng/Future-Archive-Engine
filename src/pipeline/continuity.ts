@@ -669,23 +669,29 @@ export function continuityCheck(facts: ContinuityFacts, resolved?: ResolvedConti
 // ---------------------------------------------------------------------------------------------------------------------
 // records
 
-/** The identity hash of each cast member of a shot as the Three.js runtime receives it (buildPayload's cast). */
-export function drawnIdentities(spec: ProductionSpec, shot: ShotSpec): Record<string, string> {
+/**
+ * The identity hash of each cast member of a shot as the Three.js runtime draws it: procedurally from the library
+ * definition it receives (buildPayload's cast), or, for a cast member in `models` (cast id → shared identity asset,
+ * src/pipeline/identity-models.ts, as the render stage passes them with FAE_CINEMATIC_IDENTITIES), from the shared
+ * cinematic model, which is built from the cast member's character with its generated body (castCharacter).
+ */
+export function drawnIdentities(spec: ProductionSpec, shot: ShotSpec, models?: Readonly<Record<string, string>>): Record<string, string> {
   const payload = buildPayload(spec, shot, QUALITY.draft);
-  return Object.fromEntries(shot.characters.map((c) => [c.cast, identityHash(payload.cast[c.cast])]));
+  return Object.fromEntries(shot.characters.map((c) => [c.cast, identityHash(models?.[c.cast] ? castCharacter(spec, c.cast)! : payload.cast[c.cast])]));
 }
 
 /**
  * Identity records of a run's shot states (state.shots[quality]): a Cycles shot carries what Blender built
- * (`cycles.identities`), a Three.js shot what the runtime was given (drawnIdentities). A shot without a state is left out.
+ * (`cycles.identities`), a Three.js shot what the runtime drew (drawnIdentities, with the run's shared identity models
+ * when it used them: `prepareIdentityModels(spec).models`). A shot without a state is left out.
  */
-export function runRecords(spec: ProductionSpec, shots: Readonly<Record<string, BackendShotRecord | undefined>>): ResolvedShotRecord[] {
+export function runRecords(spec: ProductionSpec, shots: Readonly<Record<string, BackendShotRecord | undefined>>, models?: Readonly<Record<string, string>>): ResolvedShotRecord[] {
   return spec.shots.flatMap((shot): ResolvedShotRecord[] => {
     const st = shots[shot.id];
     if (!st) return [];
     return st.backend === 'cycles'
       ? [{ shot: shot.id, backend: 'cycles', identities: { ...(st.cycles?.identities ?? {}) } }]
-      : [{ shot: shot.id, backend: 'threejs', identities: drawnIdentities(spec, shot) }];
+      : [{ shot: shot.id, backend: 'threejs', identities: drawnIdentities(spec, shot, models) }];
   });
 }
 

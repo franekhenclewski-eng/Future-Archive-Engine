@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
-import { characters, identityHash } from '../src/engines/character/index.js';
+import { castCharacter, characters, identityHash } from '../src/engines/character/index.js';
 import { productionPlan } from '../src/pipeline/production-plan.js';
 import {
   CHANGE_KINDS,
@@ -367,6 +367,28 @@ describe('resolved continuity: invariants and the state across cuts', () => {
     const check = continuityCheck(f, resolvedContinuity(f, recs));
     expect(check.status).toBe('fail');
     expect(check.detail).toBe(`identity: researcher is ${identityHash(stale)} in S02 but ${identityHash(characters['researcher-hb04'])} in S01`);
+  });
+
+  it('a generated body drawn by Cycles and by Three.js from the shared identity model is one identity; drawn procedurally by Three.js it is another', () => {
+    // testbed-generated-body's operator has a generated body; S04 is S02 again, drawn by Three.js
+    const raw = read('testbeds/testbed-generated-body/project.json');
+    const s04 = structuredClone(raw.shots.find((s: Raw) => s.id === 'S02'));
+    s04.id = 'S04';
+    delete s04.render;
+    raw.shots.push(s04);
+    const spec = specOf(raw);
+    const gf = factsOf(raw);
+    const built = identityHash(castCharacter(spec, 'operator')!);
+    expect(built).not.toBe(identityHash(characters[spec.cast.find((m) => m.id === 'operator')!.character]));
+    const shots = { S02: { backend: 'cycles' as const, cycles: { identities: { operator: built }, warnings: [] } }, S04: { backend: 'threejs' as const } };
+    // the render stage passes the shared models (cast → identity asset) when FAE_CINEMATIC_IDENTITIES is on
+    const shared = runRecords(spec, shots, { operator: 'operator-asset' });
+    expect(shared.find((r) => r.shot === 'S04')!.identities).toEqual({ operator: built });
+    expect(continuityCheck(gf, resolvedContinuity(gf, shared)).status).toBe('pass');
+    // without them Three.js draws the library body procedurally: two bodies on screen, a loud failure
+    const procedural = continuityCheck(gf, resolvedContinuity(gf, runRecords(spec, shots)));
+    expect(procedural.status).toBe('fail');
+    expect(procedural.detail).toContain(`operator is ${identityHash(characters[spec.cast.find((m) => m.id === 'operator')!.character])} in S04 but ${built} in S02`);
   });
 
   it('environment: a set exported twice from two loads of one shot must be one set; a scene without such a pair is named', () => {
