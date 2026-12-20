@@ -151,11 +151,126 @@ Differences that are decisions, not gaps: each is measured by the suite (the *ma
 
 ## 5. Performance
 
-⟨performance⟩
+All figures are measured on this machine (4 vCPU Xeon, no GPU) with the load average of §10.1; a film figure is
+theoretical (frames × the measured seconds per frame, one worker, no encode or QC).
+
+### 5.1 Seconds per frame by backend and tier
+
+| Backend, tier or profile | Size | Shots measured | Seconds per frame | Run (§10.1) |
+|---|---|---|---|---|
+| Three.js draft tier | 360×640 | — | not measured by this package; 0.27–0.54 s per frame and worker in the measurements of 2026-12-04 (`config/render-benchmarks.json`) | — |
+| Three.js preview tier, next frame | 540×960 | reference suite S01–S05 | 0.36–0.81 s; S02 2.19 s (the shared identity model of a walking suit) | M5 |
+| Three.js preview settings, all three effects on | 540×960 | cinematic reference S01, S03, S07, S08 | 1.17–2.11 s (median 1.86 s; 1.29 s with the effects off) | M11 preview |
+| Three.js final tier (all three effects) | 1080×1920 | cinematic reference S01, S03, S07, S08 | 3.98–6.45 s (median 5.97 s; 4.22 s with the effects off) | M11 final |
+| Cycles draft profile (8 samples, no volumes) | 324×576 | cinematic reference S01, S08 | 9.97 s, 9.40 s | M6 |
+| Cycles review profile (16 samples) | 540×960 | reference suite S01–S05 | 27.1–43.7 s first frame, 31.5–47.1 s next | M5 |
+| Cycles review profile | 540×960 | cinematic reference S01, S08 | 42.96 s, 36.26 s | M6 |
+| Cycles high profile (24 samples) | 810×1440 | cinematic reference S01, S08 | 134.36 s, 114.59 s | M6 |
+| Cycles production profile (32 samples) | 1080×1920 | cinematic reference S01, S08 | S01 312.99 s at load 3.0 (M6, first attempt) and 713.28 s with other agents' work running beside it (load up to 7.75); S08 494.54 s | M6 |
+
+Per frame, Cycles costs 15× (S02) to 115× (S01) a Three.js frame at the preview tier and profile (M5, next frames of
+the same five shots), and about 80× (S01 at load 3: 313 s against 4.0 s; S08: 495 s against 6.0 s) at final. The
+scene build adds 10–27 s per Cycles shot with a warm build cache (M6; §5.3).
+
+**What it means for a film** (theoretical; a 40 s film is 1200 frames, ARCHIVE 001 is 1323): Three.js final at 6 s
+per frame is 2.0 h of frame time on one worker (the film runner uses several, `production.json` reports the wall
+time); Cycles review at 40 s per frame is 13 h; Cycles production at 313 s per frame is 4.3 days, and 9.9 days at
+the 713 s measured under load. This is why no film is rendered in Cycles here and why Cycles stays a per-shot,
+opt-in backend (§1).
+
+The cinematic reference scenes are heavier than ARCHIVE shots: the earlier `bench-render final` of ARCHIVE 001
+(S01, S02, S04, S08; [../RENDERING.md](../RENDERING.md)) measured 1.30 s per frame without the effects and 3.07 s with
+them, against 4.22 s and 5.97 s here.
+
+### 5.2 Blender 5.0.1 against 4.5.17
+
+The reference-suite baseline (`testbed-reference-suite`, preview, frame 30; M5 on 5.0.1 against the last 4.5.17
+baseline `20261205-104958`, both with warm identity models):
+
+| Shot | Cycles first frame, 4.5.17 → 5.0.1 (s) | next frame (s) | Blender peak memory (MB) | Three.js next frame (ms) |
+|---|---|---|---|---|
+| S01 | 36.84 → 41.40 | 33.26 → 47.06 | 1029 → 1057 | 478.5 → 407.5 |
+| S02 | 41.28 → 32.60 | 34.25 → 32.32 | 1881 → 1893 | 2594.5 → 2193.5 |
+| S03 | 45.68 → 43.66 | 44.14 → 40.00 | 1722 → 1768 | 1030.5 → 813 |
+| S04 | 47.47 → 40.56 | 44.90 → 38.14 | 973 → 1010 | 525 → 438 |
+| S05 | 30.49 → 27.08 | 29.62 → 31.52 | 946 → 982 | 471 → 360 |
+| Sum / range | 201.8 → 185.3 | 186.2 → 189.0 | +1 to +4 % | −15 to −21 % |
+
+Read with care: the two runs are twelve days apart, on different hosts of the cloud (a Xeon reported at 2.10 GHz, then
+2.30 GHz) and at different loads (the 4.5.17 run's load was not recorded; M5 ran at 4.2–4.5). Within that, **Cycles
+5.0.1 costs the same per frame as 4.5.17** (sums within 8 % and 2 %, and single shots move both ways by more than the
+sums do: S01 is slower, S04 faster), and uses 1–4 % more memory. The Three.js frames are faster on the faster host;
+Three.js does not involve Blender. The scene build dropped from 42–49 s to 16–26 s for the shots with characters (S02,
+S03) because of the scene-build cache added on 2026-12-06 (§5.3), not because of Blender. Chromium's resident memory
+for S02 was 1685 MB against 879 MB on December 5 (observed, not investigated: Chromium is not part of the Blender
+change).
+
+### 5.3 Scene-build cache (Cycles)
+
+⟨M9⟩
+
+### 5.4 Memory
+
+Blender's peak resident memory at the review profile is 1.0–1.9 GB per shot (M5; the two-character S02 and S03 are the
+largest), and Chromium's 0.7–1.7 GB. One Blender process runs at a time (the heavy lane); a 16 GB machine holds one
+Blender and the Three.js workers together, not two Blenders and a film render.
 
 ## 6. Image quality: contribution, cost and decision per effect
 
-⟨effects⟩
+*Contribution* is how far the frame moves when the effect is switched on (PSNR on Rec. 709 luma and mean CIE76 ΔE
+against the frame without it, from the tool; a higher PSNR and a lower ΔE mean a smaller change), *cost* the change in
+measured time per frame. A decision here **confirms or recommends**; it changes no tier, profile or flag (PLAN rule 7):
+*keep* (on where it is on now), *opt-in* (off unless a shot or a session asks), *off*.
+
+### 6.1 Three.js (`bench-render`, cinematic reference S01, S03, S07, S08, M11)
+
+Each variant changes one setting of the tier from a base with ambient occlusion, depth of field and environment
+reflections off. Final tier (1080×1920, base 4.22 s per frame) and preview tier (540×960, base 1.29 s):
+
+| Effect | Tiers that have it now | Contribution: PSNR / ΔE (final; preview) | Where it shows (per shot ΔE, final) | Cost per frame (final; preview) | Decision |
+|---|---|---|---|---|---|
+| Environment reflections (PMREM probe) | all | 31.3 dB / 2.30; 31.5 dB / 2.30 | metal and glass S03 4.28, helmet S01 3.38, S07 0.92, S08 0.65 | +10 % (4.64 s); +11 % | keep at every tier: the largest change per cost; it also lights PBR surfaces with the room's probe, not only mirror reflections |
+| Ambient occlusion (GTAO) | high, final | 36.4 dB / 0.66; 36.6 dB / 0.66 | contact darkening under spheres and pedestals S03 1.32, under arms and the neck ring S01 0.67 | +32 % (5.55 s); +28 % | keep at high and final only; the parity `noambient` gaps (§4.1) are about the unoccluded ambient, which AO darkens only in creases |
+| Depth of field (BokehPass) | preview, high, final | 32.6 dB / 0.13 overall; on S07 (the one shot with `dof: "on"`) 0.51; preview 0.39 | S07 only; frames of shots with depth of field off are identical | +5 % (4.43 s); +4 % | keep: it is a shot decision (`camera.dof`), free of change where a shot turns it off |
+| All three (the final tier) | final | 29.8 dB / 2.47; 30.6 dB / 2.42 | — | +42 % (5.97 s); +44 % | keep |
+| MSAA 4 → 0 | final, high 4; preview 2; draft 0 | 43.7 dB / 0.13 (edges) | S01 0.20, S03 0.16 | −17 % (3.52 s) | keep |
+| MSAA 2 ↔ 4 | — | **identical frames** (12 of 12, final and preview) | — | none (within 2 %) | no decision: SwiftShader offers only 4× multisampling for the half-float target (a probe of the renderer's Chromium: `MAX_SAMPLES` 4, sample counts for RGBA16F `[4]`), so the preview tier's 2 is drawn as 4 here; on a GPU they would differ |
+| Shadow map 2048 → 1024 / 512 | 2048 final, high; 1024 preview; 512 draft | 52.6 / 0.12; 46.6 / 0.25 | S01 0.22 / 0.46 | −4 % / −3 % (within the run's spread) | keep: no measurable saving |
+| Texture size 1024 → 512 / 256 | 1024 final, high; 512 preview | 51.4 / 0.33; 49.0 / 0.55 | S03 (material close-up) 1.02 / 1.83 | −3 % | keep: no measurable saving, visible on material close-ups |
+
+Two caveats from the run itself: the cinematic reference shots are 1.2 s long, so of the three times `bench-render`
+renders (1.0, 1.2 and 1.4 s) the second and third are the same last frame of the shot (frame 35): the timed frames are
+that frame twice, and the stills compared are frames 30 and 35 of each shot. And the relative costs are smaller than
+on ARCHIVE 001 (reflections ×1.45, ambient occlusion ×1.80, depth of field ×1.32, all ×2.35 in
+[../RENDERING.md](../RENDERING.md)) because the base of these looks, with their light rigs, is three times heavier.
+
+### 6.2 Cycles
+
+| Effect | Profiles that have it now | Contribution | Cost | Decision |
+|---|---|---|---|---|
+| Volumetrics (fog volume, light shafts) | review, high, production (not draft) | S08 (`rim-silhouette` steam): the draft frame without volumes is 0.37× as bright as the production frame, PSNR 13.2 dB; review against production 40.6 dB (agent's computation on the M6 frames, below) | included in the profile times of §5.1; not isolated | keep: without volumes a media shot is a different picture; draft is a blocking profile |
+| Samples and denoising | 8 / 16 / 24 / 32 samples with OpenImageDenoise | ⟨M7⟩ | ⟨M7⟩ | ⟨M7⟩ |
+| Temporal stability of the denoiser | all | ⟨M8⟩ | ⟨M8⟩ | ⟨M8⟩ |
+| Motion blur | off in every profile; on when a look's camera profile has a shutter | ⟨M12⟩ | ⟨M12⟩ | ⟨M12⟩ |
+| Light bounces (4 / 6 / 8) | draft 4, review 6, high and production 8 | not isolated: no tool varies bounces alone; the profiles change them together with samples and size | — | keep (no measurement to act on) |
+| Resolution and samples together (the four profiles) | — | against production, resampled to 540×960 (agent's computation, PSNR on Rec. 709 luma): S01 draft 28.0 dB, review 37.9 dB, high 42.9 dB; S08 draft 13.2 dB (no volumes), review 40.6 dB, high 44.6 dB | §5.1: draft 9–10 s, review 36–43 s, high 115–134 s, production 313–713 s | keep the four profiles: review is the comparison profile (every parity and lookref run), production is the opt-in shot profile |
+
+![Cycles draft, review, high and production profiles and the Three.js final tier, S01 and S08](renderers/cycles-profiles-501.jpg)
+
+*Agent inspection* of the sheet above (M6, frame 30 of the cinematic reference S01 laboratory and S08 rim-lit steam):
+at sheet size review, high and production are alike; on crops at the production size the draft frame is soft and its
+denoiser smears the chest straps, review is softer at edges and shows a fine mottle on the dark S08 suit and helmet,
+high and production are crisp. The draft S08 has a black background (no volumes) where every other profile has the
+lit steam. The Three.js panel (final tier, the shared identity model) has no steam veil over the figure, sharper rim
+highlights and a ceiling haze cone in S01 that Cycles does not draw (the cones are Three.js-only geometry, §7).
+
+![Three.js final tier: base, the difference each effect makes, and all three](renderers/threejs-effects-final.jpg)
+
+*Agent inspection* of the effects sheet (M11 final, frame 35; the middle columns are |variant − base| ×4 per pixel):
+reflections change most of every frame (helmet, metal spheres, the whole S03 material scene, the S07 visor and screen
+glass); ambient occlusion darkens only contacts and creases (sphere bases and pedestal feet in S03, under the arms and
+the neck ring in S01, the feet in S08); depth of field changes only S07 (the background screens and the
+foreground text edge).
 
 ## 7. Limitations
 
