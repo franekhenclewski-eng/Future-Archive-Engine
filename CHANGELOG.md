@@ -37,7 +37,7 @@ numbered section means it is not tagged; tags and releases are the owner's.
   with its coverage, or "no review of `<sha>` recorded", and the open claims). The verdict stays "not checked by this
   script (agent step)" and is never a pass.
 - R10 of pull request 7 (a run cancelled during its render was recorded as failed) is fixed in `e591ed3`, with the
-  review fixes of `2e5c6f9`, which this history holds: its row gets `Later: FIXED_LATER in e591ed3`, its two tests
+  review fixes of `2e5c6f9`, which this history holds: its row gets ``Later: FIXED_LATER in `e591ed3` ``, its two tests
   (`tests/cancel.test.ts`, `tests/run-status.test.ts`) pass at `59f5ab3`, and it leaves "Open". It reads FIXED, not
   VERIFIED: no run of its tests before the fix is recorded (both files came with the fix).
 - Pull request 18 is the first to use the procedure. Its three Coverage lines were re-read against Graphify's check runs
