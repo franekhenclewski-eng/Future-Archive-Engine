@@ -1,6 +1,7 @@
 # Architecture audit (Part 3)
 
-Re-checked at the end of Stage III: [../architecture/README.md](../architecture/README.md) (stage reviews and the cross-stage weakness register).
+Re-checked at the end of Stage III (global stage 4): [../architecture/README.md](../architecture/README.md) (stage
+reviews and the cross-stage weakness register).
 
 The state of the code base after Parts 1–3, against the boundaries in [../ARCHITECTURE.md](../ARCHITECTURE.md). The
 facts are measured on the branch (file counts with `find`, tests with vitest, CI with the GitHub Actions API);

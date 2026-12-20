@@ -1,13 +1,13 @@
-# Architecture reviews (Stage I, II, III) and the cross-stage weakness register
+# Architecture reviews (internal Stage 1, internal Stage 2, Stage III) and the cross-stage weakness register
 
-Stage III Part VI, brief §17.1 and §17.2: each stage of FAE reviewed on its own, the weaknesses of the whole system
-found, classified and tracked. Written at the integration head `a776401` (2026-12-18); every number below was measured
-there with the commands at the end of this page.
+Stage III Part VI (global stage 4), brief §17.1 and §17.2: each stage of FAE reviewed on its own, the weaknesses of the
+whole system found, classified and tracked. Written at the integration head `a776401` (2026-12-18); every number below
+was measured there with the commands at the end of this page.
 
 | Document | What it is for |
 |---|---|
-| [STAGE_I_REVIEW.md](STAGE_I_REVIEW.md) | Stage I: the foundation (runtime, story, audio, editing, QC, the production run, look library, Cycles backend) |
-| [STAGE_II_REVIEW.md](STAGE_II_REVIEW.md) | Stage II: the universal character system (specification, generation, appearance, artefact record) |
+| [STAGE_I_REVIEW.md](STAGE_I_REVIEW.md) | Internal Stage 1: the foundation (runtime, story, audio, editing, QC, the production run, look library, Cycles backend) |
+| [STAGE_II_REVIEW.md](STAGE_II_REVIEW.md) | Internal Stage 2: the universal character system (specification, generation, appearance, artefact record) |
 | [STAGE_III_REVIEW.md](STAGE_III_REVIEW.md) | Stage III Parts I–VI: physics, deformation, motion, character detail (validation only) and the Part VI production modules |
 | [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md) | the register: weaknesses W1–W33 with class, severity, evidence, decision, fix and test; the fifteen classes of §17.2 mapped to rows; deferred items DF1–DF10; open findings handed over by the Part VI packages |
 
@@ -26,12 +26,14 @@ there with the commands at the end of this page.
 
 ## Stages
 
-The brief's Stage I, II and III are the repository's internal stages ([../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md),
-"Mapping: global stages and internal work"):
+The brief's "Stage I", "Stage II" and "Stage III" are the repository's internal stages
+([../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md), "Mapping: global stages and internal work"). This folder writes them
+internal Stage 1 (global stages 1 and 2), internal Stage 2 (global stage 3) and Stage III (global stage 4); its tables
+write them I, II and III, as the brief does:
 
 | Stage | Internal work | Code |
 |---|---|---|
-| I | releases v0.1–v0.3 and internal Stage 1 (look library, colour pipeline, quality tiers, shot QC, Cycles backend, hybrid architecture) | `src/core`, `src/lib/media`, `src/integrations/models`, `src/engines/render`, `src/engines/story`, `src/engines/audio`, `src/engines/editing`, `src/engines/qc`, `src/engines/cycles`, the runtime half of `src/engines/character` (`src/engines/character/runtime`, the rig, locomotion, foot contact), the production run in `src/pipeline` (Stage I part), `src/cli` |
+| I | releases v0.1–v0.3 and internal Stage 1 (look library, colour pipeline, quality tiers, shot QC, Cycles backend, hybrid architecture) | `src/core`, `src/lib/media`, `src/integrations/models`, `src/engines/render`, `src/engines/story`, `src/engines/audio`, `src/engines/editing`, `src/engines/qc`, `src/engines/cycles`, the runtime half of `src/engines/character` (`src/engines/character/runtime`, the rig, locomotion, foot contact), the production run in `src/pipeline` (internal Stage 1 part), `src/cli` |
 | II | internal Stage 2 Parts I–V: the universal human character system | `src/engines/character/system`, `src/engines/character/generation`, `src/core/generation`, eleven harness modules in `src/pipeline` (STAGE_II_REVIEW.md lists them) |
 | III | internal Stage III Parts I–VI | `src/engines/physics`, `src/engines/deformation`, `src/engines/motion`, `src/engines/character-detail` (validation only), and Part VI's production modules in `src/pipeline` and `src/lib/media` |
 
@@ -94,7 +96,7 @@ git ls-files 'tests/*.test.ts' | wc -l
 Output at `a776401`: core 33 files / 5,053 lines; lib/media 7 / 1,981; integrations/models 4 / 453; render 40 / 9,017;
 story 16 / 3,322; audio 15 / 2,349; editing 5 / 516; qc 15 / 4,308; cycles 11 / 1,272; character 54 / 13,052 (of
 which runtime 15 / 3,921 and system 27 / 7,606); physics 40 / 9,097; deformation 27 / 7,916; motion 20 / 7,485;
-character-detail 33 / 16,868; pipeline 56 / 16,805 (of which stages 7 / 1,125); cli 45 / 8,525; all of `src` 421 /
+character-detail 33 / 16,868; pipeline 56 / 16,805 (of which `stages/` 7 / 1,125); cli 45 / 8,525; all of `src` 421 /
 108,019. Python: cycles 16 / 5,179; character generation 17 / 6,656; character-detail 3 / 1,229; deformation 1 / 202;
 motion 1 / 189; physics 1 / 157 (39 files, 13,612 lines). 221 test files.
 
@@ -203,7 +205,7 @@ git grep -lE "instanceof PermanentError" -- src
 
 Output: 25 error classes: pipeline 18 (catalogue 4, lifecycle 3, runner 3, scheduler 2, and one each in cache,
 character-production, dir-lock, jobs, production-plan, visual-evidence), lib/media 3 (`frames.ts`), character-detail 3,
-cycles 1; none in core or in the Stage I engines render, story, audio, editing, qc. `PermanentError`
+cycles 1; none in core or in the internal Stage 1 engines render, story, audio, editing, qc. `PermanentError`
 (`src/pipeline/cache.ts`:140) is tested with `instanceof` in `src/pipeline/cache.ts`, `src/pipeline/scheduler.ts`,
 `src/pipeline/runner.ts`, `src/pipeline/stages/render.ts` and `src/cli/commands/queue.ts`.
 

@@ -1,10 +1,10 @@
 # ADR-046. Render-backend interface: one registry for the render stage, the job planner, the shot renderer and backend QC
 
-**Status.** Accepted (draft). Stage III Part VI, package X16. Behaviour-neutral: the backend plans, the shot keys, the
-job slots, memory and attempts, the recorded shot state and the Three.js intermediate are the same before and after
-(gates E1–E4 below). The differences that exist are listed under "Behaviour differences": five are not reachable
-with a valid spec and configuration, the two backends of today and the stage's default dependencies; the other is a
-provenance text of the production plan.
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), package X16. Behaviour-neutral: the backend plans, the
+shot keys, the job slots, memory and attempts, the recorded shot state and the Three.js intermediate are the same before
+and after (gates E1–E4 below). The differences that exist are listed under "Behaviour differences": five are not
+reachable with a valid spec and configuration, the two backends of today and the stage's default dependencies; the other
+is a provenance text of the production plan.
 
 ## Problem
 
@@ -79,7 +79,7 @@ does not reproduce the feature. `tests/render-backends.test.ts` parses this tabl
 | `ambientOcclusion` | approximate | native | `GTAOPass` on the tiers that enable it (`post.ts:178`) and the rig's occlusion factor (`src/core/look/lighting.ts`); traced in Cycles |
 | `bounceLight` | approximate | native | the environment probe as ambient (`probe.ts`); `max_bounces` per profile (`render_contract.py:485`) |
 | `refraction` | approximate | native | `transmission` of the PBR presets (`pbr.ts:101`); Cycles transmission (`render_contract.py:488`, `materials.py:79`) |
-| `hair` | none | none | generated hair (strands or cards: the hair work of Stage II, an appearance's MakeHuman hair) is in neither production renderer (`PRODUCTION_RENDERERS_DRAW_APPEARANCE` is false, docs/character-system/PRODUCTION_APPEARANCE.md) and not in the scene contract. Not counted here: Three.js draws a library character's procedural hair shape (`buildHair`, `src/engines/character/runtime/body.ts`) where the headwear leaves it visible; the Cycles builder draws none (its sealed suits always wear a helmet, `SEALED_SUIT_HELMETS`) |
+| `hair` | none | none | generated hair (strands or cards: the hair work of internal Stage 2 (global stage 3), an appearance's MakeHuman hair) is in neither production renderer (`PRODUCTION_RENDERERS_DRAW_APPEARANCE` is false, docs/character-system/PRODUCTION_APPEARANCE.md) and not in the scene contract. Not counted here: Three.js draws a library character's procedural hair shape (`buildHair`, `src/engines/character/runtime/body.ts`) where the headwear leaves it visible; the Cycles builder draws none (its sealed suits always wear a helmet, `SEALED_SUIT_HELMETS`) |
 
 ### Settings
 

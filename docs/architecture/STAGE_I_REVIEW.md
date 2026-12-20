@@ -1,10 +1,11 @@
-# Stage I review: the foundation
+# Internal Stage 1 review: the foundation
 
-Brief §17.1, Stage I. Scope ([README.md](README.md), "Stages"): `src/core`, `src/lib/media`, `src/integrations/models`,
-the engines render, story, audio, editing, qc and cycles, the runtime half of `src/engines/character`, the production
-run in `src/pipeline` as Stage I left it, and `src/cli`. Reviewed at `a776401`. Every statement carries its label:
-*measured* (a command of [README.md](README.md), M1–M14, or one printed in the line), *read* (a file and line), or
-*judgement*. Register rows (W…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md).
+Brief §17.1, "Stage I": internal Stage 1 (global stages 1 and 2). Scope ([README.md](README.md), "Stages"): `src/core`,
+`src/lib/media`, `src/integrations/models`, the engines render, story, audio, editing, qc and cycles, the runtime half
+of `src/engines/character`, the production run in `src/pipeline` as internal Stage 1 left it, and `src/cli`. Reviewed at
+`a776401`. Every statement carries its label: *measured* (a command of [README.md](README.md), M1–M14, or one printed in
+the line), *read* (a file and line), or *judgement*. Register rows (W…) are in
+[CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md).
 
 ## Foundational architecture
 
@@ -25,17 +26,18 @@ run in `src/pipeline` as Stage I left it, and `src/cli`. Reviewed at `a776401`. 
 
 ## Core system responsibilities
 
-- Stage I code at `a776401`: core 33 files / 5,053 lines; `src/lib/media` 7 / 1,981; `src/integrations/models` 4 / 453;
-  render 40 / 9,017; story 16 / 3,322; audio 15 / 2,349; editing 5 / 516; qc 15 / 4,308; cycles 11 TypeScript files /
-  1,272 lines plus 16 Python files / 5,179 lines; character runtime 15 / 3,921; `src/cli` 45 / 8,525. *(measured, M1)*
+- Internal Stage 1 code at `a776401`: core 33 files / 5,053 lines; `src/lib/media` 7 / 1,981; `src/integrations/models`
+  4 / 453; render 40 / 9,017; story 16 / 3,322; audio 15 / 2,349; editing 5 / 516; qc 15 / 4,308; cycles 11 TypeScript
+  files / 1,272 lines plus 16 Python files / 5,179 lines; character runtime 15 / 3,921; `src/cli` 45 / 8,525.
+  *(measured, M1)*
 - Responsibilities by area: story turns the specification into a validated shot plan and narration; render frames and
   draws shots; audio makes narration, ambience, effects and music and mixes them; editing builds captions and the
   composition; qc measures the film; cycles is the second renderer; models fetches local speech models; core holds
   what every area shares; `src/lib/media` holds the ffmpeg and image helpers. *(read: each engine's `manifest.ts`
   description and `docs/engines/`)*
 - Judgement: each engine has one job and its name says which. The exceptions are the character engine, which holds both
-  the renderer's rig and Stage II's character system (W10), and `src/pipeline`, which holds both the production run and
-  validation harnesses (W4).
+  the renderer's rig and the internal Stage 2 (global stage 3) character system (W10), and `src/pipeline`, which holds
+  both the production run and validation harnesses (W4).
 
 ## Internal component organization
 
@@ -49,14 +51,14 @@ run in `src/pipeline` as Stage I left it, and `src/cli`. Reviewed at `a776401`. 
 - The command line has two dispatch mechanisms: 13 command modules and 20 inline `case` branches in a 498-line
   `src/cli/main.ts`. *(measured, M12)* → W16.
 - Judgement: the organization by engine is consistent; the inner organization of the render runtime (one flat folder
-  of 30 files) is the densest part of Stage I and has no sub-boundaries, which is acceptable for a bundle that is
-  re-keyed as a whole.
+  of 30 files) is the densest part of internal Stage 1 and has no sub-boundaries, which is acceptable for a bundle that
+  is re-keyed as a whole.
 
 ## Public interfaces and contracts
 
-- Exported names of each Stage I engine entry: audio 20, character 78 (plus the 155 names of the character system
-  namespace), cycles 45, editing 13, qc 125, render 30, story 29, models 18; only the character entry has an `export *`
-  line (`export * as characterSystem`). *(measured, M3)*
+- Exported names of each internal Stage 1 engine entry: audio 20, character 78 (plus the 155 names of the character
+  system namespace), cycles 45, editing 13, qc 125, render 30, story 29, models 18; only the character entry has an
+  `export *` line (`export * as characterSystem`). *(measured, M3)*
 - Contract versions are checked as ranges between manifests (`checkCompatibility`, `src/core/engine.ts`:154) and by
   `tests/engine-contracts.test.ts`; nothing ties a contract version to the exported names. *(read)* → W7.
 - Versioned creative components: look-library components carry `id@version` and a status, and ARCHIVE productions may
@@ -78,23 +80,23 @@ run in `src/pipeline` as Stage I left it, and `src/cli`. Reviewed at `a776401`. 
 - Data formats: 35 distinct `fae.<area>.<name>/<n>` ids in TypeScript and 5 in Python, each a private string literal;
   the specification uses `schemaVersion`, the scene contract SemVer. *(measured, M4)* → W6.
 - Judgement: the flow is simple and has no redundant copies of frames; the inefficiency found is a rebuild of the
-  runtime bundle when Stage II files change, without a change of the bundle hash that keys shots (W10).
+  runtime bundle when internal Stage 2 files change, without a change of the bundle hash that keys shots (W10).
 
 ## Dependencies and integration relationships
 
-- Import edges with three or more imports among Stage I areas (value / type-only): render → core 51/16, character →
-  core 20/8, story → core 19/12, qc → core 12/9, cycles → core 10/11, audio → core 8/9, editing → core 3/5,
+- Import edges with three or more imports among internal Stage 1 areas (value / type-only): render → core 51/16,
+  character → core 20/8, story → core 19/12, qc → core 12/9, cycles → core 10/11, audio → core 8/9, editing → core 3/5,
   `src/lib/media` → core 4/2, models → core 2/1, render → character 4/3, character → render 4/2, story → render 6/0,
   story → character 3/0, render → `src/lib/media` 4/0, audio → `src/lib/media` 4/0, qc → `src/lib/media` 6/0, qc →
-  models 3/0, cycles → `src/lib/media` 6/0, cycles → render 3/2; `src/cli` is not in the list (it may import
-  anything). *(measured, M2)*
+  models 3/0, cycles → `src/lib/media` 6/0, cycles → render 3/2; `src/cli` is not in the list (it may import anything).
+  *(measured, M2)*
 - Render and character import each other and declare each other (`src/engines/render/manifest.ts`:14-15,
   `src/engines/character/manifest.ts`:14-15); the architecture test forbids cycles between files, not between engines.
   *(read)* → W17.
 - Python edges: four character generation scripts put the Cycles adapter's folder on `sys.path` while Cycles depends on
   character in TypeScript (`src/engines/cycles/manifest.ts`:15-17). *(measured, M9)* → W11.
-- Runtime dependencies: five (`three`, `zod`, `opentype.js`, `kokoro-js`, and the Rapier build Stage III added).
-  *(measured: `node -e 'console.log(Object.keys(require("./package.json").dependencies))'`)*
+- Runtime dependencies: five (`three`, `zod`, `opentype.js`, `kokoro-js`, and the Rapier build Stage III
+  (global stage 4) added). *(measured: `node -e 'console.log(Object.keys(require("./package.json").dependencies))'`)*
 
 ## Reusability and extensibility
 
@@ -104,13 +106,13 @@ run in `src/pipeline` as Stage I left it, and `src/cli`. Reviewed at `a776401`. 
 - Adding a renderer: the backend name is written 19 times in orchestration modules. *(measured, M13)* → W31.
 - Adding an engine: a manifest, an entry, maintenance docs and an `activation` are enough for the compatibility check,
   the import rule and `fae engines` (X7, ADR-048). *(read: `docs/production/adr/ADR-048-engine-activation.md`)*
-- Judgement: Stage I extends well by data (looks, sets, props through the catalogue, structures through the story
-  engine) and less well by code (a renderer, a command).
+- Judgement: internal Stage 1 extends well by data (looks, sets, props through the catalogue, structures through the
+  story engine) and less well by code (a renderer, a command).
 
 ## Error handling and recovery
 
-- Stage I engines define no error class of their own (none in render, story, audio, editing, qc or core). The pipeline
-  defines 18 classes, `src/lib/media` 3 and cycles 1. *(measured, M5)*
+- Internal Stage 1 engines define no error class of their own (none in render, story, audio, editing, qc or core). The
+  pipeline defines 18 classes, `src/lib/media` 3 and cycles 1. *(measured, M5)*
 - Retry classification is one class: `PermanentError` (`src/pipeline/cache.ts`:140) marks a failure that is not
   retried; it is tested with `instanceof` in the cache, the scheduler, the runner, the render stage and the queue
   command. *(measured, M5)*
@@ -132,8 +134,8 @@ run in `src/pipeline` as Stage I left it, and `src/cli`. Reviewed at `a776401`. 
   MakeHuman assets 4, local exports or cached models 7, operating-system features 15 (grouped by hand, M10). A gated
   test that does not run is reported as skipped. *(measured, M10)*
 - The opt-in quick tier is `tests/tiers.json`; the gate is the full `npm run check`. *(read: `tests/tiers.json`)*
-- Judgement: the test architecture is the strongest part of Stage I; its blind spot is the Three.js character over a
-  whole shot, which no probe measures (CF13).
+- Judgement: the test architecture is the strongest part of internal Stage 1; its blind spot is the Three.js character
+  over a whole shot, which no probe measures (CF13).
 
 ## Performance and scalability
 

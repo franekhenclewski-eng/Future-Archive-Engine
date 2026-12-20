@@ -1,11 +1,11 @@
 # Stage III review: Parts I–VI
 
-Brief §17.1, Stage III. Scope ([README.md](README.md), "Stages"): the physics engine (Parts I and II), deformation
-(Part III), motion (Part IV), character detail (Part V), all four validation only, and Part VI's production modules in
-`src/pipeline` and `src/lib/media`. Reviewed at `a776401`, while Part VI is still running: rows that depend on a Part VI
-package not yet integrated say "pending" and name it; X20 completes them on the final state. Labels: *measured* (M1–M14
-of [README.md](README.md), or the command in the line), *read* (file and line), *judgement*. Register rows (W…) and
-open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md).
+Brief §17.1, Stage III (global stage 4). Scope ([README.md](README.md), "Stages"): the physics engine (Parts I and II),
+deformation (Part III), motion (Part IV), character detail (Part V), all four validation only, and Part VI's production
+modules in `src/pipeline` and `src/lib/media`. Reviewed at `a776401`, while Part VI is still running: rows that depend
+on a Part VI package not yet integrated say "pending" and name it; X20 completes them on the final state. Labels:
+*measured* (M1–M14 of [README.md](README.md), or the command in the line), *read* (file and line), *judgement*. Register
+rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md).
 
 ## Complete architecture of Parts I–VI
 
@@ -48,7 +48,7 @@ open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.
 - Canonical JSON and hashing: one module, `src/core/canonical.ts`, since X8; the character-detail timeline's `digest`
   and the frame-set `canon` stay apart on purpose (ADR-049). *(read)* → W5.
 - Result stores: each engine keeps its own fingerprints and its own folder (`output/_physics`, `_deformation`,
-  `_motion`, `_detail`); none uses the Stage II artefact index. *(read; measured, M13)* → W14.
+  `_motion`, `_detail`); none uses the internal Stage 2 artefact index. *(read; measured, M13)* → W14.
 - Small vector helpers are redefined per file: `cross` 15 times at top level, `dot` 13, `clamp` 4, `lerp` 5.
   *(measured, M6)* → W15.
 - Error classes: character-detail 3; physics, deformation and motion none. *(measured, M5)*
@@ -63,7 +63,7 @@ open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.
   generated body and checks them with deterministic motion QC; its run modes refuse `production-opt-in` on every path
   and every mode but `disabled` for ARCHIVE 001–003. *(read: `docs/motion/README.md`, "Status and safety")*
 - Character motion exists in four generations (the Three.js rig, the Cycles adapter's `acting.py` and
-  `locomotion.py`, the Stage II grasp, the motion engine). *(read)* → W13.
+  `locomotion.py`, the internal Stage 2 grasp, the motion engine). *(read)* → W13.
 - The motion engine keys scenarios by the character engine's version (`src/engines/motion/fingerprint.ts`:53). *(read)*
   → W10.
 - H1 (temporal stability of the default corrective stack on real animation) fails on 4 of 4 probed steps; C5 passes
@@ -76,14 +76,14 @@ open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.
 - Character detail (Part V): hair (strands, cards, shell, dynamics), face, eyes, oral anatomy, secondary motion and a
   timeline, as a validation engine with five decision records. *(read: `docs/character-detail/README.md`,
   `docs/character-detail/adr/`)*
-- Stage II's appearance (garments, hair, skin, eyes) reaches production only through the opt-in production appearance,
-  off at the head; character detail has no production path. *(measured, M8)*
+- Internal Stage 2's appearance (garments, hair, skin, eyes) reaches production only through the opt-in production
+  appearance, off at the head; character detail has no production path. *(measured, M8)*
 - Open: the braid and the afro are not at rest under the helmet and the hood (CF3); the hood is a container by design
   (CF4); human visual acceptance is outstanding (CF5); `radialRadius` jumps across a radial surface's lowest row with
   no measured effect (CF6). *(read: `docs/production/CHARACTER_CARRYOVER.md`)*
-- Judgement: two appearance systems exist (Stage II's, made in Blender, and Part V's detail, measured in TypeScript);
-  they are compatible by data (the same generated heads) but not joined by a contract; that is acceptable while
-  character detail is validation only and becomes a precondition of its activation (ADR-048's path).
+- Judgement: two appearance systems exist (internal Stage 2's, made in Blender, and Part V's detail, measured in
+  TypeScript); they are compatible by data (the same generated heads) but not joined by a contract; that is acceptable
+  while character detail is validation only and becomes a precondition of its activation (ADR-048's path).
 
 ## Simulation and evaluation boundaries
 
@@ -102,8 +102,8 @@ open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.
 
 ## Renderer and production integration
 
-- A production draws characters through the Stage I runtime (Three.js) or, behind a switch, the Cycles adapter; no
-  Stage III engine is called by either. *(measured, M2, M8)*
+- A production draws characters through the internal Stage 1 runtime (Three.js) or, behind a switch, the Cycles adapter;
+  no Stage III engine is called by either. *(measured, M2, M8)*
 - The render stage dispatches on the backend name (19 places in orchestration). *(measured, M13)* → W31; pending X16
   (render-backend interface, ADR-046).
 - Unified character preparation (X2, `src/pipeline/character-production.ts`, contract `fae.character.production/1`,
@@ -139,19 +139,20 @@ open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.
   code base (12 test files each for the journal and the directory lock); orchestration is complete for one backend and
   one host, and its remaining gaps are named above with their packages.
 
-## Integration with Stages I and II
+## Integration with internal Stage 1 and internal Stage 2
 
-- Stage I: Part VI wraps the Stage I run (the same twelve stages) with a lifecycle, jobs and a catalogue; X7 made engine
-  activation one mechanism for every engine (`fae engines`, ADR-048). *(read; measured, M8)* → W2 (fixed).
-- Stage II: generated bodies enter a production through the cast and are prepared inside the render stage; the
-  production path does not compare a body's generator sources (STILL_OPEN since X9). *(read:
+- Internal Stage 1 (global stages 1 and 2): Part VI wraps the internal Stage 1 run (the same twelve stages) with a
+  lifecycle, jobs and a catalogue; X7 made engine activation one mechanism for every engine (`fae engines`, ADR-048).
+  *(read; measured, M8)* → W2 (fixed).
+- Internal Stage 2 (global stage 3): generated bodies enter a production through the cast and are prepared inside the
+  render stage; the production path does not compare a body's generator sources (STILL_OPEN since X9). *(read:
   `src/pipeline/generated-bodies.ts`:63-76)* → W12, W23, W24.
 - The production preflight imports the experimental appearance runner for one function. *(read:
   `src/pipeline/preflight.ts`:52)* → W3; pending X18.
 - The preflight's brief coverage still says the character contract does not exist (`src/pipeline/preflight.ts`:118-124).
   *(read)* → W25; pending X17.
-- Judgement: integration with Stage I is direct and tested; integration with Stage II is the weakest seam of the system,
-  and it is where the high-severity rows of the register are (W12, W20, W23).
+- Judgement: integration with internal Stage 1 is direct and tested; integration with internal Stage 2 is the weakest
+  seam of the system, and it is where the high-severity rows of the register are (W12, W20, W23).
 
 ## Long-term extensibility and maintainability
 

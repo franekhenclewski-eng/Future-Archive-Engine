@@ -1,8 +1,8 @@
-// Stage III Part VI, Section 6.3: controlled benchmarks, Jolt (the optional adapter) against Rapier (FAE's default, the
-// deterministic-compat build). Every scenario is a FAE PhysicsWorldSpec run by FAE's own `simulate()` with each
-// SolverAdapter, so both engines get the same spec: timestep, substeps, gravity, iterations, materials and the FAE
-// friction/restitution rule (docs/physics/JOLT_ADAPTER.md, "Mapping"). Nothing here talks to either engine directly
-// except the WebAssembly memory probe and the module load timing.
+// Stage III Part VI (global stage 4), Section 6.3: controlled benchmarks, Jolt (the optional adapter) against Rapier
+// (FAE's default, the deterministic-compat build). Every scenario is a FAE PhysicsWorldSpec run by FAE's own
+// `simulate()` with each SolverAdapter, so both engines get the same spec: timestep, substeps, gravity, iterations,
+// materials and the FAE friction/restitution rule (docs/physics/JOLT_ADAPTER.md, "Mapping"). Nothing here talks to
+// either engine directly except the WebAssembly memory probe and the module load timing.
 //
 //   npx tsx scripts/physics-audit/jolt-vs-rapier.ts --write docs/physics/benchmarks/jolt-vs-rapier.json
 //

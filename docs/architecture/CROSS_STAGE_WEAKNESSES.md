@@ -1,10 +1,11 @@
 # Cross-stage weakness register
 
-Brief §17.2: the weaknesses of FAE as one system, across Stage I, II and III, each classified, with its evidence and
-what was decided. Written at `a776401` (2026-12-18). Rows W1–W16 were found by the Part VI cross-stage plan and are
-re-checked here at the head; W17–W33 are new in this review or were handed over by the Part VI packages. The open
-findings of those packages that are defects rather than weaknesses of the architecture are listed after the
-deferred items (CF1–CF16). Evidence labels and the commands M1–M14 are defined in [README.md](README.md).
+Brief §17.2: the weaknesses of FAE as one system, across internal Stage 1 (global stages 1 and 2), internal Stage 2
+(global stage 3) and Stage III (global stage 4), each classified, with its evidence and what was decided. Written at
+`a776401` (2026-12-18). Rows W1–W16 were found by the Part VI cross-stage plan and are re-checked here at the head;
+W17–W33 are new in this review or were handed over by the Part VI packages. The open findings of those packages that are
+defects rather than weaknesses of the architecture are listed after the deferred items (CF1–CF16). Evidence labels and
+the commands M1–M14 are defined in [README.md](README.md).
 
 ## Status words
 
@@ -38,7 +39,7 @@ maintenance or clarity only.
 | W11 | Engine boundaries stop at the Python files | medium | I, II, III | PLANNED | X18 (declare and test); DF10 (shared package) |
 | W12 | Two rules for when a Blender-side result may be reused | high | I, II | PARTIAL | X9; production path X17 |
 | W13 | Character motion in four generations, no path to one | medium | I, II, III | DEFERRED | DF1 |
-| W14 | Stage III results are outside Stage II's artefact record | low | II, III | DEFERRED | DF5 |
+| W14 | Stage III results are outside internal Stage 2's artefact record | low | II, III | DEFERRED | DF5 |
 | W15 | Small vector helpers redefined per file | low | II, III | DEFERRED | DF6 |
 | W16 | `fae` has two dispatch mechanisms; engine tools have their own entry points | low | I, III | DEFERRED | DF8 |
 | W17 | The render and character engines depend on each other | low | I | DEFERRED | DF2 |
@@ -178,12 +179,12 @@ maintenance or clarity only.
 - **Class:** poorly defined responsibilities; unnecessary coupling; inefficient data flows (a rebuild); inconsistent
   versioning (one version for two systems); systems that technically work but are architecturally suboptimal.
 - **Evidence (measured M1, M2; read):** `src/engines/character/runtime` (15 files, 3,921 lines, in the browser bundle)
-  and `src/engines/character/system` (27 files, 7,606 lines, Node only, Stage II) share version 2.8.1
+  and `src/engines/character/system` (27 files, 7,606 lines, Node only, internal Stage 2) share version 2.8.1
   (`src/engines/character/manifest.ts`:8). The motion engine's `cupScenarioKey` hashes that version
-  (`src/engines/motion/fingerprint.ts`:53), so a fix in the Stage I rig re-keys Stage III validation tracks. The
-  production closure reaches all 27 system files through the engine's one entry. The runtime bundle's source hash
+  (`src/engines/motion/fingerprint.ts`:53), so a fix in the internal Stage 1 rig re-keys Stage III validation tracks.
+  The production closure reaches all 27 system files through the engine's one entry. The runtime bundle's source hash
   covers the whole `src/engines/character` folder, Python included (`src/engines/render/host/runtime-build.ts`:18), so
-  a Stage II edit rebuilds the runtime bundle (the bundle hash, which keys shots, stays the same).
+  an internal Stage 2 edit rebuilds the runtime bundle (the bundle hash, which keys shots, stays the same).
 - **Status:** DEFERRED (DF2).
 
 ### W11 — Engine boundaries stop at the Python files
@@ -233,7 +234,7 @@ maintenance or clarity only.
   Part 3 audit's finding 1 ("two animation systems") is open and wider.
 - **Status:** DEFERRED (DF1).
 
-### W14 — Stage III results are outside Stage II's artefact record
+### W14 — Stage III results are outside internal Stage 2's artefact record
 
 - **Class:** missing abstractions or integration layers; fragmented implementations.
 - **Evidence (measured M13):** the artefact index (`src/core/generation/artifact-index.ts`) is written by
@@ -267,7 +268,7 @@ maintenance or clarity only.
   manifests declare the other (`src/engines/render/manifest.ts`:14-15, `src/engines/character/manifest.ts`:14-15).
   `tests/architecture.test.ts`:114 forbids import cycles between files, not between engines, so this passes.
 - **Judgement:** harmless at run time (both halves are one browser bundle), but the two engines cannot be versioned,
-  tested or replaced apart, and "character" holds both the rig of the renderer and the Stage II system (W10).
+  tested or replaced apart, and "character" holds both the rig of the renderer and the internal Stage 2 system (W10).
 - **Status:** DEFERRED, with DF2 (the split of the character engine decides where the rig belongs).
 
 ### W18 — The stop stages of a run are listed twice (handed over by the pull-request-7 sync)
@@ -462,15 +463,15 @@ maintenance or clarity only.
 
 ## Deferred items (DF1–DF10)
 
-The ids start with DF (deferred) so that they cannot be read as the decision ids D1, D2, … of the Stage 1 and
-Stage 2 decision records.
+The ids start with DF (deferred) so that they cannot be read as the decision ids D1, D2, … of the internal Stage 1 and
+internal Stage 2 decision records.
 
 Re-checked at `a776401`: none of them was done by a Part VI package, and none became necessary for a Part VI criterion.
 
 | # | Improvement (rows) | Reason it is not done in Part VI | Risk | Depends on | Remaining work |
 |---|---|---|---|---|---|
 | DF1 | One motion source for both renderers and for validation (W13) | it changes the pixels of Cycles production shots and the production motion path, which the brief puts behind the owner; the motion engine is validation only and H1 still fails for the default deformation stack (CF1) | not doing it: every animation fix is made up to four times, or diverges; doing it: visible changes to Cycles shots | owner approval; the parity pose path (`FAE_POSE_FILE`) promoted to a contract; a per-project opt-in | the contract, the opt-in, visual acceptance on testbeds, then the motion engine's activation gate (ADR-048) |
-| DF2 | Split `src/engines/character` into the runtime rig and the character system (W10, W17) | about 54 files and their documentation paths move; `cupScenarioKey` hashes the shared version, so the split must be planned with the validation digests; no behaviour is gained now | not doing it: a rig fix re-keys Stage III tracks, the bundle rebuilds on Stage II edits, render and character stay mutually dependent; doing it: path churn and digest re-pins | a quiet tree after Part VI; the bundle gate | a re-export entry for one release; the digests re-pinned once, on purpose; decide whether the rig joins the render engine |
+| DF2 | Split `src/engines/character` into the runtime rig and the character system (W10, W17) | about 54 files and their documentation paths move; `cupScenarioKey` hashes the shared version, so the split must be planned with the validation digests; no behaviour is gained now | not doing it: a rig fix re-keys Stage III tracks, the bundle rebuilds on internal Stage 2 edits, render and character stay mutually dependent; doing it: path churn and digest re-pins | a quiet tree after Part VI; the bundle gate | a re-export entry for one release; the digests re-pinned once, on purpose; decide whether the rig joins the render engine |
 | DF3 | Move the validation harnesses out of `src/pipeline`; Blender process management out of the Cycles engine into `src/lib` (W4) | path churn in documents (the docs test checks every named path), tests and CLIs; the guarantee itself comes from X18's closure test | low either way once the guard exists | X18 merged | one mechanical commit each, with a `harness` area that `pipeline` may not import |
 | DF4 | One verdict and severity vocabulary (W9) | the unions are in committed reports, benchmark JSON and public contracts; a rename breaks each, and nothing aggregates across engines yet | not doing it: a reader maps words by hand; doing it: format breaks in stored records | a consumer (a cross-engine report) | a mapping layer in core, not a rename |
 | DF5 | Stage III results in the shared artefact record; one result-store API for `_physics`, `_deformation`, `_motion`, `_detail` (W14) | no production consumer while the four engines are validation only; three stores are built in CLI files, so it is an API change in four engines | low now; it grows with the first activation | the first activation of a Stage III engine | the activation path of ADR-048 requires a run-mode engine's results to be recorded in the run's artefact record |

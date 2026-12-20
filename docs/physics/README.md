@@ -1,6 +1,6 @@
 # Physics engine (Stage III Parts I, II and VI)
 
-Stage III Parts I–II are work inside global stage 4.
+Stage III Parts I, II and VI are work inside global stage 4.
 
 `src/engines/physics/` is FAE's own physics layer. It does not depend on any engine or renderer:
 

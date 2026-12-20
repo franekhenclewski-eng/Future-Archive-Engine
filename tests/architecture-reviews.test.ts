@@ -2,7 +2,8 @@
  * docs/architecture: the stage reviews of brief §17.1 and the cross-stage weakness register of §17.2. These checks keep
  * the folder's structure honest when rows are added or completed later: every §17.1 bullet has its section in its
  * review, every weakness named anywhere in the folder has a row, every row has a status from the register's own list,
- * and the fifteen §17.2 classes are each mapped.
+ * and the fifteen §17.2 classes are each mapped. The reviews are of internal Stage 1 (global stages 1 and 2),
+ * internal Stage 2 (global stage 3) and Stage III (global stage 4).
  */
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -27,7 +28,7 @@ const REVIEWS: Record<string, string[]> = {
   'STAGE_II_REVIEW.md': [
     'Complete internal architecture',
     'Implemented systems and their relationships',
-    'Integration with Stage I',
+    'Integration with internal Stage 1',
     'Shared infrastructure and duplicated functionality',
     'Public contracts and dependency boundaries',
     'Data flow and orchestration',
@@ -45,7 +46,7 @@ const REVIEWS: Record<string, string[]> = {
     'Simulation and evaluation boundaries',
     'Renderer and production integration',
     'Production orchestration and delivery',
-    'Integration with Stages I and II',
+    'Integration with internal Stage 1 and internal Stage 2',
     'Long-term extensibility and maintainability',
   ],
 };

@@ -1,8 +1,8 @@
 # Continuity across shots
 
-Stage III Part VI, package X12. Code: `src/pipeline/continuity.ts`; command: `src/cli/continuity.ts`; tests:
-`tests/continuity.test.ts` (pure) and `tests/continuity-runtime.test.ts` (Chromium). It builds on the production plan
-([SCENES_AND_SHOTS.md](SCENES_AND_SHOTS.md): derived scenes and sequences) and on camera continuity
+Stage III Part VI (global stage 4), package X12. Code: `src/pipeline/continuity.ts`; command: `src/cli/continuity.ts`;
+tests: `tests/continuity.test.ts` (pure) and `tests/continuity-runtime.test.ts` (Chromium). It builds on the production
+plan ([SCENES_AND_SHOTS.md](SCENES_AND_SHOTS.md): derived scenes and sequences) and on camera continuity
 ([VISUAL_QC.md](VISUAL_QC.md), section 4).
 
 Brief §5.5 asks that nothing about a character or a scene is reset silently between shots. Here every continuity item

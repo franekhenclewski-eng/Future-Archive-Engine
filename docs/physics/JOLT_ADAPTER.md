@@ -1,6 +1,6 @@
 # Jolt adapter (optional second rigid-body solver)
 
-Stage III Part VI, Section 6 (physics architecture and the Jolt Physics evaluation). Decision record:
+Stage III Part VI (global stage 4), Section 6 (physics architecture and the Jolt Physics evaluation). Decision record:
 [adr/ADR-034-jolt-adoption.md](adr/ADR-034-jolt-adoption.md). Code: `src/engines/physics/adapters/jolt.ts`,
 `src/engines/physics/solvers.ts`. Tests: `tests/physics-jolt.test.ts`.
 

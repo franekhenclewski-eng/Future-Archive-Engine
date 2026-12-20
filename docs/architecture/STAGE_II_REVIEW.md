@@ -1,12 +1,13 @@
-# Stage II review: the universal character system
+# Internal Stage 2 review: the universal character system
 
-Brief §17.1, Stage II. Scope ([README.md](README.md), "Stages"): `src/engines/character/system`,
-`src/engines/character/generation`, `src/core/generation`, and the eleven harness modules of `src/pipeline` that run it
-(`appearance`, `appearance-compare`, `artifact-index`, `body-generation`, `character-e2e`, `exchange`,
-`generated-bodies`, `grasp-render`, `storyboard-test`, `visual-benchmark`, `visual-quality`). Reviewed at `a776401`.
-Labels: *measured* (M1–M14 of [README.md](README.md), or the command in the line), *read* (file and line), *judgement*.
-Register rows (W…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md). The Stage II design itself is
-described in `docs/character-system/STAGE2_FINAL_ARCHITECTURE.md`; this review judges it against the code.
+Brief §17.1, "Stage II": internal Stage 2 (global stage 3). Scope ([README.md](README.md), "Stages"):
+`src/engines/character/system`, `src/engines/character/generation`, `src/core/generation`, and the eleven harness
+modules of `src/pipeline` that run it (`appearance`, `appearance-compare`, `artifact-index`, `body-generation`,
+`character-e2e`, `exchange`, `generated-bodies`, `grasp-render`, `storyboard-test`, `visual-benchmark`,
+`visual-quality`). Reviewed at `a776401`. Labels: *measured* (M1–M14 of [README.md](README.md), or the command in the
+line), *read* (file and line), *judgement*. Register rows (W…) are in
+[CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md). The internal Stage 2 design itself is described in
+`docs/character-system/STAGE2_FINAL_ARCHITECTURE.md`; this review judges it against the code.
 
 ## Complete internal architecture
 
@@ -37,7 +38,7 @@ described in `docs/character-system/STAGE2_FINAL_ARCHITECTURE.md`; this review j
 - Judgement: each system is versioned, but the systems are not chained by content: a body generated again in place
   does not change the keys downstream of it (W23).
 
-## Integration with Stage I
+## Integration with internal Stage 1
 
 - The production closure reaches all 27 character-system files, through the character engine's one entry, although
   productions use the system only for `cast[].body` (generated bodies) and the opt-in production appearance.
@@ -53,22 +54,22 @@ described in `docs/character-system/STAGE2_FINAL_ARCHITECTURE.md`; this review j
   (`src/engines/character/look-approval.ts`:36) reads `featureFlag(manifest, 'production-appearance')`; it is refused
   for ARCHIVE and needs a per-fingerprint look approval. *(read; measured, M8: "now off, production consumer: no")*
 - Python: four generation scripts import the Cycles adapter's `mh.py` through `sys.path`. *(measured, M9)* → W11.
-- Judgement: Stage II reaches production through two narrow, explicit doors (a cast field, an approved look), which is
-  right; the doors do not yet carry the content keys that the rest of the production relies on (W12, W23, W24).
+- Judgement: internal Stage 2 reaches production through two narrow, explicit doors (a cast field, an approved look),
+  which is right; the doors do not yet carry the content keys that the rest of the production relies on (W12, W23, W24).
 
 ## Shared infrastructure and duplicated functionality
 
-- Shared with Stage I: the canonical JSON and hashing module since X8 (`src/core/canonical.ts`); the Blender
-  environment by role (`config/blender.json`, role `generation`); the MakeHuman assets of the Cycles adapter
-  (`scripts/fetch-makehuman.sh`). *(read)*
+- Shared with internal Stage 1 (global stages 1 and 2): the canonical JSON and hashing module since X8
+  (`src/core/canonical.ts`); the Blender environment by role (`config/blender.json`, role `generation`); the MakeHuman
+  assets of the Cycles adapter (`scripts/fetch-makehuman.sh`). *(read)*
 - Not shared: `hash16` (`src/engines/character/system/fingerprint.ts`:29) is a private sha256 over `stableJson`. *(read)*
   → W5 (remaining).
 - Grasp exists in four places (`src/engines/character/runtime/grip-fit.ts`, `src/engines/cycles/blender/grip.py`,
   `src/engines/character/system/grasp.ts`, `src/engines/motion/grasp.ts`). *(read)* → W13.
-- The artefact index (`src/core/generation/artifact-index.ts`) is Stage II's shared record of generated artefacts; only
-  three Stage II modules write it. *(measured, M13)* → W14.
-- Judgement: Stage II built shared infrastructure (`src/core/generation`) that only Stage II uses; that is the main
-  missed integration, not a duplication.
+- The artefact index (`src/core/generation/artifact-index.ts`) is internal Stage 2's shared record of generated
+  artefacts; only three internal Stage 2 modules write it. *(measured, M13)* → W14.
+- Judgement: internal Stage 2 built shared infrastructure (`src/core/generation`) that only internal Stage 2 uses; that
+  is the main missed integration, not a duplication.
 
 ## Public contracts and dependency boundaries
 
@@ -85,7 +86,7 @@ described in `docs/character-system/STAGE2_FINAL_ARCHITECTURE.md`; this review j
   `interaction`, `posture`), which themselves import only `src/core`; nothing of the renderers. The generation scripts
   reach into the Cycles adapter's Python. *(measured, M9, and:*
   `grep -hoE "from '\.\./[^']+'" src/engines/character/system/*.ts | sort -u` *, then the same for the five files)*
-  → W10 (the system leans on the Stage I rig's data files).
+  → W10 (the system leans on the internal Stage 1 rig's data files).
 - Judgement: the TypeScript contract is clear but very wide (155 names, one version for two systems); the cheapest
   improvement is the surface fixture of X18, not a split.
 
@@ -95,11 +96,11 @@ described in `docs/character-system/STAGE2_FINAL_ARCHITECTURE.md`; this review j
   runs Blender (role `generation`, 5.0.1), reads `result.json` and judges C1/C4, then records the artefact in the
   index. *(read; `config/blender.json`)*
 - An appearance: `src/pipeline/appearance.ts` → `appearance_gen.py` → measured checks → artefact index. *(read)*
-- In a production: no Stage II step is a pipeline stage; bodies are prepared inside the render stage's preparation
-  (`ensureGeneratedBodies`), and X2's unified preparation (`src/pipeline/character-production.ts`) is not called by any
-  run yet. *(measured, M2: not reached)* → W32.
-- Judgement: orchestration of Stage II outside a production is a set of commands, which suits validation work; inside a
-  production it needs the one preparation step X17 wires.
+- In a production: no internal Stage 2 step is a pipeline stage; bodies are prepared inside the render stage's
+  preparation (`ensureGeneratedBodies`), and X2's unified preparation (`src/pipeline/character-production.ts`) is not
+  called by any run yet. *(measured, M2: not reached)* → W32.
+- Judgement: orchestration of internal Stage 2 outside a production is a set of commands, which suits validation work;
+  inside a production it needs the one preparation step X17 wires.
 
 ## Resource and asset management
 
@@ -141,14 +142,15 @@ described in `docs/character-system/STAGE2_FINAL_ARCHITECTURE.md`; this review j
 
 ## Compatibility with Stage III
 
-- Stage III engines read Stage II bodies: motion imports the character engine (5 value imports), character-detail (4);
-  deformation's Blender tool imports the character generation Python (`src/engines/deformation/blender/rig_tool.py`:32)
-  while its manifest declares no dependency (`src/engines/deformation/manifest.ts`:15). *(measured, M2, M9; read)* → W11.
+- Stage III (global stage 4) engines read internal Stage 2 bodies: motion imports the character engine (5 value
+  imports), character-detail (4); deformation's Blender tool imports the character generation Python
+  (`src/engines/deformation/blender/rig_tool.py`:32) while its manifest declares no dependency
+  (`src/engines/deformation/manifest.ts`:15). *(measured, M2, M9; read)* → W11.
 - The motion engine's `cupScenarioKey` hashes the character engine's version (`src/engines/motion/fingerprint.ts`:53),
-  so a Stage I rig fix re-keys Stage III tracks. *(read)* → W10.
-- Stage III results are not recorded in Stage II's artefact index. *(measured, M13)* → W14.
-- Judgement: compatible in practice (Stage III validation runs on Stage II's e2e characters) but coupled by version
-  numbers rather than by content.
+  so an internal Stage 1 rig fix re-keys Stage III tracks. *(read)* → W10.
+- Stage III results are not recorded in internal Stage 2's artefact index. *(measured, M13)* → W14.
+- Judgement: compatible in practice (Stage III validation runs on internal Stage 2's e2e characters) but coupled by
+  version numbers rather than by content.
 
 ## What holds
 
@@ -164,10 +166,10 @@ open defects CF14, CF15.
 
 ## Not examined, and why
 
-- The visual quality of generated characters: measured by Stage II's own quality system and its reports, not an
+- The visual quality of generated characters: measured by internal Stage 2's own quality system and its reports, not an
   architecture question; nothing was generated for this review.
 - The appearance runner's cost: not measured again.
-- The correctness of the anthropometric tables: a domain question settled by Stage II's calibration tests.
+- The correctness of the anthropometric tables: a domain question settled by internal Stage 2's calibration tests.
 - Pending: X17 (one preparation per run, the production reuse rule, the strict keys of W19) changes "Integration with
-  Stage I" and "Data flow and orchestration"; X18 (boundary repair, surface fixture, Python table) changes "Public
-  contracts and dependency boundaries"; completed by X20 on the final state.
+  internal Stage 1" and "Data flow and orchestration"; X18 (boundary repair, surface fixture, Python table) changes
+  "Public contracts and dependency boundaries"; completed by X20 on the final state.
