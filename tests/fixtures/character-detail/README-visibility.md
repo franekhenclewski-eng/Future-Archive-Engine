@@ -1,5 +1,7 @@
 # Visibility fixtures (character detail engine, Stage III Part V §3)
 
+Stage III Part V is internal work inside global stage 4 (`docs/GLOBAL_ROADMAP.md`).
+
 Both files are reduced from the real Blender head exports `output/_detail/head/{e2e-01,e2e-01-helmet,e2e-01-field,e2e-02,e2e-03}.json`
 (schema `fae.character-detail.head-export/1`, exporter 1.2.0 of `src/engines/character-detail/blender/head_export.py`,
 9 states × 5 views each). `output/` is not in git and CI has no Blender, so the tests read only these fixtures.

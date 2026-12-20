@@ -1,7 +1,7 @@
 /**
- * Layer order of the garments on one character (Stage III Part II). The order of two garments is an explicit
- * relation, or else follows from their layer classes; it is never read from where the meshes are. Two garments of the
- * same class that overlap with no relation between them are an issue the caller must resolve, not a guess.
+ * Layer order of the garments on one character (Stage III Part II, global stage 4). The order of two garments is an
+ * explicit relation, or else follows from their layer classes; it is never read from where the meshes are. Two garments
+ * of the same class that overlap with no relation between them are an issue the caller must resolve, not a guess.
  */
 import { LAYER_CLASSES, LayerRelationSchema, layerRank, type LayerClass, type LayerIssue, type LayerRelation, type LayerRelationInput } from './contracts.js';
 

@@ -140,10 +140,10 @@ What this shows:
 - Before any strength becomes a default, the open items are: shadowed point lights (cube shadow maps) in the pass,
   and a sequence test of its per-pixel jitter (shot QC shimmer).
 
-**Stage 1 decision D4 (2026-12-06): per-shot strength.** `shot.look.inscatter` (0 … 2) sets the strength for one shot
-and takes precedence over the atmosphere profile's. It needs an atmosphere and is refused at production level and in
-ARCHIVE productions. Validated on S08 (strength 0.46: the medium's increment 1.11× Cycles', the figure 1.26×) and S05
-(0.69; S05's remaining gap is base lighting, not the medium)
+**Internal Stage 1 (global stage 1) decision D4 (2026-12-06): per-shot strength.** `shot.look.inscatter` (0 … 2) sets
+the strength for one shot and takes precedence over the atmosphere profile's. It needs an atmosphere and is refused at
+production level and in ARCHIVE productions. Validated on S08 (strength 0.46: the medium's increment 1.11× Cycles', the
+figure 1.26×) and S05 (0.69; S05's remaining gap is base lighting, not the medium)
 ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d4-per-shot-in-scattering)). The
 shadowed-point-light and sequence-jitter items above are still open.
 

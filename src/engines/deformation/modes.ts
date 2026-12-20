@@ -7,7 +7,8 @@
  * - validation: deforms with the default settings, measures (C10 mirror) and writes results and diagnostics; never hands
  *   geometry to a renderer;
  * - production-opt-in: may hand corrected geometry to a renderer. Needs the project's explicit opt-in, is refused for
- *   the protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI).
+ *   the protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI,
+ *   global stage 4).
  *
  * The rules are src/core/run-mode.ts (ADR-048); whether a production stage consumes corrected skin is written once, in
  * the manifest's `activation.production`. `ResolvedDeformationMode`: `runs` = the engine may deform; `writes` = results

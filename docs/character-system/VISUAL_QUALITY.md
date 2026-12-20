@@ -5,7 +5,7 @@ science-fiction film. Passing unit tests never approves a character. Code: `src/
 
 ## 1. Character Visual Acceptance Gate
 
-| Id | Criterion | Measured by | Part I state |
+| Id | Criterion | Measured by | State at internal Stage 2 Part I (global stage 3) |
 |---|---|---|---|
 | C1 | Overall human proportions | joint-centre ratios and indices in adult ranges; later: built P0 skeleton vs representation | **automated** (proportions) |
 | C2 | Anatomical plausibility | proportions now; joint limits, mass distribution, surface anatomy on built geometry | partly automated |
@@ -13,13 +13,13 @@ science-fiction film. Passing unit tests never approves a character. Code: `src/
 | C4 | Geometry integrity | manifold, degenerate faces, normals, triangle budget per tier | planned |
 | C5 | Clothing structure and fit | layers and regions now; body–garment penetration and gaps in reference poses | structure automated |
 | C6 | Equipment placement | sockets and exclusivity now; attachment distance to the body surface | structure automated |
-| C7 | Material quality | Stage 1 presets resolve; review sheet under the reference lights | references automated; quality reviewed |
+| C7 | Material quality | internal Stage 1 (global stage 1) presets resolve; review sheet under the reference lights | references automated; quality reviewed |
 | C8 | Hands and feet | proportions; finger joint ranges; foot contact (`foot-contact.ts`) | planned |
 | C9 | Hand-prop contact and grip | hold feasibility for this hand now; per-digit gap and penetration on built hands | feasibility automated |
 | C10 | Pose compatibility | reference pose set: P0, reach, sit, kneel, walk; no penetration or collapse | planned |
 | C11 | Close-up quality | close-up sheet | human review |
-| C12 | Lighting compatibility | Stage 1 reference scenes with the character | **blocked** by Stage 1 acceptance |
-| C13 | Renderer consistency | parity suite on the character, against the known Three.js/Cycles gaps | **blocked** by Stage 1 J |
+| C12 | Lighting compatibility | internal Stage 1 reference scenes with the character | **blocked** by internal Stage 1 acceptance |
+| C13 | Renderer consistency | parity suite on the character, against the known Three.js/Cycles gaps | **blocked** by internal Stage 1 J |
 | C14 | Temporal consistency | shot QC + per-region stability on the figure matte | planned (needs §3) |
 | C15 | Human visual review | a person reviews sheets, poses, close-ups; approval recorded (`ApprovalRecord`) | human review |
 
@@ -45,14 +45,14 @@ Poor anatomy is not to be hidden by lighting, camera or post. C1–C10 are measu
 
 ## 2. Character Quality Benchmark Library (design)
 
-A fixed set that every generator change is measured against, like the Stage 1 reference library:
+A fixed set that every generator change is measured against, like the internal Stage 1 reference library:
 
 | Axis | Values |
 |---|---|
 | Characters | 8–12 representative specs: both skeletal forms; height 1.55–1.95 m; lean to heavy; visible, partial and covered faces; occupations: lab, medical, industrial, security, civilian, explorer |
 | Poses | P0, reach forward, sit, kneel, walk contact frame, two-handed hold |
 | Camera distances | wide (full body), medium, medium close-up, close-up (head and hands) |
-| Lighting | neutral reference rig; two Stage 1 reference scenes (lab, corridor) once Stage 1 lighting is accepted |
+| Lighting | neutral reference rig; two internal Stage 1 reference scenes (lab, corridor) once internal Stage 1 lighting is accepted |
 | Clothing types | single layer, layered (coat over coverall), sealed suit with helmet, civilian |
 | Props | one per grasp type: tablet (palm, edge), flashlight (power), vial (precision), case (hook), analyser (two hands) |
 
@@ -63,12 +63,13 @@ Each entry records:
 - a review sheet (small JPEG in `docs/`);
 - the reviewer's decision.
 
-The library gets the same `record` / `check` / `status` commands as the Stage 1 reference library, with limits for
-silhouette, proportions and luminance per region.
+The library gets the same `record` / `check` / `status` commands as the internal Stage 1 reference library, with limits
+for silhouette, proportions and luminance per region.
 
-## 3. Temporal consistency (planned with Stage 1's missing metrics)
+## 3. Temporal consistency (planned with internal Stage 1's missing metrics)
 
-Stage 1 lacks four temporal measurements: motion blur, focus breathing, reflection stability and character stability.
+Internal Stage 1 lacks four temporal measurements: motion blur, focus breathing, reflection stability and character
+stability.
 For characters:
 - **character stability:** per-frame figure matte (the existing object-ID matte), and inside it the shimmer, popping
   and colour-shift measures of shot QC, restricted to the figure;
@@ -80,11 +81,11 @@ For characters:
 See also the Three.js glint flicker finding ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)). Glossy visors and helmets
 are exactly the surfaces it affects.
 
-## 4. Integration with the Stage 1 gate
+## 4. Integration with the internal Stage 1 gate
 
-The character gate sits on top of the Stage 1 Visual Quality Acceptance Gate
+The character gate sits on top of the internal Stage 1 Visual Quality Acceptance Gate
 ([../ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md)):
-- C12 and C13 stay `blocked` until Stage 1 J is accepted. `characterGate(…, { stage1Accepted: true })` unblocks them
-  only when a person has recorded that acceptance;
-- C14 uses Stage 1 shot QC and its calibration;
-- C7 uses Stage 1 materials only.
+- C12 and C13 stay `blocked` until internal Stage 1 J is accepted. `characterGate(…, { stage1Accepted: true })` unblocks
+  them only when a person has recorded that acceptance;
+- C14 uses internal Stage 1 shot QC and its calibration;
+- C7 uses internal Stage 1 materials only.

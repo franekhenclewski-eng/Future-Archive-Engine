@@ -1,5 +1,5 @@
 /**
- * Renderer-aware conversion of a dressed character's materials in Three.js (Stage 2 Part IV,
+ * Renderer-aware conversion of a dressed character's materials in Three.js (internal Stage 2 Part IV, global stage 3;
  * docs/character-system/MATERIAL_ARCHITECTURE.md).
  *
  * The appearance stage exports each material with its surface preset as glTF extras (`fae_surface`, `fae_class`,
@@ -37,7 +37,7 @@ export interface MaterialSpecRecord {
  * Three.js material from a procedural material's shared record, for materials that have no surface preset (a held
  * prop of the grip contract: the tablet). glTF cannot carry the Cycles node tree, so without this the exporter's
  * default (white) is drawn. Colours in the record are linear, as Three.js's working space. The base colour takes the
- * record's mean darkening (`albedoScale`): the procedural wear and grime are not drawn (Stage 2 Part V).
+ * record's mean darkening (`albedoScale`): the procedural wear and grime are not drawn (internal Stage 2 Part V).
  */
 export function specMaterial(spec: MaterialSpecRecord, name: string): THREE.MeshPhysicalMaterial {
   const k = spec.albedoScale ?? 1;

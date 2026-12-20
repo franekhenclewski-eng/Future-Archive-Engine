@@ -8,7 +8,8 @@ const hands = { L: referenceHand('L', 0.19), R: referenceHand('R', 0.19) };
 const scene = (o: string, i: string) => graspScene(interactionObject(o), solveGrasp(interactionObject(o), i, { hands }));
 
 describe('grasp visualization scene (what the solver measured, as primitives)', () => {
-  it('tablet read (the Stage 1 baseline): object, screen zone, one palm, 15 digit segments, contact markers', () => {
+  // internal Stage 1 maps to global stages 1 and 2
+  it('tablet read (the internal Stage 1 baseline): object, screen zone, one palm, 15 digit segments, contact markers', () => {
     const s = scene('tablet', 'read');
     expect(s.verdict).toBe('plausible');
     expect(s.prims.filter((p) => p.role === 'object')).toHaveLength(1);

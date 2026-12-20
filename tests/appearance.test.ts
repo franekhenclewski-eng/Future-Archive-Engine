@@ -18,7 +18,7 @@ import {
 } from '../src/engines/character/system/appearance.js';
 import { surfacePreset } from '../src/engines/character/system/surfaces.js';
 import { MATERIAL_PRESETS } from '../src/core/look/materials.js';
-import { crossCheck, isContainedPath, isPlainFileName, licenceOf, validateMhclo, validateMhmat, validateObj } from '../src/engines/character/system/asset-import.js';
+import { crossCheck, distinctInSpans, isContainedPath, isPlainFileName, licenceOf, validateMhclo, validateMhmat, validateObj } from '../src/engines/character/system/asset-import.js';
 import { artifactIssues, type ArtifactRecord } from '../src/core/generation/artifact.js';
 
 const BODY: BodyRef = { id: 'bench-03', generatorVersion: '1.3.0', geometryHash: 'abc', request: { id: 'bench-03' }, factors: {} };
@@ -238,6 +238,68 @@ describe('safe asset import', () => {
     expect(r.findings.filter((f) => f.severity === 'error')).toEqual([]);
     expect(r.summary).toMatchObject({ name: 'suit', objFile: 'suit.obj', vertices: 2, nonConvex: 0, deleteVerts: 13, zDepth: 50, licence: 'CC0-1.0' });
     expect(r.findings.some((f) => /render mask only/.test(f.message))).toBe(true);
+    // the count is of base-mesh indices (bounded by baseVertices, helper vertices included), not of body vertices
+    expect(r.findings.find((f) => /^delete_verts lists/.test(f.message))?.message).toMatch(/^delete_verts lists 13 base-mesh vertices, helpers included: /);
+  });
+
+  // Graphify review of pull request 15: a repeated or overlapping index or range was counted again, so the message
+  // could name more vertices than delete_verts lists (more even than the base mesh has); appearance_gen.py's
+  // read_delete_verts collects them in a set
+  it('counts each vertex delete_verts lists once, however often an index or a range repeats or overlaps', () => {
+    const text = mhclo().replace('10 - 19 25 30 - 31\n', '10 - 19 25 30 - 31\n15 12 - 21\n0 - 99 0 - 99\n');
+    const r = validateMhclo('suit.mhclo', text, 100);
+    expect(r.findings.filter((f) => f.severity === 'error')).toEqual([]);
+    expect(r.summary.deleteVerts).toBe(100);
+    expect(r.findings.find((f) => /^delete_verts lists/.test(f.message))?.message).toMatch(/^delete_verts lists 100 base-mesh vertices/);
+    const overlap = validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', '0 - 10 5\n0 - 10\n'), 100);
+    expect(overlap.summary.deleteVerts).toBe(11);
+  });
+
+  // Graphify review of pull request 15 (a8e926d): the count collected every listed vertex in a set, so a file of many
+  // full-mesh ranges took minutes to validate; spans are merged instead, so the work follows the number of entries.
+  // Review of 87b7248: a wall-clock bound could fail on a slow machine; a set of every vertex cannot hold one range of
+  // 100 million (a JavaScript Set stops at 2^24 entries and throws), and nothing with a value per vertex can hold one of
+  // 2^40, which merging spans counts at once.
+  it('counts the vertices of overlapping spans without a value per vertex, so huge or many full-mesh ranges stay cheap', () => {
+    expect(distinctInSpans([])).toBe(0);
+    expect(distinctInSpans([[5, 5]])).toBe(1);
+    expect(
+      distinctInSpans([
+        [0, 10],
+        [5, 5],
+        [0, 10],
+      ]),
+    ).toBe(11);
+    expect(
+      distinctInSpans([
+        [20, 30],
+        [0, 4],
+        [5, 9],
+        [8, 25],
+      ]),
+    ).toBe(31);
+    expect(
+      distinctInSpans([
+        [0, 0],
+        [2, 2],
+        [1, 1],
+      ]),
+    ).toBe(3);
+    // an empty (reversed) span covers nothing: it added a negative count when it ended past the spans before it
+    expect(
+      distinctInSpans([
+        [10, 5],
+        [0, 2],
+      ]),
+    ).toBe(3);
+    const huge = validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', '0 - 99999999 5 - 7\n'), 100_000_000);
+    expect(huge.findings.filter((f) => f.severity === 'error')).toEqual([]);
+    expect(huge.summary.deleteVerts).toBe(100_000_000);
+    // nor can any other structure with a value per vertex: a range of 2^40 vertices (a bitmap of it would be 128 GiB)
+    const vast = validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', `0 - ${2 ** 40 - 1}\n`), 2 ** 40);
+    expect(vast.summary.deleteVerts).toBe(2 ** 40);
+    const lines = Array.from({ length: 50_000 }, () => '0 - 18999').join('\n');
+    expect(validateMhclo('suit.mhclo', mhclo().replace('10 - 19 25 30 - 31\n', `${lines}\n`), 19158).summary.deleteVerts).toBe(19000);
   });
 
   it('counts fitted vertices with a negative barycentric weight (shoes: extrapolated fitting)', () => {

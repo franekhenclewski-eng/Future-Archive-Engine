@@ -7,7 +7,8 @@
  * - validation: builds tracks with the default settings, runs motion QC and writes results and diagnostics; never
  *   hands motion to a renderer;
  * - production-opt-in: may hand motion to a renderer. Needs the project's explicit opt-in, is refused for the
- *   protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI).
+ *   protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI,
+ *   global stage 4).
  *
  * The rules are src/core/run-mode.ts (ADR-048); whether a production stage consumes motion is written once, in the
  * manifest's `activation.production`.

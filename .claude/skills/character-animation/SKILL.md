@@ -43,10 +43,10 @@ inputs (`config/characters/look-approvals.json`, key from `character.ts look-key
 one yourself). The validator refuses it until the production renderers draw generated clothing (S3-9).
 docs/character-system/PRODUCTION_APPEARANCE.md.
 
-**Face corrections and the `large-diameter` grasp (Part V, opt-in, validation only).** An appearance spec may name a
-face correction profile, `"corrections": "face-eye-oral@1.1.0"` (or `@1.2.0`, `@1.3.0`, `@1.4.0`; each later one is the
-earlier; `@1.0.0` is refused): eyeball size, lid follow, lid lining, bite, tongue, mouth pocket, the
-hair's jaw weights, the brown iris and lash colour (`FACE_CORRECTION_PROFILES` in
+**Face corrections and the `large-diameter` grasp (Stage III Part V, global stage 4; opt-in, validation only).** An
+appearance spec may name a face correction profile, `"corrections": "face-eye-oral@1.1.0"` (or `@1.2.0`, `@1.3.0`,
+`@1.4.0`; each later one is the earlier; `@1.0.0` is refused): eyeball size, lid follow, lid lining, bite, tongue,
+mouth pocket, the hair's jaw weights, the brown iris and lash colour (`FACE_CORRECTION_PROFILES` in
 `src/engines/character/system/appearance.ts`). Use it in validation builds (`dress`, the e2e runs); a film's cast
 appearance stays refused as above, always for ARCHIVE 001–003. Without the field nothing changes; with it the
 request hash, both appearance fingerprint layers and the look-approval key change, so adding it to a look is a new
@@ -55,7 +55,7 @@ look. docs/character-system/HEAD_AND_FACE_GENERATION.md. The grasp strategy `lar
 object, fingers spread round it, thumb opposed) is chosen only where an object's affordance lists it; the motion
 engine's cup lists it after the power grasps, and e2e-03's small hand takes it (docs/motion/README.md).
 
-**Stage 2 Part III tools (opt-in, outside production).** All `npx tsx src/cli/character.ts …`:
+**Internal Stage 2 Part III tools (global stage 3; opt-in, outside production).** All `npx tsx src/cli/character.ts …`:
 `dress <body-dir> <appearance.json>` fits CC0 garments, hair, skin and eyes to a generated body and checks them in
 six poses; `grasp <object> <intent> [handLength]` solves a static grip; `exchange <body-dir>` runs the format round
 trips and the Three.js probe; `benchmark <body.blend|dressed.blend>` renders the fixed views and measures topology,

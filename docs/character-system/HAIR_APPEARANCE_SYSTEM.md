@@ -1,7 +1,8 @@
 # Hair and character appearance
 
-Stage 2 Part III, part of the appearance stage ([CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md): same code, same
-command, opt-in). Skin, eyes, expressions and attachment points: [SKIN_FACIAL_APPEARANCE.md](SKIN_FACIAL_APPEARANCE.md).
+Internal Stage 2 Part III (global stage 3), part of the appearance stage
+([CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md): same code, same command, opt-in). Skin, eyes, expressions and
+attachment points: [SKIN_FACIAL_APPEARANCE.md](SKIN_FACIAL_APPEARANCE.md).
 
 ## Hair items
 
@@ -68,8 +69,8 @@ Reading it:
 ## Not done (and why)
 
 - **Strand hair, grooming and simulation.** Blender's hair curves and geometry nodes could groom strands, but they
-  need their own render settings and a Three.js representation. That decision belongs with the Stage 3
-  animation and rendering work.
+  need their own render settings and a Three.js representation. That decision belongs with the
+  Stage III (global stage 4) animation and rendering work.
 - **Hair–garment collision.** Long hair against shoulders and collars is not resolved; hair–hat is.
 - **Facial hair.** The CC0 pack has eyebrows and eyelashes (fitted since Part II), but no beards or moustaches.
   Candidates are listed in [ASSET_DISCOVERY.md](ASSET_DISCOVERY.md).

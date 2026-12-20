@@ -1,11 +1,11 @@
 /**
- * Posture, separate from anatomy (Stage 2 Part III; docs/character-system/POSTURE_SYSTEM.md).
+ * Posture, separate from anatomy (internal Stage 2 Part III, global stage 3; docs/character-system/POSTURE_SYSTEM.md).
  *
  * Two different things are called posture here, and neither is part of the body:
  *   - the **habitual posture** of a character (`posture.habitual`: upright, neutral, relaxed, stooped): how the
  *     character usually holds the body. It is its own fingerprint layer (fingerprint.ts), so changing it changes no
  *     body, identity or appearance fingerprint, and no body is regenerated for it. Its joint offsets below are
- *     specified, not yet drawn by any renderer (Stage 3 applies them as a pose layer);
+ *     specified, not yet drawn by any renderer (global stage 4 applies them as a pose layer);
  *   - the **static postures** a generated body is posed in to be measured: the C10 deformation poses (body_gen.py
  *     C10_POSES) and the appearance stage's per-pose checks (APPEARANCE_POSES). These are built and measured.
  *

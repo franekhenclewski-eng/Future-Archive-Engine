@@ -1,7 +1,7 @@
 # ADR-026. Continuous correctives instead of a temporal filter
 
 **Status.** Accepted for the deformation engine (validation only; disabled by default; no production stage uses it).
-Stage III Part IV.
+Stage III Part IV (global stage 4).
 
 ## Problem
 

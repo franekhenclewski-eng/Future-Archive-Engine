@@ -1,6 +1,6 @@
 # Physics engine architecture
 
-Stage III Parts I–II. Part I sections first; the Part II garment–body contact engine is in
+Stage III Parts I–II (global stage 4). Part I sections first; the Part II garment–body contact engine is in
 [Part II: garment–body contact](#part-ii-garmentbody-contact).
 
 ## Principles
@@ -115,8 +115,8 @@ entry, and is opt-in: its run mode is `disabled` unless a caller asks for one
   import from there.
 - **Nothing hidden.** What the fit cannot resolve (no room between two body parts, body overlap) is reported in
   the diagnostics and in QC (G04), not suppressed.
-- **Thresholds from Part I and Stage 2.** Garment QC takes the 2 mm penetration limit from `QC_THRESHOLDS` and the
-  2 % C5 fraction from the Stage 2 definition. P01–P15 are unchanged.
+- **Thresholds from Part I and internal Stage 2 (global stage 3).** Garment QC takes the 2 mm penetration limit from
+  `QC_THRESHOLDS` and the 2 % C5 fraction from the internal Stage 2 definition. P01–P15 are unchanged.
 
 ### Modules
 
@@ -125,16 +125,16 @@ entry, and is opt-in: its run mode is `disabled` unless a caller asks for one
 | module | role |
 | --- | --- |
 | `contracts.ts` | zod contracts: body collision (18 regions, region parameters, margin, swept test), garment, layer relation and layer classes, equipment attachment, foot contact, contact diagnostic, run modes; `GARMENT_CONTRACT` `fae.physics.garment/1` |
-| `mesh.ts` | triangle mesh BVH: nearest point, ray cast, normals; Stage 2 sign convention |
+| `mesh.ts` | triangle mesh BVH: nearest point, ray cast, normals; internal Stage 2 sign convention |
 | `body-surface.ts` | posed skin as a collision surface with angle-weighted pseudo-normals, updated in place per pose |
 | `regions.ts` | skin vertex → anatomical region from dominant bones, facing and joint distance |
-| `materials.ts` | eight fabric presets (calibrated approximations), Stage 2 layer → preset |
+| `materials.ts` | eight fabric presets (calibrated approximations), internal Stage 2 layer → preset |
 | `layers.ts` | layer planner: order from explicit relations, else from class; issues reported |
 | `render-binding.ts` | a render or collision mesh bound to the simulation mesh; carries a correction over |
 | `fit.ts` | `GarmentFit`: per-pose contact solve (bounds, convex relaxation, coarse-face rounds) |
 | `dressed.ts` | reads the Blender export `fae.physics.dressed-poses/1` |
 | `dressed-solve.ts` | builds the system of a dressed character (body, regions, garments, materials, layers) and solves one pose |
-| `measure.ts` | the Stage 2 C5 measurements, same definitions (`measurePose`, `c5Checks`) |
+| `measure.ts` | the internal Stage 2 C5 measurements, same definitions (`measurePose`, `c5Checks`) |
 | `equipment.ts` | worn parts: seating against cloth and skin, parts of an export, attachment worlds and dynamics |
 | `surface-part.ts` | a part set on the body surface; blended pose sequences |
 | `modes.ts` | run modes and the production refusal (`resolveGarmentMode`, `PRODUCTION_STAGES_USE_GARMENT_PHYSICS`) |
@@ -210,7 +210,7 @@ appearance dir (dressed.blend) ──export_dressed.py (Blender 5.0.1, read-only
                          projected Gauss–Seidel; coarse-face rounds ──▶ fitted positions, contact diagnostics
                                    │ seatPart (worn parts)
                                    ▼
-             measurePose / c5Checks (Stage 2 definition) on the exported and the fitted positions
+             measurePose / c5Checks (internal Stage 2 definition) on the exported and the fitted positions
                                    ▼
              garmentQc G01–G13 ──▶ fae.physics.garment-result/1
                                    ▼

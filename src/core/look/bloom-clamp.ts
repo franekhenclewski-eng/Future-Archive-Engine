@@ -1,6 +1,6 @@
 /**
- * Bloom input clamp — a ceiling on the brightness that may enter the bloom (Stage 1 decision D3,
- * docs/engine-evaluation/STAGE1_REVIEW.md §3).
+ * Bloom input clamp — a ceiling on the brightness that may enter the bloom (internal Stage 1 decision D3,
+ * global stage 1; docs/engine-evaluation/STAGE1_REVIEW.md §3).
  *
  * Why: a sub-pixel specular glint on a moving glossy surface (testbed-temporal-reference S02, the helmet) is aliased
  * in Three.js: its single pixel jumps between ~17 and ~140 in linear radiance from one frame to the next. The bloom

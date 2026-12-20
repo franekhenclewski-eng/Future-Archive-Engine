@@ -1,5 +1,7 @@
 # Temporal stability of the corrections (Stage III Part III; Part IV fix in §8)
 
+Stage III Parts III and IV are work inside global stage 4.
+
 Does the deformation engine's correction change smoothly when the pose changes smoothly, and is it repeatable? The
 brief (§8) asks for foundations only: no unexpected corrective activation jumps, no discontinuous interpolation, no
 unexplained geometry jumps caused by the engine, stable and reproducible output, explicit state and reset semantics,

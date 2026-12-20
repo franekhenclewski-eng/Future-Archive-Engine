@@ -1,4 +1,5 @@
-"""C5 hand-contact diagnostic (Stage 2 Part V). Read-only: it measures a dressed character and saves nothing.
+"""C5 hand-contact diagnostic (internal Stage 2 Part V, global stage 3). Read-only: it measures a dressed character and
+saves nothing.
 
 Run on a dressed character produced by appearance_gen (its dressed.blend):
 

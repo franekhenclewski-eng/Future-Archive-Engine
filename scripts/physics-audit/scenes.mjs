@@ -1,4 +1,5 @@
-// Stage III Part I technology audit: the benchmark scenes every candidate engine runs, and their analytic answers.
+// Stage III Part I (global stage 4) technology audit: the benchmark scenes every candidate engine runs, and their
+// analytic answers.
 // The JavaScript runner (run-js.mjs) and the Python runner (run_py.py) implement the same scenes; keep them in sync.
 // Units: metres, kilograms, seconds, radians. +Y is up. Gravity 9.81 m/s².
 

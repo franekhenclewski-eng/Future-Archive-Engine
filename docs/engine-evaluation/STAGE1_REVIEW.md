@@ -1,14 +1,19 @@
-# Stage 1 review before Stage 2 (Stage 2 brief §1–§2)
+# Internal Stage 1 review before internal Stage 2 (internal Stage 2 brief §1–§2)
 
-Status (2026-12-06): **Stage 1 is accepted.** The owner approved criterion J and decided the six open questions in
-the Stage 2 Part II brief. Record and implementation: [STAGE1_DECISIONS.md](STAGE1_DECISIONS.md). The review below
-is the evidence the decisions were taken on. It is kept as written before the decision, with §1 and §9 updated.
+Status (2026-12-06): **internal Stage 1 is accepted.** The owner approved criterion J and decided the six open
+questions in the internal Stage 2 Part II brief. Record and implementation: [STAGE1_DECISIONS.md](STAGE1_DECISIONS.md).
+The review below is the evidence the decisions were taken on. It is kept as written before the decision, with §1 and
+§9 updated and its stage labels aligned with the global roadmap on 2026-12-20. Internal Stage 1 maps to
+global stages 1 and 2, and internal Stage 2 to global stage 3
+([../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md#mapping-global-stages-and-internal-work)): criterion J and the rendering
+decisions belong to global stage 1, the engine evaluation to global stage 2. The acceptance of internal Stage 1 is
+not an acceptance of global stage 1 or 2.
 
 ## 1. Criterion J
 
 Accepted by the owner on 2026-12-06 ([../ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md)). The review material
-is listed there. Stage 2 work that needs J is marked B or C in
-[../character-system/ARCHITECTURE.md §5](../character-system/ARCHITECTURE.md#5-stage-1-dependency-what-can-proceed).
+is listed there. Internal Stage 2 work that needs J is marked B or C in
+[../character-system/ARCHITECTURE.md §5](../character-system/ARCHITECTURE.md#5-internal-stage-1-dependency-what-can-proceed).
 
 ## 2. Gaps under A–D, classified
 
@@ -131,8 +136,8 @@ No parity threshold changed. The only open defect among them is the in-scatterin
 | Cross-scene drift (C) | yes, report-only | mean CCT estimate and contrast per shot, compared within one scene | no |
 | Motion blur consistency | **no** | needs an approved motion-blur profile first; motion blur stays off | yes |
 
-None of these was implemented in this Part. They are the first Stage 1 follow-up when the owner wants it. Each would
-be report-only, with its limit in `style.ts`, and none would block a production.
+None of these was implemented in this Part. They are the first internal Stage 1 follow-up when the owner wants it. Each
+would be report-only, with its limit in `style.ts`, and none would block a production.
 
 ## 6. Declaring intentional effects in shot QC (proposal, not implemented)
 
@@ -164,9 +169,9 @@ compensate.
 
 ## 8. Blender 5.0
 
-Not needed for anything planned in Stage 2 Part I or Part II (MakeHuman import, body-derived garments, rig scaling,
-curve hair all work in 4.5 LTS). It would matter only if a specific 5.x feature (for example the volume rendering
-changes for dense media) were shown to be required. The download (about 300 MB, estimated in
+Not needed for anything planned in internal Stage 2 Part I or Part II (MakeHuman import, body-derived garments, rig
+scaling, curve hair all work in 4.5 LTS). It would matter only if a specific 5.x feature (for example the volume
+rendering changes for dense media) were shown to be required. The download (about 300 MB, estimated in
 [README.md](README.md)) and the re-baseline of every Cycles reference need approval. It was not downloaded.
 
 ## 9. The six decisions (decided 2026-12-06: see [STAGE1_DECISIONS.md](STAGE1_DECISIONS.md))

@@ -1,7 +1,8 @@
-# Character system architecture (Stage 2)
+# Character system architecture (internal Stage 2)
 
-This document is the architectural audit of the existing character code (Stage 2, Part I) and the target architecture
-of the universal human character generation system. Module code: `src/engines/character/system/`.
+This document is the architectural audit of the existing character code (internal Stage 2 Part I, global stage 3)
+and the target architecture of the universal human character generation system. Module code:
+`src/engines/character/system/`.
 
 ## 1. Audit: what exists today
 
@@ -38,7 +39,8 @@ contract. They were built for specific films and testbeds, not as a generator.
 - **The articulated hands, the grip fit solver and the contact measurement.** The fit sweeps each finger until its
   surface touches the object. It needs only a signed distance function, so it generalises from the tablet's box to any
   shape (`shapeSdf`, `src/engines/character/system/props.ts`).
-- **Stage 1:** PBR material presets, mattes, the parity suite, shot QC, the reference library and the quality tiers.
+- **Internal Stage 1 (global stages 1 and 2):** PBR material presets, mattes, the parity suite, shot QC, the
+  reference library and the quality tiers.
 
 ### What is incomplete or coupled
 
@@ -50,7 +52,7 @@ contract. They were built for specific films and testbeds, not as a generator.
 | Props are code in a `switch`; the `holding` enum is closed; the hand and the grip are fixed per prop | every new prop needs runtime code; no two-handed holds; no fit to hand size | prop library and hold model (`props.ts`) |
 | Outfit bases, headgear and gear are closed lists; sealed-suit roles hard-code palettes and modules | new occupations need code | building-block registry with versions (`components.ts`) |
 | Faces: no facial structure variation in either backend; the Visual Bible avoids frontal close-ups of uncovered faces | visible-face characters cannot carry a close-up | spec records facial structure now; the head generator is a later Part; the close-up rule is a creative decision |
-| Motion exists twice (TypeScript and Python) | drift between backends | Stage 3 (not changed here) |
+| Motion exists twice (TypeScript and Python) | drift between backends | global stage 4 (not changed here) |
 
 ### What stays unchanged
 
@@ -69,7 +71,7 @@ record. ARCHIVE 001–003 do not touch the new modules.
    │ A spec.ts        schema 1.0.0, validation                                        │
    │ B anthropometry  foundation table, proportions, plausibility                     │
    │ C components     building blocks: garments, footwear, gloves, headwear, equipment │
-   │ E (materials)    Stage 1 PBR presets by reference                                │
+   │ E (materials)    internal Stage 1 PBR presets by reference                       │
    │ G fingerprint    layered hashes, approvals, variants                             │
    │ H representation resolve(): proportions, sockets, items, face, issues, build      │
    │ I props          prop library, grip sites, holds, feasibility, contact           │
@@ -83,7 +85,7 @@ record. ARCHIVE 001–003 do not touch the new modules.
      later: assembly → procedural body + blocks        later: assembly → MakeHuman + body-derived garments
                    │                                                │
                    └────────────── F rig / deformation interface ───┘
-                         (MakeHuman 163-bone skeleton, P0 measurements; Stage 3 motion)
+                         (MakeHuman 163-bone skeleton, P0 measurements; global stage 4 motion)
 ```
 
 ### Responsibilities (brief §7 A–I)
@@ -94,7 +96,7 @@ record. ARCHIVE 001–003 do not touch the new modules.
 | B. Human foundation | `anthropometry.ts` | proportions and plausibility implemented; surface anatomy, heads and faces designed |
 | C. Clothing and equipment | `components.ts` | registry of the existing blocks with regions, layers, sockets, palettes, parameters; new garment generators designed |
 | D. Geometry and construction | the two builders | unchanged; reached through the legacy bridge |
-| E. Materials and surfaces | Stage 1 `src/core/look/materials.ts` | referenced by `id@version` from items; character-specific presets (skin, hair, fabrics) designed |
+| E. Materials and surfaces | Internal Stage 1 `src/core/look/materials.ts` | referenced by `id@version` from items; character-specific presets (skin, hair, fabrics) designed |
 | F. Rigging and deformation | `FOUNDATION`, sockets, P0 measurements | interface defined (§4); implementation unchanged |
 | G. Identity and continuity | `fingerprint.ts` | implemented, tested |
 | H. Renderer integration | `representation.ts`, `legacy.ts` | assembly and per-backend build reports implemented; new adapters designed |
@@ -108,14 +110,14 @@ the spec, so generation logic exists once:
 - **Body:** proportions in metres. The Blender adapter maps them to MakeHuman macro values, or uses pinned
   `body.foundation` values. The Three.js adapter scales its procedural segments to them.
 - **Sockets:** mount points in the character frame. Equipment builders attach there, not at hand-tuned offsets.
-- **Items:** block reference, colours, Stage 1 material references, parameters. Each block declares which backend
-  builds it natively, approximately or not at all (`build`).
+- **Items:** block reference, colours, internal Stage 1 material references, parameters. Each block declares which
+  backend builds it natively, approximately or not at all (`build`).
 - **Build report:** per backend, what it cannot build and what it draws differently. A missing capability is
   reported, never silently replaced.
 
-Known Stage 1 renderer differences apply to characters too: unoccluded ambient light, shadows from one key light,
-probe reflections, and no media transport in Three.js. Character materials are defined once (PBR presets), but the
-two backends will not render them identically. The parity suite measures the difference per character before an
+Known internal Stage 1 renderer differences apply to characters too: unoccluded ambient light, shadows from one key
+light, probe reflections, and no media transport in Three.js. Character materials are defined once (PBR presets), but
+the two backends will not render them identically. The parity suite measures the difference per character before an
 asset is accepted (gate criterion C13).
 
 ### Compatibility
@@ -137,15 +139,15 @@ head ──────┤        │
 wardrobe ──┼────────┴─► garment fit (body-derived) ─► rig weights (inherited)
 equipment ─┘
 props (shot) ─► hand length (proportions) ─► hold feasibility ─► grip fit (built hand)
-materials ──► Stage 1 presets ─► both renderers (known differences)
+materials ──► internal Stage 1 presets ─► both renderers (known differences)
 ```
 
 - Clothing depends on the body: garments are derived from it. The body never depends on clothing; the fingerprints
   enforce this, since a wardrobe change leaves the body and identity hashes unchanged.
 - Props depend on the hand, not the other way round. A prop never changes identity, because props belong to the shot.
-- Rendering depends on everything above and on the Stage 1 decisions (§5).
+- Rendering depends on everything above and on the internal Stage 1 decisions (§5).
 
-## 4. Rigging and deformation interface (for Stage 3)
+## 4. Rigging and deformation interface (for global stage 4)
 
 Part I fixes the interface, not the implementation:
 
@@ -157,16 +159,16 @@ Part I fixes the interface, not the implementation:
   bodies must measure within tolerance of their representation (gate C1, on built geometry).
 - **Deformation:** garments inherit the body's weights (costume technique). Rigid equipment attaches to bones through
   sockets. Hands keep their joints under gloves.
-- **Motion:** owned by Stage 3. The spec carries only `motion.gait`, which was already part of identity.
+- **Motion:** owned by global stage 4. The spec carries only `motion.gait`, which was already part of identity.
 
-## 5. Stage 1 dependency: what can proceed
+## 5. Internal Stage 1 dependency: what can proceed
 
-Stage 1 is not complete: criterion J (human review) is open and Part 4 decisions A–F are pending
+Internal Stage 1 is not complete: criterion J (human review) is open and Part 4 decisions A–F are pending
 ([ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md), [PART4_DECISIONS.md](../engine-evaluation/PART4_DECISIONS.md)).
 
-| Class | Stage 2 work |
+| Class | Internal Stage 2 work |
 |---|---|
 | A. Safe now, independent | spec schema, proportions, building-block registry, fingerprints and approvals, legacy bridge, prop and hold model, contact measurement on any shape, asset policy, gate framework, documentation (all done in Part I); body generation in Blender from proportions; garment generation from the body mesh; P0 measurement of generated bodies; geometry integrity checks |
-| B. Needs approved Stage 1 rendering features | character material presets tuned for the final look (depends on look defaults A–F); the in-scattering interaction with characters; any character-specific light rig; glossy visor and helmet materials in Three.js while the glint flicker remains unresolved (§1.3 of the brief) |
+| B. Needs approved internal Stage 1 rendering features | character material presets tuned for the final look (depends on look defaults A–F); the in-scattering interaction with characters; any character-specific light rig; glossy visor and helmet materials in Three.js while the glint flicker remains unresolved (§1.3 of the brief) |
 | C. Needs final visual acceptance | gate criteria C12 (lighting compatibility) and C13 (renderer consistency); the Character Quality Benchmark Library renders as references; any claim that a character looks cinematic |
 | D. Needs explicit approval | using specs in productions; visible-face close-ups (Visual Bible §7 creative rule); downloading face or hair assets or datasets; Blender 5.0; new global visual defaults; changes to ARCHIVE 001–003 |

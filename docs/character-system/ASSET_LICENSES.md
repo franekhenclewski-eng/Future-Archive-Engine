@@ -1,8 +1,8 @@
 # Asset licences and usage restrictions
 
-Stage 2 Part III. Policy code: `assetPolicyIssues` in `src/engines/character/system/assets.ts` (unchanged since
-Part I). Registry: `src/engines/character/system/asset-registry.ts`. Records: `src/engines/cycles/assets.manifest.json`.
-Policy summary ([ASSET_LIBRARY.md](ASSET_LIBRARY.md)):
+Internal Stage 2 Part III (global stage 3). Policy code: `assetPolicyIssues` in `src/engines/character/system/assets.ts`
+(unchanged since Part I). Registry: `src/engines/character/system/asset-registry.ts`. Records:
+`src/engines/cycles/assets.manifest.json`. Policy summary ([ASSET_LIBRARY.md](ASSET_LIBRARY.md)):
 
 - **Accepted:** CC0-1.0 without conditions. MIT, BSD, Apache-2.0, CC-BY-4.0 and OFL-1.1 are accepted with a credit
   line (`attributions()`).

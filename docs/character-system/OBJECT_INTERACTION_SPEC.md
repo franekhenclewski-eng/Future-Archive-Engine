@@ -1,10 +1,10 @@
 # Object interaction specification
 
-Stage 2 Part III. Code: `src/engines/character/system/grasp.ts` (types and engine) and
-`src/engines/character/system/interaction-objects.ts` (reference objects). Experimental and opt-in: no production
-reads an interaction object yet. The Stage 1 prop library ([HAND_PROP_INTERACTION.md](HAND_PROP_INTERACTION.md),
-`props.ts`) and the tablet grip contract stay as they are; an interaction object extends a prop of the same name
-(`prop: 'tablet@1.0.0'`) with what the grasp engine needs.
+Internal Stage 2 Part III (global stage 3). Code: `src/engines/character/system/grasp.ts` (types and engine) and
+`src/engines/character/system/interaction-objects.ts` (reference objects). Experimental and opt-in: no production reads
+an interaction object yet. The internal Stage 1 (global stages 1 and 2) prop library
+([HAND_PROP_INTERACTION.md](HAND_PROP_INTERACTION.md), `props.ts`) and the tablet grip contract stay as they are; an
+interaction object extends a prop of the same name (`prop: 'tablet@1.0.0'`) with what the grasp engine needs.
 
 ## An interaction object
 
@@ -40,7 +40,7 @@ One per class the engine must handle. Dimensions are design values.
 
 | Object | Class | Shape | Mass | Intents → affordance / strategies |
 |---|---|---|---|---|
-| tablet | flat device (Stage 1 regression case) | box 250 × 180 × 12 mm | 0.6 kg design | read → back-face/flat; carry → top-edge/edge-pinch; present (2 hands) → left-edge + right-edge/edge-pinch |
+| tablet | flat device (internal Stage 1 regression case) | box 250 × 180 × 12 mm | 0.6 kg design | read → back-face/flat; carry → top-edge/edge-pinch; present (2 hands) → left-edge + right-edge/edge-pinch |
 | flashlight | cylinder | Ø 42 mm × 290 mm | 0.35 kg design | aim → barrel/cylindrical, wrap |
 | equipment-case | handled object | box + Ø 25 mm handle bar | 4 kg design | carry → handle/hook, handle |
 | sample-vial | small precision object | Ø 21 mm × 100 mm | 0.03 kg design | inspect → body/precision |
@@ -66,5 +66,5 @@ scanner's sensor window.
 ## Limits
 
 Static only: an object never moves, no friction or force is simulated, the arm and the wrist are not solved
-(Stage 3 drives the arm to the returned hand placement). Shapes are primitives: a mesh object needs a compound
+(global stage 4 drives the arm to the returned hand placement). Shapes are primitives: a mesh object needs a compound
 approximation. See [GRASP_ADAPTATION_ENGINE.md](GRASP_ADAPTATION_ENGINE.md) and [GRIP_VALIDATION.md](GRIP_VALIDATION.md).

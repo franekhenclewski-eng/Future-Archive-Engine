@@ -27,7 +27,8 @@ const touching = (s: ReturnType<typeof solveGrasp>, i = 0) =>
     .map(([k]) => k)
     .sort();
 
-describe('grasp engine: tablet regression (the Stage 1 tablet grip contract)', () => {
+// internal Stage 1 maps to global stages 1 and 2
+describe('grasp engine: tablet regression (the internal Stage 1 tablet grip contract)', () => {
   const tablet = interactionObject('tablet');
 
   it('read: the tablet rests flat on the palm and the four fingers, the screen stays clear', () => {

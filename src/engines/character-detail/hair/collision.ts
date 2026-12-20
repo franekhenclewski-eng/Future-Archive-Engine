@@ -1,6 +1,6 @@
 /**
- * Hair colliders of the character detail engine (Stage III Part V, §8): solids the strands stay out of (head
- * ellipsoid, neck capsule, shoulder capsules) and equipment containers the strands stay inside (helmet, hood).
+ * Hair colliders of the character detail engine (Stage III Part V, §8; global stage 4): solids the strands stay out of
+ * (head ellipsoid, neck capsule, shoulder capsules) and equipment containers the strands stay inside (helmet, hood).
  *
  * Frames. Head-frame shapes use the hair head frame of hair/scalp.ts (origin at the head joint, x = the character's
  * left, y = backwards, z = up: the world axes at rest, carried by the head bone). Body shapes (neck, shoulders) are

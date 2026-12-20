@@ -14,13 +14,13 @@ temporal probes, and set the boundary that keeps corrected positions out of the 
 [TEMPORAL.md §10.13](../deformation/TEMPORAL.md)) ([TEMPORAL.md §9](../deformation/TEMPORAL.md), [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)). Full
 documentation: [docs/deformation/README.md](../deformation/README.md).
 
-**Status.** Opt-in. No production stage calls it; it is registered in `src/pipeline/engines.ts` with
-`required: false`. Its run modes default to `disabled`; `production-opt-in` is refused on every path while
-`PRODUCTION_STAGES_USE_DEFORMATION` is false (renderer integration is Part VI). No production render, approved
-project, ARCHIVE 001–003 or character-generation workflow uses it, and production skinning is unchanged (Blender
-generator: preserve-volume DQS; Three.js: LBS by default). C10 remains a Stage 2 technical failure: the generator's
-own output is unchanged and still fails it; the engine's corrected positions are new data measured against it
-([C10_DIAGNOSIS.md](../deformation/C10_DIAGNOSIS.md)).
+**Status.** Opt-in. No production stage calls it; it is registered in `src/pipeline/engines.ts` with `required: false`.
+Its run modes default to `disabled`; `production-opt-in` is refused on every path while
+`PRODUCTION_STAGES_USE_DEFORMATION` is false (renderer integration is Stage III Part VI, global stage 4). No production
+render, approved project, ARCHIVE 001–003 or character-generation workflow uses it, and production skinning is unchanged
+(Blender generator: preserve-volume DQS; Three.js: LBS by default). C10 remains an internal Stage 2 (global stage 3)
+technical failure: the generator's own output is unchanged and still fails it; the engine's corrected positions are new
+data measured against it ([C10_DIAGNOSIS.md](../deformation/C10_DIAGNOSIS.md)).
 
 ## Public interface (`src/engines/deformation/index.ts`)
 

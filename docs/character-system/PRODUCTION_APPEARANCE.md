@@ -1,6 +1,7 @@
 # Clothing and hair in productions, and look approval (decisions D7, D8)
 
-Stage 2 Part V. The owner approved two decisions ([STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions)):
+Internal Stage 2 Part V (global stage 3). The owner approved two decisions
+([STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions)):
 
 - **D7 (O2):** productions may select clothing and hair;
 - **D8 (O4):** every generated character's look is approved by the owner before it appears in a film.

@@ -1,6 +1,6 @@
 """
-FAE body generator, provider `mh-skeletal` (Stage 2 Part II): a generation request → a human body mesh with a fitted
-skeleton, measured on the built geometry.
+FAE body generator, provider `mh-skeletal` (internal Stage 2 Part II, global stage 3): a generation request → a human
+body mesh with a fitted skeleton, measured on the built geometry.
 
   blender -b --factory-startup --python body_gen.py -- <request.json> <out-dir>
 

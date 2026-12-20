@@ -44,10 +44,10 @@ export const CinematicCharacter = z.object({
   /** Chest/back marking text; the preset's default when omitted. */
   marking: z.string().max(24).optional(),
   /**
-   * Since 1.5.0: the body is a generated one (Stage 2 body generator, `mh-skeletal`) instead of the MakeHuman macro
-   * build from `body`. Set only by the pipeline from a cast member's `body` (never written in the library): the
-   * builder appends rig and body from `blend` and dresses them with the same costume. docs/character-system/
-   * GENERATED_BODIES_IN_PRODUCTION.md.
+   * Since 1.5.0: the body is a generated one (internal Stage 2 body generator, global stage 3; `mh-skeletal`) instead
+   * of the MakeHuman macro build from `body`. Set only by the pipeline from a cast member's `body` (never written in
+   * the library): the builder appends rig and body from `blend` and dresses them with the same costume.
+   * docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md.
    */
   generated: z
     .object({

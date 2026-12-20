@@ -1,9 +1,9 @@
 # Resource registry
 
 Every technology, library, model, dataset, asset source, service and tool audited for the nine-stage FAE roadmap
-([GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md)). The data is [registry.json](registry.json); the tables below are
-generated from it. The audit report, with the findings that need the owner, is
-[GLOBAL_TECHNOLOGY_AUDIT.md](GLOBAL_TECHNOLOGY_AUDIT.md); the dependency map is
+([GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md)). Stage numbers in this document are global stages. The data is
+[registry.json](registry.json); the tables below are generated from it. The audit report, with the findings that need
+the owner, is [GLOBAL_TECHNOLOGY_AUDIT.md](GLOBAL_TECHNOLOGY_AUDIT.md); the dependency map is
 [CROSS_STAGE_DEPENDENCIES.md](CROSS_STAGE_DEPENDENCIES.md).
 
 ## What a status means

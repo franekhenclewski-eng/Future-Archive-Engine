@@ -1,5 +1,5 @@
 /**
- * Radial basis function interpolation (Stage III Part III), written for this engine: Gaussian kernel
+ * Radial basis function interpolation (Stage III Part III, global stage 4), written for this engine: Gaussian kernel
  * φ(r) = exp(−(r / radius)²), weights from (Φ + λI) W = V solved by Cholesky in float64. Deterministic for the same
  * centres, values and options. With the Gaussian kernel the interpolant falls to zero away from every centre, so a
  * pose-space corrective fades out instead of extrapolating outside the poses it was trained on.

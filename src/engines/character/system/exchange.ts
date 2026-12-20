@@ -1,5 +1,5 @@
 /**
- * Exchange verdicts (Stage 2 Part III; docs/character-system/COMPATIBILITY_MATRIX.md).
+ * Exchange verdicts (internal Stage 2 Part III, global stage 3; docs/character-system/COMPATIBILITY_MATRIX.md).
  *
  * Pure: the measurements of the round-trip test (exchange_test.py, src/pipeline/exchange.ts) in, one status per
  * subject (format × Blender version, cross-version import, Three.js) and aspect out, with the evidence. The status

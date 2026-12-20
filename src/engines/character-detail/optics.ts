@@ -1,6 +1,6 @@
 /**
- * How much light a covering material lets through, as the renderer draws it (Stage III Part V, §3 and §5;
- * docs/character-detail/VISUAL_VALIDATION.md, "Helmet").
+ * How much light a covering material lets through, as the renderer draws it (Stage III Part V, global stage 4;
+ * §3 and §5; docs/character-detail/VISUAL_VALIDATION.md, "Helmet").
  *
  * Why this exists: the look preset `glass-visor` declares `transmission: 0.25`, and reading that number as "a quarter
  * of the light passes" makes the face behind a closed visor look visible (through-transparent). The e2e-01-helmet

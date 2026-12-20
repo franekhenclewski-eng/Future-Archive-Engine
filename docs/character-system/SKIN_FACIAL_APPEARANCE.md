@@ -1,8 +1,9 @@
 # Skin, eyes, facial appearance and attachment points
 
-Stage 2 Part III. This is part of the appearance stage ([CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md)), so the
-same code, the same command and the same opt-in status apply. Part II's head proxies (eyes, brows, lashes, teeth,
-tongue fitted to the generated head) are described in [HEAD_AND_FACE_GENERATION.md](HEAD_AND_FACE_GENERATION.md).
+Internal Stage 2 Part III (global stage 3). This is part of the appearance stage
+([CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md)), so the same code, the same command and the same opt-in status apply.
+Part II's head proxies (eyes, brows, lashes, teeth, tongue fitted to the generated head) are described in
+[HEAD_AND_FACE_GENERATION.md](HEAD_AND_FACE_GENERATION.md).
 
 ## Skin
 
@@ -91,8 +92,9 @@ Reading it:
 
 - **The jaw axis is right.** The chin moves down and back, as a mandible opening does.
 - **The mouth does not open.** Without lip and cheek shapes, the lower teeth cut through the lower lip as soon as the
-  jaw opens past ~8°. The rig carries the motion; the face cannot follow it yet. An expression system (blend shapes or
-  a face rig driven by FACS-like controls, plus lip corrective shapes) is Stage 3 work and is not presented as done.
+  jaw opens past ~8°. The rig carries the motion; the face cannot follow it yet. An expression system (blend shapes or a
+  face rig driven by FACS-like controls, plus lip corrective shapes) is global stage 4 work and is not presented as
+  done.
 - **The eye baseline is high.** 992 pairs in the neutral face is the eye proxy's baseline contact with the lids; it
   rises 8–13 % when the eyes turn (bench-03; the other bodies were not measured for eye turns in the table).
 
@@ -121,8 +123,9 @@ Results on bench-03, layered (Part III sockets, before the Part IV move):
 | head-top | fedora01 | 15.3 mm |
 | wrist-left | body (no sleeve there) | 55.5 mm |
 
-The sockets follow the body because they are measured per body. The Stage 1 gear blocks (`components.ts`) still use
-their authored mounts; connecting them to these sockets is listed in [STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md).
+The sockets follow the body because they are measured per body. The internal Stage 1 (global stages 1 and 2) gear blocks
+(`components.ts`) still use their authored mounts; connecting them to these sockets is listed in
+[STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md).
 
 **Part IV correction.** The first equipment renders showed the Part III chest badge at elbow height. On e2e-01
 (stature 1.75 m) the middle of spine03 is at 1.12 m; the nipple line is at 1.27 m. The badge moved to spine01 at

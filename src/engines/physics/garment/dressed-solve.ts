@@ -1,7 +1,7 @@
 /**
  * The garment fit on a dressed character exported from the character engine (dressed.ts): builds the
  * solver's input from the export (regions from the dominant bones, layer relations from the fit report, materials by
- * layer unless named) and solves poses, with the Stage 2 measurements before and after.
+ * layer unless named) and solves poses, with the internal Stage 2 (global stage 3) measurements before and after.
  */
 import {
   BodyCollisionSchema,
@@ -24,7 +24,7 @@ import { GarmentFit, type FitCollider, type FitGarment, type FitInput, type FitO
 
 export interface DressedSolveOptions {
   collision?: BodyCollisionInput;
-  /** garment id -> material preset id (default: by Stage 2 layer) */
+  /** garment id -> material preset id (default: by internal Stage 2 layer) */
   materials?: Record<string, string>;
   /** relations added to (and overriding) those of the fit report */
   relations?: LayerRelationInput[];
@@ -46,7 +46,7 @@ export interface DressedSystem {
   input: Omit<GarmentFingerprintInput, 'pose' | 'colliders'>;
 }
 
-/** Explicit layer relations of a dressed export: each item's `under` list from the Stage 2 fit report. */
+/** Explicit layer relations of a dressed export: each item's `under` list from the internal Stage 2 fit report. */
 export function dressedRelations(d: DressedPoses): LayerRelationInput[] {
   const out: LayerRelationInput[] = [];
   for (const [id, it] of Object.entries(d.items)) for (const u of it.under) if (d.items[u]) out.push({ inner: u, outer: id, source: 'explicit' });
@@ -104,7 +104,7 @@ export interface PoseSolve {
   c5After: C5Check[];
 }
 
-/** Solve one pose and measure it with the Stage 2 measurements before and after. */
+/** Solve one pose and measure it with the internal Stage 2 measurements before and after. */
 export function solveDressedPose(
   d: DressedPoses,
   sys: DressedSystem,

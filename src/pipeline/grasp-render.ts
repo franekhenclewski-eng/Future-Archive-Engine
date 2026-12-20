@@ -1,11 +1,12 @@
 /**
- * Grasp visualization in both renderers (Stage 2 Part IV, docs/character-system/GRASP_VISUALIZATION.md).
+ * Grasp visualization in both renderers (internal Stage 2 Part IV, global stage 3;
+ * docs/character-system/GRASP_VISUALIZATION.md).
  *
  * For each object category and intent: solve the grasp with the reference hands (the same solver call the tests and
  * the e2e use), turn the solution into primitives (system/grasp-scene.ts), draw them in Cycles (grasp_views.py) and
  * Three.js (grasp-view.ts) under the comparison light, and measure silhouette IoU and colour difference per view
  * (appearance-compare.ts). Writes a side-by-side sheet per scene and grasp.json. The tablet `read` hold is the
- * regression baseline of Stage 1 (docs/TABLET_GRIP.md).
+ * regression baseline of internal Stage 1 (global stages 1 and 2; docs/TABLET_GRIP.md).
  */
 import fs from 'node:fs';
 import path from 'node:path';

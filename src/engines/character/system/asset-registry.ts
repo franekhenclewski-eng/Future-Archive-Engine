@@ -1,6 +1,6 @@
 /**
- * Asset registry (Stage 2 Part III; docs/character-system/ASSET_ADAPTER_ARCHITECTURE.md, ASSET_VALIDATION.md,
- * ASSET_PROVENANCE.md).
+ * Asset registry (internal Stage 2 Part III, global stage 3; docs/character-system/ASSET_ADAPTER_ARCHITECTURE.md,
+ * ASSET_VALIDATION.md, ASSET_PROVENANCE.md).
  *
  * One record per external or generated resource the character system may use: what it is (category, type, format),
  * where it comes from (source, licence, provider adapter and its settings), what it consists of (files with sha256),

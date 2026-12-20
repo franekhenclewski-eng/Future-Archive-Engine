@@ -1,11 +1,11 @@
-# Stage 3 dependencies of the character system
+# Stage III dependencies of the character system
 
-Stage 2 Part V. These are limitations that need animation or deformation work, which is outside Stage 2's scope.
-Every item here is measured, and none is hidden: each still fails or is flagged by its check, and no limit was
-changed to let it pass.
+Internal Stage 2 Part V (global stage 3), for Stage III (global stage 4). These are limitations that need animation or
+deformation work, which is outside internal Stage 2's scope. Every item here is measured, and none is hidden: each still
+fails or is flagged by its check, and no limit was changed to let it pass.
 
-**Not in this list:** the P0 hand penetration. Its cause was P0's definition, a Stage 2 item. The owner approved
-decision D1 (P0 of generated characters with the upper arms turned out 6°, generator 1.5.0), which removes it
+**Not in this list:** the P0 hand penetration. Its cause was P0's definition, an internal Stage 2 item. The owner
+approved decision D1 (P0 of generated characters with the upper arms turned out 6°, generator 1.5.0), which removes it
 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)).
 
 Owner decisions are listed in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions).
@@ -98,14 +98,14 @@ The traceability table, with what Part I implemented for each item, is in
 - **Module.** `appearance_gen.py` (equipment on sockets); `SOCKETS` in `src/engines/character/system/appearance.ts`.
 - **Root cause.** A rigid part follows one bone (the socket). The surface under it follows several bones and bends
   away under it.
-  - **The radio.** Part V found a more specific cause: the radio did not move; the hanging arm passed through its
-    top corner, because the belt sockets pointed straight sideways. They now point 45° to the rear (sideways and
-    back), out of the arm's swing; 45° forward collided in `sit`, measured. This is a Stage 2 fix of a socket
-    direction, not a fix of rigid attachment.
+  - **The radio.** Part V found a more specific cause: the radio did not move; the hanging arm passed through its top
+    corner, because the belt sockets pointed straight sideways. They now point 45° to the rear (sideways and back), out
+    of the arm's swing; 45° forward collided in `sit`, measured. This is an internal Stage 2 fix of a socket direction,
+    not a fix of rigid attachment.
   - **The wrist device.** It sits where the sleeve cuff bends with the forearm twist.
 - **Required.** Skinned attachment (the part follows the surface it sits on, using the surface's weights), or a
   per-pose offset along the socket normal.
-- **Depends on.** Nothing in Stage 3; it is best done with S3-2.
+- **Depends on.** Nothing in Stage III; it is best done with S3-2.
 - **Regression tests.** `tests/appearance-equipment.test.ts`. The field run's step 7 in every pose.
 
 ## S3-5. Animation layer: posture offsets and temporal metrics (C14)
@@ -114,9 +114,9 @@ The traceability table, with what Part I implemented for each item, is in
   `not-measured` on every run.
 - **Evidence.** [POSTURE_SYSTEM.md](POSTURE_SYSTEM.md); the gate's C14 evidence ("needs animated renders").
 - **Module.** `src/engines/character/system/posture.ts`, `src/engines/character/posture.ts`.
-- **Root cause.** Stage 2 builds still poses. Offsets act on motion, and temporal metrics need sequences.
-- **Required.** An animation layer that applies posture offsets to any clip, and animated renders for the
-  per-region temporal metrics (Stage 1 temporal QC).
+- **Root cause.** Internal Stage 2 builds still poses. Offsets act on motion, and temporal metrics need sequences.
+- **Required.** An animation layer that applies posture offsets to any clip, and animated renders for the per-region
+  temporal metrics (internal Stage 1 temporal QC, global stage 1).
 - **Depends on.** S3-1 (correctives must hold in motion).
 - **Regression tests.** `tests/posture.test.ts`, `tests/character-posture.test.ts`, `tests/temporal.test.ts`.
 
@@ -128,7 +128,7 @@ The traceability table, with what Part I implemented for each item, is in
 - **Evidence.** [GRASP_VISUALIZATION.md](GRASP_VISUALIZATION.md) ("what it is not"); [STORYBOARD_TEST.md](STORYBOARD_TEST.md) F07 and F08.
 - **Module.** `src/engines/character/system/grasp.ts`, `src/engines/cycles/blender/acting.py`,
   `src/engines/cycles/blender/grip.py`.
-- **Root cause.** By scope: Stage 2 forbids dynamic reach, release, full-arm IK and physical manipulation.
+- **Root cause.** By scope: internal Stage 2 forbids dynamic reach, release, full-arm IK and physical manipulation.
 - **Required.** Arm IK to grip frames with timing, approach and release phases, and contact maintained through
   motion.
 - **Depends on.** S3-5.
@@ -145,9 +145,9 @@ The traceability table, with what Part I implemented for each item, is in
   proportioning. The other runs show 0.
 - **Module.** `body_gen.py` (head proxies, lip resolver).
 - **Root cause.** The MakeHuman jaw and lip weights are not adapted to the generated head's proportions.
-- **Required.** Jaw and lip weights per head, or lip-corrective targets. This is facial rigging, excluded from Stage
-  2.
-- **Depends on.** Nothing in Stage 3.
+- **Required.** Jaw and lip weights per head, or lip-corrective targets. This is facial rigging, excluded from
+  internal Stage 2.
+- **Depends on.** Nothing in Stage III.
 - **Regression tests.** `tests/body-generation.test.ts` (head proxies), `tests/faces.test.ts`.
 
 ## S3-8. Hair secondary motion and hair–body clipping
@@ -157,7 +157,7 @@ The traceability table, with what Part I implemented for each item, is in
 - **Evidence.** [HAIR_APPEARANCE_SYSTEM.md](HAIR_APPEARANCE_SYSTEM.md); `appearance.json` → `poses` → hair
   `clippingVertices`.
 - **Module.** `appearance_gen.py` (hair fitting).
-- **Root cause.** No hair simulation or hair bones: by scope (no cloth or hair simulation in Stage 2).
+- **Root cause.** No hair simulation or hair bones: by scope (no cloth or hair simulation in internal Stage 2).
 - **Required.** Hair bones or a simulation pass, with collision against the head, neck and shoulders.
 - **Depends on.** S3-5.
 - **Regression tests.** `tests/appearance.test.ts` (hair gate).
@@ -182,7 +182,7 @@ The traceability table, with what Part I implemented for each item, is in
 - **Depends on.** S3-1 to S3-3 for shots with bent poses; static and walking shots do not.
 - **Regression tests.** `tests/look-approval.test.ts`.
 
-## Not Stage 3
+## Not Stage III
 
 These are open but are not deformation or animation work:
 

@@ -1,5 +1,6 @@
 /**
- * Character system (Stage 2, Part I) — inspect a character specification without rendering anything.
+ * Character system (internal Stage 2 Part I, global stage 3) — inspect a character specification without rendering
+ * anything.
  *
  *   npx tsx src/cli/character.ts check <spec.json> [prop@version:hold ...]   resolve, fingerprints, issues, gate
  *   npx tsx src/cli/character.ts legacy <character-id>                       a library character as a spec (JSON)

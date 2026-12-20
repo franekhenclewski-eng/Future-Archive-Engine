@@ -1,7 +1,7 @@
 /**
- * Public interface of the deformation engine (Stage III Part III). Opt-in: no production stage calls it, and its run
- * modes default to disabled (modes.ts). Contract and versions: manifest.ts; documentation: docs/engines/deformation.md
- * and docs/deformation/.
+ * Public interface of the deformation engine (Stage III Part III, global stage 4). Opt-in: no production stage calls
+ * it, and its run modes default to disabled (modes.ts). Contract and versions: manifest.ts; documentation:
+ * docs/engines/deformation.md and docs/deformation/.
  */
 export { manifest } from './manifest.js';
 export { DEFORMATION_MODES, DEFORMATION_MODE_ENV, PRODUCTION_STAGES_USE_DEFORMATION, resolveDeformationMode, type DeformationMode, type ResolvedDeformationMode } from './modes.js';

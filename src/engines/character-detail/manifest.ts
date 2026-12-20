@@ -1,4 +1,4 @@
-/** Manifest of the character detail engine (Stage III Part V): versions, contract, dependencies. See src/core/engine.ts. */
+/** Manifest of the character detail engine (Stage III Part V, global stage 4): versions, contract, dependencies. See src/core/engine.ts. */
 import type { EngineManifest } from '../../core/engine.js';
 
 export const manifest: EngineManifest = {

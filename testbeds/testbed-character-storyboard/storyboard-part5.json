@@ -1,7 +1,7 @@
 {
   "schema": "0.1.0",
   "id": "testbed-character-storyboard-part5",
-  "purpose": "Stage 2 Part V storyboard dev test (brief §17): the field variant of the selected character (e2e-01-field: work suit, ponytail, belt radio and wrist device) in the plain room, in every required shot type (full body, medium, close-up, clothing detail, equipment detail, object interaction) and under three lights (studio, side key, low-key), both renderers. A technical test, not a film of the series: no narration, no delivery.",
+  "purpose": "Internal Stage 2 Part V (global stage 3) storyboard dev test (brief §17): the field variant of the selected character (e2e-01-field: work suit, ponytail, belt radio and wrist device) in the plain room, in every required shot type (full body, medium, close-up, clothing detail, equipment detail, object interaction) and under three lights (studio, side key, low-key), both renderers. A technical test, not a film of the series: no narration, no delivery.",
   "character": { "run": "config/characters/e2e/runs/e2e-01-field.json" },
   "set": { "floor": "floor-epoxy@1.0.0", "wall": "paint-wall@1.0.0" },
   "render": { "width": 432, "height": 768, "samples": 32 },

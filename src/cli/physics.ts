@@ -1,5 +1,5 @@
 /**
- * Physics engine command line (Stage III Parts I–II; opt-in, nothing here touches a production).
+ * Physics engine command line (Stage III Parts I–II, global stage 4; opt-in, nothing here touches a production).
  *
  *   npm run physics -- bench [scenario ids…] [--write docs/physics/benchmarks/results.json]
  *   npm run physics -- run <world.json> [--no-cache]
@@ -18,10 +18,10 @@
  *            static balance and simulates a passive and a pose-holding ragdoll.
  * dressed    exports a dressed character (appearance directory with dressed.blend) in its reference poses for the
  *            garment engine (needs Blender; read-only on the character).
- * garment    runs the garment contact engine on dressed exports: the fit with layers and worn parts, the Stage 2
- *            measurements before and after, garment QC G01–G13. Without --mode the mode comes from
- *            FAE_GARMENT_PHYSICS and is `disabled` by default: then nothing runs. --images writes before/after
- *            pictures and cross-sections under output/_physics/garment/<character>/diagnostics/.
+ * garment    runs the garment contact engine on dressed exports: the fit with layers and worn parts, the
+ *            internal Stage 2 (global stage 3) measurements before and after, garment QC G01–G13. Without --mode
+ *            the mode comes from FAE_GARMENT_PHYSICS and is `disabled` by default: then nothing runs. --images
+ *            writes before/after pictures and cross-sections under output/_physics/garment/<character>/diagnostics/.
  * garment-bench  the six garment benchmarks (one garment, layers, equipment, combined, several characters, a pose
  *            sequence) on the exports e2e-01, e2e-01-field, e2e-01-helmet, e2e-02, e2e-03 of the given directory.
  * feet       simulates the pose-holding ragdoll of generated bodies as it is and with foot anchors and reports P02

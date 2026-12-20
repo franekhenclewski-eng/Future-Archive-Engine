@@ -1,7 +1,7 @@
 /**
- * Animation clips and pose blending of the motion engine (Stage III Part IV): sampling a fixed-rate clip at any time,
- * crossfading poses and clips with an eased weight, bone masks built from canonical joints, layered blending (override
- * and additive) and the upper/lower body split.
+ * Animation clips and pose blending of the motion engine (Stage III Part IV, global stage 4): sampling a fixed-rate
+ * clip at any time, crossfading poses and clips with an eased weight, bone masks built from canonical joints, layered
+ * blending (override and additive) and the upper/lower body split.
  *
  * Interpolation is per bone on the basis rotations (shortest-arc slerp) and on the root placement (translation lerp,
  * rotation slerp). Every function is pure: it returns a new pose and never mutates its inputs. Nothing depends on

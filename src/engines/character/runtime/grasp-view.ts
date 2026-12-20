@@ -1,7 +1,8 @@
 /**
- * Browser-side renderer for grasp visualization (Stage 2 Part IV, docs/character-system/GRASP_VISUALIZATION.md): the
- * primitives of a solved grasp (system/grasp-scene.ts, already in Blender coordinates) drawn with the stage of
- * view-stage.ts. The Cycles side is grasp_views.py. Bundled on demand by src/pipeline/grasp-render.ts.
+ * Browser-side renderer for grasp visualization (internal Stage 2 Part IV, global stage 3;
+ * docs/character-system/GRASP_VISUALIZATION.md): the primitives of a solved grasp (system/grasp-scene.ts, already in
+ * Blender coordinates) drawn with the stage of view-stage.ts. The Cycles side is grasp_views.py. Bundled on demand by
+ * src/pipeline/grasp-render.ts.
  */
 import * as THREE from 'three';
 import { renderViews, toThree, type LightSpec, type ViewResult, type ViewSpec } from './view-stage.js';

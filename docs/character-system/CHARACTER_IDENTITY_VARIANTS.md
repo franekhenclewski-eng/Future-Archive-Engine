@@ -1,7 +1,7 @@
 # Character identity and variants
 
-Stage 2 Part III extends [IDENTITY_AND_VERSIONING.md](IDENTITY_AND_VERSIONING.md), which defines the layered
-fingerprints and approvals. That system is unchanged, apart from the posture layer described in
+Internal Stage 2 Part III (global stage 3) extends [IDENTITY_AND_VERSIONING.md](IDENTITY_AND_VERSIONING.md), which
+defines the layered fingerprints and approvals. That system is unchanged, apart from the posture layer described in
 [POSTURE_SYSTEM.md](POSTURE_SYSTEM.md).
 
 This part adds:
@@ -90,7 +90,7 @@ test subjects, not designs.
 | head | generated body (face targets, head proxies), appearance (hair, skin), benchmark renders, approval |
 | wardrobe, equipment | appearance, benchmark renders, approval |
 | posture | shot staging (eyelines, seat heights) |
-| motion | shot animation (Stage 3) |
+| motion | shot animation (global stage 4) |
 | narrative | nothing built |
 
 The same dependencies are recorded on the artefacts themselves ([../GENERATION_INTEGRITY_ADAPTATION.md](../GENERATION_INTEGRITY_ADAPTATION.md)):

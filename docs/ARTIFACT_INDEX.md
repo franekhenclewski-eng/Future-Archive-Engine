@@ -1,7 +1,8 @@
 # Persistent artefact index
 
-Stage 2 Part IV. Code: `src/core/generation/artifact-index.ts` (pure), `src/pipeline/artifact-index.ts` (file),
-`src/core/look/index.ts` (`lookArtifact`), `src/engines/character/system/artifacts.ts` (character adapters). Tests:
+Internal Stage 2 Part IV (global stage 3). Code: `src/core/generation/artifact-index.ts` (pure),
+`src/pipeline/artifact-index.ts` (file), `src/core/look/index.ts` (`lookArtifact`),
+`src/engines/character/system/artifacts.ts` (character adapters). Tests:
 `tests/artifact-index.test.ts`, `tests/character-artifacts.test.ts`. Architecture: docs/UNIVERSAL_GENERATION_ARCHITECTURE.md.
 
 ## Why
@@ -77,6 +78,6 @@ layer, from a refit.
   which is what saves time inside one container. The index says what is stale. Rebuilding is still a command the
   operator runs.
 - **Only the character development set has an index file.** Productions keep `production.json`. Wiring render
-  shots into an index is Stage 7 work (docs/CROSS_STAGE_GENERATION_ROADMAP.md).
+  shots into an index is global stage 8 work (docs/CROSS_STAGE_GENERATION_ROADMAP.md).
 - **Grip records are not written by a runner.** The grasp solver is a library call without a report directory, so
   only tests and the e2e evidence produce grip records.

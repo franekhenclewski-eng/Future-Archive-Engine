@@ -1,8 +1,9 @@
 # Grasp adaptation engine
 
-Stage 2 Part III. Code: `src/engines/character/system/grasp.ts` (engine `1.0.0`); tests: `tests/grasp.test.ts`;
-CLI: `npx tsx src/cli/character.ts grasp <object> <intent> [handLength]`. Experimental and opt-in: the renderers do
-not yet draw a solved grasp (they draw the Stage 1 tablet contract), so no film changes.
+Internal Stage 2 Part III (global stage 3). Code: `src/engines/character/system/grasp.ts` (engine `1.0.0`); tests:
+`tests/grasp.test.ts`; CLI: `npx tsx src/cli/character.ts grasp <object> <intent> [handLength]`. Experimental and
+opt-in: the renderers do not yet draw a solved grasp (they draw the internal Stage 1 tablet contract; internal Stage 1
+is global stages 1 and 2), so no film changes.
 
 ## What it does
 
@@ -74,7 +75,7 @@ is reused silently. The records plug into the shared artefact graph as domain `g
 
 ## Tablet compatibility
 
-The Stage 1 tablet grip contract (`read` and `carry`, both renderers) is not changed. The engine reproduces its
+The internal Stage 1 tablet grip contract (`read` and `carry`, both renderers) is not changed. The engine reproduces its
 behaviour as a regression case (`tests/grasp.test.ts`):
 
 - `read`: flat support, the palm and the four fingers under the back face, the screen untouched;
@@ -94,8 +95,8 @@ reason (and for `scan`, the index tip ends 105 mm from the trigger). A larger ha
 
 ## Limits
 
-- Static: no approach, release, re-grasp or force; no friction; no object motion (Stage 3).
-- No wrist or arm: the returned placement is where the hand must be; reaching it is Stage 3's IK.
+- Static: no approach, release, re-grasp or force; no friction; no object motion (global stage 4).
+- No wrist or arm: the returned placement is where the hand must be; reaching it is global stage 4's IK.
 - Capsule digits and a box palm: soft-tissue compression is not modelled; "touching" is within 2 mm.
 - Joint limits, palm proportions and digit radii are estimates.
 - Not drawn yet: the renderers still draw the authored tablet contract. Drawing a solved grasp needs the hand rig

@@ -1,7 +1,8 @@
 # Generation integrity and adaptation
 
-Stage 2 Part III. The rules every generator in FAE follows, and how a generator adapts when a request cannot be met
-as asked. Shared record and graph: [UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md).
+Internal Stage 2 Part III (global stage 3). The rules every generator in FAE follows, and how a generator adapts when
+a request cannot be met as asked. Shared record and graph:
+[UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md).
 
 ## Rules
 
@@ -12,8 +13,8 @@ as asked. Shared record and graph: [UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVER
 2. **Measure what was made, not what was asked.** Gates run on the generated output (built geometry, fitted
    garment, solved hand), never on the request.
 3. **Thresholds are not tuned to pass.** A gate's limit lives in one place. When a result fails, the failure is
-   reported with its measurements and the limit stays. Stage 2 Part III changed no existing limit. The appearance
-   and grasp gates are new and say they are estimates.
+   reported with its measurements and the limit stays. Internal Stage 2 Part III changed no existing limit. The
+   appearance and grasp gates are new and say they are estimates.
 4. **Refuse rather than guess.** An invalid request is refused with a reason (validators, `appearanceIssues`, grasp
    feasibility). It is never silently corrected.
 5. **Adapt in the open.** When a generator changes something to make a result possible, the change is recorded in
@@ -33,7 +34,7 @@ as asked. Shared record and graph: [UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVER
 | object masses | **design value** or **estimate**, per object (`massSource`) | `interaction-objects.ts` |
 | grasp aperture and load limits | **engineering estimate**, relative to hand length | `GRASP_LIMITS` (props.ts) |
 | hand dimensions | **measured** on the generated hand, or the reference hand (0.19 m, mean adult) | `handFromMeasurements`, `REFERENCE_HAND` |
-| light falloff, exposure, lens ranges | **specified** contracts (Stage 1) | `src/core/look/*`, `style.ts` |
+| light falloff, exposure, lens ranges | **specified** contracts (internal Stage 1, global stage 1) | `src/core/look/*`, `style.ts` |
 | loudness targets | **specified** delivery standard | `style.ts`, audio QC |
 
 Masses and grasp limits are plain fields with a source string rather than `PhysicalValue` records. Converting them is
@@ -47,15 +48,15 @@ mechanical and is listed in the roadmap; the information is already there.
 |---|---|---|
 | C1 | built proportions within tolerance of the request and in adult ranges | in use |
 | C4 | mesh integrity against the unproportioned body: degenerate, flipped and non-manifold faces, loose vertices, edge stretch, normal turn, new self-intersections, new skin intersections of the head proxies | in use |
-| C10 | pose compatibility in six poses (edge stretch, new intersections) | in use; contact failures remain (Stage 3) |
+| C10 | pose compatibility in six poses (edge stretch, new intersections) | in use; contact failures remain (global stage 4) |
 | appearance | layer resolve, skin and layer poke-through per pose, hair coverage and clipping | experimental, opt-in |
 | asset validation | safe import, licence, hashes | in use for the appearance stage |
 
 ### Scene integrity
 
-- **Ground contact:** local ground-height validation and the foot contact models (Stage 1).
+- **Ground contact:** local ground-height validation and the foot contact models (internal Stage 1).
 - **Shot QC:** classifies frame defects (hard failure, measurable anomaly, artistic, intentional) and changes nothing.
-- **Renderer parity:** checks between Three.js and Cycles (Stage 1).
+- **Renderer parity:** checks between Three.js and Cycles (internal Stage 1).
 - **Not checked:** character–set collision and prop placement against set geometry.
 
 ### Physics integrity
@@ -75,14 +76,15 @@ mechanical and is listed in the roadmap; the information is already there.
 - **Foot contact:** model 3, with stance lock, turn steps and slide measurement.
 - **Reach and posture:** reach validation by pose; the seated and lean poses.
 - **Posture:** kept separate from anatomy ([character-system/POSTURE_SYSTEM.md](character-system/POSTURE_SYSTEM.md)).
-- **Generated bodies:** motion for them and grasp approach and release are not built (Stage 3).
+- **Generated bodies:** motion for them and grasp approach and release are not built (global stage 4).
 
 ### Production integrity
 
 - **QC and the acceptance gate:** production QC, the acceptance gate (A–J) and approvals recorded in
   `production.json`.
-- **Generated characters:** a generated body in a production is limited to its approved spec field (Part II).
-  Appearance items are not reachable from a spec, and the asset registry's `availableForProduction` excludes them.
+- **Generated characters:** a generated body in a production is limited to its approved spec field (internal Stage 2
+  Part II). Appearance items are not reachable from a spec, and the asset registry's `availableForProduction`
+  excludes them.
 
 ## Adaptation: what generators change, and how they record it
 

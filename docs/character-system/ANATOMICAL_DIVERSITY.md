@@ -1,8 +1,8 @@
 # Anatomical diversity and generation coverage
 
-Stage 2 Part III. This document covers how far the anatomy system reaches and where it stops, and checks that it
-stops clearly. Every parameter here already exists in the character specification and is measured on the built body
-(C1). No parameter was added.
+Internal Stage 2 Part III (global stage 3). This document covers how far the anatomy system reaches and where it
+stops, and checks that it stops clearly. Every parameter here already exists in the character specification and is
+measured on the built body (C1). No parameter was added.
 
 Tests: `tests/anatomical-diversity.test.ts` (coverage, boundaries, compatibility). Posture boundaries are in
 `tests/character-posture.test.ts`.
@@ -103,8 +103,8 @@ layer resolve passes on every body. The failures are all in skinned poses:
 - skin poking through the garment;
 - on bench-03 and bench-06, the inner layer showing through the outer worksuit (`under.*`).
 
-Both come from linear blend skinning of garment and skin. No body was refused for its proportions. That is the Stage 3 dependency "pose-time interpenetration"
-([STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md)).
+Both come from linear blend skinning of garment and skin. No body was refused for its proportions. That is the
+Stage III (global stage 4) dependency "pose-time interpenetration" ([STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md)).
 
 ### Grips
 

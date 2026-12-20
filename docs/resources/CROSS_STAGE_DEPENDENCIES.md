@@ -10,9 +10,10 @@ Checked on 2026-12-11. Nothing here is a decision or an integration: it records 
 
 ## How to read this page
 
-- **Stage** means a global stage 1–9. Internal labels ("Stage 1", "Stage 2", "Stage III" Parts I–VI) are mapped to
-  global stages in [GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md#mapping-global-stages-and-internal-work). Stage III Parts
-  are work inside global stage 4.
+- **Stage** means a global stage 1–9. Stage numbers in this document are global stages. Internal labels
+  (internal Stage 1, internal Stage 2, Stage III Parts I–VI) are mapped to global stages in
+  [GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md#mapping-global-stages-and-internal-work): internal Stage 1 to
+  global stages 1 and 2, internal Stage 2 to global stage 3. Stage III Parts are work inside global stage 4.
 - **Stages:** 1 Visual & Rendering; 2 Rendering Engine Evaluation & Technology Selection; 3 Character & Anatomy; 4
   Physics & Animation; 5 Assets & Environment; 6 Audio & Cinematic Effects; 7 Story & Content Generation; 8
   Post-Production & Delivery; 9 Production Orchestration & Optimization.
@@ -20,8 +21,8 @@ Checked on 2026-12-11. Nothing here is a decision or an integration: it records 
 - **Evidence.** Every edge names where it comes from. *Code*: a manifest `dependsOn` field or an import in `src/`,
   with the path. *Registry*: a field of an entry in registry.json (`dependencies`, `stages`, `stage3Parts`,
   `futureIntegration`, `compatibility`), with the entry id. *Planned*: the "builds on" column of
-  [CROSS_STAGE_GENERATION_ROADMAP.md](../CROSS_STAGE_GENERATION_ROADMAP.md), read in global numbering as
-  GLOBAL_ROADMAP.md does.
+  [CROSS_STAGE_GENERATION_ROADMAP.md](../CROSS_STAGE_GENERATION_ROADMAP.md), which uses global numbers since
+  2026-12-20.
 - **Candidates** are the 124 registry entries that are not rejected and not NOT REQUIRED: ALREADY AVAILABLE (AA),
   DOWNLOADED AND VERIFIED (DV), PREPARED FOR FUTURE INTEGRATION (PF) and REQUIRES FURTHER EVALUATION (RE). Generated
   tables use only candidates unless they say otherwise.
@@ -101,24 +102,25 @@ What the code edges show:
 
 ### 1.3 Planned edges
 
-The "builds on" column of [CROSS_STAGE_GENERATION_ROADMAP.md](../CROSS_STAGE_GENERATION_ROADMAP.md), whose Stage 2 to
-7 are global stages 3 to 8 and whose "Stage 1" covers global 1 and 2. This is the same reading as the "Dependencies
-between stages" table in [GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md#dependencies-between-stages). Rows 2 and 9 have no
-source there; GLOBAL_ROADMAP.md marks them *proposed*.
+The "builds on" column of [CROSS_STAGE_GENERATION_ROADMAP.md](../CROSS_STAGE_GENERATION_ROADMAP.md), which has
+used global numbers since 2026-12-20 (before that, its Stage 2 to 7 were global stages 3 to 8 and its "Stage 1"
+covered global 1 and 2). This is the same reading as the "Dependencies between stages" table in
+[GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md#dependencies-between-stages). Rows 2 and 9 have no source there;
+GLOBAL_ROADMAP.md marks them *proposed*.
 
 | stage | needs stage | what (from the source) | source |
 | --- | --- | --- | --- |
 | 1 | — | — | — |
 | 2 | 1 | quality standards and reference scenes to benchmark against | GLOBAL_ROADMAP.md (*proposed*); registry `blender-cycles`: a move of production to another Blender line needs a parity re-baseline |
-| 3 | 1, 2 | renderers, look library, Blender environment | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 2) |
-| 4 | 3 | bodies, rig, sockets, grip solutions, appearance results | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 3) |
+| 3 | 1, 2 | renderers, look library, Blender environment | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 3) |
+| 4 | 3 | bodies, rig, sockets, grip solutions, appearance results | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 4) |
 | 4 (Part III) | 3 | body deformation and skinning work on the stage 3 rig | GLOBAL_ROADMAP.md mapping table |
 | 4 (Part VI) | 1, 2 | renderer compatibility and production integration | GLOBAL_ROADMAP.md mapping table |
-| 5 | 1, 3 | lighting contracts (1); the shared artefact record and the prop and interaction-object catalogues (3) | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 4) |
-| 6 | 4, 5 | contact events (4); surface materials and spaces (5); the existing audio engine | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 5) |
-| 7 | 3, 4, 5, 6 | registries and records to select from | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 6) |
-| 8 | 1–7 | records of everything upstream (what changed, what to re-render) | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 7) |
-| 9 | 1–8 | the whole pipeline to orchestrate | GLOBAL_ROADMAP.md (*proposed*); CROSS_STAGE_GENERATION_ROADMAP.md says its "8–9" is not described in the repository |
+| 5 | 1, 3 | lighting contracts (1); the shared artefact record and the prop and interaction-object catalogues (3) | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 5) |
+| 6 | 4, 5 | contact events (4); surface materials and spaces (5); the existing audio engine | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 6) |
+| 7 | 3, 4, 5, 6 | registries and records to select from | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 7) |
+| 8 | 1–7 | records of everything upstream (what changed, what to re-render) | CROSS_STAGE_GENERATION_ROADMAP.md (its Stage 8) |
+| 9 | 1–8 | the whole pipeline to orchestrate | GLOBAL_ROADMAP.md (*proposed*); CROSS_STAGE_GENERATION_ROADMAP.md says its Stage 9 is not described in the repository |
 
 ### 1.4 Stage edges named by registry entries
 
@@ -132,11 +134,11 @@ another. Each line names the entry.
 | 4 (Part IV) needs 3 | `mujoco` (RE) | validation only: FAE joint trajectories replayed on a humanoid built from the generated skeleton. |
 | 4 (Part III) needs 3 | `libigl` (RE), `blender-human-base-meshes` (RE) | skinning weights compared with the current smoothed MakeHuman weights on the C10 pose set; donor corrective shapes after a wrap or transfer to the MakeHuman topology. |
 | 4 (Part II) needs 3 | `garmentcode` (RE) | a garment generated from a FAE body's measurements, judged by the existing appearance gates. |
-| 6 needs 4 | `blender-mantaflow-openvdb` (AA) | a smoke or fluid bake "building on the global Stage 4 physics records (internal Stage III)". The bake settings go into the shot key of the Cycles adapter (2) and the cache (9). |
+| 6 needs 4 | `blender-mantaflow-openvdb` (AA) | a smoke or fluid bake "building on the global stage 4 physics records (internal Stage III)". The bake settings go into the shot key of the Cycles adapter (2) and the cache (9). |
 | 6 and 8 share | `dnsmos-p835` (DV), `loudness-specs-bs1770-r128` (AA) | voice and loudness measurements made for the audio stage are checked again in delivery QC. |
 | 8 and 4 (Part V) need 6 | `whisper-base-en-onnx` (AA) | its word timestamps are to be evaluated as the alignment source for captions (8) and visemes (4). |
 | 7 needs 3, 4, 5, 6 | `all-minilm-l6-v2-onnx` (DV) | a selection layer that ranks registry entries for a script; output reviewed, never auto-approved. |
-| 7 needs 5 | `nasa-3d-resources` (PF) | spacecraft models only when a script needs them: "Stage 5 (or global Stage 7, story selection)". |
+| 7 needs 5 | `nasa-3d-resources` (PF) | spacecraft models only when a script needs them: "Stage 5 (or global stage 7, story selection)". |
 | 7 needs 9 | `or-tools` (NR) | NOT REQUIRED: the planning engine is to estimate cost and time from timings the runner records instead. |
 | 1 and 5 share | `physically-based-db` (DV), `polyhaven-hdris` (DV), `ambientcg` (DV) | material and lighting references: look-dev and material parity (1), environment materials (5). |
 | 1 and 8 share | `opencolorio` (AA), `ocio-config-aces` (DV), `colour-science` (DV) | colour: one view transform baked to a LUT for Three.js and ffmpeg; a stage 8 test of the baked look. |
@@ -305,25 +307,25 @@ are Stage III Parts inside global stage 4.
 | `colour-science` | DV | 1, 8 |  | Stage 1: an independent cross-check of the colour-chart sheet in docs/color/. |
 | `ocio-config-aces` | DV | 1, 8 |  | Stage 8: reference only, together with the opencolorio entry; no production change without owner approval. |
 | `openusd` | AA | 2, 3, 5 |  | Stage 5 scene assembly/layout-as-data could export USD for external review; Stage 2 if another renderer is trialled. |
-| `blender-human-base-meshes` | RE | 3 | III | Stage 3 asset, used during internal Stage III Part III (global Stage 4, S3-1 correctives): donor shapes after a wrap/transfer to the MakeHuman topology; commit the licence statement next to any derived asset. |
-| `blender-rigify` | RE | 3, 4 | IV | Stage 4 Part IV: only as an intermediate rig for retargeting mocap in Blender before baking to the MakeHuman skeleton. |
-| `garmentcode` | RE | 3, 4 | II | Stage 4 Part II: one garment (a tunic) generated from a FAE body's measurements, draped in Blender cloth, judged by the existing appearance gates. |
-| `ict-facekit` | RE | 3, 4 | V | Stage 4 Part V (S3-7 facial rig): evaluate as the expression basis for jaw-open and lip shapes. |
-| `libigl` | RE | 3, 4 | III | Stage 4 Part III: compare its weights against the current smoothed MakeHuman weights on the C10 pose set. |
-| `three-vrm` | RE | 3, 4 | IV, V | Stage 4 Part IV: use the humanoid bone list as the neutral naming for a retargeting map; no format adoption. |
-| `rhubarb-lip-sync` | DV | 3, 4, 6 | V | Stage 4 Part V: prototype viseme track -> jaw/lip shape keys on one talking shot; needs the facial rig of S3-7 first. |
+| `blender-human-base-meshes` | RE | 3 | III | Stage 3 asset, used during internal Stage III Part III (global stage 4, S3-1 correctives): donor shapes after a wrap/transfer to the MakeHuman topology; commit the licence statement next to any derived asset. |
+| `blender-rigify` | RE | 3, 4 | IV | Stage III Part IV: only as an intermediate rig for retargeting mocap in Blender before baking to the MakeHuman skeleton. |
+| `garmentcode` | RE | 3, 4 | II | Stage III Part II: one garment (a tunic) generated from a FAE body's measurements, draped in Blender cloth, judged by the existing appearance gates. |
+| `ict-facekit` | RE | 3, 4 | V | Stage III Part V (S3-7 facial rig): evaluate as the expression basis for jaw-open and lip shapes. |
+| `libigl` | RE | 3, 4 | III | Stage III Part III: compare its weights against the current smoothed MakeHuman weights on the C10 pose set. |
+| `three-vrm` | RE | 3, 4 | IV, V | Stage III Part IV: use the humanoid bone list as the neutral naming for a retargeting map; no format adoption. |
+| `rhubarb-lip-sync` | DV | 3, 4, 6 | V | Stage III Part V: prototype viseme track -> jaw/lip shape keys on one talking shot; needs the facial rig of S3-7 first. |
 | `gltf-validator` | DV | 3, 5 |  | Stage 5: gate in the asset adapter (docs/character-system/ASSET_VALIDATION.md already defines FAE-level checks; this adds format-level ones). |
-| `100style` | PF | 4 | IV | Stage 4 Part IV: optional second source after the CMU subset is working. |
-| `blender-physics` | AA | 4 | II, V | Stage 4 Part II/V: garment drape on generated bodies and hair secondary motion, baked and replayed in both renderers. |
-| `closed-chain-ik` | RE | 4 | IV | Stage 4 Part IV step 1 (arm IK to a solved grip frame): compare against an analytic two-bone solver first. |
-| `cmu-mocap` | PF | 4 | IV | Stage 4 Part IV: pick 5-10 clips (walk, sit, reach, turn), retarget in Blender, compare with the procedural gait on the S02 locomotion metrics. |
-| `ipc-toolkit` | RE | 4 | II | Stage 4 Part II: first use as an independent penetration/CCD oracle for the garment-layer collision gate (S3-3). |
-| `jolt-physics` | RE | 4 | I, VI | Stage 4 Part VI (final technology evaluation): rerun the audit scenes plus a ragdoll and a soft-body case before deciding on a second adapter. |
-| `mujoco` | RE | 4 | I, IV, VI | Stage 4 Part IV: validation-only role - replay FAE joint trajectories on a MuJoCo humanoid built from the generated skeleton and report torque/limit violations. |
-| `myosuite` | RE | 4 | IV | Stage 4 Part IV: optional source of joint-limit and hand-opposition reference values for the grasp and posture systems. |
-| `nvidia-warp` | RE | 4 | II, III, V, VI | Stage 4 Part VI: include in the final technology evaluation with the repository's cloth scenes (hang, drape) on CPU. |
+| `100style` | PF | 4 | IV | Stage III Part IV: optional second source after the CMU subset is working. |
+| `blender-physics` | AA | 4 | II, V | Stage III Part II/V: garment drape on generated bodies and hair secondary motion, baked and replayed in both renderers. |
+| `closed-chain-ik` | RE | 4 | IV | Stage III Part IV step 1 (arm IK to a solved grip frame): compare against an analytic two-bone solver first. |
+| `cmu-mocap` | PF | 4 | IV | Stage III Part IV: pick 5-10 clips (walk, sit, reach, turn), retarget in Blender, compare with the procedural gait on the S02 locomotion metrics. |
+| `ipc-toolkit` | RE | 4 | II | Stage III Part II: first use as an independent penetration/CCD oracle for the garment-layer collision gate (S3-3). |
+| `jolt-physics` | RE | 4 | I, VI | Stage III Part VI (final technology evaluation): rerun the audit scenes plus a ragdoll and a soft-body case before deciding on a second adapter. |
+| `mujoco` | RE | 4 | I, IV, VI | Stage III Part IV: validation-only role - replay FAE joint trajectories on a MuJoCo humanoid built from the generated skeleton and report torque/limit violations. |
+| `myosuite` | RE | 4 | IV | Stage III Part IV: optional source of joint-limit and hand-opposition reference values for the grasp and posture systems. |
+| `nvidia-warp` | RE | 4 | II, III, V, VI | Stage III Part VI: include in the final technology evaluation with the repository's cloth scenes (hang, drape) on CPU. |
 | `rapier-deterministic` | AA | 4 | I, II, IV, VI | Current; the locked version is the newest published. |
-| `three-vrm-springbone` | RE | 4 | V | Stage 4 Part V (S3-8): reference implementation to compare against an in-house deterministic spring chain. |
+| `three-vrm-springbone` | RE | 4 | V | Stage III Part V (S3-8): reference implementation to compare against an in-house deterministic spring chain. |
 | `quaternius-ual` | RE | 4, 5 | IV | Needs the owner's decision (or the author's written confirmation of CC0) before any download. |
 | `git-lfs` | AA | 5, 9 |  | Stage 9: use only with owner approval of the hosting quota; otherwise manifest + external storage. |
 | `cmudict` | DV | 6, 7 |  | Stages 6–7: use in the story validator (speakable-word check, syllable-based duration estimate) and as a permissive G2P base. |

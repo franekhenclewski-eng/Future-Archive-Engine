@@ -1,6 +1,6 @@
 # ADR-033. Effective transmission of covers from the material preset, and a measured iris colour
 
-**Status.** Accepted for the opt-in `character-detail` engine. Stage III Part V.
+**Status.** Accepted for the opt-in `character-detail` engine. Stage III Part V (global stage 4).
 
 ## Problem
 

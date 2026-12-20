@@ -7,7 +7,8 @@
  * - validation: solves with the default settings, measures and writes results, QC and diagnostics; never hands
  *   geometry to a renderer;
  * - production-opt-in: may hand corrected geometry to a renderer. Needs the project's explicit opt-in, is refused for
- *   the protected productions, and is refused altogether while no production stage is wired to it (Part VI).
+ *   the protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI,
+ *   global stage 4).
  *
  * The rules are src/core/run-mode.ts (ADR-048); whether a production stage consumes corrected garment geometry is
  * written once, in the physics manifest's `activation.production`. The garment engine names its "may work" switch

@@ -1,8 +1,8 @@
 /**
- * Anatomical regions of the body's collision surface (Stage III Part II). Every skin vertex gets one region and a
- * side, from the bone that moves it most (the generator's default rig), the direction its surface faces in the bind
- * pose (chest and abdomen against back; hips against pelvis) and its distance to a joint line (elbows, knees, wrists,
- * ankles). Regions carry their own collision parameters and masks (contracts.ts `BodyCollisionSpec`).
+ * Anatomical regions of the body's collision surface (Stage III Part II, global stage 4). Every skin vertex gets one
+ * region and a side, from the bone that moves it most (the generator's default rig), the direction its surface faces in
+ * the bind pose (chest and abdomen against back; hips against pelvis) and its distance to a joint line (elbows, knees,
+ * wrists, ankles). Regions carry their own collision parameters and masks (contracts.ts `BodyCollisionSpec`).
  *
  * Space: the rig's (Z up, the character faces −Y, its left is +X).
  */

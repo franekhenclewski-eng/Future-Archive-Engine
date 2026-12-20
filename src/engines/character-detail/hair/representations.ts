@@ -1,5 +1,5 @@
 /**
- * Hair representations (Stage III Part V, §8): the same groom drawn at five levels of detail.
+ * Hair representations (Stage III Part V, §8; global stage 4): the same groom drawn at five levels of detail.
  *
  * - L0 `strands`: guides and children (childStrands), the full groom.
  * - L1 `clumps`: reduced strands: the guides and every 4th child, resampled to half the points, widened so the total

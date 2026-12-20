@@ -1,6 +1,7 @@
 # ADR-027. Joint volume opt-in; refuse a body the correctives cannot run on
 
-**Status.** Accepted for the deformation engine (validation only; disabled by default). Stage III Part IV.
+**Status.** Accepted for the deformation engine (validation only; disabled by default).
+Stage III Part IV (global stage 4).
 
 ## Problem
 

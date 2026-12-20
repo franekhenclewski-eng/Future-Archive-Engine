@@ -2,7 +2,10 @@
 
 > Provenance: this file was written during the first PoC iteration but never committed and was lost from the
 > working tree. It was recovered verbatim from the authoring session log (its original text, not a rewrite) and
-> describes the state after iteration 1; see 06-iteration-2.md for what changed since.
+> describes the state after iteration 1; see 06-iteration-2.md for what changed since. One edit since then: on
+> 2026-12-20, for the stage-label rules of [../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md#writing-stage-labels), the
+> words "stage 3" in the last sentence of §4.3 (a stage of this migration plan, not a roadmap stage) became "step 3
+> of the migration plan above". Nothing else was changed.
 
 Status: **proposal awaiting the user's decision.** Nothing in production uses the new character system; the
 current engine (`src/engines/character/`, version 2.1.0) remains the only one wired into the pipeline.
@@ -61,7 +64,8 @@ Modules and their contracts:
 | 3 — Cycles backend for character shots | `shot.render.backend: "cycles"` (optional) for chosen shots; sets exported from the Three.js runtime (GLTFExporter) or rebuilt in `sets.py`; frames composited into the existing edit/audio pipeline | Visual acceptance criteria (doc 5) pass on a test film; render budget fits | Shots fall back to Three.js when the field is removed |
 | 4 — QC integration | QC checks: identity hash constant per character, contact/foot-lock metrics, backend parity (framing, timing) | QC green on the test film | QC checks are additive; disable them |
 
-The current engine is removed only after stage 3 has been used on real films and the user approves it.
+The current engine is removed only after step 3 of the migration plan above has been used on real films and the user
+approves it.
 
 ## 4.4 Complexity (estimates, not commitments)
 

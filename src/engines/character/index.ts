@@ -10,7 +10,10 @@ export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, REACH_LEAN, reachLean, reac
 export { measureFootContact, type FootSample, type FootContactResult } from './foot-contact.js';
 export { DIGITS, boxSdf, digitContact, gripContacts, gripVerdict, nearestFace, type Digit, type DigitContact, type GripContacts, type GripSample, type BoardFace } from './grip-measure.js';
 export { TABLET_GRIPS, LEGACY_TABLET_GRIP, tabletGrip, type TabletGrip, type GripContract } from './interaction.js';
-/** Stage 2 universal character system (renderer-independent; not used by productions yet). docs/character-system/. */
+/**
+ * Internal Stage 2 (global stage 3) universal character system (renderer-independent; not used by productions yet).
+ * docs/character-system/.
+ */
 export * as characterSystem from './system/index.js';
 export { castAppearanceIssues, lookApprovalKey, loadLookApprovals, readAppearanceFile, LOOK_APPROVALS_FILE, PRODUCTION_RENDERERS_DRAW_APPEARANCE, type LookApprovals } from './look-approval.js';
 export { castCharacter, castBodyIssues, generatedBodyRef, generatedBodyDir, withGeneratedBody, GENERATED_HEIGHT_TOLERANCE, type GeneratedBodyRef } from './cast.js';

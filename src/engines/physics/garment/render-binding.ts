@@ -1,8 +1,8 @@
 /**
- * Binding of a display (render) or collision mesh to a garment's simulation mesh (Stage III Part II). The three
- * meshes of a garment may have different resolutions; the solver moves only the simulation mesh. Each vertex of the
- * other mesh is bound, in the reference pose, to the nearest simulation triangle by its barycentric coordinates and its
- * offset along that triangle's normal, and follows it afterwards.
+ * Binding of a display (render) or collision mesh to a garment's simulation mesh (Stage III Part II, global stage 4).
+ * The three meshes of a garment may have different resolutions; the solver moves only the simulation mesh. Each vertex
+ * of the other mesh is bound, in the reference pose, to the nearest simulation triangle by its barycentric coordinates
+ * and its offset along that triangle's normal, and follows it afterwards.
  */
 import { MeshBvh, triNormal, type TriMesh } from './mesh.js';
 

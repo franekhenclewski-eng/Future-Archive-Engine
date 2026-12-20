@@ -79,17 +79,18 @@ Each folder has a README that lists its documents.
 
 | Folder | Contents |
 |---|---|
-| [character-system/](character-system/README.md) | Stage 2: the universal human character system, Parts I–V, acceptance checklist |
+| [character-system/](character-system/README.md) | internal Stage 2 (global stage 3): the universal human character system, Parts I–V, acceptance checklist |
 | [character-visual/](character-visual/README.md) | documents 01–09: the character diagnosis, the Blender proof of concept, the hybrid backend and the shared identity models (history and design records) |
-| [physics/](physics/README.md) | Stage III Parts I–II: physics engine, garment–body contact, ADR-001–014 |
+| [physics/](physics/README.md) | Stage III Parts I–II (global stage 4): physics engine, garment–body contact, ADR-001–014 |
 | [deformation/](deformation/README.md) | Stage III Parts III–V: deformation engine, ADR-015–028 |
 | [motion/](motion/README.md) | Stage III Part IV: motion engine, interaction and grasp |
 | [character-detail/](character-detail/README.md) | Stage III Part V: face, eyes, mouth, hair, ADR-029–033, carryover register |
-| [engine-evaluation/](engine-evaluation/README.md) | Stage 1: rendering engine evaluation, Stage 1 review and decisions, Part 4 decisions |
+| [engine-evaluation/](engine-evaluation/README.md) | internal Stage 1 (global stages 1 and 2): rendering engine evaluation, internal Stage 1 review and decisions, Part 4 decisions |
 | [resources/](resources/RESOURCE_REGISTRY.md) | the global resource registry, cross-stage dependencies, technology audit |
 | [security/](security/PUBLIC_REPOSITORY_SECURITY.md) | public-repository audit, safeguards, owner actions |
 
-Shared generation architecture (Stage 2 Part III): [UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md),
+Shared generation architecture (internal Stage 2 Part III):
+[UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md),
 [GENERATION_INTEGRITY_ADAPTATION.md](GENERATION_INTEGRITY_ADAPTATION.md).
 
 Stage III Part VI (production integration) will keep its documents in docs/production/ and its ADRs in
@@ -125,15 +126,15 @@ The next free number is ADR-045.
 ### Decision series
 
 Several series reuse the same short labels (D1, O1, …). Outside its own document, cite a decision with its series
-prefix (for example "S1-D1" or "Stage 1 decision D1"); a bare D or O number is ambiguous.
+prefix (for example "S1-D1" or "internal Stage 1 decision D1"); a bare D or O number is ambiguous.
 
 | Prefix | Series | Record |
 |---|---|---|
-| S1-D1 … S1-D6 | Stage 1 acceptance decisions (2026-12-06) | [engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md) |
+| S1-D1 … S1-D6 | internal Stage 1 acceptance decisions (2026-12-06) | [engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md) |
 | P4-A … P4-F | Part 4 options A–F (internal Stage 1) | [engine-evaluation/PART4_DECISIONS.md](engine-evaluation/PART4_DECISIONS.md) |
-| S2-D1 … S2-D8 | Stage 2 owner decisions, carried out as recommended | [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md#decisions) |
-| S2P3-O1 … S2P3-O4 | Stage 2 Part III owner questions | [character-system/STAGE2_PART3_ROADMAP.md](character-system/STAGE2_PART3_ROADMAP.md) |
-| S2-O5 | skinning across renderers (Stage 2 Part IV) | [character-system/SKINNING_STRATEGY_O5.md](character-system/SKINNING_STRATEGY_O5.md) |
+| S2-D1 … S2-D8 | internal Stage 2 owner decisions, carried out as recommended | [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md#decisions) |
+| S2P3-O1 … S2P3-O4 | internal Stage 2 Part III owner questions | [character-system/STAGE2_PART3_ROADMAP.md](character-system/STAGE2_PART3_ROADMAP.md) |
+| S2-O5 | skinning across renderers (internal Stage 2 Part IV) | [character-system/SKINNING_STRATEGY_O5.md](character-system/SKINNING_STRATEGY_O5.md) |
 | P6-O1 … P6-O3 | Stage III Part VI owner decisions (planned) | docs/engine-evaluation/PART6_DECISIONS.md (not written yet) |
 | Security O1 … O8 | public-repository owner actions | [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md#owner-actions) |
 
@@ -151,10 +152,10 @@ Numbered work items and criteria keep their own documents: S3-1 … S3-9 in
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | **the living list** of open limitations of every engine and the production pipeline |
 | [character-detail/CARRYOVER.md](character-detail/CARRYOVER.md) | open items carried into and out of Stage III Part V |
 | [ROADMAP.md](ROADMAP.md) | release history v0.1–v0.3 and the release-level backlog (before the nine-stage plan) |
-| [CROSS_STAGE_GENERATION_ROADMAP.md](CROSS_STAGE_GENERATION_ROADMAP.md) | generation domains by stage, in the older stage numbering (mapped in GLOBAL_ROADMAP.md) |
+| [CROSS_STAGE_GENERATION_ROADMAP.md](CROSS_STAGE_GENERATION_ROADMAP.md) | generation domains by global stage (until 2026-12-20 in an older stage numbering, mapped in GLOBAL_ROADMAP.md) |
 
 Superseded limitation lists, kept as history: [character-system/KNOWN_LIMITATIONS.md](character-system/KNOWN_LIMITATIONS.md)
-(Stage 2 Part I), [character-system/PART2_KNOWN_LIMITATIONS.md](character-system/PART2_KNOWN_LIMITATIONS.md),
+(internal Stage 2 Part I), [character-system/PART2_KNOWN_LIMITATIONS.md](character-system/PART2_KNOWN_LIMITATIONS.md),
 [character-system/STAGE2_PART3_LIMITATIONS.md](character-system/STAGE2_PART3_LIMITATIONS.md).
 
 ## Evidence and history
@@ -199,7 +200,7 @@ Superseded limitation lists, kept as history: [character-system/KNOWN_LIMITATION
   backticks, because the docs test checks both.
 - **Same name, different scope.** These names exist in more than one folder; always give the folder:
   `ARCHITECTURE.md` (top level: the whole engine; `docs/physics/`, `docs/character-system/`: that domain),
-  `KNOWN_LIMITATIONS.md` (top level: the living list; `docs/character-system/`: Stage 2 Part I, history),
+  `KNOWN_LIMITATIONS.md` (top level: the living list; `docs/character-system/`: internal Stage 2 Part I, history),
   `MATERIALS.md` (top level: PBR look presets; `docs/physics/`: physical materials),
   `PERFORMANCE.md` (top level, `docs/deformation/`, `docs/character-detail/`),
   `ROADMAP.md` (top level: release history; `docs/physics/`: the Stage III plan),

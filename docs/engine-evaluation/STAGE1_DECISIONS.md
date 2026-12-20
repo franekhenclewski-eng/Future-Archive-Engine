@@ -1,14 +1,18 @@
-# Stage 1 acceptance and decisions (2026-12-06)
+# Internal Stage 1 acceptance and decisions (2026-12-06)
 
-The owner accepted Stage 1 criterion J (human visual review) and decided the six open questions of
-[STAGE1_REVIEW.md §9](STAGE1_REVIEW.md) in the Stage 2 Part II brief (§0). This file records each decision as given,
-what was implemented, how it was validated, and what it does **not** do.
+The owner accepted internal Stage 1 criterion J (human visual review) and decided the six open questions of
+[STAGE1_REVIEW.md §9](STAGE1_REVIEW.md) in the internal Stage 2 Part II brief (§0). This file records each decision
+as given, what was implemented, how it was validated, and what it does **not** do. Internal Stage 1 maps to
+global stages 1 and 2, and internal Stage 2 to global stage 3
+([../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md#mapping-global-stages-and-internal-work)): criterion J and the rendering
+decisions belong to global stage 1, the engine evaluation to global stage 2. The acceptance of internal Stage 1 is
+not an acceptance of global stage 1 or 2.
 
 ARCHIVE 001–003 are unchanged by every decision below. No existing production's spec, frames or delivery changed.
 
 | | Decision | Implemented as | Default? |
 |---|---|---|---|
-| J | Stage 1 accepted | `STAGE1_J` (`gate.ts`); [../ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md) | — |
+| J | internal Stage 1 accepted | `STAGE1_J` (`gate.ts`); [../ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md) | — |
 | D1 | Part 4 A–F become defaults for **new** productions, each on its own, versioned | `src/core/production-defaults.ts`, `fae new --defaults=` | new productions only |
 | D2 | Production QC blocks only on genuine hard errors | `SHOT_QC_BLOCKING`, `shotQcCheck` (`src/pipeline/shot-qc.ts`) | on |
 | D3 | Optional, versioned brightness limit before bloom; tested on S02; no global SSAA/TAA | `look.bloomClamp: "glint-clamp@1.0.0"` | off; new productions: option G (`new-production@1.1.0`) |

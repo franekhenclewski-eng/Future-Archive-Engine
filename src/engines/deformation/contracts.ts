@@ -1,7 +1,7 @@
 /**
- * Contracts of the deformation engine (Stage III Part III): the run configuration and the renderer-independent
- * deformation output (`fae.deformation.output/1`). Nothing here is read by a production stage: the engine stays opt-in
- * (docs/deformation/FEATURE_FLAGS.md).
+ * Contracts of the deformation engine (Stage III Part III, global stage 4): the run configuration and the
+ * renderer-independent deformation output (`fae.deformation.output/1`). Nothing here is read by a production stage: the
+ * engine stays opt-in (docs/deformation/FEATURE_FLAGS.md).
  *
  * Frame. Every position is in the generated rig's armature space as Blender stores it: metres, +Z up, the character
  * facing −Y, right-handed, row-major 4×4 matrices. Conversion to a renderer (glTF/Three.js +Y up) happens only at a

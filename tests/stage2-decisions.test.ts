@@ -1,4 +1,7 @@
-/** Stage 2 Part II decisions D1 (new-production defaults), D4 (per-shot in-scattering), D5 (Blender environment). */
+/**
+ * Internal Stage 1 (global stages 1 and 2) decisions implemented in internal Stage 2 Part II
+ * (global stage 3): D1 (new-production defaults), D4 (per-shot in-scattering), D5 (Blender environment).
+ */
 import { describe, expect, it } from 'vitest';
 import { applyProductionDefaults, closedInteriors, DEFAULT_OPTION_IDS, DEFAULT_OPTIONS, DEFAULTS_PROFILE, defaultsIssues, parseDefaultsSelection } from '../src/core/production-defaults.js';
 import { lookIssues, resolveLook } from '../src/core/look/index.js';
@@ -21,7 +24,7 @@ describe('D1: new-production defaults', () => {
     expect(DEFAULTS_PROFILE).toBe('new-production@1.2.0');
     for (const id of DEFAULT_OPTION_IDS) {
       expect(DEFAULT_OPTIONS[id].version).toMatch(/^\d+\.\d+\.\d+$/);
-      // A–F: the Part 4 recommendations; G: Stage 1 decision D3; H: the embedded film metadata (ADR-042)
+      // A–F: the Part 4 recommendations; G: internal Stage 1 decision D3; H: the embedded film metadata (ADR-042)
       expect(DEFAULT_OPTIONS[id].source).toMatch(id === 'G' ? /STAGE1_DECISIONS/ : id === 'H' ? /ADR-042/ : /PART4_DECISIONS/);
     }
   });

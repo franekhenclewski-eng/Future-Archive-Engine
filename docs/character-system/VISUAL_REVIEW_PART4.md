@@ -1,4 +1,4 @@
-# Visual review issues (Stage 2 Part IV)
+# Visual review issues (internal Stage 2 Part IV, global stage 3)
 
 The owner's review of the Part III sheets named six visual issues. Each was reproduced, its cause found and the
 result classified before anything was changed:
@@ -18,7 +18,7 @@ Anything whose fix would change approved artistic content or identity was not ch
 | ponytail dark seams | failure (Three.js draw order) | sorted blending of crossing cards | fixed: cards alpha-tested |
 | a heavy body reads broad, not heavy (e2e-02) | fit; a calibration question | `build` 0.85 gives BMI ≈ 28, waist/height 0.51 | owner decision (spec scale) |
 | the sit pose floats (no seat) | failure (staging) | the benchmark rendered no seat | fixed: seat from the posed body |
-| fingers inside the trouser leg (P0; reported on e2e-02, worse on e2e-01) | **unacceptable penetration**, visible on e2e-01 | P0 aims each arm straight down into the space of a loose trouser leg; no body–garment collision | measured, **not fixed**: owner decision and Stage 3 |
+| fingers inside the trouser leg (P0; reported on e2e-02, worse on e2e-01) | **unacceptable penetration**, visible on e2e-01 | P0 aims each arm straight down into the space of a loose trouser leg; no body–garment collision | measured, **not fixed**: owner decision and global stage 4 |
 
 ## short02: the grey cap
 
@@ -171,7 +171,8 @@ visible in the dressed views and in storyboard frame F01, so **the P0 frames do 
 - Changing P0's arm angle changes the reference pose every measurement and identity uses.
 - Showing dressed characters in another pose than P0 (for instance `stand`) would change what the dressed sheets
   and the storyboard's presentation frame show. That is the owner's choice, and it would not remove the P0 check.
-- Pushing the cloth out around the hand is a pose-dependent garment deformation: body–garment collision is Stage 3.
+- Pushing the cloth out around the hand is a pose-dependent garment deformation: body–garment collision is
+  global stage 4.
 - The thresholds were not touched, P0 stays among the checked poses, and the report keeps the numbers visible in
   every e2e run.
 

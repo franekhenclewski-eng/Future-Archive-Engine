@@ -1,5 +1,6 @@
 /**
- * Human visual-quality run (Stage 2 Part V; docs/character-system/STAGE2_VISUAL_QUALITY_REPORT.md).
+ * Human visual-quality run (internal Stage 2 Part V, global stage 3;
+ * docs/character-system/STAGE2_VISUAL_QUALITY_REPORT.md).
  *
  * For a dressed character (an appearance directory with dressed.blend and appearance.json): render the seven camera
  * distances under the six lighting setups in Cycles plus an ID mask per camera (quality_views.py), measure every

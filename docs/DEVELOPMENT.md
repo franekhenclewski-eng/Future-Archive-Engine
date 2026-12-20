@@ -77,6 +77,24 @@ Claude Code). The architecture and boundaries are in [ARCHITECTURE.md](ARCHITECT
 - Never touch a locked worktree: a workflow is running in it.
 - `npm run verify -- --preflight` lists the worktrees and the local branches already merged into `origin/main`.
 
+**Clean-up after a stage**
+
+When the last pull request of a stage (or of a Part of one) is merged, remove what the stage needed only for a while
+(CLAUDE.md, "Clean-up after every finished stage"):
+
+1. List the candidates: tracked files the stage added for one-off use (scripts, probes, fixtures, test projects,
+   notes, plans), flags and fallbacks that the stage's activations made obsolete, exports and modules with no caller
+   left (search with `git grep` and Graphify's callers), and local worktrees, package branches and caches.
+2. Show that each one is dead: no reference in code, tests, docs, CI, `config/` or `package.json` scripts, and no
+   documented command or kept record that needs it. Then remove it.
+3. Keep what is in doubt, and list it in the stage report with the reason. Never remove the CHANGELOG, ADRs,
+   `docs/reviews/`, licence files, production records, remote branches or pull requests, or the libraries, models
+   and caches that films need (`node_modules`, `assets/cache`, the Blender install).
+4. Removals of tracked files go in one clean-up pull request: `npm run check` and
+   `node scripts/deps-report.mjs --check` pass without them, and its body names every removal with its evidence.
+   Local worktrees, package branches and caches are removed directly (see "Worktree hygiene" above). The stage report
+   lists both.
+
 ## Integrating into main
 
 **One open pull request per branch.** GitHub allows one open pull request per head branch, and a cloud session can

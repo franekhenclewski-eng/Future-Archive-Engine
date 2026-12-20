@@ -1,4 +1,4 @@
-/** Manifest of the deformation engine (Stage III Parts III–V): versions, contract, dependencies. See src/core/engine.ts. */
+/** Manifest of the deformation engine (Stage III Parts III–V, global stage 4): versions, contract, dependencies. See src/core/engine.ts. */
 import type { EngineManifest } from '../../core/engine.js';
 
 export const manifest: EngineManifest = {

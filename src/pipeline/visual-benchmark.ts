@@ -1,5 +1,6 @@
 /**
- * Character visual benchmark runner (Stage 2 Part III; docs/character-system/VISUAL_QUALITY_BENCHMARK.md).
+ * Character visual benchmark runner (internal Stage 2 Part III, global stage 3;
+ * docs/character-system/VISUAL_QUALITY_BENCHMARK.md).
  *
  * Renders the fixed benchmark views of a generated body (`body.blend`) or a dressed character (`dressed.blend`, or
  * `dressed.glb`) in the generation Blender (visual_benchmark.py), measures topology, UV and skinning readiness, makes

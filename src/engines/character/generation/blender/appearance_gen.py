@@ -1,6 +1,6 @@
 """
-FAE appearance stage (experimental, opt-in; Stage 2 Part III): dress a generated body with fitted CC0 garments, hair
-and skin, and measure the result.
+FAE appearance stage (experimental, opt-in; internal Stage 2 Part III, global stage 3): dress a generated body with
+fitted CC0 garments, hair and skin, and measure the result.
 
   blender -b --factory-startup --python appearance_gen.py -- <appearance-request.json> <out-dir>
 
@@ -10,7 +10,8 @@ body_gen.py (its request, its solved factors and its geometry hash) and the item
 Steps:
   1. the body is rebuilt from its request and recorded factors (no new solve) and its geometry hash is checked: the
      garments are fitted to exactly the body that was judged, and the body itself is never changed by them (MakeHuman's
-     delete_verts, which hides skin under clothes, is not used: what pokes through is measured instead);
+     delete_verts, the skin an item hides, is used only as a render mask: that skin is masked out of the render and
+     of the surface the item rests on, never deleted; what pokes through the visible skin is measured);
   2. each item (garment, shoes, hat, hair) is fitted with its MakeHuman mhclo on the shaped base and moved by the same
      skeletal proportioning as the skin it references (body_gen.proxy_positions), then rigged with that skin's weights;
   3. layers are resolved from the skin outwards (base, mid, outer, shell; hair before headwear): a vertex closer than
@@ -92,7 +93,9 @@ def read_delete_verts(path, max_index=None):
                     else:
                         a, b = int(m.group(1)), int(m.group(2))
                         if b < a or (max_index is not None and b >= max_index):
-                            raise RuntimeError(f'{path}: delete_verts range {a} - {b} outside 0..{max_index - 1}')
+                            # without a bound only a reversed range is refused (and max_index - 1 would be a TypeError)
+                            where = f'outside 0..{max_index - 1}' if max_index is not None else 'is reversed'
+                            raise RuntimeError(f'{path}: delete_verts range {a} - {b} {where}')
                         out.update(range(a, b + 1))
             elif on:
                 on = False
@@ -2208,7 +2211,8 @@ def main():
                     row[b['it']['id']]['layerPoke'] = lp
                 # contact: visible skin this item does not cover that is inside it (a hand resting on a trouser leg
                 # goes into the cloth: no collision between body parts and garments without simulation). Reported,
-                # not judged: the contact itself is wanted, the interpenetration is a Stage 3 matter.
+                # not judged: the contact itself is wanted, the interpenetration is a Stage III (global stage 4)
+                # matter.
                 free = np.nonzero(visible & ~np.isin(np.arange(len(PB)), b['cover']))[0]
                 if len(free):
                     dc, _, lc = signed_to(surface(PG, b['faces']), PB[free], lateral=True)

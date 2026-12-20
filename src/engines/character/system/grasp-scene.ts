@@ -1,6 +1,7 @@
 /**
- * Grasp visualization (Stage 2 Part IV, docs/character-system/GRASP_VISUALIZATION.md): a solved grasp as a list of
- * simple primitives in the object frame, drawn the same way by Cycles (grasp_views.py) and Three.js (grasp-view.ts).
+ * Grasp visualization (internal Stage 2 Part IV, global stage 3; docs/character-system/GRASP_VISUALIZATION.md): a
+ * solved grasp as a list of simple primitives in the object frame, drawn the same way by Cycles (grasp_views.py) and
+ * Three.js (grasp-view.ts).
  *
  * What is drawn is what the solver measured:
  *  - the object's shape and its forbidden zones (translucent red);

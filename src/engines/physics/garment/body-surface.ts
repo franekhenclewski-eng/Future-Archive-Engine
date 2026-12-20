@@ -1,9 +1,9 @@
 /**
- * The body's collision surface (Stage III Part II): the posed skin triangles with a hierarchy for nearest-point and
- * ray queries. Unlike the Stage 2 measurement (sign from the nearest triangle's normal), the sign here comes from the
- * angle-weighted pseudo-normal of the nearest feature (face, edge or vertex), which is correct at creases and convex
- * edges where the nearest triangle's own normal is not (Bærentzen & Aanæs 2005). The surface is updated in place when
- * the pose changes: nothing is rebuilt.
+ * The body's collision surface (Stage III Part II, global stage 4): the posed skin triangles with a hierarchy for
+ * nearest-point and ray queries. Unlike the internal Stage 2 (global stage 3) measurement (sign from the nearest
+ * triangle's normal), the sign here comes from the angle-weighted pseudo-normal of the nearest feature (face, edge or
+ * vertex), which is correct at creases and convex edges where the nearest triangle's own normal is not (Bærentzen &
+ * Aanæs 2005). The surface is updated in place when the pose changes: nothing is rebuilt.
  */
 import { MeshBvh, type TriMesh } from './mesh.js';
 

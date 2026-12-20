@@ -1,5 +1,5 @@
 /**
- * Triangle–triangle intersection and a self-overlap broad phase (Stage III Part III).
+ * Triangle–triangle intersection and a self-overlap broad phase (Stage III Part III, global stage 4).
  *
  * `trianglesIntersect` is the interval-overlap test on the line where the two triangle planes meet (Möller 1997,
  * "A Fast Triangle-Triangle Intersection Test"), in float64, written for this engine. Its conventions follow what the C10

@@ -1,7 +1,8 @@
 # Part II implementation roadmap: done, and what comes next
 
-Part I's roadmap ([IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md)) planned Part II as "body generation from the
-representation". This file records what Part II delivered against that plan and the order of the next steps.
+Internal Stage 2 Part II (global stage 3). Part I's roadmap ([IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md))
+planned Part II as "body generation from the representation". This file records what Part II delivered against that
+plan and the order of the next steps.
 
 ## Done in Part II
 
@@ -12,7 +13,7 @@ representation". This file records what Part II delivered against that plan and 
 | 3. Integrity checks, C4 | `integrity`, `c4Checks` (8 checks, bind pose; P0 diagnostic) ([GEOMETRY_AND_TOPOLOGY.md](GEOMETRY_AND_TOPOLOGY.md)) |
 | 4. Six benchmark bodies, P0 sheet | six generated bodies across the axes plus three control bodies; bind-pose sheets ([BENCHMARK_BODIES.md](BENCHMARK_BODIES.md)) |
 | 5. Three.js procedural body scaled to the same proportions | done differently (follow-up, below): a generated body is drawn through the shared identity model, not by rescaling the procedural body |
-| (new) | foundation `fae-anthro@1.1.0` (barefoot), spec 1.1.0 (shape, asymmetry, face and hand parameters), the description interpreter, the Blender environment with roles, Stage 1 decisions D1–D6 |
+| (new) | foundation `fae-anthro@1.1.0` (barefoot), spec 1.1.0 (shape, asymmetry, face and hand parameters), the description interpreter, the Blender environment with roles, internal Stage 1 decisions D1–D6 (global stages 1 and 2) |
 
 Extra MakeHuman targets, which Part I said would need approval: the Part II brief asks for body, head and face
 controls. 68 CC0 targets were pinned by commit and checksum in `scripts/fetch-makehuman.sh` (GENPINS). They come
@@ -44,9 +45,9 @@ production spec field for generated bodies, any production using one, and the D3
 3. **Head proxies in the cinematic build**, for characters without a sealed hood (unmasked faces).
 4. **Garments from the body** (Part I roadmap, Part III): derived from the generated mesh, inheriting its weights.
    A wardrobe change never changes the anatomy hash, so bodies can be cached under clothing.
-5. **Skin, hair and materials** (Part V of the Part I roadmap): skin presets as Stage 1 materials, then parity on
-   characters (C12, C13).
+5. **Skin, hair and materials** (Part V of the Part I roadmap): skin presets as internal Stage 1 materials, then parity
+   on characters (C12, C13).
 6. **A wider calibration** of the foundation: more identity bodies across skeletal form and stature.
-7. **Posture** in the acting library (Stage 3), not in the body.
+7. **Posture** in the acting library (global stage 4), not in the body.
 
 The owner's visual review (C11, C15) of the sheets is open and gates any claim about appearance.

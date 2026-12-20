@@ -1,8 +1,9 @@
 # glTF adapter and third-party format priority
 
-Stage 2 Part IV. Code: `src/engines/character/system/gltf-import.ts` (reader 1.0.1, `GLTF_READER_VERSION`; pure),
-CLI `npx tsx src/cli/character.ts gltf <file>`. Tests: `tests/gltf-import.test.ts`. Adapter architecture:
-[ASSET_ADAPTER_ARCHITECTURE.md](ASSET_ADAPTER_ARCHITECTURE.md). Licences: [ASSET_LICENSES.md](ASSET_LICENSES.md).
+Internal Stage 2 Part IV (global stage 3). Code: `src/engines/character/system/gltf-import.ts` (reader 1.0.1,
+`GLTF_READER_VERSION`; pure), CLI `npx tsx src/cli/character.ts gltf <file>`. Tests: `tests/gltf-import.test.ts`.
+Adapter architecture: [ASSET_ADAPTER_ARCHITECTURE.md](ASSET_ADAPTER_ARCHITECTURE.md). Licences:
+[ASSET_LICENSES.md](ASSET_LICENSES.md).
 
 ## Priority of readers
 
@@ -71,9 +72,9 @@ It runs without Blender and without fetching or executing anything:
 
 ## Test on real CC0 assets
 
-Historical: run with reader 1.0.0 in Stage 2 Part IV. Three assets from the Khronos glTF-Sample-Assets repository were
-used. Each licence was read from the model's `metadata.json`; only CC0-1.0 models were used. They were downloaded into
-a scratch directory and are not committed (the reader needs no asset in git).
+Historical: run with reader 1.0.0 in internal Stage 2 Part IV. Three assets from the Khronos glTF-Sample-Assets
+repository were used. Each licence was read from the model's `metadata.json`; only CC0-1.0 models were used. They were
+downloaded into a scratch directory and are not committed (the reader needs no asset in git).
 
 | Asset (licence) | Container | Result | Findings |
 | --- | --- | --- | --- |
@@ -90,5 +91,5 @@ a scratch directory and are not committed (the reader needs no asset in git).
 - **The reader judges the file, not the content.** Whether a glTF garment fits a body, or a glTF prop's affordances
   are right, is the clothing fit system's and the interaction registry's job. Neither accepts glTF items yet: their
   catalog is the MakeHuman pack.
-- **No skin or rig translation.** A glTF character's skeleton is not mapped to FAE's rig. Retargeting is a Stage 3
-  topic.
+- **No skin or rig translation.** A glTF character's skeleton is not mapped to FAE's rig. Retargeting is a
+  global stage 4 topic.

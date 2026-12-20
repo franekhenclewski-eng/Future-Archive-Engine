@@ -1,7 +1,7 @@
 /**
- * Inverse kinematics of the motion engine (Stage III Part IV §8): an analytic two-bone solver for legs and arms with a
- * pole direction, reach clamping, hinge limits and an optional end orientation; a spine reach solver that bends and
- * turns the trunk within its limits when the arm alone cannot reach; and FK/IK blending.
+ * Inverse kinematics of the motion engine (Stage III Part IV §8, global stage 4): an analytic two-bone solver for legs
+ * and arms with a pole direction, reach clamping, hinge limits and an optional end orientation; a spine reach solver
+ * that bends and turns the trunk within its limits when the arm alone cannot reach; and FK/IK blending.
  *
  * Every solver reports what it could not do (reach shortfall, joints outside their limits, an orientation it had to
  * clamp) instead of pretending: a caller that needs the target reached must check `reached`.

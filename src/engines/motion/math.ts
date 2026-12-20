@@ -1,7 +1,7 @@
 /**
- * Small vector and quaternion helpers for the motion engine (Stage III Part IV). Quaternions are (w, x, y, z) like the
- * deformation engine's `Quat`; vectors are plain [x, y, z] in metres. All functions are pure and allocate their result,
- * so evaluation is deterministic and order-independent.
+ * Small vector and quaternion helpers for the motion engine (Stage III Part IV, global stage 4). Quaternions are
+ * (w, x, y, z) like the deformation engine's `Quat`; vectors are plain [x, y, z] in metres. All functions are pure and
+ * allocate their result, so evaluation is deterministic and order-independent.
  */
 import { qMul } from '../../core/math.js';
 

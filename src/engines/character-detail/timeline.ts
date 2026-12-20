@@ -1,6 +1,6 @@
 /**
- * Deterministic checkpointed sequential evaluator (Stage III Part V, §7–§8): the timeline under the hair dynamics and
- * the secondary dynamics of the character detail engine.
+ * Deterministic checkpointed sequential evaluator (Stage III Part V, §7–§8; global stage 4): the timeline under the
+ * hair dynamics and the secondary dynamics of the character detail engine.
  *
  * A sequence is frames 0 … frames − 1 at a fixed fps. A state is advanced by a pure `step(state, frame, inputs)`; the
  * state of frame f is the result of stepping frames 0 … f in order from the initial state, always. Checkpoints (exact

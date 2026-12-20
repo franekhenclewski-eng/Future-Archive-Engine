@@ -1,5 +1,6 @@
 /**
- * Safe import of external character assets (Stage 2 Part III, docs/character-system/ASSET_VALIDATION.md).
+ * Safe import of external character assets (internal Stage 2 Part III, global stage 3;
+ * docs/character-system/ASSET_VALIDATION.md).
  *
  * External assets are data. Every file is parsed by a reader that knows its format and accepts only the keys FAE uses;
  * nothing in an asset is executed, evaluated or followed outside the asset's own directory:
@@ -84,11 +85,30 @@ const MHCLO_KEYS = new Set([
   'vertexboneweights_file',
 ]);
 
+/**
+ * How many distinct integers the inclusive integer spans [a, b] cover (overlapping and repeated spans counted once; an
+ * empty span, b < a, covers none).
+ */
+export function distinctInSpans(spans: readonly (readonly [number, number])[]): number {
+  const sorted = [...spans].sort((x, y) => x[0] - y[0]);
+  let total = 0;
+  let end = -Infinity;
+  for (const [a, b] of sorted) {
+    if (b < a || b <= end) continue;
+    total += b - Math.max(a, end + 1) + 1;
+    end = b;
+  }
+  return total;
+}
+
 export function validateMhclo(file: string, text: string, baseVertices: number): { summary: MhcloSummary; findings: ImportFinding[] } {
   const f: ImportFinding[] = [];
   const add = (severity: Severity, message: string) => f.push({ file, severity, message });
   const s: MhcloSummary = { vertices: 0, nonConvex: 0, deleteVerts: 0, licence: licenceOf(text) };
   const scales = new Set<string>();
+  // the spans delete_verts lists, counted once each vertex at the end: an index or a range may repeat or overlap another
+  // (a span per entry, never a value per vertex: a file of many full-mesh ranges stays as cheap to read as its lines)
+  const spans: [number, number][] = [];
   let section: 'header' | 'verts' | 'delete' = 'header';
   let lineNo = 0;
   for (const raw of text.split(/\r\n?|\n/)) {
@@ -114,12 +134,12 @@ export function validateMhclo(file: string, text: string, baseVertices: number):
         if (m[3] !== undefined) {
           const i = Number(m[3]);
           if (!Number.isInteger(i) || i < 0 || i >= baseVertices) add('error', `line ${lineNo}: delete_verts index ${i} outside 0..${baseVertices - 1}`);
-          else s.deleteVerts++;
+          else spans.push([i, i]);
         } else {
           const a = Number(m[1]);
           const b = Number(m[2]);
           if (a < 0 || b < a || b >= baseVertices) add('error', `line ${lineNo}: delete_verts range ${a} - ${b} outside 0..${baseVertices - 1}`);
-          else s.deleteVerts += b - a + 1;
+          else spans.push([a, b]);
         }
       }
       continue;
@@ -144,12 +164,15 @@ export function validateMhclo(file: string, text: string, baseVertices: number):
     }
     if (key === 'vertexboneweights_file' || key === 'weights') add('info', `line ${lineNo}: ${key} is not used (weights come from the skin the proxy references)`);
   }
+  s.deleteVerts = distinctInSpans(spans);
   if (!s.objFile) add('error', 'no obj_file');
   else if (!isPlainFileName(s.objFile)) add('error', `obj_file ${s.objFile} is not a plain file name in the asset's directory`);
   if (s.material && !isPlainFileName(s.material) && !/^\.\.\/materials\/[A-Za-z0-9_.-]+$/.test(s.material)) add('error', `material ${s.material} leaves the asset's directory`);
   if (scales.size !== 3) add('error', `x/y/z_scale incomplete (${[...scales].sort().join('') || 'none'})`);
   if (!s.vertices) add('error', 'no fitted vertices');
-  if (s.deleteVerts) add('info', `delete_verts lists ${s.deleteVerts} body vertices: used as a render mask only (the body geometry is kept)`);
+  // delete_verts index the base mesh, helper vertices included (bounded by baseVertices above); only the body vertices
+  // among them are masked
+  if (s.deleteVerts) add('info', `delete_verts lists ${s.deleteVerts} base-mesh vertices, helpers included: used as a render mask only, on the body vertices among them (the body geometry is kept)`);
   if (s.nonConvex) add('info', `${s.nonConvex} of ${s.vertices} fitted vertices have a negative barycentric weight: fitted on the final body, never moved by blended bone transforms`);
   if (!s.licence) add('error', 'no licence statement FAE can verify in the header');
   return { summary: s, findings: f };

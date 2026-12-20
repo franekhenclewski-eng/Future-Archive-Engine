@@ -49,7 +49,7 @@ export interface CharacterComponent {
   socket?: { default: Socket; exclusive: boolean };
   /** colour slots (`colors`); the first is required */
   palette: string[];
-  /** material slots (`materials` → Stage 1 PBR preset) */
+  /** material slots (`materials` → internal Stage 1 (global stage 1) PBR preset) */
   materialSlots: string[];
   params: Record<string, ParamDef>;
   /** how the block changes the face's visibility; `param` = decided by a parameter value (visor) */

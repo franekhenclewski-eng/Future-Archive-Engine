@@ -1,7 +1,8 @@
 # Grip validation: contact, penetration and functional plausibility
 
-Stage 2 Part III. Code: `handChecks`, `feasibility` and `solveGrasp` in `src/engines/character/system/grasp.ts`;
-tests: `tests/grasp.test.ts`. Engine: [GRASP_ADAPTATION_ENGINE.md](GRASP_ADAPTATION_ENGINE.md).
+Internal Stage 2 Part III (global stage 3). Code: `handChecks`, `feasibility` and `solveGrasp` in
+`src/engines/character/system/grasp.ts`; tests: `tests/grasp.test.ts`. Engine:
+[GRASP_ADAPTATION_ENGINE.md](GRASP_ADAPTATION_ENGINE.md).
 
 ## Per digit (measured on the solved hand)
 
@@ -60,4 +61,4 @@ required gap in mm) and fingerprints (object, hands, solution).
 ## Not validated
 
 Force closure and friction (no physics), slip under motion, hand–body collision (the arm is not posed), and visual
-plausibility of a drawn grasp (nothing draws it yet). Those need Stage 3.
+plausibility of a drawn grasp (nothing draws it yet). Those need global stage 4.

@@ -1,5 +1,7 @@
 # Physics technology audit (Stage III Parts I–II)
 
+Stage III Parts I–II are work inside global stage 4.
+
 Part I made this audit. Part II added no dependency and kept its verdicts; what Part II used and tried is in
 [Part II: technology used and tried](#part-ii-technology-used-and-tried) at the end.
 

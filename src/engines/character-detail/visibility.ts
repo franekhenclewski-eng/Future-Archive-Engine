@@ -1,8 +1,9 @@
 /**
- * Visibility of character components in one frame (Stage III Part V, §3): bounding-sphere proxies on bone frames,
- * projected by the shot camera and judged against the frustum, the facing direction, the mouth opening, the coverage
- * by worn items and spherical occluders. The state precedence is the one documented in contracts.ts (off-screen,
- * contained, occluded, back-facing, subpixel, through-transparent, partial, visible: the first that applies wins).
+ * Visibility of character components in one frame (Stage III Part V, §3; global stage 4): bounding-sphere proxies on
+ * bone frames, projected by the shot camera and judged against the frustum, the facing direction, the mouth opening,
+ * the coverage by worn items and spherical occluders. The state precedence is the one documented in contracts.ts
+ * (off-screen, contained, occluded, back-facing, subpixel, through-transparent, partial, visible: the first that
+ * applies wins).
  *
  * What it is and is not: a conservative proxy model for planning detail. It does not ray-cast the character's own
  * geometry; self-occlusion is represented only by the facing cones and the lips/cheeks over the mouth interior. It is

@@ -1,5 +1,6 @@
 """
-Storyboard test frames of a dressed generated character (Stage 2 Part IV, docs/character-system/STORYBOARD_TEST.md).
+Storyboard test frames of a dressed generated character (internal Stage 2 Part IV, global stage 3;
+docs/character-system/STORYBOARD_TEST.md).
 
     blender -b --factory-startup --python storyboard_frames.py -- <request.json> <out_dir>
 

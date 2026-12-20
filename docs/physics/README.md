@@ -1,5 +1,7 @@
 # Physics engine (Stage III Parts I–II)
 
+Stage III Parts I–II are work inside global stage 4.
+
 `src/engines/physics/` is FAE's own physics layer. It does not depend on any engine or renderer:
 
 - **Input.** A world is a JSON spec in SI units ([ARCHITECTURE.md](ARCHITECTURE.md)).
@@ -27,7 +29,8 @@ character proxies, QC P01–P15.
 
 Its run mode is `disabled` by default ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)). `production-opt-in` is refused while
 `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false. Results: failing C5 checks 27 → 2 on the five generated e2e
-characters; **two still FAIL** ([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)). Stage 2 is not accepted.
+characters; **two still FAIL** ([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)). Internal Stage 2
+(global stage 3) is not accepted.
 
 ```bash
 npm run physics -- bench                     # 15 benchmark scenarios with analytic checks and QC
@@ -120,8 +123,8 @@ Labels:
 | [MATERIALS.md](MATERIALS.md) | physical presets, visual → physical mapping |
 | [CHARACTER_PHYSICS.md](CHARACTER_PHYSICS.md) | proxies, mass model, balance, ragdolls, measured results |
 | [CLOTH.md](CLOTH.md) | cloth and soft bodies: parameters, measured stretch, limits |
-| [ROADMAP.md](ROADMAP.md) | Stage III parts, progress, reconciled with the Stage 3 dependencies |
-| [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md) | Stage 2 findings → Stage III subsystems, regression cases; Part II status |
+| [ROADMAP.md](ROADMAP.md) | Stage III parts, progress, reconciled with the Stage III dependencies |
+| [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md) | internal Stage 2 findings → Stage III subsystems, regression cases; Part II status |
 | [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md) | Part II: body collision contract, regions, the garment fit, C5 measurement, results |
 | [MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md) | Part II: layer classes, relations, order planner, layer results |
 | [MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md) | Part II: fabric presets, cloth softness investigation |
@@ -131,6 +134,6 @@ Labels:
 | [CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md) | Part II: garment fingerprints and result cache |
 | [benchmarks/README.md](benchmarks/README.md) | committed measurement files |
 | [PART2_IMPLEMENTATION_REPORT.md](PART2_IMPLEMENTATION_REPORT.md) | Part II final report (24 items) |
-| [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md) | Part II: every Stage 2 regression, before and after |
-| [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md) | Part II acceptance criteria A–G and the Stage 2 boundaries |
+| [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md) | Part II: every internal Stage 2 regression, before and after |
+| [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md) | Part II acceptance criteria A–G and the internal Stage 2 boundaries |
 | [adr/](adr/) | decision records ADR-001 to ADR-009 (Part I); [ADR-010](adr/ADR-010-garment-fit.md), [ADR-011](adr/ADR-011-layer-order.md), [ADR-012](adr/ADR-012-equipment-attachment.md), [ADR-013](adr/ADR-013-foot-anchoring.md), [ADR-014](adr/ADR-014-garment-modes-and-cache.md) (Part II) |

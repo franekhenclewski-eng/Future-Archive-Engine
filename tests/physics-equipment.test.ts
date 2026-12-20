@@ -1,6 +1,6 @@
 /**
- * Stage III Part II — equipment attachment: the contract, contact between a worn rigid part and cloth in each
- * collision behaviour, covered parts, and the dynamics of a jointed part on a moving frame.
+ * Stage III Part II (global stage 4) — equipment attachment: the contract, contact between a worn rigid part and cloth
+ * in each collision behaviour, covered parts, and the dynamics of a jointed part on a moving frame.
  *
  * The geometry is the synthetic dressed character (tests/physics-garment.test.ts uses the same); nothing here needs
  * Blender or an exported character.
@@ -90,7 +90,7 @@ describe('a rigid part against cloth', () => {
   it('reproduces the defect: the part as exported is inside the shirt', () => {
     const r = solve(onCloth(), { radio: { region: 'hip.L', collisionBehavior: 'none' } });
     expect(count(r, 'before', 'radio')).toBeGreaterThan(0);
-    expect(worst(r, 'before', 'radio')).toBeGreaterThan(2); // above the Stage 2 tolerance of 2 mm
+    expect(worst(r, 'before', 'radio')).toBeGreaterThan(2); // above the internal Stage 2 (global stage 3) tolerance of 2 mm
     // with contact switched off nothing is corrected and the check fails: a defect is never hidden
     expect(worst(r, 'after', 'radio')).toBeCloseTo(worst(r, 'before', 'radio'), 6);
     expect(qc(r, 'G10').status).toBe('fail');

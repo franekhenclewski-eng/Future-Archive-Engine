@@ -8,6 +8,149 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Stage labels aligned with the global roadmap
+
+- Every stage label in the repository now follows docs/GLOBAL_ROADMAP.md, the one source for the nine global stages.
+  Its new section "Writing stage labels" gives the forms: a global stage is written "global stage N" (or with its
+  title, "Stage 4 — Physics & Animation"); internal work packages keep their labels, "internal Stage 1"
+  (global stages 1 and 2), "internal Stage 2" (global stage 3) and "Stage III" (global stage 4), and each file that
+  uses one names its global stage once. Bare numbers, "Stage II", "Stage 4 Part IV" and "internal Stage 3" are gone.
+  Quotations, file names (`STAGE2_*.md`, `STAGE1_DECISIONS.md`), test files and data values (`stage3`) keep their
+  wording. About 360 files changed (documents, ADRs, code comments, human-readable strings and test titles); no
+  scope, status, order or dependency of any planned work changed.
+- docs/CROSS_STAGE_GENERATION_ROADMAP.md is renumbered to the global stages (numbers 2–7 of its older numbering
+  become global stages 3–8, and its "8–9" global stage 9); the key from its older numbering stays in
+  GLOBAL_ROADMAP.md for records written before 2026-12-20.
+  `DOMAIN_AUDIT.next` (`src/core/generation/domains.ts`) moves to the same global numbers (+1), and
+  `tests/universal-generation.test.ts` now checks the "Next global stage" column of
+  docs/UNIVERSAL_GENERATION_ARCHITECTURE.md against it.
+- New `tests/stage-numbering.test.ts` checks every tracked text file: the roadmap's nine stages and titles, the
+  internal mapping table, each label's form, a title that matches its number, the mapping of each internal label to
+  its global stage, and every link to a stage heading's anchor.
+- Corrected on the way: src/engines/motion/grasp.ts named Part II of internal Stage 2 for the static grasp solver,
+  which came in Part III (commit 2753a84).
+
+### Graphify ledger after pull request 16
+
+- Review 2 of pull request 16 (`8fd26e6`, 5/5) found nothing, and pull request 16 was merged as `b4047b0`. Pull
+  requests 10 and 11 were closed as superseded by it. P11-2's thread has our replies and is resolved, so P11-2 has
+  left "Open"; the threads of P11-1, P12-1, P13-1 and P14-1 have our replies and stay unresolved until the owner
+  decides.
+- Dependabot rebased pull requests 12 to 14 on `b4047b0`, and Graphify reviewed the new heads (`5fabd7e`, `7111574`,
+  `2ae3a84`): 6 findings. Three repeat the stale inventory of P12-1, P13-1 and P14-1 (DUPLICATE, recorded in those
+  rows). Three are new and STILL_OPEN at their heads, not fixed because the updates are declined: P12-2 (TypeScript
+  7.0.2 fails the typecheck, TS7022 in `contact4.ts`), P13-2 (opentype.js 2 `loadSync` returns `undefined`, so
+  caption generation fails) and P14-2 (the Node 26 types accept APIs that the Node 22 runtime lacks). Each new thread
+  has our reply and stays unresolved until the owner decides.
+- Review 1 of pull request 17 (`2c2bb85`, 3/5) raised one risk, P17-1: the character gate's C12 is unblocked by the
+  criterion J flag alone. FALSE_POSITIVE: that acceptance is the acceptance of internal Stage 1 with its lighting, and
+  C12 stays `not-measured`. The ledger holds 188 rows for 225 findings; 17 rows (41 findings) are open.
+
+### Dependency updates
+
+- CI actions: actions/checkout 4.4.0 to 7.0.1, actions/setup-node 4.4.0 to 7.2.0 and actions/upload-artifact 4.6.2 to
+  7.0.2, the commit SHAs of Dependabot's pull request 10, each checked against its release tag. All three now run on
+  Node 24 instead of Node 20. No input that `ci.yml` uses changed: checkout 7 refuses fork checkouts only under
+  `pull_request_target` and `workflow_run`, which CI does not use; setup-node keeps its explicit `cache: npm` and is
+  given no `registry-url`; upload-artifact keeps `name`, `path` and `retention-days`. Each pin's comment is now its
+  exact release (`# v7.0.1`) instead of `# v4 (v4.4.0)`: Dependabot rewrites a comment only when it ends with the old
+  version, so pull request 10 left all nine comments at v4. `tests/ci-workflow.test.ts` now requires every pin comment
+  to have the form of one exact release, `# vX.Y.Z` (it checks the form; the releases were checked against the SHAs
+  with `git ls-remote`), and `docs/security/PUBLIC_REPOSITORY_SECURITY.md` (finding 7) names the new releases.
+- Development dependencies from Dependabot's pull request 11: prettier 3.10.2 to 3.10.3, tsx 4.23.15 to 4.23.16 and
+  vite 8.4.1 to 8.4.4, with the inventory in `docs/DEPENDENCIES.md` regenerated. The runtime bundle built with vite
+  8.4.4 differs from the 8.4.1 one only in two equivalent places, but its hash changes, so cached shots render again
+  once. playwright stays at 1.63.0, the pin that matches the Chromium of cloud sessions (revision 1243 in
+  `/opt/pw-browsers`): 1.66.0, from the same group, needs revision 1259 (1.66.1 needs 1260). `scripts/setup.sh`
+  downloads a missing build (`npx playwright install chromium` ignores `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`; for 1.66.0
+  it took 15 s and about 720 MB in a cloud session, and the browser then launched), but a session that runs `npm ci`
+  without the script fails at the browser launch while `npm run check` stays green (its real-Chromium case is
+  skipped), and every render would move from Chromium 153 to 160 without a render comparison. Keeping the pin, or
+  taking 1.66 with that download and a render comparison, is the owner's decision.
+- Declined, each pull request left open for the owner's decision (`docs/DEPENDENCIES.md` now gives the reasons under
+  "Upgrades deliberately not taken", and its Node row the requirement of `engines`, 22.12 or newer):
+  - TypeScript 7.0.2 (pull request 12): `tsc --noEmit` fails (`contact4.ts`, TS7022). 7.1.2 typechecks; TypeScript 7
+    belongs in its own change with the full check.
+  - opentype.js 2.0.2 (pull request 13): `loadSync` returns undefined (7 tests fail), font names moved, and the new
+    kerning narrows Inter text by up to 3.3 %, which moves caption line breaks.
+  - @types/node 26.6.12 (pull request 14): the runtime is Node 22, and the Node 26 types admit APIs that Node 22 lacks
+    (`URLPattern` compiles, then throws a ReferenceError).
+- Every Dependabot npm pull request fails CI at the dependency gate until its inventory is regenerated: Dependabot does
+  not run `node scripts/deps-report.mjs --write`, and the gate runs before `npm ci`, so a red gate also hides the
+  typecheck and the tests.
+- Graphify ledger: reviews 5 and 6 of pull request 15 (`dfec797`, `366fa70`) found nothing, review 6 with incomplete
+  coverage. The reviews of Dependabot's pull requests 10 to 14 add five findings (none on pull request 10): P11-1,
+  P11-2, P12-1, P13-1 and P14-1, all STILL_OPEN at their heads. P11-2 is fixed in `f13564f`; P11-1 is not taken
+  (playwright stays at 1.63.0); P12-1, P13-1 and P14-1 belong to declined updates. All five stay under "Open" until
+  their threads are answered and resolved. Graphify's review of this pull request (`7aed1d0`, 4/5, no bug) found one
+  cleanup, P16-1: the two pin rules of `tests/ci-workflow.test.ts` each walked the jobs and steps; they now read one
+  list, `usesEntries` (`274657e`, with a test for a job's reusable workflow). The ledger now holds 184 rows for 218
+  findings and 24 claims raised more than once, and 15 rows (36 findings) are open.
+
+### Follow-ups after pull request 7
+
+- Review of the follow-up fixes: the output-grace test of `run` times the simulated group from `run`'s first look at it,
+  so the old once-a-second look fails it on a loaded machine too; `docs/TESTING.md` and `run`'s comments state the
+  100 ms look and the blocked case of a signal after a clean report; `distinctInSpans` ignores an empty (reversed) span
+  instead of counting it negative, and its test adds a range of 2^40 vertices that nothing with a value per vertex can
+  hold; a look-dev story sheet of one shot is drawn without `xstack`, which needs two inputs, and one of none is refused.
+- `npm run verify`: a vitest run (the first or the timeout re-run) that an outside signal ends after it wrote a report
+  with no failure is blocked, not a fail: it did not finish. After a command exits, `run` looks at its process group
+  every 100 ms instead of every second, so it stops reading output held by a process that left the group one second
+  after the group is gone, as documented, not up to two.
+- `npm run verify` F6: when the timeout re-run writes no JSON report and is not ended by a signal, the reason now says
+  that the re-run wrote no report (with its exit code) instead of "failed again". The status stays a fail, as for a first
+  run with no report.
+- Asset import: the `delete_verts` info message of an mhclo counts each vertex once. A repeated or overlapping index or
+  range was counted again, so the message could name more vertices than the file lists, more even than the base mesh
+  has. The count merges the listed spans rather than collecting a value per vertex, so a file of many full-mesh ranges
+  is still read in milliseconds (50 000 such lines: 50 ms, against 11 s for a set of every vertex).
+- Look-dev story sheets: the sheet is built by `writeStorySheet` (`src/cli/lookdev-story-sheet.ts`), which an
+  FFmpeg-backed test runs: FFmpeg sets no `text` option, and each `textfile` holds exactly its label. The earlier test
+  only searched the source of `lookdev-story.ts`.
+- Standing rule: CLAUDE.md now asks for a clean-up after every finished stage. Whatever the stage needed only for a
+  while and is certainly dead (one-off scripts and probes, temporary fixtures and test projects, scratch notes,
+  replaced flags and fallbacks, code with no caller, merged worktrees and caches no film needs) is removed. Anything in
+  doubt stays and is listed in the stage report. Kept records, remote branches, pull requests and everything films need
+  are never removed. The steps are in `docs/DEVELOPMENT.md`, "Clean-up after a stage".
+- Graphify ledger: `docs/reviews/GRAPHIFY_LEDGER.md` now covers reviews up to review 16 of pull request 7 (`162e088`)
+  and reviews 1 to 4 of pull request 15 (`33b17ff`, `2c4e2de`, `a8e926d`, `87b7248`). It holds 178 rows for 212
+  findings and 23 claims raised more than once, and 10 rows (31 findings) are still open. All six findings of review
+  16 are false positives, each checked again at the reviewed commit. Five repeat earlier claims: G7-9, G7-30 and
+  R12-1, R14-4 and R15-1, C-21, and C-19. The sixth, R16-4, is a new claim about the intended wait of `run` in
+  `scripts/lib/verify-run.mjs`. Graphify's formal verification of `162e088` again names the `seated_legs` fix of C-24
+  item 10 (`b38f829`), which is not a finding. R15-1's thread has now been answered and resolved, so R15-1 is no
+  longer open, and the rows of R15-2 and R15-3 now link the review 15 triage comment.
+- `npm run verify`: a vitest run (the first or the timeout re-run) that exits 129, 130 or 143 with no JSON report now
+  makes F6 blocked, not failed. Those exits come from an outside signal: vitest's own handler gives 130 on SIGINT and
+  143 on SIGTERM, and 129 is a SIGHUP as a shell reports it. A report that shows a failure is still a fail. F6 now
+  deletes the re-run's report before the re-run, so a file left by another run can no longer stand in for a re-run
+  that wrote none. Path redaction in committed records and verify reports now also recognises a colour code with
+  colon sub-parameters (such as `ESC[38:5:196m`) before a path. The doc comment of the verify command runner now says
+  that once a command has exited, it waits for a process of the command's own group only while the command's output
+  is open, and with no time limit for as long as that process runs.
+- Tests no longer write into the checkout's `projects/`. The project-identity test in `tests/pipeline.test.ts` now
+  uses a temporary `FAE_PROJECTS_DIR` with its own `FAE_OUTPUT_DIR` and removes it afterwards, so tests that read
+  every `projects/*/project.json` in parallel workers (`tests/cycles.test.ts`, `tests/character-e2e.test.ts`) can no
+  longer see a half-written or leftover project. Three Python tests import modules from `src/` with `python3 -I`:
+  posture, head-export-import and identity-asset-reference-pose. `-I` ignores `PYTHONDONTWRITEBYTECODE`, so they left
+  bytecode under `src/`; they now also pass `-B` and leave none. The local-model redirect test restores the stub
+  server's answer in a `finally` block, so a failed expectation no longer leaves the server redirecting later tests.
+  The asset-import `delete_verts` information message and `docs/character-system/ASSET_VALIDATION.md` now say the
+  count is of base-mesh vertices, helper vertices included, and that only the body vertices among them are masked;
+  they used to say "body vertices". The `appearance_gen.py` module docstring no longer says `delete_verts` is unused:
+  it is used only as a render mask, and the skin it hides is never deleted. `read_delete_verts` now refuses a
+  reversed range read without a bound (`max_index=None`, which no caller passes today) with a `RuntimeError` instead
+  of crashing with a `TypeError`.
+- Look-dev story contact sheets now draw each shot label from its own private temporary file (drawtext `textfile`
+  with `expansion=none`), never as text inside the FFmpeg filtergraph. Labels with quotes, `%`, backslashes or text
+  shaped like a filter option (for example a `textfile` option) are now drawn exactly as written instead of breaking
+  the sheet or being parsed by FFmpeg. A label stays on one line and is drawn in full: line breaks, form feeds,
+  vertical tabs and NUL characters in it are drawn as spaces. The font path is now escaped for the filtergraph too.
+  The temporary files are removed afterwards, also when the sheet fails. The `escapeDrawtextText` helper, used only
+  by lookdev-story, is replaced by `escapeFilterValue`, `drawtextFromFile` and `withLabelFiles` in
+  `src/lib/media/ffmpeg.ts`, covered by `tests/drawtext-labels.test.ts`.
+
 ### Public repository security, licence notices
 
 The repository is public. Audit and safeguards: [docs/security/PUBLIC_REPOSITORY_SECURITY.md](docs/security/PUBLIC_REPOSITORY_SECURITY.md).
@@ -1098,9 +1241,10 @@ consistency commit, each merge commit recording its items, checks and the Graphi
   it and fails on stale allowlist entries.
 - Docs truth pass: docs/KNOWN_LIMITATIONS.md is the single living list for all engines (the five production-pipeline
   items moved there from docs/ROADMAP.md). GLOBAL_ROADMAP's addendum rules keep their wording with dated
-  annotations. The Stage III Part IV–VI statuses in GLOBAL_ROADMAP and physics/ROADMAP now agree (IV not accepted,
-  V partial, VI in progress); no acceptance status was raised. The character-system README states the Stage 2
-  closure status; the three superseded character limitation lists carry historical banners.
+  annotations. The Stage III (global stage 4) Part IV–VI statuses in GLOBAL_ROADMAP and physics/ROADMAP now agree
+  (IV not accepted, V partial, VI in progress); no acceptance status was raised. The character-system README states
+  the internal Stage 2 (global stage 3) closure status; the three superseded character limitation lists carry
+  historical banners.
 - Integration process written down in docs/DEVELOPMENT.md (branches and worktrees, integrating into main,
   releases): one open pull request per head branch; merge conditions (local verify, CI on the head SHA, Graphify
   review triaged and never reported as passed while pending); verdicts and skipped tests recorded in the pull
@@ -1656,9 +1800,9 @@ Opt-in: the new deformation engine's run modes default to `disabled`; no product
 ARCHIVE 001–003 or character-generation workflow uses it, and production use is refused while
 `PRODUCTION_STAGES_USE_DEFORMATION` is false (Part VI). Production skinning is unchanged (Blender generator:
 preserve-volume DQS; Three.js: LBS by default; DQS not enabled globally). The character engine, its C10 measure and
-thresholds, the physics engine (0.2.0) and `docs/physics/benchmarks/garment-regressions.json` are unchanged. Stage 2
-is not accepted or frozen; C10 and C5 remain technical failures of the generator's own output; C7, C11 and C15 are
-not accepted. No new dependency.
+thresholds, the physics engine (0.2.0) and `docs/physics/benchmarks/garment-regressions.json` are unchanged.
+Internal Stage 2 is not accepted or frozen; C10 and C5 remain technical failures of the generator's own output; C7,
+C11 and C15 are not accepted. No new dependency.
 
 - New engine `deformation` 0.1.0 (contract 1.0.0), `src/engines/deformation/`: LBS, Blender's preserve-volume DQS
   (with its scale path) and a hybrid on CPU; rig exports and a Blender measure tool
@@ -1703,8 +1847,8 @@ not accepted. No new dependency.
 Opt-in: the physics engine and its garment engine are disabled by default; no production stage, approved project or
 ARCHIVE 001–003 uses them, and production use is refused while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false
 (Part VI). ARCHIVE 001–003, `projects/` and the character engine are unchanged. No C1–C15 gate or threshold and no
-P01–P15 threshold changed. Stage 2 is not accepted or frozen; C5 and C10 remain technical failures; C7, C11 and C15
-are not accepted. Rapier 0.21.0 stays the solver; no new dependency.
+P01–P15 threshold changed. Internal Stage 2 is not accepted or frozen; C5 and C10 remain technical failures; C7, C11 and
+C15 are not accepted. Rapier 0.21.0 stays the solver; no new dependency.
 
 - Physics engine 0.1.0 → 0.2.0 (contract 1.0.0). New `src/engines/physics/garment/`, `foot-contact.ts`,
   `foot-run.ts` and the Blender export `src/engines/physics/blender/export_dressed.py` (Blender only for exporting
@@ -1714,9 +1858,9 @@ are not accepted. Rapier 0.21.0 stays the solver; no new dependency.
   solver were tried on real exports and rejected (ADR-010). docs/physics/BODY_GARMENT_COLLISION.md,
   docs/physics/MULTI_LAYER_CLOTHING.md.
 - C5 on five generated characters, seven poses (docs/physics/benchmarks/garment-regressions.json): failing C5 gate
-  checks 27 as exported → 2 after the fit, measured with the unchanged Stage 2 definition (2 mm, 2 %). Still failing:
-  e2e-03 `reach` collar 2.81 % → 2.25 % and e2e-02 `sit` inner layer through outer 6.92 % → 2.07 %. The cuff case
-  (hand skin inside the cuff, report-only) is not claimed fixed.
+  checks 27 as exported → 2 after the fit, measured with the unchanged internal Stage 2 definition (2 mm, 2 %). Still
+  failing: e2e-03 `reach` collar 2.81 % → 2.25 % and e2e-02 `sit` inner layer through outer 6.92 % → 2.07 %. The cuff
+  case (hand skin inside the cuff, report-only) is not claimed fixed.
 - Equipment attachment contract (equipment 1.0.0): seating per pose with stated collision behaviour, jointed-part
   dynamics. e2e-01-field wrist device in `present`: 1 vertex 3.15 mm in the suit as exported → clear; belt radio clear
   in all seven poses. docs/physics/EQUIPMENT_ATTACHMENT.md.
@@ -1747,7 +1891,7 @@ are not accepted. Rapier 0.21.0 stays the solver; no new dependency.
 ## 0.12.0 — Stage III Part I: physical foundation (unreleased)
 
 Opt-in: no production stage calls the physics engine, no production default changed, ARCHIVE 001–003 and
-`projects/` unchanged. No C1–C15 gate or threshold changed. None of the Stage 3 dependencies S3-1 to S3-9 is
+`projects/` unchanged. No C1–C15 gate or threshold changed. None of the Stage III dependencies S3-1 to S3-9 is
 resolved; docs/physics/STAGE2_HANDOVER_RECONCILIATION.md.
 
 - New engine `physics` 0.1.0 (contract 1.0.0), `src/engines/physics/`, registered as not required. docs/physics/.
@@ -1766,13 +1910,13 @@ resolved; docs/physics/STAGE2_HANDOVER_RECONCILIATION.md.
 - ADR-001 to ADR-009 in docs/physics/adr/; proposed roadmap reconciled with STAGE3_DEPENDENCIES.
 - Tests: `tests/physics.test.ts`, `tests/physics-sim.test.ts`.
 
-## 0.11.0 — Stage 2 Part II: generated bodies; Stage 1 accepted and decisions D1–D6 (unreleased)
+## 0.11.0 — internal Stage 2 Part II (global stage 3): generated bodies; internal Stage 1 accepted and decisions D1–D6 (unreleased)
 
 ARCHIVE 001–003 unchanged: no spec, frame or delivery of an existing production changed. Every new option is off
 unless a new production names it, and refused in ARCHIVE productions.
 
-### Stage 1
-- Criterion J accepted (2026-12-06); Stage 1 is accepted. docs/ACCEPTANCE_GATE.md, docs/engine-evaluation/STAGE1_DECISIONS.md.
+### Internal Stage 1
+- Criterion J accepted (2026-12-06); internal Stage 1 is accepted. docs/ACCEPTANCE_GATE.md, docs/engine-evaluation/STAGE1_DECISIONS.md.
 - D1: new-production defaults profile `new-production@1.0.0` (options A–F, each versioned, written into the spec by
   `fae new`, `--defaults=`); `src/core/production-defaults.ts`. `new-production@1.1.0` adds G (D3).
 - D2: shot-QC hard failures block production readiness; anomalies never block.
@@ -1931,9 +2075,10 @@ docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md.
 - Final runs: five e2e runs (identity equal to D1, C1/C4 pass, C5 2/5, C10 0/5), quality reports on all five, the
   final storyboard (ten frames, three lights, both renderers) and a repeat of the Part IV–V storyboard with identical
   pixels. STAGE2_E2E_VALIDATION.md, STAGE2_QUALITY_GATE_STATUS.md (§23 audit), STAGE2_ACCEPTANCE_CHECKLIST.md
-  (verdict: ready with documented Stage 3 dependencies; not the owner's acceptance).
+  (verdict: ready with documented "Stage 3" dependencies, that is Stage III, global stage 4; not the owner's
+  acceptance).
 
-## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
+## 0.10.0 — internal Stage 2 Part I (global stage 3): universal character system foundations (unreleased)
 
 Nothing renders differently and no production reads the new modules. ARCHIVE 001–003 unchanged.
 
@@ -1944,7 +2089,7 @@ Nothing renders differently and no production reads the new modules. ARCHIVE 001
   with feasibility per hand size and contact on box/cylinder/sphere, asset licence policy, character gate C1–C15.
   CLI `src/cli/character.ts`; example `config/characters/example-senior-biotechnologist.json`;
   `tests/character-system.test.ts`. docs/character-system/.
-- Stage 1 review (docs/engine-evaluation/STAGE1_REVIEW.md): gap classification, the S02 glint flicker cause
+- Internal Stage 1 review (docs/engine-evaluation/STAGE1_REVIEW.md): gap classification, the S02 glint flicker cause
   measured (unresolved, fix needs approval), temporal-metric plan, intentional-effect proposal, open decisions.
 
 ## 0.9.0 — Part 4: Part III remediation, production-ready rendering system (unreleased)
@@ -2021,8 +2166,8 @@ their Three.js payloads and frames are unchanged. The validator refuses `look.pr
   the animated seed is measurably worse; no profile change. docs/TEMPORAL_QUALITY.md.
 - In-scattering: the pass reaches the figure but overshoots Cycles by a shot-dependent factor; it stays opt-in and
   no global preset is published. docs/ATMOSPHERE.md, decision E.
-- Visual quality acceptance gate A–J with evidence and status: docs/ACCEPTANCE_GATE.md (Stage 1 not complete:
-  human review open).
+- Visual quality acceptance gate A–J with evidence and status: docs/ACCEPTANCE_GATE.md (internal Stage 1 not
+  complete: human review open).
 
 ### Architecture
 - docs/HYBRID_ARCHITECTURE.md: the §3.1 requirements mapped to their implementation, the gaps, and the OpenUSD

@@ -10,8 +10,9 @@
  *
  * Everywhere with python3: appearance_gen.py imported with stand-ins for Blender's modules (the import builds
  * nothing); the bound is the expression main() itself passes, evaluated with a base mesh and a body of MakeHuman's
- * sizes, and read_delete_verts reads fittings with it. With Blender (role `generation`) and the MakeHuman assets: a body
- * generated and dressed in shoes06 (heavy: 20 s on 4 vCPU, body generation without views included).
+ * sizes, and read_delete_verts reads fittings with it (and without a bound, its default). With Blender (role
+ * `generation`) and the MakeHuman assets: a body generated and dressed in shoes06 (heavy: 20 s on 4 vCPU, body
+ * generation without views included).
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -49,17 +50,21 @@ expr = read.args[1] if len(read.args) > 1 else next(k.value for k in read.keywor
 # main()'s names: the base mesh the fitting indexes (fit_proxy's first argument) and the body's own vertices
 scope = {ast.unparse(fit.args[0]): [None] * n_base, 'P_body': [None] * n_body, 'len': len}
 bound = eval(compile(ast.Expression(expr), 'main', 'eval'), {'__builtins__': {}}, scope)
-def read_with(lines):
+def read_with(lines, max_index):
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, 'item.mhclo')
         with open(p, 'w') as f:
             f.write('name item\\ndelete_verts\\n' + lines + '\\n')
         try:
-            dv = ag.read_delete_verts(p, bound)
+            dv = ag.read_delete_verts(p, max_index)
             return {'count': len(dv), 'max': max(dv)}
         except RuntimeError as e:
             return {'error': str(e).replace(p, 'item.mhclo')}
-print(json.dumps({'expr': ast.unparse(expr), 'bound': bound, 'reads': {k: read_with(v) for k, v in json.loads(sys.argv[4]).items()}}))
+        except Exception as e:
+            return {'crash': f'{type(e).__name__}: {e}'}
+fittings = json.loads(sys.argv[4])
+print(json.dumps({'expr': ast.unparse(expr), 'bound': bound, 'reads': {k: read_with(v, bound) for k, v in fittings.items()},
+                  'unbounded': {k: read_with(v, None) for k, v in fittings.items()}}))
 `;
 
 const FITTINGS = {
@@ -70,7 +75,8 @@ const FITTINGS = {
   reversed: '20 - 10',
 };
 
-let ran: { expr: string; bound: number; reads: Record<keyof typeof FITTINGS, { count?: number; max?: number; error?: string }> } | undefined;
+type Read = { count?: number; max?: number; error?: string; crash?: string };
+let ran: { expr: string; bound: number; reads: Record<keyof typeof FITTINGS, Read>; unbounded: Record<keyof typeof FITTINGS, Read> } | undefined;
 const run = () => {
   if (ran) return ran;
   // -B: -I ignores PYTHONDONTWRITEBYTECODE, and the import would leave appearance_gen's bytecode in the source tree
@@ -94,6 +100,16 @@ describe.skipIf(!python)('appearance_gen.py main(): the delete_verts bound (regr
     expect(reads.pastBase.error).toBe('item.mhclo: delete_verts index 19158 outside 0..19157');
     expect(reads.rangePastBase.error).toBe('item.mhclo: delete_verts range 19000 - 19158 outside 0..19157');
     expect(reads.reversed.error).toBe('item.mhclo: delete_verts range 20 - 10 outside 0..19157');
+  });
+
+  // Regression: without a bound (max_index=None, read_delete_verts' default) a reversed range raised a TypeError from
+  // the message (None - 1) instead of the RuntimeError the bounded read raises. No caller passes None today.
+  it('without a bound, reads every index and refuses a reversed range as the bounded read does', () => {
+    const { unbounded } = run();
+    expect(unbounded.helpers).toEqual({ count: 3 + 1 + 176 + 1, max: 19157 });
+    expect(unbounded.pastBase).toEqual({ count: 1, max: 19158 });
+    expect(unbounded.rangePastBase).toEqual({ count: 159, max: 19158 });
+    expect(unbounded.reversed).toEqual({ error: 'item.mhclo: delete_verts range 20 - 10 is reversed' });
   });
 });
 

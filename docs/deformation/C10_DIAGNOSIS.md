@@ -1,5 +1,7 @@
 # C10 diagnosis and result (Stage III Part III)
 
+Stage III Part III is work inside global stage 4.
+
 C10 is the generator's deformation gate: six poses, four checks per pose, each the generated body against its own
 unproportioned reference body. Part III did not change the measure, the rule, the thresholds, the poses, the reference
 bodies or the stored results. How C10 is measured is in [AUDIT.md](AUDIT.md) section 3. This page traces every

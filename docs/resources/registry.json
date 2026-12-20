@@ -1,5 +1,5 @@
 {
-  "$comment": "FAE global resource registry: every technology, model, dataset, asset source and tool audited for the nine-stage roadmap (docs/GLOBAL_ROADMAP.md). Human-readable view: docs/resources/RESOURCE_REGISTRY.md. Pinned downloads: config/resources.json. A status is a fact about this repository on checkedOn, not a recommendation to integrate: nothing here is added to the production runtime before its stage.",
+  "$comment": "FAE global resource registry: every technology, model, dataset, asset source and tool audited for the nine-stage roadmap (docs/GLOBAL_ROADMAP.md). Stage numbers in this document are global stages. Human-readable view: docs/resources/RESOURCE_REGISTRY.md. Pinned downloads: config/resources.json. A status is a fact about this repository on checkedOn, not a recommendation to integrate: nothing here is added to the production runtime before its stage.",
   "checkedOn": "2026-12-11",
   "statusClasses": [
     "ALREADY AVAILABLE",
@@ -1454,7 +1454,7 @@
         "verified": false,
         "notes": "NOT verified in this session: www.blender.org is blocked by a Cloudflare challenge (HTTP 403) and the developer-docs bundle page that was readable states no asset licence. docs/character-system/STAGE2_TECHNOLOGY_AUDIT.md records an earlier verification \"from the asset metadata of every asset in the bundle\" (CC0); that must be repeated from the downloaded file before use."
       },
-      "compatibility": ".blend asset library for Blender; no rig, no weights, no shape keys (measured in the repository's Stage 2 audit). Open with factory startup only.",
+      "compatibility": ".blend asset library for Blender; no rig, no weights, no shape keys (measured in the repository's internal Stage 2 (global stage 3) audit). Open with factory startup only.",
       "dependencies": ["Blender"],
       "install": "zip from download.blender.org into a cache outside git",
       "download": {
@@ -1469,7 +1469,7 @@
       "limitations": "Fixed sculpts, different topology from the MakeHuman mesh: use needs a topology transfer.",
       "risks": "Licence statement currently rests on a previous session's reading; .blend files can carry scripts (open with --factory-startup and auto-run disabled).",
       "alternatives": ["ICT-FaceKit (face only, MIT)"],
-      "futureIntegration": "Stage 3 asset, used during internal Stage III Part III (global Stage 4, S3-1 correctives): donor shapes after a wrap/transfer to the MakeHuman topology; commit the licence statement next to any derived asset.",
+      "futureIntegration": "Stage 3 asset, used during internal Stage III Part III (global stage 4, S3-1 correctives): donor shapes after a wrap/transfer to the MakeHuman topology; commit the licence statement next to any derived asset.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -1721,7 +1721,7 @@
       "limitations": "Identity space built from a limited scan set; expression shapes are linear blendshapes without correctives.",
       "risks": "Quality of shape transfer to another topology is unproven; do not confuse with the non-MIT full model.",
       "alternatives": ["MakeHuman expression targets + Face Units pack (CC0)", "hand-authored shapes"],
-      "futureIntegration": "Stage 4 Part V (S3-7 facial rig): evaluate as the expression basis for jaw-open and lip shapes.",
+      "futureIntegration": "Stage III Part V (S3-7 facial rig): evaluate as the expression basis for jaw-open and lip shapes.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -1757,7 +1757,7 @@
       "limitations": "Control rigs are for interactive animation; FAE's motion is procedural/spec-driven, so the benefit is limited to retargeting and offline baking.",
       "risks": "A second skeleton convention next to the MakeHuman rig.",
       "alternatives": ["MakeHuman default rig (in use)", "FAE's own IK in TS"],
-      "futureIntegration": "Stage 4 Part IV: only as an intermediate rig for retargeting mocap in Blender before baking to the MakeHuman skeleton.",
+      "futureIntegration": "Stage III Part IV: only as an intermediate rig for retargeting mocap in Blender before baking to the MakeHuman skeleton.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -1793,7 +1793,7 @@
       "limitations": "VRM targets avatars: fixed expression list, MToon shader, 4 influences.",
       "risks": "Adopting the format would constrain materials and rigs to avatar conventions.",
       "alternatives": ["FAE's own rig contract (present)", "Three.js SkeletonUtils.retarget (in the installed package)"],
-      "futureIntegration": "Stage 4 Part IV: use the humanoid bone list as the neutral naming for a retargeting map; no format adoption.",
+      "futureIntegration": "Stage III Part IV: use the humanoid bone list as the neutral naming for a retargeting map; no format adoption.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -1829,7 +1829,7 @@
       "limitations": "Bounded biharmonic weights need a tetrahedral mesh (the tet-meshing modules are among the GPL-encumbered ones).",
       "risks": "File-level copyleft if libigl files are modified; GPL modules by accident.",
       "alternatives": ["Blender heat-map/bone-envelope weights and Corrective Smooth (bundled)", "FAE rest-weight smoothing (present)"],
-      "futureIntegration": "Stage 4 Part III: compare its weights against the current smoothed MakeHuman weights on the C10 pose set.",
+      "futureIntegration": "Stage III Part III: compare its weights against the current smoothed MakeHuman weights on the C10 pose set.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -1865,7 +1865,7 @@
       "limitations": "Produces flat panels and seams, not a finished fitted mesh; sewing/draping is a simulation problem on CPU.",
       "risks": "Bundled body/measurement files of unverified licence; its declared dependencies include the \"cgal\" Python package (CGAL is GPL/LGPL-licensed upstream; not checked here) and numpy<2; large effort compared with the current fit system.",
       "alternatives": ["MakeHuman CC0 clothes + FAE clothing fit system (present)", "Blender cloth for draping"],
-      "futureIntegration": "Stage 4 Part II: one garment (a tunic) generated from a FAE body's measurements, draped in Blender cloth, judged by the existing appearance gates.",
+      "futureIntegration": "Stage III Part II: one garment (a tunic) generated from a FAE body's measurements, draped in Blender cloth, judged by the existing appearance gates.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -1937,7 +1937,7 @@
       "limitations": "Coarse viseme set designed for 2D animation; no emotion or co-articulation; last release line is old (changelog top entry 1.14.0).",
       "risks": "Low maintenance activity; accuracy on Kokoro TTS voices is untested.",
       "alternatives": ["phoneme timings derived from the Whisper alignment FAE already runs", "NVIDIA Audio2Face-3D (rejected: GPU)"],
-      "futureIntegration": "Stage 4 Part V: prototype viseme track → jaw/lip shape keys on one talking shot; needs the facial rig of S3-7 first.",
+      "futureIntegration": "Stage III Part V: prototype viseme track → jaw/lip shape keys on one talking shot; needs the facial rig of S3-7 first.",
       "auditedIn": ["stages-1-5", "stages-6-9"],
       "mergeNote": "The stage 1-5 audit classed it download-now (facial animation, stages 3-4), the stage 6-9 audit prepare-later (audio sync, stage 6); downloaded and checked once.",
       "acquisition": {
@@ -2025,7 +2025,7 @@
       "limitations": "Soft bodies and articulations were not measured in the audit; no cross-platform determinism claim checked for the WASM build.",
       "risks": "Two solvers double the validation matrix.",
       "alternatives": ["Rapier (adopted)"],
-      "futureIntegration": "Stage 4 Part VI (final technology evaluation): rerun the audit scenes plus a ragdoll and a soft-body case before deciding on a second adapter.",
+      "futureIntegration": "Stage III Part VI (final technology evaluation): rerun the audit scenes plus a ragdoll and a soft-body case before deciding on a second adapter.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2061,7 +2061,7 @@
       "limitations": "Not suitable as the general scene solver (no CCD/restitution).",
       "risks": "A Python solver beside the TS one means two sources of truth for the same body unless one is strictly validation-only.",
       "alternatives": ["Rapier multibody (in use)", "OpenSim"],
-      "futureIntegration": "Stage 4 Part IV: validation-only role - replay FAE joint trajectories on a MuJoCo humanoid built from the generated skeleton and report torque/limit violations.",
+      "futureIntegration": "Stage III Part IV: validation-only role - replay FAE joint trajectories on a MuJoCo humanoid built from the generated skeleton and report torque/limit violations.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2097,7 +2097,7 @@
       "limitations": "Results exist only in Blender; Three.js needs them baked to morph targets or per-frame geometry. Determinism verified for repeat runs on one machine only.",
       "risks": "Bake size (per-frame vertex caches) and a second cloth model beside Rapier's mass-spring cloth.",
       "alternatives": ["Rapier cloth (adopted for in-engine cloth)", "NVIDIA Warp", "IPC Toolkit"],
-      "futureIntegration": "Stage 4 Part II/V: garment drape on generated bodies and hair secondary motion, baked and replayed in both renderers.",
+      "futureIntegration": "Stage III Part II/V: garment drape on generated bodies and hair secondary motion, baked and replayed in both renderers.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2133,7 +2133,7 @@
       "limitations": "Built for reinforcement-learning research; FAE would only read the models.",
       "risks": "Per-model provenance; version conflict with MuJoCo 4.",
       "alternatives": ["OpenSim models", "joint limits from anatomy literature (current practice)"],
-      "futureIntegration": "Stage 4 Part IV: optional source of joint-limit and hand-opposition reference values for the grasp and posture systems.",
+      "futureIntegration": "Stage III Part IV: optional source of joint-limit and hand-opposition reference values for the grasp and posture systems.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2169,7 +2169,7 @@
       "limitations": "Overlaps with MuJoCo + MyoSuite for FAE's purpose.",
       "risks": "Model/data licences on SimTK vary.",
       "alternatives": ["MuJoCo + MyoSuite"],
-      "futureIntegration": "Not required unless Stage 4 Part IV needs inverse dynamics on a published gait model; MuJoCo covers the planned checks.",
+      "futureIntegration": "Not required unless Stage III Part IV needs inverse dynamics on a published gait model; MuJoCo covers the planned checks.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2205,7 +2205,7 @@
       "limitations": "CPU and CUDA results are not bit-identical; determinism on CPU not measured here.",
       "risks": "A GPU-first tool adopted on a CPU-only machine; large binary.",
       "alternatives": ["Blender cloth (present)", "Rapier cloth (adopted)", "Newton 1.9.0 (Apache-2.0, built on Warp)"],
-      "futureIntegration": "Stage 4 Part VI: include in the final technology evaluation with the repository's cloth scenes (hang, drape) on CPU.",
+      "futureIntegration": "Stage III Part VI: include in the final technology evaluation with the repository's cloth scenes (hang, drape) on CPU.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2241,7 +2241,7 @@
       "limitations": "IPC solves are expensive; minutes per frame for dense garments on CPU is plausible.",
       "risks": "Research-code API churn.",
       "alternatives": ["FAE's own poke-through measurements (present)", "Blender cloth collision"],
-      "futureIntegration": "Stage 4 Part II: first use as an independent penetration/CCD oracle for the garment-layer collision gate (S3-3).",
+      "futureIntegration": "Stage III Part II: first use as an independent penetration/CCD oracle for the garment-layer collision gate (S3-3).",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2349,9 +2349,9 @@
       "limitations": "1.08 GB for the full ASF/AMC set (HEAD request); marker-based data with noise that needs cleanup; subjects are not the FAE bodies.",
       "risks": "Committing clips or retargeted derivatives to a public repository could count as redistributing the data; keep them out of git. Plain-HTTP download: verify with a recorded SHA-256.",
       "alternatives": ["100STYLE (CC BY 4.0)", "procedural gait (present)", "Quaternius UAL (licence conflict)"],
-      "futureIntegration": "Stage 4 Part IV: pick 5-10 clips (walk, sit, reach, turn), retarget in Blender, compare with the procedural gait on the S02 locomotion metrics.",
+      "futureIntegration": "Stage III Part IV: pick 5-10 clips (walk, sit, reach, turn), retarget in Blender, compare with the procedural gait on the S02 locomotion metrics.",
       "auditedIn": ["stages-1-5"],
-      "acquisitionNote": "Not downloaded on 2026-12-11, for a technical reason, not size: the official host answers only over plain HTTP (HTTPS times out), so the 1.08 GB archive could not be fetched over an authenticated channel; scripts/fetch-resources.sh accepts https only. Stage 4 Part IV picks the 5-10 clips first; then fetch that subset, pin each file by sha256 and record the plain-HTTP origin."
+      "acquisitionNote": "Not downloaded on 2026-12-11, for a technical reason, not size: the official host answers only over plain HTTP (HTTPS times out), so the 1.08 GB archive could not be fetched over an authenticated channel; scripts/fetch-resources.sh accepts https only. Stage III Part IV picks the 5-10 clips first; then fetch that subset, pin each file by sha256 and record the plain-HTTP origin."
     },
     {
       "id": "100style",
@@ -2386,9 +2386,9 @@
       "limitations": "1.47 GB (the labelled-data archive is a further 14.75 GB and not needed). Locomotion only; stylised more than naturalistic.",
       "risks": "Attribution must reach the film credits/metadata; large download in an ephemeral container.",
       "alternatives": ["CMU mocap", "procedural gait"],
-      "futureIntegration": "Stage 4 Part IV: optional second source after the CMU subset is working.",
+      "futureIntegration": "Stage III Part IV: optional second source after the CMU subset is working.",
       "auditedIn": ["stages-1-5"],
-      "acquisitionNote": "Not downloaded: a second motion source is a redundant alternative until the CMU subset has been evaluated in Stage 4 Part IV (addendum: no redundant alternatives)."
+      "acquisitionNote": "Not downloaded: a second motion source is a redundant alternative until the CMU subset has been evaluated in Stage III Part IV (addendum: no redundant alternatives)."
     },
     {
       "id": "quaternius-ual",
@@ -2675,7 +2675,7 @@
       "limitations": "Chain springs only: no strand-strand interaction, no volume preservation.",
       "risks": "Two-renderer parity: motion computed in Three.js must be exported to Cycles, or computed once upstream.",
       "alternatives": ["FAE's own spring chain on the physics engine clock (the algorithm is small)", "Blender hair dynamics baked"],
-      "futureIntegration": "Stage 4 Part V (S3-8): reference implementation to compare against an in-house deterministic spring chain.",
+      "futureIntegration": "Stage III Part V (S3-8): reference implementation to compare against an in-house deterministic spring chain.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2711,7 +2711,7 @@
       "limitations": "Iterative solver: needs fixed iteration counts and seeds for determinism; version 0.0.3 signals an unstable API.",
       "risks": "Low-activity single-maintainer package.",
       "alternatives": ["Three.js CCDIKSolver (in the installed package, unused)", "analytic two-bone IK written in FAE (deterministic, likely enough for arms and legs)", "Blender IK constraints"],
-      "futureIntegration": "Stage 4 Part IV step 1 (arm IK to a solved grip frame): compare against an analytic two-bone solver first.",
+      "futureIntegration": "Stage III Part IV step 1 (arm IK to a solved grip frame): compare against an analytic two-bone solver first.",
       "auditedIn": ["stages-1-5"]
     },
     {
@@ -2907,7 +2907,7 @@
       "limitations": "Real hardware only; several contributors are contractors (listed in the README), so each model's origin matters. No sizes probed.",
       "risks": "Logos/insignia on textures must be removed; a documentary showing real NASA hardware must not suggest endorsement.",
       "alternatives": ["procedural spacecraft (present approach)"],
-      "futureIntegration": "Stage 5 (or global Stage 7, story selection): only when a script needs a real spacecraft; per-asset review by the owner.",
+      "futureIntegration": "Stage 5 (or global stage 7, story selection): only when a script needs a real spacecraft; per-asset review by the owner.",
       "auditedIn": ["stages-1-5"],
       "acquisitionNote": "Not downloaded: needs a per-asset choice and review (NASA media guidelines, no endorsement) when a script calls for a real spacecraft (Stage 5/7)."
     },
@@ -4414,7 +4414,7 @@
       "limitations": "Volume rendering in Cycles on 4 vCPU is expensive; simulation caches are large (must stay in output/, never in git); bit-exact repeatability of multithreaded bakes is not verified.",
       "risks": "Render-time growth per shot; cache invalidation must enter the Cycles cache key.",
       "alternatives": ["procedural volumes/noise in Cycles shaders (no simulation)", "existing Three.js shader particles and fog (docs/ATMOSPHERE.md)"],
-      "futureIntegration": "Stage 6, building on the global Stage 4 physics records (internal Stage III): a bake step in the Cycles adapter with the domain settings hashed into the shot key; start with one smoke testbed and measure cost.",
+      "futureIntegration": "Stage 6, building on the global stage 4 physics records (internal Stage III): a bake step in the Cycles adapter with the domain settings hashed into the shot key; start with one smoke testbed and measure cost.",
       "auditedIn": ["stages-6-9"]
     },
     {
@@ -4643,7 +4643,7 @@
       "status": "DOWNLOADED AND VERIFIED",
       "productionEligible": "yes",
       "limitations": "Small model: flattens tone, drifts into cliché, can change facts without digits (the repo's own finding). Not sufficient for script-to-shot-list reasoning.",
-      "risks": "Training data of any LLM is not licence-audited; output must be human-reviewed (already a project rule). The ~1.1 GB file was downloaded under the addendum's authorisation for free, appropriately licensed resources; nothing uses it until global Stage 7.",
+      "risks": "Training data of any LLM is not licence-audited; output must be human-reviewed (already a project rule). The ~1.1 GB file was downloaded under the addendum's authorisation for free, appropriately licensed resources; nothing uses it until global stage 7.",
       "alternatives": ["Qwen3-4B (Apache-2.0)", "Granite 4.2 3B (Apache-2.0 per HF metadata, GGUF repo ibm-granite/granite-4.2-3b-GGUF)", "SmolLM3-3B (Apache-2.0 per HF metadata)"],
       "futureIntegration": "Stage 7: downloaded and checked (acquisition); after the Stage 7 design picks the model, a measured trial of 'fae refine' (tokens/s, acceptance rate of proposals through the existing guardrails).",
       "auditedIn": ["stages-6-9"],
@@ -5647,7 +5647,7 @@
       "name": "OpenTimelineIO",
       "version": "0.18.1 (PyPI, 2025-11-09)",
       "category": "format-or-spec",
-      "purpose": "Interchange format for the edit decision (shots, handles, transitions, audio clips, markers) so a film's assembly can be opened in an NLE or reviewed outside FAE; also a neutral record of the timeline for Stage 7 metadata-driven post.",
+      "purpose": "Interchange format for the edit decision (shots, handles, transitions, audio clips, markers) so a film's assembly can be opened in an NLE or reviewed outside FAE; also a neutral record of the timeline for Stage 8 metadata-driven post.",
       "stages": [8],
       "stage3Parts": [],
       "source": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO",

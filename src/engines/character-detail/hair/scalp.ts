@@ -1,5 +1,5 @@
 /**
- * Scalp surface of the hair system (Stage III Part V, §8), in the hair head frame.
+ * Scalp surface of the hair system (Stage III Part V, §8; global stage 4), in the hair head frame.
  *
  * Hair head frame: origin at the head joint, x = the character's left, y = backwards (the character faces −y), z = up.
  * It is the head bone's frame with its axes renamed (the MakeHuman pose-bone axes are x forward, y along the bone,

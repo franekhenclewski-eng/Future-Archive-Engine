@@ -1,8 +1,9 @@
-# Stage 2 quality gate status (C1–C15)
+# Internal Stage 2 quality gate status (C1–C15)
 
-Final Part V (end of Stage 2). This is the status of the Character Visual Acceptance Gate (`src/engines/character/system/gate.ts`,
-[VISUAL_QUALITY.md](VISUAL_QUALITY.md)) on the e2e characters, reassessed at the end of Stage 2. **No limit, check or
-pose was changed to reach these results**, and none of them has been accepted on the owner's behalf.
+Final Part V (end of internal Stage 2, global stage 3). This is the status of the Character Visual Acceptance Gate
+(`src/engines/character/system/gate.ts`, [VISUAL_QUALITY.md](VISUAL_QUALITY.md)) on the e2e characters, reassessed at
+the end of internal Stage 2. **No limit, check or pose was changed to reach these results**, and none of them has been
+accepted on the owner's behalf.
 
 The runs:
 
@@ -24,7 +25,7 @@ The §23 statuses:
 - **not measured**: there is no method on built geometry yet; this is not a pass;
 - **needs review**: a person judges from the sheets;
 - **awaiting user acceptance**: only the owner can close it;
-- **deferred to Stage 3**: the fix is a listed Stage 3 dependency.
+- **deferred to Stage III**: the fix is a listed Stage III (global stage 4) dependency.
 
 ## Summary
 
@@ -34,16 +35,16 @@ The §23 statuses:
 | C2 anatomical plausibility | n/m | n/m | n/m | n/m | n/m | **not measured** |
 | C3 silhouette | n/m | n/m | n/m | n/m | n/m | **not measured** |
 | C4 geometry integrity | pass | pass | pass | pass | pass | **technical pass** |
-| C5 clothing fit | **pass** | **pass** | fail | fail | fail | **technical fail** (2 of 5 pass), deferred to Stage 3 |
+| C5 clothing fit | **pass** | **pass** | fail | fail | fail | **technical fail** (2 of 5 pass), deferred to Stage III |
 | C6 equipment placement | n/m | n/m | n/m | n/m | n/m | **not measured** in the gate; the e2e step measures it |
 | C7 material quality | review | review | review | review | review | **needs review**, awaiting user acceptance |
 | C8 hands and feet | n/m | n/m | n/m | n/m | n/m | **not measured** |
 | C9 hand–prop contact | n/m | n/m | n/m | n/m | n/m | **not measured** |
-| C10 pose compatibility | fail 18/24 | fail 18/24 | fail 18/24 | fail 20/24 | fail 18/24 | **technical fail**, deferred to Stage 3 |
+| C10 pose compatibility | fail 18/24 | fail 18/24 | fail 18/24 | fail 20/24 | fail 18/24 | **technical fail**, deferred to Stage III |
 | C11 close-up quality | review | review | review | review | review | **needs review**, awaiting user acceptance |
 | C12 lighting compatibility | n/m | n/m | n/m | n/m | n/m | **not measured** |
 | C13 renderer consistency | n/m | n/m | n/m | n/m | n/m | **not measured** |
-| C14 temporal consistency | n/m | n/m | n/m | n/m | n/m | **deferred to Stage 3** |
+| C14 temporal consistency | n/m | n/m | n/m | n/m | n/m | **deferred to Stage III** |
 | C15 human review | review | review | review | review | review | **awaiting user acceptance** |
 
 No character reaches `ready-for-review`: C10 fails on all of them, and C5 on three. This is the same as in the D1
@@ -56,11 +57,11 @@ The table gives, per criterion:
 - the regression coverage: tests that fail if the gate logic or the measurement changes, and the runs that re-measure
   it;
 - the known limitations;
-- whether it is needed to close Stage 2;
-- its Stage 3 dependency ([STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md));
+- whether it is needed to close internal Stage 2;
+- its Stage III dependency ([STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md));
 - whether it waits on the owner.
 
-| | Measurement (final Part V) | Regression coverage | Known limitations | Stage 2 closure | Stage 3 | Owner |
+| | Measurement (final Part V) | Regression coverage | Known limitations | Internal Stage 2 closure | Stage III | Owner |
 | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 41/41 checks on the built skeleton, every run | `body-generation`, `visual-quality`, `character-system` tests; e2e step 3 | adult ranges only | required: met | — | no |
 | C2 | none | none | no method (joint limits, mass, surface anatomy) | not required: documented gap | method | no |
@@ -73,7 +74,7 @@ The table gives, per criterion:
 | C9 | grasp engine grips wired in; contact with capsule hands | `character-system` test (C9 wiring) | not on the built hand mesh | not required: documented gap | S3-6 | no |
 | C10 | 18/24 or 20/24 poses within the self-intersection reference | `character-e2e`, `character-artifacts`, `universal-generation` tests; e2e step 3 | proportioning moves skin away from the weights | measured and reported honestly: met; passing is not | S3-1 | no |
 | C11 | head close-ups at 85 mm under 6 lights; `eyes.visible`, skin checks | `visual-quality` test; review sheets | judged by a person | needs the review package: met | — | yes |
-| C12 | none; quality runs use 6 lights, not the Stage 1 reference scenes | `character-system` test (status not-measured) | not run in a production light rig | not required: documented gap | first integration step | no |
+| C12 | none; quality runs use 6 lights, not the internal Stage 1 (global stage 1) reference scenes | `character-system` test (status not-measured) | not run in a production light rig | not required: documented gap | first integration step | no |
 | C13 | dressed silhouette IoU 0.994–0.999; storyboard in both renderers | `character-system` test; dressed comparison | parity suite not run on generated characters | not required: documented gap | parity suite | no |
 | C14 | none | none | needs animation | not required | S3-5 | no |
 | C15 | none | `character-system` test (needs-review) | only the owner can record it | owner decision | — | **yes, not accepted for the owner** |
@@ -122,7 +123,7 @@ The table gives, per criterion:
   - Skin pokes at the upper arm and neck: 4–12 vertices, up to 21 mm (worksuit01 on e2e-02).
   - Inner layer through the outer layer on e2e-02: up to 36.8 mm in sit.
   - e2e-03's right hand into the garment hip in `stand`.
-  - These are Stage 3 contact work ([STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) S3-2, S3-3).
+  - These are Stage III contact work ([STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) S3-2, S3-3).
 - **Unchanged.** P0 is still checked, and the limits (2 % of covered skin, the depth bands) are unchanged.
 
 ### C6: equipment placement — not measured
@@ -134,7 +135,7 @@ The table gives, per criterion:
     poses;
   - field variant, final Part V: the belt sockets point 45° to the rear, and the radio is clear in all seven poses
     ([EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md#part-v-belt-sockets)). The wrist device remains, 1 vertex
-    3.14 mm into the suit in `present` (Stage 3, S3-4).
+    3.14 mm into the suit in `present` (Stage III, S3-4).
 
 ### C7: material quality — needs review
 
@@ -154,12 +155,12 @@ The table gives, per criterion:
   - tested in `tests/character-system.test.ts`.
 - **Status.** It stays not measured: contact is measured with capsule hands, not on the built hand mesh.
 
-### C10: pose compatibility — fail (deferred to Stage 3)
+### C10: pose compatibility — fail (deferred to Stage III)
 
 - **Evidence.** A few more self-intersections than the reference has in every pose, and edge stretch on the heavy
   body (C10 lines in each e2e report).
-- **Cause.** Proportioning moves the skin away from what the weights were made for. Pose-space correctives are
-  Stage 3 (S3-1). The measurement and its limits are unchanged.
+- **Cause.** Proportioning moves the skin away from what the weights were made for. Pose-space correctives are Stage III
+  (S3-1). The measurement and its limits are unchanged.
 
 ### C11: close-up quality — needs review
 
@@ -167,14 +168,14 @@ The table gives, per criterion:
 
 ### C12: lighting compatibility — not measured
 
-- **Status.** Stage 1 lighting is accepted, so this is no longer blocked. The Stage 1 reference scenes have not been
-  run with a generated character.
-- **Why not run.** Doing it means placing a generated character in a reference scene with a production light rig.
-  That is the integration Stage 3 starts with, and it needs the presentation decisions first (D1, D2).
+- **Status.** Internal Stage 1 lighting is accepted, so this is no longer blocked. The internal Stage 1 reference scenes
+  have not been run with a generated character.
+- **Why not run.** Doing it means placing a generated character in a reference scene with a production light rig. That
+  is the integration Stage III starts with, and it needs the presentation decisions first (D1, D2).
 
 ### C13: renderer consistency — not measured
 
-- **Status.** The criterion's method (the Stage 1 parity suite) has not been run on generated characters.
+- **Status.** The criterion's method (the internal Stage 1 parity suite) has not been run on generated characters.
 - **What is measured.** The dressed-appearance comparison draws each dressed character in both renderers: silhouette
   IoU 0.994–0.999 in every view ([THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md)). The e2e Three.js step checks the
   generated body's GLB: geometry, rig, skinning, shape keys, clips, material.
@@ -184,7 +185,7 @@ The table gives, per criterion:
 
 ### C14: temporal consistency — deferred
 
-- **Status.** Needs animated renders. Stage 2 builds still poses (S3-5).
+- **Status.** Needs animated renders. Internal Stage 2 builds still poses (S3-5).
 
 ### C15: human visual review — needs review
 

@@ -333,8 +333,9 @@ export const MATERIAL_PRESETS: PbrPreset[] = [
     sheenRoughness: 0.4,
     detail: { pattern: 'cells', scale: 30, normal: 0.35 },
   },
-  // character surfaces (Stage 2 Part IV): textured MakeHuman items take the scalar parameters (roughness, sheen,
-  // specular, subsurface, alpha handling); their own textures replace `base` and the procedural detail
+  // character surfaces (internal Stage 2 Part IV, global stage 3): textured MakeHuman items take the scalar
+  // parameters (roughness, sheen, specular, subsurface, alpha handling); their own textures replace `base` and the
+  // procedural detail
   {
     ...meta(
       'skin-subsurface',

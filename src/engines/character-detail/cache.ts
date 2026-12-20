@@ -1,8 +1,8 @@
 /**
- * Content-keyed evaluation cache of the character detail engine (Stage III Part V, §3). A key is the sha256 of the
- * stable JSON of every material input of an evaluation: the engine version and contract, what is evaluated (kind,
- * component, level) and its inputs. Two evaluations with the same key give the same result, so a hit replaces the
- * evaluation; anything that could change a result must be in `inputs`.
+ * Content-keyed evaluation cache of the character detail engine (Stage III Part V, §3; global stage 4). A key is the
+ * sha256 of the stable JSON of every material input of an evaluation: the engine version and contract, what is
+ * evaluated (kind, component, level) and its inputs. Two evaluations with the same key give the same result, so a hit
+ * replaces the evaluation; anything that could change a result must be in `inputs`.
  */
 import crypto from 'node:crypto';
 import { stableJson } from '../../core/generation/artifact.js';

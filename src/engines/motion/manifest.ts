@@ -1,4 +1,4 @@
-/** Manifest of the motion engine (Stage III Part IV): versions, contract, dependencies. See src/core/engine.ts. */
+/** Manifest of the motion engine (Stage III Part IV, global stage 4): versions, contract, dependencies. See src/core/engine.ts. */
 import type { EngineManifest } from '../../core/engine.js';
 
 export const manifest: EngineManifest = {

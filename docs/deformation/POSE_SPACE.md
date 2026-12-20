@@ -1,5 +1,7 @@
 # Pose-space corrective experiment (Stage III Part III)
 
+Stage III Part III is work inside global stage 4.
+
 Can a pose-space deformation (PSD) model, interpolated by Gaussian radial basis functions, replace the solver
 correctives? It would be smooth in the pose and cheap to evaluate. This page measures the corrective `pose-space`
 1.0.0, trained on the solvers' own output, on the six C10 poses it never saw. The decision is in

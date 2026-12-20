@@ -1,5 +1,7 @@
 # Stage III roadmap
 
+Stage III (Parts I–VI) is work inside global stage 4.
+
 **Reconciled with** [STAGE3_DEPENDENCIES.md](../character-system/STAGE3_DEPENDENCIES.md) (S3-1 to S3-9).
 
 **Status of this plan.** Part I proposed this roadmap. The owner's Part II request allowed it to be accepted as the
@@ -59,8 +61,8 @@ change. The gate is **not met in full**:
 - **Addendum T case 6** (e2e-02 collar) has no dedicated test: NOT VERIFIED.
 - **No renderer** draws the fitted garments: S3-2, S3-3 and S3-4 are NOT VERIFIED in a render (Part VI).
 
-Limits were not changed. C5 is still judged by the Stage 2 definition (2 mm, 2 % of covered vertices per item per
-pose). The case-by-case table is in the
+Limits were not changed. C5 is still judged by the internal Stage 2 (global stage 3) definition (2 mm, 2 % of covered
+vertices per item per pose). The case-by-case table is in the
 [Part II section of the handover reconciliation](STAGE2_HANDOVER_RECONCILIATION.md#stage-iii-part-ii).
 
 **Left for later Parts.** From section 21 of the [implementation report](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work):

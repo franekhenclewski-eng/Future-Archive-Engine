@@ -1,5 +1,6 @@
 """
-Technology audit (Stage 2 Part V, F1): Blender Human Base Meshes against the FAE generator, head and hand.
+Technology audit (internal Stage 2 Part V, F1; global stage 3): Blender Human Base Meshes against the FAE generator,
+head and hand.
 
     blender -b --factory-startup --python hbm_compare.py -- <human_base_meshes_bundle.blend> <fae dressed.blend> <out_dir>
 

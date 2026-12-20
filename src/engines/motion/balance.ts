@@ -1,7 +1,7 @@
 /**
- * Balance of the motion engine (Stage III Part IV §9): the whole-body centre of mass from de Leva's segment table, the
- * support polygon of the feet on the ground, the stability margin, and a conservative balance correction that moves
- * the pelvis over the support while the feet stay on their anchors.
+ * Balance of the motion engine (Stage III Part IV §9, global stage 4): the whole-body centre of mass from de Leva's
+ * segment table, the support polygon of the feet on the ground, the stability margin, and a conservative balance
+ * correction that moves the pelvis over the support while the feet stay on their anchors.
  *
  * Segment masses and centres of mass: de Leva (1996), "Adjustments to Zatsiorsky–Seluyanov's segment inertia
  * parameters", J. Biomech. 29(9) (the physics engine's DE_LEVA_MASS / DE_LEVA_COM). The trunk centres (head, thorax,

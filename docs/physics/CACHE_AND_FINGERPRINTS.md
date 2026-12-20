@@ -1,5 +1,7 @@
 # Cache and fingerprints (Stage III Part II)
 
+Stage III Part II is work inside global stage 4.
+
 Part II adds a fingerprint for garment solves and a store of garment results by fingerprint. Part I's world cache is
 unchanged ([adr/ADR-009-caching.md](adr/ADR-009-caching.md)). Decision record:
 [adr/ADR-014-garment-modes-and-cache.md](adr/ADR-014-garment-modes-and-cache.md).
@@ -76,7 +78,7 @@ One JSON file per pose (`GarmentResult` in `run.ts`):
 | `garments` | per garment: vertex count, whether it was solved, positions |
 | `equipment` | per worn part: lift, positions |
 | `stats` | the fit's statistics (particles, contacts, sweeps, convergence, time) |
-| `contact`, `c5` | Stage 2 measurements before and after the fit; the C5 checks before and after |
+| `contact`, `c5` | internal Stage 2 (global stage 3) measurements before and after the fit; the C5 checks before and after |
 | `seats` | per part: seating result without positions |
 | `qc` | garment QC G01–G13 ([PHYSICAL_QC.md](PHYSICAL_QC.md)) |
 | `diagnostics` | per contact: location, region, depth before and after, normal, garment, unresolved reason |

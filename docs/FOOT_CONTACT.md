@@ -279,13 +279,13 @@ choice is the owner's; nothing changes until a spec sets `animation.contact: 3`.
 
 ## Status after Part 4
 
-Contact model 3 (`animation.contact: 3`) is written into every new production by `fae new` since 2026-12-06 (Stage 1
-decision D1, option B). The boot-vertex floor check is still open, so a new production should check its kneel
-framing. ARCHIVE 001–003 keep their contact model. Decision:
+Contact model 3 (`animation.contact: 3`) is written into every new production by `fae new` since 2026-12-06
+(internal Stage 1 decision D1, global stage 1; option B). The boot-vertex floor check is still open, so a new
+production should check its kneel framing. ARCHIVE 001–003 keep their contact model. Decision:
 [STAGE1_DECISIONS.md §D1](engine-evaluation/STAGE1_DECISIONS.md#d1-new-production-defaults).
 
 ## Physics foot anchoring (separate)
 
-Stage III Part II added foot anchoring to the physics engine: ground joints that hold the planted feet of a
-simulated ragdoll ([physics/FOOT_ANCHORING.md](physics/FOOT_ANCHORING.md)). It is opt-in, shares no code with the
+Stage III Part II (global stage 4) added foot anchoring to the physics engine: ground joints that hold the planted feet
+of a simulated ragdoll ([physics/FOOT_ANCHORING.md](physics/FOOT_ANCHORING.md)). It is opt-in, shares no code with the
 contact models above and changes no rendered frame: nothing in this document depends on it.

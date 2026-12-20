@@ -1,6 +1,6 @@
 /**
- * Skeletal skinning (Stage III Part III): linear blend (LBS), dual quaternion (DQS) and a per-vertex blend of the two
- * (hybrid). Pure and renderer-independent.
+ * Skeletal skinning (Stage III Part III, global stage 4): linear blend (LBS), dual quaternion (DQS) and a per-vertex
+ * blend of the two (hybrid). Pure and renderer-independent.
  *
  * Both reproduce Blender's armature modifier (`armature_deform.cc`) for a rig posed by rotation and translation only:
  * - LBS: x' = x + Σ wᵢ (Dᵢ x − x) / Σ wᵢ, over the bones with wᵢ > 0; a vertex whose weights sum to 1e-4 or less is

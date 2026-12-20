@@ -1,6 +1,6 @@
 /**
- * Public interface of the physics engine (Stage III Parts I–II). Opt-in: no production stage calls it. Contract and
- * versions: manifest.ts; documentation: docs/physics/README.md.
+ * Public interface of the physics engine (Stage III Parts I–II, global stage 4). Opt-in: no production stage calls it.
+ * Contract and versions: manifest.ts; documentation: docs/physics/README.md.
  */
 export { manifest } from './manifest.js';
 export * from './units.js';

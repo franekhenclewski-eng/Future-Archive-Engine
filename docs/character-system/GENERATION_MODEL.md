@@ -21,7 +21,7 @@ geometry, rig, materials in Three.js / Cycles
 The spec is structured data, not prose. A description is the narrative layer: it is recorded and hashed, but it
 creates no geometry by itself. Turning prose into a spec draft can be automated later by the story engine's existing
 LLM adapter (`src/engines/story/`), proposing values that a person reviews. No paid service is used or needed for
-this. Nothing in Part I calls a model.
+this. Nothing in internal Stage 2 Part I (global stage 3) calls a model.
 
 The example `config/characters/example-senior-biotechnologist.json` encodes the brief's illustrative character. It is
 an example, not a template: no code reads it as a default.
@@ -36,14 +36,15 @@ an example, not a template: no code reads it as a default.
 | head | `face` (visible / partial / covered), `structure?`, `hair?`, `facialHair?`, `skin` | faces visible or covered are both first-class |
 | wardrobe | items: `component@version`, `colors`, `materials`, `params`, `marking` | garments, footwear, gloves, headwear |
 | equipment | items, plus `mount` (socket) | mounted on body sockets |
-| motion | `gait?` | tempo only; Stage 3 owns motion |
+| motion | `gait?` | tempo only; global stage 4 owns motion |
 | generation | `seed`, `generator` | the only source of variation; the version of the rules |
 
 Rules:
 - every building block is pinned as `id@MAJOR.MINOR.PATCH`;
 - unknown fields are rejected (`strict`);
 - colours are sRGB hex;
-- material choices reference Stage 1 PBR presets, so no character invents its own material model.
+- material choices reference internal Stage 1 (global stage 1) PBR presets, so no character invents its own material
+  model.
 
 `renderers` on an item exists only for legacy records, whose two backends were built with different costume systems.
 New characters do not use it.
@@ -104,7 +105,7 @@ New occupations then become new parameter sets, not new code. See [IMPLEMENTATIO
    recorded.
 2. Proportions and plausibility issues.
 3. Items: each block looked up; list membership checked (equipment under wardrobe is an error); palette, material
-   (against the Stage 1 registry) and parameter checks; sockets resolved.
+   (against the internal Stage 1 registry) and parameter checks; sockets resolved.
 4. Per backend:
    - layer conflicts, socket exclusivity and coverage of torso and pelvis;
    - the face visibility the blocks produce, against the specified one (a sealed visor on a "visible" face is an

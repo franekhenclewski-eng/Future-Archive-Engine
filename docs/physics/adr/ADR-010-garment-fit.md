@@ -4,10 +4,10 @@
 
 ## Context
 
-- Stage 2 garments are skinned to the skeleton, with no contact response. C5 is a Stage 2 technical failure: skin
-  through sleeves, collars and hips, and an inner layer through the outer one on e2e-02
-  ([STAGE2_HANDOVER_RECONCILIATION.md](../STAGE2_HANDOVER_RECONCILIATION.md)). Part II is to address S3-2, S3-3 and
-  S3-4.
+- Internal Stage 2 (global stage 3) garments are skinned to the skeleton, with no contact response. C5 is an
+  internal Stage 2 technical failure: skin through sleeves, collars and hips, and an inner layer through the outer one
+  on e2e-02 ([STAGE2_HANDOVER_RECONCILIATION.md](../STAGE2_HANDOVER_RECONCILIATION.md)). Part II is to address S3-2,
+  S3-3 and S3-4.
 - The tolerance is tight: 2 mm, at most 2 % of the covered vertices per item and pose. Part I's capsule proxies are
   too coarse for it ([ADR-005](ADR-005-character-representation.md)).
 - Part I cloth is a rectangular mass-spring grid in the Rapier adapter ([ADR-003](ADR-003-cloth.md)). Garment meshes
@@ -31,7 +31,7 @@
    rounds end.
 6. **Report what has no solution.** Where the body leaves no room, the layers are placed in order and the place is
    reported (G04, experimental). Nothing is hidden.
-7. **Judge with the Stage 2 measurement, unchanged** (`src/engines/physics/garment/measure.ts`; 2 mm, 2 %).
+7. **Judge with the internal Stage 2 measurement, unchanged** (`src/engines/physics/garment/measure.ts`; 2 mm, 2 %).
 8. **Rapier stays the solver** for rigid bodies, ragdolls, joints and the Part I dynamic cloth. The fit is FAE's own
    TypeScript and adds no dependency.
 
@@ -105,7 +105,7 @@ therefore needs a rule for "another body part straight ahead": the gap bound.
   cached by fingerprint ([ADR-014](ADR-014-garment-modes-and-cache.md)). Across machines: NOT VERIFIED.
 - **Renderer-independent.** The result is positions in the rig's space. No renderer consumes it yet; writing it back
   into a skinned mesh is Part VI (NOT VERIFIED).
-- C5 remains a Stage 2 technical failure. Stage 2 is not accepted; C7, C11 and C15 are not accepted.
+- C5 remains an internal Stage 2 technical failure. Internal Stage 2 is not accepted; C7, C11 and C15 are not accepted.
 
 ## Revisit when
 

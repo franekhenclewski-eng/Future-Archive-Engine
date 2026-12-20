@@ -1,7 +1,7 @@
 /**
- * Temporal probes for the deformation engine (Stage III Part V, H1). Pure functions: they deform poses through the
- * engine's public path (`deformPose`, `skinPose`) and measure how the corrective displacement (deformed − skinned)
- * behaves over time. Nothing here keeps state between calls, writes files or changes a corrective.
+ * Temporal probes for the deformation engine (Stage III Part V, H1; global stage 4). Pure functions: they deform poses
+ * through the engine's public path (`deformPose`, `skinPose`) and measure how the corrective displacement (deformed −
+ * skinned) behaves over time. Nothing here keeps state between calls, writes files or changes a corrective.
  *
  * - `deformTrack`        every frame of a sequence of bone-matrix poses: per-step change of the correction against the
  *                        skin's own motion, per-vertex trajectories of watched vertices, per-region maxima, and the

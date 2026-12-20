@@ -195,7 +195,7 @@ export function codeRefProblems(refs: CodeDocRef[], files: Set<string>, allow: R
   return bad;
 }
 
-/** Stage III Part VI writes its documents under docs/production/ and links them from its index last; its final package removes this entry. */
+/** Stage III Part VI (global stage 4) writes its documents under docs/production/ and links them from its index last; its final package removes this entry. */
 const REACHABILITY_EXEMPT = [`${D}/production/`];
 
 describe('docs', () => {

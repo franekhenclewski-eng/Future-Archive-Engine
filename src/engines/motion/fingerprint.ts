@@ -1,6 +1,6 @@
 /**
- * Cache keys of the motion engine (Stage III Part IV). A motion track is reused only if everything that shapes it is
- * the same:
+ * Cache keys of the motion engine (Stage III Part IV, global stage 4). A motion track is reused only if everything that
+ * shapes it is the same:
  *
  * - the engine: its version and contract, the track schema and the generator id with its version;
  * - the skeleton: its fingerprint (`skeletonFingerprint`: bones, parents, rest transforms, joint mapping);

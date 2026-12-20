@@ -1,7 +1,7 @@
 /**
- * Hair render pipeline of the character detail engine (validation only, Stage III Part V): the pure parts of the
- * `npm run detail -- hair-*` commands (src/cli/detail-hair.ts), so that they are tested and the commands only read and
- * write files.
+ * Hair render pipeline of the character detail engine (validation only, Stage III Part V, global stage 4): the pure
+ * parts of the `npm run detail -- hair-*` commands (src/cli/detail-hair.ts), so that they are tested and the commands
+ * only read and write files.
  *
  * - Coordinates: the hair system works in the hair head frame (hair/scalp.ts); blender/detail_views.py reads strand and
  *   mesh files in the head bone's local frame (it multiplies by the posed head bone matrix). boneLocalTransform composes

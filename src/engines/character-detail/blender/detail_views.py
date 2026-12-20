@@ -1,5 +1,6 @@
 """
-Detail views for the character detail engine's visual validation (Stage III Part V, docs/character-detail/VISUAL_VALIDATION.md).
+Detail views for the character detail engine's visual validation (Stage III Part V,
+docs/character-detail/VISUAL_VALIDATION.md; global stage 4).
 
     blender -b --factory-startup <dressed.blend> --python detail_views.py -- x <plan.json> <out_dir>
 

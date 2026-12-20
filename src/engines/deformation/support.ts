@@ -1,5 +1,5 @@
 /**
- * What the deformation engine supports, and how it says so (Stage III Part IV, G3).
+ * What the deformation engine supports, and how it says so (Stage III Part IV, G3; global stage 4).
  *
  * Three checks run when a body is prepared:
  *

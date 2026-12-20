@@ -1,7 +1,7 @@
 /**
- * Body generation requests (Stage 2 Part II, docs/character-system/BLENDER_GENERATION_PIPELINE.md): a resolved
- * character specification → the exact instructions a geometry provider executes, plus the tolerances its measured
- * result is judged by (gate C1, C4).
+ * Body generation requests (internal Stage 2 Part II, global stage 3;
+ * docs/character-system/BLENDER_GENERATION_PIPELINE.md): a resolved character specification → the exact instructions a
+ * geometry provider executes, plus the tolerances its measured result is judged by (gate C1, C4).
  *
  * The FAE character system owns every decision here; a provider only executes. The request holds:
  *  - shape-target weights (MakeHuman CC0 targets, by file name): sex blend, the muscle × weight macro grid, soft-tissue

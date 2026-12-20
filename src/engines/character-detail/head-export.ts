@@ -1,6 +1,6 @@
 /**
  * Reader of the head export (`fae.character-detail.head-export/1`) written by blender/head_export.py, and the mesh
- * tools the face, eye and mouth checks share (Stage III Part V, §4–§6).
+ * tools the face, eye and mouth checks share (Stage III Part V, §4–§6; global stage 4).
  *
  * The export holds, for a list of face states (jaw opening, eye rotation), the posed world geometry of the head skin
  * subset, teeth, tongue, eyes, brows, lashes, hair and (dressed) helmet and visor, the face bone frames, and a ray-cast

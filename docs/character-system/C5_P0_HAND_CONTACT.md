@@ -1,6 +1,6 @@
 # C5: hands inside the clothes in P0 (root cause)
 
-Stage 2 Part V. Investigation of the P0 penetration defect recorded in Part IV
+Internal Stage 2 Part V (global stage 3). Investigation of the P0 penetration defect recorded in Part IV
 ([VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md#fingers-inside-the-trouser-leg-p0), storyboard frame F01). The
 sections up to [Q-B](#q-b-resolution-of-c5) record the cause and the measured candidate corrections, written before
 any change. The owner then approved decision D1. [D1 applied](#d1-applied) records what changed and the results. The
@@ -73,10 +73,10 @@ forearm comes through the cuff.
 The forearm twist reduces the problem (the palm faces the thigh, so the flat of the hand is closer to parallel with
 it). Without it, the penetration doubles.
 
-This is a **Stage 2 definition issue**, not a Stage 3 dependency. No collision solver is needed: the hand only has to
-start outside the thigh.
+This is an **internal Stage 2 definition issue**, not a Stage III (global stage 4) dependency. No collision solver is
+needed: the hand only has to start outside the thigh.
 
-## Is there a safe Stage 2 correction?
+## Is there a safe internal Stage 2 correction?
 
 Yes, technically: **turn the upper arms out by about 6° in P0.** On all three characters that clears the hand
 penetration (0, 0 and 1 vertex at the wrist) and the e2e-01 cuff. 3° is not enough (e2e-01 cuff, e2e-03 hands).
@@ -109,9 +109,9 @@ chooses its pose per frame in configuration, so nothing is substituted silently.
 ## Q-B: resolution of C5
 
 - **C5 remains failing.** Nothing was reclassified, the check and its limits are unchanged, and P0 is still checked.
-- **P0 hand penetration:** root cause found (the pose definition). A Stage 2 correction exists and is measured. It
-  needs the owner's approval (D1). If D1 is rejected, the defect becomes a documented limitation of the measurement
-  pose. It would still fail C5 in P0 until Stage 3 body–garment contact deformation.
+- **P0 hand penetration:** root cause found (the pose definition). An internal Stage 2 correction exists and is
+  measured. It needs the owner's approval (D1). If D1 is rejected, the defect becomes a documented limitation of the
+  measurement pose. It would still fail C5 in P0 until Stage III body–garment contact deformation.
 - **C5 failures outside P0** have other causes, not addressed here: e2e-03's right hand in `stand` (contrapposto),
   small shoulder and neck pokes on e2e-02 and e2e-03 (4–9 vertices, ≤ 5.8 mm), and inner layers through outer
   layers on e2e-02 (up to 36.8 mm in sit). See [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md).

@@ -1,5 +1,5 @@
 /**
- * Eye anatomy and placement from the head export (Stage III Part V, §5).
+ * Eye anatomy and placement from the head export (Stage III Part V, §5; global stage 4).
  *
  * The exported eye (Gen_eyes, the MakeHuman eye proxy) is two open spherical caps per side: an inner shell (the
  * eyeball: sclera with a recessed iris disc in front) and an outer shell (a transparent cover whose front bulges into

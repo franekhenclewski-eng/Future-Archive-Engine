@@ -1,5 +1,7 @@
 # Motion engine — Stage III Part IV
 
+Stage III Part IV is work inside global stage 4.
+
 Character motion for **validation**. The engine builds motion tracks (per-frame bone rotations, root placement,
 foot plants, contacts, object poses and attachments) for a MakeHuman-rigged generated body. It also checks those
 tracks with deterministic motion QC. Engine summary and public interface: [docs/engines/motion.md](../engines/motion.md).

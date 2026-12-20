@@ -7,6 +7,9 @@
  */
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { Writable } from 'node:stream';
 import { outputTail, withoutLocalPaths } from '../../core/paths.js';
 
@@ -61,12 +64,48 @@ export function run(cmd: string, args: string[], opts: { input?: Buffer | string
 
 export const ffmpeg = (args: string[], opts?: { allowFail?: boolean }) => run('ffmpeg', ['-hide_banner', '-nostdin', '-y', ...args], opts);
 
-/** Escape operator-supplied text for an FFmpeg drawtext filter value. */
-export function escapeDrawtextText(text: string): string {
-  return text
-    .replace(/[\r\n]/g, ' ')
-    .replace(/([\\':])/g, '\\$1')
-    .replace(/%/g, '%%');
+/**
+ * Escape a value for one option of a filter written in an FFmpeg filtergraph (`-filter_complex`, `-vf`, lavfi):
+ * both levels of FFmpeg's filtergraph escaping, first for the filter's option list (`\`, `'` and the separator `:`),
+ * then for the graph (`\`, `'`, `[`, `]`, `,` and `;`). Whitespace is escaped at both levels too, so none is trimmed.
+ * The filter receives the value unchanged, whatever it contains.
+ *
+ * For values a filter takes as data, such as a file path. Never for drawtext's `text`, which drawtext expands once
+ * more (`%{...}`, `\`): text is drawn from a file (drawtextFromFile, withLabelFiles).
+ */
+export function escapeFilterValue(value: string): string {
+  const option = value.replace(/[\\': \t\n\r]/g, '\\$&');
+  return option.replace(/[\\'[\],; \t\n\r]/g, '\\$&');
+}
+
+/**
+ * A drawtext filter that draws the contents of `textfile` as they are (`expansion=none`: no `%{...}`, no `\`
+ * sequences). `fontfile` and `textfile` are escaped for the filtergraph. `style` is the rest of the options (position,
+ * size, colours): the caller's own fixed text, never user text.
+ */
+export function drawtextFromFile(fontfile: string, textfile: string, style: string): string {
+  return `drawtext=fontfile=${escapeFilterValue(fontfile)}:textfile=${escapeFilterValue(textfile)}:expansion=none${style ? `:${style}` : ''}`;
+}
+
+/**
+ * Run `fn` with each label written to its own file in a new private temporary directory (mode 0700, files 0600), to
+ * draw it with drawtextFromFile, and remove the directory afterwards, also when `fn` fails. Text from a spec reaches
+ * FFmpeg only as the content of such a file, never as filtergraph syntax: quotes, `:`, `%`, `\` and anything that
+ * reads like a filter option are drawn as written. A label is one line: each character drawtext breaks a line at (`\n`,
+ * `\r`, `\f`, `\v`) becomes a space, and so does NUL, which would end the text drawtext reads.
+ */
+export async function withLabelFiles<T>(labels: readonly string[], fn: (files: string[]) => Promise<T>): Promise<T> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-labels-'));
+  try {
+    const files = labels.map((label, i) => {
+      const file = path.join(dir, `label-${i}.txt`);
+      fs.writeFileSync(file, label.replace(/[\0\n\r\f\v]/g, ' '), { mode: 0o600, flag: 'wx' });
+      return file;
+    });
+    return await fn(files);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /**

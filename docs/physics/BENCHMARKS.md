@@ -1,5 +1,7 @@
 # Physics benchmarks A–F (Part I) and garment and foot benchmarks (Part II)
 
+Part I and Part II are Stage III Parts I and II, work inside global stage 4.
+
 ```bash
 npm run physics -- bench                                   # all scenarios; exit 1 if any fails
 npm run physics -- bench a4-stack c1-pendulum              # some

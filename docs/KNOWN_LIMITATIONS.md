@@ -93,16 +93,16 @@ are history ([README.md](README.md#plans-and-status)).
   and 19.2 (8-bit luma), with 7 reversals larger than 0.5 in 54 frames. It stays under the 0.3-stop jump limit;
   shot QC reports popping at the helmet's glint. A tile analysis of the decoded frames locates it: the alternating
   (second-difference) energy is 8–13 in the tiles holding the rim glint on the helmet and its bloom halo, against a
-  median of 0.18 elsewhere. **Cause measured (Stage 2 Part I):**
+  median of 0.18 elsewhere. **Cause measured (internal Stage 2 Part I):**
   - the frame-level flicker is the bloom: without bloom the frame mean varies by 0.03;
   - its source is specular aliasing of a sub-pixel highlight on the brim edge: 2×2 supersampling cuts it 8× before
     bloom;
   - bloom amplifies what remains: with supersampling the bloomed flicker falls only 2.3×.
 
-  **Remedy available, opt-in (Stage 1 decision D3):** `look.bloomClamp: "glint-clamp@1.0.0"` limits what one pixel
-  feeds into the bloom. On S02 it removes the frame-mean reversals (7 → 0) and cuts the glint's alternating energy
-  from 493 to 2.4. It is off by default, so a look without it still flickers, and it changes the halo's look (faint
-  and steady). No supersampling or TAA was added
+  **Remedy available, opt-in (internal Stage 1 decision D3, global stage 1):** `look.bloomClamp: "glint-clamp@1.0.0"`
+  limits what one pixel feeds into the bloom. On S02 it removes the frame-mean reversals (7 → 0) and cuts the glint's
+  alternating energy from 493 to 2.4. It is off by default, so a look without it still flickers, and it changes the
+  halo's look (faint and steady). No supersampling or TAA was added
   ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d3-bloom-input-clamp)).
   ARCHIVE films do not use this look. ([SHOT_QC.md](SHOT_QC.md))
 - Shot QC blocks production readiness only on hard failures (decision D2). Anomalies and artistic findings are listed
@@ -119,14 +119,14 @@ are history ([README.md](README.md#plans-and-status)).
 
 ## Physics: garment–body contact (Stage III Part II, opt-in)
 
-The physics engine and its garment engine are opt-in and disabled by default. No production render, approved project
-or ARCHIVE 001–003 uses them, so none of the items below affects a delivered film. Stage 2 is not accepted; C5 and
-C10 remain technical failures; C7, C11 and C15 are not accepted. Measurements:
-[physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) and
+The physics engine and its garment engine (global stage 4) are opt-in and disabled by default. No production render,
+approved project or ARCHIVE 001–003 uses them, so none of the items below affects a delivered film. Internal Stage 2
+(global stage 3) is not accepted; C5 and C10 remain technical failures; C7, C11 and C15 are not accepted.
+Measurements: [physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) and
 [physics/benchmarks/garment.json](physics/benchmarks/garment.json).
 
-- **Two C5 failures remain after the fit**, judged by the unchanged Stage 2 measurement (2 mm; 2 % of the covered
-  vertices per item per pose):
+- **Two C5 failures remain after the fit**, judged by the unchanged internal Stage 2 measurement (2 mm; 2 % of the
+  covered vertices per item per pose):
   - e2e-03 `reach`, collar: `female_casualsuit01.reach.pokeThrough` 2.81 % as exported → 2.25 % after: FAIL (G05).
     A garment particle moves only along the normal of its own skin; a collar particle framed on the shoulder cannot
     move sideways away from the neck.
@@ -148,8 +148,8 @@ C10 remain technical failures; C7, C11 and C15 are not accepted. Measurements:
   Blender and Cycles by `src/engines/physics/garment/convert.ts`. No production renderer reads it; writing a posed
   correction back into a skinned Blender mesh needs the inverse of its skinning. DEFERRED to Part VI; NOT VERIFIED in
   a renderer. `production-opt-in` is refused until then ([physics/FEATURE_FLAGS.md](physics/FEATURE_FLAGS.md)).
-- **Cuff case not fixed.** On e2e-01 the hand skin inside the cuff opening (`contactInside`, a Stage 2 report-only
-  measure) is not fixed by the fit, which does not move skin: in `present` 10 vertices, 39.24 mm deepest as
+- **Cuff case not fixed.** On e2e-01 the hand skin inside the cuff opening (`contactInside`, an internal Stage 2
+  report-only measure) is not fixed by the fit, which does not move skin: in `present` 10 vertices, 39.24 mm deepest as
   exported, 11 vertices, 39.34 mm after. Reported as experimental (G08, G12), NOT claimed fixed.
 - **More uncovered skin inside the cloth on three garments.** The same measure falls on e2e-03 (167 → 9 vertices
   over seven poses, 149 → 1 of it the hip case) but rises on e2e-02 `male_worksuit01` (24 → 63), e2e-01-helmet
@@ -189,8 +189,8 @@ the CI evidence in TEMPORAL.md §8.4.
 
 The deformation engine is opt-in and disabled by default. No production render, approved project, ARCHIVE 001–003 or
 character-generation workflow calls it, so none of the items below affects a delivered film. Production skinning is
-unchanged; DQS is not enabled globally. Stage 2 is not accepted; C10 is not accepted (its gate, rule and thresholds are
-unchanged). Documentation: [deformation/README.md](deformation/README.md).
+unchanged; DQS is not enabled globally. Internal Stage 2 is not accepted; C10 is not accepted (its gate, rule and
+thresholds are unchanged). Documentation: [deformation/README.md](deformation/README.md).
 
 - **The correction is not continuous in the pose.** On interpolated sequences the default stack's correction changes
   by up to 21.98 mm per frame, and by 22.05 mm between two poses an eighth of a frame apart at a vertex whose skin moves

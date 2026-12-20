@@ -1,5 +1,5 @@
 /**
- * Tension relaxation corrective (Stage III Part III).
+ * Tension relaxation corrective (Stage III Part III, global stage 4).
  *
  * Skinning concentrates a joint's motion on the few edges where the weights change fastest: in a seated pose some crotch
  * edges of the MakeHuman base stretch to ten times their rest length while the front-of-hip crease collapses to an

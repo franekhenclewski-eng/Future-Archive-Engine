@@ -77,10 +77,10 @@ the model covers beyond them; no renderer builds them, and they are labelled so.
 1. A shot names a prop by `id@version` and a hold (an optional new field next to `holding`; `holding` keeps working).
 2. The adapter builds the prop's geometry from a prop builder registered per backend (data-driven, replacing the
    `switch` for new props only).
-3. The hand's grip frame is placed on the site's frame; the arm reaches it by IK (Stage 3).
+3. The hand's grip frame is placed on the site's frame; the arm reaches it by IK (global stage 4).
 4. The grip fit generalises `grip-fit.ts`: each finger sweeps until `shapeSdf` reports contact. That needs no new
    physics, only the shape's SDF.
 5. `shapeContacts` + `siteVerdict` measure every frame, as the tablet grip is measured today. Floating objects,
    floating fingers and penetration become measured failures (gate C9).
 
-Physical interaction, weight shifts while holding, hand-overs and animation belong to Stage 3.
+Physical interaction, weight shifts while holding, hand-overs and animation belong to global stage 4.

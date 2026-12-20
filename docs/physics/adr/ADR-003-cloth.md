@@ -5,8 +5,8 @@ the opt-in physics engine that no production stage uses ([ADR-010](ADR-010-garme
 
 ## Context
 
-Garments are skinned in Stage 2, with no contact response (S3-2, S3-3). The audit measured Rapier cloth and
-Blender 5.0.1 cloth on the same hanging sheet.
+Garments are skinned in internal Stage 2 (global stage 3), with no contact response (S3-2, S3-3). The audit measured
+Rapier cloth and Blender 5.0.1 cloth on the same hanging sheet.
 
 ## Decision
 

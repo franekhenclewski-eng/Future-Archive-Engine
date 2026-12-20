@@ -1,8 +1,8 @@
 /**
- * Measured experiments of the deformation engine (Stage III Part III): the skinning benchmark, temporal continuity
- * and the pose-space corrective trained on a procedural pose grid. Used by src/cli/deformation.ts; results are
- * recorded under docs/deformation/benchmarks/. Measures are the C10 mirror (c10-mirror.ts) against the reference body
- * as Blender deformed it (DQS, the production C10 reference), so every number is comparable with the C10 gate.
+ * Measured experiments of the deformation engine (Stage III Part III, global stage 4): the skinning benchmark, temporal
+ * continuity and the pose-space corrective trained on a procedural pose grid. Used by src/cli/deformation.ts; results
+ * are recorded under docs/deformation/benchmarks/. Measures are the C10 mirror (c10-mirror.ts) against the reference
+ * body as Blender deformed it (DQS, the production C10 reference), so every number is comparable with the C10 gate.
  */
 import { prng as seededRandom, qMul as mulQ } from '../../core/math.js';
 import { measureC10Pose, c10Topology, type C10PoseMeasure, type C10Topology } from './c10-mirror.js';

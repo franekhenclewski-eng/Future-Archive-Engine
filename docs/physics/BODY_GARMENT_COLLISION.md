@@ -1,5 +1,7 @@
 # Body–garment collision (Stage III Part II)
 
+Stage III Part II is work inside global stage 4.
+
 `src/engines/physics/garment/` corrects the skinned garments of a generated character, one pose at a time, so that
 the skin stays inside the cloth and each layer stays inside the one over it. The core is `GarmentFit` in
 `src/engines/physics/garment/fit.ts` (`GARMENT_FIT_VERSION` 1.0.0).
@@ -12,7 +14,7 @@ the skin stays inside the cloth and each layer stays inside the one over it. The
 - **Quasi-static.** It is a geometric contact solve of one pose, not a dynamic simulation. Why:
   [adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md).
 - **Measured on five generated characters in seven poses.** Failing C5 checks: 27 as exported, 2 after the fit. Both
-  remaining failures are listed below. C5 is still a Stage 2 technical failure.
+  remaining failures are listed below. C5 is still an internal Stage 2 (global stage 3) technical failure.
 - **Not the solver.** The fit is FAE's own code and does not call Rapier. Rapier
   `@dimforge/rapier3d-deterministic-compat` 0.21.0 stays the engine's solver for rigid bodies, ragdolls, foot anchors
   and the Part I dynamic cloth.
@@ -27,11 +29,11 @@ Related documents: [MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md) (layers),
 | file | what it does |
 | --- | --- |
 | `src/engines/physics/garment/contracts.ts` | body collision contract, garments, layer relations, contact diagnostics, run modes |
-| `src/engines/physics/garment/mesh.ts` | triangle BVH: nearest point, ray cast, signed distance with the Stage 2 sign convention |
+| `src/engines/physics/garment/mesh.ts` | triangle BVH: nearest point, ray cast, signed distance with the internal Stage 2 sign convention |
 | `src/engines/physics/garment/body-surface.ts` | posed skin as a collision surface, sign from angle-weighted pseudo-normals |
 | `src/engines/physics/garment/regions.ts` | 18 anatomical regions per skin vertex |
 | `src/engines/physics/garment/fit.ts` | `GarmentFit`: the per-pose contact solve |
-| `src/engines/physics/garment/measure.ts` | the Stage 2 measurements (C5), reimplemented with the same definitions |
+| `src/engines/physics/garment/measure.ts` | the internal Stage 2 measurements (C5), reimplemented with the same definitions |
 | `src/engines/physics/garment/dressed.ts`, `src/engines/physics/garment/dressed-solve.ts` | read a dressed export, build and solve the system |
 | `src/engines/physics/garment/qc.ts` | garment QC G01–G13 |
 | `src/engines/physics/blender/export_dressed.py` | Blender export of a dressed character in its poses (read-only on the character) |
@@ -68,12 +70,12 @@ the hands. The Part I capsule proxies stay the rigid-body representation of a ch
 
 | distance | where it lives | value |
 | --- | --- | --- |
-| penetration tolerance | the measurement (`measure.ts`, garment QC) | 2 mm (Stage 2 C5; Part I P13) |
+| penetration tolerance | the measurement (`measure.ts`, garment QC) | 2 mm (internal Stage 2 C5; Part I P13) |
 | collision margin | `marginM` | 0.03 m; a detection distance, not a clearance |
 | garment thickness | the material, `thicknessM` | 0.2–0.9 mm across the 8 presets |
 | contact offset | `skinOffsetM` + half the thickness | 0.0005 m + half the thickness |
 | render separation | `renderSeparationM` | 0, hands 0.0005 m |
-| intentional clearance | the garment, `clearanceM` (Stage 2 `clearance`); `intentionalContact` regions | `clearanceM` default 0.003 m; part of the garment contract, not read by the fit (the skinned garment already sits at it) |
+| intentional clearance | the garment, `clearanceM` (internal Stage 2 `clearance`); `intentionalContact` regions | `clearanceM` default 0.003 m; part of the garment contract, not read by the fit (the skinned garment already sits at it) |
 
 Worn parts have a clearance of their own (`minClearanceM`, [EQUIPMENT_ATTACHMENT.md](EQUIPMENT_ATTACHMENT.md)); the
 fit does use that one.
@@ -107,7 +109,7 @@ with parameters of its own' and 'maps bones to regions deterministically'.
 - **Pose change.** `update()` moves the vertices, refits the BVH and recomputes the normals. Nothing is rebuilt.
 - **Sign in the fit.** From the angle-weighted pseudo-normal of the nearest feature (face, edge or vertex). It is
   correct at creases, where the nearest triangle's own normal can give the wrong sign.
-- **Sign in the measurement.** `MeshBvh` gives the sign from the nearest triangle's normal. That is the Stage 2
+- **Sign in the measurement.** `MeshBvh` gives the sign from the nearest triangle's normal. That is the internal Stage 2
   convention (the same query as Blender's `BVHTree.find_nearest`). C5 is judged with it only.
 
 Test: `tests/physics-garment.test.ts`, 'measures signed distance to the posed skin and follows a pose without being
@@ -229,8 +231,8 @@ identical framing, contact markers and hip, waist and chest cross-sections under
 
 ## How C5 is measured
 
-`measurePose()` and `c5Checks()` in `src/engines/physics/garment/measure.ts` reimplement the Stage 2 measurement with
-the same definition. The definition and the limits are unchanged.
+`measurePose()` and `c5Checks()` in `src/engines/physics/garment/measure.ts` reimplement the internal Stage 2
+measurement with the same definition. The definition and the limits are unchanged.
 
 - **Skin through cloth** (`<item>.<pose>.pokeThrough`): a covered, visible skin vertex whose signed distance to the
   nearest garment face is above 2 mm. The sign comes from that face's normal.
@@ -310,19 +312,19 @@ Shoes are rigid in the fit (not moved; the garments over them collide with them)
 
 | case | measure | as exported | after the fit | status |
 | --- | --- | --- | --- | --- |
-| e2e-03 `stand` (the Stage 2 hip case), skin through cloth | `female_casualsuit01.stand.pokeThrough` | 4.49 % (8 of 178, 5.81 mm; all at the upper arms) | 1.12 % (2 of 178, 3.17 mm; 1 upper arm, 1 `neck01`) | pass (G05) |
+| e2e-03 `stand` (the internal Stage 2 hip case), skin through cloth | `female_casualsuit01.stand.pokeThrough` | 4.49 % (8 of 178, 5.81 mm; all at the upper arms) | 1.12 % (2 of 178, 3.17 mm; 1 upper arm, 1 `neck01`) | pass (G05) |
 | e2e-03 `stand`, hand at the garment's hip | skin inside the garment (`contactInside`) | 149 vertices, 8.68 mm | 1 vertex, 3.28 mm | G12 experimental: no limit, not a gate |
-| e2e-02, collar (the Stage 2 collar case) | `female_sportsuit01.<pose>.pokeThrough`, vertices at `neck01` | 1–2 in each of stand, walk, sit, reach, overhead, present | 0 in every pose | the checks pass after the fit in every pose |
+| e2e-02, collar (the internal Stage 2 collar case) | `female_sportsuit01.<pose>.pokeThrough`, vertices at `neck01` | 1–2 in each of stand, walk, sit, reach, overhead, present | 0 in every pose | the checks pass after the fit in every pose |
 | e2e-02 `overhead`, outer suit at the neck | `male_worksuit01.overhead.pokeThrough`, vertices at `neck01` | 1 | 2 | the check passes (5.52 % → 1.38 %) |
 | e2e-01-field `present`, wrist device | part in `male_casualsuit02` | 1 vertex, 3.15 mm | none | G10 pass ([EQUIPMENT_ATTACHMENT.md](EQUIPMENT_ATTACHMENT.md)) |
-| e2e-01 `present`, hand skin in the cuff opening | `contactInside` (Stage 2 report-only) | 10 vertices, 39.24 mm | 11 vertices, 39.34 mm | not fixed: the fit does not move skin; G08 and G12 experimental |
+| e2e-01 `present`, hand skin in the cuff opening | `contactInside` (internal Stage 2 report-only) | 10 vertices, 39.24 mm | 11 vertices, 39.34 mm | not fixed: the fit does not move skin; G08 and G12 experimental |
 
 At the neck the fit also adds single vertices: e2e-03 `stand`, `sit`, `overhead` and `present` go from 0 to 1 vertex
 at `neck01`. Those checks pass after the fit (1.12 %, 1.12 %, 0.56 %, 1.12 %). The vertex counts per bone are in
 `contact.before/after.<garment>.pokeThrough.regions`.
 
-The Stage 2 handover gives other numbers for some of these cases: cuff 15 vertices (e2e-01 and e2e-01-field), hip
-134 vertices in `stand` (149–168 up to 9.1 mm in another source), wrist device 3.1 mm
+The internal Stage 2 handover gives other numbers for some of these cases: cuff 15 vertices (e2e-01 and e2e-01-field),
+hip 134 vertices in `stand` (149–168 up to 9.1 mm in another source), wrist device 3.1 mm
 ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md)). They come from other runs and measures. This
 document quotes the Part II measurement and does not reconcile them.
 
@@ -333,8 +335,8 @@ everywhere):
 - e2e-03 `female_casualsuit01.bind.pokeThrough`: 0 → 0.56 % (1 of 178, 2.81 mm).
 
 Test: 'no check that passed as handed over fails after the fit; the two that rose stay far inside the limit'. The
-cuff case is in 'cuff contact on e2e-01 (hand skin inside the cuff, a Stage 2 report-only measure) is not claimed
-fixed'. The Stage 2 evidence these cases come from is in
+cuff case is in 'cuff contact on e2e-01 (hand skin inside the cuff, an internal Stage 2 report-only measure) is not
+claimed fixed'. The internal Stage 2 evidence these cases come from is in
 [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md).
 
 Three tests in `tests/physics-garment-regressions.test.ts` run the engine again on the real exports and compare with
@@ -396,7 +398,7 @@ visible skin through cloth (more than 2 mm). Violet: inner layer through outer.
 | Separate collision mesh | NOT VERIFIED: `meshes.collision` is in the garment contract, but the fit does not read it; layers collide with the simulation mesh | — |
 | Determinism across machines | NOT VERIFIED: repeat runs on one machine only | — |
 
-**Stage 2 boundaries.** C5 remains a Stage 2 technical failure: its definition and its 2 mm / 2 % limits are
-unchanged, and two of its checks still fail. Stage 2 is not accepted and not frozen. C7, C11 and C15 are reserved
-for the owner and not accepted. This document does not claim that all Stage 2 gates pass. Part II does not deform
-the body or touch skinning, enables no DQS and made no Part III skinning decision; C10 is unchanged.
+**Internal Stage 2 boundaries.** C5 remains an internal Stage 2 technical failure: its definition and its 2 mm / 2 %
+limits are unchanged, and two of its checks still fail. Internal Stage 2 is not accepted and not frozen. C7, C11 and C15
+are reserved for the owner and not accepted. This document does not claim that all internal Stage 2 gates pass. Part II
+does not deform the body or touch skinning, enables no DQS and made no Part III skinning decision; C10 is unchanged.

@@ -1,5 +1,6 @@
 """
-Cycles side of the appearance comparison (Stage 2 Part IV, docs/character-system/THREEJS_APPEARANCE.md).
+Cycles side of the appearance comparison (internal Stage 2 Part IV, global stage 3;
+docs/character-system/THREEJS_APPEARANCE.md).
 
     blender -b --factory-startup --python appearance_views.py -- <dressed.blend> <views.json> <out_dir>
 
