@@ -184,17 +184,42 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 const COLOUR_TYPE: Record<FrameChannels, number> = { rgb: 2, rgba: 6 };
 
 /**
- * A complete PNG of `width`×`height`: signature, IHDR first with that size, IEND last; with `depth`, that bit depth (IHDR
- * byte 8, file byte 24); with `channels`, that colour type (file byte 25: 2 RGB, 6 RGBA). Without them only the
- * structure and the size are checked, as for frames recorded before the layout was declared.
+ * The chunks of a PNG in file order (each a length, a type, its data and a CRC, which is not checked), up to and
+ * including the first IEND, and the offset after the last chunk read. null without the PNG signature or when a chunk
+ * runs past the end of the buffer.
+ */
+function pngChunks(buf: Buffer): { chunks: Array<{ type: string; data: Buffer }>; end: number } | null {
+  if (buf.length < 8 || !buf.subarray(0, 8).equals(PNG_SIGNATURE)) return null;
+  const chunks: Array<{ type: string; data: Buffer }> = [];
+  let i = 8;
+  while (i + 12 <= buf.length) {
+    const n = buf.readUInt32BE(i);
+    if (i + 12 + n > buf.length) return null;
+    const type = buf.toString('latin1', i + 4, i + 8);
+    chunks.push({ type, data: buf.subarray(i + 8, i + 8 + n) });
+    i += 12 + n;
+    if (type === 'IEND') break;
+  }
+  return { chunks, end: i };
+}
+
+/**
+ * A complete PNG of `width`×`height`, by its chunk structure: the signature, IHDR first (13 bytes) with that size, at
+ * least one IDAT, an empty IEND last that ends the file, and no chunk running past the end; with `depth`, that bit
+ * depth (IHDR byte 8); with `channels`, that colour type (IHDR byte 9: 2 RGB, 6 RGBA). Without them only the structure
+ * and the size are checked, as for frames recorded before the layout was declared. CRCs are not checked: a recorded
+ * frame is checked against its SHA-256 as well.
  */
 export function pngComplete(buf: Buffer, width: number, height: number, depth?: number, channels?: FrameChannels): boolean {
-  if (buf.length < 8 + 25 + 12 || !buf.subarray(0, 8).equals(PNG_SIGNATURE)) return false;
-  if (buf.toString('latin1', 12, 16) !== 'IHDR') return false;
-  if (buf.readUInt32BE(16) !== width || buf.readUInt32BE(20) !== height) return false;
-  if (depth !== undefined && buf[24] !== depth) return false;
-  if (channels !== undefined && buf[25] !== COLOUR_TYPE[channels]) return false;
-  return buf.toString('latin1', buf.length - 8, buf.length - 4) === 'IEND';
+  const walk = pngChunks(buf);
+  if (!walk || walk.end !== buf.length) return false;
+  const [ihdr] = walk.chunks;
+  const iend = walk.chunks[walk.chunks.length - 1];
+  if (ihdr?.type !== 'IHDR' || ihdr.data.length !== 13 || iend.type !== 'IEND' || iend.data.length !== 0) return false;
+  if (!walk.chunks.some((c) => c.type === 'IDAT')) return false;
+  if (ihdr.data.readUInt32BE(0) !== width || ihdr.data.readUInt32BE(4) !== height) return false;
+  if (depth !== undefined && ihdr.data[8] !== depth) return false;
+  return channels === undefined || ihdr.data[9] === COLOUR_TYPE[channels];
 }
 
 /**
@@ -204,31 +229,20 @@ export function pngComplete(buf: Buffer, width: number, height: number, depth?: 
  * into chunks or compressed. null when the buffer is not a complete PNG.
  */
 export function pngImageHash(buf: Buffer): string | null {
-  if (buf.length < 8 || !buf.subarray(0, 8).equals(PNG_SIGNATURE)) return null;
-  let header: Buffer | null = null;
-  const data: Buffer[] = [];
-  for (let i = 8; i + 12 <= buf.length;) {
-    const n = buf.readUInt32BE(i);
-    const type = buf.toString('latin1', i + 4, i + 8);
-    if (i + 12 + n > buf.length) return null;
-    const body = buf.subarray(i + 8, i + 8 + n);
-    if (type === 'IHDR') header = body;
-    else if (type === 'IDAT') data.push(body);
-    else if (type === 'IEND') {
-      if (!header || !data.length) return null;
-      try {
-        return crypto
-          .createHash('sha256')
-          .update(header)
-          .update(zlib.inflateSync(Buffer.concat(data)))
-          .digest('hex');
-      } catch {
-        return null;
-      }
-    }
-    i += 12 + n;
+  const walk = pngChunks(buf);
+  if (!walk || walk.chunks[walk.chunks.length - 1]?.type !== 'IEND') return null;
+  const header = walk.chunks.filter((c) => c.type === 'IHDR').pop()?.data;
+  const data = walk.chunks.filter((c) => c.type === 'IDAT').map((c) => c.data);
+  if (!header || !data.length) return null;
+  try {
+    return crypto
+      .createHash('sha256')
+      .update(header)
+      .update(zlib.inflateSync(Buffer.concat(data)))
+      .digest('hex');
+  } catch {
+    return null;
   }
-  return null;
 }
 
 /** The layout check of a set: bit depth 8 and its colour type when it declares channels, else none. */

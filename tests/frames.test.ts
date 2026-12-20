@@ -123,6 +123,37 @@ describe('frames: names, capability table and PNG layout', () => {
     expect(pngComplete(rgba.subarray(0, rgba.length - 6), W, H)).toBe(false);
   });
 
+  it('walks the chunks: IHDR first, image data, IEND last and at the end; a forged or broken structure is no frame', () => {
+    const real = pngShape(W, H);
+    const head = real.subarray(0, 8 + 25); // signature and the IHDR chunk
+    const iend = real.subarray(real.length - 12);
+    const chunk = (len: number, type: string, data: string | Buffer) => {
+      const n = Buffer.alloc(4);
+      n.writeUInt32BE(len);
+      return Buffer.concat([n, Buffer.from(type, 'latin1'), Buffer.from(data), Buffer.alloc(4)]);
+    };
+    const notFrames = {
+      'the text IEND at the end, no image data': Buffer.concat([head, Buffer.from('no image data in here'), Buffer.from('IEND'), Buffer.alloc(4)]),
+      'IHDR and IEND only': Buffer.concat([head, iend]),
+      'a chunk running past the end': Buffer.concat([head, chunk(4096, 'IDAT', 'x'), iend]),
+      'an IHDR of 17 bytes': Buffer.concat([real.subarray(0, 8), chunk(17, 'IHDR', Buffer.concat([head.subarray(16, 29), Buffer.alloc(4)])), chunk(1, 'IDAT', 'x'), iend]),
+      'IEND before the image data': Buffer.concat([head, iend, chunk(1, 'IDAT', 'x'), iend]),
+      'an IEND with data': Buffer.concat([head, chunk(1, 'IDAT', 'x'), chunk(4, 'IEND', 'tail')]),
+      'bytes after IEND': Buffer.concat([real, Buffer.from('x')]),
+    };
+    for (const [what, buf] of Object.entries(notFrames)) expect(pngComplete(buf, W, H), what).toBe(false);
+    // the frames the engine writes: zlib frames like the runtime's, Blender's text chunks and split image data, ffmpeg's
+    const frame = framePng(W, H, 3);
+    for (const png of [real, frame, withText(frame, 'Date', '2026/12/20'), splitImageData(withText(frame, 'RenderTime', '00:01.25'))]) {
+      expect(pngComplete(png, W, H, 8, 'rgba')).toBe(true);
+    }
+    const dir = tmp();
+    const out = path.join(dir, 'ffmpeg.png');
+    const ff = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x32', '-frames:v', '1', out], { encoding: 'utf8' });
+    expect(ff.status, ff.stderr).toBe(0);
+    expect(pngComplete(fs.readFileSync(out), 64, 32, 8, 'rgb')).toBe(true);
+  });
+
   it('never records or reuses a frame of another layout, and treats a layout change as another set', () => {
     const dir = tmp();
     const s = set();
