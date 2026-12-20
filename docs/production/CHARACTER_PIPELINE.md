@@ -14,6 +14,9 @@ functions that produce it.
 - `src/pipeline/character-production.ts`: `inspectCharacters` (reads only) and `prepareCharacters` (does what the
   render stage does today, through the same functions), the record of a preparation (`fae.character.preparation/1`)
   and `UPSTREAM_ENGINES`.
+- `src/pipeline/character-plan.ts`: the visibility, level-of-detail and dependency plan of a cast member computed from
+  production data by the character-detail engine in validation mode (`fae.character.plan/1`,
+  `fae.character.dependencies/1`); see [Visibility and level of detail](#visibility-and-level-of-detail).
 
 **Status: not wired.** The render stage (`src/pipeline/stages/render.ts`) still calls `ensureGeneratedBodies` and
 `prepareIdentityModels` itself, so no run, shot key or frame changes. The run wiring is a later Part VI work package:
@@ -60,9 +63,9 @@ arrays it takes from them).
 | 3. Resolve appearance configuration | `castAppearanceIssues`, `lookApprovalKey` | both |
 | 4. Prepare clothing and equipment | recorded: library outfit (Three.js), sealed-suit preset and helmet (Cycles), held props and grips | both |
 | 5. Resolve material assignments | recorded by reference: the costume system and preset per renderer; materials stay with the renderers | both |
-| 6. Configure visibility and level of detail | recorded as `lod: none`: no production renderer has one | both |
+| 6. Configure visibility and level of detail | recorded as `lod: none`: no production renderer has one; with `FAE_CHARACTER_DETAIL=validation` the plan can be computed from the shot (`shotPlanFromContract`, `shotPlanFromSamples`) and is never handed to a renderer | both |
 | 7. Prepare supported animation inputs | the clips per member, `cyclesBlockers` (actions the Blender acting library does not perform) | both |
-| 8. Deformation and simulation dependencies | recorded as references to the four validation-only engines, each `consumed: false`: nothing is simulated in a production | both |
+| 8. Deformation and simulation dependencies | recorded as references to the four validation-only engines, each `consumed: false`: nothing is simulated in a production; `staticDependencyPlan` states what the visible components would need against what each renderer provides (`unmet[]`) | both |
 | 9. Prepare renderer-compatible data | `prepareIdentityModels` (identity assets for Three.js when `threejs.cinematicIdentities` is on), `identityAsset` names | inspect predicts; prepare builds |
 | 10. Character-level validation | `castBodyIssues`, `castAppearanceIssues`, the gates of the generated body (C1, C4 refuse; C10 is reported), the rig check | both |
 
@@ -145,9 +148,98 @@ The character-detail switch (`FAE_CHARACTER_DETAIL=validation`) changes no contr
 ## Visibility and level of detail
 
 Neither production renderer has a level of detail: every character is drawn at full detail (limitation `lod-none`).
-The Part V visibility and level-of-detail planner exists in the character-detail engine but has no production
-consumer. The contract states `lod: none` and `plan: off`. A later Part VI package computes the plan in validation mode
-from a run's shots and records it with the run; the renderers still draw full detail.
+The contract states `lod: none` and `plan: off`. The Part V visibility and level-of-detail planner of the
+character-detail engine gets its production input from `src/pipeline/character-plan.ts`: in validation mode a run may
+compute the plan of each cast member from the shot it renders. The plan is a validation record: nothing is handed to a
+renderer, no shot key, cache key, frame or default changes, and the renderers still draw full detail. Recording it
+with the run (`characters.json`) and the QC check that reads it belong to the run wiring, a later Part VI package;
+until then no run calls the module.
+
+**The gate.** `src/pipeline/character-plan.ts` is the only production module that loads the character-detail engine,
+and it loads it only by a dynamic `import()` after a cheap gate. `characterPlanner({ projectId, env })` reads the
+engine's run-mode variable from its manifest through the engine registry (`FAE_CHARACTER_DETAIL`); unset, empty or
+`disabled` returns `{ mode: 'disabled' }` without importing anything. Any other value loads the engine and passes
+through its own gate (`resolveDetailMode`), which throws for ARCHIVE 001–003 with any mode but `disabled`, for
+`production-opt-in` from the environment and for an unknown mode. A mode that would feed a renderer is refused by the
+module too. `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` stays `false`; the engine's manifest and version are unchanged.
+
+**What a planner does** (all pure apart from reading the reference rig once):
+
+| Function | Input | Output |
+|---|---|---|
+| `castCoverage(def, renderer)` | a library character | the worn items the renderer draws, in the engine's canonical regions. Three.js: the library outfit (`OUTFIT_COVERAGE` per outfit family; headgear through the engine's `legacyHeadgearItems`, which reproduces the builder's own `coversHair`/`coversFace` for every library character); Cycles: `SEALED_SUIT_COVERAGE` (suit shell neck to boots, gloves, boots, a helmet with an opaque visor sealed onto the suit) |
+| `staticDependencyPlan(def, renderer)` | a library character | the engine's coverage and dependency graph over eight views of the rest pose (front, left, back and right at full-body distance, the mouth closed and at 12°): per component its most visible state, class and whether the graph simulates it; against `RENDERER_PROVIDES` (neither renderer simulates anything or has a level of detail), `unmet[]` names each simulation the graph would use and what the renderer draws instead |
+| `shotPlanFromContract(contract, cast)` | a Cycles scene contract (camera samples, the cast member's root track) | the engine's whole-shot plan (`planShot`): per-frame visibility, the level schedule with hysteresis, hold, prewarm and crossfade, the engine's relative cost against full detail, and `unmet[]`; `basis: 'scene-contract'`, `pose: 'standing-proxy'` |
+| `shotPlanFromSamples(framing, cast, size, opts)` | the run's framing samples (`FAE.inspect` at 25, 50 and 75 % of a Three.js shot) and the shot's field of view | a plan per sample, without the schedule; `basis: 'sampled-runtime'`, `pose: 'facing-camera-proxy'` |
+| `crossCheck(plan, framing)` | a plan and the framing samples of the same shot | gate G-B3 (below) |
+
+A record (`fae.character.plan/1`) carries the project, shot, cast member, renderer, basis, pose, mode,
+`feedsRenderer: false`, the engine and contract versions, the coverage, the stated assumptions, per component the
+frames per state, level and class, the enclosed and simulated frames and the level changes, the schedule's
+transitions, `unmet[]`, an input key and the digest of the engine's deterministic plan (`planDigest`), both
+`hashOf('stable-strict', …)`. The same inputs give the same JSON; casts planned on one shared engine cache, in either
+order, give the digests of fresh caches.
+
+**Assumptions, stated in every record.**
+
+- The body is the reference rig (`tests/fixtures/motion/makehuman-rig.json`, the CC0 MakeHuman default skeleton
+  rebuilt for the body `e2e-01-standard`, stature 1.75 m, the rig the engine's body proxies were measured on), scaled
+  to the character's height and stood at its root track with its heading (`pose: 'standing-proxy'`). A seated,
+  crouching or leaning character is lower on screen than planned; gate G-B3 measures the difference instead of
+  assuming it.
+- The set and the other characters are not occluders. The engine's camera has no roll; the record gives the largest
+  roll of the contract's camera from it (0.05° on S03). The mouth is closed.
+- Runtime coordinates (Y up, a character faces +Z at heading 0, (sin h, 0, cos h) at heading h) become the engine's
+  (Z up, facing −Y) by (x, y, z) → (x, −z, y), the mapping the Cycles adapter uses for the same contract.
+- The sampled-runtime basis has no camera of its own: it fits a level camera to each sample's head position and
+  head-to-feet height, with the character facing it (the face is planned seen, the most demanding case). Its head
+  offset and height ratio against the same samples are therefore exact by construction; only its in-frame flags of the
+  chest and feet are independent. A sample in which the runtime saw the character but no such camera exists (no head
+  position, no positive height, or a solution with the head or feet at or behind the camera) is not planned: the
+  record lists it in `frames.unfitted` and `crossCheck` in `unplanned`, so it is neither planned as unseen nor
+  compared. The camera is level: a steep high or low angle projects a shorter head-to-feet height, so the fitted camera
+  stands further away than the real one and the planned levels can be coarser (measured on a synthetic shot, 1.5 m
+  from the character and pitched 60° down: suit and helmet at L0 in the scene-contract plan, L1 in the sampled one;
+  at 3 m both give L1).
+
+**What the plan says for the production characters.**
+
+- *Sealed suit (every Cycles cast member):* face, eyes, teeth, hair and the other head components are enclosed on
+  every frame (`contained`, level `off`), the body, hands and feet are occluded, no hidden component needs a simulation
+  (no `hidden-simulation-relevant` frame). The one simulation the engine's graph would use is the visible suit's cloth
+  simulation: Cycles draws the suit shell skinned to the rig (costume.py), so `unmet` names `clothing`. The brief's
+  "sealed suit → no simulation needed" holds for everything the suit hides, not for the suit itself.
+- *Visible long hair (Three.js, `ana-petrov`, ponytail, no headgear):* the hair is visible and the graph simulates it;
+  `unmet` names the hair simulation and says that Three.js draws a static procedural hair mesh. Under headgear that
+  covers the hair (`coversHair`) the builder builds no hair at all, and `unmet` says so: a ponytail the engine sees
+  below a helmet rim (`mira-solberg`) is not drawn.
+- *Level schedule on a real shot:* on `testbed-hybrid-control` S03 (90 frames, 28 mm, two sealed-suit characters about
+  3.9 to 4.8 m from the camera) no component changes level: the suit at L1, the helmet at L1 (operator) or L2
+  (security), everything else off (sealed or occluded). A synthetic dolly from 10 m to 4.5 m crosses one threshold and
+  gives exactly one transition (helmet L2 → L1, prewarmed 12 frames); the dolly out leaves L1 later (hysteresis); no
+  level run is shorter than the hold.
+
+**Gate G-B3** (pre-registered): the plan against `FAE.inspect` on every sampled frame. In-frame flags of head, chest
+and feet are compared only where the plan's point is clearly inside (|NDC| ≤ 0.9) or clearly outside (|NDC| ≥ 1.1,
+or behind the camera); the projected head-to-feet height must be within ± 10 %. The plan's points: the head is the
+centre of the engine's scalp proxy (the runtime takes the skull's centre), the chest the spine at 0.705 of the height
+(the runtime's pelvis, spine and chest proportions), the feet the root on the floor. The head offset on screen is
+reported, not gated. Numbers are reported whatever they are; the tolerance is never widened. The comparison with the
+object-ID matte silhouette and the real-run numbers belong to the run wiring's renders.
+
+Measured on the committed S03 fixture (scene contract and framing samples of one session at the base commit) and on a
+scratch S02 fixture of the same session:
+
+| Shot / cast | Basis | Flags agreed / compared (in the band) | Height ratio plan / runtime | Head offset (NDC) |
+|---|---|---|---|---|
+| S03 operator | scene-contract | 9 / 9 (0) | 1.042, 1.043, 1.043 | 0.058, 0.061, 0.063 |
+| S03 security | scene-contract | 9 / 9 (0) | 0.997, 1.012, 1.017 | 0.026, 0.026, 0.045 |
+| S02 researcher | scene-contract | 9 / 9 (0) | 0.993, 0.993, 0.992 | 0.003, 0.008, 0.005 |
+| all three | sampled-runtime | 9 / 9 (0) each | 1.000 (by construction) | 0 (by construction) |
+
+On the scene-contract basis the S03 operator (who performs `press` in the shot) is about 4 % taller on screen in the
+plan than in the runtime, and its head is about 0.06 NDC from where the runtime drew it: within the gate, and the size
+of difference the standing proxy against the runtime's pose is expected to make (not analysed further here).
 
 ## Limitations
 
@@ -168,9 +260,10 @@ holds it.
 ## Upstream engines and the activation path
 
 `UPSTREAM_ENGINES` names the four validation-only engines a character depends on, each with its manifest's version and
-contract (read through the engine registry), its production flag and `consumed: false`. The new production files import
+contract (read through the engine registry), its production flag and `consumed: false`. The contract files import
 none of these engines and no `modes.ts`; the test imports the four flag constants and holds `consumed` equal to each.
-Nothing is activated in Part VI.
+The one production module that loads one of them is `src/pipeline/character-plan.ts`, by a dynamic `import()` of the
+character-detail engine after its gate (validation mode only). Nothing is activated in Part VI.
 
 | Flag | Value | What would open it |
 |---|---|---|
@@ -190,6 +283,16 @@ section that names the engine records what it consumed.
   functions, every character spec under `config/characters/`, one character cast twice, cast order, isolation and
   frozen records, key ⇔ shot key, the character-detail switch, models off → stand-in recorded, the upstream table
   against the four flags, the import boundary.
+- `tests/character-plan.test.ts`: the gate (disabled never calls the injected importer; every ARCHIVE id with the
+  variable set throws, so do `production-opt-in` and an unknown mode), coverage against the Three.js builder's own
+  flags for every library character, the chest share against the builder's proportions, the sealed suit and the
+  visible long hair against `RENDERER_PROVIDES`, the pose convention (a rotation, facing and left side per heading),
+  the whole-shot schedule on S03 and a synthetic dolly (frame by frame in any order equals the whole shot, the hold,
+  one transition, cache order, identical JSON), gate G-B3 on S03 with negative controls, unfitted samples listed and
+  not compared, and the one-importer boundary: under `src/pipeline`, `src/core`, `src/lib` and the renderer engines the
+  engine's folder appears in code only in `src/pipeline/engines.ts` (the manifest) and inside `import(` in this module,
+  read from the TypeScript syntax tree so comments do not count, and with relative specifiers resolved from the file
+  that holds them (inside `src/engines` a sibling engine is reached by `../character-detail/…`).
 - `tests/character-production-rig.test.ts`: the bone list against the Blender modules a production run executes and the
   MakeHuman skeleton, with a negative control.
 - `tests/character-production-blender.test.ts` (heavy; skipped without the generation Blender or the MakeHuman
