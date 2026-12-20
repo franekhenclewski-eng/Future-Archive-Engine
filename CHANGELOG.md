@@ -30,13 +30,17 @@ numbered section means it is not tagged; tags and releases are the owner's.
 ### Graphify review of pull request 18 (81af4c7)
 
 - P18-1, STILL_OPEN (fixed): a line recorded with an upper-case extension (`voice/S01-0.WAV`) was used by neither the
-  audio stage (`file` provider) nor the preflight on Linux, though both took such a file as a take; on a
-  case-insensitive file system the audio stage's `existsSync` would find it and the preflight's listing would not
-  (read from the code, not run here). One helper, `voiceRecordings()` (audio engine 2.0.1, contract 1.1.0, additive),
-  now names a line's recording and the takes for both: the extension in any letter case, the line id exactly (a
-  `s01-0.wav` is no line's recording on any file system). Tests: `tests/preflight.test.ts` "a line recorded with an
-  upper-case extension (S01-0.WAV) is that line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a
-  line recorded with an upper-case extension, and the preflight agrees on every name".
+  audio stage (`file` provider) nor the preflight on Linux: its extension made it a recording, but its name excluded
+  it from the continuous takes and the line lookup only tried lower-case extensions, so it was neither a line file
+  nor a take (the stage failed with "No recorded voice for line S01-0"); on a case-insensitive file system the audio
+  stage's `existsSync` would find it and the preflight's listing would not (read from the code, not run here). One
+  helper, `voiceRecordings()` (audio engine 2.0.1, contract 1.1.0, additive), now names a line's recording and the
+  takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` is no line's recording on any
+  file system). Tests: `tests/preflight.test.ts` "a line recorded with an upper-case extension (S01-0.WAV) is that
+  line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an upper-case
+  extension, and the preflight agrees on every name". `NARRATION_VERSION` is unchanged (accepted edge case): a line
+  cut from a take and cached by the old code, for a project that also has such a file, would be reused until the
+  files in `voice/` change; that needs a cache made in the same container, and no project has a `voice/` folder.
 - P18-2, STILL_OPEN (fixed): the Jolt adapter restored a snapshot of a changed world with the same id and body and joint
   counts (other gravity, a resized body). The snapshot header now carries a hash of the whole parsed spec and `restore`
   refuses another one. The Rapier adapter's `restore` checks no spec at all; it is unchanged here (reported). Test:
@@ -44,12 +48,12 @@ numbered section means it is not tagged; tags and releases are the owner's.
   shape)".
 - P18-3, STILL_OPEN (fixed): `pngComplete` read the IHDR and IEND labels at fixed offsets, so a file of IHDR and IEND
   with no image data, a chunk that runs past the end or an IEND before the data passed as a kept frame. It now walks
-  the chunks: IHDR first with 13 bytes, at least one IDAT, IEND last, empty and at the end of the file. CRCs are not
-  checked (the record's SHA-256 pins the bytes). `pngImageHash` shares the walk; no cache or shot key changes (8,038
-  PNGs of a local `output/` folder pass and hash as before). Test:
-  `tests/frames.test.ts` "walks the chunks: IHDR first, image data, IEND last and at the end; a forged or broken
-  structure is no frame" (with a frame from ffmpeg; fresh Chromium and Blender 5.0.1 frames were checked with a probe,
-  and `tests/shot-render-frames.test.ts` keeps Chromium frames).
+  the chunks: IHDR first with 13 bytes, at least one IDAT with data (an empty IDAT alone is no image data), IEND
+  last, empty and at the end of the file. CRCs are not checked (the record's SHA-256 pins the bytes). `pngImageHash`
+  shares the walk; no cache or shot key changes (8,038 PNGs of a local `output/` folder pass and hash as before).
+  Test: `tests/frames.test.ts` "walks the chunks: IHDR first, image data, IEND last and at the end; a forged or
+  broken structure is no frame" (with a frame from ffmpeg; fresh Chromium and Blender 5.0.1 frames were checked with
+  a probe, and `tests/shot-render-frames.test.ts` keeps Chromium frames).
 - P18-4, STILL_OPEN (cleanup, fixed): Cycles shots and identity models that both need the production Blender gave two
   `renderer.blender` findings with the same subject and remedy. The preflight now gives one per Blender role, at the
   highest severity, naming each need and its consequence. Test: `tests/preflight.test.ts` "Cycles shots and identity
