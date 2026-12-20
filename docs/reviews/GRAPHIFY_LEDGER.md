@@ -137,6 +137,8 @@ coverage as incomplete. Tests were not run by Graphify. Graphify reported 2 find
 
 Coverage: status completed; scope incremental since `87449b1`; changed 4; inspected 4; not inspected 0; non-source 71; complete no; findings 2 (1 P2, 1 P3 bugs); re-checked unknown; not re-checked 5; re-raised none; source check run 156246081732, ledger prose (scope, changed, inspected, not inspected, non-source).
 
+Severity: P18-6 P2, P18-7 P3.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | P18-6 | `src/lib/media/encode-frames.ts`:110, `x264Capabilities` | A probe of x264's capabilities that fails is kept per binary as an empty list, so every later encode in the process gets no `asm=` setting and depends on the heap again | STILL_OPEN | Reproduced with the regression test on the old code (a stand-in ffmpeg that is missing, then killed, then ends without the line: the answer stays `[]`). Fixed in `10a167b`: a probe that could not start, or that ended with a non-zero exit before x264 printed its capability line, answers `[]` to its callers and is dropped from the cache, so the next call asks the same binary again; an answer, or an exit 0 with no capabilities (`none!`), is kept. Tests `tests/encode-equivalence.test.ts` "asks the same binary again after a probe that could not start or ended before x264 answered, then keeps the answer" (fails on the old code) and "keeps an answer without capabilities (none!, exit 0) once per binary". On this machine the arguments are the same before and after (the probe succeeds) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
@@ -164,6 +166,8 @@ posted for `87449b1` lists none). The code they name was unchanged from `81af4c7
 findings (3 P2 bugs, 2 cleanups).
 
 Coverage: status unfinished; scope whole; changed 227; inspected 44; not inspected 183; non-source unknown; complete no; findings 5 (3 P2 bugs, 2 cleanup suggestions); re-checked unknown; not re-checked unknown; re-raised none; source check run 156215807420, scope from its footer (first review).
+
+Severity: P18-1 P2, P18-2 P2, P18-3 P2, P18-4 cleanup, P18-5 cleanup.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -205,6 +209,8 @@ the label "Stage III Part VI (global stage 4) brief"). Graphify reported 1 findi
 
 Coverage: status completed; scope whole; changed 199; inspected 168; not inspected 31; non-source 165; complete no; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 156117229139, scope from its footer (first review), ledger prose (changed, inspected, not inspected, non-source).
 
+Severity: P17-1 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | P17-1 | `src/engines/character/system/gate.ts`:148, `characterGate` (C12) | C12 (lighting compatibility) is unblocked by the criterion J flag alone, so `stage1Accepted: true` reports lighting as ready to measure while no lighting acceptance is recorded | FALSE_POSITIVE | The condition is the same at `b4047b0` (line 144) and has been since `805c5d7`; this pull request rewrote only the label text of the method, the evidence and the doc comment. `stage1Accepted` records the acceptance of internal Stage 1 through its human review (criterion J), and that acceptance covers internal Stage 1 as a whole, its lighting included: `docs/ACCEPTANCE_GATE.md` "Verdict (2026-12-06): internal Stage 1 is accepted" (the look library with its lighting rigs is part of criterion A); `docs/character-system/STAGE2_QUALITY_GATE_STATUS.md` (C12) "Internal Stage 1 lighting is accepted, so this is no longer blocked"; `docs/character-system/VISUAL_QUALITY.md` (C12 and C13 stay `blocked` until internal Stage 1 J is accepted). With the flag set, C12 is `not-measured`, not passed, and the verdict stays `not-ready`. Pinned by `tests/character-system.test.ts` "never accepts on structure alone; internal Stage 1 (global stage 1) dependencies show as blocked while J is open", which passes at `2c2bb85` | [comment 7882552602](https://github.com/franekhenclewski-eng/future-archive-engine/pull/17#issuecomment-7882552602) | n/a |
@@ -234,6 +240,8 @@ Reviewed SHA `7aed1d06f698123d48ec15196ef4ee207c04263e`. Summary review 64200093
 files). Graphify reported 1 finding (1 cleanup, no bug).
 
 Coverage: status completed; scope whole; changed 3; inspected 3; not inspected 0; non-source unknown; complete yes; findings 1 (1 cleanup suggestion); re-checked unknown; not re-checked unknown; re-raised none; source check run 155550374797, scope from its footer (first review), ledger prose (changed, inspected, not inspected).
+
+Severity: P16-1 cleanup.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -279,6 +287,8 @@ P15-10 are in `96ce3ae`, that of P15-11 in `dfce8ea`. Each inline thread has a r
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 5 (3 P2, 2 P3 bugs); re-checked unknown; not re-checked 3; re-raised none; source check run 155446213549.
 
+Severity: P15-7 P2, P15-8 P2, P15-9 P2, P15-10 P3, P15-11 P3.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | P15-7 | `src/cli/lookdev-story-sheet.ts`:23, `storySheetGraph` | A frame whose aspect ratio differs from the tile's is stretched to the tile | FALSE_POSITIVE | The only caller, `lookdev-story`, tiles stills that `renderStills` makes at a profile of `src/engines/render/profiles.ts` (1080x1920, 810x1440, 540x960 or 360x640: all 9:16) into 270x480 tiles (9:16), so a frame is scaled, never stretched; the `scale` filter is the one `lookdev-story.ts` had at `42e1ce8` (line 55). `dfce8ea` states in `StorySheetLayout` that a tile has the frames' aspect ratio | [r4983109880](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#discussion_r4983109880) | yes |
@@ -294,6 +304,8 @@ Reviewed SHA `a8e926d386cac90f8a9fecd94390edd79f233919`. Graphify reported 3 fin
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 3 (3 P2 bugs); re-checked unknown; not re-checked 1; re-raised none; source check run 155413236924.
 
+Severity: P15-4 P2, P15-5 P2, P15-6 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | P15-4 | `src/engines/character/system/asset-import.ts`:124, `validateMhclo` | A `delete_verts` list of many overlapping full-mesh ranges makes validation take a very long time, because every listed vertex is put in a set | STILL_OPEN | fixed in `8a5b941` (the count merges the listed spans, `distinctInSpans`); the set came in with `abe5aa0`. Probe: 50 000 lines of `0 - 18999` took 11 405 ms with the module of `d1b0f9a` and 50 ms with the fix, both counting 19 000. Test `tests/appearance.test.ts` "counts the vertices of overlapping spans without a value per vertex, so many full-mesh ranges stay cheap" (span edge cases, and that file under 3 s); the file passes, 25 of 25 | [comment 7852475797](https://github.com/franekhenclewski-eng/future-archive-engine/pull/15#issuecomment-7852475797) | n/a |
@@ -306,6 +318,8 @@ Reviewed SHA `2c4e2de139c3a177ae9a4d804893303858c7b4a6`. Graphify reported 1 fin
 The adversarial reviewer of package FU-2 had noted the same wording as pre-existing and outside the package's brief.
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 1 (1 P2 bug); re-checked unknown; not re-checked 2; re-raised none; source check run 155403084542.
+
+Severity: P15-3 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -321,6 +335,8 @@ raise `FileNotFoundError` on it, and they differ only on a reversed range read w
 `RuntimeError` after), the intended change of this pull request; not a finding.
 
 Coverage: status completed; scope whole; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 2 (2 P2 bugs); re-checked unknown; not re-checked unknown; re-raised none; source check run 155394659956, scope from its footer (first review).
+
+Severity: P15-1 P2, P15-2 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -345,6 +361,8 @@ in that row (thread r4991754348, our reply 4991843493).
 
 Coverage: status completed; scope whole; changed 1; inspected 1; not inspected 0; non-source unknown; complete yes; findings 2 (2 P2 bugs); re-checked 1; not re-checked unknown; re-raised P14-1; source check run 156107826888, summary review 6416006672, ledger prose (re-raised).
 
+Severity: P14-2 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | P14-2 | `package.json`:37, `@types/node` 26.6.12 | The Node 26 types let the typecheck accept APIs that only Node 24 or later has, while the runtime is Node 22 (`engines` `>=22.12`), so such a call compiles and fails when it runs | STILL_OPEN | At `2ae3a84` the lock has `@types/node` 26.6.12, and `package.json` keeps `engines.node` at `>=22.12` (CI `node-version: 22`). Those types (installed in a scratch directory on 2026-12-20) declare `URLPattern` as a global (`web-globals/url.d.ts`), while `typeof URLPattern` is `undefined` on Node 22.23.5. The probe recorded under P14-1 (`new URLPattern(...)` compiles with 26.6.12 and throws `ReferenceError: URLPattern is not defined` on Node 22, and does not compile with the 22 types: TS2304) shows the defect. Not fixed: the update is declined. This is the runtime mismatch that review 1 did not report | [r4991754344](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4991754344) | no |
@@ -356,6 +374,8 @@ run 155360691193 (3/5, "review before merging"); its formal verification did not
 (1 P2 bug). It did not report the runtime mismatch.
 
 Coverage: status completed; scope whole; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 155360691193, scope from its footer (first review).
+
+Severity: P14-1 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -379,6 +399,8 @@ that row (thread r4991755203, our reply 4991843364).
 
 Coverage: status completed; scope whole; changed 1; inspected 1; not inspected 0; non-source unknown; complete yes; findings 2 (1 P1, 1 P2 bugs); re-checked 1; not re-checked unknown; re-raised P13-1; source check run 156107821913, summary review 6416009955, ledger prose (re-raised).
 
+Severity: P13-2 P1.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | P13-2 | `package.json`:32, `opentype.loadSync` (`src/engines/editing/text.ts`:15, `loadFont`) | With opentype.js 2, `loadSync` returns `undefined`, so the first font load of caption generation reads the names of `undefined` and throws, and subtitle generation fails | STILL_OPEN | At `7111574` the lock has `opentype.js` 2.0.2, and `src/engines/editing/text.ts` is the same as at `3b72502` (`loadFont` calls `opentype.loadSync`). With 2.0.2 (installed in a scratch directory on 2026-12-20), `loadSync` prints "DEPRECATED! migrate to: opentype.parse(...)" and returns `undefined` for a font of `assets/fonts`. The run recorded under P13-1 (with 2.0.2, 7 tests fail: 6 in `tests/editing.test.ts`, 1 in `tests/narration-qc.test.ts`) shows the failure. Not fixed: the update is declined. This is the font loading failure that review 1 did not report | [r4991755200](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4991755200) | no |
@@ -390,6 +412,8 @@ run 155360632112 (4/5, "review before merging"); its formal verification did not
 (1 P2 bug). It did not report the font loading failure.
 
 Coverage: status completed; scope whole; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 155360632112, scope from its footer (first review).
+
+Severity: P13-1 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -412,6 +436,8 @@ recorded in that row (thread r4991756126, our reply 4991843261).
 
 Coverage: status completed; scope whole; changed 1; inspected 1; not inspected 0; non-source unknown; complete yes; findings 2 (2 P2 bugs); re-checked 1; not re-checked unknown; re-raised P12-1; source check run 156107827315, summary review 6416002697, ledger prose (re-raised).
 
+Severity: P12-2 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | P12-2 | `package.json`:43, `typescript` 7.0.2 (`src/engines/deformation/correctives/contact4.ts`:641) | With TypeScript 7.0.2 the typecheck fails: TS7022 in `contact4.ts`, so `npm run typecheck` exits with an error | STILL_OPEN | At `5fabd7e` the lock has `typescript` 7.0.2, and `contact4.ts` is the same as at `332ef59`. `tsc --noEmit -p tsconfig.json` with 7.0.2 (installed in a scratch directory and run on the tree of `5fabd7e` on 2026-12-20) exits 1: `contact4.ts`(641,22): TS7022, `q` implicitly has type `any`. CI never reaches the typecheck, because the dependency gate fails first (P12-1). Not fixed: the update is declined. This is the typecheck failure that review 1 did not report | [r4991756124](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4991756124) | no |
@@ -423,6 +449,8 @@ run 155360567866 (3/5, "review before merging"); its formal verification did not
 (1 P2 bug). It did not report the typecheck failure.
 
 Coverage: status completed; scope whole; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 155360567866, scope from its footer (first review).
+
+Severity: P12-1 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -443,6 +471,8 @@ run 155360462307 (3/5, "review before merging"); its formal verification did not
 (2 P2 bugs).
 
 Coverage: status completed; scope whole; changed 1; inspected 1; not inspected 0; non-source unknown; complete yes; findings 2 (2 P2 bugs); re-checked unknown; not re-checked unknown; re-raised none; source check run 155360462307, summary review 6416001494, scope from its footer (first review).
+
+Severity: P11-1 P2, P11-2 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -479,6 +509,8 @@ Reviewed SHA `162e088791f2dcaa41b6fcc0ede5021bc9d1d2cd`. Inline review 641571151
 
 Coverage: status unfinished; scope unknown; changed 171; inspected 78; not inspected 93; non-source unknown; complete no; findings 6 (6 P2 bugs); re-checked unknown; not re-checked 3; re-raised none; source check run 155345588141.
 
+Severity: R16-1 P2, R16-2 P2, R16-3 P2, R16-4 P2, R16-5 P2, R16-6 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | R16-1 | `scripts/lib/verify-steps.mjs`:80, `STEPS` (F12) | The secret scan F12 is not required in the full tier, so a local pass is possible without it | FALSE_POSITIVE; DUPLICATE of G7-9 | Line 80 still gives F12 `tiers: { full: false }`: the two commits that touch the file in `46cbd1e..162e088`, `c27b4ee` and `97c7c53`, change only F6. Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required (it passed on 162e088); a leak that F12 finds fails the local verdict, required or not. The pin passes at 162e088: `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify"; see "Recurring claims" | [r4981399874](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4981399874) | yes |
@@ -494,6 +526,8 @@ Reviewed SHA `59c1b092217daf8182b721d7d378f7bf03066084`. Inline review 641510255
 
 Coverage: status unfinished; scope unknown; changed 170; inspected 84; not inspected 86; non-source unknown; complete no; findings 3 (3 P2 bugs); re-checked unknown; not re-checked 10; re-raised none; source check run 155321276374.
 
+Severity: R15-1 P2, R15-2 P2, R15-3 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | R15-1 | `scripts/lib/deps-checks.mjs`:627, `npmLockProblems` (`bundleDependencies`) | A lock entry with `bundleDependencies: true` makes the npm lock check report that the gate needs an update for this npm, instead of its findings | FALSE_POSITIVE; DUPLICATE of R14-4 | `scripts/lib/deps-checks.mjs` unchanged since 46cbd1e (no commit touches it in `46cbd1e..59c1b09`); at 59c1b09 the arborist of npm 10.9.9 (8.0.5) turns `true` into `["b"]` before `new Set` reads it, and `npmLockProblems` reports both per-edge findings, without the generic line (probe); the pin of `4a2de09` passes at 59c1b09 (79 of 79 in the file): `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged"; see "Recurring claims" | [r4980965068](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4980965068) | yes |
@@ -505,6 +539,8 @@ Coverage: status unfinished; scope unknown; changed 170; inspected 84; not inspe
 Reviewed SHA `46cbd1e0a2f4a25faf7abea25eb1bf099144cef6`. Inline review 6411476995; summary review 6347049798. Graphify reported 10 findings (9 bugs and 1 cleanup) and marked 3 earlier findings as not re-checked. The fixes are in `c27b4ee` to `1ec0dc8`; test titles of this review are quoted as they read at `1ec0dc8`. The replies were posted on 2026-12-18: one in each of the seven inline threads, which are resolved, and comment [7848082508](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7848082508) for R14-8, R14-9 and C14.
 
 Coverage: status unfinished; scope unknown; changed 163; inspected 72; not inspected 91; non-source unknown; complete no; findings 10 (8 P2, 1 P3 bugs, 1 cleanup suggestion); re-checked unknown; not re-checked 3; re-raised none; source check run 155173826779.
+
+Severity: R14-1 P2, R14-4 P2, R14-2 P2, R14-8 unknown, R14-7 P2, R14-3 P2, R14-6 P2, R14-5 P2, R14-9 unknown, C14 cleanup.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -525,6 +561,8 @@ Reviewed SHA `2ee1cb5a6087ddbde87b60640ce2fda7310a5c06`. Inline review 641036900
 
 Coverage: status unfinished; scope unknown; changed 163; inspected 74; not inspected 89; non-source unknown; complete no; findings 3 (3 P2 bugs); re-checked unknown; not re-checked 5; re-raised none; source check run 155129930228.
 
+Severity: R13-2 P2, R13-3 P2, R13-1 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | R13-2 | `scripts/lib/verify-run.mjs`:153, `removeScratch` | One scratch directory that cannot be deleted stops the removal of the others at exit | STILL_OPEN | fixed in `d741267`; test `tests/verify.test.ts` "removeScratch() with no argument removes every other directory when one will not go, keeps that one listed, and throws its error" | [r4977326422](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4977326422) | yes |
@@ -536,6 +574,8 @@ Coverage: status unfinished; scope unknown; changed 163; inspected 74; not inspe
 Reviewed SHA `27d582f87a96f5d936fdfcb43c5946b44909ae20`. Inline review 6409760351; summary review 6347049798. Graphify reported 5 findings.
 
 Coverage: status unfinished; scope unknown; changed 163; inspected 67; not inspected 96; non-source unknown; complete no; findings 5 (5 P2 bugs); re-checked unknown; not re-checked 14; re-raised none; source check run 155105529732.
+
+Severity: R12-1 P2, R12-4 P2, R12-2 P2, R12-3 P2, R12-5 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -550,6 +590,8 @@ Coverage: status unfinished; scope unknown; changed 163; inspected 67; not inspe
 Reviewed SHA `81dd6bdec652fc8ab5083b2efad8d5df9a688077`. Inline review 6408983352; summary review 6347049798. Graphify reported 14 findings. G7-43 to G7-48 are numbered in the order of their comment ids (the replies name them by line).
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 14 (9 P2, 2 P3, 1 unranked bugs, 2 cleanup suggestions); re-checked unknown; not re-checked 5; re-raised none; source check run 155074186251.
+
+Severity: G7-43 P2, G7-44 P2, G7-45 P2, G7-46 P2, G7-47 P3, G7-48 unknown, S11-1 unknown, S11-2 unknown, S11-3 unknown, S11-4 unknown, S11-5 unknown, S11-6 cleanup, S11-7 cleanup, S11-8 unknown.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -574,6 +616,8 @@ Reviewed SHA `d771c79bfe4c0c05f0c0deddfb2e4b62df8cef3e`. Inline reviews 64082707
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 5 (4 P2, 1 P3 bugs); re-checked 1; not re-checked 9; re-raised none; source check run 155046724055.
 
+Severity: G7-40 P3, G7-41 P2, G7-42 P2, R10 unknown, PR7-8 unknown.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | G7-40 | `src/cli/main.ts` (file-level comment), `stills --quality` | `stills --quality` with an unknown name passes undefined to the renderer instead of an error | STILL_OPEN | fixed in `81dd6bd`; test `tests/cli-commands.test.ts` "stills refuses an unknown --quality before it renders, naming the qualities" | [r4975750871](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4975750871) | yes |
@@ -587,6 +631,8 @@ Coverage: status completed; scope unknown; changed unknown; inspected unknown; n
 Reviewed SHA `e3ae1775176c60131b0db6fbabd12e85c5c74c46`. Inline review 6407871938; summary review 6347049798. Graphify reported 10 findings.
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 10 (5 P2, 4 P3 bugs, 1 cleanup suggestion); re-checked 1; not re-checked 10; re-raised none; source check run 155031103682.
+
+Severity: G7-36 P2, G7-37 P2, G7-38 P2, G7-39 P2, R9 unknown, PR7-7 unknown.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -602,6 +648,8 @@ Coverage: status completed; scope unknown; changed unknown; inspected unknown; n
 Reviewed SHA `ded77a4d19d276b5984d313fa44cb2b418b8ddee`. Inline review 6407534841; summary review 6347049798. Graphify reported 11 findings.
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 11 (1 P1, 7 P2, 1 P3 bugs, 2 cleanup suggestions, 1 preexisting, not counted); re-checked 3; not re-checked 10; re-raised none; source check run 155016228435.
+
+Severity: G7-34 P2, G7-33 P2, G7-31 P2, G7-32 P2, G7-35 P3, R8-R5-render-186 unknown, R8-P1-production-447 P1, R8-runner-119 unknown, PR7-6 unknown.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -621,6 +669,8 @@ Reviewed SHA `71e9801f37c6191c56e4777da9de3e1cdb7fb0af`. Inline review 640464762
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 13 (6 P2, 4 P3, 1 unranked bugs, 2 cleanup suggestions); re-checked unknown; not re-checked 3; re-raised none; source check run 154893671876.
 
+Severity: G7-30 P2, G7-26 P2, G7-27 P2, G7-28 P2, G7-29 P3, PR7-3 unknown, PR7-4 unknown, PR7-5 unknown.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | G7-30 | `scripts/lib/verify-steps.mjs`:281, `GATES` (`.py`) | Any `.py` change makes the Blender skip gate block a pass, even outside the Blender code | FALSE_POSITIVE | The unanchored rule is documented in `docs/TESTING.md`; pin added in `0af0da0`: `tests/verify.test.ts` "requires the Blender-gated tests when the branch changes Blender code". An opposite gap found while checking was fixed in `e9a4319` | [r4972846840](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4972846840) | yes |
@@ -638,6 +688,8 @@ Reviewed SHA `1fa4e168752f1fa76f6b6d2f9b589596c51ac45b`. Inline reviews 64044794
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 3 (1 P2, 1 P3, 1 unranked bugs); re-checked unknown; not re-checked 7; re-raised none; source check run 154885324414.
 
+Severity: G7-24 P3, G7-25 P2, R6 unknown.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | G7-24 | `src/cli/main.ts` (file-level comment), `retitle` | With FAE_PROJECTS_DIR set, `retitle` prints a git step for the repository's `projects/` instead of the scratch tree | STILL_OPEN | fixed in `8bdef23` and `ba166d9`; tests `tests/paths.test.ts` "retitle --rename in a scratch tree names that tree and no git step for projects/" and `tests/identity.test.ts` "after retitle --rename, a tracked tree gets the git step however FAE_PROJECTS_DIR spells it" | [r4972708691](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4972708691) | yes |
@@ -649,6 +701,8 @@ Coverage: status completed; scope unknown; changed unknown; inspected unknown; n
 Reviewed SHA `3ed9d6119c94072b1f0f09e58d7a508019f1193c`. Inline review 6404334943; summary review 6347049798. Graphify reported 7 findings. Also raised in this review: R8-R5-render-186 (row under review 8).
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 7 (5 P2, 2 P3 bugs); re-checked unknown; not re-checked 5; re-raised R8-R5-render-186; source check run 154878266952, ledger prose (re-raised).
+
+Severity: G7-20 P2, G7-21 P2, G7-22 P3, G7-23 P3, PR7-1 unknown, PR7-2 unknown.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -665,6 +719,8 @@ Reviewed SHA `04e112c5662c8548deb40652e5ffe1101ec8bf89`. Summary review 63470497
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 5 (4 P2 bugs, 1 cleanup suggestion); re-checked unknown; not re-checked 8; re-raised none; source check run 154643453651.
 
+Severity: G7-15 P2, G7-16 P2, G7-17 P2, G7-18 P2, G7-19 cleanup.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | G7-15 | `src/pipeline/dir-lock.ts`:330, `dirLockHolder` / `dirLockOwnerEnded` | A lock on another host that cannot be read counts as ended, so its run can be taken over | STILL_OPEN | fixed in `19604a8` and `1cacab0` (the effect was in `fae status`); test `tests/dir-lock.test.ts` "tells a lock that cannot be read from no lock: a run it cannot check has not ended while one is there", and two in `tests/run-lifecycle.test.ts` | [comment 7829236006](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7829236006) | n/a |
@@ -678,6 +734,8 @@ Coverage: status completed; scope unknown; changed unknown; inspected unknown; n
 Reviewed SHA `50dbcfd78cc6c0e6a0f22e357f8d9aaa41e2ecbb`. Inline reviews 6398874882 and 6398875371; summary review 6347049798. Graphify reported 8 findings. Also raised in this review: C-18 (row under review 2) and 1 of the 3 findings of C-23.
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 8 (8 P2 bugs); re-checked 1; not re-checked 7; re-raised C-18; source check run 154610424262, ledger prose (re-raised).
+
+Severity: G7-11 P2, G7-12 P2, G7-13 P2, G7-14 P2, C-21 P2, C-22 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -694,6 +752,8 @@ Reviewed SHA `9a29626871c1a6bf4078a97e775fb244da50cfdf`. Inline review 639737918
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 8 (7 P2 bugs, 1 cleanup suggestion); re-checked unknown; not re-checked 8; re-raised C-21; source check run 154545987198, ledger prose (re-raised).
 
+Severity: G7-9 P2, G7-10 P2, C-18 unknown, C-19 unknown, C-20 unknown, C-23 unknown.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | G7-9 | `scripts/lib/verify-steps.mjs`:80, `STEPS` (F12) | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | FALSE_POSITIVE | Intended and documented (`docs/TESTING.md`, F12 row); CI requires its `secret-scan` job. `tests/verify.test.ts` asserts it (at HEAD: "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify") | [r4966923475](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4966923475) | yes |
@@ -708,6 +768,8 @@ Coverage: status completed; scope unknown; changed unknown; inspected unknown; n
 Reviewed SHA `05a6fc64eacb1bbb41cf0e792c2187326b7c8486`. Inline review 6347067162; summary review 6347049798. Graphify reported 8 findings.
 
 Coverage: status completed; scope whole; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 8 (6 P2, 1 P3 bugs, 1 cleanup suggestion); re-checked unknown; not re-checked unknown; re-raised none; source check run 152374982636, scope from its footer (first review).
+
+Severity: G7-1 P2, G7-4 P2, G7-2 unknown, G7-3 unknown, G7-5 cleanup, G7-6 unknown, G7-7 unknown, G7-8 unknown.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -741,6 +803,8 @@ Reviewed SHA `8469cf9bc5ac3fb9acf92c64f73fe84c4d3bb578`. Summary review 63318666
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 5 (4 P2 bugs, 1 cleanup suggestion); re-checked unknown; not re-checked 4; re-raised none; source check run 151818196112.
 
+Severity: C-11 P2, C-12 P2, C-13 P2, C-14 P2, C-17 cleanup.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | C-11 | `src/pipeline/dir-lock.ts`:235, `createWhole` | Without hard links, a lock that cannot be synced or read back and then fails to close stays in place while the run reports an error | FIXED_LATER | Reproduced at 8469cf9; fixed in `a4cc242`, refined in `66c0e27`; the unsynced-close test in `tests/dir-lock.test.ts` (its fstatFails case) | [comment 7839102056](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7839102056) | n/a |
@@ -755,6 +819,8 @@ Reviewed SHA `fc993c7d0db86d44063ca42f342005175a103157`. Inline review 633401143
 
 Coverage: status completed; scope unknown; changed 11; inspected 11; not inspected 0; non-source 3; complete unknown; findings 4 (1 P2, 1 P3 bugs, 2 cleanup suggestions); re-checked unknown; not re-checked 2; re-raised none; source check run 151780503095, summary review 6331866687.
 
+Severity: H6-7 P2, H6-8 P3, H6-9 cleanup, H6-10 cleanup.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | H6-7 | `src/pipeline/dir-lock.ts`:187, `createWhole` | Without hard links, lock creation now fails when fsync is rejected, where it used to succeed | not recorded (outcome on record) Later: FIXED_LATER at `1ec0dc8` | Outcome on record (reply): fixed in `79b1bec`: an fsync error meaning the file cannot be synced no longer fails creation; case with fsync rejected (EINVAL, EROFS) in `tests/dir-lock.test.ts`. Later, at `1ec0dc8`: fixed in `79b1bec`, a descendant of `fc993c7`: an fsync rejected with EINVAL, EROFS, ENOTSUP, EOPNOTSUPP or ENOSYS no longer fails lock creation. The test of `6e834e7` with the cases `79b1bec` added for a rejected fsync (then titled "neither holds nor reports as failed a lock whose write only fails at sync or close (no hard links)") fails with the `dir-lock.ts` of `fc993c7` ("fsync failed: EINVAL") and passes with its own. At HEAD, `tests/dir-lock.test.ts` "keeps a synced lock whose close fails, and fails leaving no lock of its own when the write fails at sync or at an unsynced close (no hard links)" passes, and fails the same way when every fsync error is thrown again. | [r4915715596](https://github.com/franekhenclewski-eng/future-archive-engine/pull/6#discussion_r4915715596) | yes |
@@ -768,6 +834,8 @@ Reviewed SHA `20bf32f384538415b25dfd4f1c0bb9c8e74411d6`. Inline review 633333931
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 2 (1 P2, 1 P3 bugs); re-checked unknown; not re-checked 3; re-raised none; source check run 151753161756.
 
+Severity: H6-5 P2, H6-6 P3.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | H6-5 | `tests/character-detail-boundary.test.ts`:127, `imported` | An import after a semicolon or a block header on the same line is not seen by the scan | not recorded (outcome on record) Later: FIXED_LATER at `1ec0dc8` | Outcome on record (reply): fixed in `fc993c7`; new sample lines in `tests/character-detail-boundary.test.ts` fail on the old scanner. Later, at `1ec0dc8`: fixed in `fc993c7`, a descendant of `20bf32f`. A probe on `x = 1; import appearance_gen`, `try: import mh` and `if True: import mh` flags none of them at `16abd05`, `6e834e7` and `20bf32f`, and each from `fc993c7` on. `tests/character-detail-boundary.test.ts` "its Blender scripts load no module of another engine but the character engine’s vertex_labels.py" passes at HEAD and fails when the scan reads import statements only at the start of a line. | [r4915179474](https://github.com/franekhenclewski-eng/future-archive-engine/pull/6#discussion_r4915179474) | yes |
@@ -779,6 +847,8 @@ Reviewed SHA `6e834e7ead47332fb8776f20540a4319665056e9`. Inline review 633262977
 
 Coverage: status completed; scope unknown; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 3 (1 P2, 1 P3 bugs, 1 cleanup suggestion); re-checked unknown; not re-checked 3; re-raised C-25; source check run 151724409071, ledger prose (re-raised).
 
+Severity: H6-3 P2, H6-4 P3.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | H6-3 | `src/engines/character/generation/blender/vertex_labels.py`:17, `dominant_labels` | A vertex whose only group memberships have weight 0 gets that group's label instead of none | not recorded (outcome on record) Later: FIXED_LATER at `1ec0dc8` | Outcome on record (reply): fixed in `20bf32f` (weight 0 never wins); the case `dominant_labels_is_shared` in `tests/blender/face_corrections.py` (run by `tests/face-corrections-blender.test.ts`) pins the new rule. Later, at `1ec0dc8`: fixed in `20bf32f`, a descendant of `6e834e7`. A probe with stand-in objects (a vertex only in a group of weight 0, one in a group of weight 0 and then one of weight 0.2, one in none) gives the labels head, jaw and none at `16abd05` and `6e834e7`, and none, jaw and none at `20bf32f` and HEAD. With Blender present, `tests/face-corrections-blender.test.ts` "lid follow, signed measurement, axis search and eye drivers behave on a test rig" passes at HEAD and, with the best weight starting at -1.0 again, fails on the case `dominant_labels_is_shared`. | [r4914613156](https://github.com/franekhenclewski-eng/future-archive-engine/pull/6#discussion_r4914613156) | yes |
@@ -789,6 +859,8 @@ Coverage: status completed; scope unknown; changed unknown; inspected unknown; n
 Reviewed SHA `16abd0520cc5c812571e6f97d56bef26618d0e0b`. Inline review 6331871820; summary review 6331866687. Graphify reported 3 findings.
 
 Coverage: status completed; scope whole; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 3 (2 P2 bugs, 1 cleanup suggestion); re-checked unknown; not re-checked unknown; re-raised none; source check run 151694594014, scope from its footer (first review).
+
+Severity: H6-1 P2, H6-2 P2, C-25 cleanup.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -805,6 +877,8 @@ Summary review 6330674200 and one inline review.
 Reviewed SHA `702ef0b39d8fcf1779699a1ca8ec6524cf467df7`. Inline review 6330695911; summary review 6330674200. Graphify reported 1 finding.
 
 Coverage: status completed; scope whole; changed 19; inspected 19; not inspected 0; non-source 4; complete yes; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 151645804297, summary review 6330674200, scope from its footer (first review).
+
+Severity: H5-1 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -832,6 +906,8 @@ Reviewed SHA `8f3155d5b8312929cd78db499ccce774c15d752e`. Inline review 632852699
 
 Coverage: status completed; scope unknown; changed 2; inspected 2; not inspected 0; non-source 3; complete unknown; findings 2 (2 P2 bugs, 1 preexisting, not counted); re-checked unknown; not re-checked 2; re-raised none; source check run 151558968303, summary review 6327685202.
 
+Severity: H4-3 P2, H4-4 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | H4-3 | `tests/appearance-cache.test.ts`:248, one-run-per-directory test | The test's next-run check passes on reused output, so it never shows that the next build ran | FIXED_LATER | fixed in `c34a51d`: the follow-up run's build is asserted in `tests/appearance-cache.test.ts`; re-checked on `main` at `d3a7b7e` | [r4911355207](https://github.com/franekhenclewski-eng/future-archive-engine/pull/4#discussion_r4911355207) | yes |
@@ -842,6 +918,8 @@ Coverage: status completed; scope unknown; changed 2; inspected 2; not inspected
 Reviewed SHA `a6f82aa2502309b29890d7a136805f6dafc1d823`. Inline review 6327697338; summary review 6327685202. Graphify reported 2 findings.
 
 Coverage: status completed; scope whole; changed unknown; inspected unknown; not inspected unknown; non-source unknown; complete unknown; findings 2 (1 P2 bug, 1 cleanup suggestion); re-checked unknown; not re-checked unknown; re-raised none; source check run 151528739618, scope from its footer (first review).
+
+Severity: H4-1 P2, H4-2 cleanup.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -857,6 +935,8 @@ Summary review 6327491085 only.
 Reviewed SHA `968d54499023abf14abe8f837a00c46c9b7a70bc`. Summary review 6327491085 only. Graphify reported 1 finding.
 
 Coverage: status completed; scope whole; changed 8; inspected 8; not inspected 0; non-source 3; complete yes; findings 1 (1 P2 bug); re-checked unknown; not re-checked unknown; re-raised none; source check run 151520332500, summary review 6327491085, scope from its footer (first review).
+
+Severity: H3-1 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -875,6 +955,8 @@ Summary review 6319728681 only: Graphify posted no inline comments on PR #1, and
 Reviewed SHA `431be159b3b7d74e7a13bb3e1069463df3e6e1f0`. Summary review 6319728681 only (as for every review of PR #1). Graphify reported 7 findings. PR #3 numbered the six bugs 1 to 6 and recorded their outcomes.
 
 Coverage: status unfinished; scope unknown; changed 445; inspected 27; not inspected 418; non-source unknown; complete no; findings 7 (6 P2 bugs, 1 cleanup suggestion); re-checked unknown; not re-checked 6; re-raised none; source check run 151497803566.
+
+Severity: PR3#1 P2, PR3#2 P2, PR3#3 P2, PR3#4 P2, PR3#5 P2, PR3#6 P2, C-7 cleanup.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -907,6 +989,8 @@ Reviewed SHA `cbfff51e1173f3b5a9ef3418d6a8c2c189aaea84`. Summary review 63197286
 
 Coverage: status unfinished; scope unknown; changed 443; inspected 23; not inspected 420; non-source unknown; complete no; findings 5 (5 P2 bugs); re-checked unknown; not re-checked 7; re-raised C-24 item 7, C-24 item 17; source check run 151331846545, ledger prose (re-raised).
 
+Severity: C-24 item 18 P2, C-24 item 19 P2, C-24 item 20 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | C-24 item 18 | `src/engines/character/generation/blender/appearance_gen.py`:263, `recolour` | The region recolour path divides by a cluster luminance that is zero for an empty region | not recorded (no classification posted) Later: FALSE_POSITIVE at `1ec0dc8` | None on record; no classification posted. Later, at `1ec0dc8`: `recolour` is unchanged since `cbfff51`. The divisor is floored at 1e-4 (`appearance_gen.py`:270) and an empty k-means region keeps its centre (line 262), so nothing divides by zero. A probe gives finite output in 5 synthetic cases, fewer distinct levels than colours included, and finds a region under the floor in none of 27 runs: the 9 catalogue clothing diffuse textures, each recoloured with 2, 3 and 4 colours (the 2-colour set is the `shoes01` tint of `config/characters/e2e/recolour/e2e-01-recolour.json`; the 3- and 4-colour sets are made up). (A pure-black region would scale near-black pixels up: not this claim, and no catalogue texture has one.) No pinning test (probe only). | summary only | n/a |
@@ -934,6 +1018,8 @@ Reviewed SHA `9c524f5585d4e3a6d3aff2ad9c9f858cc544f96c`. Summary review 63197286
 
 Coverage: status unfinished; scope unknown; changed 442; inspected 26; not inspected 416; non-source unknown; complete no; findings 3 (3 P2 bugs); re-checked unknown; not re-checked 7; re-raised none; source check run 151276521269.
 
+Severity: C-24 item 11 P2, C-24 item 12 P2, C-24 item 13 P2.
+
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | C-24 item 11 | `src/pipeline/exchange.ts`:71, `nearestMap` | The nearest-vertex lookup stops at the first grid ring that has a candidate (the claim of PR3#4) | not recorded (no classification posted) Later: FIXED_LATER at `1ec0dc8`; DUPLICATE of PR3#4 | fixed in `968d544` and `02f6e96` (see PR3#4). no classification posted. Later, at `1ec0dc8`: `968d544` and `02f6e96` are ancestors of HEAD and not of `9c524f5`. Tests `tests/exchange.test.ts` "finds the nearest source when a farther one lies in the first ring (review of PR #1)" and "finds the nearest source beyond the widest grid cube, or with nothing inside it (fifth automated review)" pass at HEAD. With both fixes reversed the first fails (source 0 returned, not the nearer source 1); with `02f6e96` alone reversed the second fails the same way. | summary only | n/a |
@@ -945,6 +1031,8 @@ Coverage: status unfinished; scope unknown; changed 442; inspected 26; not inspe
 Reviewed SHA `c256f24f998dc28b347651f7c580ab5b6a5dc5d4`. Summary review 6319728681. Graphify reported 7 findings. Also raised in this review: C-24 item 1, and 2 of the 9 findings of C-24 item 22.
 
 Coverage: status unfinished; scope unknown; changed 442; inspected 23; not inspected 419; non-source unknown; complete no; findings 7 (7 P2 bugs); re-checked unknown; not re-checked 8; re-raised C-24 item 1; source check run 151260302416, ledger prose (re-raised).
+
+Severity: C-24 item 7 P2, C-24 item 8 P2, C-24 item 9 P2, C-24 item 10 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
@@ -983,6 +1071,8 @@ Coverage: status unfinished; scope unknown; changed 441; inspected 30; not inspe
 Reviewed SHA `f4f8f9c1c920c5a86485f8e850d5f4ce3339dcc3`. Summary review 6319728681. Graphify reported 4 findings. Also raised in this review: C-24 item 1, C-24 item 13 (as a clause of the summary) and C-24 item 17.
 
 Coverage: status unfinished; scope whole; changed 436; inspected 25; not inspected 411; non-source unknown; complete no; findings 4 (4 P2 bugs); re-checked unknown; not re-checked unknown; re-raised C-24 item 1, C-24 item 13, C-24 item 17; source check run 151065058319, scope from its footer (first review), ledger prose (re-raised).
+
+Severity: C-24 item 21 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|

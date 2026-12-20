@@ -208,6 +208,37 @@ describe('Graphify ledger: the real file and the format rules', () => {
     );
   });
 
+  it('Severity lines: required from pull request 18 on for a review with rows, one entry per row, and an open P1 is high-risk', () => {
+    const text = fs.readFileSync(LEDGER, 'utf8');
+    const m = L.model(text, () => null);
+    const ownRows = (v: (typeof m.reviews)[number]) => m.rows.filter((r) => r.pr === v.pr && r.review === v.sha);
+    expect(L.LEDGER_REQUIREMENTS.requireCoverage).toBe(true);
+    expect(m.reviews.filter((v) => v.pr >= 18 && ownRows(v).length > 0 && !v.severity).map((v) => v.sha)).toEqual([]);
+    expect(m.reviews.flatMap((v) => (v.severity?.problems ?? []).map((p) => `${v.sha}: ${p}`))).toEqual([]);
+    for (const v of m.reviews.filter((x) => x.severity))
+      expect([...(v.severity?.map.keys() ?? [])].sort()).toEqual(
+        ownRows(v)
+          .map((r) => r.id)
+          .sort(),
+      );
+    expect(m.reviews.filter((v) => v.severity).length).toBeGreaterThan(0);
+    expect(L.metrics(m).highRisk.open).toContain('P13-2');
+    // negative control: without its Severity line, a review of pull request 18 is refused under the ledger's requirements
+    const line = m.reviews.find((v) => v.sha === '81af4c7')?.severity?.line ?? 0;
+    expect(line).toBeGreaterThan(0);
+    const without = text
+      .split('\n')
+      .filter((_, i) => i + 1 !== line)
+      .join('\n');
+    expectHas(
+      L.lifecycleProblems(
+        L.model(without, () => null),
+        L.LEDGER_REQUIREMENTS,
+      ),
+      /^review 81af4c7 .*no Severity line$/,
+    );
+  });
+
   // The old checker's expected lists on its own fixtures (before the Open rules moved into the lifecycle rules, §9 of
   // the design): every line they named is still reported, with the Open messages in the new wording.
   const OLD_FIXTURE_2 = [
@@ -839,6 +870,11 @@ describe('Graphify ledger: coverage and severity of each review', () => {
     expectHas(lp(mk('Severity: P18-1 high, P18-2 P2.')), /is not "<id> <severity>"/);
     expectHas(lp(mk(null), { requireCoverage: true }), /no Severity line/);
     expect(lp(mk(null, 17), { requireCoverage: true })).toEqual([]); // history: optional
+    // a review with no row of its own (no finding, or only repeats) needs no Severity line; the one before it still does
+    const noRows: Spec = { reviews: [...mk(null).reviews, { pr: 18, sha: 'c2c2c2c', n: 2, intro: [COV({ findings: 0, scope: 'incremental since `c1c1c1c`', complete: 'no' })], rows: [] }] };
+    const problems = lp(noRows, { requireCoverage: true });
+    expectNot(problems, /c2c2c2c.*no Severity line/);
+    expectHas(problems, /c1c1c1c.*no Severity line/);
   });
 
   it('a Coverage line written by coverageLine parses back, with complete derived and unknown kept', () => {

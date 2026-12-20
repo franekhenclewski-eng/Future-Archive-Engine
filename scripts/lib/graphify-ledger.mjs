@@ -50,11 +50,11 @@ export const FORWARD_FROM_PR = 18;
 /**
  * What the real ledger must already record for every review and claim row. The Relation column of "Recurring claims"
  * and the Coverage lines are required from the change that writes them for the whole file on; until then a missing one
- * is no problem. The Relation column is written for every row, and a Coverage line for every review; `requireCoverage`
- * also requires the Severity lines of pull request 18 on, so it is switched on with them. `reconcile` compares the
- * findings Graphify counted with the rows only once every review states its count, so it is always on.
+ * is no problem. The Relation column is written for every row, a Coverage line for every review and a Severity line for
+ * every review of pull request 18 on that has rows (`requireCoverage` requires both). `reconcile` compares the findings
+ * Graphify counted with the rows only once every review states its count, so it is always on.
  */
-export const LEDGER_REQUIREMENTS = Object.freeze({ requireCoverage: false, requireRelation: true, reconcile: true });
+export const LEDGER_REQUIREMENTS = Object.freeze({ requireCoverage: true, requireRelation: true, reconcile: true });
 
 // ---------------------------------------------------------------- Markdown tables
 
@@ -785,12 +785,13 @@ export function lifecycleProblems(m, ctx = {}) {
       )
         bad.push(`${tag}: findings ${rv.coverage.findings} is not rows ${tableIds.length} + group extras ${extra} + re-raised ${rv.coverage.reRaised.length}`);
     }
+    // required from pull request 18 on, for a review with rows of its own: one with none (no finding, or only repeats) has nothing to grade
     if (rv.severity) {
       for (const p of rv.severity.problems) bad.push(`${tag}: Severity: ${p}`);
       const tableIds = new Set(m.rows.filter((r) => r.pr === rv.pr && r.review === rv.sha).map((r) => r.id));
       for (const id of rv.severity.map.keys()) if (!tableIds.has(id)) bad.push(`${tag}: Severity names ${id}, which is not a row of this review`);
       for (const id of tableIds) if (!rv.severity.map.has(id)) bad.push(`${tag}: Severity has no entry for ${id}`);
-    } else if (ctx.requireCoverage && rv.pr >= FORWARD_FROM_PR) bad.push(`${tag}: no Severity line`);
+    } else if (ctx.requireCoverage && rv.pr >= FORWARD_FROM_PR && m.rows.some((r) => r.pr === rv.pr && r.review === rv.sha)) bad.push(`${tag}: no Severity line`);
   }
   // Recurring claims: relation values; a row sits in one claim row; no same-defect link inside a separate-defects row
   const seen = new Map();
