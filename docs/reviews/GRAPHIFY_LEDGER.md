@@ -139,7 +139,7 @@ parser both use.
   quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`; those in
   review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull requests 11 to 14,
   as they read at `f13564f`; those of pull request 16, as they read at `274657e`; those of pull request 17, as they read
-  at `2c2bb85`; those of pull request 18, as they read at `beb086d`. A probe test kept in a scratch copy, not committed, is named as such.
+  at `2c2bb85`; those of pull request 18, as they read at `beb086d` (review 4: at `229c526`). A probe test kept in a scratch copy, not committed, is named as such.
 - **Thread**: the inline review thread (`r…`), the pull request comment that classified a summary finding, the pull
   request description that recorded the outcome, or "summary only" when the finding was only in Graphify's summary
   and no reply answered it.
@@ -171,8 +171,8 @@ each `Later:` note in order, the latest deciding, and then each `State:` note th
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
-  `9aa19c5`) and reviews 1 to 3 of PR #18 (`81af4c7`, `87449b1`, `1e26298`); "Metrics" below counts their findings
-  and rows. A row is one distinct finding (a row whose text is
+  `9aa19c5`) and reviews 1 to 5 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`); "Metrics" below
+  counts their findings and rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
@@ -191,31 +191,31 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 56; coverage complete 7, partial 21, unknown 28; status completed 41, unfinished 15 |
+| Reviews recorded | 58; coverage complete 7, partial 23, unknown 28; status completed 43, unfinished 15 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 232 = 216 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 195 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 149: 106 real defects, 37 false claims, 6 unconfirmed |
-| Decided claims that held | 106 of 143 (74 %) |
-| Claims by state | DETECTED 6, TRIAGED 10, FIXED 21, VERIFIED 75, FALSE_POSITIVE 37 |
-| Rows by state | DETECTED 6, TRIAGED 10, FIXED 25, VERIFIED 82, FALSE_POSITIVE 72 |
+| Findings as Graphify counted them | 238 = 222 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 201 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 155: 111 real defects, 38 false claims, 6 unconfirmed |
+| Decided claims that held | 111 of 149 (74 %) |
+| Claims by state | DETECTED 6, TRIAGED 10, FIXED 26, VERIFIED 75, FALSE_POSITIVE 38 |
+| Rows by state | DETECTED 6, TRIAGED 10, FIXED 30, VERIFIED 82, FALSE_POSITIVE 73 |
 | Open | 16 claims, 16 rows, 40 findings as Graphify counted them |
-| New in pull request 18 | 7 claims (7 rows) |
+| New in pull request 18 | 13 claims (13 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 75 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 6 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 12 claims, and 9 cleanup claims with no test that fails before the cleanup |
-| False positives | 37 claims (72 rows) |
+| Fixed, not verified | 17 claims, and 9 cleanup claims with no test that fails before the cleanup |
+| False positives | 38 claims (73 rows) |
 | Repeat rows, not counted again | 46 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 30, SIMILAR_DIFFERENT_CAUSE 0 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 30, SIMILAR_DIFFERENT_CAUSE 2 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 871 of 5291 (16 %) in 30 reviews |
+| Files inspected, where a review gives both counts | 910 of 5330 (17 %) in 32 reviews |
 | Outstanding high-risk (P0, P1) | open 2, accepted 0; open with unknown severity 7 |
-| Evidence of rows | test 109, test-missing 0, test-file 29, typecheck 4, probe 20, none 33 |
+| Evidence of rows | test 112, test-missing 0, test-file 29, typecheck 4, probe 22, none 34 |
 
 - Open high-risk: P13-2, R8-P1-production-447.
 - Accepted risks: none.
 - Reopened: none.
-- Fixed, not verified: P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P18-11, P18-12, P18-13, P18-9, P18-10, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -263,9 +263,55 @@ with it.
 
 Stage III Part VI (global stage 4), intermediate: production orchestration, packages X1 to X13, X15 and X16, and the
 Jolt adapter. Graphify's first review covered only part of the change, its findings were on its own review page and
-in its check run but in no review comment on GitHub, and its next two reviews looked only at what was pushed after the
-one before; so no review of this pull request is a complete audit of it. Our triage is in the pull request comment
-[7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037).
+in its check run but in no review comment on GitHub, and its next four reviews looked only at what was pushed after
+the one before; so no review of this pull request is a complete audit of it. Our triage of reviews 1 to 3 is in the
+pull request comment
+[7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037), of
+review 4 in [7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245),
+and of review 5 in [7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529).
+
+### Review 5 of `d273efd`
+
+Reviewed SHA `d273efdd5454d0f6743f6efabacd6c5083b860d0`, requested in our comment 7892263491. No inline review;
+summary review 6430381021, rewritten for this commit (its `commit_id` still names `87449b1`), which carries P18-11 to
+P18-13; check run 156333117517 ("Graphify", success): 3/5, "review before merging", high impact, "2 P2, 1 P3 bugs";
+formal verification 1 of 2 changed functions verified (1 vacuous: `preflightDetail`). Graphify looked for new problems
+only in what was pushed since `98971f4`: 6 of 6 changed files inspected, 237 changed files that were unchanged since
+then not reviewed again, 75 non-source files not reviewed, and 3 earlier findings not re-checked ("3 not re-checked");
+its review tool reports the coverage as incomplete. Tests were not run by Graphify. Graphify reported 3 findings (2 P2
+risks, 1 P3 nit), all in `voiceRecordings`, which this pull request added (`a45e465`). Test titles of this review are
+quoted as they read at `e9c4127`.
+
+Coverage: status completed; scope incremental since `98971f4`; changed 6; inspected 6; not inspected 0; non-source 75; complete no; findings 3 (2 P2, 1 P3 bugs); re-checked unknown; not re-checked 3; re-raised none; source check run 156333117517, summary review 6430381021 (as posted for `d273efd`), Graphify coverage flag incomplete.
+
+Severity: P18-11 P2, P18-12 P2, P18-13 P3.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-11 | `src/engines/audio/tts/voice-files.ts`:30, `voiceRecordings` | A `voice` path that is a file, not a folder, makes `voiceRecordings` throw instead of answering that there are no recordings, so the preflight and the recorded provider fail | STILL_OPEN | Reproduced at `d273efd` with a probe (kept in a scratch copy, not committed): the preflight's `recordedTakes` threw `ENOTDIR`, the `file` provider's `available()` answered `true`, and its `prepare` threw `ENOTDIR`. Fixed in `e9c4127`: `voiceRecordings` reads `voice/` only when it is a folder, and the provider's availability uses the same function, so both say the project has no `voice/` folder; audio engine 2.0.3; shot keys unchanged. Test `tests/voice.test.ts` "a voice path that is a file, not a folder, holds no recordings: the preflight and the recorded provider say so instead of throwing" (fails on the old code with `ENOTDIR`) | [comment 7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529) | n/a |
+| P18-12 | `src/engines/audio/tts/voice-files.ts`:25 as Graphify anchored it (the defect is the filter at :30), `voiceRecordings` | A folder named like a recording (`voice/S01-0.wav/`) counts as that line's recording, so the preflight passes and the audio stage fails on it | STILL_OPEN; SIMILAR to P18-11 | Reproduced at `d273efd` with the same probe: the preflight answered "a recording for each of the 1 line(s)", and the provider's `synthesize` failed in ffmpeg ("Error opening input: Is a directory"). Fixed in `e9c4127`: a name counts as a recording only when it is a file or a link to one; a broken link does not. Test "a folder named like a recording is neither a line file nor a take; a link to a file is a recording, a broken link is not" (fails on the old code: `expected 'S01-0.wav' to be undefined`). Link (2026-12-20): SIMILAR to P18-11, the same function with another cause: here a name in `voice/` that is a folder, there a `voice` that is a file; each has its own fix and test in `e9c4127` | [comment 7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529) | n/a |
+| P18-13 | `src/engines/audio/tts/voice-files.ts`:31, `voiceRecordings` (its description, lines 19 to 26) | The description says `undefined` is returned when the folder has no recordings, but an empty `voice/` folder gives a value with no line file and no takes | STILL_OPEN (description only); SIMILAR to P18-11 and P18-12 | Fixed in `e9c4127` by correcting the description; the code is kept, and Graphify's suggested change (return `undefined` for a folder without recordings) is not taken. No caller reads the value as "has recordings": they ask `lineFile(id)` and `takes[0]`, and the preflight then names the missing lines ("no recording for 1 of 1 line(s) (S01-0) and no continuous take") instead of saying that the project has no `voice/` folder, which would be false. Test "an empty voice folder is a folder without recordings: no line file and no take, and the preflight names the missing lines" pins the kept behaviour (it passes on the old code too). Link (2026-12-20): SIMILAR to P18-11 and P18-12, the same function with another claim: its description, not what it reads | [comment 7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529) | n/a |
+
+### Review 4 of `98971f4`
+
+Reviewed SHA `98971f434c803808c3d7da8167f43cfc57f88ce2`, requested in our comment 7892013294. Inline review 6431775421
+(P18-8 and P18-9, two nits); summary review 6430381021, rewritten for this commit (its `commit_id` still names
+`87449b1`), which also carries P18-10; check run 156327615867 ("Graphify", success): 3/5, "review before merging",
+high impact, "1 P2, 2 P3 bugs"; formal verification 1 of 2 changed functions verified (1 vacuous). Graphify looked for
+new problems only in what was pushed since `1e26298`: 33 of 33 changed files inspected, 210 changed files that were
+unchanged since then not reviewed again, 75 non-source files not reviewed, and 2 earlier findings not re-checked ("2
+not re-checked"); its review tool reports the coverage as incomplete. Tests were not run by Graphify. Graphify reported
+3 findings (1 P2 risk, 2 P3 nits). Test titles of this review are quoted as they read at `229c526`.
+
+Coverage: status completed; scope incremental since `1e26298`; changed 33; inspected 33; not inspected 0; non-source 75; complete no; findings 3 (1 P2, 2 P3 bugs); re-checked unknown; not re-checked 2; re-raised none; source check run 156327615867, ledger prose (scope, changed, inspected, not inspected, non-source), Graphify coverage flag incomplete.
+
+Severity: P18-8 P3, P18-9 P3, P18-10 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-8 | `scripts/audit-signatures.mjs`:64, `download` | The hint added to a failed download says that fetch did not use the proxy whenever `HTTPS_PROXY` is set without `NODE_USE_ENV_PROXY`, even when the failure has another cause | FALSE_POSITIVE | The hint follows the error and its cause, which stay first (`fetch failed (ENOTFOUND); …`), and states what Node does, not why the download failed: with `HTTPS_PROXY` set and `NODE_USE_ENV_PROXY` unset, Node's `fetch` does not use the proxy. A probe on Node 22.23.5 (kept in a scratch copy, not committed) counted 0 connections to a local proxy without `NODE_USE_ENV_PROXY` and 2 with it. Unchanged | [r4994373322](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#discussion_r4994373322) | yes |
+| P18-9 | `scripts/audit-signatures.mjs`:44, `lastOut` | Only stdout's last character is tracked, so where stdout and stderr share a terminal or a log, a script line can continue a stderr line that npm left without its end | STILL_OPEN (cosmetic) | Reproduced by the regression test on the old code (both streams in one file: the script line followed `npm warn a line without its end` on the same line). Fixed in `bddb45b`: the script tracks the last character of stdout and of either stream, and starts a line when either is open. Graphify's suggested change (stderr updates the stdout tracker) fails the new case for stdout read alone. Tests `tests/audit-signatures.test.ts` "a script line after npm output on stderr that ends without a line break starts a line of its own (one terminal)" (fails on the old code) and the case for stdout left without its end, then a whole stderr line, in "passes the first pass through unchanged" | [r4994373348](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#discussion_r4994373348) | yes |
+| P18-10 | `src/engines/audio/tts/voice-files.ts`:31, `lineFile` | A recording named with a lower-case line id (`s03-0.wav`) is neither its line's recording nor a take, so it is never used | STILL_OPEN | `LINE_NAME`, which keeps line files out of the takes, matches a line name in any letter case, and `lineFile` compared the line id exactly. Reproduced by the regression test on the old code: with `s01-0.wav` and `take.wav` the preflight (and the audio stage) chose the take and ignored the file; without a take the run was refused ("No recorded voice for line S01-0"). Fixed in `229c526`: `lineFile` compares the line id in any letter case, the exact name first; audio engine 2.0.2; shot keys unchanged. Tests `tests/voice.test.ts` "uses a line recorded with a lower-case line id (s01-0.wav) next to a continuous take, and the preflight agrees" (fails on the old code) and the `s01-0.wav` cases of the two P18-1 tests, which now expect the line's recording | [comment 7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245) | n/a |
 
 ### Review 3 of `1e26298`
 
@@ -1238,7 +1284,9 @@ R8-P1-production-447 is reproduced at HEAD with no fix in this history, and C-24
 R10 is fixed in `e591ed3`, with `2e5c6f9`, both ancestors of this history's head since `part6-integration` was merged
 into the head branch of pull request 18, and its tests pass at `59f5ab3`, so it has left this list (2026-12-20);
 C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of pull request 18 entered this list:
-P18-1 to P18-7 are each fixed with a regression test, and none had an inline thread (2026-12-20).
+P18-1 to P18-7 and P18-9 to P18-12 are each fixed with a regression test, P18-13 is a corrected description with a
+test that pins the kept behaviour, P18-8 is a false positive, and the inline threads of P18-8 and P18-9 have our
+replies and are resolved (2026-12-20); P18-11 to P18-13 have no inline thread.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|

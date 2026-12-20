@@ -20,8 +20,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { auditSignatures, PREFIX } from './lib/audit-signatures.mjs';
 
-/** The last character written to stdout: the script's own lines must start a line of their own. */
+/**
+ * The last character written to stdout, and the last one written to either stream. The script's own lines go to stdout
+ * and must start a line of their own both in stdout read alone and where the two streams share one terminal or log.
+ */
 let lastOut = '\n';
+let lastAny = '\n';
+/** A line break before a script line, when the line it would follow is not ended. */
+const lineStart = () => (lastOut === '\n' && lastAny === '\n' ? '' : '\n');
 
 /** Run a command, echo its output as it comes, and keep it for the decision. Never throws. */
 function run(cmd, args) {
@@ -36,11 +42,12 @@ function run(cmd, args) {
     }
     child.stdout.setEncoding('utf8').on('data', (d) => {
       out += d;
-      if (d) lastOut = d.at(-1);
+      if (d) lastOut = lastAny = d.at(-1);
       process.stdout.write(d);
     });
     child.stderr.setEncoding('utf8').on('data', (d) => {
       out += d;
+      if (d) lastAny = d.at(-1);
       process.stderr.write(d);
     });
     child.on('error', (e) => resolve({ code: null, out: `${out}${e.message}\n` }));
@@ -90,12 +97,12 @@ try {
     tempDir: () => fs.mkdtempSync(path.join(os.tmpdir(), 'fae-audit-signatures-')),
     removeDir: (dir) => fs.rmSync(dir, { recursive: true, force: true }),
     log: (line) => {
-      process.stdout.write(`${lastOut === '\n' ? '' : '\n'}${line}\n`);
-      lastOut = '\n';
+      process.stdout.write(`${lineStart()}${line}\n`);
+      lastOut = lastAny = '\n';
     },
   });
 } catch (e) {
-  process.stdout.write(`${lastOut === '\n' ? '' : '\n'}${PREFIX} verdict: fail: the signature audit stopped with an error: ${e?.stack ?? e}\n`);
+  process.stdout.write(`${lineStart()}${PREFIX} verdict: fail: the signature audit stopped with an error: ${e?.stack ?? e}\n`);
   code = 1;
 }
 process.exitCode = code;

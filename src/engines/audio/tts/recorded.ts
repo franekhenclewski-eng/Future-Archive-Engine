@@ -117,7 +117,8 @@ export function recordedProvider(projectDir: string): TtsProvider {
     id: 'file',
     tier: 'recorded',
     async available() {
-      return fs.existsSync(dir);
+      // a voice/ folder, as the preflight sees it (a `voice` that is a file is none)
+      return voiceRecordings(projectDir) !== undefined;
     },
     async prepare(lines: ScriptLine[], workDir: string, log: Logger) {
       if (lines.every((l) => lineFile(l.lineId))) return; // per-line files: nothing to align

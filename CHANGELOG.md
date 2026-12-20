@@ -58,6 +58,32 @@ numbered section means it is not tagged; tags and releases are the owner's.
   inconclusive, prints the test names and a suggested Evidence line, and `--recheck` runs a VERIFIED row's noted tests
   again; `graphify coverage` reads a cancelled or timed-out run as failed and a running one as pending; `match` reads
   every file a row names and prints each row's relation; "Metrics" adds the rows linked by each relation.
+- Merged with reviews 4 and 5 of pull request 18 (`98971f4`, `d273efd`): each gets its Coverage line (incremental,
+  every changed file inspected, complete no, and Graphify's own coverage flag incomplete) and its Severity line (P18-8
+  P3, P18-9 P3, P18-10 P2; P18-11 P2, P18-12 P2, P18-13 P3), and `check` asked for links that the rows now carry:
+  P18-12 SIMILAR to P18-11, and P18-13 SIMILAR to both (the same function, another cause or claim).
+
+### Graphify review 5 of pull request 18 (d273efd)
+
+- P18-11 and P18-12, STILL_OPEN, fixed in `e9c4127`: `voiceRecordings` treated any path named `voice` as the folder of
+  recordings and any name with a recording's extension as a recording. A `voice` that is a file made the preflight and
+  the audio stage throw (`ENOTDIR`) while the `file` provider called itself available, and a folder named like a
+  recording (`voice/S01-0.wav/`) passed the preflight as the line's recording before the audio stage failed on it
+  ("Is a directory"). It now reads `voice/` only when it is a folder, and counts a name only when it is a file or a
+  link to one (a broken link is not); the provider's availability uses the same function. Audio engine 2.0.3 (contract
+  unchanged); no shot key changes. `NARRATION_VERSION` is unchanged: no project has a `voice/` folder, and every
+  `voice/` state whose result changed failed in the audio stage before, so no cached line exists for it. Tests: `tests/voice.test.ts` "a voice path that is a file, not a folder, holds no recordings: the
+  preflight and the recorded provider say so instead of throwing" and "a folder named like a recording is neither a
+  line file nor a take; a link to a file is a recording, a broken link is not" (both fail on the old code).
+- Found by our review of that fix, not by Graphify, and fixed with it: a broken link anywhere in `voice/` (whatever its
+  name) passed the preflight, then made the audio stage throw `ENOENT` while it computed the key of the recordings
+  (`voiceFilesKey`). That key now skips an entry it cannot read, as `voiceRecordings` does; for a folder that worked
+  before it is unchanged (the same entries, read in the same order). Test: "a broken link in voice/ is no recording:
+  the audio stage skips it, as the preflight does" (it fails on the old code with `ENOENT`).
+- P18-13, STILL_OPEN (description only), corrected in `e9c4127`: the description of `voiceRecordings` said it returns
+  `undefined` for a folder without recordings; it returns a value with no line file and no takes, and that is kept, so
+  the preflight names the missing lines instead of saying there is no `voice/` folder. Test: "an empty voice folder is a
+  folder without recordings: no line file and no take, and the preflight names the missing lines".
 
 ### Kept frames: the encode no longer depends on x264's uninitialized memory
 
@@ -77,6 +103,65 @@ numbered section means it is not tagged; tags and releases are the owner's.
   Chromium, so the run ended `failed` there. The test now fakes `defaultProbes.chromium` too, and a new test pins the
   refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
   The preflight itself is unchanged.
+
+### integration-render on a slow runner: the multi-browser files alone, limits sized to the slowest runner, every Chromium session closed on a timeout
+
+- **What failed.** At `d273efd` the integration-render job of pull request 18 failed twice: run 50664056366 with one
+  timeout, the resume test of `tests/shot-render-frames.test.ts` ("abort at frame N, resume in a new session …") at
+  its 300 s limit; run 50664050972 with three, the resume test, `tests/pipeline-run.test.ts` at 600 s and
+  `tests/render-stage-parity.test.ts` at 900 s. The run of `1e26298` had passed the same three in 204 s, 280 s and
+  562 s.
+- **Cause.** The runners: the slow class of one runner image is 2–3x as slow as the fastest run seen (60 earlier jobs
+  took 40–84 s for one draft shot render; even the steps before the tests were 1.5–1.8x slower at `d273efd`). And the
+  schedule: since `continuity-runtime` left the run, `pipeline-run`'s 3 browsers started at once beside two other
+  browser files. No render-path code changed between `1e26298` and `d273efd`.
+- **Schedule.** The Chromium step makes four vitest runs: `camera-rigs`, `encode-equivalence`,
+  `frame-seek-determinism`, `runtime-session` and `shot-render-frames` together at `--maxWorkers=2`, then
+  `pipeline-run`, `render-stage-parity` and `continuity-runtime` each alone. Their exit codes are collected
+  (`rc=0`, `|| rc=1`, `exit "$rc"`): before, the step stopped at the first failed run, so `continuity-runtime` and the
+  skip check never ran after a failure (at `d273efd` neither did). The skip check now reads all four JSON reports.
+- **Limits and job.** Each limit is at least 1.5x the test's time on a runner 3.0x as slow as the fastest CI runner
+  seen, in its new schedule, and at least 1.5x the slowest time CI measured for it while it passed (docs/TESTING.md):
+  - `pipeline-run` 600 → 900 s, `render-stage-parity` 900 → 1800 s, the two Chromium tests of `encode-equivalence`
+    240 → 360 s, the resume test 300 → 900 s;
+  - the integration-render job 45 → 75 min: about 52 for the slowest case that passes, and room for one heavy test to
+    run to its limit and still be reported.
+- **Hygiene.**
+  - Sessions through `withOwnSession`, closed when vitest aborts the test: `encode-equivalence` and
+    `frame-seek-determinism` (now `it.for`, which hands the test its context; `it.each` does not, and the titles are
+    the same), `camera-rigs`, the sequential pass of `render-stage-parity` and each phase of the resume test.
+  - The test's `signal` reaches `runPipeline` in `pipeline-run` and the render-stage context in `render-stage-parity`,
+    so a timeout ends their renders too.
+  - Progress lines: the resume test logs each phase with its time, `render-stage-parity` each pass, `pipeline-run`
+    the runner's info log (stages and render progress) and then each stage's seconds, `encode-equivalence` each
+    tier's frames.
+- **Unchanged.** No assertion, frame, shot, quality tier, render pass or worker count of any test; no test is
+  skipped, retried or moved out of CI. `vitest.config.ts` is unchanged, so local runs behave as before.
+- **Pins in `tests/ci-workflow.test.ts`:** the three files that run alone; at most 2 workers in a run of several
+  files; every run made and the step failing at the end; a job limit of at least 75 minutes.
+
+### Graphify review 4 of pull request 18 (98971f4)
+
+- P18-10, STILL_OPEN, fixed in `229c526`: a line recorded with a lower-case line id (`voice/s01-0.wav`) was no line's
+  recording, while the rule that keeps line files out of the continuous takes matches a line name in any letter case.
+  Such a file was neither a line file nor a take: without a take the run was refused ("No recorded voice for line
+  S01-0"), and with one the take was aligned and the file was ignored without a word. `voiceRecordings().lineFile` now
+  compares the line id in any letter case, as it already did the extension; among names with one extension the exact
+  name (`S01-0.wav`) comes first, then sorted order. The audio stage and the preflight read the folder through it and
+  agree. Audio engine 2.0.2 (contract unchanged); no shot key changes, and `NARRATION_VERSION` is unchanged for the
+  same reason as P18-1 (no project has a `voice/` folder). Tests: `tests/voice.test.ts` "uses a line recorded with a
+  lower-case line id (s01-0.wav) next to a continuous take, and the preflight agrees" (on the old code the preflight
+  chose the take) and the lower-case cases of the two P18-1 tests, which now expect the line's recording.
+- P18-9, STILL_OPEN (cosmetic), fixed in `bddb45b`: `scripts/audit-signatures.mjs` tracked only stdout's last
+  character, so where npm's stdout and stderr share a terminal or a log, a script line could continue a stderr line
+  that npm left without its end. The script now tracks the last character of stdout and of both streams, and starts a
+  line when either is open. Graphify's suggested change (stderr updating the stdout tracker) would join a script line
+  to an unended stdout line in stdout read alone; a test covers both orders. Tests: `tests/audit-signatures.test.ts`
+  "a script line after npm output on stderr that ends without a line break starts a line of its own (one terminal)"
+  (fails on the old code) and a new case in "passes the first pass through unchanged".
+- P18-8, FALSE_POSITIVE: the download error's proxy hint follows the error and its cause and states a fact, not a
+  cause: with `HTTPS_PROXY` set and `NODE_USE_ENV_PROXY` unset, Node's `fetch` does not use the proxy. A probe on Node
+  22.23.5 counted 0 connections to a local proxy without `NODE_USE_ENV_PROXY` and 2 with it. Unchanged.
 
 ### Graphify review 3 of pull request 18 (1e26298)
 
@@ -144,11 +229,11 @@ numbered section means it is not tagged; tags and releases are the owner's.
   nor a take (the stage failed with "No recorded voice for line S01-0"); on a case-insensitive file system the audio
   stage's `existsSync` would find it and the preflight's listing would not (read from the code, not run here). One
   helper, `voiceRecordings()` (audio engine 2.0.1, contract 1.1.0, additive), now names a line's recording and the
-  takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` is no line's recording on any
-  file system). Tests: `tests/preflight.test.ts` "a line recorded with an upper-case extension (S01-0.WAV) is that
-  line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an upper-case
-  extension, and the preflight agrees on every name". `NARRATION_VERSION` is unchanged (accepted edge case): a line
-  cut from a take and cached by the old code, for a project that also has such a file, would be reused until the
+  takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` was then no line's recording on
+  any file system; see P18-10). Tests: `tests/preflight.test.ts` "a line recorded with an upper-case extension
+  (S01-0.WAV) is that line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an
+  upper-case extension, and the preflight agrees on every name". `NARRATION_VERSION` is unchanged (accepted edge case):
+  a line cut from a take and cached by the old code, for a project that also has such a file, would be reused until the
   files in `voice/` change; that needs a cache made in the same container, and no project has a `voice/` folder.
 - P18-2, STILL_OPEN (fixed): the Jolt adapter restored a snapshot of a changed world with the same id and body and joint
   counts (other gravity, a resized body). The snapshot header now carries a hash of the whole parsed spec and `restore`

@@ -3,13 +3,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { alignSegments, recordedProvider } from '../src/engines/audio/tts/recorded.js';
-import { findPauses } from '../src/engines/audio/narration.js';
+import { voiceRecordings } from '../src/engines/audio/tts/voice-files.js';
+import { findPauses, prepareNarration } from '../src/engines/audio/narration.js';
 import { numberWords, normaliseWords, textSimilarity, wordErrorRate } from '../src/integrations/models/asr.js';
 import { chunkTimes } from '../src/engines/editing/subtitles.js';
 import { SR, StereoBuffer } from '../src/engines/audio/buffer.js';
 import { MODELS, modelCached } from '../src/integrations/models/models.js';
 import { Logger } from '../src/core/logger.js';
 import type { ProductionSpec } from '../src/core/schema.js';
+import type { Timeline } from '../src/core/timeline.js';
 import { run } from '../src/lib/media/ffmpeg.js';
 import { recordedTakes } from '../src/pipeline/preflight.js';
 
@@ -83,7 +85,7 @@ describe('recorded lines (the `file` provider)', () => {
         ['S01-0.wav', true],
         ['S01-0.WAV', true],
         ['S01-0.Wav', true],
-        ['s01-0.wav', false],
+        ['s01-0.wav', true],
         ['S01-0.txt', false],
       ];
       for (const [i, [name, used]] of cases.entries()) {
@@ -99,6 +101,33 @@ describe('recorded lines (the `file` provider)', () => {
         expect(note, name).toEqual(used ? `recorded line ${name} (cleaned)` : expect.stringMatching(/^refused: No recorded voice for line S01-0/));
         expect(recordedTakes(project, spec, () => true).available, name).toBe(used);
       }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('uses a line recorded with a lower-case line id (s01-0.wav) next to a continuous take, and the preflight agrees', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-voice-lower-'));
+    try {
+      const wav = path.join(root, 'tone.wav');
+      await run('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=440:d=0.3', '-ac', '1', wav]);
+      const spec = { shots: [{ id: 'S01', narration: [{ text: 'A dead station.' }] }] } as unknown as ProductionSpec;
+      const line = { lineId: 'S01-0', text: 'A dead station.', spoken: 'A dead station.' };
+      const project = path.join(root, 'p');
+      fs.mkdirSync(path.join(project, 'voice'), { recursive: true });
+      for (const name of ['s01-0.wav', 'take.wav']) fs.copyFileSync(wav, path.join(project, 'voice', name));
+      // the line's own file, not the take: nothing to align
+      expect(recordedTakes(project, spec, () => true)).toEqual({ available: true, detail: 'a recording for each of the 1 line(s)' });
+      const provider = recordedProvider(project);
+      await provider.prepare!([line], project, new Logger('test', { quiet: true }));
+      const r = await provider.synthesize({ text: line.text, voice: 'narrator', rate: 1, lineId: line.lineId, projectId: 'p' }, path.join(project, 'out.wav'));
+      expect(r.note).toBe('recorded line s01-0.wav (cleaned)');
+      // with the exact name and another letter case for one extension, the exact name; without it, sorted order
+      fs.copyFileSync(wav, path.join(project, 'voice', 'S01-0.WAV'));
+      expect(voiceRecordings(project)!.lineFile('S01-0')).toBe('S01-0.WAV');
+      fs.copyFileSync(wav, path.join(project, 'voice', 'S01-0.wav'));
+      expect(voiceRecordings(project)!.lineFile('S01-0')).toBe('S01-0.wav');
+      expect(voiceRecordings(project)!.takes).toEqual(['take.wav']);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -168,4 +197,72 @@ describe('production readiness', () => {
     expect(productionBlockers([pass, scratch])).toEqual(['WARN Narration source']);
     expect(productionBlockers([{ ...pass, status: 'fail' as const }])).toEqual(['FAIL A']);
   });
+});
+
+describe('the recordings in voice/: only files count', () => {
+  const spec = { shots: [{ id: 'S01', narration: [{ text: 'A dead station.' }] }] } as unknown as ProductionSpec;
+  const withProject = async (body: (project: string) => Promise<void> | void) => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-voice-kinds-'));
+    try {
+      await body(project);
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+  };
+
+  it('a voice path that is a file, not a folder, holds no recordings: the preflight and the recorded provider say so instead of throwing', () =>
+    withProject(async (project) => {
+      fs.writeFileSync(path.join(project, 'voice'), 'x');
+      expect(voiceRecordings(project)).toBeUndefined();
+      expect(recordedTakes(project, spec, () => true)).toMatchObject({ available: false, detail: 'the project has no voice/ folder' });
+      expect(await recordedProvider(project).available()).toBe(false);
+    }));
+
+  it('a folder named like a recording is neither a line file nor a take; a link to a file is a recording, a broken link is not', () =>
+    withProject(async (project) => {
+      const voice = path.join(project, 'voice');
+      for (const d of ['S01-0.wav', 'take.wav']) fs.mkdirSync(path.join(voice, d), { recursive: true });
+      expect(voiceRecordings(project)!.lineFile('S01-0')).toBeUndefined();
+      expect(voiceRecordings(project)!.takes).toEqual([]);
+      expect(recordedTakes(project, spec, () => true)).toMatchObject({ available: false, detail: 'no recording for 1 of 1 line(s) (S01-0) and no continuous take' });
+      fs.writeFileSync(path.join(project, 'recorded.flac'), 'x');
+      fs.symlinkSync(path.join('..', 'recorded.flac'), path.join(voice, 'S01-0.flac'));
+      fs.symlinkSync(path.join('..', 'missing.wav'), path.join(voice, 'other.wav'));
+      expect(voiceRecordings(project)!.lineFile('S01-0')).toBe('S01-0.flac');
+      expect(voiceRecordings(project)!.takes).toEqual([]);
+      expect(recordedTakes(project, spec, () => true)).toEqual({ available: true, detail: 'a recording for each of the 1 line(s)' });
+    }));
+
+  it(
+    'a broken link in voice/ is no recording: the audio stage skips it, as the preflight does',
+    () =>
+      withProject(async (project) => {
+        const voice = path.join(project, 'voice');
+        fs.mkdirSync(voice);
+        await run('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=440:d=0.3', '-ac', '1', path.join(voice, 'S01-0.wav')]);
+        fs.symlinkSync(path.join('..', 'missing.wav'), path.join(voice, 'other.wav'));
+        fs.symlinkSync(path.join('..', 'missing.txt'), path.join(voice, 'notes.txt'));
+        expect(recordedTakes(project, spec, () => true)).toEqual({ available: true, detail: 'a recording for each of the 1 line(s)' });
+        const narrated = {
+          id: 'p',
+          voice: { provider: 'file', voice: 'narrator', rate: 1, treatment: 'none' },
+          shots: [{ id: 'S01', narration: [{ text: 'A dead station.', at: 0 }] }],
+        } as unknown as ProductionSpec;
+        const timeline = { duration: 5, shots: [{ id: 'S01', start: 0 }] } as unknown as Timeline;
+        const placed = await prepareNarration(narrated, timeline, { dir: path.join(project, 'out'), projectDir: project, log: new Logger('test', { quiet: true }) });
+        expect(placed.map((l) => [l.lineId, l.note])).toEqual([['S01-0', 'recorded line S01-0.wav (cleaned)']]);
+      }),
+    60_000,
+  );
+
+  it('an empty voice folder is a folder without recordings: no line file and no take, and the preflight names the missing lines', () =>
+    withProject(async (project) => {
+      fs.mkdirSync(path.join(project, 'voice'));
+      const recordings = voiceRecordings(project);
+      expect(recordings).toBeDefined();
+      expect(recordings!.lineFile('S01-0')).toBeUndefined();
+      expect(recordings!.takes).toEqual([]);
+      expect(recordedTakes(project, spec, () => true)).toMatchObject({ available: false, detail: 'no recording for 1 of 1 line(s) (S01-0) and no continuous take' });
+      expect(await recordedProvider(project).available()).toBe(true);
+    }));
 });
