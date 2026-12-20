@@ -23,7 +23,7 @@ for one session). Nothing in Part VI changes either default (PLAN rule 7: no `co
 or flag changes).
 
 Why it stays so (measured in §5; the full selection matrix is
-[engine-evaluation/README.md](../engine-evaluation/README.md) §4): ⟨perf-summary⟩ Cycles is the quality ceiling for the
+[engine-evaluation/README.md](../engine-evaluation/README.md) §4): a Three.js final-tier frame of the cinematic reference costs 4–6 s, a Cycles production-profile frame of the same shots 313–713 s (about 80× or more), so a Cycles film at the production profile is 4–10 days of frame time here against about 2 h; at the review profile Cycles is 15–115× a Three.js preview frame. Cycles is the quality ceiling for the
 shots Three.js cannot draw faithfully (many shadowing lights, glass, dense media: §4, §6), and it is used for those
 shots, per shot, when a production opts in.
 
@@ -40,10 +40,10 @@ adapter. Every Cycles frame in this record was resolved this way. A further back
 | Interactive previews | not provided: the runtime runs headless in Chromium and has no viewer | — | — | ⟨M10 interactive⟩ |
 | Real-time scene inspection | provided per frame, not in real time: `RuntimeSession.inspect` reports what the camera sees of each character (framing QC, preflight) | `npm run fae -- framing <id> --shot S01,S07` | M10c | ⟨M10c⟩ |
 | Lightweight visualization | the draft tier (360×640, no ambient occlusion, no depth of field) | `npm run fae -- stills <id> S07:1 S08:1 --quality draft` | M10b | ⟨M10b⟩ |
-| Character and asset previews | procedural characters, or the shared identity model (`FAE_CINEMATIC_IDENTITIES=1`) beside the Cycles build | `npx tsx src/cli/lookdev-cycles.ts <id> <quality> S01:1` (third panel: the shared model) | M6 | ⟨M6 role⟩ |
+| Character and asset previews | procedural characters, or the shared identity model (`FAE_CINEMATIC_IDENTITIES=1`) beside the Cycles build | `npx tsx src/cli/lookdev-cycles.ts <id> <quality> S01:1` (third panel: the shared model) | M6 | works: four profiles of S01 and S08 rendered in Cycles beside the Three.js procedural character and the shared identity model (§6.2 sheet). The shared model matches Cycles in costume and silhouette; the procedural stand-in, which production Three.js draws by default (`threejs.cinematicIdentities: false`), wears a different costume (untinted dark visor, a chest plate and hose instead of the gold visor and chest unit), as documented in [../character-visual/09-shared-identity-models.md](../character-visual/09-shared-identity-models.md) |
 | Shot composition | look-dev stills and the exposure preview | `npx tsx src/cli/lookdev.ts <id> preview S01:1 S07:1`; `npm run fae -- exposure <id> --quality draft` | M10a, M10d | ⟨M10a/d⟩ |
-| Material previews | the same material specification drawn by both backends | `npx tsx src/cli/parity.ts testbed-material-parity preview` (material and renderer pairs) | M2 | ⟨M2 role⟩ |
-| Debug visualization | object-ID mattes, shadow plates, one light group at a time, the additive effects removed | `parity` matte overlay; `lookref --lights=…` solo groups | M1, M3 | ⟨M1/M3 role⟩ |
+| Material previews | the same material specification drawn by both backends | `npx tsx src/cli/parity.ts testbed-material-parity preview` (material and renderer pairs) | M2 | works: M2 drew the three suits (S01–S03) with the procedural Cycles material, the shared specification in Cycles and the specification in Three.js. The material pair (what the specification loses against Cycles' own material) passes in all three (silhouette 1.000, ΔE 1.5–2.8, luminance 0.87–0.90); the renderer pair keeps the one known gap (S01, the light-grey suit, 1.307) |
+| Debug visualization | object-ID mattes, shadow plates, one light group at a time, the additive effects removed | `parity` matte overlay; `lookref --lights=…` solo groups | M1, M3 | works: the matte overlay of M1 (sheet in §4.1) shows where the silhouettes differ (IoU 0.94–0.97, held tablet only in the Three.js matte); the `--lighting` rows split the head gaps into shadow, ambient and bounce (§4.1); the solo light groups of M3 (S01, S05, S09) give the ambient share (S01: Cycles 0.40× Three.js) |
 | Production review | the production renderer: every tier of every film, and the preview and poster of each registered version | `npm run fae -- produce <id> --quality preview` | not here | not run by this package: the testbed films of the rehearsals (queue slots Q1, Q6) and the scenario runs of package X19 are its evidence; this record measures stills and short frame ranges only |
 
 Cycles' role: the per-shot quality backend (opt-in), the reference for light transport in the comparison suite
@@ -69,7 +69,22 @@ of December 5–6, before the role switch to 5.0.1 on 2026-12-06); *5.0.1* the v
 category parity gave it **when it ran** (against the file as it was then). The three head entries with a 5.0.1 run in
 the recorded column were re-recorded by this package with their cause (below); the limits did not move.
 
-⟨gap table⟩
+| Project | Shot | Pair | Metric | Recorded | 4.5.17 | 5.0.1 | 5.0.1 verdict | Cause |
+|---|---|---|---|---|---|---|---|---|
+| testbed-hybrid-control | S02 | total | `luminanceRatio` | 1.281 (20261206-064000) | 1.280 (20261206-165007) | 1.291 (20261218-214709) | known | Three.js shadows only the key light and adds unoccluded hemisphere/probe ambient |
+| testbed-hybrid-control | S02 | total | `headLuminanceRatio` | 2.5 (20261218-214709) | 2.168 (20261206-165007) | 2.500 (20261218-214709) | regression | unoccluded Three.js ambient on the head; Blender 5.0.1 draws the head darker (§4.1) |
+| testbed-hybrid-control | S03 | total | `luminanceRatio` | 1.451 (20261206-064000) | 1.451 (20261206-165007) | 1.466 (20261218-214709) | known | Cycles shadows 7 of the 8 ceiling spots that Three.js lets through |
+| testbed-hybrid-control | S02 | renderer | `luminanceRatio` | 1.436 (20261206-064000) | 1.435 (20261206-165007) | 1.454 (20261218-214709) | known | shadow policy |
+| testbed-hybrid-control | S02 | renderer | `headLuminanceRatio` | 2.398 (20261218-214709) | 2.080 (20261206-165007) | 2.398 (20261218-214709) | regression | unoccluded Three.js ambient on the head; Blender 5.0.1 draws the head darker (§4.1) |
+| testbed-hybrid-control | S03 | renderer | `luminanceRatio` | 1.591 (20261206-064000) | 1.591 (20261206-165007) | 1.603 (20261218-214709) | known | Cycles shadows 7 of the 8 ceiling spots that Three.js lets through |
+| testbed-material-parity | S01 | renderer | `luminanceRatio` | 1.321 (20261205-050159) | 1.307 (20261206-163626) | 1.307 (20261220-075551) | known | the light-grey researcher suit is brighter in Three.js |
+| testbed-hybrid-control | S01 | total | `luminanceRatio` | 1.961 (20261206-165007) | 1.961 (20261206-165007) | 1.972 (20261218-214709) | known | the seated figures' backs face away from the set lights and are lit mostly by unoccluded Three.js ambient |
+| testbed-hybrid-control | S01 | renderer | `luminanceRatio` | 2.112 (20261206-165007) | 2.112 (20261206-165007) | 2.117 (20261218-214709) | known | the seated figures' backs face away from the set lights and are lit mostly by unoccluded Three.js ambient |
+| testbed-hybrid-control | S01 | renderer | `headLuminanceRatio` | 1.617 (20261218-214709) | 1.579 (20261206-165007) | 1.617 (20261218-214709) | new | unoccluded Three.js ambient on the head; Blender 5.0.1 draws the head darker (§4.1) |
+
+No gap moved by more than 0.02 between the two Blender versions except the three head entries. The material-parity run M2
+(`testbed-material-parity`, preview, S01–S03) is *acceptable*: its one gap is known at 1.307, the 4.5.17 value to the third
+decimal, and its total pairs pass.
 
 **Blender 5.0.1 against 4.5.17, isolated.** Parity run M1 on 5.0.1 gave S02 `headLuminanceRatio` a *regression*
 (total 2.17 → 2.500, renderer 2.078 → 2.398) and S01 renderer `headLuminanceRatio` a *new* failure (1.617 against the
@@ -332,13 +347,47 @@ Agent inspection of every image this record relies on (opened and described by t
 owner's acceptance). Paths under `$FAE_OUTPUT_DIR` are scratch output (git-ignored, reproducible by the command of
 §10); the sheets under `renderers/` are committed.
 
-⟨inspected⟩
+| Image | Configuration | Finding |
+|---|---|---|
+| [renderers/parity-hybrid-501.jpg](renderers/parity-hybrid-501.jpg) (from the M1 sheets) | M1: `testbed-hybrid-control` preview, S01 frame 30, S02 frame 30, S03 frame 66, Blender 5.0.1; columns Cycles as rendered, Cycles with the specification materials, Three.js, matte overlay (grey both, red Cycles only, green Three.js only) | the silhouettes coincide (IoU 0.97, 0.94, 0.96); the S02 tablet is green (in the Three.js matte only); the Three.js figures are brighter in all three shots, most on the seated backs of S01 and the walking S02 (the known ambient gaps); the S03 suits are greener in Cycles (bounce from the green screens) |
+| [renderers/s02-head-4517-501.jpg](renderers/s02-head-4517-501.jpg) | M1 and M1b: S02 frame 30, head crop ×3; Cycles 4.5.17, Cycles 5.0.1, signed luminance difference ×20, Three.js | §4.1: on 5.0.1 the visor's bright points merge into a dimmer band and the dome top is darker; the suit differs by noise only |
+| `$FAE_OUTPUT_DIR/testbed-hybrid-control/parity/20261218-214709/*_sheet.png` | M1, every pass of the `--lighting` mode per shot | the passes behave as their names say: `noambient` darkens the Three.js figures most (S02 head to 0.30 of Cycles), `direct` removes the green bounce on the S03 suits |
+| `$FAE_OUTPUT_DIR/testbed-cinematic-reference/lookref/20261218-222451/look.jpg` | M3: the twelve reference scenes with their looks, Three.js beside Cycles, preview, middle frame | S04: Cycles draws a visible volumetric cone; S07: the background text is more blurred in Cycles; S08: Cycles' steam is brighter; S10: Three.js has its sky dome, Cycles a grey world (the dome is not exported, §7); S12: the Three.js figure is brighter. The same differences as the 4.5.17 sheet of 2026-12-06 described in [../REFERENCE_SCENES.md](../REFERENCE_SCENES.md) |
+| `…/lookref/20261218-222451/before-after.jpg` | M3: per scene Three.js and Cycles without the look (legacy) and with it | with the look the two backends agree far more than without it (S05: teal against orange without, both warm with; S10: night against day without, both day with) |
+| `$FAE_OUTPUT_DIR/testbed-reference-suite/baseline/20261218-234035/contact.jpg` | M5: reference suite S01–S05, Three.js beside Cycles review profile, frame 30 | S01 lab: Three.js draws haze cones under the ceiling lights, Cycles none and greener walls; S02 suit: Three.js brighter suit and backpack glow, Cycles darker with stool shadows; S03 helmet close-up: Three.js brighter visor and neck, Cycles a more reflective chrome ring; S04 metal and glass: Cycles cooler and hazier; S05 corridor: alike, Cycles' ceiling darker |
+| [renderers/cycles-profiles-501.jpg](renderers/cycles-profiles-501.jpg) and crops of the same frames | M6: cinematic reference S01 and S08, frame 30, Cycles draft, review, high, production and the Three.js final tier | §6.2 |
+| `$FAE_OUTPUT_DIR/testbed-cinematic-reference/lookdev-cycles/20261219-001533/*_pair.png` | M6 review: Cycles, Three.js procedural character, Three.js shared identity model | all three face the camera as the spec stages them; the procedural stand-in wears its own costume (untinted dark visor, chest plate and hose), the shared model matches Cycles' costume; in S08 Cycles has the lit steam behind the figure, both Three.js panels a dark background with a soft cone |
+| [renderers/threejs-effects-final.jpg](renderers/threejs-effects-final.jpg) | M11 final: base, |variant − base| ×4 for reflections, ambient occlusion and depth of field, all three | §6.1 |
+| `$FAE_OUTPUT_DIR/testbed-material-parity/parity/20261220-075551/S0[1-3]_f0030_sheet.png` | M2: the three suits; Cycles with its own material, Cycles with the specification, Three.js | the two Cycles columns are alike in every row; Three.js draws the suits brighter (most the light-grey S01 suit), the ceiling black where Cycles lights it by bounce, visible spot cones, and a brighter reflection on the floor disc |
+⟨inspected-more⟩
 
 ## 10. Runs, fingerprints and how to re-check
 
 ### 10.1 Runs
 
-⟨runs⟩
+Every run of this record, on scratch copies of the testbeds (`FAE_PROJECTS_DIR`, `FAE_OUTPUT_DIR` under the
+worktree's `output/_scratch`), one at a time under the shared check and heavy-lane locks. *History*: whether the run
+wrote its line to `docs/benchmarks/history.jsonl` (the test of this page checks those lines). *Load*: the 1-minute load
+average when the run started and when it ended (other agents' checks and renders ran beside these). *Commit*: the head
+the run measured (`dirty` noted when the tree had an uncommitted change).
+
+| Step | Command (`npx tsx src/cli/…` unless shown) | Run | Blender | History | Commit | Load | Minutes |
+|---|---|---|---|---|---|---|---|
+| M1 | `parity.ts testbed-hybrid-control preview S01:1 S02:1 S03:2.2 --lighting` | `20261218-214709` | 5.0.1 | yes | a776401 | 2.98 → 2.93 | 28.4 |
+| M1b | the same for `S02:1` with `FAE_BLENDER` set to Blender 4.5.17, `--no-history` (diagnosis, §4.1) | `20261218-230021` | 4.5.17 | no | c034469 (dirty: M3's history line and the record draft, committed in e3c6be9 half a minute after this run started) | 3.65 → 2.58 | 7.4 |
+| M1c | the same for `S01:1 S03:2.2` on Blender 4.5.17, `--no-history` | `20261218-232120` | 4.5.17 | no | e3c6be9 (the head when it started; the run wrote no report to confirm it) | 2.90 → — | about 10: S01 finished (its values are in the run's log), the run was stopped before S03 when its queue was restarted, and wrote no report |
+| M3 | `lookref.ts testbed-cinematic-reference --lights=S01,S05,S09` | `20261218-222451` | 5.0.1 | yes | a776401 (dirty: the uncommitted M1 history line) | 2.98 → 3.65 | 35.5 |
+| M4 | `reference-library.ts check <M3 run dir>` | of M3 | 5.0.1 | no | e3c6be9 | 2.90 | under 1 |
+| M5 | `baseline.ts testbed-reference-suite --frames 3` | `20261218-234035` | 5.0.1 | yes | 4497c4a | 4.21 → 4.49 | 8.1 |
+| M6 | `lookdev-cycles.ts testbed-cinematic-reference draft S01:1 S08:1` | `20261218-235944` | 5.0.1 | no (the tool writes none) | c607cfa | 4.01 → 3.43 | 1.8 |
+| M6 | the same at `preview` (Cycles review profile) | `20261219-001533` | 5.0.1 | no | c607cfa | 3.09 → 3.23 | 2.7 |
+| M6 | the same at `high` | `20261219-001901` | 5.0.1 | no | c607cfa | 3.31 → 3.04 | 5.7 |
+| M6 | the same at `final` (Cycles production profile), first attempt: S01 finished (312.99 s per frame), stopped by a container restart before S08 | `20261219-002445` | 5.0.1 | no | c607cfa | 3.04 → — | — |
+| M6 | the same at `final`, again | `20261220-062014` | 5.0.1 | no | 639c203 | 1.70 → 3.50 (7.75 at its highest, sampled) | 23.2 |
+| M11 | `bench-render.ts final --project testbed-cinematic-reference --shots S01,S03,S07,S08` | `20261220-065815` | — | no (the tool writes its report only) | 639c203 | 2.88 → 1.53 | 16.8 |
+| M11 | the same at `preview` | `20261220-072935` | — | no | 639c203 | 1.70 → 1.95 | 9.4 |
+| M2 | `parity.ts testbed-material-parity preview` | `20261220-075551` | 5.0.1 | yes | 1417a0c | 4.97 → 3.51 | 19.8 |
+⟨runs-more⟩
 
 ### 10.2 Fingerprints
 
