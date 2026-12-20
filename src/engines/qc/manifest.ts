@@ -20,4 +20,5 @@ export const manifest: EngineManifest = {
   required: true,
   config: ['FAE_OFFLINE'],
   docs: 'docs/engines/qc.md',
+  activation: { switch: 'always' },
 };

@@ -9,3 +9,30 @@ useDefault = true
 description = "Content-hash cache keys (sha256 hex) in character-detail fixtures, not credentials"
 regexTarget = "line"
 regexes = ['''"fromKey":"[0-9a-f]{64}"''']
+
+# generic-api-key reads any long value after a key-like name as a credential. Each entry below holds for one file
+# and one exact match only (condition AND: the path and the whole match must both fit), so any other value in the
+# same file or on the same line is still reported.
+[[rules]]
+id = "generic-api-key"
+
+    [[rules.allowlists]]
+    description = "Solver state hashes (24 hex digits) of Rapier in the Jolt and Rapier benchmark record, not credentials"
+    condition = "AND"
+    regexTarget = "match"
+    paths = ['''(^|/)docs/physics/benchmarks/jolt-vs-rapier\.json$''']
+    regexes = ['''^rapier": "[0-9a-f]{24}"$''']
+
+    [[rules.allowlists]]
+    description = "Generator-source cache keys (16 hex digits) in the body reuse test, not credentials"
+    condition = "AND"
+    regexTarget = "match"
+    paths = ['''(^|/)tests/body-generation-reuse\.test\.ts$''']
+    regexes = ["^sourceKey: '[0-9a-f]{16}'$"]
+
+    [[rules.allowlists]]
+    description = "The UUID of a run-lock fixture (another host's lock) in the cancel test, not a credential"
+    condition = "AND"
+    regexTarget = "match"
+    paths = ['''(^|/)tests/cancel\.test\.ts$''']
+    regexes = ["^token: '0f8fad5b-d9cb-469f-a165-70867728950e'$"]

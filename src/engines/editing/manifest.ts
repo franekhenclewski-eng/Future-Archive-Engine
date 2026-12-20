@@ -17,4 +17,5 @@ export const manifest: EngineManifest = {
   required: true,
   config: [],
   docs: 'docs/engines/editing.md',
+  activation: { switch: 'always' },
 };

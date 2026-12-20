@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '../src/core/logger.js';
 import { outDir, paths } from '../src/core/paths.js';
 import { buildTimeline, type Timeline } from '../src/core/timeline.js';
@@ -206,6 +206,46 @@ describe('delivery package integrity', () => {
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8')).checks[0].detail).toBe('run A');
     expect(fs.readFileSync(path.join(dir, `${ID}.draft.srt`), 'utf8')).toMatch(/run A/);
     expect(verifyDelivery(dir).problems).toEqual([]);
+  });
+
+  /** Deliver while run B's compose (a new .partial.mp4 renamed over the film) lands right after deliver checked the film's hash. */
+  const deliverWhileComposed = (film: string) => {
+    const partial = film.replace(/\.mp4$/, '.partial.mp4');
+    fs.writeFileSync(partial, 'the film of run B, never checked by QC');
+    const qcJson = path.join(outDir(ID).qc, 'report.json');
+    const existsSync = fs.existsSync;
+    let swapped = false;
+    vi.spyOn(fs, 'existsSync').mockImplementation((p: fs.PathLike) => {
+      if (!swapped && p === qcJson) {
+        swapped = true;
+        fs.renameSync(partial, film);
+      }
+      return existsSync(p);
+    });
+    try {
+      expect(() => deliver(ID)).toThrow(/film on disk differs from the recorded one/);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(swapped).toBe(true);
+  };
+
+  it('refuses a film another run composes over the recorded one while the package is made, and packages none', async () => {
+    const film = await run('run A', 'red', 1);
+    record('run-a', film);
+    deliverWhileComposed(film);
+    const dir = path.join(outDir(ID).base, 'delivery', deliveryDirectoryName('draft', 'run-a'));
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('keeps an earlier package of the run whole when another run composes over the film while it is delivered again', async () => {
+    const film = await run('run A', 'red', 1);
+    const sha = fileSha256(film);
+    record('run-a', film);
+    const { dir } = deliver(ID);
+    deliverWhileComposed(film);
+    expect(verifyDelivery(dir).problems).toEqual([]);
+    expect(fileSha256(path.join(dir, `${ID}.draft.mp4`))).toBe(sha);
   });
 
   it('re-delivering into a package an older version hard-linked replaces the links with copies', async () => {

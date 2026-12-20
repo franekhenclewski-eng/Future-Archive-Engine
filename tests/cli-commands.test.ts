@@ -8,14 +8,28 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/cli/args.js';
 import { COMMANDS_DIR, HELP_SECTIONS, buildHelp, commandFiles, discoverCommands } from '../src/cli/command.js';
-import { audioOpt, framesOpt } from '../src/cli/commands/_run.js';
+import { audioOpt, framesOpt, runExitCode } from '../src/cli/commands/_run.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 
 describe('fae command modules', () => {
   it('discovers every command module (and no `_` helper), each named after its file', async () => {
     const files = fs.readdirSync(COMMANDS_DIR).filter((f) => f.endsWith('.ts') && !f.startsWith('_'));
-    expect(files.sort()).toEqual(['approve.ts', 'deliver.ts', 'produce.ts', 'queue.ts', 'render.ts', 'status.ts']);
+    expect(files.sort()).toEqual([
+      'approve.ts',
+      'cancel.ts',
+      'catalogue.ts',
+      'clean.ts',
+      'deliver.ts',
+      'frames.ts',
+      'preflight.ts',
+      'produce.ts',
+      'queue.ts',
+      'render.ts',
+      'resume.ts',
+      'retire.ts',
+      'status.ts',
+    ]);
     expect(commandFiles().map((f) => path.basename(f))).toEqual(files.sort());
     const commands = await discoverCommands();
     expect([...commands.keys()].sort()).toEqual(files.map((f) => f.replace(/\.ts$/, '')).sort());
@@ -44,13 +58,24 @@ describe('fae command modules', () => {
     const tsx = path.join(REPO, 'node_modules', '.bin', 'tsx');
     const help = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'main.ts'), 'help'], { encoding: 'utf8' });
     expect(help.status).toBe(0);
-    for (const name of ['produce', 'render', 'deliver', 'approve', 'status', 'queue', 'new', 'validate', 'review', 'models', 'config']) expect(help.stdout).toMatch(new RegExp(`^  ${name} `, 'm'));
+    for (const name of ['produce', 'render', 'deliver', 'approve', 'status', 'queue', 'cancel', 'resume', 'retire', 'new', 'validate', 'review', 'models', 'config'])
+      expect(help.stdout).toMatch(new RegExp(`^  ${name} `, 'm'));
     expect(help.stdout).toContain('Stages: validate → script-approval → preflight → runtime → framing → render → audio → captions → compose → qc → register → film-approval');
     const unknown = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'main.ts'), 'no-such-command'], { encoding: 'utf8' });
     expect(unknown.status).toBe(1);
     expect(unknown.stdout).toContain('Usage: npm run fae -- <command> [options]');
     expect(unknown.stderr).toContain('unknown command "no-such-command"');
   }, 30_000);
+
+  it('produce, render and resume exit 1 when the run failed, was interrupted or was cancelled', () => {
+    // a full disk ends a run interrupted and a cancel request ends it cancelled: a CI step that renders must not pass
+    const statuses = ['succeeded', 'awaiting-approval', 'stopped', 'failed', 'interrupted', 'cancelled'] as const;
+    expect(Object.fromEntries(statuses.map((s) => [s, runExitCode(s)]))).toEqual({ succeeded: 0, 'awaiting-approval': 0, stopped: 0, failed: 1, interrupted: 1, cancelled: 1 });
+    for (const f of ['produce.ts', 'render.ts', 'resume.ts']) {
+      const src = fs.readFileSync(path.join(COMMANDS_DIR, f), 'utf8');
+      expect(src.match(/process\.exitCode = [^;]*;/g), f).toEqual(['process.exitCode = runExitCode(res.status);']);
+    }
+  });
 
   it('parses --frames and --audio for produce and render', () => {
     const a = (...argv: string[]) => parseArgs(['produce', 'x', ...argv]);

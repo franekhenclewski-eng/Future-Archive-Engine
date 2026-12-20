@@ -33,11 +33,12 @@ What re-renders:
 - Cached files are verified before reuse (frame count, size, sha256). Corrupt or truncated files are re-rendered.
 
 Retries:
-- A shot gets 3 attempts with a fresh browser. Once another shot has failed for good or the run was aborted, no shot
-  or retry starts its work (opens a browser, begins a render, or begins its work in the Blender slot), and the stage
-  fails with that failure or the abort reason. An attempt already rendering when the stop comes still finishes, because
-  nothing reads the signal per frame yet, and the stage waits for it (a Cycles render included, also one that holds
-  the Blender slot and is still building its scene contract: it then starts Blender).
+- A Three.js shot gets 3 attempts and a Cycles shot 2; a retry never runs on a browser that failed. Once another shot
+  has failed for good or the run was aborted, no shot or retry that has not started starts (no browser opens for it,
+  nothing runs in the Blender slot), a failed attempt is not tried again, and the stage fails with that failure or the
+  abort reason. After an abort, a Three.js render stops at its next frame and a Cycles shot still building its scene
+  contract starts no Blender; a Blender render already running is not interrupted, and the stage waits for it. After
+  another shot's failure, the attempts already running finish (a Cycles shot that then starts Blender included).
 - Audio, captions and compose get 2 attempts (transient ffmpeg failures).
 - Validation and approval failures are never retried.
 
@@ -119,9 +120,12 @@ browser). Run a long production detached from any terminal that may close.
 
 A `running` entry counts as ended (`markInterruptedRuns` in `src/pipeline/production.ts`) when:
 - it ran on this host and in this PID namespace, and its pid is gone or now belongs to a process started at another
-  time;
-- it ran anywhere else (another host, or this one before `output/` and its host salt were removed), and it no longer
-  holds the project's run lock. A run lock that is there but cannot be read (another user's, a read that fails, of
+  time. A run is known as this host's by the host id of this output directory's salt, or, on Linux, by this
+  machine's kernel boot id and PID namespace: a run started with another `FAE_OUTPUT_DIR` (its own salt, its own run
+  lock) is checked by its pid too, so it is never marked while it runs;
+- it ran anywhere else (another host; or this one before a restart, with `output/` and its host salt removed since;
+  or with another output directory on a machine that has no kernel boot id), and it no longer holds the project's
+  run lock. A run lock that is there but cannot be read (another user's, a read that fails, of
   another format, damaged) may still be that run's: such an entry stays `running` as long as the next run would wait
   for that lock. An empty or cut-short lock unchanged for 30 s counts as no lock: the next run takes it over (a run
   records its entry only once its lock is written whole).

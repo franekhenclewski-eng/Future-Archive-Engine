@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DIR_LOCK_FILE, bootId, bootsDiffer, dirLockOwnerEnded, processStart, staleDirLock, tryDirLockSync, withDirLockSync, type DirLockOwner } from '../src/pipeline/dir-lock.js';
 
@@ -87,6 +88,34 @@ describe('lock owners and machine boots', () => {
     expect(owner).toMatchObject({ pid: process.pid, bootId: lock.bootId(), role: 'queue' });
     expect(owner.bootId).toMatch(/^b[0-9a-f]{16}$/);
     expect(fs.existsSync(path.join(dir, DIR_LOCK_FILE))).toBe(false);
+  });
+
+  it('never takes a live holder for one of an earlier boot when only the boot time differs (no kernel boot id, a clock step)', async () => {
+    // a machine without /proc/sys/kernel/random/boot_id: the boot id is the boot time, now minus the uptime. The uptime
+    // does not follow the wall clock, so a clock step after the holder took its lock gives the boot time this process
+    // computes another value than the one in the holder's lock; two boot times are never called different (bootsDiffer)
+    const readFileSync = fs.readFileSync;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, opts?: unknown) => {
+      if (file === '/proc/sys/kernel/random/boot_id') throw Object.assign(new Error('no boot_id here'), { code: 'ENOENT' });
+      return readFileSync(file, opts as BufferEncoding);
+    }) as typeof fs.readFileSync);
+    vi.resetModules();
+    const lock = await import('../src/pipeline/dir-lock.js');
+    const here = lock.bootId();
+    expect(here).toMatch(/^t\d+$/);
+    const holder = live({ bootId: `t${Number(here.slice(1)) - 11}` });
+    expect(lock.bootsDiffer(holder.bootId, here)).toBe(false);
+    expect(lock.staleDirLock(holder)).toBe(false);
+    expect(lock.dirLockOwnerEnded(holder, holder)).toBe(false);
+    const dir = tmp();
+    fs.writeFileSync(path.join(dir, DIR_LOCK_FILE), JSON.stringify(holder));
+    expect(lock.tryDirLockSync(dir, () => 'ran')).toEqual({ taken: false, holder });
+    expect(JSON.parse(readFileSync(path.join(dir, DIR_LOCK_FILE), 'utf8'))).toEqual(holder);
+    // such a holder has ended when its pid is gone, as any holder of this host and namespace
+    const gone = spawnSync(process.execPath, ['-e', '0']).pid!;
+    const ended = { ...holder, pid: gone, started: undefined };
+    expect(lock.staleDirLock(ended)).toBe(true);
+    expect(lock.dirLockOwnerEnded(ended, ended)).toBe(true);
   });
 
   it('tries a lock once without waiting, and waits synchronously within a bound', () => {

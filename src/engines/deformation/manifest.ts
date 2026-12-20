@@ -16,4 +16,5 @@ export const manifest: EngineManifest = {
   required: false,
   config: ['FAE_DEFORMATION (disabled | preview | validation; default disabled)'],
   docs: 'docs/engines/deformation.md',
+  activation: { switch: 'run-mode', env: 'FAE_DEFORMATION', production: false, opensWith: 'docs/deformation/FEATURE_FLAGS.md' },
 };

@@ -306,20 +306,26 @@ Approval is always a separate, human step.
   16 hex digits of a salted SHA-256 of the host name. The salt is random and kept in `output/.host-salt` (never
   committed), so this container can match its own entries and nobody can read a machine name from the record.
   `markInterruptedRuns` marks a `running` entry `interrupted` once its run has certainly ended: on this host and PID
-  namespace, its pid is gone or reused; anywhere else (another host, or this one after the salt was lost), it no
-  longer holds the run lock. A run lock that is there but cannot be read (a read error, another format) may still be
-  that run's, so such an entry stays `running` as long as the next run would wait for that lock; an empty or
-  cut-short one unchanged for 30 s, which the next run takes over, counts as no lock. An entry without `runner` (from
-  before run locks) is never marked.
+  namespace, its pid is gone or reused; anywhere else, it no longer holds the run lock. A run is this host's when its
+  record carries this output directory's host id, or, on Linux, this machine's kernel boot id and this PID namespace:
+  a run started with another `FAE_OUTPUT_DIR` hashes the host with that directory's salt and holds its run lock
+  there, and is still checked by its pid. Without that (a salt lost with `output/` and a boot since, or a machine
+  with no kernel boot id), it reads as another host's. A run lock that is there but cannot be read (a read error,
+  another format) may still be that run's, so such an entry stays `running` as long as the next run would wait for
+  that lock; an empty or cut-short one unchanged for 30 s, which the next run takes over, counts as no lock. An entry
+  without `runner` (from before run locks) is never marked.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
-  - N parallel render workers (longest shot first), up to 3 attempts per shot with a fresh browser. Once the render
-    stops (another shot has failed for good, or the run was aborted), no shot or retry begins its work: no browser is
-    opened for it, and it begins no render and nothing in the Blender slot. An attempt whose browser was still opening,
-    or whose Cycles render was waiting for the Blender slot, starts nothing and does not fail its shot. An attempt
-    already rendering when the stop comes still finishes (a Cycles render that holds the Blender slot included: it
-    still starts Blender if the stop comes while it builds its scene contract), because nothing reads the signal per
-    frame yet; if it fails, it is not tried again;
+  - N parallel render workers (longest shot first), each shot a job of the scheduler (`scheduler.ts`, ADR-036): up to
+    3 attempts per Three.js shot and 2 per Cycles shot, never on a browser that has failed. A job starts only once it
+    holds every slot it needs (a browser slot, and the Blender slot for a Cycles shot). Once the render stops (another
+    shot has failed for good, or the run was aborted), no shot or retry that has not started starts: no browser is
+    opened for it and nothing runs in the Blender slot, a failed attempt is not tried again, and neither fails its
+    shot. After an abort, the job's signal ends the attempts already running: one whose browser opens after the abort
+    renders nothing, a Three.js render stops at its next frame, and a Cycles shot still building its scene contract
+    starts no Blender (a Blender render already running is not interrupted: the stage waits for it). After another
+    shot failed for good, the attempts already running finish (failure policy `drain`), including one whose browser
+    is still opening and a Cycles shot that then starts Blender; one that fails is not tried again;
   - audio, captions and compose retried once;
   - a run log per run, plus `output/<id>/timing.json`;
   - one run per project at a time: a run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`)
@@ -340,7 +346,10 @@ Approval is always a separate, human step.
   - `engineVersion`: package, git commit, runtime bundle hash, Node and every engine version, recorded in each
     history entry;
   - `withRetries`.
-- `queue.ts` — file queue (`output/queue.json`); orphaned jobs (dead PID) are re-queued. Every add, claim and
+- `queue.ts` — file queue (`output/queue.json`); orphaned jobs (a dead runner) are re-queued. A job records the runner
+  that claimed it as a lock records its owner, and a runner of this host is judged as a lock holder is (another kernel
+  boot, its pid gone, or its pid now a process started at another time); a job claimed by an older version or by a
+  runner of another host is judged by its pid alone. Every add, claim and
   complete reads, changes and writes `queue.json` while holding the directory lock of `output/`
   (`output/.run.lock`, `withDirLock`; a few milliseconds, polled every 20 ms, at most 60 s), so processes that change
   the queue at once never lose a job or claim one twice. Job ids are `job-<time base 36>-<8 random hex>`, unique in

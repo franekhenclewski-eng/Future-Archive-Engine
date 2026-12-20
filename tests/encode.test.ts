@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ffmpeg } from '../src/lib/media/ffmpeg.js';
-import { DELIVERY_FPS, DELIVERY_LEVEL, DELIVERY_VIDEO_ARGS, REVIEW_VIDEO_ARGS, frameMacroblocks } from '../src/lib/media/encoding.js';
+import { DELIVERY_FPS, DELIVERY_LEVEL, DELIVERY_VIDEO_ARGS, H264_LEVELS, REVIEW_VIDEO_ARGS, frameMacroblocks } from '../src/lib/media/encoding.js';
 import { QUALITY } from '../src/engines/render/index.js';
 
 describe('delivery encode', () => {
@@ -24,6 +24,17 @@ describe('delivery encode', () => {
     expect(DELIVERY_LEVEL.maxFrameMacroblocks * DELIVERY_FPS.max).toBeLessThanOrEqual(DELIVERY_LEVEL.maxMacroblocksPerSecond);
     expect(frameMacroblocks(QUALITY.final.width, QUALITY.final.height)).toBe(8160);
     expect(frameMacroblocks(1080, 1922)).toBe(68 * 121); // a partial macroblock counts whole
+  });
+
+  it('takes the limits of the delivery level from H264_LEVELS: the level 4.2 limits are written once', () => {
+    expect(Object.isFrozen(DELIVERY_LEVEL)).toBe(true);
+    expect(Object.keys(DELIVERY_LEVEL)).toEqual(['level', 'maxFrameMacroblocks', 'maxMacroblocksPerSecond']);
+    const { level, ...limits } = DELIVERY_LEVEL;
+    expect(limits).toEqual(H264_LEVELS[Number(level.replace('.', ''))]);
+    // one source: a change to the table's row is the delivery level's change too
+    const source = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'lib', 'media', 'encoding.ts'), 'utf8');
+    expect(source.match(/\b8_?704\b/g)).toHaveLength(1);
+    expect(source.match(/\b522_?240\b/g)).toHaveLength(1);
   });
 
   it('review args differ from delivery only in preset and CRF', () => {

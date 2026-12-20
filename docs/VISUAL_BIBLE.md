@@ -115,6 +115,15 @@ Full-frame-equivalent focal lengths on a vertical 9:16 sensor (see [docs/CAMERA.
   here", track to follow a person. Handheld 0.15–0.4 for documentary presence; raise it with tension.
 - Dutch roll only from escalation onwards (≤ 5°).
 - Vertical composition: subject in the upper-middle third; keep the bottom 22% for captions and platform UI.
+- **No jump inside a shot.** `cameraQc` in `style.ts` sets the limits of `cameraContinuity`
+  (`src/engines/qc/camera-continuity.ts`), which reads the camera the runtime samples frame by frame. A step is a
+  jump when it is faster than its floor **and** more than 4 × its reference, the larger of the shot's median step
+  and the median of the 5 steps on either side; a jump that comes back on the next frame is a one-frame spike. Floors:
+  1.5 m/s of position, 30 °/s of rotation, 3 °/s of field of view (5 cm, 1° and 0.1° at 30 fps); each unit of
+  `camera.handheld` adds 0.1 m/s and 5 °/s, each unit of `post.shake` adds 1.5 m/s and 50 °/s on the frames it
+  shakes. Measured on the testbeds: the largest dolly step is 0.25 m/s and 1.4 °/s, handheld 1 adds at most
+  0.03 m/s and 1.6 °/s, `post.shake` 1 at most 0.73 m/s and 24 °/s. Report-only, not a QC gate
+  ([production/VISUAL_QC.md](production/VISUAL_QC.md)).
 
 ## 6. Sets & props
 

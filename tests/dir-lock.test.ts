@@ -9,7 +9,18 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { threadId } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { breakStaleDirLock, DIR_LOCK_FILE, dirLockHolder, dirLockOwnerEnded, processStart, staleDirLock, withDirLock, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import {
+  breakStaleDirLock,
+  DIR_LOCK_FILE,
+  dirLockHolder,
+  dirLockOwnerEnded,
+  processStart,
+  staleDirLock,
+  withDirLock,
+  withDirLockShort,
+  withDirLockSync,
+  type DirLockOwner,
+} from '../src/pipeline/dir-lock.js';
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -76,6 +87,88 @@ describe('directory lock', () => {
     fs.rmSync(lockFile(dir));
     await run;
     expect(ran).toBe(true);
+  });
+
+  it('tells onWait of the first live holder it reads after a lock it could not read, so a caller can still refuse to wait', async () => {
+    // a lock being written (not JSON yet, just changed): unreadable, then the live run that wrote it
+    const dir = tmp();
+    fs.writeFileSync(lockFile(dir), '{"pid": 1');
+    const waits: Array<string | undefined> = [];
+    let ran = false;
+    const run = withDirLock(dir, async () => (ran = true), { pollMs: 10, onWait: (h) => waits.push(h?.token) });
+    for (let i = 0; i < 300 && !waits.length; i++) await sleep(10);
+    expect(waits).toEqual([undefined]);
+    const holder = owner();
+    lockWith(dir, holder);
+    for (let i = 0; i < 300 && waits.length < 2; i++) await sleep(10);
+    expect(waits).toEqual([undefined, holder.token]);
+    // told once of a readable holder: the next one it meets is not told again
+    lockWith(dir, owner());
+    await sleep(60);
+    expect(waits).toEqual([undefined, holder.token]);
+    expect(ran).toBe(false);
+    fs.rmSync(lockFile(dir));
+    await run;
+    expect(ran).toBe(true);
+    // a caller that refuses to wait for a live run (runPipeline) fails as soon as it reads one, not at the bound
+    const busy = tmp();
+    fs.writeFileSync(lockFile(busy), '{"pid": 1');
+    const t0 = Date.now();
+    const refused = withDirLock(busy, async () => 'ran', {
+      pollMs: 10,
+      maxWaitMs: 10_000,
+      onWait: (h) => {
+        if (h) throw new Error(`busy: pid ${h.pid}`);
+      },
+    });
+    await sleep(50);
+    lockWith(busy, holder);
+    await expect(refused).rejects.toThrow(`busy: pid ${holder.pid}`);
+    expect(Date.now() - t0).toBeLessThan(5_000);
+  });
+
+  it('bounds its waits by the time that has passed, not by the wall clock (a clock step during the wait)', async () => {
+    const dir = tmp();
+    const holder = owner();
+    lockWith(dir, holder);
+    const now = Date.now.bind(Date);
+    /** the wall clock: stepped by `step` ms after the first time it is read */
+    const stepClock = (step: number) => {
+      let read = false;
+      vi.spyOn(Date, 'now').mockImplementation(() => {
+        const t = now() + (read ? step : 0);
+        read = true;
+        return t;
+      });
+    };
+    const timed = async (wait: () => unknown) => {
+      const t0 = performance.now();
+      let error: unknown;
+      try {
+        await wait();
+      } catch (e) {
+        error = e;
+      }
+      return { error: (error as Error | undefined)?.message ?? '', ms: performance.now() - t0 };
+    };
+    // stepped back: each wait still ends after about its bound (the signal handler's synchronous wait blocks the thread)
+    for (const wait of [
+      () => withDirLockSync(dir, () => 'ran', { maxWaitMs: 200, pollMs: 20 }),
+      () => withDirLockShort(dir, () => 'ran', { maxWaitMs: 200, pollMs: 20 }),
+      () => withDirLock(dir, async () => 'ran', { maxWaitMs: 200, pollMs: 20 }),
+    ]) {
+      stepClock(-5_000);
+      const r = await timed(wait);
+      vi.restoreAllMocks();
+      expect(r.error).toContain(`locked by pid ${holder.pid}`);
+      expect(r.ms).toBeGreaterThanOrEqual(150);
+      expect(r.ms).toBeLessThan(3_000);
+    }
+    // stepped forward: no wait ends early
+    stepClock(60_000);
+    const r = await timed(() => withDirLockShort(dir, () => 'ran', { maxWaitMs: 300, pollMs: 20 }));
+    expect(r.error).toContain(`locked by pid ${holder.pid}`);
+    expect(r.ms).toBeGreaterThanOrEqual(250);
   });
 
   it('takes over a lock whose process has ended, or one naming this process that no run here holds', async () => {

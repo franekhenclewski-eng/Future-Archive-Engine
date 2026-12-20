@@ -17,5 +17,23 @@ export { TABLET_GRIPS, LEGACY_TABLET_GRIP, tabletGrip, type TabletGrip, type Gri
 export * as characterSystem from './system/index.js';
 export { castAppearanceIssues, lookApprovalKey, loadLookApprovals, readAppearanceFile, LOOK_APPROVALS_FILE, PRODUCTION_RENDERERS_DRAW_APPEARANCE, type LookApprovals } from './look-approval.js';
 export { castCharacter, castBodyIssues, generatedBodyRef, generatedBodyDir, withGeneratedBody, GENERATED_HEIGHT_TOLERANCE, type GeneratedBodyRef } from './cast.js';
+/** Character production contract, one record per cast member (docs/production/CHARACTER_PIPELINE.md, ADR-045). */
+export {
+  CHARACTER_PRODUCTION_SCHEMA,
+  PRODUCTION_RIG_BONES,
+  LIMITATIONS,
+  rigIssues,
+  rigRequirementHash,
+  characterContractKey,
+  characterContract,
+  type CharacterProductionContract,
+  type CharacterRefusal,
+  type ContractInputs,
+  type ContractState,
+  type LimitationId,
+  type RigIssue,
+  type Substitution,
+  type UpstreamRef,
+} from './production-contract.js';
 /** Appearance comparison view/light contract (types only: the viewer itself runs in the browser). */
 export type { ViewSpec as AppearanceViewSpec, LightSpec as AppearanceLightSpec } from './runtime/appearance-view.js';

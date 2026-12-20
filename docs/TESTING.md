@@ -4,7 +4,7 @@ Verification has five levels. They answer different questions and are never merg
 
 | Level | Question | How | Where |
 |---|---|---|---|
-| 1. Static | Does it compile? Is it formatted? Are the engines compatible? Are the dependencies allowed and the lockfile sound? Is no secret in the history or the tree? | `npm run typecheck`, `npm run format:check`, `npm run fae -- engines`, `node scripts/deps-report.mjs --check`, `npm audit --omit=dev --audit-level=high`, `npm audit signatures`, gitleaks with `.gitleaks.toml` | CI `static-and-unit` and `secret-scan` |
+| 1. Static | Does it compile? Is it formatted? Are the engines compatible? Are the dependencies allowed and the lockfile sound? Is no secret in the history or the tree? | `npm run typecheck`, `npm run format:check`, `npm run fae -- engines`, `node scripts/deps-report.mjs --check`, `npm audit --omit=dev --audit-level=high`, `node scripts/audit-signatures.mjs` (`npm audit signatures`; a checksum-pinned npm 11 audits again only after npm/cli#10300's `EMISSINGSIGNATUREKEY`, [DEPENDENCIES.md](DEPENDENCIES.md)), gitleaks with `.gitleaks.toml` | CI `static-and-unit` and `secret-scan` |
 | 2. Unit and architecture | Are pure functions, contracts, boundaries and docs right? | `npm test` (vitest, every file); `npm run test:quick` for the inner loop | CI `static-and-unit` |
 | 3. Integration and render | Do the projects validate? Does the runtime build? Do a draft still and a draft shot render? | see the CI job | CI `integration-render` |
 | 4. Production-quality verification | Does a whole film pass technical QC, and is it production-ready? | `npm run fae -- produce <id> --quality draft\|preview\|final`, then `output/<id>/qc/report.md` | manually, or the `draft-film` CI job (draft + scratch voice: a pipeline check, never a production-ready film) |
@@ -90,7 +90,7 @@ are reported. Times are measured on the 4-vCPU container unless marked CI.
 | F8 runtime bundle | `npm run -s build:runtime` | F (yes) | both (CI `integration-render`) | — | — | ~2 s |
 | F9 draft still | `npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft` | F (no) | CI `integration-render` | — | not run locally: no render runs on ARCHIVE 001–003 (a render writes the tracked `production.json`) until Part VI WP1's `FAE_PROJECTS_DIR`/`FAE_OUTPUT_DIR` scratch isolation exists; then on a scratch copy of a testbed | — |
 | F10 advisories | `npm audit --omit=dev --audit-level=high` | F (yes) | both | npm registry | skipped: registry unreachable (then `incomplete`); blocked: `npm audit` gave no result (3 min limit; then `incomplete` too) | <1 s |
-| F11 signatures | `npm audit signatures` | F (yes) | both | npm registry | skipped: registry unreachable (a DNS, connection or TLS error, or an HTTP 5xx or 429 answer, as through a proxy that cannot reach the host); any other npm error fails, with npm's error code and message as the reason; blocked as F10 | ~5 s |
+| F11 signatures | `node scripts/audit-signatures.mjs`: `npm audit signatures`, and the pinned npm 11.21.3's second pass only when the first fails with the `EMISSINGSIGNATUREKEY` of npm/cli#10300 ([DEPENDENCIES.md](DEPENDENCIES.md), "Registry signature gate"); the same command as CI | F (yes) | both | npm registry | without a second pass, as before: skipped when the registry is unreachable (a DNS, connection or TLS error, or an HTTP 5xx or 429 answer, as through a proxy that cannot reach the host), any other npm error fails with npm's error code and message as the reason. After a second pass its `[audit-signatures] verdict:` line decides: pass on exit 0 with a `pass` verdict; anything else fails, also a second pass that could not download or check the pinned npm or found the registry unreachable (never a skip). Blocked as F10 (6 min limit). In a git worktree whose `node_modules` is a symbolic link to another checkout's, npm audits only 16 packages, not the 112 installed ones (measured on 2026-12-20): run it where `node_modules` is a directory for the full count | ~6 s; ~20 s with a second pass |
 | F12 secret scan | `gitleaks git --config .gitleaks.toml --redact --no-banner .`, and `gitleaks dir` over a copy of the tracked and untracked, not ignored files (listed with `git ls-files -z -co --exclude-standard`: NUL-separated, so a file whose name git would print quoted is copied too; symbolic links, nested repositories and files deleted in the working tree have nothing to copy). The copy holds untracked files, so it stays inside the checkout, in `output/verify/tree-<pid>-…` (git-ignored), and is removed when the step ends and when verify is interrupted; a run ended with SIGKILL leaves it there, and the next F12 removes it (once it is an hour old if that run was on Linux, in another PID namespace or on another machine: its pid does not name it here) | F (no) | CI `secret-scan`; locally only with gitleaks on PATH or in `$GITLEAKS` | PATH, `$GITLEAKS` (never the downloaded copy in `assets/cache`: `config/resources.json` keeps it out of package scripts) | skipped without the binary; blocked when the files of the tree could not be listed, a listed file could not be read for the copy, or a gitleaks run gave no result (10 min limit each), or a copied file was gone from the copy after the scan (another run removed the copy meanwhile): nothing was found, but not everything was scanned; blocked too when the copy could not be removed after the scan (verify tries again when it exits). A leak found by either run is a fail whatever else happened. F12 is not required, so its `blocked` shows in the report without changing the local verdict; the CI verdict counts `secret-scan` | — |
 | F13 draft shot render | `npm run -s fae -- render <id> --shot S01 --quality draft --workers 1` | F (no; opt-in `--with-render`) | CI `integration-render` | — | not run, as F9 | — |
 | E1 end guard | at the start and at the end: `git rev-parse HEAD`, `git status --porcelain=v1 -z`, the staged changes (`git diff-index --cached HEAD`) and a SHA-256 of every file with a local change and of every untracked, not ignored file (`git ls-files -z -o --exclude-standard`, so also the files inside an untracked directory) | P, Q, F (yes) | local | git | fail: "HEAD moved … while verification ran" (a commit, checkout or reset meanwhile: the steps did not all run on the commit the report names) or "verification modified the working tree" (a new or gone status entry, other content in a file that was already modified or untracked, a new file in an untracked directory, other staged content). An edit or commit made by anyone while it runs also fails it, so do not touch the tree meanwhile. It cannot see: a git-ignored file (the steps write under `output/` and `dist/`), a change undone before the end, a file over 16 MiB that keeps its size and modification time, the inside of a nested repository. What git could not tell at one end is not compared (a failed `git status` at one end is no difference: its entries are unknown there, not gone); blocked when git could not tell the state and no difference was seen | <1 s |
@@ -113,13 +113,54 @@ the changed test never ran.
 
 | CI job (`.github/workflows/ci.yml`) | What it runs | verify steps | In the CI verdict |
 |---|---|---|---|
-| `static-and-unit` | dependency gate (before `npm ci`), typecheck, format check, engines, `npm test`, npm audit and signatures | Q1, Q2, Q3, Q4, F6, F10, F11 | yes |
-| `integration-render` | validate every project, runtime build, draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
+| `static-and-unit` | dependency gate (before `npm ci`), typecheck, format check, engines, `npm test`, `npm audit` and the signature gate (`node scripts/audit-signatures.mjs`) | Q1, Q2, Q3, Q4, F6, F10, F11 | yes |
+| `integration-render` | validate every project and testbed, runtime build, the Chromium-gated test files (four vitest runs: the one-browser files two at a time, then pipeline-run, render-stage-parity and continuity-runtime each alone; every run is made, and a skip or a failure in any of them fails the step), draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
 | `secret-scan` | gitleaks 8.30.1 (SHA-256 checked) over the history and the tree | F12 | yes |
 | `draft-film` | dispatch only: a draft film with scratch narration and its QC report | none (film-level QC) | never; skipped is not a pass |
 
 GitHub requires no status check yet; which checks `main` requires is owner action O2. CI has no Blender and no
 speech models, so their tests are skipped there: compare a local run with CI by test name, not by totals.
+
+The Chromium-gated test files (a `skipIf` on `HAS_CHROMIUM`, less the Blender-gated
+`tests/character-sequence-blender.test.ts`; `tests/ci-workflow.test.ts` keeps the step's list equal to them) skip in
+`static-and-unit` and run in `integration-render`, in four vitest runs (`tests/ci-workflow.test.ts` pins this schedule):
+
+- **Schedule.** `camera-rigs`, `encode-equivalence`, `frame-seek-determinism`, `runtime-session` and
+  `shot-render-frames` share one run at `--maxWorkers=2`. `pipeline-run` (its render stage opens 3 browsers:
+  `cpus − 1` workers), `render-stage-parity` (its 3-worker pass opens 2) and `continuity-runtime` each run alone,
+  because one SwiftShader render uses most of the 4 vCPU. Every run is made, also after a failure; the skip check reads
+  every run's JSON report, and the step fails at the end.
+- **Evidence.** Runners of one image differ 2–3x: 60 draft shot renders took 40–84 s. At `d273efd`, on a slow runner
+  with `pipeline-run` beside two other browser files, `pipeline-run` passed its 600 s limit and `render-stage-parity`
+  its 900 s limit (run 50664050972). Beside the other files' browsers, `continuity-runtime`'s first test timed out at
+  300 s in the CI of pull request 18; alone it takes about 27–50 s locally, and 69–77 s in a local run of all eight
+  files at once. The resume test of `tests/shot-render-frames.test.ts` renders S03 about twice over in three browser
+  sessions: 204 s in one CI run, more than its old 300 s limit in another.
+- **Sizing rule.** It covers the limits set with this schedule: each is at least 1.5x the test's time on a runner 3.0x
+  as slow as the fastest CI runner seen, in its own schedule, and at least 1.5x the slowest time CI measured for it
+  while it passed. Limits: `pipeline-run` 900 s, `render-stage-parity` 1800 s (an estimated 610–880 s alone on the
+  slowest runner class seen, about 1150 s on a 3.0x runner), the two Chromium tests of `encode-equivalence` 360 s, the
+  resume test 900 s. The job has 75 minutes: about 52 for the slowest case that passes, and room for one heavy test to
+  run to its limit and still be reported. On the 3.0x runner, in minutes: setup 1.7 + the one-browser run at 2 workers
+  14.3 + `pipeline-run` 8.2 + `render-stage-parity` 19.1 + `continuity-runtime` at most 6 + the draft still and shot
+  render 2.6 = about 52; with parity running to its 1800 s limit, about 63; with both heavy files at their limits,
+  about 70, still under 75. Parity alone above about 1200 s on any runner calls for a look at its cost before its
+  limit is raised again.
+- **General rules.** A vitest timeout fails a test but does not stop it: its async work goes on. On the session the
+  continuity tests once shared, the timed-out test went on loading its shots into the page the next test sampled. So no
+  Chromium test shares a runtime session with another test. Every Chromium test that renders opens its sessions through
+  `withOwnSession` (`tests/runtime-test-session.ts`), which closes them when vitest aborts the test's `signal`; a test
+  that drives a whole run passes the signal on instead (`pipeline-run` to `runPipeline`, `render-stage-parity` to its
+  render-stage context, whose job graph drops its sessions on the abort). Parametrised Chromium tests use `it.for`,
+  which hands the test its context; `it.each` does not.
+- **Progress logs.** A Chromium test that renders for minutes logs its progress, so a timeout in CI shows where the
+  time went:
+  - `continuity-runtime`: each shot as it resolves;
+  - the resume test: each of its three phases, with its time;
+  - `render-stage-parity`: each pass;
+  - `pipeline-run`: the runner's stages and the render progress (its info log), then each stage's seconds;
+  - `encode-equivalence`: each tier's frames;
+  - `frame-seek-determinism`: each shot.
 
 ## Quick tier and focused runs
 

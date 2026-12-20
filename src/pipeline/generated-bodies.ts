@@ -6,6 +6,9 @@
  * directory (output/_characters/<id>/<requestHash>/), so a body generated and reviewed there is the one a film uses.
  * A body that fails C1 or C4 is refused: a production never draws a body the gates rejected. C10 is reported, not
  * refused (it is relative to the unproportioned reference and documents base-asset limits; DEFORMATION.md).
+ *
+ * `inspectGeneratedBody` reads what exists (the report and body.blend) and generates nothing: the preflight checks use
+ * it to say, before the render, whether a body will be generated or would be refused.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,23 +18,63 @@ import { paths } from '../core/paths.js';
 import { generatedBodyRef, type GeneratedBodyRef } from '../engines/character/index.js';
 import { generateBody, type GenerationReport } from './body-generation.js';
 
+/** What exists of one cast member's generated body, without generating anything. */
+export interface GeneratedBodyInspection {
+  cast: string;
+  /** the character spec file (cast[].body) */
+  spec: string;
+  ref: GeneratedBodyRef;
+  /** `ready`: body.blend and its report exist; `to-generate`: either is missing (generated at the render stage) */
+  state: 'ready' | 'to-generate';
+  /** the report, when it exists */
+  report?: GenerationReport;
+  /** the gates of the existing report that refuse the body (C1, C4); empty when none fails or there is no report */
+  refused: string[];
+  /** C10 fails in the existing report: reported, never refused */
+  c10Fails: boolean;
+}
+
+/** The gates of a generation report that refuse the body in a production (C1, C4). */
+export function refusingGates(report: GenerationReport): string[] {
+  return Object.entries({ C1: report.c1, C4: report.c4 })
+    .filter(([, c]) => c && !c.pass)
+    .map(([k]) => k);
+}
+
+/**
+ * The generated body of a cast member as it is on disk now: its request (directory and hash), whether body.blend and
+ * the report exist, and what the report's gates say. Reads only; throws when the character spec cannot be read.
+ */
+export function inspectGeneratedBody(member: { id: string; body: string }): GeneratedBodyInspection {
+  const ref = generatedBodyRef(member.body);
+  const reportFile = path.join(ref.dir, 'report.json');
+  const report: GenerationReport | undefined = fs.existsSync(reportFile) ? JSON.parse(fs.readFileSync(reportFile, 'utf8')) : undefined;
+  return {
+    cast: member.id,
+    spec: member.body,
+    ref,
+    state: fs.existsSync(ref.blend) && report ? 'ready' : 'to-generate',
+    ...(report ? { report } : {}),
+    refused: report ? refusingGates(report) : [],
+    c10Fails: !!report?.c10 && !report.c10.pass,
+  };
+}
+
 export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger): Promise<GeneratedBodyRef[]> {
   const out: GeneratedBodyRef[] = [];
   for (const m of spec.cast) {
     if (!m.body) continue;
-    const ref = generatedBodyRef(m.body);
-    const reportFile = path.join(ref.dir, 'report.json');
-    let report: GenerationReport | undefined = fs.existsSync(reportFile) ? JSON.parse(fs.readFileSync(reportFile, 'utf8')) : undefined;
-    if (!fs.existsSync(ref.blend) || !report) {
+    const found = inspectGeneratedBody({ id: m.id, body: m.body });
+    const ref = found.ref;
+    let report = found.report;
+    if (found.state === 'to-generate' || !report) {
       log?.info('generating body for cast member', { cast: m.id, spec: m.body, request: ref.requestHash });
       const json = JSON.parse(fs.readFileSync(path.resolve(paths.root, m.body), 'utf8'));
       // a result of the same request without body.blend (made before the builder needed it) is regenerated
       report = await generateBody(json, { specFile: m.body, outDir: ref.dir, views: false, force: !fs.existsSync(ref.blend), log });
       if (!fs.existsSync(ref.blend)) throw new Error(`cast "${m.id}": generation of ${m.body} wrote no body.blend in ${ref.dir}`);
     }
-    const refused = Object.entries({ C1: report.c1, C4: report.c4 })
-      .filter(([, c]) => c && !c.pass)
-      .map(([k]) => k);
+    const refused = refusingGates(report);
     if (refused.length) throw new Error(`cast "${m.id}": generated body ${m.body} fails ${refused.join(', ')}: a production never draws it`);
     if (report.c10 && !report.c10.pass) log?.warn('generated body: C10 fails against its reference (reported, not refused)', { cast: m.id, spec: m.body });
     out.push(ref);

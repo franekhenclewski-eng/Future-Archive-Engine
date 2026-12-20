@@ -9,21 +9,23 @@
  *
  * Every write of production.json (and of the production's catalogue, catalogue.ts) goes through updateRecords: a
  * short lock per record, then re-read, mutate (synchronously), write atomically. A 25-minute run and a `fae approve`
- * in between then never lose each other's update. The lock is keyed by the record's real location, in the system's
- * temporary directory, so two processes with different FAE_OUTPUT_DIR values still exclude each other. One exception
- * remains: `fae retitle --rename` (identity.ts) moves the project directory and rewrites the record's project id
- * directly, outside the lock and not atomically (a known limitation; do not rename a production while it runs).
+ * in between then never lose each other's update. The lock is beside the record, in the production's own directory
+ * (recordLockDir; git-ignored), so every process that writes the record meets on it, whatever its FAE_OUTPUT_DIR and
+ * whatever its temporary directory. One exception remains: `fae retitle --rename` (identity.ts) moves the project
+ * directory and rewrites the record's project id directly, outside the lock and not atomically (a known limitation; do
+ * not rename a production while it runs).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { parseProductionSpec, type ProductionSpec } from '../core/schema.js';
+import { hashOf } from '../core/canonical.js';
 import { outDir, paths, projectDir } from '../core/paths.js';
 import { tempOwner, writeFileAtomic } from '../core/atomic-write.js';
 import type { DeliveryColor } from '../core/delivery.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
-import { bootId, bootsDiffer, dirLockOwnerEnded, tryDirLockSync, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
+import { bootId, bootsDiffer, dirLockOwnerEnded, ownerOfThisBoot, tryDirLockSync, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
 import { catalogueFile, emptyCatalogue, readCatalogue, type CatalogueFile } from './catalogue.js';
 
 export interface Approval {
@@ -219,8 +221,9 @@ const HOST_SALT = /^[0-9a-f]{32}$/;
  * How production.json records the host of a run: `host-` and 16 hex digits of a salted SHA-256 of the host name. The
  * repository is public and the record is committed, and a host name can name its owner ("<name>s-laptop"); the salt is
  * random, kept in output/.host-salt (never committed), so the record can be matched to this host here and to nothing
- * elsewhere. A new salt (output/ removed) makes this host's earlier runs read as another host's: those are checked by
- * the run lock alone (dirLockOwnerEnded).
+ * elsewhere. Another salt (output/ removed, or a run started with another FAE_OUTPUT_DIR) gives this host another id:
+ * markInterruptedRuns still knows such a run as this machine's by its boot and PID namespace (Linux); where it cannot,
+ * the run reads as another host's and is checked by the run lock alone (dirLockOwnerEnded).
  */
 export function recordedHost(host = os.hostname()): string {
   return hashHost(hostSalt(true)!, host);
@@ -301,7 +304,10 @@ function readRunEnd(projectId: string, runId: string): RunEndJournal | undefined
  * it finished, else its status and reason), or its process is gone (this host; also when this machine has booted
  * since), or it ran on another host and does not hold the project's run lock (`holder`, as read now, as dirLockHolder
  * gives it: while it is null, a lock the next run waits for but cannot read, such a run stays as it is; see
- * dirLockOwnerEnded). A live run is never marked; an entry without `runner` (from before run locks) and without a
+ * dirLockOwnerEnded). A run is this host's when its record names this host as this output directory's salt hashes it,
+ * or when it ran in this boot of this machine and in this PID namespace (ownerOfThisBoot): a run started with another
+ * FAE_OUTPUT_DIR records the host with that directory's salt and holds its run lock there, and is checked by its
+ * process all the same. A live run is never marked; an entry without `runner` (from before run locks) and without a
  * journal cannot be checked and stays as it is. Returns the entries it marked; saving `rec` is the caller's choice.
  */
 export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner | null | undefined, at = new Date().toISOString()): HistoryEntry[] {
@@ -316,8 +322,10 @@ export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner 
   });
   const salt = hostSalt(false); // none yet: no run of this host is recorded (`fae status` makes none)
   const here = salt && hashHost(salt, os.hostname());
-  // a run of this host, as recorded: checked as the lock owner it was (a record that names the host itself is too)
-  const asOwner = (r: DirLockOwner): DirLockOwner => (here && r.host === here ? { ...r, host: os.hostname() } : r);
+  // a run of this host, as recorded: checked as the lock owner it was (a record that names the host itself is too).
+  // So is a run of this boot and PID namespace whose host another output directory's salt hashed: its run lock is in
+  // that directory, so `holder` says nothing about it, and its process can be checked here
+  const asOwner = (r: DirLockOwner): DirLockOwner => ((here && r.host === here) || ownerOfThisBoot(r) ? { ...r, host: os.hostname() } : r);
   const ended = rec.history.filter((h) => h.status === 'running' && h.runner && dirLockOwnerEnded(asOwner(h.runner), holder));
   for (const h of ended) Object.assign(h, { status: 'interrupted', error: `interrupted: its process (pid ${h.runner!.pid} on ${h.runner!.host}) ended without finishing the run (found ${at})` });
   return [...marked, ...ended];
@@ -360,23 +368,9 @@ export function loadSpec(id: string): ProductionSpec {
   return spec;
 }
 
-/** Stable content hash of a JSON-serializable value. */
+/** Stable content hash of a JSON-serializable value: SHA-256 (16 hex) of the sortedJson encoding (core/canonical.ts). */
 export function hashJson(v: unknown): string {
-  const canon = (x: unknown): unknown =>
-    Array.isArray(x)
-      ? x.map(canon)
-      : x && typeof x === 'object'
-        ? Object.fromEntries(
-            Object.keys(x as object)
-              .sort()
-              .map((k) => [k, canon((x as Record<string, unknown>)[k])]),
-          )
-        : x;
-  return crypto
-    .createHash('sha256')
-    .update(JSON.stringify(canon(v)))
-    .digest('hex')
-    .slice(0, 16);
+  return hashOf('sorted', v, 16);
 }
 
 export function scriptHash(spec: ProductionSpec) {
@@ -444,43 +438,53 @@ const realDir = (dir: string) => {
 
 /** The user, as a directory name may carry it (the record locks of two users never share a directory). */
 function userTag(): string {
-  // the numeric user id, never the user name (no source reads it: tests/operator.test.ts); none on Windows, whose
-  // temporary directory is per user already
+  // the numeric user id, never the user name (no source reads it: tests/operator.test.ts); none on Windows
   const uid = process.getuid?.();
   return uid === undefined ? 'user' : String(uid);
 }
 
+/** The name of a production's record lock directory starts with this (git-ignored: `**` + `/.fae-record-lock-*` + `/`). */
+export const RECORD_LOCK_PREFIX = '.fae-record-lock-';
+
 /**
- * The directory of the record lock of production `id`: `<tmp>/fae-records-<uid>/<16 hex>`, the hex being the start of
- * the SHA-256 of the real path of the production's directory. Keyed by where the record really is, so every process
- * that writes this record takes the same lock, whatever its FAE_OUTPUT_DIR; outside the repository, never committed.
+ * The directory of the record lock of production `id`: `.fae-record-lock-<uid>` in the production's own directory (its
+ * real path), beside the record. Every process of this user that writes the record takes the same lock there, whatever
+ * its FAE_OUTPUT_DIR and whatever its temporary directory (TMPDIR differs between a terminal and a cron or launchd job,
+ * in a sandboxed shell, in a unit with a private /tmp, and between containers that share a checkout). It is git-ignored,
+ * never committed, and stays (empty) between writes. Per user, as before: a directory two users could both write would
+ * be one neither can trust (assertPrivateDir), so writers of different users do not exclude each other.
+ *
+ * Versions before this kept the lock in `<tmpdir>/fae-records-<uid>/<16 hex>`. That place is no longer read: a lock
+ * file left there blocks nothing and is never removed here (the directory can be deleted), and a writer of such a
+ * version that is still running takes its lock there, so it and a writer of this version do not exclude each other:
+ * let a run started before the update end before the record is written with this version.
  */
 export function recordLockDir(id: string): string {
-  const key = crypto
-    .createHash('sha256')
-    .update(realDir(projectDir(id)))
-    .digest('hex')
-    .slice(0, 16);
-  return path.join(os.tmpdir(), `fae-records-${userTag()}`, key);
+  return path.join(realDir(projectDir(id)), `${RECORD_LOCK_PREFIX}${userTag()}`);
 }
 
 function ensureRecordLockDir(id: string): string {
   const dir = recordLockDir(id);
-  const base = path.dirname(dir);
-  fs.mkdirSync(base, { recursive: true, mode: 0o700 });
-  assertPrivateDir(base);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    // never `recursive`: a record is locked only in a production's directory that exists (none is made for a typo)
+    fs.mkdirSync(dir, { mode: 0o700 });
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') throw new Error(`record lock: the production's directory ${path.dirname(dir)} does not exist`, { cause: e });
+    if (code !== 'EEXIST') throw e;
+  }
+  assertPrivateDir(dir);
   return dir;
 }
 
 /**
- * The lock base has a fixed name in the shared temporary directory, so another user could have made it first (and hold
- * every record lock of this user) or put a link there (and have lock files written where it points): use it only when
- * it is a real directory of this user that nobody else may write to.
+ * The lock directory has a fixed name in a directory others may be able to write (a shared checkout), so another user
+ * could have made it first (and hold every record lock of this user) or put a link there (and have lock files written
+ * where it points): use it only when it is a real directory of this user that nobody else may write to.
  */
 function assertPrivateDir(dir: string): void {
   const uid = process.getuid?.();
-  if (uid === undefined) return; // Windows: the temporary directory is per user already
+  if (uid === undefined) return; // Windows: no owner or mode to check
   const st = fs.lstatSync(dir);
   if (st.isSymbolicLink() || !st.isDirectory() || st.uid !== uid || (st.mode & 0o022) !== 0) {
     throw new Error(`record lock: ${dir} is not a private directory of this user (a link, another owner, or writable by others); remove it and retry`);

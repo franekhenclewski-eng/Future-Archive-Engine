@@ -5,9 +5,11 @@
  *   1. one file per line:  voice/S03-0.wav  (lineId = shot id + line index)
  *   2. one continuous take: voice/take.wav (or narration.wav, or any single file not named like a line).
  *      The take is split automatically: speech segments are found by silence detection, each segment is
- *      transcribed locally (Whisper), and a dynamic-programming alignment assigns runs of segments to script
- *      lines in order, skipping false starts / retakes / noise. The alignment report is written next to the
- *      audio cache and every line's match score is checked (a line that cannot be found fails the stage).
+ *      transcribed locally (Whisper), and a dynamic-programming alignment assigns runs of segments to the script
+ *      lines that have no file of their own, in order, skipping false starts / retakes / noise (a line with its own
+ *      file is never cut from the take). The alignment report is written next to the audio cache and every aligned
+ *      line's match score is checked (a line that cannot be found fails the stage), also when a later run reads the
+ *      report instead of aligning the take again.
  *
  * Every recorded line is cleaned: high-pass (rumble), FFT denoise, de-esser, gentle compression and
  * per-line loudness normalisation, so lines from different sessions sit at the same level.
@@ -18,7 +20,7 @@ import crypto from 'node:crypto';
 import { ffmpeg, run } from '../../../lib/media/ffmpeg.js';
 import type { Logger } from '../../../core/logger.js';
 import type { ScriptLine, TtsProvider } from './types.js';
-import { VOICE_FILE_EXT, voiceDir } from './voice-files.js';
+import { voiceDir, voiceRecordings } from './voice-files.js';
 
 export const RECORDED_CLEANUP = 'highpass=f=75,afftdn=nf=-28:nr=12,deesser=i=0.35,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=120:makeup=1.5,loudnorm=I=-20:TP=-3:LRA=9';
 
@@ -105,32 +107,39 @@ export function alignSegments(lines: ScriptLine[], segs: Array<Segment & { text:
   return out;
 }
 
-const isLineFile = (f: string) => /^S\d{2}-\d+\.[a-z0-9]+$/i.test(f);
+/** A line the take alignment did not find reliably fails the audio stage, whether it was aligned now or read from a report. */
+function foundReliably(a: Alignment) {
+  if (a.score < 0.5) throw new Error(`recorded take: line ${a.lineId} not found reliably (score ${a.score.toFixed(2)}, heard "${a.heard}") — re-record or provide voice/${a.lineId}.wav`);
+}
 
 export function recordedProvider(projectDir: string): TtsProvider {
   const dir = voiceDir(projectDir);
-  const lineFile = (lineId: string) => VOICE_FILE_EXT.map((ext) => path.join(dir, `${lineId}.${ext}`)).find((f) => fs.existsSync(f));
-  const takeFile = () => {
-    if (!fs.existsSync(dir)) return undefined;
-    const files = fs.readdirSync(dir).filter((f) => VOICE_FILE_EXT.includes(path.extname(f).slice(1).toLowerCase()) && !isLineFile(f));
-    return files.map((f) => path.join(dir, f)).sort()[0];
-  };
+  // voiceRecordings is what the preflight reads too (src/pipeline/preflight.ts, recordedTakes)
+  const inVoice = (f: string | undefined) => (f ? path.join(dir, f) : undefined);
+  const lineFile = (lineId: string) => inVoice(voiceRecordings(projectDir)?.lineFile(lineId));
+  const takeFile = () => inVoice(voiceRecordings(projectDir)?.takes[0]);
   let aligned: Map<string, Alignment> | undefined;
   let take: string | undefined;
   return {
     id: 'file',
     tier: 'recorded',
     async available() {
-      return fs.existsSync(dir);
+      // a voice/ folder, as the preflight sees it (a `voice` that is a file is none)
+      return voiceRecordings(projectDir) !== undefined;
     },
     async prepare(lines: ScriptLine[], workDir: string, log: Logger) {
-      if (lines.every((l) => lineFile(l.lineId))) return; // per-line files: nothing to align
+      // a line with a file of its own is never cut from the take, so only the others are aligned with it
+      const pending = lines.filter((l) => !lineFile(l.lineId));
+      if (!pending.length) return; // per-line files: nothing to align
       take = takeFile();
       if (!take) return; // synthesize() will report the missing lines
-      const key = crypto.createHash('sha1').update(fs.readFileSync(take)).update(JSON.stringify(lines)).digest('hex').slice(0, 12);
+      const key = crypto.createHash('sha1').update(fs.readFileSync(take)).update(JSON.stringify(pending)).digest('hex').slice(0, 12);
       const report = path.join(workDir, `take-alignment-${key}.json`);
       if (fs.existsSync(report)) {
-        aligned = new Map((JSON.parse(fs.readFileSync(report, 'utf8')) as Alignment[]).map((a) => [a.lineId, a]));
+        // the report is written before its scores are checked, so one left by a failed run fails this run too
+        const cached = JSON.parse(fs.readFileSync(report, 'utf8')) as Alignment[];
+        cached.forEach(foundReliably);
+        aligned = new Map(cached.map((a) => [a.lineId, a]));
         return;
       }
       const { transcribeFile, textSimilarity } = await import('../../../integrations/models/index.js');
@@ -138,11 +147,11 @@ export function recordedProvider(projectDir: string): TtsProvider {
       log.info('recorded take: speech segments found', { take: path.basename(take), segments: segs.length });
       const withText = [];
       for (const s of segs) withText.push({ ...s, text: await transcribeFile(take, s.start, s.end) });
-      const result = alignSegments(lines, withText, textSimilarity);
+      const result = alignSegments(pending, withText, textSimilarity);
       fs.writeFileSync(report, JSON.stringify(result, null, 2));
       for (const a of result) {
         log.info('recorded take: line aligned', { lineId: a.lineId, start: Number(a.start.toFixed(2)), end: Number(a.end.toFixed(2)), score: Number(a.score.toFixed(2)) });
-        if (a.score < 0.5) throw new Error(`recorded take: line ${a.lineId} not found reliably (score ${a.score.toFixed(2)}, heard "${a.heard}") — re-record or provide voice/${a.lineId}.wav`);
+        foundReliably(a);
       }
       aligned = new Map(result.map((a) => [a.lineId, a]));
     },

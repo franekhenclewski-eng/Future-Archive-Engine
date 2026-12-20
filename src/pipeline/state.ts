@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { outDir } from '../core/paths.js';
 import { writeFileAtomic } from '../core/atomic-write.js';
+import type { RenderBackendName } from '../core/config.js';
 import type { RenderShotResult } from '../engines/render/host/index.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
 
@@ -40,9 +41,12 @@ export interface ShotState {
   scene?: { meshes: number; triangles: number; lights: number; unknownTracks: string[]; runtimeErrors: string[] };
   /** character framing samples (QC) */
   framing?: RenderShotResult['framing'];
-  /** which backend drew the shot (absent = threejs, for records written before the hybrid pipeline) */
-  backend?: 'threejs' | 'cycles';
-  /** Cycles only: profile, device, Blender and the adapter's report (timings, identity hashes, contact, warnings) */
+  /** which backend drew the shot, by its registered name (render-backends/); absent = threejs (records before the hybrid pipeline) */
+  backend?: RenderBackendName;
+  /**
+   * Cycles only (the Cycles backend's own record): profile, device, Blender and the adapter's report (timings, identity
+   * hashes, contact, warnings)
+   */
   cycles?: {
     profile: string;
     device: string;
@@ -71,8 +75,13 @@ export interface PipelineState {
 
 export function loadState(id: string): PipelineState {
   const f = outDir(id).state;
-  if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
-  return { project: id, shots: {}, stages: {} };
+  if (!fs.existsSync(f)) return { project: id, shots: {}, stages: {} };
+  try {
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
+  } catch (e) {
+    // a damaged state names its file (JSON.parse alone says only "Unexpected end of JSON input")
+    throw new Error(`${f}: ${(e as Error).message}`, { cause: e });
+  }
 }
 
 /** Write the state whole (atomically: a crash leaves the old state or the new one, never a part). */

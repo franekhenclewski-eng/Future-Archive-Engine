@@ -23,8 +23,23 @@ export {
 export { PHYSICAL_MATERIALS_VERSION, RIGID_MATERIALS, CLOTH_MATERIALS, SOFT_MATERIALS, VISUAL_TO_PHYSICAL, physicalFor, materialIssues } from './materials.js';
 export { planSteps, stepsPerFrame, samplePath, type StepPlan } from './time.js';
 export { canonicalJson, inputFingerprint, stateHash, type SolverIdentity } from './fingerprint.js';
-export { unsupported, approximations, type SolverAdapter, type SolverInstance, type SolverCapabilities } from './solver.js';
+export { unsupported, approximations, refusalsOf, type SolverAdapter, type SolverInstance, type SolverCapabilities } from './solver.js';
 export { rapierAdapter, loadRapier, RAPIER_CAPABILITIES } from './adapters/rapier.js';
+export {
+  joltAdapter,
+  loadJolt,
+  joltRefusals,
+  joltApproximations,
+  JOLT_CAPABILITIES,
+  JOLT_PACKAGE,
+  JOLT_VERSION,
+  JOLT_BUILD,
+  JOLT_MAX_BODIES,
+  JOLT_MAX_CONTACT_CONSTRAINTS,
+  JOLT_MIN_RESTITUTION_SPEED,
+  JOLT_PENETRATION_SLOP,
+} from './adapters/jolt.js';
+export { SOLVERS, DEFAULT_SOLVER, solverAdapter, type SolverId } from './solvers.js';
 export { simulate, maxStrain, type SimulateOptions, type SimulationRun } from './simulate.js';
 export { simulateCached, physicsDir, cacheEnabled, PHYSICS_OUTPUT, type CachedRun } from './cache.js';
 export { physicalQc, qcSummary, jointMetrics, QC_THRESHOLDS, type QcCheck, type QcOptions, type QcStatus } from './qc.js';

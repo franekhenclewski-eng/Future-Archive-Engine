@@ -15,20 +15,24 @@ import type { Logger } from '../../core/logger.js';
 import { ffmpeg } from '../../lib/media/ffmpeg.js';
 import { readWav, writeWav, StereoBuffer } from './buffer.js';
 import { getProvider, type VoiceTier } from './tts/provider.js';
+import { kindOf, voiceDir } from './tts/voice-files.js';
 
 export const MAX_TEMPO = 1.3;
 /** Bump when the processing chain changes so cached lines are regenerated. */
 const NARRATION_VERSION = 2;
 
-/** Content key of the recordings in voice/ (a new take invalidates cached lines). */
+/**
+ * Content key of the recordings in voice/ (a new take invalidates cached lines). An entry that cannot be read (a broken
+ * link, a loop of links) is skipped, as voiceRecordings skips it; it made the stage throw before.
+ */
 function voiceFilesKey(projectDir: string) {
-  const dir = path.join(projectDir, 'voice');
-  if (!fs.existsSync(dir)) return 'none';
+  const dir = voiceDir(projectDir);
+  if (!kindOf(dir)?.isDirectory()) return 'none';
   const h = crypto.createHash('sha1');
-  for (const f of fs.readdirSync(dir).sort())
-    h.update(f)
-      .update(String(fs.statSync(path.join(dir, f)).size))
-      .update(String(fs.statSync(path.join(dir, f)).mtimeMs));
+  for (const f of fs.readdirSync(dir).sort()) {
+    const st = kindOf(path.join(dir, f));
+    if (st) h.update(f).update(String(st.size)).update(String(st.mtimeMs));
+  }
   return h.digest('hex').slice(0, 10);
 }
 const GAP = 0.12;

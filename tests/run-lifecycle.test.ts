@@ -10,10 +10,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/cli/args.js';
+import { retire } from '../src/cli/commands/retire.js';
 import { command as statusCommand } from '../src/cli/commands/status.js';
 import { Logger } from '../src/core/logger.js';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
-import { DIR_LOCK_FILE, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { DIR_LOCK_FILE, bootId, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
 import { filmStates, loadRecord, markInterruptedRuns, recordLockDir, recordedHost, runEndFile, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
 import { runPipeline } from '../src/pipeline/runner.js';
 
@@ -107,8 +108,8 @@ const entry = (runId: string, status: HistoryEntry['status'], extra: Partial<His
 const seed = (history: HistoryEntry[]) => fs.writeFileSync(recordFile(), JSON.stringify({ project: ID, approvals: {}, history } satisfies ProductionRecord));
 /** a file last changed a minute ago */
 const aged = (file: string) => fs.utimesSync(file, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
-/** the line `fae status` prints for run a */
-const shown = async () => {
+/** the line `fae status` prints for run a (or the first line that starts with `prefix`) */
+const shown = async (prefix = '  a ') => {
   const lines: string[] = [];
   const log = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')));
   try {
@@ -116,7 +117,7 @@ const shown = async () => {
   } finally {
     log.mockRestore();
   }
-  return lines.find((l) => l.startsWith('  a '));
+  return lines.find((l) => l.startsWith(prefix));
 };
 
 beforeEach(() => {
@@ -189,6 +190,27 @@ describe('production run lifecycle', () => {
     expect(JSON.parse(fs.readFileSync(lockFile(), 'utf8')).token).toBe(holder.token);
   });
 
+  it.runIf(fs.existsSync('/proc/self/fd'))('leaves no log file open when a run fails before it is recorded (a damaged state.json)', async () => {
+    fs.mkdirSync(outDir(ID).base, { recursive: true });
+    fs.writeFileSync(outDir(ID).state, '{ "project": '); // cut short
+    const openLogs = () =>
+      fs.readdirSync('/proc/self/fd').filter((fd) => {
+        try {
+          return fs.readlinkSync(`/proc/self/fd/${fd}`).startsWith(outDir(ID).base + path.sep);
+        } catch {
+          return false;
+        }
+      }).length;
+    for (let i = 0; i < 3; i++) {
+      // no log given: the run makes its own, writing to output/<id>/logs/<runId>.jsonl
+      await expect(runPipeline(ID, { quality: 'draft', stopAfter: 'validate' })).rejects.toThrow(/state\.json/);
+      await new Promise((r) => setTimeout(r, 5)); // another run id
+    }
+    await new Promise((r) => setTimeout(r, 100)); // a stream opens on a later tick
+    expect(openLogs()).toBe(0);
+    expect(loadRecord(ID).history).toEqual([]);
+  });
+
   it('records a failed stage and the run error without the checkout or home path; the local state keeps them', async () => {
     // what ffmpeg prints when the subtitles filter loads the fonts (the text a committed record once kept verbatim)
     const font = path.join(paths.root, 'assets', 'fonts', 'Inter-Medium.otf');
@@ -246,6 +268,52 @@ describe('production run lifecycle', () => {
     expect(h[6].error).toMatch(/^interrupted: its process \(pid 4242 on not-/);
   });
 
+  // Regression (internal review of the run lifecycle): a run started with another FAE_OUTPUT_DIR recorded its host with
+  // that directory's salt, and holds its run lock there. A run (or `fae status`) of this output directory took it for a
+  // run of another host that does not hold the lock, and recorded it interrupted while its process was running.
+  it.skipIf(!PID_NS || bootId()[0] !== 'b')('checks a run of this machine by its process whatever host its record names (a run of another output directory)', async () => {
+    // as another output directory's run records this machine: its own salt's host id, this boot and PID namespace
+    const elsewhere = { host: 'host-0123456789abcdef', bootId: bootId() };
+    const live = owner(elsewhere);
+    const dead = owner({ ...deadProcess(), ...elsewhere });
+    const rec = (): ProductionRecord => ({ project: ID, approvals: {}, history: [entry('a', 'running', { runner: { ...live } }), entry('b', 'running', { runner: { ...dead } })] });
+    // this output directory's lock is another run's (or there is none): the live run stays running, the dead one is marked
+    for (const holder of [owner(), undefined]) {
+      const r = rec();
+      expect(markInterruptedRuns(r, holder, 'now').map((h) => h.runId)).toEqual(['b']);
+      expect(r.history.map((h) => h.status)).toEqual(['running', 'interrupted']);
+      expect(r.history[1].error).toBe(`interrupted: its process (pid ${dead.pid} on ${elsewhere.host}) ended without finishing the run (found now)`);
+    }
+    // only a kernel boot id and this PID namespace name this machine: a boot time (two machines can share one), another
+    // namespace or no namespace leave the run to the run lock, as before
+    for (const other of [{ bootId: 't1797531246' }, { pidNs: 'pid:[1]' }, { pidNs: undefined }, { bootId: undefined }]) {
+      const r: ProductionRecord = { project: ID, approvals: {}, history: [entry('a', 'running', { runner: { ...live, ...other } })] };
+      expect(markInterruptedRuns(r, undefined, 'now').map((h) => h.runId)).toEqual(['a']);
+    }
+    // the next run of this output directory records the same, and `fae status` shows it
+    seed(rec().history);
+    expect(await shown()).toMatch(/^ {2}a draft +running /);
+    expect((await runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() })).status).toBe('stopped');
+    expect(loadRecord(ID).history.map((h) => h.status)).toEqual(['running', 'interrupted', 'stopped']);
+  });
+
+  // Regression (review of the integration): markInterruptedRuns keeps the live run of another output directory running,
+  // but the phase took a latest run still recorded running for one that had ended (rule 3), so `fae status` of this
+  // output directory showed `phase: interrupted` while that run was in progress, and `fae retire`, which in-production
+  // refuses, was allowed
+  it.skipIf(!PID_NS || bootId()[0] !== 'b')('reads the live latest run of another output directory as in production, a dead one as interrupted (fae status)', async () => {
+    const elsewhere = { host: 'host-0123456789abcdef', bootId: bootId() };
+    seed([entry('a', 'running', { runner: owner(elsewhere) })]);
+    expect(await shown('phase:')).toMatch(/^phase: +in-production$/);
+    expect(() => retire(ID, { by: 'test' })).toThrow(expect.objectContaining({ name: 'CommandNotAllowedError', phase: 'in-production' }));
+    expect(loadRecord(ID).retired).toBeUndefined();
+    seed([entry('a', 'running', { runner: owner({ ...deadProcess(), ...elsewhere }) })]);
+    expect(await shown('phase:')).toMatch(/^phase: +interrupted$/);
+    // a run of another host (not this boot and PID namespace) that holds no lock here has ended, as before
+    seed([entry('a', 'running', { runner: owner({ host: 'host-fedcba9876543210', bootId: 'b0000000000000000' }) })]);
+    expect(await shown('phase:')).toMatch(/^phase: +interrupted$/);
+  });
+
   it.each([
     ['SIGINT', 130],
     ['SIGTERM', 143],
@@ -273,9 +341,9 @@ describe('production run lifecycle', () => {
     expect(listeners()).toEqual(before);
   });
 
-  // Regression (automated review of pull request 7, an earlier round): the finish sets the run's end and then waits for
-  // the record lock; a signal then found the lock still held, and the handler's journal said only `interrupted`, so the
-  // next run recorded a finished run as interrupted. The same fix as the run lifecycle's internal review (LC-7).
+  // Regression (internal review of the run lifecycle, LC-7; automated review of pull request 7, an earlier round): the
+  // finish sets the run's end and then waits for the record lock; a signal then found the lock still held, and the
+  // handler's journal said only `interrupted`, so the next run recorded a finished run as interrupted.
   it('journals a run that a signal ends while its finish waits for the record lock as it finished, not interrupted', async () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     let release!: () => void;

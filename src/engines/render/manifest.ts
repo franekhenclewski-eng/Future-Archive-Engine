@@ -17,4 +17,5 @@ export const manifest: EngineManifest = {
   required: true,
   config: [],
   docs: 'docs/engines/render.md',
+  activation: { switch: 'always' },
 };

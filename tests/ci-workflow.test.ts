@@ -1,4 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -25,7 +28,15 @@ import { describe, expect, it } from 'vitest';
  *   trusted and allowed);
  * - ci.yml: the jobs static-and-unit, integration-render and secret-scan exist, draft-film runs only on a manual
  *   dispatch, static-and-unit runs the dependency gate (`node scripts/deps-report.mjs --check`, never through
- *   `npm run`, which applies the project .npmrc) before `npm ci`, and the gitleaks pin equals config/resources.json;
+ *   `npm run`, which applies the project .npmrc) before `npm ci`, and after it the advisory audit and the registry
+ *   signature gate (`node scripts/audit-signatures.mjs`; no workflow runs `npm audit signatures` outside it, or fetches
+ *   a package to run with `npx --yes` or installs one globally), and the gitleaks pin equals config/resources.json;
+ * - ci.yml integration-render: every Chromium-gated test file runs once, after the Chromium and flite checks;
+ *   pipeline-run, render-stage-parity and continuity-runtime each in a vitest run of its own, the other files
+ *   together at most two at a time (`--maxWorkers`); every run is made (`|| rc=1`), the skip check reads every run's
+ *   JSON report and the step fails at the end (`exit "$rc"`); the job's limit is at least 75 minutes
+ *   (docs/TESTING.md); the skip check, run with node as the step writes it on reports in a temporary folder, prints
+ *   every report and fails on a skipped or todo test, or no passed test, in any of them, the first included;
  * - Dependabot updates npm and the action pins, each grouped.
  */
 
@@ -359,6 +370,35 @@ function depsBeforeInstall(w: Workflow): string[] {
   return deps < install ? [] : [`${at(w, job.steps[deps].line)}: node scripts/deps-report.mjs --check runs after npm ci`];
 }
 
+/**
+ * ci.yml: static-and-unit runs, after `npm ci`, the advisory audit (`npm audit --omit=dev --audit-level=high`) and the
+ * registry signature gate (`node scripts/audit-signatures.mjs`: `npm audit signatures`, and the checksum-pinned npm 11
+ * only on the npm/cli#10300 symptom; docs/DEPENDENCIES.md). No workflow runs `npm audit signatures` outside that
+ * script, and none runs a package fetched by `npx --yes` or installed globally: nothing unpinned runs in its place
+ */
+function auditGate(w: Workflow): string[] {
+  const job = w.jobs.find((j) => j.id === 'static-and-unit');
+  if (!job) return [`${w.file}: no static-and-unit job`];
+  const out: string[] = [];
+  const index = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
+  const install = index(/\bnpm\s+ci\b/);
+  const gates: [string, number][] = [
+    ['npm audit --omit=dev --audit-level=high', index(/^npm audit --omit=dev --audit-level=high$/)],
+    ['node scripts/audit-signatures.mjs', index(/^node scripts\/audit-signatures\.mjs$/)],
+  ];
+  for (const [command, i] of gates) {
+    if (i < 0) out.push(`${w.file}: static-and-unit does not run ${command}`);
+    else if (install < 0 || i < install) out.push(`${at(w, job.steps[i].line)}: ${command} does not run after npm ci`);
+  }
+  for (const j of w.jobs)
+    for (const s of j.steps)
+      for (const l of s.script) {
+        if (/\baudit\s+signatures\b/.test(l.text)) out.push(`${at(w, l.line)}: runs npm audit signatures outside scripts/audit-signatures.mjs`);
+        if (/\bnpx\b.*\s(?:-y|--yes)\b/.test(l.text) || /\bnpm\s+(?:i|install|add)\b.*\s(?:-g|--global)\b/.test(l.text)) out.push(`${at(w, l.line)}: runs an unpinned package: ${l.text}`);
+      }
+  return out;
+}
+
 /** dependabot.yml: npm and github-actions updates exist and each has at least one group with patterns */
 function dependabot(text: string): string[] {
   const L = text.split('\n');
@@ -426,6 +466,11 @@ describe('CI workflows (public repository rules)', () => {
 
   it('ci.yml: static-and-unit checks the lockfile (node scripts/deps-report.mjs --check) before npm ci', () => {
     expect(depsBeforeInstall(ci)).toEqual([]);
+  });
+
+  it('ci.yml: static-and-unit runs the advisory audit and the registry signature gate (scripts/audit-signatures.mjs) after npm ci', () => {
+    expect(auditGate(ci)).toEqual([]);
+    expect(workflows.flatMap((w) => (w.file.endsWith('ci.yml') ? [] : auditGate(w).filter((p) => !p.includes('static-and-unit'))))).toEqual([]);
   });
 
   it('ci.yml: the gitleaks version and checksum equal the pin in config/resources.json, and the download is verified', () => {
@@ -606,6 +651,25 @@ describe('CI workflow rules: negative controls', () => {
     expect(depsBeforeInstall(steps('node scripts/deps-report.mjs --check-lock', 'npm ci'))).toEqual([expect.stringContaining('does not run')]);
   });
 
+  it('a signature gate that is missing, before npm ci, bypassed or replaced by an unpinned package is reported', () => {
+    const steps = (...runs: string[]) => parseWorkflow('t.yml', ['jobs:', '  static-and-unit:', '    steps:', ...runs.map((r) => `      - run: ${r}`)].join('\n'));
+    const ok = ['npm ci --no-audit --no-fund', 'npm audit --omit=dev --audit-level=high', 'node scripts/audit-signatures.mjs'];
+    expect(auditGate(steps(...ok))).toEqual([]);
+    expect(auditGate(steps(ok[0], ok[1]))).toEqual([expect.stringContaining('does not run node scripts/audit-signatures.mjs')]);
+    expect(auditGate(steps(ok[0], ok[2]))).toEqual([expect.stringContaining('does not run npm audit --omit=dev --audit-level=high')]);
+    expect(auditGate(steps(ok[2], ok[0], ok[1]))).toEqual([expect.stringContaining('node scripts/audit-signatures.mjs does not run after npm ci')]);
+    // the bare npm audit signatures beside or instead of the script, and npm 11 fetched unpinned
+    expect(auditGate(steps(...ok, 'npm audit signatures'))).toEqual([expect.stringContaining('runs npm audit signatures outside scripts/audit-signatures.mjs')]);
+    expect(auditGate(steps(ok[0], ok[1], 'npx -y npm@11 audit signatures'))).toEqual([
+      expect.stringContaining('does not run node scripts/audit-signatures.mjs'),
+      expect.stringContaining('runs npm audit signatures outside'),
+      expect.stringContaining('runs an unpinned package'),
+    ]);
+    expect(auditGate(steps(...ok, 'npm install -g npm@11'))).toEqual([expect.stringContaining('runs an unpinned package')]);
+    // npx without --yes runs the locked local package (playwright in integration-render): not reported
+    expect(auditGate(steps(...ok, 'npx playwright install --with-deps chromium'))).toEqual([]);
+  });
+
   it('a pin comment that is not one exact release is reported (a stale major with the release in brackets, a major, none)', () => {
     const pin = (comment: string) => wf([`      - uses: actions/checkout@${SHA}${comment}`, '        with:', '          persist-credentials: false']);
     expect(pinComments(pin(' # v7.0.1'))).toEqual([]);
@@ -635,5 +699,254 @@ describe('CI workflow rules: negative controls', () => {
       "dependabot.yml: 'github-actions' updates are not grouped",
     ]);
     expect(dependabot(['version: 2', 'updates:', ...npm, ...actions, '    groups:', '      actions:', '        patterns:', "          - '*'"].join('\n'))).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// WP10 (docs/production/adr/ADR-041-delivery-transports.md): the delivery job, the uploads it may make from a public
+// repository, the concurrency of manual runs and main, the testbeds in the validate loop and the CI home of the
+// Chromium-gated tests
+
+/** the exact condition the film package's upload carries (only a later change, after the owner's decision, may widen it) */
+const PRIVATE_ONLY = 'github.event.repository.private';
+
+/** the `path:` lines of an upload-artifact step (a single value or a block) */
+function uploadPaths(w: Workflow, s: Step): string[] {
+  const p = childEntries(w.L, stepGet(s, 'with')).find((e) => e.key === 'path');
+  if (!p) return [];
+  return BLOCK.test(p.value)
+    ? w.L.slice(p.children[0], p.children[1])
+        .map((l) => l.trim())
+        .filter(Boolean)
+    : [p.value];
+}
+
+/**
+ * The delivery job's uploads: an upload of anything but the package's manifest.json and qc-report.json, the QC
+ * report directory or the delivery record (delivery.json) is a film upload and carries exactly
+ * `if: github.event.repository.private`; the manifest-only upload runs only when the repository is not private; the QC
+ * upload runs always; nothing names an .mp4.
+ */
+function deliveryUploads(w: Workflow): string[] {
+  const job = w.jobs.find((j) => j.id === 'delivery');
+  if (!job) return [`${w.file}: no delivery job`];
+  const out: string[] = [];
+  const metadata = (l: string) => /\/(manifest|qc-report|delivery)\.json$/.test(l) || /^output\/\*\/qc\/report\.(json|md)$/.test(l);
+  let film = 0;
+  for (const s of job.steps) {
+    if (!stepGet(s, 'uses')?.value.startsWith('actions/upload-artifact@')) continue;
+    const paths = uploadPaths(w, s);
+    const cond = stepGet(s, 'if')?.value ?? '';
+    if (paths.length === 0) out.push(`${at(w, s.line)}: an upload without a path`);
+    if (paths.some((l) => /\.mp4\b/.test(l))) out.push(`${at(w, s.line)}: an upload names an .mp4`);
+    if (paths.every(metadata)) {
+      if (paths.some((l) => l.startsWith('output/*/qc/'))) {
+        if (cond !== 'always()') out.push(`${at(w, s.line)}: the QC upload does not run always()`);
+      } else if (paths.every((l) => l.endsWith('/delivery.json'))) {
+        // the delivery record: the catalogue's delivery (ids, hashes, relative paths), no film
+      } else if (!/^\$\{\{\s*!\s*github\.event\.repository\.private\s*\}\}$/.test(cond)) out.push(`${at(w, s.line)}: the manifest-only upload is not limited to a public repository`);
+      continue;
+    }
+    film++;
+    if (cond !== PRIVATE_ONLY) out.push(`${at(w, s.line)}: the film package upload runs under "${cond}", not exactly ${PRIVATE_ONLY}`);
+  }
+  if (film !== 1) out.push(`${w.file}: the delivery job has ${film} film package uploads (exactly one, behind ${PRIVATE_ONLY})`);
+  return out;
+}
+
+/** the test files that skip without Playwright's Chromium (a skipIf on HAS_CHROMIUM) */
+const chromiumGated = (): string[] =>
+  readdirSync('tests')
+    .filter((f) => f.endsWith('.test.ts'))
+    .filter((f) => /skipIf\([^)]*HAS_CHROMIUM/.test(readFileSync(`tests/${f}`, 'utf8')))
+    .map((f) => `tests/${f}`)
+    .sort();
+
+/** Chromium-gated files that need more than CI has: Blender and its assets (they run in the Blender lane, locally) */
+const CHROMIUM_CI_EXCLUDED = ['tests/character-sequence-blender.test.ts'];
+
+describe('CI workflow: delivery, concurrency, validation and the Chromium-gated tests (WP10)', () => {
+  it('the delivery input is a boolean that defaults to false, and reaches nothing but if: conditions', () => {
+    const on = ci.top.find((e) => e.key === 'on')!;
+    const dispatch = childEntries(ci.L, on).find((e) => e.key === 'workflow_dispatch')!;
+    const inputs = childEntries(
+      ci.L,
+      childEntries(ci.L, dispatch).find((e) => e.key === 'inputs'),
+    );
+    const delivery = Object.fromEntries(
+      childEntries(
+        ci.L,
+        inputs.find((e) => e.key === 'delivery'),
+      ).map((e) => [e.key, e.value]),
+    );
+    expect(delivery).toMatchObject({ type: 'boolean', default: 'false' });
+    const uses = ci.L.flatMap((l, i) => (/\binputs\.delivery\b/.test(l) ? [i] : []));
+    expect(uses.length).toBeGreaterThanOrEqual(2);
+    for (const i of uses) expect(ci.ctx[i], at(ci, i)).toBe('if');
+  });
+
+  it('the delivery job runs only on a manual dispatch with delivery=true; draft-film does not run then', () => {
+    const job = ci.jobs.find((j) => j.id === 'delivery')!;
+    expect(job).toBeDefined();
+    const cond = job.entries.find((e) => e.key === 'if')?.value ?? '';
+    expect(cond).toMatch(/^(\$\{\{\s*)?github\.event_name == 'workflow_dispatch' && inputs\.delivery(\s*\}\})?$/);
+    expect(cond).not.toContain('||');
+    const draft = ci.jobs.find((j) => j.id === 'draft-film')!.entries.find((e) => e.key === 'if')?.value ?? '';
+    expect(draft).toMatch(/&& !inputs\.delivery\b/);
+    // the delivery job validates the project id against a testbed before any use
+    expect([...validatedInputs(ci, job).keys()]).toEqual(['project']);
+    const validate = job.steps.find((s) => s.script.some((l) => l.text.includes('testbeds/$PROJECT/project.json')));
+    expect(validate).toBeDefined();
+  });
+
+  it('the film package is uploaded only under exactly `if: github.event.repository.private`; otherwise only manifest.json and the QC report', () => {
+    expect(deliveryUploads(ci)).toEqual([]);
+    // the transport is told the visibility by the same expression, through env:
+    const job = ci.jobs.find((j) => j.id === 'delivery')!;
+    const deliverStep = job.steps.find((s) => s.script.some((l) => /fae -- deliver "\$PROJECT" --transport=github-artifact/.test(l.text)))!;
+    expect(deliverStep).toBeDefined();
+    const env = Object.fromEntries(childEntries(ci.L, stepGet(deliverStep, 'env')).map((e) => [e.key, e.value]));
+    expect(env.FAE_REPOSITORY_PRIVATE).toBe('${{ github.event.repository.private }}');
+    // the package is verified (re-hash and decode) before any upload
+    const verify = job.steps.findIndex((s) => s.script.some((l) => /fae -- deliver --verify "\$PACKAGE"/.test(l.text)));
+    const firstUpload = job.steps.findIndex((s) => stepGet(s, 'uses')?.value.startsWith('actions/upload-artifact@'));
+    expect(verify).toBeGreaterThan(-1);
+    expect(verify).toBeLessThan(firstUpload);
+  });
+
+  it('negative controls: a widened, missing or extra film upload is reported', () => {
+    const text = ci.L.join('\n');
+    const reparsed = (t: string) => parseWorkflow(ci.file, t);
+    expect(deliveryUploads(reparsed(text))).toEqual([]);
+    const widened = text.replace(`        if: ${PRIVATE_ONLY}\n`, '        if: always()\n');
+    expect(widened).not.toBe(text);
+    expect(deliveryUploads(reparsed(widened))).toEqual([expect.stringContaining('not exactly github.event.repository.private')]);
+    const alternative = text.replace(`        if: ${PRIVATE_ONLY}\n`, `        if: ${PRIVATE_ONLY} || github.ref == 'refs/heads/main'\n`);
+    expect(deliveryUploads(reparsed(alternative))).toEqual([expect.stringContaining('not exactly github.event.repository.private')]);
+    const filmInPublic = text.replace(/(\$\{\{ steps\.deliver\.outputs\.package \}\}\/qc-report\.json)/, '$1\n            ${{ steps.deliver.outputs.package }}/');
+    expect(deliveryUploads(reparsed(filmInPublic))).toEqual(expect.arrayContaining([expect.stringContaining('not exactly'), expect.stringContaining('2 film package uploads')]));
+    const mp4 = text.replace(/(\$\{\{ steps\.deliver\.outputs\.package \}\}\/qc-report\.json)/, '$1\n            output/*/delivery/*/*.mp4');
+    expect(deliveryUploads(reparsed(mp4))).toEqual(expect.arrayContaining([expect.stringContaining('names an .mp4')]));
+  });
+
+  it('QC reports are uploaded also after a failure (if: always()) in draft-film and delivery', () => {
+    for (const id of ['draft-film', 'delivery']) {
+      const job = ci.jobs.find((j) => j.id === id)!;
+      const qc = job.steps.filter((s) => stepGet(s, 'uses')?.value.startsWith('actions/upload-artifact@') && uploadPaths(ci, s).some((l) => l.startsWith('output/*/qc/')));
+      expect(qc.length, id).toBe(1);
+      expect(stepGet(qc[0], 'if')?.value, id).toBe('always()');
+    }
+  });
+
+  it('concurrency: per event and ref; a manual run and a run on main are never cancelled', () => {
+    const c = Object.fromEntries(
+      childEntries(
+        ci.L,
+        ci.top.find((e) => e.key === 'concurrency'),
+      ).map((e) => [e.key, e.value]),
+    );
+    expect(c).toEqual({
+      group: 'ci-${{ github.event_name }}-${{ github.ref }}',
+      'cancel-in-progress': "${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}",
+    });
+  });
+
+  it('integration-render validates every project and every testbed spec file', () => {
+    const job = ci.jobs.find((j) => j.id === 'integration-render')!;
+    const loop = job.steps.flatMap((s) => s.script).find((l) => /\bfae -- validate\b/.test(l.text));
+    expect(loop?.text).toMatch(/^for f in projects\/\*\/project\.json testbeds\/\*\/project\.json; do .*\|\| exit 1; done$/);
+  });
+
+  it('every Chromium-gated test file runs in integration-render, after a check that Chromium and flite are there; the multi-browser files alone, the others two at a time; a skip or a failure fails the step after every run', () => {
+    const gated = chromiumGated();
+    expect(gated).toEqual(
+      expect.arrayContaining(['tests/camera-rigs.test.ts', 'tests/continuity-runtime.test.ts', 'tests/pipeline-run.test.ts', 'tests/render-stage-parity.test.ts', ...CHROMIUM_CI_EXCLUDED]),
+    );
+    const job = ci.jobs.find((j) => j.id === 'integration-render')!;
+    const step = job.steps.find((s) => s.script.some((l) => /^npx vitest run /.test(l.text)))!;
+    expect(step).toBeDefined();
+    const lines = step.script.map((l) => l.text);
+    const runs = lines.filter((l) => /^npx vitest run /.test(l));
+    // every file once, over the step's vitest runs
+    const filesOf = (run: string) => run.split(/\s+/).filter((t) => /^tests\/.*\.test\.ts$/.test(t));
+    const files = runs.flatMap(filesOf);
+    expect(files.sort()).toEqual(gated.filter((f) => !CHROMIUM_CI_EXCLUDED.includes(f)));
+    // each alone, in a vitest run of its own (docs/TESTING.md): continuity-runtime timed out at 300 s beside the other
+    // files' browsers; pipeline-run's render stage opens cpus − 1 = 3 browser sessions, and render-stage-parity's
+    // 3-worker pass opens 2 (beside other files on a slow runner they passed 600 s and 900 s, run 50664050972)
+    for (const f of ['tests/continuity-runtime.test.ts', 'tests/pipeline-run.test.ts', 'tests/render-stage-parity.test.ts']) {
+      const alone = new RegExp(`^npx vitest run ${f.replace(/\./g, '\\.')} --`);
+      expect(
+        runs.filter((run) => run.includes(f)),
+        f,
+      ).toEqual([expect.stringMatching(alone)]);
+    }
+    // a run of several files has at most two at once: one SwiftShader render uses most of the 4 vCPU
+    for (const run of runs.filter((r) => filesOf(r).length > 1)) expect(run).toMatch(/ --maxWorkers=[12] /);
+    // each run writes a JSON report of its own, and the skip check after the last run reads every one of them
+    const reports = runs.map((run) => /--reporter=json --outputFile="(\$RUNNER_TEMP\/[\w.-]+\.json)"/.exec(run)?.[1]);
+    expect(reports.every(Boolean)).toBe(true);
+    expect(new Set(reports).size).toBe(runs.length);
+    const firstRun = lines.indexOf(runs[0]);
+    const lastRun = lines.indexOf(runs.at(-1)!);
+    expect(lines.findIndex((l) => /chromium\.executablePath\(\)/.test(l))).toBeLessThan(firstRun);
+    expect(lines.findIndex((l) => /grep -qw flite/.test(l))).toBeLessThan(firstRun);
+    const guard = lines.slice(lastRun + 1).find((l) => /numPendingTests/.test(l) && /process\.exit\(1\)/.test(l));
+    expect(guard).toBeDefined();
+    for (const report of reports) expect(guard).toContain(`"${report}"`);
+    // a failed run does not end the step: every run is made, the skip check reads every report, and the step fails last
+    const rc0 = lines.indexOf('rc=0');
+    expect(rc0).toBeGreaterThan(-1);
+    expect(rc0).toBeLessThan(firstRun);
+    // set once: a later rc=0 would reset a failure of an earlier run
+    expect(lines.filter((l) => /^rc=/.test(l))).toEqual(['rc=0']);
+    for (const run of runs) expect(run).toMatch(/ \|\| rc=1$/);
+    expect(lines.at(-1)).toBe('exit "$rc"');
+    // the job's limit holds a runner 3.0x as slow as the fastest seen, with one heavy test running to its limit
+    // (docs/TESTING.md)
+    expect(Number(job.entries.find((e) => e.key === 'timeout-minutes')?.value)).toBeGreaterThanOrEqual(75);
+    // after the runtime bundle is built, in the job that installs Chromium
+    const at_ = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
+    expect(at_(/npx playwright install --with-deps chromium/)).toBeGreaterThan(-1);
+    expect(at_(/npm run build:runtime/)).toBeLessThan(job.steps.indexOf(step));
+  });
+
+  it('the skip check, run as the step writes it, reads every report: a skipped or todo test, or no passed test, in any report, the first included, fails it', () => {
+    const job = ci.jobs.find((j) => j.id === 'integration-render')!;
+    const lines = job.steps.flatMap((s) => s.script).map((l) => l.text);
+    const lastRun = lines.indexOf(lines.filter((l) => /^npx vitest run /.test(l)).at(-1)!);
+    const guard = lines.slice(lastRun + 1).find((l) => /numPendingTests/.test(l) && /process\.exit\(1\)/.test(l));
+    // node -e "<program>" "$RUNNER_TEMP/<report>" …: in double quotes, bash passes the program as written when it holds
+    // no $, ` or \ (with -e, process.argv[1] is the first report)
+    const parts = /^node -e "([^"]*)"((?: "\$RUNNER_TEMP\/[\w.-]+\.json")+)$/.exec(guard ?? '');
+    expect(parts, guard).not.toBeNull();
+    const [, program, args] = parts!;
+    expect(program).not.toMatch(/[$`\\]/);
+    const names = [...args.matchAll(/"\$RUNNER_TEMP\/([\w.-]+\.json)"/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(1);
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'fae-ci-skip-check-'));
+    try {
+      const files = names.map((n) => path.join(tmp, n));
+      const clean = { numPassedTests: 3, numPendingTests: 0, numTodoTests: 0 };
+      const check = (report: (i: number) => typeof clean) => {
+        files.forEach((f, i) => writeFileSync(f, JSON.stringify(report(i))));
+        const r = spawnSync(process.execPath, ['-e', program, ...files], { encoding: 'utf8' });
+        return { status: r.status, out: r.stdout.trim().split('\n') };
+      };
+      const passed = (f: string) => `${f}: 3 passed, 0 skipped`;
+      // every report is printed, in order, and the check passes
+      expect(check(() => clean)).toEqual({ status: 0, out: files.map(passed) });
+      // a skipped test in any report fails the check at that report: the first, the last and those between
+      for (const [k, f] of files.entries())
+        expect(
+          check((i) => (i === k ? { ...clean, numPendingTests: 2 } : clean)),
+          f,
+        ).toEqual({ status: 1, out: [...files.slice(0, k).map(passed), `${f}: 3 passed, 2 skipped`] });
+      // a todo test, or no passed test, in the first report fails it too
+      expect(check((i) => (i === 0 ? { ...clean, numTodoTests: 1 } : clean))).toEqual({ status: 1, out: [`${files[0]}: 3 passed, 1 skipped`] });
+      expect(check((i) => (i === 0 ? { ...clean, numPassedTests: 0 } : clean))).toEqual({ status: 1, out: [`${files[0]}: 0 passed, 0 skipped`] });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

@@ -20,7 +20,7 @@ renders. `--force` ignores the cache. `--provider=mpfb` runs the comparison prov
 |---|---|---|
 | 1. parse, resolve | `src/pipeline/body-generation.ts` → character system | spec 1.1.0 → resolved character, proportions (fae-anthro 1.1.0), plausibility |
 | 2. request | `generation.ts` `bodyRequest` | provider, target weights, per-side targets, asymmetry; `requestHash` |
-| 3. cache | `body-generation.ts` | skip when `report.json` has the same request hash, generator version, Blender version and views |
+| 3. cache | `body-generation.ts` `bodyReuseRefusal` | skip when `result.json` has the same request hash, generator version, Blender version and views, and `source.key` beside it is the key of the generator sources now (`generatorSourceKey`: the provider's script, the modules it imports in its folder and in the Cycles adapter's folder, and the data beside them); a result without `source.key` is generated again |
 | 4. Blender | `findBlender(role 'generation')` → 5.0.1; the provider's script (`body_gen.py <request.json> <dir>`) | 30 min timeout, `--factory-startup`; a provider may set environment variables (`mpfb`: `BLENDER_USER_EXTENSIONS`) |
 | 5. shape | `shaped_base` | macro targets (with the young/old age blend), then surface targets, on the CC0 base mesh; new self-intersections the surface targets cause are separated (or, failing that, the targets reduced) and reported; MakeHuman units → metres, Z up, facing −Y; scaled to stature |
 | 5b. skin | `smoothed_skin` | shoulder-zone weights smoothed over the surface; used by the solve, the reference and the body ([DEFORMATION.md](DEFORMATION.md)) |
@@ -36,6 +36,7 @@ renders. `--force` ignores the cache. `--provider=mpfb` runs the comparison prov
 
 Output in `output/_characters/<id>/<requestHash>/` (or `--out`):
 - `request.json`, `result.json` and `report.json`;
+- `source.key`, written only with a complete result;
 - `body.glb` and `body.blend`;
 - the six PNG views.
 
@@ -55,7 +56,7 @@ sheets made from these views.
 
 | Item | Version | Where |
 |---|---|---|
-| provider | `mh-skeletal@1.2.0` (default), `mpfb@1.0.0` (comparison) | `BODY_PROVIDERS` and `GENERATOR_VERSION` in `body_gen.py` (they must agree: a test checks it, and the pipeline refuses a result that does not) |
+| provider | `mh-skeletal@1.5.0` (default), `mpfb@1.0.0` (comparison) | `BODY_PROVIDERS` and `GENERATOR_VERSION` in `body_gen.py` (they must agree: a test checks it, and the pipeline refuses a result that does not) |
 | foundation | `fae-anthro@1.1.0` | chosen by `spec.generation.generator` |
 | interpreter | `fae-describe@1.0.0` | only for described specs |
 | Blender | 5.0.1 (`generation` role) | `config/blender.json` |
@@ -77,6 +78,15 @@ Provider history:
   - C4 judged by named new pairs and per proxy;
   - face close-up view;
   - `body.blend`.
+- `1.3.0`: rest-shape weights smoothed at the neck-head and seat transitions (`REST_SMOOTHING`); the rest finger
+  segment lengths are measured.
+- `1.4.0`: the foot's vertical scale is solved to the planned ankle height (C1 `ankleHeight`); proxy weights are
+  non-negative (the eye-to-lid C4 failure on e2e-03).
+- `1.5.0`: P0 with the upper arms turned out 6 degrees (`reference_pose`), so the hands are no longer inside the
+  thighs in P0 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)).
+
+The provider row above is checked against `BODY_PROVIDERS`, the foundation row against `FOUNDATION_VERSION` and the
+interpreter row against `INTERPRETER` by `tests/generation-docs.test.ts`.
 
 ## Cost
 

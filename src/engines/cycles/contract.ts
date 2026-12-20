@@ -77,10 +77,18 @@ export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: 
   });
 }
 
+/** What the runtime reports when it loads a shot (RuntimeSession.load): meshes, triangles, lights, unknown tracks, errors. */
+export type SceneDiagnostics = Awaited<ReturnType<RuntimeSession['load']>>;
+
 export interface BuiltContract {
   contract: SceneContract;
   file: string;
   setFile: string;
+  /**
+   * The runtime's diagnostics of the shot this contract was resolved from (the scene the set, camera and lights were
+   * sampled from): the Cycles shot's scene diagnostics, as the Three.js backend reports its own (QC check `scene`).
+   */
+  diagnostics: SceneDiagnostics;
 }
 
 /** Load the shot in the runtime, sample every frame, export the set and write scene.json + set.glb into `dir`. */
@@ -97,7 +105,7 @@ export async function buildSceneContract(opts: {
   const { session, spec, shot, timing, dir } = opts;
   fs.mkdirSync(dir, { recursive: true });
   const characters = resolveCharacters(spec, shot, timing.renderFrames); // throws first: no work for an unsupported shot
-  await session.load(buildPayload(spec, shot, opts.threeQuality));
+  const diagnostics = await session.load(buildPayload(spec, shot, opts.threeQuality));
   const samples: FrameSample[] = [];
   for (let f = 0; f < timing.renderFrames; f++) samples.push(await session.sample(f));
   const setFrame = 0;
@@ -148,5 +156,5 @@ export async function buildSceneContract(opts: {
   });
   const file = path.join(dir, 'scene.json');
   fs.writeFileSync(file, JSON.stringify(contract));
-  return { contract, file, setFile };
+  return { contract, file, setFile, diagnostics };
 }

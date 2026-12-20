@@ -8,6 +8,10 @@
  *   - "theoretical": no measurement for this combination; derived from a measured one by a stated rule (pixel and
  *     sample scaling for Cycles profiles, an assumed GPU speed-up). Treat as an order of magnitude only.
  * Cycles character builds (body, costume, rig) are a per-shot fixed cost, reported separately from per-frame cost.
+ *
+ * Disk: `diskBytes` counts only sizes measured for the backend and quality (null when any is missing; never 0 for an
+ * unknown); `disk` always has a figure, with its basis: the benchmark where one exists, else an upper bound
+ * (resources.ts DISK_BOUNDS), so `fae estimate` says "unknown (bound N MB)" instead of a number nobody measured.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,6 +22,7 @@ import { CONFIG_DIR, loadRenderConfig } from '../core/config.js';
 import { outDir } from '../core/paths.js';
 import { profileFor, renderSize, type RunQuality } from '../engines/cycles/index.js';
 import { cyclesCandidates } from './backends.js';
+import { cyclesFramesFigure, shotIntermediateFigure, sumFigures, type DiskFigure } from './resources.js';
 
 const Cost = z.object({
   backend: z.enum(['threejs', 'cycles']),
@@ -60,6 +65,8 @@ export interface ShotEstimate {
   note: string;
   /** bytes of the shot MP4 (and, for Cycles, its PNG frames); null when no size was measured for this backend and quality */
   diskBytes: number | null;
+  /** the same bytes, always with a figure: benchmarked where measured, else an upper bound (never 0) */
+  disk: DiskFigure;
 }
 export interface FilmEstimate {
   project: string;
@@ -75,6 +82,8 @@ export interface FilmEstimate {
   byBasis: Record<CostBasis, number>;
   /** sum of the shots' diskBytes; null when any shot's is unknown (an unknown size is never counted as 0) */
   diskBytes: number | null;
+  /** sum of the shots' `disk`: a bound where no size was measured, with the weakest basis among them */
+  disk: DiskFigure;
   assumptions: string[];
 }
 
@@ -108,11 +117,28 @@ export function estimateFilm(
     // (null) when either is missing, never a partial figure
     const disk = (c?: z.infer<typeof Cost>) =>
       c?.mp4BytesPerSecond && (backend !== 'cycles' || c.frameBytes) ? c.mp4BytesPerSecond * seconds + (backend === 'cycles' ? c.frameBytes! * frames : 0) : null;
+    // always a figure: the benchmark where it exists, else the upper bound at this shot's render size
+    const diskFigure = sumFigures(
+      [
+        shotIntermediateFigure({ backend, quality: opts.quality, seconds, bench: opts.bench }),
+        ...(backend === 'cycles' ? [cyclesFramesFigure({ spec, quality: opts.quality, frames, bench: opts.bench, cfg })] : []),
+      ],
+      backend === 'cycles' ? 'shot MP4 + PNG frames' : 'shot MP4',
+    );
     const gpu = (s: number) => (device === 'gpu' && backend === 'cycles' ? s / opts.bench.gpuAssumption.speedup : s);
     const gpuNote = device === 'gpu' && backend === 'cycles' ? ` ÷ ${opts.bench.gpuAssumption.speedup} (assumed GPU speed-up)` : '';
     if (device === 'gpu' && backend === 'cycles') assumptions.add(`GPU: ${opts.bench.gpuAssumption.speedup}× the CPU — ${opts.bench.gpuAssumption.basis}`);
     if (m && (m.backend ?? 'threejs') === backend && device === 'cpu')
-      return { shot: shot.id, backend, frames, seconds: Math.round(m.seconds), basis: 'measured (this shot)', note: `${(m.msPerFrame / 1000).toFixed(2)} s/frame`, diskBytes: disk(exact) };
+      return {
+        shot: shot.id,
+        backend,
+        frames,
+        seconds: Math.round(m.seconds),
+        basis: 'measured (this shot)',
+        note: `${(m.msPerFrame / 1000).toFixed(2)} s/frame`,
+        diskBytes: disk(exact),
+        disk: diskFigure,
+      };
     if (exact) {
       const chars = shot.characters.length;
       const build = backend === 'cycles' ? exact.buildSeconds * (exact.characters ? chars / Math.max(1, exact.characters) : 1) : 0;
@@ -126,6 +152,7 @@ export function estimateFilm(
         basis,
         note: `${frames} × ${exact.secondsPerFrame} s${gpuNote}${build ? ` + build ${Math.round(build)} s` : ''}`,
         diskBytes: disk(exact),
+        disk: diskFigure,
       };
     }
     // Cycles at a profile nobody measured: scale a measured Cycles cost by pixels × samples (path tracing is roughly
@@ -144,9 +171,10 @@ export function estimateFilm(
         note: `${frames} × ${ref.secondsPerFrame} s × ${k.toFixed(2)} (pixels × samples vs ${ref.quality})${gpuNote}`,
         // the sizes of the measured profile are not this profile's (another frame size): unknown
         diskBytes: null,
+        disk: diskFigure,
       };
     }
-    return { shot: shot.id, backend, frames, seconds: null, basis: 'unknown', note: `no measurement for ${backend} at ${opts.quality}`, diskBytes: null };
+    return { shot: shot.id, backend, frames, seconds: null, basis: 'unknown', note: `no measurement for ${backend} at ${opts.quality}`, diskBytes: null, disk: diskFigure };
   });
   const byBasis: Record<CostBasis, number> = { 'measured (this shot)': 0, 'measured (benchmark)': 0, theoretical: 0, unknown: 0 };
   for (const s of shots) byBasis[s.basis] += s.seconds ?? 0;
@@ -164,17 +192,35 @@ export function estimateFilm(
     workers,
     byBasis,
     diskBytes: shots.some((s) => s.diskBytes === null) ? null : shots.reduce((a, s) => a + s.diskBytes!, 0),
+    disk: sumFigures(
+      shots.map((s) => s.disk),
+      'shot MP4s + Cycles frames',
+    ),
     assumptions: [...assumptions],
   };
 }
 
-/** The disk line of `fae estimate`: the total in MB, or "unknown" with the shots that have no measured size. */
-export function diskSummary(e: FilmEstimate): string {
-  if (e.diskBytes !== null) return `${(e.diskBytes / 1e6).toFixed(0)} MB`;
+/** Why the measured disk total is unknown: the backends and shots without a measured size, and the known rest. */
+function unknownDiskReason(e: FilmEstimate): string {
   const unknown = e.shots.filter((s) => s.diskBytes === null);
   const known = e.shots.reduce((a, s) => a + (s.diskBytes ?? 0), 0);
   const backends = [...new Set(unknown.map((s) => s.backend))].join(' and ');
-  return `unknown: no size measured for ${backends} at ${e.quality} (${unknown.map((s) => s.shot).join(', ')})${known ? `; the other shots ${(known / 1e6).toFixed(0)} MB` : ''}`;
+  return `no size measured for ${backends} at ${e.quality} (${unknown.map((s) => s.shot).join(', ')})${known ? `; the other shots ${(known / 1e6).toFixed(0)} MB` : ''}`;
+}
+
+/** The measured disk total in MB, or "unknown" with the shots that have no measured size. */
+export function diskSummary(e: FilmEstimate): string {
+  if (e.diskBytes !== null) return `${(e.diskBytes / 1e6).toFixed(0)} MB`;
+  return `unknown: ${unknownDiskReason(e)}`;
+}
+
+/**
+ * The disk line of `fae estimate`: the measured total in MB, or "unknown (bound N MB)" — the upper bound of the whole
+ * film with every unmeasured size at its bound — and the shots that have no measured size. Never "0 MB" for an unknown.
+ */
+export function diskLine(e: FilmEstimate): string {
+  if (e.diskBytes !== null) return `${(e.diskBytes / 1e6).toFixed(0)} MB (${e.disk.basis})`;
+  return `unknown (bound ${Math.ceil(e.disk.bytes / 1e6)} MB): ${unknownDiskReason(e)}`;
 }
 
 /** Shots of this project already rendered at `quality` on this machine (output/<id>/state.json). */

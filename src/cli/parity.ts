@@ -1,7 +1,7 @@
 /**
  * Cross-renderer parity check for the shared cinematic identities.
  *
- *   npx tsx src/cli/parity.ts [project=testbed-material-parity] [quality=preview] [S01:1 S02:1 ...] [--own-pose] [--lighting] [--strict]
+ *   npx tsx src/cli/parity.ts [project=testbed-material-parity] [quality=preview] [S01:1 S02:1 ...] [--own-pose] [--lighting] [--strict] [--no-history]
  *   npx tsx src/cli/parity.ts --verdict=<run dir>     classify an earlier run's report.json again (no rendering)
  *
  * For each listed shot (default: every shot at 1 s) it renders, at one frame and the same camera and light:
@@ -43,7 +43,10 @@
  *
  * Output: output/<project>/parity/<run>/ (one directory per run; earlier runs are kept) with every frame, a
  * side-by-side sheet and a matte overlay (grey both, red Cycles only, green Three.js only) per shot and report.json
- * (metrics, failures and the limits used). Uses Blender (one process at a time) and the Three.js runtime; ignores feature flags.
+ * (metrics, failures and the limits used, the verdict, and the reproducibility metadata of src/pipeline/bench-meta.ts).
+ * Unless --no-history, a run that finishes appends one `parity` line to docs/benchmarks/history.jsonl (the metrics of
+ * every pair and the verdict counts; src/pipeline/renderer-comparison.ts parityHistoryLine), so parity results are
+ * kept like the other benchmarks. Uses Blender (one process at a time) and the Three.js runtime; ignores feature flags.
  *
  * Verdict (src/engines/qc/parity-verdict.ts, docs/BENCHMARKING.md): every metric of every comparison is classified
  * as pass, known (a documented gap in config/parity-known.json, no worse than recorded), resolved (a recorded gap
@@ -80,11 +83,14 @@ import {
   type RgbImage,
 } from '../engines/qc/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
+import { benchMeta } from '../pipeline/bench-meta.js';
+import { parityHistoryLine, type ParityReport } from '../pipeline/renderer-comparison.js';
 
 const args = process.argv.slice(2);
 const ownPose = args.includes('--own-pose');
 const lighting = args.includes('--lighting');
 const strict = args.includes('--strict');
+const history = !args.includes('--no-history');
 const verdictRun = args.find((a) => a.startsWith('--verdict='))?.split('=')[1];
 const [project = 'testbed-material-parity', q = 'preview', ...reqArgs] = args.filter((a) => !a.startsWith('--'));
 
@@ -136,7 +142,8 @@ async function main() {
   if (Object.keys(skipped).length) throw new Error(`no shared model for ${JSON.stringify(skipped)}`);
   await ensureRuntimeBuilt(log);
   const session = await RuntimeSession.open(QUALITY[quality], log);
-  const report: Record<string, unknown> = { project, quality, profile: profile.name, runId, models, poseSource: ownPose ? 'own' : 'threejs', shots: {} };
+  const report: Record<string, unknown> = { project, quality, profile: profile.name, runId, models, poseSource: ownPose ? 'own' : 'threejs', ...benchMeta(blender.version), shots: {} };
+  let finished = false;
   try {
     for (const r of reqs) {
       const [id, t] = r.split(':');
@@ -303,11 +310,14 @@ async function main() {
       await ffmpeg(['-y', ...order.flatMap((f) => ['-i', f]), '-filter_complex', `${scaled};[i0][i1][i2]hstack=3`, sheet]);
       console.log(path.relative(process.cwd(), sheet));
     }
+    finished = true;
   } finally {
     await session.close();
     const ok = verdict(report);
     fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
     if (!ok) process.exitCode = 1;
+    // a run that stopped part-way is not history (its report.json says what it did)
+    if (finished && history) fs.appendFileSync(path.join(paths.root, 'docs', 'benchmarks', 'history.jsonl'), JSON.stringify(parityHistoryLine(report as unknown as ParityReport)) + '\n');
   }
   console.log(`report: ${path.relative(process.cwd(), path.join(out, 'report.json'))}`);
 }

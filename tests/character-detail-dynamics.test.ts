@@ -1551,17 +1551,28 @@ describe('hair dynamics 1.7.0: friction depth from the push, follow-the-leader s
       groomOnNeck('ponytail'),
     ).move;
   };
-  it("with the default frictionDepth the whole of gravity (gravityInBody 'full') brings a ponytail pitched −30° in a hood without `body` over still shoulders to rest", () => {
-    const full = ponytailInPlainHood({});
-    measure('gravity-in-body-plain-hood', { style: 'ponytail', pitch: -30, fullUm: Math.round(full * 1e7) / 10 });
-    expect(full).toBeLessThan(0.00001);
-  });
+  // Each of the two ponytail-in-a-plain-hood tests simulates a whole sequence: measured 30.6–35.4 s on CI, 41.9 s alone
+  // on 4 local vCPUs and 61.7–66.9 s under a full local check, past the 60 s default. The timeout is sized to that cost.
+  const PLAIN_HOOD_TIMEOUT = 180_000;
+  it(
+    "with the default frictionDepth the whole of gravity (gravityInBody 'full') brings a ponytail pitched −30° in a hood without `body` over still shoulders to rest",
+    () => {
+      const full = ponytailInPlainHood({});
+      measure('gravity-in-body-plain-hood', { style: 'ponytail', pitch: -30, fullUm: Math.round(full * 1e7) / 10 });
+      expect(full).toBeLessThan(0.00001);
+    },
+    PLAIN_HOOD_TIMEOUT,
+  );
 
-  it("with gravity relative to the rest ('relative', 1.6.0) the same ponytail pitched −30° in a hood without `body` over still shoulders keeps moving (about 5 mm a frame)", () => {
-    const relative = ponytailInPlainHood({ gravityInBody: 'relative' });
-    measure('gravity-in-body-plain-hood', { style: 'ponytail', pitch: -30, relativeUm: Math.round(relative * 1e7) / 10 });
-    expect(relative).toBeGreaterThan(0.001);
-  });
+  it(
+    "with gravity relative to the rest ('relative', 1.6.0) the same ponytail pitched −30° in a hood without `body` over still shoulders keeps moving (about 5 mm a frame)",
+    () => {
+      const relative = ponytailInPlainHood({ gravityInBody: 'relative' });
+      measure('gravity-in-body-plain-hood', { style: 'ponytail', pitch: -30, relativeUm: Math.round(relative * 1e7) / 10 });
+      expect(relative).toBeGreaterThan(0.001);
+    },
+    PLAIN_HOOD_TIMEOUT,
+  );
 
   it("gravityInBody: 'full' by default, 'relative' (≤ 1.6.0) in the 1.3/1.2 presets, in the content key, read only with bendingInBody 'skip', refused otherwise", () => {
     expect(HAIR_DYNAMICS_DEFAULTS.gravityInBody).toBe('full');

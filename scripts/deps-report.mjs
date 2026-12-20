@@ -56,6 +56,8 @@ const licenceParts = (l) => (l ?? 'UNKNOWN').replace(/[()]/g, '').split(/\s+(?:A
 const PURPOSE = {
   three: '3D runtime (bundled into dist/runtime)',
   '@dimforge/rapier3d-deterministic-compat': 'physics engine solver (rigid, articulated, cloth, FEM; cross-platform deterministic build) — docs/physics/adr/ADR-002-rigid-technology.md',
+  'jolt-physics':
+    'optional second rigid-body solver of the physics engine (opt-in, never the default; loaded only when a caller selects it) — docs/physics/JOLT_ADAPTER.md, docs/physics/adr/ADR-034-jolt-adoption.md',
   zod: 'spec and config validation',
   'opentype.js': 'font metrics for caption layout',
   'kokoro-js': 'local neural TTS (Kokoro-82M) via @huggingface/transformers / ONNX Runtime',
@@ -70,7 +72,11 @@ const PURPOSE = {
   vitest: 'tests',
 };
 
-const direct = [...Object.entries(pkg.dependencies ?? {}).map(([n, r]) => [n, r, 'runtime']), ...Object.entries(pkg.devDependencies ?? {}).map(([n, r]) => [n, r, 'dev'])];
+const direct = [
+  ...Object.entries(pkg.dependencies ?? {}).map(([n, r]) => [n, r, 'runtime']),
+  ...Object.entries(pkg.optionalDependencies ?? {}).map(([n, r]) => [n, r, 'optional']),
+  ...Object.entries(pkg.devDependencies ?? {}).map(([n, r]) => [n, r, 'dev']),
+];
 const rows = direct.map(([n, range, kind]) => {
   const e = pk[`node_modules/${n}`] ?? {};
   return `| \`${n}\` | ${range} | ${e.version ?? '?'} | ${kind} | ${e.license ?? 'UNKNOWN'} | ${PURPOSE[n] ?? '—'} |`;

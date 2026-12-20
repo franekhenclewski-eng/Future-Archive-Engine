@@ -1,4 +1,16 @@
 /** Public renderer-process API of the render engine (headless Chromium). Contract: see ../manifest.ts. */
-export { RuntimeSession, renderShot, buildPayload, CHROMIUM_ARGS, type RenderShotResult } from './render-shot.js';
+export {
+  RuntimeSession,
+  renderShot,
+  renderShotFrames,
+  buildPayload,
+  payloadHashOf,
+  canaryFrame,
+  CHROMIUM_ARGS,
+  type OverlapCanary,
+  type RendererFingerprint,
+  type RenderShotFramesResult,
+  type RenderShotResult,
+} from './render-shot.js';
 export { ensureRuntimeBuilt, runtimeBuildCurrent, runtimeSourceHash, runtimeBundleHash } from './runtime-build.js';
 export { renderStills, type StillRequest } from './stills.js';

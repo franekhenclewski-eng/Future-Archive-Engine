@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as A from './lib/audit-signatures.mjs';
 import * as R from './lib/verify-run.mjs';
 import * as V from './lib/verify-steps.mjs';
 
@@ -472,9 +473,14 @@ const STEP_IMPL = {
     const r = await run('npm', ['audit', '--omit=dev', '--audit-level=high'], { timeoutMin: 3 });
     return { ...(unfinishedStep(r, 'npm audit', 3) ?? V.npmAuditStatus(r.code, r.out)), command: 'npm audit --omit=dev --audit-level=high', tool: `npm ${ctx.tools.npm}` };
   },
+  // the same gate as CI's: `npm audit signatures`, and the pinned npm's second pass only on the npm/cli#10300 symptom
   async F11() {
-    const r = await run('npm', ['audit', 'signatures'], { timeoutMin: 3 });
-    return { ...(unfinishedStep(r, 'npm audit signatures', 3) ?? V.npmAuditStatus(r.code, r.out)), command: 'npm audit signatures', tool: `npm ${ctx.tools.npm}` };
+    const r = await run(process.execPath, ['scripts/audit-signatures.mjs'], { timeoutMin: 6 });
+    return {
+      ...(unfinishedStep(r, 'the signature audit', 6) ?? V.signatureAuditStatus(r.code, r.out)),
+      command: 'node scripts/audit-signatures.mjs',
+      tool: `npm ${ctx.tools.npm}; second pass, only on EMISSINGSIGNATUREKEY: npm ${A.PINNED_NPM.version}`,
+    };
   },
 
   async F12() {

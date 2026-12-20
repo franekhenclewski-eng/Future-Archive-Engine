@@ -119,14 +119,14 @@ rules hold for every stage, with the two annotations below.
 | 1 | Visual & Rendering | internal Stage 1 (look library, quality gate) | partly implemented | 10 | 7 | 0 | 6 | 0 | 0 | 0 | 23 |
 | 2 | Rendering Engine Evaluation & Technology Selection | internal Stage 1 (Cycles backend, engine evaluation) | partly implemented | 8 | 1 | 0 | 9 | 2 | 2 | 1 | 23 |
 | 3 | Character & Anatomy | internal Stage 2 (Parts I–V, decisions D1–D8) | partly implemented | 5 | 2 | 0 | 8 | 7 | 0 | 0 | 22 |
-| 4 | Physics & Animation | internal Stage III (Parts I–VI) | partly implemented | 3 | 1 | 2 | 13 | 9 | 3 | 1 | 32 |
+| 4 | Physics & Animation | internal Stage III (Parts I–VI) | partly implemented | 4 | 1 | 2 | 12 | 9 | 3 | 1 | 32 |
 | 5 | Assets & Environment | none yet; baseline sets from v0.1–v0.2 | partly implemented (baseline only) | 4 | 6 | 2 | 10 | 4 | 0 | 3 | 29 |
 | 6 | Audio & Cinematic Effects | none yet; baseline audio from v0.1–v0.2 | partly implemented (baseline only) | 8 | 4 | 0 | 6 | 6 | 0 | 1 | 25 |
 | 7 | Story & Content Generation | none yet; baseline story engine from v0.1–v0.2 | partly implemented (baseline only) | 2 | 6 | 0 | 6 | 6 | 0 | 3 | 23 |
 | 8 | Post-Production & Delivery | none yet; baseline edit, QC, delivery from v0.1–v0.3 | partly implemented (baseline only) | 10 | 9 | 3 | 2 | 2 | 0 | 2 | 28 |
 | 9 | Production Orchestration & Optimization | none yet; baseline runner, cache, CI from v0.1–v0.3 | partly implemented (baseline only) | 5 | 6 | 0 | 4 | 4 | 1 | 7 | 27 |
 
-All registry totals: 181 resources. AA 35, DV 30, IC 0, PF 7, RE 52, RL 35, RT 6, NR 16
+All registry totals: 181 resources. AA 36, DV 30, IC 0, PF 7, RE 51, RL 35, RT 6, NR 16
 ([registry.json](resources/registry.json)). The pinned files of the 30 DOWNLOADED AND VERIFIED resources add up to
 1 456 990 756 bytes (about 1.46 GB; the sum of the file sizes in `config/resources.json`). The largest is the
 Qwen2.5-1.5B-Instruct GGUF model, 1 117 320 736 bytes. They are fetched into the git-ignored cache
@@ -152,7 +152,7 @@ Part III is work inside global stage 4. It is not global stage 3.
 | Stage III, Part III | body deformation, skinning, correctives, PSD-based deformation | 4 (on global 3's rig) | implemented as an opt-in deformation engine, disabled by default; partial against its acceptance criteria; C10 passes with the engine's positions on the three e2e bodies, the generator's own C10 verdict is unchanged; the two C5 failures remain | [deformation/README.md](deformation/README.md), [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part IV | animation–physics blending, temporal integration, dynamic interaction and grasp | 4 | implemented as validation-only engines (motion 0.1.0, deformation 0.2.0), disabled in production; not accepted: H1 fails on animation (still FAIL for the default deformation stack); the reference scenario completed on one of three bodies at the end of Part IV and, since Part V rounds B1 and C2 (cup scenario 1.1.0), completes on all three e2e bodies ([character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)) | [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part V | facial and hair physics, teeth–lip contact, character dynamics; delivered as visibility-aware character detail (face, eyes, mouth, hair, approximate secondary motion) | 4 | implemented as an opt-in, validation-only engine (`character-detail`), not used by production; partial against its acceptance criteria; H1 stays FAIL for the default deformation stack; later rounds (G–N) fixed the hood-up jump and the hood collar flips and added opt-in face profiles up to `face-eye-oral@1.4.0`; open items in the carryover register | [character-detail/README.md](character-detail/README.md) |
-| Stage III, Part VI | production integration, validation, renderer compatibility, performance, final technology evaluation | 4 (touches 1 and 2) | in progress (2026-12-14): batch 1 (pipeline defects from the handover audit) is in the CHANGELOG's Unreleased section; nothing of the Part VI plan is delivered | [physics/ROADMAP.md](physics/ROADMAP.md) |
+| Stage III, Part VI | production integration, validation, renderer compatibility, performance, final technology evaluation | 4 (touches 1 and 2) | in progress (2026-12-14). In the CHANGELOG's Unreleased section: batch 1 (pipeline defects from the handover audit); work packages 2 to 10 (run lifecycle, preflight, kept frames, jobs, encode and validation, output catalogue, resources and retention, render configuration, delivery by catalogue version); packages X1–X13, X15 and X16 with the Q1 rehearsal; and the Jolt evaluation (2026-12-20): an optional, opt-in second solver, not a production solver ([ADR-034](physics/adr/ADR-034-jolt-adoption.md)). The production ADRs of Part VI (ADR-035 to ADR-049) are in the register of [README.md](README.md). Frame persistence and the other new opt-ins stay off by default. Open: X14, X17–X20 and work package 11 (final documentation, gates, activating frame persistence, version 0.17.0). | [physics/ROADMAP.md](physics/ROADMAP.md) |
 
 The criterion J record is an approval of internal Stage 1's human visual review, given before this plan existed.
 It is not an acceptance of global stage 1 or 2 against the criteria on this page.
@@ -321,7 +321,8 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   - Rapier's cross-platform determinism has been checked on one machine only (registry risk).
   - Motion data licences: 7 of the 17 resources for Part IV are REJECTED — LICENSE (for example AMASS, LAFAN1,
     Mixamo).
-  - A second solver doubles the validation matrix (registry risk of Jolt).
+  - A second solver doubles the validation matrix (registry risk of Jolt). Since Part VI, Jolt is an optional, opt-in
+    adapter; Rapier stays the default ([ADR-034](physics/adr/ADR-034-jolt-adoption.md)).
   - No renderer consumes corrected garments yet; that is Part VI.
 - **Status: partly implemented.**
   - Physics engine: `src/engines/physics/`, manifest version 0.2.0 (`src/engines/physics/manifest.ts`)
@@ -355,7 +356,11 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     uncommitted attempt passed H1 but left more intersections than the default (§10.11); Round F committed it as
     experimental `skin-contact` 4.1.0, and no committed stack passes H1 and is as effective as the default (§10.12).
     The motion engine's cup scenario 1.1.0 completes on e2e-02 and e2e-03 (docs/motion/README.md).
-    Part VI: in progress (2026-12-14): batch 1 of pipeline defect fixes; nothing of the Part VI plan is delivered.
+    Part VI: in progress (2026-12-14). In the CHANGELOG's Unreleased section: batch 1 of pipeline defect fixes, work
+    packages 2 to 10 (from the run lifecycle to delivery by catalogue version), packages X1–X13, X15 and X16 with the
+    Q1 rehearsal, and the Jolt evaluation (2026-12-20, opt-in; Rapier stays the default). Frame persistence and the
+    other new opt-ins stay off by default. Open: X14, X17–X20 and work package 11 (final documentation, gates,
+    activating frame persistence, version 0.17.0).
   - **Physics is disabled by default.** The garment mode defaults to `disabled`, and production use is refused while
     `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`src/engines/physics/garment/modes.ts`). No production stage
     calls the engine.
@@ -368,9 +373,9 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     `tests/deformation-c10.test.ts`.
 - **Internal work.** Internal Stage III, Parts I–VI. Registry entries for physics and animation carry their Part:
   I 5, II 6, III 4, IV 17, V 9, VI 7 resources. Part III includes one stage 3 entry, `blender-human-base-meshes`.
-- **Registry resources.** 32: 3 AA, 1 DV, 2 PF, 13 RE, 9 RL, 3 RT, 1 NR. Key: Rapier 0.21.0 (AA, Apache-2.0, the
-  solver); Blender cloth and soft body (AA, GPL-3.0-or-later); Jolt Physics (RE, MIT); MuJoCo (RE, Apache-2.0);
-  CMU motion capture database (PF); 100STYLE (PF, CC-BY-4.0). See
+- **Registry resources.** 32: 4 AA, 1 DV, 2 PF, 12 RE, 9 RL, 3 RT, 1 NR. Key: Rapier 0.21.0 (AA, Apache-2.0, the
+  default solver); Blender cloth and soft body (AA, GPL-3.0-or-later); Jolt Physics (AA, MIT, optional second
+  solver); MuJoCo (RE, Apache-2.0); CMU motion capture database (PF); 100STYLE (PF, CC-BY-4.0). See
   [RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md).
 
 ## Stage 5 — Assets & Environment

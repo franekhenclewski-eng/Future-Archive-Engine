@@ -11,6 +11,8 @@ assets/cache/
 !.env.example
 # temporary files of atomic writes (src/core/atomic-write.ts), e.g. one a crash left beside a tracked record
 **/.*.fae-tmp
+# the record lock of a production, beside its production.json (src/pipeline/production.ts recordLockDir)
+**/.fae-record-lock-*/
 # Python bytecode (Blender PoC scripts)
 __pycache__/
 

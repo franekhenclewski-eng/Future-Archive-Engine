@@ -19,4 +19,5 @@ export const manifest: EngineManifest = {
   required: false,
   config: ['config/render.json', 'FAE_CYCLES', 'FAE_BLENDER', 'FAE_CYCLES_DEVICE', 'FAE_CINEMATIC_IDENTITIES'],
   docs: 'docs/engines/cycles.md',
+  activation: { switch: 'render-config', key: 'backends.cycles.enabled', env: 'FAE_CYCLES' },
 };

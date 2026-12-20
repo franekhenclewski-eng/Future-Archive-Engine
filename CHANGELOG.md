@@ -8,6 +8,263 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Graphify review 6 of pull request 18 (0a66ef9)
+
+- P18-17, STILL_OPEN (pre-existing since `a4f8fb8`; `main` has it), fixed in `94ea894`: with recordings of their own
+  for some lines and a continuous take for the others, the `file` provider aligned every line of the script with the
+  take, including the lines that have their own file and are never cut from it. A take that held only the other lines
+  failed the audio stage ("recorded take: line S01-0 not found reliably (score 0.00, …)") after the preflight had said
+  the take is aligned "to the other line(s)". It now aligns only the lines without a file of their own, and the key of
+  the alignment report covers those lines, so a report made while a line had its own file is not reused once that
+  file is gone. Folded into the unreleased audio engine 2.0.3 (contract unchanged); no shot key changes, and
+  `NARRATION_VERSION` is unchanged for the same reason as P18-1 (no project has a `voice/` folder). Tests:
+  `tests/voice.test.ts` "a line with a file of its own is not aligned: a take that holds only the other line is cut for
+  that line, as the preflight says" (fails on the old code), "a take that holds every line, one of which has a file of
+  its own: the other line is cut from its own segment", "every line has a file of its own: the take is not transcribed
+  and no alignment is written" and, from our review of the fix, "a line file removed between runs in one work dir: the
+  take is aligned again for that line" (it fails when the key covers every line again, which the other cases let
+  pass: the second run read the report that held only S02-0 and refused S01-0).
+- Found by our review of that fix, not by Graphify, and fixed in `86252bb`: a take alignment that failed left its
+  report next to the audio cache (the report is written before the scores are checked), and the next run in the same
+  work dir read that report without checking the scores. That run cut the line from the take at "match 0.00" and
+  delivered it as recorded production narration. A report that is read back is now checked as a fresh alignment is, so
+  the run fails again naming the line; the report stays for diagnosis. Pre-existing since `a4f8fb8`, and still the
+  case after P18-17's fix whenever no line has a file of its own. Audio engine 2.0.3 (contract unchanged); no shot key
+  changes. `NARRATION_VERSION` is unchanged: a line cut that way is cached under the key of the recordings, and with
+  the same recordings the stage now fails before it reads a cached line. Test: "fails again on the next run: the report
+  it left is read with its scores checked, never cut from at a low match" (on the old code the second run resolved and
+  delivered "recorded take take.wav 0.00–1.00 s (match 0.00, cleaned)").
+- P18-14, FALSE_POSITIVE: the integration-render skip check reads its reports from `process.argv.slice(1)`, which with
+  `node -e` starts at the first report (`process.argv[0]` is the node binary), so `chromium-tests.json` is read. Run
+  on Node 22.23.5, the runner's version, the check printed all four reports with clean ones and exited 1 at the first
+  report when it held a skipped or todo test or no passed test; `slice(2)`, the finding's reading, would have let that
+  pass. `ci.yml` is unchanged; a new test in `8fce545` runs the check as the step writes it on reports in a temporary
+  folder and fails on that `slice(2)` mutant, which the earlier test, reading only the step's text, let pass. Test:
+  `tests/ci-workflow.test.ts` "the skip check, run as the step writes it, reads every report: a skipped or todo test,
+  or no passed test, in any report, the first included, fails it".
+- P18-15, FALSE_POSITIVE: a `voice/` folder that exists but cannot be listed makes `voiceRecordings` throw the
+  permission error (`EACCES`, naming the folder), as the audio stage on `main` does when it lists the folder; no
+  description promised `undefined` for it, and answering "no recordings" would hide the cause behind a false "no
+  voice/ folder". The preflight reports its narration check as one that could not run (a warning, as for any probe that
+  throws), and the audio stage fails naming the folder. The descriptions of `voiceRecordings` and `kindOf` now say what
+  happens (`216f1e7`, comments only). No test: the container runs as root, which lists a mode-000 folder; a probe as
+  another user threw `EACCES`.
+- P18-16, FALSE_POSITIVE: the render-stage parity test compares the `sha256` of each shot's state, which
+  `renderOneShot` takes from the shot file on disk after the render (`fileSha256`), in an output folder of each pass's
+  own; equal hashes are byte-identical files. Unchanged.
+
+### Graphify review 5 of pull request 18 (d273efd)
+
+- P18-11 and P18-12, STILL_OPEN, fixed in `e9c4127`: `voiceRecordings` treated any path named `voice` as the folder of
+  recordings and any name with a recording's extension as a recording. A `voice` that is a file made the preflight and
+  the audio stage throw (`ENOTDIR`) while the `file` provider called itself available, and a folder named like a
+  recording (`voice/S01-0.wav/`) passed the preflight as the line's recording before the audio stage failed on it
+  ("Is a directory"). It now reads `voice/` only when it is a folder, and counts a name only when it is a file or a
+  link to one (a broken link is not); the provider's availability uses the same function. Audio engine 2.0.3 (contract
+  unchanged); no shot key changes. `NARRATION_VERSION` is unchanged: no project has a `voice/` folder, and every
+  `voice/` state whose result changed failed in the audio stage before, so no cached line exists for it. Tests: `tests/voice.test.ts` "a voice path that is a file, not a folder, holds no recordings: the
+  preflight and the recorded provider say so instead of throwing" and "a folder named like a recording is neither a
+  line file nor a take; a link to a file is a recording, a broken link is not" (both fail on the old code).
+- Found by our review of that fix, not by Graphify, and fixed with it: a broken link anywhere in `voice/` (whatever its
+  name) passed the preflight, then made the audio stage throw `ENOENT` while it computed the key of the recordings
+  (`voiceFilesKey`). That key now skips an entry it cannot read, as `voiceRecordings` does; for a folder that worked
+  before it is unchanged (the same entries, read in the same order). Test: "a broken link in voice/ is no recording:
+  the audio stage skips it, as the preflight does" (it fails on the old code with `ENOENT`).
+- P18-13, STILL_OPEN (description only), corrected in `e9c4127`: the description of `voiceRecordings` said it returns
+  `undefined` for a folder without recordings; it returns a value with no line file and no takes, and that is kept, so
+  the preflight names the missing lines instead of saying there is no `voice/` folder. Test: "an empty voice folder is a
+  folder without recordings: no line file and no take, and the preflight names the missing lines".
+
+### Kept frames: the encode no longer depends on x264's uninitialized memory
+
+- CI of pull request 18 failed two cases of `tests/encode-equivalence.test.ts`: the same 24 frames encoded from files
+  and streamed, both with x264's lookahead off, gave two files. x264 164 r3108 on an AVX-512 CPU reads memory it never
+  wrote in its AVX-512 macroblock-tree code, so its bytes followed the encoder's heap (glibc `MALLOC_PERTURB_` 1, 85
+  and 170: three files; `mbtree=0`, AVX-512 off or no asm: one). `deterministicX264` now also turns x264's AVX-512 code
+  off when x264 detects it (`asm=` with the other capabilities, read once per ffmpeg binary by `x264Capabilities()`);
+  `encodeShotFromFrames` passes them for Three.js frames, and Cycles keeps its arguments as given. Frame persistence
+  stays off by default; no shot key changes. New case: encodes under three heap fills give one file
+  ([ADR-037](docs/production/adr/ADR-037-frame-persistence.md)).
+
+### Shot-selection test: the preflight's Chromium probe is faked with the render stage
+
+- `tests/pipeline-shot-selection.test.ts` fakes the render stage but ran the real preflight, which refuses a `--shot`
+  run that reaches render when Playwright's Chromium is missing (`tools.chromium`). CI's `static-and-unit` job has no
+  Chromium, so the run ended `failed` there. The test now fakes `defaultProbes.chromium` too, and a new test pins the
+  refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
+  The preflight itself is unchanged.
+
+### integration-render on a slow runner: the multi-browser files alone, limits sized to the slowest runner, every Chromium session closed on a timeout
+
+- **What failed.** At `d273efd` the integration-render job of pull request 18 failed twice: run 50664056366 with one
+  timeout, the resume test of `tests/shot-render-frames.test.ts` ("abort at frame N, resume in a new session …") at
+  its 300 s limit; run 50664050972 with three, the resume test, `tests/pipeline-run.test.ts` at 600 s and
+  `tests/render-stage-parity.test.ts` at 900 s. The run of `1e26298` had passed the same three in 204 s, 280 s and
+  562 s.
+- **Cause.** The runners: the slow class of one runner image is 2–3x as slow as the fastest run seen (60 earlier jobs
+  took 40–84 s for one draft shot render; even the steps before the tests were 1.5–1.8x slower at `d273efd`). And the
+  schedule: since `continuity-runtime` left the run, `pipeline-run`'s 3 browsers started at once beside two other
+  browser files. No render-path code changed between `1e26298` and `d273efd`.
+- **Schedule.** The Chromium step makes four vitest runs: `camera-rigs`, `encode-equivalence`,
+  `frame-seek-determinism`, `runtime-session` and `shot-render-frames` together at `--maxWorkers=2`, then
+  `pipeline-run`, `render-stage-parity` and `continuity-runtime` each alone. Their exit codes are collected
+  (`rc=0`, `|| rc=1`, `exit "$rc"`): before, the step stopped at the first failed run, so `continuity-runtime` and the
+  skip check never ran after a failure (at `d273efd` neither did). The skip check now reads all four JSON reports.
+- **Limits and job.** Each limit is at least 1.5x the test's time on a runner 3.0x as slow as the fastest CI runner
+  seen, in its new schedule, and at least 1.5x the slowest time CI measured for it while it passed (docs/TESTING.md):
+  - `pipeline-run` 600 → 900 s, `render-stage-parity` 900 → 1800 s, the two Chromium tests of `encode-equivalence`
+    240 → 360 s, the resume test 300 → 900 s;
+  - the integration-render job 45 → 75 min: about 52 for the slowest case that passes, and room for one heavy test to
+    run to its limit and still be reported.
+- **Hygiene.**
+  - Sessions through `withOwnSession`, closed when vitest aborts the test: `encode-equivalence` and
+    `frame-seek-determinism` (now `it.for`, which hands the test its context; `it.each` does not, and the titles are
+    the same), `camera-rigs`, the sequential pass of `render-stage-parity` and each phase of the resume test.
+  - The test's `signal` reaches `runPipeline` in `pipeline-run` and the render-stage context in `render-stage-parity`,
+    so a timeout ends their renders too.
+  - Progress lines: the resume test logs each phase with its time, `render-stage-parity` each pass, `pipeline-run`
+    the runner's info log (stages and render progress) and then each stage's seconds, `encode-equivalence` each
+    tier's frames.
+- **Unchanged.** No assertion, frame, shot, quality tier, render pass or worker count of any test; no test is
+  skipped, retried or moved out of CI. `vitest.config.ts` is unchanged, so local runs behave as before.
+- **Pins in `tests/ci-workflow.test.ts`:** the three files that run alone; at most 2 workers in a run of several
+  files; every run made and the step failing at the end; a job limit of at least 75 minutes.
+
+### Graphify review 4 of pull request 18 (98971f4)
+
+- P18-10, STILL_OPEN, fixed in `229c526`: a line recorded with a lower-case line id (`voice/s01-0.wav`) was no line's
+  recording, while the rule that keeps line files out of the continuous takes matches a line name in any letter case.
+  Such a file was neither a line file nor a take: without a take the run was refused ("No recorded voice for line
+  S01-0"), and with one the take was aligned and the file was ignored without a word. `voiceRecordings().lineFile` now
+  compares the line id in any letter case, as it already did the extension; among names with one extension the exact
+  name (`S01-0.wav`) comes first, then sorted order. The audio stage and the preflight read the folder through it and
+  agree. Audio engine 2.0.2 (contract unchanged); no shot key changes, and `NARRATION_VERSION` is unchanged for the
+  same reason as P18-1 (no project has a `voice/` folder). Tests: `tests/voice.test.ts` "uses a line recorded with a
+  lower-case line id (s01-0.wav) next to a continuous take, and the preflight agrees" (on the old code the preflight
+  chose the take) and the lower-case cases of the two P18-1 tests, which now expect the line's recording.
+- P18-9, STILL_OPEN (cosmetic), fixed in `bddb45b`: `scripts/audit-signatures.mjs` tracked only stdout's last
+  character, so where npm's stdout and stderr share a terminal or a log, a script line could continue a stderr line
+  that npm left without its end. The script now tracks the last character of stdout and of both streams, and starts a
+  line when either is open. Graphify's suggested change (stderr updating the stdout tracker) would join a script line
+  to an unended stdout line in stdout read alone; a test covers both orders. Tests: `tests/audit-signatures.test.ts`
+  "a script line after npm output on stderr that ends without a line break starts a line of its own (one terminal)"
+  (fails on the old code) and a new case in "passes the first pass through unchanged".
+- P18-8, FALSE_POSITIVE: the download error's proxy hint follows the error and its cause and states a fact, not a
+  cause: with `HTTPS_PROXY` set and `NODE_USE_ENV_PROXY` unset, Node's `fetch` does not use the proxy. A probe on Node
+  22.23.5 counted 0 connections to a local proxy without `NODE_USE_ENV_PROXY` and 2 with it. Unchanged.
+
+### Graphify review 3 of pull request 18 (1e26298)
+
+- P18-6, STILL_OPEN, fixed in `10a167b`: `x264Capabilities()` kept a failed probe (a run that could not start answered
+  [] and stayed cached for the binary), so every later encode of the process kept x264's AVX-512 code. Only an answer
+  is kept now (x264's capability line, or an exit 0 such as `none!`); a probe that could not start or ended in an error
+  before the line gives [] and the next call asks the same binary again. A successful probe gives the same arguments
+  as before. Tests "asks the same binary again after a probe that could not start or ended before x264 answered, then
+  keeps the answer" and "keeps an answer without capabilities (none!, exit 0) once per binary"
+  (`tests/encode-equivalence.test.ts`, stand-ins for ffmpeg at one `FAE_FFMPEG` path).
+- P18-7, STILL_OPEN in the test helpers, fixed in `eccaa96`: the streamed reference encodes of
+  `tests/encode-equivalence.test.ts` and `tests/shot-render-frames.test.ts` waited for `'drain'` after a full pipe,
+  which never comes once ffmpeg has exited, so a failing ffmpeg left the test waiting for its timeout. They now await
+  `ffmpegPipe`'s `write`, which rejects with ffmpeg's error, as `renderShot` and the Cycles grade stage already did
+  (production unchanged). Test "the streamed reference encode fails with ffmpeg’s error when ffmpeg exits before its
+  input ended" (on the old helper: timed out after 20 s).
+
+### Registry signature gate: a stale attestation response is re-verified by a pinned npm 11
+
+- CI's `npm audit signatures` failed now and then on GitHub's runners with `EMISSINGSIGNATUREKEY` ("tar@8.1.2 has
+  attestations but no corresponding public key(s) can be found"), while another run of the same tree verified 112
+  registry signatures and 37 attestations. The cause is upstream (npm/cli#10300): some edges of registry.npmjs.org keep
+  an attestation response that holds only the keyless provenance, and npm 10's pacote then aborts the whole audit.
+- The gate is now `node scripts/audit-signatures.mjs`, run by CI (`static-and-unit`) and by `npm run verify` (F11). It
+  runs `npm audit signatures` as before; only when that fails with exactly this symptom does npm 11.21.3, downloaded as
+  its registry tarball and checked against a committed sha512 integrity, audit every package again, and its result is
+  the verdict (its pacote has npm/pacote#454: a keyless attestation is verified through Sigstore, and every registry
+  signature is still required). Any other failure is never retried; a download, checksum or unpack failure fails the
+  step. The log names the package, npm/cli#10300 and the pinned npm's counts. `npm audit --omit=dev
+  --audit-level=high` is unchanged.
+- `FAE_AUDIT_SIGNATURES_FORCE_FALLBACK=1` tests the second pass after a first pass that passed; both must pass. On
+  this tree: first pass 112/112/37; forced second pass with npm 11.21.3 112/112/37; a changed integrity failed closed.
+- Tests: `tests/audit-signatures.test.ts` (offline), `tests/verify.test.ts` (F11), `tests/ci-workflow.test.ts` (the
+  step runs the script after `npm ci`; no bare `npm audit signatures`, `npx --yes` or global install). The fallback
+  can go once the project's npm is 11.11.0 or later or the upstream cache is fixed ([DEPENDENCIES.md](docs/DEPENDENCIES.md),
+  "Registry signature gate").
+
+### Continuity runtime test on CI: a session per test, and a vitest run of its own
+
+- CI of pull request 18 (head 1e26298, `integration-render`) failed two tests of `tests/continuity-runtime.test.ts`:
+  the first (testbed-production-film) timed out at 300 s, and the camera-rig test found jumps on the static rig
+  (9.04 m, 99.8°) and the track rig (8.17 m, 88.4°). The three tests shared one runtime session, and a vitest timeout
+  fails a test without stopping it: the timed-out test's `resolveShots` went on loading testbed-production-film's shots
+  into that page while the next tests ran. Computed in the runtime, the step from the static rig's camera to the camera
+  of testbed-production-film S03, and from the track rig's to S04's, gives CI's numbers exactly (9.04265 m, 99.80995°;
+  8.17377 m, 88.44563°); only the first test loads S04. With the first test's timeout forced to 8 s the failure
+  reproduces locally (the track rig jumps 8.24 m).
+- Each test now resolves on a session of its own, closed when the test ends and when vitest aborts the test's
+  `signal` (`tests/runtime-test-session.ts`): the timed-out test's next runtime call fails, and no other test's page is
+  touched. With the same forced timeout the other two tests pass (track rig 0.03 m). A new case in
+  `tests/continuity.test.ts` pins this with an injected session. The tests log each shot as it resolves, so a timeout
+  shows where the time went. No assertion changed.
+- CI runs the file in a vitest run of its own, after the other Chromium-gated files; each run writes its JSON report
+  and the skip check reads both (`tests/ci-workflow.test.ts`). Beside the other files' browsers the first test needed
+  more than 300 s on CI; alone it takes about 27–50 s locally (69–77 s in a local run of all eight files together), so
+  the timeouts stay 300 s ([docs/TESTING.md](docs/TESTING.md)). No production path runs two operations on one page:
+  `src/cli/continuity.ts --resolve` opens its own session and awaits each call, and the render stage keeps one session
+  per Chromium slot and closes it after a failed attempt.
+
+### Graphify review 1 of pull request 18 (81af4c7)
+
+- P18-1, STILL_OPEN (fixed): a line recorded with an upper-case extension (`voice/S01-0.WAV`) was used by neither the
+  audio stage (`file` provider) nor the preflight on Linux: its extension made it a recording, but its name excluded
+  it from the continuous takes and the line lookup only tried lower-case extensions, so it was neither a line file
+  nor a take (the stage failed with "No recorded voice for line S01-0"); on a case-insensitive file system the audio
+  stage's `existsSync` would find it and the preflight's listing would not (read from the code, not run here). One
+  helper, `voiceRecordings()` (audio engine 2.0.1, contract 1.1.0, additive), now names a line's recording and the
+  takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` was then no line's recording on
+  any file system; see P18-10). Tests: `tests/preflight.test.ts` "a line recorded with an upper-case extension
+  (S01-0.WAV) is that line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an
+  upper-case extension, and the preflight agrees on every name". `NARRATION_VERSION` is unchanged (accepted edge case):
+  a line cut from a take and cached by the old code, for a project that also has such a file, would be reused until the
+  files in `voice/` change; that needs a cache made in the same container, and no project has a `voice/` folder.
+- P18-2, STILL_OPEN (fixed): the Jolt adapter restored a snapshot of a changed world with the same id and body and joint
+  counts (other gravity, a resized body). The snapshot header now carries a hash of the whole parsed spec and `restore`
+  refuses another one. The Rapier adapter's `restore` checks no spec at all; it is unchanged here (reported). Test:
+  `tests/physics-jolt.test.ts` "refuses a snapshot of a changed world with the same id and counts (gravity, a body’s
+  shape)".
+- P18-3, STILL_OPEN (fixed): `pngComplete` read the IHDR and IEND labels at fixed offsets, so a file of IHDR and IEND
+  with no image data, a chunk that runs past the end or an IEND before the data passed as a kept frame. It now walks
+  the chunks: IHDR first with 13 bytes, at least one IDAT with data (an empty IDAT alone is no image data), IEND
+  last, empty and at the end of the file. CRCs are not checked (the record's SHA-256 pins the bytes). `pngImageHash`
+  shares the walk; no cache or shot key changes (8,038 PNGs of a local `output/` folder pass and hash as before).
+  Test: `tests/frames.test.ts` "walks the chunks: IHDR first, image data, IEND last and at the end; a forged or
+  broken structure is no frame" (with a frame from ffmpeg; fresh Chromium and Blender 5.0.1 frames were checked with
+  a probe, and `tests/shot-render-frames.test.ts` keeps Chromium frames).
+- P18-4, STILL_OPEN (cleanup, fixed): Cycles shots and identity models that both need the production Blender gave two
+  `renderer.blender` findings with the same subject and remedy. The preflight now gives one per Blender role, at the
+  highest severity, naming each need and its consequence. Test: `tests/preflight.test.ts` "Cycles shots and identity
+  models without a production Blender: one finding for the role, naming each need".
+- P18-5, STILL_OPEN (cleanup, fixed): `DELIVERY_LEVEL` wrote the level 4.2 limits a second time; it now takes them from
+  `H264_LEVELS[42]`, with the same frozen shape and values. Test: `tests/encode.test.ts` "takes the limits of the
+  delivery level from H264_LEVELS: the level 4.2 limits are written once".
+
+### Graphify ledger: pull request 18, and two slow hair tests sized to their cost
+
+- `docs/reviews/GRAPHIFY_LEDGER.md` records Graphify's three reviews of pull request 18 (`81af4c7`, `87449b1`,
+  `1e26298`) and its seven findings, P18-1 to P18-7, each STILL_OPEN and fixed with a regression test. No review of
+  this pull request covered all of it: the first inspected 44 of 227 changed files, the next two only what was pushed
+  after the one before, and none re-checked the findings of the first, which were on Graphify's review page and not
+  in a review comment. Our triage is in the pull request comment 7891664037.
+- `tests/character-detail-dynamics.test.ts`: the two ponytail-in-a-plain-hood tests have a 180 s timeout instead of
+  the 60 s default. Each simulates a whole sequence: 30.6–35.4 s on CI, 41.9 s alone on four local vCPUs and
+  61.7–66.9 s under a full local check, where it timed out twice. Nothing is skipped and the assertions are unchanged.
+
+### Secret scan: three false positives in Part VI history
+
+- The `secret-scan` job (gitleaks 8.30.1) reported 12 `generic-api-key` matches in Part VI commits: 10 Rapier state
+  hashes (24 hex digits) in `docs/physics/benchmarks/jolt-vs-rapier.json`, a generator-source cache key in
+  `tests/body-generation-reuse.test.ts` and the run-lock UUID of a fixture in `tests/cancel.test.ts`. None is a
+  credential. `.gitleaks.toml` allows each by its file and its exact match (condition AND), so another value in the
+  same file or on the same line is still reported; a scan with planted keys in those files still finds them.
+
 ### Stage labels aligned with the global roadmap
 
 - Every stage label in the repository now follows docs/GLOBAL_ROADMAP.md, the one source for the nine global stages.
@@ -45,6 +302,8 @@ numbered section means it is not tagged; tags and releases are the owner's.
 - Review 1 of pull request 17 (`2c2bb85`, 3/5) raised one risk, P17-1: the character gate's C12 is unblocked by the
   criterion J flag alone. FALSE_POSITIVE: that acceptance is the acceptance of internal Stage 1 with its lighting, and
   C12 stays `not-measured`. The ledger holds 188 rows for 225 findings; 17 rows (41 findings) are open.
+- Review 2 of pull request 17 (`9aa19c5`) found nothing, and pull request 17 was merged as `897b7b8`. The ledger's
+  counts are unchanged.
 
 ### Dependency updates
 
@@ -307,6 +566,231 @@ cycles engine changelogs.
 - Run records name no machine: `runner.host` in `production.json` is `host-` plus 16 hex digits of a salted SHA-256.
   The salt is `output/.host-salt` (never committed); `fae status` does not create it.
 
+### Stage III Part VI: production orchestration (work packages 2 to 10)
+
+Work packages 2 to 10 of the Part VI plan (work package 1, the pipeline seams of ADR-044, is on `main` already). Each
+has an ADR in `docs/production/adr/` with the status "Accepted (draft)"; the register is in
+[docs/README.md](docs/README.md). The defaults named below are the committed ones. Engine versions are unchanged, apart
+from the physics contract (1.1.0, the Jolt adapter below): the version bumps these changes call for (qc and cycles among
+them) are left to work package 11. `package.json` stays 0.16.0.
+
+- **Run lifecycle (WP2, [ADR-035](docs/production/adr/ADR-035-production-lifecycle.md)): a run moves only along the
+  transitions the lifecycle lists, and ends `succeeded` or `awaiting-approval` only with its evidence.** `transitionRun`
+  refuses a transition `RUN_TRANSITIONS` does not list, and `REQUIRED_EVIDENCE` names what such a run must have recorded
+  (QC; since WP6 the validated video, since WP7 the catalogue registration). A run can now end `cancelled` (the status
+  work package 1 declared; `interrupted` came with batch 1), and a full disk ends a run `interrupted`, not `failed`.
+  `fae status` prints the production's phase first (`phase:` one of retired, in-production, interrupted, failed,
+  cancelled, delivered, completed, review, ready, draft), and for a run in progress its heartbeat from `progress.json`.
+  Commands refuse what the phase does not allow.
+- **New lifecycle commands (WP2).** `fae cancel <id> [--reason "..."] [--force]` asks the run in progress to stop
+  (`cancel.request`): a `fae produce` or `fae render` on this host is sent SIGTERM, a queue runner stops the run at its
+  next check (`--force`: SIGTERM it too, once the request is 30 s old); the run ends `cancelled` and is never resumed on
+  its own. `fae resume <id>` resumes the latest run (interrupted, failed or cancelled) with the options it recorded,
+  never with `--force`. `fae retire <id> [--note "..."] [--undo]` retires a production: produce, render and resume
+  refuse it until `--undo`, and its records and files stay as they are. `fae queue cancel <jobId> [--reason "..."]`
+  cancels a queue job; a job whose production is busy goes back to the queue without counting an attempt. `--stop-after`
+  accepts only `validate`, `preflight` or `render`. `fae produce`, `fae render` and `fae resume` exit 1 when the run
+  ends `failed`, `interrupted` or `cancelled`. SIGHUP (a closed terminal) is still not handled.
+- **Preflight (WP3, [ADR-038](docs/production/adr/ADR-038-preflight.md)): a run checks what it needs before it renders
+  anything.** The `preflight` stage (a stub since work package 1) now runs its checks and writes
+  `runs/<runId>/preflight.json`; every check runs, scoped to the stages the run reaches.
+  `fae preflight <id> [--quality q] [--shot S] [--stop-after stage] [--frames png|none] [--audio mix|none] [--json]`
+  runs the same checks with the run's options, renders nothing and exits 1 when the report blocks. What the installed
+  ffmpeg can do comes from one place (`src/lib/media/capabilities.ts`). The disk plan gives each item its basis
+  (`measured`, `benchmark` or `bound`), and `fae estimate` prints a size it cannot know as `unknown (bound N MB)`.
+- **Kept frames (WP4, [ADR-037](docs/production/adr/ADR-037-frame-persistence.md)): a render can keep its frames as PNG
+  and encode the shot from them; off by default.** One frames library (`src/lib/media/frames.ts`, frame manifest
+  `fae.frames/2`). `frames.persist` in `config/render.json` is `none` on every quality tier, so a run keeps no frames
+  unless it asks with `--frames png` (`fae produce`, `fae render`, `fae preflight`); `retain` is `until-shot-verified`,
+  `reserveMB` 2048. `fae frames <id> [--quality q] [--fast] [--json]` lists the kept frames per shot and changes
+  nothing; `fae render <id> --shot S --frames a-b` renders those kept frames of one shot again. A Three.js shot can
+  resume from kept frames at draft and final after the seek-determinism gate. A shot encoded from its frames
+  (`encodeShotFromFrames`) turns x264's threaded lookahead off (`sync-lookahead=0`) for Three.js; Cycles keeps its
+  encoder arguments. Activating frame persistence is left to WP11.
+- **Jobs and scheduler (WP5, [ADR-036](docs/production/adr/ADR-036-job-model.md)): the render stage runs each shot as a
+  job of an in-process scheduler.** `src/pipeline/jobs.ts` and `src/pipeline/scheduler.ts`; a job starts only once it
+  holds every slot it needs, and a Cycles job is also admitted by memory. The run's journal is `jobs.json`,
+  `events.jsonl` and `progress.json`. The failure policy is `drain`: after a shot fails for good, no new shot starts and
+  the running ones finish (`fail-fast` exists, but no option selects it). A Cycles shot gets 2 attempts (it had 3); a
+  Three.js shot keeps 3.
+- **Encode, validate, audio (WP6, [ADR-039](docs/production/adr/ADR-039-encode-validate-audio.md)): every encode uses a
+  named preset, and the film is validated before it counts.** Presets `intermediate`, `delivery-h264`, `review-h264`,
+  `audio-aac`, `preview-h264` and `poster`; `master-prores` is opt-in, and `hevc` is refused until the open decision
+  P6-O1. `validateVideo` (`video-validation@1.0.0`, 14 checks) runs after compose; a film that fails is encoded once
+  more, then the run fails. The evidence is `runs/<runId>/validation.json` and `encoding.json` (encoder provenance).
+  Three new QC checks, `faststart`, `colour` and `metadata`, do not block and pass when the file is as declared; QC
+  files are replaced atomically. `--audio none` makes a silent film that can never be approved; the default stays `mix`.
+  A film made as before keeps its bytes and its QC verdict.
+- **Output catalogue (WP7, [ADR-040](docs/production/adr/ADR-040-output-catalogue.md)): every finished film becomes an
+  immutable, numbered version.** The catalogue (`src/pipeline/catalogue.ts`, `fae.catalogue/1`) is
+  `projects/<id>/catalogue.json`, committed; the protected productions keep theirs in `output/<id>/catalogue.local.json`
+  until the open decision P6-O2. The `register` stage now writes `outputs/v<NNNN>-<quality>/` (the film as a hard link,
+  a preview, a poster, copies of the QC files and `manifest.json`), and a run is complete only once its film is
+  registered. The 5 newest versions of each tier but final are kept; final and pinned versions are never pruned. New
+  commands `fae catalogue list|show|verify|verify-file|check|backfill|receipt|confirm`;
+  `fae approve <id> film [--version=<n>]` approves a catalogue version.
+- **Resources and retention (WP8, [ADR-043](docs/production/adr/ADR-043-resources-retention.md)): disk and memory are
+  admitted per job, and what a run leaves behind can be cleaned.** A full disk is never retried and ends the run
+  `interrupted`. A render job that keeps its frames (every Cycles shot, and a Three.js shot with `--frames png`) starts
+  only when the free space, less a 2 GiB reserve (`frames.reserveMB`), covers them. `jobs.json` records each job's peak
+  resident memory, and `runs/<runId>/render-report.json` (also copied into the version) sums the run up. A run sweeps
+  the temporary files of writers that have ended; preflight checks `resume.frames` and `resume.stale`.
+  `fae clean <id> [frames] [shots] [versions] [outbox] [--quality q] [--dry-run] [--yes] [--json]` frees disk space;
+  without a category it only shows what each would free. The outbox rule matches a staged package to its send.
+- **Render configuration and downgrades (WP9, [ADR-042](docs/production/adr/ADR-042-quality-downgrades-metadata.md)): a
+  run resolves its render configuration once and records every downgrade.** `runs/<runId>/render-config.json`
+  (`render-config@1.0.0`), its hash in `production.json` and the catalogue. Recorded downgrades: `quality-tier`,
+  `backend-fallback`, `identity-model-skipped`, `narration-scratch`, `audio-none`, `frames-none`, `master-skipped`,
+  `upscale`. The new QC check `downgrades` warns about each, and blocks `backend-fallback`, `narration-scratch` and
+  `audio-none` at final; an upscale is an error at final. Opt-ins, off by default and refused for ARCHIVE 001–003: MP4
+  tags (`delivery.metadata: 'fae-tags@1.0.0'`) and a ProRes master (`delivery.outputs: ['master-prores@1.0.0']`). The
+  poster time (`delivery.poster.at`, default 40 % of the film) is optional and allowed for every production. New
+  productions get the defaults profile `new-production@1.2.0`.
+- **Delivery by catalogue version (WP10, [ADR-041](docs/production/adr/ADR-041-delivery-transports.md)): a delivery is a
+  new package of one version, never rewritten.** `fae deliver <id> [--version=<n>] [--json]`, with
+  `--transport=local|outbox|github-artifact` and `--target=claude-file|claude-artifact`, writes
+  `delivery/v<NNNN>-<time>-<6 hex>/` and records it `staged`; only a receipt
+  (`fae catalogue receipt … --sent-sha256=<sha>`) or a person's confirmation (`fae catalogue confirm … --note "..."`)
+  moves it on (for a `local` delivery, a clean `fae deliver --verify` of its package records it `automated`).
+  `fae deliver --verify <dir>` also decodes the media of a version package. `scripts/fetch-delivery-artifact.sh` fetches
+  and checks a CI artifact. CI: a manual `delivery` job (`workflow_dispatch` with `delivery=true`; the film is uploaded
+  only from a private repository, `FAE_REPOSITORY_PRIVATE`), and the `integration-render` job now runs eight Chromium
+  test files and fails on a skip. Scenario H (`docs/production/SCENARIO_H.md`) is not PASS: the final film was sent
+  through `outbox` to `claude-file` and awaits the person's confirmation; `local` and `claude-artifact` are NOT TESTED,
+  and `github-artifact` was not run (the film is BLOCKED on a public repository).
+
+### Stage III Part VI: packages X1 to X13, X15, X16 and the Q1 rehearsal
+
+- **X1: Cycles scene diagnostics read the real scene.** QC's `scene` check (`src/engines/qc/checks.ts`) failed every
+  Cycles shot as an empty scene before (the diagnostics were placeholders). An abort now stops a running Blender
+  (SIGTERM, then SIGKILL after 3 s); this replaces "a Blender render already running is not interrupted" in the
+  render-stage entry under "Automated review of pull request 7".
+- **X2: character production contract (`fae.character.production/1`).** `inspectCharacters` and `prepareCharacters` in
+  one place; not wired into a run yet (X17). [ADR-045](docs/production/adr/ADR-045-character-production-contract.md),
+  `docs/production/CHARACTER_PIPELINE.md`.
+- **X3: renderer comparison.**
+  `npx tsx src/cli/renderer-compare.ts [--quick|--full] [--no-history] [--reuse=…] [--dry-run]` compares the two
+  renderers on 18 properties (12 must match, 2 may differ with a named cause, 4 are not compared, each with its reason);
+  `docs/production/RENDERER_COMPARISON.md`.
+- **X4: Blender validation.** `npx tsx scripts/blender-validation.mjs [--only <step>] [--write-c10]`;
+  `docs/production/BLENDER_VALIDATION.md` gives the verdict PARTIAL (66 pass, 3 fail, 8 not run). C10 stays FAIL on 4
+  bodies (378 of 384); 28 Blender rows were added to `docs/deformation/benchmarks/c10.json`.
+- **X5: the production plan.** Scenes are derived, shots are explicit;
+  `npx tsx src/cli/production-plan.ts <id> [--quality q] [--shot S] [--json]` prints the plan and writes nothing.
+  [ADR-047](docs/production/adr/ADR-047-derived-scenes-explicit-shots.md), `docs/production/SCENES_AND_SHOTS.md`.
+- **X6: visual QC coverage.** A coverage map of 27 visual failure kinds (`src/engines/qc/coverage.ts`), two report-only
+  checks (`cameraContinuity`, `alphaStats`) that production QC does not call yet, and the visual-evidence register
+  (`npx tsx src/cli/visual-evidence.ts check|add`). The camera limits are in `src/core/style.ts` and
+  docs/VISUAL_BIBLE.md; `docs/production/VISUAL_QC.md`.
+- **X7: engine activation.** One run-mode resolver (`src/core/run-mode.ts`), and every engine manifest says how its
+  engine is switched (`activation`); `fae engines` shows it, and an engine in `config/engines.json` that the file cannot
+  switch is refused. [ADR-048](docs/production/adr/ADR-048-engine-activation.md).
+- **X8: one canonical hashing module (`src/core/canonical.ts`).** No stored hash changes; the physics `canonicalJson`
+  error names the path of the value it refuses. [ADR-049](docs/production/adr/ADR-049-canonical-hashing.md).
+- **X9: a generated body is reused only when its generator sources match (`source.key`).** Fixed on the generator path
+  (`character generate`, `character e2e`); the production path (`ensureGeneratedBodies`) is still open and handed to
+  X17.
+- **X10: Part V carryover re-measured at this head.** `docs/production/CHARACTER_CARRYOVER.md` (H1 is still open on the
+  default stack); probe `src/cli/character-sequence.ts`.
+- **X11: testbeds and the camera-rig matrix.** New testbeds `testbed-production-film` (5 shots, 10 s) and
+  `testbed-lighting-matrix` (4 shots), checked by `tests/testbed-scenarios.test.ts`; `tests/camera-rigs.test.ts` tests
+  the camera rigs in the runtime.
+- **X12: continuity check.** `src/pipeline/continuity.ts` and `npx tsx src/cli/continuity.ts <id> [--json] [--resolve]`:
+  it fails only on a broken invariant (a character's identity, a set that does not reproduce) and lists the changes
+  between shots for review. The production QC stage does not run it yet (X17). Measured: with the per-shot seed,
+  consecutive shots of one scene get different sets (left to the owner); `docs/production/CONTINUITY.md`.
+- **X13: the character plan from production data, validation mode only.** `src/pipeline/character-plan.ts` runs behind
+  `FAE_CHARACTER_DETAIL` (default `disabled`) and is refused for ARCHIVE 001–003; nothing is handed to a renderer, and
+  both renderers still draw every character at full detail.
+- **X15: architecture review across stages.** `docs/architecture/` (README, STAGE_I_REVIEW, STAGE_II_REVIEW,
+  STAGE_III_REVIEW, CROSS_STAGE_WEAKNESSES): 33 weaknesses W1–W33 (2 fixed, 4 partial, 10 planned, 4 still open, 6
+  needing reproduction, 7 deferred).
+- **X16: one render-backend registry (`src/pipeline/render-backends/`)** for the render stage, the job planner, the shot
+  renderer and backend QC; no behaviour changes. [ADR-046](docs/production/adr/ADR-046-render-backend-interface.md).
+- **Q1: rehearsal of a whole run on a scratch copy of `testbed-temporal-reference`** (preview, `--audio none`, through
+  compose, QC and register; the film is silent and never approvable). Fix: the QC thumbnail frame stays inside its shot
+  (`thumbnailFrame`, test `tests/qc-thumbnail.test.ts`).
+
+### Stage III Part VI: what stays off, and what this release does not include yet
+
+- **Off by default or validation-only:** frame persistence (`frames.persist` is `none` on every tier; `--frames png` per
+  run); the ProRes master and MP4 tags (opt-in, refused for ARCHIVE 001–003); the poster time (optional); `hevc`
+  (refused, P6-O1); `--audio none` (never approvable); the character plan (`FAE_CHARACTER_DETAIL`, default `disabled`);
+  the continuity check, `cameraContinuity` and `alphaStats` (commands and reports, not production QC); the character
+  production contract (not called by a run); the Jolt solver (`--solver jolt` only; Rapier stays the default); the
+  `fail-fast` policy (no option selects it); the `delivery` CI job (manual).
+- **Not included:** X14 (renderer measurements on Blender 5.0.1), X17 (run wiring of X2, X12 and X13: the preparation
+  call, a preflight check, the QC checks and the run records), X18 (architecture guards and the preflight boundary
+  repair), X19 (scenario evidence A to F), X20 (one architecture overview, a generated map and the cross-stage
+  acceptance record), and WP11 (final documentation, gates, the activation of frame persistence and the version 0.17.0).
+
+### Stage III Part VI, Section 6: optional Jolt solver adapter
+
+Decision (Section 6.4): adopt Jolt Physics through an isolated, optional adapter; Rapier stays the default
+([docs/physics/JOLT_ADAPTER.md](docs/physics/JOLT_ADAPTER.md),
+[ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md)). No production default, flag or output changes.
+
+- `jolt-physics` 1.1.2 (MIT), pinned exactly under `optionalDependencies`. It is loaded only by the dynamic import
+  in `loadJolt()`, which retries a failed load and discards a module that failed inside WebAssembly. The dependency
+  report lists optional dependencies.
+- `src/engines/physics/adapters/jolt.ts`: `joltAdapter` behind the existing `SolverAdapter` interface.
+  - Honest capabilities: no reduced-coordinate joints, cloth or FEM soft bodies; not cross-platform deterministic.
+  - Its own refusals before the first step:
+    - mixed sensor and solid colliders on one body;
+    - colliders of one body on different layers;
+    - a kinematic triangle mesh;
+    - revolute limits wider than a turn;
+    - more than 10 240 bodies;
+    - an initial velocity above Jolt's caps.
+  - Every inexact mapping is a warning in the result.
+  - FAE's friction and restitution rule per contact and per collider.
+  - Convex radius 0, gyroscopic force on, a restitution threshold of 0.1 m/s and 1 mm allowed penetration.
+  - Bit-exact snapshot and restore, including time-windowed joints.
+  - Every WebAssembly object freed.
+  - A collision step whose contact manifolds reach Jolt's capacity (10 240) stops the run with an error. Jolt drops
+    the contacts past it without reporting them: on a flat grid of 50 × 50 cubes, 399 fell through the floor.
+- `simulate` disposes the instance when a run fails part way, for every adapter. Three failed Jolt runs had held
+  61 MB of Jolt's fixed heap.
+- `src/engines/physics/solvers.ts` (`SOLVERS`, `DEFAULT_SOLVER = 'rapier'`, `solverAdapter`). The optional
+  `SolverAdapter.refusals` member and `refusalsOf`.
+- The physics CLI's `bench` and `run` take `--solver rapier|jolt`. `bench` lists a scenario the solver refuses as
+  REFUSED, with the reasons. `--solver` without a name is an error.
+- Physics engine contract 1.0.0 → 1.1.0 (additive). The engine version 0.2.0, which every Part I fingerprint hashes,
+  is unchanged, as is every Rapier result.
+- `tests/physics-jolt.test.ts` (38 tests). Jolt runs 10 of the 15 benchmark scenarios and passes all 10, with the
+  Rapier tests' tolerances, and refuses c2, e1, e2, f1 and f2. Recorded open difference: a 40-box rubber pile settles
+  more slowly in Jolt than in Rapier.
+- Resource registry: `jolt-physics` moves to ALREADY AVAILABLE (optional, opt-in). The global audit, cross-stage
+  dependencies and roadmap counts are updated.
+- Controlled benchmarks, Jolt against Rapier (Section 6.3): `scripts/physics-audit/jolt-vs-rapier.ts`, one command,
+  writes `docs/physics/benchmarks/jolt-vs-rapier.json`; results and findings in
+  [docs/physics/JOLT_ADAPTER.md](docs/physics/JOLT_ADAPTER.md). Measured, not changed: Rapier silently caps speeds at
+  400 m/s (and about 0.25π/dt rad/s); Rapier's CCD flag changed nothing in the tunnelling sweep, while Jolt tunnels
+  through a 5 mm wall from 30 m/s without CCD and stops with it; Jolt fails P04 on a ten-link maximal chain and,
+  through the adapter, is 4 × slower than Rapier on a 1000-cube pile, a third to a half of it in the adapter's
+  JavaScript contact listener; P02 reads Rapier's engine-reported penetration, which in a 200-cube pile
+  is up to 25.5 mm where the geometry overlaps 3.4 mm; the Rapier adapter's `restore` does not validate a snapshot (a
+  cut or foreign snapshot ends in a `TypeError`), where Jolt's refuses all four corrupt cases. No solver default,
+  flag or output changes.
+- Decision record for Section 6.4: [ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md).
+  - It was renamed from `ADR-034-jolt-adapter.md` before it reached `main`, and now draws on the controlled
+    benchmarks and the verification of the adapter.
+  - The outcome is outcome 1: adopt through an isolated adapter.
+  - It states what stays the default (Rapier, on every path), how Jolt is selected (by name only) and its documented
+    limitations.
+  - It lists the engineering conditions, and the owner's approval, needed to change any default.
+  - It records the follow-ups on the default path that the comparison found.
+- `docs/physics/TECHNOLOGY_AUDIT.md` has a new "Part VI re-evaluation" section:
+  - version and licence re-checked from the files;
+  - Part I scenes against Part VI;
+  - corrections to the Part I matrix;
+  - maintenance;
+  - verdicts.
+
+  The Part I and Part II sections are unchanged. The physics and global roadmaps mark the Jolt item delivered.
+  `docs/DEPENDENCIES.md` lists the licence components of the shipped WebAssembly. No solver default, flag or output
+  changes.
+
 ### Automated review, fifth round
 
 - `head_export.py` imports `vertex_labels` from the character engine's folder and takes that folder off `sys.path`
@@ -473,8 +957,10 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
 - Runner: a run that renders only some shots (`only`, the option behind `fae render --shot`) and does not stop by the
   render stage is refused in the validate stage, before any work. The runner refused it only after the render stage,
   so the selected shots were rendered first and the run then failed. `fae render --shot` always stops after the render
-  stage and is unchanged; only a caller of `runPipeline` could start such a run. Tests in
-  `tests/pipeline-shot-selection.test.ts` (failed on the old code).
+  stage and is unchanged; only a caller of `runPipeline` could start such a run. A stop stage the runner cannot stop
+  after at all (`audio`, `framing`) is refused earlier still, before the run records anything, with or without a shot
+  selection (`assertRunnable` in `src/pipeline/runner.ts`, ADR-035). Tests in `tests/pipeline-shot-selection.test.ts`
+  (failed on the old code).
 - `FAE_OUTPUT_DIR` and `FAE_PROJECTS_DIR` are trimmed before use. Test in `tests/paths.test.ts`.
 - Models: a cached file that differs from its pin stays in place until a verified download replaces it (atomic
   rename), also when downloads are off. A partial download older than one hour is removed even when its process id
@@ -528,25 +1014,38 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   but cannot be read (fae status)" and "shows a run of another host as the next run records it, also when its run
   lock has stayed unchanged for a minute (fae status)" in `tests/run-lifecycle.test.ts`, and "tells a lock that cannot
   be read from no lock" in `tests/dir-lock.test.ts` (failed on the old code).
+- Lifecycle commands and a run lock that cannot be read: `productionPhase` reads such a lock as a run in progress
+  (`in-production`), never as no run. `fae status` then prints `run: (not known)` with the lock's path. `fae cancel`
+  refuses, writes no cancel request and signals no process, because it cannot tell which run holds the lock.
+  `fae resume` is refused as for any run in progress. `fae queue cancel` cancels the queue job and says that no run
+  was asked to stop. Tests "a run lock that cannot be read" in `tests/cancel.test.ts`.
 - Render stage: once the render stops (another shot has failed for good, or the run was aborted), no new attempt is
-  made, and no attempt begins work it has not begun: no browser is opened for a retry, an attempt whose browser opens
-  after the stop renders nothing, and a Cycles render that gets the Blender slot after the stop does nothing in it.
-  The retry loop in `renderStage` never asked whether the render stops (`runShotWorkers` checked it only before a
-  worker took its next shot), so a shot whose attempt failed after the stop opened a new browser and rendered again,
-  up to its third attempt, before the stage could fail. An attempt whose browser was still opening at the stop
-  rendered, and a Cycles render waiting for the Blender slot (a retry, or a shot's first attempt) ran Blender once the
-  slot freed. `runShotWorkers` now gives `renderOne` its `stopped` check, read after a failed attempt that has attempts
-  left (`shot not retried: the render stops`), once the attempt's browser is open, and once a Cycles render holds the
-  Blender slot (`shot not started: the render stops`). Neither fails the shot; the stage fails with the failure or the
-  abort reason that stopped it. An attempt that has begun its work when the stop comes still finishes, because nothing
-  reads the signal per frame yet: a Three.js render, and a Cycles render that holds the Blender slot, which still
-  starts Blender if the stop comes while it builds its scene contract. Tests in `tests/render-retry.test.ts`, with
-  fakes for the browser and the shot render (failed on the old code).
+  made, and no shot or retry that has not started starts: no browser is opened for it, and a Cycles render that was
+  waiting for the Blender slot runs nothing in it. The retry loop in the old `renderStage` never asked whether the
+  render stops (`runShotWorkers` checked it only before a worker took its next shot), so a shot whose attempt failed
+  after the stop opened a new browser and rendered again, up to its third attempt, before the stage could fail. An
+  attempt whose browser was still opening at the stop rendered, and a Cycles render waiting for the Blender slot (a
+  retry, or a shot's first attempt) ran Blender once the slot freed. The stage now runs each shot as a job of the
+  scheduler (`src/pipeline/scheduler.ts`, ADR-036), which decides this in one place. A job starts only once it holds
+  every slot it needs (a browser slot, and for a Cycles shot the Blender slot), so a shot or a retry that still waits
+  when the render stops never starts, and a failed attempt is not tried again. Such a job ends `cancelled`
+  (`not started: …` or `not retried: the run stops after … failed`), or `interrupted` after an abort, in the run's
+  `jobs.json`. Neither fails the shot; the stage fails with the failure or the abort reason that stopped it. What an
+  attempt already running does depends on why the render stops. After an abort its job's signal ends it: an attempt
+  whose browser opens after the abort renders nothing, a Three.js render stops at its next frame, and a Cycles shot
+  that is still building its scene contract starts no Blender. A Blender render already running is not interrupted
+  (`runBlender` takes no signal): the stage waits for it, and the attempt then ends with the abort. After another
+  shot failed for good the stage's failure policy is `drain`: the attempts already running finish, including one
+  whose browser is still opening and a Cycles shot that then starts Blender, and one that fails is not tried again.
+  Tests in `tests/render-retry.test.ts` (fakes for the browser and the shot render), `tests/render-stage.test.ts`,
+  `tests/scheduler.test.ts` and `tests/cycles-stop.test.ts` (the real shot render and Cycles render over a stand-in
+  Blender).
 - Render progress: the `overall` frame count and the ETA in the render log count each frame of a shot once. A retry
   renders the frames of its failed attempt again, and they were counted again, so `overall` went past the total
   (202/162 in the test) and the ETA, computed from the frames left, went negative. A Cycles retry keeps the frames of
   its failed attempt and does not report them again, so those frames still count once. The rendered shots and the
-  saved state are unchanged. Test in `tests/render-retry.test.ts` (failed on the old code).
+  saved state are unchanged. Tests in `tests/render-retry.test.ts` (failed on the old code) and
+  `tests/render-stage.test.ts`.
 - `fae retitle --rename` with `FAE_PROJECTS_DIR` set: the copy moves in the scratch tree, and the command now says so
   and names that tree. It no longer tells you to commit the move in the repository's `projects/`
   (`git add -A projects/`), where nothing changed. Test in `tests/paths.test.ts` (failed on the old code). The tree is
@@ -1041,6 +1540,127 @@ mock registry. The repository's lock and package.json pass every rule and npm's 
   scripts) or a missing file (`bench-render.ts`). Each now refuses it first with the message of `--quality`
   (`qualityArg`). Test "the look-dev, parity, reference and benchmark scripts refuse an unknown quality, naming the
   qualities" in `tests/cli-quality.test.ts` (failed on the old code).
+
+### Internal review of the run lifecycle and the stages
+
+Defects an internal review found in the run lifecycle (locks, records, queue) and in the stage and command modules,
+each fixed at its cause with a regression test that failed on the old code. No production output, default or engine
+version changes.
+
+- Run records: a live run started with another `FAE_OUTPUT_DIR` is no longer recorded `interrupted` by a run, or shown
+  so by `fae status`, of the same project in this output directory. Such a run records its host with the other
+  directory's salt and holds its run lock there, so `markInterruptedRuns` took it for a run of another host that does
+  not hold the lock ("its process … ended without finishing the run"), and `fae resume` could then have resumed a run
+  still in progress. A run is now also known as this machine's by the kernel boot id and the PID namespace its record
+  carries (`ownerOfThisBoot` in `src/pipeline/dir-lock.ts`), and is then checked by its pid and start time, whatever
+  host id it recorded. A boot time (the boot id of a machine without `/proc/sys/kernel/random/boot_id`) never names a
+  machine, so there such a run is still judged by the run lock alone. Test "checks a run of this machine by its
+  process whatever host its record names (a run of another output directory)" in `tests/run-lifecycle.test.ts`.
+- Record lock: two writers of one `production.json` whose temporary directories differ now exclude each other. The
+  lock was `<tmpdir>/fae-records-<uid>/<hash>`, and `os.tmpdir()` follows `TMPDIR`: a terminal and a cron or launchd
+  job, a sandboxed shell, a unit with a private `/tmp` or two containers sharing a checkout took different locks, and
+  the writer that had read the record first silently wrote the other's approval, review or history entry away. The
+  lock is now the directory `.fae-record-lock-<uid>` beside the record, in the production's own directory (its real
+  path), the one place every writer of the record shares; `.gitignore` ignores it and it is empty between writes. The
+  trust rule is unchanged: the directory is used only when it is a real directory of this user that group and others
+  cannot write (a link, another owner or a writable mode fails the write), so it stays per user and writers of
+  different users still do not exclude each other. It is never made in a production directory that does not exist.
+  A lock left in the old place by an older version is no longer read: it blocks nothing and is not removed, and a
+  writer of an older version that is still running does not exclude a writer of this one, so let a run started before
+  the update end first. `docs/production/adr/ADR-044-pipeline-seams.md` describes the place. Test "keeps the updates
+  of two processes whose temporary directories differ" in `tests/records.test.ts` (failed on the old code: the second
+  writer's entry was lost); the tests of the lock directory's place and trust rule are ported to the new place.
+- Locks without a kernel boot id: a wall-clock step no longer makes a live lock holder look like one of an earlier boot.
+  Where `/proc/sys/kernel/random/boot_id` cannot be read (macOS, Windows, some Linux sandboxes) the boot id is the boot
+  time, the wall clock minus the uptime, and the uptime does not follow the wall clock: after an NTP or manual step of
+  more than 10 s, a process started later computed another boot time than the one in a live holder's lock, took the
+  run lock over (two runs of one project in one output directory) and recorded the live run interrupted; the queue and
+  record locks used the same test. The automated review of pull request 7 found the same defect (the bullet "Locks on a
+  host without a kernel boot id" above); the two fixes are kept as one: `bootsDiffer` never calls two boot times
+  different, and `fromAnotherBoot` in `src/pipeline/dir-lock.ts` decides only on a kernel boot id. An owner with a boot
+  time is checked by its pid and start time like any other, so where there is no start time to read, a lock whose pid a
+  reboot gave to another process is waited for and removed by hand, as its message says.
+  `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "never takes a live holder for one of an earlier boot
+  when only the boot time differs (no kernel boot id, a clock step)" in `tests/dir-lock-boot.test.ts` (failed on the old
+  code: the live holder read as ended); the two tests of an earlier boot run on every host, with a kernel boot id
+  simulated.
+- Run lock: a run that first finds the project's run lock unreadable (being written, or released and taken again at
+  that moment) and then a live holder now fails at once with "another run of this project is in progress". The wait
+  callback of `withDirLock` heard only its first look, so `runPipeline` ignored that unreadable lock, never heard of
+  the live run, waited 60 s and then failed advising to remove the lock "if that run has ended", the lock of a run
+  still in progress. It now hears of the first live holder it reads as well (and of an unreadable lock at most once
+  before that), so a caller that will not wait for a live run still refuses it; `appearance.ts` may log its waiting
+  line twice. `docs/production/adr/ADR-044-pipeline-seams.md` says so. Test "tells onWait of the first live holder it
+  reads after a lock it could not read, so a caller can still refuse to wait" in `tests/dir-lock.test.ts` (failed on
+  the old code: the callback never heard of the holder).
+- Lock waits: the bounds of the run, queue and record lock waits are measured with a monotonic clock
+  (`performance.now()`), not the wall clock. A clock stepped back by NTP or a resumed VM during a wait made it last that
+  much longer: `withDirLockSync`, which blocks the whole thread, could hold a SIGINT or SIGTERM handler for the size of
+  the step plus its 2 s, past a container's grace period; stepped forward, a wait ended early with a lock timeout.
+  Test "bounds its waits by the time that has passed, not by the wall clock (a clock step during the wait)" in
+  `tests/dir-lock.test.ts` (failed on the old code: a 200 ms bound lasted 5.2 s with the clock stepped back 5 s).
+- Run end journal: a run that a signal ends while its finish waits for the record lock is recorded as it finished, not
+  `interrupted`, a registered film awaiting approval among them: the same defect and the same change as the bullet
+  "Run end journal" under "Automated review of pull request 7" above, found independently and kept once (the journal's
+  `entry`, which `markInterruptedRuns` records whole). `docs/production/adr/ADR-035-production-lifecycle.md` and
+  `ADR-044-pipeline-seams.md` say so. Test "journals a run that a signal ends while its finish waits for the record lock
+  as it finished, not interrupted" in `tests/run-lifecycle.test.ts` (failed on the old code: the next load recorded it
+  interrupted).
+- Run start: a run that fails before it is recorded (a damaged `state.json`, a missing spec, a host salt that cannot be
+  written) no longer leaves its log file open. `runLocked` opened the run's log first and closed it only when the start
+  record write failed, so every other early failure kept one file descriptor and an empty log file, one per job attempt
+  in a long-lived `fae queue run`. The log is now opened after the loads, which log nothing. A damaged `state.json` is
+  also named in the error, which said only "Unexpected end of JSON input" (`loadState` in `src/pipeline/state.ts`).
+  Test "leaves no log file open when a run fails before it is recorded (a damaged state.json)" in
+  `tests/run-lifecycle.test.ts` (failed on the old code: three failed runs left three log files open).
+- Queue: a job left `running` by a queue runner that died is recovered when the runner's pid now belongs to another
+  process. `claimNext` took a job for running while `process.kill(pid, 0)` succeeded, and after a reboot or a pid
+  wrap-around that pid is often another process's: the job stayed `running` for ever and `fae queue run` printed "queue
+  empty". A job now records the runner that claimed it as a lock records its owner (`runner`: pid, host, boot, PID
+  namespace, start time), and a runner of this host is judged as a lock holder is (`staleDirLock`: another kernel boot,
+  its pid gone, or its pid now a process started at another time); a runner's own jobs stay its own. A job claimed by
+  an older version records no runner and, like a job of another host's runner, is still judged by its pid alone.
+  `docs/ARCHITECTURE.md` and `docs/production/adr/ADR-035-production-lifecycle.md` say so. Test "recovers the job of a
+  dead runner whose pid another process has taken since (a reboot, a wrap-around)" in `tests/queue.test.ts` (failed on
+  the old code: no job was claimed).
+- `fae render <id> --force=S01,S02` (without `--shot`) re-renders only the listed shots, as `fae produce` does. The
+  render command passed `force: only ?? flag(args, 'force')`, and `flag` is true for an option given with a value, so
+  the list became `true` and every shot was re-rendered (at final quality some 20 to 25 minutes). It now passes its own
+  force only with `--shot` and lets the shared option parsing read `--force[=list]`; the render usage lists `--force`.
+  Test "forces the shots --force lists, for render as for produce; --shot forces its own shots" in the new
+  `tests/cli-run-options.test.ts` (failed on the old code: render passed `true`).
+- Run summary: `fae produce` tells how to approve only a final-quality film, with its id ("after watching it, run: npm
+  run fae -- approve <id> film"); a draft, preview or high film reads "for review only (a draft film cannot be
+  approved)". The summary told every run that was not blocked to "run: approve <id> film", with `<id>` left as written,
+  although `fae approve` refuses any film but a final one and the run records such a film for review only. Test "tells
+  how to approve only a final film, with its id; a draft, preview or high film is for review only" in
+  `tests/cli-run-options.test.ts` (failed on the old code: a draft film was told to be approved).
+- Render stage: a shot that rendered but whose `state.json` write then failed (a disk full for a moment, an I/O error)
+  is no longer handled as a failed render attempt. The write ran inside the attempt, so the scheduler rendered the shot
+  again on a new browser (up to three attempts) and the run's render stats listed it, and counted its frames, once per
+  attempt (`timing.json`, the history's timing); when every write failed, the error read as a failed render. The shot
+  is now recorded after its attempt: a state that cannot be written fails it for good ("shot S03 rendered, but the run
+  state could not be written: …", a disk full one recorded as such), and the stats count it only once it is recorded.
+  Test "fails a shot whose state cannot be written once it rendered: not rendered again, not counted" in
+  `tests/render-retry.test.ts` (failed on the old code: the shot was rendered again and the stage succeeded).
+- Delivery: a film that another run composes over the recorded one while the package is made is no longer packaged.
+  `fae deliver` checked the film's sha256 against the run's record and then, after reading the QC report and the spec,
+  hard-linked whatever was at the film's path then: a run composing the same quality renames its new film over that
+  path, and the package held a film QC never checked under the earlier run's README and manifest (re-delivering a run
+  replaced the film of its earlier package the same way). The film is now placed in the package under a staged name
+  and checked again there (a link or a copy no longer changes); a different one is removed and refused ("film on disk
+  differs from the recorded one: … (it changed while the package was made …)") and never replaces the film of an
+  earlier package. Tests "refuses a film another run composes over the recorded one while the package is made, and
+  packages none" and "keeps an earlier package of the run whole when another run composes over the film while it is
+  delivered again" in `tests/deliver.test.ts` (both failed on the old code: deliver packaged the other run's film).
+- Production phase: the live run of another `FAE_OUTPUT_DIR`, when it is the latest run, now reads `in-production` in
+  `fae status` of this output directory, not `interrupted`. The records kept it `running` (the fix above), but the
+  phase took any latest run still recorded `running`, with no live holder of this directory's run lock, for one that
+  had ended, so the phase line contradicted the history line, and `fae retire`, which `in-production` refuses, was
+  allowed while it ran. Such a run is now checked by its process, as the records check it (this boot of this machine
+  and this PID namespace, its pid and start time); any other latest run still recorded `running` reads `interrupted`,
+  as before. Test "reads the live latest run of another output directory as in
+  production, a dead one as interrupted (fae status)" in `tests/run-lifecycle.test.ts` (failed on the old code).
 
 ### Repository reorganization: verification, guards, documentation map
 

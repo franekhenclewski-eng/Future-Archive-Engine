@@ -1,0 +1,5256 @@
+{
+  "schema": "fae.physics.solver-comparison/1",
+  "command": "npx tsx scripts/physics-audit/jolt-vs-rapier.ts --write docs/physics/benchmarks/jolt-vs-rapier.json",
+  "startedAt": "2026-12-20T07:39:00.357Z",
+  "finishedAt": "2026-12-20T07:46:51.959Z",
+  "source": {
+    "commit": "63486f1",
+    "physicsEngineChangedSinceCommit": false,
+    "harness": {
+      "file": "scripts/physics-audit/jolt-vs-rapier.ts",
+      "lines": 1543,
+      "codeLines": 1416,
+      "sha256": "a9b709206447eea2"
+    }
+  },
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "linux-x64",
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memoryGB": 15.7,
+    "atStart": {
+      "uptimeS": 5740,
+      "loadavg": [
+        2.2,
+        2.47,
+        2.45
+      ]
+    },
+    "atEnd": {
+      "uptimeS": 6212,
+      "loadavg": [
+        4.27,
+        4.3,
+        3.45
+      ]
+    },
+    "note": "Shared cloud container: other jobs may run on the same vCPUs. Timings are median and minimum of interleaved runs; the load average before each timing block is in timing.load."
+  },
+  "timingMethod": "median and minimum of 5 runs per scenario and solver, interleaved (the order alternates), a GC before each run; simulateMs = the whole simulate() call; msPerStep = FAE's perf.msPerStep (world build + steps + FAE's sampling, divided by the steps). Module load (first call in this process): Rapier 161.6 ms, Jolt 1766 ms.",
+  "memoryMethod": "process.memoryUsage() plus the size of each solver’s WebAssembly linear memory, captured by wrapping WebAssembly.instantiate. World memory is measured in a fresh child process that loads one solver. Jolt runs in a fixed 128 MB heap, so its world figure is the heap in use (Jolt’s free-memory count); Rapier’s linear memory grows in 64 KiB pages and never shrinks, so its world figure is the growth of that memory, a lower bound on what the world uses.",
+  "scenarios": {
+    "S1": "Static collision",
+    "S2": "Moving rigid bodies",
+    "S3": "Character interacting with props",
+    "S4": "Object pickup and placement",
+    "S5": "Object collision with environment",
+    "S6": "Simple articulated interactions",
+    "S7": "Multiple interacting objects",
+    "S8": "Repeated simulation and reset",
+    "S9": "Deterministic replay"
+  },
+  "mapping": {
+    "sameForBoth": [
+      "the spec itself: every body, collider, joint, mass, initial velocity, kinematic path and time window",
+      "timestep 1/stepHz and substeps (Rapier: `substeps` world steps of dt/substeps; Jolt: one Update(dt, substeps collision steps))",
+      "gravity vector (FAE default −9.80665 m/s² on y)",
+      "materials: density, friction and restitution from materials.ts; pair friction = mean, pair restitution = larger value (Rapier: combine rules Average/Max; Jolt: set per contact in a contact listener)",
+      "sleeping off in both (results must not depend on wake-up order)",
+      "shapes with sharp edges (Rapier exact shapes; Jolt convex radius 0)",
+      "solver.iterations: Rapier velocity iterations per substep; Jolt velocity steps",
+      "no damping in any benchmark scenario (the formulas differ: Rapier v/(1 + c·dt), Jolt v·(1 − c·dt))"
+    ],
+    "differ": [
+      {
+        "parameter": "contact stiffness",
+        "rapier": "contact natural frequency solver.contactHz (120 Hz)",
+        "jolt": "not used: Baumgarte stabilisation (factor 0.2) with 1 mm allowed penetration"
+      },
+      {
+        "parameter": "allowed penetration",
+        "rapier": "normalizedAllowedLinearError 0.005 m (its default, read from the module)",
+        "jolt": "mPenetrationSlop 0.001 m (FAE; Jolt default 0.02 m)"
+      },
+      {
+        "parameter": "speculative contacts",
+        "rapier": "normalizedPredictionDistance 0.02 m (default)",
+        "jolt": "mSpeculativeContactDistance 0.02 m (default)"
+      },
+      {
+        "parameter": "position correction",
+        "rapier": "1 internal PGS iteration(s), stabilisation inside the velocity solve",
+        "jolt": "2 position steps (default)"
+      },
+      {
+        "parameter": "restitution threshold",
+        "rapier": "none",
+        "jolt": "approach speed ≥ 0.1 m/s (FAE; Jolt default 1 m/s)"
+      },
+      {
+        "parameter": "CCD",
+        "rapier": "per-body CCD (motion clamping, maxCcdSubsteps 1)",
+        "jolt": "EMotionQuality_LinearCast (mLinearCastThreshold 0.75, mLinearCastMaxPenetration 0.25)"
+      },
+      {
+        "parameter": "gyroscopic torque",
+        "rapier": "always on",
+        "jolt": "on (FAE; off by default in Jolt)"
+      },
+      {
+        "parameter": "velocity caps",
+        "rapier": "measured: linear speed clamped to 400 m/s and angular speed to about 0.25π/dt rad/s after the first step, silently (not refused by FAE)",
+        "jolt": "1e4 m/s and 0.25π·stepHz·substeps rad/s (FAE; initial velocities above them are refused)"
+      },
+      {
+        "parameter": "contact impulses in results",
+        "rapier": "solved impulses",
+        "jolt": "reported as 0 (the binding exposes none)"
+      }
+    ],
+    "settings": {
+      "rapier": {
+        "iterations": 4,
+        "contactHz": 120,
+        "substeps": 1,
+        "frictionCombine": "average",
+        "restitutionCombine": "max",
+        "sleeping": false
+      },
+      "jolt": {
+        "iterations": 4,
+        "substeps": 1,
+        "frictionCombine": "average",
+        "restitutionCombine": "max",
+        "sleeping": false,
+        "penetrationSlopM": 0.001,
+        "maxLinearVelocity": 10000,
+        "maxAngularVelocity": 188.49555921538757,
+        "convexRadiusM": 0,
+        "minVelocityForRestitution": 0.1,
+        "positionIterations": 2,
+        "baumgarte": 0.2,
+        "speculativeContactDistanceM": 0.02,
+        "contactHz": "not used"
+      }
+    },
+    "engineDefaultsRead": {
+      "rapier": {
+        "normalizedAllowedLinearError": 0.005,
+        "normalizedPredictionDistance": 0.02,
+        "numInternalPgsIterations": 1,
+        "maxCcdSubsteps": 1
+      },
+      "jolt": {
+        "mBaumgarte": 0.2,
+        "mSpeculativeContactDistance": 0.02,
+        "mNumPositionSteps": 2,
+        "mLinearCastThreshold": 0.75,
+        "mLinearCastMaxPenetration": 0.25
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "s1a-box-rest",
+      "scenario": "S1",
+      "what": "One 0.2 m concrete cube placed exactly on a concrete floor, 5 s, sampled every step: settle, drift, jitter, penetration (ideal: all 0).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 1200,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "settle into the floor at 5 s",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.0687972,
+          "jolt": 0.000303984
+        },
+        {
+          "name": "largest floor penetration over the run (lowest corner, geometric)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.0690352,
+          "jolt": 0.000614172
+        },
+        {
+          "name": "horizontal drift at 5 s",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.0162127,
+          "jolt": 0.00465075
+        },
+        {
+          "name": "tilt at 5 s",
+          "unit": "deg",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        },
+        {
+          "name": "jitter: largest speed after 1 s",
+          "unit": "mm/s",
+          "expected": 0,
+          "rapier": 0.000662968,
+          "jolt": 3.66205e-12
+        },
+        {
+          "name": "jitter: RMS speed after 1 s",
+          "unit": "mm/s",
+          "expected": 0,
+          "rapier": 0.000657727,
+          "jolt": 3.66205e-12
+        },
+        {
+          "name": "engine-reported resting penetration (last contact step)",
+          "unit": "mm",
+          "rapier": 0,
+          "jolt": 0.000655661,
+          "note": "each engine's own contact depth (Rapier: −contact distance; Jolt: manifold depth)"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "5aac21b67a6381e16862528d",
+        "jolt": "6b91f25b109330d6dc4df231"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5743,
+          "loadavg": [
+            2.2,
+            2.47,
+            2.45
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.09404,
+          "msPerStepMin": 0.04151,
+          "simulateMsMedian": 113.5,
+          "simulateMsMin": 50.45,
+          "realtimeFactorMedian": 44.31,
+          "runsMsPerStep": [
+            0.1326,
+            0.1128,
+            0.04837,
+            0.04151,
+            0.09404
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.04256,
+          "msPerStepMin": 0.03218,
+          "simulateMsMedian": 52.61,
+          "simulateMsMin": 39.37,
+          "realtimeFactorMedian": 97.89,
+          "runsMsPerStep": [
+            0.07705,
+            0.04256,
+            0.03218,
+            0.03853,
+            0.05198
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 210.9,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 21.88,
+          "rssAfterLoadMB": 104.6,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 78.05,
+          "worldJsHeapGrowthMB": 1.588,
+          "rssAfterDisposeMB": 192.9,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1413,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 384.5,
+          "rssAfterLoadMB": 465.9,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 7.969,
+          "worldJsHeapGrowthMB": 1.556,
+          "rssAfterDisposeMB": 474.4,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.25,
+              "step": 300,
+              "snapshotBytes": 4316,
+              "stateHashEqual": true,
+              "samplesCompared": 900,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 4316,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3.75,
+              "step": 900,
+              "snapshotBytes": 4316,
+              "stateHashEqual": true,
+              "samplesCompared": 300,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.25,
+              "step": 300,
+              "snapshotBytes": 513,
+              "stateHashEqual": true,
+              "samplesCompared": 900,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 513,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3.75,
+              "step": 900,
+              "snapshotBytes": 513,
+              "stateHashEqual": true,
+              "samplesCompared": 300,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s1b-stack-10",
+      "scenario": "S1",
+      "what": "Ten 0.2 m concrete cubes stacked exactly (FAE scenario a4 with 10 s instead of 5, sampled every step; 8 iterations as a4).",
+      "setup": {
+        "bodies": 11,
+        "joints": 0,
+        "steps": 2400,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 8,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "top cube drop at 10 s",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 2.23579,
+          "jolt": 1.05717
+        },
+        {
+          "name": "largest horizontal drift at 10 s",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.169755,
+          "jolt": 0.507772
+        },
+        {
+          "name": "largest overlap of one contact level at 10 s (geometric)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.689855,
+          "jolt": 0.336517
+        },
+        {
+          "name": "largest overlap of one contact level over the run (geometric)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.689855,
+          "jolt": 0.504029
+        },
+        {
+          "name": "jitter: largest speed after 5 s",
+          "unit": "mm/s",
+          "expected": 0,
+          "rapier": 0.108865,
+          "jolt": 1.4173
+        },
+        {
+          "name": "jitter: RMS speed after 5 s",
+          "unit": "mm/s",
+          "expected": 0,
+          "rapier": 0.0792314,
+          "jolt": 0.381047
+        },
+        {
+          "name": "total energy change (kinetic + potential)",
+          "unit": "J",
+          "expected": 0,
+          "rapier": -3.14232,
+          "jolt": -1.33594,
+          "note": "negative = the stack sank (m·g·settle)"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "1adbd31c09526b181c14420e",
+        "jolt": "4b390cde116ff373347f85d4"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5751,
+          "loadavg": [
+            2.84,
+            2.6,
+            2.49
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.1591,
+          "msPerStepMin": 0.1489,
+          "simulateMsMedian": 382.8,
+          "simulateMsMin": 358.2,
+          "realtimeFactorMedian": 26.19,
+          "runsMsPerStep": [
+            0.1489,
+            0.1577,
+            0.1591,
+            0.1674,
+            0.1595
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.1084,
+          "msPerStepMin": 0.1064,
+          "simulateMsMedian": 261.1,
+          "simulateMsMin": 256.2,
+          "realtimeFactorMedian": 38.42,
+          "runsMsPerStep": [
+            0.1084,
+            0.1079,
+            0.1501,
+            0.1064,
+            0.1134
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 151.5,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 23.29,
+          "rssAfterLoadMB": 103.6,
+          "worldWasmGrowthMB": 0.125,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 178.2,
+          "worldJsHeapGrowthMB": 10.57,
+          "rssAfterDisposeMB": 282,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1688,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 389.2,
+          "rssAfterLoadMB": 467.6,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.37,
+          "worldRssGrowthMB": 25.59,
+          "worldJsHeapGrowthMB": 10.41,
+          "rssAfterDisposeMB": 495.6,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 23297,
+              "stateHashEqual": true,
+              "samplesCompared": 1800,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 5,
+              "step": 1200,
+              "snapshotBytes": 23298,
+              "stateHashEqual": true,
+              "samplesCompared": 1200,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 7.5,
+              "step": 1800,
+              "snapshotBytes": 23298,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 3648,
+              "stateHashEqual": true,
+              "samplesCompared": 1800,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 5,
+              "step": 1200,
+              "snapshotBytes": 3649,
+              "stateHashEqual": true,
+              "samplesCompared": 1200,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 7.5,
+              "step": 1800,
+              "snapshotBytes": 3649,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s2a-free-fall",
+      "scenario": "S2",
+      "what": "Steel sphere (r 0.1 m) released at 10 m, 1 s, no drag, sampled every step: against the parabola and against the exact semi-implicit Euler answer.",
+      "setup": {
+        "bodies": 1,
+        "joints": 0,
+        "steps": 240,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "height error vs analytic y0 − g t²/2",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -5.11034,
+          "jolt": -20.4402,
+          "note": "first-order integrators lag the parabola by ≈ g·dt·t/2 = 20 mm"
+        },
+        {
+          "name": "height error vs semi-implicit Euler y0 − g dt² n(n+1)/2",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 15.3202,
+          "jolt": -0.00966166
+        },
+        {
+          "name": "speed error vs g·t",
+          "unit": "mm/s",
+          "expected": 0,
+          "rapier": -0.0646881,
+          "jolt": 0.0163742
+        },
+        {
+          "name": "largest energy drift |E − E0| / E0",
+          "unit": "%",
+          "expected": 0,
+          "rapier": 0.0517503,
+          "jolt": 0.204238
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "f4b1f6da3e0b7e0df5d4e5d9",
+        "jolt": "b40230c5b236beee9a272045"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5763,
+          "loadavg": [
+            3.09,
+            2.66,
+            2.51
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.04537,
+          "msPerStepMin": 0.02397,
+          "simulateMsMedian": 11.65,
+          "simulateMsMin": 6.384,
+          "realtimeFactorMedian": 91.83,
+          "runsMsPerStep": [
+            0.02798,
+            0.0556,
+            0.05293,
+            0.04537,
+            0.02397
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.03207,
+          "msPerStepMin": 0.01752,
+          "simulateMsMedian": 8.266,
+          "simulateMsMin": 4.697,
+          "realtimeFactorMedian": 129.9,
+          "runsMsPerStep": [
+            0.06182,
+            0.01752,
+            0.03207,
+            0.03074,
+            0.04998
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 158.9,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 22.5,
+          "rssAfterLoadMB": 105.3,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 45.45,
+          "worldJsHeapGrowthMB": 0.5947,
+          "rssAfterDisposeMB": 179.4,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1536,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 392.1,
+          "rssAfterLoadMB": 472.2,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 2.934,
+          "worldJsHeapGrowthMB": 0.5163,
+          "rssAfterDisposeMB": 475.2,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.25,
+              "step": 60,
+              "snapshotBytes": 2667,
+              "stateHashEqual": true,
+              "samplesCompared": 180,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.5,
+              "step": 120,
+              "snapshotBytes": 2664,
+              "stateHashEqual": true,
+              "samplesCompared": 120,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.75,
+              "step": 180,
+              "snapshotBytes": 2664,
+              "stateHashEqual": true,
+              "samplesCompared": 60,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.25,
+              "step": 60,
+              "snapshotBytes": 267,
+              "stateHashEqual": true,
+              "samplesCompared": 180,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.5,
+              "step": 120,
+              "snapshotBytes": 268,
+              "stateHashEqual": true,
+              "samplesCompared": 120,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.75,
+              "step": 180,
+              "snapshotBytes": 268,
+              "stateHashEqual": true,
+              "samplesCompared": 60,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s2b-incline",
+      "scenario": "S2",
+      "what": "FAE scenario a2: cube on a 30° concrete plane. Concrete (μ 0.6 > tan 30°) must hold; polycarbonate (pair μ 0.475) slides; μ is recovered from s = a t²/2.",
+      "setup": {
+        "bodies": 3,
+        "joints": 0,
+        "steps": 240,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "static cube displacement",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 4.19606,
+          "jolt": 1.70851,
+          "note": "μ 0.6 > tan 30° = 0.577: must hold"
+        },
+        {
+          "name": "effective friction of the sliding cube",
+          "unit": "",
+          "expected": 0.475,
+          "rapier": 0.465882,
+          "jolt": 0.469575,
+          "note": "pair μ = mean of 0.35 and 0.6"
+        },
+        {
+          "name": "sliding distance error vs a t²/2",
+          "unit": "%",
+          "expected": 0,
+          "rapier": 8.90904,
+          "jolt": 5.30012,
+          "note": "a = g(sin θ − μ cos θ) is a small difference: 1 % in μ is ≈ 9 % in distance"
+        },
+        {
+          "name": "sliding cube: lateral drift",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.110269,
+          "jolt": 0.084281
+        },
+        {
+          "name": "sliding cube: rotation off the plane",
+          "unit": "deg",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "045650ee529ae63982bf609d",
+        "jolt": "5885d41cc77c6dab6346cefc"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5770,
+          "loadavg": [
+            3.55,
+            2.77,
+            2.55
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.0841,
+          "msPerStepMin": 0.05287,
+          "simulateMsMedian": 22.21,
+          "simulateMsMin": 13.36,
+          "realtimeFactorMedian": 49.55,
+          "runsMsPerStep": [
+            0.09944,
+            0.1056,
+            0.0841,
+            0.05287,
+            0.0714
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.06968,
+          "msPerStepMin": 0.03482,
+          "simulateMsMedian": 17.27,
+          "simulateMsMin": 8.869,
+          "realtimeFactorMedian": 59.8,
+          "runsMsPerStep": [
+            0.03482,
+            0.06968,
+            0.09921,
+            0.164,
+            0.06808
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 164.1,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 23.86,
+          "rssAfterLoadMB": 102.1,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 69.74,
+          "worldJsHeapGrowthMB": 0.8433,
+          "rssAfterDisposeMB": 189.3,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1719,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 387.4,
+          "rssAfterLoadMB": 469.6,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 25.54,
+          "worldJsHeapGrowthMB": 0.7755,
+          "rssAfterDisposeMB": 504.7,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.25,
+              "step": 60,
+              "snapshotBytes": 6029,
+              "stateHashEqual": true,
+              "samplesCompared": 180,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.5,
+              "step": 120,
+              "snapshotBytes": 6030,
+              "stateHashEqual": true,
+              "samplesCompared": 120,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.75,
+              "step": 180,
+              "snapshotBytes": 6030,
+              "stateHashEqual": true,
+              "samplesCompared": 60,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.25,
+              "step": 60,
+              "snapshotBytes": 859,
+              "stateHashEqual": true,
+              "samplesCompared": 180,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.5,
+              "step": 120,
+              "snapshotBytes": 860,
+              "stateHashEqual": true,
+              "samplesCompared": 120,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.75,
+              "step": 180,
+              "snapshotBytes": 860,
+              "stateHashEqual": true,
+              "samplesCompared": 60,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s2c-bounce",
+      "scenario": "S2",
+      "what": "Rubber sphere (e 0.7; pair e = max(0.7, 0.2)) dropped from 1 m onto concrete, sampled every step: impact time, rebound ratio, first two apexes (e²h, e⁴h).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 600,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "first impact time",
+          "unit": "s",
+          "expected": 0.45160075575178754,
+          "rapier": 0.458333,
+          "jolt": 0.45,
+          "note": "the step in which the velocity turns upward"
+        },
+        {
+          "name": "rebound speed ratio at the first impact",
+          "unit": "",
+          "expected": 0.7,
+          "rapier": 0.7,
+          "jolt": 0.7,
+          "note": "includes up to one step of gravity after the impact (≈ 1 %)"
+        },
+        {
+          "name": "first apex",
+          "unit": "m",
+          "expected": 0.49,
+          "rapier": 0.480664,
+          "jolt": 0.500218
+        },
+        {
+          "name": "second apex",
+          "unit": "m",
+          "expected": 0.2401,
+          "rapier": 0.231643,
+          "jolt": 0.24686
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "1cc11396f44b31a25a303620",
+        "jolt": "a78d56d2d853be88dbdd2bde"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5778,
+          "loadavg": [
+            3.43,
+            2.76,
+            2.55
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.05578,
+          "msPerStepMin": 0.02609,
+          "simulateMsMedian": 34.14,
+          "simulateMsMin": 16.33,
+          "realtimeFactorMedian": 74.7,
+          "runsMsPerStep": [
+            0.02609,
+            0.05578,
+            0.03544,
+            0.08324,
+            0.1143
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.0426,
+          "msPerStepMin": 0.0261,
+          "simulateMsMedian": 26.03,
+          "simulateMsMin": 16.1,
+          "realtimeFactorMedian": 97.82,
+          "runsMsPerStep": [
+            0.03946,
+            0.05939,
+            0.0426,
+            0.0261,
+            0.04299
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 164.2,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 24.66,
+          "rssAfterLoadMB": 105.6,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 57.67,
+          "worldJsHeapGrowthMB": 1.084,
+          "rssAfterDisposeMB": 152.1,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 2199,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 400.8,
+          "rssAfterLoadMB": 478.7,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 13.92,
+          "worldJsHeapGrowthMB": 0.9954,
+          "rssAfterDisposeMB": 492.6,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.625,
+              "step": 150,
+              "snapshotBytes": 3384,
+              "stateHashEqual": true,
+              "samplesCompared": 450,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 1.25,
+              "step": 300,
+              "snapshotBytes": 3384,
+              "stateHashEqual": true,
+              "samplesCompared": 300,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 1.875,
+              "step": 450,
+              "snapshotBytes": 3864,
+              "stateHashEqual": true,
+              "samplesCompared": 150,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.625,
+              "step": 150,
+              "snapshotBytes": 298,
+              "stateHashEqual": true,
+              "samplesCompared": 450,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 1.25,
+              "step": 300,
+              "snapshotBytes": 298,
+              "stateHashEqual": true,
+              "samplesCompared": 300,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 1.875,
+              "step": 450,
+              "snapshotBytes": 298,
+              "stateHashEqual": true,
+              "samplesCompared": 150,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s3-character-props",
+      "scenario": "S3",
+      "what": "Kinematic capsule character (r 0.3, 1.8 m) walking 7 m at 1.4 m/s through five 0.4 m, 8 kg polycarbonate crates (some off-centre), 7 s, sampled every step.",
+      "setup": {
+        "bodies": 7,
+        "joints": 0,
+        "steps": 1680,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "crate0 pushed (horizontal)",
+          "unit": "m",
+          "rapier": 5.59019,
+          "jolt": 5.93316
+        },
+        {
+          "name": "crate1 pushed (horizontal)",
+          "unit": "m",
+          "rapier": 4.25118,
+          "jolt": 4.53991
+        },
+        {
+          "name": "crate2 pushed (horizontal)",
+          "unit": "m",
+          "rapier": 1.02191,
+          "jolt": 1.80171
+        },
+        {
+          "name": "crate3 pushed (horizontal)",
+          "unit": "m",
+          "rapier": 3.05717,
+          "jolt": 3.32882
+        },
+        {
+          "name": "crate4 pushed (horizontal)",
+          "unit": "m",
+          "rapier": 0.0962341,
+          "jolt": 0.26266
+        },
+        {
+          "name": "largest character–crate penetration (geometric, every step)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.349584,
+          "jolt": 1.36009
+        },
+        {
+          "name": "largest crate–floor penetration (geometric)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.203303,
+          "jolt": 0.491577
+        },
+        {
+          "name": "crates toppled (resting > 30° off a face)",
+          "unit": "",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        },
+        {
+          "name": "largest crate speed at 7 s",
+          "unit": "mm/s",
+          "expected": 0,
+          "rapier": 0.00137985,
+          "jolt": 8.23317e-7
+        },
+        {
+          "name": "escaped crates (below the floor or > 50 m away)",
+          "unit": "",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        },
+        {
+          "name": "engine-reported largest character–crate penetration",
+          "unit": "mm",
+          "rapier": 0.349641,
+          "jolt": 1.35738
+        },
+        {
+          "name": "engine-reported largest crate–crate penetration",
+          "unit": "mm",
+          "rapier": 1.50376,
+          "jolt": 4.69678
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "ff817de263b919bad2859d77",
+        "jolt": "096658e80c96e047912f188d"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5787,
+          "loadavg": [
+            4.37,
+            2.98,
+            2.62
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.2018,
+          "msPerStepMin": 0.1701,
+          "simulateMsMedian": 340.1,
+          "simulateMsMin": 286.9,
+          "realtimeFactorMedian": 20.65,
+          "runsMsPerStep": [
+            0.2089,
+            0.2018,
+            0.2609,
+            0.1874,
+            0.1701
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.1529,
+          "msPerStepMin": 0.1274,
+          "simulateMsMedian": 257.6,
+          "simulateMsMin": 214.8,
+          "realtimeFactorMedian": 27.24,
+          "runsMsPerStep": [
+            0.1529,
+            0.1545,
+            0.1888,
+            0.1274,
+            0.1317
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 161.5,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 28.02,
+          "rssAfterLoadMB": 108.1,
+          "worldWasmGrowthMB": 0.125,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 173.1,
+          "worldJsHeapGrowthMB": 5.241,
+          "rssAfterDisposeMB": 282.3,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 2064,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 391.1,
+          "rssAfterLoadMB": 473.9,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 35.37,
+          "worldJsHeapGrowthMB": 5.143,
+          "rssAfterDisposeMB": 509.3,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.75,
+              "step": 420,
+              "snapshotBytes": 13840,
+              "stateHashEqual": true,
+              "samplesCompared": 1260,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3.5,
+              "step": 840,
+              "snapshotBytes": 15018,
+              "stateHashEqual": true,
+              "samplesCompared": 840,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 5.25,
+              "step": 1260,
+              "snapshotBytes": 14582,
+              "stateHashEqual": true,
+              "samplesCompared": 420,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.75,
+              "step": 420,
+              "snapshotBytes": 2417,
+              "stateHashEqual": true,
+              "samplesCompared": 1260,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3.5,
+              "step": 840,
+              "snapshotBytes": 2927,
+              "stateHashEqual": true,
+              "samplesCompared": 840,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 5.25,
+              "step": 1260,
+              "snapshotBytes": 2434,
+              "stateHashEqual": true,
+              "samplesCompared": 420,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s4-pickup-place",
+      "scenario": "S4",
+      "what": "Kinematic hand picks a 0.2 m, 1 kg box off the floor with a time-windowed fixed joint (1.0–4.7 s, attached where the box is), lifts it 0.88 m, carries it 1.5 m at 1 m/s, lowers it to 1 mm above a 0.75 m table, releases it; 7 s, sampled every step.",
+      "setup": {
+        "bodies": 4,
+        "joints": 1,
+        "steps": 1680,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "largest deviation of the box from its grip pose while carried",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.000208616,
+          "jolt": 1.29148e-7
+        },
+        {
+          "name": "mean vertical sag while carried",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.0000560559,
+          "jolt": 0
+        },
+        {
+          "name": "jitter while carried: RMS speed of the box relative to the hand",
+          "unit": "mm/s",
+          "expected": 0,
+          "rapier": 0.0140845,
+          "jolt": 0.00000105449
+        },
+        {
+          "name": "largest rotation of the box relative to its grip pose",
+          "unit": "deg",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        },
+        {
+          "name": "placement error, horizontal",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.0183686,
+          "jolt": 0.137815,
+          "note": "target: centred on the table at (1.5, 0.85, 0)"
+        },
+        {
+          "name": "placement error, vertical",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -0.0673294,
+          "jolt": -0.000452995
+        },
+        {
+          "name": "tilt after placement",
+          "unit": "deg",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        },
+        {
+          "name": "drop at release",
+          "unit": "mm",
+          "expected": 1,
+          "rapier": 0.998557,
+          "jolt": 1.00017,
+          "note": "1 mm clearance by design, plus any sag"
+        },
+        {
+          "name": "settle time after release (speed < 1 cm/s, spin < 0.05 rad/s until the end)",
+          "unit": "s",
+          "expected": 0,
+          "rapier": 0.025,
+          "jolt": 0.0416667
+        },
+        {
+          "name": "largest table penetration after release (geometric)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.0686484,
+          "jolt": 0.00135342
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "fea4e8db5cd6cd53520bb66d",
+        "jolt": "b6b32b28028fbf1ddc15503c"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5798,
+          "loadavg": [
+            4.9,
+            3.15,
+            2.68
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.0941,
+          "msPerStepMin": 0.07956,
+          "simulateMsMedian": 164.7,
+          "simulateMsMin": 137,
+          "realtimeFactorMedian": 44.28,
+          "runsMsPerStep": [
+            0.1219,
+            0.07956,
+            0.08091,
+            0.0941,
+            0.1045
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.05556,
+          "msPerStepMin": 0.04405,
+          "simulateMsMedian": 94.27,
+          "simulateMsMin": 74.8,
+          "realtimeFactorMedian": 75,
+          "runsMsPerStep": [
+            0.06253,
+            0.05015,
+            0.07045,
+            0.05556,
+            0.04405
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 163.2,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 23.59,
+          "rssAfterLoadMB": 104.5,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 125.6,
+          "worldJsHeapGrowthMB": 3.243,
+          "rssAfterDisposeMB": 228.5,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1743,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 403.1,
+          "rssAfterLoadMB": 483.5,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 20.87,
+          "worldJsHeapGrowthMB": 3.244,
+          "rssAfterDisposeMB": 504.4,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.9,
+              "step": 216,
+              "snapshotBytes": 5792,
+              "stateHashEqual": true,
+              "samplesCompared": 1464,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3,
+              "step": 720,
+              "snapshotBytes": 5377,
+              "stateHashEqual": true,
+              "samplesCompared": 960,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 5,
+              "step": 1200,
+              "snapshotBytes": 5844,
+              "stateHashEqual": true,
+              "samplesCompared": 480,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.9,
+              "step": 216,
+              "snapshotBytes": 683,
+              "stateHashEqual": true,
+              "samplesCompared": 1464,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3,
+              "step": 720,
+              "snapshotBytes": 689,
+              "stateHashEqual": true,
+              "samplesCompared": 960,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 5,
+              "step": 1200,
+              "snapshotBytes": 684,
+              "stateHashEqual": true,
+              "samplesCompared": 480,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s5a-wall-rebound",
+      "scenario": "S5",
+      "what": "Zero gravity: a 0.2 m steel cube (face on) and a steel sphere (r 0.1) at 5 m/s into a concrete wall; pair e = max(0.6, 0.2) = 0.6, so the rebound is −3 m/s with no spin.",
+      "setup": {
+        "bodies": 3,
+        "joints": 0,
+        "steps": 120,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "cube rebound velocity",
+          "unit": "m/s",
+          "expected": -3,
+          "rapier": -2.99016,
+          "jolt": -3.00596
+        },
+        {
+          "name": "cube spin after impact",
+          "unit": "rad/s",
+          "expected": 0,
+          "rapier": 5.25071,
+          "jolt": 0.204079
+        },
+        {
+          "name": "cube sideways velocity after impact",
+          "unit": "m/s",
+          "expected": 0,
+          "rapier": 0.513962,
+          "jolt": 0.176522
+        },
+        {
+          "name": "cube deepest overlap with the wall (geometric)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.193688,
+          "jolt": -8.3337
+        },
+        {
+          "name": "sphere rebound velocity",
+          "unit": "m/s",
+          "expected": -3,
+          "rapier": -3,
+          "jolt": -3
+        },
+        {
+          "name": "sphere deepest overlap with the wall (geometric)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -0.00000298023,
+          "jolt": -8.3337
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "4aaf43d84d5af7db57a911e5",
+        "jolt": "8c3682b1f2e4757d2bea1ea9"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5808,
+          "loadavg": [
+            4.85,
+            3.19,
+            2.7
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.1106,
+          "msPerStepMin": 0.03332,
+          "simulateMsMedian": 13.89,
+          "simulateMsMin": 8.84,
+          "realtimeFactorMedian": 37.66,
+          "runsMsPerStep": [
+            0.06878,
+            0.1273,
+            0.1513,
+            0.1106,
+            0.03332
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.02364,
+          "msPerStepMin": 0.01923,
+          "simulateMsMedian": 3.317,
+          "simulateMsMin": 2.807,
+          "realtimeFactorMedian": 176.2,
+          "runsMsPerStep": [
+            0.01923,
+            0.02568,
+            0.02364,
+            0.02671,
+            0.02116
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 159,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 23.7,
+          "rssAfterLoadMB": 103.2,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 56.39,
+          "worldJsHeapGrowthMB": 0.6905,
+          "rssAfterDisposeMB": 178.3,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1828,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 392.9,
+          "rssAfterLoadMB": 473.8,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 25.34,
+          "worldJsHeapGrowthMB": 0.5924,
+          "rssAfterDisposeMB": 499.1,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.125,
+              "step": 30,
+              "snapshotBytes": 4013,
+              "stateHashEqual": true,
+              "samplesCompared": 90,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.25,
+              "step": 60,
+              "snapshotBytes": 4177,
+              "stateHashEqual": true,
+              "samplesCompared": 60,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.375,
+              "step": 90,
+              "snapshotBytes": 4177,
+              "stateHashEqual": true,
+              "samplesCompared": 30,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.125,
+              "step": 30,
+              "snapshotBytes": 437,
+              "stateHashEqual": true,
+              "samplesCompared": 90,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.25,
+              "step": 60,
+              "snapshotBytes": 437,
+              "stateHashEqual": true,
+              "samplesCompared": 60,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 0.375,
+              "step": 90,
+              "snapshotBytes": 437,
+              "stateHashEqual": true,
+              "samplesCompared": 30,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s5b-table-edge",
+      "scenario": "S5",
+      "what": "A 0.2 m, 1 kg polycarbonate box thrown at 4 m/s into the top edge of a 0.75 m concrete table (edge strike, then it tumbles), 3 s, sampled every step. No analytic answer: solvers compared.",
+      "setup": {
+        "bodies": 3,
+        "joints": 0,
+        "steps": 720,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "first contact with the table",
+          "unit": "s",
+          "rapier": 0.229167,
+          "jolt": 0.233333
+        },
+        {
+          "name": "comes to rest on",
+          "unit": "",
+          "rapier": "floor",
+          "jolt": "table"
+        },
+        {
+          "name": "final position x",
+          "unit": "m",
+          "rapier": -0.911183,
+          "jolt": -0.204438
+        },
+        {
+          "name": "final position z",
+          "unit": "m",
+          "rapier": -0.0757533,
+          "jolt": -0.00195071
+        },
+        {
+          "name": "resting off a face at 3 s",
+          "unit": "deg",
+          "expected": 0,
+          "rapier": 0.0208417,
+          "jolt": 0
+        },
+        {
+          "name": "speed at 3 s",
+          "unit": "mm/s",
+          "expected": 0,
+          "rapier": 0.00246905,
+          "jolt": 0.00340893
+        },
+        {
+          "name": "largest corner penetration into the table (geometric)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 1.75141,
+          "jolt": 0.000544865
+        },
+        {
+          "name": "engine-reported largest box–table penetration",
+          "unit": "mm",
+          "rapier": 4.37712,
+          "jolt": 0.000537321
+        },
+        {
+          "name": "engine-reported largest box–floor penetration",
+          "unit": "mm",
+          "rapier": 0.0186563,
+          "jolt": null
+        },
+        {
+          "name": "largest energy gain over the start (kinetic + potential)",
+          "unit": "J",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0,
+          "note": "> 0 would be energy created by the contact solver"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "4295540ca7cd009cd7ce5079",
+        "jolt": "355ad2800f4eaf62f2fb802e"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5816,
+          "loadavg": [
+            4.87,
+            3.25,
+            2.73
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.07549,
+          "msPerStepMin": 0.06666,
+          "simulateMsMedian": 55.04,
+          "simulateMsMin": 48.75,
+          "realtimeFactorMedian": 55.2,
+          "runsMsPerStep": [
+            0.1018,
+            0.06666,
+            0.1058,
+            0.07463,
+            0.07549
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.06465,
+          "msPerStepMin": 0.04982,
+          "simulateMsMedian": 47.06,
+          "simulateMsMin": 36.5,
+          "realtimeFactorMedian": 64.45,
+          "runsMsPerStep": [
+            0.04982,
+            0.05942,
+            0.08122,
+            0.06465,
+            0.08466
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 163.5,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 22.88,
+          "rssAfterLoadMB": 104.1,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 91.84,
+          "worldJsHeapGrowthMB": 1.46,
+          "rssAfterDisposeMB": 196.3,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1702,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 389.3,
+          "rssAfterLoadMB": 470.4,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 18.45,
+          "worldJsHeapGrowthMB": 1.389,
+          "rssAfterDisposeMB": 488.8,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.75,
+              "step": 180,
+              "snapshotBytes": 5040,
+              "stateHashEqual": true,
+              "samplesCompared": 540,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 1.5,
+              "step": 360,
+              "snapshotBytes": 5056,
+              "stateHashEqual": true,
+              "samplesCompared": 360,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.25,
+              "step": 540,
+              "snapshotBytes": 5056,
+              "stateHashEqual": true,
+              "samplesCompared": 180,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.75,
+              "step": 180,
+              "snapshotBytes": 548,
+              "stateHashEqual": true,
+              "samplesCompared": 540,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 1.5,
+              "step": 360,
+              "snapshotBytes": 548,
+              "stateHashEqual": true,
+              "samplesCompared": 360,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.25,
+              "step": 540,
+              "snapshotBytes": 548,
+              "stateHashEqual": true,
+              "samplesCompared": 180,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s5c-sphere-10-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 10 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (4.2 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 5.76428,
+          "jolt": 20.8333,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -6,
+          "rapier": -6,
+          "jolt": -6,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 10,
+          "rapier": 10,
+          "jolt": 10,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": [
+            "P02"
+          ]
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "6c9b21e86d47c562a9411216",
+        "jolt": "45d93d397edd0de9fcd230e0"
+      }
+    },
+    {
+      "id": "s5c-sphere-10-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 10 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (4.2 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 5.76428,
+          "jolt": 1,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -6,
+          "rapier": -6,
+          "jolt": -6,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 10,
+          "rapier": 10,
+          "jolt": 10,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "6c9b21e86d47c562a9411216",
+        "jolt": "f994261b7178c743418a28af"
+      }
+    },
+    {
+      "id": "s5c-sphere-30-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 30 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (12.5 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": true
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 7.96024,
+          "jolt": 52.5,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -18,
+          "rapier": -18,
+          "jolt": 30,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 30,
+          "rapier": 30,
+          "jolt": 30,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": [
+            "P02"
+          ]
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "ac6779affd66e1c36764f5d2",
+        "jolt": "f45dcf79d3f16750707485fa"
+      }
+    },
+    {
+      "id": "s5c-sphere-30-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 30 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (12.5 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 7.96024,
+          "jolt": 1.00001,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -18,
+          "rapier": -18,
+          "jolt": -18,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 30,
+          "rapier": 30,
+          "jolt": 30,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "ac6779affd66e1c36764f5d2",
+        "jolt": "356a31d3cca0ab2f8da3005e"
+      }
+    },
+    {
+      "id": "s5c-sphere-100-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 100 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (41.7 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": true
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 15.6461,
+          "jolt": 52.5,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -60,
+          "rapier": -60,
+          "jolt": 100,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 100,
+          "rapier": 100,
+          "jolt": 100,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "46a6402344a1ee294ec1bbe8",
+        "jolt": "7fd875e9ad0288291c4449e0"
+      }
+    },
+    {
+      "id": "s5c-sphere-100-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 100 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (41.7 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 15.6461,
+          "jolt": 0.999992,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -60,
+          "rapier": -60,
+          "jolt": -60,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 100,
+          "rapier": 100,
+          "jolt": 100,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "46a6402344a1ee294ec1bbe8",
+        "jolt": "74508244e01cc63f6c8e1151"
+      }
+    },
+    {
+      "id": "s5c-sphere-300-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 300 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (125.0 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": true
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 37.6056,
+          "jolt": 52.5,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -180,
+          "rapier": -180,
+          "jolt": 300,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 300,
+          "rapier": 300,
+          "jolt": 300,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "cc7462bfa671fa68e3fd8816",
+        "jolt": "034eea0ef363827529053d78"
+      }
+    },
+    {
+      "id": "s5c-sphere-300-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 300 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (125.0 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 37.6056,
+          "jolt": 1.00004,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -180,
+          "rapier": -180,
+          "jolt": -180,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 300,
+          "rapier": 300,
+          "jolt": 300,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "cc7462bfa671fa68e3fd8816",
+        "jolt": "f1a2e082f5e3b0052dd1b2e1"
+      }
+    },
+    {
+      "id": "s5c-sphere-1000-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 1000 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (416.7 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": true
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 48.5854,
+          "jolt": 52.5,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -600,
+          "rapier": -240,
+          "jolt": 1000,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 1000,
+          "rapier": 400,
+          "jolt": 1000,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "04cb393f9677142f5b21343f",
+        "jolt": "c9fe2eacd53a4cc573adc68a"
+      }
+    },
+    {
+      "id": "s5c-sphere-1000-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel sphere (r 5 cm) at 1000 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (416.7 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 48.5854,
+          "jolt": 1.00039,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -600,
+          "rapier": -240,
+          "jolt": -600,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 1000,
+          "rapier": 400,
+          "jolt": 1000,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "04cb393f9677142f5b21343f",
+        "jolt": "d4394545dbebb87a220f7670"
+      }
+    },
+    {
+      "id": "s5c-box-10-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 10 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (4.2 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 36.6667,
+          "jolt": 20.8333,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -6,
+          "rapier": -5.85587,
+          "jolt": -6.01192,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 10,
+          "rapier": 10,
+          "jolt": 10,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": [
+            "P02"
+          ]
+        },
+        "jolt": {
+          "fail": [],
+          "warn": [
+            "P02"
+          ]
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "84b948ec6bb15211b0b90a11",
+        "jolt": "79a93c7bd85223275b96c398"
+      }
+    },
+    {
+      "id": "s5c-box-10-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 10 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (4.2 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 36.6667,
+          "jolt": 1,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -6,
+          "rapier": -5.85587,
+          "jolt": -6,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 10,
+          "rapier": 10,
+          "jolt": 10,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": [
+            "P02"
+          ]
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "84b948ec6bb15211b0b90a11",
+        "jolt": "6c466cfa2bfb20ed9e4d7d0a"
+      }
+    },
+    {
+      "id": "s5c-box-30-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 30 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (12.5 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": true
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -0.249619,
+          "jolt": 52.5,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -18,
+          "rapier": -17.4444,
+          "jolt": 30,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 30,
+          "rapier": 30,
+          "jolt": 30,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": [
+            "P02"
+          ]
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "6637f165e18275f55bf03d8f",
+        "jolt": "f45dcf79d3f16750707485fa"
+      }
+    },
+    {
+      "id": "s5c-box-30-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 30 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (12.5 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -0.249619,
+          "jolt": 1.00001,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -18,
+          "rapier": -17.4444,
+          "jolt": -18,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 30,
+          "rapier": 30,
+          "jolt": 30,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "6637f165e18275f55bf03d8f",
+        "jolt": "ed3e91e132edfcef829563a5"
+      }
+    },
+    {
+      "id": "s5c-box-100-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 100 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (41.7 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": true
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -3.77892,
+          "jolt": 52.5,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -60,
+          "rapier": -58.5507,
+          "jolt": 100,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 100,
+          "rapier": 100,
+          "jolt": 100,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "d2c7f9389799403ce6f7d8d5",
+        "jolt": "7fd875e9ad0288291c4449e0"
+      }
+    },
+    {
+      "id": "s5c-box-100-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 100 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (41.7 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -3.77892,
+          "jolt": 1.00002,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -60,
+          "rapier": -58.5507,
+          "jolt": -60,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 100,
+          "rapier": 100,
+          "jolt": 100,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "d2c7f9389799403ce6f7d8d5",
+        "jolt": "fb57e580a635cbf5ed21001c"
+      }
+    },
+    {
+      "id": "s5c-box-300-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 300 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (125.0 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": true
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -5,
+          "jolt": 52.5,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -180,
+          "rapier": -177.073,
+          "jolt": 300,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 300,
+          "rapier": 300,
+          "jolt": 300,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "cb1f21409e587cbe6ce458d2",
+        "jolt": "034eea0ef363827529053d78"
+      }
+    },
+    {
+      "id": "s5c-box-300-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 300 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (125.0 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -5,
+          "jolt": 1.00004,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -180,
+          "rapier": -177.073,
+          "jolt": -180,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 300,
+          "rapier": 300,
+          "jolt": 300,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "cb1f21409e587cbe6ce458d2",
+        "jolt": "6a2b35196c33bb36e5e64ec3"
+      }
+    },
+    {
+      "id": "s5c-box-1000-discrete",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 1000 m/s into a 5 mm steel wall, CCD off; it reaches the wall in the 11th step (416.7 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": true
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -5,
+          "jolt": 52.5,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -600,
+          "rapier": -235.846,
+          "jolt": 1000,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 1000,
+          "rapier": 400,
+          "jolt": 1000,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "76caaf0f30b4647784bfa3ab",
+        "jolt": "c9fe2eacd53a4cc573adc68a"
+      }
+    },
+    {
+      "id": "s5c-box-1000-ccd",
+      "scenario": "S5",
+      "what": "Zero gravity: a steel cube (0.1 m) at 1000 m/s into a 5 mm steel wall, CCD on; it reaches the wall in the 11th step (416.7 cm per step).",
+      "setup": {
+        "bodies": 2,
+        "joints": 0,
+        "steps": 30,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "tunnelled (centre past the wall plane)",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        },
+        {
+          "name": "deepest overlap with the wall",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": -5,
+          "jolt": 1.00016,
+          "note": "capped at the centre crossing; a tunnelled shot reads ≥ 52.5 mm"
+        },
+        {
+          "name": "final velocity along the shot",
+          "unit": "m/s",
+          "expected": -600,
+          "rapier": -235.846,
+          "jolt": -600,
+          "note": "steel on steel e 0.6"
+        },
+        {
+          "name": "speed after the first step",
+          "unit": "m/s",
+          "expected": 1000,
+          "rapier": 400,
+          "jolt": 1000,
+          "note": "lower than the requested speed means the engine capped it"
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "76caaf0f30b4647784bfa3ab",
+        "jolt": "1ca75b0386d1223deb5a9288"
+      }
+    },
+    {
+      "id": "s6a-door-push",
+      "scenario": "S6",
+      "what": "A 1 m × 2 m, 20 kg door on a vertical hinge (revolute, limits ±90°) pushed open by a kinematic sphere (r 0.1) moving at 0.5 m/s, 0.7 m from the hinge, 5 s, sampled every step.",
+      "setup": {
+        "bodies": 3,
+        "joints": 1,
+        "steps": 1200,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "door opening when the push ends (2.2 s)",
+          "unit": "deg",
+          "expected": "≥ 48.1",
+          "rapier": 88.1204,
+          "jolt": 88.414,
+          "note": "the sphere surface: the door is at least this open, more if it swings ahead"
+        },
+        {
+          "name": "largest lag behind the sphere surface while pushed",
+          "unit": "deg",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0,
+          "note": "> 0 = the sphere is inside the door"
+        },
+        {
+          "name": "largest pusher–door penetration (geometric)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        },
+        {
+          "name": "largest opening over the run",
+          "unit": "deg",
+          "expected": "≤ 90",
+          "rapier": 90,
+          "jolt": 90.1331,
+          "note": "the hinge limit"
+        },
+        {
+          "name": "largest hinge gap (door hinge edge to the anchor)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.000583003,
+          "jolt": 1.45361,
+          "note": "P04 threshold 5 mm"
+        },
+        {
+          "name": "largest tilt of the hinge axis",
+          "unit": "deg",
+          "expected": 0,
+          "rapier": 0.0306624,
+          "jolt": 0.0275906
+        },
+        {
+          "name": "door opening at 5 s",
+          "unit": "deg",
+          "rapier": 90,
+          "jolt": 60.8695
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "1fbf68489e49f7d9ff396bb0",
+        "jolt": "7ead1a322c34a17379c3c4ca"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5825,
+          "loadavg": [
+            5.37,
+            3.38,
+            2.77
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.1187,
+          "msPerStepMin": 0.1136,
+          "simulateMsMedian": 143.5,
+          "simulateMsMin": 137.3,
+          "realtimeFactorMedian": 35.09,
+          "runsMsPerStep": [
+            0.1187,
+            0.1158,
+            0.1306,
+            0.139,
+            0.1136
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.0652,
+          "msPerStepMin": 0.02227,
+          "simulateMsMedian": 79.09,
+          "simulateMsMin": 27.37,
+          "realtimeFactorMedian": 63.9,
+          "runsMsPerStep": [
+            0.02227,
+            0.07019,
+            0.05894,
+            0.0652,
+            0.115
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 206.2,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 22.18,
+          "rssAfterLoadMB": 104.1,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 118.3,
+          "worldJsHeapGrowthMB": 2.184,
+          "rssAfterDisposeMB": 241.3,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1797,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 392,
+          "rssAfterLoadMB": 472.4,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 15.52,
+          "worldJsHeapGrowthMB": 2.044,
+          "rssAfterDisposeMB": 488.1,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.25,
+              "step": 300,
+              "snapshotBytes": 4942,
+              "stateHashEqual": true,
+              "samplesCompared": 900,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 4638,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3.75,
+              "step": 900,
+              "snapshotBytes": 4676,
+              "stateHashEqual": true,
+              "samplesCompared": 300,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.25,
+              "step": 300,
+              "snapshotBytes": 516,
+              "stateHashEqual": true,
+              "samplesCompared": 900,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 480,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3.75,
+              "step": 900,
+              "snapshotBytes": 480,
+              "stateHashEqual": true,
+              "samplesCompared": 300,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s6b-pendulum",
+      "scenario": "S6",
+      "what": "FAE scenario c1: point-like steel bob (r 2 cm) on a 1 m spherical joint released at 10°, 10 s, sampled every step.",
+      "setup": {
+        "bodies": 2,
+        "joints": 1,
+        "steps": 2400,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "period",
+          "unit": "s",
+          "expected": 2.0103966917028213,
+          "rapier": 2.01039,
+          "jolt": 2.01037
+        },
+        {
+          "name": "largest rod length error",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.000446751,
+          "jolt": 0.00462271,
+          "note": "P04 threshold 5 mm"
+        },
+        {
+          "name": "energy change over 10 s, share of the swing energy",
+          "unit": "%",
+          "expected": 0,
+          "rapier": -0.0668656,
+          "jolt": -0.256785
+        },
+        {
+          "name": "amplitude in the last period / in the first",
+          "unit": "",
+          "expected": 1,
+          "rapier": 0.999531,
+          "jolt": 0.998168
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "f200adb20229f0b0db83ad61",
+        "jolt": "bbded24984e75e58f133bd4e"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5834,
+          "loadavg": [
+            5.85,
+            3.55,
+            2.83
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.04362,
+          "msPerStepMin": 0.02692,
+          "simulateMsMedian": 105.4,
+          "simulateMsMin": 65.3,
+          "realtimeFactorMedian": 95.52,
+          "runsMsPerStep": [
+            0.03696,
+            0.05896,
+            0.04362,
+            0.02692,
+            0.05078
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.03022,
+          "msPerStepMin": 0.02819,
+          "simulateMsMedian": 73.19,
+          "simulateMsMin": 72.51,
+          "realtimeFactorMedian": 137.9,
+          "runsMsPerStep": [
+            0.03261,
+            0.03516,
+            0.03005,
+            0.02819,
+            0.03022
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 205.3,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 23.8,
+          "rssAfterLoadMB": 105.8,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 139,
+          "worldJsHeapGrowthMB": 2.752,
+          "rssAfterDisposeMB": 258.1,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1666,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 393.9,
+          "rssAfterLoadMB": 473.6,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.36,
+          "worldRssGrowthMB": 22.85,
+          "worldJsHeapGrowthMB": 2.622,
+          "rssAfterDisposeMB": 498.7,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 3777,
+              "stateHashEqual": true,
+              "samplesCompared": 1800,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 5,
+              "step": 1200,
+              "snapshotBytes": 3774,
+              "stateHashEqual": true,
+              "samplesCompared": 1200,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 7.5,
+              "step": 1800,
+              "snapshotBytes": 3774,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 317,
+              "stateHashEqual": true,
+              "samplesCompared": 1800,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 5,
+              "step": 1200,
+              "snapshotBytes": 318,
+              "stateHashEqual": true,
+              "samplesCompared": 1200,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 7.5,
+              "step": 1800,
+              "snapshotBytes": 318,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s6c-chain-10",
+      "scenario": "S6",
+      "what": "The maximal-coordinate half of FAE scenario c2: ten 0.1 m aluminium capsule links on spherical joints, released horizontally, 5 s, sampled every step.",
+      "setup": {
+        "bodies": 11,
+        "joints": 10,
+        "steps": 1200,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "largest joint gap over the run",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 3.06656,
+          "jolt": 7.1543,
+          "note": "P04 threshold 5 mm"
+        },
+        {
+          "name": "mean of the largest joint gap per step",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.263043,
+          "jolt": 1.79867
+        },
+        {
+          "name": "energy change over 5 s, share of the chain’s potential drop m·g·0.5 m",
+          "unit": "%",
+          "expected": 0,
+          "rapier": -52.1386,
+          "jolt": -50.5707
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [
+            "P04"
+          ],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "25ebd6a2f78eae88e2748d09",
+        "jolt": "5efd311ce9767efcd2990f35"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5843,
+          "loadavg": [
+            5.78,
+            3.61,
+            2.86
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 0.1453,
+          "msPerStepMin": 0.1147,
+          "simulateMsMedian": 176,
+          "simulateMsMin": 138.9,
+          "realtimeFactorMedian": 28.68,
+          "runsMsPerStep": [
+            0.1453,
+            0.1589,
+            0.1537,
+            0.1147,
+            0.1373
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 0.1295,
+          "msPerStepMin": 0.1167,
+          "simulateMsMedian": 156.3,
+          "simulateMsMin": 141,
+          "realtimeFactorMedian": 32.18,
+          "runsMsPerStep": [
+            0.1312,
+            0.128,
+            0.1167,
+            0.1295,
+            0.1582
+          ]
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 163.7,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 24.14,
+          "rssAfterLoadMB": 104.4,
+          "worldWasmGrowthMB": 0.0625,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 106.7,
+          "worldJsHeapGrowthMB": 5.767,
+          "rssAfterDisposeMB": 231.3,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1820,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 397.4,
+          "rssAfterLoadMB": 474.9,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.37,
+          "worldRssGrowthMB": 5.813,
+          "worldJsHeapGrowthMB": 5.6,
+          "rssAfterDisposeMB": 484.7,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.25,
+              "step": 300,
+              "snapshotBytes": 15015,
+              "stateHashEqual": true,
+              "samplesCompared": 900,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 14975,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3.75,
+              "step": 900,
+              "snapshotBytes": 14979,
+              "stateHashEqual": true,
+              "samplesCompared": 300,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.25,
+              "step": 300,
+              "snapshotBytes": 1678,
+              "stateHashEqual": true,
+              "samplesCompared": 900,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.5,
+              "step": 600,
+              "snapshotBytes": 1678,
+              "stateHashEqual": true,
+              "samplesCompared": 600,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 3.75,
+              "step": 900,
+              "snapshotBytes": 1678,
+              "stateHashEqual": true,
+              "samplesCompared": 300,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s7-pile-200",
+      "scenario": "S7",
+      "what": "200 concrete cubes (0.1 m) dropped from up to 0.86 m into a 2 × 2 m concrete box with 3 m walls (the Part I audit's layout, scenes.mjs pileLayout, no initial overlap), 3 s; contacts not recorded in the timed runs.",
+      "setup": {
+        "bodies": 205,
+        "joints": 0,
+        "steps": 720,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "escaped cubes (centre outside the box or below the floor top)",
+          "unit": "",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        },
+        {
+          "name": "kinetic energy at 1 s",
+          "unit": "J",
+          "rapier": 0.071902,
+          "jolt": 0.0120208
+        },
+        {
+          "name": "kinetic energy at 2 s",
+          "unit": "J",
+          "rapier": 5.83571e-9,
+          "jolt": 0.000115442
+        },
+        {
+          "name": "kinetic energy at 3 s",
+          "unit": "J",
+          "expected": 0,
+          "rapier": 5.55744e-9,
+          "jolt": 0.0000180128
+        },
+        {
+          "name": "largest rise of total energy (kinetic + potential) between two samples",
+          "unit": "J",
+          "expected": 0,
+          "rapier": 8.76321e-8,
+          "jolt": 0.00621483,
+          "note": "> 0 is energy the contact solver created"
+        },
+        {
+          "name": "cubes faster than 1 cm/s at 3 s",
+          "unit": "",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        },
+        {
+          "name": "largest floor penetration at 3 s (geometric, lowest corner)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 0.748695,
+          "jolt": 0.90867
+        },
+        {
+          "name": "pile height at 3 s (highest centre)",
+          "unit": "m",
+          "rapier": 0.350048,
+          "jolt": 0.349695
+        },
+        {
+          "name": "non-finite values in the state",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "3d245ed9550fa5b4a1dd4b3e",
+        "jolt": "4f0e59d48b618f52a60ee577"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5855,
+          "loadavg": [
+            5.35,
+            3.59,
+            2.86
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 1.32,
+          "msPerStepMin": 1.046,
+          "simulateMsMedian": 955.8,
+          "simulateMsMin": 756.7,
+          "realtimeFactorMedian": 3.156,
+          "runsMsPerStep": [
+            1.162,
+            1.046,
+            1.401,
+            1.477,
+            1.32
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 1.819,
+          "msPerStepMin": 1.454,
+          "simulateMsMedian": 1327,
+          "simulateMsMin": 1051,
+          "realtimeFactorMedian": 2.291,
+          "runsMsPerStep": [
+            1.819,
+            1.552,
+            1.984,
+            1.989,
+            1.454
+          ]
+        }
+      },
+      "contactsRun": {
+        "rapier": {
+          "msPerStep": 7.935,
+          "contactPairs": 229,
+          "pairsOver5mm": 62,
+          "restingPairsOver5mm": 43,
+          "deepestPair": {
+            "a": "c18",
+            "b": "c82",
+            "first": 0.3083,
+            "last": 3,
+            "maxPenetrationMm": 39.75,
+            "lastPenetrationMm": 5.624
+          },
+          "deepestRestingPair": {
+            "a": "c160",
+            "b": "c96",
+            "first": 0.3167,
+            "last": 3,
+            "maxPenetrationMm": 25.45,
+            "lastPenetrationMm": 25.45
+          },
+          "largestPenetrationMm": 39.75,
+          "largestRestingPenetrationMm": 25.45,
+          "geometricRestingPairsChecked": 212,
+          "geometricLargestRestingOverlapMm": 3.406,
+          "geometricDeepestRestingPair": {
+            "a": "c160",
+            "b": "c96",
+            "overlapMm": 3.406,
+            "engineMm": 25.45
+          },
+          "geometricOverlapOfEngineDeepestRestingPair": {
+            "a": "c160",
+            "b": "c96",
+            "overlapMm": 3.406,
+            "engineMm": 25.45
+          },
+          "qc": {
+            "fail": [
+              "P02"
+            ],
+            "warn": []
+          }
+        },
+        "jolt": {
+          "msPerStep": 2.09,
+          "contactPairs": 200,
+          "pairsOver5mm": 1,
+          "restingPairsOver5mm": 0,
+          "deepestPair": {
+            "a": "c133",
+            "b": "c197",
+            "first": 0.3208,
+            "last": 3,
+            "maxPenetrationMm": 5.613,
+            "lastPenetrationMm": 0.05316
+          },
+          "deepestRestingPair": {
+            "a": "c29",
+            "b": "floor",
+            "first": 0.3042,
+            "last": 3,
+            "maxPenetrationMm": 1.084,
+            "lastPenetrationMm": 0.9109
+          },
+          "largestPenetrationMm": 5.613,
+          "largestRestingPenetrationMm": 0.9109,
+          "geometricRestingPairsChecked": 200,
+          "geometricLargestRestingOverlapMm": 0.9087,
+          "geometricDeepestRestingPair": {
+            "a": "c29",
+            "b": "floor",
+            "overlapMm": 0.9087,
+            "engineMm": 0.9109
+          },
+          "geometricOverlapOfEngineDeepestRestingPair": {
+            "a": "c29",
+            "b": "floor",
+            "overlapMm": 0.9087,
+            "engineMm": 0.9109
+          },
+          "qc": {
+            "fail": [],
+            "warn": []
+          }
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 250.1,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 23.14,
+          "rssAfterLoadMB": 105.3,
+          "worldWasmGrowthMB": 3,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 301.5,
+          "worldJsHeapGrowthMB": 7.048,
+          "rssAfterDisposeMB": 407.5,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 2141,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 384.4,
+          "rssAfterLoadMB": 465.4,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.44,
+          "worldRssGrowthMB": 37.12,
+          "worldJsHeapGrowthMB": 7.219,
+          "rssAfterDisposeMB": 504.3,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.75,
+              "step": 180,
+              "snapshotBytes": 1013032,
+              "stateHashEqual": true,
+              "samplesCompared": 54,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 1.5,
+              "step": 360,
+              "snapshotBytes": 1011536,
+              "stateHashEqual": true,
+              "samplesCompared": 36,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.25,
+              "step": 540,
+              "snapshotBytes": 1011536,
+              "stateHashEqual": true,
+              "samplesCompared": 18,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 0.75,
+              "step": 180,
+              "snapshotBytes": 77864,
+              "stateHashEqual": true,
+              "samplesCompared": 54,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 1.5,
+              "step": 360,
+              "snapshotBytes": 77802,
+              "stateHashEqual": true,
+              "samplesCompared": 36,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            },
+            {
+              "atS": 2.25,
+              "step": 540,
+              "snapshotBytes": 77802,
+              "stateHashEqual": true,
+              "samplesCompared": 18,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    },
+    {
+      "id": "s7-pile-1000",
+      "scenario": "S7",
+      "what": "1000 concrete cubes (0.1 m) dropped from up to 2.30 m into a 2 × 2 m concrete box with 3 m walls (the Part I audit's layout, scenes.mjs pileLayout, no initial overlap), 3 s; contacts not recorded in the timed runs.",
+      "setup": {
+        "bodies": 1005,
+        "joints": 0,
+        "steps": 720,
+        "stepHz": 240,
+        "substeps": 1,
+        "iterations": 4,
+        "contactHz": 120
+      },
+      "measures": [
+        {
+          "name": "escaped cubes (centre outside the box or below the floor top)",
+          "unit": "",
+          "expected": 0,
+          "rapier": 0,
+          "jolt": 0
+        },
+        {
+          "name": "kinetic energy at 1 s",
+          "unit": "J",
+          "rapier": 64.6903,
+          "jolt": 249.756
+        },
+        {
+          "name": "kinetic energy at 2 s",
+          "unit": "J",
+          "rapier": 6.28598,
+          "jolt": 568.127
+        },
+        {
+          "name": "kinetic energy at 3 s",
+          "unit": "J",
+          "expected": 0,
+          "rapier": 0.856903,
+          "jolt": 24.0433
+        },
+        {
+          "name": "largest rise of total energy (kinetic + potential) between two samples",
+          "unit": "J",
+          "expected": 0,
+          "rapier": 229.972,
+          "jolt": 450.394,
+          "note": "> 0 is energy the contact solver created"
+        },
+        {
+          "name": "cubes faster than 1 cm/s at 3 s",
+          "unit": "",
+          "expected": 0,
+          "rapier": 139,
+          "jolt": 476
+        },
+        {
+          "name": "largest floor penetration at 3 s (geometric, lowest corner)",
+          "unit": "mm",
+          "expected": 0,
+          "rapier": 2.25747,
+          "jolt": 3.45195
+        },
+        {
+          "name": "pile height at 3 s (highest centre)",
+          "unit": "m",
+          "rapier": 1.54578,
+          "jolt": 0.831878
+        },
+        {
+          "name": "non-finite values in the state",
+          "unit": "",
+          "expected": false,
+          "rapier": false,
+          "jolt": false
+        }
+      ],
+      "qc": {
+        "rapier": {
+          "fail": [],
+          "warn": []
+        },
+        "jolt": {
+          "fail": [],
+          "warn": []
+        }
+      },
+      "warnings": {
+        "rapier": [],
+        "jolt": [
+          "solver.contactHz 120 Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+          "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)"
+        ]
+      },
+      "stateHash": {
+        "rapier": "ffc29d918ca1bd1853a7b22d",
+        "jolt": "d2b92880920eaefc90d365c7"
+      },
+      "timing": {
+        "runs": 5,
+        "load": {
+          "uptimeS": 5916,
+          "loadavg": [
+            6.28,
+            4.21,
+            3.13
+          ]
+        },
+        "rapier": {
+          "msPerStepMedian": 6.468,
+          "msPerStepMin": 6.16,
+          "simulateMsMedian": 4720,
+          "simulateMsMin": 4472,
+          "realtimeFactorMedian": 0.6442,
+          "runsMsPerStep": [
+            7.925,
+            6.732,
+            6.468,
+            6.262,
+            6.16
+          ]
+        },
+        "jolt": {
+          "msPerStepMedian": 25.92,
+          "msPerStepMin": 23.71,
+          "simulateMsMedian": 18740,
+          "simulateMsMin": 17080,
+          "realtimeFactorMedian": 0.1607,
+          "runsMsPerStep": [
+            30.36,
+            25.92,
+            26.33,
+            23.82,
+            23.71
+          ]
+        }
+      },
+      "contactsRun": {
+        "rapier": {
+          "msPerStep": 66.39,
+          "contactPairs": 1357,
+          "pairsOver5mm": 542,
+          "restingPairsOver5mm": 439,
+          "deepestPair": {
+            "a": "c666",
+            "b": "c730",
+            "first": 0.3833,
+            "last": 3,
+            "maxPenetrationMm": 43.28,
+            "lastPenetrationMm": 7.774
+          },
+          "deepestRestingPair": {
+            "a": "c509",
+            "b": "c573",
+            "first": 0.3625,
+            "last": 3,
+            "maxPenetrationMm": 31.61,
+            "lastPenetrationMm": 31.61
+          },
+          "largestPenetrationMm": 43.28,
+          "largestRestingPenetrationMm": 31.61,
+          "geometricRestingPairsChecked": 1095,
+          "geometricLargestRestingOverlapMm": 7.741,
+          "geometricDeepestRestingPair": {
+            "a": "c593",
+            "b": "c657",
+            "overlapMm": 7.741,
+            "engineMm": -9.263
+          },
+          "geometricOverlapOfEngineDeepestRestingPair": {
+            "a": "c509",
+            "b": "c573",
+            "overlapMm": 0.4215,
+            "engineMm": 31.61
+          },
+          "qc": {
+            "fail": [
+              "P02"
+            ],
+            "warn": []
+          }
+        },
+        "jolt": {
+          "msPerStep": 25.64,
+          "contactPairs": 5096,
+          "pairsOver5mm": 634,
+          "restingPairsOver5mm": 1,
+          "deepestPair": {
+            "a": "c675",
+            "b": "c684",
+            "first": 0.9833,
+            "last": 2.513,
+            "maxPenetrationMm": 267.5,
+            "lastPenetrationMm": 0.09992
+          },
+          "deepestRestingPair": {
+            "a": "c11",
+            "b": "c75",
+            "first": 0.3083,
+            "last": 3,
+            "maxPenetrationMm": 7.19,
+            "lastPenetrationMm": 5.015
+          },
+          "largestPenetrationMm": 267.5,
+          "largestRestingPenetrationMm": 5.015,
+          "geometricRestingPairsChecked": 1860,
+          "geometricLargestRestingOverlapMm": 7.34,
+          "geometricDeepestRestingPair": {
+            "a": "c113",
+            "b": "c49",
+            "overlapMm": 7.34,
+            "engineMm": 1.923
+          },
+          "geometricOverlapOfEngineDeepestRestingPair": {
+            "a": "c11",
+            "b": "c75",
+            "overlapMm": 4.903,
+            "engineMm": 5.015
+          },
+          "qc": {
+            "fail": [
+              "P02"
+            ],
+            "warn": []
+          }
+        }
+      },
+      "memory": {
+        "rapier": {
+          "loadMs": 220.4,
+          "moduleWasmMB": 1.125,
+          "moduleRssGrowthMB": 23.75,
+          "rssAfterLoadMB": 101.8,
+          "worldWasmGrowthMB": 20.38,
+          "worldJoltHeapUsedMB": null,
+          "worldRssGrowthMB": 202.6,
+          "worldJsHeapGrowthMB": 30.4,
+          "rssAfterDisposeMB": 304.6,
+          "joltHeapUsedAfterDisposeMB": null
+        },
+        "jolt": {
+          "loadMs": 1833,
+          "moduleWasmMB": 128,
+          "moduleRssGrowthMB": 394.1,
+          "rssAfterLoadMB": 472.1,
+          "worldWasmGrowthMB": 0,
+          "worldJoltHeapUsedMB": 19.86,
+          "worldRssGrowthMB": 209.7,
+          "worldJsHeapGrowthMB": 35.06,
+          "rssAfterDisposeMB": 681.9,
+          "joltHeapUsedAfterDisposeMB": 0
+        }
+      },
+      "replay": {
+        "rapier": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.5,
+              "step": 360,
+              "snapshotBytes": 6588779,
+              "stateHashEqual": true,
+              "samplesCompared": 36,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        },
+        "jolt": {
+          "runsInProcess": 7,
+          "distinctHashes": 1,
+          "resumed": [
+            {
+              "atS": 1.5,
+              "step": 360,
+              "snapshotBytes": 560910,
+              "stateHashEqual": true,
+              "samplesCompared": 36,
+              "samplesDiffering": 0,
+              "eventsEqual": true
+            }
+          ],
+          "freshProcessHashEqual": true
+        }
+      }
+    }
+  ],
+  "repeat": {
+    "id": "s8-pile-40",
+    "scenario": "S8",
+    "what": "FAE scenario f2 without its cloth (40 rubber and concrete boxes, a post and a hinged flap), 1 s, 200 cycles per solver. Each cycle: simulate() on a fresh world (create → run → dispose), then simulate() resumed from a step-0 snapshot (restore → run → dispose). GC before each memory mark.",
+    "setup": {
+      "bodies": 43,
+      "joints": 1,
+      "steps": 240,
+      "cycles": 200
+    },
+    "rapier": {
+      "load": {
+        "uptimeS": 6167,
+        "loadavg": [
+          4.79,
+          4.37,
+          3.43
+        ]
+      },
+      "freshCycle": {
+        "firstMs": 130.5,
+        "medianMs": 53.19,
+        "minMs": 44.14,
+        "p95Ms": 88.94,
+        "maxMs": 198.3
+      },
+      "restoreCycle": {
+        "firstMs": 138.1,
+        "medianMs": 54.56,
+        "minMs": 44.09,
+        "p95Ms": 85.29,
+        "maxMs": 138.1
+      },
+      "distinctHashesFresh": 1,
+      "distinctHashesRestored": 1,
+      "restoredEqualsFresh": true,
+      "stateHash": "bf906389d8f1f37b513a14f9",
+      "snapshotBytes": 30433,
+      "memory": [
+        {
+          "cycle": 1,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 328,
+          "externalMB": 187.3,
+          "arrayBuffersMB": 3.044,
+          "wasmLinearMemoryMB": 27.88,
+          "joltHeapUsedMB": null
+        },
+        {
+          "cycle": 10,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 327.9,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.044,
+          "wasmLinearMemoryMB": 27.88,
+          "joltHeapUsedMB": null
+        },
+        {
+          "cycle": 25,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 328.1,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.049,
+          "wasmLinearMemoryMB": 27.88,
+          "joltHeapUsedMB": null
+        },
+        {
+          "cycle": 50,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 328.1,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.044,
+          "wasmLinearMemoryMB": 27.88,
+          "joltHeapUsedMB": null
+        },
+        {
+          "cycle": 100,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 328.2,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.044,
+          "wasmLinearMemoryMB": 27.88,
+          "joltHeapUsedMB": null
+        },
+        {
+          "cycle": 150,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 328.1,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.052,
+          "wasmLinearMemoryMB": 27.88,
+          "joltHeapUsedMB": null
+        },
+        {
+          "cycle": 200,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 328.3,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.044,
+          "wasmLinearMemoryMB": 27.88,
+          "joltHeapUsedMB": null
+        }
+      ],
+      "growthFromCycle10": {
+        "rssMB": 0,
+        "jsHeapUsedMB": 0.4,
+        "externalMB": 0,
+        "arrayBuffersMB": 0,
+        "wasmLinearMemoryMB": 0
+      }
+    },
+    "rapierRecovery": {
+      "cases": [
+        {
+          "case": "truncated by 16 bytes",
+          "outcome": "failed with TypeError (not validated)",
+          "message": "TypeError: Cannot read properties of null (reading 'getRigidBody')",
+          "after": "next fresh run identical to the reference"
+        },
+        {
+          "case": "header kept, solver bytes flipped",
+          "outcome": "failed with TypeError (not validated)",
+          "message": "TypeError: Cannot read properties of null (reading 'getRigidBody')",
+          "after": "next fresh run identical to the reference"
+        },
+        {
+          "case": "snapshot of another world (s1b-stack-10)",
+          "outcome": "failed with TypeError (not validated)",
+          "message": "TypeError: Cannot read properties of null (reading 'mass')",
+          "after": "next fresh run identical to the reference"
+        },
+        {
+          "case": "bytes that are not a snapshot",
+          "outcome": "refused with an error",
+          "message": "SyntaxError: Unexpected token 'x', \"x\u0017�S�.�j\b�\"... is not valid JSON",
+          "after": "next fresh run identical to the reference"
+        }
+      ]
+    },
+    "jolt": {
+      "load": {
+        "uptimeS": 6195,
+        "loadavg": [
+          4.53,
+          4.35,
+          3.45
+        ]
+      },
+      "freshCycle": {
+        "firstMs": 65.43,
+        "medianMs": 28.95,
+        "minMs": 25.42,
+        "p95Ms": 43.75,
+        "maxMs": 104.4
+      },
+      "restoreCycle": {
+        "firstMs": 35.72,
+        "medianMs": 28.89,
+        "minMs": 25.56,
+        "p95Ms": 42.12,
+        "maxMs": 58.6
+      },
+      "distinctHashesFresh": 1,
+      "distinctHashesRestored": 1,
+      "restoredEqualsFresh": true,
+      "stateHash": "9e143a8e50aa33e939bd44d6",
+      "snapshotBytes": 5735,
+      "memory": [
+        {
+          "cycle": 1,
+          "rssMB": 2023,
+          "jsHeapUsedMB": 328.3,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.02,
+          "wasmLinearMemoryMB": 128,
+          "joltHeapUsedMB": 1.105
+        },
+        {
+          "cycle": 10,
+          "rssMB": 2023,
+          "jsHeapUsedMB": 328.3,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.02,
+          "wasmLinearMemoryMB": 128,
+          "joltHeapUsedMB": 1.105
+        },
+        {
+          "cycle": 25,
+          "rssMB": 2023,
+          "jsHeapUsedMB": 328.3,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.02,
+          "wasmLinearMemoryMB": 128,
+          "joltHeapUsedMB": 1.105
+        },
+        {
+          "cycle": 50,
+          "rssMB": 2023,
+          "jsHeapUsedMB": 328.4,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.02,
+          "wasmLinearMemoryMB": 128,
+          "joltHeapUsedMB": 1.105
+        },
+        {
+          "cycle": 100,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 328.4,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.02,
+          "wasmLinearMemoryMB": 128,
+          "joltHeapUsedMB": 1.105
+        },
+        {
+          "cycle": 150,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 328.4,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.02,
+          "wasmLinearMemoryMB": 128,
+          "joltHeapUsedMB": 1.105
+        },
+        {
+          "cycle": 200,
+          "rssMB": 2024,
+          "jsHeapUsedMB": 328.4,
+          "externalMB": 174.2,
+          "arrayBuffersMB": 3.02,
+          "wasmLinearMemoryMB": 128,
+          "joltHeapUsedMB": 1.105
+        }
+      ],
+      "growthFromCycle10": {
+        "rssMB": 1,
+        "jsHeapUsedMB": 0.1,
+        "externalMB": 0,
+        "arrayBuffersMB": 0,
+        "wasmLinearMemoryMB": 0,
+        "joltHeapUsedMB": 0
+      }
+    },
+    "joltRecovery": {
+      "cases": [
+        {
+          "case": "truncated by 16 bytes",
+          "outcome": "refused with an error",
+          "message": "Error: jolt could not restore the snapshot of s8-pile-40 (read 6222 of 6222 bytes)",
+          "after": "next fresh run identical to the reference"
+        },
+        {
+          "case": "header kept, solver bytes flipped",
+          "outcome": "refused with an error",
+          "message": "Error: jolt could not restore the snapshot of s8-pile-40 (read 25 of 6238 bytes)",
+          "after": "next fresh run identical to the reference"
+        },
+        {
+          "case": "snapshot of another world (s1b-stack-10)",
+          "outcome": "refused with an error",
+          "message": "Error: jolt snapshot of s1b-stack-10 (11 bodies, 0 joints) does not belong to s8-pile-40",
+          "after": "next fresh run identical to the reference"
+        },
+        {
+          "case": "bytes that are not a snapshot",
+          "outcome": "refused with an error",
+          "message": "Error: not a jolt snapshot (6360 bytes)",
+          "after": "next fresh run identical to the reference"
+        }
+      ]
+    }
+  },
+  "integration": {
+    "adapterSource": {
+      "rapier": {
+        "file": "src/engines/physics/adapters/rapier.ts",
+        "lines": 556,
+        "codeLines": 506,
+        "sha256": "d551f7c09c3de7ed"
+      },
+      "jolt": {
+        "file": "src/engines/physics/adapters/jolt.ts",
+        "lines": 1123,
+        "codeLines": 931,
+        "sha256": "e61abeb58981770b"
+      },
+      "sharedInterface": {
+        "file": "src/engines/physics/solver.ts",
+        "lines": 121,
+        "codeLines": 80,
+        "sha256": "2c7826f672b40c28"
+      },
+      "selection": {
+        "file": "src/engines/physics/solvers.ts",
+        "lines": 19,
+        "codeLines": 10,
+        "sha256": "224f32d15ef0b3ee"
+      },
+      "joltTests": {
+        "file": "tests/physics-jolt.test.ts",
+        "lines": 590,
+        "codeLines": 538,
+        "sha256": "9fd6ee26a9bf6a84"
+      },
+      "note": "codeLines: lines that are neither blank nor comments. The Rapier adapter also builds cloth and FEM soft bodies (about a third of it); the Jolt adapter carries its own refusals, the FAE friction/restitution contact listener, contact-event bookkeeping and the snapshot header."
+    },
+    "capabilityDifferences": [
+      {
+        "capability": "reducedJoints",
+        "rapier": [
+          "fixed",
+          "spherical",
+          "revolute",
+          "prismatic"
+        ],
+        "jolt": []
+      },
+      {
+        "capability": "cloth",
+        "rapier": true,
+        "jolt": false
+      },
+      {
+        "capability": "softBodiesFem",
+        "rapier": true,
+        "jolt": false
+      },
+      {
+        "capability": "crossPlatformDeterminism",
+        "rapier": true,
+        "jolt": false
+      }
+    ],
+    "faeScenarioSuite": [
+      {
+        "id": "a1-free-fall",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "a2-incline-friction",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "a3-restitution",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "a4-stack",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "a5-sliding-stop",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "a6-free-rotation",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "b1-ccd-thin-wall",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "b2-layers-and-sensor",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "c1-pendulum",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "c2-chain-reduced-vs-maximal",
+        "rapier": "runs",
+        "jolt": [
+          "rj0: spherical joints in reduced coordinates are not supported",
+          "rj1: spherical joints in reduced coordinates are not supported",
+          "rj2: spherical joints in reduced coordinates are not supported",
+          "rj3: spherical joints in reduced coordinates are not supported",
+          "rj4: spherical joints in reduced coordinates are not supported",
+          "rj5: spherical joints in reduced coordinates are not supported",
+          "rj6: spherical joints in reduced coordinates are not supported",
+          "rj7: spherical joints in reduced coordinates are not supported",
+          "rj8: spherical joints in reduced coordinates are not supported",
+          "rj9: spherical joints in reduced coordinates are not supported"
+        ]
+      },
+      {
+        "id": "c3-hinge-limit-motor",
+        "rapier": "runs",
+        "jolt": "runs"
+      },
+      {
+        "id": "e1-cloth-hang",
+        "rapier": "runs",
+        "jolt": [
+          "cloth is not supported"
+        ]
+      },
+      {
+        "id": "e2-cloth-drape",
+        "rapier": "runs",
+        "jolt": [
+          "cloth is not supported"
+        ]
+      },
+      {
+        "id": "f1-fem-hanging-bar",
+        "rapier": "runs",
+        "jolt": [
+          "FEM soft bodies are not supported"
+        ]
+      },
+      {
+        "id": "f2-determinism-mixed",
+        "rapier": "runs",
+        "jolt": [
+          "cloth is not supported"
+        ]
+      }
+    ],
+    "joltWarningsSeen": [
+      {
+        "warning": "solver.contactHz <n> Hz is not used: Jolt corrects penetration by Baumgarte stabilisation (factor 0.2, allowed penetration 1 mm)",
+        "variants": 34
+      },
+      {
+        "warning": "contact impulses are not reported: the Jolt binding does not expose the impulses its solver applied (impulse and maxImpulse are 0)",
+        "variants": 29
+      },
+      {
+        "warning": "restitution acts on approach speeds above 0.1 m/s only: a slower impact does not bounce (Rapier has no threshold)",
+        "variants": 34
+      }
+    ],
+    "packages": {
+      "rapier": {
+        "name": "@dimforge/rapier3d-deterministic-compat",
+        "version": "0.21.0",
+        "license": "Apache-2.0",
+        "licenseFile": [
+          "LICENSE"
+        ],
+        "unpackedMB": 14.43,
+        "loaded": {
+          "file": "dist/rapier.mjs",
+          "bytes": 4372012
+        }
+      },
+      "jolt": {
+        "name": "jolt-physics",
+        "version": "1.1.2",
+        "license": "MIT",
+        "licenseFile": [
+          "LICENSE"
+        ],
+        "unpackedMB": 44.6,
+        "loaded": {
+          "file": "dist/jolt-physics.wasm-compat.js",
+          "bytes": 3235858
+        },
+        "dependency": "optional (optionalDependencies, pinned 1.1.2)"
+      }
+    }
+  }
+}

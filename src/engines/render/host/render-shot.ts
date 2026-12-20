@@ -1,10 +1,12 @@
 /**
  * Node host for the 3D runtime: drives headless Chromium (software WebGL2 via
- * SwiftShader — no GPU required) and streams PNG frames into FFmpeg.
+ * SwiftShader — no GPU required) and streams PNG frames into FFmpeg, or keeps them
+ * as files for an encode from frames (renderShotFrames).
  *
  * Every frame is rendered from (spec, seed, frameIndex) only, so a shot can be
  * re-rendered in isolation and produce identical output.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -13,10 +15,27 @@ import type { TimelineShot } from '../../../core/timeline.js';
 import type { Logger } from '../../../core/logger.js';
 import { paths } from '../../../core/paths.js';
 import { resolveLook } from '../../../core/look/index.js';
+import { hash16 } from '../../../core/generation/artifact.js';
 import { characters, type CharacterDef } from '../../character/index.js';
 import type { LightingExperiment, QualityProfile, RuntimeShot } from '../runtime/context.js';
 import { ffmpegPipe } from '../../../lib/media/ffmpeg.js';
 import { INTERMEDIATE_ARGS } from '../../../lib/media/encoding.js';
+import {
+  closeFrames,
+  FRAME_ATTEMPTS,
+  FrameFailedError,
+  frameIndex,
+  frameName,
+  prepareFrames,
+  readManifest,
+  recordFailedFrame,
+  recordFrame,
+  samePicture,
+  writeFrame,
+  type ForgottenFrame,
+  type FrameManifestV2,
+  type FrameSetSpec,
+} from '../../../lib/media/frames.js';
 
 const ORIGIN = 'http://fae.runtime';
 const MIME: Record<string, string> = {
@@ -46,7 +65,19 @@ export function resolveServedFile(urlPath: string, roots = { runtime: paths.runt
 
 export const CHROMIUM_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-sandbox'];
 
+/**
+ * What draws a session's pixels besides the runtime bundle: the Chromium build and the WebGL renderer (for SwiftShader,
+ * its version and device). Part of the key of kept Three.js frames, so a Playwright or SwiftShader update never mixes
+ * frames of two builds in one shot.
+ */
+export interface RendererFingerprint {
+  chromium: string;
+  gl: string;
+}
+
 export class RuntimeSession {
+  private fingerprintOf?: Promise<RendererFingerprint>;
+
   private constructor(
     readonly browser: Browser,
     readonly page: Page,
@@ -125,6 +156,32 @@ export class RuntimeSession {
     return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
   }
 
+  /**
+   * The Chromium version and the WebGL renderer of this session (UNMASKED_RENDERER_WEBGL), read once. Asked in a page of
+   * its own, so the runtime page and its WebGL context are never touched.
+   */
+  fingerprint(): Promise<RendererFingerprint> {
+    this.fingerprintOf ??= (async () => {
+      const page = await this.browser.newPage();
+      try {
+        const gl = await page.evaluate(() => {
+          const canvas = document.createElement('canvas');
+          const g = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGLRenderingContext | null;
+          if (!g) return 'no webgl';
+          const info = g.getExtension('WEBGL_debug_renderer_info');
+          const renderer = String(info ? g.getParameter(info.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER));
+          g.getExtension('WEBGL_lose_context')?.loseContext();
+          return renderer;
+        });
+        return { chromium: this.browser.version(), gl };
+      } finally {
+        await page.close().catch(() => undefined);
+      }
+    })();
+    this.fingerprintOf.catch(() => (this.fingerprintOf = undefined));
+    return this.fingerprintOf;
+  }
+
   async close() {
     await this.browser.close().catch(() => undefined);
   }
@@ -166,6 +223,15 @@ export function buildPayload(
   };
 }
 
+/**
+ * Hash of the payload a production render gives the runtime (16 hex). Part of the key of kept Three.js frames: it covers
+ * the host-side code that shapes the pictures (the seed formula, look resolution, the character definitions, model URLs)
+ * that the shot key does not see.
+ */
+export function payloadHashOf(spec: ProductionSpec, shot: ShotSpec, quality: QualityProfile, models?: Record<string, string>): string {
+  return hash16(buildPayload(spec, shot, quality, models));
+}
+
 export interface RenderShotResult {
   file: string;
   frames: number;
@@ -176,7 +242,7 @@ export interface RenderShotResult {
   framing: Array<{ frame: number; views: Awaited<ReturnType<RuntimeSession['inspect']>> }>;
 }
 
-/** Render one shot (editorial frames + transition handle) to an intermediate MP4. */
+/** Render one shot (editorial frames + transition handle) to an intermediate MP4, streaming the frames into ffmpeg. */
 export async function renderShot(opts: {
   session: RuntimeSession;
   spec: ProductionSpec;
@@ -188,19 +254,21 @@ export async function renderShot(opts: {
   onFrame?: (frame: number, total: number) => void;
   /** cast id → identity asset name (cinematic identities drawn from their shared model) */
   models?: Record<string, string>;
+  /** the run's cancel: checked before every frame; an abort removes the partial file and rethrows */
+  signal?: AbortSignal;
 }): Promise<RenderShotResult> {
   const { session, spec, shot, timing, quality, outFile, log } = opts;
+  opts.signal?.throwIfAborted();
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   const t0 = Date.now();
-  const diagnostics = await session.load(buildPayload(spec, shot, quality, opts.models));
-  if (diagnostics.unknownTracks.length) log.warn('tracks reference unknown controls', { shot: shot.id, unknown: diagnostics.unknownTracks });
-  log.info('shot scene built', { shot: shot.id, meshes: diagnostics.drawCalls, triangles: diagnostics.triangles, loadMs: Date.now() - t0 });
+  const diagnostics = await loadShot(session, buildPayload(spec, shot, quality, opts.models), shot.id, log, t0);
   const tmp = outFile + '.partial.mp4';
   const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(spec.format.fps), '-c:v', 'png', '-i', '-', ...INTERMEDIATE_ARGS, '-r', String(spec.format.fps), '-an', tmp]);
   const total = timing.renderFrames;
   const tr = Date.now();
   try {
     for (let f = 0; f < total; f++) {
+      opts.signal?.throwIfAborted();
       const png = await session.renderPng(f);
       await enc.write(png); // rejects with the encoder's own error when the encoder has exited
       opts.onFrame?.(f, total);
@@ -214,13 +282,206 @@ export async function renderShot(opts: {
     throw e;
   }
   // inspect only after every frame is encoded, so inspection can never alter the pictures
-  const framing = [];
+  const framing = await inspectFraming(session, shot, timing);
+  fs.renameSync(tmp, outFile);
+  const seconds = (Date.now() - t0) / 1000;
+  return { file: outFile, frames: total, seconds, msPerFrame: (Date.now() - tr) / total, diagnostics, framing };
+}
+
+async function loadShot(session: RuntimeSession, payload: RuntimeShot, shotId: string, log: Logger, t0: number) {
+  const diagnostics = await session.load(payload);
+  if (diagnostics.unknownTracks.length) log.warn('tracks reference unknown controls', { shot: shotId, unknown: diagnostics.unknownTracks });
+  log.info('shot scene built', { shot: shotId, meshes: diagnostics.drawCalls, triangles: diagnostics.triangles, loadMs: Date.now() - t0 });
+  return diagnostics;
+}
+
+/** Character framing at 25 %, 50 % and 75 % of the editorial frames; only once every frame exists. */
+async function inspectFraming(session: RuntimeSession, shot: ShotSpec, timing: TimelineShot): Promise<RenderShotResult['framing']> {
+  const framing: RenderShotResult['framing'] = [];
   if (shot.characters.length)
     for (const q of [0.25, 0.5, 0.75]) {
       const frame = Math.min(timing.frames - 1, Math.round(timing.frames * q));
       framing.push({ frame, views: await session.inspect(frame) });
     }
-  fs.renameSync(tmp, outFile);
-  const seconds = (Date.now() - t0) / 1000;
-  return { file: outFile, frames: total, seconds, msPerFrame: (Date.now() - tr) / total, diagnostics, framing };
+  return framing;
+}
+
+/** `f0063`: a frame as logs name it. */
+const frameLabel = (f: number) => frameName(f).slice(0, -4);
+const sha256 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
+
+/** The overlap canary of a frame-level resume: one recorded frame rendered again in the fresh session. */
+export interface OverlapCanary {
+  frame: number;
+  /** the new render equals the record: the session continues from the first missing frame */
+  match: boolean;
+  /** sha256 of the frame as recorded */
+  recorded: string;
+  /** sha256 of the frame rendered again */
+  rendered: string;
+}
+
+/**
+ * The frame the overlap canary renders again: the last recorded frame before the first frame to render (the frame an
+ * interrupted sequential render wrote last), else the last recorded frame. null when nothing is recorded.
+ */
+export function canaryFrame(m: Pick<FrameManifestV2, 'frames'>, todo: readonly number[]): number | null {
+  const recorded = Object.keys(m.frames)
+    .map(frameIndex)
+    .filter((f): f is number => f !== null)
+    .sort((a, b) => a - b);
+  if (!recorded.length) return null;
+  const first = todo.length ? Math.min(...todo) : Infinity;
+  const before = recorded.filter((f) => f < first);
+  return before.length ? before[before.length - 1] : recorded[recorded.length - 1];
+}
+
+export interface RenderShotFramesResult {
+  /** the frame folder */
+  dir: string;
+  /** frames in the shot */
+  frames: number;
+  /** frames this call rendered and recorded (ascending) */
+  rendered: number[];
+  /** frames of earlier attempts that were kept (0 after a canary mismatch) */
+  reused: number;
+  seconds: number;
+  /** render time per frame this call rendered, the canary included (0 when none) */
+  msPerFrame: number;
+  diagnostics: Awaited<ReturnType<RuntimeSession['load']>>;
+  framing: RenderShotResult['framing'];
+  /** the overlap canary, when this was a frame-level resume */
+  canary?: OverlapCanary;
+  /** a selected-frame re-render: frames whose new PNG differs from the record they replaced (determinism canary) */
+  nondeterministic: number[];
+}
+
+/**
+ * Render frames of one shot into its kept-frame folder (frames.ts): each frame is written atomically and recorded under
+ * the set's key, so an interrupted render resumes from its last recorded frame. The folder must have been prepared for
+ * `set` (prepareFrames); `todo` are the frames to render.
+ *
+ * `resume`: frames of an earlier attempt are kept. The overlap canary runs first: the last recorded frame is rendered
+ * again in this fresh session and compared with its record; on a mismatch every frame is discarded, the log says
+ * `seek-nondeterministic S05 f0063`, and the shot is rendered again from frame 0 after a fresh load (the caller records
+ * the event). `previous`: a selected-frame re-render; each new frame's picture is compared with the one it replaced and a
+ * difference is logged as `nondeterministic frame S05/f0042`.
+ *
+ * A frame whose render throws gets a failure record; the FRAME_ATTEMPTS-th failure of one frame throws FrameFailedError.
+ * An abort (`signal`) is not a failure. The records reach the disk however the loop ends. Encoding is the caller's
+ * (encode-frames.ts), after validateSequence.
+ */
+export async function renderShotFrames(opts: {
+  session: RuntimeSession;
+  spec: ProductionSpec;
+  shot: ShotSpec;
+  timing: TimelineShot;
+  quality: QualityProfile;
+  models?: Record<string, string>;
+  dir: string;
+  set: FrameSetSpec;
+  todo: readonly number[];
+  resume?: boolean;
+  previous?: ReadonlyMap<number, ForgottenFrame>;
+  log: Logger;
+  signal?: AbortSignal;
+  onFrame?: (frame: number, total: number) => void;
+  /** renders one frame to PNG bytes; default `session.renderPng` (tests inject one) */
+  renderFrame?: (frame: number) => Promise<Buffer>;
+}): Promise<RenderShotFramesResult> {
+  const { session, spec, shot, timing, quality, dir, set, log } = opts;
+  const total = timing.renderFrames;
+  if (set.total !== total) throw new Error(`frames: the set of ${shot.id} has ${set.total} frames, the shot ${total}`);
+  const render = opts.renderFrame ?? ((f: number) => session.renderPng(f));
+  opts.signal?.throwIfAborted();
+  const t0 = Date.now();
+  const payload = buildPayload(spec, shot, quality, opts.models);
+  let diagnostics = await loadShot(session, payload, shot.id, log, t0);
+  let todo = [...opts.todo].sort((a, b) => a - b);
+  let reused = total - todo.length;
+  let canary: OverlapCanary | undefined;
+  const rendered: number[] = [];
+  const nondeterministic: number[] = [];
+  let renders = 0;
+  let renderMs = 0;
+  const timed = async (f: number) => {
+    const t = Date.now();
+    const png = await render(f);
+    const ms = Date.now() - t;
+    renders++;
+    renderMs += ms;
+    return { png, ms };
+  };
+  let failure: unknown;
+  try {
+    if (opts.resume && todo.length < total) {
+      const m = readManifest(dir);
+      const c = m && m.key === set.key ? canaryFrame(m, todo) : null;
+      if (m && c !== null) {
+        const rec = m.frames[frameName(c)];
+        const { png } = await timed(c);
+        canary = { frame: c, match: sha256(png) === rec.sha256, recorded: rec.sha256, rendered: sha256(png) };
+        if (canary.match) log.info('frames: overlap canary matches; resuming', { shot: shot.id, frame: frameLabel(c), from: todo[0] });
+        else {
+          log.warn(`seek-nondeterministic ${shot.id} ${frameLabel(c)}`, {
+            shot: shot.id,
+            frame: c,
+            recorded: rec.sha256,
+            rendered: canary.rendered,
+            action: 'every kept frame of the shot is discarded; rendering again from frame 0',
+          });
+          prepareFrames(dir, set, { discard: true });
+          diagnostics = await loadShot(session, payload, shot.id, log, Date.now());
+          todo = Array.from({ length: total }, (_, f) => f);
+          reused = 0;
+        }
+      }
+    }
+    for (const f of todo) {
+      opts.signal?.throwIfAborted();
+      let out: { png: Buffer; ms: number };
+      try {
+        out = await timed(f);
+      } catch (e) {
+        if (opts.signal?.aborted) throw e;
+        const msg = e instanceof Error ? e.message : String(e);
+        const failed = recordFailedFrame(dir, f, set.key, msg);
+        log.warn('frame failed', { shot: shot.id, frame: frameLabel(f), attempts: failed.attempts, error: msg });
+        if (failed.attempts >= FRAME_ATTEMPTS) throw new FrameFailedError(shot.id, f, failed.attempts, failed.error);
+        throw e;
+      }
+      const rec = writeFrame(dir, f, out.png, set.runId, out.ms);
+      recordFrame(dir, f, set.key, rec);
+      const old = opts.previous?.get(f);
+      if (old && !samePicture(old, out.png)) {
+        nondeterministic.push(f);
+        log.warn(`nondeterministic frame ${shot.id}/${frameLabel(f)}`, { shot: shot.id, frame: f, recorded: old.sha256, rendered: rec.sha256 });
+      }
+      rendered.push(f);
+      opts.onFrame?.(f, total);
+    }
+  } catch (e) {
+    failure = e;
+  }
+  // the records reach the disk however the loop ended; a failing flush never hides the loop's own error
+  try {
+    closeFrames(dir);
+  } catch (e) {
+    if (failure === undefined) failure = e;
+    else log.error('frames: the manifest could not be written after a failed render', { shot: shot.id, error: e instanceof Error ? e.message : String(e) });
+  }
+  if (failure !== undefined) throw failure;
+  const framing = await inspectFraming(session, shot, timing);
+  return {
+    dir,
+    frames: total,
+    rendered,
+    reused,
+    seconds: (Date.now() - t0) / 1000,
+    msPerFrame: renders ? renderMs / renders : 0,
+    diagnostics,
+    framing,
+    ...(canary ? { canary } : {}),
+    nondeterministic,
+  };
 }

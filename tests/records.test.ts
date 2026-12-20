@@ -1,7 +1,7 @@
 // Record writes (src/pipeline/production.ts updateRecords): every write of production.json (and of the catalogue) takes
 // the record lock, re-reads, mutates synchronously and writes atomically, so concurrent writers never lose an update;
 // the serialisation is byte-identical to the committed records; film hashes are read in chunks.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,14 +44,12 @@ const holdRecordLock = (id = ID) => {
 const entry = (runId: string): HistoryEntry => ({ runId, startedAt: runId, status: 'running', quality: 'draft', stages: {} });
 
 describe('the record lock directory', () => {
-  // The lock base has a fixed name in the shared temporary directory: another user could make it first, or put a link
-  // there, and so hold every record lock of this user or have lock files written where the link points.
-  it.skipIf(process.getuid === undefined)('refuses a lock base that is a link, writable by others or owned by another user', async () => {
-    const tmp = path.join(root, 'tmp');
-    fs.mkdirSync(tmp);
-    vi.stubEnv('TMPDIR', tmp);
-    const base = path.join(tmp, `fae-records-${process.getuid!()}`);
-    expect(path.dirname(recordLockDir(ID))).toBe(base);
+  // The lock directory has a fixed name in the production's directory, which others may be able to write: another user
+  // could make it first, or put a link there, and so hold every record lock of this user or have lock files written
+  // where the link points.
+  it.skipIf(process.getuid === undefined)('refuses a lock directory that is a link, writable by others or owned by another user', async () => {
+    const base = path.join(fs.realpathSync(path.join(root, 'projects', ID)), `.fae-record-lock-${process.getuid!()}`);
+    expect(recordLockDir(ID)).toBe(base);
     const write = (runId: string) => updateRecord(ID, (r) => void r.history.push(entry(runId)));
     const elsewhere = path.join(root, 'elsewhere');
     fs.mkdirSync(elsewhere);
@@ -171,18 +169,58 @@ describe('record writes', () => {
     expect(fs.existsSync(catalogueFile(ID))).toBe(false);
   });
 
-  it('keeps the lock out of the repository, keyed by where the record really is', () => {
+  it('keeps the lock beside the record, where the record really is, and out of the repository', () => {
     const dir = recordLockDir(ID);
-    expect(dir.startsWith(os.tmpdir())).toBe(true);
-    expect(path.basename(dir)).toMatch(/^[0-9a-f]{16}$/);
+    expect(path.dirname(dir)).toBe(fs.realpathSync(path.dirname(recordFile(ID))));
+    expect(path.basename(dir)).toMatch(/^\.fae-record-lock-(\d+|user)$/);
     // the same record through a symlinked tree: the same lock
     fs.symlinkSync(path.join(root, 'projects'), path.join(root, 'linked'));
     vi.stubEnv('FAE_PROJECTS_DIR', path.join(root, 'linked'));
     expect(recordLockDir(ID)).toBe(dir);
-    // whatever the output directory
+    // whatever the output directory, and whatever the temporary directory of the process
     vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'elsewhere'));
     expect(recordLockDir(ID)).toBe(dir);
+    for (const v of ['TMPDIR', 'TMP', 'TEMP']) vi.stubEnv(v, path.join(root, 'another-tmp'));
+    expect(recordLockDir(ID)).toBe(dir);
+    // never committed: the lock, the files written aside and the break markers beside it are git-ignored
+    for (const f of [
+      'projects/archive-001-the-last-signal/.fae-record-lock-0/.run.lock',
+      'testbeds/testbed-temporal-reference/.fae-record-lock-1000/.run.lock.break-x',
+      'projects/x/.fae-record-lock-user/',
+    ])
+      expect(spawnSync('git', ['check-ignore', '-q', '--no-index', f], { cwd: REPO }).status, f).toBe(0);
   });
+
+  // Regression (internal review of the run lifecycle): the lock was under os.tmpdir(), which follows TMPDIR. Two writers
+  // of one record with different temporary directories (a terminal and a cron job, a sandboxed shell, a unit with a
+  // private /tmp) took different locks, and the one that had read the record first wrote the other's update away.
+  it('keeps the updates of two processes whose temporary directories differ', async () => {
+    const script = path.join(root, 'slow-writer.mts');
+    const prod = pathToFileURL(path.join(REPO, 'src', 'pipeline', 'production.ts')).href;
+    const HOLD_MS = 700;
+    fs.writeFileSync(
+      script,
+      [
+        `import { updateRecord } from ${JSON.stringify(prod)};`,
+        // it has read the record and holds its mutation open, as a slow writer would
+        `await updateRecord(${JSON.stringify(ID)}, (r) => { r.history.push({ runId: 'slow', startedAt: '', status: 'running', quality: 'draft', stages: {} }); console.log('read'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${HOLD_MS}); });`,
+        `process.exit(0);`,
+      ].join('\n'),
+    );
+    for (const t of ['t1', 't2']) fs.mkdirSync(path.join(root, t));
+    const child = spawn(path.join(REPO, 'node_modules', '.bin', 'tsx'), [script], { env: { ...process.env, TMPDIR: path.join(root, 't1') }, stdio: ['ignore', 'pipe', 'inherit'] });
+    const done = new Promise<number | null>((resolve) => child.on('exit', resolve));
+    await new Promise<void>((resolve) => child.stdout.on('data', (d: Buffer) => d.toString().includes('read') && resolve()));
+    vi.stubEnv('TMPDIR', path.join(root, 't2'));
+    const t0 = Date.now();
+    await updateRecord(ID, (r) => void r.history.push(entry('fast')));
+    const waited = Date.now() - t0;
+    expect(await done).toBe(0);
+    expect(loadRecord(ID).history.map((h) => h.runId)).toEqual(['slow', 'fast']);
+    expect(waited).toBeGreaterThanOrEqual(HOLD_MS / 2); // it waited for the slow writer
+    // nothing of the lock is in either temporary directory
+    expect([...fs.readdirSync(path.join(root, 't1')), ...fs.readdirSync(path.join(root, 't2'))].filter((f) => f.startsWith('fae-'))).toEqual([]);
+  }, 30_000);
 
   it('records approvals and reviews under the lock (they wait for a holder)', async () => {
     const held = holdRecordLock();
@@ -216,7 +254,9 @@ describe('record writes', () => {
     await updateRecords(archive, (_r, c) => void (c.nextVersion = 5));
     expect(catalogueFile(archive)).toBe(path.join(root, 'output', archive, 'catalogue.local.json'));
     expect(readCatalogue(archive)?.nextVersion).toBe(5);
-    expect(fs.readdirSync(path.join(root, 'projects', archive))).toEqual([]); // no new tracked file in a protected directory
+    // no new tracked file in a protected directory: only its record lock's directory (git-ignored), empty after the write
+    expect(fs.readdirSync(path.join(root, 'projects', archive))).toEqual([path.basename(recordLockDir(archive))]);
+    expect(fs.readdirSync(recordLockDir(archive))).toEqual([]);
   });
 
   it('reads no catalogue when there is none, and refuses one of another schema or another project', () => {
@@ -258,7 +298,7 @@ describe('record writes', () => {
     for (const f of [dead, live, otherBootOld, otherBootNew, unrelated]) fs.writeFileSync(path.join(dir, f), 'x');
     fs.utimesSync(path.join(dir, otherBootOld), new Date(Date.now() - 3_600_000), new Date(Date.now() - 3_600_000));
     await updateRecord(ID, (r) => void r.history.push(entry('a')));
-    expect(fs.readdirSync(dir).sort()).toEqual([live, otherBootNew, unrelated, 'production.json'].sort());
+    expect(fs.readdirSync(dir).sort()).toEqual([live, otherBootNew, unrelated, 'production.json', path.basename(recordLockDir(ID))].sort());
   });
 });
 

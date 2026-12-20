@@ -20,4 +20,5 @@ export const manifest: EngineManifest = {
   required: false,
   config: ['FAE_MOTION (disabled | preview | validation; default disabled)'],
   docs: 'docs/engines/motion.md',
+  activation: { switch: 'run-mode', env: 'FAE_MOTION', production: false, opensWith: 'docs/motion/README.md' },
 };

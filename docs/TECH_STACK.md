@@ -36,6 +36,36 @@ cloth and FEM soft bodies, bit-exact snapshots and cross-platform determinism un
 `-compat` build embeds its WebAssembly, so no bundler step is needed. It is loaded lazily: nothing in a film
 production imports it. Decision record: docs/physics/adr/ADR-002-rigid-technology.md.
 
+`jolt-physics` 1.1.2 (MIT, pinned exactly, an **optional** dependency) — the optional second rigid-body solver of the
+physics engine (`src/engines/physics/adapters/jolt.ts`, Stage III Part VI).
+
+Reason:
+- The Part I audit, on raw engines, found Jolt the best on stacks and piles and with exact state recording. Section 6
+  of Part VI asked for a decision on it.
+- Measured through FAE's adapter against Rapier, Jolt is better on small rigid-contact scenes: resting contact,
+  stacks, carried props and impacts with CCD.
+- It is worse on joint chains, hinge limits and large piles; at 1000 cubes it is 4 × slower per step.
+- It is also an independent check of the default solver.
+
+So it is kept as a selectable second solver, not a default (Section 6.4, outcome 1). It runs behind the same
+`SolverAdapter` interface as Rapier and is chosen only by name (`solverAdapter('jolt')`, `--solver jolt`). Rapier
+stays the default of every path.
+
+Licence: MIT for the binding and for the Jolt Physics engine compiled into it. The compiled runtime parts are MIT,
+University of Illinois/NCSA and Apache-2.0 WITH LLVM-exception. Each was read from the files, and the components are
+listed in docs/DEPENDENCIES.md.
+
+Packaging: it is under `optionalDependencies`, not `dependencies`, because only the dynamic import in `loadJolt()`
+reaches it.
+- A film production never loads it.
+- An install with `--omit=optional` runs every Rapier path. It is not a development checkout: `npm run typecheck`
+  then fails with TS2307 (the module `jolt-physics/wasm-compat` is not found) and `tests/physics-jolt.test.ts` fails.
+- The package is 46.8 MB unpacked.
+
+Its single-threaded `wasm-compat` build embeds the WebAssembly, so no bundler step is needed. It refuses
+reduced-coordinate joints, cloth and FEM soft bodies. Decision record: docs/physics/adr/ADR-034-jolt-adoption.md;
+details and measurements: docs/physics/JOLT_ADAPTER.md.
+
 Stage III Part II (global stage 4; physics engine 0.2.0, garment–body contact) adds no runtime or dev dependency:
 `package.json` is unchanged. The garment fit, layer planner, equipment seating and foot anchoring are FAE's own
 TypeScript; Rapier 0.21.0 stays the solver for rigid bodies, ragdolls, joints and the Part I cloth. Rapier's trimesh
@@ -73,6 +103,22 @@ never passes without npm's verdict. That includes an arborist that loads but jud
 for every lock entry, a reset that leaves a flag unset, or a calculation that leaves a dependency of `package.json`
 extraneous or `dev` (tested with stand-in modules). An npm that changes what they mean in any other way would not be
 noticed: review the gate when the npm major changes.
+
+## npm 11 for the signature gate's second pass (a CI and verify tool, not a dependency)
+
+`node scripts/audit-signatures.mjs` (CI `static-and-unit`, `npm run verify` F11) runs `npm audit signatures` with the
+project's npm, and only when that fails with the stale attestation response of npm/cli#10300 (`EMISSINGSIGNATUREKEY`)
+does it download npm 11.21.3 and audit every package again with it ([DEPENDENCIES.md](DEPENDENCIES.md), "Registry
+signature gate"). Why npm 11: its bundled pacote (21.5.2) has npm/pacote#454, first in npm 11.11.0, which verifies a
+keyless provenance attestation through Sigstore instead of failing the whole audit, and still requires every package's
+registry signature; npm 10.9.9 (pacote 19.0.2) cannot. Why 11.21.3: it is the newest npm 11 release (dist-tag
+`next-11` on 2026-12-20), not deprecated, and its engines (`^20.17.0 || >=22.9.0`) cover the project's `>=22.12`; npm
+12 requires `^22.22.2 || ^24.15.0 || >=26.0.0`, which leaves out Node 22.12 to 22.22.1. It is pinned by version and by
+the sha512 integrity of its registry tarball (`PINNED_NPM` in `scripts/lib/audit-signatures.mjs`), checked before it
+is unpacked, and run with the current node from a temporary directory with its own cache. It is not in `package.json`
+or the lock, nothing at render or run time uses it, and it needs no other host than registry.npmjs.org (and the
+Sigstore TUF host from which npm already reads its keys). Free (Artistic-2.0). It goes when the project's npm is
+11.11.0 or later or the upstream cache is fixed (DEPENDENCIES.md says how to tell).
 
 ## Measured performance (4 vCPU cloud container, no GPU)
 

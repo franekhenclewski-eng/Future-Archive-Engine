@@ -31,12 +31,19 @@ export function framesOpt(args: ParsedArgs, allowRange: { shots?: string[] } | f
   return { frameRange: range };
 }
 
+/**
+ * The exit code of a command that ran the pipeline: 1 when the run failed, was interrupted (a signal, a full disk) or
+ * was cancelled, so a script or a CI step that runs it stops there; 0 when it ended as asked.
+ */
+export const runExitCode = (status: RunResult['status']): number => (status === 'failed' || status === 'interrupted' || status === 'cancelled' ? 1 : 0);
+
 /** Run the pipeline with the command line's options and print the result. */
 export async function produce(args: ParsedArgs, id: string, extra: Partial<RunOptions> & { stopAfter?: StageName; force?: boolean | string[]; only?: string[] } = {}): Promise<RunResult> {
   const forceOpt = opt(args, 'force');
   const force = extra.force ?? (forceOpt ? forceOpt.split(',') : flag(args, 'force'));
+  const quality = qualityOpt(args);
   const res = await runPipeline(id, {
-    quality: qualityOpt(args),
+    quality,
     workers: opt(args, 'workers') ? Number(opt(args, 'workers')) : undefined,
     force,
     approveScript: flag(args, 'yes') ? { by: operator() } : undefined,
@@ -51,9 +58,14 @@ export async function produce(args: ParsedArgs, id: string, extra: Partial<RunOp
   if (res.finalFile) console.log(`film:   ${path.relative(process.cwd(), res.finalFile)}`);
   if (res.report) {
     console.log(`QC:     ${res.report.status.toUpperCase()} (${path.relative(process.cwd(), path.join(outDir(id).qc, 'report.md'))})`);
-    console.log(
-      `ready:  ${res.report.production.state === 'blocked' ? `BLOCKED — ${res.report.production.blockers.join('; ')}` : 'ready for review (NOT approved — run: approve <id> film after watching it)'}`,
-    );
+    // only a final-quality film can be approved (`fae approve` refuses any other, and the run records it for review only)
+    const ready =
+      res.report.production.state === 'blocked'
+        ? `BLOCKED — ${res.report.production.blockers.join('; ')}`
+        : quality === 'final'
+          ? `ready for review (NOT approved — after watching it, run: npm run fae -- approve ${id} film)`
+          : `for review only (a ${quality} film cannot be approved)`;
+    console.log(`ready:  ${ready}`);
     for (const c of res.report.checks.filter((c) => c.status !== 'pass')) console.log(`  ${c.status.toUpperCase()} ${c.title}: ${c.detail}`);
   }
   console.log(`log:    ${path.relative(process.cwd(), res.logFile)}`);

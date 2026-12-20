@@ -35,22 +35,30 @@ describe('pipeline seams', () => {
     expect([...runContext.STAGES]).toEqual(['validate', 'script-approval', 'preflight', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval']);
   });
 
-  it('refuses kept frames and frame ranges with a permanent error until they are implemented', () => {
-    expect(() => assertFrameOptionsAvailable({ frames: 'png' })).toThrow(PermanentError);
-    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 } })).toThrow('--frames is not available yet');
+  // WP4 (ADR-037) implemented kept frames and frame ranges: the guard now refuses only what cannot be honoured
+  it('accepts kept frames, and a frame range of exactly one selected shot; refuses the rest with a permanent error', () => {
+    expect(() => assertFrameOptionsAvailable({ frames: 'png' })).not.toThrow();
     expect(() => assertFrameOptionsAvailable({ frames: 'none' })).not.toThrow();
     expect(() => assertFrameOptionsAvailable({})).not.toThrow();
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 }, only: ['S01'] })).not.toThrow();
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 } })).toThrow(PermanentError);
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 } })).toThrow('a frame range (--frames a-b) needs exactly one shot (--shot S)');
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 0, last: 3 }, only: ['S01', 'S02'] })).toThrow(PermanentError);
+    expect(() => assertFrameOptionsAvailable({ frameRange: { first: 4, last: 3 }, only: ['S01'] })).toThrow('--frames 4-3 is not a frame range');
+    expect(() => assertFrameOptionsAvailable({ frames: 'none', frameRange: { first: 0, last: 3 }, only: ['S01'] })).toThrow(/cannot run with --frames none/);
+    expect(() => assertFrameOptionsAvailable({ frames: 'tiff' as never })).toThrow(PermanentError);
   });
 
-  it('refuses a film without audio with a permanent error until it is implemented', () => {
-    expect(() => assertAudioOptionsAvailable({ audio: 'none' })).toThrow(PermanentError);
-    expect(() => assertAudioOptionsAvailable({ audio: 'none' })).toThrow('--audio none is not available yet');
+  it('accepts a film without audio (--audio none, ADR-039) and refuses an audio mode it does not know', () => {
+    expect(() => assertAudioOptionsAvailable({ audio: 'none' })).not.toThrow();
     expect(() => assertAudioOptionsAvailable({ audio: 'mix' })).not.toThrow();
     expect(() => assertAudioOptionsAvailable({})).not.toThrow();
+    expect(() => assertAudioOptionsAvailable({ audio: 'surround' as RunOptions['audio'] })).toThrow(PermanentError);
   });
 
   // Regression: `--audio none` was refused only by the audio stage, after the whole render (about 25 minutes at final),
-  // and `--frames png` only once the runtime was built and the framing preflight had run.
+  // and `--frames png` only once the runtime was built and the framing preflight had run. `--audio none` is honoured
+  // now (ADR-039); an audio mode the pipeline does not know is refused the same early way.
   it('refuses those options in the validate stage, before any work (no script.md written, nothing rendered)', async () => {
     const id = 'testbed-temporal-reference';
     const projects = path.join(tmp, 'projects');
@@ -61,8 +69,7 @@ describe('pipeline seams', () => {
     try {
       const ctx = (opts: RunOptions) => ({ projectId: id, spec: loadSpec(id), opts, log: new Logger('test', { quiet: true }) }) as unknown as RunContext;
       for (const opts of [
-        { quality: 'draft', audio: 'none' },
-        { quality: 'draft', frames: 'png' },
+        { quality: 'draft', audio: 'surround' },
         { quality: 'draft', frameRange: { first: 0, last: 3 } },
       ] as RunOptions[]) {
         const err = await validateStage(ctx(opts)).then(
@@ -70,7 +77,7 @@ describe('pipeline seams', () => {
           (e: unknown) => e,
         );
         expect(err).toBeInstanceOf(PermanentError);
-        expect((err as Error).message).toMatch(/^--(audio none|frames) is not available yet$/);
+        expect((err as Error).message).toMatch(/^(--audio takes mix or none, not "surround"|a frame range \(--frames a-b\) needs exactly one shot \(--shot S\))$/);
         expect(fs.existsSync(path.join(projects, id, 'script.md'))).toBe(false);
       }
     } finally {
@@ -103,11 +110,13 @@ describe('pipeline seams', () => {
     expect(preflightDetail({ checks: [], blocking: false })).toBe('no checks yet');
   });
 
-  it('the signal module imports node built-ins only, so a child process that loads it compiles no pipeline code', () => {
-    const src = fs.readFileSync(path.join('src', 'pipeline', 'run-signals.ts'), 'utf8');
-    const specs = [...src.matchAll(/^\s*import\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);
+  it('the signal module imports node built-ins and the core exit hooks only, so a child process that loads it compiles no pipeline code', () => {
+    const imports = (file: string) => [...fs.readFileSync(file, 'utf8').matchAll(/^\s*import\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);
+    const specs = imports(path.join('src', 'pipeline', 'run-signals.ts'));
     expect(specs.length).toBeGreaterThan(0);
-    expect(specs.filter((s) => !s.startsWith('node:'))).toEqual([]);
+    // the signal handler runs the synchronous exit hooks before the process exits (frame manifests are flushed there)
+    expect(specs.filter((s) => !s.startsWith('node:'))).toEqual(['../core/exit-hooks.js']);
+    expect(imports(path.join('src', 'core', 'exit-hooks.ts')).filter((s) => !s.startsWith('node:'))).toEqual([]);
   });
 
   it('keeps every frame-persistence tier off, explicitly and when the block is missing', () => {

@@ -174,4 +174,53 @@ describe('pinned resource downloads (config/resources.json)', () => {
   it('keeps docs/resources/RESOURCE_REGISTRY.md generated from the registry', () => {
     expect(() => execFileSync('node', ['scripts/resources-report.mjs', '--check'], { encoding: 'utf8', stdio: 'pipe' })).not.toThrow();
   });
+
+  // The roadmap repeats the registry's counts by hand in three places; a status change (jolt-physics RE -> AA in Part VI)
+  // once reached only one of them.
+  it('keeps the registry counts of docs/GLOBAL_ROADMAP.md (overview, all totals, each stage) equal to the registry', () => {
+    const CODE: Record<string, string> = {
+      'ALREADY AVAILABLE': 'AA',
+      'DOWNLOADED AND VERIFIED': 'DV',
+      'INSTALLED AND CONFIGURED': 'IC',
+      'PREPARED FOR FUTURE INTEGRATION': 'PF',
+      'REQUIRES FURTHER EVALUATION': 'RE',
+      'REJECTED — LICENSE': 'RL',
+      'REJECTED — TECHNICAL COMPATIBILITY': 'RT',
+      'NOT REQUIRED': 'NR',
+    };
+    const counts = (stage?: number): Record<string, number> => {
+      const c: Record<string, number> = Object.fromEntries(Object.values(CODE).map((k) => [k, 0]));
+      for (const r of registry.resources) if (stage === undefined || r.stages.includes(stage)) c[CODE[r.status]!]++;
+      return c;
+    };
+    const total = (stage?: number) => registry.resources.filter((r) => stage === undefined || r.stages.includes(stage)).length;
+    const roadmap = readFileSync('docs/GLOBAL_ROADMAP.md', 'utf8').split('\n');
+    const cells = (line: string) =>
+      line
+        .split('|')
+        .slice(1, -1)
+        .map((s) => s.trim());
+    // the overview table: | # | Global stage | ... | AA | DV | PF | RE | RL | RT | NR | Total |
+    const head = roadmap.findIndex((l) => l.startsWith('| # | Global stage |'));
+    expect(head, 'the overview table of docs/GLOBAL_ROADMAP.md').toBeGreaterThan(-1);
+    const columns = cells(roadmap[head]!);
+    for (let n = 1; n <= 9; n++) {
+      const row = cells(roadmap.find((l) => l.startsWith(`| ${n} | `))!);
+      const c = counts(n);
+      for (const [i, col] of columns.entries()) if (col in c || col === 'Total') expect(`stage ${n} ${col} ${row[i]}`).toBe(`stage ${n} ${col} ${col === 'Total' ? total(n) : c[col]}`);
+    }
+    // "All registry totals: 181 resources. AA 35, DV 30, ..."
+    const all = roadmap.find((l) => l.startsWith('All registry totals:'))!;
+    expect(all.match(/(\d+) resources/)?.[1]).toBe(String(total()));
+    for (const [code, n] of Object.entries(counts())) expect(`${code} ${all.match(new RegExp(`\\b${code} (\\d+)`))?.[1]}`).toBe(`${code} ${n}`);
+    // each stage section: "- **Registry resources.** 32: 4 AA, 1 DV, ..." (a class with no resource is left out)
+    for (let n = 1; n <= 9; n++) {
+      const start = roadmap.findIndex((l) => l.startsWith(`## Stage ${n} — `));
+      const line = roadmap.slice(start).find((l) => l.startsWith('- **Registry resources.**'))!;
+      const [, sum, list] = line.match(/\*\* (\d+): ((?:\d+ [A-Z]{2}(?:, )?)+)/)!;
+      const said = Object.fromEntries(list!.split(', ').map((p) => [p.split(' ')[1]!, Number(p.split(' ')[0])]));
+      expect(`stage ${n}: ${sum}`).toBe(`stage ${n}: ${total(n)}`);
+      for (const [code, k] of Object.entries(counts(n))) expect(`stage ${n} ${code} ${said[code] ?? 0}`).toBe(`stage ${n} ${code} ${k}`);
+    }
+  });
 });
