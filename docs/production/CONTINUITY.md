@@ -152,7 +152,7 @@ and the check.
 ## Measured on testbed-production-film
 
 Three.js runtime, draft, `npx tsx src/cli/continuity.ts testbed-production-film --resolve` on a scratch copy
-(2026-12-18, 25.8 s; load average 2.82 at the start, 2.68 at the end, on 4 vCPU):
+(2026-12-20, 32.6 s; load average 2.23 at the start, 1.96 at the end, on 4 vCPU):
 
 - Facts: two scenes (control-center#1 S01–S04, lab-interior#1 S05), one sequence S01–S04, 12 changes, none for review:
   the light rig, look preset, atmosphere and grade at S02→S03 and S03→S04 (with the camera profile at S02→S03), the
@@ -160,14 +160,15 @@ Three.js runtime, draft, `npx tsx src/cli/continuity.ts testbed-production-film 
 - Identity: 9 cast appearances, one hash each for the operator and the researcher, the library's.
 - Environment: S01's set exported again after S05 is the same set (`be776dce…`); lab-interior#1 has one shot and is not
   tested.
-- Sets: S01→S02 and S02→S03 have equal set inputs, S03→S04 other ones (the light targets); four different set hashes
-  (seeds 908001–908004); all three pairs are for review (previous section).
+- Sets: S01→S02 and S02→S03 have equal set inputs, S03→S04 other ones (S04 lists the researcher first, so the look aims
+  its light targets at her); four different set hashes (seeds 908001–908004); all three pairs are for review (previous
+  section).
 - State: six cuts × cast members measured. The researcher carries over every cut within 0.0007°; S02→S03 is 0 m.
   The operator ends S03 turned to the key he presses and starts S04 (where he is offscreen) facing the console again:
   0 m, 25.8°, the one state item for review.
 - Camera continuity: no finding on any of the 315 drawn frames of S01–S05.
-- Time per shot: load 1.5–1.7 s, roots 12–97 ms, camera of every drawn frame 0.3–2.3 s, set export 1.3–1.5 s; the
-  repeated load and export of S01 3.9 s.
+- Time per shot: load 2.0–2.3 s, roots 9–112 ms, camera of every drawn frame 0.3–3.0 s, set export 1.6–1.8 s; the
+  repeated load and export of S01 4.1 s.
 
 The runtime test (`tests/continuity-runtime.test.ts`) asserts the same at every run with Chromium, and its negative
 control moves the researcher of S03 by 1 m and reads 1.00 m ± 0.05 across S02→S03. On the camera-rig matrix fixture
@@ -181,11 +182,13 @@ WP9). The hook is one call, with the records of the run:
 
 1. facts: `continuityFacts(spec, productionPlan(spec, { quality }))`;
 2. records: `runRecords(spec, state.shots[quality], models)` (identities of every shot of the run: Cycles from the
-   adapter's report, Three.js from the payload or, with `models` = `prepareIdentityModels(spec).models` when the run
-   used `FAE_CINEMATIC_IDENTITIES`, from the shared identity model), and, where the run wrote one for the same spec hash,
-   the set hashes and poses of `continuity.json` merged into those records shot by shot (`resolvedContinuity` refuses
-   two records of one shot; a run's shot state holds no set hash: without `continuity.json` the environment invariant
-   and `sets` are reported as not tested, not as passed);
+   adapter's report, Three.js from the payload or, when the run used `FAE_CINEMATIC_IDENTITIES`, from the shared identity
+   model; `models` are the ones the render stage passed to the runtime: a shot state does not record them, so the hook
+   takes them from the run's render stage and does not call `prepareIdentityModels` again, which can build identity
+   assets with Blender), and, where the run wrote one for the same spec hash, the set hashes and poses of
+   `continuity.json` merged into those records shot by shot (`resolvedContinuity` refuses two records of one shot; a
+   run's shot state holds no set hash: without `continuity.json` the environment invariant and `sets` are reported as
+   not tested, not as passed);
 3. `checks.push(continuityCheck(facts, resolvedContinuity(facts, records)))`.
 
 Gate, registered before the hook is added: `tests/qc-verdict-stability.test.ts` stays green, the check is `pass` on its

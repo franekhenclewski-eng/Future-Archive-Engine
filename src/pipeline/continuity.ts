@@ -699,8 +699,9 @@ export function drawnIdentities(spec: ProductionSpec, shot: ShotSpec, models?: R
 
 /**
  * Identity records of a run's shot states (state.shots[quality]): a Cycles shot carries what Blender built
- * (`cycles.identities`), a Three.js shot what the runtime drew (drawnIdentities, with the run's shared identity models
- * when it used them: `prepareIdentityModels(spec).models`). A shot without a state is left out.
+ * (`cycles.identities`), a Three.js shot what the runtime drew (drawnIdentities, with the shared identity models the
+ * render stage passed to the runtime when it used them; a shot state does not record them). A shot without a state is
+ * left out.
  */
 export function runRecords(spec: ProductionSpec, shots: Readonly<Record<string, BackendShotRecord | undefined>>, models?: Readonly<Record<string, string>>): ResolvedShotRecord[] {
   return spec.shots.flatMap((shot): ResolvedShotRecord[] => {
