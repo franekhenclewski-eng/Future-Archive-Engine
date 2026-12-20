@@ -77,10 +77,12 @@ jobs:
         run: npm test
       - name: Dependency vulnerabilities and registry signatures
         # runtime dependencies block on a high or critical advisory; every installed package must carry a valid
-        # registry signature (docs/DEPENDENCIES.md)
+        # registry signature (docs/DEPENDENCIES.md). The signature gate is `npm audit signatures`; only when it fails
+        # with the stale attestation response of npm/cli#10300 (EMISSINGSIGNATUREKEY) does a checksum-pinned npm 11
+        # audit every package again and decide (scripts/lib/audit-signatures.mjs)
         run: |
           npm audit --omit=dev --audit-level=high
-          npm audit signatures
+          node scripts/audit-signatures.mjs
 
   integration-render:
     needs: static-and-unit

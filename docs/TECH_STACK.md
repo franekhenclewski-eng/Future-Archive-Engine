@@ -104,6 +104,22 @@ for every lock entry, a reset that leaves a flag unset, or a calculation that le
 extraneous or `dev` (tested with stand-in modules). An npm that changes what they mean in any other way would not be
 noticed: review the gate when the npm major changes.
 
+## npm 11 for the signature gate's second pass (a CI and verify tool, not a dependency)
+
+`node scripts/audit-signatures.mjs` (CI `static-and-unit`, `npm run verify` F11) runs `npm audit signatures` with the
+project's npm, and only when that fails with the stale attestation response of npm/cli#10300 (`EMISSINGSIGNATUREKEY`)
+does it download npm 11.21.3 and audit every package again with it ([DEPENDENCIES.md](DEPENDENCIES.md), "Registry
+signature gate"). Why npm 11: its bundled pacote (21.5.2) has npm/pacote#454, first in npm 11.11.0, which verifies a
+keyless provenance attestation through Sigstore instead of failing the whole audit, and still requires every package's
+registry signature; npm 10.9.9 (pacote 19.0.2) cannot. Why 11.21.3: it is the newest npm 11 release (dist-tag
+`next-11` on 2026-12-20), not deprecated, and its engines (`^20.17.0 || >=22.9.0`) cover the project's `>=22.12`; npm
+12 requires `^22.22.2 || ^24.15.0 || >=26.0.0`, which leaves out Node 22.12 to 22.22.1. It is pinned by version and by
+the sha512 integrity of its registry tarball (`PINNED_NPM` in `scripts/lib/audit-signatures.mjs`), checked before it
+is unpacked, and run with the current node from a temporary directory with its own cache. It is not in `package.json`
+or the lock, nothing at render or run time uses it, and it needs no other host than registry.npmjs.org (and the
+Sigstore TUF host from which npm already reads its keys). Free (Artistic-2.0). It goes when the project's npm is
+11.11.0 or later or the upstream cache is fixed (DEPENDENCIES.md says how to tell).
+
 ## Measured performance (4 vCPU cloud container, no GPU)
 
 Per-frame cost and per-feature breakdown: docs/RENDERING.md.

@@ -5,6 +5,7 @@
  * the errors it leaves out, the quick test tier (tests/tiers.json, read by vitest.config.ts) and the path redaction
  * applied to everything a report records. docs/TESTING.md is the inventory these steps implement.
  */
+import { isOwnLine, parseVerdict } from './audit-signatures.mjs';
 
 /** Test tiers: `full` (every file; npm test, npm run check, CI) and `quick` (leaves out the heavy files of tests/tiers.json). */
 export const TEST_TIERS = Object.freeze(['full', 'quick']);
@@ -76,7 +77,7 @@ export const STEPS = Object.freeze(
     { id: 'F8', scope: 'local', readOnly: false, tiers: { full: true }, title: 'runtime bundle: npm run -s build:runtime' },
     { id: 'F9', scope: 'local', readOnly: false, tiers: { full: false }, title: 'draft still (render smoke test)' },
     { id: 'F10', scope: 'local', readOnly: true, tiers: { full: true }, title: 'runtime dependency advisories: npm audit --omit=dev --audit-level=high' },
-    { id: 'F11', scope: 'local', readOnly: true, tiers: { full: true }, title: 'registry signatures: npm audit signatures' },
+    { id: 'F11', scope: 'local', readOnly: true, tiers: { full: true }, title: 'registry signatures: node scripts/audit-signatures.mjs (npm audit signatures)' },
     { id: 'F12', scope: 'local', readOnly: true, tiers: { full: false }, title: 'secret scan: gitleaks over history and tree' },
     { id: 'F13', scope: 'local', readOnly: false, tiers: { full: false }, title: 'draft shot render (--with-render)' },
     {
@@ -814,6 +815,30 @@ export function npmAuditStatus(exitCode, output) {
   // only npm's own error lines say the registry was unreachable: an advisory whose text mentions the network is a failure
   if (REGISTRY_UNREACHABLE.test(output)) return { status: 'skipped', reason: `registry unreachable: ${npmError(output)}` };
   return { status: 'fail', reason: npmError(output) || lastLine(output) };
+}
+
+/**
+ * F11, the status of `node scripts/audit-signatures.mjs` (scripts/lib/audit-signatures.mjs). Without a second pass the
+ * script's own lines (`[audit-signatures] …`) are left out and npm's output is judged as any `npm audit` step's
+ * (npmAuditStatus: an unreachable registry is skipped, any other npm error fails). After a second pass its verdict line
+ * decides: a pass needs exit 0 and a `pass` verdict, and anything else fails with the verdict's reason (a second pass
+ * that could not run is a failure, never a skip).
+ * @param {number | null} exitCode null when the script did not run to an exit code: blocked
+ * @param {string} output stdout and stderr
+ */
+export function signatureAuditStatus(exitCode, output) {
+  if (exitCode === null) return npmAuditStatus(null, output);
+  const verdict = parseVerdict(output);
+  if (!verdict)
+    return npmAuditStatus(
+      exitCode,
+      String(output)
+        .split('\n')
+        .filter((l) => !isOwnLine(l))
+        .join('\n'),
+    );
+  if (exitCode === 0 && verdict.pass) return { status: 'pass', reason: verdict.reason };
+  return { status: 'fail', reason: verdict.pass ? `exit ${exitCode} after a pass verdict: ${verdict.reason}` : verdict.reason };
 }
 
 /** "<code>: <first message line>" of npm's error lines, or '' when the output has none (an advisory report). */

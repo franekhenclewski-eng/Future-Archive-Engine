@@ -86,7 +86,7 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
 | 7 | CI | medium | Actions referenced by movable major tags | done: pinned to full commit SHAs, kept current by Dependabot (checkout v7.0.1, setup-node v7.2.0 and upload-artifact v7.0.2 now; v4 releases before). Each pin's comment is its exact release (`# v7.0.1`, each checked against its tag with `git ls-remote`), a form Dependabot rewrites with the pin (it left `# v4 (v4.4.0)` unchanged); `tests/ci-workflow.test.ts` requires that form |
 | 8 | CI | low | `actions/checkout` left the job token in `.git/config` while third-party install scripts ran | done: `persist-credentials: false` |
 | 9 | CI | low | Dispatch input used unvalidated in artifact paths | done: validated against an existing project id first |
-| 10 | CI | low | No secret scan, no vulnerability or signature gate | done: `secret-scan` job (gitleaks 8.30.1, checksum-pinned, `.gitleaks.toml`), `npm audit --omit=dev --audit-level=high`, `npm audit signatures` |
+| 10 | CI | low | No secret scan, no vulnerability or signature gate | done: `secret-scan` job (gitleaks 8.30.1, checksum-pinned, `.gitleaks.toml`), `npm audit --omit=dev --audit-level=high`, `node scripts/audit-signatures.mjs` (`npm audit signatures`; a checksum-pinned npm 11.21.3 audits every package again only when npm 10 fails on the stale attestation response of npm/cli#10300: see the note below the table) |
 | 11 | CI | low | Draft films (scratch narration) and logs downloadable by anyone as artifacts; checked: no secrets in them | owner (O5) |
 | 12 | Supply chain | low | No Dependabot version updates (npm, actions) | done ([.github/dependabot.yml](../../.github/dependabot.yml)) |
 | 13 | Supply chain | medium | Speech models downloaded from Hugging Face's movable `main` revision with no hash check | done: Kokoro and Whisper pinned to a Hugging Face commit with a SHA-256 per file, every file hashed before each load (`src/integrations/models/manifest.ts`; `docs/engines/models.md`); test: `tests/models-pinning.test.ts` |
@@ -105,6 +105,16 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
 | 26 | GitHub | low | No rules for session branches or tags; three stale merged branches | stale branches deleted (O7 done); rules: owner (O2) |
 | 27 | GitHub | low | Graphify posts invitation links in public review comments | owner (O6) |
 | 28 | GitHub | info | Code scanning (CodeQL) not set up; unused Projects feature on | owner (O3). Since 2026-12-15 GitHub's own "AI security scan" and "GitHub Agentic Autofix" workflows run instead; their alerts cannot be read from an agent session, and the last scan of `main` (2026-12-15 20:15 UTC) failed |
+
+**Row 10, the signature gate's fallback (since 2026-12-20).** `npm audit signatures` stays the gate. A second pass
+runs only when it fails with `EMISSINGSIGNATUREKEY` and pacote's message "has attestations but no corresponding public
+key(s) can be found", and with no other error: the symptom of npm/cli#10300, a cached attestation response that holds
+only the keyless provenance. That pass is npm 11.21.3, downloaded as its registry tarball and checked against the
+sha512 value committed in `scripts/lib/audit-signatures.mjs` before it is unpacked or run; its result replaces the
+first pass's, and it still requires a valid registry signature for every package. An invalid or missing signature, an
+invalid attestation and any other error are never retried. A download, checksum or unpack failure fails the step.
+Nothing else changes: the same packages, registry and configuration, the same read-only job token, no new action.
+Details and when to remove it: [DEPENDENCIES.md](../DEPENDENCIES.md), "Registry signature gate".
 
 ### Contribution controls: findings C-01 to C-14, verified on 2026-12-18
 
@@ -144,15 +154,17 @@ true and says who can change it.
   never a bypass; no personal data in tracked files; CI pinning rules; no licence or legal-term change without
   approval.
 - **CI (`.github/workflows/ci.yml`):** actions pinned to commit SHAs; no persisted token; dispatch input validated;
-  the licence and lockfile gate before `npm ci`; runtime-dependency audit and registry-signature check; a
-  `secret-scan` job over the whole history and the tree.
+  the licence and lockfile gate before `npm ci`; runtime-dependency audit and registry-signature check (with the
+  checksum-pinned npm 11 second pass of row 10's note); a `secret-scan` job over the whole history and the tree.
 - **[.github/dependabot.yml](../../.github/dependabot.yml):** monthly, grouped npm and actions updates (Dependabot
   opens them only while pull requests are enabled).
 - **`tests/ci-workflow.test.ts`** (runs in `npm run check`): guards the CI rules above in every workflow: SHA pins,
   each with a comment in the form of one exact release (`# vX.Y.Z`, which Dependabot keeps current),
   `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression
   (by property, index or whole context) in a `run:` script, dispatch inputs validated before use, steps in a layout
-  the checks can read, the gitleaks pin equal to `config/resources.json`, and grouped Dependabot entries.
+  the checks can read, the gitleaks pin equal to `config/resources.json`, the signature gate run through
+  `scripts/audit-signatures.mjs` after `npm ci` (no bare `npm audit signatures`, `npx --yes` or global install), and
+  grouped Dependabot entries.
 - **`.gitleaks.toml`:** gitleaks' default rules plus allowlist entries for known false positives, each with its
   reason: the fixture cache keys, and three exact matches of the `generic-api-key` rule, each bound to one file
   (Rapier state hashes in the Jolt benchmark record, generator-source cache keys in a test, a run-lock UUID in a

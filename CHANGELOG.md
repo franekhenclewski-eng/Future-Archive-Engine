@@ -27,6 +27,26 @@ numbered section means it is not tagged; tags and releases are the owner's.
   refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
   The preflight itself is unchanged.
 
+### Registry signature gate: a stale attestation response is re-verified by a pinned npm 11
+
+- CI's `npm audit signatures` failed now and then on GitHub's runners with `EMISSINGSIGNATUREKEY` ("tar@8.1.2 has
+  attestations but no corresponding public key(s) can be found"), while another run of the same tree verified 112
+  registry signatures and 37 attestations. The cause is upstream (npm/cli#10300): some edges of registry.npmjs.org keep
+  an attestation response that holds only the keyless provenance, and npm 10's pacote then aborts the whole audit.
+- The gate is now `node scripts/audit-signatures.mjs`, run by CI (`static-and-unit`) and by `npm run verify` (F11). It
+  runs `npm audit signatures` as before; only when that fails with exactly this symptom does npm 11.21.3, downloaded as
+  its registry tarball and checked against a committed sha512 integrity, audit every package again, and its result is
+  the verdict (its pacote has npm/pacote#454: a keyless attestation is verified through Sigstore, and every registry
+  signature is still required). Any other failure is never retried; a download, checksum or unpack failure fails the
+  step. The log names the package, npm/cli#10300 and the pinned npm's counts. `npm audit --omit=dev
+  --audit-level=high` is unchanged.
+- `FAE_AUDIT_SIGNATURES_FORCE_FALLBACK=1` tests the second pass after a first pass that passed; both must pass. On
+  this tree: first pass 112/112/37; forced second pass with npm 11.21.3 112/112/37; a changed integrity failed closed.
+- Tests: `tests/audit-signatures.test.ts` (offline), `tests/verify.test.ts` (F11), `tests/ci-workflow.test.ts` (the
+  step runs the script after `npm ci`; no bare `npm audit signatures`, `npx --yes` or global install). The fallback
+  can go once the project's npm is 11.11.0 or later or the upstream cache is fixed ([DEPENDENCIES.md](docs/DEPENDENCIES.md),
+  "Registry signature gate").
+
 ### Secret scan: three false positives in Part VI history
 
 - The `secret-scan` job (gitleaks 8.30.1) reported 12 `generic-api-key` matches in Part VI commits: 10 Rapier state
