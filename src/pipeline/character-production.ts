@@ -58,7 +58,7 @@ import { ensureGeneratedBodies, inspectGeneratedBody, refusingGates, type Genera
 import { prepareIdentityModels } from './identity-models.js';
 import { cyclesCandidates } from './backends.js';
 import { PermanentError } from './cache.js';
-import { makehumanRoot } from './appearance.js';
+import { makehumanRoot } from './makehuman.js';
 import { ENGINES } from './engines.js';
 
 export const CHARACTER_PREPARATION_SCHEMA = 'fae.character.preparation/1' as const;
