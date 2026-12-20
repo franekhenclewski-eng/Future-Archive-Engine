@@ -18,10 +18,15 @@ functions that produce it.
   production data by the character-detail engine in validation mode (`fae.character.plan/1`,
   `fae.character.dependencies/1`); see [Visibility and level of detail](#visibility-and-level-of-detail).
 
-**Status: not wired.** The render stage (`src/pipeline/stages/render.ts`) still calls `ensureGeneratedBodies` and
-`prepareIdentityModels` itself, so no run, shot key or frame changes. The run wiring is a later Part VI work package:
-it replaces those two calls by one `prepareCharacters` call, which returns the same `models`, and writes the record
-with the run.
+**Status: wired (Stage III Part VI, global stage 4).** The render stage (`src/pipeline/stages/render.ts`) makes one
+`prepareCharacters` call where it called `ensureGeneratedBodies` and `prepareIdentityModels` before: the same functions
+in the same order, the same `models`, so no shot key or frame changes (the key gate of the change holds every shot key of
+the repository's specs byte-identical). Its error stops the stage unchanged, before a browser opens; its record is the
+run's `runs/<runId>/characters.json` (evidence, like the rest of the run journal). Preflight inspects the cast the same
+way, read only (`characters.contract`, one finding per cast member), and QC reports the record (`character-contract`),
+the run's continuity (`continuity`) and, only with `FAE_CHARACTER_DETAIL=validation`, the character plan
+(`character-detail-plan`); see `src/pipeline/character-qc.ts`. `npx tsx src/cli/character.ts contract <project>` prints
+the contract table of a spec, and `plan <project> [--shot S]` the plan a run recorded.
 
 ## The contract (`fae.character.production/1`)
 
@@ -151,9 +156,12 @@ Neither production renderer has a level of detail: every character is drawn at f
 The contract states `lod: none` and `plan: off`. The Part V visibility and level-of-detail planner of the
 character-detail engine gets its production input from `src/pipeline/character-plan.ts`: in validation mode a run may
 compute the plan of each cast member from the shot it renders. The plan is a validation record: nothing is handed to a
-renderer, no shot key, cache key, frame or default changes, and the renderers still draw full detail. Recording it
-with the run (`characters.json`) and the QC check that reads it belong to the run wiring, a later Part VI package;
-until then no run calls the module.
+renderer, no shot key, cache key, frame or default changes, and the renderers still draw full detail. A run with
+`FAE_CHARACTER_DETAIL=validation` computes it in QC (`character-detail-plan`: a Cycles shot from its scene contract, a
+Three.js shot from its framing samples, each cross-checked against the framing samples, gate G-B3 reported with its
+numbers and not turned into a verdict) and adds it to the run's `characters.json` as `detail`. The check fails only when
+a plan cannot be computed; preflight `characters.detail` refuses the mode for ARCHIVE 001–003 before the run, and the
+engine's gate refuses it again. Without the variable no run loads the engine.
 
 **The gate.** `src/pipeline/character-plan.ts` is the only production module that loads the character-detail engine,
 and it loads it only by a dynamic `import()` after a cheap gate. `characterPlanner({ projectId, env })` reads the
@@ -273,8 +281,9 @@ character-detail engine after its gate (validation mode only). Nothing is activa
 | `PRODUCTION_STAGES_USE_MOTION` | `false` | the motion engine's own register (running, grasping); the owner's approval |
 | `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` | `false` | the garment engine's own register (C5); the owner's approval |
 
-When a flag opens, the run wiring reads the engine's activation from its manifest instead of the static table, and the
-section that names the engine records what it consumed.
+`UPSTREAM_ENGINES` is derived from the manifests' `activation` (every run-mode engine, in the registry's order, with
+`consumed` equal to `activation.production`); the static table it replaced is held equal by a test. When a flag opens,
+`consumed` follows the manifest, and the section that names the engine records what it consumed.
 
 ## Tests
 

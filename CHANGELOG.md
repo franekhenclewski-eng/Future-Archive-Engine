@@ -62,6 +62,95 @@ numbered section means it is not tagged; tags and releases are the owner's.
   every changed file inspected, complete no, and Graphify's own coverage flag incomplete) and its Severity line (P18-8
   P3, P18-9 P3, P18-10 P2; P18-11 P2, P18-12 P2, P18-13 P3), and `check` asked for links that the rows now carry:
   P18-12 SIMILAR to P18-11, and P18-13 SIMILAR to both (the same function, another cause or claim).
+- Merged with review 6 of pull request 18 (`0a66ef9`): its Coverage line (unfinished, incremental since `d273efd`, 14 of
+  14 changed files inspected, complete no, and Graphify's own coverage flag incomplete) and its Severity line (P18-14 to
+  P18-17 P2, as the check run's "4 P2 bugs" counts the four findings; its summary review called P18-17 a preexisting
+  nit), and `check` asked for a link that the row now carries: P18-15 SIMILAR to P18-11, P18-12 and P18-13 (the same
+  function, another claim). P18-14 to P18-16 read FALSE_POSITIVE and P18-17 FIXED (`94ea894`).
+
+### Rapier restore refuses a snapshot of another world (follow-up of P18-2)
+
+- The review of the P18-2 fix found, by a probe, that the Rapier adapter's `restore` (the default solver) checked
+  nothing of the spec: a mid-run snapshot of `a4-stack` resumed without an error into a spec with the id `other`, into
+  one with gravity [0, -1.62, 0] and into one with a larger box, and each run ended in the state of the unchanged world
+  (Rapier's snapshot carries gravity, bodies and colliders) under the changed spec's fingerprint. The `SolverAdapter`
+  contract (`src/engines/physics/solver.ts`) needs a snapshot of the same spec. FAE's header of a Rapier snapshot now
+  records the world id, the body, joint, cloth and soft-body counts and the hash of the whole parsed spec, and `restore`
+  refuses a mismatch before Rapier is loaded, with a message in the Jolt adapter's form ("rapier snapshot of … does not
+  belong to … (spec …)"). The hash is `specHash` of `src/engines/physics/fingerprint.ts` (the canonical JSON of the
+  input fingerprint), now shared by both adapters; the Jolt adapter's own copy is gone, with the same value. Snapshots
+  live in memory only (`simulate`'s checkpoints; `simulateCached` takes neither checkpoints nor a resume), so no stored
+  snapshot has the older header, and no version changes. Rapier's own snapshot bytes and every state hash are unchanged:
+  the 15 benchmark scenarios and the windowed-joint foot world, each resumed from checkpoints at steps 1, n/4, n/2, 3n/4
+  and n-1, give the same uninterrupted and resumed state hashes and the same Rapier bytes as before. One world resumes
+  inexactly, before and after: `e2-cloth-drape` resumed at step 360, 540 or 719 of its 720 steps (steps 1 and 180
+  resume exactly) ends in another state than its uninterrupted run. It is not addressed here and is an open item
+  in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Physics). A cut snapshot or flipped solver bytes still end
+  in a `TypeError` ([ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md), Consequences). Test:
+  `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity
+  or a changed body shape)" (on the old code the restore resolved instead of rejecting); the order (refused before the
+  module is loaded) is checked by `tests/physics-rapier-load.test.ts` "refuses a snapshot of another solver or another
+  world before it loads the module" (the module is mocked; the test fails when `loadRapier()` runs before the check).
+- A resume now needs the whole spec unchanged, on Rapier as on Jolt since P18-2: the hash covers every field of the
+  parsed spec, so a spec that differs only in `time.durationS`, `time.sampleHz` or `record` is another world too. The
+  old Rapier `restore` accepted "extend the run": `a4-stack` (5 s) checkpointed at step 120 and resumed as a 5.5 s spec
+  ended in 244d22f0542f260a07b4e50b, the state of a fresh 5.5 s run; it is now refused (`does not belong to`), as the
+  `SolverAdapter` contract asks. No caller resumes into a changed spec.
+- Review of this change: the Rapier header's world record had the form the Jolt adapter checks, so the Jolt `restore`
+  passed a Rapier snapshot of the same spec and ended in a `TypeError` ("Cannot read properties of undefined (reading
+  'map')") where it used to refuse with its own message; a Jolt snapshot given to the Rapier `restore` was refused with
+  a message that named the same world and hash on both sides. No caller mixes the two solvers. Both headers now name the
+  adapter that wrote them (`solver`: `rapier` or `jolt`), and each `restore` refuses any other before it checks the
+  world, also a header with no solver (an older one, or not FAE's): "not a jolt snapshot (a rapier snapshot of
+  a4-stack)", "not a rapier snapshot (no solver in its header)" (`snapshotOrigin`, `src/engines/physics/solver.ts`). The
+  Jolt header gains the field too; snapshots live in memory only, so none has the older header. Test:
+  `tests/physics-jolt.test.ts` "refuses a snapshot of the other solver, or with no solver in its header, with a message
+  that names it" (on the previous head the Jolt restore of a Rapier snapshot ended in that `TypeError`).
+
+### Graphify review 6 of pull request 18 (0a66ef9)
+
+- P18-17, STILL_OPEN (pre-existing since `a4f8fb8`; `main` has it), fixed in `94ea894`: with recordings of their own
+  for some lines and a continuous take for the others, the `file` provider aligned every line of the script with the
+  take, including the lines that have their own file and are never cut from it. A take that held only the other lines
+  failed the audio stage ("recorded take: line S01-0 not found reliably (score 0.00, …)") after the preflight had said
+  the take is aligned "to the other line(s)". It now aligns only the lines without a file of their own, and the key of
+  the alignment report covers those lines, so a report made while a line had its own file is not reused once that
+  file is gone. Folded into the unreleased audio engine 2.0.3 (contract unchanged); no shot key changes, and
+  `NARRATION_VERSION` is unchanged for the same reason as P18-1 (no project has a `voice/` folder). Tests:
+  `tests/voice.test.ts` "a line with a file of its own is not aligned: a take that holds only the other line is cut for
+  that line, as the preflight says" (fails on the old code), "a take that holds every line, one of which has a file of
+  its own: the other line is cut from its own segment", "every line has a file of its own: the take is not transcribed
+  and no alignment is written" and, from our review of the fix, "a line file removed between runs in one work dir: the
+  take is aligned again for that line" (it fails when the key covers every line again, which the other cases let
+  pass: the second run read the report that held only S02-0 and refused S01-0).
+- Found by our review of that fix, not by Graphify, and fixed in `86252bb`: a take alignment that failed left its
+  report next to the audio cache (the report is written before the scores are checked), and the next run in the same
+  work dir read that report without checking the scores. That run cut the line from the take at "match 0.00" and
+  delivered it as recorded production narration. A report that is read back is now checked as a fresh alignment is, so
+  the run fails again naming the line; the report stays for diagnosis. Pre-existing since `a4f8fb8`, and still the
+  case after P18-17's fix whenever no line has a file of its own. Audio engine 2.0.3 (contract unchanged); no shot key
+  changes. `NARRATION_VERSION` is unchanged: a line cut that way is cached under the key of the recordings, and with
+  the same recordings the stage now fails before it reads a cached line. Test: "fails again on the next run: the report
+  it left is read with its scores checked, never cut from at a low match" (on the old code the second run resolved and
+  delivered "recorded take take.wav 0.00–1.00 s (match 0.00, cleaned)").
+- P18-14, FALSE_POSITIVE: the integration-render skip check reads its reports from `process.argv.slice(1)`, which with
+  `node -e` starts at the first report (`process.argv[0]` is the node binary), so `chromium-tests.json` is read. Run
+  on Node 22.23.5, the runner's version, the check printed all four reports with clean ones and exited 1 at the first
+  report when it held a skipped or todo test or no passed test; `slice(2)`, the finding's reading, would have let that
+  pass. `ci.yml` is unchanged; a new test in `8fce545` runs the check as the step writes it on reports in a temporary
+  folder and fails on that `slice(2)` mutant, which the earlier test, reading only the step's text, let pass. Test:
+  `tests/ci-workflow.test.ts` "the skip check, run as the step writes it, reads every report: a skipped or todo test,
+  or no passed test, in any report, the first included, fails it".
+- P18-15, FALSE_POSITIVE: a `voice/` folder that exists but cannot be listed makes `voiceRecordings` throw the
+  permission error (`EACCES`, naming the folder), as the audio stage on `main` does when it lists the folder; no
+  description promised `undefined` for it, and answering "no recordings" would hide the cause behind a false "no
+  voice/ folder". The preflight reports its narration check as one that could not run (a warning, as for any probe that
+  throws), and the audio stage fails naming the folder. The descriptions of `voiceRecordings` and `kindOf` now say what
+  happens (`216f1e7`, comments only). No test: the container runs as root, which lists a mode-000 folder; a probe as
+  another user threw `EACCES`.
+- P18-16, FALSE_POSITIVE: the render-stage parity test compares the `sha256` of each shot's state, which
+  `renderOneShot` takes from the shot file on disk after the render (`fileSha256`), in an output folder of each pass's
+  own; equal hashes are byte-identical files. Unchanged.
 
 ### Graphify review 5 of pull request 18 (d273efd)
 
@@ -230,11 +319,16 @@ numbered section means it is not tagged; tags and releases are the owner's.
   stage's `existsSync` would find it and the preflight's listing would not (read from the code, not run here). One
   helper, `voiceRecordings()` (audio engine 2.0.1, contract 1.1.0, additive), now names a line's recording and the
   takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` was then no line's recording on
-  any file system; see P18-10). Tests: `tests/preflight.test.ts` "a line recorded with an upper-case extension
-  (S01-0.WAV) is that line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an
-  upper-case extension, and the preflight agrees on every name". `NARRATION_VERSION` is unchanged (accepted edge case):
-  a line cut from a take and cached by the old code, for a project that also has such a file, would be reused until the
-  files in `voice/` change; that needs a cache made in the same container, and no project has a `voice/` folder.
+  any file system; see P18-10). With two extensions for one line, the `VOICE_FILE_EXT` order now wins over letter case
+  (`S01-1.flac` and `S01-1.WAV`: the audio stage uses `S01-1.WAV`, where the old lookup used `S01-1.flac`), and a
+  lower-case line id (`s01-0.wav`) was still refused by both the audio stage ("No recorded voice for line S01-0") and
+  the preflight ("no recording for 1 of 1 line(s) (S01-0)"), as before this fix (both checked with a probe on Linux);
+  P18-10 (`229c526`, above) later made it that line's recording. Tests: `tests/preflight.test.ts` "a line
+  recorded with an upper-case extension (S01-0.WAV) is that line’s recording, as in the audio stage" and
+  `tests/voice.test.ts` "uses a line recorded with an upper-case extension, and the preflight agrees on every name".
+  `NARRATION_VERSION` is unchanged (accepted edge case): a line cut from a take and cached by the old code, for a
+  project that also has such a file, would be reused until the files in `voice/` change; that needs a cache made in the
+  same container, and no project has a `voice/` folder.
 - P18-2, STILL_OPEN (fixed): the Jolt adapter restored a snapshot of a changed world with the same id and body and joint
   counts (other gravity, a resized body). The snapshot header now carries a hash of the whole parsed spec and `restore`
   refuses another one. The Rapier adapter's `restore` checks no spec at all; it is unchanged here (reported). Test:

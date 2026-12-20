@@ -166,6 +166,13 @@ Measurements: [physics/benchmarks/garment-regressions.json](physics/benchmarks/g
 - **Equipment.** Hand-held parts are an interface only (no dynamic grasp until Part IV); `kinematic` and
   `transform-driven` mounts are not simulated ([physics/EQUIPMENT_ATTACHMENT.md](physics/EQUIPMENT_ATTACHMENT.md)).
 - **Determinism** is tested on one machine. Equality of results across machines: NOT VERIFIED.
+- **A resumed cloth run can end elsewhere.** `e2-cloth-drape` (Rapier cloth) resumed from a checkpoint at step 360, 540
+  or 719 of its 720 steps ends in another state than its uninterrupted run; checkpoints at steps 1 and 180 resume
+  exactly. The other 14 benchmark scenarios and the windowed-joint foot world resume exactly from steps 1, n/4, n/2,
+  3n/4 and n-1. The same before and after the Rapier restore check of the follow-up of P18-2
+  ([CHANGELOG](../CHANGELOG.md)). Cause not investigated: OPEN. Only validation resumes a run (the
+  `f2-determinism-mixed` scenario's QC and `scripts/physics-audit/jolt-vs-rapier.ts`); `simulateCached`, the path a
+  stage uses, takes neither checkpoints nor a resume.
 - **Results do not survive the container.** Garment results and dressed exports live under `output/`; a new container
   solves again, and the re-run tests on real exports are SKIPPED without them (as in CI).
 

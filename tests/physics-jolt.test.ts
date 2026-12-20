@@ -339,6 +339,43 @@ describe('Jolt adapter: determinism, snapshots and reset', () => {
   );
 
   it(
+    'refuses a snapshot of the other solver, or with no solver in its header, with a message that names it',
+    async () => {
+      const spec = parseWorld(rigidMixed);
+      const r = await rapierAdapter.create(spec);
+      const fromRapier = r.snapshot();
+      r.dispose();
+      const j = await joltAdapter.create(spec);
+      const fromJolt = j.snapshot();
+      j.dispose();
+      // a header only, as an older snapshot had it (no solver, no world) or as JSON null
+      const header = (meta: unknown) => {
+        const m = new TextEncoder().encode(JSON.stringify(meta));
+        const out = new Uint8Array(4 + m.length);
+        new DataView(out.buffer).setUint32(0, m.length, true);
+        out.set(m, 4);
+        return out;
+      };
+      await expect(joltAdapter.restore(spec, fromRapier)).rejects.toThrow('not a jolt snapshot (a rapier snapshot of f2-rigid)');
+      await expect(rapierAdapter.restore(spec, fromJolt)).rejects.toThrow('not a rapier snapshot (a jolt snapshot of f2-rigid)');
+      for (const meta of [{ stepIndex: 0 }, null]) {
+        await expect(joltAdapter.restore(spec, header(meta))).rejects.toThrow('not a jolt snapshot (no solver in its header)');
+        await expect(rapierAdapter.restore(spec, header(meta))).rejects.toThrow('not a rapier snapshot (no solver in its header)');
+      }
+      // each still restores its own
+      for (const [adapter, snap] of [
+        [joltAdapter, fromJolt],
+        [rapierAdapter, fromRapier],
+      ] as const) {
+        const again = await adapter.restore(spec, snap);
+        again.step(1 / spec.time.stepHz);
+        again.dispose();
+      }
+    },
+    T,
+  );
+
+  it(
     'refuses a snapshot of a changed world with the same id and counts (gravity, a body’s shape)',
     async () => {
       const spec = parseWorld(rigidMixed);

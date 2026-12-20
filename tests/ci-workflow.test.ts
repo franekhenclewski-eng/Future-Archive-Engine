@@ -1,4 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -32,7 +35,8 @@ import { describe, expect, it } from 'vitest';
  *   pipeline-run, render-stage-parity and continuity-runtime each in a vitest run of its own, the other files
  *   together at most two at a time (`--maxWorkers`); every run is made (`|| rc=1`), the skip check reads every run's
  *   JSON report and the step fails at the end (`exit "$rc"`); the job's limit is at least 75 minutes
- *   (docs/TESTING.md);
+ *   (docs/TESTING.md); the skip check, run with node as the step writes it on reports in a temporary folder, prints
+ *   every report and fails on a skipped or todo test, or no passed test, in any of them, the first included;
  * - Dependabot updates npm and the action pins, each grouped.
  */
 
@@ -905,5 +909,44 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     const at_ = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
     expect(at_(/npx playwright install --with-deps chromium/)).toBeGreaterThan(-1);
     expect(at_(/npm run build:runtime/)).toBeLessThan(job.steps.indexOf(step));
+  });
+
+  it('the skip check, run as the step writes it, reads every report: a skipped or todo test, or no passed test, in any report, the first included, fails it', () => {
+    const job = ci.jobs.find((j) => j.id === 'integration-render')!;
+    const lines = job.steps.flatMap((s) => s.script).map((l) => l.text);
+    const lastRun = lines.indexOf(lines.filter((l) => /^npx vitest run /.test(l)).at(-1)!);
+    const guard = lines.slice(lastRun + 1).find((l) => /numPendingTests/.test(l) && /process\.exit\(1\)/.test(l));
+    // node -e "<program>" "$RUNNER_TEMP/<report>" …: in double quotes, bash passes the program as written when it holds
+    // no $, ` or \ (with -e, process.argv[1] is the first report)
+    const parts = /^node -e "([^"]*)"((?: "\$RUNNER_TEMP\/[\w.-]+\.json")+)$/.exec(guard ?? '');
+    expect(parts, guard).not.toBeNull();
+    const [, program, args] = parts!;
+    expect(program).not.toMatch(/[$`\\]/);
+    const names = [...args.matchAll(/"\$RUNNER_TEMP\/([\w.-]+\.json)"/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(1);
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'fae-ci-skip-check-'));
+    try {
+      const files = names.map((n) => path.join(tmp, n));
+      const clean = { numPassedTests: 3, numPendingTests: 0, numTodoTests: 0 };
+      const check = (report: (i: number) => typeof clean) => {
+        files.forEach((f, i) => writeFileSync(f, JSON.stringify(report(i))));
+        const r = spawnSync(process.execPath, ['-e', program, ...files], { encoding: 'utf8' });
+        return { status: r.status, out: r.stdout.trim().split('\n') };
+      };
+      const passed = (f: string) => `${f}: 3 passed, 0 skipped`;
+      // every report is printed, in order, and the check passes
+      expect(check(() => clean)).toEqual({ status: 0, out: files.map(passed) });
+      // a skipped test in any report fails the check at that report: the first, the last and those between
+      for (const [k, f] of files.entries())
+        expect(
+          check((i) => (i === k ? { ...clean, numPendingTests: 2 } : clean)),
+          f,
+        ).toEqual({ status: 1, out: [...files.slice(0, k).map(passed), `${f}: 3 passed, 2 skipped`] });
+      // a todo test, or no passed test, in the first report fails it too
+      expect(check((i) => (i === 0 ? { ...clean, numTodoTests: 1 } : clean))).toEqual({ status: 1, out: [`${files[0]}: 3 passed, 1 skipped`] });
+      expect(check((i) => (i === 0 ? { ...clean, numPassedTests: 0 } : clean))).toEqual({ status: 1, out: [`${files[0]}: 0 passed, 0 skipped`] });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

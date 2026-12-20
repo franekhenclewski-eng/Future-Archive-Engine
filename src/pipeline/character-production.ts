@@ -5,14 +5,16 @@
  *
  *  - `inspectCharacters` reads only: what exists on disk, what would be generated, what is refused, what each renderer
  *    would draw and what it would stand in for. Nothing is generated, built or written.
- *  - `prepareCharacters` refuses what the validator and the rig check refuse, then does what the render stage does
- *    today, with the same functions in the same order (`ensureGeneratedBodies` when the cast has a generated body,
- *    `prepareIdentityModels` when a shot of the run is drawn by Three.js), and returns the contracts with the `models`
- *    the render stage passes on. It re-implements none of them.
+ *  - `prepareCharacters` refuses what the validator and the rig check refuse, then does what the render stage did
+ *    before it called it, with the same functions in the same order (`ensureGeneratedBodies` when the cast has a
+ *    generated body, `prepareIdentityModels` when a shot of the run is drawn by a backend that draws the shared models:
+ *    Three.js), and returns the contracts with the `models` the render stage passes on. It re-implements none of them.
  *
- * Not wired: the render stage still makes the two calls itself, so no production run changes (the run wiring is a later
- * package). Production code here loads no validation-only engine: `UPSTREAM_ENGINES` reads their manifests through the
- * engine registry, as src/pipeline/engines.ts does.
+ * Wired (Stage III Part VI, global stage 4): the render stage makes one `prepareCharacters` call instead of the two
+ * calls, takes the `models` it returns and writes the record to the run's `characters.json`; preflight inspects the
+ * cast (`characters.contract`) and QC reports the record (`character-contract`, src/pipeline/character-qc.ts).
+ * Production code here loads no validation-only engine: `UPSTREAM_ENGINES` reads their manifests through the engine
+ * registry, as src/pipeline/engines.ts does.
  *
  * Every refusal names the cast member, the spec field, the reason (the existing function's own words) and a remedy, and
  * `prepareCharacters` throws them together as one `CharacterPreparationError` (a `PermanentError`: retrying cannot fix
@@ -27,7 +29,7 @@ import { paths } from '../core/paths.js';
 import type { GateRecord } from '../core/generation/artifact.js';
 import { Logger } from '../core/logger.js';
 import { PROTECTED_PRODUCTIONS } from '../core/delivery.js';
-import { cinematicIdentitiesEnabled, cyclesEnabled, loadRenderConfig } from '../core/config.js';
+import { cinematicIdentitiesEnabled, cyclesEnabled, loadRenderConfig, type RenderBackendName } from '../core/config.js';
 import {
   PRODUCTION_RENDERERS_DRAW_APPEARANCE,
   PRODUCTION_RIG_BONES,
@@ -58,8 +60,9 @@ import { ensureGeneratedBodies, inspectGeneratedBody, refusingGates, type Genera
 import { prepareIdentityModels } from './identity-models.js';
 import { cyclesCandidates } from './backends.js';
 import { PermanentError } from './cache.js';
-import { makehumanRoot } from './appearance.js';
+import { makehumanRoot } from './makehuman.js';
 import { ENGINES } from './engines.js';
+import { runModeActivation, type EngineManifest } from '../core/engine.js';
 
 export const CHARACTER_PREPARATION_SCHEMA = 'fae.character.preparation/1' as const;
 
@@ -73,28 +76,41 @@ function deepFreeze<T>(o: T): T {
   return o;
 }
 
-const manifestOf = (id: string) => {
-  const m = ENGINES.find((e) => e.id === id);
-  if (!m) throw new Error(`engine registry has no "${id}" manifest`);
-  return m;
-};
-const upstream = (id: string, flag: string, limitations: LimitationId[]): UpstreamRef => {
-  const m = manifestOf(id);
-  return { engine: id, ref: `${m.id}@${m.version}`, contract: m.contract, flag, consumed: false, limitations };
-};
+/** The open limitations the contract refers to for each validation-only engine a character depends on (by engine id). */
+export const UPSTREAM_LIMITATIONS: Readonly<Record<string, readonly LimitationId[]>> = deepFreeze({
+  deformation: ['H1', 'H2', 'C10'],
+  motion: ['motion-running', 'motion-grasp'],
+  physics: ['C5'],
+  'character-detail': ['hair-dynamics'],
+});
 
 /**
- * The four validation-only engines a character depends on upstream, and that a production run does not load: their
- * flag's name, `consumed: false`, and the open limitations the contract refers to. Version and contract come from the
- * manifests the engine registry imports. A static table on purpose: tests/character-production.test.ts imports the four
- * flag constants and holds `consumed` equal to each.
+ * The name of a run-mode engine's production flag, from its run-mode variable (ADR-048): `FAE_GARMENT_PHYSICS` →
+ * `PRODUCTION_STAGES_USE_GARMENT_PHYSICS`. Each engine's `modes.ts` exports the flag under that name, with the value of
+ * its manifest's `activation.production` (tests/character-production.test.ts holds both).
  */
-export const UPSTREAM_ENGINES: readonly UpstreamRef[] = deepFreeze([
-  upstream('deformation', 'PRODUCTION_STAGES_USE_DEFORMATION', ['H1', 'H2', 'C10']),
-  upstream('motion', 'PRODUCTION_STAGES_USE_MOTION', ['motion-running', 'motion-grasp']),
-  upstream('physics', 'PRODUCTION_STAGES_USE_GARMENT_PHYSICS', ['C5']),
-  upstream('character-detail', 'PRODUCTION_STAGES_USE_CHARACTER_DETAIL', ['hair-dynamics']),
-]);
+export const productionFlagOf = (env: string): string => `PRODUCTION_STAGES_USE_${env.replace(/^FAE_/, '')}`;
+
+/**
+ * The validation-only engines a character depends on upstream, derived from the engine registry: every engine whose
+ * manifest is switched by a run mode (`activation.switch: 'run-mode'`, ADR-048), in the registry's order, with its
+ * version and contract, its production flag's name, `consumed` equal to the manifest's `activation.production` and the
+ * limitations of `UPSTREAM_LIMITATIONS` (none for an engine it does not name; the test requires an entry for each).
+ */
+export function upstreamEngines(manifests: readonly EngineManifest[] = ENGINES): UpstreamRef[] {
+  return manifests
+    .filter((m) => m.activation?.switch === 'run-mode')
+    .map((m) => {
+      const a = runModeActivation(m);
+      return { engine: m.id, ref: `${m.id}@${m.version}`, contract: m.contract, flag: productionFlagOf(a.env), consumed: a.production, limitations: [...(UPSTREAM_LIMITATIONS[m.id] ?? [])] };
+    });
+}
+
+/**
+ * The validation-only engines a character depends on upstream, which a production run does not load: the registry's
+ * run-mode engines (`upstreamEngines()`), read once and deep-frozen.
+ */
+export const UPSTREAM_ENGINES: readonly UpstreamRef[] = deepFreeze(upstreamEngines());
 const upstreamOf = (id: string) => UPSTREAM_ENGINES.filter((u) => u.engine === id);
 
 /** The skeleton both the macro build (mh.py) and the body generator (body_gen.py) build from. */
@@ -122,7 +138,8 @@ export function readRigSource(dir: string = makehumanRoot()): RigSource {
 }
 
 export interface ShotBackendChoice {
-  backend: 'threejs' | 'cycles';
+  /** the backend's name (the render stage hands its plan over as it is, whatever backends the registry holds) */
+  backend: RenderBackendName;
   fallback?: string;
 }
 
@@ -133,6 +150,11 @@ export interface CharacterPreparationOptions {
   backends?: { shots: Record<string, ShotBackendChoice> };
   /** the shots of the run (`--shot`); every shot when absent */
   only?: readonly string[];
+  /**
+   * whether a shot's backend draws the shared identity models (the render stage passes its registry's `models`); default:
+   * the shot is drawn by Three.js. The identity models are prepared when a shot of the run is.
+   */
+  drawsModels?: (shot: string) => boolean;
   log?: Logger;
   env?: NodeJS.ProcessEnv;
   /** look approvals (config/characters/look-approvals.json when absent) */
@@ -256,7 +278,7 @@ function runOf(spec: ProductionSpec, opts: CharacterPreparationOptions) {
     backendSource,
     backendOf,
     modelsOn: cinematicIdentitiesEnabled(env),
-    needModels: shots.some((s) => backendOf(s.id).backend === 'threejs'),
+    needModels: shots.some((s) => (opts.drawsModels ? opts.drawsModels(s.id) : backendOf(s.id).backend === 'threejs')),
     rig: readRigSource(),
     approvals: opts.approvals ?? loadLookApprovals(),
   };

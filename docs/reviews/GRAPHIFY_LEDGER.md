@@ -172,8 +172,8 @@ each `Later:` note in order, the latest deciding, and then each `State:` note th
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
-  `9aa19c5`) and reviews 1 to 5 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`); "Metrics" below
-  counts their findings and rows. A row is one distinct finding (a row whose text is
+  `9aa19c5`) and reviews 1 to 6 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`, `0a66ef9`);
+  "Metrics" below counts their findings and rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
@@ -192,31 +192,31 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 58; coverage complete 7, partial 23, unknown 28; status completed 43, unfinished 15 |
+| Reviews recorded | 59; coverage complete 7, partial 24, unknown 28; status completed 43, unfinished 16 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 238 = 222 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 201 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 155: 111 real defects, 38 false claims, 6 unconfirmed |
-| Decided claims that held | 111 of 149 (74 %) |
-| Claims by state | DETECTED 6, TRIAGED 10, FIXED 26, VERIFIED 75, FALSE_POSITIVE 38 |
-| Rows by state | DETECTED 6, TRIAGED 10, FIXED 30, VERIFIED 82, FALSE_POSITIVE 73 |
+| Findings as Graphify counted them | 242 = 226 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 205 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 159: 112 real defects, 41 false claims, 6 unconfirmed |
+| Decided claims that held | 112 of 153 (73 %) |
+| Claims by state | DETECTED 6, TRIAGED 10, FIXED 27, VERIFIED 75, FALSE_POSITIVE 41 |
+| Rows by state | DETECTED 6, TRIAGED 10, FIXED 31, VERIFIED 82, FALSE_POSITIVE 76 |
 | Open | 16 claims, 16 rows, 40 findings as Graphify counted them |
-| New in pull request 18 | 13 claims (13 rows) |
+| New in pull request 18 | 17 claims (17 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 75 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 6 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 17 claims, and 9 cleanup claims with no test that fails before the cleanup |
-| False positives | 38 claims (73 rows) |
+| Fixed, not verified | 18 claims, and 9 cleanup claims with no test that fails before the cleanup |
+| False positives | 41 claims (76 rows) |
 | Repeat rows, not counted again | 46 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 30, SIMILAR_DIFFERENT_CAUSE 2 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 30, SIMILAR_DIFFERENT_CAUSE 3 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 910 of 5330 (17 %) in 32 reviews |
+| Files inspected, where a review gives both counts | 924 of 5344 (17 %) in 33 reviews |
 | Outstanding high-risk (P0, P1) | open 2, accepted 0; open with unknown severity 7 |
-| Evidence of rows | test 112, test-missing 0, test-file 29, typecheck 4, probe 22, none 34 |
+| Evidence of rows | test 114, test-missing 0, test-file 29, typecheck 4, probe 24, none 34 |
 
 - Open high-risk: P13-2, R8-P1-production-447.
 - Accepted risks: none.
 - Reopened: none.
-- Fixed, not verified: P18-11, P18-12, P18-13, P18-9, P18-10, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P18-17, P18-11, P18-12, P18-13, P18-9, P18-10, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -264,12 +264,44 @@ with it.
 
 Stage III Part VI (global stage 4), intermediate: production orchestration, packages X1 to X13, X15 and X16, and the
 Jolt adapter. Graphify's first review covered only part of the change, its findings were on its own review page and
-in its check run but in no review comment on GitHub, and its next four reviews looked only at what was pushed after
+in its check run but in no review comment on GitHub, and its next five reviews looked only at what was pushed after
 the one before; so no review of this pull request is a complete audit of it. Our triage of reviews 1 to 3 is in the
 pull request comment
 [7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037), of
 review 4 in [7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245),
-and of review 5 in [7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529).
+of review 5 in [7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529),
+and of review 6 in [7894487670](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7894487670).
+
+### Review 6 of `0a66ef9`
+
+Reviewed SHA `0a66ef97c212d480d0b4e68712bc9ad8f1794b26`, requested in our comment 7893738157. Inline review 6432280117
+(P18-14); summary review 6430381021, rewritten for this commit (its `commit_id` still names `87449b1`), which links
+P18-14 and carries P18-15 to P18-17; check run 156365219156 ("Graphify", neutral): 3/5, "review before merging", high
+impact, "4 P2 bugs · 1 preexisting"; formal verification 1 of 2 changed functions verified (1 vacuous:
+`preflightDetail`). Graphify looked for new problems only in what was pushed since `d273efd`: 14 of 14 changed files
+inspected, 230 changed files that were unchanged since then not reviewed again, 75 non-source files not reviewed, and 3
+earlier findings not re-checked ("3 not re-checked"). The summary review says that the review stopped early and that
+its findings are from the part that ran, and the check keeps the earlier findings because it "did not report complete
+changed-file coverage". Tests were not run by Graphify. Graphify reported 4 findings ("4 P2 bugs" in the check run; the
+summary review labels P18-14 to P18-16 "Risk" and P18-17 "Nit", marked "preexisting"); as in reviews 1 to 5, the
+coupling hotspots that the check lists (144 functions, "each is listed as a finding") are not counted as findings. By
+our check P18-15 and P18-17 both name code that `main` has: P18-17's alignment since `a4f8fb8`, and the unguarded
+listing of `voice/` behind P18-15 in `main`'s `recorded.ts`. No finding repeats an earlier row: P18-15 is about the
+function of P18-11 and P18-13, with another claim. Our review of the P18-17 fix found a related defect that Graphify did
+not raise, fixed in `86252bb` and recorded in the CHANGELOG, not in this table, which holds Graphify's findings: a take
+alignment that failed left its report, and the next run in the same work folder read it without checking the scores and
+cut the line from the take at "match 0.00". Test titles of this review are quoted as they read at `86252bb`.
+
+Coverage: status unfinished; scope incremental since `d273efd`; changed 14; inspected 14; not inspected 0; non-source 75; complete no; findings 4 (4 P2 bugs, 1 preexisting: P18-17); re-checked unknown; not re-checked 3; re-raised none; source check run 156365219156, ledger prose (scope, changed, inspected, not inspected, non-source, re-raised), Graphify coverage flag incomplete (the check run did not report complete changed-file coverage).
+
+Severity: P18-14 P2, P18-15 P2, P18-16 P2, P18-17 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-14 | `.github/workflows/ci.yml`:133, the integration-render skip check (`node -e`, `process.argv.slice(1)`) | The skip check reads its reports from `process.argv.slice(1)`, so it never reads the first one (`chromium-tests.json`) and a skipped test there goes unnoticed | FALSE_POSITIVE | With `node -e` there is no script path: `process.argv[0]` is the node binary and `process.argv[1]` the first argument after the program (as the finding itself says), so `slice(1)` starts at the first report. The program taken from line 133 and run on Node 22.23.5, the version `actions/setup-node` gives the runner (a probe kept in a scratch copy, not committed): with clean reports it printed all four, `chromium-tests.json` first, and exited 0; with 2 skipped tests in the first report it printed "…/chromium-tests.json: 3 passed, 2 skipped" and exited 1, and so did a todo test or no passed test there; the finding's reading, `slice(2)`, exits 0 on a skipping first report. Real CI agrees: in both CI runs of `0a66ef9`, the integration-render step of job 156367449839 printed "/home/runner/work/_temp/chromium-tests.json: 41 passed, 0 skipped" first, then the pipeline-run, render-stage-parity and continuity reports (1, 1 and 3 passed, 0 skipped), and job 156367472994 printed the same four lines. `ci.yml` unchanged. Pinned since `8fce545` by `tests/ci-workflow.test.ts` "the skip check, run as the step writes it, reads every report: a skipped or todo test, or no passed test, in any report, the first included, fails it", which runs the program as the step writes it on reports in a temporary folder; with `argv.slice(2)` in `ci.yml` it fails (the clean case prints three reports instead of four), while the earlier test, which reads only the step's text, passes | [r4994820209](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#discussion_r4994820209) | yes |
+| P18-15 | `src/engines/audio/tts/voice-files.ts`:40, `voiceRecordings` | A `voice/` folder that exists but cannot be listed (a permission error) makes `voiceRecordings` throw from `readdirSync`, though a description promises `undefined` for a folder that cannot be read | FALSE_POSITIVE; SIMILAR to P18-11, P18-12 and P18-13 | The throw is real and is the intended answer, and no description promised `undefined` for it: at `0a66ef9` the description of `voiceRecordings` gives `undefined` only when the project has no `voice/` folder (a `voice` that is a file is none), and "cannot be read" was in that of `kindOf` (:11), about a path whose `stat` fails, which a mode-000 folder's does not. A probe as uid 65534 on a mode-000 `voice/` (kept in a scratch copy, not committed): `kindOf` answered a folder, and `voiceRecordings`, the `file` provider's `available()`, the preflight's `recordedTakes` and the audio stage's `prepareNarration` threw "EACCES: permission denied, scandir '…/voice'"; the `preflight` command reported "WARN audio.narration: the check could not run: EACCES …" (a probe that throws is a warning, ADR-038) and the audio stage fails naming the folder, with no other voice put in its place. Pre-existing: `main` lists `voice/` the same way in `recorded.ts`. Graphify's suggestion (answer no recordings) is not taken: it would hide the cause behind a false "no voice/ folder" or "TTS provider "file" is not available". The descriptions of `voiceRecordings` and `kindOf` now say what happens (`216f1e7`, comments only). No committed test: the container runs as root, which lists a mode-000 folder. Link (2026-12-20): SIMILAR to P18-11, P18-12 and P18-13, the same function with another claim: here a `voice/` folder that exists but cannot be listed, whose permission error is the intended answer; there a `voice` that is a file, a folder named like a recording, and the description of an empty folder | [comment 7894487670](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7894487670) | n/a |
+| P18-16 | `tests/render-stage-parity.test.ts`:92, `comparable` | The parity test compares the `sha256` that the run state records for each shot, not the shot files on disk, so it does not prove that the files are byte-identical | FALSE_POSITIVE | The recorded `sha256` is the hash of the shot file on disk: `renderOneShot` sets it to `fileSha256(r.file)` (`src/pipeline/shot-render.ts`:189) once the backend has written and verified the shot's own file (another file is a permanent error, :172), and the Three.js writer encodes to a partial file that it renames only after ffmpeg has exited (`src/engines/render/host/render-shot.ts`:265 to 286). Each pass renders into an output folder of its own (`FAE_OUTPUT_DIR`, which `paths.output` reads at each use), every shot rendered and none reused (the test checks `renderStats.rendered`), and nothing writes a shot file after its hash is taken. A probe at `0a66ef9` with the real path, state and production modules (kept in a scratch copy, not committed): `fileSha256` equals the SHA-256 of the file's bytes, and each pass's state is a file of its own, empty at the start, that reads back what that pass wrote. Equal hashes are byte-identical files, so hashing the files again would compute the same values. Unchanged; the parity test is Chromium-gated and was not run for this triage | [comment 7894487670](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7894487670) | n/a |
+| P18-17 | `src/engines/audio/tts/recorded.ts`:124, `recordedProvider` (`prepare`) | With recordings of their own for some lines and a continuous take for the others, `prepare` aligns every line with the take, so a line that has its own file scores low and the audio stage fails ("not found reliably") | STILL_OPEN | Pre-existing since `a4f8fb8`, which added `prepare` (`main` has the same code): it skipped the take only when every line had a file and otherwise aligned the whole script with it, though `synthesize` never cuts a line that has its own file from the take and the preflight says the take is aligned "to the other line(s)". Reproduced by the regression test on the old code: "recorded take: line S01-0 not found reliably (score 0.00, …)". Fixed in `94ea894`: `prepare` aligns only the lines without a file of their own, and the key of its alignment report covers those lines; audio engine 2.0.3 (unreleased); shot keys and `NARRATION_VERSION` unchanged. Tests `tests/voice.test.ts` "a line with a file of its own is not aligned: a take that holds only the other line is cut for that line, as the preflight says" (fails on the old code), "a take that holds every line, one of which has a file of its own: the other line is cut from its own segment" and "every line has a file of its own: the take is not transcribed and no alignment is written" (both pass on the old code too: they pin kept behaviour) and, from our review of the fix (`86252bb`), "a line file removed between runs in one work dir: the take is aligned again for that line" (fails when the key covers every line again, which the other cases let pass) | [comment 7894487670](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7894487670) | n/a |
 
 ### Review 5 of `d273efd`
 
@@ -361,7 +393,7 @@ Severity: P18-1 P2, P18-2 P2, P18-3 P2, P18-4 cleanup, P18-5 cleanup.
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | P18-1 | `src/pipeline/preflight.ts`:398, `recordedTakes` | A recording with an upper-case extension (`voice/S01-0.WAV`) is reported as a missing line | STILL_OPEN State: VERIFIED in `b31b640` (`tests/preflight.test.ts` "a line recorded with an upper-case extension (S01-0.WAV) is that line’s recording, as in the audio stage" fails at `1e26298`) State: VERIFIED in `b31b640` (`tests/voice.test.ts` "uses a line recorded with an upper-case extension, and the preflight agrees on every name" fails at `1e26298`) | A probe at `1e26298`: the audio stage refused it too ("No recorded voice for line S01-0"), because both looked a line up with a lower-case extension only and both kept such a file out of the takes, so it was neither a line nor a take. Fixed in `a45e465`: one helper, `voiceRecordings`, finds the line files and the takes for both the audio stage and the preflight; the extension may be in any letter case, the line id is exact. Tests `tests/preflight.test.ts` "a line recorded with an upper-case extension (S01-0.WAV) is that line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an upper-case extension, and the preflight agrees on every name" (both fail on the old code) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
-| P18-2 | `src/engines/physics/adapters/jolt.ts`:1090, `joltAdapter.restore` | Restore checks only the world id and the body and joint counts, so a snapshot is restored into a changed world with the same id and counts | STILL_OPEN State: VERIFIED in `b31b640` (`tests/physics-jolt.test.ts` "refuses a snapshot of a changed world with the same id and counts (gravity, a body’s shape)" fails at `a45e465`) | A probe at `1e26298`: Jolt restored a snapshot into a world with another gravity and into one whose first box was twice as large. Fixed in `19711bb`: the snapshot records a hash of the canonical world spec, and restore refuses another id, other counts or another hash. Test `tests/physics-jolt.test.ts` "refuses a snapshot of a changed world with the same id and counts (gravity, a body’s shape)" (fails on the old code). The Rapier adapter's restore checks nothing of the spec either; outside this finding, a follow-up for the next Part VI pull request | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
+| P18-2 | `src/engines/physics/adapters/jolt.ts`:1090, `joltAdapter.restore` | Restore checks only the world id and the body and joint counts, so a snapshot is restored into a changed world with the same id and counts | STILL_OPEN State: VERIFIED in `b31b640` (`tests/physics-jolt.test.ts` "refuses a snapshot of a changed world with the same id and counts (gravity, a body’s shape)" fails at `a45e465`) | A probe at `1e26298`: Jolt restored a snapshot into a world with another gravity and into one whose first box was twice as large. Fixed in `19711bb`: the snapshot records a hash of the canonical world spec, and restore refuses another id, other counts or another hash. Test `tests/physics-jolt.test.ts` "refuses a snapshot of a changed world with the same id and counts (gravity, a body’s shape)" (fails on the old code). The Rapier adapter's restore checks nothing of the spec either; outside this finding, a follow-up for the next Part VI pull request. Later, at `8c71a93`: that follow-up is fixed in `d8a10d8` (the Rapier snapshot records the canonical world spec and its hash, and restore refuses another world) and `8c71a93` (both snapshot headers name their solver, and each adapter refuses the other's snapshot or one with no solver); tests `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity or a changed body shape)", `tests/physics-jolt.test.ts` "refuses a snapshot of the other solver, or with no solver in its header, with a message that names it" and `tests/physics-rapier-load.test.ts` "refuses a snapshot of another solver or another world before it loads the module" | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
 | P18-3 | `src/lib/media/frames.ts`:195, `pngComplete` | A kept frame counts as complete when the PNG signature, an IHDR label of the right size and the text IEND at the end are there, without a walk of the chunks | STILL_OPEN State: VERIFIED in `b31b640` (`tests/frames.test.ts` "walks the chunks: IHDR first, image data, IEND last and at the end; a forged or broken structure is no frame" fails at `19711bb`) | The old code accepted 5 of 7 forged files (among them IHDR and IEND only, a chunk that runs past the end, IEND before the image data). Fixed in `5566fa5` and `61bc04e`: `pngComplete` walks the chunks and needs IHDR first (13 bytes), at least one IDAT with data, IEND last and empty, ending exactly at the end of the file. Every one of 8,044 real frames (Chromium, Blender Cycles, ffmpeg) is still accepted. Test `tests/frames.test.ts` "walks the chunks: IHDR first, image data, IEND last and at the end; a forged or broken structure is no frame" (fails on the old code, and its "IDAT with no data" case on `5566fa5`) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
 | P18-4 | `src/pipeline/preflight.ts`:902, the `renderer.blender` check | With no production Blender, a run with both Cycles shots and identity models to build gets two findings with the same id, subject and remedy | STILL_OPEN (cleanup) State: VERIFIED in `b31b640` (`tests/preflight.test.ts` "Cycles shots and identity models without a production Blender: one finding for the role, naming each need" fails at `5566fa5`) | Valid: ADR-038 describes the Blender check per role, and every other preflight test reads one finding per role. Fixed in `6824e71`: one finding per role, with the highest severity of its needs and a detail that names each need. Test `tests/preflight.test.ts` "Cycles shots and identity models without a production Blender: one finding for the role, naming each need" (fails on the old code: two findings) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
 | P18-5 | `src/lib/media/encoding.ts`:60, `DELIVERY_LEVEL` | `DELIVERY_LEVEL` repeats the level 4.2 limits of `H264_LEVELS`, so a change to one would leave the other behind | STILL_OPEN (cleanup) State: VERIFIED in `b31b640` (`tests/encode.test.ts` "takes the limits of the delivery level from H264_LEVELS: the level 4.2 limits are written once" fails at `6824e71`) | Fixed in `7766df0`: `DELIVERY_LEVEL` is built from `H264_LEVELS[42]`, the same frozen object with the same keys and values. Test `tests/encode.test.ts` "takes the limits of the delivery level from H264_LEVELS: the level 4.2 limits are written once" (fails on the old code: the limits written twice) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
@@ -1285,9 +1317,10 @@ R8-P1-production-447 is reproduced at HEAD with no fix in this history, and C-24
 R10 is fixed in `e591ed3`, with `2e5c6f9`, both ancestors of this history's head since `part6-integration` was merged
 into the head branch of pull request 18, and its tests pass at `59f5ab3`, so it has left this list (2026-12-20);
 C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of pull request 18 entered this list:
-P18-1 to P18-7 and P18-9 to P18-12 are each fixed with a regression test, P18-13 is a corrected description with a
-test that pins the kept behaviour, P18-8 is a false positive, and the inline threads of P18-8 and P18-9 have our
-replies and are resolved (2026-12-20); P18-11 to P18-13 have no inline thread.
+P18-1 to P18-7, P18-9 to P18-12 and P18-17 are each fixed with a regression test, P18-13 is a corrected description
+with a test that pins the kept behaviour, P18-8, P18-14, P18-15 and P18-16 are false positives (P18-14 with a test
+that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18-14 have our replies and are resolved
+(2026-12-20); P18-11 to P18-13 and P18-15 to P18-17 have no inline thread.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|

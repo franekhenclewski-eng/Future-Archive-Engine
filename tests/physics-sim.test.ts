@@ -9,6 +9,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { simulate } from '../src/engines/physics/simulate.js';
 import { simulateCached } from '../src/engines/physics/cache.js';
+import { rapierAdapter } from '../src/engines/physics/adapters/rapier.js';
 import { parseWorld } from '../src/engines/physics/contracts.js';
 import { SCENARIOS, runScenario } from '../src/engines/physics/scenarios.js';
 import { jointMetrics } from '../src/engines/physics/qc.js';
@@ -45,6 +46,24 @@ describe('physics simulation (Rapier adapter)', () => {
       expect(c.stateHash).toBe(a.stateHash);
       expect(c.resumedFromStep).toBe(60);
       expect(a.contacts.some((p) => p.b === 'ground' || p.a === 'ground')).toBe(true);
+    },
+    T,
+  );
+
+  it(
+    'restore refuses a snapshot of another world (another id; the same id with other gravity or a changed body shape)',
+    async () => {
+      let snap: { step: number; snapshot: Uint8Array } | undefined;
+      const ref = await simulate(tumble, { checkpointSteps: [60], onCheckpoint: (step, snapshot) => (snap = { step, snapshot }) });
+      const spec = parseWorld(tumble);
+      const bigger = tumble.bodies.map((b) => (b.id === 'b0' ? { ...b, colliders: [{ ...b.colliders[0], shape: { type: 'box', halfExtents: [0.08, 0.08, 0.08] } }] } : b));
+      const changed = [parseWorld({ ...tumble, gravity: [0, -1.62, 0] }), parseWorld({ ...tumble, bodies: bigger })];
+      for (const c of changed) expect([c.id, c.bodies.length, c.joints.length]).toEqual([spec.id, spec.bodies.length, spec.joints.length]);
+      await expect(rapierAdapter.restore(parseWorld({ ...tumble, id: 'other' }), snap!.snapshot)).rejects.toThrow(/rapier snapshot of tumble .*does not belong to other/);
+      for (const c of changed) await expect(rapierAdapter.restore(c, snap!.snapshot)).rejects.toThrow(/does not belong to tumble/);
+      await expect(simulate({ ...tumble, gravity: [0, -1.62, 0] }, { resume: snap })).rejects.toThrow(/does not belong to tumble/);
+      // the same world still resumes to the uninterrupted state: the input, the parsed spec, and its JSON round trip
+      for (const same of [tumble, spec, JSON.parse(JSON.stringify(spec)) as unknown]) expect((await simulate(same, { resume: snap })).stateHash).toBe(ref.stateHash);
     },
     T,
   );

@@ -27,6 +27,7 @@ import { DiskAdmissionError } from '../src/pipeline/scheduler.js';
 import type { KeptFrameSet } from '../src/pipeline/resources.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { closeFrames, frameName, prepareFrames, recordFrame } from '../src/lib/media/frames.js';
+import { CHARACTER_PREPARATION_SCHEMA, CharacterPreparationError, prepareCharacters, type CharacterPreparationOptions } from '../src/pipeline/character-production.js';
 
 const ID = 'testbed-temporal-reference';
 const RUNTIME = 'runtime-under-test';
@@ -640,6 +641,58 @@ describe('render stage on the job graph', () => {
     expect(p.heartbeat).toEqual({ everyMs: 5000 });
     expect(p.stage).toBe('render');
     expect(p.at).not.toBe('2026-12-17T00:00:00.000Z');
+  });
+
+  it('prepares the characters in one call, with the plan, the shots of the run and the registry; records it in the run', async () => {
+    const { ctx } = scratchRun({ workers: 1, only: ['S01', 'S02'] });
+    const calls: CharacterPreparationOptions[] = [];
+    const w = world({ backends: (spec) => Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S02' ? CYCLES : ({ backend: 'threejs' } as ShotBackend)])) });
+    await renderStage(ctx, { ...w.deps, prepareCharacters: (spec, o) => (calls.push(o), prepareCharacters(spec, o)) });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ quality: 'draft', only: ['S01', 'S02'], backends: ctx.backends });
+    // the registry decides which backend draws the shared identity models (Three.js does, Cycles builds its own)
+    expect([calls[0].drawsModels!('S01'), calls[0].drawsModels!('S02')]).toEqual([true, false]);
+    expect(ctx.characters?.record).toMatchObject({ schema: CHARACTER_PREPARATION_SCHEMA, project: ID, quality: 'draft', backends: 'plan', shots: ['S01', 'S02'], refusals: [] });
+    const recorded = JSON.parse(fs.readFileSync(path.join(ctx.journal.dir, 'characters.json'), 'utf8'));
+    expect(recorded).toEqual(JSON.parse(JSON.stringify(ctx.characters!.record)));
+    // one contract per cast member; each names the shots of the run that draw it, and by what
+    const usedBy = Object.fromEntries(ctx.characters!.contracts.map((c) => [c.identity.cast, c.usedBy.map((u) => `${u.shot}:${u.backend}:${u.representation}`)]));
+    expect(usedBy).toEqual({ researcher: ['S01:threejs:procedural'], operator: [], security: ['S02:cycles:cinematic-build'] });
+  });
+
+  it('draws and keys each shot with the models the preparation returned, and only a Three.js shot of their cast', async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const seen: Record<string, { key: string; models?: Record<string, string> }> = {};
+    const prepared = { researcher: 'researcher-model-under-test', security: 'security-model-under-test' };
+    const w = world({ backends: (spec) => Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S02' ? CYCLES : ({ backend: 'threejs' } as ShotBackend)])) });
+    await renderStage(ctx, {
+      ...w.deps,
+      prepareCharacters: async (spec, o) => ({ ...(await prepareCharacters(spec, o)), models: prepared }),
+      renderShot: (c, id, s, p, f, aux) => ((seen[id] = { key: aux.key, models: aux.models }), w.deps.renderShot!(c, id, s, p, f, aux)),
+    });
+    // S01 casts the researcher (Three.js); S02 casts security but Cycles builds its own; S03 casts no one
+    expect(seen.S01.models).toEqual({ researcher: prepared.researcher });
+    expect(seen.S02.models).toBeUndefined();
+    expect(seen.S03.models).toBeUndefined();
+    expect(seen.S01.key).toBe(visualShotKey(ctx.spec, 'S01', RUNTIME, 'draft', { models: { researcher: prepared.researcher } }));
+    expect(seen.S01.key).not.toBe(visualShotKey(ctx.spec, 'S01', RUNTIME, 'draft'));
+    expect(seen.S03.key).toBe(visualShotKey(ctx.spec, 'S03', RUNTIME, 'draft'));
+  });
+
+  it("stops with the preparation's error, unchanged, before any browser opens or any shot renders", async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const refusal = new CharacterPreparationError(ID, [{ cast: 'researcher', field: 'cast[].body', reason: 'refused under test', remedy: 'remove it' }]);
+    const failure = new Error('no Blender to generate a body with');
+    for (const err of [refusal, failure]) {
+      const w = world();
+      let calls = 0;
+      const e = await failureOf(renderStage(ctx, { ...w.deps, prepareCharacters: async () => (calls++, Promise.reject(err)) }));
+      expect(e).toBe(err);
+      expect(e instanceof PermanentError).toBe(err === refusal);
+      expect(calls).toBe(1);
+      expect(w.sessions).toEqual([]);
+      expect(w.started).toEqual([]);
+    }
   });
 
   it('renders on when the run journal cannot be written, and says so once', async () => {

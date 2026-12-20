@@ -246,3 +246,14 @@ export function encoderInfo(bin = ffmpegBin()): Promise<EncoderInfo> {
   }
   return info;
 }
+
+/**
+ * ffmpeg arguments that stack images into `out`, top to bottom (`v`) or left to right (`h`). The vstack and hstack
+ * filters refuse fewer than two inputs ("out of range [2 - …]"), so a single image is written as it is.
+ */
+export function stackArgs(files: readonly string[], out: string, direction: 'v' | 'h' = 'v'): string[] {
+  if (files.length === 0) throw new Error('stackArgs: no image to stack');
+  const inputs = files.flatMap((f) => ['-i', f]);
+  if (files.length === 1) return [...inputs, out];
+  return [...inputs, '-filter_complex', `${files.map((_, i) => `[${i}:v]`).join('')}${direction}stack=inputs=${files.length}`, out];
+}

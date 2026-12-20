@@ -38,11 +38,16 @@ import {
   CHARACTER_PREPARATION_SCHEMA,
   CharacterPreparationError,
   UPSTREAM_ENGINES,
+  UPSTREAM_LIMITATIONS,
   inspectCharacters,
+  productionFlagOf,
+  upstreamEngines,
   prepareCharacters,
   type CharacterPreparation,
   type CharacterPreparationOptions,
 } from '../src/pipeline/character-production.js';
+import { ENGINES } from '../src/pipeline/engines.js';
+import type { EngineManifest } from '../src/core/engine.js';
 import { clone, loadArchive001 } from './helpers.js';
 
 const REPO = path.join(import.meta.dirname, '..');
@@ -579,8 +584,46 @@ describe('character production: upstream engines and limitations', () => {
       expect(u.consumed).toBe(false);
     }
     const manifests = [deformationManifest, motionManifest, physicsManifest, detailManifest];
-    expect(UPSTREAM_ENGINES.map((u) => [u.ref, u.contract])).toEqual(manifests.map((m) => [`${m.id}@${m.version}`, m.contract]));
+    const byEngine = <T extends { engine?: string; id?: string }>(xs: readonly T[]) => [...xs].sort((a, b) => (a.engine ?? a.id)!.localeCompare((b.engine ?? b.id)!));
+    expect(byEngine(UPSTREAM_ENGINES).map((u) => [u.ref, u.contract])).toEqual(byEngine(manifests).map((m) => [`${m.id}@${m.version}`, m.contract]));
     expect(Object.isFrozen(UPSTREAM_ENGINES) && Object.isFrozen(UPSTREAM_ENGINES[0].limitations)).toBe(true);
+  });
+
+  it("UPSTREAM_ENGINES, derived from the manifests' activation, equals the static table it replaced (base c9d5d6e), in the registry order", () => {
+    // the table as it stood before the derivation, written out: engine, flag, consumed, limitations (ref and contract
+    // came from the manifests then as now)
+    const TABLE = [
+      { engine: 'deformation', flag: 'PRODUCTION_STAGES_USE_DEFORMATION', consumed: false, limitations: ['H1', 'H2', 'C10'] },
+      { engine: 'motion', flag: 'PRODUCTION_STAGES_USE_MOTION', consumed: false, limitations: ['motion-running', 'motion-grasp'] },
+      { engine: 'physics', flag: 'PRODUCTION_STAGES_USE_GARMENT_PHYSICS', consumed: false, limitations: ['C5'] },
+      { engine: 'character-detail', flag: 'PRODUCTION_STAGES_USE_CHARACTER_DETAIL', consumed: false, limitations: ['hair-dynamics'] },
+    ];
+    const manifest = (id: string) => ENGINES.find((m) => m.id === id)!;
+    const expected = TABLE.map((t) => ({ ...t, ref: `${t.engine}@${manifest(t.engine).version}`, contract: manifest(t.engine).contract }));
+    const sorted = <T extends { engine: string }>(xs: readonly T[]) => [...xs].sort((a, b) => a.engine.localeCompare(b.engine));
+    expect(sorted(UPSTREAM_ENGINES)).toEqual(sorted(expected));
+    // the order is the registry's (the record lists them in it)
+    expect(UPSTREAM_ENGINES.map((u) => u.engine)).toEqual(ENGINES.filter((m) => m.activation.switch === 'run-mode').map((m) => m.id));
+    // every run-mode engine has its limitations named (a new one without an entry would contribute none)
+    for (const m of ENGINES.filter((x) => x.activation.switch === 'run-mode')) expect(UPSTREAM_LIMITATIONS[m.id], m.id).toBeDefined();
+    expect(Object.keys(UPSTREAM_LIMITATIONS).sort()).toEqual(TABLE.map((t) => t.engine).sort());
+  });
+
+  it('upstreamEngines follows a manifest: a run-mode engine is listed with its flag and production value; other switches are not', () => {
+    const runMode = (id: string, env: string, production: boolean): EngineManifest =>
+      ({ ...deformationManifest, id, version: '9.8.7', contract: `${id}/9`, activation: { switch: 'run-mode', env, production, opensWith: 'a test' } }) as EngineManifest;
+    const listed = upstreamEngines([runMode('deformation', 'FAE_DEFORMATION', true), { ...ENGINES[0] }, runMode('newcomer', 'FAE_NEWCOMER', false)]);
+    expect(listed).toEqual([
+      { engine: 'deformation', ref: 'deformation@9.8.7', contract: 'deformation/9', flag: 'PRODUCTION_STAGES_USE_DEFORMATION', consumed: true, limitations: ['H1', 'H2', 'C10'] },
+      { engine: 'newcomer', ref: 'newcomer@9.8.7', contract: 'newcomer/9', flag: 'PRODUCTION_STAGES_USE_NEWCOMER', consumed: false, limitations: [] },
+    ]);
+    expect(productionFlagOf('FAE_GARMENT_PHYSICS')).toBe('PRODUCTION_STAGES_USE_GARMENT_PHYSICS');
+    // each engine's modes.ts exports its flag under the derived name, with the manifest's production value
+    const exported: Record<string, boolean> = { PRODUCTION_STAGES_USE_DEFORMATION, PRODUCTION_STAGES_USE_MOTION, PRODUCTION_STAGES_USE_GARMENT_PHYSICS, PRODUCTION_STAGES_USE_CHARACTER_DETAIL };
+    for (const m of [deformationManifest, motionManifest, physicsManifest, detailManifest]) {
+      const a = m.activation as { env: string; production: boolean };
+      expect(exported[productionFlagOf(a.env)], m.id).toBe(a.production);
+    }
   });
 
   it('the new production files load no validation-only engine; the contract module imports the character engine and core only', () => {

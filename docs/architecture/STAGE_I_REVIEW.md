@@ -183,5 +183,8 @@ W5 (partial), W6, W7, W8, W9, W10, W11, W13, W16, W17, W26, W27, W28, W30, W31, 
 - The visual quality of frames: not an architecture question, and nothing was rendered for this review.
 - Audio quality and loudness: covered by QC checks and their own documents; not re-measured.
 - The browser runtime's inner design beyond its file list and bundle boundary: it is one bundle, versioned as a whole.
-- Pending: the render-backend interface (X16) changes "Reusability and extensibility" and W31; the cross-stage overview of
-  brief §17.6 re-states this review on the final state (X20).
+- Completed after `a776401` (X20, re-checked at `7beda4a`): the render-backend interface (X16, merged `c59ebb8`,
+  ADR-046) answers "Reusability and extensibility" on adding a renderer: orchestration asks a registry, and W31 is
+  FIXED. The rows above keep their `a776401` measurements; the register carries each row's current status. The
+  cross-stage overview of brief §17.6, [FAE_ARCHITECTURE.md](FAE_ARCHITECTURE.md), re-states this review on the later
+  state.
