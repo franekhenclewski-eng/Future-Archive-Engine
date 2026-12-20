@@ -133,6 +133,18 @@ lighting in both backends.
   the same as between the two runs before Part 1 (`064256` and `070614`: up to 0.005 mean, 7 maximum), which is
   Cycles' multi-threaded run-to-run noise.
 
+## Blender 5.0.1, Stage III Part VI (global stage 4)
+
+M5: `npx tsx src/cli/baseline.ts testbed-reference-suite --frames 3`, run `20261218-234035` (commit 4497c4a, load
+4.21 → 4.49), on Blender 5.0.1, against the warm 4.5.17 run `20261205-104958` above, both with warm identity models.
+Cycles at the preview profile: the sum of the five first frames (frame 30) 201.8 → 185.3 s, of the next frames
+186.2 → 189.0 s; Blender peak memory +1 to +4 %. Single shots move both ways by more than the sums do (S01 slower, S04
+faster), so Cycles 5.0.1 costs the same per frame as 4.5.17. The Three.js next frame is 15–24 % faster, on a faster host
+(2.30 against 2.10 GHz); Three.js does not involve Blender. The Cycles scene build of S02 and S03 fell from 46–49 s to
+16–26 s because of the scene-build cache ([PERFORMANCE.md](PERFORMANCE.md)), not because of Blender. The per-shot table
+and its reading are in [production/RENDERERS.md](production/RENDERERS.md) §5.2; the tables above stay as measured on
+4.5.17.
+
 ## Limitations of this baseline
 
 - One frame per shot at preview quality: no motion, no final-quality features (AO, Cycles `final` profile).

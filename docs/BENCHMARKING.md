@@ -24,17 +24,24 @@ in [PERFORMANCE.md](PERFORMANCE.md). This page holds the rules, the metadata and
 
 ## Reproducibility metadata (`src/pipeline/bench-meta.ts`)
 
-Every `lookref` report and history line and every `cycles-sampling` report carries:
+Every report of `bench-render`, `build-cache-bench`, `cycles-sampling`, `cycles-temporal`, `lookref`, `parity` and
+`renderer-compare` carries this metadata, and so does every line those tools write to `docs/benchmarks/history.jsonl`
+(`bench-render` writes its report only):
 
 | Group | Fields |
 |---|---|
-| machine | CPU model and count, RAM, GPU as detected (`nvidia-smi`, else DRI render nodes, else "none detected"), VRAM (not measurable without a GPU), OS |
+| machine | CPU model and count, RAM, GPU as detected (`nvidia-smi`, else DRI render nodes, else "none detected"), VRAM (not measurable without a GPU), OS, and the 1, 5 and 15 minute load averages when the record was taken (a timing taken on a busy machine says so) |
 | software | commit and dirty flag, Node, Three.js revision, Blender, ffmpeg |
 | fingerprints | Three.js runtime sources (`runtimeSourceHash`), Cycles adapter facts (adapter sources, pinned MakeHuman assets, Blender version: the same facts as the Cycles cache key), `config/render.json`, `package-lock.json` |
 
 Two history lines are comparable for timing when machine and software match, and for pixels when the fingerprints
 match. A pixel difference between runs with equal fingerprints is noise (sampling) or nondeterminism, and is a bug
 to report. History lines recorded before this metadata existed say so in their `note`.
+
+The renderer measurements of Stage III Part VI (global stage 4) on Blender 5.0.1, with every run, its load and its
+fingerprints, are in [production/RENDERERS.md](production/RENDERERS.md) (§10); the comparison suite that re-checks
+them (`npx tsx src/cli/renderer-compare.ts --quick`) is described in
+[production/RENDERER_COMPARISON.md](production/RENDERER_COMPARISON.md).
 
 ## Parity verdicts (`src/engines/qc/parity-verdict.ts`)
 

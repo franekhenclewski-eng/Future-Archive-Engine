@@ -10,7 +10,7 @@ work.
 |---|---|
 | the character | the spec file: `identity.version`, `generation.seed` and `generation.generator`. The seed fills in everything the spec leaves open, in TypeScript, before Blender runs |
 | the body | the body request (`cs.bodyRequest`): every resolved number the provider receives. Its `requestHash` names the output directory `output/_characters/<id>/<requestHash>/` |
-| the provider | `BODY_PROVIDERS` id and version (`mh-skeletal@1.3.0`); the MakeHuman assets are pinned by `scripts/fetch-makehuman.sh` |
+| the provider | `BODY_PROVIDERS` id and version (`mh-skeletal@1.5.0`, which must equal `GENERATOR_VERSION` in `body_gen.py`); the MakeHuman assets are pinned by `scripts/fetch-makehuman.sh` |
 | Blender | the role pin in `config/blender.json` (generation: 5.0.1). Another Blender is never used silently; an explicit `FAE_BLENDER` that is missing or unusable is an error (since Part III) |
 | the appearance | the appearance request: item ids, layers, skin, eyes, and the body's geometry hash. A new body is a new appearance |
 | a grip | the object's version and fingerprint, and the hand fingerprints measured on the body |

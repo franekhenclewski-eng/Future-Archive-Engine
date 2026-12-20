@@ -12,8 +12,10 @@ mode, and a production mode is refused on every path today.
 - Tests: `tests/physics-garment-pipeline.test.ts`, describes "run modes" and "command line".
 - Decision record: [adr/ADR-014-garment-modes-and-cache.md](adr/ADR-014-garment-modes-and-cache.md).
 
-The physics engine as a whole stays opt-in, as in Part I: it is registered in `src/pipeline/engines.ts` with
-`required: false`, and no production stage calls it ([README.md](README.md)).
+The physics engine as a whole stays opt-in, as in Part I: it is listed in `ENGINES` (`src/pipeline/engines.ts`), its
+manifest (`src/engines/physics/manifest.ts`) says `required: false` and
+`activation: { switch: 'run-mode', env: 'FAE_GARMENT_PHYSICS', production: false }`
+([ADR-048](../production/adr/ADR-048-engine-activation.md)), and no production stage calls it ([README.md](README.md)).
 
 ## The four modes
 
@@ -79,8 +81,10 @@ A refusal is an error with a message; the run stops. In the order `resolveGarmen
 - The protected productions are `PROTECTED_PRODUCTIONS` in `src/core/delivery.ts`: `archive-001-the-last-signal`,
   `archive-002-the-unsent-reply`, `archive-003-the-third-signature`. For them every mode except `disabled` is refused;
   with no mode asked they resolve to `disabled`.
-- `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is a constant in code, not a setting. Turning it on is a code change, which
-  belongs to the production integration of Part VI ([ROADMAP.md](ROADMAP.md)).
+- `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is not a setting: it reads the physics manifest's `activation.production`
+  (`false`). No environment variable or configuration file turns it on. Turning it on is one reviewed change of the
+  manifest with a version bump of the engine, after a production stage that consumes corrected garment geometry exists
+  (the activation path of [ADR-048](../production/adr/ADR-048-engine-activation.md); [ROADMAP.md](ROADMAP.md)).
 - `projectOptIn` exists only in `ModeRequest`. No field of the production spec sets it in Part II; the physics CLI
   passes no project at all, so `--mode production-opt-in` on the CLI is refused by rule 3.
 - Test "refuses production use: from the environment, without the project’s opt-in, for protected productions, and

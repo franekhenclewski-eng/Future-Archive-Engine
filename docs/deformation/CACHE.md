@@ -24,7 +24,10 @@ and writes nothing. `runDeformation()` itself takes no mode: it writes whenever 
 
 All are SHA-256 (`node:crypto`) in hex, cut to 24 characters, except the run fingerprint, which is cut to 16. Objects
 are serialised with `stableJson` (`src/core/generation/artifact.ts`): object keys sorted at every level, keys whose
-value is `undefined` left out, everything else written by `JSON.stringify`. Arrays of numbers are hashed by
+value is `undefined` left out, everything else written by `JSON.stringify`. Since Stage III Part VI (global stage 4)
+that function is a one-line call to the lenient encoding of the one canonical hashing module, `src/core/canonical.ts`
+([ADR-049](../production/adr/ADR-049-canonical-hashing.md)), which writes NaN and ±Infinity as `null`, as
+`JSON.stringify` did; no stored fingerprint changed. Arrays of numbers are hashed by
 `hashNumbers`: the values as a `Float64Array`, SHA-256 of its bytes, so any change of any value, down to the last bit,
 changes the hash. Integer arrays are hashed the same way as an `Int32Array` (`hashInts`).
 

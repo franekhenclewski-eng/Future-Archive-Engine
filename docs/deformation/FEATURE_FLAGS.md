@@ -13,9 +13,11 @@ production mode is refused on every path today. Production skinning is unchanged
 - Decision record: [adr/ADR-015-deformation-engine.md](adr/ADR-015-deformation-engine.md). Result store and
   fingerprints: [CACHE.md](CACHE.md).
 
-The engine is registered in `src/pipeline/engines.ts` with `required: false` and `dependsOn: {}`
-(`src/engines/deformation/manifest.ts`). Its manifest lists `FAE_DEFORMATION` in `config`. No production stage calls
-it ([../engines/deformation.md](../engines/deformation.md)).
+The engine is listed in `ENGINES` (`src/pipeline/engines.ts`); its manifest (`src/engines/deformation/manifest.ts`)
+says `required: false`, `dependsOn: {}` and
+`activation: { switch: 'run-mode', env: 'FAE_DEFORMATION', production: false }`
+([ADR-048](../production/adr/ADR-048-engine-activation.md)), and lists `FAE_DEFORMATION` in `config`. No production
+stage calls it ([../engines/deformation.md](../engines/deformation.md)).
 
 ## The four modes
 
@@ -161,8 +163,11 @@ A refusal is an error with a message; the run stops. In the order `resolveDeform
 - The protected productions are `PROTECTED_PRODUCTIONS` in `src/core/delivery.ts`: `archive-001-the-last-signal`,
   `archive-002-the-unsent-reply`, `archive-003-the-third-signature`. For them every mode except `disabled` is refused;
   with no mode asked they resolve to `disabled`.
-- `PRODUCTION_STAGES_USE_DEFORMATION` is a constant in code, not a setting. Turning it on is a code change, which
-  belongs to the renderer integration of Part VI ([../physics/ROADMAP.md](../physics/ROADMAP.md)).
+- `PRODUCTION_STAGES_USE_DEFORMATION` is not a setting: it reads the manifest's `activation.production` (`false`). No
+  environment variable or configuration file turns it on. Turning it on is one reviewed change of the manifest with a
+  version bump of the engine, after a production stage that consumes corrected skin exists (the activation path of
+  [ADR-048](../production/adr/ADR-048-engine-activation.md); renderer integration,
+  [../physics/ROADMAP.md](../physics/ROADMAP.md)).
 - In the deformation engine, `projectOptIn` exists only in `DeformationModeRequest`. No field of the production spec sets it; under src, only
   the two mode resolvers (deformation and garment physics) name it. The deformation CLI passes no project, so rule 2
   cannot fire from the CLI and `--mode production-opt-in` is refused by rule 4.
