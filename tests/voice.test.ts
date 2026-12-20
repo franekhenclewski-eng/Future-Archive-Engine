@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { alignSegments, recordedProvider } from '../src/engines/audio/tts/recorded.js';
+import { voiceRecordings } from '../src/engines/audio/tts/voice-files.js';
 import { findPauses } from '../src/engines/audio/narration.js';
 import { numberWords, normaliseWords, textSimilarity, wordErrorRate } from '../src/integrations/models/asr.js';
 import { chunkTimes } from '../src/engines/editing/subtitles.js';
@@ -83,7 +84,7 @@ describe('recorded lines (the `file` provider)', () => {
         ['S01-0.wav', true],
         ['S01-0.WAV', true],
         ['S01-0.Wav', true],
-        ['s01-0.wav', false],
+        ['s01-0.wav', true],
         ['S01-0.txt', false],
       ];
       for (const [i, [name, used]] of cases.entries()) {
@@ -99,6 +100,33 @@ describe('recorded lines (the `file` provider)', () => {
         expect(note, name).toEqual(used ? `recorded line ${name} (cleaned)` : expect.stringMatching(/^refused: No recorded voice for line S01-0/));
         expect(recordedTakes(project, spec, () => true).available, name).toBe(used);
       }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('uses a line recorded with a lower-case line id (s01-0.wav) next to a continuous take, and the preflight agrees', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-voice-lower-'));
+    try {
+      const wav = path.join(root, 'tone.wav');
+      await run('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=440:d=0.3', '-ac', '1', wav]);
+      const spec = { shots: [{ id: 'S01', narration: [{ text: 'A dead station.' }] }] } as unknown as ProductionSpec;
+      const line = { lineId: 'S01-0', text: 'A dead station.', spoken: 'A dead station.' };
+      const project = path.join(root, 'p');
+      fs.mkdirSync(path.join(project, 'voice'), { recursive: true });
+      for (const name of ['s01-0.wav', 'take.wav']) fs.copyFileSync(wav, path.join(project, 'voice', name));
+      // the line's own file, not the take: nothing to align
+      expect(recordedTakes(project, spec, () => true)).toEqual({ available: true, detail: 'a recording for each of the 1 line(s)' });
+      const provider = recordedProvider(project);
+      await provider.prepare!([line], project, new Logger('test', { quiet: true }));
+      const r = await provider.synthesize({ text: line.text, voice: 'narrator', rate: 1, lineId: line.lineId, projectId: 'p' }, path.join(project, 'out.wav'));
+      expect(r.note).toBe('recorded line s01-0.wav (cleaned)');
+      // with the exact name and another letter case for one extension, the exact name; without it, sorted order
+      fs.copyFileSync(wav, path.join(project, 'voice', 'S01-0.WAV'));
+      expect(voiceRecordings(project)!.lineFile('S01-0')).toBe('S01-0.WAV');
+      fs.copyFileSync(wav, path.join(project, 'voice', 'S01-0.wav'));
+      expect(voiceRecordings(project)!.lineFile('S01-0')).toBe('S01-0.wav');
+      expect(voiceRecordings(project)!.takes).toEqual(['take.wav']);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -40,6 +40,9 @@ lower fits are logged per line. Each line is cached by text + voice + chain vers
 - 2.0.1+contract 1.1.0 (additive) — a line recorded with an upper-case extension (`voice/S01-0.WAV`) is that line's
   recording; the `file` provider ignored it before (it was neither a line file nor a take). New export
   `voiceRecordings`, which the preflight now uses instead of its own copy of the folder rules.
+- 2.0.2 — a line recorded with a lower-case line id (`voice/s01-0.wav`) is that line's recording. Before, such a file
+  was neither a line file nor a take: a run without a take was refused, and a run with one aligned the take and
+  ignored the file. A line with several files uses its exact name (`S01-0.wav`) first among names with one extension.
 
 ## Versioning and rollback
 
