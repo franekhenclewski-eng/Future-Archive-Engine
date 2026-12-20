@@ -27,6 +27,22 @@ numbered section means it is not tagged; tags and releases are the owner's.
   refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
   The preflight itself is unchanged.
 
+### Graphify review 3 of pull request 18 (1e26298)
+
+- P18-6, STILL_OPEN, fixed in `10a167b`: `x264Capabilities()` kept a failed probe (a run that could not start answered
+  [] and stayed cached for the binary), so every later encode of the process kept x264's AVX-512 code. Only an answer
+  is kept now (x264's capability line, or an exit 0 such as `none!`); a probe that could not start or ended in an error
+  before the line gives [] and the next call asks the same binary again. A successful probe gives the same arguments
+  as before. Tests "asks the same binary again after a probe that could not start or ended before x264 answered, then
+  keeps the answer" and "keeps an answer without capabilities (none!, exit 0) once per binary"
+  (`tests/encode-equivalence.test.ts`, stand-ins for ffmpeg at one `FAE_FFMPEG` path).
+- P18-7, STILL_OPEN in the test helpers, fixed in `eccaa96`: the streamed reference encodes of
+  `tests/encode-equivalence.test.ts` and `tests/shot-render-frames.test.ts` waited for `'drain'` after a full pipe,
+  which never comes once ffmpeg has exited, so a failing ffmpeg left the test waiting for its timeout. They now await
+  `ffmpegPipe`'s `write`, which rejects with ffmpeg's error, as `renderShot` and the Cycles grade stage already did
+  (production unchanged). Test "the streamed reference encode fails with ffmpeg’s error when ffmpeg exits before its
+  input ended" (on the old helper: timed out after 20 s).
+
 ### Secret scan: three false positives in Part VI history
 
 - The `secret-scan` job (gitleaks 8.30.1) reported 12 `generic-api-key` matches in Part VI commits: 10 Rapier state
