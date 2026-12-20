@@ -1,8 +1,9 @@
 // Continuity across shots (src/pipeline/continuity.ts, docs/production/CONTINUITY.md): the facts and the listed changes
 // of small specs built from testbed-production-film, the designed facts of that testbed, the invariants and the state
 // across cuts from synthetic records, the check (pass or fail, never warn), and ARCHIVE 001–003 read from their spec
-// files (nothing rendered or written). Pure, apart from child processes: two runs of the CLI without --resolve and one
-// computation of the facts under another locale.
+// files (nothing rendered). Pure, apart from child processes: four runs of the CLI without --resolve (text, --json, an
+// unknown project, an unknown option) and one computation of the facts under another locale, from a temporary spec file
+// that the test removes.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
