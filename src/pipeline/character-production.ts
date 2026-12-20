@@ -60,7 +60,7 @@ import { ensureGeneratedBodies, inspectGeneratedBody, refusingGates, type Genera
 import { prepareIdentityModels } from './identity-models.js';
 import { cyclesCandidates } from './backends.js';
 import { PermanentError } from './cache.js';
-import { makehumanRoot } from './appearance.js';
+import { makehumanRoot } from './makehuman.js';
 import { ENGINES } from './engines.js';
 import { runModeActivation, type EngineManifest } from '../core/engine.js';
 

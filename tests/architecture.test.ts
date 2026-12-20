@@ -6,42 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ENGINES } from '../src/pipeline/engines.js';
-
-interface Edge {
-  to: string;
-  typeOnly: boolean;
-  dynamic: boolean;
-}
-
-function sourceGraph(root = 'src'): Record<string, Edge[]> {
-  const files: string[] = [];
-  const walk = (d: string) => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (p.endsWith('.ts')) files.push(p);
-    }
-  };
-  walk(root);
-  const g: Record<string, Edge[]> = {};
-  // 1: `import/export [type] … from './x.js'`  2: `import('./x.js')`  3: side-effect `import './x.js'`
-  const re = /(?:import|export)\s+(type\s+)?[^'"]*?from\s+['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]\s*\)|^\s*import\s+['"](\.[^'"]+)['"]/gm;
-  for (const f of files) {
-    const src = fs.readFileSync(f, 'utf8');
-    g[f] = [...src.matchAll(re)].map((m) => ({
-      to: path.normalize(path.join(path.dirname(f), (m[2] ?? m[3] ?? m[4]).replace(/\.js$/, '.ts'))),
-      typeOnly: Boolean(m[1]),
-      dynamic: Boolean(m[3]),
-    }));
-  }
-  return g;
-}
-
-/** src/core, src/pipeline, src/cli, or engines/<name>, integrations/<name>, lib/<name>. */
-export function areaOf(file: string): string {
-  const p = file.split(path.sep);
-  return ['engines', 'integrations', 'lib'].includes(p[1]) ? `${p[1]}/${p[2]}` : p[1];
-}
+import { areaOf, sourceGraph } from './helpers/source-graph.js';
 
 const engineArea = (id: string) => (ENGINES.find((m) => m.id === id)?.kind === 'integration' ? `integrations/${id}` : `engines/${id}`);
 

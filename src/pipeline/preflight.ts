@@ -52,7 +52,7 @@ import { inspectCharacters, type CharacterPreparation, type CharacterPreparation
 import { cyclesCandidates, planBackends } from './backends.js';
 import { availableMemoryMB, planWorkers } from './cache.js';
 import { inspectGeneratedBody, type GeneratedBodyInspection } from './generated-bodies.js';
-import { makehumanRoot } from './appearance.js';
+import { makehumanRoot } from './makehuman.js';
 import { cinematicCast } from './identity-models.js';
 import { loadRecord, scriptHash, type Downgrade } from './production.js';
 import { loadBenchmarks, type RenderBenchmarks } from './estimate.js';
