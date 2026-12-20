@@ -124,13 +124,13 @@ speech models, so their tests are skipped there: compare a local run with CI by 
 The Chromium-gated test files (a `skipIf` on `HAS_CHROMIUM`, less the Blender-gated
 `tests/character-sequence-blender.test.ts`; `tests/ci-workflow.test.ts` keeps the step's list equal to them) skip in
 `static-and-unit` and run in `integration-render`, in two vitest runs: `tests/continuity-runtime.test.ts` alone, after
-the others. Run beside the other files' browsers, its first test timed out at 300 s in the CI of pull request 18;
-alone it takes 27–45 s locally, and 77 s in a local run of all eight files at once. A vitest timeout fails a test but
-does not stop it: its async work goes on. On the session the continuity tests then shared, the timed-out test went on
-loading its shots into the page the next test sampled. So no Chromium test shares a runtime session with another
-test, and the continuity tests close theirs when vitest aborts the test's `signal` (`tests/runtime-test-session.ts`),
-which stops the work a timeout leaves behind. A Chromium test that runs for minutes logs its progress (the continuity
-test logs each shot as it resolves), so a timeout in CI shows where the time went.
+the others. Run beside the other files' browsers, its first test timed out at 300 s in the CI of pull request 18; alone
+it takes 27–46 s locally, and 69–77 s in a local run of all eight files at once. A vitest timeout fails a test but does
+not stop it: its async work goes on. On the session the continuity tests then shared, the timed-out test went on loading
+its shots into the page the next test sampled. So no Chromium test shares a runtime session with another test, and the
+continuity tests close theirs when vitest aborts the test's `signal` (`tests/runtime-test-session.ts`), which stops the
+work a timeout leaves behind. A Chromium test that runs for minutes logs its progress (the continuity test logs each
+shot as it resolves), so a timeout in CI shows where the time went.
 
 ## Quick tier and focused runs
 

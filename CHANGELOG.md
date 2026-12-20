@@ -44,8 +44,8 @@ numbered section means it is not tagged; tags and releases are the owner's.
   shows where the time went. No assertion changed.
 - CI runs the file in a vitest run of its own, after the other Chromium-gated files; each run writes its JSON report
   and the skip check reads both (`tests/ci-workflow.test.ts`). Beside the other files' browsers the first test needed
-  more than 300 s on CI; alone it takes 27–45 s locally (77 s in a local run of all eight files together), so the
-  timeouts stay 300 s ([docs/TESTING.md](docs/TESTING.md)). No production path runs two operations on one page:
+  more than 300 s on CI; alone it takes 27–46 s locally (69–77 s in a local run of all eight files together), so
+  the timeouts stay 300 s ([docs/TESTING.md](docs/TESTING.md)). No production path runs two operations on one page:
   `src/cli/continuity.ts --resolve` opens its own session and awaits each call, and the render stage keeps one session
   per Chromium slot and closes it after a failed attempt.
 

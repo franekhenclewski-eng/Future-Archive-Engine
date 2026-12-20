@@ -109,9 +109,10 @@ jobs:
       - name: Chromium-gated unit tests (their CI home)
         # static-and-unit has no Chromium, so these files skip there. Here Chromium, ffmpeg and its flite filter must be
         # present (a missing tool fails the step), and the JSON report must show every test run: a skip fails the step.
-        # The Blender-gated file (character-sequence-blender) stays out: no Blender on the runner. continuity-runtime runs
-        # in a vitest run of its own, after the others: run beside their browsers, its first test timed out at 300 s on
-        # CI (27-45 s alone, measured locally; docs/TESTING.md). Each run writes its own JSON report; the check reads both.
+        # The Blender-gated file (character-sequence-blender) stays out: no Blender on the runner.
+        # continuity-runtime runs in a vitest run of its own, after the others: run beside their browsers, its first
+        # test timed out at 300 s on CI (27-46 s alone, measured locally; docs/TESTING.md). Each run writes a JSON
+        # report; the check reads both.
         run: |
           node -e "require('node:fs').accessSync(require('playwright').chromium.executablePath())"
           ffmpeg -hide_banner -filters | grep -qw flite || { echo "ffmpeg has no flite filter"; exit 1; }
