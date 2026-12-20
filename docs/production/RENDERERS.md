@@ -165,12 +165,12 @@ equal brightness; above 1 Cycles is brighter.
 | S12 | night exterior (no look) | 1.64 → 1.64 | 0.28 → 0.28 | 1.87 → 1.87 | 2.05 → 2.05 |
 
 Everything moved by at most 0.02 except the reflective regions of S07 (6.25 → 6.50: the practical-glow scene's glossy
-surfaces, Cycles brighter still) and S04 figure (0.41 → 0.43), and the colour difference of S03's reflective region
-(ΔE 8.14 → 8.28). The 5.0.1 run of 2026-12-06 (`20261206-210449`, commit 8c31f03) and this one agree to the second
-decimal in every cell: twelve days of Stage III Part V and Part VI code did not move a reference scene. The reference
-check of this run against the library (M4) reports *matches* for all twelve scenes. The per-scene causes of the large
-ratios (S08 steam, S12 night exterior, S05 emergency light) are in [../REFERENCE_SCENES.md](../REFERENCE_SCENES.md)
-and unchanged.
+surfaces, Cycles brighter still) and S04 (2.21 → 2.16: 0.05 lower, Cycles still more than twice as bright), and the
+colour difference of S03's reflective region (ΔE 8.14 → 8.28). S04's figure (0.41 → 0.43) moved by exactly 0.02. The
+5.0.1 run of 2026-12-06 (`20261206-210449`, commit 8c31f03) and this one agree to the second decimal in every cell:
+twelve days of Stage III Part V and Part VI code did not move a reference scene. The reference check of this run against
+the library (M4) reports *matches* for all twelve scenes. The per-scene causes of the large ratios (S08 steam, S12 night
+exterior, S05 emergency light) are in [../REFERENCE_SCENES.md](../REFERENCE_SCENES.md) and unchanged.
 
 ### 4.3 What else differs by design
 

@@ -33,7 +33,7 @@ maintenance or clarity only.
 | W5 | Canonical JSON and content hashing in eight forms | medium | I, II, III | PARTIAL | X8; rest W19 and owners |
 | W6 | Three conventions for data-format versions and no registry | low | I, II, III | FIXED | X18 (registry, `e28a458`); X20 (stale doc) |
 | W7 | An engine's `contract` version is not tied to its public surface | medium | I, II, III | FIXED | X18 (`e28a458`) |
-| W8 | The environment-variable registry lists 15 of the 27 names the code reads | low | I, III | PARTIAL | X7 (data); X18 (test, `e28a458`); WP11 (registry) |
+| W8 | The environment-variable registry lists 15 of the 27 names the code reads | low | I, III | FIXED | X7 (data); X18 (test, `e28a458`); WP11 (registry, `182ba19`) |
 | W9 | 23 verdict and severity unions | low | I, II, III | DEFERRED | DF4 |
 | W10 | The `character` engine is two systems under one manifest and one version | medium | I, II, III | DEFERRED | DF2 |
 | W11 | Engine boundaries stop at the Python files | medium | I, II, III | PARTIAL | X18 (declared and tested, `e28a458`); DF10 (shared package) |
@@ -55,7 +55,7 @@ maintenance or clarity only.
 | W27 | The QC report names the film by an absolute local path, and delivery compares that path | medium | I, III | STILL_OPEN | delivery owner (WP9 and WP10 merged without it) |
 | W28 | Blender process control residuals after X1 | medium | I, III | NEEDS_REPRODUCTION | X16, X19 (run R2) |
 | W29 | The reference check skips a region a run lacks; the renderer-compare summary does not escape table cells | low | I | NEEDS_REPRODUCTION | X14 / reference library owner |
-| W30 | Documents that contradict the code | low | I, II, III | PARTIAL | this package; the rest named per document |
+| W30 | Documents that contradict the code | low | I, II, III | FIXED | this package; WP11 (merged `2392be8`); the 2026-12-20 corrections |
 | W31 | No render-backend interface: orchestration dispatches by backend name | medium | I, III | FIXED | X16 (`c59ebb8`) |
 | W32 | Unified character preparation exists but no run calls it | medium | II, III | FIXED | X17 (`319fdb8`) |
 | W33 | Render cost and size estimates predate the production Blender and the build cache | low | I, III | NEEDS_REPRODUCTION | the next Cycles benchmark (X19's runs) |
@@ -180,14 +180,24 @@ maintenance or clarity only.
   and asset locations `FAE_BUILD_CACHE`, `FAE_PHYSICS_CACHE`, `FAE_MAKEHUMAN_DIR`; and five that a tool sets for a
   Blender child or a diagnostic (`FAE_POSE_FILE`, `FAE_PARITY_PASSES`, `FAE_CYCLES_SPEC_MATERIALS`, `FAE_CHAR_ITER`,
   `FAE_GEN_EXPERIMENT`).
-- **Status:** PARTIAL. X7 (`da73e6e`) wrote the four run-mode names into the manifests' `activation.env`, tested
-  against each definition in `tests/engine-contracts.test.ts`. X18 `e28a458` (merged `6194be8`) added the
-  code-to-registry test, `tests/env-registry.test.ts`: every `FAE_*` read in TypeScript or Python is in `ENV_VARS` or
-  in a table with its reason (pending registration by WP11, set by FAE or CI, registered and unread);
-  it also found `FAE_REPOSITORY_PRIVATE`, read and not in this row's list. Remaining: the registry entries themselves,
-  WP11 (it owns `ENV_VARS`; each registration removes its pending row in the same change). WP11 registers the seven
-  names (`FAE_BUILD_CACHE`, `FAE_PHYSICS_CACHE`, `FAE_MAKEHUMAN_DIR` and the four run-mode names) and empties
-  `PENDING_REGISTRATION`; the status word is changed when its commit is on the integration branch (its close-out).
+- **Status:** FIXED (2026-12-20; until then PARTIAL, as written below). X7 (`da73e6e`) wrote the four run-mode names
+  into the manifests' `activation.env`, tested against each definition in `tests/engine-contracts.test.ts`. X18
+  `e28a458` (merged `6194be8`) added the code-to-registry test, `tests/env-registry.test.ts`: every `FAE_*` read in
+  TypeScript or Python is in `ENV_VARS` or in a table with its reason (pending registration by WP11, set by FAE or CI,
+  registered and unread); it also found `FAE_REPOSITORY_PRIVATE`, read and not in this row's list. Remaining at the
+  time: the registry entries themselves, WP11 (it owns `ENV_VARS`; each registration removes its pending row in the same
+  change). WP11 registers the seven names (`FAE_BUILD_CACHE`, `FAE_PHYSICS_CACHE`, `FAE_MAKEHUMAN_DIR` and the four
+  run-mode names) and empties `PENDING_REGISTRATION`; the status word is changed when its commit is on the integration
+  branch (its close-out).
+- **Closed (2026-12-20, measured):** WP11 `182ba19`, merged into the integration branch in `2392be8`, registered the
+  seven names in `ENV_VARS`, `.env.example` and `docs/CONFIGURATION.md` and emptied `PENDING_REGISTRATION`. At
+  `38e98d1`, the scanner of `tests/env-registry.test.ts` (`envUses` over `src`, TypeScript and Python) finds 27 `FAE_*`
+  names read. `ENV_VARS` has 22 names: 21 of them are read, and `FAE_TTS_APPROVED` is registered and unread
+  (`REGISTERED_UNREAD`, with its reason). The six other names read are set by FAE or by hand (`SET_BY_FAE`:
+  `FAE_POSE_FILE`, `FAE_PARITY_PASSES`, `FAE_CYCLES_SPEC_MATERIALS`, `FAE_CHAR_ITER`, `FAE_GEN_EXPERIMENT`,
+  `FAE_REPOSITORY_PRIVATE`), and `docs/CONFIGURATION.md` lists each. `envProblems` reports nothing; given the 15 names
+  of `ENV_VARS` at `182ba19^`, it reports the seven as read and not registered, so the test fails on the old registry.
+  `tests/env-registry.test.ts` passes (8 tests).
 
 ### W9 — 23 verdict and severity unions
 
@@ -457,9 +467,30 @@ maintenance or clarity only.
   - `docs/motion/README.md` says `PRODUCTION_STAGES_USE_MOTION` reads the manifest's `activation.production`
     (`src/engines/motion/modes.ts`:26).
   - `docs/character-system/DETERMINISM_AND_RECOVERY.md` names the provider `mh-skeletal@1.5.0` (it named 1.3.0).
-- **Status:** PARTIAL. Fix: this package (the generation pipeline document, `tests/generation-docs.test.ts`) and WP11
-  (the documents above). The status word is changed when WP11's commit is on the integration branch (its close-out);
-  a document found later that contradicts the code is added here with its owner.
+- **Found after WP11, corrected on 2026-12-20** (commit "Docs: stale statements left after the WP11 package"):
+  - `docs/engines/character.md` said `./system/*` is "used by `src/cli/character.ts` only; no production reads it
+    yet", as did the comment of `src/engines/character/index.ts` and the `outputs` text of the character manifest. A
+    production run reaches it through `cast.ts` and `look-approval.ts` (`castCharacter`, `castBodyIssues`,
+    `castAppearanceIssues`, `lookApprovalKey`), called by the story validator (`src/engines/story/validate.ts`),
+    `src/pipeline/character-production.ts` and the `castCharacter` callers, for a cast member with `body` or
+    `appearance`; `src/pipeline/body-generation.ts` judges a generated body with the system's C1, C4 and C10 checks.
+    The document now lists every importer and says when a run calls it.
+  - The "Disable" row of `docs/DEVELOPMENT.md` ("Optional engines only: add the id to `config/engines.json` →
+    `disabled`") predated ADR-048: `checkCompatibility` (`src/core/engine.ts`) refuses an id in `disabled` whose
+    activation is not `engines-config`, which leaves `models` alone. The row now gives the switch of each activation
+    and the run-mode rules of `resolveRunMode` (`src/core/run-mode.ts`).
+  - The narration row of `docs/TECH_STACK.md` said external TTS providers "refuse to run without explicit approval",
+    as if approval made them run. `externalProvider` (`src/engines/audio/tts/provider.ts`) always throws and
+    `available()` is false, and no code reads `FAE_TTS_APPROVED` (`REGISTERED_UNREAD` in
+    `tests/env-registry.test.ts`).
+- **Status:** FIXED (2026-12-20; until then PARTIAL). Fix: this package (the generation pipeline document,
+  `tests/generation-docs.test.ts`); WP11 `0ccef77` (the header of `generation.ts`), `3706605` (`docs/ARCHITECTURE.md`
+  twice, `docs/production/BLENDER_VALIDATION.md`), `6cf71a7` (`docs/motion/README.md`,
+  `docs/character-system/DETERMINISM_AND_RECOVERY.md`) and `b921b3c` (review fixes), merged into the integration
+  branch in `2392be8`; the three corrections above. Each line listed under "Fixed since" was re-read at `38e98d1`
+  against the code it names. Tests: `tests/generation-docs.test.ts` (fails on the old text of the generation pipeline
+  document) and the W30 check of `tests/architecture-reviews.test.ts`; the other corrections are text that no test
+  pins. A document found later that contradicts the code reopens this row (PARTIAL) with its owner.
 
 ### W31 — No render-backend interface (orchestration dispatches by backend name)
 
