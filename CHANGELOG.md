@@ -8,6 +8,15 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Run journal: progress.json shows the frames of a render again
+
+- Scenario run R2 (X19) found `runs/<runId>/progress.json` at 0 frames for a whole Cycles render while the frames came
+  in (a sample every 5 s over 70 frames), so `fae status` showed no render progress. The run's heartbeat writes
+  progress.json every 2 s, forced, and that reset the journal's shared 2-s clock that the render stage's frame writes
+  were throttled on: no frame was ever 2 s after the last write. The render stage now keeps its own clock (still at
+  most one frame write every 2 s, and every job transition). Display only: no decision reads progress.json. New case
+  in `tests/render-stage.test.ts`: a heartbeat between frames no longer hides them.
+
 ### Kept frames: the encode no longer depends on x264's uninitialized memory
 
 - CI of pull request 18 failed two cases of `tests/encode-equivalence.test.ts`: the same 24 frames encoded from files

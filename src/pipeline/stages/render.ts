@@ -419,12 +419,16 @@ function renderJournal(
         ...(peakRssMB !== undefined ? { peakRssMB } : {}),
       }),
     );
+  // the stage's own clock, not the journal's: the run's heartbeat writes progress.json every 2 s, and on the shared
+  // clock no frame would ever be written between two heartbeats
+  let lastWrite = 0;
   const progress = (force: boolean) =>
     safe('progress.json', () => {
-      if (!force && Date.now() - run.journal.lastProgressAt < PROGRESS_INTERVAL_MS) return;
+      if (!force && Date.now() - lastWrite < PROGRESS_INTERVAL_MS) return;
       // another writer's fields (the run's heartbeat) are kept; the render stage's own are replaced
       const { at: _at, ...kept } = readJson(path.join(run.journal.dir, 'progress.json'));
       writeProgress(run, { ...kept, ...renderProgress(ctx, graph, o.t0, attemptStart) }, { force: true });
+      lastWrite = Date.now();
     });
   const needsChromiumLater = () =>
     graph.order.some((id) => {

@@ -17,7 +17,7 @@ import { QUALITY } from '../src/engines/render/index.js';
 import type { RuntimeSession } from '../src/engines/render/host/index.js';
 import type { ShotBackend } from '../src/pipeline/backends.js';
 import { PermanentError, visualShotKey } from '../src/pipeline/cache.js';
-import { openJournal } from '../src/pipeline/journal.js';
+import { openJournal, writeProgress } from '../src/pipeline/journal.js';
 import { BLENDER_MEMORY_MB, type Job, type JobGraph } from '../src/pipeline/jobs.js';
 import { loadSpec, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
@@ -641,6 +641,44 @@ describe('render stage on the job graph', () => {
     expect(p.heartbeat).toEqual({ everyMs: 5000 });
     expect(p.stage).toBe('render');
     expect(p.at).not.toBe('2026-12-17T00:00:00.000Z');
+  });
+
+  it("writes frame progress while the run's heartbeat writes progress.json every 2 s", async () => {
+    // the runner's heartbeat writes progress.json (forced) every 2 s; it must not starve the stage's own writes
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { ctx } = scratchRun({ workers: 1, only: ['S01'] });
+      const w = world();
+      const renderShot = w.deps.renderShot!;
+      const seen: number[] = [];
+      const heartbeat = () => {
+        const { at: _at, ...current } = journalOf(ctx).progress;
+        writeProgress(ctx, { ...current, heartbeatAt: new Date().toISOString() }, { force: true });
+      };
+      await renderStage(ctx, {
+        ...w.deps,
+        renderShot: (c, id, session, plan, onFrame, aux) =>
+          renderShot(
+            c,
+            id,
+            session,
+            plan,
+            (f, total) => {
+              // a frame every 2.5 s, and a heartbeat in between
+              vi.setSystemTime(Date.now() + 2_500);
+              heartbeat();
+              onFrame(f, total);
+              seen.push(journalOf(ctx).progress.shots.S01.done);
+            },
+            aux,
+          ),
+      });
+      expect(seen).toHaveLength(36);
+      expect(seen.slice(0, 3)).toEqual([1, 2, 3]);
+      expect(seen.at(-1)).toBe(36);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('prepares the characters in one call, with the plan, the shots of the run and the registry; records it in the run', async () => {
