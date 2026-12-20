@@ -138,6 +138,7 @@ const RUN = [
   'body-generation',
   'cache',
   'catalogue',
+  'character-qc',
   'clean',
   'deliver',
   'derive',
