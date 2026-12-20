@@ -291,7 +291,8 @@ const mm = (v: readonly number[]) => v.map((x) => Math.round(x * 1e3) / 1e3);
  * static camera's target on the floor) plus the light's aim height (resolveRig). Null when the rig has no such light.
  * A subject named by a runtime target (`@<id>.<part>`) is kept as its name and, for a cast member, with their place;
  * for a part other than the feet (the root) also with their whole placement, as its position on frame 0 follows the
- * pose (rotation, actions, held object): that may list equal sets as other inputs, never other sets as equal inputs.
+ * pose (rotation, actions, held object). This errs towards listing equal sets as other inputs; it is meant never to list
+ * other sets as equal inputs (read from the runtime's set builders, measured on testbed-production-film).
  */
 function lightTargets(spec: ProductionSpec, shot: ShotSpec): unknown {
   const look = resolveLook(spec.look, shot.look, shot.environment.template);

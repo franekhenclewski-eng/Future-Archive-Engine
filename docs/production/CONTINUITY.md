@@ -66,15 +66,23 @@ Details that follow from the code:
   frame 0, and the places the look's spot and directional lights aim at. The exported set holds those light targets
   (empty nodes at `subject + (0, aimHeight, 0)`, `resolveRig` in `src/core/look/lighting.ts`); their subject is the
   look's `subject`, else the first-listed cast member's place on frame 0, else the static camera's target on the
-  floor, so the cast's order and place are set inputs when the look has an aimed light, and the look's light rig is one
-  in any case. A subject named by a runtime target is kept by its name; for a part of a cast member other than the
-  feet (the chest, the head, a hand) with the whole placement, as that part follows the pose: this can call equal sets
-  other inputs, never other sets equal inputs. Exposure, grade and the camera are not set inputs. The runtime adds one input of its own, the shot's
-  seed, so equal set inputs do not make equal sets today (next section). Sets are compared by `glbContentHash`, the
-  hash the Cycles scene contract records as `setSha256`.
+  floor, so the cast's order and place are set inputs when the look has an aimed light. The look's light rig counts
+  only through those targets (how many it aims and at which height): two rigs that aim alike give equal set inputs,
+  and a rig without a spot or directional light adds none. A subject named by a runtime target is kept by its name; for
+  a part of a cast member other than the feet (the chest, the head, a hand) with the whole placement, as that part
+  follows the pose. This errs towards calling equal sets other inputs; it is meant never to call other sets equal
+  inputs, which was read from the runtime's set builders (environments, props, `applyLook`) and measured on
+  testbed-production-film, not proven for every environment. Exposure, grade, the camera and the atmosphere are not
+  set inputs (light shafts and particles are not exported). The runtime adds one input of its own, the shot's seed, so
+  equal set inputs do not make equal sets today (next section). Sets are compared by `glbContentHash`, the hash the
+  Cycles scene contract records as `setSha256`.
 - **State** is measured with the runtime's own root and heading of each character (`RuntimeSession.feet`, the call the
   foot-contact measurement uses), so a turn towards an action target is included. The resolution uses only existing
-  runtime calls: `load`, `sample` (camera), `feet` (roots), `exportSet` (set); there is no second sampler.
+  runtime calls: `load`, `sample` (camera), `feet` (roots), `exportSet` (set); there is no second sampler. Unlike the
+  tracks, the state is read on the last editorial frame of a shot and the first frame of the next (the plan's
+  definition), so a cast member who walks on through a cut moves one frame's distance between the two (4.7 cm at
+  1.4 m/s and 30 fps, close to the 5 cm limit). No spec of the repository walks through a cut of a sequence today
+  (`evaluateLocomotion` over every spec, read in the X12 review). A pose that is not finite is named as not measured.
 - **Generated bodies.** The Cycles adapter draws the generated body of a cast member (`castCharacter`). The Three.js
   runtime draws the library character (`buildPayload`) unless the run gives it the shared identity model built from
   `castCharacter` (`FAE_CINEMATIC_IDENTITIES`, `prepareIdentityModels` in `src/pipeline/identity-models.ts`); the
