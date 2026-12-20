@@ -352,14 +352,16 @@ cannot use that configuration; the probe only shows where the time goes.
   same order of API calls. The npm build is not cross-platform deterministic, so `crossPlatformDeterminism` is false:
   a Jolt result is not guaranteed to be identical on another CPU or another Node.
 - **Snapshot and restore.** A snapshot is a 4-byte header length, a JSON header (step index, spec id and counts, the
-  live time-windowed joints in the solver's order, the touching pairs), then Jolt's StateRecorder bytes (positions,
-  velocities, contact cache, constraint impulses). Restore rebuilds the world from the spec, re-creates the live
-  windowed joints in the same order, and reads the bytes back.
+  hash of the whole parsed spec, the live time-windowed joints in the solver's order, the touching pairs), then
+  Jolt's StateRecorder bytes (positions, velocities, contact cache, constraint impulses). Restore rebuilds the world
+  from the spec, re-creates the live windowed joints in the same order, and reads the bytes back.
   - **Bit-exact:** a run resumed from a checkpoint ends with the same state hash and the same last sample as the
     uninterrupted run. Windowed joints were tested from checkpoints before, inside and after their windows, with the
     same events after the checkpoint.
   - A snapshot of another world, cut bytes, or bytes that are not a snapshot are refused with a message
     (`does not belong to`, `could not restore the snapshot of`, `not a jolt snapshot`). The module stays usable.
+    Another world is any other spec, also one with the same id and counts (a changed body, joint or gravity): the
+    spec hash in the header must match.
 - **Reset.** Restoring a step-0 snapshot, or creating a fresh world, replays the same run bit for bit. Using an
   instance after `dispose()` throws `jolt instance used after dispose()`.
 

@@ -64,6 +64,7 @@
 import type Jolt from 'jolt-physics/wasm-compat';
 import type { BodySample, BodySpec, JointSpec, PhysicsWorldSpec, Shape } from '../contracts.js';
 import { LAYERS } from '../contracts.js';
+import { canonicalJson, sha256 } from '../fingerprint.js';
 import { rigidMaterial } from '../materials.js';
 import type { ClothTopology, SolverAdapter, SolverCapabilities, SolverInstance, StepContact, StepEvent } from '../solver.js';
 import { approximations, unsupported } from '../solver.js';
@@ -769,12 +770,16 @@ function removeWindowed(b: Built, k: number, c: Jolt.Constraint): void {
 /** FAE's header of a Jolt snapshot */
 interface Meta {
   stepIndex: number;
-  spec: { id: string; bodies: number; joints: number };
+  /** the world it belongs to: id, counts and the hash of the whole parsed spec (`specHash`) */
+  spec: { id: string; bodies: number; joints: number; hash: string };
   /** live windowed joints in the solver's constraint order (after the joints that exist from the start) */
   windowed: WindowSlot[];
   /** touching sub-shape pairs → their collider pair (start/stop events continue across a restore) */
   touching: Array<[string, string]>;
 }
+
+/** hash of the whole parsed spec, in the canonical JSON of the input fingerprint: a restore needs the same world */
+const specHash = (spec: PhysicsWorldSpec) => sha256(canonicalJson(spec)).slice(0, 24);
 
 /** collider pair key: body index and collider index of each side, the lower body first */
 const colliderKey = (i1: number, c1: number, i2: number, c2: number) => (i1 < i2 || (i1 === i2 && c1 <= c2) ? `${i1}.${c1}/${i2}.${c2}` : `${i2}.${c2}/${i1}.${c1}`);
@@ -1037,7 +1042,7 @@ function instance(b: Built, spec: PhysicsWorldSpec, stepIndex0: number, live0: A
         fail(e);
       }
       J.destroy(rec);
-      const meta: Meta = { stepIndex, spec: { id: spec.id, bodies: spec.bodies.length, joints: spec.joints.length }, windowed: slots, touching: [...touching] };
+      const meta: Meta = { stepIndex, spec: { id: spec.id, bodies: spec.bodies.length, joints: spec.joints.length, hash: specHash(spec) }, windowed: slots, touching: [...touching] };
       const m = new TextEncoder().encode(JSON.stringify(meta));
       const size = chunks.reduce((s, c) => s + c.length, 0);
       const out = new Uint8Array(4 + m.length + size);
@@ -1109,8 +1114,10 @@ export const joltAdapter: SolverAdapter = {
     const metaLen = snap.byteLength >= 4 ? view.getUint32(0, true) : -1;
     if (metaLen < 0 || 4 + metaLen > snap.byteLength) throw new Error(`not a jolt snapshot (${snap.byteLength} bytes)`);
     const meta = JSON.parse(new TextDecoder().decode(snap.subarray(4, 4 + metaLen))) as Meta;
-    if (meta.spec?.id !== spec.id || meta.spec.bodies !== spec.bodies.length || meta.spec.joints !== spec.joints.length)
-      throw new Error(`jolt snapshot of ${meta.spec?.id} (${meta.spec?.bodies} bodies, ${meta.spec?.joints} joints) does not belong to ${spec.id}`);
+    // the same id and counts are not enough: a changed body or gravity would take the old state (tests/physics-jolt.test.ts)
+    const hash = specHash(spec);
+    if (meta.spec?.id !== spec.id || meta.spec.bodies !== spec.bodies.length || meta.spec.joints !== spec.joints.length || meta.spec.hash !== hash)
+      throw new Error(`jolt snapshot of ${meta.spec?.id} (${meta.spec?.bodies} bodies, ${meta.spec?.joints} joints, spec ${meta.spec?.hash}) does not belong to ${spec.id} (spec ${hash})`);
     const bytes = snap.subarray(4 + metaLen);
     const J = await loadJolt();
     return guarded(J, () => {

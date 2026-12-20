@@ -339,6 +339,30 @@ describe('Jolt adapter: determinism, snapshots and reset', () => {
   );
 
   it(
+    'refuses a snapshot of a changed world with the same id and counts (gravity, a body’s shape)',
+    async () => {
+      const spec = parseWorld(rigidMixed);
+      const inst = await joltAdapter.create(spec);
+      for (let k = 0; k < 10; k++) inst.step(1 / spec.time.stepHz);
+      const snap = inst.snapshot();
+      inst.dispose();
+      const box = rigidMixed.bodies!.findIndex((b) => b.motion === 'dynamic' && b.colliders[0].shape.type === 'box');
+      const bigger = rigidMixed.bodies!.map((b, i) =>
+        i === box ? { ...b, colliders: [{ ...b.colliders[0], shape: { type: 'box' as const, halfExtents: [0.4, 0.4, 0.4] as [number, number, number] } }] } : b,
+      );
+      for (const changed of [parseWorld({ ...rigidMixed, gravity: [0, -1.62, 0] }), parseWorld({ ...rigidMixed, bodies: bigger })]) {
+        expect([changed.id, changed.bodies.length, changed.joints.length]).toEqual([spec.id, spec.bodies.length, spec.joints.length]);
+        await expect(joltAdapter.restore(changed, snap)).rejects.toThrow(/does not belong to f2-rigid/);
+      }
+      // the same spec, parsed again, still restores
+      const again = await joltAdapter.restore(parseWorld(rigidMixed), snap);
+      again.step(1 / spec.time.stepHz);
+      again.dispose();
+    },
+    T,
+  );
+
+  it(
     'frees every world: 200 create/snapshot/restore/dispose cycles do not grow the WebAssembly heap',
     async () => {
       const J = await loadJolt();
