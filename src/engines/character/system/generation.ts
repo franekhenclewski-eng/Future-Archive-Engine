@@ -12,7 +12,8 @@
  *
  * Providers are adapters (`BODY_PROVIDERS`), executed in Blender (role `generation`, config/blender.json). Two exist:
  * `mh-skeletal@1.5.0`, the default (`DEFAULT_PROVIDER`), by src/engines/character/generation/blender/body_gen.py, and
- * `mpfb@1.0.0`, a comparison adapter (mpfb_gen.py, an add-on installed outside the repository), not a production one.
+ * `mpfb@1.0.0`, a comparison adapter (mpfb_gen.py, which drives the MPFB add-on installed outside the repository by
+ * scripts/setup-mpfb.sh), not a production one.
  */
 import crypto from 'node:crypto';
 import { foundationFor, plausibleFor, proportions, proportionMeasures, type FoundationVersion, type PLAUSIBLE, type Proportions } from './anthropometry.js';

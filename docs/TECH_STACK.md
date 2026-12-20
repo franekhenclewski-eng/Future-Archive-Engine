@@ -130,8 +130,9 @@ workflow and no action; for the delivery and the Chromium-gated tests it added a
   testbed (never an archive) with scratch narration, packages it by catalogue version with the `github-artifact`
   transport (`src/pipeline/transports/github-artifact.ts`), verifies the package and uploads it with
   `actions/upload-artifact`, which the workflow already used for the draft still. The workflow passes the
-  repository's visibility as `FAE_REPOSITORY_PRIVATE`. A private repository uploads the whole package; a public one
-  uploads only `manifest.json` and `qc-report.json`, and the film is recorded BLOCKED (public repository)
+  repository's visibility as `FAE_REPOSITORY_PRIVATE`. Every run uploads the delivery record (`delivery.json`) and the
+  run's QC report. A private repository also uploads the whole package; a public one uploads the delivery record,
+  `manifest.json` and the QC report, never the film, and the film is recorded BLOCKED (public repository)
   ([ADR-041](production/adr/ADR-041-delivery-transports.md)). `scripts/fetch-delivery-artifact.sh` retrieves a run's
   artifacts with `gh api`, compares each zip with the digest GitHub gives and checks what it holds
   ([production/SCENARIO_H.md](production/SCENARIO_H.md)). The job uses no secret and runs only when dispatched.

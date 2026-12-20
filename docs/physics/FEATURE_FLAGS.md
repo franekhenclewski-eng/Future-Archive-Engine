@@ -13,8 +13,8 @@ mode, and a production mode is refused on every path today.
 - Decision record: [adr/ADR-014-garment-modes-and-cache.md](adr/ADR-014-garment-modes-and-cache.md).
 
 The physics engine as a whole stays opt-in, as in Part I: it is listed in `ENGINES` (`src/pipeline/engines.ts`), its
-manifest (`src/engines/physics/manifest.ts`) says `required: false` and
-`activation: { switch: 'run-mode', env: 'FAE_GARMENT_PHYSICS', production: false }`
+manifest (`src/engines/physics/manifest.ts`) says `required: false` and an `activation` of `switch: 'run-mode'`,
+`env: 'FAE_GARMENT_PHYSICS'`, `production: false` and `opensWith: 'docs/physics/FEATURE_FLAGS.md'` (this page)
 ([ADR-048](../production/adr/ADR-048-engine-activation.md)), and no production stage calls it ([README.md](README.md)).
 
 ## The four modes

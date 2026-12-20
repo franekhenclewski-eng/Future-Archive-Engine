@@ -3,6 +3,13 @@
 **Status.** Accepted (draft). Stage III Part VI (global stage 4). New modules only, not wired into a run: no shot key,
 frame or run record changes. Description: [../CHARACTER_PIPELINE.md](../CHARACTER_PIPELINE.md).
 
+*Amendment (2026-12-20, WP11):* since X17 (commit 319fdb8, merged in a9322ab) the preparation is wired into every run:
+the render stage (`src/pipeline/stages/render.ts`) calls `prepareCharacters` once per run and writes its record to the
+run's `characters.json`, preflight inspects the cast through the contract (`characters.contract`), and QC reports the
+record (`character-contract`, `src/pipeline/character-qc.ts`); `tests/render-stage.test.ts` and
+`tests/qc-stage-characters.test.ts` cover the wiring. The status line above describes the code when this record was
+written; the Consequences below describe the wiring.
+
 ## Problem
 
 The brief asks for a production-level, modular contract per character (§3.1), one preparation path that fails clearly

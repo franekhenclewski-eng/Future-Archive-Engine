@@ -83,7 +83,7 @@ npm run fae -- retire <id> [--undo]                     # produce/render/resume 
 npm run fae -- frames <id> [--quality q]                # kept frames per shot: verified, missing, failed, stale
 npm run fae -- clean <id> [frames] [shots] [versions] [outbox]   # free disk space; no category = dry run
 npm run fae -- catalogue show <id> [v<n>]               # the versions, or one with its outputs and deliveries
-npm run fae -- approve <id> film [--version=<n>]        # only on the user's instruction (default: newest final)
+npm run fae -- approve <id> film [--version=<n>]        # only on the user's instruction (default: newest final in review)
 npm run fae -- deliver <id> [--version=<n>]             # package a catalogue version into delivery/v<NNNN>-…/
 npm run fae -- deliver <id> --transport=outbox --target=claude-file   # and stage it (recorded `staged`)
 npm run fae -- deliver --verify <dir>                   # re-hash a package and decode its media; exit 1 on a

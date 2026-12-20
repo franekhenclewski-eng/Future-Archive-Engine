@@ -457,7 +457,8 @@ path. The cross-stage list with owners is
   Blender-dependent validation is PARTIAL at its last full run (66 pass, 3 fail, 8 not run;
   [production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). The three failures were the dressing defect
   fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Its gated test files
-  do not include the Cycles abort test, the character-production Blender test or the heavy character-sequence case.
+  do not include the Cycles abort test, the character-production Blender test or either Blender case of the
+  character-sequence test.
 - **Scenes and shots** ([production/SCENES_AND_SHOTS.md](production/SCENES_AND_SHOTS.md#limitations-stated)): no HDRI
   lighting and no per-object light linking; scenes are grouped by exact equality of the environment's params, and
   sequences only across cuts; the camera floor fact tests end points only. A character with a generated body, and the

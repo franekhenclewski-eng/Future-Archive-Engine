@@ -45,8 +45,10 @@ an `output/_characters` directory by hash again.
 
 Three Blender test files added by later Part VI packages are not in the runner's list (`GATED_FILES` in
 `scripts/lib/blender-validation.mjs`), so this runner does not run them: `tests/cycles-abort-blender.test.ts` (X1),
-`tests/character-production-blender.test.ts` (X2) and the heavy case of `tests/character-sequence-blender.test.ts`
-(X10). Each skips where its Blender, the MakeHuman assets (or, for some, ffmpeg or Chromium) are missing, as in CI.
+`tests/character-production-blender.test.ts` (X2) and both Blender cases of `tests/character-sequence-blender.test.ts`
+(X10). Each skips where what it needs is missing, as in CI: the Cycles abort test needs Blender, the MakeHuman assets
+and ffmpeg; the character-production tests Blender and the assets; the no-assets character-sequence case Blender
+only, and its heavy case Blender, the assets and Chromium.
 
 ## How to run
 

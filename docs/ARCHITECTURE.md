@@ -576,8 +576,9 @@ belongs to). `history/` (`draft-history.ts`) is legacy: new runs no longer write
 - **Clock and dates on sets**: pass them as environment params (`clock`, `originYear`) from the world
   templates, so screens agree with the narration.
 - **New TTS provider**: implement `TtsProvider` (`src/engines/audio/tts/types.ts`) and register it in
-  `src/engines/audio/tts/provider.ts`. Paid providers must stay opt-in
-  (`FAE_TTS_APPROVED=1` + key in the environment, never in git).
+  `src/engines/audio/tts/provider.ts`. Paid providers must stay opt-in: a provider implemented later, after the
+  user approves it and its cost, must require `FAE_TTS_APPROVED=1` and a key in the environment (never in git).
+  Today every external provider is a stub that always refuses, and no code reads `FAE_TTS_APPROVED`.
 
 ## Why not …
 

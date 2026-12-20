@@ -12,9 +12,10 @@ Contact kinds and the grasp lifecycle: [INTERACTION.md](INTERACTION.md).
 - **Validation only.** No production stage calls the engine: `PRODUCTION_STAGES_USE_MOTION`
   (`src/engines/motion/modes.ts`) reads the manifest's `activation.production`, which is `false`. The engine is listed
   in `ENGINES` (`src/pipeline/engines.ts`); its manifest (`src/engines/motion/manifest.ts`) says `required: false` and
-  `activation: { switch: 'run-mode', env: 'FAE_MOTION', production: false }`. Turning it on for productions is one
-  reviewed change of the manifest with a version bump, after renderer integration of motion tracks exists (the
-  activation path of [ADR-048](../production/adr/ADR-048-engine-activation.md)).
+  `activation: { switch: 'run-mode', env: 'FAE_MOTION', production: false, opensWith: 'docs/motion/README.md' }`.
+  Turning it on for productions is one reviewed change of the manifest with a version bump, after renderer
+  integration of motion tracks exists (the activation path of
+  [ADR-048](../production/adr/ADR-048-engine-activation.md)).
 - **Run modes.** `disabled` is the default. `preview` and `validation` must be requested with `--mode` or
   `FAE_MOTION`. `production-opt-in` is refused on every path. Every mode except `disabled` is refused for the
   protected productions (ARCHIVE 001–003).
