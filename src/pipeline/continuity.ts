@@ -327,6 +327,8 @@ function lightTargets(spec: ProductionSpec, shot: ShotSpec): unknown {
 const TRACK_EPSILON = 1e-9;
 const exposureStops = (from: number, to: number) => (from > 0 && to > 0 ? Math.abs(Math.log2(to / from)) : Infinity);
 const r3 = (x: number) => Math.round(x * 1e3) / 1e3;
+/** Code-unit order (as Array.prototype.sort): localeCompare follows the machine's locale, the facts must not. */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function listChanges(shots: ShotFacts[], plan: ProductionPlan): ContinuityChange[] {
   const out: ContinuityChange[] = [];
@@ -407,8 +409,8 @@ function listChanges(shots: ShotFacts[], plan: ProductionPlan): ContinuityChange
       byId.get(x.shot)!.index - byId.get(y.shot)!.index ||
       SCOPE_ORDER[CHANGE_SCOPE[x.kind]] - SCOPE_ORDER[CHANGE_SCOPE[y.kind]] ||
       KIND_ORDER.get(x.kind)! - KIND_ORDER.get(y.kind)! ||
-      (x.cast ?? '').localeCompare(y.cast ?? '') ||
-      (x.control ?? '').localeCompare(y.control ?? ''),
+      byCodeUnit(x.cast ?? '', y.cast ?? '') ||
+      byCodeUnit(x.control ?? '', y.control ?? ''),
   );
 }
 

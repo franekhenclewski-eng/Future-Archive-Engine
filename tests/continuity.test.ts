@@ -1,9 +1,11 @@
 // Continuity across shots (src/pipeline/continuity.ts, docs/production/CONTINUITY.md): the facts and the listed changes
 // of small specs built from testbed-production-film, the designed facts of that testbed, the invariants and the state
 // across cuts from synthetic records, the check (pass or fail, never warn), and ARCHIVE 001–003 read from their spec
-// files (nothing rendered or written). Pure, apart from two runs of the CLI without --resolve (child processes).
+// files (nothing rendered or written). Pure, apart from child processes: two runs of the CLI without --resolve and one
+// computation of the facts under another locale.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
@@ -218,6 +220,43 @@ describe('continuity facts: what is listed, compared across what', () => {
     for (const k of CHANGE_KINDS) expect(['production', 'scene', 'sequence']).toContain(CHANGE_SCOPE[k]);
     const f = factsOf(read('projects/archive-001-the-last-signal/project.json'));
     expect(Object.keys(f.counts.byKind)).toEqual(CHANGE_KINDS.filter((k) => f.counts.byKind[k]));
+  });
+});
+
+describe('continuity facts: the order does not follow the machine locale', () => {
+  it('two changes of one kind in one shot are ordered by code unit, as under a locale that sorts "y" before "j"', () => {
+    // Lithuanian collation puts "y" between "i" and "j": the order of the facts (and the bytes of continuity.json)
+    // must not depend on where the command runs
+    const script = `
+      import fs from 'node:fs';
+      const { parseProductionSpec } = await import(${JSON.stringify(path.join(REPO, 'src/core/schema.ts'))});
+      const { productionPlan } = await import(${JSON.stringify(path.join(REPO, 'src/pipeline/production-plan.ts'))});
+      const { continuityFacts } = await import(${JSON.stringify(path.join(REPO, 'src/pipeline/continuity.ts'))});
+      const raw = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+      const spec = parseProductionSpec(raw);
+      const f = continuityFacts(spec, productionPlan(spec, { quality: 'draft', cyclesEnabled: false }));
+      console.log(JSON.stringify({ locale: ['j', 'y'].sort((a, b) => a.localeCompare(b)), controls: f.changes.map((c) => c.control) }));
+    `;
+    const raw = film(2, (s, i) => {
+      s.tracks = { 'ctl.yaw': [[0, i]], 'ctl.jog': [[0, i]] };
+    });
+    const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'fae-continuity-locale-'));
+    try {
+      const file = path.join(dir, 'project.json');
+      fs.writeFileSync(file, JSON.stringify(raw));
+      const r = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script, file], {
+        encoding: 'utf8',
+        cwd: REPO,
+        env: { ...process.env, LC_ALL: 'lt_LT.UTF-8', LANG: 'lt_LT.UTF-8' },
+      });
+      expect(r.status, r.stderr).toBe(0);
+      const out = JSON.parse(r.stdout.trim().split('\n').pop()!) as { locale: string[]; controls: string[] };
+      expect(out.controls).toEqual(['ctl.jog', 'ctl.yaw']);
+      // in-process (whatever this machine's locale) the same order
+      expect(factsOf(raw).changes.map((c) => c.control)).toEqual(['ctl.jog', 'ctl.yaw']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
