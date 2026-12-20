@@ -113,7 +113,7 @@ jobs:
         run: |
           node -e "require('node:fs').accessSync(require('playwright').chromium.executablePath())"
           ffmpeg -hide_banner -filters | grep -qw flite || { echo "ffmpeg has no flite filter"; exit 1; }
-          npx vitest run tests/camera-rigs.test.ts tests/encode-equivalence.test.ts tests/frame-seek-determinism.test.ts tests/pipeline-run.test.ts tests/render-stage-parity.test.ts tests/runtime-session.test.ts tests/shot-render-frames.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-tests.json"
+          npx vitest run tests/camera-rigs.test.ts tests/continuity-runtime.test.ts tests/encode-equivalence.test.ts tests/frame-seek-determinism.test.ts tests/pipeline-run.test.ts tests/render-stage-parity.test.ts tests/runtime-session.test.ts tests/shot-render-frames.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-tests.json"
           node -e "const r=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8'));const n=r.numPendingTests+r.numTodoTests;console.log(r.numPassedTests+' passed, '+n+' skipped');if(n>0||r.numPassedTests===0)process.exit(1)" "$RUNNER_TEMP/chromium-tests.json"
       - name: Draft still (render engine smoke test)
         run: npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft
