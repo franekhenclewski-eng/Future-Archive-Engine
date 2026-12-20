@@ -65,7 +65,7 @@ code 0, no failure, nothing incomplete; the reference library: 12 of 12 scenes m
 |---|---|---|---|
 | Geometry | must-match | pass | object-ID mattes: silhouette IoU 0.94–0.97 in the 12 total and renderer pairs of `testbed-hybrid-control` and `testbed-material-parity` (limit ≥ 0.85) |
 | Character proportions | must-match | pass | the same 12 silhouettes: both backends draw the shared identity model in the shared pose |
-| Skinning | must-match | pass | the same 12 silhouettes (shared bone matrices); the pose pair, Cycles' own acting against the shared pose, is reported and not classified: IoU 0.40 (S02 hybrid, the seated pair) to 0.81 |
+| Skinning | must-match | pass | the same 12 silhouettes (shared bone matrices); the pose pair, Cycles' own acting against the shared pose, is reported and not classified: IoU 0.40 (S02 hybrid, the walking researcher) to 0.81 (S01 hybrid, the seated pair) |
 | Materials | must-match | pass | colour ΔE in 18 pairs (limit ≤ 12): the material pair 0.8–2.8 (what the specification loses against Cycles' own material), the renderer pair 1.9–10.2 |
 | Textures | must-match | pass | detail ratio 0.97–1.52 in the 12 pairs (limit 0.5–2); no dedicated texture measure (the suit materials are procedural) |
 | Lighting | must-match | known | the ten known gaps of §4.1, each classified known against its recorded value: figure luminance ratio known in 7 of 12 pairs (1.29–2.12), head luminance ratio known in 3 (S01 renderer 1.617, S02 total 2.500 and renderer 2.398; the head entries re-recorded by this package with their 5.0.1 cause, §4.1); lookref figure and set ratios 0.28–2.39 across the twelve looks (reported); the reference check 10 of 10 entries within their drift |
@@ -201,8 +201,8 @@ theoretical (frames × the measured seconds per frame, one worker, no encode or 
 |---|---|---|---|---|
 | Three.js draft tier | 360×640 | — | not measured by this package; 0.27–0.54 s per frame and worker in the measurements of 2026-12-04 (`config/render-benchmarks.json`) | — |
 | Three.js preview tier, next frame | 540×960 | reference suite S01–S05 | 0.36–0.81 s; S02 2.19 s (the shared identity model of a walking suit) | M5 |
-| Three.js preview settings, all three effects on | 540×960 | cinematic reference S01, S03, S07, S08 | 1.17–2.11 s (median 1.86 s; 1.29 s with the effects off) | M11 preview |
-| Three.js final tier (all three effects) | 1080×1920 | cinematic reference S01, S03, S07, S08 | 3.98–6.45 s (median 5.97 s; 4.22 s with the effects off) | M11 final |
+| Three.js preview settings, all three effects on | 540×960 | cinematic reference S01, S03, S07, S08 | 1.17–2.11 s (median 1.86 s; 1.29 s with the effects off); the first frame of each shot, 5.1–14.7 s with its shader compile, is left out by the tool | M11 preview |
+| Three.js final tier (all three effects) | 1080×1920 | cinematic reference S01, S03, S07, S08 | 3.98–6.45 s (median 5.97 s; 4.22 s with the effects off); the first frame of each shot, 7.4–15.5 s, is left out | M11 final |
 | Cycles draft profile (8 samples, no volumes) | 324×576 | cinematic reference S01, S08 | 9.97 s, 9.40 s | M6 |
 | Cycles review profile (16 samples) | 540×960 | reference suite S01–S05 | 27.1–43.7 s first frame, 31.5–47.1 s next | M5 |
 | Cycles review profile | 540×960 | cinematic reference S01, S08 | 42.96 s, 36.26 s | M6 |
@@ -235,13 +235,13 @@ baseline `20261205-104958`, both with warm identity models):
 | S03 | 45.68 → 43.66 | 44.14 → 40.00 | 1722 → 1768 | 1030.5 → 813 |
 | S04 | 47.47 → 40.56 | 44.90 → 38.14 | 973 → 1010 | 525 → 438 |
 | S05 | 30.49 → 27.08 | 29.62 → 31.52 | 946 → 982 | 471 → 360 |
-| Sum / range | 201.8 → 185.3 | 186.2 → 189.0 | +1 to +4 % | −15 to −21 % |
+| Sum / range | 201.8 → 185.3 | 186.2 → 189.0 | +1 to +4 % | −15 to −24 % |
 
 Read with care: the two runs are twelve days apart, on different hosts of the cloud (a Xeon reported at 2.10 GHz, then
 2.30 GHz) and at different loads (the 4.5.17 run's load was not recorded; M5 ran at 4.2–4.5). Within that, **Cycles
-5.0.1 costs the same per frame as 4.5.17** (sums within 8 % and 2 %, and single shots move both ways by more than the
-sums do: S01 is slower, S04 faster), and uses 1–4 % more memory. The Three.js frames are faster on the faster host;
-Three.js does not involve Blender. The scene build dropped from 42–49 s to 16–26 s for the shots with characters (S02,
+5.0.1 costs the same per frame as 4.5.17** (the first-frame sum 8.2 % lower, the next-frame sum 1.5 % higher, and
+single shots move both ways by more than the sums do: S01 is slower, S04 faster), and uses 1–4 % more memory. The Three.js frames are faster on the faster host;
+Three.js does not involve Blender. The scene build dropped from 46–49 s to 16–26 s for the shots with characters (S02,
 S03) because of the scene-build cache added on 2026-12-06 (§5.3), not because of Blender. Chromium's resident memory
 for S02 was 1685 MB against 879 MB on December 5 (observed, not investigated: Chromium is not part of the Blender
 change).
@@ -340,8 +340,9 @@ noise changes every frame), while every denoised setting is as dark there as the
 ![Cycles motion blur on Blender 5.0.1: shutter 0, the look's shutter 0.5, and their difference](renderers/cycles-motion-blur-501.jpg)
 
 *Agent inspection* of the motion-blur sheet (M12, crop of frame 30): with the look's shutter the rear boot and the lower
-leg are smeared along the walk and the hands' front edges are softened; the helmet, backpack and the set are unchanged.
-The difference ×4 outlines the figure, brightest at the swinging boot; the set shows only isolated specks.
+leg are smeared along the walk and the hands' front edges are softened; at sheet size the helmet and backpack look as
+sharp as without blur and the set is unchanged. The difference ×4 outlines the whole figure, helmet and backpack
+included (all of it moves with the walk), brightest at the swinging boot; the set shows only isolated specks.
 
 ![Three.js final tier: base, the difference each effect makes, and all three](renderers/threejs-effects-final.jpg)
 
@@ -471,10 +472,19 @@ the run measured (`dirty` noted when the tree had an uncommitted change).
 | M12 | `m12-motion-blur.mts` (the agent's scratch script: one scene contract of `testbed-temporal-reference` S01 at `preview`, rendered with `render_contract.py` at frame 30 with the look's shutter and with shutter 0), first attempt: exit 1 after the build, because the script copied the contract without the set file it names relative to itself (an error of the script, not of the adapter) | `20261220-095729` | 5.0.1 | no (the script writes none) | 4e8531e | 2.62 → 3.16 | 0.6 |
 | M12 | the same, the script corrected | `20261220-104035` | 5.0.1 | no | 23ac68a | 1.46 → 3.91 | 3.1 |
 
+M1 measures S03 at 2.2 s (frame 66), not at 1 s as the plan listed it: frame 66 is the frame the S03 gaps of §4.1
+were recorded on (the 4.5.17 hybrid run `20261206-165007`, [../BENCHMARKING.md](../BENCHMARKING.md)), and frame 30 is a
+different picture whose values do not compare with them (the 4.5.17 run `20261206-161736` measured S03 at frame 30:
+total `luminanceRatio` 1.365 against 1.451 at frame 66).
+
 ### 10.2 Fingerprints
 
-What the 5.0.1 runs measured. Package X19 compares these with its closing head: equal means the measurements here still
-describe the code; a different runtime or adapter source means M1–M5 run again (PLAN, package X14 rule).
+What the 5.0.1 runs measured. Package X19 compares the runtime bundle and the Cycles adapter source (`cyclesSourceHash`)
+with its closing head: equal means the measurements here still describe the code; a different value means M1–M5 run
+again (PLAN, package X14 rule). The runtime source hash is recorded, not compared: it is read over the files of its
+source folders, git-ignored ones included, so the Python bytecode caches that a run of the Python tests writes under
+`src/engines/character/` change it without a change of the code (measured at this record's head: `1dc5c9b045090f5e`
+with the caches present, `d6b466db651deabe` without them).
 
 | Fingerprint | Value | Where it is read |
 |---|---|---|

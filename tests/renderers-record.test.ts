@@ -1,11 +1,12 @@
 /**
  * The renderer record of Part VI (docs/production/RENDERERS.md) against the data it reports on: the six closing records
  * of brief §4.6 are there, every candidate role of brief §4.3 is answered, the consistency table is the property table
- * of the comparison suite, every known parity gap has its recorded value, a Blender 4.5.17 value and a Blender 5.0.1
- * value with a verdict (the 5.0.1 value equal to the parity history line of the run it cites), every run cited as
- * written to the benchmark history is in docs/benchmarks/history.jsonl with the Blender version the record gives it,
- * the fingerprints the record states are the ones its history runs recorded, and the contact sheets are few and small
- * (docs/ASSET_STRATEGY.md). Pure: reads files.
+ * of the comparison suite with the statuses its cited run wrote to the history, every known parity gap has its
+ * recorded value, a Blender 4.5.17 value and a Blender 5.0.1 value with a verdict (the 5.0.1 value equal to the parity
+ * history line of the run it cites), every run cited as written to the benchmark history is in
+ * docs/benchmarks/history.jsonl with the Blender version the record gives it, the fingerprints the record states are
+ * the ones its history runs recorded, and the contact sheets are few and small (docs/ASSET_STRATEGY.md). Pure: reads
+ * files.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +24,7 @@ const md = fs.readFileSync(DOC, 'utf8');
 interface HistoryLine {
   kind?: string;
   runId?: string;
+  properties?: Record<string, string>;
   software?: { blender?: string | null; commit?: string };
   fingerprints?: { threejsRuntime?: string; cyclesAdapter?: { source?: string; assets?: string } };
   shots?: Record<string, Record<string, unknown>>;
@@ -91,9 +93,16 @@ describe('docs/production/RENDERERS.md', () => {
     expect(md).toMatch(/The Three\.js runtime resolves the scene for every backend/);
   });
 
-  it('lists every property of the comparison suite with the class the data gives it', () => {
+  it('lists every property of the comparison suite with the class the data gives it and the status its run gave it', () => {
     const rows = table('3. What must match and what may differ');
     expect(Object.fromEntries(rows.map((r) => [r[0], r[1]]))).toEqual(Object.fromEntries(RENDERER_PROPERTIES.map((p) => [p.name, p.class])));
+    // the status column is the one the renderer-compare run the section cites wrote to the benchmark history
+    const section = md.slice(md.indexOf('## 3. What must match'), md.indexOf('## 4. Known differences'));
+    const run = /renderer-compare\.ts --quick`, run `(\d{8}-\d{6})`/.exec(section)?.[1];
+    expect(run, 'the renderer-compare run of §3').toBeDefined();
+    const line = history.find((h) => h.kind === 'renderer-compare' && h.runId === run);
+    expect(line?.properties, `run ${run} in docs/benchmarks/history.jsonl`).toBeDefined();
+    expect(Object.fromEntries(rows.map((r) => [r[0], r[2]]))).toEqual(Object.fromEntries(RENDERER_PROPERTIES.map((p) => [p.name, line!.properties![p.id]])));
     // every row says what was measured on 5.0.1, or why nothing was
     for (const r of rows) expect(r[3], r[0]).not.toMatch(/^$|pending/);
   });
@@ -122,7 +131,7 @@ describe('docs/production/RENDERERS.md', () => {
   });
 
   it('cites history runs that docs/benchmarks/history.jsonl holds, with the Blender version given', () => {
-    const rows = table('10.1 Runs').filter((r) => r[4] === 'yes');
+    const rows = table('10.1 Runs').filter((r) => /^yes\b/.test(r[4]));
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
       const run = r[2].replace(/`/g, '');
@@ -137,7 +146,7 @@ describe('docs/production/RENDERERS.md', () => {
     for (const k of ['runtime bundle', 'runtime source', 'Cycles adapter source', 'Cycles asset pins']) expect(rows[k], k).toMatch(/^[0-9a-f]{16}$/);
     // every 5.0.1 history run the record cites measured these sources
     const cited = table('10.1 Runs')
-      .filter((r) => r[4] === 'yes' && r[3] === '5.0.1')
+      .filter((r) => /^yes\b/.test(r[4]) && r[3] === '5.0.1')
       .map((r) => history.find((h) => h.runId === r[2].replace(/`/g, ''))!);
     expect(cited.length).toBeGreaterThan(0);
     for (const h of cited) {
