@@ -50,8 +50,9 @@ export const FORWARD_FROM_PR = 18;
 /**
  * What the real ledger must already record for every review and claim row. The Relation column of "Recurring claims"
  * and the Coverage lines are required from the change that writes them for the whole file on; until then a missing one
- * is no problem. The Relation column is written for every row. `reconcile` compares the findings Graphify counted with
- * the rows only once every review states its count, so it is always on.
+ * is no problem. The Relation column is written for every row, and a Coverage line for every review; `requireCoverage`
+ * also requires the Severity lines of pull request 18 on, so it is switched on with them. `reconcile` compares the
+ * findings Graphify counted with the rows only once every review states its count, so it is always on.
  */
 export const LEDGER_REQUIREMENTS = Object.freeze({ requireCoverage: false, requireRelation: true, reconcile: true });
 
@@ -1234,6 +1235,9 @@ export function checkRunCoverage(runs) {
     o.counts = {};
     for (const c of countLine.matchAll(/(\d+) (P[0-3])\b/g)) o.counts[c[2]] = (o.counts[c[2]] ?? 0) + Number(c[1]);
     for (const c of countLine.matchAll(/(\d+) cleanup suggestions?/g)) o.counts.cleanup = (o.counts.cleanup ?? 0) + Number(c[1]);
+    // a bug with no P level ("1 P2, 1 P3 bugs, 1 unranked") is one of the issues found; a "preexisting" one is not
+    for (const c of countLine.matchAll(/(\d+) unranked\b/g)) o.counts.unranked = (o.counts.unranked ?? 0) + Number(c[1]);
+    for (const c of countLine.matchAll(/(\d+) preexisting\b/g)) o.counts.preexisting = (o.counts.preexisting ?? 0) + Number(c[1]);
   }
   if ((x = /(\d+) (?:earlier findings? )?not re-checked/.exec(t))) o.notRechecked = Number(x[1]);
   if ((x = /(\d+) of (\d+) earlier findings? resolved/.exec(t))) o.rechecked = Number(x[2]);
@@ -1261,14 +1265,19 @@ export function summaryReviewCoverage(body, sha) {
   return o;
 }
 
-/** The finding counts of a check run in words: "3 P2 bugs, 2 cleanup suggestions", "1 P1, 1 P2 bugs". */
+/**
+ * The finding counts of a check run in words: "3 P2 bugs, 2 cleanup suggestions", "1 P1, 1 P2 bugs", "1 P2, 1 unranked
+ * bugs". A preexisting issue, which Graphify lists beside the issues it found but does not count among them, is named
+ * as such.
+ */
 export function countsText(counts) {
   if (!counts) return '';
-  const levels = ['P0', 'P1', 'P2', 'P3'].filter((p) => counts[p]);
+  const levels = ['P0', 'P1', 'P2', 'P3', 'unranked'].filter((p) => counts[p]);
   const bugs = levels.reduce((n, p) => n + counts[p], 0);
   const parts = [];
   if (levels.length) parts.push(`${levels.map((p) => `${counts[p]} ${p}`).join(', ')} bug${bugs === 1 ? '' : 's'}`);
   if (counts.cleanup) parts.push(`${counts.cleanup} cleanup suggestion${counts.cleanup === 1 ? '' : 's'}`);
+  if (counts.preexisting) parts.push(`${counts.preexisting} preexisting, not counted`);
   return parts.join(', ');
 }
 

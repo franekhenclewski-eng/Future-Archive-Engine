@@ -164,6 +164,50 @@ describe('Graphify ledger: the real file and the format rules', () => {
     expect(unnamedJudgments(text.slice(0, table).replace(/\b(?:H6-4|C-15)\b/g, 'one more') + text.slice(table))).toEqual(['H6-4', 'C-15']);
   });
 
+  it('every review has a Coverage line: its count is the intro count, no partial review is complete, and the counts reconcile', () => {
+    const text = fs.readFileSync(LEDGER, 'utf8');
+    const m = L.model(text, () => null);
+    expect(m.reviews.length).toBeGreaterThanOrEqual(56);
+    expect(m.reviews.filter((v) => !v.coverage).map((v) => v.sha)).toEqual([]);
+    expect(m.reviews.flatMap((v) => (v.coverage?.problems ?? []).map((p) => `${v.sha}: ${p}`))).toEqual([]);
+    expect(m.reviews.filter((v) => v.coverage?.findings !== v.reportedProse).map((v) => v.sha)).toEqual([]);
+    // a review that did not finish, read part of the files, or reviewed only what changed since the last one, is never complete
+    const partial = m.reviews.filter((v) => v.coverage?.status !== 'completed' || v.coverage.scope !== 'whole' || v.coverage.notInspected !== 0);
+    expect(partial.filter((v) => v.coverage?.complete === 'yes').map((v) => v.sha)).toEqual([]);
+    expect(m.reviews.filter((v) => v.coverage?.status === 'unfinished').every((v) => v.coverage?.complete === 'no')).toBe(true);
+    // what Graphify counted = the findings the rows hold + the repeats a review raised again without a row
+    const counted = m.reviews.reduce((n, v) => n + (v.coverage?.findings ?? NaN), 0);
+    const inRows = m.rows.reduce((n, r) => n + r.groupSize, 0);
+    const repeats = m.reviews.reduce((n, v) => n + (v.coverage?.reRaised.length ?? 0), 0);
+    expect(counted).toBe(inRows + repeats);
+    expect(repeats).toBeGreaterThan(0);
+    // negative controls: a review without its line, a repeat left out, and an unfinished review called complete
+    const at = (sha: string) => m.reviews.find((v) => v.sha === sha)?.coverage?.raw ?? '';
+    const req = { ...L.LEDGER_REQUIREMENTS, requireCoverage: true };
+    const without = L.lifecycleProblems(
+      L.model(text.replace(at('81af4c7') + '\n', ''), () => null),
+      req,
+    );
+    expect(without.filter((p) => /no Coverage line/.test(p))).toEqual([expect.stringMatching(/^review 81af4c7 .*no Coverage line$/)]);
+    const repeatLost = text.replace(at('5fabd7e'), at('5fabd7e').replace('re-raised P12-1;', 're-raised none;'));
+    expect(repeatLost).not.toBe(text);
+    expectHas(
+      L.lifecycleProblems(
+        L.model(repeatLost, () => null),
+        req,
+      ),
+      new RegExp(`^counts: Graphify counted ${counted} findings, the rows hold ${inRows} and the reviews name ${repeats - 1} repeats$`),
+    );
+    const called = text.replace(at('81af4c7'), at('81af4c7').replace('complete no;', 'complete yes;'));
+    expectHas(
+      L.lifecycleProblems(
+        L.model(called, () => null),
+        req,
+      ),
+      /^review 81af4c7 .*complete yes needs status completed/,
+    );
+  });
+
   // The old checker's expected lists on its own fixtures (before the Open rules moved into the lifecycle rules, §9 of
   // the design): every line they named is still reported, with the Open messages in the new wording.
   const OLD_FIXTURE_2 = [
@@ -857,6 +901,22 @@ describe('Graphify ledger: coverage from a check run and a summary review', () =
     const silent = L.checkRunCoverage([run1({ summary: 'Something else.' })]);
     expect(silent?.status).toBeUndefined();
     expect(L.coverageLine({ ...silent })).toContain('status unknown;');
+  });
+
+  it('counts an unranked bug among the issues found, and names a preexisting one without counting it', () => {
+    const c = L.checkRunCoverage([
+      run1({
+        summary: '1 P2, 1 P3 bugs, 1 unranked · 1 preexisting · 2 cleanup suggestions\n\n5 not re-checked · Review 3',
+        text: '**Code review:** the investigation completed. 5 issues found. An unranked list of 9 preexisting notes is elsewhere.',
+      }),
+    ]);
+    expect(c?.counts).toEqual({ P2: 1, P3: 1, unranked: 1, preexisting: 1, cleanup: 2 });
+    const counted = Object.entries(c?.counts ?? {}).reduce((n, [k, v]) => n + (k === 'preexisting' ? 0 : (v ?? 0)), 0);
+    expect(counted).toBe(c?.findings);
+    expect(L.countsText(c?.counts)).toBe('1 P2, 1 P3, 1 unranked bugs, 2 cleanup suggestions, 1 preexisting, not counted');
+    expect(L.coverageLine({ ...c, status: c?.status })).toContain('findings 5 (1 P2, 1 P3, 1 unranked bugs, 2 cleanup suggestions, 1 preexisting, not counted);');
+    // negative control: the words outside the count line are not counts
+    expect(L.checkRunCoverage([run1({ summary: '2 P2 bugs', text: 'An unranked list of 9 preexisting notes.' })])?.counts).toEqual({ P2: 2 });
   });
 
   it('reads a summary review only while its footer names the commit', () => {

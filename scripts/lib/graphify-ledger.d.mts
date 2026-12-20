@@ -227,7 +227,8 @@ export declare function nextId(m: Model, pr: number): string;
 // coverage from Graphify's records
 /** A check run as GET repos/{owner}/{repo}/commits/{sha}/check-runs gives it (the fields read). */
 export type CheckRun = { id?: number; name?: string; head_sha?: string; conclusion?: string | null; output?: { title?: string | null; summary?: string | null; text?: string | null } };
-export type Counts = Partial<Record<'P0' | 'P1' | 'P2' | 'P3' | 'cleanup', number>>;
+/** Issues by P level, `unranked` bugs (no P level) and cleanups; `preexisting` ones are listed but not counted as found. */
+export type Counts = Partial<Record<'P0' | 'P1' | 'P2' | 'P3' | 'unranked' | 'cleanup' | 'preexisting', number>>;
 export type CheckRunCoverage = {
   id?: number;
   sha?: string;
