@@ -139,10 +139,13 @@
       "owner": "src/pipeline/character-plan.ts",
       "constant": "CHARACTER_PLAN_SCHEMA",
       "writers": [
-        "src/pipeline/character-plan.ts"
+        "src/pipeline/character-plan.ts",
+        "src/pipeline/character-qc.ts"
       ],
-      "readers": [],
-      "what": "The visibility, level-of-detail and dependency plan of a production's characters (a validation record)."
+      "readers": [
+        "src/pipeline/character-qc.ts"
+      ],
+      "what": "The visibility, level-of-detail and dependency plan of a production's characters (a validation record). With FAE_CHARACTER_DETAIL=validation, QC records a run's plans under `detail` of runs/<runId>/characters.json (character-qc.ts), and `character.ts plan` prints them."
     },
     {
       "id": "fae.character.preparation/1",
@@ -153,7 +156,7 @@
         "src/pipeline/character-production.ts"
       ],
       "readers": [],
-      "what": "The record of a run's character preparation: each cast member resolved into a character production contract."
+      "what": "The record of a run's character preparation: each cast member resolved into a character production contract. The render stage writes it to runs/<runId>/characters.json (evidence); in validation mode QC rewrites that file with the plans under `detail`."
     },
     {
       "id": "fae.character.production/1",
@@ -185,8 +188,10 @@
       "writers": [
         "src/cli/continuity.ts"
       ],
-      "readers": [],
-      "what": "output/<id>/qc/continuity.json, written by `npx tsx src/cli/continuity.ts <id> --resolve`."
+      "readers": [
+        "src/pipeline/character-qc.ts"
+      ],
+      "what": "output/<id>/qc/continuity.json, written by `npx tsx src/cli/continuity.ts <id> --resolve`; a run's QC check `continuity` merges its set hashes and poses only when its schema, specHash and runtime bundle equal the run's."
     },
     {
       "id": "fae.deformation.c10-measure/1",
