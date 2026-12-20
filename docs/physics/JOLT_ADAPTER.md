@@ -320,6 +320,9 @@ cannot use that configuration; the probe only shows where the time goes.
   that are not a snapshot, each with a message. The Rapier adapter refuses only the last (a JSON error); the other
   three end in a `TypeError` (Rapier's `restoreSnapshot` returns null, or another world's snapshot is accepted and
   fails later). In every case the next fresh run of both engines was identical to the reference.
+  - Since the follow-up of P18-2, the Rapier adapter refuses another world's snapshot too (`does not belong to`, with
+    the spec hash in its header, as Jolt's). Re-run of this recovery case on Rapier: 2 of 4 refused with a message; a
+    cut snapshot and flipped solver bytes still end in a `TypeError`.
 - **Determinism.** Both engines replayed every scenario bit for bit: twice in one process, from 1 to 3 mid-run
   snapshots, and in a fresh process. This is one machine and one build; Jolt's npm build is still not promised to be
   cross-platform deterministic.

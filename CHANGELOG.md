@@ -8,6 +8,26 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Rapier restore refuses a snapshot of another world (follow-up of P18-2)
+
+- The review of the P18-2 fix found, by a probe, that the Rapier adapter's `restore` (the default solver) checked
+  nothing of the spec: a mid-run snapshot of `a4-stack` resumed without an error into a spec with the id `other`, into
+  one with gravity [0, -1.62, 0] and into one with a larger box, and each run ended in the state of the unchanged world
+  (Rapier's snapshot carries gravity, bodies and colliders) under the changed spec's fingerprint. The `SolverAdapter`
+  contract (`src/engines/physics/solver.ts`) needs a snapshot of the same spec. FAE's header of a Rapier snapshot now
+  records the world id, the body, joint, cloth and soft-body counts and the hash of the whole parsed spec, and `restore`
+  refuses a mismatch before Rapier is loaded, with a message in the Jolt adapter's form ("rapier snapshot of … does not
+  belong to … (spec …)"). The hash is `specHash` of `src/engines/physics/fingerprint.ts` (the canonical JSON of the input
+  fingerprint), now shared by both adapters; the Jolt adapter's own copy is gone, with the same value. Snapshots live in
+  memory only (`simulate`'s checkpoints; `simulateCached` takes neither checkpoints nor a resume), so no stored snapshot
+  has the older header, and no version changes. Rapier's own snapshot bytes and every state hash are unchanged: the 15
+  benchmark scenarios and the windowed-joint foot world, each resumed from a mid-run checkpoint, give the same
+  uninterrupted and resumed state hashes and the same Rapier bytes as before (`e2-cloth-drape` resumed at step 360 ends
+  in another state than its uninterrupted run, before and after; not addressed here). A cut snapshot or flipped solver
+  bytes still end in a `TypeError` ([ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md), Consequences). Test:
+  `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity
+  or a changed body shape)" (on the old code the restore resolved instead of rejecting).
+
 ### Kept frames: the encode no longer depends on x264's uninitialized memory
 
 - CI of pull request 18 failed two cases of `tests/encode-equivalence.test.ts`: the same 24 frames encoded from files

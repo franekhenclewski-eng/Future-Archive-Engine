@@ -64,7 +64,7 @@
 import type Jolt from 'jolt-physics/wasm-compat';
 import type { BodySample, BodySpec, JointSpec, PhysicsWorldSpec, Shape } from '../contracts.js';
 import { LAYERS } from '../contracts.js';
-import { canonicalJson, sha256 } from '../fingerprint.js';
+import { specHash } from '../fingerprint.js';
 import { rigidMaterial } from '../materials.js';
 import type { ClothTopology, SolverAdapter, SolverCapabilities, SolverInstance, StepContact, StepEvent } from '../solver.js';
 import { approximations, unsupported } from '../solver.js';
@@ -777,9 +777,6 @@ interface Meta {
   /** touching sub-shape pairs → their collider pair (start/stop events continue across a restore) */
   touching: Array<[string, string]>;
 }
-
-/** hash of the whole parsed spec, in the canonical JSON of the input fingerprint: a restore needs the same world */
-const specHash = (spec: PhysicsWorldSpec) => sha256(canonicalJson(spec)).slice(0, 24);
 
 /** collider pair key: body index and collider index of each side, the lower body first */
 const colliderKey = (i1: number, c1: number, i2: number, c2: number) => (i1 < i2 || (i1 === i2 && c1 <= c2) ? `${i1}.${c1}/${i2}.${c2}` : `${i2}.${c2}/${i1}.${c1}`);

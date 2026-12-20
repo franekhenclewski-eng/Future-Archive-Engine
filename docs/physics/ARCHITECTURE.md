@@ -67,7 +67,12 @@ world JSON ──parseWorld──▶ PhysicsWorldSpec ──inputFingerprint─�
 - `identity` — package and version, part of every fingerprint;
 - `capabilities`;
 - `settings(spec)`;
-- `create(spec)` and `restore(spec, snapshot)`, which return a `SolverInstance`.
+- `create(spec)` and `restore(spec, snapshot)`, which return a `SolverInstance`. `restore` takes only a snapshot of
+  an instance of the same spec: both adapters write the world id, counts and `specHash` (the hash of the whole parsed
+  spec, `fingerprint.ts`) into the snapshot header and refuse any other (`does not belong to`), also a spec with the
+  same id and counts. A Rapier snapshot holds the whole world (gravity, bodies, colliders), so restored into another
+  spec the old world would run on under the new fingerprint. Snapshots live in memory only (`simulate`'s checkpoints);
+  none is written to disk or keyed by content.
 
 The instance exposes:
 
