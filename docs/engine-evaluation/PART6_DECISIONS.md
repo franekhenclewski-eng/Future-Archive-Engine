@@ -1,0 +1,110 @@
+# Stage III Part VI (global stage 4) owner decisions: P6-O1 to P6-O3
+
+Three decisions of Stage III Part VI (global stage 4) belong to the owner, and one more question is the owner's to
+record in the security audit. **All of them are open (owner) on 2026-12-20.** Nothing in the repository records any of
+them as answered. Until each one is taken, the code keeps the behaviour named in its "until decided" line, and nothing
+that waits on it is switched on.
+
+Each entry gives the question, the plan's recommendation, what the code does today (with the file that does it) and
+what waits on the answer. The recommendation is not a decision. When the owner decides, record the date and the answer
+under the entry, then change the code in a separate, reviewed pull request.
+
+| id | question | recommendation | state |
+|---|---|---|---|
+| P6-O1 | GPL tools used only as separate executables; HEVC | confirm the policy; keep HEVC opt-in after confirmation | open (owner) |
+| P6-O2 | derived files, MP4 tags and a committed catalogue for ARCHIVE 001–003 | (a) yes, outside git; (b) no, sidecar only; (c) yes once a final is approved | open (owner) |
+| P6-O3 | default frame retention at final quality | `until-shot-verified` | open (owner) |
+| security O5, O8 | films in public CI artifacts; unreleased material in a public repository | no film in a public artifact until decided | open (owner) |
+
+## P6-O1. GPL tools as separate executables, and HEVC
+
+**Question.** Confirm the policy that GPL-licensed tools (the system ffmpeg build with libx264 and libx265, and
+Blender) are used only as separate executables: run as their own processes, never bundled with FAE or linked into it.
+The policy reconciles the brief's licence rule with the production encoder FAE has always used (libx264). There is no
+other software H.264 encoder in the ffmpeg build here: it is configured with `--enable-gpl`, and libopenh264 is absent.
+
+**Recommendation.** Confirm. Keep HEVC opt-in after the confirmation.
+
+**Until decided.**
+- H.264 is encoded with libx264 in a separate ffmpeg process, as before (`src/lib/media/encoding.ts`).
+- The `hevc@1.0.0` preset is refused: the encoder throws (`src/lib/media/encoding.ts`), and the validator refuses
+  `delivery.outputs: "hevc@1.0.0"` in a spec (`src/engines/story/validate.ts`)
+  ([ADR-039](../production/adr/ADR-039-encode-validate-audio.md),
+  [ADR-042](../production/adr/ADR-042-quality-downgrades-metadata.md)).
+
+**What waits on it.** Enabling HEVC, and closing the licence item of the Part VI report. H.264 stays as it is either
+way.
+
+## P6-O2. ARCHIVE 001–003: derived files, tags and a committed catalogue
+
+**Question.**
+- (a) May a derived preview and poster be made for ARCHIVE 001–003? They are additive: the film does not change.
+- (b) Should their films ever carry the `fae_*` MP4 tags? Writing the tags changes the film's bytes.
+- (c) May `register` write a tracked `projects/archive-00N-*/catalogue.json` for them, a new committed file in a
+  protected directory?
+
+**Recommendation.**
+- (a) Yes, outside git.
+- (b) No: a sidecar file only.
+- (c) Until answered, the untracked `output/<id>/catalogue.local.json` is used. Then yes, once a final is approved, so
+  that the approved version's hash is in git.
+
+**Until decided.**
+- Their versions are recorded in `output/<id>/catalogue.local.json`, which `fae catalogue show` marks "local
+  catalogue: kept out of git" (`localCatalogue` in `src/pipeline/catalogue.ts`;
+  [ADR-040](../production/adr/ADR-040-output-catalogue.md)). That file does not survive the container.
+- `fae catalogue backfill` refuses them ("is a protected production: its catalogue is not backfilled").
+- Their specs do not opt in to the `fae_*` tags.
+
+**What waits on it.** Only what `register` derives and writes when the owner produces an ARCHIVE film. No ARCHIVE
+production is run by an agent.
+
+## P6-O3. Default frame retention at final quality
+
+**Question.** When final quality keeps its Three.js frames, how long should they stay?
+- `until-shot-verified`: a shot's frames are released once its encode is verified (about 1.8 GB peak per film);
+- `until-delivered`: they stay until the film is delivered (about 5 to 6 GB per film). This would allow a lossless
+  master made from the frames later.
+
+**Recommendation.** `until-shot-verified`.
+
+**Until decided.**
+- `config/render.json` sets `frames.persist` to `none` for every tier, so frames are piped into the encoder and not
+  kept.
+- `frames.retain` is `until-shot-verified`, the schema's default (`src/core/config.ts`;
+  [ADR-037](../production/adr/ADR-037-frame-persistence.md),
+  [ADR-043](../production/adr/ADR-043-resources-retention.md)).
+- One run can keep its frames with `--frames png`.
+
+**What waits on it.** The retention value used when work package 11 activates frame persistence. The activation itself
+also waits on the frame gates of the scenario evidence (X19).
+
+## Owner action: films in public CI artifacts (security O5 and O8)
+
+**Question.** The repository is public. May the `delivery` job's Actions artifacts carry draft or final films? Anyone
+can download them for 7 days. And does unreleased creative material stay in a public repository? The owner records
+the answers as security owner actions O5 (public artifacts) and O8 (what should be public) in
+[../security/PUBLIC_REPOSITORY_SECURITY.md](../security/PUBLIC_REPOSITORY_SECURITY.md).
+
+**Until decided.**
+- No film goes into a public artifact. The `delivery` job uploads the film package only from a private repository.
+  From a public one it uploads the delivery record, `manifest.json` and the QC report, never the film.
+- The film in the T-github-artifact test is therefore BLOCKED (public repository)
+  ([ADR-041](../production/adr/ADR-041-delivery-transports.md),
+  [../production/SCENARIO_H.md](../production/SCENARIO_H.md)).
+- The older `draft-film` job still uploads its scratch-narration draft film until O5 is decided.
+
+## Not an owner decision
+
+Scenario H's final-tier run needs an approved script. The agent records that approval only on a scratch copy of the
+testbed, with `FAE_OPERATOR=claude-agent` and the note "technical test fixture on a scratch copy; not an owner
+approval". Test fixtures need no owner approval. The record is never committed, and every report states it for what it
+is ([../production/SCENARIO_H.md](../production/SCENARIO_H.md)).
+
+## Related
+
+- [../production/README.md](../production/README.md#open-owner-decisions): the same three decisions, from the production
+  side.
+- [STAGE1_DECISIONS.md](STAGE1_DECISIONS.md) and [PART4_DECISIONS.md](PART4_DECISIONS.md): the earlier decision
+  records.
+- [../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md): Stage III Part VI's status in global stage 4.

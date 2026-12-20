@@ -120,7 +120,13 @@ Post-Production & Delivery; S9 Production Orchestration & Optimization.
 To recount from the registry:
 
 ```bash
-node -e 'const r=require("./docs/resources/registry.json");for(const s of r.statusClasses){const o=r.resources.filter(x=>x.status===s);console.log(s,o.length,[1,2,3,4,5,6,7,8,9].map(n=>o.filter(x=>x.stages.includes(n)).length).join(" "))}'
+node -e '
+const r = require("./docs/resources/registry.json");
+for (const s of r.statusClasses) {
+  const o = r.resources.filter((x) => x.status === s);
+  const perStage = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => o.filter((x) => x.stages.includes(n)).length);
+  console.log(s, o.length, perStage.join(" "));
+}'
 ```
 
 ## 3. The five classes of the final report
@@ -599,8 +605,8 @@ re-verified.
 
 Rapier is the default solver behind FAE's solver adapter (physics engine, opt-in). Since Stage III Part VI, Jolt is an
 optional second solver that a caller has to choose by name ([JOLT_ADAPTER.md](../physics/JOLT_ADAPTER.md)). MuJoCo,
-Warp and IPC Toolkit are open. Of the human motion data, CMU and 100STYLE are prepared; AMASS, LAFAN1, Bandai-Namco, MANO and the MDM models
-are non-commercial. Rhubarb (lip sync, Part V) is downloaded.
+Warp and IPC Toolkit are open. Of the human motion data, CMU and 100STYLE are prepared; AMASS, LAFAN1, Bandai-Namco,
+MANO and the MDM models are non-commercial. Rhubarb (lip sync, Part V) is downloaded.
 
 - ALREADY AVAILABLE (4): blender-cycles, rapier-deterministic, blender-physics, jolt-physics.
 - DOWNLOADED AND VERIFIED (1): rhubarb-lip-sync.
