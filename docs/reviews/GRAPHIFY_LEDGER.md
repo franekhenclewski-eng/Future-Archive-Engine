@@ -175,24 +175,24 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Rows | 195 (5 of them hold 26 findings whose text is lost) |
 | Distinct claims | 149: 106 real defects, 37 false claims, 6 unconfirmed |
 | Decided claims that held | 106 of 143 (74 %) |
-| Claims by state | DETECTED 6, TRIAGED 11, FIXED 26, VERIFIED 69, FALSE_POSITIVE 37 |
-| Rows by state | DETECTED 6, TRIAGED 11, FIXED 30, VERIFIED 76, FALSE_POSITIVE 72 |
-| Open | 17 claims, 17 rows, 41 findings as Graphify counted them |
+| Claims by state | DETECTED 6, TRIAGED 10, FIXED 27, VERIFIED 69, FALSE_POSITIVE 37 |
+| Rows by state | DETECTED 6, TRIAGED 10, FIXED 31, VERIFIED 76, FALSE_POSITIVE 72 |
+| Open | 16 claims, 16 rows, 40 findings as Graphify counted them |
 | New in pull request 18 | 7 claims (7 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 69 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 0 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 15 claims, and 11 cleanup claims (no behaviour to test) |
+| Fixed, not verified | 16 claims, and 11 cleanup claims (no behaviour to test) |
 | False positives | 37 claims (72 rows) |
 | Repeat rows, not counted again | 46 |
 | Awaiting reproduction | 6 rows holding 27 findings |
 | Files inspected, where a review gives both counts | 871 of 5291 (16 %) in 30 reviews |
-| Outstanding high-risk (P0, P1) | open 2, accepted 0; open with unknown severity 8 |
-| Evidence of rows | test 109, test-missing 0, test-file 28, typecheck 4, probe 21, none 33 |
+| Outstanding high-risk (P0, P1) | open 2, accepted 0; open with unknown severity 7 |
+| Evidence of rows | test 109, test-missing 0, test-file 29, typecheck 4, probe 20, none 33 |
 
 - Open high-risk: P13-2, R8-P1-production-447.
 - Accepted risks: none.
 - Reopened: none.
-- Fixed, not verified: P18-6, P18-7, P18-1, P18-2, P18-3, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P18-6, P18-7, P18-1, P18-2, P18-3, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -742,7 +742,7 @@ Severity: G7-40 P3, G7-41 P2, G7-42 P2, R10 unknown, PR7-8 unknown.
 | G7-40 | `src/cli/main.ts` (file-level comment), `stills --quality` | `stills --quality` with an unknown name passes undefined to the renderer instead of an error | STILL_OPEN | fixed in `81dd6bd`; test `tests/cli-commands.test.ts` "stills refuses an unknown --quality before it renders, naming the qualities" | [r4975750871](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4975750871) | yes |
 | G7-41 | `src/core/paths.ts`:26, `scratchProjectsDir` | The scratch projects tree is refused even when code pins the output directory, because only the environment is read | FALSE_POSITIVE | The refusal is the documented rule, which is about the environment, and no caller is refused; cited (not added): `tests/paths.test.ts` "refuses FAE_PROJECTS_DIR without FAE_OUTPUT_DIR" | [r4975751076](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4975751076) | yes |
 | G7-42 | `src/core/paths.ts`:119, `bindOutputOrigin` | Two first runs of different projects trees can both claim one output directory | FALSE_POSITIVE | The only caller binds it while holding the run lock, which lives in the same directory; a 500-iteration two-process probe in the reply; no test | [r4975751085](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4975751085) | yes |
-| R10 | `src/pipeline/runner.ts`:175, `runPipeline` | Cancelling during a render records the run as failed | STILL_OPEN (through the API only) Later: STILL_OPEN at `1ec0dc8` | Reproduced at 81dd6bd and 8caa3a7 through the API (no command can cancel a run). Not fixed at HEAD: left to the run lifecycle package, which is not in this history. Listed under Open. Later, at `1ec0dc8`: reproduced at HEAD; the fix is on the Part VI branch `part6-integration`, not in this history. A probe test in a scratch copy of `1ec0dc8` (not committed; stand-ins for the browser, the shot render, the backend plan and the runtime build) aborts the caller's signal while S02 renders: the run is recorded "failed" ("cancelled by the user"), because the catch of `runLocked`, which `runPipeline` runs under the run lock (`runner.ts`:238-241), records every error but a `RunRecordError` (thrown again) as failed. No command passes a signal (`src/cli/commands/_run.ts`, `src/cli/commands/queue.ts`). On `part6-integration` at `a701019` the same probe records "interrupted": fixed there by `e591ed3`, with the review fixes of `2e5c6f9`; that branch's tests cancel.test.ts "stops the executor at its next frame once the run finds its cancel request, and records the run cancelled" and run-status.test.ts "never retries a stage once the run is aborted: the run ends interrupted after one attempt" (titles at `a701019`) pass there. Neither commit is an ancestor of `1ec0dc8`; the fix reaches `main` when `part6-integration` is merged. | [comment 7839101718](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7839101718) | n/a |
+| R10 | `src/pipeline/runner.ts`:175, `runPipeline` | Cancelling during a render records the run as failed | STILL_OPEN (through the API only) Later: STILL_OPEN at `1ec0dc8` Later: FIXED_LATER in `e591ed3` | Reproduced at 81dd6bd and 8caa3a7 through the API (no command can cancel a run). Not fixed at HEAD: left to the run lifecycle package, which is not in this history. Listed under Open. Later, at `1ec0dc8`: reproduced at HEAD; the fix is on the Part VI branch `part6-integration`, not in this history. A probe test in a scratch copy of `1ec0dc8` (not committed; stand-ins for the browser, the shot render, the backend plan and the runtime build) aborts the caller's signal while S02 renders: the run is recorded "failed" ("cancelled by the user"), because the catch of `runLocked`, which `runPipeline` runs under the run lock (`runner.ts`:238-241), records every error but a `RunRecordError` (thrown again) as failed. No command passes a signal (`src/cli/commands/_run.ts`, `src/cli/commands/queue.ts`). On `part6-integration` at `a701019` the same probe records "interrupted": fixed there by `e591ed3`, with the review fixes of `2e5c6f9`; that branch's tests cancel.test.ts "stops the executor at its next frame once the run finds its cancel request, and records the run cancelled" and run-status.test.ts "never retries a stage once the run is aborted: the run ends interrupted after one attempt" (titles at `a701019`) pass there. Neither commit is an ancestor of `1ec0dc8`; the fix reaches `main` when `part6-integration` is merged. Later, at `59f5ab3`: fixed in `e591ed3`, with the review fixes of `2e5c6f9`, both ancestors of HEAD: this file's history is that of `part6-integration`, the branch of pull request 18, so a history that holds this note holds the fix. At `59f5ab3` the two tests this row names above pass, in `tests/cancel.test.ts` and `tests/run-status.test.ts` under the same titles, and so do their whole files (30 tests). The row is FIXED, not VERIFIED: no run of those tests before the fix is recorded (both files came with `e591ed3`). | [comment 7839101718](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7839101718) | n/a |
 | PR7-8 | `src/integrations/models/models.ts`:41, `ModelInfo` | Existing callers of the model type must now give two new fields | not recorded (never triaged) Later: FALSE_POSITIVE at `1ec0dc8`; DUPLICATE of S11-5 | The claim of S11-5 (FALSE_POSITIVE), whose reply does not name this occurrence. Later, at `1ec0dc8`: `ModelInfo` (`models.ts`:41-54) is the same at `d771c79` and at HEAD (`revision` and `pins` came in `40b6a7f`). The package is private and exports nothing (no `main`, `exports` or `bin`); the only `ModelInfo` values, `MODELS` and the `testModel` of `tests/models-pinning.test.ts`, set both fields; `tsc --noEmit` exits 0 at `d771c79` and at HEAD. No test: a claim about types, which the typecheck covers. | summary only | n/a |
 
 ### Review 9 of `e3ae177`
@@ -1211,9 +1211,11 @@ review 15 and the four of review 16 of PR #7 have replies and are resolved (chec
 has left this list, and no finding of review 16 entered it. The rows of PR #6 and PR #7 classified later at `1ec0dc8` as
 FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left this list, and so have PR7-2, PR1-1 and C-24 item
 6, reproduced at HEAD and fixed in `4eb1048`, `d6e14f3` and `b16177e`, and R15-2, fixed in `2fbd3d9`.
-R8-P1-production-447 and R10 are reproduced at HEAD with no fix in this history, and C-24 item 16 waits for the owner's
-decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of pull request 18 entered
-this list: P18-1 to P18-7 are each fixed with a regression test, and none had an inline thread (2026-12-20).
+R8-P1-production-447 is reproduced at HEAD with no fix in this history, and C-24 item 16 waits for the owner's decision;
+R10 is fixed in `e591ed3`, with `2e5c6f9`, which this history holds since `part6-integration` became the branch of pull
+request 18, and its tests pass at `59f5ab3`, so it has left this list (2026-12-20); C-23, PR7-5, PR7-6, PR7-7 and S11-8
+are still without their text. No finding of pull request 18 entered this list: P18-1 to P18-7 are each fixed with a
+regression test, and none had an inline thread (2026-12-20).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
@@ -1224,7 +1226,6 @@ this list: P18-1 to P18-7 are each fixed with a regression test, and none had an
 | R8-P1-production-447 | 7 | `ded77a4` | STILL_OPEN: reproduced at HEAD; fix pending. Writers with different temporary directories, or two OS users, lose each other's record updates; sharing the record lock between OS users loosens `assertPrivateDir`, which is the owner's decision | The owner's decision, then a fix with a regression test that fails on `1ec0dc8` |
 | PR7-6 | 7 | `ded77a4` | NEEDS_REPRODUCTION; the text of 3 findings is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | PR7-7 | 7 | `e3ae177` | NEEDS_REPRODUCTION; the text of 5 findings is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
-| R10 | 7 | `d771c79` | STILL_OPEN: reproduced at HEAD (through the API only); no fix in this history. The fix, `e591ed3` with the review fixes of `2e5c6f9`, is on the Part VI branch `part6-integration` | The merge of `part6-integration` into `main`, then the fix and its tests recorded in the row |
 | S11-8 | 7 | `81dd6bd` | NEEDS_REPRODUCTION; the text of 1 finding is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | C14 | 7 | `46cbd1e` | STILL_OPEN (cleanup) at HEAD, not applied: the repeated same-host check changes no behaviour | The cleanup (`staleDirLock` calling `bootsDiffer` directly) with the tests passing, or the owner's decision to keep both checks |
 | P11-1 | 11 | `bb34f81` | STILL_OPEN at the reviewed head; not taken (`204af68` keeps playwright at 1.63.0); the inline thread has our reply 4984651176 and stays unresolved | The owner's decision: keep the 1.63.0 pin (then a reply in the thread and the thread resolved, with pull request 11 closed or superseded), or take playwright 1.66 with the Chromium build `scripts/setup.sh` then downloads (revision 1259 for 1.66.0, 1260 for 1.66.1) and a render comparison |
