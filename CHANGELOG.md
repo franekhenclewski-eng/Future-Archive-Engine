@@ -114,11 +114,15 @@ numbered section means it is not tagged; tags and releases are the owner's.
   stage's `existsSync` would find it and the preflight's listing would not (read from the code, not run here). One
   helper, `voiceRecordings()` (audio engine 2.0.1, contract 1.1.0, additive), now names a line's recording and the
   takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` is no line's recording on any
-  file system). Tests: `tests/preflight.test.ts` "a line recorded with an upper-case extension (S01-0.WAV) is that
-  line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an upper-case
-  extension, and the preflight agrees on every name". `NARRATION_VERSION` is unchanged (accepted edge case): a line
-  cut from a take and cached by the old code, for a project that also has such a file, would be reused until the
-  files in `voice/` change; that needs a cache made in the same container, and no project has a `voice/` folder.
+  file system). With two extensions for one line, the `VOICE_FILE_EXT` order now wins over letter case (`S01-1.flac` and
+  `S01-1.WAV`: the audio stage uses `S01-1.WAV`, where the old lookup used `S01-1.flac`), and a lower-case line id
+  (`s01-0.wav`) is refused by both the audio stage ("No recorded voice for line S01-0") and the preflight ("no recording
+  for 1 of 1 line(s) (S01-0)"), as before (both checked with a probe on Linux). Tests: `tests/preflight.test.ts` "a line
+  recorded with an upper-case extension (S01-0.WAV) is that line’s recording, as in the audio stage" and
+  `tests/voice.test.ts` "uses a line recorded with an upper-case extension, and the preflight agrees on every name".
+  `NARRATION_VERSION` is unchanged (accepted edge case): a line cut from a take and cached by the old code, for a
+  project that also has such a file, would be reused until the files in `voice/` change; that needs a cache made in the
+  same container, and no project has a `voice/` folder.
 - P18-2, STILL_OPEN (fixed): the Jolt adapter restored a snapshot of a changed world with the same id and body and joint
   counts (other gravity, a resized body). The snapshot header now carries a hash of the whole parsed spec and `restore`
   refuses another one. The Rapier adapter's `restore` checks no spec at all; it is unchanged here (reported). Test:
