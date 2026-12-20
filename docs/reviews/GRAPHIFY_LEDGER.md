@@ -44,7 +44,8 @@ checks the format of this file.
   findings of Dependabot's pull requests 11 to 14, numbered the same way (pull request 10 has none); our replies in
   their threads, posted on 2026-12-18, use them. P16-n are the findings of pull request 16, numbered the same way; our
   comment on that pull request uses them. P17-n are the findings of pull request 17, numbered the same way; our
-  comment on that pull request uses them.
+  comment on that pull request uses them. P18-n are the findings of pull request 18, numbered by this ledger in the
+  order of Graphify's reviews and of each review's list; our comment on that pull request uses them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
@@ -56,7 +57,7 @@ checks the format of this file.
   quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`; those in
   review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull requests 11 to 14,
   as they read at `f13564f`; those of pull request 16, as they read at `274657e`; those of pull request 17, as they read
-  at `2c2bb85`. A probe test kept in a scratch copy, not committed, is named as such.
+  at `2c2bb85`; those of pull request 18, as they read at `beb086d`. A probe test kept in a scratch copy, not committed, is named as such.
 - **Thread**: the inline review thread (`r…`), the pull request comment that classified a summary finding, the pull
   request description that recorded the outcome, or "summary only" when the finding was only in Graphify's summary
   and no reply answered it.
@@ -66,11 +67,12 @@ checks the format of this file.
 
 ## Scope
 
-- The reviews of pull requests 1 to 17: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
+- The reviews of pull requests 1 to 18: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
-  `9aa19c5`): 225 findings as Graphify counted them, in 188 rows. A row is one distinct finding (a row whose text is
+  `9aa19c5`) and reviews 1 to 3 of PR #18 (`81af4c7`, `87449b1`, `1e26298`): 232 findings as Graphify counted them,
+  in 195 rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
@@ -106,6 +108,56 @@ Claims raised more than once. Check a new finding against this table first.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" |
+
+## Pull request 18
+
+Stage III Part VI (global stage 4), intermediate: production orchestration, packages X1 to X13, X15 and X16, and the
+Jolt adapter. Graphify's first review covered only part of the change, its findings were on its own review page and
+in its check run but in no review comment on GitHub, and its next two reviews looked only at what was pushed after the
+one before; so no review of this pull request is a complete audit of it. Our triage is in the pull request comment
+[7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037).
+
+### Review 3 of `1e26298`
+
+Reviewed SHA `1e26298aa271e3bfd2815c38f28ed3f4a30e53a6`, requested in our comment 7888273575. Summary review
+6430381021, rewritten for this commit (its `commit_id` still names `87449b1`), no inline review; check run
+156246081732 ("Graphify", success): 4/5, "review before merging", high impact; formal verification 1 of 2 changed
+functions verified (1 vacuous). Graphify looked for new problems only in what was pushed since `87449b1`: 4 of 4
+changed source files inspected, 223 changed files that were unchanged since then not reviewed again, 71 non-source
+files not reviewed, and the five findings of review 1 not re-checked ("5 not re-checked"); its review tool reports the
+coverage as incomplete. Tests were not run by Graphify. Graphify reported 2 findings (1 P2 risk, 1 P3 nit).
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-6 | `src/lib/media/encode-frames.ts`:110, `x264Capabilities` | A probe of x264's capabilities that fails is kept per binary as an empty list, so every later encode in the process gets no `asm=` setting and depends on the heap again | STILL_OPEN | Reproduced with the regression test on the old code (a stand-in ffmpeg that is missing, then killed, then ends without the line: the answer stays `[]`). Fixed in `10a167b`: a probe that could not start, or that ended with a non-zero exit before x264 printed its capability line, answers `[]` to its callers and is dropped from the cache, so the next call asks the same binary again; an answer, or an exit 0 with no capabilities (`none!`), is kept. Tests `tests/encode-equivalence.test.ts` "asks the same binary again after a probe that could not start or ended before x264 answered, then keeps the answer" (fails on the old code) and "keeps an answer without capabilities (none!, exit 0) once per binary". On this machine the arguments are the same before and after (the probe succeeds) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
+| P18-7 | `tests/encode-equivalence.test.ts`:36, `encodeStreamed` (and the same helper in `tests/shot-render-frames.test.ts`) | The test helper that streams PNGs into ffmpeg waits for `drain` with nothing that ends the wait, so an ffmpeg that exits before its input ended hangs the test until its timeout and hides ffmpeg's error | STILL_OPEN (test helpers only) | Only the two test helpers wait this way; the production writers use `ffmpegPipe`'s `write`, which rejects when ffmpeg exits. A probe with 120 frames and the output in a missing directory: the old helper had not settled after 10 s, the new one rejected in 0.06 s with ffmpeg's error. Fixed in `eccaa96`: both helpers use `ffmpegPipe`'s `write`. Test `tests/encode-equivalence.test.ts` "the streamed reference encode fails with ffmpeg’s error when ffmpeg exits before its input ended" (with the old helper it times out after 20 s) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
+
+### Review 2 of `87449b1`
+
+Reviewed SHA `87449b1d884df398c9445840260790604cb6cc5c`. Summary review 6430381021, posted for this commit, no inline
+review: "Nothing blocking", no merge score, no confirmed bugs; check run 156227325841 ("Graphify", success): "no issues
+found (static checks)"; formal verification 1 of 2 changed functions verified (1 vacuous). The commit changes only the
+lock file (+10 lines) and files that are not source: 0 of 0 changed files inspected, 71 non-source files not reviewed,
+and only the open review comments re-checked. The five findings of review 1 had no review comment on GitHub, so this
+summary review neither re-checked nor lists them. No findings.
+
+### Review 1 of `81af4c7`
+
+Reviewed SHA `81af4c7b3b40504c80fc6743e51ed831a53f7b38`. Check run 156215807420 ("Graphify", neutral): 3/5, "review
+before merging", high impact, "3 P2 bugs · 2 cleanup suggestions"; formal verification 1 of 2 changed functions
+verified (1 vacuous). The coverage was incomplete: 183 of the 227 changed files were not inspected, because the pull
+request changes more files than one review can show its reviewers. The findings were on the review's page in Graphify,
+read through Graphify's review tool; no summary review or inline thread on GitHub carried them (the summary review
+posted for `87449b1` lists none). The code they name was unchanged from `81af4c7` to `1e26298`. Graphify reported 5
+findings (3 P2 bugs, 2 cleanups).
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-1 | `src/pipeline/preflight.ts`:398, `recordedTakes` | A recording with an upper-case extension (`voice/S01-0.WAV`) is reported as a missing line | STILL_OPEN | A probe at `1e26298`: the audio stage refused it too ("No recorded voice for line S01-0"), because both looked a line up with a lower-case extension only and both kept such a file out of the takes, so it was neither a line nor a take. Fixed in `a45e465`: one helper, `voiceRecordings`, finds the line files and the takes for both the audio stage and the preflight; the extension may be in any letter case, the line id is exact. Tests `tests/preflight.test.ts` "a line recorded with an upper-case extension (S01-0.WAV) is that line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an upper-case extension, and the preflight agrees on every name" (both fail on the old code) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
+| P18-2 | `src/engines/physics/adapters/jolt.ts`:1090, `joltAdapter.restore` | Restore checks only the world id and the body and joint counts, so a snapshot is restored into a changed world with the same id and counts | STILL_OPEN | A probe at `1e26298`: Jolt restored a snapshot into a world with another gravity and into one whose first box was twice as large. Fixed in `19711bb`: the snapshot records a hash of the canonical world spec, and restore refuses another id, other counts or another hash. Test `tests/physics-jolt.test.ts` "refuses a snapshot of a changed world with the same id and counts (gravity, a body’s shape)" (fails on the old code). The Rapier adapter's restore checks nothing of the spec either; outside this finding, a follow-up for the next Part VI pull request | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
+| P18-3 | `src/lib/media/frames.ts`:195, `pngComplete` | A kept frame counts as complete when the PNG signature, an IHDR label of the right size and the text IEND at the end are there, without a walk of the chunks | STILL_OPEN | The old code accepted 5 of 7 forged files (among them IHDR and IEND only, a chunk that runs past the end, IEND before the image data). Fixed in `5566fa5` and `61bc04e`: `pngComplete` walks the chunks and needs IHDR first (13 bytes), at least one IDAT with data, IEND last and empty, ending exactly at the end of the file. Every one of 8,044 real frames (Chromium, Blender Cycles, ffmpeg) is still accepted. Test `tests/frames.test.ts` "walks the chunks: IHDR first, image data, IEND last and at the end; a forged or broken structure is no frame" (fails on the old code, and its "IDAT with no data" case on `5566fa5`) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
+| P18-4 | `src/pipeline/preflight.ts`:902, the `renderer.blender` check | With no production Blender, a run with both Cycles shots and identity models to build gets two findings with the same id, subject and remedy | STILL_OPEN (cleanup) | Valid: ADR-038 describes the Blender check per role, and every other preflight test reads one finding per role. Fixed in `6824e71`: one finding per role, with the highest severity of its needs and a detail that names each need. Test `tests/preflight.test.ts` "Cycles shots and identity models without a production Blender: one finding for the role, naming each need" (fails on the old code: two findings) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
+| P18-5 | `src/lib/media/encoding.ts`:60, `DELIVERY_LEVEL` | `DELIVERY_LEVEL` repeats the level 4.2 limits of `H264_LEVELS`, so a change to one would leave the other behind | STILL_OPEN (cleanup) | Fixed in `7766df0`: `DELIVERY_LEVEL` is built from `H264_LEVELS[42]`, the same frozen object with the same keys and values. Test `tests/encode.test.ts` "takes the limits of the delivery level from H264_LEVELS: the level 4.2 limits are written once" (fails on the old code: the limits written twice) | [comment 7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037) | n/a |
 
 ## Pull request 17
 
@@ -831,7 +883,8 @@ has left this list, and no finding of review 16 entered it. The rows of PR #6 an
 FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left this list, and so have PR7-2, PR1-1 and C-24 item
 6, reproduced at HEAD and fixed in `4eb1048`, `d6e14f3` and `b16177e`, and R15-2, fixed in `2fbd3d9`.
 R8-P1-production-447 and R10 are reproduced at HEAD with no fix in this history, and C-24 item 16 waits for the owner's
-decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text.
+decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of pull request 18 entered
+this list: P18-1 to P18-7 are each fixed with a regression test, and none had an inline thread (2026-12-20).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|

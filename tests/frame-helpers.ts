@@ -28,7 +28,10 @@ function ihdr(w: number, h: number, depth: number, colourType: number): Buffer {
   return b;
 }
 
-/** PNG-shaped bytes (signature, IHDR with size, bit depth and colour type, a payload, IEND): what pngComplete checks. */
+/**
+ * PNG-shaped bytes (signature, IHDR with size, bit depth and colour type, an IDAT with the payload, IEND): the chunk
+ * structure pngComplete walks (src/lib/media/frames.ts), without real image data or CRCs.
+ */
 export function pngShape(w: number, h: number, payload = 'x', depth = 8, colourType = 6): Buffer {
   return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr(w, h, depth, colourType), false), chunk('IDAT', Buffer.from(payload), false), chunk('IEND', Buffer.alloc(0), false)]);
 }

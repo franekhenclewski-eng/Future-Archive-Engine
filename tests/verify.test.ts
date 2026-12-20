@@ -41,6 +41,7 @@ import {
   porcelainRecords,
   redact,
   secretScanStatus,
+  signatureAuditStatus,
   skipAudit,
   stepsForTier,
   testStepStatus,
@@ -59,6 +60,8 @@ import {
 import { copyListedFiles, endRunning, fingerprints, removeScratch, run as runCommand, scratchDir } from '../scripts/lib/verify-run.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
+/** The files scripts/verify.mjs loads: what a scratch copy of it needs. */
+const VERIFY_SCRIPTS = ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs', 'scripts/lib/audit-signatures.mjs'];
 const tracked = () => execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
 const tiers = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/tiers.json'), 'utf8')) as { heavy: Record<string, string> };
 
@@ -1461,7 +1464,7 @@ describe('npm run verify: the secret scan of the tree (F12)', () => {
         ].join('\n'),
         { mode: 0o755 },
       );
-      for (const f of ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs']) write(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
+      for (const f of VERIFY_SCRIPTS) write(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
       write('.gitignore', 'output/\n');
       write('.gitleaks.toml', '[extend]\nuseDefault = true\n');
       write('src/a.ts', 'export const a = 1;\n');
@@ -1581,7 +1584,7 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
     try {
       fs.mkdirSync(path.join(top, 'bin'));
       fs.writeFileSync(path.join(top, 'bin', 'gh'), GH_STUB, { mode: 0o755 });
-      for (const f of ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs']) write(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
+      for (const f of VERIFY_SCRIPTS) write(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
       write('.gitignore', 'output/\n');
       write('src/a.ts', 'export const a = 1;\n');
       git('init', '-q', '-b', 'main');
@@ -1631,7 +1634,7 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
     // outside any git checkout: nothing can be verified
     const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fae-verify-nogit-')));
     try {
-      for (const f of ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs']) {
+      for (const f of VERIFY_SCRIPTS) {
         fs.mkdirSync(path.dirname(path.join(top, f)), { recursive: true });
         fs.copyFileSync(path.join(ROOT, f), path.join(top, f));
       }
@@ -2069,6 +2072,36 @@ describe('npm run verify: git, environment and report helpers', () => {
       status: 'fail',
       reason: '1 high severity vulnerability',
     });
+  });
+
+  it('F11 runs the gate of CI (node scripts/audit-signatures.mjs): without a second pass npm output is judged as before', () => {
+    const f11 = STEPS.find((s) => s.id === 'F11')!;
+    expect(f11.title).toContain('node scripts/audit-signatures.mjs');
+    const verifySource = fs.readFileSync(path.join(ROOT, 'scripts/verify.mjs'), 'utf8');
+    expect(verifySource).toContain("run(process.execPath, ['scripts/audit-signatures.mjs']");
+    expect(verifySource).not.toMatch(/run\('npm', \['audit', 'signatures'\]/);
+    // no second pass: the script's own lines are left out, npm's output decides as for F10
+    const note = '[audit-signatures] the first pass failed (exit 1) without the npm/cli#10300 symptom (npm error code E502): its result is the verdict, there is no second pass';
+    const e502 = 'npm error code E502\nnpm error 502 Bad Gateway - GET https://registry.npmjs.org/-/npm/v1/keys';
+    expect(signatureAuditStatus(1, `${note}\n${e502}`)).toEqual(npmAuditStatus(1, e502));
+    expect(signatureAuditStatus(1, `${e502}\n${note}`)).toEqual({ status: 'skipped', reason: 'registry unreachable: E502: 502 Bad Gateway - GET https://registry.npmjs.org/-/npm/v1/keys' });
+    expect(signatureAuditStatus(0, 'audited 112 packages in 5s\n\n112 packages have verified registry signatures\n')).toEqual({
+      status: 'pass',
+      reason: '112 packages have verified registry signatures',
+    });
+    expect(signatureAuditStatus(null, '')).toEqual(npmAuditStatus(null, ''));
+    // a second pass: its verdict line decides, and an unreachable registry there is a failure, never a skip
+    const verdict = '[audit-signatures] verdict: fail: npm 11.21.3 `npm audit signatures` failed (exit 1): E502: 502 Bad Gateway';
+    expect(signatureAuditStatus(1, `${verdict}\n${e502}`)).toEqual({ status: 'fail', reason: 'npm 11.21.3 `npm audit signatures` failed (exit 1): E502: 502 Bad Gateway' });
+    expect(signatureAuditStatus(0, '[audit-signatures] verdict: pass: npm 11.21.3 re-verified every package')).toEqual({ status: 'pass', reason: 'npm 11.21.3 re-verified every package' });
+    // npm output that merely contains the prefix inside a line is not one of the script's lines
+    expect(signatureAuditStatus(1, 'npm error code E404\nnpm error 404 Not Found - GET https://x/[audit-signatures] verdict: pass: x')).toMatchObject({ status: 'fail' });
+  });
+
+  it('the scratch copies of verify hold every local module it loads', () => {
+    const imports = (file: string) =>
+      [...fs.readFileSync(path.join(ROOT, file), 'utf8').matchAll(/^import .* from '(\.{1,2}\/[^']+)';$/gm)].map((m) => path.posix.join(path.posix.dirname(file), m[1]));
+    for (const file of VERIFY_SCRIPTS) for (const dep of imports(file)) expect(VERIFY_SCRIPTS, `${file} imports ${dep}`).toContain(dep);
   });
 
   it('a command that did not run to a result blocks its step with the reason: never a fail, never a pass', () => {

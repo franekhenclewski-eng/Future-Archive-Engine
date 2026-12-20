@@ -20,6 +20,7 @@ Policy:
 | `overrides.tar` | `8.1.2` | `onnxruntime-node` asks for `^7`, which has symlink-escape and PAX-header CVEs (npm audit, high). Install and ONNX inference verified with the override. |
 | `.npmrc` `onnxruntime-node-install-cuda=skip` | — | CPU only; avoids a CUDA download during install. The only setting the dependency gate accepts there (`NPMRC_SETTINGS`, below) |
 | Node | ≥ 22.12 (`engines`; CI: 22) | ESM, `fetch`, `NODE_USE_ENV_PROXY` |
+| npm for the signature gate's second pass | exact `11.21.3`, sha512 integrity committed (`PINNED_NPM` in `scripts/lib/audit-signatures.mjs`) | runs only when npm 10's `npm audit signatures` fails on the stale attestation response of npm/cli#10300 (see "Registry signature gate" below); a CI and verify tool, not a dependency: not in `package.json` or the lock |
 | ffmpeg | 6.1 (Ubuntu 24.04) | needs libx264, libass, flite, rubberband, ebur128 — checked by `scripts/setup.sh` |
 
 `npm audit` after the overrides: **0 vulnerabilities**.
@@ -44,9 +45,9 @@ Policy:
    package (npm writes it as `extraneous`) cannot be recorded. Review the bundled packages like any other, install
    scripts included: npm reads them from the tarball, not from the lock's `hasInstallScript`.
 3. With network, check the new tree: `npm audit --omit=dev --audit-level=high` (fails on a high or critical advisory
-   in a runtime dependency) and `npm audit signatures` (verifies the registry signatures of the installed packages,
-   and their provenance attestations where published). CI runs both too, in the `static-and-unit` job of
-   `.github/workflows/ci.yml`, after `npm ci`.
+   in a runtime dependency) and `node scripts/audit-signatures.mjs` (`npm audit signatures`: verifies the registry
+   signatures of the installed packages, and their provenance attestations where published; see "Registry signature
+   gate" below). CI runs both too, in the `static-and-unit` job of `.github/workflows/ci.yml`, after `npm ci`.
 4. If the package touches pixels or sound, check that output is unchanged where it must be:
    - three, vite → `npx tsx src/cli/lookdev.ts <id> preview S05:1.8`;
    - opentype.js, ffmpeg → `--quality draft` production plus QC;
@@ -55,6 +56,71 @@ Policy:
 5. Bump the `version` of the affected engine (`src/engines/*/manifest.ts`) if its output changes. Add a CHANGELOG
    line.
 6. Commit only `package.json`, `package-lock.json`, this file and code changes.
+
+## Registry signature gate
+
+`node scripts/audit-signatures.mjs` checks that every installed package carries a valid registry signature, and a
+valid provenance attestation where one is published. CI runs it in `static-and-unit` after
+`npm audit --omit=dev --audit-level=high`; `npm run verify` runs it as F11 ([TESTING.md](TESTING.md)). The rules are
+pure functions in `scripts/lib/audit-signatures.mjs`, tested offline in `tests/audit-signatures.test.ts`.
+
+1. **First pass:** `npm audit signatures` with the project's npm, as before. Exit 0 is the verdict, and nothing else
+   runs. The output is npm's own.
+2. **When a second pass runs:** only when the first pass's npm error lines are exactly `code EMISSINGSIGNATUREKEY` and
+   `<name>@<version> has attestations but no corresponding public key(s) can be found` (npm's log-path line
+   allowed). That is npm/cli#10300: some edges of registry.npmjs.org keep a cached attestation response
+   (`/-/npm/v1/attestations/<name>@<version>`, cached for a year) that holds only the keyless SLSA provenance, without
+   the keyed publish attestation. npm 10 (npm 10.9.9 bundles pacote 19.0.2) requires a registry key for any
+   attestation response, so it throws and aborts the whole audit: the packages after it are not checked. CI hit it on
+   2026-12-20 for `tar@8.1.2`, while another run of the same tree passed (112 signatures, 37 attestations). Every
+   other failure keeps the first pass's verdict and exit code, with no second pass: an invalid registry signature
+   (`EINTEGRITYSIGNATURE`) or attestation (`EATTESTATIONVERIFY`), a missing signature, a registry key missing for a
+   registry signature or for a keyed attestation (the same code with another message), an unreachable registry, a
+   second error line.
+3. **Second pass:** npm 11.21.3, pinned in `PINNED_NPM` (version, registry tarball, sha512 integrity), like the
+   checksum-pinned gitleaks of the `secret-scan` job. The script downloads the tarball, compares its sha512 with the
+   committed value before anything is unpacked, unpacks it into a new temporary directory with `tar`, and runs
+   `node <dir>/package/bin/npm-cli.js audit signatures --cache=<dir>/cache` with the current node in the repository;
+   the directory is removed afterwards. No `npx`, no global install. Its bundled pacote 21.5.2 has npm/pacote#454
+   (in npm 11.11.0 and later): it throws `EMISSINGSIGNATUREKEY` only for a keyed attestation with no registry key,
+   verifies a keyless one through Sigstore (the bundle's certificate and transparency-log entry, and its subject
+   against the package's integrity), and still requires a valid keyed registry signature for every package (a
+   package without one is reported missing, exit 1). The second pass is the verdict, and it passes only on exit 0
+   with as many verified registry signatures as audited packages. A pin that is not sound, a failed download, a
+   checksum mismatch, a tarball that is not npm 11.21.3, a failed unpack, and an unreachable registry in the second
+   pass all fail (fail closed), with the reason in the verdict line.
+
+The log: the script's own lines start with `[audit-signatures]`. After a second pass it says
+`[audit-signatures] first pass: … failed with EMISSINGSIGNATUREKEY for <name>@<version>`, names npm/cli#10300 as the
+known cause and what the second pass runs, shows the pinned npm's own report, and ends with
+`[audit-signatures] verdict: pass: npm 11.21.3 re-verified every package: audited N packages, N verified registry
+signatures, M verified attestations (…)` (or `verdict: fail: <reason>`). Behind a proxy that node's `fetch` must be
+told about, set `NODE_USE_ENV_PROXY=1` (CI sets it).
+
+Exact scope of the fallback: it changes which npm reads the attestation responses. npm 11 audits the whole tree again
+with a fresh cache, registry signatures included, and differs from npm 10 in one rule, for every package of that pass
+and not only the one npm 10 named: an attestation response that holds only keyless provenance is accepted once
+Sigstore verifies it (its certificate, its subject name and its sha512 digest), so a missing keyed publish attestation
+is no longer required. A keyed attestation that is present must still match a registry key. The same installed
+tree is audited against the same registry with the same configuration (user, global and project npmrc; npm 11 only
+warns that the project's `onnxruntime-node-install-cuda` is a setting it does not know), and every registry signature
+is still required. It does not move the audit to another host: re-running against `--registry=https://registry.npmjs.com/`
+was rejected, because it audited 16 packages instead of 112 (packages resolved from registry.npmjs.org are not
+audited against another host), which would quietly narrow the gate.
+
+Testing it: `FAE_AUDIT_SIGNATURES_FORCE_FALLBACK=1 node scripts/audit-signatures.mjs` replaces the result of a first
+pass that passed with the `EMISSINGSIGNATUREKEY` failure captured in CI, marked simulated, so the second pass runs.
+A forced run passes only when both passes pass, a first pass that failed keeps its own verdict, and any value other
+than `1` or `0` fails. It cannot skip a pass. On this tree on 2026-12-20: the first pass audited 112 packages (112
+registry signatures, 37 attestations, about 6 s); a forced second pass with npm 11.21.3 gave the same counts (about
+18 s in all, download included); with one character of the integrity changed it failed closed ("does not match the
+committed integrity", nothing unpacked or run).
+
+When to remove it: once the project's npm is 11.11.0 or later (the npm that `actions/setup-node` brings for Node 22,
+or one the project pins), or once npm/cli#10300 is fixed upstream. How to tell: `static-and-unit` logs no longer show a
+`[audit-signatures] first pass: … failed with EMISSINGSIGNATUREKEY` line across several weeks of runs, or the job's
+`npm --version` is 11.11.0 or later. Then put `npm audit signatures` back in `ci.yml` and in F11, and remove the
+script, its library, its test and the pin.
 
 ## Rollback
 
@@ -216,7 +282,8 @@ mistyped mode does not pass for a check.
 
 It does not check:
 - known vulnerabilities: `npm audit` (CI, and upgrade procedure step 3);
-- registry signatures and provenance: `npm audit signatures` (CI, and step 3);
+- registry signatures and provenance: `node scripts/audit-signatures.mjs` (`npm audit signatures`; CI, `npm run verify`
+  F11 and step 3; "Registry signature gate" above);
 - that a downloaded tarball matches its `integrity`: `npm ci` does that when it installs. A bundled dependency is
   covered only by the integrity of the package that bundles it, which its `BUNDLES` record pins;
 - the dependency maps of a reviewed bundle's entries. When npm does not install the bundler (an optional dependency

@@ -8,6 +8,45 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Rapier restore refuses a snapshot of another world (follow-up of P18-2)
+
+- The review of the P18-2 fix found, by a probe, that the Rapier adapter's `restore` (the default solver) checked
+  nothing of the spec: a mid-run snapshot of `a4-stack` resumed without an error into a spec with the id `other`, into
+  one with gravity [0, -1.62, 0] and into one with a larger box, and each run ended in the state of the unchanged world
+  (Rapier's snapshot carries gravity, bodies and colliders) under the changed spec's fingerprint. The `SolverAdapter`
+  contract (`src/engines/physics/solver.ts`) needs a snapshot of the same spec. FAE's header of a Rapier snapshot now
+  records the world id, the body, joint, cloth and soft-body counts and the hash of the whole parsed spec, and `restore`
+  refuses a mismatch before Rapier is loaded, with a message in the Jolt adapter's form ("rapier snapshot of … does not
+  belong to … (spec …)"). The hash is `specHash` of `src/engines/physics/fingerprint.ts` (the canonical JSON of the
+  input fingerprint), now shared by both adapters; the Jolt adapter's own copy is gone, with the same value. Snapshots
+  live in memory only (`simulate`'s checkpoints; `simulateCached` takes neither checkpoints nor a resume), so no stored
+  snapshot has the older header, and no version changes. Rapier's own snapshot bytes and every state hash are unchanged:
+  the 15 benchmark scenarios and the windowed-joint foot world, each resumed from checkpoints at steps 1, n/4, n/2, 3n/4
+  and n-1, give the same uninterrupted and resumed state hashes and the same Rapier bytes as before. One world resumes
+  inexactly, before and after: `e2-cloth-drape` resumed at step 360, 540 or 719 of its 720 steps (steps 1 and 180
+  resume exactly) ends in another state than its uninterrupted run. It is not addressed here and is an open item
+  in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Physics). A cut snapshot or flipped solver bytes still end
+  in a `TypeError` ([ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md), Consequences). Test:
+  `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity
+  or a changed body shape)" (on the old code the restore resolved instead of rejecting); the order (refused before the
+  module is loaded) is checked by `tests/physics-rapier-load.test.ts` "refuses a snapshot of another solver or another
+  world before it loads the module" (the module is mocked; the test fails when `loadRapier()` runs before the check).
+- A resume now needs the whole spec unchanged, on Rapier as on Jolt since P18-2: the hash covers every field of the
+  parsed spec, so a spec that differs only in `time.durationS`, `time.sampleHz` or `record` is another world too. The
+  old Rapier `restore` accepted "extend the run": `a4-stack` (5 s) checkpointed at step 120 and resumed as a 5.5 s spec
+  ended in 244d22f0542f260a07b4e50b, the state of a fresh 5.5 s run; it is now refused (`does not belong to`), as the
+  `SolverAdapter` contract asks. No caller resumes into a changed spec.
+- Review of this change: the Rapier header's world record had the form the Jolt adapter checks, so the Jolt `restore`
+  passed a Rapier snapshot of the same spec and ended in a `TypeError` ("Cannot read properties of undefined (reading
+  'map')") where it used to refuse with its own message; a Jolt snapshot given to the Rapier `restore` was refused with
+  a message that named the same world and hash on both sides. No caller mixes the two solvers. Both headers now name the
+  adapter that wrote them (`solver`: `rapier` or `jolt`), and each `restore` refuses any other before it checks the
+  world, also a header with no solver (an older one, or not FAE's): "not a jolt snapshot (a rapier snapshot of
+  a4-stack)", "not a rapier snapshot (no solver in its header)" (`snapshotOrigin`, `src/engines/physics/solver.ts`). The
+  Jolt header gains the field too; snapshots live in memory only, so none has the older header. Test:
+  `tests/physics-jolt.test.ts` "refuses a snapshot of the other solver, or with no solver in its header, with a message
+  that names it" (on the previous head the Jolt restore of a Rapier snapshot ended in that `TypeError`).
+
 ### Kept frames: the encode no longer depends on x264's uninitialized memory
 
 - CI of pull request 18 failed two cases of `tests/encode-equivalence.test.ts`: the same 24 frames encoded from files
@@ -26,6 +65,114 @@ numbered section means it is not tagged; tags and releases are the owner's.
   Chromium, so the run ended `failed` there. The test now fakes `defaultProbes.chromium` too, and a new test pins the
   refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
   The preflight itself is unchanged.
+
+### Graphify review 3 of pull request 18 (1e26298)
+
+- P18-6, STILL_OPEN, fixed in `10a167b`: `x264Capabilities()` kept a failed probe (a run that could not start answered
+  [] and stayed cached for the binary), so every later encode of the process kept x264's AVX-512 code. Only an answer
+  is kept now (x264's capability line, or an exit 0 such as `none!`); a probe that could not start or ended in an error
+  before the line gives [] and the next call asks the same binary again. A successful probe gives the same arguments
+  as before. Tests "asks the same binary again after a probe that could not start or ended before x264 answered, then
+  keeps the answer" and "keeps an answer without capabilities (none!, exit 0) once per binary"
+  (`tests/encode-equivalence.test.ts`, stand-ins for ffmpeg at one `FAE_FFMPEG` path).
+- P18-7, STILL_OPEN in the test helpers, fixed in `eccaa96`: the streamed reference encodes of
+  `tests/encode-equivalence.test.ts` and `tests/shot-render-frames.test.ts` waited for `'drain'` after a full pipe,
+  which never comes once ffmpeg has exited, so a failing ffmpeg left the test waiting for its timeout. They now await
+  `ffmpegPipe`'s `write`, which rejects with ffmpeg's error, as `renderShot` and the Cycles grade stage already did
+  (production unchanged). Test "the streamed reference encode fails with ffmpeg’s error when ffmpeg exits before its
+  input ended" (on the old helper: timed out after 20 s).
+
+### Registry signature gate: a stale attestation response is re-verified by a pinned npm 11
+
+- CI's `npm audit signatures` failed now and then on GitHub's runners with `EMISSINGSIGNATUREKEY` ("tar@8.1.2 has
+  attestations but no corresponding public key(s) can be found"), while another run of the same tree verified 112
+  registry signatures and 37 attestations. The cause is upstream (npm/cli#10300): some edges of registry.npmjs.org keep
+  an attestation response that holds only the keyless provenance, and npm 10's pacote then aborts the whole audit.
+- The gate is now `node scripts/audit-signatures.mjs`, run by CI (`static-and-unit`) and by `npm run verify` (F11). It
+  runs `npm audit signatures` as before; only when that fails with exactly this symptom does npm 11.21.3, downloaded as
+  its registry tarball and checked against a committed sha512 integrity, audit every package again, and its result is
+  the verdict (its pacote has npm/pacote#454: a keyless attestation is verified through Sigstore, and every registry
+  signature is still required). Any other failure is never retried; a download, checksum or unpack failure fails the
+  step. The log names the package, npm/cli#10300 and the pinned npm's counts. `npm audit --omit=dev
+  --audit-level=high` is unchanged.
+- `FAE_AUDIT_SIGNATURES_FORCE_FALLBACK=1` tests the second pass after a first pass that passed; both must pass. On
+  this tree: first pass 112/112/37; forced second pass with npm 11.21.3 112/112/37; a changed integrity failed closed.
+- Tests: `tests/audit-signatures.test.ts` (offline), `tests/verify.test.ts` (F11), `tests/ci-workflow.test.ts` (the
+  step runs the script after `npm ci`; no bare `npm audit signatures`, `npx --yes` or global install). The fallback
+  can go once the project's npm is 11.11.0 or later or the upstream cache is fixed ([DEPENDENCIES.md](docs/DEPENDENCIES.md),
+  "Registry signature gate").
+
+### Continuity runtime test on CI: a session per test, and a vitest run of its own
+
+- CI of pull request 18 (head 1e26298, `integration-render`) failed two tests of `tests/continuity-runtime.test.ts`:
+  the first (testbed-production-film) timed out at 300 s, and the camera-rig test found jumps on the static rig
+  (9.04 m, 99.8°) and the track rig (8.17 m, 88.4°). The three tests shared one runtime session, and a vitest timeout
+  fails a test without stopping it: the timed-out test's `resolveShots` went on loading testbed-production-film's shots
+  into that page while the next tests ran. Computed in the runtime, the step from the static rig's camera to the camera
+  of testbed-production-film S03, and from the track rig's to S04's, gives CI's numbers exactly (9.04265 m, 99.80995°;
+  8.17377 m, 88.44563°); only the first test loads S04. With the first test's timeout forced to 8 s the failure
+  reproduces locally (the track rig jumps 8.24 m).
+- Each test now resolves on a session of its own, closed when the test ends and when vitest aborts the test's
+  `signal` (`tests/runtime-test-session.ts`): the timed-out test's next runtime call fails, and no other test's page is
+  touched. With the same forced timeout the other two tests pass (track rig 0.03 m). A new case in
+  `tests/continuity.test.ts` pins this with an injected session. The tests log each shot as it resolves, so a timeout
+  shows where the time went. No assertion changed.
+- CI runs the file in a vitest run of its own, after the other Chromium-gated files; each run writes its JSON report
+  and the skip check reads both (`tests/ci-workflow.test.ts`). Beside the other files' browsers the first test needed
+  more than 300 s on CI; alone it takes about 27–50 s locally (69–77 s in a local run of all eight files together), so
+  the timeouts stay 300 s ([docs/TESTING.md](docs/TESTING.md)). No production path runs two operations on one page:
+  `src/cli/continuity.ts --resolve` opens its own session and awaits each call, and the render stage keeps one session
+  per Chromium slot and closes it after a failed attempt.
+
+### Graphify review 1 of pull request 18 (81af4c7)
+
+- P18-1, STILL_OPEN (fixed): a line recorded with an upper-case extension (`voice/S01-0.WAV`) was used by neither the
+  audio stage (`file` provider) nor the preflight on Linux: its extension made it a recording, but its name excluded
+  it from the continuous takes and the line lookup only tried lower-case extensions, so it was neither a line file
+  nor a take (the stage failed with "No recorded voice for line S01-0"); on a case-insensitive file system the audio
+  stage's `existsSync` would find it and the preflight's listing would not (read from the code, not run here). One
+  helper, `voiceRecordings()` (audio engine 2.0.1, contract 1.1.0, additive), now names a line's recording and the
+  takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` is no line's recording on any
+  file system). With two extensions for one line, the `VOICE_FILE_EXT` order now wins over letter case (`S01-1.flac` and
+  `S01-1.WAV`: the audio stage uses `S01-1.WAV`, where the old lookup used `S01-1.flac`), and a lower-case line id
+  (`s01-0.wav`) is refused by both the audio stage ("No recorded voice for line S01-0") and the preflight ("no recording
+  for 1 of 1 line(s) (S01-0)"), as before (both checked with a probe on Linux). Tests: `tests/preflight.test.ts` "a line
+  recorded with an upper-case extension (S01-0.WAV) is that line’s recording, as in the audio stage" and
+  `tests/voice.test.ts` "uses a line recorded with an upper-case extension, and the preflight agrees on every name".
+  `NARRATION_VERSION` is unchanged (accepted edge case): a line cut from a take and cached by the old code, for a
+  project that also has such a file, would be reused until the files in `voice/` change; that needs a cache made in the
+  same container, and no project has a `voice/` folder.
+- P18-2, STILL_OPEN (fixed): the Jolt adapter restored a snapshot of a changed world with the same id and body and joint
+  counts (other gravity, a resized body). The snapshot header now carries a hash of the whole parsed spec and `restore`
+  refuses another one. The Rapier adapter's `restore` checks no spec at all; it is unchanged here (reported). Test:
+  `tests/physics-jolt.test.ts` "refuses a snapshot of a changed world with the same id and counts (gravity, a body’s
+  shape)".
+- P18-3, STILL_OPEN (fixed): `pngComplete` read the IHDR and IEND labels at fixed offsets, so a file of IHDR and IEND
+  with no image data, a chunk that runs past the end or an IEND before the data passed as a kept frame. It now walks
+  the chunks: IHDR first with 13 bytes, at least one IDAT with data (an empty IDAT alone is no image data), IEND
+  last, empty and at the end of the file. CRCs are not checked (the record's SHA-256 pins the bytes). `pngImageHash`
+  shares the walk; no cache or shot key changes (8,038 PNGs of a local `output/` folder pass and hash as before).
+  Test: `tests/frames.test.ts` "walks the chunks: IHDR first, image data, IEND last and at the end; a forged or
+  broken structure is no frame" (with a frame from ffmpeg; fresh Chromium and Blender 5.0.1 frames were checked with
+  a probe, and `tests/shot-render-frames.test.ts` keeps Chromium frames).
+- P18-4, STILL_OPEN (cleanup, fixed): Cycles shots and identity models that both need the production Blender gave two
+  `renderer.blender` findings with the same subject and remedy. The preflight now gives one per Blender role, at the
+  highest severity, naming each need and its consequence. Test: `tests/preflight.test.ts` "Cycles shots and identity
+  models without a production Blender: one finding for the role, naming each need".
+- P18-5, STILL_OPEN (cleanup, fixed): `DELIVERY_LEVEL` wrote the level 4.2 limits a second time; it now takes them from
+  `H264_LEVELS[42]`, with the same frozen shape and values. Test: `tests/encode.test.ts` "takes the limits of the
+  delivery level from H264_LEVELS: the level 4.2 limits are written once".
+
+### Graphify ledger: pull request 18, and two slow hair tests sized to their cost
+
+- `docs/reviews/GRAPHIFY_LEDGER.md` records Graphify's three reviews of pull request 18 (`81af4c7`, `87449b1`,
+  `1e26298`) and its seven findings, P18-1 to P18-7, each STILL_OPEN and fixed with a regression test. No review of
+  this pull request covered all of it: the first inspected 44 of 227 changed files, the next two only what was pushed
+  after the one before, and none re-checked the findings of the first, which were on Graphify's review page and not
+  in a review comment. Our triage is in the pull request comment 7891664037.
+- `tests/character-detail-dynamics.test.ts`: the two ponytail-in-a-plain-hood tests have a 180 s timeout instead of
+  the 60 s default. Each simulates a whole sequence: 30.6–35.4 s on CI, 41.9 s alone on four local vCPUs and
+  61.7–66.9 s under a full local check, where it timed out twice. Nothing is skipped and the assertions are unchanged.
 
 ### Secret scan: three false positives in Part VI history
 

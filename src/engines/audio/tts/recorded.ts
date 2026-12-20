@@ -18,7 +18,7 @@ import crypto from 'node:crypto';
 import { ffmpeg, run } from '../../../lib/media/ffmpeg.js';
 import type { Logger } from '../../../core/logger.js';
 import type { ScriptLine, TtsProvider } from './types.js';
-import { VOICE_FILE_EXT, voiceDir } from './voice-files.js';
+import { voiceDir, voiceRecordings } from './voice-files.js';
 
 export const RECORDED_CLEANUP = 'highpass=f=75,afftdn=nf=-28:nr=12,deesser=i=0.35,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=120:makeup=1.5,loudnorm=I=-20:TP=-3:LRA=9';
 
@@ -105,16 +105,12 @@ export function alignSegments(lines: ScriptLine[], segs: Array<Segment & { text:
   return out;
 }
 
-const isLineFile = (f: string) => /^S\d{2}-\d+\.[a-z0-9]+$/i.test(f);
-
 export function recordedProvider(projectDir: string): TtsProvider {
   const dir = voiceDir(projectDir);
-  const lineFile = (lineId: string) => VOICE_FILE_EXT.map((ext) => path.join(dir, `${lineId}.${ext}`)).find((f) => fs.existsSync(f));
-  const takeFile = () => {
-    if (!fs.existsSync(dir)) return undefined;
-    const files = fs.readdirSync(dir).filter((f) => VOICE_FILE_EXT.includes(path.extname(f).slice(1).toLowerCase()) && !isLineFile(f));
-    return files.map((f) => path.join(dir, f)).sort()[0];
-  };
+  // voiceRecordings is what the preflight reads too (src/pipeline/preflight.ts, recordedTakes)
+  const inVoice = (f: string | undefined) => (f ? path.join(dir, f) : undefined);
+  const lineFile = (lineId: string) => inVoice(voiceRecordings(projectDir)?.lineFile(lineId));
+  const takeFile = () => inVoice(voiceRecordings(projectDir)?.takes[0]);
   let aligned: Map<string, Alignment> | undefined;
   let take: string | undefined;
   return {

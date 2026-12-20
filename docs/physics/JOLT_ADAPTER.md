@@ -320,6 +320,10 @@ cannot use that configuration; the probe only shows where the time goes.
   that are not a snapshot, each with a message. The Rapier adapter refuses only the last (a JSON error); the other
   three end in a `TypeError` (Rapier's `restoreSnapshot` returns null, or another world's snapshot is accepted and
   fails later). In every case the next fresh run of both engines was identical to the reference.
+  - Since the follow-up of P18-2, the Rapier adapter refuses another world's snapshot too (`does not belong to`, with
+    the spec hash in its header, as Jolt's), and each adapter refuses the other solver's snapshot (`not a jolt snapshot
+    (a rapier snapshot of …)`). Re-run of this recovery case with both checks: Rapier 2 of 4 refused with a message, a
+    cut snapshot and flipped solver bytes still end in a `TypeError`; Jolt 4 of 4, as before.
 - **Determinism.** Both engines replayed every scenario bit for bit: twice in one process, from 1 to 3 mid-run
   snapshots, and in a fresh process. This is one machine and one build; Jolt's npm build is still not promised to be
   cross-platform deterministic.
@@ -351,15 +355,18 @@ cannot use that configuration; the probe only shows where the time goes.
   is tested on the 40-box pile and on time-windowed joints. Jolt 5.7 is deterministic for the same binary and the
   same order of API calls. The npm build is not cross-platform deterministic, so `crossPlatformDeterminism` is false:
   a Jolt result is not guaranteed to be identical on another CPU or another Node.
-- **Snapshot and restore.** A snapshot is a 4-byte header length, a JSON header (step index, spec id and counts, the
-  live time-windowed joints in the solver's order, the touching pairs), then Jolt's StateRecorder bytes (positions,
-  velocities, contact cache, constraint impulses). Restore rebuilds the world from the spec, re-creates the live
-  windowed joints in the same order, and reads the bytes back.
+- **Snapshot and restore.** A snapshot is a 4-byte header length, a JSON header (the solver, `jolt`; step index, spec id
+  and counts, the hash of the whole parsed spec, the live time-windowed joints in the solver's order, the touching
+  pairs), then Jolt's StateRecorder bytes (positions, velocities, contact cache, constraint impulses). Restore rebuilds
+  the world from the spec, re-creates the live windowed joints in the same order, and reads the bytes back.
   - **Bit-exact:** a run resumed from a checkpoint ends with the same state hash and the same last sample as the
     uninterrupted run. Windowed joints were tested from checkpoints before, inside and after their windows, with the
     same events after the checkpoint.
-  - A snapshot of another world, cut bytes, or bytes that are not a snapshot are refused with a message
-    (`does not belong to`, `could not restore the snapshot of`, `not a jolt snapshot`). The module stays usable.
+  - A snapshot of another world, cut bytes, bytes that are not a snapshot, or a snapshot of another solver (a Rapier
+    snapshot, whose header has the same world record) are refused with a message (`does not belong to`, `could not
+    restore the snapshot of`, `not a jolt snapshot`). The module stays usable. Another world is any other spec, also one
+    with the same id and counts (a changed body, joint or gravity) and one that differs only in `time.durationS`,
+    `time.sampleHz` or `record`: the spec hash in the header must match.
 - **Reset.** Restoring a step-0 snapshot, or creating a fresh world, replays the same run bit for bit. Using an
   instance after `dispose()` throws `jolt instance used after dispose()`.
 
@@ -433,7 +440,7 @@ cannot use that configuration; the probe only shows where the time goes.
 
 ## Tests
 
-`tests/physics-jolt.test.ts` (38 tests):
+`tests/physics-jolt.test.ts` (40 tests):
 - loading with a mocked module: retry after a failed load, a missing package named in the error, refusal before
   loading, a module discarded after a WebAssembly error;
 - capabilities and refusals;
@@ -441,7 +448,8 @@ cannot use that configuration; the probe only shows where the time goes.
 - the Jolt defaults it keeps and the ones it changes;
 - the ten admitted scenarios with their analytic checks and the physical QC;
 - determinism and checkpoint resume (with windowed joints);
-- reset, snapshot refusals, and 200 worlds without heap growth;
+- reset, snapshot refusals (another world, another solver, no solver in the header), and 200 worlds without heap
+  growth;
 - regressions: gyroscopic precession, spherical motors (swing and twist), hinge and slider limits that do not contain
   the start, per-collider friction, low-speed bounce, contact events;
 - the contact capacity: a world that reaches it is stopped with an error, one just below it runs, and the heap is

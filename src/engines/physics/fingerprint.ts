@@ -50,6 +50,12 @@ export function inputFingerprint(spec: PhysicsWorldSpec, solver: SolverIdentity)
   ).slice(0, 24);
 }
 
+/**
+ * hash of the whole parsed spec, in the canonical JSON of the input fingerprint: a solver snapshot records it, and a
+ * restore needs the same world (both adapters refuse a snapshot of another spec, also one with the same id and counts)
+ */
+export const specHash = (spec: PhysicsWorldSpec): string => sha256(canonicalJson(spec)).slice(0, 24);
+
 /** hash of an exact numeric state: values are written as float64 bit patterns, so any change shows */
 export function stateHash(values: ArrayLike<number>): string {
   const f = new Float64Array(values.length);

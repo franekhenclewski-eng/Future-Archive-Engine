@@ -2,12 +2,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { alignSegments } from '../src/engines/audio/tts/recorded.js';
+import { alignSegments, recordedProvider } from '../src/engines/audio/tts/recorded.js';
 import { findPauses } from '../src/engines/audio/narration.js';
 import { numberWords, normaliseWords, textSimilarity, wordErrorRate } from '../src/integrations/models/asr.js';
 import { chunkTimes } from '../src/engines/editing/subtitles.js';
 import { SR, StereoBuffer } from '../src/engines/audio/buffer.js';
 import { MODELS, modelCached } from '../src/integrations/models/models.js';
+import { Logger } from '../src/core/logger.js';
+import type { ProductionSpec } from '../src/core/schema.js';
+import { run } from '../src/lib/media/ffmpeg.js';
+import { recordedTakes } from '../src/pipeline/preflight.js';
 
 const lines = [
   { lineId: 'S01-0', text: 'In 1987, a dead station received a signal.', spoken: 'In nineteen eighty-seven, a dead station received a signal.' },
@@ -63,6 +67,42 @@ describe('recorded take alignment', () => {
     const a = alignSegments(lines, segs, textSimilarity);
     expect(a[0].start).toBe(3);
   });
+});
+
+describe('recorded lines (the `file` provider)', () => {
+  it('uses a line recorded with an upper-case extension, and the preflight agrees on every name', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-voice-lines-'));
+    try {
+      const wav = path.join(root, 'tone.wav');
+      await run('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=440:d=0.3', '-ac', '1', wav]);
+      const spec = { shots: [{ id: 'S01', narration: [{ text: 'A dead station.' }] }] } as unknown as ProductionSpec;
+      const line = { lineId: 'S01-0', text: 'A dead station.', spoken: 'A dead station.' };
+      const log = new Logger('test', { quiet: true });
+      // name in voice/ → used as the recording of line S01-0
+      const cases: Array<[string, boolean]> = [
+        ['S01-0.wav', true],
+        ['S01-0.WAV', true],
+        ['S01-0.Wav', true],
+        ['s01-0.wav', false],
+        ['S01-0.txt', false],
+      ];
+      for (const [i, [name, used]] of cases.entries()) {
+        const project = path.join(root, `p${i}`);
+        fs.mkdirSync(path.join(project, 'voice'), { recursive: true });
+        fs.copyFileSync(wav, path.join(project, 'voice', name));
+        const provider = recordedProvider(project);
+        await provider.prepare!([line], project, log);
+        const note = await provider.synthesize({ text: line.text, voice: 'narrator', rate: 1, lineId: line.lineId, projectId: 'p' }, path.join(project, 'out.wav')).then(
+          (r) => r.note,
+          (e: Error) => `refused: ${e.message}`,
+        );
+        expect(note, name).toEqual(used ? `recorded line ${name} (cleaned)` : expect.stringMatching(/^refused: No recorded voice for line S01-0/));
+        expect(recordedTakes(project, spec, () => true).available, name).toBe(used);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe('caption timing follows the voice', () => {

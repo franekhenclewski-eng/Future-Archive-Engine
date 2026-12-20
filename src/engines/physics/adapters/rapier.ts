@@ -14,9 +14,10 @@
 import type * as RapierNS from '@dimforge/rapier3d-deterministic-compat';
 import type { BodySample, BodySpec, ClothSpec, PhysicsWorldSpec, Shape } from '../contracts.js';
 import { LAYERS } from '../contracts.js';
+import { specHash } from '../fingerprint.js';
 import { clothMaterial, rigidMaterial, softMaterial } from '../materials.js';
 import type { ClothTopology, SolverAdapter, SolverCapabilities, SolverInstance, StepContact, StepEvent } from '../solver.js';
-import { approximations, unsupported } from '../solver.js';
+import { approximations, snapshotOrigin, unsupported } from '../solver.js';
 import { samplePath } from '../time.js';
 import { add, quatConj, quatMul, rotate, sub, type Quat, type Vec3 } from '../units.js';
 
@@ -345,6 +346,26 @@ function buildCloth(R: R, world: RapierNS.World, spec: PhysicsWorldSpec, c: Clot
   return { handle: sb.handle, gridToParticle, topology: { edges: new Uint32Array(edges), rest: new Float32Array(rest) } };
 }
 
+/** FAE's header of a Rapier snapshot (before World.takeSnapshot()'s bytes) */
+interface Meta {
+  /** the adapter that wrote it: each restores only its own (`snapshotOrigin`) */
+  solver: 'rapier';
+  stepIndex: number;
+  /** the world it belongs to: id, counts and the hash of the whole parsed spec (`specHash`) */
+  spec: { id: string; bodies: number; joints: number; cloths: number; softBodies: number; hash: string };
+  /** handle of each time-windowed joint while it exists (absent when the spec has none) */
+  windowed?: Array<number | null>;
+}
+
+const worldOf = (spec: PhysicsWorldSpec): Meta['spec'] => ({
+  id: spec.id,
+  bodies: spec.bodies.length,
+  joints: spec.joints.length,
+  cloths: spec.cloths.length,
+  softBodies: spec.softBodies.length,
+  hash: specHash(spec),
+});
+
 function instance(R: R, spec: PhysicsWorldSpec, b: Built, stepIndex0: number, windowed0?: Array<number | null>): SolverInstance {
   const { world } = b;
   // joints with a time window: the handle of each while it exists
@@ -510,7 +531,8 @@ function instance(R: R, spec: PhysicsWorldSpec, b: Built, stepIndex0: number, wi
     },
     snapshot() {
       const bytes = world.takeSnapshot();
-      const meta = new TextEncoder().encode(JSON.stringify(windowed.length ? { stepIndex, windowed: windowed.map((w) => w.handle) } : { stepIndex }));
+      const m: Meta = { solver: 'rapier', stepIndex, spec: worldOf(spec), ...(windowed.length ? { windowed: windowed.map((w) => w.handle) } : {}) };
+      const meta = new TextEncoder().encode(JSON.stringify(m));
       const out = new Uint8Array(4 + meta.length + bytes.length);
       new DataView(out.buffer).setUint32(0, meta.length, true);
       out.set(meta, 4);
@@ -544,9 +566,20 @@ export const rapierAdapter: SolverAdapter = {
     return instance(R, spec, build(R, spec), 0);
   },
   async restore(spec, snap) {
-    const R = await loadRapier();
     const metaLen = new DataView(snap.buffer, snap.byteOffset, snap.byteLength).getUint32(0, true);
-    const meta = JSON.parse(new TextDecoder().decode(snap.subarray(4, 4 + metaLen))) as { stepIndex: number; windowed?: Array<number | null> };
+    const meta = JSON.parse(new TextDecoder().decode(snap.subarray(4, 4 + metaLen))) as Meta | null;
+    // a Jolt snapshot has a header of the same form (tests/physics-jolt.test.ts)
+    if (meta?.solver !== 'rapier') throw new Error(`not a rapier snapshot (${snapshotOrigin(meta)})`);
+    // Rapier's bytes hold the whole world (gravity, bodies, colliders): restored into another spec, the old world would
+    // run on under the new spec's fingerprint. The id and counts are not enough, the spec hash must match too
+    // (tests/physics-sim.test.ts).
+    const want = worldOf(spec);
+    const got = meta.spec;
+    if (got?.id !== want.id || got.bodies !== want.bodies || got.joints !== want.joints || got.cloths !== want.cloths || got.softBodies !== want.softBodies || got.hash !== want.hash)
+      throw new Error(
+        `rapier snapshot of ${got?.id} (${got?.bodies} bodies, ${got?.joints} joints, ${got?.cloths} cloths, ${got?.softBodies} soft bodies, spec ${got?.hash}) does not belong to ${spec.id} (spec ${want.hash})`,
+      );
+    const R = await loadRapier();
     // rebuild the id maps from a throwaway world built the same way (handles are assigned in creation order)
     const proto = build(R, spec);
     const world = R.World.restoreSnapshot(snap.subarray(4 + metaLen));
