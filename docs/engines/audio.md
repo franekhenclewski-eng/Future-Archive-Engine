@@ -49,7 +49,9 @@ lower fits are logged per line. Each line is cached by text + voice + chain vers
   recording and the audio stage then failed on it. A link to a file is a recording; a broken link is not, and the
   audio stage now skips it in the key of the recordings too (it threw `ENOENT` there after the preflight had passed).
   An empty `voice/` folder is a folder without recordings, as before (the description of `voiceRecordings` said
-  otherwise).
+  otherwise). A continuous take is aligned only with the lines that have no file of their own, as the preflight
+  says: before, every line was aligned with it, so a take that held only the other lines failed the audio stage
+  ("line S01-0 not found reliably") for a line that had its own file.
 
 ## Versioning and rollback
 
