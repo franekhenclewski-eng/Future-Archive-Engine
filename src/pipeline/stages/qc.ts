@@ -7,6 +7,11 @@
  * The run's downgrades (render-config.ts downgradesOf: what it used that is not what was asked for) are checked too
  * (`downgrades`: pass when the tier is the only one; docs/production/adr/ADR-042-quality-downgrades-metadata.md), and
  * the film's opted-in `fae_*` tags are expected as the compose stage embedded them.
+ *
+ * The run's characters (src/pipeline/character-qc.ts): `character-contract` (the render stage's preparation record),
+ * `continuity` (one identity per cast member over the run, with the models the render stage passed to the runtime) and,
+ * only with FAE_CHARACTER_DETAIL=validation, `character-detail-plan` (the plan is added to the run's characters.json).
+ * Each is `pass` or, on a refused record or a violated invariant, `fail`; never `warn`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +22,8 @@ import { runShotQc, shotQcCheck } from '../shot-qc.js';
 import { needs, type RunContext } from '../run-context.js';
 import { noteDowngrades } from '../render-config.js';
 import { NO_AUDIO_REASON, silentRun } from './audio.js';
+import { characterChecks } from '../character-qc.js';
+import { writeRunFile } from '../journal.js';
 
 export async function qcStage(ctx: RunContext): Promise<QcReport> {
   const { spec, timeline, opts, dirs, log, logFile, state, entry } = ctx;
@@ -48,6 +55,18 @@ export async function qcStage(ctx: RunContext): Promise<QcReport> {
   });
   const shotErrors = spec.shots.filter((s) => (qShots[s.id]?.errors ?? 0) > 0).map((s) => s.id);
   checks.push(...backendChecks(spec, qShots));
+  // the run's characters: the render stage's preparation record, continuity across the shots with the models the render
+  // stage passed to the runtime (never prepared again here), and in validation mode the character plan
+  const characters = needs(ctx.characters, 'the character preparation');
+  const chars = await characterChecks({ spec, projectId: ctx.projectId, quality: opts.quality, characters, shots: qShots, qcDir: dirs.qc, base: dirs.base, runtime: ctx.runtimeHash });
+  ctx.continuity = chars.continuity;
+  checks.push(...chars.checks);
+  if (chars.detail && !('error' in chars.detail))
+    try {
+      writeRunFile(ctx, 'characters.json', { ...characters.record, detail: chars.detail });
+    } catch (e) {
+      log.warn('could not write the run journal (it is evidence only; QC goes on)', { file: 'characters.json', error: (e as Error).message.slice(0, 300) });
+    }
   // shot QC on every shot's frames, judged by the backend that drew each (its shot state): only hard failures block
   // (pipeline/shot-qc.ts)
   checks.push(shotQcCheck(await runShotQc(spec, shotFiles, opts.quality, qShots)));

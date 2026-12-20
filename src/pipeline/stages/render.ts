@@ -23,8 +23,8 @@ import { WORKER_MEMORY_MB, type QualityName, type QualityProfile } from '../../e
 import type { Logger } from '../../core/logger.js';
 import type { ProductionSpec } from '../../core/schema.js';
 import { planBackends, type BackendPlan } from '../backends.js';
-import { prepareIdentityModels, shotModels } from '../identity-models.js';
-import { ensureGeneratedBodies } from '../generated-bodies.js';
+import { shotModels } from '../identity-models.js';
+import { prepareCharacters, type CharacterPreparation, type CharacterPreparationOptions } from '../character-production.js';
 import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualShotKey } from '../cache.js';
 import { saveState, shotFile, type ShotState } from '../state.js';
 import { assertFrameOptionsAvailable, frameModeFor, framePolicy, renderOneShot, type SerialSlot } from '../shot-render.js';
@@ -65,6 +65,11 @@ export interface RenderStageDeps {
   inspect?: InspectFrames;
   /** the render backends the stage plans with (handed to `planBackends`) and looks a plan's names up in (default RENDER_BACKENDS) */
   backends: readonly RenderBackend[];
+  /**
+   * every cast member of the run through the character production contract (src/pipeline/character-production.ts):
+   * refusals first, then the generated bodies and the shared identity models; called once per stage
+   */
+  prepareCharacters: (spec: ProductionSpec, opts: CharacterPreparationOptions) => Promise<CharacterPreparation>;
 }
 
 const DEFAULT_DEPS: RenderStageDeps = {
@@ -84,6 +89,7 @@ const DEFAULT_DEPS: RenderStageDeps = {
     }
   },
   backends: RENDER_BACKENDS,
+  prepareCharacters,
 };
 
 /** What the planner saw of a shot's kept frames (jobs.json `frames`, the render report). */
@@ -191,12 +197,22 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const backends = await deps.planBackends(spec, opts.quality, log, deps.backends);
   ctx.backends = backends;
   const backendOfShot = (id: string) => backendOf(backends.shots[id].backend, deps.backends);
-  // generated bodies (cast[].body) before any Blender build needs them; a body the gates refused stops the run
-  if (spec.cast.some((m) => m.body)) await ensureGeneratedBodies(spec, log);
-  // shared cinematic models for the shots of a backend that draws them (Three.js; feature flag; off = procedural
-  // characters, unchanged keys)
-  const needModels = spec.shots.some((s) => (!opts.only || opts.only.includes(s.id)) && backendOfShot(s.id).models);
-  const { models } = needModels ? await prepareIdentityModels(spec, log) : { models: {} };
+  // the characters of the run, in one call (ADR-045): what the validator's cast checks and the rig check refuse stops
+  // the run first; then, with the same functions in the same order as before, the generated bodies (cast[].body)
+  // before any Blender build needs them (a body the gates refused stops the run) and the shared cinematic models for
+  // the shots of a backend that draws them (Three.js; feature flag; off = procedural characters, unchanged keys). Its
+  // error is the stage's, unchanged; its record is the run's characters.json (evidence)
+  const prep = await deps.prepareCharacters(spec, { quality: opts.quality, backends, only: opts.only, log, drawsModels: (id) => backendOfShot(id).models });
+  ctx.characters = prep;
+  // a journal that cannot be written is said once per stage (here, or by the job journal below)
+  let journalWarned = false;
+  try {
+    writeRunFile(ctx, 'characters.json', prep.record);
+  } catch (e) {
+    journalWarned = true;
+    log.warn('could not write the run journal (it is evidence only; the render goes on)', { file: 'characters.json', error: (e as Error).message.slice(0, 300) });
+  }
+  const models = prep.models;
   const modelsOf = (id: string) => (backendOfShot(id).models ? shotModels(spec, id, models) : undefined);
   // what the shot's backend adds to its key (Three.js: its models, if any; Cycles: its salt)
   const keyOf = (id: string) => visualShotKey(spec, id, runtimeHash, opts.quality, backendOfShot(id).keySalt(backends.shots[id], { models: modelsOf(id) }));
@@ -281,7 +297,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const pool = new SessionPool((slot) => deps.openSession(quality, workerLog(slot)));
   const run: JournalRun = { projectId: ctx.projectId, runId: ctx.runId, journal: ctx.journal };
   const slots = { chromium: workers, blender: 1, ffmpeg: 1 };
-  const journal = renderJournal(ctx, run, graph, { t0, slots, pool, planned, reserveMB: cfg.frames.reserveMB });
+  const journal = renderJournal(ctx, run, graph, { t0, slots, pool, planned, reserveMB: cfg.frames.reserveMB, warned: journalWarned });
 
   const renderFrames = async (job: Readonly<Job>, x: ExecutorContext) => {
     const id = job.shot!;
@@ -371,10 +387,11 @@ function renderJournal(
   ctx: RunContext,
   run: JournalRun,
   graph: JobGraph,
-  o: { t0: number; slots: Record<string, number>; pool: SessionPool<RuntimeSession>; planned: Record<string, PlannedFrames>; reserveMB: number },
+  o: { t0: number; slots: Record<string, number>; pool: SessionPool<RuntimeSession>; planned: Record<string, PlannedFrames>; reserveMB: number; warned?: boolean },
 ) {
   const log = ctx.log;
-  let warned = false;
+  // already said by the stage (characters.json): not again
+  let warned = o.warned ?? false;
   let peakRssMB: number | undefined;
   const attemptStart = new Map<string, number>();
   const safe = (what: string, write: () => void) => {

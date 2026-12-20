@@ -175,22 +175,27 @@ control moves the researcher of S03 by 1 m and reads 1.00 m ± 0.05 across S02�
 (`tests/camera-rig-fixture.ts`, one shot per rig: static, dolly, orbit, track, crane, pov) camera continuity finds
 nothing on any rig.
 
-## Path to production
+## In production QC
 
-Production QC does not run the check yet: `src/pipeline/stages/qc.ts` belongs to the run wiring (package X17, after
-WP9). The hook is one call, with the records of the run:
+Production QC runs the check (Stage III Part VI, global stage 4: the run wiring; `src/pipeline/character-qc.ts`
+`runContinuity`, called from `src/pipeline/stages/qc.ts`) with the records of the run:
 
-1. facts: `continuityFacts(spec, productionPlan(spec, { quality }))`;
+1. facts: `continuityFacts(spec, productionPlan(spec, { quality: 'draft', cyclesEnabled: false }))`, planned as the CLI
+   plans them (the facts depend on neither);
 2. records: `runRecords(spec, state.shots[quality], models)` (identities of every shot of the run: Cycles from the
    adapter's report, Three.js from the payload or, when the run used `FAE_CINEMATIC_IDENTITIES`, from the shared identity
-   model; `models` are the ones the render stage passed to the runtime: a shot state does not record them, so the hook
-   takes them from the run's render stage and does not call `prepareIdentityModels` again, which can build identity
-   assets with Blender), and, where the run wrote one for the same spec hash, the set hashes and poses of
-   `continuity.json` merged into those records shot by shot (`resolvedContinuity` refuses two records of one shot; a
-   run's shot state holds no set hash: without `continuity.json` the environment invariant and `sets` are reported as
-   not tested, not as passed);
-3. `checks.push(continuityCheck(facts, resolvedContinuity(facts, records)))`.
+   model; `models` are the ones the render stage passed to the runtime, taken from the run's preparation
+   (`RunContext.characters`): a shot state does not record them, and QC does not call `prepareIdentityModels` again,
+   which can build identity assets with Blender), and, where `output/<id>/qc/continuity.json` was resolved for the same
+   spec hash and the same runtime bundle, its seeds, set hashes and poses merged into those records shot by shot (the
+   identities stay the run's; `resolvedContinuity` refuses two records of one shot; a run's shot state holds no set
+   hash: without `continuity.json` the environment invariant and `sets` are reported as not tested, not as passed, and
+   the detail says why nothing was merged);
+3. `checks.push(continuityCheck(facts, resolvedContinuity(facts, records)))`, after `character-contract`.
 
-Gate, registered before the hook is added: `tests/qc-verdict-stability.test.ts` stays green, the check is `pass` on its
-fixtures and on ARCHIVE 001–003 from their spec files, and the QC engine's minor version is raised with the hook. Review
-items stay counts in the detail until the owner agrees to more.
+The gate held: `tests/qc-verdict-stability.test.ts` stays green and unchanged, the check is `pass` on ARCHIVE 001–003
+from their spec files with every shot drawn by Three.js (`tests/character-qc.test.ts`), it is `pass` or `fail` and
+never `warn`. The QC engine's minor version is raised with the hook, but not by the package that added it: no work
+package of Stage III Part VI (global stage 4) changes an engine's version, and the single QC bump 2.4.1 → 2.5.0 of the
+documentation package names this hook beside the other QC changes of the part. Review items stay counts in the detail
+until the owner agrees to more.

@@ -13,6 +13,8 @@ import type { SoundtrackResult } from '../engines/audio/index.js';
 import type { LayoutBox } from '../engines/editing/index.js';
 import type { QcReport } from '../engines/qc/index.js';
 import type { BackendPlan } from './backends.js';
+import type { CharacterPreparation } from './character-production.js';
+import type { RunContinuity } from './character-qc.js';
 import type { PolicyDecision } from './policy.js';
 import type { HistoryEntry } from './production.js';
 import type { PipelineState } from './state.js';
@@ -138,6 +140,10 @@ export interface RunContext {
   preflight?: PreflightOutcome;
   runtimeHash?: string;
   backends?: BackendPlan;
+  /** the run's characters through the production contract (stage render, prepareCharacters; runs/<runId>/characters.json) */
+  characters?: CharacterPreparation;
+  /** what QC's continuity check was computed from: the facts, the run's records and what was merged into them (stage qc) */
+  continuity?: RunContinuity;
   shotFiles?: string[];
   sound?: SoundtrackResult;
   subs?: { assFile: string; boxes: LayoutBox[] };
