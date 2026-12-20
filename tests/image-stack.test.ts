@@ -1,6 +1,8 @@
 // Stacking sheet rows into one image (src/lib/media/ffmpeg.ts stackArgs). ffmpeg's vstack and hstack filters refuse
 // fewer than two inputs, so a benchmark of one shot (`cycles-sampling <id> S05`, `cycles-temporal <id> S01`) measured
 // every setting, wrote its report and then exited 1 at the sheet without its line in docs/benchmarks/history.jsonl.
+// The delivery colour check (src/cli/colorcheck.ts) had the same filter: run without a frame argument (the chart
+// alone, its documented usage) it exited 1 at the sheet before it wrote report.json.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,6 +12,7 @@ import { ffmpeg, stackArgs } from '../src/lib/media/ffmpeg.js';
 import { probeImage } from '../src/lib/media/image.js';
 
 const REPO = path.join(import.meta.dirname, '..');
+const TSX = path.join(REPO, 'node_modules', '.bin', 'tsx');
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-hide_banner', '-version']).status === 0;
 const dirs: string[] = [];
 afterEach(() => {
@@ -53,4 +56,22 @@ describe('stackArgs', () => {
       expect(src, file).not.toMatch(/vstack=inputs=\$\{sheetRows\.length\}/);
     }
   });
+
+  it.skipIf(!HAS_FFMPEG)(
+    'lets the colour check run on the chart alone (one sheet row)',
+    async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-colorcheck-'));
+      dirs.push(dir);
+      const env = { ...process.env, FAE_OUTPUT_DIR: dir };
+      const r = spawnSync(TSX, [path.join(REPO, 'src', 'cli', 'colorcheck.ts')], { encoding: 'utf8', timeout: 120_000, env });
+      expect(r.status, r.stderr).toBe(0);
+      const runs = fs.readdirSync(path.join(dir, '_color'));
+      expect(runs).toHaveLength(1);
+      const run = path.join(dir, '_color', runs[0]);
+      const report = JSON.parse(fs.readFileSync(path.join(run, 'report.json'), 'utf8')) as { inputs: Record<string, unknown> };
+      expect(Object.keys(report.inputs)).toEqual(['chart']);
+      expect(await probeImage(path.join(run, 'sheet.png'))).toMatchObject({ width: 1640, height: 368 });
+    },
+    150_000,
+  );
 });

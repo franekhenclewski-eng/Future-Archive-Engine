@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { paths } from '../core/paths.js';
 import { DELIVERY_COLORS, type DeliveryColor } from '../core/delivery.js';
-import { ffmpeg, ffmpegBin } from '../lib/media/ffmpeg.js';
+import { ffmpeg, ffmpegBin, stackArgs } from '../lib/media/ffmpeg.js';
 import { chartImage, colorTags, decodeRgb, deltaE8, encodeThroughDelivery, imageDeltaE, measurePatches, meanRgb, writeRgbPng, type RgbImage } from '../lib/media/colorcheck.js';
 
 const runId = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
@@ -75,7 +75,7 @@ async function main() {
     if (inp.name === 'chart') entry.intermediateFloorPatches = measurePatches(decoded.intermediate!);
     (report.inputs as Record<string, unknown>)[inp.name] = entry;
 
-    // sheet row: source | legacy | bt709, each scaled to 360 px high
+    // sheet row: source | legacy | bt709, each scaled to 360 px high, on a white 1640×368 row
     const parts = [src];
     for (const color of DELIVERY_COLORS) {
       const p = path.join(out, inp.name, `decoded-${color.replace(/[^a-z0-9]+/gi, '_')}.png`);
@@ -86,18 +86,14 @@ async function main() {
     await ffmpeg([
       ...parts.flatMap((p) => ['-i', p]),
       '-filter_complex',
-      `${parts.map((_, i) => `[${i}:v]scale=-2:360,pad=iw+8:ih:0:0:white[p${i}]`).join(';')};${parts.map((_, i) => `[p${i}]`).join('')}hstack=inputs=${parts.length}`,
+      `${parts.map((_, i) => `[${i}:v]scale=-2:360,pad=iw+8:ih:0:0:white[p${i}]`).join(';')};${parts.map((_, i) => `[p${i}]`).join('')}hstack=inputs=${parts.length},pad=1640:368:0:0:white`,
       row,
     ]);
     sheetRows.push(row);
   }
+  // the chart alone (no frame argument) is one row: vstack refuses fewer than two inputs, stackArgs copies it
   const sheet = path.join(out, 'sheet.png');
-  await ffmpeg([
-    ...sheetRows.flatMap((p) => ['-i', p]),
-    '-filter_complex',
-    `${sheetRows.map((_, i) => `[${i}:v]pad=1640:368:0:0:white[r${i}]`).join(';')};${sheetRows.map((_, i) => `[r${i}]`).join('')}vstack=inputs=${sheetRows.length}`,
-    sheet,
-  ]);
+  await ffmpeg(stackArgs(sheetRows, sheet));
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
 
   // summary
