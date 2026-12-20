@@ -67,6 +67,11 @@ numbered section means it is not tagged; tags and releases are the owner's.
   P18-17 P2, as the check run's "4 P2 bugs" counts the four findings; its summary review called P18-17 a preexisting
   nit), and `check` asked for a link that the row now carries: P18-15 SIMILAR to P18-11, P18-12 and P18-13 (the same
   function, another claim). P18-14 to P18-16 read FALSE_POSITIVE and P18-17 FIXED (`94ea894`).
+- `npm run graphify -- verify` ran on every finding of pull request 18 that read FIXED, at the merge `05fcf8f`: the
+  regression tests of P18-9, P18-10, P18-11 and P18-17 failed at the commit before their fix, with the failure each
+  finding names, and passed at `05fcf8f`, so those rows read VERIFIED by a `State:` note. P18-7 stays FIXED (HEAD's
+  copy of its test file does not load before the fix, and the defect was in that file's own helper), and so do P18-12
+  and P18-13, which name their tests without the file (P18-13's passes on the old code too); each row says why.
 
 ### Rapier restore refuses a snapshot of another world (follow-up of P18-2)
 
