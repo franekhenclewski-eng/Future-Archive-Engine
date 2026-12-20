@@ -50,10 +50,10 @@ export const FORWARD_FROM_PR = 18;
 /**
  * What the real ledger must already record for every review and claim row. The Relation column of "Recurring claims"
  * and the Coverage lines are required from the change that writes them for the whole file on; until then a missing one
- * is no problem. `reconcile` compares the findings Graphify counted with the rows only once every review states its
- * count, so it is always on.
+ * is no problem. The Relation column is written for every row. `reconcile` compares the findings Graphify counted with
+ * the rows only once every review states its count, so it is always on.
  */
-export const LEDGER_REQUIREMENTS = Object.freeze({ requireCoverage: false, requireRelation: false, reconcile: true });
+export const LEDGER_REQUIREMENTS = Object.freeze({ requireCoverage: false, requireRelation: true, reconcile: true });
 
 // ---------------------------------------------------------------- Markdown tables
 

@@ -134,6 +134,36 @@ describe('Graphify ledger: the real file and the format rules', () => {
     expect(all.filter((t) => t.section === 'Open').flatMap((t) => t.rows).length).toBeGreaterThan(0);
   });
 
+  /** IDs of "same claim" rows that the rows' own links keep apart (a triage judgment) and that the section's intro does not name. */
+  const unnamedJudgments = (text: string) => {
+    const m = L.model(text, () => null);
+    const intro = text.slice(text.indexOf('## Recurring claims'), text.indexOf('| Claim (own words) |'));
+    const named = (id: string) => new RegExp(`(^|[^\\w-])${id.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&')}(?![\\w-])`).test(intro);
+    return m.recurring
+      .filter((g) => g.relation === 'same claim' && new Set(g.ids.map((id) => m.linkRoot.get(id))).size > 1)
+      .flatMap((g) => g.ids)
+      .filter((id) => !named(id));
+  };
+
+  it('Recurring claims: every row states its Relation, and each "same claim" beyond the links is named as a judgment', () => {
+    const text = fs.readFileSync(LEDGER, 'utf8');
+    const m = L.model(text, () => null);
+    expect(m.recurring.length).toBeGreaterThanOrEqual(19);
+    expect(m.recurring.filter((g) => !g.relationWritten)).toEqual([]);
+    expect(m.recurring.filter((g) => g.relation === 'separate defects').map((g) => g.ids)).toEqual([['P11-2', 'P12-1', 'P13-1', 'P14-1']]);
+    expect(unnamedJudgments(text)).toEqual([]);
+    // negative controls: without the column every row is refused under the ledger's requirements; a judgment the intro
+    // does not name is found
+    const noColumn = text.replace('| Pinning test | Relation |\n|---|---|---|---|---|---|---|', '| Pinning test |\n|---|---|---|---|---|---|').replace(/ (?:same claim|separate defects) \|$/gm, '');
+    const missing = L.lifecycleProblems(
+      L.model(noColumn, () => null),
+      L.LEDGER_REQUIREMENTS,
+    ).filter((p) => /no Relation column/.test(p));
+    expect(missing.length).toBe(m.recurring.length);
+    const table = text.indexOf('| Claim (own words) |');
+    expect(unnamedJudgments(text.slice(0, table).replace(/\b(?:H6-4|C-15)\b/g, 'one more') + text.slice(table))).toEqual(['H6-4', 'C-15']);
+  });
+
   // The old checker's expected lists on its own fixtures (before the Open rules moved into the lifecycle rules, §9 of
   // the design): every line they named is still reported, with the Open messages in the new wording.
   const OLD_FIXTURE_2 = [
