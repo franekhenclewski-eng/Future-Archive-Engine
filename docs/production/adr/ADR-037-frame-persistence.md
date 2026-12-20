@@ -152,6 +152,18 @@ Turning a tier on is left to a later package, after its gates (see "Consequences
   frames read back from a pipe decoded identically to the files (framemd5), so the difference is the encoder's.
   Encodes from files were reproducible (the 24-frame sequence nine times, six of them in parallel; 75 Cycles frames
   eight times, six of them in parallel).
+- **x264's AVX-512 macroblock tree (CI of pull request 18, 2026-12-20).** On the CI runner the encode from files and
+  the streamed encode of the same 24 synthetic frames, both with the lookahead off, differed (`1dc12e37…` and
+  `ed4305f4…`); they matched here. The cause is x264 164 r3108 (Ubuntu 24.04, the x264 of ffmpeg 6.1.1-3ubuntu5) on an
+  AVX-512 CPU: its AVX-512 macroblock-tree code reads memory the encoder allocated and never wrote, so the bytes depend
+  on what that memory held. Measured on an AVX-512 Xeon with identical input (`showinfo` checksums, `-stats_enc_pre`
+  frame map and x264 option string the same in every run): glibc `MALLOC_PERTURB_` 1, 85 and 170 gave three different
+  files, each reproducible 30 of 30 times, and pipe and files gave the same file under the same fill; with `mbtree=0`,
+  without AVX-512 (`asm=` with the other detected capabilities) or with no asm at all, every fill gave one file.
+  Without a fill, `image2pipe` reading the 24 frames from one file gave another file in 1 to 4 runs of each series of
+  8 to 40 runs, `image2` in none of 70, so whether the two paths matched depended on their heap histories (demuxer,
+  decoder threads, load).
+  Whether this also explains the pacing differences and the 75-frame result above was not checked.
 - **Turning the lookahead off changes some outputs.** From files, the default arguments and `sync-lookahead=0` gave the
   same bytes for short sequences (360×640 with 36 frames, 540×960 with 36, 1080×1920 with 45, the 24-frame synthetic
   sequence, 12 real Three.js frames), at about the same speed (default / lookahead off: 0.99 / 1.06 s, 1.90 / 1.78 s,
@@ -159,17 +171,26 @@ Turning a tier on is left to a later package, after its gates (see "Consequences
   360×640): default `2b8ac5b1a89da413`, lookahead off `e2c485c221eb7527`, with the same x264 option string and the
   same pattern of frame types, but other decoded pictures (framemd5). `-start_number 0 -frames:v N` changed nothing.
 - **Decision, per backend:**
-  - Three.js frames are encoded with the lookahead off (`deterministicX264`; `encodeShotFromFrames` with its default
+  - Three.js frames are encoded with the lookahead off and, on an AVX-512 CPU, x264's AVX-512 code off
+    (`deterministicX264` with `x264Capabilities()`, which reads the capabilities x264 detects from a one-frame encode
+    once per ffmpeg binary and passes them back without `AVX512`; `encodeShotFromFrames` with its default
     `lookahead: 'off'`): a shot encoded from kept frames is a function of its frames and the arguments only, and equals
-    the same frames streamed with the lookahead off. The streamed path's arguments are not changed here
+    the same frames streamed with the same arguments. Without AVX-512, 30 frames at 1080×1920 took 13.9 s against
+    15.1 s with it (no asm: 37.2 s). The streamed path's arguments are not changed here
     (`src/lib/media/encoding.ts` belongs to the encode package): with `frames.persist` at `none` every Three.js shot
     encodes exactly as before. With kept frames, a Three.js intermediate cannot be promised equal to a default streamed
-    encode, because that encode has no single result.
+    encode, because that encode has no single result. On an AVX-512 CPU that includes x264's heap: 30 real draft
+    frames of the cinematic reference S03 (360×640) streamed with the intermediate arguments gave four files under five
+    heap fills (none, 1, 7, 85, 170), while 60 runs without a fill gave one; with `deterministicX264` every fill gave
+    that one file. `tests/render-stage-parity.test.ts` compares streamed shot files of three renders byte for byte, so
+    it depends on the heap staying the same.
   - Cycles keeps its arguments as given (`lookahead: 'as-given'`): it always encoded from files, which is reproducible,
-    so its intermediates stay the bytes the Cycles backend made before (shown below on the real shot).
-  - Adding `sync-lookahead=0` to the intermediate arguments would make every streamed encode reproducible and equal to
-    the frames encode. It changes the bytes of some outputs (the 75-frame case), so it is a hand-off to the encode
-    package, not a change made here.
+    so its intermediates stay the bytes the Cycles backend made before (shown below on the real shot). On an AVX-512
+    CPU those bytes keep x264's dependence on its heap; two encodes from files have matched in every run so far.
+  - Passing the intermediate arguments through `deterministicX264` (lookahead off and, on an AVX-512 CPU, AVX-512 off;
+    `sync-lookahead=0` alone is not enough there) would make every streamed encode reproducible and equal to the frames
+    encode. It changes the bytes of some outputs (the 75-frame case, and with AVX-512 the synthetic sequence), so it is
+    a hand-off to the encode package, not a change made here.
 - **Equivalence evidence** (`tests/encode-equivalence.test.ts`; each result is logged with `encoderInfo()`, because
   byte identity holds per ffmpeg build; run on 2026-12-17 with ffmpeg 6.1.1-3ubuntu5, `-buildconf` hash
   `f1e6bf8a39fc8b4d`): synthetic RGBA frames, 24 at 180×320 (from files = streamed with the lookahead off,
@@ -177,7 +198,11 @@ Turning a tier on is left to a later package, after its gates (see "Consequences
   (the Cycles encode = the command Cycles used before, `811a67730941c5f7`); real Three.js frames of the cinematic
   reference S03, 12 frames, at draft (`cd0355463253466e`) and at preview (`0ffe5b8459904428`) (from files = streamed
   with the lookahead off). The default arguments from files are logged beside each case and not asserted: they gave
-  the same bytes in every case of the test, but not on the 75-frame shot.
+  the same bytes in every case of the test, but not on the 75-frame shot. Run again on 2026-12-20 with x264's AVX-512
+  code off on the same AVX-512 machine (each line now also logs x264's capabilities): synthetic `a7f24ed463ffa53f`
+  (the default arguments, with AVX-512, still give `1dc12e37d9f3974e`, logged as different), draft
+  `cd0355463253466e` and preview `0ffe5b8459904428` unchanged, Cycles `811a67730941c5f7` unchanged. A new case encodes
+  from frames under two heap fills and streams under a third: one file (before the change, two).
 - **PNG, 8 bits, for both backends.** Three.js frames are the canvas's RGBA PNG bytes as the streamed path pipes them
   (no decode, no re-encode); Cycles frames are 8-bit RGB as `render_contract.py` writes them. No OpenEXR and no 16-bit
   PNG: the canvas is 8-bit and display-referred, every Cycles consumer is 8-bit, and EXR would cost several times the
