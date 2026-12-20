@@ -64,6 +64,12 @@ X18 and the draft of X20), and the documentation package itself.
   `tests/architecture-map.test.ts` fail when a committed copy is out of date.
   [docs/architecture/CROSS_STAGE_ACCEPTANCE.md](docs/architecture/CROSS_STAGE_ACCEPTANCE.md) lists E1–E8 and the
   acceptance rows with their commands; every result is still "pending: final head".
+- **The engine-surface fixture and the architecture map record the audio contract 1.1.0 from pull request 18
+  (`a45e465`).** That commit raised the audio engine's contract to 1.1.0 and exported `VoiceRecordings` and
+  `voiceRecordings`, but `tests/fixtures/engine-surface.json` and `docs/architecture/architecture-map.json` still had
+  the audio contract 1.0.0, so `tests/engine-surface.test.ts` and `tests/architecture-map.test.ts` failed. The
+  fixture's audio entry now has contract 1.1.0 with the two names, and the regenerated map changes only the audio
+  contract.
 - **`fae clean <id> outbox` reclaims a confirmed outbox delivery (`63ce59e`).** A staging directory
   `v<NNNN>-<target>-<6 hex>` belongs to the send whose `location.path` names it, and goes once that send, or the
   latest send of the version to the same target, is `automated` or `user-confirmed`; one that no send records stays.

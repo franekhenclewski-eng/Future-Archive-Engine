@@ -1342,7 +1342,7 @@
       "stages": [
         "I"
       ],
-      "contract": "1.0.0",
+      "contract": "1.1.0",
       "required": true,
       "dependsOn": {
         "character": "^1.0.0",
