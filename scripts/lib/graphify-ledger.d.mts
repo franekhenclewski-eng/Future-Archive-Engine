@@ -17,6 +17,9 @@ export declare const FORWARD_FROM_PR: number;
 export type Requirements = { requireCoverage: boolean; requireRelation: boolean; reconcile: boolean };
 export declare const LEDGER_REQUIREMENTS: Readonly<Requirements>;
 export declare const REPOSITORY: string;
+/** The commit at which rule A was frozen, and the rows it made VERIFIED there: rule A makes no other row VERIFIED. */
+export declare const RULE_A_BASELINE_COMMIT: string;
+export declare const RULE_A_BASELINE: readonly string[];
 
 // Markdown tables
 export type LedgerRow = { line: number; cells: string[] };
@@ -44,6 +47,8 @@ export type Coverage = {
   reRaised: string[];
   reRaisedRaw: string | undefined;
   source: string | undefined;
+  /** "Graphify coverage flag complete|incomplete" in the source: Graphify's own flag, which a complete line must not contradict. */
+  graphifyFlag?: 'complete' | 'incomplete';
   problems: string[];
 };
 export type SeverityLine = { line: number; map: Map<string, Severity>; problems: string[] };
@@ -63,7 +68,7 @@ export type Review = {
   legacyCoverage: LegacyCoverage | null;
 };
 export declare function reviews(text: string): Review[];
-export declare function expectedComplete(c: { status?: string; scope?: string; notInspected?: number | null }): 'yes' | 'no' | 'unknown';
+export declare function expectedComplete(c: { status?: string; scope?: string; notInspected?: number | null; graphifyFlag?: string }): 'yes' | 'no' | 'unknown';
 export declare function parseCoverageLine(review: { intro: string[]; introLines: number[] }): Coverage | null;
 export declare function parseSeverityLine(review: { intro: string[]; introLines: number[] }): SeverityLine | null;
 export declare function legacyCoverage(t: string): LegacyCoverage | null;
@@ -83,7 +88,7 @@ export type HistoryEntry = {
   ref?: string;
   malformed?: boolean;
 };
-export type Where = { file: string | null; line: number | null; symbols: string[] };
+export type Where = { file: string | null; files: string[]; line: number | null; symbols: string[] };
 export type QuotedTests = { file: string; titles: string[]; at: number };
 export type TestRef = { file: string; title: string };
 export type VerificationKind = 'test' | 'test-missing' | 'test-file' | 'typecheck' | 'probe' | 'none';
@@ -103,7 +108,10 @@ export type Row = {
   thread: string;
   resolved: string;
   hist: HistoryEntry[];
+  /** Every fix commit: those the cells name ("fixed in `sha`") and those of later notes. */
   fixes: string[];
+  /** Only the fix commits the cells name, before any note. */
+  textFixes: string[];
   tests: QuotedTests[];
   cleanup: boolean;
   groupSize: number;
@@ -112,8 +120,14 @@ export type Row = {
   corrections: number;
   proseSeverity: string | null;
 };
+/** A State note of a row, and whether it applied (rule 8): `from` is the state the row was in when it was read. */
+export type StateNote = { index: number; state: string | null | undefined; applied: boolean; from: State };
+export type RowState = { state: State; why: string[]; verification: Verification; ruleA: boolean; reopenedEver: boolean; stateNotes: StateNote[] };
+/** Which rows rule A may make VERIFIED: `'any'` lifts the freeze (tests of the rule), else the given IDs; default the baseline. */
+export type RuleAScope = 'any' | Iterable<string>;
+export type ModelOptions = { ruleA?: RuleAScope };
 /** A row of a model: its parsed cells with the derived state, claim and relations. */
-export type ModelRow = Row & { state: State; why: string[]; verification: Verification; ruleA: boolean; defect: string; relationKinds: RelationKind[] };
+export type ModelRow = Row & RowState & { defect: string; relationKinds: RelationKind[] };
 export type Sources = (file: string) => string | null;
 export declare function relations(note: string): Relations;
 export declare function history(cell: string): HistoryEntry[];
@@ -125,9 +139,13 @@ export type RecurringRow = { relation: string; relationWritten: boolean; line: n
 export declare function recurringTable(text: string): RecurringRow[];
 export declare function verification(row: Row, sources: Sources): Verification;
 export declare function titlePattern(t: string, options?: { source?: boolean }): string;
+export declare const MIN_TITLE_PREFIX: number;
+/** The titles of the it/test/describe/bench/suite calls of a test file. */
+export declare function testTitles(src: string): string[];
+/** A quoted title names a test: an exact title, or a prefix of MIN_TITLE_PREFIX characters or more that only one test has. */
 export declare function titleIn(src: string, t: string): boolean;
 export declare function titleMatches(name: string, t: string): boolean;
-export declare function rowState(row: Row, sources: Sources): { state: State; why: string[]; verification: Verification; ruleA: boolean };
+export declare function rowState(row: Row, sources: Sources, opts?: ModelOptions): RowState;
 
 // the model: claims and relations
 export type Claim = { root: string; members: ModelRow[]; state: State; size: number };
@@ -142,12 +160,17 @@ export type Model = {
   linkOnlyDefects: number;
   linkRoot: Map<string, string>;
 };
-export declare function model(text: string, sources: Sources): Model;
+export declare function model(text: string, sources: Sources, opts?: ModelOptions): Model;
+/** The row records a recurrence: it was reopened, or a note links it to an earlier row as RECURRING. */
+export declare function recordsRecurrence(r: Partial<RowState> & { hist?: HistoryEntry[] }): boolean;
 export declare function ruleAGrowth(base: Model, head: Model): string[];
 export declare function prSections(text: string): { pr: number; reviews: number }[];
 export declare function orderKey(r: Pick<Row, 'pr' | 'reviewHeading' | 'line'>): number;
-export declare function defectState(members: readonly { state: State }[]): State;
+/** A claim's state from its rows; a FIXED row that records a recurrence keeps the claim FIXED over an older verification. */
+export declare function defectState(members: readonly (Partial<RowState> & { state: State; hist?: HistoryEntry[] })[]): State;
 export declare function relationKinds(r: Row, byId: Map<string, ModelRow>): RelationKind[];
+export type RelationKindName = 'RECURRING' | 'UNRESOLVED_REPEAT' | 'STALE_OR_DUPLICATE_REPORT' | 'SIMILAR_DIFFERENT_CAUSE';
+export declare const RELATION_KINDS: readonly RelationKindName[];
 
 // problems
 export type LifecycleContext = Partial<Requirements> & {
@@ -160,11 +183,11 @@ export type LifecycleContext = Partial<Requirements> & {
 };
 export declare function lifecycleProblems(m: Model, ctx?: LifecycleContext): string[];
 export declare function formatProblems(text: string, files: ReadonlySet<string>): string[];
-export declare function blockProblems(text: string, sources: Sources): string[];
+export declare function blockProblems(text: string, sources: Sources, opts?: ModelOptions): string[];
 export declare function ledgerProblems(text: string, files: ReadonlySet<string>, ctx?: LifecycleContext): string[];
 
 // recurrence candidates
-export type CandidateQuery = { id?: string; pr?: number | null; line?: number; reviewHeading?: string; where: { file: string | null; symbols?: string[] }; finding: string };
+export type CandidateQuery = { id?: string; pr?: number | null; line?: number; reviewHeading?: string; where: { file: string | null; files?: string[]; symbols?: string[] }; finding: string };
 export type Candidate = { row: ModelRow; score: number; why: string };
 export declare function candidates(m: Model, q: CandidateQuery): Candidate[];
 
@@ -205,6 +228,7 @@ export type Metrics = {
   falsePositiveDefects: number;
   falsePositiveRows: number;
   duplicateRows: number;
+  relationRows: Record<RelationKindName, number>;
   awaitingReproduction: { rows: number; findings: number };
   coverage: { withLine: number; complete: number; partial: number; unknown: number; inspected: number; ofReviewable: number; reviewsWithCounts: number };
   highRisk: { open: string[]; accepted: string[]; openUnknownSeverity: string[] };
@@ -226,7 +250,14 @@ export declare function nextId(m: Model, pr: number): string;
 
 // coverage from Graphify's records
 /** A check run as GET repos/{owner}/{repo}/commits/{sha}/check-runs gives it (the fields read). */
-export type CheckRun = { id?: number; name?: string; head_sha?: string; conclusion?: string | null; output?: { title?: string | null; summary?: string | null; text?: string | null } };
+export type CheckRun = {
+  id?: number;
+  name?: string;
+  head_sha?: string;
+  status?: string;
+  conclusion?: string | null;
+  output?: { title?: string | null; summary?: string | null; text?: string | null };
+};
 /** Issues by P level, `unranked` bugs (no P level) and cleanups; `preexisting` ones are listed but not counted as found. */
 export type Counts = Partial<Record<'P0' | 'P1' | 'P2' | 'P3' | 'unranked' | 'cleanup' | 'preexisting', number>>;
 export type CheckRunCoverage = {
@@ -279,6 +310,10 @@ export declare function coverageLine(c: CoverageInput): string;
 export type VitestReport = {
   testResults?: { status?: string; message?: string; assertionResults?: { title?: string; fullName?: string; status?: string; failureMessages?: string[] }[] }[];
 };
-export type VerifyOutcome = { conclusive: boolean; reason: string; failures?: string[] };
+export type VerifyOutcome = { conclusive: boolean; reason: string; failures?: string[]; names?: string[] };
+/** A first failure line that shows the test never reached the code under test (a missing export, module or function). */
+export declare const NOT_REACHED: RegExp;
 export declare function verifyOutcome(before: VitestReport | null, after: VitestReport | null, title: string): VerifyOutcome;
 export declare function verifiedNote(o: { head: string; file: string; title: string; failsAt: string }): string;
+/** The (file, title, fails-at) runs that the State: VERIFIED notes of a row name. */
+export declare function notedTests(row: Pick<Row, 'hist'>): { file: string; title: string; failsAt: string }[];

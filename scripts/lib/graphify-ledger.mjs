@@ -47,6 +47,23 @@ export const STATE_RE = /^([A-Z_]+) (in|at) `([0-9a-f]{7,40})`(?:\s*\((.*)\))?\s
 /** First pull request from which the forward-only rules apply (new rows only; history is grandfathered). */
 export const FORWARD_FROM_PR = 18;
 
+/** The commit that added the Metrics block: rule A (a fix and a quoted test found at HEAD, pull requests 1 to 17) is frozen here. */
+export const RULE_A_BASELINE_COMMIT = '2183879afec310b0f5123ce487a21c5a70e1535f';
+/**
+ * The rows that rule A made VERIFIED at the baseline, computed there from the baseline's ledger and its own test files
+ * (`model(<ledger at the baseline>, <its test files>, { ruleA: 'any' })`); the history test of tests/graphify-ledger.test.ts
+ * recomputes it from git and fails when it differs. Rule A applies to these rows only: a title quoted later on another
+ * row (a Correction, an Evidence note) never makes it VERIFIED, and such a row is verified by a State note (rule B).
+ */
+export const RULE_A_BASELINE = Object.freeze([
+  ...['P15-8', 'P15-10', 'P15-11', 'P15-4', 'P15-5', 'P15-3', 'P15-2', 'P11-2', 'R15-2', 'R14-1', 'R14-2', 'R14-8', 'R14-5', 'R13-2', 'R13-3', 'R12-2'],
+  ...['S11-3', 'S11-4', 'G7-40', 'G7-37', 'G7-39', 'G7-33', 'G7-35', 'R8-runner-119', 'G7-28', 'G7-29', 'PR7-4', 'G7-24', 'PR7-1', 'PR7-2', 'G7-15'],
+  ...['G7-16', 'G7-18', 'G7-11', 'G7-12', 'C-18', 'C-19', 'G7-1', 'G7-4', 'G7-2', 'G7-3', 'C-15', 'H6-7', 'H6-8', 'H6-5', 'H6-6', 'H6-3', 'H6-4', 'H6-1'],
+  ...['H6-2', 'C-8', 'C-9', 'H3-1', 'PR3#3', 'PR3#4', 'PR3#6', 'H1-1', 'H1-2', 'H1-3', 'H1-4', 'H1-5', 'H1-6', 'C-24 item 19', 'C-24 item 20'],
+  ...['C-24 item 17', 'PR1-1', 'PR1-2', 'C-24 item 11', 'C-24 item 12', 'C-24 item 13', 'C-24 item 7', 'C-24 item 9', 'C-24 item 10', 'C-24 item 4'],
+  ...['C-24 item 6', 'C-24 item 21'],
+]);
+
 /**
  * What the real ledger must already record for every review and claim row. The Relation column of "Recurring claims"
  * and the Coverage lines are required from the change that writes them for the whole file on; until then a missing one
@@ -154,8 +171,12 @@ export const COVERAGE_FIELDS = ['status', 'scope', 'changed', 'inspected', 'not 
 /** `unknown` when no source says how the code review ended: a review that posted findings may still be unfinished (81af4c7). */
 export const REVIEW_STATUS = ['completed', 'unfinished', 'failed', 'skipped', 'rate-limited', 'unknown'];
 
-/** `complete` is derived, and the written value must equal it: yes only for a finished whole review with nothing left out. */
+/**
+ * `complete` is derived, and the written value must equal it: yes only for a finished whole review with nothing left
+ * out, and never when Graphify's own coverage flag (named in the source) says incomplete.
+ */
 export function expectedComplete(c) {
+  if (c.graphifyFlag === 'incomplete') return 'no';
   if (c.status === 'completed' && c.scope === 'whole' && c.notInspected === 0) return 'yes';
   if (['unfinished', 'failed', 'skipped', 'rate-limited'].includes(c.status) || /^incremental/.test(c.scope ?? '') || (typeof c.notInspected === 'number' && c.notInspected > 0)) return 'no';
   return 'unknown';
@@ -199,7 +220,11 @@ export function parseCoverageLine(review) {
   if (c.status && !REVIEW_STATUS.includes(c.status)) problems.push(`status "${c.status}" is not one of ${REVIEW_STATUS.join(', ')}`);
   if (c.scope && !/^(whole|unknown|incremental since `[0-9a-f]{7,40}`)$/.test(c.scope)) problems.push(`scope "${c.scope}"`);
   for (const k of ['changed', 'inspected', 'notInspected', 'nonSource', 'findings', 'rechecked', 'notRechecked']) if (Number.isNaN(c[k])) problems.push(`${k} is neither a number nor unknown`);
+  // what Graphify's own coverage flag says (its review tool), when the source names it: "Graphify coverage flag incomplete"
+  const flag = /\bGraphify coverage flag (complete|incomplete)\b/.exec(c.source ?? '')?.[1];
+  if (flag) c.graphifyFlag = flag;
   if (c.complete && !['yes', 'no', 'unknown'].includes(c.complete)) problems.push(`complete "${c.complete}"`);
+  else if (c.complete === 'yes' && flag === 'incomplete') problems.push('complete yes, but Graphify coverage flag incomplete: Graphify itself says the review left code out');
   else if (c.complete === 'yes' && (c.scope !== 'whole' || c.notInspected !== 0 || c.status !== 'completed')) problems.push('complete yes needs status completed, scope whole and not inspected 0');
   else if (c.complete && c.complete !== expectedComplete(c))
     problems.push(`complete ${c.complete}, but status, scope and not inspected give ${expectedComplete(c)} (a partial review is never "unknown" or "yes")`);
@@ -219,6 +244,7 @@ export function parseSeverityLine(review) {
   for (const part of body.split(/,\s*/)) {
     const m = /^(.+) (\S+)$/.exec(part.trim());
     if (!m || !SEVERITIES.includes(m[2])) problems.push(`"${part}" is not "<id> <severity>" (severity one of ${SEVERITIES.join(', ')})`);
+    else if (map.has(m[1])) problems.push(`${m[1]} has two entries (${map.get(m[1])} and ${m[2]})`);
     else map.set(m[1], m[2]);
   }
   return { line: review.introLines[idx], map, problems };
@@ -300,13 +326,15 @@ function primaryClass(note) {
   return words.find((w) => w !== 'DUPLICATE') ?? words[0] ?? null;
 }
 
-/** `file`:line, `symbol` → { file, line, symbols }. */
+/** `file`:line, `symbol` → { file, line, symbols, files } (`file` is the first file named; `files`, every one). */
 export function where(cell) {
   const ticks = [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-  const file = ticks.find((t) => /[/.]/.test(t) && /\.[a-z]{1,5}$/.test(t) && !/\s/.test(t)) ?? null;
+  const isFile = (t) => /[/.]/.test(t) && /\.[a-z]{1,5}$/.test(t) && !/\s/.test(t);
+  const files = [...new Set(ticks.filter(isFile))];
+  const file = files[0] ?? null;
   const line = file ? Number(new RegExp('`' + file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '`:(\\d+)').exec(cell)?.[1]) || null : null;
-  const symbols = ticks.filter((t) => t !== file && /^[A-Za-z_$][\w$]*$/.test(t) && !SHA_RE.test(t));
-  return { file, line, symbols };
+  const symbols = ticks.filter((t) => !files.includes(t) && /^[A-Za-z_$][\w$]*$/.test(t) && !SHA_RE.test(t));
+  return { file, line, symbols, files };
 }
 
 /** Test titles quoted right after a `tests/…` path: `tests/x.test.ts` "a" and "b". Handles nested quotes. */
@@ -359,11 +387,13 @@ export function rows(text) {
     for (const r of t.rows) {
       const [id, whereCell, finding, classification = '', evidence = '', thread = '', resolved = ''] = r.cells;
       const hist = history(classification);
-      const fixes = [];
+      // fix commits named in the text ("fixed in `sha`"), which has no position in the history, then those of ordered notes
+      const textFixes = [];
       for (const m of `${classification} ${evidence}`.matchAll(FIX_RE_G)) {
-        fixes.push(m[1]);
-        for (const x of (m[2] ?? '').matchAll(/`([0-9a-f]{7,40})`/g)) fixes.push(x[1]);
+        textFixes.push(m[1]);
+        for (const x of (m[2] ?? '').matchAll(/`([0-9a-f]{7,40})`/g)) textFixes.push(x[1]);
       }
+      const fixes = [...textFixes];
       for (const e of hist) if (e.kind === 'later' && e.prep === 'in' && ['FIXED_LATER', 'SUPERSEDED_BY_REFACTOR'].includes(e.cls)) fixes.push(e.commit);
       const groupCount = /^Not recorded: (\d+|one) /.exec(finding);
       out.push({
@@ -381,8 +411,10 @@ export function rows(text) {
         resolved,
         hist,
         fixes: [...new Set(fixes)],
+        textFixes: [...new Set(textFixes)],
         tests: quotedTests(`${classification} ${evidence}`),
-        cleanup: /\(cleanup\b|\bcleanup\b/i.test(classification) || /^cleanup\b/i.test(finding) || /\bA cleanup\b|\bcleanup done in\b|\(cleanup\)/.test(evidence),
+        // "STILL_OPEN (cleanup)", never a mention ("not a cleanup"); from pull request 18 on, `model` takes it from the Severity line
+        cleanup: /\(cleanup\b/i.test(classification) || /^cleanup\b/i.test(finding) || /\bA cleanup\b|\bcleanup done in\b|\(cleanup\)/.test(evidence),
         groupSize: groupCount ? (groupCount[1] === 'one' ? 1 : Number(groupCount[1])) : 1,
         probe: /\bprobe\b/i.test(evidence),
         typecheck: /\btypecheck\b|tsc --noEmit|\bthe typecheck\b/i.test(evidence),
@@ -457,12 +489,43 @@ export function titlePattern(t, { source = true } = {}) {
     .join('');
 }
 
+/** A test call up to its title's opening quote: it, test, describe, bench or suite, with `.only`, `.each(cases)` and the like. */
+const TEST_CALL = /\b(?:it|test|describe|bench|suite)(?:\.\w+|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\(\s*(['"`])/g;
+/** The shortest quoted start of a title that may stand for the whole title. */
+export const MIN_TITLE_PREFIX = 20;
+
+/** The titles of the test calls of a test file (string literals right after `it(`, `test.each(…)(`, `describe(`, …), unescaped. */
+const titlesCache = new Map();
+export function testTitles(src) {
+  src = String(src);
+  if (titlesCache.has(src)) return titlesCache.get(src);
+  const out = [];
+  if (titlesCache.size > 256) titlesCache.clear();
+  titlesCache.set(src, out);
+  for (const m of src.matchAll(TEST_CALL)) {
+    const q = m[1];
+    let s = '';
+    for (let i = m.index + m[0].length; i < src.length; i++) {
+      if (src[i] === '\\') s += src[++i] ?? '';
+      else if (src[i] === q) {
+        out.push(s);
+        break;
+      } else s += src[i];
+    }
+  }
+  return out;
+}
+
 /**
- * Whether `t` opens a string literal of the test file (the whole title, or its first words; never text inside one, and
- * never a comment). The ledger often quotes a title without its last words.
+ * Whether `t` is the title of a test call of the test file, or, when it is at least MIN_TITLE_PREFIX characters long,
+ * the start of exactly one (the ledger often quotes a title without its last words). Never another string of the file
+ * (an expected value, a message), a comment, a short prefix or one that several tests share.
  */
 export function titleIn(src, t) {
-  return new RegExp(`(['"\`])${titlePattern(t)}[^\\n]*?\\1`).test(src);
+  const titles = testTitles(src);
+  const p = titlePattern(t, { source: false });
+  if (titles.some((x) => new RegExp(`^${p}$`).test(x))) return true;
+  return t.length >= MIN_TITLE_PREFIX && titles.filter((x) => new RegExp(`^${p}`).test(x)).length === 1;
 }
 
 /** Whether the name of a test that ran (`it.each` placeholders filled in) is the quoted title `t`, or starts with it. */
@@ -470,29 +533,59 @@ export function titleMatches(name, t) {
   return new RegExp(`^${titlePattern(t, { source: false })}`).test(name);
 }
 
+/** The rows rule A may make VERIFIED: `opts.ruleA` as given (`'any'`: no freeze), or else the frozen baseline set. */
+function ruleAScope(ruleA) {
+  if (ruleA === 'any') return null;
+  return ruleA === undefined ? RULE_A_BASELINE_SET : new Set(ruleA);
+}
+const RULE_A_BASELINE_SET = new Set(RULE_A_BASELINE);
+
 /**
- * Lifecycle state of one row, from its own text only (and the test sources for VERIFIED).
- * Walk the history in order; the fix convention of the ledger (a STILL_OPEN or FIXED_LATER whose row names
- * "fixed in `sha`") closes it, except after a REOPENED or an IN_PROGRESS note, which only a later
- * `Later: FIXED_LATER in `fix`` closes.
+ * Lifecycle state of one row, from its own text only (and the test sources for VERIFIED). Walk the history in order:
+ *  - the initial class and each `Later:` class map to a state (§3.2 of the design: "not recorded" and NEEDS_REPRODUCTION
+ *    DETECTED, STILL_OPEN TRIAGED, FIXED_LATER and SUPERSEDED_BY_REFACTOR FIXED, FALSE_POSITIVE and STALE_REVIEW_OR_INDEX
+ *    FALSE_POSITIVE; a row with no class it knows is DETECTED, undecided);
+ *  - a `Later: STILL_OPEN` after an ordered fix note or a VERIFIED note, or one marked `; REOPENED`, reopens the row, and
+ *    so does a `RECURRING of X` link on a row that holds. While a row is REOPENED or IN_PROGRESS ("held"), a later
+ *    STILL_OPEN or NEEDS_REPRODUCTION keeps it so, and only an ordered `Later: FIXED_LATER in <fix>` closes it (fix
+ *    text elsewhere in the row no longer counts); a FALSE_POSITIVE ends it;
+ *  - a `State:` note applies only when the state reached allows it (rule 8), and the result says which notes applied.
+ * Then the ledger's fix convention (a STILL_OPEN that names "fixed in `sha`" is FIXED) and rule A: a FIXED row of the
+ * frozen baseline set (`opts.ruleA`), not a cleanup, not superseded, never reopened, whose quoted test exists at HEAD.
  */
-export function rowState(row, sources) {
+export function rowState(row, sources, opts = {}) {
   let s = null;
-  let orderedOnly = false; // after REOPENED / IN_PROGRESS only an ordered fix note counts
+  let held = null; // REOPENED or IN_PROGRESS while only an ordered fix note closes the row
   let fixedByNote = false;
   let recurringNew = false; // a new row RECURRING of X: its own "fixed in" closes it, as for any STILL_OPEN row
+  let reopenedEver = false;
   const why = [];
+  const notes = [];
   const ver = verification(row, sources);
-  for (const e of row.hist) {
+  const fixedByConvention = () => (s === 'TRIAGED' || (s === 'REOPENED' && recurringNew)) && row.fixes.length > 0 && !held;
+  const reopen = (because) => {
+    s = 'REOPENED';
+    held = 'REOPENED';
+    fixedByNote = false;
+    recurringNew = false;
+    reopenedEver = true;
+    why.push(because);
+  };
+  row.hist.forEach((e, index) => {
     if (e.kind === 'initial' || e.kind === 'later') {
       const c = e.cls;
-      if (e.kind === 'later' && c === 'STILL_OPEN' && (e.reopened || (s === 'FIXED' && fixedByNote) || s === 'VERIFIED')) {
-        s = 'REOPENED';
-        orderedOnly = true;
-        fixedByNote = false;
-        recurringNew = false;
-        why.push(`reopened ${e.prep} ${e.commit}`);
-        continue;
+      if (e.kind === 'later' && c === 'STILL_OPEN' && (e.reopened || (s === 'FIXED' && fixedByNote) || s === 'VERIFIED')) return reopen(`reopened ${e.prep} ${e.commit}`);
+      if (held) {
+        if ((c === 'FIXED_LATER' || c === 'SUPERSEDED_BY_REFACTOR') && e.kind === 'later' && e.prep === 'in') {
+          s = 'FIXED';
+          held = null;
+          fixedByNote = true;
+        } else if (c === 'FALSE_POSITIVE' || c === 'STALE_REVIEW_OR_INDEX') {
+          s = 'FALSE_POSITIVE';
+          held = null;
+        } else if (e.rel.RECURRING.length) reopenedEver = true;
+        // a STILL_OPEN or NEEDS_REPRODUCTION re-check, or a fix that is not an ordered "in" note: still held
+        return;
       }
       if (c === 'NOT_RECORDED' || c === 'NEEDS_REPRODUCTION') s = 'DETECTED';
       else if (c === 'FALSE_POSITIVE' || c === 'STALE_REVIEW_OR_INDEX') s = 'FALSE_POSITIVE';
@@ -505,41 +598,64 @@ export function rowState(row, sources) {
         // which would make a repeat VERIFIED with no evidence and hide a recurrence). 0 rows in history; check rejects it.
         s = 'DETECTED';
         why.push(`DUPLICATE of ${e.rel.DUPLICATE[0]} with no class of its own`);
+      } else if (s === null) {
+        s = 'DETECTED';
+        why.push('no classification this ledger knows');
       }
-      if (orderedOnly && s === 'FIXED' && !(e.kind === 'later' && e.prep === 'in')) s = 'REOPENED';
-      if (s !== 'FIXED' && s !== 'REOPENED') orderedOnly = false;
       if (e.rel.RECURRING.length && s === 'TRIAGED') {
-        s = 'REOPENED';
-        recurringNew = e.kind === 'initial' && !orderedOnly;
-        why.push(`recurring of ${e.rel.RECURRING.join(', ')}`);
+        reopen(`recurring of ${e.rel.RECURRING.join(', ')}`);
+        // a new row of that form closes by its own "fixed in", like any STILL_OPEN row; a later note keeps it held
+        if (e.kind === 'initial') {
+          recurringNew = true;
+          held = null;
+        }
       }
     } else if (e.kind === 'state' && EXPLICIT_STATES.includes(e.state)) {
+      const from = fixedByConvention() ? 'FIXED' : s;
+      let applied = false;
       if (e.state === 'IN_PROGRESS' && ['TRIAGED', 'REOPENED'].includes(s)) {
         s = 'IN_PROGRESS';
-        orderedOnly = true;
+        held = 'IN_PROGRESS';
         recurringNew = false;
-      } else if (e.state === 'ACCEPTED_RISK' && ['TRIAGED', 'REOPENED', 'IN_PROGRESS'].includes(s)) s = 'ACCEPTED_RISK';
-      // a VERIFIED note may follow the fix convention (STILL_OPEN with "fixed in `sha`"), whose text has no position
-      else if (e.state === 'VERIFIED' && (s === 'FIXED' || ((s === 'TRIAGED' || (s === 'REOPENED' && recurringNew)) && row.fixes.length && !orderedOnly))) s = 'VERIFIED';
+        applied = true;
+      } else if (e.state === 'ACCEPTED_RISK' && ['TRIAGED', 'REOPENED', 'IN_PROGRESS'].includes(s) && !fixedByConvention()) {
+        s = 'ACCEPTED_RISK';
+        held = null;
+        applied = true;
+      } else if (e.state === 'VERIFIED' && row.fixes.length > 0 && (s === 'FIXED' || s === 'VERIFIED' || fixedByConvention())) {
+        // a VERIFIED note may follow the fix convention (STILL_OPEN with "fixed in `sha`"), whose text has no position
+        s = 'VERIFIED';
+        recurringNew = false;
+        applied = true;
+      }
+      notes.push({ index, state: e.state, applied, from });
     }
-  }
+  });
   // the ledger's fix convention: a STILL_OPEN / FIXED_LATER row that names a fix commit is closed
-  const hasFixText = row.fixes.length > 0;
-  if ((s === 'TRIAGED' || (s === 'REOPENED' && recurringNew)) && hasFixText && !orderedOnly) {
+  if (fixedByConvention()) {
     s = 'FIXED';
     why.push('STILL_OPEN with a fix');
   }
-  if (s === 'FIXED' && !hasFixText) {
+  if (s === 'FIXED' && !row.fixes.length) {
     s = 'TRIAGED';
     why.push('FIXED_LATER names no fix commit');
   }
   let ruleA = false;
-  if (s === 'FIXED' && ver.kind === 'test' && !row.cleanup && (row.pr ?? 0) < FORWARD_FROM_PR) {
+  const scope = ruleAScope(opts.ruleA);
+  if (
+    s === 'FIXED' &&
+    ver.kind === 'test' &&
+    !row.cleanup &&
+    (row.pr ?? 0) < FORWARD_FROM_PR &&
+    !reopenedEver &&
+    effectiveClass(row) !== 'SUPERSEDED_BY_REFACTOR' &&
+    (scope === null || scope.has(row.id))
+  ) {
     s = 'VERIFIED';
     ruleA = true;
     why.push('named regression test exists at HEAD');
   }
-  return { state: s, why, verification: ver, ruleA };
+  return { state: s, why, verification: ver, ruleA, reopenedEver, stateNotes: notes };
 }
 
 /**
@@ -558,16 +674,24 @@ export function ruleAGrowth(base, head) {
 /**
  * The ledger as data: its rows with their states, its reviews, the Open and Recurring claims tables, and its claims
  * (`defects`: union-find over DUPLICATE, RECURRING and the legacy links, then the "same claim" rows of Recurring claims;
- * the root of a claim is its oldest row). `sources(file)` gives the text of a tracked test file, or null.
+ * the root of a claim is its oldest row). `sources(file)` gives the text of a tracked test file, or null. `opts.ruleA`:
+ * the rows rule A may make VERIFIED (default the frozen RULE_A_BASELINE; `'any'` derives it with no freeze, as the
+ * baseline itself was derived).
  */
-export function model(text, sources) {
+export function model(text, sources, opts = {}) {
   const rs = rows(text);
   const byId = new Map(rs.map((r) => [r.id, r]));
   const revs = reviews(text);
   const open = openTable(text);
   const rec = recurringTable(text);
+  // from pull request 18 on, a row is a cleanup when its review's Severity line says so (not by a word in its text)
+  for (const r of rs) {
+    if ((r.pr ?? 0) < FORWARD_FROM_PR) continue;
+    const sev = revs.find((v) => v.pr === r.pr && v.sha === r.review)?.severity?.map.get(r.id);
+    if (sev !== undefined) r.cleanup = sev === 'cleanup';
+  }
   // each row's state comes from its own text (a DUPLICATE never inherits its target's state)
-  for (const r of rs) Object.assign(r, rowState(r, sources));
+  for (const r of rs) Object.assign(r, rowState(r, sources, opts));
   // canonical defects: union over DUPLICATE, RECURRING and the legacy links; never SIMILAR, never the Recurring table
   const parent = new Map(rs.map((r) => [r.id, r.id]));
   const find = (x) => (parent.get(x) === x ? x : (parent.set(x, find(parent.get(x))), parent.get(x)));
@@ -615,11 +739,19 @@ export function orderKey(r) {
   return (r.pr ?? 0) * 1e9 + n * 1e6 + r.line;
 }
 
-/** The state of a defect: open if any member is open; else accepted; else real (VERIFIED if any member is); else false positive. */
+/** Whether a row records a recurrence: a RECURRING link, a REOPENED note, or a reopen its history derives. */
+export const recordsRecurrence = (r) => Boolean(r.reopenedEver) || (r.hist ?? []).some((e) => e.rel?.RECURRING?.length || e.reopened);
+
+/**
+ * The state of a defect: open if any member is open; else accepted; else FIXED when a member that records a
+ * recurrence is only FIXED (the proof of an older fix says nothing of the new one); else real (VERIFIED if any member
+ * is); else false positive.
+ */
 export function defectState(members) {
   const st = members.map((m) => m.state);
   for (const s of ['REOPENED', 'IN_PROGRESS', 'TRIAGED', 'DETECTED']) if (st.includes(s)) return s;
   if (st.includes('ACCEPTED_RISK')) return 'ACCEPTED_RISK';
+  if (members.some((m) => m.state === 'FIXED' && recordsRecurrence(m))) return 'FIXED';
   if (st.includes('VERIFIED')) return 'VERIFIED';
   if (st.includes('FIXED')) return 'FIXED';
   return 'FALSE_POSITIVE';
@@ -673,15 +805,28 @@ export const REPOSITORY = 'franekhenclewski-eng/future-archive-engine';
 export function lifecycleProblems(m, ctx = {}) {
   const bad = [];
   const ids = m.byId;
-  const repoRe = new RegExp(`github\\.com/${REPOSITORY.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')}/(?:pull|issues)/\\d+#(?:issuecomment-|discussion_r|pullrequestreview-)\\d+`, 'i');
+  const repoRe = new RegExp(
+    `(?:^|[\\s(<])https://github\\.com/${REPOSITORY.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')}/(?:pull|issues)/\\d+#(?:issuecomment-|discussion_r|pullrequestreview-)\\d+(?![\\w/-])`,
+    'i',
+  );
   for (const r of m.rows) {
     const at = `line ${r.line}: ${r.id}`;
     let prior = null;
-    for (const e of r.hist) {
+    const fixesSoFar = new Set(r.textFixes ?? r.fixes);
+    // a row that is the same defect as X in one note and a look-alike of X in another
+    const sameAs = new Set(r.hist.flatMap((e) => [...e.rel.DUPLICATE, ...e.rel.RECURRING, ...e.rel.legacy]));
+    for (const t of new Set(r.hist.flatMap((e) => e.rel.SIMILAR))) if (sameAs.has(t)) bad.push(`${at}: ${t} cannot be both the same defect and a similar one`);
+    r.hist.forEach((e, index) => {
+      if (ctx.isCommit && e.kind !== 'initial' && e.commit && !ctx.isCommit(e.commit))
+        bad.push(`${at}: the ${e.kind === 'state' ? 'State' : 'Later'} note's commit ${e.commit} is not a commit of this history`);
       if (e.kind === 'state') {
+        const applied = (r.stateNotes ?? []).find((n) => n.index === index);
         if (e.malformed) bad.push(`${at}: the state note "${e.text}" does not read "<STATE> in|at \`<commit>\` (<reference>)"`);
         else if (!EXPLICIT_STATES.includes(e.state)) bad.push(`${at}: ${e.state} is derived, never written (write only ${EXPLICIT_STATES.join(', ')})`);
-        else if (e.state === 'ACCEPTED_RISK') {
+        else if (applied && !applied.applied) bad.push(`${at}: State: ${e.state} does not apply to a finding that is ${applied.from ?? 'unclassified'} there (rule 8), so it changes nothing`);
+        if (e.malformed || !EXPLICIT_STATES.includes(e.state)) {
+          // reported above
+        } else if (e.state === 'ACCEPTED_RISK') {
           const doc = /`(docs\/[^`]+\.md)`/.exec(e.ref)?.[1];
           if (!repoRe.test(e.ref) && !(doc && (!ctx.tracked || ctx.tracked.has(doc))))
             bad.push(`${at}: ACCEPTED_RISK names no owner decision (a link to the decision comment on ${REPOSITORY}, or a tracked decision record under docs/)`);
@@ -721,28 +866,31 @@ export function lifecycleProblems(m, ctx = {}) {
             `${at}: holds at ${heldAt}, which already contains its fix ${r.fixes.join(', ')}: mark the note "; REOPENED" (and close it with a later "Later: FIXED_LATER in"), or correct the fix commit`,
           );
       }
-      if (e.kind === 'later' && e.reopened && !r.fixes.length && prior !== 'FIXED') bad.push(`${at}: REOPENED, but the row records no earlier fix`);
+      // a REOPENED note needs a fix recorded before it (in the row's text, or in an earlier ordered note)
+      if (e.kind === 'later' && e.reopened && !fixesSoFar.size && prior !== 'FIXED') bad.push(`${at}: REOPENED, but the row records no earlier fix`);
+      // the commit a note was checked at: a later STILL_OPEN note holds at its own commit, any other note at the reviewed one
+      const checkedAt = e.kind === 'later' && e.cls === 'STILL_OPEN' && e.commit ? e.commit : r.review;
       for (const t of e.rel.RECURRING) {
         const tr = ids.get(t);
         if (!tr) bad.push(`${at}: RECURRING of ${t}, which no row has`);
         else if (t === r.id) bad.push(`${at}: RECURRING of itself`);
         else if (!['FIXED', 'VERIFIED'].includes(tr.state)) bad.push(`${at}: RECURRING of ${t}, which was never fixed (${tr.state}): a repeat of an unfixed defect is DUPLICATE of ${t}`);
-        else if (ctx.isAncestor && r.review && !tr.fixes.some((f) => ctx.isAncestor(f, r.review)))
-          bad.push(`${at}: RECURRING of ${t}, but its fix is not in the reviewed commit ${r.review}: an unresolved repeat is DUPLICATE of ${t}`);
+        else if (ctx.isAncestor && checkedAt && !tr.fixes.some((f) => ctx.isAncestor(f, checkedAt)))
+          bad.push(`${at}: RECURRING of ${t}, but its fix is not in the commit it was checked at, ${checkedAt}: an unresolved repeat is DUPLICATE of ${t}`);
       }
       for (const t of e.rel.SIMILAR) {
         if (!ids.get(t)) bad.push(`${at}: SIMILAR to ${t}, which no row has`);
         else if (t === r.id) bad.push(`${at}: SIMILAR to itself`);
-        else if (e.rel.DUPLICATE.includes(t) || e.rel.RECURRING.includes(t)) bad.push(`${at}: ${t} cannot be both the same defect and a similar one`);
       }
-      if (ctx.isAncestor && r.review && e.rel.DUPLICATE.length && ['STILL_OPEN', 'FIXED_LATER'].includes(e.cls ?? r.hist[0].cls))
+      if (ctx.isAncestor && checkedAt && e.rel.DUPLICATE.length && ['STILL_OPEN', 'FIXED_LATER'].includes(e.cls ?? r.hist[0].cls))
         for (const t of e.rel.DUPLICATE) {
           const tr = ids.get(t);
-          if (tr && ['FIXED', 'VERIFIED'].includes(tr.state) && tr.fixes.length && tr.fixes.every((f) => ctx.isAncestor(f, r.review)))
-            bad.push(`${at}: holds at ${r.review}, which already contains the fix of ${t}: that is RECURRING of ${t}, not a DUPLICATE`);
+          if (tr && ['FIXED', 'VERIFIED'].includes(tr.state) && tr.fixes.length && tr.fixes.every((f) => ctx.isAncestor(f, checkedAt)))
+            bad.push(`${at}: holds at ${checkedAt}, which already contains the fix of ${t}: that is RECURRING of ${t}, not a DUPLICATE`);
         }
+      if (e.kind === 'later' && e.prep === 'in' && ['FIXED_LATER', 'SUPERSEDED_BY_REFACTOR'].includes(e.cls)) fixesSoFar.add(e.commit);
       prior = e.kind === 'later' && e.cls === 'FIXED_LATER' ? 'FIXED' : prior;
-    }
+    });
     if (ctx.isCommit) for (const f of r.fixes) if (!ctx.isCommit(f)) bad.push(`${at}: fix commit ${f} is not in this history`);
     if (ctx.isAncestor && ctx.head) for (const f of r.fixes) if (ctx.isCommit?.(f) && !ctx.isAncestor(f, ctx.head)) bad.push(`${at}: fix commit ${f} is not an ancestor of HEAD`);
   }
@@ -769,7 +917,14 @@ export function lifecycleProblems(m, ctx = {}) {
           ctx.isAncestor &&
           r.fixes.length &&
           r.fixes.every((f) => ctx.isAncestor(f, rv.sha)) &&
-          !r.hist.some((h) => h.kind === 'later' && h.commit && (h.commit.startsWith(rv.sha) || rv.sha.startsWith(h.commit)))
+          // classified at that commit as a stale report, or as a recurrence: an undecided note (NEEDS_REPRODUCTION) is not enough
+          !r.hist.some(
+            (h) =>
+              h.kind === 'later' &&
+              h.commit &&
+              (h.commit.startsWith(rv.sha) || rv.sha.startsWith(h.commit)) &&
+              (['FALSE_POSITIVE', 'STALE_REVIEW_OR_INDEX'].includes(h.cls) || (h.cls === 'STILL_OPEN' && h.reopened)),
+          )
         )
           bad.push(
             `${tag}: re-raised ${id}, whose fix is already in ${rv.sha}: classify the repeat in ${id}'s row ("Later: FALSE_POSITIVE at \`${rv.sha}\`" for a stale report, "Later: STILL_OPEN at \`${rv.sha}\`; REOPENED" for a recurrence)`,
@@ -791,6 +946,14 @@ export function lifecycleProblems(m, ctx = {}) {
       const tableIds = new Set(m.rows.filter((r) => r.pr === rv.pr && r.review === rv.sha).map((r) => r.id));
       for (const id of rv.severity.map.keys()) if (!tableIds.has(id)) bad.push(`${tag}: Severity names ${id}, which is not a row of this review`);
       for (const id of tableIds) if (!rv.severity.map.has(id)) bad.push(`${tag}: Severity has no entry for ${id}`);
+      for (const [id, sev] of rv.severity.map) {
+        const r = ids.get(id);
+        if (!r || r.pr !== rv.pr || r.review !== rv.sha) continue;
+        // the Severity line and the row's own words must agree (a priority quoted in the classification, a cleanup)
+        if (/^P[0-3]$/.test(sev) && r.proseSeverity && r.proseSeverity !== sev) bad.push(`${tag}: Severity gives ${id} ${sev}, but its classification says (${r.proseSeverity}`);
+        if (rv.pr >= FORWARD_FROM_PR && /\(cleanup\b/i.test(r.classification) !== (sev === 'cleanup'))
+          bad.push(`${tag}: Severity gives ${id} ${sev}, but its classification ${sev === 'cleanup' ? 'is not' : 'is'} "(cleanup)"`);
+      }
     } else if (ctx.requireCoverage && rv.pr >= FORWARD_FROM_PR && m.rows.some((r) => r.pr === rv.pr && r.review === rv.sha)) bad.push(`${tag}: no Severity line`);
   }
   // Recurring claims: relation values; a row sits in one claim row; no same-defect link inside a separate-defects row
@@ -807,15 +970,22 @@ export function lifecycleProblems(m, ctx = {}) {
     if (g.relation === 'separate defects' && g.ids.length > 1 && new Set(g.ids.map((id) => m.linkRoot.get(id))).size === 1)
       bad.push(`line ${g.line}: the links already make ${g.ids.join(', ')} one claim, so the row is "same claim", not "separate defects"`);
   }
-  // global count: what Graphify counted = findings in rows + repeats recorded without a row (only when every review states its count)
+  // global count: what Graphify counted = findings in rows + repeats recorded without a row, over the reviews that state
+  // their count (a review whose count is unknown is left out with its rows, and the message says so; never silence)
   if (ctx.reconcile) {
-    const counts = m.reviews.map((v) => v.coverage?.findings ?? null);
-    if (counts.every((c) => c !== null && !Number.isNaN(c))) {
-      const reported = counts.reduce((a, b) => a + b, 0);
-      const inRows = m.rows.reduce((n, r) => n + r.groupSize, 0);
-      const repeats = m.reviews.reduce((n, v) => n + (v.coverage?.reRaised.length ?? 0), 0);
-      if (reported !== inRows + repeats) bad.push(`counts: Graphify counted ${reported} findings, the rows hold ${inRows} and the reviews name ${repeats} repeats`);
-    }
+    const knownCount = (v) => typeof v.coverage?.findings === 'number' && !Number.isNaN(v.coverage.findings);
+    const known = m.reviews.filter(knownCount);
+    const ofKnown = (r) => known.some((v) => v.pr === r.pr && v.sha === r.review);
+    const reported = known.reduce((n, v) => n + v.coverage.findings, 0);
+    const inRows = m.rows.filter(ofKnown).reduce((n, r) => n + r.groupSize, 0);
+    const repeats = known.reduce((n, v) => n + v.coverage.reRaised.length, 0);
+    const left = m.reviews.length - known.length;
+    if (known.length && reported !== inRows + repeats)
+      bad.push(
+        `counts: Graphify counted ${reported} findings, the rows hold ${inRows} and the reviews name ${repeats} repeats${left ? ` (over the ${known.length} reviews that state a count; ${left} do not)` : ''}`,
+      );
+    const orphans = m.rows.filter((r) => !m.reviews.some((v) => v.pr === r.pr && v.sha === r.review));
+    for (const r of orphans) bad.push(`line ${r.line}: ${r.id} is under no recorded review, so its findings cannot be reconciled`);
   }
   // forward-only: recurrence guard and ID scheme for new pull requests
   for (const r of m.rows) {
@@ -858,13 +1028,16 @@ const jaccard = (a, b) => {
 export function candidates(m, q) {
   const qw = words(q.finding);
   const symbols = q.where.symbols ?? [];
+  // every file a row names counts, not only the first (a finding often names the caller and the callee)
+  const filesOf = (w) => w.files ?? (w.file ? [w.file] : []);
+  const qFiles = filesOf(q.where);
   const out = [];
   for (const r of m.rows) {
     if (r.id === q.id) continue;
     if (q.pr !== undefined && q.pr !== null && r.pr !== null && (r.pr > q.pr || (r.pr === q.pr && q.line !== undefined && orderKey(r) >= orderKey(q)))) continue;
     let score = 0;
     const why = [];
-    if (q.where.file && r.where.file === q.where.file) {
+    if (filesOf(r.where).some((f) => qFiles.includes(f))) {
       score += 1;
       why.push('same file');
       if (symbols.some((s) => r.where.symbols.includes(s))) {
@@ -884,11 +1057,19 @@ export function candidates(m, q) {
 
 // ---------------------------------------------------------------- metrics
 
-/** A row's severity: its entry in its review's Severity line, else a "(P1" in its classification, else unknown. */
+/**
+ * A row's severity: its entry in its review's Severity line, else a "(P1" in its classification, else unknown. An
+ * entry `unknown` never hides a level the row's own words give (`check` reports an entry that contradicts them).
+ */
 export function severityOf(m, r) {
   const rv = m.reviews.find((v) => v.pr === r.pr && v.sha === r.review);
-  return rv?.severity?.map.get(r.id) ?? r.proseSeverity ?? 'unknown';
+  const written = rv?.severity?.map.get(r.id);
+  return (written === 'unknown' ? null : written) ?? r.proseSeverity ?? 'unknown';
 }
+
+/** The owner's four relation kinds, without the detail in brackets (STALE_OR_DUPLICATE_REPORT has two causes). */
+export const RELATION_KINDS = ['RECURRING', 'UNRESOLVED_REPEAT', 'STALE_OR_DUPLICATE_REPORT', 'SIMILAR_DIFFERENT_CAUSE'];
+const kindOf = (k) => k.kind.split(' ')[0];
 
 /** Every figure of the Metrics block; claims are counted once, however many rows repeat them. */
 export function metrics(m) {
@@ -942,6 +1123,8 @@ export function metrics(m) {
     falsePositiveDefects: count(m.defects, (d) => d.state === 'FALSE_POSITIVE'),
     falsePositiveRows: count(rs, (r) => r.state === 'FALSE_POSITIVE'),
     duplicateRows: count(rs, (r) => r.relationKinds.some((k) => k.kind !== 'SIMILAR_DIFFERENT_CAUSE')),
+    // rows linked to another row, by kind (a row with links of two kinds is counted under each)
+    relationRows: Object.fromEntries(RELATION_KINDS.map((k) => [k, count(rs, (r) => r.relationKinds.some((x) => kindOf(x) === k))])),
     awaitingReproduction: {
       rows: count(rs, (r) => effectiveClass(r) === 'NEEDS_REPRODUCTION'),
       findings: rs.filter((r) => effectiveClass(r) === 'NEEDS_REPRODUCTION').reduce((n, r) => n + r.groupSize, 0),
@@ -997,7 +1180,9 @@ export function renderMetrics(x) {
       .map(([k, v]) => `${k} ${v}`)
       .join(', ')} |`,
     `| Pull requests with no review recorded | ${list(x.prsWithoutReview)} |`,
-    `| Findings as Graphify counted them | ${x.reported} = ${x.findingsInRows} in rows + ${x.repeats} repeats named in an earlier row |`,
+    x.reportedReviews === x.reviews
+      ? `| Findings as Graphify counted them | ${x.reported} = ${x.findingsInRows} in rows + ${x.repeats} repeats whose row is elsewhere in the same pull request |`
+      : `| Findings as Graphify counted them | ${x.reported} in the ${x.reportedReviews} of ${x.reviews} reviews that state a count (the rest unknown); the rows hold ${x.findingsInRows}, and ${x.repeats} repeats have their row elsewhere |`,
     `| Rows | ${x.rows} (${x.groupRows} of them hold ${x.groupFindings} findings whose text is lost) |`,
     `| Distinct claims | ${x.defects}: ${x.claimsReal} real defects, ${x.claimsFalse} false claims, ${x.claimsUnconfirmed} unconfirmed |`,
     `| Decided claims that held | ${x.claimsReal} of ${x.claimsReal + x.claimsFalse} (${pct(x.claimsReal, x.claimsReal + x.claimsFalse)}) |`,
@@ -1007,9 +1192,10 @@ export function renderMetrics(x) {
     `| New in pull request ${x.newInLatestPr.pr} | ${n(x.newInLatestPr.defects, 'claim')} (${n(x.newInLatestPr.rows, 'row')}) |`,
     `| Reopened | ${n(x.reopened.now, 'row')} now; ${n(x.reopened.ever, 'row')} ever recorded a recurrence |`,
     `| Verified fixes | ${n(x.verifiedDefects, 'claim')}; rows: ${byTest} by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), ${x.verifiedByNote} by a State note naming the commit the test fails at, ${x.verifiedByReview} by a later complete review |`,
-    `| Fixed, not verified | ${n(x.fixedNotVerified.length, 'claim')}, and ${n(x.cleanupsDone, 'cleanup claim')} (no behaviour to test) |`,
+    `| Fixed, not verified | ${n(x.fixedNotVerified.length, 'claim')}, and ${n(x.cleanupsDone, 'cleanup claim')} with no test that fails before the cleanup |`,
     `| False positives | ${x.falsePositiveDefects} claims (${x.falsePositiveRows} rows) |`,
     `| Repeat rows, not counted again | ${x.rows - x.defects} |`,
+    `| Rows linked to another row, by relation | ${RELATION_KINDS.map((k) => `${k} ${x.relationRows?.[k] ?? 0}`).join(', ')} |`,
     `| Awaiting reproduction | ${x.awaitingReproduction.rows} rows holding ${x.awaitingReproduction.findings} findings |`,
     `| Files inspected, where a review gives both counts | ${x.coverage.inspected} of ${x.coverage.ofReviewable} (${pct(x.coverage.inspected, x.coverage.ofReviewable)}) in ${x.coverage.reviewsWithCounts} reviews |`,
     `| Outstanding high-risk (P0, P1) | open ${x.highRisk.open.length}, accepted ${x.highRisk.accepted.length}; open with unknown severity ${x.highRisk.openUnknownSeverity.length} |`,
@@ -1143,8 +1329,11 @@ export function formatProblems(text, files) {
 
 // ---------------------------------------------------------------- the whole check
 
-/** Whether the committed metrics block (if the file has one) is the one the file gives; a broken marker pair is a problem. */
-export function blockProblems(text, sources) {
+/**
+ * Whether the committed metrics block (if the file has one) is the one the file gives; a broken marker pair is a problem.
+ * `opts` as for `model` (the real ledger keeps the default, rule A frozen at its baseline).
+ */
+export function blockProblems(text, sources, opts = {}) {
   let block;
   try {
     block = committedBlock(text);
@@ -1152,7 +1341,7 @@ export function blockProblems(text, sources) {
     return [`metrics: ${e.message}`];
   }
   if (block === null) return [];
-  return block === renderMetrics(metrics(model(text, sources))) ? [] : ['metrics: the committed block differs from the one this file gives: run `npm run graphify -- report --write`'];
+  return block === renderMetrics(metrics(model(text, sources, opts))) ? [] : ['metrics: the committed block differs from the one this file gives: run `npm run graphify -- report --write`'];
 }
 
 /**
@@ -1214,7 +1403,9 @@ const RATE_LIMITED = /^New commits not reviewed yet/;
 export function checkRunCoverage(runs) {
   const all = (runs ?? []).filter((c) => (c.name ?? 'Graphify') === 'Graphify');
   const newest = (xs) => [...xs].sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))[0];
-  const done = newest(all.filter((c) => !PLACEHOLDER.test(c.output?.title ?? '') && !RATE_LIMITED.test(c.output?.title ?? '')));
+  // a run still queued or in progress has no result yet, whatever its title says
+  const finished = (c) => c.status === undefined || c.status === 'completed';
+  const done = newest(all.filter((c) => finished(c) && !PLACEHOLDER.test(c.output?.title ?? '') && !RATE_LIMITED.test(c.output?.title ?? '')));
   if (!done) {
     const limited = newest(all.filter((c) => RATE_LIMITED.test(c.output?.title ?? '')));
     if (limited) return { id: limited.id, sha: limited.head_sha, conclusion: limited.conclusion, title: limited.output.title, status: 'rate-limited' };
@@ -1228,6 +1419,10 @@ export function checkRunCoverage(runs) {
   let x;
   if (/Graphify did not finish reviewing this commit|Findings from the part that ran/.test(t) || /review did not finish/.test(o.title ?? '')) o.status = 'unfinished';
   else if (/\*\*Code review:\*\* the investigation completed/.test(t)) o.status = 'completed';
+  // a run GitHub cancelled, timed out or skipped, whose text states no outcome. Its conclusion "failure" is Graphify's
+  // verdict "Fix before merging" on a finished review, never a failed review.
+  else if (['cancelled', 'timed_out', 'stale'].includes(done.conclusion)) o.status = 'failed';
+  else if (done.conclusion === 'skipped') o.status = 'skipped';
   if ((x = /(\d+) of (\d+) changed files were not inspected/.exec(t))) [o.notInspected, o.changed, o.inspected] = [Number(x[1]), Number(x[2]), Number(x[2]) - Number(x[1])];
   if ((x = /(\d+) issues? found/.exec(t))) o.findings = Number(x[1]);
   else if (/completed and reported no issues|No issues reported/.test(t)) o.findings = 0;
@@ -1307,9 +1502,17 @@ export function coverageLine(c) {
 // ---------------------------------------------------------------- verification by a test run (read by `graphify verify`)
 
 /**
+ * A failure that shows the test never reached the code it pins: a missing export, module, function or name at the
+ * old commit (the test file is HEAD's copy). Anything else (an assertion, a thrown error of the code, a timeout) may
+ * be the defect, and the printed failure is read at triage: the root cause is a triage judgment, not this check's.
+ */
+export const NOT_REACHED = /does not provide an export named|Cannot find (?:module|package)|Failed to (?:load|resolve)|is not a (?:function|constructor)\b|is not defined\b|^SyntaxError\b/m;
+
+/**
  * Whether two vitest JSON reports (`--reporter=json`) show the quoted test `title` failing at the commit before the fix
  * and passing at HEAD. Only that pair is conclusive. A test that did not run (not found, skipped, or a file that does
- * not load at the old commit, which proves nothing about the fix) is not.
+ * not load at the old commit, which proves nothing about the fix) is not, nor one whose every failure before the fix
+ * shows it never reached the code (NOT_REACHED).
  */
 export function verifyOutcome(before, after, title) {
   const ran = (report) =>
@@ -1327,10 +1530,30 @@ export function verifyOutcome(before, after, title) {
   if (!a.length) return { conclusive: false, reason: 'the test did not run at HEAD' };
   if (!b.some((x) => x.status === 'failed')) return { conclusive: false, reason: `before the fix it did not fail (${statuses(b)})` };
   if (!a.every((x) => x.status === 'passed')) return { conclusive: false, reason: `at HEAD it did not pass (${statuses(a)})` };
-  return { conclusive: true, reason: `failed before the fix (${statuses(b)}), passed at HEAD (${statuses(a)})`, failures: b.filter((x) => x.status === 'failed').flatMap((x) => x.failureMessages) };
+  const failures = b.filter((x) => x.status === 'failed').flatMap((x) => x.failureMessages.map(String));
+  const names = [...new Set([...b, ...a].map((x) => x.name))];
+  if (failures.length && failures.every((f) => NOT_REACHED.test(f.split('\n')[0])))
+    return { conclusive: false, reason: `before the fix it failed without reaching the code (${failures[0].split('\n')[0]})`, failures, names };
+  return { conclusive: true, reason: `failed before the fix (${statuses(b)}), passed at HEAD (${statuses(a)})`, failures, names };
 }
 
-/** The State note `graphify verify` prints for a conclusive run: the test, and the commit it fails at. */
+/**
+ * The State note `graphify verify` prints for a conclusive run: the test, and the commit it fails at. It reads "at"
+ * the commit whose tree the test passed in (HEAD), as rule 6 uses "at" for the commit the evidence was taken at; the
+ * notes written before this change read "in" with the same meaning (rule 8).
+ */
 export function verifiedNote({ head, file, title, failsAt }) {
-  return `State: VERIFIED in \`${head.slice(0, 7)}\` (\`${file}\` "${title.replace(/\|/g, '\\|')}" fails at \`${failsAt.slice(0, 7)}\`)`;
+  return `State: VERIFIED at \`${head.slice(0, 7)}\` (\`${file}\` "${title.replace(/\|/g, '\\|')}" fails at \`${failsAt.slice(0, 7)}\`)`;
+}
+
+/** The (file, title, fails-at) pairs that the State: VERIFIED notes of a row name: what `graphify verify --recheck` runs again. */
+export function notedTests(row) {
+  const out = [];
+  for (const e of row.hist) {
+    if (e.kind !== 'state' || e.state !== 'VERIFIED') continue;
+    const failsAt = /fails at `([0-9a-f]{7,40})`/.exec(e.ref ?? '')?.[1];
+    if (!failsAt) continue;
+    for (const q of quotedTests(e.ref)) for (const title of q.titles) out.push({ file: q.file, title, failsAt });
+  }
+  return out;
 }

@@ -205,10 +205,14 @@ reads GitHub (`gh api` GET requests, locally; never in tests or CI). The ledger'
      `DUPLICATE of`, `RECURRING of` (a defect that holds again after its fix reached the reviewed commit) or
      `SIMILAR to` (a look-alike with another cause), or with no link.
   4. While a fix is under way, append `State: IN_PROGRESS at <commit> (pull request <n>)`.
-  5. Once fixed ("fixed in" the commit, as before), `npm run graphify -- verify <id>` runs the finding's regression test
-     at a commit without the fix and at HEAD, in a temporary worktree, and prints the `State: VERIFIED` note to append
-     only when the test failed there and passed at HEAD. Without such a run the finding stays FIXED: a statement that
-     it was fixed never makes it VERIFIED.
+  5. Once fixed ("fixed in" the commit, as before), commit, then `npm run graphify -- verify <id>` runs the finding's
+     regression test in a temporary worktree of a commit without the fix (with HEAD's copy of the test) and at HEAD,
+     and prints the `State: VERIFIED` note to append only when vitest reports that the test failed there and passed at
+     HEAD. It refuses a working tree with an uncommitted change to a tracked file, since the run at HEAD reads the
+     working tree, and a failure that never reached the code (a missing export at the old commit) is inconclusive.
+     Read the failure it prints: whether the fix removes the cause is your judgment, written in Evidence. Without such
+     a run the finding stays FIXED: a statement that it was fixed never makes it VERIFIED. `check` reads a note's form
+     and commits, not the run; `npm run graphify -- verify <id> --recheck` runs the noted tests again.
   6. When the owner declines a fix, append `State: ACCEPTED_RISK at <commit> (<link to the owner's decision>)`.
   7. `npm run graphify -- report --write` writes "Metrics" again, then `npm run graphify -- check` must report no
      problem (exit 0; exit 3 means the git rules could not run, so the check is not complete), then `npm run check`.

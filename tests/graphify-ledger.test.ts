@@ -108,8 +108,10 @@ const git: LifecycleContext = {
   sources,
 };
 
+/** Synthetic ledgers lift the rule A freeze (it names the rows of the real ledger); the freeze has its own tests. */
+const ANY = { ruleA: 'any' } as const;
 const run = (spec: Spec, ctx: LifecycleContext = git) => {
-  const m = L.model(ledger(spec), sources);
+  const m = L.model(ledger(spec), sources, ANY);
   return { m, problems: L.lifecycleProblems(m, ctx), state: (id: string) => m.byId.get(id)?.state };
 };
 const has = (problems: string[], re: RegExp) => problems.some((p) => re.test(p));
@@ -288,7 +290,7 @@ describe('Graphify ledger: the real file and the format rules', () => {
     head, // 11, 12
     `| A-1 | w | f | FALSE_POSITIVE | \`tests/docs.test.ts\` | ${thread} | yes |`, // 13: ok
     '| A-2 | w | f | STILL_OPEN | none | summary only | n/a |', // 14: TRIAGED, not under Open → caught
-    '| A-3 | w | f | WONTFIX | x | summary only | n/a |', // 15: not a classification → caught
+    '| A-3 | w | f | WONTFIX | x | summary only | n/a |', // 15: not a classification → caught; undecided (DETECTED), not under Open → caught
     '| A-4 | w | f | FALSE_POSITIVE; DUPLICATE of A-1 and Q-7 | x | summary only | n/a |', // 16: Q-7 → caught
     '| A-1 | w | f | FALSE_POSITIVE | x | summary only | n/a |', // 17: ID twice → caught
     '|  | w | f | FALSE_POSITIVE | x | summary only | n/a |', // 18: no ID → caught
@@ -355,6 +357,7 @@ describe('Graphify ledger: the real file and the format rules', () => {
       'line 40: abc12 looks like a SHA but is not 7 to 40 lowercase hex digits',
       'line 26: A-12: DUPLICATE of A-12 needs its own class at the commit it was checked at (STILL_OPEN, FIXED_LATER, FALSE_POSITIVE, STALE_REVIEW_OR_INDEX or NEEDS_REPRODUCTION)',
       'line 14: A-2 is TRIAGED, but not listed under Open',
+      'line 15: A-3 is DETECTED, but not listed under Open',
       'line 20: A-6 is TRIAGED, but not listed under Open',
       'line 21: A-7 is DETECTED, but not listed under Open',
       'line 39: Open lists A-9, which is FIXED',
@@ -459,7 +462,8 @@ describe('Graphify ledger: lifecycle states', () => {
   it('titleIn: the whole literal or its start, never a substring inside a literal; titleMatches reads a reported name', () => {
     const src = `it('${TITLE}', () => {})`;
     expect(L.titleIn(src, TITLE)).toBe(true);
-    expect(L.titleIn(src, 'keeps the lock')).toBe(true);
+    expect(L.titleIn(src, 'keeps the lock when the')).toBe(true); // a start of 20 characters or more
+    expect(L.titleIn(src, 'keeps the lock')).toBe(false); // negative control: too short a start to name one test
     expect(L.titleIn(src, 'the lock when the owner')).toBe(false); // negative control
     expect(L.titleIn(`// ${TITLE}`, TITLE)).toBe(false); // a comment is not a test
     expect(L.titleIn(`it.each(xs)('maps %s to a stop', f)`, 'maps %s to a stop')).toBe(true);
@@ -595,7 +599,7 @@ describe('Graphify ledger: recurrence and claims', () => {
     unfixed.reviews[0].rows = [R('T-1', 'STILL_OPEN', 'x')];
     unfixed.open = ['T-1', 'U-1'];
     expectHas(run(unfixed).problems, /which was never fixed/);
-    expectHas(run(base('STILL_OPEN; RECURRING of T-1', 'c1c1c1c')).problems, /its fix is not in the reviewed commit/);
+    expectHas(run(base('STILL_OPEN; RECURRING of T-1', 'c1c1c1c')).problems, /its fix is not in the commit it was checked at/);
   });
 
   it('a DUPLICATE that holds at a commit which already has the target fix must be RECURRING', () => {
@@ -784,7 +788,7 @@ describe('Graphify ledger: coverage and severity of each review', () => {
         { pr: 1, sha: 'c2c2c2c', n: 2, intro: [COV({ findings: 1, reRaised: 'A-5' })], rows: [] },
       ],
     };
-    const check = (s: Spec, extra: LifecycleContext = {}) => L.lifecycleProblems(L.model(ledger(s), sources), { ...git, reconcile: true, ...extra });
+    const check = (s: Spec, extra: LifecycleContext = {}) => L.lifecycleProblems(L.model(ledger(s), sources, ANY), { ...git, reconcile: true, ...extra });
     expect(check(spec, { strictCounts: true })).toEqual([]);
     spec.reviews[1].intro = [COV({ findings: 2, reRaised: 'A-5' })];
     expectHas(check(spec), /Graphify counted 4 findings, the rows hold 2 and the reviews name 1 repeats/);
@@ -846,7 +850,7 @@ describe('Graphify ledger: coverage and severity of each review', () => {
         { pr: 1, sha: 'c3c3c3c', n: 3, intro: [], rows: [] },
       ],
     };
-    const m = L.model(ledger(spec), sources);
+    const m = L.model(ledger(spec), sources, ANY);
     const x = L.metrics(m);
     expect([x.coverage.complete, x.coverage.partial, x.coverage.unknown]).toEqual([0, 1, 2]);
     expect([x.coverage.inspected, x.coverage.ofReviewable, x.coverage.reviewsWithCounts]).toEqual([7, 10, 1]);
@@ -865,7 +869,7 @@ describe('Graphify ledger: coverage and severity of each review', () => {
         },
       ],
     });
-    const lp = (s: Spec, ctx: LifecycleContext = {}) => L.lifecycleProblems(L.model(ledger(s), sources), ctx);
+    const lp = (s: Spec, ctx: LifecycleContext = {}) => L.lifecycleProblems(L.model(ledger(s), sources, ANY), ctx);
     expect(lp(mk('Severity: P18-1 P1, P18-2 unknown.'), { requireCoverage: true })).toEqual([]);
     expectHas(lp(mk('Severity: P18-1 P1.')), /Severity has no entry for P18-2/);
     expectHas(lp(mk('Severity: P18-1 P1, P18-2 P2, P18-3 P2.')), /names P18-3, which is not a row/);
@@ -941,6 +945,18 @@ describe('Graphify ledger: coverage from a check run and a summary review', () =
     expect(L.coverageLine({ ...silent })).toContain('status unknown;');
   });
 
+  it('a run still queued or in progress has no result; one GitHub cancelled or timed out is failed, never a finished review', () => {
+    const running: CheckRun = { ...done, id: 3, status: 'in_progress' };
+    expect(L.checkRunCoverage([done, running])?.id).toBe(2); // the newest finished run
+    expect(L.checkRunCoverage([running])?.pending).toBe(true);
+    expect(L.checkRunCoverage([run1({ conclusion: 'cancelled' })])?.status).toBe('failed');
+    expect(L.checkRunCoverage([run1({ conclusion: 'timed_out' })])?.status).toBe('failed');
+    expect(L.checkRunCoverage([run1({ conclusion: 'skipped' })])?.status).toBe('skipped');
+    // negative control: "failure" is Graphify's verdict "Fix before merging" on a finished review
+    const verdict = { ...done, conclusion: 'failure', output: { ...done.output, title: '2/5 · Fix before merging · High impact' } };
+    expect(L.checkRunCoverage([verdict])?.status).toBe('completed');
+  });
+
   it('counts an unranked bug among the issues found, and names a preexisting one without counting it', () => {
     const c = L.checkRunCoverage([
       run1({
@@ -1001,9 +1017,37 @@ describe('Graphify ledger: verification by a test run', () => {
     expect(L.verifyOutcome(null, report('passed'), TITLE).conclusive).toBe(false);
   });
 
+  it('a failure that never reached the code, or a test that did not run at HEAD, is inconclusive; the names are given', () => {
+    const failing = (msg: string): VitestReport => ({ testResults: [{ status: 'failed', assertionResults: [{ title: TITLE, fullName: `a ${TITLE}`, status: 'failed', failureMessages: [msg] }] }] });
+    expect(L.verifyOutcome(report('failed'), null, TITLE)).toMatchObject({ conclusive: false, reason: 'the test did not run at HEAD' });
+    expect(L.verifyOutcome(report('failed'), { testResults: [] }, TITLE).conclusive).toBe(false);
+    for (const msg of [
+      "SyntaxError: The requested module '../src/x.js' does not provide an export named 'y'",
+      'TypeError: L.nextThing is not a function',
+      "Error: Cannot find module '../src/gone.js'",
+    ]) {
+      const o = L.verifyOutcome(failing(msg), report('passed'), TITLE);
+      expect(o.conclusive, msg).toBe(false);
+      expect(o.reason).toMatch(/failed without reaching the code/);
+    }
+    // negative control: an assertion that failed reached the code
+    expect(L.verifyOutcome(failing('AssertionError: expected 1 to be 2'), report('passed'), TITLE)).toMatchObject({ conclusive: true, names: [`a ${TITLE}`] });
+  });
+
+  it('notedTests: the runs that the State: VERIFIED notes of a row name, for `verify --recheck`', () => {
+    const note = `FIXED_LATER State: VERIFIED at \`c4c4c4c\` (\`tests/a.test.ts\` "${TITLE}" and "maps %s to a stop" fails at \`c1c1c1c\`)`;
+    const [row] = L.rows(ledger(PR1([R('V-1', note, 'fixed in `c2c2c2c`')])));
+    expect(L.notedTests(row)).toEqual([
+      { file: 'tests/a.test.ts', title: TITLE, failsAt: 'c1c1c1c' },
+      { file: 'tests/a.test.ts', title: 'maps %s to a stop', failsAt: 'c1c1c1c' },
+    ]);
+    const [byReview] = L.rows(ledger(PR1([R('V-1', 'FIXED_LATER State: VERIFIED at `c4c4c4c` (review `c4c4c4c`)', 'fixed in `c2c2c2c`')])));
+    expect(L.notedTests(byReview)).toEqual([]); // negative control: a review names no run
+  });
+
   it('the note it prints is one that rule B accepts', () => {
     const note = L.verifiedNote({ head: 'c4c4c4c4c4', file: 'tests/a.test.ts', title: TITLE, failsAt: 'c2c2c2c2c2' });
-    expect(note).toBe(`State: VERIFIED in \`c4c4c4c\` (\`tests/a.test.ts\` "${TITLE}" fails at \`c2c2c2c\`)`);
+    expect(note).toBe(`State: VERIFIED at \`c4c4c4c\` (\`tests/a.test.ts\` "${TITLE}" fails at \`c2c2c2c\`)`);
     const spec = (cls: string): Spec => ({ reviews: [{ pr: 18, sha: 'c1c1c1c', intro: [COV({ findings: 1 }), 'Severity: P18-1 P2.'], rows: [R('P18-1', cls, 'fixed in `c3c3c3c`')] }] });
     const ok = run(spec(`STILL_OPEN ${note}`));
     expect(ok.problems).toEqual([]);
@@ -1050,18 +1094,18 @@ describe('Graphify ledger: metrics', () => {
   it('the committed block equals the generated one; markers once each; a renamed test changes the block (tripwire)', () => {
     const spec = PR1([R('A-4', 'STILL_OPEN', WITH_TEST)]);
     const text = ledger(spec).replace('## Pull request 1', `## Metrics\n\n${L.METRICS_BEGIN}\n${L.METRICS_END}\n\n## Pull request 1`);
-    const gen = (t: string, src = sources) => L.renderMetrics(L.metrics(L.model(t, src)));
+    const gen = (t: string, src = sources) => L.renderMetrics(L.metrics(L.model(t, src, ANY)));
     const written = L.replaceBlock(text, gen(text));
     expect(L.committedBlock(written)).toBe(gen(written)); // the block does not change the figures it reports
-    expect(L.blockProblems(written, sources)).toEqual([]);
+    expect(L.blockProblems(written, sources, ANY)).toEqual([]);
     const renamed = (f: string) => (f === 'tests/a.test.ts' ? TESTS[f].replace('keeps the lock', 'holds the lock') : sources(f));
     expect(L.committedBlock(written)).not.toBe(gen(written, renamed)); // negative control: the check fails after a rename
     expect(gen(written, renamed)).toContain('Regression test no longer found: A-4.');
-    expect(L.blockProblems(written, renamed)).toEqual(['metrics: the committed block differs from the one this file gives: run `npm run graphify -- report --write`']);
+    expect(L.blockProblems(written, renamed, ANY)).toEqual(['metrics: the committed block differs from the one this file gives: run `npm run graphify -- report --write`']);
     expect(L.committedBlock(ledger(spec))).toBeNull();
     expect(() => L.replaceBlock(ledger(spec), 'x')).toThrow(/no metrics markers/);
     expect(() => L.committedBlock(`${written}\n${L.METRICS_END}`)).toThrow(/once each/);
-    expect(L.blockProblems(`${written}\n${L.METRICS_END}`, sources)).toEqual(['metrics: the metrics markers must appear once each, begin before end']);
+    expect(L.blockProblems(`${written}\n${L.METRICS_END}`, sources, ANY)).toEqual(['metrics: the metrics markers must appear once each, begin before end']);
   });
 
   it('quotedTests reads Test "title" in `tests/x` too; metrics count cleanup claims and pull requests with no review', () => {
@@ -1073,7 +1117,7 @@ describe('Graphify ledger: metrics', () => {
     const spec: Spec = {
       reviews: [{ pr: 3, sha: 'c1c1c1c', intro: [COV()], rows: [R('K-1', 'STILL_OPEN (cleanup)', 'fixed in `c2c2c2c`'), R('K-2', 'STILL_OPEN (cleanup); DUPLICATE of K-1', 'fixed in `c2c2c2c`')] }],
     };
-    const x = L.metrics(L.model(ledger(spec).replace('## Open', '## Pull request 2\n\nThe review was skipped.\n\n## Open'), sources));
+    const x = L.metrics(L.model(ledger(spec).replace('## Open', '## Pull request 2\n\nThe review was skipped.\n\n## Open'), sources, ANY));
     expect(x.cleanupsDone).toBe(1); // one claim, two rows
     expect(x.prsWithoutReview).toEqual([2]);
     expect(x.reviewStatus.completed).toBe(1);
@@ -1084,12 +1128,300 @@ describe('Graphify ledger: metrics', () => {
       reviews: [{ pr: 7, sha: 'c1c1c1c', intro: [COV()], rows: [R('B-1', cls, ev), R('B-2', 'FIXED_LATER', `fixed in \`c2c2c2c\`; test \`tests/a.test.ts\` "${TITLE}"`)] }],
     });
     const oldTests: Record<string, string> = { 'tests/a.test.ts': `it('${TITLE}', () => {}); it('an old title', () => {});` };
-    const base = L.model(ledger(T('FIXED_LATER', 'fixed in `c2c2c2c`; test file `tests/a.test.ts`')), (f) => oldTests[f] ?? null);
-    // a Correction appended after the baseline quotes a title for B-1: rule A would now say VERIFIED, with no pre-fix run
-    const head = L.model(ledger(T('FIXED_LATER', `fixed in \`c2c2c2c\`; test file \`tests/a.test.ts\`. Correction: test \`tests/a.test.ts\` "${TITLE}"`)), sources);
+    const base = L.model(ledger(T('FIXED_LATER', 'fixed in `c2c2c2c`; test file `tests/a.test.ts`')), (f) => oldTests[f] ?? null, ANY);
+    // a Correction appended after the baseline quotes a title for B-1: unfrozen, rule A would now say VERIFIED, with no pre-fix run
+    const later = ledger(T('FIXED_LATER', `fixed in \`c2c2c2c\`; test file \`tests/a.test.ts\`. Correction: test \`tests/a.test.ts\` "${TITLE}"`));
+    const head = L.model(later, sources, ANY);
     expect(head.byId.get('B-1')?.state).toBe('VERIFIED');
     expect(L.ruleAGrowth(base, head)).toEqual(['B-1']);
     expect(L.ruleAGrowth(base, base)).toEqual([]); // negative control: B-2 was rule A at the baseline
+    // the freeze: rule A makes only the rows of the given scope VERIFIED, by default the real ledger's baseline set
+    const frozen = L.model(later, sources, { ruleA: ['B-2'] });
+    expect([frozen.byId.get('B-1')?.state, frozen.byId.get('B-2')?.state]).toEqual(['FIXED', 'VERIFIED']);
+    expect(L.ruleAGrowth(base, frozen)).toEqual([]);
+    const byDefault = L.model(later, sources);
+    expect([byDefault.byId.get('B-1')?.state, byDefault.byId.get('B-2')?.state]).toEqual(['FIXED', 'FIXED']); // neither ID is in the baseline set
+    expect(L.RULE_A_BASELINE).toContain('G7-1');
+    expect(L.RULE_A_BASELINE).not.toContain('G7-10'); // negative control: FIXED at the baseline, with no quoted title
+    expect(Object.isFrozen(L.RULE_A_BASELINE)).toBe(true);
+  });
+});
+
+// ------------------------------------------------------------------ what each note may change, claims and counts
+
+describe('Graphify ledger: what each note may change (rule 8), claims and counts', () => {
+  /** One row in one review; from pull request 18 on with its Severity line. */
+  const one = (id: string, cls: string, ev = 'x', pr = 7, open: string[] = []) =>
+    run({ reviews: [{ pr, sha: 'c1c1c1c', intro: pr >= 18 ? [COV({ findings: 1 }), `Severity: ${id} P2.`] : [COV()], rows: [R(id, cls, ev)] }], open });
+  const NOTE = `State: VERIFIED at \`c4c4c4c\` (\`tests/a.test.ts\` "${TITLE}" fails at \`c1c1c1c\`)`;
+  const DECISION = 'owner decision https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-123';
+  const accepted = (at = 'c2c2c2c') => `State: ACCEPTED_RISK at \`${at}\` (${DECISION})`;
+
+  it('a re-check that holds after a fix note or a VERIFIED note reopens the row; after fix text alone it does not', () => {
+    expect(one('L-1', 'NEEDS_REPRODUCTION Later: FIXED_LATER in `c2c2c2c` Later: STILL_OPEN at `c3c3c3c`').state('L-1')).toBe('REOPENED');
+    expect(one('L-2', `STILL_OPEN ${NOTE} Later: STILL_OPEN at \`aaaaaaa\``, 'fixed in `c2c2c2c`').state('L-2')).toBe('REOPENED');
+    // negative controls: with no re-check the row stays VERIFIED; a re-check after fix text alone keeps the convention
+    expect(one('L-2', `STILL_OPEN ${NOTE}`, 'fixed in `c2c2c2c`').state('L-2')).toBe('VERIFIED');
+    expect(one('L-3', 'STILL_OPEN Later: STILL_OPEN at `c1c1c1c`', 'fixed in `c2c2c2c`').state('L-3')).toBe('FIXED');
+  });
+
+  it('while REOPENED or IN_PROGRESS only an ordered fix note closes the row; a re-check keeps it, a false positive ends it', () => {
+    const reopened = 'STILL_OPEN Later: FIXED_LATER in `c2c2c2c` Later: STILL_OPEN at `c3c3c3c`; REOPENED';
+    expect(one('H-1', `${reopened} Later: STILL_OPEN at \`c4c4c4c\``, 'fixed in `c4c4c4c`').state('H-1')).toBe('REOPENED');
+    expect(one('H-1', `${reopened} Later: NEEDS_REPRODUCTION at \`c4c4c4c\``).state('H-1')).toBe('REOPENED');
+    expect(one('H-1', `${reopened} Later: FIXED_LATER at \`c4c4c4c\``).state('H-1')).toBe('REOPENED'); // "at": a re-check, not the fix
+    expect(one('H-1', `${reopened} Later: FIXED_LATER in \`c4c4c4c\``).state('H-1')).toBe('FIXED');
+    expect(one('H-1', `${reopened} Later: FALSE_POSITIVE at \`c4c4c4c\``).state('H-1')).toBe('FALSE_POSITIVE');
+    const ip = 'STILL_OPEN State: IN_PROGRESS at `c2c2c2c` (pull request 19)';
+    expect(one('H-2', `${ip} Later: STILL_OPEN at \`c3c3c3c\``, 'fixed in `c3c3c3c`').state('H-2')).toBe('IN_PROGRESS');
+    expect(one('H-2', `${ip} Later: FIXED_LATER in \`c3c3c3c\``).state('H-2')).toBe('FIXED');
+    // a word that is no classification leaves the row undecided: open, never closed
+    expect(one('H-3', 'WONTFIX', 'fixed in `c2c2c2c`').state('H-3')).toBe('DETECTED');
+  });
+
+  it('a State note applies only from the states rule 8 allows; one that does not is reported and changes nothing', () => {
+    const fp = one('N-1', 'FALSE_POSITIVE State: IN_PROGRESS at `c2c2c2c` (pull request 19)');
+    expect(fp.state('N-1')).toBe('FALSE_POSITIVE');
+    expectHas(fp.problems, /N-1: State: IN_PROGRESS does not apply to a finding that is FALSE_POSITIVE there \(rule 8\), so it changes nothing/);
+    const fixed = one('N-1', 'STILL_OPEN Later: FIXED_LATER in `c2c2c2c` State: IN_PROGRESS at `c3c3c3c` (pull request 19)');
+    expect(fixed.state('N-1')).toBe('FIXED');
+    expectHas(fixed.problems, /IN_PROGRESS does not apply to a finding that is FIXED there/);
+    const ok = one('N-1', 'STILL_OPEN State: IN_PROGRESS at `c2c2c2c` (pull request 19)', 'x', 7, ['N-1']);
+    expect(ok.state('N-1')).toBe('IN_PROGRESS');
+    expect(ok.problems).toEqual([]); // negative control
+    // ACCEPTED_RISK: never over a fix (the fix convention counts) or a false positive; from IN_PROGRESS it applies
+    const overFix = one('N-2', `STILL_OPEN ${accepted()}`, 'fixed in `c3c3c3c`');
+    expect(overFix.state('N-2')).toBe('FIXED');
+    expectHas(overFix.problems, /ACCEPTED_RISK does not apply to a finding that is FIXED there/);
+    expectHas(one('N-2', `FALSE_POSITIVE ${accepted()}`).problems, /ACCEPTED_RISK does not apply to a finding that is FALSE_POSITIVE there/);
+    expect(one('N-2', `STILL_OPEN State: IN_PROGRESS at \`c2c2c2c\` (pull request 19) ${accepted('c3c3c3c')}`).state('N-2')).toBe('ACCEPTED_RISK');
+    // VERIFIED: on a FIXED row (a fix note, a FIXED_LATER row or the convention), never while the row is held open
+    expect(one('P18-1', `FIXED_LATER ${NOTE}`, 'fixed in `c2c2c2c`', 18).state('P18-1')).toBe('VERIFIED');
+    expect(one('P18-1', `STILL_OPEN Later: FIXED_LATER in \`c2c2c2c\` ${NOTE}`, 'x', 18).state('P18-1')).toBe('VERIFIED');
+    const held = one('P18-1', `STILL_OPEN Later: FIXED_LATER in \`c2c2c2c\` Later: STILL_OPEN at \`c3c3c3c\`; REOPENED ${NOTE}`, 'fixed in `c3c3c3c`', 18, ['P18-1']);
+    expect(held.state('P18-1')).toBe('REOPENED');
+    expectHas(held.problems, /VERIFIED does not apply to a finding that is REOPENED there/);
+    const notes = held.m.byId.get('P18-1')?.stateNotes ?? [];
+    expect(notes.map((n) => [n.state, n.applied, n.from])).toEqual([['VERIFIED', false, 'REOPENED']]);
+  });
+
+  it('a note names a commit of this history; a REOPENED note needs a fix recorded before it, not after', () => {
+    expectHas(one('K-1', 'STILL_OPEN Later: FIXED_LATER in `0123456`').problems, /K-1: the Later note's commit 0123456 is not a commit of this history/);
+    expectHas(one('K-1', 'STILL_OPEN State: IN_PROGRESS at `0123456` (pull request 19)', 'x', 7, ['K-1']).problems, /the State note's commit 0123456 is not a commit/);
+    expectNot(one('K-1', 'STILL_OPEN Later: FIXED_LATER in `c2c2c2c`').problems, /is not a commit of this history/); // negative control
+    const late = one('K-2', 'STILL_OPEN Later: STILL_OPEN at `c3c3c3c`; REOPENED Later: FIXED_LATER in `c2c2c2c`');
+    expectHas(late.problems, /K-2: REOPENED, but the row records no earlier fix/);
+    expectNot(one('K-2', 'STILL_OPEN Later: FIXED_LATER in `c2c2c2c` Later: STILL_OPEN at `c3c3c3c`; REOPENED', 'x', 7, ['K-2']).problems, /records no earlier fix/);
+  });
+
+  it('an owner decision is a link to a comment of this repository, whole, not text that contains one', () => {
+    const link = 'https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-123';
+    const mk = (ref: string) => one('D-1', `STILL_OPEN State: ACCEPTED_RISK at \`c2c2c2c\` (${ref})`).problems;
+    expect(mk(`owner decision ${link}`)).toEqual([]);
+    expect(mk(`owner decision <${link}>`)).toEqual([]);
+    expectHas(mk(`owner decision https://example.com/?u=${link}`), /names no owner decision/);
+    expectHas(mk(`owner decision ${link}/x`), /names no owner decision/);
+    expectHas(mk(`owner decision ${link}0x`), /names no owner decision/);
+  });
+
+  it('rule A never makes a superseded, reopened or out-of-scope row VERIFIED', () => {
+    expect(one('A-1', 'FIXED_LATER', WITH_TEST).state('A-1')).toBe('VERIFIED'); // negative control: rule A, unfrozen
+    expect(one('A-1', 'SUPERSEDED_BY_REFACTOR', WITH_TEST).state('A-1')).toBe('FIXED');
+    const again = 'STILL_OPEN Later: FIXED_LATER in `c2c2c2c` Later: STILL_OPEN at `c3c3c3c`; REOPENED Later: FIXED_LATER in `c4c4c4c`';
+    const r = one('A-1', again, `\`tests/a.test.ts\` "${TITLE}"`);
+    expect(r.state('A-1')).toBe('FIXED');
+    expect(r.m.byId.get('A-1')?.reopenedEver).toBe(true);
+    expect(L.model(ledger(PR1([R('A-1', 'FIXED_LATER', WITH_TEST)])), sources, { ruleA: ['A-9'] }).byId.get('A-1')?.state).toBe('FIXED');
+  });
+
+  it('a cleanup is "(cleanup)" in the classification, or a Severity of cleanup from pull request 18 on; never a mention', () => {
+    expect(one('A-1', 'FIXED_LATER (cleanup)', WITH_TEST).state('A-1')).toBe('FIXED');
+    expect(one('A-1', 'FIXED_LATER; the reviewer said cleanup, it is a bug', WITH_TEST).state('A-1')).toBe('VERIFIED'); // negative control
+    const sev = (cls: string, level: string) =>
+      run({ reviews: [{ pr: 18, sha: 'c1c1c1c', intro: [COV({ findings: 1 }), `Severity: P18-1 ${level}.`], rows: [R('P18-1', cls, 'fixed in `c2c2c2c`')] }] });
+    const c = sev('STILL_OPEN (cleanup)', 'cleanup');
+    expect(c.problems).toEqual([]);
+    expect(c.m.byId.get('P18-1')?.cleanup).toBe(true);
+    expect(L.metrics(c.m).cleanupsDone).toBe(1);
+    expectHas(sev('STILL_OPEN', 'cleanup').problems, /Severity gives P18-1 cleanup, but its classification is not "\(cleanup\)"/);
+    expectHas(sev('STILL_OPEN (cleanup)', 'P3').problems, /Severity gives P18-1 P3, but its classification is "\(cleanup\)"/);
+    expectHas(sev('STILL_OPEN (P1, the reviewer)', 'P2').problems, /Severity gives P18-1 P2, but its classification says \(P1/);
+    expect(sev('STILL_OPEN (P2, the reviewer)', 'P2').problems).toEqual([]);
+    // a written "unknown" never hides the level the row's own words give; with no Severity line the words give it
+    const level = (r: ReturnType<typeof run>, id: string) => {
+      const row = r.m.byId.get(id);
+      return row ? L.severityOf(r.m, row) : null;
+    };
+    expect(level(sev('STILL_OPEN (P1, the reviewer)', 'unknown'), 'P18-1')).toBe('P1');
+    expect(level(one('S-1', 'STILL_OPEN (P1)', 'x', 7, ['S-1']), 'S-1')).toBe('P1');
+    expect(level(one('S-1', 'STILL_OPEN', 'x', 7, ['S-1']), 'S-1')).toBe('unknown'); // negative control
+    // one entry per row
+    expectHas(sev('STILL_OPEN', 'P2, P18-1 P3').problems, /Severity: P18-1 has two entries \(P2 and P3\)/);
+  });
+
+  it('Coverage: an unknown field, scope or complete value is reported; Graphify\'s own "incomplete" forbids complete yes', () => {
+    const cov = (line: string) => run({ reviews: [{ pr: 7, sha: 'c1c1c1c', intro: [line], rows: [R('C-1', 'FALSE_POSITIVE')] }] }).problems;
+    expect(cov(COV())).toEqual([]);
+    expectHas(cov(COV().replace('; source', '; colour blue; source')), /"colour blue" is not a coverage field/);
+    expectHas(cov(COV({ scope: 'partial' })), /scope/);
+    expectHas(cov(COV({ complete: 'maybe' })), /complete "maybe"/);
+    expectHas(cov(COV({ source: 'check run 1, Graphify coverage flag incomplete' })), /complete yes, but Graphify coverage flag incomplete/);
+    expect(cov(COV({ complete: 'no', source: 'check run 1, Graphify coverage flag incomplete' }))).toEqual([]);
+    expect(cov(COV({ source: 'check run 1, Graphify coverage flag complete' }))).toEqual([]); // negative control
+  });
+
+  it('re-raised: a repeat of another pull request gets its own row; one at a commit with the fix is classified there', () => {
+    const other = (pr2: number) =>
+      run({
+        reviews: [
+          { pr: 1, sha: 'c1c1c1c', intro: [COV({ findings: 1 })], rows: [R('T-1', 'FALSE_POSITIVE')] },
+          { pr: pr2, sha: 'c3c3c3c', n: pr2 === 1 ? 2 : 1, intro: [COV({ findings: 1, reRaised: 'T-1' })], rows: [] },
+        ],
+      }).problems;
+    expectHas(other(2), /re-raised T-1 of pull request 1: a repeat in another pull request gets its own row/);
+    expectNot(other(1), /a repeat in another pull request/); // negative control
+    const fixedRow = (cls: string, open: string[] = []) =>
+      run({
+        reviews: [
+          { pr: 1, sha: 'c1c1c1c', n: 1, intro: [COV({ findings: 1 })], rows: [R('T-1', cls, 'fixed in `c2c2c2c`')] },
+          { pr: 1, sha: 'c3c3c3c', n: 2, intro: [COV({ findings: 1, reRaised: 'T-1' })], rows: [] },
+        ],
+        open,
+      }).problems;
+    expectHas(fixedRow('STILL_OPEN'), /re-raised T-1, whose fix is already in c3c3c3c/);
+    expectHas(fixedRow('STILL_OPEN Later: NEEDS_REPRODUCTION at `c3c3c3c`'), /whose fix is already in c3c3c3c/); // undecided is not enough
+    expectHas(fixedRow('STILL_OPEN Later: STILL_OPEN at `c3c3c3c`'), /whose fix is already in c3c3c3c/); // a re-check without REOPENED
+    expectNot(fixedRow('STILL_OPEN Later: FALSE_POSITIVE at `c3c3c3c`'), /whose fix is already in/);
+    expectNot(fixedRow('STILL_OPEN Later: STILL_OPEN at `c3c3c3c`; REOPENED', ['T-1']), /whose fix is already in/);
+  });
+
+  it('counts: reviews with no stated count are left out and named; a row under no recorded review is reported', () => {
+    const spec: Spec = {
+      reviews: [
+        { pr: 1, sha: 'c1c1c1c', intro: [COV({ findings: 2 })], rows: [R('T-1', 'FALSE_POSITIVE')] },
+        { pr: 2, sha: 'c3c3c3c', intro: [COV()], rows: [R('T-2', 'FALSE_POSITIVE')] },
+      ],
+    };
+    const p = L.lifecycleProblems(L.model(ledger(spec), sources, ANY), { ...git, reconcile: true });
+    expectHas(p, /counts: Graphify counted 2 findings, the rows hold 1 and the reviews name 0 repeats \(over the 1 reviews that state a count; 1 do not\)/);
+    spec.reviews[0].intro = [COV({ findings: 1 })];
+    expect(L.lifecycleProblems(L.model(ledger(spec), sources, ANY), { ...git, reconcile: true })).toEqual([]); // negative control
+    const orphan = ledger(spec).replace('## Open', '## Pull request 3\n\n### Findings with no review\n\n' + HDR + '\n| T-3 | `src/a.ts`:1 | x | FALSE_POSITIVE | x | summary only | n/a |\n\n## Open');
+    expectHas(L.lifecycleProblems(L.model(orphan, sources, ANY), { ...git, reconcile: true }), /T-3 is under no recorded review, so its findings cannot be reconciled/);
+  });
+
+  it('relations: one target is never both the same defect and a look-alike; a recurrence is checked at the commit of its note', () => {
+    const spec = (cls: string, open: string[] = ['U-1']): Spec => ({
+      reviews: [
+        { pr: 1, sha: 'c1c1c1c', intro: [COV()], rows: [R('T-1', 'STILL_OPEN', 'fixed in `c2c2c2c`')] },
+        { pr: 2, sha: 'c1c1c1c', intro: [COV()], rows: [R('U-1', cls, 'x', 'n/a', '`src/u.ts`:1', 'another defect')] },
+      ],
+      open,
+    });
+    expectHas(run(spec('STILL_OPEN; SIMILAR to T-1 Later: STILL_OPEN at `c1c1c1c`; DUPLICATE of T-1')).problems, /U-1: T-1 cannot be both the same defect and a similar one/);
+    expectNot(run(spec('STILL_OPEN; SIMILAR to T-1')).problems, /cannot be both/); // negative control
+    // reviewed at c1 (before T-1's fix), re-checked at c4 (after it): a recurrence there, not at the reviewed commit
+    expectNot(run(spec('NEEDS_REPRODUCTION Later: STILL_OPEN at `c4c4c4c`; RECURRING of T-1')).problems, /its fix is not in the commit it was checked at/);
+    expectHas(run(spec('NEEDS_REPRODUCTION Later: STILL_OPEN at `c1c1c1c`; RECURRING of T-1')).problems, /RECURRING of T-1, but its fix is not in the commit it was checked at, c1c1c1c/);
+    expectHas(run(spec('NEEDS_REPRODUCTION Later: STILL_OPEN at `c4c4c4c`; DUPLICATE of T-1')).problems, /holds at c4c4c4c, which already contains the fix of T-1: that is RECURRING of T-1/);
+  });
+
+  it('claims: the root is the oldest row; a repeat on a row that held is an unresolved repeat; a recurrence keeps the claim FIXED', () => {
+    const spec: Spec = {
+      reviews: [
+        { pr: 1, sha: 'c1c1c1c', intro: [COV()], rows: [R('T-1', 'STILL_OPEN', 'x')] },
+        { pr: 2, sha: 'c1c1c1c', intro: [COV()], rows: [R('U-1', 'STILL_OPEN; DUPLICATE of T-1'), R('U-2', 'FALSE_POSITIVE; DUPLICATE of U-1')] },
+      ],
+      open: ['T-1', 'U-1'],
+    };
+    const r = run(spec);
+    expect(r.m.defects.map((d) => [d.root, d.size])).toEqual([['T-1', 3]]);
+    expect(r.m.byId.get('U-2')?.defect).toBe('T-1');
+    expect(r.m.byId.get('U-1')?.relationKinds.map((k) => k.kind)).toEqual(['UNRESOLVED_REPEAT']);
+    expect(r.m.byId.get('U-2')?.relationKinds.map((k) => k.kind)).toEqual(['STALE_OR_DUPLICATE_REPORT (repeated false claim)']);
+    expect(L.metrics(r.m).relationRows).toEqual({ RECURRING: 0, UNRESOLVED_REPEAT: 1, STALE_OR_DUPLICATE_REPORT: 1, SIMILAR_DIFFERENT_CAUSE: 0 });
+    expect(L.renderMetrics(L.metrics(r.m))).toContain('| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 1, STALE_OR_DUPLICATE_REPORT 1, SIMILAR_DIFFERENT_CAUSE 0 |');
+    // the state of a claim: an accepted risk over a verified row; a fixed recurrence over an older verification
+    const rs = (state: L.State, extra: Partial<L.RowState> = {}) => ({ state, hist: [], ...extra });
+    expect(L.defectState([rs('VERIFIED'), rs('ACCEPTED_RISK')])).toBe('ACCEPTED_RISK');
+    expect(L.defectState([rs('VERIFIED'), rs('FIXED', { reopenedEver: true })])).toBe('FIXED');
+    expect(L.defectState([rs('VERIFIED'), rs('FIXED')])).toBe('VERIFIED'); // negative control: no recurrence recorded
+    expect(L.recordsRecurrence({ hist: L.history('STILL_OPEN; RECURRING of T-1') })).toBe(true);
+    expect(L.recordsRecurrence({ hist: L.history('STILL_OPEN; DUPLICATE of T-1') })).toBe(false);
+  });
+
+  it('candidates: a file named anywhere in the row, a symbol only within it, two signs needed, earlier rows only', () => {
+    const lock = 'the lock is taken over while its owner is alive';
+    const m = run({
+      reviews: [
+        {
+          pr: 1,
+          sha: 'c1c1c1c',
+          intro: [COV()],
+          rows: [R('T-1', 'FALSE_POSITIVE', 'x', 'n/a', '`src/a.ts`:1, `foo`', lock), R('T-2', 'FALSE_POSITIVE', 'x', 'n/a', '`src/b.ts`:1 and `src/c.ts`:9, `bar`', 'colours are wrong in the grade')],
+        },
+        { pr: 3, sha: 'c3c3c3c', intro: [COV()], rows: [R('V-1', 'FALSE_POSITIVE', 'x', 'n/a', '`src/a.ts`:1, `foo`', lock)] },
+      ],
+    }).m;
+    const q = (files: string[], symbols: string[], finding: string, pr: number | null = 2) =>
+      L.candidates(m, { pr, where: { file: files[0] ?? null, files, symbols }, finding }).map((c) => `${c.row.id} ${c.score}`);
+    expect(q(['src/a.ts'], ['foo'], lock)).toEqual(['T-1 3']); // V-1 is later than pull request 2
+    expect(q(['src/a.ts'], ['foo'], lock, null)).toEqual(['V-1 3', 'T-1 3']);
+    expect(q(['src/z.ts'], ['foo'], lock)).toEqual([]); // the symbol counts only in the same file: one sign
+    expect(q(['src/a.ts'], [], 'nothing alike')).toEqual([]); // the file alone: one sign
+    expect(q(['src/a.ts'], [], 'the lock is taken over while the owner sleeps')).toEqual(['T-1 2']); // some of the words
+    expect(q(['src/c.ts'], ['bar'], 'x')).toEqual(['T-2 2']); // the second file the row names
+  });
+
+  it('metrics: high risk, unknown severity, evidence kinds, protection, reproduction, new claims and open threads', () => {
+    const spec: Spec = {
+      reviews: [
+        {
+          pr: 1,
+          sha: 'c1c1c1c',
+          intro: [COV()],
+          rows: [
+            R('K-1', `STILL_OPEN (P1) ${accepted()}`, 'x'),
+            R('K-2', 'STILL_OPEN (P2)', 'x'),
+            R('K-3', 'STILL_OPEN; DUPLICATE of K-2', 'x'),
+            R('K-4', 'STILL_OPEN', 'x'),
+            R('K-5', 'STILL_OPEN', '`tests/a.test.ts` "a title nobody wrote"'),
+            R('K-6', 'NEEDS_REPRODUCTION', 'x'),
+            R('K-7', 'not recorded (summary)', 'x'),
+            R('K-8', 'FALSE_POSITIVE', 'x', 'no'),
+          ],
+        },
+        {
+          pr: 2,
+          sha: 'c3c3c3c',
+          n: 1,
+          intro: [COV()],
+          rows: [
+            R('M-1', `FIXED_LATER ${NOTE}`, 'fixed in `c2c2c2c`'),
+            R('M-2', 'FIXED_LATER State: VERIFIED at `c4c4c4c` (review `c4c4c4c`)', 'fixed in `c2c2c2c`'),
+            R('M-3', 'STILL_OPEN; DUPLICATE of M-4', 'x'),
+            R('M-4', 'STILL_OPEN', 'x'),
+            R('M-5', 'STILL_OPEN; DUPLICATE of K-4', 'x'),
+          ],
+        },
+        { pr: 2, sha: 'c4c4c4c', n: 2, intro: [COV({ findings: 0 })], rows: [] },
+      ],
+      open: ['K-2', 'K-3', 'K-4', 'K-5', 'K-6', 'K-7', 'K-8', 'M-3', 'M-4', 'M-5'],
+    };
+    const r = run(spec);
+    expect(r.problems.filter((p) => !/matches|link it/.test(p))).toEqual([]);
+    const x = L.metrics(r.m);
+    expect(x.acceptedRisks).toEqual(['K-1']);
+    expect(x.highRisk.accepted).toEqual(['K-1']);
+    // K-2 + K-3: one claim with a known level, so not "unknown"; K-4 + M-5, M-3 + M-4, K-5, K-6, K-7 are unknown
+    expect(x.highRisk.openUnknownSeverity).not.toContain('K-2');
+    expect(x.highRisk.openUnknownSeverity).toContain('K-4');
+    expect([x.verifiedByNote, x.verifiedByReview]).toEqual([1, 1]);
+    expect(x.protectionLost).toEqual([]); // K-5 is open: nothing to lose yet
+    expect(x.awaitingReproduction).toEqual({ rows: 1, findings: 1 }); // K-6, not the unclassified K-7
+    // pull request 2: five rows; M-5 repeats K-4's claim, M-3 and M-4 are one claim, M-1 and M-2 one each
+    expect(x.newInLatestPr).toEqual({ pr: 2, defects: 3, rows: 5 });
+    expect(x.openRows).toBe(10); // K-8 is a false positive with an unresolved thread
   });
 });
 
@@ -1145,9 +1477,10 @@ describe('Graphify ledger: history from the baseline (needs the git history; CI 
   it.skipIf(isShallow)('every version of the ledger from the baseline on is append-only against HEAD', () => {
     const head = fs.readFileSync(LEDGER, 'utf8');
     const versions = [BASELINE, ...git('rev-list', '--ancestry-path', `${BASELINE}..HEAD`, '--', LEDGER).split('\n').filter(Boolean)];
-    const texts = versions.map((c) => git('show', `${c}:${LEDGER}`)).filter((t) => t.includes(L.METRICS_BEGIN));
+    // each text keeps its own commit, so a problem is labelled with the version it was found in
+    const texts = versions.map((c) => ({ c, t: git('show', `${c}:${LEDGER}`) })).filter((v) => v.t.includes(L.METRICS_BEGIN));
     expect(texts.length).toBeGreaterThanOrEqual(1);
-    expect(texts.flatMap((t, i) => rewrites(t, head).map((p) => `${versions[i].slice(0, 7)}: ${p}`))).toEqual([]);
+    expect(texts.flatMap((v) => rewrites(v.t, head).map((p) => `${v.c.slice(0, 7)}: ${p}`))).toEqual([]);
     // negative control: the baseline version against a HEAD whose P15-4 Evidence lost its Correction
     const p154 = L.rows(head).find((r) => r.id === 'P15-4');
     expect(p154?.evidence).toContain('Correction:');
@@ -1163,7 +1496,10 @@ describe('Graphify ledger: history from the baseline (needs the git history; CI 
       if (!cache.has(f)) cache.set(f, baseFiles.has(f) ? git('show', `${BASELINE}:${f}`) : null);
       return cache.get(f) ?? null;
     };
-    const base = L.model(git('show', `${BASELINE}:${LEDGER}`), baseSources);
+    // rule A unfrozen at the baseline, with the baseline's own test files: the frozen set is exactly what it gave there
+    const base = L.model(git('show', `${BASELINE}:${LEDGER}`), baseSources, ANY);
+    expect(L.RULE_A_BASELINE_COMMIT).toBe(BASELINE);
+    expect(base.rows.filter((r) => r.ruleA).map((r) => r.id)).toEqual([...L.RULE_A_BASELINE]);
     const files = tracked();
     const headSources = (f: string) => (files.has(f) ? fs.readFileSync(f, 'utf8') : null);
     const text = fs.readFileSync(LEDGER, 'utf8');
@@ -1173,7 +1509,9 @@ describe('Graphify ledger: history from the baseline (needs the git history; CI 
     const line = text.split('\n').find((l) => l.startsWith('| G7-10 |')) ?? '';
     const at = line.lastIndexOf(' | ', line.lastIndexOf(' | ') - 1);
     const quoted = `${line.slice(0, at)} Correction: \`tests/graphify-ledger.test.ts\` "nextId gives the next P<pr>-<n> of a pull request"${line.slice(at)}`;
-    expect(L.ruleAGrowth(base, L.model(text.replace(line, quoted), headSources))).toEqual(['G7-10']);
+    expect(L.ruleAGrowth(base, L.model(text.replace(line, quoted), headSources, ANY))).toEqual(['G7-10']);
+    // and the freeze keeps it FIXED: a title quoted later is no evidence that the test failed before the fix
+    expect(L.model(text.replace(line, quoted), headSources).byId.get('G7-10')?.state).toBe('FIXED');
   });
 });
 
@@ -1281,6 +1619,93 @@ describe('npm run graphify', () => {
     );
     expect(cli(['report', '--check', '--ledger', file]).status).toBe(1);
     expect(cli(['check', '--ledger', file]).stdout).toContain('metrics: the committed block differs');
+  });
+
+  it('report --write refuses outside a git checkout: a block is written only where every rule ran', () => {
+    const text = ledger(clean).replace('## Pull request 7', `## Metrics\n\n${L.METRICS_BEGIN}\n${L.METRICS_END}\n\n## Pull request 7`);
+    const file = tmpFile('ledger.md', text);
+    const r = cli(['report', '--write', '--ledger', file], { cwd: path.dirname(file) });
+    expect(r.status, r.stdout + r.stderr).toBe(1);
+    expect(r.stderr).toMatch(/not written: the git rules cannot run \(git is not available here\)/);
+    expect(fs.readFileSync(file, 'utf8')).toBe(text);
+    // negative control: --check reads no git and still answers there
+    expect(cli(['report', '--check', '--ledger', file], { cwd: path.dirname(file) }).status).toBe(1);
+  });
+
+  it('check: in a shallow clone the git rules are skipped and the run is not complete (exit 3)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-graphify-shallow-'));
+    tmpDirs.push(dir);
+    const g = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const src = path.join(dir, 'src');
+    fs.mkdirSync(src);
+    g(src, 'init', '-q');
+    for (const n of ['1', '2']) {
+      fs.writeFileSync(path.join(src, 'f.txt'), n);
+      g(src, 'add', 'f.txt');
+      g(src, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', n);
+    }
+    g(dir, 'clone', '-q', '--depth', '1', `file://${src}`, 'shallow');
+    const file = tmpFile('ledger.md', ledger(clean));
+    const r = cli(['check', '--ledger', file], { cwd: path.join(dir, 'shallow') });
+    expect(r.status, r.stdout + r.stderr).toBe(3);
+    expect(r.stdout).toMatch(/0 problems .*git rules skipped: the clone is shallow/);
+    // negative control: the full repository runs them
+    const full = cli(['check', '--ledger', file], { cwd: src });
+    expect(full.status, full.stdout + full.stderr).toBe(0);
+    expect(full.stdout).toMatch(/git rules run at HEAD [0-9a-f]{7}\./);
+  });
+
+  it.skipIf(isShallow)('verify refuses before it runs anything: a --before that has the fix, --recheck of a row with no noted run', () => {
+    const head = execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' }).trim();
+    const quoted = `fixed in \`${head}\`; \`tests/graphify-ledger.test.ts\` "nextId gives the next P<pr>-<n> of a pull request"`;
+    const spec: Spec = {
+      ...clean,
+      reviews: [
+        { ...clean.reviews[0], intro: [COV({ findings: 3 })], rows: [...clean.reviews[0].rows, R('F-1', 'STILL_OPEN', quoted, 'n/a', '`src/f.ts`:1', 'an unrelated defect')] },
+        clean.reviews[1],
+      ],
+    };
+    const file = tmpFile('ledger.md', ledger(spec));
+    const at = cli(['verify', 'F-1', '--before', head, '--ledger', file]);
+    expect(at.status, at.stdout + at.stderr).toBe(2);
+    expect(at.stderr).toContain(`${head} already contains the fix ${head}: pass --before <a commit without it>`);
+    expect(at.stdout).toBe(''); // nothing ran
+    const fixedRecheck = cli(['verify', 'F-1', '--recheck', '--ledger', file]);
+    expect(fixedRecheck.status).toBe(2);
+    expect(fixedRecheck.stderr).toMatch(/F-1 is FIXED: --recheck runs again the tests that the State: VERIFIED notes of a VERIFIED row name/);
+    // a row VERIFIED by rule A has no noted run to repeat
+    const ruleA = cli(['verify', 'G7-1', '--recheck']);
+    expect(ruleA.status).toBe(2);
+    expect(ruleA.stderr).toMatch(/G7-1 is VERIFIED by test, with no State: VERIFIED note naming a test and the commit it fails at: nothing to run again/);
+    expect(cli(['verify', 'G7-1']).stderr).toMatch(/G7-1 is VERIFIED: only a FIXED row is verified by a test run \(it already is; `verify --recheck` runs its noted tests again\)/);
+    for (const args of [
+      ['verify', 'F-1', '--recheck', '--revert'],
+      ['verify', 'F-1', '--recheck', '--before', head],
+    ]) {
+      const r = cli([...args, '--ledger', file]);
+      expect(r.status, args.join(' ')).toBe(2);
+      expect(r.stderr).toMatch(/^graphify: verify /);
+    }
+  });
+
+  it('match lists the claims of a file that a row names anywhere, with the relation of each linked row', () => {
+    const spec: Spec = {
+      reviews: [
+        {
+          pr: 7,
+          sha: 'c1c1c1c',
+          intro: [COV({ findings: 2 })],
+          rows: [R('M-1', 'not recorded (summary)', 'x', 'n/a', '`src/b.ts`:1 and `src/c.ts`:2', 'a claim'), R('M-2', 'FALSE_POSITIVE; DUPLICATE of M-1', 'x', 'n/a', '`src/b.ts`:1', 'a claim')],
+        },
+      ],
+      open: ['M-1'],
+    };
+    const file = tmpFile('ledger.md', ledger(spec));
+    const out = cli(['match', '--file', 'src/c.ts', '--ledger', file]).stdout;
+    expect(out).toMatch(
+      /Claims whose rows name src\/c\.ts: 1\n {2}M-1 DETECTED \(open\): M-1 DETECTED .*; M-2 FALSE_POSITIVE \(pull request 7, review `c1c1c1c`; STALE_OR_DUPLICATE_REPORT \(repeated false claim\) of M-1\)/,
+    );
+    expect(cli(['match', '--file', 'src/d.ts', '--ledger', file]).stdout).toMatch(/Claims whose rows name src\/d\.ts: 0/); // negative control
   });
 
   it('status, match and next-id read the ledger; usage errors exit 2', () => {

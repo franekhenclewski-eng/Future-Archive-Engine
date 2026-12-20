@@ -25,13 +25,18 @@
  *       Local only. Reads Graphify's check run on <sha> (and with --pr the pull request's summary review, when it still
  *       describes <sha>) with `gh api` GET requests, and prints a Coverage line to paste and the finding counts by
  *       severity. Writes nothing; a value no record states stays unknown. Never used by tests or CI.
- *   npm run graphify -- verify <id> [--before <sha>] [--revert]
- *       Local only. For a FIXED row whose quoted test exists: runs that test in a temporary git worktree at <sha>
- *       (default: the parent of the row's oldest fix commit) with HEAD's copy of the test file and HEAD's
- *       node_modules (no install, no network), and at HEAD, and prints the State: VERIFIED note to append only when
- *       vitest's JSON report shows the test failed there and passed at HEAD. With --revert the fix commits are
- *       reverted in a worktree of HEAD instead: that is evidence for the triage, but no note, since a note names a
- *       commit the test fails at. Never edits the ledger; removes its worktree. Exit 0 with a note, 1 inconclusive.
+ *   npm run graphify -- verify <id> [--before <sha>] [--revert | --recheck]
+ *       Local only, on a working tree with no uncommitted change to a tracked file. For a FIXED row whose quoted test
+ *       exists: runs that test in a temporary git worktree at <sha> (default: the parent of the row's oldest fix
+ *       commit) with HEAD's copy of the test file and HEAD's node_modules (no install, no network), and at HEAD, and
+ *       prints the State: VERIFIED note to append only when vitest's JSON report shows the test failed there and passed
+ *       at HEAD (a failure that never reached the code, such as a missing export at the old commit, is inconclusive).
+ *       Read the failure it prints: whether the fix resolves the root cause is a triage judgment, written in Evidence.
+ *       With --revert the fix commits are reverted in a worktree of HEAD instead: that is evidence for the triage, but
+ *       no note, since a note names a commit the test fails at. With --recheck, for a row VERIFIED by State notes: runs
+ *       each noted test again at the commit its note says it fails at, and at HEAD, and prints no note (`check` reads a
+ *       note's form and commits, not the run). Never edits the ledger; removes its worktree. Exit 0 with a note (or,
+ *       with --recheck, when every noted run holds), 1 inconclusive (or a noted run that does not hold).
  *
  * Options for every command: --ledger <file> reads another ledger file (default: the repository's).
  * Exit 2: a usage error, or a ledger, git or gh call that cannot be read.
@@ -69,6 +74,7 @@ try {
       pr: { type: 'string' },
       before: { type: 'string' },
       revert: { type: 'boolean' },
+      recheck: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -164,8 +170,20 @@ const clip = (s, n = 110) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** Open claims first (by state), then the newest pull request, then ledger order: no string collation anywhere. */
 const claimOrder = (m) => (a, b) =>
   STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || (m.byId.get(b.root).pr ?? 0) - (m.byId.get(a.root).pr ?? 0) || L.orderKey(m.byId.get(a.root)) - L.orderKey(m.byId.get(b.root));
-const rowInfo = (m, r) => ({ id: r.id, state: r.state, severity: L.severityOf(m, r), pr: r.pr, review: r.review, evidence: r.verification.kind, resolved: r.resolved });
-const rowText = (x) => `${x.id} ${x.state}, severity ${x.severity}, pull request ${x.pr}, review \`${x.review}\`, evidence ${x.evidence}${x.resolved === 'no' ? ', thread unresolved' : ''}`;
+const rowInfo = (m, r) => ({
+  id: r.id,
+  state: r.state,
+  severity: L.severityOf(m, r),
+  pr: r.pr,
+  review: r.review,
+  evidence: r.verification.kind,
+  resolved: r.resolved,
+  ...(r.relationKinds.length ? { relations: relationText(r) } : {}),
+});
+const rowText = (x) =>
+  `${x.id} ${x.state}, severity ${x.severity}, pull request ${x.pr}, review \`${x.review}\`, evidence ${x.evidence}${x.resolved === 'no' ? ', thread unresolved' : ''}${x.relations ? `, ${x.relations}` : ''}`;
+/** A row's links as the owner's relation kinds: "RECURRING of T-1; SIMILAR_DIFFERENT_CAUSE to G-1". */
+const relationText = (r) => r.relationKinds.map((k) => `${k.kind} ${k.kind.startsWith('SIMILAR') ? 'to' : 'of'} ${k.target}`).join('; ');
 
 function coverageText(rv) {
   const c = rv.coverage;
@@ -213,6 +231,7 @@ function status() {
     fixedNotVerified,
     cleanupClaimsDone: x.cleanupsDone,
     reopened: x.reopenedIds,
+    relationRows: x.relationRows,
     latestReviews: latest,
     pullRequestsWithoutReview: x.prsWithoutReview,
   };
@@ -227,6 +246,7 @@ function status() {
   lines.push('', `Fixed, not verified: ${fixedNotVerified.length} claims; ${x.cleanupsDone} cleanup claims done (no behaviour to test)`);
   for (const d of fixedNotVerified) lines.push(`  ${d.root}: ${d.rows.map((r) => `${r.id} ${r.state} (evidence ${r.evidence})`).join('; ')}`);
   lines.push('', `Reopened: ${x.reopenedIds.length ? x.reopenedIds.join(', ') : 'none'}`);
+  lines.push(`Rows linked to another row, by relation: ${L.RELATION_KINDS.map((k) => `${k} ${x.relationRows[k]}`).join(', ')}`);
   lines.push('', 'Latest recorded review of each pull request:');
   for (const v of latest) lines.push(`  pull request ${v.pr}: review ${v.review} of \`${v.sha}\`: ${v.coverage}`);
   lines.push(`  no review recorded: ${x.prsWithoutReview.length ? `pull requests ${x.prsWithoutReview.join(', ')}` : 'none'}`);
@@ -282,10 +302,12 @@ function match() {
   const { m } = readLedger();
   const claimOf = (r) => m.defects.find((d) => d.root === r.defect);
   if (!symbols.length && opt.claim === undefined) {
-    const claims = m.defects.filter((d) => d.members.some((r) => r.where.file === file)).sort(claimOrder(m));
+    const claims = m.defects.filter((d) => d.members.some((r) => (r.where.files ?? [r.where.file]).includes(file))).sort(claimOrder(m));
     console.log(`Claims whose rows name ${file}: ${claims.length}${claims.length ? '' : ' (none)'}`);
     for (const d of claims) {
-      console.log(`  ${d.root} ${d.state}${L.OPEN_STATES.includes(d.state) ? ' (open)' : ''}: ${d.members.map((r) => `${r.id} ${r.state} (pull request ${r.pr}, review \`${r.review}\`)`).join('; ')}`);
+      console.log(
+        `  ${d.root} ${d.state}${L.OPEN_STATES.includes(d.state) ? ' (open)' : ''}: ${d.members.map((r) => `${r.id} ${r.state} (pull request ${r.pr}, review \`${r.review}\`${r.relationKinds.length ? `; ${relationText(r)}` : ''})`).join('; ')}`,
+      );
       console.log(`    ${clip(m.byId.get(d.root).finding)}`);
     }
     return;
@@ -296,7 +318,9 @@ function match() {
   );
   for (const c of found) {
     const d = claimOf(c.row);
-    console.log(`  score ${c.score}: ${c.row.id} ${c.row.state} (pull request ${c.row.pr}, review \`${c.row.review}\`; claim ${d.root} ${d.state}): ${c.why}`);
+    console.log(
+      `  score ${c.score}: ${c.row.id} ${c.row.state} (pull request ${c.row.pr}, review \`${c.row.review}\`; claim ${d.root} ${d.state}${c.row.relationKinds.length ? `; ${relationText(c.row)}` : ''}): ${c.why}`,
+    );
     console.log(`    ${clip(c.row.finding)}`);
   }
   if (found.length) console.log('Link a new row to each: DUPLICATE of / RECURRING of (the same claim) or SIMILAR to (a look-alike with another cause).');
@@ -362,26 +386,42 @@ function coverage() {
   for (const n of notes) console.log(`Note: ${n}.`);
 }
 
+/** Fixes ordered newest first: by how many of the other fixes each one contains (a total order that follows ancestry). */
+const newestFirst = (git, fixes) => {
+  const depth = (f) => fixes.filter((g) => g !== f && git.isAncestor(g, f)).length;
+  return fixes
+    .map((f, i) => ({ f, i, d: depth(f) }))
+    .sort((a, b) => b.d - a.d || a.i - b.i)
+    .map((x) => x.f);
+};
+
+/** The tracked files with an uncommitted change (null: git status cannot be read). */
+const dirtyFiles = () => {
+  const out = tryGit(root, 'status', '--porcelain', '--untracked-files=no');
+  return out === null
+    ? null
+    : out
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => l.slice(3));
+};
+/** Refuses a working tree with an uncommitted change to a tracked file: the run at HEAD reads the working tree. */
+const requireCleanTree = () => {
+  const dirty = dirtyFiles();
+  if (dirty === null) fail('git status cannot be read');
+  if (dirty.length)
+    fail(`the working tree has uncommitted changes to tracked files (${dirty.slice(0, 5).join(', ')}): the run "at HEAD" would test them, not HEAD; commit them or set them aside first`);
+};
+
 function verify() {
   const id = rest.join(' ');
   if (!id) throw new UsageError('verify needs a row ID');
+  if (opt.revert && opt.recheck) throw new UsageError('verify takes --revert or --recheck, not both');
+  if (opt.recheck && opt.before) throw new UsageError('verify --recheck runs each noted test at the commit its note names: no --before');
   const { text, m } = readLedger();
   const row = m.byId.get(id);
   if (!row) fail(`no row ${id} in the ledger`);
-  if (row.state !== 'FIXED') fail(`${id} is ${row.state}: only a FIXED row is verified by a test run${row.state === 'VERIFIED' ? ' (it already is)' : ''}`);
-  const tests = row.verification.found.filter((t, i, a) => a.findIndex((u) => u.file === t.file && u.title === t.title) === i);
-  if (!tests.length) fail(`${id} quotes no test title that exists at HEAD (evidence ${row.verification.kind}): nothing to run`);
-  const git = gitChecks(text);
-  if (git.skipped) fail(`git is needed: ${git.skipped}`);
-  const missing = row.fixes.filter((f) => !git.isCommit(f));
-  if (!row.fixes.length || missing.length) fail(`${id}: ${row.fixes.length ? `fix commit(s) ${missing.join(', ')} not in this history` : 'no fix commit recorded'}`);
-  const oldest = row.fixes.find((f) => row.fixes.every((g) => git.isAncestor(f, g))) ?? row.fixes[0];
-  const before = opt.before ?? tryGit(root, 'rev-parse', `${oldest}^`)?.trim();
-  if (!before || !git.isCommit(before)) fail(`the commit before the fix (${opt.before ?? `${oldest}^`}) is not in this history`);
-  const inBefore = row.fixes.filter((f) => git.isAncestor(f, before));
-  if (!opt.revert && inBefore.length) fail(`${short(before)} already contains the fix ${inBefore.join(', ')}: pass --before <a commit without it>`);
   const vitest = path.join(root, 'node_modules', 'vitest', 'vitest.mjs');
-  if (!fs.existsSync(vitest)) fail(`no vitest in ${path.join(root, 'node_modules')}: run the project's setup first (this command installs nothing)`);
   const env = { ...process.env, VITEST_MAX_WORKERS: process.env.VITEST_MAX_WORKERS ?? '1' };
   delete env.FAE_TEST_TIER;
   const runTest = (cwd, file, title, out) => {
@@ -395,48 +435,116 @@ function verify() {
       return null;
     }
   };
-  let conclusive = 0;
-  for (const t of tests) {
+  /**
+   * Runs one test in a temporary worktree (at `rev`, or at HEAD with `revert` reverted) with HEAD's copy of the test
+   * file, then at HEAD; prints what it saw and returns the outcome, or null when the worktree could not be prepared.
+   */
+  const runPair = ({ file, title, rev, revert }) => {
+    requireCleanTree();
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'graphify-verify-'));
     const tree = path.join(tmp, 'tree');
-    console.log(`${id}: \`${t.file}\` "${t.title}"`);
+    console.log(`${id}: \`${file}\` "${title}"`);
     try {
-      const add = (rev) => execFileSync('git', ['-C', root, 'worktree', 'add', '--detach', tree, rev], { stdio: ['ignore', 'pipe', 'pipe'] });
-      let where = `at ${short(before)}`;
-      if (opt.revert) {
+      const add = (r) => execFileSync('git', ['-C', root, 'worktree', 'add', '--detach', tree, r], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let where = `at ${short(rev)}`;
+      if (revert) {
         add('HEAD');
-        // newest fix first
-        const order = [...row.fixes].sort((a, b) => (git.isAncestor(a, b) ? 1 : git.isAncestor(b, a) ? -1 : 0));
-        const r = spawnSync('git', ['-C', tree, 'revert', '--no-commit', ...order], { encoding: 'utf8' });
-        console.log(`  $ git revert --no-commit ${order.join(' ')} (in a worktree of HEAD) → exit ${r.status}`);
+        const r = spawnSync('git', ['-C', tree, 'revert', '--no-commit', ...revert], { encoding: 'utf8' });
+        console.log(`  $ git revert --no-commit ${revert.join(' ')} (in a worktree of HEAD) → exit ${r.status}`);
         if (r.status !== 0) {
           console.log('  inconclusive: the fix does not revert cleanly at HEAD');
-          continue;
+          return null;
         }
-        where = `at HEAD with ${order.join(', ')} reverted`;
-      } else add(before);
-      fs.mkdirSync(path.dirname(path.join(tree, t.file)), { recursive: true });
-      fs.copyFileSync(path.join(root, t.file), path.join(tree, t.file));
+        where = `at HEAD with ${revert.join(', ')} reverted`;
+      } else add(rev);
+      fs.mkdirSync(path.dirname(path.join(tree, file)), { recursive: true });
+      fs.copyFileSync(path.join(root, file), path.join(tree, file));
       if (fs.existsSync(path.join(root, 'node_modules')) && !fs.existsSync(path.join(tree, 'node_modules'))) fs.symlinkSync(path.join(root, 'node_modules'), path.join(tree, 'node_modules'), 'dir');
-      const beforeReport = runTest(tree, t.file, t.title, path.join(tmp, 'before.json'));
-      const afterReport = runTest(root, t.file, t.title, path.join(tmp, 'after.json'));
-      const o = L.verifyOutcome(beforeReport, afterReport, t.title);
+      const beforeReport = runTest(tree, file, title, path.join(tmp, 'before.json'));
+      const afterReport = runTest(root, file, title, path.join(tmp, 'after.json'));
+      const changed = dirtyFiles();
+      const o =
+        changed?.length === 0
+          ? L.verifyOutcome(beforeReport, afterReport, title)
+          : { conclusive: false, reason: `tracked files changed during the run (${(changed ?? ['git status cannot be read']).slice(0, 5).join(', ')}), so the run at HEAD did not test HEAD` };
       console.log(`  ${o.conclusive ? 'conclusive' : 'inconclusive'} (${where}): ${o.reason}`);
+      for (const n of o.names ?? []) console.log(`    test: ${n}`);
       for (const f of (o.failures ?? []).slice(0, 3)) console.log(`    failure: ${clip(String(f).split('\n')[0], 200)}`);
-      if (!o.conclusive) continue;
-      if (opt.revert) {
-        console.log('  evidence for the triage only: a reverted worktree is not a commit, so no State note (it names a commit the test fails at)');
-        continue;
-      }
-      conclusive++;
-      console.log(`  append to the Classification cell of ${id}:`);
-      console.log(`  ${L.verifiedNote({ head: git.head, file: t.file, title: t.title, failsAt: before })}`);
+      return o;
     } finally {
       // only this worktree: `git worktree prune` would also drop the records of other checkouts whose folder is missing
       const removed = !fs.existsSync(tree) || spawnSync('git', ['-C', root, 'worktree', 'remove', '--force', tree], { stdio: 'ignore' }).status === 0;
       if (!removed) console.log(`  the temporary worktree ${tree} could not be removed: \`git worktree remove --force ${tree}\``);
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  };
+  const gitNeeded = () => {
+    const git = gitChecks(text);
+    if (git.skipped) fail(`git is needed: ${git.skipped}`);
+    return git;
+  };
+  // after the arguments are checked: vitest is there, and HEAD is what the run at HEAD tests
+  const readyToRun = () => {
+    if (!fs.existsSync(vitest)) fail(`no vitest in ${path.join(root, 'node_modules')}: run the project's setup first (this command installs nothing)`);
+    requireCleanTree();
+  };
+
+  if (opt.recheck) {
+    if (row.state !== 'VERIFIED') fail(`${id} is ${row.state}: --recheck runs again the tests that the State: VERIFIED notes of a VERIFIED row name`);
+    const pairs = L.notedTests(row);
+    if (!pairs.length) fail(`${id} is VERIFIED by ${row.verification.kind}, with no State: VERIFIED note naming a test and the commit it fails at: nothing to run again`);
+    const git = gitNeeded();
+    readyToRun();
+    let held = 0;
+    for (const p of pairs) {
+      const why = !sources(p.file)
+        ? `\`${p.file}\` is not a tracked file at HEAD`
+        : !git.isCommit(p.failsAt)
+          ? `the commit it fails at, ${p.failsAt}, is not in this history`
+          : row.fixes.some((f) => git.isCommit(f) && git.isAncestor(f, p.failsAt))
+            ? `the commit it fails at, ${p.failsAt}, contains the fix`
+            : null;
+      if (why) {
+        console.log(`${id}: \`${p.file}\` "${p.title}"\n  does not hold: ${why}`);
+        continue;
+      }
+      const o = runPair({ file: p.file, title: p.title, rev: p.failsAt });
+      if (o?.conclusive) held++;
+      console.log(`  ${o?.conclusive ? 'holds' : 'does not hold'}: the note says it fails at \`${short(p.failsAt)}\` and passes at HEAD`);
+    }
+    console.log(`${id}: ${held} of ${pairs.length} noted run(s) hold at HEAD \`${short(git.head)}\` (no note to write: --recheck only checks).`);
+    process.exit(held === pairs.length ? 0 : 1);
+  }
+
+  if (row.state !== 'FIXED')
+    fail(`${id} is ${row.state}: only a FIXED row is verified by a test run${row.state === 'VERIFIED' ? ' (it already is; `verify --recheck` runs its noted tests again)' : ''}`);
+  const tests = row.verification.found.filter((t, i, a) => a.findIndex((u) => u.file === t.file && u.title === t.title) === i);
+  if (!tests.length) fail(`${id} quotes no test title that exists at HEAD (evidence ${row.verification.kind}): nothing to run`);
+  const git = gitNeeded();
+  const missing = row.fixes.filter((f) => !git.isCommit(f));
+  if (!row.fixes.length || missing.length) fail(`${id}: ${row.fixes.length ? `fix commit(s) ${missing.join(', ')} not in this history` : 'no fix commit recorded'}`);
+  const order = newestFirst(git, row.fixes);
+  const oldest = order[order.length - 1];
+  const before = opt.before ?? tryGit(root, 'rev-parse', `${oldest}^`)?.trim();
+  if (!before || !git.isCommit(before)) fail(`the commit before the fix (${opt.before ?? `${oldest}^`}) is not in this history`);
+  const inBefore = row.fixes.filter((f) => git.isAncestor(f, before));
+  if (!opt.revert && inBefore.length) fail(`${short(before)} already contains the fix ${inBefore.join(', ')}: pass --before <a commit without it>`);
+  readyToRun();
+  let conclusive = 0;
+  for (const t of tests) {
+    const o = runPair({ file: t.file, title: t.title, rev: before, revert: opt.revert ? order : null });
+    if (!o?.conclusive) continue;
+    if (opt.revert) {
+      console.log('  evidence for the triage only: a reverted worktree is not a commit, so no State note (it names a commit the test fails at)');
+      continue;
+    }
+    conclusive++;
+    console.log(`  append to the Classification cell of ${id}:`);
+    console.log(`  ${L.verifiedNote({ head: git.head, file: t.file, title: t.title, failsAt: before })}`);
+    const first = (o.failures ?? []).map((f) => String(f).split('\n')[0]).find(Boolean);
+    console.log(
+      `  for the Evidence cell, once you have read the failure and judged that the fix removes its cause (a triage judgment, not part of the run): "at \`${short(before)}\` it fails with ${clip(first ?? 'no message', 160)}"`,
+    );
   }
   process.exit(conclusive ? 0 : 1);
 }
@@ -459,5 +567,6 @@ try {
   COMMANDS[command]();
 } catch (e) {
   if (e instanceof UsageError) fail(`${e.message} (npm run graphify -- --help)`);
-  throw e;
+  // anything else is a ledger, git or file call that could not be read (exit 2), never a finding of the command
+  fail(`${command}: ${e?.message ?? e}`);
 }

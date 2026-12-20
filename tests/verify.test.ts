@@ -1638,6 +1638,8 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
       const quiet = verify();
       expect(quiet.status, String(quiet.stderr)).toBe(0);
       expect(e1(String(quiet.stdout))).toMatch(/\| pass \| yes \|.*HEAD and git status --porcelain unchanged \(0 entries\)/);
+      // the Graphify line names what the ledger records, here that it could not be read: never a pass
+      expect(String(quiet.stdout)).toMatch(/\*\*Graphify for HEAD:\*\* .*; ledger: docs\/reviews\/GRAPHIFY_LEDGER\.md could not be read/);
 
       // a commit meanwhile: the tree is clean at both ends, but the steps ran on two commits
       const before = git('rev-parse', '--short=7', 'HEAD').trim();

@@ -45,6 +45,19 @@ numbered section means it is not tagged; tags and releases are the owner's.
   each row's regression test before its fix and at `b31b640`: P18-1 to P18-6 failed before and passed after, so they
   read VERIFIED by a `State:` note that names the commit the test fails at. P18-7 stays FIXED: its defect is in the
   test file's own helper, so HEAD's copy of the test passes before the fix too.
+- After three reviews of the extension: a `State:` note applies only from the states rule 8 allows, and `check`
+  reports one that does not; while a finding is REOPENED or IN_PROGRESS only a `Later: FIXED_LATER in` note closes it,
+  and a re-check that holds after a fix note or a VERIFIED note reopens it; a classification the ledger does not know
+  reads DETECTED. Rule A is a named set (`RULE_A_BASELINE`, which a test derives again from `2183879`) and never covers
+  a superseded or reopened finding; a claim whose recurrence is fixed reads FIXED, not VERIFIED by an older test.
+  `check` also checks the commit of every note, a finding linked to one other as both the same defect and a look-alike,
+  a recurrence at the commit of its note, a Severity entry against the row's own `(P<n>` and `(cleanup)`, a repeated
+  Severity entry, Graphify's own "incomplete" flag, and rows under no recorded review; the global count names the
+  reviews it leaves out. A quoted title start names a test only with 20 characters or more and one test.
+  `graphify verify` refuses a working tree with uncommitted changes, reads a failure that never reached the code as
+  inconclusive, prints the test names and a suggested Evidence line, and `--recheck` runs a VERIFIED row's noted tests
+  again; `graphify coverage` reads a cancelled or timed-out run as failed and a running one as pending; `match` reads
+  every file a row names and prints each row's relation; "Metrics" adds the rows linked by each relation.
 
 ### Kept frames: the encode no longer depends on x264's uninitialized memory
 
