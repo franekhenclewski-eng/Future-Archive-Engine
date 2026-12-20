@@ -246,7 +246,7 @@ describe('environment variables: negative controls', () => {
   const files: Record<string, string> = {
     'src/p.ts': "spawn({ FAE_CHILD: '1' });",
     'src/q.ts': "log('FAE_CHILD');",
-    'docs/d.md': 'set `FAE_HAND=1`',
+    'notes/hand.md': 'set `FAE_HAND=1`',
     'ci.yml': 'FAE_CI: ${{ x }}',
     [CONFIGURATION]: 'FAE_LISTED',
   };
@@ -254,7 +254,7 @@ describe('environment variables: negative controls', () => {
   const uses = [...envUses([{ file: 'src/p.ts', text: files['src/p.ts'] }]), r('FAE_REG'), r('FAE_CHILD', 'src/c.py:3'), r('FAE_HAND'), r('FAE_CI'), r('FAE_WAIT')];
   const ok = t({
     pending: { FAE_WAIT: 'WP11' },
-    setByFae: { FAE_CHILD: { setBy: 'src/p.ts', why: 'w' }, FAE_HAND: { setBy: null, doc: 'docs/d.md', why: 'w', pendingDoc: true }, FAE_CI: { setBy: 'ci.yml', why: 'w' } },
+    setByFae: { FAE_CHILD: { setBy: 'src/p.ts', why: 'w' }, FAE_HAND: { setBy: null, doc: 'notes/hand.md', why: 'w', pendingDoc: true }, FAE_CI: { setBy: 'ci.yml', why: 'w' } },
   });
 
   it('accepts a consistent registry and tables', () => {
@@ -281,7 +281,7 @@ describe('environment variables: negative controls', () => {
     expect(set({ setBy: 'src/gone.ts', why: 'w' })).toEqual(['FAE_CHILD: src/gone.ts does not exist']);
     expect(set({ setBy: 'ci.yml', why: 'w' })).toEqual(['FAE_CHILD: ci.yml does not set it']);
     expect(set({ setBy: null, why: 'w' })).toEqual(['FAE_CHILD: nothing in FAE sets it, so name the document that tells a person how (doc)']);
-    expect(set({ setBy: null, doc: 'docs/none.md', why: 'w' })).toEqual(['FAE_CHILD: docs/none.md does not exist']);
+    expect(set({ setBy: null, doc: 'notes/none.md', why: 'w' })).toEqual(['FAE_CHILD: notes/none.md does not exist']);
     expect(set({ setBy: 'src/p.ts', why: 'w' }, 'FAE_LISTED')).toEqual(['FAE_LISTED is in SET_BY_FAE but no code reads it: remove the row', 'FAE_LISTED: src/p.ts does not set it']);
     expect(envProblems([...uses, r('FAE_LISTED')], ['FAE_REG'], t({ ...ok, setByFae: { ...ok.setByFae, FAE_LISTED: { setBy: null, doc: CONFIGURATION, why: 'w', pendingDoc: true } } }), read)).toEqual(
       ['FAE_LISTED: docs/CONFIGURATION.md lists it now: remove pendingDoc'],
