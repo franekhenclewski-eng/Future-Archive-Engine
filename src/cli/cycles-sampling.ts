@@ -20,7 +20,7 @@ import { buildTimeline } from '../core/timeline.js';
 import { paths, projectDir } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
-import { ffmpeg } from '../lib/media/ffmpeg.js';
+import { ffmpeg, stackArgs } from '../lib/media/ffmpeg.js';
 import { readRgb } from '../lib/media/image.js';
 import { QUALITY } from '../engines/render/index.js';
 import { RuntimeSession, ensureRuntimeBuilt } from '../engines/render/host/index.js';
@@ -126,8 +126,7 @@ async function main() {
     await session.close();
     fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   }
-  if (sheetRows.length)
-    await ffmpeg([...sheetRows.flatMap((f) => ['-i', f]), '-filter_complex', `${sheetRows.map((_, i) => `[${i}:v]`).join('')}vstack=inputs=${sheetRows.length}`, path.join(out, 'sheet.png')]);
+  if (sheetRows.length) await ffmpeg(stackArgs(sheetRows, path.join(out, 'sheet.png')));
   console.log(`\n${'shot'.padEnd(5)} ${'setting'.padEnd(15)} ${'frame s'.padStart(8)} ${'build s'.padStart(8)} ${'RSS MB'.padStart(7)} ${'PSNR'.padStart(6)} ${'RMSE'.padStart(6)} mean`);
   for (const [id, s] of Object.entries(report.shots as Record<string, { settings: Record<string, Record<string, number>> }>))
     for (const [name, r] of Object.entries(s.settings))
