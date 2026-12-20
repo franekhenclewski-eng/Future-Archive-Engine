@@ -68,9 +68,10 @@ function closureViolations(graph: Graph, entries: string[], engines: Pick<Engine
 }
 
 /**
- * Test fixtures that a module a production may load reads at run time (a string literal that is a path under
- * tests/fixtures/; a test file named as evidence, such as QC coverage's `tests/look.test.ts`, is not data). A production
- * reads its data from the spec, config/ or assets/; each fixture it reads is declared here.
+ * Test fixtures that a module a production may load reads at run time (a path under tests/fixtures/ in one string
+ * literal or in consecutive literal arguments of a call such as path.join; a test file named as evidence, such as QC
+ * coverage's `tests/look.test.ts`, is not data). A production reads its data from the spec, config/ or assets/; each
+ * fixture it reads is declared here.
  */
 const TEST_DATA_READS: Array<{ file: string; path: string; why: string }> = [
   {
@@ -80,15 +81,32 @@ const TEST_DATA_READS: Array<{ file: string; path: string; why: string }> = [
   },
 ];
 
-/** The paths under tests/fixtures/ that TypeScript string literals (not comments) of the files name, with where. */
+/**
+ * The paths under tests/fixtures/ that TypeScript string literals (not comments) of the files name, with where: one
+ * literal (`'tests/fixtures/motion/x.json'`), or consecutive literal arguments of a call
+ * (`path.join(paths.root, 'tests', 'fixtures', 'motion', file)` names `tests/fixtures/motion`).
+ */
 function testDataReads(files: Source[]): Array<{ file: string; path: string; at: string }> {
   const out: Array<{ file: string; path: string; at: string }> = [];
+  const literal = (n: ts.Node): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral => ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n);
   for (const f of files) {
-    if (!f.text.includes('tests/fixtures/')) continue;
+    if (!/\btests\b/.test(f.text) || !/\bfixtures\b/.test(f.text)) continue;
     const sf = ts.createSourceFile(f.file, f.text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const push = (p: string, n: ts.Node) => out.push({ file: N(f.file), path: p, at: `${f.file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}` });
     const visit = (n: ts.Node): void => {
-      if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && /^tests\/fixtures\//.test(n.text))
-        out.push({ file: N(f.file), path: n.text, at: `${f.file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}` });
+      if (literal(n) && /^tests\/fixtures\//.test(n.text)) push(n.text, n);
+      else if (ts.isCallExpression(n))
+        for (let i = 0; i < n.arguments.length; i++) {
+          const run: string[] = [];
+          for (let j = i; j < n.arguments.length; j++) {
+            const a = n.arguments[j];
+            if (!literal(a)) break;
+            run.push(a.text);
+          }
+          // a run whose first literal is a whole tests/fixtures/ path is that literal's read (above)
+          const joined = path.posix.normalize(run.join('/'));
+          if (run.length && !/^tests\/fixtures\//.test(run[0]) && /^tests\/fixtures(\/|$)/.test(joined)) push(joined.replace(/\/$/, ''), n.arguments[i]);
+        }
       ts.forEachChild(n, visit);
     };
     visit(sf);
@@ -563,6 +581,29 @@ describe('architecture guards: negative controls (synthetic trees)', () => {
       `src/pipeline/run.ts:2 reads tests/fixtures/a.json, and a production may load ${N('src/pipeline/run.ts')}: move the data out of tests/fixtures/ (config/ or assets/ with its licence) or declare it in TEST_DATA_READS with why`,
       `${N('src/pipeline/gone.ts')} no longer reads tests/fixtures/c.json: remove it from TEST_DATA_READS`,
     ]);
+  });
+
+  it('a read of a test fixture built from path segments fails too (the spelling src/cli/motion.ts and detail-bench.ts use)', () => {
+    const files: Source[] = [
+      {
+        file: 'src/pipeline/run.ts',
+        text: [
+          "const rig = fs.readFileSync(path.join(paths.root, 'tests', 'fixtures', 'motion', file), 'utf8');",
+          "const all = path.join(paths.root, 'tests/fixtures', 'motion/makehuman-rig.json');",
+          "const one = path.join(paths.root, 'tests/fixtures/b.json', 'x');",
+          "const other = path.join(paths.root, 'tests', 'blender', 'probe.py');",
+          "const words = log('tests', 'fixtures are fine');",
+        ].join('\n'),
+      },
+    ];
+    expect(testDataReads(files).map((r) => `${r.at} ${r.path}`)).toEqual([
+      'src/pipeline/run.ts:1 tests/fixtures/motion',
+      'src/pipeline/run.ts:2 tests/fixtures/motion/makehuman-rig.json',
+      'src/pipeline/run.ts:3 tests/fixtures/b.json',
+    ]);
+    expect(testDataViolations(testDataReads(files), [])[0]).toBe(
+      `src/pipeline/run.ts:1 reads tests/fixtures/motion, and a production may load ${N('src/pipeline/run.ts')}: move the data out of tests/fixtures/ (config/ or assets/ with its licence) or declare it in TEST_DATA_READS with why`,
+    );
   });
 
   it('Python: an undeclared edge fails by sys.path and by import; comments, docstrings and local modules do not count', () => {
