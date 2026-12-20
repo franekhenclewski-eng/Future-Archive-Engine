@@ -16,10 +16,15 @@ numbered section means it is not tagged; tags and releases are the owner's.
   recording (`voice/S01-0.wav/`) passed the preflight as the line's recording before the audio stage failed on it
   ("Is a directory"). It now reads `voice/` only when it is a folder, and counts a name only when it is a file or a
   link to one (a broken link is not); the provider's availability uses the same function. Audio engine 2.0.3 (contract
-  unchanged); no shot key changes, and `NARRATION_VERSION` is unchanged for the same reason as P18-1 (no project has a
-  `voice/` folder). Tests: `tests/voice.test.ts` "a voice path that is a file, not a folder, holds no recordings: the
+  unchanged); no shot key changes. `NARRATION_VERSION` is unchanged: no project has a `voice/` folder, and every
+  `voice/` state whose result changed failed in the audio stage before, so no cached line exists for it. Tests: `tests/voice.test.ts` "a voice path that is a file, not a folder, holds no recordings: the
   preflight and the recorded provider say so instead of throwing" and "a folder named like a recording is neither a
   line file nor a take; a link to a file is a recording, a broken link is not" (both fail on the old code).
+- Found by our review of that fix, not by Graphify, and fixed with it: a broken link anywhere in `voice/` (whatever its
+  name) passed the preflight, then made the audio stage throw `ENOENT` while it computed the key of the recordings
+  (`voiceFilesKey`). That key now skips an entry it cannot read, as `voiceRecordings` does; for a folder that worked
+  before it is unchanged (the same entries, read in the same order). Test: "a broken link in voice/ is no recording:
+  the audio stage skips it, as the preflight does" (it fails on the old code with `ENOENT`).
 - P18-13, STILL_OPEN (description only), corrected in `e9c4127`: the description of `voiceRecordings` said it returns
   `undefined` for a folder without recordings; it returns a value with no line file and no takes, and that is kept, so
   the preflight names the missing lines instead of saying there is no `voice/` folder. Test: "an empty voice folder is a

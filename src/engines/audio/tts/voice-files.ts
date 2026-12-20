@@ -9,7 +9,7 @@ export const voiceDir = (projectDir: string) => path.join(projectDir, 'voice');
 const LINE_NAME = /^S\d{2}-\d+\.[a-z0-9]+$/i;
 const extOf = (f: string) => path.extname(f).slice(1).toLowerCase();
 /** What a path is, following links; undefined when it is missing or cannot be read (a broken link, a loop of links). */
-const kindOf = (p: string) => {
+export const kindOf = (p: string) => {
   try {
     return fs.statSync(p, { throwIfNoEntry: false });
   } catch {

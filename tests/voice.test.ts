@@ -4,13 +4,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { alignSegments, recordedProvider } from '../src/engines/audio/tts/recorded.js';
 import { voiceRecordings } from '../src/engines/audio/tts/voice-files.js';
-import { findPauses } from '../src/engines/audio/narration.js';
+import { findPauses, prepareNarration } from '../src/engines/audio/narration.js';
 import { numberWords, normaliseWords, textSimilarity, wordErrorRate } from '../src/integrations/models/asr.js';
 import { chunkTimes } from '../src/engines/editing/subtitles.js';
 import { SR, StereoBuffer } from '../src/engines/audio/buffer.js';
 import { MODELS, modelCached } from '../src/integrations/models/models.js';
 import { Logger } from '../src/core/logger.js';
 import type { ProductionSpec } from '../src/core/schema.js';
+import type { Timeline } from '../src/core/timeline.js';
 import { run } from '../src/lib/media/ffmpeg.js';
 import { recordedTakes } from '../src/pipeline/preflight.js';
 
@@ -231,6 +232,28 @@ describe('the recordings in voice/: only files count', () => {
       expect(voiceRecordings(project)!.takes).toEqual([]);
       expect(recordedTakes(project, spec, () => true)).toEqual({ available: true, detail: 'a recording for each of the 1 line(s)' });
     }));
+
+  it(
+    'a broken link in voice/ is no recording: the audio stage skips it, as the preflight does',
+    () =>
+      withProject(async (project) => {
+        const voice = path.join(project, 'voice');
+        fs.mkdirSync(voice);
+        await run('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=440:d=0.3', '-ac', '1', path.join(voice, 'S01-0.wav')]);
+        fs.symlinkSync(path.join('..', 'missing.wav'), path.join(voice, 'other.wav'));
+        fs.symlinkSync(path.join('..', 'missing.txt'), path.join(voice, 'notes.txt'));
+        expect(recordedTakes(project, spec, () => true)).toEqual({ available: true, detail: 'a recording for each of the 1 line(s)' });
+        const narrated = {
+          id: 'p',
+          voice: { provider: 'file', voice: 'narrator', rate: 1, treatment: 'none' },
+          shots: [{ id: 'S01', narration: [{ text: 'A dead station.', at: 0 }] }],
+        } as unknown as ProductionSpec;
+        const timeline = { duration: 5, shots: [{ id: 'S01', start: 0 }] } as unknown as Timeline;
+        const placed = await prepareNarration(narrated, timeline, { dir: path.join(project, 'out'), projectDir: project, log: new Logger('test', { quiet: true }) });
+        expect(placed.map((l) => [l.lineId, l.note])).toEqual([['S01-0', 'recorded line S01-0.wav (cleaned)']]);
+      }),
+    60_000,
+  );
 
   it('an empty voice folder is a folder without recordings: no line file and no take, and the preflight names the missing lines', () =>
     withProject(async (project) => {

@@ -46,8 +46,10 @@ lower fits are logged per line. Each line is cached by text + voice + chain vers
 - 2.0.3 — only files count as recordings. A `voice` that is a file is no `voice/` folder: reading it threw (`ENOTDIR`)
   in the preflight and the audio stage, and the `file` provider called itself available. A folder named like a
   recording (`voice/S01-0.wav/`) is neither a line file nor a take; before, the preflight counted it as the line's
-  recording and the audio stage then failed on it. A link to a file is a recording; a broken link is not. An empty
-  `voice/` folder is a folder without recordings, as before (the description of `voiceRecordings` said otherwise).
+  recording and the audio stage then failed on it. A link to a file is a recording; a broken link is not, and the
+  audio stage now skips it in the key of the recordings too (it threw `ENOENT` there after the preflight had passed).
+  An empty `voice/` folder is a folder without recordings, as before (the description of `voiceRecordings` said
+  otherwise).
 
 ## Versioning and rollback
 
