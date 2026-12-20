@@ -266,8 +266,9 @@ describe.skipIf(!HAS_FFMPEG)('encode from frames: byte identity with the streame
 
 // Real runtime frames: the bytes a production render hands ffmpeg, at the two tiers kept frames will be used first.
 // On CI the draft test took 35–126 s and the preview test 56–194 s, 81 % of the old 240 s limit in job 156329338066
-// (docs/TESTING.md: each limit at least 1.5x the slowest time CI measured, and the time on a runner 3.0x as slow as the
-// fastest CI runner seen). `it.for`, not `it.each`: vitest's it.each calls the test without its context (`signal`).
+// (docs/TESTING.md: each limit at least 1.5x the slowest time CI measured while it passed, and the time on a runner
+// 3.0x as slow as the fastest CI runner seen). `it.for`, not `it.each`: vitest's it.each calls the test without its
+// context (`signal`).
 const REAL_FRAMES_TIMEOUT = 360_000;
 
 describe.skipIf(!HAS_FFMPEG || !HAS_CHROMIUM)('encode from frames: byte identity on real Three.js frames (Chromium)', () => {

@@ -40,7 +40,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-pipeline-run-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 afterEach(() => vi.unstubAllEnvs());
 
-// 152 s alone locally; on CI beside other Chromium files 281–556 s while it passed, and more than its old 600 s limit
+// 152 s alone locally; on CI beside other Chromium files 280–556 s while it passed, and more than its old 600 s limit
 // on the slowest runner seen (run 50664050972); alone on a runner 3.0x as slow as the fastest CI runner seen, 345–489 s
 // predicted (docs/TESTING.md: each limit at least 1.5x that)
 const RUN_TIMEOUT = 900_000;

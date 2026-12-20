@@ -44,7 +44,7 @@ numbered section means it is not tagged; tags and releases are the owner's.
   (`rc=0`, `|| rc=1`, `exit "$rc"`): before, the step stopped at the first failed run, so `continuity-runtime` and the
   skip check never ran after a failure (at `d273efd` neither did). The skip check now reads all four JSON reports.
 - **Limits and job.** Each limit is at least 1.5x the test's time on a runner 3.0x as slow as the fastest CI runner
-  seen, in its new schedule, and at least 1.5x the slowest time CI measured for it (docs/TESTING.md):
+  seen, in its new schedule, and at least 1.5x the slowest time CI measured for it while it passed (docs/TESTING.md):
   - `pipeline-run` 600 → 900 s, `render-stage-parity` 900 → 1800 s, the two Chromium tests of `encode-equivalence`
     240 → 360 s, the resume test 300 → 900 s;
   - the integration-render job 45 → 75 min: about 52 for the slowest case that passes, and room for one heavy test to

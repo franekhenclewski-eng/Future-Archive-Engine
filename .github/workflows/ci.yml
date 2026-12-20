@@ -87,8 +87,8 @@ jobs:
   integration-render:
     needs: static-and-unit
     runs-on: ubuntu-24.04
-    # the slowest runner class seen needs about 52 min with every test passing, about 63 with one heavy test running
-    # to its limit instead (docs/TESTING.md)
+    # a runner 3.0x as slow as the fastest seen needs about 52 min with every test passing, about 63 with one heavy
+    # test running to its limit instead (docs/TESTING.md)
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

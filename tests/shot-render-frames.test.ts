@@ -394,8 +394,8 @@ describe('Cycles: the lines of render_contract.py', () => {
 // The real runtime: an abort and a resume in a new browser session give the frames and the intermediate of an
 // uninterrupted render (S03 of the cinematic reference at draft; the overlap canary must match). The test renders the
 // shot about twice over in three browser sessions: 204 s in the integration-render job of run 50636249832 (pull request
-// 18 at 1e26298), and more than 300 s in run 50664056366 (at d273efd), where every Chromium file of the job took 1.5 to
-// 2.7 times as long as in the run before. Its limit is that of the seek test (tests/frame-seek-determinism.test.ts);
+// 18 at 1e26298), and more than 300 s in run 50664056366 (at d273efd), where every Chromium file that ran took 1.5 to
+// 2.6 times as long as in run 50636249832. Its limit is that of the seek test (tests/frame-seek-determinism.test.ts);
 // each phase is logged with its time, and each session is the phase's own and closes when vitest aborts the test
 // (tests/runtime-test-session.ts), so a timeout shows where the time went and leaves no render running.
 const RESUME_TIMEOUT = 900_000;
@@ -433,7 +433,7 @@ describe.skipIf(!HAS_FFMPEG || !HAS_CHROMIUM)('shot render with kept frames (Chr
       expect(Object.keys(readManifest(dir)!.frames)).toHaveLength(N);
       const ctx = context({ frames: 'png' });
       const resumed = await withOwnSession(signal, open, (s2) => renderOneShot(ctx, SHOT, s2, threejs, () => undefined, aux(quietLog(), keep)));
-      phase(`resumed render done (${TOTAL - N} frames rendered)`);
+      phase(`resumed render done (${resumed.frameSet?.rendered} rendered, ${resumed.frameSet?.reused} reused)`);
       expect(resumed.frameSet).toMatchObject({ reused: N, rendered: TOTAL - N });
       expect(events(ID, ctx.runId).filter((e) => e.type === 'frames.seek-nondeterministic')).toEqual([]);
       expect(frameShas()).toEqual(wholeFrames);

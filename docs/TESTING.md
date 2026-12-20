@@ -136,12 +136,16 @@ The Chromium-gated test files (a `skipIf` on `HAS_CHROMIUM`, less the Blender-ga
   300 s in the CI of pull request 18; alone it takes about 27–50 s locally, and 69–77 s in a local run of all eight
   files at once. The resume test of `tests/shot-render-frames.test.ts` renders S03 about twice over in three browser
   sessions: 204 s in one CI run, more than its old 300 s limit in another.
-- **Sizing rule.** Each limit is at least 1.5x the test's time on a runner 3.0x as slow as the fastest CI runner seen,
-  in its own schedule, and at least 1.5x the slowest time CI measured for it. Limits: `pipeline-run` 900 s,
-  `render-stage-parity` 1800 s (an estimated 610–1150 s alone on such a runner), the two Chromium tests of
-  `encode-equivalence` 360 s, the resume test 900 s. The job has 75 minutes: about 52 for the slowest case that passes,
-  and room for one heavy test to run to its limit and still be reported. Parity alone above about 1200 s on any runner
-  calls for a look at its cost before its limit is raised again.
+- **Sizing rule.** It covers the limits set with this schedule: each is at least 1.5x the test's time on a runner 3.0x
+  as slow as the fastest CI runner seen, in its own schedule, and at least 1.5x the slowest time CI measured for it
+  while it passed. Limits: `pipeline-run` 900 s, `render-stage-parity` 1800 s (an estimated 610–880 s alone on the
+  slowest runner class seen, about 1150 s on a 3.0x runner), the two Chromium tests of `encode-equivalence` 360 s, the
+  resume test 900 s. The job has 75 minutes: about 52 for the slowest case that passes, and room for one heavy test to
+  run to its limit and still be reported. On the 3.0x runner, in minutes: setup 1.7 + the one-browser run at 2 workers
+  14.3 + `pipeline-run` 8.2 + `render-stage-parity` 19.1 + `continuity-runtime` at most 6 + the draft still and shot
+  render 2.6 = about 52; with parity running to its 1800 s limit, about 63; with both heavy files at their limits,
+  about 70, still under 75. Parity alone above about 1200 s on any runner calls for a look at its cost before its
+  limit is raised again.
 - **General rules.** A vitest timeout fails a test but does not stop it: its async work goes on. On the session the
   continuity tests once shared, the timed-out test went on loading its shots into the page the next test sampled. So no
   Chromium test shares a runtime session with another test. Every Chromium test that renders opens its sessions through

@@ -894,9 +894,12 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     const rc0 = lines.indexOf('rc=0');
     expect(rc0).toBeGreaterThan(-1);
     expect(rc0).toBeLessThan(firstRun);
+    // set once: a later rc=0 would reset a failure of an earlier run
+    expect(lines.filter((l) => /^rc=/.test(l))).toEqual(['rc=0']);
     for (const run of runs) expect(run).toMatch(/ \|\| rc=1$/);
     expect(lines.at(-1)).toBe('exit "$rc"');
-    // the job's limit holds the slowest runner class seen, with one heavy test running to its limit (docs/TESTING.md)
+    // the job's limit holds a runner 3.0x as slow as the fastest seen, with one heavy test running to its limit
+    // (docs/TESTING.md)
     expect(Number(job.entries.find((e) => e.key === 'timeout-minutes')?.value)).toBeGreaterThanOrEqual(75);
     // after the runtime bundle is built, in the job that installs Chromium
     const at_ = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
