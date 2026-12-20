@@ -180,7 +180,8 @@ describe('docs/architecture', () => {
     const prepare = fs.readFileSync('src/pipeline/stages/prepare.ts', 'utf8');
     const validate = prepare.slice(prepare.indexOf('export async function validateStage'));
     expect(validate.slice(0, validate.indexOf('\n}\n'))).toContain('assertEnginesCompatible()');
-    expect(fs.readFileSync('src/pipeline/runner.ts', 'utf8')).toContain("stage('validate', () => validateStage(c))");
+    // the runner's 'validate' stage calls validateStage first: a one-line callback, or the first statement of a block
+    expect(fs.readFileSync('src/pipeline/runner.ts', 'utf8')).toMatch(/stage\('validate', (?:async )?\(\) => (?:\{\s*(?:await )?)?validateStage\(c\)/);
     const w30 = section(register, 'W30');
     expect(w30).not.toMatch(/check runs before any stage/);
     expect(w30).toMatch(/"Every production runs it in its `validate` stage"\) is right/);
