@@ -10,8 +10,10 @@
  * and the commit it fails at (or a later complete review), and repeats are linked (DUPLICATE of, RECURRING of, SIMILAR
  * to) so that a claim is counted once. Coverage and Severity lines, the metrics block and the CLI are tested too.
  *
- * Fixtures are synthetic ledgers built here; git is a stub. No network: `graphify coverage` (gh GET) is never run here,
- * and `graphify verify` (a test run in a temporary worktree) is tested through its pure parts only.
+ * Fixtures are synthetic ledgers built here; git is a stub, except in the tests of the real ledger's history from the
+ * baseline commit (append-only versions, rule A frozen), which read the local git history and skip on a shallow clone.
+ * No network: `graphify coverage` (gh GET) is never run here, and `graphify verify` (a test run in a temporary worktree)
+ * is tested through its pure parts only.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -1088,6 +1090,90 @@ describe('Graphify ledger: metrics', () => {
     expect(head.byId.get('B-1')?.state).toBe('VERIFIED');
     expect(L.ruleAGrowth(base, head)).toEqual(['B-1']);
     expect(L.ruleAGrowth(base, base)).toEqual([]); // negative control: B-2 was rule A at the baseline
+  });
+});
+
+// ------------------------------------------------------------------ the real ledger's history from the baseline
+
+/**
+ * The baseline: the commit that added the Metrics block. Rule A (a fix and a quoted test found at HEAD) is frozen here,
+ * and every version of the ledger from here on is append-only against HEAD. Pull requests are merged with merge
+ * commits, so the SHA stays in the history of `main`.
+ */
+const BASELINE = '2183879afec310b0f5123ce487a21c5a70e1535f';
+
+/** How the rows of an older ledger version were rewritten in `head`: rows are appended to, never changed or removed. */
+function rewrites(older: string, head: string): string[] {
+  const now = new Map(L.rows(head).map((r) => [r.id, r]));
+  const out: string[] = [];
+  for (const r of L.rows(older)) {
+    const h = now.get(r.id);
+    if (!h) {
+      out.push(`${r.id}: row removed`);
+      continue;
+    }
+    if (h.whereRaw !== r.whereRaw) out.push(`${r.id}: Where changed`);
+    if (h.finding !== r.finding) out.push(`${r.id}: Finding changed`);
+    for (const k of ['classification', 'evidence', 'thread'] as const) if (!h[k].startsWith(r[k])) out.push(`${r.id}: ${k} not only appended to`);
+    if (h.resolved !== r.resolved && !(r.resolved === 'no' && h.resolved === 'yes')) out.push(`${r.id}: Resolved ${r.resolved} -> ${h.resolved}`);
+  }
+  return out;
+}
+
+describe('Graphify ledger: history from the baseline (needs the git history; CI checks out all of it)', () => {
+  const isShallow = shallow();
+  const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 2 ** 20 });
+
+  it('rewrites: an append is fine; a removed row, a changed Finding, an edited Evidence or a reopened thread is reported', () => {
+    const older = ledger({
+      reviews: [{ pr: 7, sha: 'c1c1c1c', intro: [COV({ findings: 2 })], rows: [R('B-1', 'STILL_OPEN', 'fixed in `c2c2c2c`', 'yes', '`src/a.ts`:1', 'x'), R('B-2', 'FALSE_POSITIVE')] }],
+    });
+    const rowsOf = (b1: string[], b2: string[] | null) => ledger({ reviews: [{ pr: 7, sha: 'c1c1c1c', intro: [COV({ findings: 2 })], rows: [b1, ...(b2 ? [b2] : [])] }] });
+    expect(rewrites(older, rowsOf(R('B-1', 'STILL_OPEN Later: FIXED_LATER in `c3c3c3c`', 'fixed in `c2c2c2c`. Correction: y', 'yes', '`src/a.ts`:1', 'x'), R('B-2', 'FALSE_POSITIVE')))).toEqual([]);
+    expect(rewrites(older, rowsOf(R('B-1', 'STILL_OPEN', 'fixed in `c2c2c2c`', 'yes', '`src/a.ts`:1', 'x'), null))).toEqual(['B-2: row removed']);
+    expect(rewrites(older, rowsOf(R('B-1', 'STILL_OPEN', 'fixed in `c2c2c2c`', 'yes', '`src/a.ts`:1', 'y'), R('B-2', 'FALSE_POSITIVE')))).toEqual(['B-1: Finding changed']);
+    expect(rewrites(older, rowsOf(R('B-1', 'STILL_OPEN', 'fixed in `c9c9c9c`', 'yes', '`src/a.ts`:1', 'x'), R('B-2', 'FALSE_POSITIVE')))).toEqual(['B-1: evidence not only appended to']);
+    expect(rewrites(older, rowsOf(R('B-1', 'STILL_OPEN', 'fixed in `c2c2c2c`', 'no', '`src/a.ts`:1', 'x'), R('B-2', 'FALSE_POSITIVE')))).toEqual(['B-1: Resolved yes -> no']);
+  });
+
+  it.skipIf(isShallow)('the baseline is the commit that added the Metrics block, and an ancestor of HEAD', () => {
+    const added = git('log', '--reverse', '--format=%H', '-S', L.METRICS_BEGIN, 'HEAD', '--', LEDGER).split('\n').filter(Boolean);
+    expect(added[0]).toBe(BASELINE);
+    expect(() => git('merge-base', '--is-ancestor', BASELINE, 'HEAD')).not.toThrow();
+  });
+
+  it.skipIf(isShallow)('every version of the ledger from the baseline on is append-only against HEAD', () => {
+    const head = fs.readFileSync(LEDGER, 'utf8');
+    const versions = [BASELINE, ...git('rev-list', '--ancestry-path', `${BASELINE}..HEAD`, '--', LEDGER).split('\n').filter(Boolean)];
+    const texts = versions.map((c) => git('show', `${c}:${LEDGER}`)).filter((t) => t.includes(L.METRICS_BEGIN));
+    expect(texts.length).toBeGreaterThanOrEqual(1);
+    expect(texts.flatMap((t, i) => rewrites(t, head).map((p) => `${versions[i].slice(0, 7)}: ${p}`))).toEqual([]);
+    // negative control: the baseline version against a HEAD whose P15-4 Evidence lost its Correction
+    const p154 = L.rows(head).find((r) => r.id === 'P15-4');
+    expect(p154?.evidence).toContain('Correction:');
+    const cut = head.replace(/ Correction: `dfce8ea` renamed the test[^|]*/, '');
+    expect(cut).not.toBe(head);
+    expect(rewrites(git('show', `${BASELINE}:${LEDGER}`), cut)).toEqual(['P15-4: evidence not only appended to']);
+  });
+
+  it.skipIf(isShallow)('rule A is frozen at the baseline: no row is VERIFIED by rule A at HEAD that was not at the baseline', () => {
+    const cache = new Map<string, string | null>();
+    const baseFiles = new Set(git('ls-tree', '-r', '--name-only', BASELINE).split('\n').filter(Boolean));
+    const baseSources = (f: string) => {
+      if (!cache.has(f)) cache.set(f, baseFiles.has(f) ? git('show', `${BASELINE}:${f}`) : null);
+      return cache.get(f) ?? null;
+    };
+    const base = L.model(git('show', `${BASELINE}:${LEDGER}`), baseSources);
+    const files = tracked();
+    const headSources = (f: string) => (files.has(f) ? fs.readFileSync(f, 'utf8') : null);
+    const text = fs.readFileSync(LEDGER, 'utf8');
+    expect(base.rows.filter((r) => r.ruleA).length).toBeGreaterThan(70); // the baseline's own test files were read
+    expect(L.ruleAGrowth(base, L.model(text, headSources))).toEqual([]);
+    // negative control: a title quoted later on G7-10 (FIXED, its test file named but no title) would grow rule A
+    const line = text.split('\n').find((l) => l.startsWith('| G7-10 |')) ?? '';
+    const at = line.lastIndexOf(' | ', line.lastIndexOf(' | ') - 1);
+    const quoted = `${line.slice(0, at)} Correction: \`tests/graphify-ledger.test.ts\` "nextId gives the next P<pr>-<n> of a pull request"${line.slice(at)}`;
+    expect(L.ruleAGrowth(base, L.model(text.replace(line, quoted), headSources))).toEqual(['G7-10']);
   });
 });
 
