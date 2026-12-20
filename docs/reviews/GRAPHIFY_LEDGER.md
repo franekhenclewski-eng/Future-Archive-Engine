@@ -43,6 +43,7 @@ checks the format of this file.
   this ledger in the order of Graphify's list; our comment on that pull request uses them. P11-n to P14-n are the
   findings of Dependabot's pull requests 11 to 14, numbered the same way (pull request 10 has none); our replies in
   their threads, posted on 2026-12-18, use them. P16-n are the findings of pull request 16, numbered the same way; our
+  comment on that pull request uses them. P17-n are the findings of pull request 17, numbered the same way; our
   comment on that pull request uses them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
@@ -51,11 +52,11 @@ checks the format of this file.
   for the notes of 2026-12-18; for a NEEDS_REPRODUCTION, the sources searched that day); it has not been posted as a
   reply. The rows of pull requests 11 to 14 were classified by this ledger at the reviewed heads; the replies posted
   in their threads on 2026-12-18 give the same classifications (see "Open").
-- **Evidence**: the fix commit and its regression test, or the test or probe that pins a false positive. Test titles
-  are quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`;
-  those in review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull
-  requests 11 to 14, as they read at `f13564f`; those of pull request 16, as they read at `274657e`. A probe test kept in a
-  scratch copy, not committed, is named as such.
+- **Evidence**: the fix commit and its regression test, or the test or probe that pins a false positive. Test titles are
+  quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`; those in
+  review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull requests 11 to 14,
+  as they read at `f13564f`; those of pull request 16, as they read at `274657e`; those of pull request 17, as they read
+  at `2c2bb85`. A probe test kept in a scratch copy, not committed, is named as such.
 - **Thread**: the inline review thread (`r…`), the pull request comment that classified a summary finding, the pull
   request description that recorded the outcome, or "summary only" when the finding was only in Graphify's summary
   and no reply answered it.
@@ -65,11 +66,11 @@ checks the format of this file.
 
 ## Scope
 
-- The reviews of pull requests 1 to 16: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
+- The reviews of pull requests 1 to 17: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14
   (`f2cdd18`, `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase:
-  `5fabd7e`, `7111574`, `2ae3a84`) and reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`): 224 findings as Graphify
-  counted them, in 187 rows. A row is one distinct finding (a row whose text is lost may hold a
+  `5fabd7e`, `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and review 1 of PR #17 (`2c2bb85`):
+  225 findings as Graphify counted them, in 188 rows. A row is one distinct finding (a row whose text is lost may hold a
   group); a repeat of it in a later review of the same pull request is named in that review's header and in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
   and PR #6 descriptions). They were not raised in a pull request review.
@@ -104,6 +105,24 @@ Claims raised more than once. Check a new finding against this table first.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" |
+
+## Pull request 17
+
+Stage labels aligned with the nine global stages of `docs/GLOBAL_ROADMAP.md`, and this ledger's rows for review 2 of
+pull request 16 and for pull requests 12 to 14 after their rebase. Our triage is in the pull request comment
+[7882552602](https://github.com/franekhenclewski-eng/future-archive-engine/pull/17#issuecomment-7882552602).
+
+### Review 1 of `2c2bb85`
+
+Reviewed SHA `2c2bb85dc0a5e2babf79807abfc88453647adf6f`, after our request 7882421984. Summary review 6428895491, no
+inline review; check run 156117229139 ("Graphify", success): 3/5, "review before merging", high impact; formal
+verification 0 of 1 changed functions verified (1 vacuous). Graphify inspected 168 of 199 changed source files (31 not
+read, the 165 non-source files not reviewed), ran no tests, and noted that the pull request changes `CLAUDE.md` (only
+the label "Stage III Part VI (global stage 4) brief"). Graphify reported 1 finding (1 P2 risk).
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P17-1 | `src/engines/character/system/gate.ts`:148, `characterGate` (C12) | C12 (lighting compatibility) is unblocked by the criterion J flag alone, so `stage1Accepted: true` reports lighting as ready to measure while no lighting acceptance is recorded | FALSE_POSITIVE | The condition is the same at `b4047b0` (line 144) and has been since `805c5d7`; this pull request rewrote only the label text of the method, the evidence and the doc comment. `stage1Accepted` records the acceptance of internal Stage 1 through its human review (criterion J), and that acceptance covers internal Stage 1 as a whole, its lighting included: `docs/ACCEPTANCE_GATE.md` "Verdict (2026-12-06): internal Stage 1 is accepted" (the look library with its lighting rigs is part of criterion A); `docs/character-system/STAGE2_QUALITY_GATE_STATUS.md` (C12) "Internal Stage 1 lighting is accepted, so this is no longer blocked"; `docs/character-system/VISUAL_QUALITY.md` (C12 and C13 stay `blocked` until internal Stage 1 J is accepted). With the flag set, C12 is `not-measured`, not passed, and the verdict stays `not-ready`. Pinned by `tests/character-system.test.ts` "never accepts on structure alone; internal Stage 1 (global stage 1) dependencies show as blocked while J is open", which passes at `2c2bb85` | [comment 7882552602](https://github.com/franekhenclewski-eng/future-archive-engine/pull/17#issuecomment-7882552602) | n/a |
 
 ## Pull request 16
 

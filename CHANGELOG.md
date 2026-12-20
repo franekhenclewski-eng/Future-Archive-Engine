@@ -41,8 +41,10 @@ numbered section means it is not tagged; tags and releases are the owner's.
   rows). Three are new and STILL_OPEN at their heads, not fixed because the updates are declined: P12-2 (TypeScript
   7.0.2 fails the typecheck, TS7022 in `contact4.ts`), P13-2 (opentype.js 2 `loadSync` returns `undefined`, so
   caption generation fails) and P14-2 (the Node 26 types accept APIs that the Node 22 runtime lacks). Each new thread
-  has our reply and stays unresolved until the owner decides. The ledger holds 187 rows for 224 findings; 17 rows
-  (41 findings) are open.
+  has our reply and stays unresolved until the owner decides.
+- Review 1 of pull request 17 (`2c2bb85`, 3/5) raised one risk, P17-1: the character gate's C12 is unblocked by the
+  criterion J flag alone. FALSE_POSITIVE: that acceptance is the acceptance of internal Stage 1 with its lighting, and
+  C12 stays `not-measured`. The ledger holds 188 rows for 225 findings; 17 rows (41 findings) are open.
 
 ### Dependency updates
 
