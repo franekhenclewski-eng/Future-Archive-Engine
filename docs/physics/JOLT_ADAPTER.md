@@ -121,6 +121,9 @@ list for any adapter.
 | an initial velocity above the caps | `<body>: initial angular speed 500 rad/s is above the Jolt cap of 188.5 rad/s (…)` | Jolt would clamp it |
 
 Nothing is dropped or replaced silently: a spec feature is either mapped, refused here, or reported as a warning.
+One limit shows only during the run: a collision step whose contact manifolds reach Jolt's capacity of 10 240 stops
+the run with `<n> contact manifolds in one collision step reached Jolt's capacity of 10240 by t = <t> s …`, because
+Jolt would drop the contacts past it without reporting them ([Memory and limits](#memory-and-limits)).
 
 ## Approximations (warnings in the result)
 
@@ -278,6 +281,12 @@ Everything in the record passes FAE's physical QC on both solvers except the row
 scene Jolt is faster per step (its median is 0.2–0.9 × Rapier's); from about 200 bodies it is slower (1.4 × at 200,
 4 × at 1000 cubes).
 
+A third to a half of Jolt's time per step on the 1000-cube pile is spent in the adapter, not in Jolt: its JavaScript
+contact listener sets FAE's friction and restitution rule and records every contact manifold. In a probe of that pile
+over 1.5 s (two rounds, load average about 6), Jolt through the adapter took 23.5–24.2 ms per step, Jolt without the
+listener 12.5–15.2 ms, and Rapier 7.5–8.5 ms. Without the listener Jolt combines friction by its own rule, so FAE
+cannot use that configuration; the probe only shows where the time goes.
+
 ### What the benchmarks found
 
 - **Rapier caps speeds silently.** A Rapier body's linear speed is clamped to 400 m/s after its first step, and its
@@ -296,7 +305,8 @@ scene Jolt is faster per step (its median is 0.2–0.9 × Rapier's); from about 
 - **Joint chains.** On the ten-link chain with 4 iterations, Jolt's joints open up to 7.15 mm (P04 fails); Rapier's
   to 3.07 mm. At the hinge limit, Jolt's door rebounds from 90° and is at 61° by 5 s; Rapier's stays at the limit.
 - **Large piles.** Neither engine brings 1000 cubes to rest in 3 s, and both leave resting overlaps above 5 mm.
-  Jolt is 4 × slower per step there, its contacts reach 268 mm of penetration in the collapse, and it creates more
+  Jolt through the adapter is 4 × slower per step there (a third to a half of it in the adapter's contact listener,
+  above), its contacts reach 268 mm of penetration in the collapse, and it creates more
   energy (450 J against 230 J between two samples). Rapier's dropped columns stay standing (highest centre 1.55 m);
   Jolt's collapse (0.83 m). The 200-cube pile settles on both.
 - **P02 on Rapier piles reads more than the geometry.** In the 200-cube pile, 43 resting pairs have an
@@ -365,8 +375,17 @@ scene Jolt is faster per step (its median is 0.2–0.9 × Rapier's); from about 
   About six worlds fit at once. FAE runs one at a time and disposes it after the run.
 - The test creates, snapshots, restores and disposes 200 worlds. The free heap after the last cycle is not below the
   free heap after cycle 10, and a live world measurably holds memory.
-- Limits are Jolt's defaults: 10 240 bodies (refused above), 65 536 body pairs and 10 240 contact constraints. Past the
-  pair or contact limits Jolt drops contacts. No benchmark comes near them.
+- Limits are Jolt's defaults: 10 240 bodies (refused above), 65 536 body pairs and 10 240 contact constraints
+  (`JOLT_MAX_CONTACT_CONSTRAINTS`, which also sizes Jolt's contact cache). Past the pair or contact limits Jolt drops
+  contacts without a callback or an error the binding exposes. No benchmark comes near them, but a flat grid of
+  50 × 50 small cubes 5 mm apart on a floor does: about 12 200 contact manifolds in one step, and 399 cubes fell
+  through the floor within 0.5 s (Rapier: none; 45 × 45 cubes lost none on Jolt).
+  - The adapter counts the contact manifolds of every collision step (each one is a contact listener call) and stops
+    the run with an error once they reach the capacity. The instance stays unusable, `dispose()` frees it, and
+    `simulate` frees it as it does after any failed run.
+  - The body-pair limit cannot be observed through the binding, so it stays unchecked.
+- `simulate` disposes the instance when a run fails part way (a step, a sample or a checkpoint callback throws).
+  Before this, three failed runs held 61 MB of the fixed heap until the process ended.
 - **Recovery.** An error inside WebAssembly (an abort such as out of memory, a trap, or an exception thrown through
   a callback) leaves the module unusable. That module is discarded, and the next `loadJolt()` instantiates a fresh
   one. A failed load is not cached, so the next call retries, as `loadRapier()` does.
@@ -398,7 +417,8 @@ scene Jolt is faster per step (its median is 0.2–0.9 × Rapier's); from about 
 
   Promotion would need:
   - a settling-pile scenario that both solvers pass (the 1000-cube pile of the controlled benchmarks settles on
-    neither, and Jolt is 4 × slower there);
+    neither, and Jolt through the adapter is 4 × slower there, a third to a half of it in the adapter's contact
+    listener);
   - joint chains within P04 at the iterations FAE uses (Jolt's ten-link chain opens 7.15 mm at 4);
   - a cross-platform determinism story: a deterministic build, or a rule never to share Jolt caches between
     machines;
@@ -410,7 +430,7 @@ scene Jolt is faster per step (its median is 0.2–0.9 × Rapier's); from about 
 
 ## Tests
 
-`tests/physics-jolt.test.ts` (32 tests):
+`tests/physics-jolt.test.ts` (38 tests):
 - loading with a mocked module: retry after a failed load, a missing package named in the error, refusal before
   loading, a module discarded after a WebAssembly error;
 - capabilities and refusals;
@@ -420,4 +440,9 @@ scene Jolt is faster per step (its median is 0.2–0.9 × Rapier's); from about 
 - determinism and checkpoint resume (with windowed joints);
 - reset, snapshot refusals, and 200 worlds without heap growth;
 - regressions: gyroscopic precession, spherical motors (swing and twist), hinge and slider limits that do not contain
-  the start, per-collider friction, low-speed bounce, contact events.
+  the start, per-collider friction, low-speed bounce, contact events;
+- the contact capacity: a world that reaches it is stopped with an error, one just below it runs, and the heap is
+  freed either way; a run that fails part way frees its world;
+- mappings checked against the analytic values and against Rapier: substeps, linear and angular damping, mass
+  overrides, force motors, kinematic paths, time-windowed joints on a body whose centre of mass is off its origin,
+  `collideConnected`, the sign of resting penetrations and the order of the events within a step.

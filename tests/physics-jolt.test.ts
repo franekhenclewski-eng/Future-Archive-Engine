@@ -4,15 +4,26 @@
  * snapshot/restore and reset, memory over many worlds, and regressions for mapping bugs found while building it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { joltAdapter, joltRefusals, loadJolt, JOLT_CAPABILITIES, JOLT_MAX_BODIES, JOLT_MIN_RESTITUTION_SPEED, JOLT_PENETRATION_SLOP, JOLT_VERSION } from '../src/engines/physics/adapters/jolt.js';
+import {
+  joltAdapter,
+  joltRefusals,
+  loadJolt,
+  JOLT_CAPABILITIES,
+  JOLT_MAX_BODIES,
+  JOLT_MAX_CONTACT_CONSTRAINTS,
+  JOLT_MIN_RESTITUTION_SPEED,
+  JOLT_PENETRATION_SLOP,
+  JOLT_VERSION,
+} from '../src/engines/physics/adapters/jolt.js';
 import { rapierAdapter } from '../src/engines/physics/adapters/rapier.js';
-import { parseWorld, type PhysicsWorldInput, type PhysicsWorldSpec } from '../src/engines/physics/contracts.js';
+import { parseWorld, type ContactEvent, type PhysicsWorldInput, type PhysicsWorldSpec } from '../src/engines/physics/contracts.js';
 import { jointMetrics } from '../src/engines/physics/qc.js';
 import { SCENARIOS, runScenario } from '../src/engines/physics/scenarios.js';
 import { simulate } from '../src/engines/physics/simulate.js';
 import { refusalsOf, type SolverInstance } from '../src/engines/physics/solver.js';
 import { DEFAULT_SOLVER, SOLVERS, solverAdapter } from '../src/engines/physics/solvers.js';
 import { stateHash } from '../src/engines/physics/fingerprint.js';
+import { samplePath } from '../src/engines/physics/time.js';
 
 const T = 60_000;
 const JOLT = { adapter: joltAdapter };
@@ -584,6 +595,282 @@ describe('Jolt adapter: regressions found while building it', () => {
       expect(jolt.warnings).toContain(`restitution acts on approach speeds above ${JOLT_MIN_RESTITUTION_SPEED} m/s only: a slower impact does not bounce (Rapier has no threshold)`);
       // 0.2 mm: impact 0.06 m/s, under the threshold: no bounce, as the warning says
       expect((await rebound(0.0002)).up).toBeLessThan(0.01);
+    },
+    T,
+  );
+});
+
+describe('Jolt adapter: review findings', () => {
+  /** n × n cubes resting on the floor 5 mm apart: about n² floor contacts and 4n² neighbour (speculative) contacts */
+  const grid = (n: number, durationS: number): PhysicsWorldInput => ({
+    id: `grid-${n}`,
+    time: { durationS, sampleHz: 60 },
+    record: { contacts: false, energy: false },
+    bodies: [
+      { id: 'ground', motion: 'fixed', position: [0, -0.5, 0], colliders: [{ shape: { type: 'box', halfExtents: [50, 0.5, 50] }, material: 'concrete' }] },
+      ...Array.from({ length: n * n }, (_, i) => ({
+        id: `c${i}`,
+        motion: 'dynamic' as const,
+        position: [(Math.floor(i / n) - n / 2) * 0.105, 0.051, ((i % n) - n / 2) * 0.105] as [number, number, number],
+        colliders: [{ shape: { type: 'box' as const, halfExtents: [0.05, 0.05, 0.05] as [number, number, number] }, material: 'polycarbonate' }],
+      })),
+    ],
+  });
+
+  it(
+    'stops a run whose contacts reach the contact capacity of Jolt instead of dropping contacts silently, and frees the world',
+    async () => {
+      const J = await loadJolt();
+      const free = () => J.JoltInterface.prototype.sGetFreeMemory();
+      expect(new J.JoltSettings().mMaxContactConstraints).toBe(JOLT_MAX_CONTACT_CONSTRAINTS);
+      // 45 × 45: about 9 900 contact manifolds per step, under the capacity: it runs and every cube stays on the floor
+      const under = await simulate(grid(45, 0.05), JOLT);
+      expect(Math.min(...Object.entries(under.samples.at(-1)!.bodies).map(([id, b]) => (id === 'ground' ? Infinity : b.p[1])))).toBeGreaterThan(0.04);
+      // 50 × 50: about 12 200; Jolt dropped the floor contacts past 10 240 and 399 cubes fell through the floor in 0.5 s
+      const before = free();
+      await expect(simulate(grid(50, 0.05), JOLT)).rejects.toThrow(/contact manifolds in one collision step reached Jolt's capacity of 10240/);
+      expect(free()).toBeGreaterThanOrEqual(before);
+      // the module is still usable
+      expect((await simulate(scenario('a1-free-fall').spec, JOLT)).nonFinite).toBe(false);
+    },
+    T,
+  );
+
+  it(
+    'frees the world of a run that fails part way (simulate disposes the instance on an error)',
+    async () => {
+      const J = await loadJolt();
+      const free = () => J.JoltInterface.prototype.sGetFreeMemory();
+      const spec = parseWorld(rigidMixed);
+      await simulate(spec, { ...JOLT, checkpointSteps: [10], onCheckpoint: () => {} });
+      const before = free();
+      for (let i = 0; i < 3; i++)
+        await expect(
+          simulate(spec, {
+            ...JOLT,
+            checkpointSteps: [10],
+            onCheckpoint: () => {
+              throw new Error('disk full');
+            },
+          }),
+        ).rejects.toThrow('disk full');
+      // each leaked world would hold about 20 MB of the fixed 128 MB heap
+      expect(free()).toBeGreaterThanOrEqual(before);
+    },
+    T,
+  );
+
+  it(
+    'maps substeps, damping, mass overrides, force motors and kinematic paths as Rapier and the analytic values do',
+    async () => {
+      const both = async (spec: PhysicsWorldInput) => ({ jolt: await simulate(spec, JOLT), rapier: await simulate(spec) });
+      // substeps: 240 Hz × 4 collision steps is semi-implicit Euler at 1/960 s
+      const fall = await simulate({ id: 'fall', time: { durationS: 1, substeps: 4 }, bodies: [{ ...ground, id: 'b', motion: 'dynamic', position: [0, 10, 0] }] }, JOLT);
+      expect(fall.samples.at(-1)!.bodies.b.p[1]).toBeCloseTo(10 - (9.80665 * 961) / 960 / 2, 4);
+      // damping: Jolt's v·(1 − c·dt) per step, within 0.5 % of Rapier's v / (1 + c·dt)
+      const damp = await both({
+        id: 'damp',
+        gravity: [0, 0, 0],
+        time: ONE_SECOND,
+        bodies: [
+          {
+            id: 'b',
+            motion: 'dynamic',
+            position: [0, 1, 0],
+            linearVelocity: [2, 0, 0],
+            angularVelocity: [0, 3, 0],
+            linearDamping: 0.5,
+            angularDamping: 1,
+            colliders: [{ shape: { type: 'sphere', radius: 0.1 }, material: 'steel' }],
+          },
+        ],
+      });
+      const [dj, dr] = [damp.jolt.samples.at(-1)!.bodies.b, damp.rapier.samples.at(-1)!.bodies.b];
+      expect(dj.v[0]).toBeCloseTo(2 * (1 - 0.5 / 240) ** 240, 3);
+      expect(dj.w[1]).toBeCloseTo(3 * (1 - 1 / 240) ** 240, 3);
+      expect(Math.abs(dj.v[0] - dr.v[0])).toBeLessThan(0.005);
+      expect(Math.abs(dj.w[1] - dr.w[1])).toBeLessThan(0.01);
+      // massKg: the spec's mass (kinetic energy ½·3·2²) and the shape's inertia scaled to it (a spinning compound body)
+      const mass = await both({
+        id: 'mass',
+        gravity: [0, 0, 0],
+        time: { durationS: 0.1 },
+        bodies: [
+          { id: 'ball', motion: 'dynamic', position: [0, 1, 0], massKg: 3, linearVelocity: [2, 0, 0], colliders: [{ shape: { type: 'sphere', radius: 0.1 }, material: 'steel' }] },
+          {
+            id: 'dumbbell',
+            motion: 'dynamic',
+            position: [5, 1, 0],
+            massKg: 3,
+            angularVelocity: [0, 0, 2],
+            colliders: [
+              { shape: { type: 'sphere', radius: 0.1 }, material: 'steel', offset: { position: [0.3, 0, 0], rotation: [0, 0, 0, 1] } },
+              { shape: { type: 'sphere', radius: 0.1 }, material: 'aluminium', offset: { position: [-0.3, 0, 0], rotation: [0, 0, 0, 1] } },
+            ],
+          },
+        ],
+      });
+      const ke = (r: Awaited<ReturnType<typeof simulate>>) => r.samples[0].kinetic!;
+      expect(ke(mass.rapier)).toBeGreaterThan(6.1);
+      expect(Math.abs(ke(mass.jolt) - ke(mass.rapier))).toBeLessThan(1e-3);
+      // a force-model hinge motor (N·m/rad) holds a 2 kg, 1 m arm against gravity: static sag m·g·L/2 / k
+      const arm = await both({
+        id: 'arm',
+        time: { durationS: 2 },
+        bodies: [
+          { id: 'base', motion: 'fixed', position: [0, 1, 0], colliders: [{ shape: { type: 'sphere', radius: 0.01 }, material: 'steel', collidesWith: [] }] },
+          { id: 'arm', motion: 'dynamic', position: [0.5, 1, 0], massKg: 2, colliders: [{ shape: { type: 'box', halfExtents: [0.5, 0.02, 0.02] }, material: 'aluminium', collidesWith: [] }] },
+        ],
+        joints: [{ id: 'h', type: 'revolute', bodyA: 'base', bodyB: 'arm', anchor: [0, 1, 0], axis: [0, 0, 1], motor: { target: 0, stiffness: 200, damping: 20, model: 'force' } }],
+      });
+      const sag = 1 - 0.5 * Math.sin(9.80665 / 200);
+      expect(Math.abs(arm.jolt.samples.at(-1)!.bodies.arm.p[1] - sag)).toBeLessThan(0.001);
+      expect(Math.abs(arm.jolt.samples.at(-1)!.bodies.arm.p[1] - arm.rapier.samples.at(-1)!.bodies.arm.p[1])).toBeLessThan(0.001);
+      // a kinematic body is where FAE's path sampler puts it, position and rotation, at every sample
+      const yaw = (a: number): [number, number, number, number] => [0, Math.sin(a / 2), 0, Math.cos(a / 2)];
+      const keys = [
+        { t: 0, position: [0, 1, 0] as [number, number, number], rotation: yaw(0) },
+        { t: 1, position: [2, 1, 1] as [number, number, number], rotation: yaw(1) },
+      ];
+      const path = await simulate(
+        {
+          id: 'path',
+          gravity: [0, 0, 0],
+          time: { durationS: 1, sampleHz: 4 },
+          bodies: [{ id: 'k', motion: 'kinematic', position: [0, 1, 0], path: keys, colliders: [{ shape: { type: 'box', halfExtents: [0.1, 0.1, 0.1] }, material: 'steel' }] }],
+        },
+        JOLT,
+      );
+      expect(path.samples.length).toBe(5);
+      for (const s of path.samples) {
+        const want = samplePath(keys, s.t);
+        want.position.forEach((x, i) => expect(s.bodies.k.p[i]).toBeCloseTo(x, 5));
+        want.rotation.forEach((x, i) => expect(s.bodies.k.q[i]).toBeCloseTo(x, 5));
+      }
+    },
+    T,
+  );
+
+  it(
+    'holds a time-windowed joint on a body whose centre of mass is off its origin, as Rapier does',
+    async () => {
+      // a kinematic hand lifts a hammer-like tool (the heavy head 0.25 m off the tool's origin) by a joint made at 0.1 s
+      type WindowInput = NonNullable<NonNullable<PhysicsWorldInput['joints']>[number]['window']>;
+      const carry = (type: 'fixed' | 'spherical', window: WindowInput) => ({
+        id: 'carry',
+        time: ONE_SECOND,
+        bodies: [
+          {
+            id: 'hand',
+            motion: 'kinematic' as const,
+            position: [0, 0.5, 0] as [number, number, number],
+            path: [
+              { t: 0, position: [0, 0.5, 0] as [number, number, number] },
+              { t: 0.2, position: [0, 0.5, 0] as [number, number, number] },
+              { t: 1, position: [0.4, 0.9, 0] as [number, number, number] },
+            ],
+            colliders: [{ shape: { type: 'sphere' as const, radius: 0.03 }, material: 'steel', collidesWith: [] }],
+          },
+          {
+            id: 'tool',
+            motion: 'dynamic' as const,
+            position: [0, 0.45, 0] as [number, number, number],
+            colliders: [
+              { shape: { type: 'box' as const, halfExtents: [0.02, 0.02, 0.02] as [number, number, number] }, material: 'aluminium', collidesWith: [] },
+              {
+                shape: { type: 'box' as const, halfExtents: [0.05, 0.05, 0.05] as [number, number, number] },
+                material: 'steel',
+                collidesWith: [],
+                offset: { position: [0.25, 0, 0] as [number, number, number], rotation: [0, 0, 0, 1] as [number, number, number, number] },
+              },
+            ],
+          },
+        ],
+        joints: [{ id: 'grip', type, bodyA: 'hand', bodyB: 'tool', anchor: [0, 0.48, 0] as [number, number, number], window }],
+      });
+      for (const [type, window] of [
+        ['fixed', { fromS: 0.1 }],
+        ['fixed', { fromS: 0.1, snapY: 0.47 }],
+        ['fixed', { fromS: 0.1, attach: 'initial' }],
+        ['spherical', { fromS: 0.1, attach: 'initial' }],
+      ] as const) {
+        const spec = carry(type, window);
+        const j = (await simulate(spec, JOLT)).samples.at(-1)!.bodies.tool.p;
+        const r = (await simulate(spec)).samples.at(-1)!.bodies.tool.p;
+        // measured: 1.6–4.4 mm apart; a frame or anchor mapped wrong puts the tool 4–25 cm off
+        expect(Math.hypot(j[0] - r[0], j[1] - r[1], j[2] - r[2])).toBeLessThan(0.01);
+      }
+    },
+    T,
+  );
+
+  it(
+    'keeps jointed bodies from colliding unless collideConnected, and reports resting contacts as small positive penetrations',
+    async () => {
+      // two overlapping boxes on a ball joint, no gravity: without contact between them they stay where they are
+      const pair = (collideConnected: boolean) =>
+        simulate(
+          {
+            id: 'pair',
+            gravity: [0, 0, 0],
+            time: { durationS: 0.5 },
+            bodies: [
+              { id: 'a', motion: 'dynamic', position: [0, 1, 0], colliders: [{ shape: { type: 'box', halfExtents: [0.1, 0.1, 0.1] }, material: 'steel' }] },
+              { id: 'b', motion: 'dynamic', position: [0.15, 1, 0], colliders: [{ shape: { type: 'box', halfExtents: [0.1, 0.1, 0.1] }, material: 'steel' }] },
+            ],
+            joints: [{ id: 'j', type: 'spherical', bodyA: 'a', bodyB: 'b', anchor: [0.075, 1, 0], collideConnected }],
+          },
+          JOLT,
+        );
+      const gap = (r: Awaited<ReturnType<typeof pair>>) => {
+        const s = r.samples.at(-1)!.bodies;
+        return Math.hypot(...s.a.p.map((x, k) => x - s.b.p[k]));
+      };
+      expect(gap(await pair(false))).toBeCloseTo(0.15, 4);
+      expect(gap(await pair(true))).not.toBeCloseTo(0.15, 3);
+      // a box resting on the floor: an engine-reported penetration of 0 to the 1 mm slop, at almost every step
+      const rest = await simulate(
+        {
+          id: 'rest',
+          time: ONE_SECOND,
+          bodies: [ground, { ...ground, id: 'box', motion: 'dynamic', position: [0, 0.1, 0], colliders: [{ shape: { type: 'box', halfExtents: [0.1, 0.1, 0.1] }, material: 'steel' }] }],
+        },
+        JOLT,
+      );
+      const c = rest.contacts.find((p) => p.a === 'box' && p.b === 'ground')!;
+      expect(c.steps).toBeGreaterThan(230);
+      expect(c.lastPenetration).toBeGreaterThanOrEqual(0);
+      expect(c.maxPenetration).toBeLessThan(2 * JOLT_PENETRATION_SLOP);
+    },
+    T,
+  );
+
+  it(
+    'orders the events of one step by type, then by pair, whatever order Jolt reports the contacts in',
+    async () => {
+      // five boxes, created in reverse name order, land on the floor in the same step
+      const r = await simulate(
+        {
+          id: 'landing',
+          time: { durationS: 0.5 },
+          bodies: [
+            ground,
+            ...['e', 'd', 'c', 'b', 'a'].map((id, i): BodyInput => ({
+              id,
+              motion: 'dynamic',
+              position: [i * 0.5, 0.3, 0],
+              colliders: [{ shape: { type: 'box', halfExtents: [0.1, 0.1, 0.1] }, material: 'steel' }],
+            })),
+          ],
+        },
+        JOLT,
+      );
+      const order = (x: ContactEvent, y: ContactEvent) => x.type.localeCompare(y.type) || x.a.localeCompare(y.a) || x.b.localeCompare(y.b);
+      const landing = r.events.filter((e) => e.t === r.events[0].t);
+      expect(landing.map((e) => `${e.type} ${e.a}/${e.b}`)).toEqual(['start a/ground', 'start b/ground', 'start c/ground', 'start d/ground', 'start e/ground']);
+      const steps = new Map<number, ContactEvent[]>();
+      for (const e of r.events) steps.set(e.t, [...(steps.get(e.t) ?? []), e]);
+      for (const same of steps.values()) expect(same).toEqual([...same].sort(order));
     },
     T,
   );

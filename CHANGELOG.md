@@ -187,13 +187,17 @@ Decision (Section 6.4): adopt Jolt Physics through an isolated, optional adapter
   - Convex radius 0, gyroscopic force on, a restitution threshold of 0.1 m/s and 1 mm allowed penetration.
   - Bit-exact snapshot and restore, including time-windowed joints.
   - Every WebAssembly object freed.
+  - A collision step whose contact manifolds reach Jolt's capacity (10 240) stops the run with an error. Jolt drops
+    the contacts past it without reporting them: on a flat grid of 50 × 50 cubes, 399 fell through the floor.
+- `simulate` disposes the instance when a run fails part way, for every adapter. Three failed Jolt runs had held
+  61 MB of Jolt's fixed heap.
 - `src/engines/physics/solvers.ts` (`SOLVERS`, `DEFAULT_SOLVER = 'rapier'`, `solverAdapter`). The optional
   `SolverAdapter.refusals` member and `refusalsOf`.
 - The physics CLI's `bench` and `run` take `--solver rapier|jolt`. `bench` lists a scenario the solver refuses as
   REFUSED, with the reasons. `--solver` without a name is an error.
 - Physics engine contract 1.0.0 → 1.1.0 (additive). The engine version 0.2.0, which every Part I fingerprint hashes,
   is unchanged, as is every Rapier result.
-- `tests/physics-jolt.test.ts` (32 tests). Jolt runs 10 of the 15 benchmark scenarios and passes all 10, with the
+- `tests/physics-jolt.test.ts` (38 tests). Jolt runs 10 of the 15 benchmark scenarios and passes all 10, with the
   Rapier tests' tolerances, and refuses c2, e1, e2, f1 and f2. Recorded open difference: a 40-box rubber pile settles
   more slowly in Jolt than in Rapier.
 - Resource registry: `jolt-physics` moves to ALREADY AVAILABLE (optional, opt-in). The global audit, cross-stage
@@ -202,8 +206,9 @@ Decision (Section 6.4): adopt Jolt Physics through an isolated, optional adapter
   writes `docs/physics/benchmarks/jolt-vs-rapier.json`; results and findings in
   [docs/physics/JOLT_ADAPTER.md](docs/physics/JOLT_ADAPTER.md). Measured, not changed: Rapier silently caps speeds at
   400 m/s (and about 0.25π/dt rad/s); Rapier's CCD flag changed nothing in the tunnelling sweep, while Jolt tunnels
-  through a 5 mm wall from 30 m/s without CCD and stops with it; Jolt fails P04 on a ten-link maximal chain and is
-  4 × slower than Rapier on a 1000-cube pile; P02 reads Rapier's engine-reported penetration, which in a 200-cube pile
+  through a 5 mm wall from 30 m/s without CCD and stops with it; Jolt fails P04 on a ten-link maximal chain and,
+  through the adapter, is 4 × slower than Rapier on a 1000-cube pile, a third to a half of it in the adapter's
+  JavaScript contact listener; P02 reads Rapier's engine-reported penetration, which in a 200-cube pile
   is up to 25.5 mm where the geometry overlaps 3.4 mm; the Rapier adapter's `restore` does not validate a snapshot (a
   cut or foreign snapshot ends in a `TypeError`), where Jolt's refuses all four corrupt cases. No solver default,
   flag or output changes.

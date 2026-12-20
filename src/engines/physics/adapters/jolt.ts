@@ -23,6 +23,8 @@
  *   turn, more than JOLT_MAX_BODIES bodies, an initial velocity above Jolt's speed caps (1e4 m/s, and a quarter turn
  *   per collision step: 0.25π·stepHz·substeps rad/s; a body that reaches them later is clamped. Rapier clamps silently
  *   at 400 m/s and about 0.25π/dt rad/s, measured in docs/physics/JOLT_ADAPTER.md, "Controlled benchmarks");
+ * - stopped with an error during the run: a collision step whose contact manifolds reach Jolt's capacity
+ *   (JOLT_MAX_CONTACT_CONSTRAINTS), past which Jolt would drop contacts silently;
  * - friction pairs combine by the mean and restitution by the larger value (FAE's rule, materials.ts), set per contact
  *   in a contact listener: Jolt's own friction rule is the geometric mean;
  * - `solver.iterations` are Jolt's velocity steps; `solver.contactHz` has no Jolt equivalent (Jolt corrects
@@ -77,6 +79,13 @@ export const JOLT_VERSION = '1.1.2';
 export const JOLT_BUILD = 'wasm-compat';
 /** Jolt's limit on bodies in one world (JoltSettings.mMaxBodies, its default); a spec with more is refused */
 export const JOLT_MAX_BODIES = 10240;
+/**
+ * contact manifolds Jolt holds in one collision step (JoltSettings.mMaxContactConstraints, its default; its manifold
+ * cache is sized by it too). Past it Jolt drops contacts without a callback or an error the binding exposes: a flat
+ * grid of 50 × 50 cubes 5 mm apart (about 12 200 manifolds) lost 399 cubes through the floor in 0.5 s. The adapter
+ * counts the manifolds of every collision step and stops the run when they reach it.
+ */
+export const JOLT_MAX_CONTACT_CONSTRAINTS = 10240;
 /** penetration Jolt allows before it corrects positions, m (Jolt's default 0.02 m; Rapier's allowed linear error is 5 mm) */
 export const JOLT_PENETRATION_SLOP = 0.001;
 /**
@@ -412,6 +421,7 @@ function build(J: J, spec: PhysicsWorldSpec): Built {
   settings.mBroadPhaseLayerInterface = bp;
   settings.mObjectVsBroadPhaseLayerFilter = new J.ObjectVsBroadPhaseLayerFilterTable(bp, 2, pairs, nL);
   settings.mMaxBodies = JOLT_MAX_BODIES;
+  settings.mMaxContactConstraints = JOLT_MAX_CONTACT_CONSTRAINTS;
   settings.mMaxWorkerThreads = 0;
   // the interface takes the three filter objects: Jolt.destroy(ji) frees them (never destroy them here)
   const ji = new J.JoltInterface(settings);
@@ -776,10 +786,13 @@ function instance(b: Built, spec: PhysicsWorldSpec, stepIndex0: number, live0: A
   const substeps = spec.time.substeps;
   let stepIndex = stepIndex0;
   let dead: string | undefined;
+  /** why the world's state can no longer be trusted (the module is fine and dispose() frees the world) */
+  let invalid: string | undefined;
   let disposed = false;
   const usable = () => {
     if (disposed) throw new Error('jolt instance used after dispose()');
     if (dead) throw new Error(`jolt instance unusable after a failure inside WebAssembly: ${dead}`);
+    if (invalid) throw new Error(`jolt instance unusable: ${invalid}`);
   };
   const fail = (e: unknown): never => {
     dead = e instanceof Error ? e.message : String(e);
@@ -851,6 +864,9 @@ function instance(b: Built, spec: PhysicsWorldSpec, stepIndex0: number, live0: A
     pending.push(...out);
   };
   const stepContacts = new Map<string, StepContact>();
+  /** contact manifolds of the current collision step (every callback is one; sensors use cache space too), and the most so far */
+  let manifolds = 0;
+  let manifoldPeak = 0;
 
   b.listener.OnContactValidate = () => J.ValidateResult_AcceptAllContactsForThisBodyPair;
   /**
@@ -883,6 +899,7 @@ function instance(b: Built, spec: PhysicsWorldSpec, stepIndex0: number, live0: A
     return { depth, on };
   };
   const onContact = (p1: number, p2: number, pm: number, ps: number) => {
+    manifolds++;
     const b1 = J.wrapPointer(p1, J.Body);
     const b2 = J.wrapPointer(p2, J.Body);
     const m = J.wrapPointer(pm, J.ContactManifold);
@@ -930,6 +947,8 @@ function instance(b: Built, spec: PhysicsWorldSpec, stepIndex0: number, live0: A
   b.stepListener.OnStep = () => {
     flush();
     stepContacts.clear();
+    manifoldPeak = Math.max(manifoldPeak, manifolds);
+    manifolds = 0;
   };
 
   const kinematic = spec.bodies.map((s, i) => ({ s, body: bodies[i] })).filter((x) => x.s.motion === 'kinematic');
@@ -951,6 +970,11 @@ function instance(b: Built, spec: PhysicsWorldSpec, stepIndex0: number, live0: A
         fail(e);
       }
       stepIndex++;
+      manifoldPeak = Math.max(manifoldPeak, manifolds);
+      if (manifoldPeak >= JOLT_MAX_CONTACT_CONSTRAINTS) {
+        invalid = `${manifoldPeak} contact manifolds in one collision step reached Jolt's capacity of ${JOLT_MAX_CONTACT_CONSTRAINTS} by t = ${t} s: Jolt drops the contacts past it without reporting them, so the run is stopped (fewer touching bodies, or the Rapier adapter)`;
+        throw new Error(`jolt cannot run ${spec.id}: ${invalid}`);
+      }
     },
     bodies() {
       usable();

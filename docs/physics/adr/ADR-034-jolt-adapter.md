@@ -42,6 +42,8 @@ If Jolt is adopted, the integration has to meet these conditions:
   - an initial velocity above Jolt's caps.
 
   All are refused before the first step and before the module loads. Every inexact mapping is a warning in the result.
+  One limit is checked during the run: a collision step whose contact manifolds reach Jolt's capacity (10 240) stops
+  the run with an error, because Jolt drops the contacts past it without reporting them.
 - **The mapping choices that change results** are made explicit and tested:
   - convex radius 0;
   - the gyroscopic force on;
@@ -74,8 +76,10 @@ If Jolt is adopted, the integration has to meet these conditions:
   - the ten scenarios;
   - determinism and bit-exact resume, including time-windowed joints;
   - reset;
-  - 200 world cycles without heap growth;
-  - regressions for each mapping defect found while building the adapter.
+  - 200 world cycles without heap growth, and the world of a failed run freed;
+  - the contact capacity;
+  - regressions for each mapping defect found while building the adapter, and the mappings checked against the
+    analytic values and Rapier.
 - Licence: MIT, verified from the package's `LICENSE` and `package.json`. The compiled runtime is under MIT/NCSA and
   Apache-2.0 WITH LLVM-exception.
 
