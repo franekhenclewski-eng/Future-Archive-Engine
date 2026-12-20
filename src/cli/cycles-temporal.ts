@@ -21,7 +21,7 @@ import { buildTimeline } from '../core/timeline.js';
 import { paths, projectDir } from '../core/paths.js';
 import { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
-import { ffmpeg } from '../lib/media/ffmpeg.js';
+import { ffmpeg, stackArgs } from '../lib/media/ffmpeg.js';
 import { readRgb } from '../lib/media/image.js';
 import { QUALITY } from '../engines/render/index.js';
 import { RuntimeSession, ensureRuntimeBuilt } from '../engines/render/host/index.js';
@@ -177,8 +177,7 @@ async function main() {
     await session.close();
     fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   }
-  if (sheetRows.length)
-    await ffmpeg([...sheetRows.flatMap((f) => ['-i', f]), '-filter_complex', `${sheetRows.map((_, i) => `[${i}:v]`).join('')}vstack=inputs=${sheetRows.length}`, path.join(out, 'sheet.png')]);
+  if (sheetRows.length) await ffmpeg(stackArgs(sheetRows, path.join(out, 'sheet.png')));
   console.log(
     `\n${'shot'.padEnd(5)} ${'setting'.padEnd(18)} ${'frame s'.padStart(8)} ${'PSNR'.padStart(6)} ${'min'.padStart(6)} ${'t.err'.padStart(6)} ${'s.flick'.padStart(8)} ${'drift'.padStart(7)} ${'2nd diff'.padStart(9)}`,
   );
