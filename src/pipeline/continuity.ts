@@ -497,11 +497,12 @@ export interface ResolvedContinuity {
   unmeasuredSets: string[];
   /** one entry per cast member present on both sides of each cut of a sequence */
   state: StateEntry[];
-  /** cuts × cast members without poses on both sides, named */
+  /** cuts × cast members without poses on both sides, or with a pose that is not finite (with that reason), named */
   unmeasured: string[];
 }
 
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
+const isFinitePose = (p: ResolvedPose) => Array.isArray(p.position) && p.position.length === 3 && p.position.every(Number.isFinite) && Number.isFinite(p.heading);
 
 /** Smallest angle between two headings (radians in), in degrees. */
 export function headingDifferenceDeg(a: number, b: number): number {
@@ -593,6 +594,12 @@ export function resolvedContinuity(facts: ContinuityFacts, records: readonly Res
         const to = rec.get(b.shot)?.poses?.[cast]?.first;
         if (!from || !to) {
           unmeasured.push(`${a.shot}→${b.shot} ${cast}`);
+          continue;
+        }
+        // a pose that is not three finite coordinates and a finite heading would measure NaN, which is neither above nor
+        // below a limit: named as not measured, never counted as measured and not for review
+        if (!isFinitePose(from) || !isFinitePose(to)) {
+          unmeasured.push(`${a.shot}→${b.shot} ${cast}: a pose that is not finite`);
           continue;
         }
         const distanceM = r4(Math.hypot(to.position[0] - from.position[0], to.position[1] - from.position[1], to.position[2] - from.position[2]));

@@ -503,6 +503,31 @@ describe('resolved continuity: invariants and the state across cuts', () => {
     expect(res.unmeasured).toEqual(['S01→S02 operator', 'S01→S02 researcher', 'S02→S03 operator', 'S02→S03 researcher', 'S03→S04 operator', 'S03→S04 researcher']);
   });
 
+  it('a pose that is not finite is named as not measured, never counted as a measured cut that is not for review', () => {
+    // a NaN or missing coordinate measured NaN m, which no limit catches: the cut read as measured and fine
+    const nan = (shot: string, cast: string, p: ReturnType<typeof pose>) => (r: ResolvedShotRecord) => {
+      if (r.shot === shot) r.poses = { ...r.poses, [cast]: { first: p, last: p } };
+    };
+    const res = resolvedContinuity(
+      f,
+      records(f, (r) => {
+        r.poses = Object.fromEntries(Object.keys(r.identities).map((c) => [c, { first: pose(0, 0, 0), last: pose(0, 0, 0) }]));
+        nan('S03', 'researcher', { position: [Number.NaN, 0, 0], heading: 0 })(r);
+        nan('S04', 'operator', { position: [0, 0, 0], heading: Number.POSITIVE_INFINITY })(r);
+        nan('S02', 'operator', { position: [0, 0] as unknown as [number, number, number], heading: 0 })(r);
+      }),
+    );
+    expect(res.state.map((s) => `${s.previousShot}→${s.shot} ${s.cast} ${s.distanceM} ${s.headingDeg}`)).toEqual(['S01→S02 researcher 0 0']);
+    expect(res.unmeasured).toEqual([
+      'S01→S02 operator: a pose that is not finite',
+      'S02→S03 operator: a pose that is not finite',
+      'S02→S03 researcher: a pose that is not finite',
+      'S03→S04 operator: a pose that is not finite',
+      'S03→S04 researcher: a pose that is not finite',
+    ]);
+    expect(continuityCheck(f, res).detail).toContain('state: 1 cut(s) measured, 0 for review, 5 not measured');
+  });
+
   it('refuses a record of an unknown shot and two records of one shot', () => {
     expect(() => resolvedContinuity(f, [{ shot: 'S99', backend: 'threejs', identities: {} }])).toThrow(/S99/);
     const r: ResolvedShotRecord = { shot: 'S01', backend: 'threejs', identities: {} };
