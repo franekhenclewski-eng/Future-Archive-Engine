@@ -83,19 +83,20 @@ export function checkText(file: string, text: string, titles: Map<number, string
   const isMd = file.endsWith('.md');
   const declaredGlobal = text.includes(GLOBAL_SENTENCE);
   const used = { internal1: false, internal2: false, stageIII: false };
-  const re = /(?<![\w-])(?<pre>(?:[Gg]lobal|[Ii]nternal)\s+)?(?<word>[Ss]tages?)[ -](?<num>\d+|[IVX]+)(?![\w])(?<post>[^\n]{0,80})/g;
+  const re = /(?<![\w-])(?<pre>(?:[Gg]lobal|[Ii]nternal)\s+)?(?<word>[Ss]tages?)[ -](?<num>\d+|[IVX]+)(?![\w])(?=(?<post>[^\n]{0,80}))/g;
   for (const m of text.matchAll(re)) {
     const g = m.groups!;
     const at = m.index!;
-    const label = m[0].slice(0, m[0].length - g.post.length);
+    const label = m[0];
     const pre = (g.pre ?? '').trim().toLowerCase();
     const v = (rule: string) => out.push({ file, line: lineOf(text, at), label, rule });
     const isQuote = isMd && quoted(text, at);
     if (ROMAN.test(g.num)) {
       if (g.num !== 'III') {
         if (!isQuote) v('a Roman stage number other than III is not a label: internal Stage 2 is written "internal Stage 2"');
-      } else if (pre === 'global') v('"global Stage III" mixes the systems: Stage III is the internal label of global stage 4');
-      else used.stageIII = true;
+      } else if (pre === 'global') {
+        if (!isQuote) v('"global Stage III" mixes the systems: Stage III is the internal label of global stage 4');
+      } else used.stageIII = true;
       continue;
     }
     const n = Number(g.num);
@@ -104,7 +105,7 @@ export function checkText(file: string, text: string, titles: Map<number, string
     if (pre === 'internal') {
       if (n === 1) used.internal1 = true;
       else if (n === 2) used.internal2 = true;
-      else v(`"internal Stage ${n}" does not exist: internal labels are internal Stage 1, internal Stage 2 and Stage III`);
+      else if (!isQuote) v(`"internal Stage ${n}" does not exist: internal labels are internal Stage 1, internal Stage 2 and Stage III`);
       continue;
     }
     if (part) {
@@ -208,7 +209,7 @@ describe('checkText', () => {
     [3, 'Character & Anatomy'],
     [4, 'Physics & Animation'],
   ]);
-  const rules = (text: string, file = 'docs/x.md') => checkText(file, text, titles).map((v) => `${v.label}: ${v.rule.split(':')[0]}`);
+  const rules = (text: string, file = 'example.md') => checkText(file, text, titles).map((v) => `${v.label}: ${v.rule.split(':')[0]}`);
 
   it('accepts global labels, titled labels and mapped internal labels', () => {
     expect(rules('global stage 4 and global stages 3–6; Stage 4 — Physics & Animation; stage 3 (Character & Anatomy).')).toEqual([]);
@@ -226,6 +227,15 @@ describe('checkText', () => {
     expect(rules('internal Stage 3')).toEqual(['internal Stage 3: "internal Stage 3" does not exist']);
     expect(rules('global Stage III, global stage 4')).toEqual(['global Stage III: "global Stage III" mixes the systems']);
     expect(rules('internal Stage III Part II, inside global stage 4')).toEqual([]);
+  });
+
+  it('checks every label of a line, not only the first', () => {
+    expect(rules('internal Stage 1, Stage 2 and Stage III; global stages 1, 2 and 4')).toEqual(['Stage 2: a bare stage number is ambiguous']);
+    expect(rules('internal Stage 2 (global stage 3), then internal\nStage 2 again')).toEqual([]);
+  });
+
+  it('lets a quoted example of a wrong label stand', () => {
+    expect(rules('not "global Stage III" and not "internal Stage 3"; Stage III is global stage 4')).toEqual([]);
   });
 
   it('refuses a title that belongs to another number', () => {
