@@ -20,8 +20,8 @@ Contracts: `TtsProvider` (`tts/types.ts`), `SfxDef` (`types.ts`).
 
 render (set ambience/acoustics from the catalog), character (footsteps), models (Kokoro, Whisper alignment of
 recorded takes), lib/media (ffmpeg), core. Config: `config/series.json` (narrator; final vs draft providers).
-Env: `FAE_OFFLINE`. External TTS needs `FAE_TTS_APPROVED=1` **and** the user's approval of the cost — never set it
-on your own.
+Env: `FAE_OFFLINE`. `FAE_TTS_APPROVED` is reserved: no code reads it, and every external TTS provider is a stub that
+always refuses ([AUDIO.md](../AUDIO.md)). Never set it on your own.
 
 ## Errors and logging
 
