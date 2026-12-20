@@ -113,7 +113,9 @@ only the keyless provenance. That pass is npm 11.21.3, downloaded as its registr
 sha512 value committed in `scripts/lib/audit-signatures.mjs` before it is unpacked or run; its result replaces the
 first pass's, and it still requires a valid registry signature for every package. An invalid or missing signature, an
 invalid attestation and any other error are never retried. A download, checksum or unpack failure fails the step.
-Nothing else changes: the same packages, registry and configuration, the same read-only job token, no new action.
+The one relaxation, in that pass and for every package in it: an attestation response with only keyless provenance is
+accepted after Sigstore verifies it, so a missing keyed publish attestation is no longer required (a keyed attestation
+that is present must still match a registry key). Nothing else changes: the same packages, registry and configuration, the same read-only job token, no new action.
 Details and when to remove it: [DEPENDENCIES.md](../DEPENDENCIES.md), "Registry signature gate".
 
 ### Contribution controls: findings C-01 to C-14, verified on 2026-12-18

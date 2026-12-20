@@ -79,6 +79,11 @@ describe('which first pass leads to a second pass', () => {
     expect(fallbackDecision(1, CI_FAILURE.replaceAll('npm error', '\x1b[31mnpm\x1b[39m \x1b[31merror\x1b[39m'))).toEqual({ retry: true, packages: ['tar@8.1.2'] });
     const scoped = 'npm error code EMISSINGSIGNATUREKEY\nnpm error @sigstore/core@3.1.0-rc.1 has attestations but no corresponding public key(s) can be found\n';
     expect(fallbackDecision(1, scoped)).toEqual({ retry: true, packages: ['@sigstore/core@3.1.0-rc.1'] });
+    // an unscoped package whose name starts with "code" is the package of the message, not a second error code
+    for (const name of ['code-frame@1.0.0', 'code.js@2.0.0', 'codegen@0.1.0']) {
+      const out = `npm error code EMISSINGSIGNATUREKEY\nnpm error ${name} has attestations but no corresponding public key(s) can be found\n`;
+      expect(fallbackDecision(1, out), name).toEqual({ retry: true, packages: [name] });
+    }
     // npm's warnings and blank error lines are not errors
     expect(fallbackDecision(1, `npm warn config something\nnpm error\n${CI_FAILURE}`)).toEqual({ retry: true, packages: ['tar@8.1.2'] });
     // the simulated input of a forced run is the same failure

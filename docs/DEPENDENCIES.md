@@ -97,7 +97,11 @@ known cause and what the second pass runs, shows the pinned npm's own report, an
 signatures, M verified attestations (…)` (or `verdict: fail: <reason>`). Behind a proxy that node's `fetch` must be
 told about, set `NODE_USE_ENV_PROXY=1` (CI sets it).
 
-Exact scope of the fallback: it changes which npm reads the attestation responses, nothing else. The same installed
+Exact scope of the fallback: it changes which npm reads the attestation responses. npm 11 audits the whole tree again
+with a fresh cache, registry signatures included, and differs from npm 10 in one rule, for every package of that pass
+and not only the one npm 10 named: an attestation response that holds only keyless provenance is accepted once
+Sigstore verifies it (its certificate, its subject name and its sha512 digest), so a missing keyed publish attestation
+is no longer required. A keyed attestation that is present must still match a registry key. The same installed
 tree is audited against the same registry with the same configuration (user, global and project npmrc; npm 11 only
 warns that the project's `onnxruntime-node-install-cuda` is a setting it does not know), and every registry signature
 is still required. It does not move the audit to another host: re-running against `--registry=https://registry.npmjs.com/`

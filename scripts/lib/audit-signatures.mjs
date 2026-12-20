@@ -94,7 +94,8 @@ export function fallbackDecision(exitCode, output) {
   if (exitCode === 0) return { retry: false, reason: 'the first pass passed' };
   if (!Number.isInteger(exitCode)) return { retry: false, reason: 'the first pass gave no exit code' };
   const errors = npmErrorLines(output);
-  const codes = errors.filter((e) => /^code\b/.test(e));
+  // npm writes its code as `code <CODE>` alone on a line; a package name that starts with "code" (code-frame) is not one
+  const codes = errors.filter((e) => /^code \S+$/.test(e));
   if (codes.length === 0) return { retry: false, reason: 'no npm error code: a report of missing or invalid signatures, or another failure' };
   if (codes.length > 1 || codes[0] !== 'code EMISSINGSIGNATUREKEY') return { retry: false, reason: `npm error ${codes.join(', ')}` };
   if (/^audited \d+ packages? in /m.test(plain(output))) return { retry: false, reason: 'npm printed an audit report as well as the error' };
