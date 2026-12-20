@@ -31,7 +31,7 @@ npm run test:quick               # faster inner loop: skips the heaviest test fi
 npm run -s verify -- --preflight # read-only: git and CI state of HEAD; Graphify is checked separately
 npm run verify                   # stage end: local verdict (exit 0 pass, 1 fail, 2 incomplete) and CI state of HEAD
 npm run graphify -- status       # Graphify findings: open claims, accepted risks, the review recorded for HEAD
-npm run fae -- engines           # engine versions + compatibility check
+npm run fae -- engines           # engine versions, activation + compatibility check
 npm run fae -- produce archive-001-the-last-signal --quality draft   # fast draft (no approval needed, labelled unapproved)
 # final quality only after YOU have read projects/<id>/script.md and run: npm run fae -- approve <id> script
 ```
@@ -90,27 +90,60 @@ console sends it.*
 ```bash
 npm run fae -- new archive-004-my-idea --topic "A radio operator in 1974 hears a satellite that launches in 2039" --archive 4
 npm run fae -- new <id> --topic "…" --structure unknown-signal --world deep-array --title "My Title"   # force choices
-npm run fae -- new <id> --topic "…" --defaults=A,F   # pick new-production defaults (default: all of A–F; none: --defaults=none)
+npm run fae -- new <id> --topic "…" --defaults=A,F   # pick new-production defaults (default: all of A–H, profile new-production@1.2.0; none: --defaults=none)
 npm run fae -- structures             # the nine narrative structures and five story worlds
 npx tsx src/cli/lookdev-story.ts --project <id> preview   # one still per shot → output/_lookdev/story/<id>.jpg
 npm run fae -- models fetch           # download Kokoro TTS + Whisper ASR once (~620 MB, Apache-2.0)
 npm run fae -- validate <id>          # story structure, references, timing, narration budget
 npm run fae -- script <id>            # projects/<id>/script.md for review
 npm run fae -- approve <id> script    # manual approval, bound to the spec hash
+npm run fae -- preflight <id> [--quality q]      # the checks a run makes before its first frame; nothing renders
 npm run fae -- produce <id> --quality preview   # 540×960 fast pass (≈4× faster)
 npm run fae -- produce <id>                      # final quality; cached shots are reused
+npm run fae -- produce <id> --frames png         # keep the Three.js frames (none streams them); --audio none: no soundtrack, never approved
 npm run fae -- render <id> --shot S05            # re-render one shot only
+npm run fae -- render <id> --shot S05 --frames 40-52   # render those kept frames of one shot again
 npm run fae -- stills <id> S07:1.5 S09:2.1       # look-dev frames
-npm run fae -- status <id>                       # approvals, cached shots, run history
-npm run fae -- approve <id> film                 # only possible after QC passed; binds the file hash
+npm run fae -- status <id>                       # approvals, cached shots, run history; a run in progress: stage and heartbeat
+npm run fae -- cancel <id> [--reason "…"]        # stop the run in progress: it ends cancelled
+npm run fae -- resume <id>                       # resume the latest interrupted, failed or cancelled run with its options
+npm run fae -- frames <id>                       # kept frames per shot: verified, missing, failed, stale (read-only)
+npm run fae -- catalogue show <id> [v<n>]        # the registered versions of a film, or one with its outputs and history
+npm run fae -- catalogue verify <id> [v<n>]      # re-hash and validate a version's files (hashes are never rewritten)
+npm run fae -- catalogue [list] | check [<id>] | backfill <id> [--dry-run]   # all catalogues; consistency; record older films
+npm run fae -- approve <id> film [--version=<n>] # only possible after QC passed; binds the file hash (default: newest final in review)
 npm run fae -- queue add <id> && npm run fae -- queue run
 npm run fae -- framing <id> [--shot S08]         # framing preflight: every character where its intent says, no render
 npm run fae -- exposure <id> [--shot S07]        # 3 draft stills per shot judged like QC (lighting intent)
 npm run fae -- states <id>                       # technical QC · readiness · creative review · final approval
 npm run fae -- review <id> accept|changes        # your creative verdict on the last film
-npm run fae -- deliver <id>                      # checksummed package of the last film with reports and limitations
-npm run fae -- deliver --verify <dir>            # re-hash a package against its manifest.json; exit 1 on any mismatch
+npm run fae -- deliver <id> [--version=<n>]      # package a version (default: the approved one, else the newest in review) into delivery/v<NNNN>-…
+npm run fae -- deliver <id> --transport=outbox --target=claude-file   # also stage it (local; outbox: claude-file|claude-artifact; github-artifact in CI)
+npm run fae -- deliver --verify <dir>            # re-hash a package and decode its media; exit 1 on any mismatch
+npm run fae -- catalogue receipt <id> v<n> --delivery=<d> --sent-sha256=<sha>   # record that a delivery was sent
+npm run fae -- catalogue confirm <id> v<n> --delivery=<d> --note "…"            # record that a person retrieved and played it
+npm run fae -- clean <id> [frames] [shots] [versions] [outbox]   # free disk space; no category: show what each would free
+npm run fae -- retire <id> [--undo]              # produce, render and resume refuse a retired production
 npm run fae -- retitle <id> --title "T" [--rename]   # carry a new title through spec, end card (and id)
+```
+
+A run goes through the stages validate → script-approval → preflight → runtime → framing → render → audio →
+captions → compose → qc → register → film-approval. `register` adds the film to the output catalogue as a new
+read-only version (`output/<id>/outputs/v<NNNN>-<quality>/`;
+[ADR-040](docs/production/adr/ADR-040-output-catalogue.md)); `approve <id> film`, `deliver` and `clean` work on
+those versions. Recipes for delivering, confirming and cleaning up are in [docs/HOWTO.md](docs/HOWTO.md).
+
+Production tools outside `fae` (read-only or validation-only; each file's header has its options):
+
+```bash
+npx tsx src/cli/production-plan.ts <id> [--quality q] [--shot S01,S02] [--json]   # derived scenes, sequences and every shot value with its source; reads only
+npx tsx src/cli/continuity.ts <id> [--json] [--resolve]   # continuity across shots from the spec; --resolve loads each shot in Chromium, writes qc/continuity.json
+npx tsx src/cli/visual-evidence.ts check <register.json>   # visual evidence register: files, hashes, findings (add: hash a file, append one entry)
+npx tsx src/cli/renderer-compare.ts [--quick | --full] [--no-history] [--reuse=<run dir>] [--dry-run]   # renderer comparison suite (exit 0, 1 or 2)
+npx tsx src/cli/bench-render.ts [final|preview|high|draft] [--project <id>] [--shots S01,S02] [--variants base,ao,…]   # cost of each Three.js effect
+npx tsx src/cli/parity.ts [project] [quality] [S01:1 …] [--lighting] [--no-history]   # Three.js and Cycles parity of the shared identities
+npx tsx src/cli/character-sequence.ts <project> <shot>… [--quality q]   # what a Cycles shot draws of its characters, frame by frame; refuses ARCHIVE 001–003
+npx tsx scripts/blender-validation.mjs [--only <item|step>,…] [--reuse]   # Blender-dependent validation; report in output/_blender-validation/<run>/
 ```
 
 Character system (internal Stage 2, global stage 3; not used by any film yet):
@@ -173,8 +206,8 @@ tests           vitest unit tests
 | Narration | **Working.** Kokoro-82M local neural TTS (production tier, synthetic voice); recorded VO with automatic take alignment (Whisper); Flite only as a scratch voice, which blocks production readiness |
 | Captions and graphics (libass, safe-area aware) | **Working** |
 | Composition and delivery encode | **Working**, bit-reproducible |
-| QC | **Working.** Shot-QC hard failures block readiness; declared intentional effects are listed for review. 22–23 checks on a Three.js film (20 film checks, 19 when speech recognition did not complete, plus the runner's `render-backends`, `shot-qc` and `shot-logs`; 2–3 more when Cycles drew a shot), among them narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
-| Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, one run per project at a time (run lock), interrupted and stopped runs recorded, queue with locked updates |
+| QC | **Working.** Shot-QC hard failures block readiness; declared intentional effects are listed for review. Counted from the code at this head (no run report with every one of them yet): 29 checks on a Three.js film in a run, 28 when speech recognition did not complete (24 or 23 film checks, among them `faststart`, `colour`, `metadata` and `downgrades`; the runner's `render-backends`, `shot-qc` and `shot-logs`; the character checks `character-contract` and `continuity`), one more with `FAE_CHARACTER_DETAIL=validation` (`character-detail-plan`), and 2–3 more when Cycles drew a shot. Among them: narration line structure (missing/truncated/duplicated/misassigned), caption sync, framing against intent, exposure against lighting intent. Two detectors are report-only and give no verdict until their activation gate is met: `cameraContinuity` (camera jumps, measured by `continuity.ts --resolve`) and `alphaStats` (the transparent share of kept RGBA frames). Technical PASS/WARN/FAIL, production readiness, creative review and final approval are four separate states; approvals are human |
+| Pipeline | **Working.** Visual-only cache keys, verified cache, retries, memory-aware workers, timing and engine version per run, one run per project at a time (run lock), interrupted and stopped runs recorded, queue with locked updates. Preflight before the first frame (`fae preflight`: tools, renderers, characters, narration, disk, memory, output, protection). Every film registered as a read-only catalogue version; delivery packages with transports, receipts and confirmations; cancel, resume and retire; disk admission and `fae clean` |
 | Story engine | **Working, rule-based.** 9 structures × 5 worlds, critique and scoring. LLM refinement only through a local model, and none is installed |
 
 See [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) for the plan and the status of each stage,
@@ -194,7 +227,9 @@ See [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) for the plan and the status
 - [docs/RENDERING.md](docs/RENDERING.md) — render pipeline, quality profiles, measured cost, GPU limits
 - [docs/AUDIO.md](docs/AUDIO.md) — sounds, acoustics, music cues, narration providers and models
 - [docs/CAMERA.md](docs/CAMERA.md), [docs/ASSET_STRATEGY.md](docs/ASSET_STRATEGY.md)
-- [docs/HOWTO.md](docs/HOWTO.md) — step-by-step recipes (new film, change a line, fix a dark shot, recorded VO, local LLM, retitle)
+- [docs/HOWTO.md](docs/HOWTO.md) — step-by-step recipes (new film, change a line, fix a dark shot, recorded VO,
+  local LLM, retitle, scratch copy, versions and approval, delivery and confirmation, clean-up, the production plan,
+  Blender validation)
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — where the time goes, measured
 - [docs/QUALITY_PROFILES.md](docs/QUALITY_PROFILES.md) — the four versioned quality tiers (draft, preview, high, final) per renderer
 - [docs/TEMPORAL_QUALITY.md](docs/TEMPORAL_QUALITY.md) — Cycles sampling/denoising on moving sequences

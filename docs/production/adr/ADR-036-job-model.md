@@ -161,6 +161,10 @@ worker count, the log lines and `ShotState`.
   (`tests/cycles-stop.test.ts`). A Blender process already running is not stopped by an abort (`runBlender` takes no
   signal): the stage waits for it to finish, as it did before. A Three.js render stops at its next frame: the shot render
   reads the signal before every frame, and its browser is closed.
+  *Amendment (2026-12-20, WP11):* since cycles 0.8.2 (Part VI X1: commit 43a027c, merged in a8f0e70) a running
+  Blender is stopped by the abort: `runBlender` takes the job's signal, sends SIGTERM, then SIGKILL after 3 s
+  (`src/engines/cycles/blender.ts`); the frames it finished are kept and the attempt ends with the abort
+  (`tests/cycles-abort.test.ts`).
 - The shot render receives a shallow copy of the run context with the job's signal; it must not assign run-context
   fields (it assigns none).
 - `fail-fast` is available to callers of `runJobs`, but no run option selects it for the render stage yet.

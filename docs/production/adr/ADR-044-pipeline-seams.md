@@ -157,6 +157,13 @@ the attempts already running finish, including one whose browser is still openin
 Blender, and one that fails is not tried again. `tests/render-retry.test.ts` covers this with fakes for the browser and
 the shot render, and `tests/cycles-stop.test.ts` with the real shot render and Cycles render over a stand-in Blender.
 
+*Amendment (2026-12-20, WP11):* since cycles 0.8.2 (Part VI X1: commit 43a027c, merged in a8f0e70) a Blender render
+already running is stopped by the abort: `runBlender` takes the job's signal and sends Blender SIGTERM, then SIGKILL
+after 3 s (`BLENDER_KILL_GRACE_MS` in `src/engines/cycles/blender.ts`). The frames it finished are kept, the frame it
+was drawing is not recorded as failed, and the attempt ends with the abort (`src/engines/cycles/render-shot.ts`;
+`tests/cycles-abort.test.ts`, and `tests/cycles-abort-blender.test.ts` with the real Blender). The paragraph above
+describes the code when this record was written.
+
 ## Reasons
 
 - Stage and command modules give each later package its own files, so parallel packages do not edit the same function.

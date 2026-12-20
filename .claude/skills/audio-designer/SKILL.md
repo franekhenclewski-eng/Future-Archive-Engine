@@ -46,8 +46,9 @@ The library test checks every sound is finite, non-silent, ≤ 0 dBFS and determ
 
 - `voice.provider: "flite"` is a scratch voice. Say so in every report. QC marks it WARN.
 - Real narration: record or obtain lines as `projects/<id>/voice/S01-0.wav` … and set `provider: "file"`.
-- Paid TTS: only after the user approves provider and cost; implement in `tts/provider.ts` behind
-  `FAE_TTS_APPROVED=1` and an env key. Never commit keys.
+- Paid TTS: only after the user approves provider and cost; implement it in `tts/provider.ts` and make it require
+  `FAE_TTS_APPROVED=1` and an env key. Today every external provider is a stub that always refuses, and no code
+  reads `FAE_TTS_APPROVED`. Never commit keys.
 - If a line is sped up beyond ×1.2 (see logs: `tempo`), shorten the text instead.
 
 ## Fixing QC audio failures

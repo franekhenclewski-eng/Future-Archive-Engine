@@ -29,7 +29,7 @@ A detector is named by its source and id:
 | Source | What it is |
 |---|---|
 | `shot-qc` | a shot-QC detector (`src/engines/qc/shot-qc.ts`): the `check` of a finding |
-| `qc` | a film QC check (`src/engines/qc/checks.ts`, `src/pipeline/backends.ts`, `src/pipeline/shot-qc.ts`, `src/pipeline/stages/qc.ts`) |
+| `qc` | a film QC check (`src/engines/qc/checks.ts`, `src/pipeline/backends.ts`, a render backend's own checks in `src/pipeline/render-backends/` (ADR-046; `backends.ts` still decides the backend of each shot), `src/pipeline/shot-qc.ts`, `src/pipeline/stages/qc.ts`) |
 | `video` | a check of the encoded film (`VIDEO_CHECKS` in `src/engines/qc/video.ts`) |
 | `preflight` | a preflight check (`PREFLIGHT_CHECKS` in `src/pipeline/preflight.ts`) |
 | `frames` | a result of `validateSequence` on kept frames (`src/lib/media/frames.ts`) |

@@ -1,12 +1,14 @@
 /**
- * Kept Three.js frames through a shot render (src/pipeline/shot-render.ts, renderShotFrames; ADR-037): an aborted shot
- * resumes from its recorded frames and encodes to the same intermediate as an uninterrupted render, the overlap canary
- * (both branches), the determinism canary of a selected-frame re-render, failed-frame records, the retention refusal of
- * `--frames a-b`, the resume-capability gate, stale frames, and how the Cycles render reads Blender's progress lines.
+ * Kept Three.js frames through a shot render (ADR-037): `renderOneShot` of src/pipeline/shot-render.ts with the
+ * Three.js backend, and `renderShotFrames` of src/engines/render/host/render-shot.ts, which that backend calls
+ * (src/pipeline/render-backends/threejs.ts). Covered: an aborted shot resumes from its recorded frames and encodes to
+ * the same intermediate as an uninterrupted render, the overlap canary (both branches), the determinism canary of a
+ * selected-frame re-render, failed-frame records, the retention refusal of `--frames a-b`, the resume-capability gate,
+ * stale frames, and how the Cycles render reads Blender's progress lines.
  *
  * A stand-in session draws the frames (tests/frame-helpers.ts), so everything but the last case runs without a browser
- * (ffmpeg is needed for the encodes). The last case drives a real RuntimeSession and needs Chromium (skipped without it,
- * as in CI until it has a Chromium job).
+ * (ffmpeg is needed for the encodes). The last case drives a real RuntimeSession and needs Chromium: skipped without it
+ * (static-and-unit has none); CI's integration-render job runs it with Chromium and fails on a skip.
  */
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';

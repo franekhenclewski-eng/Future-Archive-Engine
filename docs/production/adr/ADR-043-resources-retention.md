@@ -178,6 +178,11 @@ every ARCHIVE output, verdict and default.
 - `fae clean` refuses while a run holds the lock. `fae deliver` takes no run lock: an outbox staging directory it is
   writing stays, because its send is not recorded yet (or not confirmed). Every writer under `output/<id>/` taking the
   run lock is still to do (see Differences from the plan).
+  *Amendment (2026-12-20, WP11):* since WP10 (commit 91945a8, merged in e6789af) `fae deliver` takes the project's
+  run lock at once and is refused while a run is in progress (`src/pipeline/deliver.ts`); `catalogue verify` and
+  `catalogue backfill` (but not its `--dry-run`) take it too (`underRunLock` in `src/cli/commands/catalogue.ts`), and
+  the preview and poster are derived in the `register` stage of a run, which holds the lock. The sentences above
+  describe the code when this record was written.
 - Tests: `tests/scheduler.test.ts` (admission and sampling), `tests/render-stage.test.ts` (the stage's disk check, the
   kept-frame plan, the job and stage peaks), `tests/disk-full.test.ts` (ENOSPC in a fake executor, in a stage, in an
   atomic write, and from ffmpeg's message: never retried, run `interrupted`), `tests/clean.test.ts` (the five

@@ -1110,6 +1110,11 @@ included.
 | S42 | **FAIL** (4 of 8) | 380 | 71 / 72 | yes (18.02, 1.68, 128.55) | no |
 | S42c0 | **FAIL** (5 of 8) | 380 | not measured | no (24.34 on e2e-02; 1.73 and 128.79 below) | no |
 
+> Since Stage III Part VI (global stage 4), package X4: Blender's C10 of the 3.0.0 stack (`tension-relax` 2.0.0 +
+> `skin-contact` 3.0.0) on the three e2e bodies is 60 of 72, as the mirror says for those bodies
+> ([../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md)). The table is the record of this
+> round and is unchanged; S42c0 is still not measured in Blender.
+
 **No stack passes H1.** The goal of this round, a selectable stack that passes H1 on the three tracks with C10 at least
 the default's, is not met, and nothing is recommended for animation or as a default. What the round established:
 
@@ -1309,6 +1314,9 @@ Criterion 3b holds on every track; the head is never moved (0 mm on every frame)
 S4's four failures; S4n2 adds two folded-face breaks in `sit` (ctrl-face-broad-strong 9 → 11 and
 testbed-security-heavy 17 → 19, references 9 and 17), S4n1 one (testbed-security-heavy 17 → 19). 1055 and 452 ms
 per pose (the load varied; not comparable with §10.4's times). Blender C10: not measured.
+(Since Stage III Part VI (global stage 4), package X4: S4n1 and S4n2 each 71 of 72 in Blender on the three e2e
+bodies, failing only e2e-03 `P0.newIntersections`, 560 against 559;
+[../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md).)
 
 **Effectiveness variants.** At e2e-02 frame 22 (S4n2 106 pairs, 2.0.0 61, S42n2 51), 4.1.0 with `normalSweeps` 2 and:
 `passes` 5: 87; `clearanceCut` 0: 90; `passes` 5, `clearanceCut` 0, `hipCut` 0.3: 83; `hipCut` 1: 127;
@@ -1487,6 +1495,8 @@ operations in the same order, so it returns the same bits. Measured:
   `skin-contact@2.1.0`): head 0 mm on all 96; positions bit-identical on **95 of 96**. The one pose that differs is
   bench-05 `reach`, where 2.0.0 moves the head; there non-head vertices differ too (largest difference between the
   stacks 1.9247 mm, on non-head vertices), so 2.1.0 is bit-identical to 2.0.0 per pose, not per vertex.
+  (Since Stage III Part VI (global stage 4), package X4: in Blender, 2.1.0 scores 71 of 72 on the three e2e bodies,
+  as the default does; [../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md).)
 - *Tests* (`tests/deformation-head-boundary.test.ts`, 9 tests after Round G, 5 of them new; 11 after its follow-up):
   registration (explicit version only;
   the default stack and `skin-contact` without a version keep 2.0.0); the configuration fingerprints of the default

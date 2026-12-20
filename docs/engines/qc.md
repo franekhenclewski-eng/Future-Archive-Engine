@@ -13,6 +13,11 @@
 | `runChecks(q: QcInputs)` | final MP4 + spec + timeline + cues + subtitle boxes + framing samples → `CheckResult[]` |
 | `productionBlockers(results)`, `overallStatus(results)` | readiness and technical status |
 | `summarize`, `writeReport`, `makePreviews` | `output/<id>/qc/report.json`, `report.md`, preview frames, contact sheet |
+| `validateVideo(file, expect, opts)` | an encoded file, its preset (`VIDEO_EXPECTATIONS`) and the film it must be → `VideoValidation`: the fourteen checks of `VIDEO_CHECKS` and the facts they read (`video-validation@1.0.0`, ADR-039); never throws for a bad or missing file |
+| `validationSummary`, `validationProblems`, `mp4Atoms`, `halfSize` | the one-line summary a run record keeps, the failed checks as text, the MP4 atom scan, half a size in even pixels |
+| `cameraContinuity(samples, opts)`, `rotationAngleDeg` | the camera of every frame of one shot → camera-jump findings (report-only: docs/production/VISUAL_QC.md section 4) |
+| `alphaStats(pngFiles)`, `alphaShare`, `readAlpha` | kept RGBA frames → per frame, the share of pixels with alpha below 255, and the worst frame (report-only: VISUAL_QC.md section 5) |
+| `VISUAL_QC_COVERAGE`, `CARRYOVER_COVERAGE`, `CARRYOVER_REGISTERS`, `CARRYOVER_DIR` | data only (`coverage.ts`): the visual QC coverage map and the registers of the Part V carryover items |
 
 ## Dependencies
 
@@ -29,9 +34,42 @@ get a green report.
 
 `tests/pipeline-v2.test.ts` (exposure, framing, dead-air analysis), `tests/lighting-qc.test.ts` (lighting intent,
 subject readability, insert clipping), `tests/narration-qc.test.ts`, `tests/framing.test.ts`, `tests/audio.test.ts`.
+Encoding validation and the checks built on it: `tests/video-validation.test.ts`, `tests/qc-verdict-stability.test.ts`
+(no verdict moved by the re-based checks), `tests/qc-report-atomic.test.ts`, `tests/downgrades.test.ts`,
+`tests/qc-thumbnail.test.ts`. Report-only checks and the coverage map: `tests/camera-continuity.test.ts`,
+`tests/alpha-stats.test.ts` (decoding cases skipped without ffmpeg), `tests/visual-qc-coverage.test.ts`. The character
+checks a production run adds (computed outside this engine): `tests/character-qc.test.ts`,
+`tests/qc-stage-characters.test.ts`.
 
 ## Changelog
 
+- 2.5.0 — Stage III Part VI (global stage 4). Contract unchanged (the new exports are additive).
+  - WP6 (ADR-039): one `validateVideo` of the film gives the facts the `format`, `duration`, `decode` and
+    `av-container` checks read, and each keeps its own rule; the `shots` check reads each intermediate's frame count the
+    same way (no decode). Three new checks, never blocking: `faststart`, `colour` and `metadata` (PASS when the file is
+    as its preset and spec declare it, WARN on a mismatch or "not checked" when the check could not run). A film made
+    with `--audio none` (`QcInputs.audio.present: false`): the `format` check expects no audio stream, and `loudness`,
+    `av-container`, `av-structural`, `av-measured`, `caption-sync`, `narration`, `intelligibility` and
+    `audio-dead-air` become a blocking WARN "not applicable: no audio (<reason>)"; `report.md` says "Audio: **none**"
+    and the previews have no waveform (an earlier one is removed). `report.json` and `report.md` are written
+    atomically, and the previews are rendered into a temporary folder and renamed over the old files.
+  - WP9 (ADR-042): the `downgrades` check (`QcInputs.downgrades`): PASS with none or with only the quality tier,
+    otherwise WARN naming each one, blocking at final for `backend-fallback`, `narration-scratch` and `audio-none`
+    (`DOWNGRADES_BLOCKING_AT_FINAL`). `QcInputs.tags` (the opt-in `fae_*` tags) feeds the `metadata` check.
+  - Q1: the thumbnail frame stays inside its shot (`thumbnailFrame`: 30 frames into the sixth shot, never past that
+    shot's last frame). Before, a last shot of 30 frames or fewer put the frame past the film's end, ffmpeg wrote no
+    file and the QC stage failed.
+  - X6: new exports from `coverage.ts` (`VISUAL_QC_COVERAGE`, `CARRYOVER_COVERAGE`, `CARRYOVER_REGISTERS`,
+    `CARRYOVER_DIR`), `camera-continuity.ts` (`cameraContinuity`, `rotationAngleDeg`) and `alpha.ts` (`alphaStats`,
+    `alphaShare`, `readAlpha`), and the two report-only checks (docs/production/VISUAL_QC.md): they measure and give
+    no verdict, and production QC does not call them (`cameraContinuity` runs in the continuity resolver,
+    `src/cli/continuity.ts --resolve`).
+  - X17: a production run's QC reports its characters: `character-contract` (the render stage's preparation record),
+    `continuity` (`continuityCheck` over the run's shot states with the models the render stage passed to the
+    runtime, and the set hashes and poses of `continuity.json` when it was resolved for the same spec and runtime
+    bundle) and, only with `FAE_CHARACTER_DETAIL=validation`, `character-detail-plan`; computed in
+    `src/pipeline/character-qc.ts`; each is `pass` or `fail`, never `warn`; the engine's own checks and contract
+    unchanged.
 - 2.4.1 — the `format` check's title names the spec's own format, `Delivery format (H.264/AAC, <width>x<height>,
   <fps> fps, <aspect>)`, instead of the fixed "1080x1920, 30 fps, 9:16" (Stage III Part VI, global stage 4;
   audit PP-D5); a film of another format used to pass under that title. With the default format the title is unchanged,

@@ -41,7 +41,21 @@ to `PROP_TARGET_SUFFIX` in `src/engines/story/validate.ts`.
 The Cycles backend imports the set as a GLB (`runtime/describe.ts`). Custom shaders have no glTF form: give such a
 mesh `userData.exportMaterial()` (a standard emissive/colour substitute) or `userData.exportNote` (left out and
 reported, e.g. haze cones, sky domes). Lines, points and sprites are not exported. Check
-`npx tsx src/cli/parity.ts testbed-material-parity preview` after changing materials a character stands in.
+`npx tsx src/cli/parity.ts testbed-material-parity preview` after changing materials a character stands in, and run
+`npx tsx src/cli/renderer-compare.ts --quick` after any change that both renderers draw: it runs parity, lookref, the
+reference-library check and the baseline and summarises them against the eighteen renderer properties
+(docs/production/RENDERER_COMPARISON.md); `--full` covers every shot and adds `cycles-temporal` and `colorcheck`.
+What must match between the renderers and what may differ: docs/production/RENDERERS.md §3–§4.
+
+## The set across a cut (continuity)
+
+Each shot is built with its own seed (`spec.seed × 1000 + shot index + 1`), and the runtime draws set dressing,
+procedural material textures and particle fields from it: two shots of one scene export different sets today (in the
+control room the stools turn, and some textures differ). The look's spot and directional light targets aim at the
+look's subject, else at the first-listed cast member, and are set inputs too. `npx tsx src/cli/continuity.ts <id>
+--resolve` lists each such pair for review (`sets`); only a set that changes when the same shot is loaded again fails
+(invariant `environment`). Seeding the dressing by the scene instead would change every Three.js film's frames: a
+decision of its own (docs/production/CONTINUITY.md, "The set across a cut").
 
 ## Look-dev loop (mandatory for visual changes)
 
@@ -65,6 +79,10 @@ Three.js-only change add `--reuse-cycles=<earlier run dir>` to skip the Cycles r
 
 ## Performance budget (final quality, 4 vCPU)
 
-≤ 1.5 s/frame for interiors. Watch: shadow-casting lights, transparent overdraw (cones, particles), texture size
+≤ 1.5 s/frame for interiors. Measure what an effect costs and adds with
+`npx tsx src/cli/bench-render.ts final --project <id> --shots S01,S02 --variants base,ao,dof,envMap,all` (also
+`samples=<n>`, `shadowMapSize=<n>`, `textureSize=<n>`): median ms per frame and PSNR / ΔE of each variant against the
+base, under `output/_bench/render/<run>/` (docs/production/RENDERERS.md §6.1 has the measured values).
+Watch: shadow-casting lights, transparent overdraw (cones, particles), texture size
 (`quality.textureSize`). Changing anything under `src/engines/render`, `src/engines/character` or `src/core` changes the runtime
 hash and invalidates every cached shot.

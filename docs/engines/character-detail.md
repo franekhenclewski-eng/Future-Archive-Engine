@@ -11,6 +11,16 @@ to `disabled`; `production-opt-in` is refused while `PRODUCTION_STAGES_USE_CHARA
 but `disabled` is refused for ARCHIVE 001–003. No production render, approved project or character-generation
 workflow uses it. Renderer integration is Stage III Part VI (global stage 4).
 
+**How it is switched** ([ADR-048](../production/adr/ADR-048-engine-activation.md)). The manifest's `activation` is
+`run-mode`: the mode is the `--mode` flag of `npm run detail -- head-export`, `views` or `hair-body`, else
+`FAE_CHARACTER_DETAIL`, else `disabled` (`resolveRunMode` in `src/core/run-mode.ts`; an unknown mode is an error, never
+a fallback). Its `production: false` is the value `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` reads, so `production-opt-in`
+stays refused until a production stage consumes the engine;
+[docs/character-detail/README.md](../character-detail/README.md) is what opens it. `npm run fae -- engines` prints the
+switch, the state now, whether a production consumes the engine and that document. With
+`FAE_CHARACTER_DETAIL=validation`, a production run's QC also reports the `character-detail-plan` check
+(`src/pipeline/character-qc.ts`); nothing is handed to a renderer.
+
 ## Public interface (`src/engines/character-detail/index.ts`)
 
 | Export | Meaning |

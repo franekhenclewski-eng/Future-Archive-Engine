@@ -38,10 +38,37 @@ spec. A film uses one through `cast[].body` (repo-relative spec path) on a chara
 spec's stature must match the character height within 5 mm, a body failing C1 or C4 is refused, C10 is reported.
 Three.js draws it only through the shared identity model. Never in ARCHIVE 001–003 (the validator refuses it);
 the test scene is `testbeds/testbed-generated-body`. docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md.
-`cast[].appearance` (clothing and hair on a generated body, decision D7) needs the owner's look approval for its exact
+`cast[].appearance` (clothing and hair on a generated body, S2-D7) needs the owner's look approval for its exact
 inputs (`config/characters/look-approvals.json`, key from `character.ts look-key <spec> <appearance>`; never write
 one yourself). The validator refuses it until the production renderers draw generated clothing (S3-9).
 docs/character-system/PRODUCTION_APPEARANCE.md.
+
+**The character production contract (Stage III Part VI, global stage 4; ADR-045).** Every cast member of a run goes
+through one contract, `fae.character.production/1` (identity, body, rig, animation, appearance, equipment, renderers,
+substitutions, validation, key: ids, hashes and `id@version` references only): `inspectCharacters` reads it without
+building anything, `prepareCharacters` prepares it, once per run, at the start of the render stage, and the run
+records it in `runs/<runId>/characters.json` (`src/pipeline/character-production.ts`,
+docs/production/CHARACTER_PIPELINE.md). A refusal (a cast or rig the validator refuses, a generated body its gates
+refuse) stops the run before its shots render; a stand-in is listed under substitutions. Preflight's
+`characters.contract` and QC's `character-contract` read the same contract.
+`npx tsx src/cli/character.ts contract <project>` prints it for a spec (read-only); `… plan <project> [--shot S]
+[--run=<runId>]` prints the character plan QC recorded in a run. That plan (visibility and level of detail per cast
+member and shot) is computed only with `FAE_CHARACTER_DETAIL=validation`, never for ARCHIVE 001–003, and reaches no
+renderer.
+
+**Continuity across cuts (docs/production/CONTINUITY.md).** QC's `continuity` check fails only when one cast member is
+drawn with two identities in a run (or a shot's set, exported again after the shot is loaded anew, has another content
+hash); everything else is listed with both values. Inside a sequence, a cast member's root that moves more than 5 cm or
+turns more than 5° across a cut is a review item (`state`, from `npx tsx src/cli/continuity.ts <id> --resolve`), and
+so is a held object that appears, disappears or is swapped (`cast.holding`); a `grip` or `expression` change from
+their previous appearance is listed with both values, not marked for review. The look's spot and directional lights
+aim at the look's subject, else at the first-listed cast member: reordering `characters` can move the light.
+
+**Cycles character sequences (validation).** `npx tsx src/cli/character-sequence.ts <project> <shot>… [--quality q]`
+builds a Cycles shot's characters in the production Blender as a render would and hashes what they draw at every
+frame (in order, in a seeded random order, after a scene reset), with the vertex, bone, root and helmet steps between
+adjacent frames, then gives the verdict of a pre-registered rule. It renders nothing, needs Chromium and Blender, and
+refuses the ARCHIVE films (docs/production/CHARACTER_CARRYOVER.md).
 
 **Face corrections and the `large-diameter` grasp (Stage III Part V, global stage 4; opt-in, validation only).** An
 appearance spec may name a face correction profile, `"corrections": "face-eye-oral@1.1.0"` (or `@1.2.0`, `@1.3.0`,
@@ -75,7 +102,10 @@ impressions only into a `review.json` with yourself as author, never as an appro
 arm: standing, the shoulder is at about 0.81 × height and arm + hand about 0.41 × height (measured on the
 cinematic rig; `src/pipeline/staging.ts`); a seated character's shoulder comes from `seatedShoulder()`
 (`src/engines/character/posture.ts`). `fae validate` warns; the Cycles report gives the fingertip error and QC
-`cycles-contact` fails above 30 mm. Never move a target to make a warning go away in an ARCHIVE film.
+`cycles-contact` fails above 30 mm. Never move a target to make a warning go away in an ARCHIVE film. Give press,
+reach and look targets as coordinates: the validator accepts `@<prop>` targets that the runtime resolves only for
+the `unit7` and note props. Worked example: `testbed-production-film` S03 stands the operator at [0.8, 0, -4.5] and
+presses [0.65, 0.815, -4.81] on the keyboard, with no reach warning and the pressing hand towards the camera.
 
 **Sitting.** `{"clip": "sit", "at": <floor point under the seat>, "target": <seat point>}` for the whole shot (sitting
 is a state; there are no sit-down/stand-up transitions). Seat height comes from the target's y (the catalog's

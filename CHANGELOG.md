@@ -8,6 +8,90 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Part VI documentation package (work package 11)
+
+Stage III Part VI (global stage 4): the packages on the integration branch that had no entry here yet (WP1, X14, X17,
+X18 and the draft of X20), and the documentation package itself.
+
+- **X14, X17, X18 and the draft of X20 are now included.** The "Not included" bullet of "Stage III Part VI: what stays
+  off, and what this release does not include yet" below is history for them, and its "Off by default" bullet no
+  longer holds for the continuity check and the character production contract, which X17 wires into every run. Still
+  to come: X19 (scenario evidence), the final X20 record (E1–E8 at the final head), the activation of frame
+  persistence and version 0.17.0; `package.json` stays 0.16.0.
+
+- **Pipeline seams (WP1, [ADR-044](docs/production/adr/ADR-044-pipeline-seams.md); merged to `main` before this
+  release without an entry here).** The runner is an orchestrator: its stages are modules in `src/pipeline/stages/`
+  (prepare, preflight, render, audio, compose, qc, register) that share one `RunContext`
+  (`src/pipeline/run-context.ts`, with `STAGES`: validate, script-approval, preflight, runtime, framing, render, audio,
+  captions, compose, qc, register, film-approval). The CLI commands are modules in `src/cli/commands/`, discovered by
+  `src/cli/main.ts`, with their shared helpers in `src/cli/command.ts`. `production.json` and the catalogue are written
+  atomically through `updateRecords`/`updateRecordsSync` under one record lock per production (since the internal
+  review below, the directory `.fae-record-lock-<uid>` in the production's own directory; WP1 had put it in the system
+  temporary directory). Directory locks record the owner's boot (`bootId`) and role (`cli` or `queue`), so a lock from
+  before a reboot counts as ended. Fix: after a permanent shot failure the render workers start no new shot, and the
+  stage settles only after every render in flight.
+- **Renderer record on Blender 5.0.1 (X14):** [docs/production/RENDERERS.md](docs/production/RENDERERS.md) closes the
+  renderer evaluation (the production backend, each backend's role, what must match and what may differ, costs, the
+  effects worth their cost, limits), with six contact sheets in `docs/production/renderers/`;
+  `tests/renderers-record.test.ts` holds it to the comparison suite's properties, `config/parity-known.json`, the
+  benchmark history and the sheets. Fixed: a one-shot `cycles-sampling` or `cycles-temporal` run and `colorcheck`
+  without a frame exited 1 at the sheet, because ffmpeg's `vstack` refuses one input; `stackArgs`
+  (`src/lib/media/ffmpeg.ts`) copies a single image (test `tests/image-stack.test.ts`). Parity: three
+  `headLuminanceRatio` gaps of `testbed-hybrid-control` are re-recorded on 5.0.1 with their cause (S02 total 2.5, S02
+  renderer 2.398, S01 renderer 1.617; run `20261218-214709`); the limits are unchanged.
+- **Integration of X14 with the guards (three test-only commits `e8921f4`, `0c79846`, `34b97f8`):** in
+  `tests/architecture-production.test.ts` a run module must be loaded by a value import, and only a module of types in
+  a role folder (today `src/pipeline/transports/types.ts`) may be reached through type imports alone; a stale
+  `TEST_DATA_READS` row says whether the file stopped reading the fixture or no production loads it any more.
+- **Run wiring (X17).** The render stage prepares the cast once per run (`prepareCharacters`) and writes the record to
+  `runs/<runId>/characters.json`; QC takes the models from that preparation and never prepares again. Preflight adds
+  `characters.contract` and `characters.detail` (an error for ARCHIVE 001–003 with `FAE_CHARACTER_DETAIL=validation`).
+  QC adds `character-contract` and `continuity` to every run and `character-detail-plan` with
+  `FAE_CHARACTER_DETAIL=validation` (`src/pipeline/character-qc.ts`); each is `pass` or `fail`, never `warn`. The
+  upstream engines of the character contract are derived from the manifests' `activation`. `src/cli/character.ts`
+  gains `contract <project>` and `plan <project> [--shot S] [--run=<runId>]`. `cameraContinuity` and `alphaStats`
+  stay report-only.
+- **Architecture guards (X18):** `tests/architecture-production.test.ts` (what a production loads: validation-only
+  engines only through their manifests, every `src/pipeline` module classified as run, command or harness, the Python
+  edges between engines), `tests/engine-surface.test.ts` with `tests/fixtures/engine-surface.json` (an engine's public
+  exports change only with its contract version), `tests/data-formats.test.ts` with
+  `docs/architecture/data-formats.json` (every `fae.*/<n>` format id with its owner, writers and readers) and
+  `tests/env-registry.test.ts` (every `FAE_*` name the code reads is registered or listed with its reason). Boundary
+  repair: `makehumanRoot` moved to `src/pipeline/makehuman.ts`, so preflight no longer loads `appearance.ts`.
+- **Architecture overview, draft (X20):** `npx tsx src/cli/architecture-map.ts --write` generates
+  `docs/architecture/architecture-map.json` (`fae.architecture-map/1`) and the dependency diagram of
+  [docs/architecture/FAE_ARCHITECTURE.md](docs/architecture/FAE_ARCHITECTURE.md); `--check` and
+  `tests/architecture-map.test.ts` fail when a committed copy is out of date.
+  [docs/architecture/CROSS_STAGE_ACCEPTANCE.md](docs/architecture/CROSS_STAGE_ACCEPTANCE.md) lists E1–E8 and the
+  acceptance rows with their commands; every result is still "pending: final head".
+- **`fae clean <id> outbox` reclaims a confirmed outbox delivery (`63ce59e`).** A staging directory
+  `v<NNNN>-<target>-<6 hex>` belongs to the send whose `location.path` names it, and goes once that send, or the
+  latest send of the version to the same target, is `automated` or `user-confirmed`; one that no send records stays.
+  Before, no staging of WP10's transport matched a send, and none was reclaimed. Tests in `tests/clean.test.ts` and
+  `tests/transports.test.ts`.
+- **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
+  2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2. Each engine's changelog in `docs/engines/<id>.md` says what its version
+  covers; `npm run fae -- engines` prints them.
+- **Documentation (WP11).** The skills follow the run as it is now: the stages with preflight and register,
+  `render-config.json` and its downgrades, `characters.json`, the catalogue and its versions, `fae cancel`,
+  `fae resume`, `fae clean`, delivery by version with its retrieval states, the new QC and preflight checks, the
+  production plan, continuity (what fails and what is only listed for review), `renderer-compare --quick` (parity,
+  lookref, the reference-library check and the baseline; `--full` adds `cycles-temporal` and `colorcheck`), which
+  Blender tests `scripts/blender-validation.mjs` runs and which it does not, and the `new-production@1.2.0` defaults
+  (options A–H). The quality-control and character-animation skills name decisions by their qualified ids (S1-D2,
+  S1-D6, S2-D7). The environment variables the code reads are registered in `ENV_VARS` (`FAE_BUILD_CACHE`,
+  `FAE_PHYSICS_CACHE`, `FAE_MAKEHUMAN_DIR` and the run modes `FAE_DEFORMATION`, `FAE_MOTION`, `FAE_CHARACTER_DETAIL`,
+  `FAE_GARMENT_PHYSICS`), and `tests/env-example.test.ts` checks that `.env.example` has one entry for each.
+  `docs/production/` has an index ([README.md](docs/production/README.md)) and a decision-record register
+  ([adr/README.md](docs/production/adr/README.md)), so `tests/docs.test.ts` no longer exempts the folder from its
+  reachability check (`REACHABILITY_EXEMPT` is empty). The deformation, physics and motion documents say how ADR-048
+  switches their engines; `docs/deformation/CACHE.md` says that `stableJson` is now the lenient encoding of
+  `src/core/canonical.ts` (ADR-049); `docs/character-system/DETERMINISM_AND_RECOVERY.md` names the current body
+  provider `mh-skeletal@1.5.0`. The benchmark, rendering, performance, render-baseline, temporal-quality,
+  reference-scene and Blender-environment documents point to the 5.0.1 figures of `docs/production/RENDERERS.md` and
+  keep their 4.5.17 tables as history. The header of `tests/shot-render-frames.test.ts` names the functions it covers
+  and the CI job that runs its Chromium case.
+
 ### Graphify findings: lifecycle states, recurrence, coverage, verification and metrics
 
 - `docs/reviews/GRAPHIFY_LEDGER.md` stays the only record of Graphify's findings; nothing in it was rewritten or

@@ -120,6 +120,28 @@ or the lock, nothing at render or run time uses it, and it needs no other host t
 Sigstore TUF host from which npm already reads its keys). Free (Artistic-2.0). It goes when the project's npm is
 11.11.0 or later or the upstream cache is fixed (DEPENDENCIES.md says how to tell).
 
+## CI: the delivery job and the Chromium-gated tests
+
+There is one workflow, `.github/workflows/ci.yml`. It uses three actions, each pinned to a full commit SHA:
+`actions/checkout`, `actions/setup-node` and `actions/upload-artifact`. Stage III Part VI (global stage 4) added no
+workflow and no action; for the delivery and the Chromium-gated tests it added a job and a step to this workflow:
+
+- **`delivery`** (manual: `workflow_dispatch` with `delivery=true`, after `integration-render`). It makes a draft of a
+  testbed (never an archive) with scratch narration, packages it by catalogue version with the `github-artifact`
+  transport (`src/pipeline/transports/github-artifact.ts`), verifies the package and uploads it with
+  `actions/upload-artifact`, which the workflow already used for the draft still. The workflow passes the
+  repository's visibility as `FAE_REPOSITORY_PRIVATE`. Every run uploads the delivery record (`delivery.json`) and the
+  run's QC report. A private repository also uploads the whole package; a public one uploads the delivery record,
+  `manifest.json` and the QC report, never the film, and the film is recorded BLOCKED (public repository)
+  ([ADR-041](production/adr/ADR-041-delivery-transports.md)). `scripts/fetch-delivery-artifact.sh` retrieves a run's
+  artifacts with `gh api`, compares each zip with the digest GitHub gives and checks what it holds
+  ([production/SCENARIO_H.md](production/SCENARIO_H.md)). The job uses no secret and runs only when dispatched.
+- **The Chromium-gated test files** run in `integration-render`, where Chromium is installed, in four vitest runs:
+  `camera-rigs`, `encode-equivalence`, `frame-seek-determinism`, `runtime-session` and `shot-render-frames` in one run
+  at two workers, then `pipeline-run`, `render-stage-parity` and `continuity-runtime` each alone. Every run is made,
+  and a skipped test or a failure in any of them fails the step. `static-and-unit` has no Chromium, so they skip
+  there. CI has no Blender: `character-sequence-blender`, which needs both, runs in neither ([TESTING.md](TESTING.md)).
+
 ## Measured performance (4 vCPU cloud container, no GPU)
 
 Per-frame cost and per-feature breakdown: docs/RENDERING.md.

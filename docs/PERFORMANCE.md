@@ -179,3 +179,12 @@ What this shows:
 - **Decision:** the cache stays on by default. The data and pixel checks found no difference beyond the existing
   build-to-build noise, and the rest of the render path is untouched. `FAE_BUILD_CACHE=0` restores the old path
   exactly.
+
+**Blender 5.0.1 (Stage III Part VI, global stage 4).** The cache key includes the Blender version, so a 5.0.1 build
+never appends a 4.5.17 one. M9 (`build-cache-bench.ts testbed-cinematic-reference S01`, run `20261220-093714`, 270×480,
+review profile) repeated the S01 measurement: build without the cache 43.1 / 43.2 s, into an empty cache 41.0 s (miss),
+from the cache 13.2 s (hit); the character stage 41.4 → 11.5 s; the cached frame identical to the frame of the build
+that wrote it (RMSE 0); PSNR against the first build without the cache 48.6 dB for the second build and 81.1 dB for the
+cached one. The two-character S07 was not measured on 5.0.1 (NOT TESTED). On the reference suite (M5, run
+`20261218-234035`), Cycles 5.0.1 costs the same per frame as 4.5.17 within about 8 %. The tables and their reading are
+in [production/RENDERERS.md](production/RENDERERS.md) §5.2 and §5.3; the figures above for 4.5.17 stay as measured.

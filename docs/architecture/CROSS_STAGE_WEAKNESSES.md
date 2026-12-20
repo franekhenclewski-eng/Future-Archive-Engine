@@ -185,7 +185,9 @@ maintenance or clarity only.
   code-to-registry test, `tests/env-registry.test.ts`: every `FAE_*` read in TypeScript or Python is in `ENV_VARS` or
   in a table with its reason (pending registration by WP11, set by FAE or CI, registered and unread);
   it also found `FAE_REPOSITORY_PRIVATE`, read and not in this row's list. Remaining: the registry entries themselves,
-  WP11 (it owns `ENV_VARS`; each registration removes its pending row in the same change).
+  WP11 (it owns `ENV_VARS`; each registration removes its pending row in the same change). WP11 registers the seven
+  names (`FAE_BUILD_CACHE`, `FAE_PHYSICS_CACHE`, `FAE_MAKEHUMAN_DIR` and the four run-mode names) and empties
+  `PENDING_REGISTRATION`; the status word is changed when its commit is on the integration branch (its close-out).
 
 ### W9 — 23 verdict and severity unions
 
@@ -431,26 +433,33 @@ maintenance or clarity only.
   provider `mh-skeletal@1.2.0`; the code is 1.5.0 (`src/engines/character/system/generation.ts`:40,
   `body_gen.py`:55). Now 1.5.0, with the provider history 1.3.0–1.5.0; test `tests/generation-docs.test.ts` (fails on
   the old text).
-- **Remaining, with owners (read):** `docs/ARCHITECTURE.md`:78-79, "Disabling an engine" (it says only optional
-  engines, "currently `models`", can be disabled in `config/engines.json`; at the head six manifests are optional and
-  `disabled` is handled per activation since X7, ADR-048; WP11). The sentence before it (`docs/ARCHITECTURE.md`:76-77,
-  "Every production runs it in its `validate` stage") is right and stays: `validateStage`
-  (`src/pipeline/stages/prepare.ts`:35) calls `assertEnginesCompatible()` (`src/pipeline/stages/prepare.ts`:44) and the
-  runner runs it as the `validate` stage (`src/pipeline/runner.ts`:520); the preflight checks compatibility again.
-  Also: `docs/ARCHITECTURE.md`:222 (W11; WP11 or X18); `docs/README.md` ADR register (ADR-035–040, 043 and 044 written
-  but listed as reserved; 045 and 047–049 written and not listed; WP11); `docs/production/BLENDER_VALIDATION.md` still describes the `delete_verts`
-  block as open, fixed at `a776401` by `7079ba7` (X4 owner or WP11); the header comment of
-  `src/engines/character/system/generation.ts`:13 names `mh-skeletal@1.1.1` (`docs/deformation/AUDIT.md` item 12;
-  not edited here: the file is in the runtime bundle's source folder); `docs/motion/README.md`:10-11 (the motion
-  flag's value now lives in the manifest; X7 follow-up); `docs/character-system/DETERMINISM_AND_RECOVERY.md`:12 names
-  the provider `mh-skeletal@1.3.0` in a document that "describes what exists" (WP11). Dated records that name an
-  older generator (for example "Status (Part II, 2026-12-06)" in `docs/character-system/README.md`, the changelog of
-  `docs/engines/character.md`) are history and stay.
+- **Remaining, with owners (read):** none of the documents listed at `7beda4a`; see "Fixed since". Dated records that
+  name an older generator (for example "Status (Part II, 2026-12-06)" in `docs/character-system/README.md`, the
+  changelog of `docs/engines/character.md`) are history and stay.
 - **Fixed since:** `docs/deformation/CACHE.md` named contract `1.1.0` (W6): X20 removed the repeated value, the version
   table names `1.4.0`; the header of `src/pipeline/appearance.ts`:6 ("Nothing here is reachable from a production") is
-  true again since X18's repair (W3).
-- **Status:** PARTIAL. Fix: this package (the generation pipeline document, `tests/generation-docs.test.ts`); the rest
-  is listed above with its owner.
+  true again since X18's repair (W3). The `docs/README.md` ADR register (ADR-035–040, 043 and 044 written but listed
+  as reserved; 045 and 047–049 written and not listed) lists ADR-034 to ADR-049 as written since `ff868c4`.
+  The documentation package WP11 (Stage III Part VI, global stage 4) corrected the rest:
+  - `docs/ARCHITECTURE.md`, "Disabling an engine" (lines 78-79 at `7beda4a`: only optional engines, "currently
+    `models`", can be disabled in `config/engines.json`; at the head six manifests are optional and `disabled` is
+    handled per activation since X7, ADR-048) now says how each engine is switched by its activation (`always`,
+    `engines-config`, `render-config`, `run-mode`). The sentence before it
+    ("Every production runs it in its `validate` stage") is right and stays: `validateStage`
+    (`src/pipeline/stages/prepare.ts`:35) calls `assertEnginesCompatible()` (`src/pipeline/stages/prepare.ts`:44) and
+    the runner runs it as the `validate` stage (`src/pipeline/runner.ts`:534); the preflight checks compatibility
+    again.
+  - The deformation paragraph of `docs/ARCHITECTURE.md` (line 222 at `7beda4a`; W11) says the engine depends on no
+    other engine in TypeScript and names the two Python edges `PYTHON_EDGES` declares.
+  - `docs/production/BLENDER_VALIDATION.md` records the `delete_verts` fix `7079ba7` as integrated.
+  - The header comment of `src/engines/character/system/generation.ts` names `mh-skeletal@1.5.0` (it named
+    `mh-skeletal@1.1.1`; `docs/deformation/AUDIT.md` item 12).
+  - `docs/motion/README.md` says `PRODUCTION_STAGES_USE_MOTION` reads the manifest's `activation.production`
+    (`src/engines/motion/modes.ts`:26).
+  - `docs/character-system/DETERMINISM_AND_RECOVERY.md` names the provider `mh-skeletal@1.5.0` (it named 1.3.0).
+- **Status:** PARTIAL. Fix: this package (the generation pipeline document, `tests/generation-docs.test.ts`) and WP11
+  (the documents above). The status word is changed when WP11's commit is on the integration branch (its close-out);
+  a document found later that contradicts the code is added here with its owner.
 
 ### W31 — No render-backend interface (orchestration dispatches by backend name)
 

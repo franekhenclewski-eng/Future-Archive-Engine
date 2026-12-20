@@ -108,7 +108,7 @@ decide production readiness.
 | `file` | recorded (production) | working | Recorded VO in `projects/<id>/voice/`: one file per line (`S03-0.wav`; wav, flac, mp3, m4a or ogg, the line id and the extension in any letter case) or one continuous take. A take is split by silence detection, transcribed locally with Whisper and aligned to the script. Lines are cleaned (high-pass, denoise, de-ess, compression, loudness). |
 | `flite` | scratch | working | CMU Flite through ffmpeg. Robotic. **Blocks production readiness.** |
 | `silent` | placeholder | working | Silence of estimated length, for timing only. **Blocks production readiness.** |
-| `external` | external | stub | Throws unless `FAE_TTS_APPROVED=1` **and** a key are set. Implement only after the user approves a provider and its cost. |
+| `external` | external | stub | Always throws: no external provider is connected, and no code reads `FAE_TTS_APPROVED` today. The variable is reserved for a provider implemented later, only after the user approves it and its cost, with its key in the environment. |
 
 Local models are downloaded once into `assets/cache/hf` (not committed) with `npm run fae -- models fetch`
 (~620 MB), from pinned Hugging Face commits with every file SHA-256 verified on download and again before each model

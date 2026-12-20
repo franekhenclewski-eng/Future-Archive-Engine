@@ -155,6 +155,32 @@ CI keeps a read-only token, so there is no tagging workflow.
 - **Adapter alternative:** keep the old export as a thin adapter over the new one for one release and mark it
   `@deprecated`. This lets dependants move one at a time.
 
+## Registries a change keeps in step
+
+A change that adds one of the things below updates the matching registry or file in the same commit. Each rule but
+the first is held by a test that compares the source tree with what is committed; the failing test names the file
+and, where it can, the entry to write.
+
+- **A new content or cache key:** hash it with `hashOf('stable-strict', v)` from `src/core/canonical.ts`
+  ([ADR-049](production/adr/ADR-049-canonical-hashing.md)). The other encodings exist for the keys already recorded
+  with them.
+- **An engine's public exports:** an added name needs a minor `contract` bump in the engine's `manifest.ts`, a
+  removed name a major one. Then update `tests/fixtures/engine-surface.json` with the entry that
+  `tests/engine-surface.test.ts` prints.
+- **A data format** (an id `fae.<area>[.<name>]/<n>` named in code or a comment under `src/`): a row in
+  `docs/architecture/data-formats.json` with its owner, constant, writers and readers (`tests/data-formats.test.ts`).
+- **A `FAE_*` environment variable:** one a user sets goes into `ENV_VARS` in `src/core/config.ts`, `.env.example`
+  and [CONFIGURATION.md](CONFIGURATION.md); one FAE sets for a child process goes into `SET_BY_FAE` in
+  `tests/env-registry.test.ts`, with the file that sets it.
+- **A module in `src/pipeline`:** classify it as `run`, `command` or `harness` in the roles table of
+  `tests/architecture-production.test.ts` (`FOLDER_ROLES`, `RUN`, `COMMAND`, `HARNESS`). An unclassified module
+  fails.
+- **A new folder under `src/`:** give it a unit and its stage in `UNITS` in `src/cli/architecture-map.ts`.
+- **Imports between units, a manifest, an engine's activation or `data-formats.json`:** regenerate the architecture
+  map with `npx tsx src/cli/architecture-map.ts --write`. It writes `docs/architecture/architecture-map.json` and the
+  diagram in [architecture/FAE_ARCHITECTURE.md](architecture/FAE_ARCHITECTURE.md); `tests/architecture-map.test.ts`
+  fails while either copy is out of date.
+
 ## Upgrading, replacing, disabling or rolling back one engine
 
 | Action | How |

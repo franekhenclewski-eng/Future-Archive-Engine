@@ -150,3 +150,15 @@ are in `docs/benchmarks/history.jsonl` (`kind: lookref`).
 ## Status after Part 4
 
 The S01–S10 suite is extended into the master reference library: 15 scenes with S11 (industrial stand-in), S12 (night exterior) and three temporal sequences. Each scene has a configuration hash, recorded reference measurements, limitations and a history ([REFERENCE_LIBRARY.md](REFERENCE_LIBRARY.md)). The first references come from run `20261206-131419`. The renderer differences per scene listed above are unchanged by Part 4, except where [ATMOSPHERE.md](ATMOSPHERE.md) (in-scattering, opt-in) and [LIGHTING.md](LIGHTING.md) (falloff, opt-in) say otherwise. Acceptance status: [ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md).
+
+## Blender 5.0.1 (Stage III Part VI, global stage 4)
+
+M3 (`npx tsx src/cli/lookref.ts testbed-cinematic-reference --lights=S01,S05,S09`, run `20261218-222451`, Blender
+5.0.1) rendered the twelve scenes again with their looks; it is compared with the last complete 4.5.17 run
+`20261206-131419`, the run the reference library was first recorded from. Of the Cycles over Three.js luminance ratios
+(frame, figure, set and reflective region per scene), every one moved by at most 0.02, except the reflective regions of
+S04 (2.21 → 2.16) and S07 (6.25 → 6.50: the practical-glow scene's glossy surfaces, Cycles brighter still); the colour
+difference of S03's reflective region went from ΔE 8.14 to 8.28. The reference check of that run against the library
+(M4) reports *matches* for all twelve scenes. The per-scene table is in
+[production/RENDERERS.md](production/RENDERERS.md) §4.2; the tables and causes on this page are the 4.5.17 history and
+still describe the differences between the renderers.

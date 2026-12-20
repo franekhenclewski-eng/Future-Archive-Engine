@@ -52,32 +52,65 @@ About 760 MB per film: fine for a session, never for git.
   `final/<id>.draft.mp4` and `final/<id>.preview.mp4`. Every run's history entry in `production.json` records the
   quality, the spec hash, whether the script was approved (unapproved drafts are labelled UNAPPROVED), the
   narration provider, the engine versions and the MP4's sha256.
-- **`qc/` holds the last run only.** Package a film you want to keep right after its run:
+- **`qc/` holds the last run only;** each version directory keeps its own copy (below). A production without
+  catalogue versions (films made before the catalogue) still gets batch 1's package when delivered:
   `npm run fae -- deliver <id>` → `output/<id>/delivery/<quality>-<runId>/` with the MP4, captions, QC report,
   contact sheet, audio report, spec and script, config snapshot, timing, the four states, the limitations and a
-  `manifest.json` with every file's sha256. A package never changes after delivery: every file but the MP4 is the
-  package's own copy, because the next run rewrites `qc/` and the captions in place. The MP4 is hard-linked (no
-  second copy while the original exists): compose replaces it in `final/` by renaming a new file over it.
-  Deliver refuses a film whose bytes differ from the recorded sha256, before and again once it is in the package
-  (another run may compose the same quality meanwhile), or a QC report that belongs to another file. `npm run fae -- deliver --verify output/<id>/delivery/<quality>-<runId>` re-hashes a package against its
-  `manifest.json` and exits 1 on a changed, missing or extra file; run it before you hand a package on.
+  `manifest.json` with every file's sha256. Every file but the MP4 is the package's own copy; the MP4 is hard-linked.
+  Deliver refuses a film whose bytes differ from the recorded sha256, before and again once it is in the package,
+  or a QC report that belongs to another file. Delivered again, this package is rewritten (a known limitation).
+  `npm run fae -- deliver --verify <dir>` re-hashes any package against its `manifest.json` and exits 1 on a
+  changed, missing or extra file; run it before you hand a package on.
 - **Retention in a session:**
   - keep `shots/` while you iterate: it is what makes re-renders cheap;
-  - drafts and previews are disposable once the final exists — the history keeps their record;
-  - keep delivery folders of finals until the film is downloaded or published.
-- **Freeing space:** delete `output/<id>/shots/` (the largest part; the next run re-renders every shot) or old
-  `delivery/` folders. Never delete `projects/<id>/production.json` — it is the record.
+  - drafts and previews are disposable once the final exists: after each registration the catalogue keeps the files
+    of the newest 5 versions per tier other than final and prunes older ones that are neither approved nor delivered
+    (`fae clean <id> versions` does the same on demand); the history keeps every run's record;
+  - keep the version directory and the delivery package of a final until the film is retrieved and confirmed.
+- **Freeing space:** `npm run fae -- clean <id>` shows what each category would free (kept frames once their shot
+  verified, stale shot files, old unpinned versions, confirmed outbox staging); name the categories to remove them.
+  `output/<id>/shots/` is the largest part (the next run re-renders every shot). Never delete
+  `projects/<id>/production.json` or `projects/<id>/catalogue.json`: they are the record.
 
 ## Keeping finished films
 
-Cloud containers are ephemeral. To keep a film:
-1. Download it from the session (the CLI prints the path), or
-2. publish it to object storage / a release asset (needs an account the user chooses — not configured), or
-3. re-render: same spec + same commit ⇒ same frames (≈ 20–25 min at final quality on 4 vCPU).
+Stage III Part VI (global stage 4) gave every film a place and a record; the files themselves still live only in
+`output/` (or in `FAE_OUTPUT_DIR`), which a cloud container does not keep.
 
-Option 3 is always available, which is why heavy outputs are not committed. Each run's engine version (git
-commit, runtime bundle hash) is recorded in `production.json`, so the exact code that produced a film can always
-be checked out again.
+- **Versions.** Every run that reaches `register` adds a read-only version directory
+  `output/<id>/outputs/v<NNNN>-<quality>/`: the film (a hard link, or a copy where the file system has none), its
+  captions, the derived preview and poster, the QC report with its contact sheet, thumbnail and waveform,
+  `render-report.json`, `render-config.json`, `validation.json` and a `manifest.json`
+  ([production/adr/ADR-040-output-catalogue.md](production/adr/ADR-040-output-catalogue.md)). The catalogue
+  `projects/<id>/catalogue.json` is committed and holds each version's hashes, status and history, so the hash of an
+  approved film is in git even when its bytes are gone. Finals and pinned versions (approved, or delivered at least
+  once) are never pruned. A version whose directory is gone cannot be approved or delivered until it is made again.
+- **Deliveries.** `fae deliver` builds a package `delivery/v<NNNN>-<time>-<6 hex>/` from a version and never rewrites
+  it. A transport stages it: `local` (a folder on this machine), `outbox` (an agent session sends the files as file
+  cards or an artifact) or `github-artifact` (the CI `delivery` job). The catalogue records each delivery as `staged`;
+  a receipt (`sent`, `automated`) and a person's confirmation (`user-confirmed`) are separate records
+  ([production/adr/ADR-041-delivery-transports.md](production/adr/ADR-041-delivery-transports.md),
+  [HOWTO.md](HOWTO.md#deliver-a-version-and-confirm-it-arrived)). A production counts as delivered only once an
+  approved version has a delivery whose retrieval was verified: `automated` (a program checked the manifest and
+  decoded the film) or `user-confirmed` (a person retrieved and played it). A `staged` or `sent` delivery is not a
+  retrieval.
+- **Kept frames.** `config/render.json` `frames.persist` is `none` for every tier: Three.js frames are piped into the
+  encoder, not kept. When a tier keeps them (`png`, or `--frames png` for one run), `frames.retain` says how long:
+  `until-shot-verified` (the default) releases a shot's frames once its encode is verified; `until-delivered` and
+  `always` keep more. The default retention for final quality is the owner's open decision P6-O3
+  ([engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md)); the recommendation is
+  `until-shot-verified` (≈ 1.8 GB peak per film, against ≈ 5–6 GB for `until-delivered`).
+- **ARCHIVE 001–003.** Their catalogue is the untracked `output/<id>/catalogue.local.json` until the owner answers
+  P6-O2, which also asks whether a derived preview and poster may be made for them (they would stay outside git) and
+  whether they may ever carry `fae_*` MP4 tags, which change a film's bytes. Their specs do not opt in to those tags.
+- **The public repository carries no film.** Only the small JPEG sheets in `docs/` are committed. The CI `delivery`
+  job uploads the delivery record, `manifest.json` and the QC report, no film, because a public repository's
+  artifacts can be downloaded by anyone; the film is BLOCKED (public repository) until the owner decides (security
+  owner actions O5 and O8, [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md)). The
+  `draft-film` job still uploads its scratch-narration draft film until O5 is decided.
+- **Re-render.** The same spec and the same commit give the same frames (≈ 20–25 min at final quality on 4 vCPU).
+  Each run's engine version (git commit, runtime bundle hash) is recorded in `production.json`, so the exact code
+  that produced a film can always be checked out again. This is why heavy outputs are not committed.
 
 ## Third-party assets (future)
 

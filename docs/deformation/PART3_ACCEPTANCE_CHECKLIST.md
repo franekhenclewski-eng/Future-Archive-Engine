@@ -230,3 +230,14 @@ acceptance.
 | # | after Round F | Round G evidence | status after Round G |
 | --- | --- | --- | --- |
 | Part V boundary | head never moved by `tension-relax`, 3.0.0 and 4.x; by 2.0.0 only where nothing presses into the head | What 2.0.0 does: no head rule; every vertex of both triangles of every new intersecting pair gets a need, spread 3 rings, and moves, whatever its body part. Measured: head fixture 7.73 / 12.59 / 21.26 mm at 5 / 10 / 20 mm overlap; C10 one of 96 poses (bench-05-muscular-female `reach`, 12 `neck01` vertices, 1.85 mm, base of the neck against the upper torso); tracks 0 mm. New: `skin-contact` 2.1.0 (EXPERIMENTAL, opt-in by version only) = 2.0.0 with head vertices pinned: head 0 mm on the fixture (0–20 mm, alone and after `tension-relax` 2.0.0) and on all 96 C10 poses; 2.0.0's bits on the thigh fixture, on the pressed-sheet fixture (recorded hash) and on 95 of 96 C10 poses (the one that differs is the pose above). The same head assertion fails for 2.0.0 and, by mutation, for 2.1.0 without its pin. Default configuration fingerprints unchanged (test) | The boundary holds for Part V: `character-detail` never consumes corrected positions (architecture test), so Part V output is unaffected by any stack. Head never moved by `tension-relax` and `skin-contact` 2.1.0, 3.0.0, 4.0.0, 4.1.0 (tested); the default 2.0.0 can move it (measured above). Making 2.1.0 the default is an **owner decision**, not made |
+
+## Stage III Part VI (global stage 4) follow-up
+
+Engine unchanged. Package X4 ran C10 in Blender 5.0.1, the authoritative measure, where only the mirror had measured
+until then ([../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md)); the rows above are kept as
+they were recorded. Engineering record, not an acceptance.
+
+| # | before Part VI | Part VI evidence | status |
+| --- | --- | --- | --- |
+| G1 (morphology) | 16 bodies: three in Blender's authoritative C10, all 16 in the mirror | Blender's C10 on all 16 bodies with the default stack (Part IV, `tension-relax` and `skin-contact` 2.0.0): 326 → 378 of 384; Blender and the mirror agree on 15 of the 16 bodies (they differ at e2e-03 `P0`, the documented finger pair) | unchanged (PASS) |
+| J3 (C10) | Blender: three e2e bodies, 71 of 72 with the default stack; the other stacks in the mirror only | the default stack's 71 of 72 on the e2e bodies reproduced; in Blender on the three e2e bodies: `skin-contact` 3.0.0 60 of 72, S4n1 71, S4n2 71, `skin-contact` 2.1.0 71. The rows are in `benchmarks/c10.json` (`blender`), written by `npx tsx scripts/blender-validation.mjs --write-c10` | unchanged (PARTIAL) |

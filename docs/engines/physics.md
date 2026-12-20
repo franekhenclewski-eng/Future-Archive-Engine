@@ -31,6 +31,13 @@ approved project or ARCHIVE 001–003 uses it. Two C5 checks still fail after th
 [garment-regressions.json](../physics/benchmarks/garment-regressions.json)): C5 remains an internal Stage 2
 (global stage 3) technical failure.
 
+**How it is switched** ([ADR-048](../production/adr/ADR-048-engine-activation.md)). The manifest's `activation` is
+`run-mode`: the garment engine's mode is the `--mode` flag of `npm run physics -- garment`, else `FAE_GARMENT_PHYSICS`,
+else `disabled` (`resolveRunMode` in `src/core/run-mode.ts`; an unknown mode is an error, never a fallback). Its
+`production: false` is the value `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` reads, so `production-opt-in` stays refused
+until a production stage consumes the engine; [FEATURE_FLAGS.md](../physics/FEATURE_FLAGS.md) is what opens it.
+`npm run fae -- engines` prints the switch, the state now, whether a production consumes the engine and that document.
+
 ## Public interface (`src/engines/physics/index.ts`)
 
 | Export | Meaning |
