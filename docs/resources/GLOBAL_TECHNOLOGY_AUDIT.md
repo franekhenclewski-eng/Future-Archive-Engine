@@ -98,11 +98,11 @@ total.
 
 | status | total | S1 | S2 | S3 | S4 | S5 | S6 | S7 | S8 | S9 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| ALREADY AVAILABLE | 35 | 10 | 8 | 5 | 3 | 4 | 8 | 2 | 10 | 5 |
+| ALREADY AVAILABLE | 36 | 10 | 8 | 5 | 4 | 4 | 8 | 2 | 10 | 5 |
 | DOWNLOADED AND VERIFIED | 30 | 7 | 1 | 2 | 1 | 6 | 4 | 6 | 9 | 6 |
 | INSTALLED AND CONFIGURED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | PREPARED FOR FUTURE INTEGRATION | 7 | 0 | 0 | 0 | 2 | 2 | 0 | 0 | 3 | 0 |
-| REQUIRES FURTHER EVALUATION | 52 | 6 | 9 | 8 | 13 | 10 | 6 | 6 | 2 | 4 |
+| REQUIRES FURTHER EVALUATION | 51 | 6 | 9 | 8 | 12 | 10 | 6 | 6 | 2 | 4 |
 | REJECTED — LICENSE | 35 | 0 | 2 | 7 | 9 | 4 | 6 | 6 | 2 | 4 |
 | REJECTED — TECHNICAL COMPATIBILITY | 6 | 0 | 2 | 0 | 3 | 0 | 0 | 0 | 0 | 1 |
 | NOT REQUIRED | 16 | 0 | 1 | 0 | 1 | 3 | 1 | 3 | 2 | 7 |
@@ -132,7 +132,7 @@ Section 9 of the addendum asks to keep five things apart. This is where each res
 | Implemented and tested | FAE code uses the resource today, and that code has tests | the ALREADY AVAILABLE resources in the table below |
 | Downloaded and verified | status DOWNLOADED AND VERIFIED (definition in section 1) | 30 (section 4) |
 | Prepared but not integrated | prepared for future integration (nothing fetched); the 30 downloaded resources are also not integrated, so this class overlaps the one above | 7 prepared (section 6); with the downloaded ones, 37 resources that no FAE code uses |
-| Evaluated but not selected | REQUIRES FURTHER EVALUATION, REJECTED (licence or technical) or NOT REQUIRED | 52 + 35 + 6 + 16 = 109 (section 5) |
+| Evaluated but not selected | REQUIRES FURTHER EVALUATION, REJECTED (licence or technical) or NOT REQUIRED | 51 + 35 + 6 + 16 = 108 (section 5) |
 | Not yet investigated | licences that could not be read, checks that were not run, and anything not in the registry | section 8 |
 
 ### Implemented and tested
@@ -146,6 +146,7 @@ not say whether those tests passed in any particular session; `npm run check` re
 | blender-cycles, open-image-denoise | `src/engines/cycles/` (Cycles backend, opt-in) | `tests/cycles.test.ts` |
 | makehuman-cc0-assets | `src/engines/character/generation/blender/` (body generator inside Blender) | `tests/body-generation.test.ts` |
 | rapier-deterministic | `src/engines/physics/adapters/rapier.ts` (physics engine, opt-in) | `tests/physics.test.ts`, `tests/physics-sim.test.ts` |
+| jolt-physics | `src/engines/physics/adapters/jolt.ts` (optional second solver, opt-in; Stage III Part VI) | `tests/physics-jolt.test.ts` |
 | kokoro-82m-onnx, kokoro-js, whisper-base-en-onnx, transformers-js | `src/engines/audio/tts/kokoro.ts`, `src/integrations/models/` | `tests/voice.test.ts` (the model tests are skipped when the models are not cached) |
 | ffmpeg, x264 | `src/lib/media/ffmpeg.ts`, `src/lib/media/encoding.ts` | `tests/encode.test.ts` |
 | zod-json-schema-constrained-output (Zod) | `src/core/schema.ts` | `tests/validate.test.ts` |
@@ -409,7 +410,7 @@ Grouped by reason. The reason column summarises the entry's `licence.notes`.
 | prometheus | 9 | A pull server for long-lived targets; FAE runs are short batch jobs. |
 | youtube-data-api-upload | 9 | Needs accounts and API secrets; the owner uploads manually today. |
 
-### REQUIRES FURTHER EVALUATION (52)
+### REQUIRES FURTHER EVALUATION (51)
 
 Not decided: a measurement, a licence question or a design decision is open. Each entry's `risks` and
 `futureIntegration` say what. They are listed per stage in section 9 and in RESOURCE_REGISTRY.md.
@@ -596,15 +597,16 @@ re-verified.
 
 ### Stage 4 — Physics & Animation (32 entries)
 
-Rapier is the only solver behind FAE's solver adapter (physics engine, opt-in). Jolt, MuJoCo, Warp and IPC Toolkit are
-open. Of the human motion data, CMU and 100STYLE are prepared; AMASS, LAFAN1, Bandai-Namco, MANO and the MDM models
+Rapier is the default solver behind FAE's solver adapter (physics engine, opt-in). Since Stage III Part VI, Jolt is an
+optional second solver that a caller has to choose by name ([JOLT_ADAPTER.md](../physics/JOLT_ADAPTER.md)). MuJoCo,
+Warp and IPC Toolkit are open. Of the human motion data, CMU and 100STYLE are prepared; AMASS, LAFAN1, Bandai-Namco, MANO and the MDM models
 are non-commercial. Rhubarb (lip sync, Part V) is downloaded.
 
-- ALREADY AVAILABLE (3): blender-cycles, rapier-deterministic, blender-physics.
+- ALREADY AVAILABLE (4): blender-cycles, rapier-deterministic, blender-physics, jolt-physics.
 - DOWNLOADED AND VERIFIED (1): rhubarb-lip-sync.
 - PREPARED FOR FUTURE INTEGRATION (2): cmu-mocap, 100style.
-- REQUIRES FURTHER EVALUATION (13): ict-facekit, blender-rigify, three-vrm, libigl, garmentcode, jolt-physics, mujoco,
-  myosuite, nvidia-warp, ipc-toolkit, quaternius-ual, three-vrm-springbone, closed-chain-ik.
+- REQUIRES FURTHER EVALUATION (12): ict-facekit, blender-rigify, three-vrm, libigl, garmentcode, mujoco, myosuite,
+  nvidia-warp, ipc-toolkit, quaternius-ual, three-vrm-springbone, closed-chain-ik.
 - REJECTED — LICENSE (9): smpl-family, flame-head-model, mixamo, amass, lafan1, bandai-namco-motion, mano-hand-model,
   motion-diffusion-models, houdini-apprentice.
 - REJECTED — TECHNICAL COMPATIBILITY (3): physx-5, ammo-js, nvidia-audio2face-3d.

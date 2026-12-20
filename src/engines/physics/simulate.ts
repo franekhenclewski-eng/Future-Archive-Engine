@@ -18,7 +18,7 @@ import {
 import { inputFingerprint, stateHash } from './fingerprint.js';
 import type { SolverAdapter, SolverInstance } from './solver.js';
 import { rapierAdapter } from './adapters/rapier.js';
-import { planSteps } from './time.js';
+import { planSteps, type StepPlan } from './time.js';
 import { dot, type Vec3 } from './units.js';
 
 export interface SimulateOptions {
@@ -57,10 +57,27 @@ export async function simulate(input: unknown, opts: SimulateOptions = {}): Prom
   if (opts.resume) {
     inst = await adapter.restore(spec, opts.resume.snapshot);
     first = opts.resume.step + 1;
-  } else {
-    inst = await adapter.create(spec);
-    for (let k = 1; k <= plan.warmupSteps; k++) inst.step(-spec.time.warmupS + k * plan.dt);
+  } else inst = await adapter.create(spec);
+  let result: SimulationRun;
+  try {
+    result = run(spec, adapter, opts, plan, inst, first, fingerprint, t0);
+  } catch (e) {
+    // a failed run frees its world too (Jolt's heap is fixed: a leaked world holds about 20 MB of it); the run's own
+    // error is the one reported
+    try {
+      inst.dispose();
+    } catch {
+      /* keep the run's error */
+    }
+    throw e;
   }
+  inst.dispose();
+  return result;
+}
+
+/** the steps, samples and result of a run on a created or restored instance (the caller disposes it) */
+function run(spec: PhysicsWorldSpec, adapter: SolverAdapter, opts: SimulateOptions, plan: StepPlan, inst: SolverInstance, first: number, fingerprint: string, t0: number): SimulationRun {
+  if (!opts.resume) for (let k = 1; k <= plan.warmupSteps; k++) inst.step(-spec.time.warmupS + k * plan.dt);
   const g = spec.gravity as Vec3;
   const samples: Sample[] = [];
   const pairs = new Map<string, ContactPairSummary>();
@@ -158,6 +175,5 @@ export async function simulate(input: unknown, opts: SimulateOptions = {}): Prom
     nonFinite: state.some((x) => !Number.isFinite(x)),
   };
   if (opts.resume) result.resumedFromStep = opts.resume.step;
-  inst.dispose();
   return result;
 }

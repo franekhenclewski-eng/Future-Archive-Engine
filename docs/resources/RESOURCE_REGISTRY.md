@@ -59,11 +59,11 @@ Registry checked on 2026-12-11: 181 resources. A resource can serve several stag
 
 | status | total | S1 | S2 | S3 | S4 | S5 | S6 | S7 | S8 | S9 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| ALREADY AVAILABLE | 35 | 10 | 8 | 5 | 3 | 4 | 8 | 2 | 10 | 5 |
+| ALREADY AVAILABLE | 36 | 10 | 8 | 5 | 4 | 4 | 8 | 2 | 10 | 5 |
 | DOWNLOADED AND VERIFIED | 30 | 7 | 1 | 2 | 1 | 6 | 4 | 6 | 9 | 6 |
 | INSTALLED AND CONFIGURED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | PREPARED FOR FUTURE INTEGRATION | 7 | 0 | 0 | 0 | 2 | 2 | 0 | 0 | 3 | 0 |
-| REQUIRES FURTHER EVALUATION | 52 | 6 | 9 | 8 | 13 | 10 | 6 | 6 | 2 | 4 |
+| REQUIRES FURTHER EVALUATION | 51 | 6 | 9 | 8 | 12 | 10 | 6 | 6 | 2 | 4 |
 | REJECTED — LICENSE | 35 | 0 | 2 | 7 | 9 | 4 | 6 | 6 | 2 | 4 |
 | REJECTED — TECHNICAL COMPATIBILITY | 6 | 0 | 2 | 0 | 3 | 0 | 0 | 0 | 0 | 1 |
 | NOT REQUIRED | 16 | 0 | 1 | 0 | 1 | 3 | 1 | 3 | 2 | 7 |
@@ -196,6 +196,7 @@ Pinned in `config/resources.json`, restored by `scripts/fetch-resources.sh` into
 | --- | --- | --- | --- | --- | --- | --- |
 | blender-cycles | Blender (Cycles, EEVEE, Python API, bundled… | pinned 5.0.1 (2025-12-16); current… | GPL-3.0-or-later | yes | yes | ALREADY AVAILABLE |
 | rapier-deterministic | Rapier (rapier3d-deterministic-compat) | 0.21.0 (npm "latest" on 2026-12-11) | Apache-2.0 | yes | yes | ALREADY AVAILABLE |
+| jolt-physics | Jolt Physics (jolt-physics WASM build) | npm jolt-physics 1.1.2; upstream J… | MIT | yes | conditional | ALREADY AVAILABLE |
 | blender-physics | Blender cloth, soft-body, hair-curve and rig… | part of Blender 5.0.1 | GPL-3.0-or-later | yes | conditional | ALREADY AVAILABLE |
 | rhubarb-lip-sync | Rhubarb Lip Sync | 1.14.0 | MIT | yes | yes | DOWNLOADED AND VERIFIED |
 | cmu-mocap | CMU Graphics Lab Motion Capture Database | rolling (checked 2026-12-11) | LicenseRef-CMU-Mocap | yes | conditional | PREPARED FOR FUTURE INTEGRATION |
@@ -205,7 +206,6 @@ Pinned in `config/resources.json`, restored by `scripts/fetch-resources.sh` into
 | three-vrm | @pixiv/three-vrm and the VRM 1.0 humanoid sp… | 3.6.1 | MIT | yes | conditional | REQUIRES FURTHER EVALUATION |
 | libigl | libigl (Python bindings) | 2.6.3 (PyPI, 2026-09-01) | MPL-2.0 | yes | conditional | REQUIRES FURTHER EVALUATION |
 | garmentcode | GarmentCode / pygarment (parametric sewing p… | 2.0.2 (PyPI pygarment, 2025-04-18) | MIT | yes | conditional | REQUIRES FURTHER EVALUATION |
-| jolt-physics | Jolt Physics (jolt-physics WASM build) | npm jolt-physics 1.1.2; upstream J… | MIT | yes | conditional | REQUIRES FURTHER EVALUATION |
 | mujoco | MuJoCo | 4.1.0 (PyPI, 2026-12-01) | Apache-2.0 | yes | conditional | REQUIRES FURTHER EVALUATION |
 | myosuite | MyoSuite / MyoSim musculoskeletal models | 3.1.0 (PyPI, 2026-11-11) | Apache-2.0 | yes | conditional | REQUIRES FURTHER EVALUATION |
 | nvidia-warp | NVIDIA Warp | 1.20.0 (PyPI warp-lang, 2026-11-30) | Apache-2.0 | yes | conditional | REQUIRES FURTHER EVALUATION |

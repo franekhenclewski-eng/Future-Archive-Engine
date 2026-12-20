@@ -307,6 +307,73 @@ cycles engine changelogs.
 - Run records name no machine: `runner.host` in `production.json` is `host-` plus 16 hex digits of a salted SHA-256.
   The salt is `output/.host-salt` (never committed); `fae status` does not create it.
 
+### Stage III Part VI, Section 6: optional Jolt solver adapter
+
+Decision (Section 6.4): adopt Jolt Physics through an isolated, optional adapter; Rapier stays the default
+([docs/physics/JOLT_ADAPTER.md](docs/physics/JOLT_ADAPTER.md),
+[ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md)). No production default, flag or output changes.
+
+- `jolt-physics` 1.1.2 (MIT), pinned exactly under `optionalDependencies`. It is loaded only by the dynamic import
+  in `loadJolt()`, which retries a failed load and discards a module that failed inside WebAssembly. The dependency
+  report lists optional dependencies.
+- `src/engines/physics/adapters/jolt.ts`: `joltAdapter` behind the existing `SolverAdapter` interface.
+  - Honest capabilities: no reduced-coordinate joints, cloth or FEM soft bodies; not cross-platform deterministic.
+  - Its own refusals before the first step:
+    - mixed sensor and solid colliders on one body;
+    - colliders of one body on different layers;
+    - a kinematic triangle mesh;
+    - revolute limits wider than a turn;
+    - more than 10 240 bodies;
+    - an initial velocity above Jolt's caps.
+  - Every inexact mapping is a warning in the result.
+  - FAE's friction and restitution rule per contact and per collider.
+  - Convex radius 0, gyroscopic force on, a restitution threshold of 0.1 m/s and 1 mm allowed penetration.
+  - Bit-exact snapshot and restore, including time-windowed joints.
+  - Every WebAssembly object freed.
+  - A collision step whose contact manifolds reach Jolt's capacity (10 240) stops the run with an error. Jolt drops
+    the contacts past it without reporting them: on a flat grid of 50 × 50 cubes, 399 fell through the floor.
+- `simulate` disposes the instance when a run fails part way, for every adapter. Three failed Jolt runs had held
+  61 MB of Jolt's fixed heap.
+- `src/engines/physics/solvers.ts` (`SOLVERS`, `DEFAULT_SOLVER = 'rapier'`, `solverAdapter`). The optional
+  `SolverAdapter.refusals` member and `refusalsOf`.
+- The physics CLI's `bench` and `run` take `--solver rapier|jolt`. `bench` lists a scenario the solver refuses as
+  REFUSED, with the reasons. `--solver` without a name is an error.
+- Physics engine contract 1.0.0 → 1.1.0 (additive). The engine version 0.2.0, which every Part I fingerprint hashes,
+  is unchanged, as is every Rapier result.
+- `tests/physics-jolt.test.ts` (38 tests). Jolt runs 10 of the 15 benchmark scenarios and passes all 10, with the
+  Rapier tests' tolerances, and refuses c2, e1, e2, f1 and f2. Recorded open difference: a 40-box rubber pile settles
+  more slowly in Jolt than in Rapier.
+- Resource registry: `jolt-physics` moves to ALREADY AVAILABLE (optional, opt-in). The global audit, cross-stage
+  dependencies and roadmap counts are updated.
+- Controlled benchmarks, Jolt against Rapier (Section 6.3): `scripts/physics-audit/jolt-vs-rapier.ts`, one command,
+  writes `docs/physics/benchmarks/jolt-vs-rapier.json`; results and findings in
+  [docs/physics/JOLT_ADAPTER.md](docs/physics/JOLT_ADAPTER.md). Measured, not changed: Rapier silently caps speeds at
+  400 m/s (and about 0.25π/dt rad/s); Rapier's CCD flag changed nothing in the tunnelling sweep, while Jolt tunnels
+  through a 5 mm wall from 30 m/s without CCD and stops with it; Jolt fails P04 on a ten-link maximal chain and,
+  through the adapter, is 4 × slower than Rapier on a 1000-cube pile, a third to a half of it in the adapter's
+  JavaScript contact listener; P02 reads Rapier's engine-reported penetration, which in a 200-cube pile
+  is up to 25.5 mm where the geometry overlaps 3.4 mm; the Rapier adapter's `restore` does not validate a snapshot (a
+  cut or foreign snapshot ends in a `TypeError`), where Jolt's refuses all four corrupt cases. No solver default,
+  flag or output changes.
+- Decision record for Section 6.4: [ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md).
+  - It was renamed from `ADR-034-jolt-adapter.md` before it reached `main`, and now draws on the controlled
+    benchmarks and the verification of the adapter.
+  - The outcome is outcome 1: adopt through an isolated adapter.
+  - It states what stays the default (Rapier, on every path), how Jolt is selected (by name only) and its documented
+    limitations.
+  - It lists the engineering conditions, and the owner's approval, needed to change any default.
+  - It records the follow-ups on the default path that the comparison found.
+- `docs/physics/TECHNOLOGY_AUDIT.md` has a new "Part VI re-evaluation" section:
+  - version and licence re-checked from the files;
+  - Part I scenes against Part VI;
+  - corrections to the Part I matrix;
+  - maintenance;
+  - verdicts.
+
+  The Part I and Part II sections are unchanged. The physics and global roadmaps mark the Jolt item delivered.
+  `docs/DEPENDENCIES.md` lists the licence components of the shipped WebAssembly. No solver default, flag or output
+  changes.
+
 ### Automated review, fifth round
 
 - `head_export.py` imports `vertex_labels` from the character engine's folder and takes that folder off `sys.path`
