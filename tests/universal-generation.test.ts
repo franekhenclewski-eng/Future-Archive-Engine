@@ -141,12 +141,19 @@ describe('domain audit', () => {
     for (const d of DOMAIN_AUDIT) for (const p of d.code) expect(fs.existsSync(path.join(root, p)), `${d.domain}: ${p}`).toBe(true);
   });
 
+  it('the next global stage in docs/UNIVERSAL_GENERATION_ARCHITECTURE.md is the one DOMAIN_AUDIT gives', () => {
+    const doc = fs.readFileSync(path.join(root, 'docs/UNIVERSAL_GENERATION_ARCHITECTURE.md'), 'utf8');
+    const rows = new Map<string, number>();
+    for (const m of doc.matchAll(/^\| ([a-z-]+) \| [A-D] \|.*\| (\d) \| (?:yes|no)[^|]*\|$/gm)) rows.set(m[1], Number(m[2]));
+    expect(Object.fromEntries(rows)).toEqual(Object.fromEntries(DOMAIN_AUDIT.map((d) => [d.domain, d.next])));
+  });
+
   it('class A domains cite code; C and D domains do not claim a generator', () => {
     for (const d of DOMAIN_AUDIT) {
       if (d.class === 'A') expect(d.code.length, d.domain).toBeGreaterThan(0);
       expect(d.missing.length, d.domain).toBeGreaterThan(0);
-      expect(d.next).toBeGreaterThanOrEqual(2);
-      expect(d.next).toBeLessThanOrEqual(7);
+      expect(d.next).toBeGreaterThanOrEqual(3);
+      expect(d.next).toBeLessThanOrEqual(8);
     }
   });
 

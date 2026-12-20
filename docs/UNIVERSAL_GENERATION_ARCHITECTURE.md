@@ -1,8 +1,8 @@
 # Universal generation architecture
 
-Stage 2 Part III. FAE generates many kinds of things from a specification: bodies, garments, grips, lights, sets,
-sounds, stories. This document describes the part of the architecture they share, what each domain has today, and
-what is only planned.
+Internal Stage 2 Part III (global stage 3). FAE generates many kinds of things from a specification: bodies,
+garments, grips, lights, sets, sounds, stories. This document describes the part of the architecture they share, what
+each domain has today, and what is only planned.
 
 Code: `src/core/generation/` (`artifact.ts`, `graph.ts`, `domains.ts`), `src/engines/character/system/artifacts.ts`
 (character adapters), `src/engines/character/system/asset-registry.ts` (external assets). Tests:
@@ -90,28 +90,31 @@ character adapters (`tests/character-artifacts.test.ts`):
 
 A = implemented and verified; B = partly implemented; C = planned (design or contract, no generator); D = blocked.
 The data is `DOMAIN_AUDIT`. A test checks that every path it cites exists and that no C/D domain claims a
-generator.
+generator. The next stage is the global stage of [GLOBAL_ROADMAP.md](GLOBAL_ROADMAP.md) that owns the domain's next
+step. `DOMAIN_AUDIT` (`next`) gives the same global number, and a test checks that this table matches it. Until
+2026-12-20 both used the older numbering of [CROSS_STAGE_GENERATION_ROADMAP.md](CROSS_STAGE_GENERATION_ROADMAP.md),
+one lower (2 there is global stage 3).
 
-| Domain | Class | Has | Missing | Next stage | Shared record |
+| Domain | Class | Has | Missing | Next global stage | Shared record |
 |---|---|---|---|---|---|
-| character-body | A | generated bodies, measured, C1/C4/C10, reproducible by hash | soft tissue, a second topology, posture | 2 | yes |
-| character-appearance | B | CC0 garments, hair, skin fitted by the experimental stage, measured | production use, cloth simulation, approved looks | 2 | yes |
-| garment | B | legacy outfit blocks, sealed suit, MakeHuman garments | FAE-designed garments, tailoring parameters, simulation | 2 | no |
-| hair | B | MakeHuman card hair fitted to the head | strands, grooming, dynamics | 2 | no |
-| prop | B | prop library with grip sites; interaction objects | generated prop geometry | 4 | no |
-| grip | B | static grasp per hand and object, measured, registry | drawing solved grasps in the renderers, reach IK | 3 | yes (adapter) |
-| material | A | PBR presets shared by both renderers | character look presets (owner review) | 2 | no |
-| geometry | B | procedural set modules and floors | a generator with measured output and gates | 4 | no |
-| environment | B | six authored environments, exported to Cycles | layout-as-data, generated environments | 4 | no |
-| location | C | story worlds name locations | location generation, continuity | 4 | no |
-| lighting | A | unified lighting model, rigs, falloff contract | lighting generated from a location | 4 | no |
-| camera | A | camera and lens profiles, framing rules | camera from blocking | 6 | no |
-| animation | B | procedural locomotion, poses, foot contact, tablet grip | motion for generated bodies, grasp approach and release | 3 | no |
-| physics | C | masses with sources, grasp load limits (estimates) | any simulation | 3 | no |
-| audio | A | procedural ambience, SFX, music, mix with loudness QC | sound from scene physics | 5 | no |
-| effect | B | atmosphere profiles | particles, destruction, fluids | 5 | no |
-| story | A | structures, worlds, composition, critique, validation | story driving generated characters | 6 | no |
-| post | A | grade, composition, subtitles, delivery, shot QC | post driven by generated metadata | 7 | no |
+| character-body | A | generated bodies, measured, C1/C4/C10, reproducible by hash | soft tissue, a second topology, posture | 3 | yes |
+| character-appearance | B | CC0 garments, hair, skin fitted by the experimental stage, measured | production use, cloth simulation, approved looks | 3 | yes |
+| garment | B | legacy outfit blocks, sealed suit, MakeHuman garments | FAE-designed garments, tailoring parameters, simulation | 3 | no |
+| hair | B | MakeHuman card hair fitted to the head | strands, grooming, dynamics | 3 | no |
+| prop | B | prop library with grip sites; interaction objects | generated prop geometry | 5 | no |
+| grip | B | static grasp per hand and object, measured, registry | drawing solved grasps in the renderers, reach IK | 4 | yes (adapter) |
+| material | A | PBR presets shared by both renderers | character look presets (owner review) | 3 | no |
+| geometry | B | procedural set modules and floors | a generator with measured output and gates | 5 | no |
+| environment | B | six authored environments, exported to Cycles | layout-as-data, generated environments | 5 | no |
+| location | C | story worlds name locations | location generation, continuity | 5 | no |
+| lighting | A | unified lighting model, rigs, falloff contract | lighting generated from a location | 5 | no |
+| camera | A | camera and lens profiles, framing rules | camera from blocking | 7 | no |
+| animation | B | procedural locomotion, poses, foot contact, tablet grip | motion for generated bodies, grasp approach and release | 4 | no |
+| physics | C | masses with sources, grasp load limits (estimates) | any simulation | 4 | no |
+| audio | A | procedural ambience, SFX, music, mix with loudness QC | sound from scene physics | 6 | no |
+| effect | B | atmosphere profiles | particles, destruction, fluids | 6 | no |
+| story | A | structures, worlds, composition, critique, validation | story driving generated characters | 7 | no |
+| post | A | grade, composition, subtitles, delivery, shot QC | post driven by generated metadata | 8 | no |
 
 "Class A" means the domain's current scope works and is verified. It does not mean the domain is generated in the
 sense of this document. Lighting and camera, for example, are authored profiles.
