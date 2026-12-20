@@ -198,6 +198,15 @@ Decision (Section 6.4): adopt Jolt Physics through an isolated, optional adapter
   more slowly in Jolt than in Rapier.
 - Resource registry: `jolt-physics` moves to ALREADY AVAILABLE (optional, opt-in). The global audit, cross-stage
   dependencies and roadmap counts are updated.
+- Controlled benchmarks, Jolt against Rapier (Section 6.3): `scripts/physics-audit/jolt-vs-rapier.ts`, one command,
+  writes `docs/physics/benchmarks/jolt-vs-rapier.json`; results and findings in
+  [docs/physics/JOLT_ADAPTER.md](docs/physics/JOLT_ADAPTER.md). Measured, not changed: Rapier silently caps speeds at
+  400 m/s (and about 0.25π/dt rad/s); Rapier's CCD flag changed nothing in the tunnelling sweep, while Jolt tunnels
+  through a 5 mm wall from 30 m/s without CCD and stops with it; Jolt fails P04 on a ten-link maximal chain and is
+  4 × slower than Rapier on a 1000-cube pile; P02 reads Rapier's engine-reported penetration, which in a 200-cube pile
+  is up to 25.5 mm where the geometry overlaps 3.4 mm; the Rapier adapter's `restore` does not validate a snapshot (a
+  cut or foreign snapshot ends in a `TypeError`), where Jolt's refuses all four corrupt cases. No solver default,
+  flag or output changes.
 
 ### Automated review, fifth round
 

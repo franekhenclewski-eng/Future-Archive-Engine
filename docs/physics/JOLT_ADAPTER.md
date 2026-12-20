@@ -79,7 +79,8 @@ needs the conditions in [Re-evaluation](#maintenance-and-re-evaluation) and the 
   threshold) bounced back at 0.29–0.60 m/s. The adapter sets the threshold to 0.1 m/s (`JOLT_MIN_RESTITUTION_SPEED`).
   A bounce below that speed would rise less than 0.5 mm.
 - **Penetration.** Jolt corrects penetration by Baumgarte stabilisation (factor 0.2). The adapter allows 1 mm of
-  penetration (`JOLT_PENETRATION_SLOP`; Jolt's default is 2 cm), the same as Rapier's allowed error.
+  penetration (`JOLT_PENETRATION_SLOP`; Jolt's default is 2 cm). That is stricter than Rapier's allowed linear error,
+  5 mm in this build (`normalizedAllowedLinearError` 0.005, read from the module).
 - **Gyroscopic torque** is on (it is off by default in Jolt). Without it, a free body keeps its angular velocity, and
   a body spinning off its principal axes does not precess as it does in Rapier.
 - **Collision layers.** FAE's eight layers and two-sided masks ([ADR-007](adr/ADR-007-collision.md)) become Jolt object
@@ -206,6 +207,134 @@ No mapping defect was found. Tumbling elastic boxes are chaotic, so their paths 
 Rapier's boxes also travelled 3.7 m. No benchmark scenario measures a pile at rest. Until one does, do not use Jolt
 for shots that need a pile to settle within a given time.
 
+## Controlled benchmarks: Jolt against Rapier (Section 6.3)
+
+Harness: `scripts/physics-audit/jolt-vs-rapier.ts`. Record: `docs/physics/benchmarks/jolt-vs-rapier.json` (schema
+`fae.physics.solver-comparison/1`). One command re-runs everything, in about 10 minutes on 4 vCPUs:
+
+```bash
+npx tsx scripts/physics-audit/jolt-vs-rapier.ts --write docs/physics/benchmarks/jolt-vs-rapier.json
+```
+
+**Method.** Every scenario is a FAE world spec, run through FAE's own `simulate()` once with each adapter, so both
+engines see the same timestep (240 Hz, one substep), gravity, iterations (4, 8 for the ten-cube stack), materials and
+the same friction (mean) and restitution (larger value) rule. The harness measures from the sampled poses, not from
+what an engine reports, wherever it can (penetration by corner, segment or separating-axis tests against the boxes;
+joint gaps from the anchors). Runtime is the median and the minimum of 5 interleaved runs, with a GC before each.
+Memory is measured in a fresh child process that loads one solver. The record keeps the per-run times, the load
+average before each block, the module defaults read from both engines and the parameters that differ (below).
+
+**Conditions.** Run on 2026-12-20 at commit 63486f1, Node v22.23.5, linux-x64, 4 vCPUs (Intel Xeon 2.10 GHz). The
+container was shared: the 1-minute load average rose from 2.2 at the start to 6.3 before the 1000-cube pile, so the
+absolute times are indicative and the ratios between the engines (measured side by side) are the useful figure.
+
+### Results
+
+| scenario | measurement | expected | Rapier | Jolt |
+|---|---|---|---|---|
+| S1 box at rest, 5 s | settle into the floor | 0 | 0.069 mm | 0.0003 mm |
+| | jitter, largest speed after 1 s | 0 | 0.00066 mm/s | 4·10⁻¹² mm/s |
+| S1 ten-cube stack, 10 s | top cube drop | 0 | 2.24 mm | 1.06 mm |
+| | jitter, largest speed after 5 s | 0 | 0.11 mm/s | 1.42 mm/s |
+| S2 free fall, 1 s | height against semi-implicit Euler | 0 | +15.3 mm | −0.01 mm |
+| S2 incline | effective friction (sliding cube) | 0.475 | 0.466 | 0.470 |
+| S2 bounce, rubber, 1 m | first and second apex | 0.49, 0.2401 m | 0.481, 0.232 m | 0.500, 0.247 m |
+| S3 capsule character through five crates | largest character–crate overlap (geometric) | 0 | 0.35 mm | 1.36 mm |
+| | crates toppled, escaped | 0, 0 | 0, 0 | 0, 0 |
+| S4 pickup and placement (fixed joint, kinematic hand) | jitter while carried (RMS, relative to the hand) | 0 | 0.014 mm/s | 10⁻⁶ mm/s |
+| | placement error, horizontal and vertical | 0 | 0.018, −0.067 mm | 0.14, −0.0005 mm |
+| | settle time after release | 0 | 25 ms | 42 ms |
+| S5 face-on cube into a wall at 5 m/s | rebound velocity | −3 m/s | −2.99 m/s | −3.006 m/s |
+| | spin after impact | 0 | 5.25 rad/s | 0.20 rad/s |
+| | closest approach to the wall | 0 | 0.19 mm overlap | 8.3 mm short |
+| S5 box thrown at a table edge | comes to rest on | — | the floor | the table |
+| S5 5 mm wall, sphere and cube, CCD off | 10 / 30 / 100 / 300 / 1000 m/s | stops | stops at all (1000 m/s capped at 400) | stops at 10 (20.8 mm deep), **through** at 30 and above |
+| S5 the same, CCD on | 10 / 30 / 100 / 300 / 1000 m/s | stops | stops at all (1000 m/s capped at 400) | stops at all, 1.0 mm overlap |
+| S6 door pushed open by a kinematic sphere | opening when the push ends (2.2 s) | ≥ 48.1° | 88.1° | 88.4° |
+| | largest hinge gap | 0 | 0.0006 mm | 1.45 mm |
+| | opening at 5 s (after reaching the 90° limit) | — | 90° | 60.9° (bounced off the limit) |
+| S6 pendulum, 10 s | period | 2.0104 s | 2.0104 s | 2.0104 s |
+| S6 chain of ten links (spherical joints, maximal coordinates) | largest joint gap | 0 | 3.07 mm | **7.15 mm (P04 fails)** |
+| S7 200 cubes into a box, 3 s | escaped; moving above 1 cm/s at 3 s | 0; 0 | 0; 0 | 0; 0 |
+| | ms/step, median (min) | | 1.32 (1.05) | 1.82 (1.45) |
+| | ms/step with contact recording | | 7.94 | 2.09 |
+| | resting penetration: engine-reported / geometric | ≤ 5 mm | 25.5 / 3.4 mm (**P02 fails**) | 0.91 / 0.91 mm |
+| S7 1000 cubes into a box, 3 s | escaped; moving above 1 cm/s at 3 s | 0; 0 | 0; 139 | 0; 476 |
+| | ms/step, median (min) | | 6.47 (6.16) | 25.9 (23.7) |
+| | ms/step with contact recording | | 66.4 | 25.6 |
+| | largest engine-reported penetration, any time | | 43 mm | 268 mm |
+| | largest geometric resting overlap | ≤ 5 mm | 7.7 mm (P02 fails) | 7.3 mm (P02 fails) |
+| | largest rise of total energy between two samples | 0 | 230 J | 450 J |
+| S8 40-box pile: create, run 1 s, dispose | median (min) per cycle, ×200 | | 53 (44) ms | 29 (25) ms |
+| | the same from a restored step-0 snapshot | | 55 (44) ms | 29 (26) ms |
+| | growth from cycle 10 to 200: JS heap, RSS, WASM | 0 | 0.4, 0, 0 MB | 0.1, 1, 0 MB |
+| S8 corrupt snapshots (4 kinds) | refused with an error | 4 of 4 | 1 of 4 (3 fail with a `TypeError`) | 4 of 4 |
+| | next fresh run identical | yes | yes | yes |
+| S9 replay, every scenario above | same hash twice, after resume, in a fresh process | identical | identical | identical |
+| world memory (fresh process) | small scenes / 1000 cubes | | 0.06 / 20.4 MB linear-memory growth | 19.4 / 19.9 MB of the fixed heap |
+| module | load time; RSS added by loading | | 162 ms; 22 MB | 1766 ms; 385 MB |
+
+Everything in the record passes FAE's physical QC on both solvers except the rows marked P02 or P04. On every small
+scene Jolt is faster per step (its median is 0.2–0.9 × Rapier's); from about 200 bodies it is slower (1.4 × at 200,
+4 × at 1000 cubes).
+
+### What the benchmarks found
+
+- **Rapier caps speeds silently.** A Rapier body's linear speed is clamped to 400 m/s after its first step, and its
+  angular speed to about 0.25π/dt rad/s (188.5 rad/s at 240 Hz), measured on the raw engine at 240 Hz and 60 Hz. FAE
+  neither refuses nor reports it: a 1000 m/s shot runs at 400 m/s. Jolt's adapter raises Jolt's caps and refuses an
+  initial velocity above them.
+- **Tunnelling.** Without CCD, Jolt's shot passes through a 5 mm wall from 30 m/s (12.5 cm per step); at 10 m/s it
+  stops 20.8 mm deep. With CCD it stops at every speed tested with 1.0 mm of overlap. Rapier stopped every shot with
+  or without its CCD flag, and the flag changed nothing (the same end state hash; on the raw engine, the same
+  positions step by step). Its deepest overlap had no trend with speed: up to 37 mm (cube, 10 m/s) and 48.6 mm,
+  almost the sphere's radius, at the capped 400 m/s. FAE's physical QC fails none of the runs that pass through the
+  wall. Keep `ccd: true` on fast bodies for both engines.
+- **Speculative contacts.** Jolt bounces a fast body before it touches: at 5 m/s the wall shot turns 8.3 mm short of
+  the wall (one step is 20.8 mm). Rapier's face-on cube leaves the wall spinning at 5.25 rad/s and drifting sideways
+  at 0.51 m/s, where no spin is expected; Jolt's at 0.20 rad/s and 0.18 m/s.
+- **Joint chains.** On the ten-link chain with 4 iterations, Jolt's joints open up to 7.15 mm (P04 fails); Rapier's
+  to 3.07 mm. At the hinge limit, Jolt's door rebounds from 90° and is at 61° by 5 s; Rapier's stays at the limit.
+- **Large piles.** Neither engine brings 1000 cubes to rest in 3 s, and both leave resting overlaps above 5 mm.
+  Jolt is 4 × slower per step there, its contacts reach 268 mm of penetration in the collapse, and it creates more
+  energy (450 J against 230 J between two samples). Rapier's dropped columns stay standing (highest centre 1.55 m);
+  Jolt's collapse (0.83 m). The 200-cube pile settles on both.
+- **P02 on Rapier piles reads more than the geometry.** In the 200-cube pile, 43 resting pairs have an
+  engine-reported penetration above 5 mm (up to 25.5 mm), but the deepest geometric overlap of any resting pair is
+  3.4 mm. P02 reads the engine's figure, so it fails Rapier there. In a probe of the same layout without the walls, the
+  contact normal of such a pair was 7.5° off vertical while both cubes stood upright. Jolt's engine-reported and
+  geometric figures agree.
+- **Recording contacts is expensive with the Rapier adapter**: 6 × (200 cubes) to 10 × (1000 cubes) the time per
+  step, against 1.0–1.15 × with Jolt, whose contact listener runs anyway.
+- **Snapshots of bad data.** Jolt refuses a cut snapshot, flipped solver bytes, another world's snapshot and bytes
+  that are not a snapshot, each with a message. The Rapier adapter refuses only the last (a JSON error); the other
+  three end in a `TypeError` (Rapier's `restoreSnapshot` returns null, or another world's snapshot is accepted and
+  fails later). In every case the next fresh run of both engines was identical to the reference.
+- **Determinism.** Both engines replayed every scenario bit for bit: twice in one process, from 1 to 3 mid-run
+  snapshots, and in a fresh process. This is one machine and one build; Jolt's npm build is still not promised to be
+  cross-platform deterministic.
+- **Memory.** Jolt holds about 19.4 MB of its fixed 128 MB heap per world, whatever the scene (19.9 MB at 1000
+  cubes), and frees all of it on `dispose()`. Loading the Jolt module adds about 385 MB of RSS, against 22 MB for
+  Rapier. Rapier's world figure is the growth of its linear memory, a lower bound: the memory grows in 64 KiB pages
+  and never shrinks.
+- **Integration.** The Jolt adapter is 1123 lines (931 of code) against Rapier's 556 (506, about a third of it cloth
+  and FEM). Jolt refuses 5 of the 15 FAE scenarios (c2, e1, e2, f1, f2) and adds the contact-frequency, restitution
+  threshold and (with contacts) impulse warnings to every run. It reports no contact impulses.
+
+### Parameters that differ between the engines
+
+| parameter | Rapier | Jolt |
+|---|---|---|
+| contact stiffness | contact natural frequency, `solver.contactHz` (120 Hz) | not used: Baumgarte factor 0.2 |
+| allowed penetration | 5 mm (`normalizedAllowedLinearError` 0.005, read from the module) | 1 mm (`JOLT_PENETRATION_SLOP`; Jolt's default 20 mm) |
+| speculative contact distance | 0.02 m (default) | 0.02 m (default) |
+| position correction | 1 internal PGS iteration, inside the velocity solve | 2 position steps (default) |
+| restitution threshold | none | approach speed above 0.1 m/s (Jolt's default 1 m/s) |
+| CCD | per body, motion clamping, 1 CCD substep | `EMotionQuality_LinearCast` per body |
+| speed caps | 400 m/s and about 0.25π/dt rad/s, silent (measured) | 10 000 m/s and 0.25π·stepHz·substeps rad/s; above them refused |
+| gyroscopic torque | always on | on (Jolt's default is off) |
+| contact impulses in results | the solved impulses | 0 (the binding exposes none) |
+
 ## Determinism, snapshots and reset
 
 - **Repeatability.** The same spec on the same build and machine gives an identical state hash (`stateHash`). This
@@ -257,8 +386,9 @@ for shots that need a pile to settle within a given time.
 
 ## Maintenance and re-evaluation
 
-- **Upgrading `jolt-physics`.** Every Jolt fingerprint changes. Run `tests/physics-jolt.test.ts` and
-  `npm run physics -- bench --solver jolt`, then update the table above. Check that the swing-limit hang of 1.1.2 is
+- **Upgrading `jolt-physics`.** Every Jolt fingerprint changes. Run `tests/physics-jolt.test.ts`,
+  `npm run physics -- bench --solver jolt` and the comparison harness
+  ([Controlled benchmarks](#controlled-benchmarks-jolt-against-rapier-section-63)), then update the tables above. Check that the swing-limit hang of 1.1.2 is
   still unreachable, or fixed upstream. Check whether the binding now exposes contact impulses.
 - **Re-evaluate Jolt for production use** if a shot needs one of these:
   - more rigid bodies than Rapier runs within the P15 budget;
@@ -267,7 +397,9 @@ for shots that need a pile to settle within a given time.
   Re-evaluate also if Rapier stops being maintained.
 
   Promotion would need:
-  - a settling-pile scenario that both solvers pass;
+  - a settling-pile scenario that both solvers pass (the 1000-cube pile of the controlled benchmarks settles on
+    neither, and Jolt is 4 × slower there);
+  - joint chains within P04 at the iterations FAE uses (Jolt's ten-link chain opens 7.15 mm at 4);
   - a cross-platform determinism story: a deterministic build, or a rule never to share Jolt caches between
     machines;
   - QC on real shots;
