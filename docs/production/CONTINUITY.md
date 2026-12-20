@@ -195,5 +195,7 @@ Production QC runs the check (Stage III Part VI, global stage 4: the run wiring;
 
 The gate held: `tests/qc-verdict-stability.test.ts` stays green and unchanged, the check is `pass` on ARCHIVE 001–003
 from their spec files with every shot drawn by Three.js (`tests/character-qc.test.ts`), it is `pass` or `fail` and
-never `warn`, and the QC engine's minor version was raised with the hook (2.5.0). Review items stay counts in the detail
+never `warn`. The QC engine's minor version is raised with the hook, but not by the package that added it: no work
+package of Stage III Part VI (global stage 4) changes an engine's version, and the single QC bump 2.4.1 → 2.5.0 of the
+documentation package names this hook beside the other QC changes of the part. Review items stay counts in the detail
 until the owner agrees to more.

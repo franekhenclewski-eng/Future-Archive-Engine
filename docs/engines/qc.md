@@ -32,13 +32,6 @@ subject readability, insert clipping), `tests/narration-qc.test.ts`, `tests/fram
 
 ## Changelog
 
-- 2.5.0 — a production run's QC reports its characters (Stage III Part VI, global stage 4; the hook of
-  docs/production/CONTINUITY.md): `character-contract` (the render stage's preparation record), `continuity`
-  (`continuityCheck` over the run's shot states with the models the render stage passed to the runtime, and the set
-  hashes and poses of `continuity.json` when it was resolved for the same spec and runtime bundle) and, only with
-  `FAE_CHARACTER_DETAIL=validation`, `character-detail-plan`. Computed in `src/pipeline/character-qc.ts`; each is `pass`
-  or `fail` (a refused record, a violated invariant, a plan that cannot be computed), never `warn`. The engine's own
-  checks and its contract are unchanged.
 - 2.4.1 — the `format` check's title names the spec's own format, `Delivery format (H.264/AAC, <width>x<height>,
   <fps> fps, <aspect>)`, instead of the fixed "1080x1920, 30 fps, 9:16" (Stage III Part VI, global stage 4;
   audit PP-D5); a film of another format used to pass under that title. With the default format the title is unchanged,
