@@ -14,7 +14,7 @@ import type { ProductionSpec } from '../src/core/schema.js';
 import { parseCapabilities, type FfmpegCapabilities } from '../src/lib/media/capabilities.js';
 import { validateSpec } from '../src/engines/story/index.js';
 import { PRODUCTION_RENDERERS_DRAW_APPEARANCE } from '../src/engines/character/index.js';
-import { VOICE_FILE_EXT, voiceDir } from '../src/engines/audio/tts/voice-files.js';
+import { voiceDir } from '../src/engines/audio/tts/voice-files.js';
 import { loadSpec, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RenderBenchmarks } from '../src/pipeline/estimate.js';
 import { PermanentError } from '../src/pipeline/cache.js';
@@ -24,10 +24,8 @@ import {
   FFMPEG_PIN,
   MAKEHUMAN_INPUTS,
   PREFLIGHT_CHECKS,
-  RECORDING_EXT,
   STOP_POINTS,
   VALIDATION_ONLY_ENGINES,
-  VOICE_FOLDER,
   defaultProbes,
   ffmpegNeeds,
   fpsLevelOk,
@@ -401,14 +399,12 @@ describe('recorded narration (the `file` provider)', () => {
   const project = (files: string[]) => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
     dir = tmp('fae-voice-');
-    if (files.length) fs.mkdirSync(path.join(dir, VOICE_FOLDER));
-    for (const f of files) fs.writeFileSync(path.join(dir, VOICE_FOLDER, f), 'x');
+    if (files.length) fs.mkdirSync(voiceDir(dir));
+    for (const f of files) fs.writeFileSync(path.join(voiceDir(dir), f), 'x');
     return dir;
   };
 
-  it('reads the folder and file types the recorded provider reads', () => {
-    expect([...RECORDING_EXT]).toEqual(VOICE_FILE_EXT);
-    expect(voiceDir('/p')).toBe(path.join('/p', VOICE_FOLDER));
+  it('names the narration lines as the audio stage names them', () => {
     expect(lines).toHaveLength(spec.shots.reduce((a, s) => a + s.narration.length, 0));
     expect(lines[0]).toBe(`${spec.shots.find((s) => s.narration.length)!.id}-0`);
   });
@@ -431,6 +427,17 @@ describe('recorded narration (the `file` provider)', () => {
     expect(offline).toMatchObject({ available: false });
     expect(offline.detail).toContain('which needs the Whisper model: it is not cached, and downloads are off');
     expect(offline.remedy).toContain('npm run fae -- models fetch');
+  });
+
+  it('a line recorded with an upper-case extension (S01-0.WAV) is that line’s recording, as in the audio stage', () => {
+    const whisper = vi.fn(() => true);
+    expect(recordedTakes(project(lines.map((l, i) => `${l}.${i % 2 ? 'FLAC' : 'WAV'}`)), spec, whisper)).toEqual({
+      available: true,
+      detail: `a recording for each of the ${lines.length} line(s)`,
+    });
+    // a lower-case shot id is neither a line file nor a take, here as in the audio stage (tests/voice.test.ts)
+    const lower = recordedTakes(project([`${lines[0].toLowerCase()}.wav`, ...lines.slice(1).map((l) => `${l}.wav`)]), spec, whisper);
+    expect(lower).toMatchObject({ available: false, detail: `no recording for 1 of ${lines.length} line(s) (${lines[0]}) and no continuous take` });
   });
 
   it('is what preflight reports for --narration file', async () => {
@@ -462,8 +469,8 @@ describe('the probes of this machine', () => {
     dir = tmp('fae-models-');
     vi.stubEnv('FAE_MODEL_CACHE', dir);
     vi.stubEnv('FAE_OFFLINE', '1');
-    fs.mkdirSync(path.join(dir, 'proj', VOICE_FOLDER), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'proj', VOICE_FOLDER, 'take.wav'), 'x');
+    fs.mkdirSync(voiceDir(path.join(dir, 'proj')), { recursive: true });
+    fs.writeFileSync(path.join(voiceDir(path.join(dir, 'proj')), 'take.wav'), 'x');
     const r = await defaultProbes.narration('file', path.join(dir, 'proj'), loadArchive001());
     expect(r.available).toBe(false);
     expect(r.detail).toContain('take.wav, which needs the Whisper model');

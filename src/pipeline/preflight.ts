@@ -41,7 +41,7 @@ import { runtimeBuildCurrent } from '../engines/render/host/index.js';
 import { validateSpec } from '../engines/story/index.js';
 import { castCharacter, PRODUCTION_RENDERERS_DRAW_APPEARANCE } from '../engines/character/index.js';
 import { findBlender, identityAsset, identityAssetReady, type BlenderRole } from '../engines/cycles/index.js';
-import { getProvider } from '../engines/audio/index.js';
+import { getProvider, voiceRecordings } from '../engines/audio/index.js';
 import { MODELS, modelCached } from '../integrations/models/index.js';
 import { STAGES, type FrameRange, type PreflightFinding, type PreflightOutcome, type StageName } from './run-context.js';
 import { decideRun } from './policy.js';
@@ -373,31 +373,23 @@ export function probeWritable(dir: string): string | null {
   }
 }
 
-/**
- * The recordings folder of a project and the file types that count as recordings, as the recorded narration
- * provider reads them (src/engines/audio/tts/voice-files.ts, not part of the audio engine's public interface;
- * tests/preflight.test.ts keeps the two equal).
- */
-export const VOICE_FOLDER = 'voice';
-export const RECORDING_EXT: readonly string[] = Object.freeze(['wav', 'flac', 'mp3', 'm4a', 'ogg']);
-
 /** The narration lines of a spec, named as the audio stage names them (shot id and line index: S03-0). */
 export const narrationLineIds = (spec: ProductionSpec): string[] => spec.shots.flatMap((s) => s.narration.map((_, i) => `${s.id}-${i}`));
 
 /**
  * Whether the recorded provider (`file`) has a take for every narration line of `spec`: a file per line
  * (voice/S03-0.wav), or a continuous take (any other recording in voice/) that the audio stage splits and aligns with
- * Whisper, which must then be usable. Reads only.
+ * Whisper, which must then be usable. The folder is read with the audio engine's `voiceRecordings`, as the recorded
+ * provider reads it. Reads only.
  */
 export function recordedTakes(dir: string | undefined, spec: ProductionSpec, whisperUsable: () => boolean): NarrationProbe {
-  const voice = dir ? path.join(dir, VOICE_FOLDER) : undefined;
   const remedy = 'record every line into the project’s voice/ folder (voice/S01-0.wav, …) or one continuous take (voice/take.wav)';
-  if (!voice || !fs.existsSync(voice)) return { available: false, detail: 'the project has no voice/ folder', remedy };
-  const files = fs.readdirSync(voice).filter((f) => RECORDING_EXT.includes(path.extname(f).slice(1).toLowerCase()));
+  const recordings = dir ? voiceRecordings(dir) : undefined;
+  if (!recordings) return { available: false, detail: 'the project has no voice/ folder', remedy };
   const lines = narrationLineIds(spec);
-  const missing = lines.filter((id) => !RECORDING_EXT.some((ext) => files.includes(`${id}.${ext}`)));
+  const missing = lines.filter((id) => !recordings.lineFile(id));
   if (!missing.length) return { available: true, detail: `a recording for each of the ${lines.length} line(s)` };
-  const take = files.filter((f) => !/^S\d{2}-\d+\.[a-z0-9]+$/i.test(f)).sort()[0];
+  const take = recordings.takes[0];
   const list = `${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', …' : ''}`;
   if (!take) return { available: false, detail: `no recording for ${missing.length} of ${lines.length} line(s) (${list}) and no continuous take`, remedy };
   if (!whisperUsable())

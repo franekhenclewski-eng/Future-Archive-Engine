@@ -10,6 +10,7 @@
 | `buildSoundtrack(spec, timeline, {dir, projectDir, log, …})` | → `mix.wav`, stems, `cues.json`, placed narration lines, loudness |
 | `prepareNarration(...)` | TTS per line, treatment, silence trim, tempo fit → `PlacedLine[]` |
 | `getProvider(id, projectDir)` | TTS adapter: `kokoro` (neural), `file` (recorded), `flite` (scratch), `silent`, external stubs |
+| `voiceRecordings(projectDir)` | the recordings in `voice/` as the `file` provider reads them: each line's file, the continuous takes (the preflight reads them through it) |
 | `SFX`, `renderSfx`, `ACOUSTICS`, `MUSIC_CUES`, `KOKORO_VOICES` | libraries (39 SFX, 8 set acoustics, 4 cues, curated voices) |
 | `measureLoudness(file)` | integrated LUFS and true peak (ffmpeg ebur128) |
 
@@ -36,6 +37,9 @@ lower fits are logged per line. Each line is cached by text + voice + chain vers
 - 2.0.0 — Kokoro neural narration, recorded takes with Whisper alignment, set acoustics, 39 SFX, 4 music cues.
 - 2.0.0+contract 1.0.0 — public entry; `tts/types.ts`, `tts/voice-files.ts` and `types.ts` split out (two import
   cycles removed); offline handling through `core/config.ts`.
+- 2.0.1+contract 1.1.0 (additive) — a line recorded with an upper-case extension (`voice/S01-0.WAV`) is that line's
+  recording; the `file` provider ignored it before (it was neither a line file nor a take). New export
+  `voiceRecordings`, which the preflight now uses instead of its own copy of the folder rules.
 
 ## Versioning and rollback
 

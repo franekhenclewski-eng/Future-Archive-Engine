@@ -7,4 +7,5 @@ export { ACOUSTICS } from './sfx-v2.js';
 export { MUSIC_CUES, type MusicPlan } from './music.js';
 export type { SfxDef } from './types.js';
 export { getProvider, PRODUCTION_TIERS, type VoiceTier, type TtsProvider, type TtsResult } from './tts/provider.js';
+export { voiceRecordings, type VoiceRecordings } from './tts/voice-files.js';
 export { KOKORO_VOICES, warmKokoro } from './tts/kokoro.js';
