@@ -473,8 +473,11 @@ maintenance or clarity only.
     production run reaches it through `cast.ts` and `look-approval.ts` (`castCharacter`, `castBodyIssues`,
     `castAppearanceIssues`, `lookApprovalKey`), called by the story validator (`src/engines/story/validate.ts`),
     `src/pipeline/character-production.ts` and the `castCharacter` callers, for a cast member with `body` or
-    `appearance`; `src/pipeline/body-generation.ts` judges a generated body with the system's C1, C4 and C10 checks.
-    The document now lists every importer and says when a run calls it.
+    `appearance`; `src/pipeline/body-generation.ts` imports it directly and judges a generated body with the system's
+    C1, C4 and C10 checks; and, with `FAE_CHARACTER_DETAIL=validation`, the QC stage reaches it through the
+    character-detail engine that `src/pipeline/character-plan.ts` loads (its one gated `import()`). The document now
+    lists every importer and says when a run calls it (the gated route and the direct import of `body-generation.ts`
+    were added by the commit "Docs: review fixes for the WP11 leftovers", after a review of the first one).
   - The "Disable" row of `docs/DEVELOPMENT.md` ("Optional engines only: add the id to `config/engines.json` →
     `disabled`") predated ADR-048: `checkCompatibility` (`src/core/engine.ts`) refuses an id in `disabled` whose
     activation is not `engines-config`, which leaves `models` alone. The row now gives the switch of each activation

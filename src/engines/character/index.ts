@@ -11,8 +11,9 @@ export { measureFootContact, type FootSample, type FootContactResult } from './f
 export { DIGITS, boxSdf, digitContact, gripContacts, gripVerdict, nearestFace, type Digit, type DigitContact, type GripContacts, type GripSample, type BoardFace } from './grip-measure.js';
 export { TABLET_GRIPS, LEGACY_TABLET_GRIP, tabletGrip, type TabletGrip, type GripContract } from './interaction.js';
 /**
- * Internal Stage 2 (global stage 3) universal character system (renderer-independent). A production reaches it only
- * through cast.ts and look-approval.ts, for a cast member with `body` or `appearance` (docs/engines/character.md).
+ * Internal Stage 2 (global stage 3) universal character system (renderer-independent). A production reaches it through
+ * cast.ts, look-approval.ts and src/pipeline/body-generation.ts for a cast member with `body` or `appearance`, and
+ * through the character-detail engine when FAE_CHARACTER_DETAIL=validation (docs/engines/character.md).
  * docs/character-system/.
  */
 export * as characterSystem from './system/index.js';
