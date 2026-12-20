@@ -1,5 +1,5 @@
 /**
- * skin-contact 3.0.0 (Stage III Part V, H1) and the temporal probes.
+ * skin-contact 3.0.0 (Stage III Part V, H1; global stage 4) and the temporal probes.
  *
  * The fixture is two open tubes around the thighs of the MakeHuman fixture skeleton, each fully weighted to its
  * upperleg01 bone; turning both legs inward about the hips presses the tubes into each other by a growing depth, as

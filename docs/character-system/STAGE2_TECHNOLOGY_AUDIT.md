@@ -1,4 +1,4 @@
-# Stage 2 Part V: technology audit of human-generation alternatives (F1)
+# Internal Stage 2 Part V (global stage 3): technology audit of human-generation alternatives (F1)
 
 The question: is the FAE generator, built on the MakeHuman CC0 assets, still the right base for cinematic
 stylized-realism humans, or should part of it be replaced?
@@ -13,10 +13,10 @@ The licence column gives what was established and how.
 
 | Candidate | What it is | Licence | Tried here | Verdict |
 |---|---|---|---|---|
-| **FAE generator** (`mh-skeletal`, our code on MakeHuman CC0 data) | parametric body (macro and surface targets, per-segment skeleton), rig, weights, head proxies, garments, hair, equipment | FAE code; assets CC0-1.0 (licence files committed with the pins) | yes: all Stage 2 runs | **kept** as the production generator |
+| **FAE generator** (`mh-skeletal`, our code on MakeHuman CC0 data) | parametric body (macro and surface targets, per-segment skeleton), rig, weights, head proxies, garments, hair, equipment | FAE code; assets CC0-1.0 (licence files committed with the pins) | yes: all internal Stage 2 runs | **kept** as the production generator |
 | **Blender Human Base Meshes** v1.4.1 (Blender Studio) | sculpt and animation base meshes: realistic/stylized bodies, heads, hands, feet, eyes, jaws, skull | **CC0, verified from the asset metadata** of every asset in the bundle (authors: Dan Ulrich, Julien Kaspar, Paul Kotelevets, Tonatiuh de San Julián) | yes: downloaded (50.6 MB, not committed), measured and rendered against FAE (below) | **reference and component source, not a generator**: no rig, no weights, no shape keys, no parametric range |
 | **MPFB 2** (MakeHuman plugin for Blender) | Blender extension over the same MakeHuman data | GPL-3.0-or-later code (assets CC0) | yes, Part II (behind the adapter) | **comparison provider** only; fails C1 without per-segment control ([MPFB_ADAPTER.md](MPFB_ADAPTER.md)) |
-| **Anny** (NAVER LABS) | differentiable parametric human body in PyTorch, built on the MPFB 2 / MakeHuman assets | code Apache-2.0, assets CC0 (from the project's own statements, read in Part V research); an optional SMPL-X-topology variant is non-commercial | **no**: it needs PyTorch (a download of hundreds of MB, which the brief asks to clear first) | **not adopted**: same base mesh and targets as ours, so no geometric gain; its value (fitting to scans and images) is outside Stage 2 |
+| **Anny** (NAVER LABS) | differentiable parametric human body in PyTorch, built on the MPFB 2 / MakeHuman assets | code Apache-2.0, assets CC0 (from the project's own statements, read in Part V research); an optional SMPL-X-topology variant is non-commercial | **no**: it needs PyTorch (a download of hundreds of MB, which the brief asks to clear first) | **not adopted**: same base mesh and targets as ours, so no geometric gain; its value (fitting to scans and images) is outside internal Stage 2 |
 | **CharMorph** | Blender add-on for morphable characters with several base models | add-on GPL; its MB-Lab base is AGPL-3.0; the other bases are CC-BY (per base) | no | **rejected for production**: AGPL base excluded by the brief (§18); a CC-BY base would need attribution tracking per character, with no measured gain |
 | **MB-Lab** (ManuelbastioniLAB successor) | Blender add-on with realistic base characters | AGPL-3.0 (code and base data) | no | **rejected**: AGPL in the production chain |
 | **SMPL / SMPL-X / STAR** | statistical body models learned from scans | non-commercial research licences (commercial licence by agreement) | no | **rejected**: licence |
@@ -67,14 +67,14 @@ subdivision.
 2. **Blender Human Base Meshes are accepted as a CC0 reference and component source**, not committed and not used
    in production in Part V:
    - as a visual reference for head and hand detail;
-   - as a possible donor of corrective sculpt shapes (Stage 3, S3-1) once a topology transfer to the MakeHuman
-     mesh exists.
+   - as a possible donor of corrective sculpt shapes (S3-1 of Stage III, global stage 4) once a topology transfer to the
+     MakeHuman mesh exists.
 
    Any use must commit its licence statement next to the asset (`assets/` rule) and name the authors from the
    asset metadata.
-3. **Render-time subdivision** of the generated body (one level, for close-ups) is the cheap way to close part of
-   the density gap. It changes the deformation and the garment fit tolerances, so it is listed as a Stage 3 item and
-   not switched on here (STAGE3_DEPENDENCIES.md).
+3. **Render-time subdivision** of the generated body (one level, for close-ups) is the cheap way to close part of the
+   density gap. It changes the deformation and the garment fit tolerances, so it is listed as a Stage III item and not
+   switched on here (STAGE3_DEPENDENCIES.md).
 4. **Migration rule.** A component may replace part of the generator only if all of these hold:
    - its licence is CC0, MIT, BSD or Apache, verified;
    - it passes the same objective checks as the part it replaces: C1, C4, C5, C10 and the visual-quality checks A–G

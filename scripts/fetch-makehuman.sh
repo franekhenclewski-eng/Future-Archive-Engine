@@ -51,10 +51,10 @@ targets/universal-male-young-averagemuscle-averageweight.target targets/macrodet
 targets/universal-male-young-averagemuscle-minweight.target targets/macrodetails/universal-male-young-averagemuscle-minweight.target fac0d53b7051f4d1f06230d0b419e916eb5bae5ce67c031a9998fdde05229755
 targets/universal-male-young-maxmuscle-averageweight.target targets/macrodetails/universal-male-young-maxmuscle-averageweight.target c171ff9cc95e96273beb3e3b1969a01988c2d4982ebc6fe04bf81cf72ee3b295
 PINS
-# Generation targets (Stage 2 body and head generator, src/engines/character/generation/blender/body_gen.py): the full
-# muscle x weight macro grid, measure (bust/waist/hips), torso V shape, face, hand. Same licence and evidence (CC0
-# header in every file). A separate block on purpose: the first block is the Cycles production asset key
-# (cyclesAssetPinsHash), which these files do not enter.
+# Generation targets (internal Stage 2 body and head generator, global stage 3;
+# src/engines/character/generation/blender/body_gen.py): the full muscle x weight macro grid, measure
+# (bust/waist/hips), torso V shape, face, hand. Same licence and evidence (CC0 header in every file). A separate block
+# on purpose: the first block is the Cycles production asset key (cyclesAssetPinsHash), which these files do not enter.
 while read -r local remote sha; do
   fetch "$local" "$BASE/$remote" "$sha"
 done <<'GENPINS'
@@ -187,10 +187,10 @@ tongue/tongue01/tongue01.mhclo 61d825899cd78ff3146fa1324118060cb44b095fae1427d40
 tongue/tongue01/tongue01.obj 12f4a6a9f85abae2ce3b4aa42d8119e1f679a437e0e89cb928ec68b29a7a1587
 packs/makehuman_system_assets.json e86f1572432cfd062f372adddba4eb7c2e2e31280e96c29291a970320e0a5df0
 PROXYPINS
-# Appearance assets (opt-in, `--appearance`; Stage 2 Part III, src/engines/character/system/appearance.ts): a
-# selection of the same pack's CC0 garments, shoes, hat, hair, skins and eye textures, for the experimental appearance
-# stage. About 100 MB extracted from the cached pack into assets/cache (gitignored); nothing new is downloaded when the
-# pack is already cached. Each mhclo/mhmat carries the pack's CC0 header.
+# Appearance assets (opt-in, `--appearance`; internal Stage 2 Part III, src/engines/character/system/appearance.ts):
+# a selection of the same pack's CC0 garments, shoes, hat, hair, skins and eye textures, for the experimental
+# appearance stage. About 100 MB extracted from the cached pack into assets/cache (gitignored); nothing new is
+# downloaded when the pack is already cached. Each mhclo/mhmat carries the pack's CC0 header.
 if [[ " $* " == *" --appearance "* ]]; then
   while read -r f sha; do PROXIES+=("$f"); PROXY_SHA[$f]=$sha; done <<'APPEARANCEPINS'
 clothes/fedora01/fedora.mhmat 8d51b0a5d6d6e813d2af195261ad0a53e99bf4a52f91987b74b32941308820c5

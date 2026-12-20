@@ -110,7 +110,7 @@ npm run fae -- deliver --verify <dir>            # re-hash a package against its
 npm run fae -- retitle <id> --title "T" [--rename]   # carry a new title through spec, end card (and id)
 ```
 
-Character system (Stage 2, not used by any film yet):
+Character system (internal Stage 2, global stage 3; not used by any film yet):
 
 ```bash
 scripts/setup-blender.sh              # pinned Blender installs from config/blender.json, SHA-256 verified (idempotent)
@@ -164,7 +164,7 @@ tests           vitest unit tests
 | Spec schema, validator, timeline, script output | **Working** |
 | 3D engine | **Working.** 8 sets on a modular kit; GTAO, depth of field and environment reflections at final quality; stylised look |
 | Characters and animation | **Working, stylised.** Procedural anatomy, articulated hands, outfits, helmets and visors, IK acting, restrained expressions. Faces still read as mannequins up close, so frontal face close-ups are avoided by rule (reactions are shot as a lost profile) |
-| Character generation (Stage 2) | **In development, not in films.** Bodies generated from a spec in Blender 5.0.1, deterministic, measured and judged on the built geometry (proportions C1, mesh integrity C4, deformation in poses C10), with fitted eyes, brows, lashes and teeth. A production can draw one under its costume (`cast[].body`); only a testbed does. Most bodies deform slightly worse than the base asset in poses (C10 fails, reported); no skin shading, hair or own clothing; appearance not yet reviewed |
+| Character generation (internal Stage 2) | **In development, not in films.** Bodies generated from a spec in Blender 5.0.1, deterministic, measured and judged on the built geometry (proportions C1, mesh integrity C4, deformation in poses C10), with fitted eyes, brows, lashes and teeth. A production can draw one under its costume (`cast[].body`); only a testbed does. Most bodies deform slightly worse than the base asset in poses (C10 fails, reported); no skin shading, hair or own clothing; appearance not yet reviewed |
 | Camera system (static, dolly, orbit, track, crane, POV; handheld; thin-lens DOF) | **Working** |
 | Audio | **Working.** 39 procedural sounds, per-set acoustics, 4 original music cues, ducking, −14 LUFS mastering |
 | Narration | **Working.** Kokoro-82M local neural TTS (production tier, synthetic voice); recorded VO with automatic take alignment (Whisper); Flite only as a scratch voice, which blocks production readiness |
@@ -198,12 +198,13 @@ See [docs/GLOBAL_ROADMAP.md](docs/GLOBAL_ROADMAP.md) for the plan and the status
 - [docs/SHOT_QC.md](docs/SHOT_QC.md) — per-shot frame and sequence QC, four finding classes, human review
 - [docs/HYBRID_ARCHITECTURE.md](docs/HYBRID_ARCHITECTURE.md) — Three.js primary, Cycles per shot: contracts, adapters, caches, OpenUSD evaluation
 - [docs/ACCEPTANCE_GATE.md](docs/ACCEPTANCE_GATE.md) — the visual quality acceptance gate A–J: evidence and status
-  ([Stage 1 review](docs/engine-evaluation/STAGE1_REVIEW.md); Stage 1 accepted 2026-12-06, decisions D1–D6 in
+  ([internal Stage 1 review](docs/engine-evaluation/STAGE1_REVIEW.md); internal Stage 1 accepted 2026-12-06, which
+  is not an acceptance of global stage 1 or 2, the stages its work belongs to; decisions D1–D6 in
   [STAGE1_DECISIONS.md](docs/engine-evaluation/STAGE1_DECISIONS.md))
-- [docs/character-system/README.md](docs/character-system/README.md) — Stage 2 universal human character system:
-  specs, proportions, building blocks, identity and versioning, props and holds, character gate; Part II: bodies
-  generated in Blender from a spec, measured and judged (C1, C4), six benchmark bodies; Stage 2 closure status:
-  [STAGE2_ACCEPTANCE_CHECKLIST.md](docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md)
+- [docs/character-system/README.md](docs/character-system/README.md) — internal Stage 2 universal human character
+  system: specs, proportions, building blocks, identity and versioning, props and holds, character gate; Part II:
+  bodies generated in Blender from a spec, measured and judged (C1, C4), six benchmark bodies; internal Stage 2
+  closure status: [STAGE2_ACCEPTANCE_CHECKLIST.md](docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md)
 - [docs/BLENDER_ENVIRONMENT.md](docs/BLENDER_ENVIRONMENT.md) — pinned Blender versions, roles, 4.5 → 5.0 compatibility
 - [docs/REFERENCE_LIBRARY.md](docs/REFERENCE_LIBRARY.md) — the master reference scenes: coverage, versions, traceable changes, regression check
 - [docs/RENDER_BASELINE.md](docs/RENDER_BASELINE.md) — reference scene suite: both backends, settings, timings, memory

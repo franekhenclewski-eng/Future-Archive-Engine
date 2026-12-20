@@ -153,7 +153,7 @@ S01's look, 1.54 / 1.07 for S02's and S03's.
 | Shot | Shimmer | Popping | Findings |
 |---|---|---|---|
 | S01 walk + dolly | 1.89 (limit 1.82) | 20.7 at the boots | shimmer just over the limit at f52; popping at the feet on the floor (a foot contact or its shadow, for review) |
-| S02 steam + orbit | 1.04 | up to 24.9 at the helmet glint, 5 times | **defect**: the frame mean oscillates 16.5–19.2 with 7 reversals, and the glint's glow pulses. Opt-in remedy since Stage 1 D3: `look.bloomClamp: "glint-clamp@1.0.0"` (0 reversals) ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d3-bloom-input-clamp)) |
+| S02 steam + orbit | 1.04 | up to 24.9 at the helmet glint, 5 times | **defect**: the frame mean oscillates 16.5–19.2 with 7 reversals, and the glint's glow pulses. Opt-in remedy since internal Stage 1 D3 (global stage 1): `look.bloomClamp: "glint-clamp@1.0.0"` (0 reversals) ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d3-bloom-input-clamp)) |
 | S03 close-up push | 1.42 | 0.8 | none |
 
 The S02 finding is why the detectors exist: a still frame of that shot looks fine.
@@ -165,7 +165,8 @@ weaker. For a strict check, analyse `high` or `final` renders (lower floors), or
 
 ## Relation to production QC
 
-**Since 2026-12-06 (Stage 1 decision D2) shot QC is part of production readiness, and only hard failures block.**
+**Since 2026-12-06 (internal Stage 1 decision D2) shot QC is part of production readiness, and only hard failures
+block.**
 `src/pipeline/shot-qc.ts` runs shot QC on the rendered shots of a production run (`runner.ts`) and adds one check:
 
 | Shot QC result | Production check | Blocks readiness |

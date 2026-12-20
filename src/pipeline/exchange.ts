@@ -1,5 +1,6 @@
 /**
- * Exchange round-trip test runner (Stage 2 Part III; docs/character-system/COMPATIBILITY_MATRIX.md).
+ * Exchange round-trip test runner (internal Stage 2 Part III, global stage 3;
+ * docs/character-system/COMPATIBILITY_MATRIX.md).
  *
  * For a generated body: in every installed Blender version of config/blender.json, export GLB, FBX, OBJ, USD and
  * Alembic and import them back (exchange_test.py); import each version's files into the other version; then load the

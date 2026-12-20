@@ -1,7 +1,7 @@
 /**
- * Public interface of the motion engine (Stage III Part IV). Validation only: no production stage calls it, and its
- * run modes default to disabled (modes.ts). Contract and versions: manifest.ts; documentation: docs/engines/motion.md
- * and docs/motion/.
+ * Public interface of the motion engine (Stage III Part IV, global stage 4). Validation only: no production stage calls
+ * it, and its run modes default to disabled (modes.ts). Contract and versions: manifest.ts; documentation:
+ * docs/engines/motion.md and docs/motion/.
  *
  * Modules, bottom up: math (vectors, quaternions, transforms) → skeleton (rig identity, joint mapping, validation,
  * forward kinematics) → anatomy (joint frames, anatomical angles, limits) → ik (two-bone, spine and body reach, pole,

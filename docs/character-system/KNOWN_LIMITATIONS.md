@@ -1,6 +1,6 @@
-# Character system: known limitations (Stage 2, Part I)
+# Character system: known limitations (internal Stage 2, Part I)
 
-> **Historical.** This list records the state at the end of Stage 2 Part I.
+> **Historical.** This list records the state at the end of internal Stage 2 Part I (global stage 3).
 > It is kept as written and not updated. Current open items: [../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)
 > (all engines) and, for the character system,
 > [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) and [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md).
@@ -40,10 +40,11 @@
 - **The face rule:** Visual Bible §7 (no frontal close-ups of uncovered faces) stays in force. Supporting detailed
   faces in close-up is architectural (head spec, Part IV); using them is a creative decision for the owner.
 
-## Blocked by Stage 1
-- Gate C12 (lighting compatibility) and C13 (renderer consistency): Stage 1 criterion J is open.
+## Blocked by internal Stage 1
+- Gate C12 (lighting compatibility) and C13 (renderer consistency): internal Stage 1 (global stage 1) criterion J is
+  open.
 - Glossy visor and helmet materials in Three.js: the glint flicker under a moving camera is caused by bloom on
-  sub-pixel highlights ([../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)); a fix is a Stage 1 decision.
+  sub-pixel highlights ([../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)); a fix is an internal Stage 1 decision.
 - Character materials tuned to the final look: Part 4 decisions A–F.
 
 ## Requiring creative approval

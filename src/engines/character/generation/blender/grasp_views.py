@@ -1,5 +1,6 @@
 """
-Cycles side of grasp visualization (Stage 2 Part IV, docs/character-system/GRASP_VISUALIZATION.md).
+Cycles side of grasp visualization (internal Stage 2 Part IV, global stage 3;
+docs/character-system/GRASP_VISUALIZATION.md).
 
     blender -b --factory-startup --python grasp_views.py -- <scenes.json> <out_dir>
 

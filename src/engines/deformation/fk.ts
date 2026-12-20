@@ -1,6 +1,6 @@
 /**
- * Forward kinematics in Blender's convention (Stage III Part III), for bones that inherit rotation and scale (the
- * generated rig: no constraints, no connected bones):
+ * Forward kinematics in Blender's convention (Stage III Part III, global stage 4), for bones that inherit rotation and
+ * scale (the generated rig: no constraints, no connected bones):
  *
  *   pose_b = pose_parent · (rest_parent⁻¹ · rest_b) · basis_b        (root: pose_b = rest_b · basis_b)
  *

@@ -1,5 +1,5 @@
 /**
- * Character end-to-end run (Stage 2 Part III; docs/character-system/END_TO_END_VALIDATION.md).
+ * Character end-to-end run (internal Stage 2 Part III, global stage 3; docs/character-system/END_TO_END_VALIDATION.md).
  *
  * Takes one run configuration (config/characters/e2e/runs/*.json: a character spec, an appearance request, the grips
  * and postures the character must manage) through every stage that exists, in order, and records what each step
@@ -112,7 +112,7 @@ export function loadE2ERun(file: string): E2ERun {
 }
 
 /**
- * The run's appearance request with the character spec's hair colour (Part IV): the spec is the source of truth for
+ * The run's appearance request with the character spec's hair colour (internal Stage 2 Part IV): the spec is the source of truth for
  * the colour; the run chooses the hair item (its style), and an explicit `colours.hair` in the run wins.
  */
 export function e2eAppearance(a: cs.appearance.AppearanceSpec, spec: Pick<cs.CharacterSpec, 'head'>): cs.appearance.AppearanceSpec {
@@ -237,7 +237,7 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
       ),
       `checks ${clothing.filter((c) => c.pass).length}/${clothing.length} pass`,
       ...cl.fitted.map((id) => `FAIL (fitted state) ${id}`),
-      ...(cl.skinned.length ? [`skinned-pose failures (linear blend skinning of garment and skin; Stage 3): ${cl.skinned.join(', ')}`] : []),
+      ...(cl.skinned.length ? [`skinned-pose failures (linear blend skinning of garment and skin; Stage III, global stage 4): ${cl.skinned.join(', ')}`] : []),
     ]);
     const sockets = Object.entries(app.result.sockets);
     const eqChecks = app.checks.filter((c) => c.id.startsWith('equipment.'));
@@ -271,7 +271,7 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
       ...eqChecks.map((c) => `${c.pass ? '' : 'FAIL '}${c.id}: ${c.measured} (${c.limit})`),
       ...(eq.length
         ? posedHits.length
-          ? [...posedHits.map((h) => `posed penetration (rigid part on a skinned surface; Stage 3): ${h}`)]
+          ? [...posedHits.map((h) => `posed penetration (rigid part on a skinned surface; Stage III): ${h}`)]
           : ['no equipment vertex inside the skin or a garment in any checked pose']
         : ['limitation: no equipment in this run; the sockets are measured on whatever the character wears']),
       'equipment is procedural stand-in geometry (box, cylinder, helmet shell and visor) on the rig: not a production design',
@@ -313,7 +313,7 @@ export async function runCharacterE2E(file: string, opts: { outDir?: string; ref
           }`,
     ),
     ...(drawn.length ? drawn : ['solved grips are measured on the generated hands; not drawn in this run']),
-    'limitation: static holds as primitives (hand bones as capsules, the object as its affordance shapes); no reach, approach or release, and the posed character mesh does not hold the object (Stage 3)',
+    'limitation: static holds as primitives (hand bones as capsules, the object as its affordance shapes); no reach, approach or release, and the posed character mesh does not hold the object (Stage III)',
   ]);
 
   // 9 identity and variant --------------------------------------------------------------------------------------------

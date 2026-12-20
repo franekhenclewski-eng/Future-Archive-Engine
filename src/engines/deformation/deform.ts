@@ -1,5 +1,6 @@
 /**
- * The deformation pipeline (Stage III Part III): skinning, then the corrective stack, for one body and one pose.
+ * The deformation pipeline (Stage III Part III, global stage 4): skinning, then the corrective stack, for one body and
+ * one pose.
  *
  *   bind positions ──skinning (config.skinning)──▶ skinned ──corrective 1──▶ … ──corrective n──▶ deformed
  *

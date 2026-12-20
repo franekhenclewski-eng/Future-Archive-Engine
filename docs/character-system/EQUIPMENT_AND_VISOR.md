@@ -1,6 +1,6 @@
 # Equipment and the helmet visor
 
-Stage 2 Part IV, appearance 0.4.0; 0.4.1 adds a UV layer to every part.
+Internal Stage 2 Part IV (global stage 3), appearance 0.4.0; 0.4.1 adds a UV layer to every part.
 
 Code:
 
@@ -94,7 +94,7 @@ Hair below the rim (a ponytail) is not fitted: it passes under the rim.
 A rigid part on a skinned surface can meet the surface when the body bends: a backpack against a bending spine, or a
 radio against the hip in a sit. That is posed contact, reported per pose and layer. It is not judged, as for skin
 contact with clothes (CLOTHING_FIT_SYSTEM.md). Following the surface needs a skinned or simulated attachment, which is
-Stage 3.
+global stage 4.
 
 The e2e step 7 is:
 
@@ -146,7 +146,7 @@ Reading the renders (`dressed_head.png`, `dressed_side.png`):
   a production uses is an appearance decision (O4).
 - **The nape is open.** The rim is at −0.45 rad all round, so from the side the neck shows under the back of the
   shell. A rim that comes lower at the back would have to be fitted against the neck and trapezius, which move with
-  the head. That is a skinned-attachment problem (Stage 3), so the rim was left where no pose reaches it.
+  the head. That is a skinned-attachment problem (global stage 4), so the rim was left where no pose reaches it.
 - **Proportion.** The shell is an ellipsoid around head and hair plus 12 mm, with no padding layer. It reads as a
   light bubble helmet. A production helmet would add a padding volume and a hard-surface design (O4).
 - **The chest light sat at elbow height.** Its socket was wrong; fixed (see Spec). The re-run is in the e2e results

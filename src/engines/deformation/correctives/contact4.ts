@@ -1,6 +1,6 @@
 /**
- * Skin contact corrective, version 4.0.0 (Stage III, H1 follow-up): contact against the partner's skinned surface,
- * without a find–push loop.
+ * Skin contact corrective, version 4.0.0 (Stage III, H1 follow-up; global stage 4): contact against the partner's
+ * skinned surface, without a find–push loop.
  *
  * Why a fourth version. 2.0.0 is effective (C10 mirror 379 of 384) but on the motion engine's tracks its correction
  * changes up to 35 × faster than the skin: it finds contact as intersecting triangle pairs, which exist only along the

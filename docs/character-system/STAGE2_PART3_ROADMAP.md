@@ -1,4 +1,4 @@
-# Stage 2 Part III: recommendations for subsequent work
+# Internal Stage 2 Part III (global stage 3): recommendations for subsequent work
 
 What to do next, in priority order, with the reason and what each step depends on. Limitations as they stand:
 [STAGE2_PART3_LIMITATIONS.md](STAGE2_PART3_LIMITATIONS.md). Stage ownership:
@@ -13,20 +13,20 @@ What to do next, in priority order, with the reason and what each step depends o
 | O3 | Downloads for the gaps: lab coat, gloves, facial hair (MakeHuman community, per-item licence); Poly Haven / ambientCG fabric sets; Blender Studio base meshes (49 MB) | each needs approval and a per-item licence read ([ASSET_DISCOVERY.md](ASSET_DISCOVERY.md)) |
 | O4 | Look approval for any generated character before it appears in a film | approved character designs are the owner's |
 
-## Stage 2 (character) work that remains
+## Internal Stage 2 (character) work that remains
 
 1. **Appearance in the Three.js runtime.** The runtime does not draw garments or hair yet, though `dressed.glb` is
    exported. Card hair needs alpha-to-coverage or sorting. Without this, an approved look cannot reach a Three.js
    film.
-2. **Teeth and lips.** Without expression shapes, the teeth cut the lips past about 8° of jaw opening. Either limit
-   the jaw range per head, or add lip-corrective targets. Facial animation is Stage 3; a static corrective is not.
+2. **Teeth and lips.** Without expression shapes, the teeth cut the lips past about 8° of jaw opening. Either limit the
+   jaw range per head, or add lip-corrective targets. Facial animation is global stage 4; a static corrective is not.
 3. **Hair–garment collision** for long hair over shoulders and collars, as a static resolve like hair–hat.
 4. **Parametric hair and fabric colour**: a material parameter over the asset's texture. Today each item has
    exactly its own texture.
 5. **Anthropometric survey fit** for the proportion ranges (engineering bounds today).
 6. **`PhysicalValue` for object masses and grasp limits** (the sources are already recorded as strings).
 
-## Stage 3 dependencies, prepared here
+## Stage III (global stage 4) dependencies, prepared here
 
 1. **Pose-time interpenetration.**
    - What fails: the remaining C10 contact failures and the appearance poke-through at the neck and upper arm in
@@ -46,11 +46,11 @@ What to do next, in priority order, with the reason and what each step depends o
 
 ## Recommendation for Part IV
 
-Part IV (if Stage 2 continues) should be small and visual:
+Part IV (if internal Stage 2 continues) should be small and visual:
 
 - the Three.js appearance path (item 1);
 - the teeth–lip corrective (item 2);
 - one approved generated character carried through a draft film.
 
-That character must not be in ARCHIVE 001–003 unless the owner asks. Everything else on this list depends on Stage
-3 or on owner decisions.
+That character must not be in ARCHIVE 001–003 unless the owner asks. Everything else on this list depends on Stage III
+or on owner decisions.

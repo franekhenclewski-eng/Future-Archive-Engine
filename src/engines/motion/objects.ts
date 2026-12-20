@@ -1,6 +1,7 @@
 /**
- * Objects and surfaces of the motion engine's validation scenarios (Stage III Part IV §9, §15). They are defined here
- * rather than in the character engine's object library (whose fingerprints are snapshot-locked by Part II).
+ * Objects and surfaces of the motion engine's validation scenarios (Stage III Part IV §9, §15; global stage 4). They
+ * are defined here rather than in the character engine's object library (whose fingerprints are snapshot-locked by
+ * internal Stage 2 Part II, global stage 3).
  *
  * Interaction objects use the character engine's InteractionObject contract (object frame: +Y is the object's up,
  * origin at its centre), so the grasp solver takes them unchanged. Surfaces are boxes standing on the floor (world

@@ -1,5 +1,7 @@
 # Deformation engine performance (Stage III Part III; Part IV in the last section)
 
+Stage III Parts III and IV are work inside global stage 4.
+
 How long the opt-in deformation engine takes per pose, per stage and per corrective, how much memory it uses, and how
 its cost grows with mesh density. The decision this supports is in [ADR-025](adr/ADR-025-performance.md). Nothing here
 is a real-time or production budget: the engine is a CPU reference implementation, used offline.

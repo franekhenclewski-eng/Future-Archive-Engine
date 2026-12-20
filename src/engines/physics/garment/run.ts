@@ -1,8 +1,9 @@
 /**
- * A garment run on a dressed character (Stage III Part II): per pose, the fit with the worn parts as colliders, the
- * parts seated on the result, the Stage 2 measurements before and after, the garment QC, and a result a renderer can
- * take through the conversion layer (convert.ts). Results are stored under output/_physics/garment/<character>/ by
- * fingerprint and reused only when the fingerprint, the schema and the versions match.
+ * A garment run on a dressed character (Stage III Part II, global stage 4): per pose, the fit with the worn parts as
+ * colliders, the parts seated on the result, the internal Stage 2 (global stage 3) measurements before and after, the
+ * garment QC, and a result a renderer can take through the conversion layer (convert.ts). Results are stored under
+ * output/_physics/garment/<character>/ by fingerprint and reused only when the fingerprint, the schema and the versions
+ * match.
  *
  * Nothing here runs unless a mode is asked for (modes.ts); nothing here writes into a character's or a project's
  * directories.

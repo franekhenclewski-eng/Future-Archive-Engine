@@ -1,6 +1,6 @@
-// Character detail engine (Stage III Part V, §3): canonical regions, coverage by worn items, per-component visibility
-// and its validation against the Blender ray-cast ground truth of the head exports (fixtures in
-// tests/fixtures/character-detail, see README-visibility.md). The rig is the CC0 MakeHuman fixture of
+// Character detail engine (Stage III Part V, §3; global stage 4): canonical regions, coverage by worn items,
+// per-component visibility and its validation against the Blender ray-cast ground truth of the head exports (fixtures
+// in tests/fixtures/character-detail, see README-visibility.md). The rig is the CC0 MakeHuman fixture of
 // tests/fixtures/motion in its rest pose; the head exports are the real e2e characters (output/_detail/head) reduced to
 // fixtures, so nothing here reads output/.
 import fs from 'node:fs';

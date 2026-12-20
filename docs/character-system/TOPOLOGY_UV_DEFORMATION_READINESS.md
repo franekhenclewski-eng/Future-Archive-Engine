@@ -1,8 +1,8 @@
 # Topology, UV and deformation readiness
 
-Stage 2 Part III. Static geometry that looks right is not proof that it will animate, subdivide or take a texture
-well. This document covers how each generated body and dressed character is measured for later rigging, animation and
-rendering work.
+Internal Stage 2 Part III (global stage 3). Static geometry that looks right is not proof that it will animate,
+subdivide or take a texture well. This document covers how each generated body and dressed character is measured for
+later rigging, animation and rendering work.
 
 **How to run it.** The measurements run with every visual benchmark ([VISUAL_QUALITY_BENCHMARK.md](VISUAL_QUALITY_BENCHMARK.md)).
 `measure=1` gives the numbers alone, in about 2 s per character.
@@ -60,7 +60,7 @@ The other readiness evidence already exists elsewhere:
 shoulder and hip ([C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md)). Those are the regions that
 have the fewest edge loops relative to the rest of the body. The base mesh is MakeHuman's (CC0). Adding loops there
 would change its topology, which is shared by every proxy, garment and target. That is outside Part III and is listed
-as a Stage 3 dependency:
+as a dependency for Stage III (global stage 4):
 
 - corrective shapes;
 - or a re-topologised base with its own adapter.
@@ -91,4 +91,4 @@ reports.
 - **Texture resolution.** Texture sizes are listed, but no rule ties pixels to on-screen size yet.
 - **Material behaviour across renderers** is the exchange matrix's material rows plus the visual benchmark's GLB
   finding: the GLB carries base colour only.
-- **No topology was changed.** This is measurement only. Corrective shapes and re-topology are Stage 3.
+- **No topology was changed.** This is measurement only. Corrective shapes and re-topology are global stage 4.

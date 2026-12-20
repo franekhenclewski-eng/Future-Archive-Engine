@@ -1,6 +1,6 @@
 /**
  * Performance, caching and determinism benchmark of the character detail engine's shot planning (Stage III Part V,
- * §3.6 and §11): `npm run detail -- bench [--repeat 5] [--write <file>]`.
+ * §3.6 and §11; global stage 4): `npm run detail -- bench [--repeat 5] [--write <file>]`.
  *
  * Scenarios are the §3 cases on the CC0 MakeHuman rig of tests/fixtures/motion (rest pose, the root turned for the
  * turntable): an opaque helmet, a visor lowered mid-shot, a dolly from wide to a close-up, a turn reveal with a short

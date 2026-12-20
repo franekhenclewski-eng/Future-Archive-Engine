@@ -1,6 +1,6 @@
 # What `build` means, measured (decision D6)
 
-Stage 2. The visual review found that "heavy" reads broad
+Internal Stage 2 (global stage 3). The visual review found that "heavy" reads broad
 ([VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md)). The owner approved the recommendation in D6:
 
 > calibrate `build` against BMI or waist-to-height, as a new spec version.

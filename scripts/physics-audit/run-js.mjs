@@ -1,4 +1,4 @@
-// Stage III Part I technology audit: run the benchmark scenes on the JavaScript/WASM candidates.
+// Stage III Part I (global stage 4) technology audit: run the benchmark scenes on the JavaScript/WASM candidates.
 //
 //   mkdir -p <dir> && cd <dir> && npm init -y && npm install --ignore-scripts \
 //     @dimforge/rapier3d-compat@0.21.0 @dimforge/rapier3d-deterministic-compat@0.21.0 jolt-physics@1.1.2 cannon-es@0.20.0

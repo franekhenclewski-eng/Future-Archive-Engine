@@ -1,5 +1,7 @@
 # Garment physics run modes and feature flags (Stage III Part II)
 
+Stage III Part II is work inside global stage 4.
+
 The garment engine (garment fit, equipment seating, garment QC, garment results) runs only when a caller asks for a
 mode. The default is `disabled`. No production render, no approved project and none of ARCHIVE 001–003 asks for a
 mode, and a production mode is refused on every path today.
@@ -112,8 +114,8 @@ The only commands that use it are `npm run physics -- feet` and the tests.
 - The garment engine writes results under `output/_physics/` only, never into a character's or a project's
   directories (`run.ts`). Test "do not change with appearance …" checks that the dressed input is not modified by a
   run and that the character keeps its name.
-- Stage 2 is not accepted or frozen. C5 remains judged by the Stage 2 measurement (2 mm, 2 % of the covered vertices
-  per item per pose), unchanged; two C5 checks still fail after the fit
+- Internal Stage 2 (global stage 3) is not accepted or frozen. C5 remains judged by the internal Stage 2 measurement
+  (2 mm, 2 % of the covered vertices per item per pose), unchanged; two C5 checks still fail after the fit
   ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). C7, C11 and C15 are not accepted.
 - Dual-quaternion skinning is not enabled globally, and no Part III skinning decision was made. Rapier 0.21.0 stays
   the solver.

@@ -1,8 +1,8 @@
-# Stage 2 capability matrix
+# Internal Stage 2 capability matrix
 
-Stage 2 Part V. For every major capability of the character system: what exists, with what evidence, how it is
-tested, whether productions can use it, and what it waits for. This page also carries the Part V audit of Part IV:
-the status column uses the brief's six classes.
+Internal Stage 2 Part V (global stage 3). For every major capability of the character system: what exists, with what
+evidence, how it is tested, whether productions can use it, and what it waits for. This page also carries the Part V
+audit of Part IV: the status column uses the brief's six classes.
 
 Status classes:
 
@@ -11,9 +11,9 @@ Status classes:
 - **limited**: implemented with known limitations;
 - **not implemented**;
 - **owner**: blocked by an owner decision;
-- **deferred**: Stage 3 or later.
+- **deferred**: Stage III (global stage 4) or later.
 
-Decisions D1–D8 are in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions); Stage 3 items
+Decisions D1–D8 are in [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md#decisions); Stage III items
 S3-1 to S3-8 are in [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md).
 
 "Production" means the capability may be named by a new production today, outside ARCHIVE 001–003. "Opt-in" means
@@ -21,7 +21,7 @@ off unless a spec names it.
 
 ## Generation
 
-| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage 3 / owner |
+| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage III / owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Character spec (schema 1.1.0, layers, validation) | verified | [GENERATION_MODEL.md](GENERATION_MODEL.md) | `tests/character-system.test.ts` | yes (`cast[].body`) | — | independent | — |
 | Body generation (`mh-skeletal@1.5.0`, D1 P0) | verified | [BENCHMARK_BODIES.md](BENCHMARK_BODIES.md), e2e step 2 | `tests/body-generation.test.ts`, `tests/generator.test.ts` | opt-in (`cast[].body`) | C10 fails on proportioned bodies | Cycles `.blend`, Three.js GLB | S3-1 |
@@ -32,7 +32,7 @@ off unless a spec names it.
 
 ## Appearance
 
-| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage 3 / owner |
+| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage III / owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Clothing fitting and layers (MakeHuman CC0 items) | limited | [CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md); e2e steps 5–6 | `tests/appearance.test.ts` | owner (O2) | C5 passes on e2e-01 and e2e-01-field; fails elsewhere on upper-arm sleeve pokes and inner layer through outer | both | S3-2, S3-3 |
 | Clothing generation (new garments) | not implemented | only fitted CC0 items | — | — | no garment generator | — | after O2/O3 |
@@ -45,7 +45,7 @@ off unless a spec names it.
 
 ## Interaction and scene
 
-| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage 3 / owner |
+| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage III / owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Interaction objects (8 registered) | verified | [OBJECT_INTERACTION_SPEC.md](OBJECT_INTERACTION_SPEC.md) | `tests/interaction.test.ts` | yes (spec data) | — | independent | — |
 | Static grasp solving | verified | [GRASP_ADAPTATION_ENGINE.md](GRASP_ADAPTATION_ENGINE.md); e2e step 8 | `tests/grasp.test.ts`, `tests/grasp-scene.test.ts` | no (dev) | static only | — | S3-6 |
@@ -58,7 +58,7 @@ off unless a spec names it.
 
 ## Renderers and interchange
 
-| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage 3 / owner |
+| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage III / owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Blender 5.0.1 / Cycles path | verified | every e2e run, storyboard | `tests/cycles.test.ts` | yes | — | Cycles | — |
 | Three.js dressed path | limited | [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md): IoU 0.994–0.999 | `tests/surfaces.test.ts` | preview and storyboard | linear skinning: centimetres in bent poses; no subsurface; hard card edges | Three.js | D3 |
@@ -68,7 +68,7 @@ off unless a spec names it.
 
 ## Validation, provenance, reproducibility
 
-| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage 3 / owner |
+| Capability | Status | Evidence | Tests | Production | Limitations | Renderers | Stage III / owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Gate C1–C15 | partial | [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md) | `tests/character-system.test.ts` | — | C2, C3, C6, C8, C12, C13 have no measurement on generated characters; C10 fails; C5 fails on 3 of 5 runs | — | S3-1, S3-2; O1 |
 | E2E runner (14 steps) | verified | [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md) | `tests/character-e2e.test.ts` | dev | — | both | — |

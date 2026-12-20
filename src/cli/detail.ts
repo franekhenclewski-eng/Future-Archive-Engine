@@ -1,6 +1,6 @@
 /**
- * Character detail engine command line (Stage III Part V; opt-in, validation only, nothing here touches a production,
- * a character's files or a renderer's production path).
+ * Character detail engine command line (Stage III Part V, global stage 4; opt-in, validation only, nothing here
+ * touches a production, a character's files or a renderer's production path).
  *
  *   npm run detail -- head-export <dressed dir|dressed.blend>… [--config <json>] [--mode preview|validation]   (needs Blender)
  *   npm run detail -- views <dressed dir|dressed.blend> <plan.json> <out dir> [--threads 3] [--mode …]       (needs Blender)

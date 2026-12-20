@@ -1,5 +1,5 @@
 /**
- * Rig compatibility contracts for the face, jaw, eyes, scalp and hair (Stage III Part V, §4–§6).
+ * Rig compatibility contracts for the face, jaw, eyes, scalp and hair (Stage III Part V, §4–§6; global stage 4).
  *
  * A contract lists the bones a region's rig needs (with their parents, and an ancestor where the chain matters, e.g.
  * eye.L under special05.L under special06.L under head), optional bones, the motion axes that must be detected per

@@ -1,13 +1,13 @@
 /**
- * Equipment attachment (Stage III Part II): what a rigid part worn on the body does where it meets cloth and skin, and
- * how well a jointed part stays on its frame when the frame moves.
+ * Equipment attachment (Stage III Part II, global stage 4): what a rigid part worn on the body does where it meets
+ * cloth and skin, and how well a jointed part stays on its frame when the frame moves.
  *
  * Two halves, both driven by the attachment contract (contracts.ts `EquipmentAttachment`):
  *
  * - **seating** (static, per pose): the part is a collider of the garment fit (cloth under the part is held down,
  *   cloth stated as `coveredBy` passes over it), and afterwards the part is lifted along its seat normal by what the
- *   cloth could not give, up to `allowedMotion.maxLiftM`. A part that already rests inside the Stage 2 tolerance is
- *   not moved, so that it does not creep from pose to pose;
+ *   cloth could not give, up to `allowedMotion.maxLiftM`. A part that already rests inside the internal Stage 2
+ *   (global stage 3) tolerance is not moved, so that it does not creep from pose to pose;
  * - **dynamics** (jointed parts owned by physics): the part hangs on its frame by the contract's joint in a Part I
  *   world (`fae.physics.world/1`, Rapier) while the frame follows a path; drift of the anchor, jitter at rest and the
  *   force the joint must carry (against the contract's break force) are measured.
@@ -23,7 +23,7 @@ import type { PhysicsWorldInput } from '../contracts.js';
 
 export const EQUIPMENT_VERSION = '1.0.0';
 
-/** how deep a vertex is looked for inside a surface, m (the Stage 2 measurement's reach) */
+/** how deep a vertex is looked for inside a surface, m (the internal Stage 2 measurement's reach) */
 const REACH = 0.04;
 
 export interface EquipmentPart {
@@ -119,7 +119,7 @@ export interface SeatResult {
   /** the lift the cloth under the part asked for in the fit, m (0 when it fitted) */
   clothLiftM: number;
   positions: Float64Array;
-  /** per surface: the Stage 2 measurement before and after seating */
+  /** per surface: the internal Stage 2 measurement before and after seating */
   before: Record<string, PartContact>;
   after: Record<string, PartContact>;
   maxPenetrationBeforeM: number;
@@ -131,9 +131,9 @@ export interface SeatResult {
 }
 
 /**
- * The Stage 2 equipment measurement on one surface: vertices of the part inside it by more than `tol`, less than 4 cm
- * deep and over the surface (lateral offset at most `lateral`). For a garment that covers the part the test is the
- * other way round: vertices of the part outside the cloth by more than `tol`.
+ * The internal Stage 2 equipment measurement on one surface: vertices of the part inside it by more than `tol`, less
+ * than 4 cm deep and over the surface (lateral offset at most `lateral`). For a garment that covers the part the test
+ * is the other way round: vertices of the part outside the cloth by more than `tol`.
  */
 export function partContact(positions: ArrayLike<number>, bvh: MeshBvh, tol: number, lateral: number, covering = false): PartContact {
   let k = 0,
@@ -160,7 +160,8 @@ export interface SeatOptions {
 /**
  * Seat a part on the fitted surfaces of a pose. `part-yields` and `both` lift it along its seat normal until its
  * deepest vertex is inside the tolerance less the clearance, or the lift reaches the attachment's limit;
- * `cloth-yields` and `none` leave it where the frame puts it. Reports the Stage 2 measurement before and after.
+ * `cloth-yields` and `none` leave it where the frame puts it. Reports the internal Stage 2 measurement before and
+ * after.
  */
 export function seatPart(part: EquipmentPart, posed: Float64Array, layers: SurfaceLayer[], o: SeatOptions): SeatResult {
   const a = part.attachment;
@@ -246,9 +247,9 @@ const SOCKET_REGION: Record<string, AttachmentRegion> = {
 };
 
 /**
- * The parts of a dressed export as attachments: each rides on its socket's bone (transform-driven, as Stage 2 placed
- * it), presses the cloth it overlaps down and is lifted by what remains (`both`). `overrides` replaces any field per
- * part.
+ * The parts of a dressed export as attachments: each rides on its socket's bone (transform-driven, as internal Stage 2
+ * placed it), presses the cloth it overlaps down and is lifted by what remains (`both`). `overrides` replaces any field
+ * per part.
  */
 export function dressedParts(d: DressedPoses, overrides: Record<string, Partial<EquipmentAttachmentInput>> = {}): EquipmentPart[] {
   const out: EquipmentPart[] = [];

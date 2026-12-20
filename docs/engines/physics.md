@@ -18,10 +18,11 @@ conversion layer. Documentation:
 
 **Status.** No production stage calls it. It is registered in `src/pipeline/engines.ts` with `required: false`. The
 garment engine is `disabled` unless a run asks for `preview` or `validation`; `production-opt-in` is refused on every
-path while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (Part VI). No production render, approved project or
-ARCHIVE 001–003 uses it. Two C5 checks still fail after the fit on the generated characters (e2e-03 `reach` collar
-2.25 %, e2e-02 `sit` inner layer 2.07 %, limit 2 %;
-[garment-regressions.json](../physics/benchmarks/garment-regressions.json)): C5 remains a Stage 2 technical failure.
+path while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (Stage III Part VI, global stage 4). No production render,
+approved project or ARCHIVE 001–003 uses it. Two C5 checks still fail after the fit on the generated characters (e2e-03
+`reach` collar 2.25 %, e2e-02 `sit` inner layer 2.07 %, limit 2 %;
+[garment-regressions.json](../physics/benchmarks/garment-regressions.json)): C5 remains an internal Stage 2
+(global stage 3) technical failure.
 
 ## Public interface (`src/engines/physics/index.ts`)
 
@@ -45,7 +46,7 @@ Part II exports (same entry point):
 | `GARMENT_MATERIALS`, `garmentMaterial` | eight fabric presets (calibrated approximations, not measured by FAE) |
 | `resolveLayers` | layer order from relations and classes |
 | `GarmentFit`, `DEFAULT_FIT_OPTIONS` | the quasi-static garment fit |
-| `readDressed`, `buildDressedSystem`, `solveDressedPose`, `measurePose`, `c5Checks` | dressed exports, one pose solved, the Stage 2 C5 measurement |
+| `readDressed`, `buildDressedSystem`, `solveDressedPose`, `measurePose`, `c5Checks` | dressed exports, one pose solved, the internal Stage 2 C5 measurement |
 | `dressedParts`, `seatPart`, `attachmentDynamics`, `withSurfacePart` | equipment seating and jointed-part dynamics |
 | `resolveGarmentMode`, `runDressed`, `runSummary` | run modes and a garment run with its result store |
 | `garmentFingerprint`, `systemFingerprint` | garment fingerprints |

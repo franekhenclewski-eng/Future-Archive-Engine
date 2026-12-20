@@ -1,10 +1,10 @@
 # Deformation decision records
 
-Stage III Part III (ADR-015 to ADR-025) and Part IV (ADR-026, ADR-027). Numbering continues the physics records
-([../../physics/adr/README.md](../../physics/adr/README.md)). Each record states the problem, the alternatives, the
-decision, the reasons, the evidence, the limitations and the consequences. "Accepted" is an engineering decision for
-the opt-in deformation engine; it is not the owner's acceptance of Stage 2, C10 or any gate, and no record changes
-production skinning.
+Stage III Part III (global stage 4; ADR-015 to ADR-025) and Part IV (ADR-026, ADR-027). Numbering continues the physics
+records ([../../physics/adr/README.md](../../physics/adr/README.md)). Each record states the problem, the alternatives,
+the decision, the reasons, the evidence, the limitations and the consequences. "Accepted" is an engineering decision for
+the opt-in deformation engine; it is not the owner's acceptance of internal Stage 2 (global stage 3), C10 or any gate,
+and no record changes production skinning.
 
 | record | decision | status |
 | --- | --- | --- |

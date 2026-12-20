@@ -1,6 +1,7 @@
 # ADR-030. Visibility from coverage and proxies, six detail classes, a whole-shot LOD schedule
 
-**Status.** Accepted for the opt-in `character-detail` engine (contract 2.0.0). Stage III Part V, §3.
+**Status.** Accepted for the opt-in `character-detail` engine (contract 2.0.0). Stage III Part V
+(global stage 4), §3.
 
 ## Problem
 

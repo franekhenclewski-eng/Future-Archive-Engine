@@ -1,10 +1,10 @@
-# Stage 2 Part V handover reconciliation
+# Internal Stage 2 Part V handover reconciliation
 
-Stage III Part I. This document reconciles the Stage 2 Part V handover with the physical foundation built in this
-part. What Part II changed is in the section "Stage III Part II" at the end; the Part I sections are kept as
-written.
+Stage III Part I (global stage 4). This document reconciles the handover of internal Stage 2 Part V (global stage 3)
+with the physical foundation built in this part. What Part II changed is in the section "Stage III Part II" at the
+end; the Part I sections are kept as written.
 
-**Summary.** Part I resolves none of the Stage 3 dependencies S3-1 to S3-9. It builds the solver, the contracts, the
+**Summary.** Part I resolves none of the Stage III dependencies S3-1 to S3-9. It builds the solver, the contracts, the
 physical QC and a measured character model that the later parts need. Every S3 item stays open until its own
 regression tests pass with no limit change.
 
@@ -12,7 +12,7 @@ regression tests pass with no limit change.
 
 | # | question | answer | how it was checked |
 | --- | --- | --- | --- |
-| 1 | Stage 2 documents inspected | [STAGE3_DEPENDENCIES.md](../character-system/STAGE3_DEPENDENCIES.md), [STAGE2_QUALITY_GATE_STATUS.md](../character-system/STAGE2_QUALITY_GATE_STATUS.md), [STAGE2_VISUAL_QUALITY_REPORT.md](../character-system/STAGE2_VISUAL_QUALITY_REPORT.md), [STAGE2_E2E_VALIDATION.md](../character-system/STAGE2_E2E_VALIDATION.md), [END_TO_END_VALIDATION.md](../character-system/END_TO_END_VALIDATION.md), [STAGE2_ACCEPTANCE_CHECKLIST.md](../character-system/STAGE2_ACCEPTANCE_CHECKLIST.md), [C5_SLEEVE_CONTACT.md](../character-system/C5_SLEEVE_CONTACT.md), [C5_P0_HAND_CONTACT.md](../character-system/C5_P0_HAND_CONTACT.md), [EQUIPMENT_AND_VISOR.md](../character-system/EQUIPMENT_AND_VISOR.md), [STORYBOARD_TEST.md](../character-system/STORYBOARD_TEST.md), [HAIR_APPEARANCE_SYSTEM.md](../character-system/HAIR_APPEARANCE_SYSTEM.md), [SKINNING_STRATEGY_O5.md](../character-system/SKINNING_STRATEGY_O5.md) | read in this part |
+| 1 | internal Stage 2 documents inspected | [STAGE3_DEPENDENCIES.md](../character-system/STAGE3_DEPENDENCIES.md), [STAGE2_QUALITY_GATE_STATUS.md](../character-system/STAGE2_QUALITY_GATE_STATUS.md), [STAGE2_VISUAL_QUALITY_REPORT.md](../character-system/STAGE2_VISUAL_QUALITY_REPORT.md), [STAGE2_E2E_VALIDATION.md](../character-system/STAGE2_E2E_VALIDATION.md), [END_TO_END_VALIDATION.md](../character-system/END_TO_END_VALIDATION.md), [STAGE2_ACCEPTANCE_CHECKLIST.md](../character-system/STAGE2_ACCEPTANCE_CHECKLIST.md), [C5_SLEEVE_CONTACT.md](../character-system/C5_SLEEVE_CONTACT.md), [C5_P0_HAND_CONTACT.md](../character-system/C5_P0_HAND_CONTACT.md), [EQUIPMENT_AND_VISOR.md](../character-system/EQUIPMENT_AND_VISOR.md), [STORYBOARD_TEST.md](../character-system/STORYBOARD_TEST.md), [HAIR_APPEARANCE_SYSTEM.md](../character-system/HAIR_APPEARANCE_SYSTEM.md), [SKINNING_STRATEGY_O5.md](../character-system/SKINNING_STRATEGY_O5.md) | read in this part |
 | 2 | visual benchmark sheets inspected | `docs/character-system/benchmark/c5-sleeve-closeups.jpg` (the inner layer shows at the armpit of e2e-02); `e2e-characters-d1.jpg` (five e2e characters; the wrist device of e2e-01-field is visible) | opened and looked at |
 | 3 | branch and HEAD | `claude/modest-carson-vnzd41`; Part I starts on `038078a` | `git rev-parse` |
 | 4 | is `038078a` current | yes, as the base. Part I is committed on top of it; nothing was reset or rewritten | `git merge-base --is-ancestor` |
@@ -21,14 +21,14 @@ regression tests pass with no limit change.
 | 7 | static-and-unit | success on `038078a` | GitHub check runs |
 | 8 | integration-render | success on `038078a` | GitHub check runs |
 | 9 | draft-film | **skipped** on `038078a`, not executed. A skipped job is not a pass | GitHub check runs |
-| 10 | local tests vs 693/693 | yes: the 693 Stage 2 tests still pass; with the 36 new physics tests the local run is 729/729 (85 files) | `npm run check` |
+| 10 | local tests vs 693/693 | yes: the 693 internal Stage 2 tests still pass; with the 36 new physics tests the local run is 729/729 (85 files) | `npm run check` |
 | 11 | webhooks | **unverified**. The HTTP 403 seen through the proxy is an unverified integration state | not re-tested |
-| 12 | C1 and C4 | still pass: C1 41/41, C4 13/13 on every run (Stage 2 measurements; no character code changed) | gate status; `src/engines/character/` untouched |
+| 12 | C1 and C4 | still pass: C1 41/41, C4 13/13 on every run (internal Stage 2 measurements; no character code changed) | gate status; `src/engines/character/` untouched |
 | 13 | latest C5 | technical fail: passes on e2e-01 and e2e-01-field, fails on the other three (upper-arm and collar pokes 4–12 vertices up to 21.0 mm; inner layer through outer 124 vertices, 36.8 mm in sit, e2e-02) | gate status |
 | 14 | latest C10 | technical fail: 18/24 poses on four runs, 20/24 on one | gate status |
 | 15 | C5 or C10 threshold changed | **no**. Part I touches no character code, gate or threshold | `git diff 038078a -- src/engines/character src/engines/qc` is empty |
 | 16 | C7, C11, C15 | still awaiting the owner's review | gate status; not changed |
-| 17 | Stage 2 frozen | **no**, it remains unfrozen. Part I does not accept or freeze it | — |
+| 17 | internal Stage 2 frozen | **no**, it remains unfrozen. Part I does not accept or freeze it | — |
 | 18 | S3-1 to S3-9 | all open; see the traceability table | below |
 | 19 | findings addressed by implementation | none of the S3 findings. Part I implements foundations they need (solver, cloth, character proxies, physical QC), measured on the generated bodies | below |
 | 20 | findings deferred | all nine, to Parts II–VI of the proposed [ROADMAP.md](ROADMAP.md) | — |
@@ -43,23 +43,23 @@ Status values:
 - **open — foundation only.** Part I built something the fix needs; the finding itself is not fixed.
 - **open — not started.** Nothing in Part I serves it yet.
 
-| Stage 2 finding | measured evidence | dependency | Stage III subsystem | implementation evidence in Part I | tests | status |
+| internal Stage 2 finding | measured evidence | dependency | Stage III subsystem | implementation evidence in Part I | tests | status |
 | --- | --- | --- | --- | --- | --- | --- |
 | C10 self-intersections and edge stretch on generated bodies | e2e-01 stand 271 vs 265, sit 335 vs 325; e2e-03 P0 1706 vs 1574; e2e-02 sit edge 10.71 × rest | S3-1 | deformation correctives | none. [ADR-004](adr/ADR-004-deformable-strategy.md) chooses pose-space correctives first; DQS stays opt-in | `body-generation`, `character-e2e` (unchanged) | open — not started |
 | Skin through garment in bent poses (upper arm, neck, collar) | 4–12 vertices up to 21.0 mm; e2e-03 hand into the garment hip in `stand` | S3-2 | cloth, body–garment contact | cloth adapter with body collision and P13 (e2 drape: no particle inside, clearance 8.3 mm); character proxies per body | `physics-sim` e2; `appearance` (unchanged) | open — foundation only |
 | Inner garment through outer | e2e-02: 124 vertices, 36.8 mm in sit; 39 at the armpit in `stand` | S3-3 | cloth layers | cloth self-collision only; no layer model yet | `appearance` (unchanged) | open — foundation only |
-| Rigid equipment on skinned surfaces | wrist device 3.1 mm into the suit in `present`; the belt radio is clear in 7 poses after the Part V socket fix | S3-4 | equipment attachment | rigid bodies, attachments and contact reporting; no skinned attachment | `appearance-equipment` (unchanged) | open — foundation only |
+| Rigid equipment on skinned surfaces | wrist device 3.1 mm into the suit in `present`; the belt radio is clear in 7 poses after the internal Stage 2 Part V socket fix | S3-4 | equipment attachment | rigid bodies, attachments and contact reporting; no skinned attachment | `appearance-equipment` (unchanged) | open — foundation only |
 | Posture offsets not drawn; C14 not measured | C14 `not-measured` on every run | S3-5 | animation integration | fixed-step time model, sampling at 24 fps ([ADR-006](adr/ADR-006-time-and-determinism.md)) | `posture`, `temporal` (unchanged); `physics` time plan | open — foundation only |
 | Static grasp only | storyboard F07/F08 | S3-6 | dynamic grasp, physics blending | force-based joint motors (pose holding, experimental); the grasp solver is unchanged | `grasp*`, `interaction` (unchanged); `physics-sim` motors | open — foundation only |
 | Teeth–lip contact | e2e-03: 14 teeth triangles touching skin (same 14 on the reference head) | S3-7 | facial rig | none; not a physics problem in Part I | `body-generation`, `faces` (unchanged) | open — not started |
 | Hair rigid on the head; hair–body clipping | 14–34 of 5203 hair vertices clip the body | S3-8 | hair dynamics | head proxy collides; no hair simulation | `appearance` hair gate (unchanged) | open — not started |
 | Dressed cast not drawn in production | `PRODUCTION_RENDERERS_DRAW_APPEARANCE = false` | S3-9 | production integration | none | `look-approval` (unchanged) | open — not started |
-| Ceiling refusal on e2e-02 | raised arms reach 2.38 m under the run's 2.20 m ceiling (a correct refusal) | — (Stage 2 posture check) | character physics: reach envelope | proxies give the same body's heights; the refusal is untouched | `character-posture` (unchanged) | correct refusal, kept |
+| Ceiling refusal on e2e-02 | raised arms reach 2.38 m under the run's 2.20 m ceiling (a correct refusal) | — (internal Stage 2 posture check) | character physics: reach envelope | proxies give the same body's heights; the refusal is untouched | `character-posture` (unchanged) | correct refusal, kept |
 
 ## Character physics on the same bodies
 
 Part I measured the four generated e2e bodies ([CHARACTER_PHYSICS.md](CHARACTER_PHYSICS.md)). These are new
-measurements, not Stage 2 gates:
+measurements, not internal Stage 2 gates:
 
 - mass 38.9–106.3 kg;
 - balance margin 65.5–79.8 mm, P09 pass on all;
@@ -72,7 +72,7 @@ measurements, not Stage 2 gates:
 - **Specified.** The case is defined with its measured value, but no automated test checks it yet.
 - **Later.** It needs a Stage III part that does not exist yet.
 
-| # | case | measured value (Stage 2) | executable now | specified | later | test or source |
+| # | case | measured value (internal Stage 2) | executable now | specified | later | test or source |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | C10 on the five e2e characters | 18/24 (20/24 on one) | judging logic | the per-run values | passing needs S3-1 (Part III) | `character-e2e`, `body-generation`; e2e step 3 |
 | 2 | shoulder and hip deformation | inside C10's per-pose checks | judging logic | per-region values | correctives (Part III) | `character-e2e` |
@@ -90,7 +90,7 @@ measurements, not Stage 2 gates:
 | 14 | incremental artefact index | unchanged records reported as unchanged | yes | — | — | `artifact-index` |
 | 15 | deterministic storyboard | repeat judged by decoded pixels | yes | — | — | `storyboard` |
 
-No case above is claimed fixed by Part I. Cases 1–6, 8–11 still fail or are only reported, as in Stage 2.
+No case above is claimed fixed by Part I. Cases 1–6, 8–11 still fail or are only reported, as in internal Stage 2.
 
 ## Stage III Part II
 
@@ -106,16 +106,16 @@ default. Full results: [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md),
 - It resolves none of them for production: no renderer draws the fitted garments (Part VI).
 - It also changes the status of the Part I physical QC failures P02 and P10.
 - Every other S3 item keeps its Part I status.
-- Stage 2 is still not accepted and not frozen.
+- Internal Stage 2 is still not accepted and not frozen.
 
 ### What Part II changed
 
-Measured in validation mode on the five generated e2e characters in seven poses, with the Stage 2 C5 definition and
-limits unchanged (2 mm, 2 % of covered vertices per item per pose). GR is
+Measured in validation mode on the five generated e2e characters in seven poses, with the internal Stage 2 C5 definition
+and limits unchanged (2 mm, 2 % of covered vertices per item per pose). GR is
 [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json); FT is
 [benchmarks/feet.json](benchmarks/feet.json). Tests are in `tests/physics-garment-regressions.test.ts` unless named.
 
-| Stage 2 finding | dependency | as exported (Part II measurement) | after Part II | test | Part II status |
+| internal Stage 2 finding | dependency | as exported (Part II measurement) | after Part II | test | Part II status |
 | --- | --- | --- | --- | --- | --- |
 | Skin through garment in bent poses (upper arm, neck, collar) | S3-2 | 24 failing skin-through-cloth checks over 35 poses; e2e-02 `stand` worksuit 12 of 145 vertices, 20.95 mm | 1 failing: e2e-03 `reach` collar 2.25 % (limit 2 %) | 'C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing'; 'remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 % — improved, still failing, G05 fails' | **open — improved, not resolved** |
 | e2e-03 hand into the garment hip in `stand` | S3-2 | `contactInside` 149 vertices, 8.68 mm; C5 check 4.49 % FAIL | `contactInside` 1 vertex, 3.28 mm (G12, experimental); C5 1.12 % pass | 'hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after' | passes C5 in the opt-in engine |
@@ -123,24 +123,25 @@ limits unchanged (2 mm, 2 % of covered vertices per item per pose). GR is
 | Rigid equipment on skinned surfaces | S3-4 | wrist device in `present`: 1 vertex, 3.15 mm into the suit; belt radio clear in 7 poses | wrist device clear; radio clear in 7 poses, never lifted | 'wrist device in `present` (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after'; 'belt radio (e2e-01-field): clear in all seven poses, before and after, and never lifted off its seat' | **technical fix measured, opt-in**; not drawn in production (S3-9) |
 | Pose-holding ragdoll feet (Part I P02, P10) | — (Part I QC) | P02 fails on 3 bodies (resting 5.16 mm); P10 fails on e2e-03 (12.5 mm, 3.09 mm/s) | with anchors no P check fails on any of the 4 bodies (P02 0.12–0.19 mm, P10 0.9–1.1 mm) | 'P02 failed on three bodies and P10 on one as handed over; with anchors no P check fails on any'; `tests/physics-feet.test.ts` P02 and P10 regressions | **pass with anchors** (opt-in); thresholds unchanged |
 
-The Part II measurement does not reproduce every Stage 2 count exactly: the `sit` layer case is 117 vertices here
-and 124 in Stage 2 (36.80 mm against 36.8 mm); the armpit case in `stand` is 41 here and 39 in Stage 2; the cuff case
-is 10 vertices in `present` here and 15 in Stage 2. The hip case (149) matches the lower end of the Stage 2 range
-149–168. The reason for the differences is not recorded in the Part II sources.
+The Part II measurement does not reproduce every internal Stage 2 count exactly: the `sit` layer case is 117 vertices
+here and 124 in internal Stage 2 (36.80 mm against 36.8 mm); the armpit case in `stand` is 41 here and 39 in
+internal Stage 2; the cuff case is 10 vertices in `present` here and 15 in internal Stage 2. The hip case (149) matches
+the lower end of the internal Stage 2 range 149–168. The reason for the differences is not recorded in the Part II
+sources.
 
 ### C5 after Part II
 
-- **Still a Stage 2 technical failure.** Failing C5 gate checks: 27 as exported → 2 after the fit (GR).
+- **Still an internal Stage 2 technical failure.** Failing C5 gate checks: 27 as exported → 2 after the fit (GR).
 - **The two that remain:** e2e-03 `reach` collar, 2.25 % against 2 %, and e2e-02 `sit` inner layer through outer,
   2.07 % against 2 %.
 - **Unchanged measure.** The definition and both limits are unchanged; no new C5 measure was introduced. The fit's
   pseudo-normal sign is not used to judge C5.
-- **Opt-in engine only.** The improvement exists in the opt-in garment engine only. No Stage 2 run, production render
-  or approved project uses the fitted garments.
+- **Opt-in engine only.** The improvement exists in the opt-in garment engine only. No internal Stage 2 run, production
+  render or approved project uses the fitted garments.
 
 ### C10 after Part II
 
-- **Unchanged.** It remains a Stage 2 technical failure: 18/24 poses on four runs, 20/24 on one. It was not
+- **Unchanged.** It remains an internal Stage 2 technical failure: 18/24 poses on four runs, 20/24 on one. It was not
   re-measured.
 - **Nothing in Part II touches it.** Part II does not deform the body, does not touch skinning and does not enable
   DQS. `git diff 0e46a1e f9dfa6f -- src/engines/character` is empty.
@@ -153,7 +154,7 @@ Cases 1–3 and 9–15 are unchanged from the Part I table above.
 
 | # | case | Part II test | value as exported → after | status |
 | --- | --- | --- | --- | --- |
-| 4 | cuff contact, e2e-01 and e2e-01-field | 'cuff contact on e2e-01 (hand skin inside the cuff, a Stage 2 report-only measure) is not claimed fixed' | e2e-01 `present` `contactInside` 10 vertices, 39.24 mm → 11, 39.34 mm; C5 passes before and after | executable; **not fixed** (the fit does not move skin) |
+| 4 | cuff contact, e2e-01 and e2e-01-field | 'cuff contact on e2e-01 (hand skin inside the cuff, an internal Stage 2 report-only measure) is not claimed fixed' | e2e-01 `present` `contactInside` 10 vertices, 39.24 mm → 11, 39.34 mm; C5 passes before and after | executable; **not fixed** (the fit does not move skin) |
 | 5 | hip contact, e2e-03 | 'hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after' | 149 vertices, 8.68 mm → 1, 3.28 mm; C5 4.49 % → 1.12 % | executable; C5 passes in the opt-in engine |
 | 6 | e2e-02 collar | no dedicated test; the item-level C5 checks are in 'C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing' | sportsuit pokes with `neck01` vertices FAIL in six poses → 0 % in every pose | specified and measured; dedicated test NOT VERIFIED |
 | 6b | e2e-03 collar in `reach` (not a separate Addendum T case; listed because it still fails) | 'remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 % — improved, still failing, G05 fails' | 2.81 % → 2.25 %, limit 2 % | executable; **FAIL** |
@@ -179,9 +180,9 @@ Cases 1–3 and 9–15 are unchanged from the Part I table above.
 ### Boundaries
 
 - C1 and C4 are unchanged; no character code changed.
-- C5 and C10 remain Stage 2 technical failures.
+- C5 and C10 remain internal Stage 2 technical failures.
 - C7, C11 and C15 are reserved for the owner and not accepted.
-- Stage 2 is not accepted and not frozen. Part II does not claim that all Stage 2 gates pass.
+- Internal Stage 2 is not accepted and not frozen. Part II does not claim that all internal Stage 2 gates pass.
 - The physics engine and the garment engine are opt-in and disabled by default. No production render, approved
   project or ARCHIVE 001–003 uses them. `production-opt-in` is refused while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS`
   is false.

@@ -1,9 +1,9 @@
 # Physics decision records
 
-Stage III Parts I (ADR-001 to ADR-009) and II (ADR-010 to ADR-014). Each record states the decision, the measured
-evidence and what would change it. **Status** values: accepted (for this engine, opt-in), proposed (needs the owner),
-superseded. "Accepted" is an engineering decision for the opt-in physics engine; it is not the owner's acceptance of
-Stage 2 or of any gate.
+Stage III Parts I (ADR-001 to ADR-009) and II (ADR-010 to ADR-014), inside global stage 4. Each record states the
+decision, the measured evidence and what would change it. **Status** values: accepted (for this engine, opt-in),
+proposed (needs the owner), superseded. "Accepted" is an engineering decision for the opt-in physics engine; it is not
+the owner's acceptance of internal Stage 2 (global stage 3) or of any gate.
 
 | record | decision | status |
 | --- | --- | --- |

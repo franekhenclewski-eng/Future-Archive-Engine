@@ -37,7 +37,7 @@ sessions.
 - **GitHub integration is yours end to end:** syncing branches, opening and merging pull requests into `main`,
   and tidying branches and worktrees. Never ask the owner to approve these steps. A brief that says a merge into
   `main` needs approval is wrong on that point: the owner confirmed on 2026-12-14 that this line in the Stage III
-  Part VI brief was an error. Never force-push or rewrite history.
+  Part VI (global stage 4) brief was an error. Never force-push or rewrite history.
 - **Preflight at the start of every request and continuation:** before substantive work, check GitHub
   connectivity and authentication, the repository state (branch, local HEAD against the remote, working tree,
   divergence) and the latest Actions runs, and repair routine, reversible integration problems without asking. Then

@@ -1,5 +1,6 @@
 /**
- * Skin contact corrective, version 3.0.0 (Stage III Part V, the H1 investigation): volumetric contact without iteration.
+ * Skin contact corrective, version 3.0.0 (Stage III Part V, the H1 investigation; global stage 4): volumetric contact
+ * without iteration.
  *
  * Why a third version. Part V measured where 2.0.0's change on the motion engine's tracks comes from
  * (docs/deformation/TEMPORAL.md §9): bisected down to 1e-8 of a frame, the correction is continuous (no jump above

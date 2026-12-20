@@ -23,7 +23,7 @@
  * confined or as body overlap. Nothing is hidden: such places come out in the diagnostics with the room measured.
  *
  * This is a geometric contact solve of a pose, not a force equilibrium: mass, gravity and friction act only in the
- * dynamic cloth of Part I (the Rapier adapter), not here. The fabric enters here through its thickness and through
+ * dynamic cloth of Stage III Part I (global stage 4; the Rapier adapter), not here. The fabric enters here through its thickness and through
  * how far a correction spreads (stiffer in bending: further). Why this formulation: docs/physics/adr/ADR-010-garment-fit.md.
  */
 import { BODY_REGIONS, regionParams, type BodyCollisionSpec, type BodyRegion, type ContactDiagnostic, type LayerRelation, type RegionParams } from './contracts.js';
@@ -104,9 +104,9 @@ export interface FitOptions {
   /** the same for a particle of the layer below standing through a face of the layer above, m */
   layerPokeReach: number;
   /**
-   * How far beyond the border of a face a vertex may be and still be corrected against that face, m. The Stage 2
-   * measurement counts a vertex against its nearest face wherever on the face the nearest point is, so a vertex just
-   * past a hem counts too; 3 mm is one and a half times the C5 tolerance.
+   * How far beyond the border of a face a vertex may be and still be corrected against that face, m. The
+   * internal Stage 2 (global stage 3) measurement counts a vertex against its nearest face wherever on the face the
+   * nearest point is, so a vertex just past a hem counts too; 3 mm is one and a half times the C5 tolerance.
    */
   edgeReach: number;
   /** what to solve (diagnosis and tests) */

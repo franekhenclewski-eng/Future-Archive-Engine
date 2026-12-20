@@ -5,9 +5,9 @@ stage uses it).
 
 ## Context
 
-- Stage 2 left one equipment defect (S3-4): the wrist device of e2e-01-field 3.1 mm into the suit in `present`. The
-  belt radio is clear in all seven poses after the Stage 2 socket fix, and that fix must hold
-  ([STAGE2_HANDOVER_RECONCILIATION.md](../STAGE2_HANDOVER_RECONCILIATION.md), rows 7 and 8).
+- Internal Stage 2 (global stage 3) left one equipment defect (S3-4): the wrist device of e2e-01-field 3.1 mm into the
+  suit in `present`. The belt radio is clear in all seven poses after the internal Stage 2 socket fix, and that fix must
+  hold ([STAGE2_HANDOVER_RECONCILIATION.md](../STAGE2_HANDOVER_RECONCILIATION.md), rows 7 and 8).
 - Part I had rigid bodies, joints, contact reporting and an `equipment` collision layer, but no skinned attachment
   and no dedicated equipment attachment interface (S3-4 in
   [STAGE2_HANDOVER_RECONCILIATION.md](../STAGE2_HANDOVER_RECONCILIATION.md)).
@@ -30,8 +30,8 @@ stage uses it).
   `part-yields`, `cloth-yields`, `none`.
 - **Order is stated, never guessed.** `coveredBy` names the garments that pass over a part; every other garment it
   overlaps lies under it.
-- **The Stage 2 tolerance is the judge.** G10 fails above 2 mm; G11 fails when a part would have to leave its seat.
-  P01–P15 and C5 are unchanged.
+- **The internal Stage 2 tolerance is the judge.** G10 fails above 2 mm; G11 fails when a part would have to leave its
+  seat. P01–P15 and C5 are unchanged.
 - **Hand-held** is accepted by the contract as a compatibility interface only; dynamic grasp is DEFERRED to Part IV.
 - The character generator is not touched: parts are read from the dressed export (`dressedParts`) or added on the
   body surface (`withSurfacePart`).
@@ -64,8 +64,8 @@ stage uses it).
 - The cuff contact of e2e-01 and e2e-01-field (hand skin inside the cuff, a report-only measure) is not changed by
   this decision and is not claimed fixed.
 - Seated parts are renderer-independent data; no renderer consumes them yet (Part VI): NOT VERIFIED in a renderer.
-- The wrist-device result is a technical result of the opt-in engine. It does not change any Stage 2 gate: C5 stays
-  a technical fail and Stage 2 is not accepted or frozen.
+- The wrist-device result is a technical result of the opt-in engine. It does not change any internal Stage 2 gate: C5
+  stays a technical fail and internal Stage 2 is not accepted or frozen.
 
 ## Revisit when
 

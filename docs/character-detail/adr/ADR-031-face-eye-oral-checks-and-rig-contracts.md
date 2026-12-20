@@ -1,13 +1,14 @@
 # ADR-031. Face, eye and oral checks on exported head geometry; rig contracts per region
 
-**Status.** Accepted for the opt-in `character-detail` engine. Stage III Part V, §4–§6.
+**Status.** Accepted for the opt-in `character-detail` engine. Stage III Part V (global stage 4), §4–§6.
 
 ## Problem
 
 Part V must say whether a generated head is anatomically plausible in the detail a close-up shows (facial regions
 and landmarks, eyes and lids, teeth, tongue, lips), whether that holds while the jaw and the eyes move, and whether a
 rig can drive the face, jaw, eyes, scalp and hair at all. The engine is renderer-independent and the characters are
-Blender scenes built by the Stage II generator; the H1 safe boundary forbids reading corrected body positions.
+Blender scenes built by the internal Stage 2 (global stage 3) generator; the H1 safe boundary forbids reading corrected
+body positions.
 
 ## Alternatives
 
@@ -63,8 +64,8 @@ Blender scenes built by the Stage II generator; the H1 safe boundary forbids rea
 on two reduced real exports (e2e-01 face preset, e2e-03 mouth preset) and on synthetic cases built to fail (swapped
 jaw states, a crown moved 0.1 mm, renamed and re-parented bones, axis ties). On the full exports (`check`, e2e-01 and
 e2e-03): 52 and 48 PASS, 15 and 17 FAIL, 8 and 10 PARTIAL. The FAILs are properties of the MakeHuman proxies and the
-Stage II rig, measured, not defects of the checks: eyeball radius 14.3–16.5 mm (adult 10.5–13.5), eyelid skin
-3.4–3.6 mm inside the eye surface, lids not driven on vertical gaze, closed bite with 674 interpenetrating crown
+internal Stage 2 rig, measured, not defects of the checks: eyeball radius 14.3–16.5 mm (adult 10.5–13.5), eyelid
+skin 3.4–3.6 mm inside the eye surface, lids not driven on vertical gaze, closed bite with 674 interpenetrating crown
 pairs, tongue inside the teeth in every state, gums hitting the mouth-pocket skin from 15–22°, 84 hair vertices
 weighted to the jaw, e2e-03 eye width 21.1 mm. Mouth closed: no teeth or tongue visible (PASS). Rig contracts PASS
 on the MakeHuman rig; hair-strands NOT TESTED (no strand bones, not expected). The renders agree where they can show
@@ -95,6 +96,6 @@ appearance_gen reads stale tails, the cause fixed in the exporter).
 
 ## Consequences
 
-The FAILs go to the carryover register as Stage II asset and rig work (class 3) or appearance decisions (class 4).
-A facial rig, lid follow and an upper-lip control are prerequisites for expression work and are recorded in the
-contracts as missing, not assumed.
+The FAILs go to the carryover register as internal Stage 2 asset and rig work (class 3) or appearance decisions
+(class 4). A facial rig, lid follow and an upper-lip control are prerequisites for expression work and are recorded
+in the contracts as missing, not assumed.

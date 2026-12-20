@@ -1,7 +1,7 @@
 # ADR-032. Hair system: scalp, groom, five representations, colliders and containers, approximate dynamics
 
-**Status.** Accepted for the opt-in `character-detail` engine. Stage III Part V (§7, §8). Not used by any production
-stage, render or character-generation workflow.
+**Status.** Accepted for the opt-in `character-detail` engine. Stage III Part V (global stage 4; §7, §8). Not used by
+any production stage, render or character-generation workflow.
 
 ## Problem
 

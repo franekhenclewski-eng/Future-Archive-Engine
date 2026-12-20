@@ -1,7 +1,7 @@
-# Motion track diagnostic frames (Stage III Part IV): renders sampled frames of a motion track in Blender's Workbench
-# engine, headless, from a JSON file the motion CLI writes (src/cli/motion.ts `sheet`). Diagnostics only: bones are
-# drawn as sticks between head and tail, objects as their collision shapes, surfaces as boxes, contact points as
-# dots; nothing here is a character render.
+# Motion track diagnostic frames (Stage III Part IV, global stage 4): renders sampled frames of a motion track in
+# Blender's Workbench engine, headless, from a JSON file the motion CLI writes (src/cli/motion.ts `sheet`). Diagnostics
+# only: bones are drawn as sticks between head and tail, objects as their collision shapes, surfaces as boxes, contact
+# points as dots; nothing here is a character render.
 #
 #   blender -b --factory-startup --python track_frames.py -- <frames.json> <out dir>
 #

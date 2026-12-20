@@ -1,6 +1,7 @@
 /**
- * Garment material presets (Stage III Part II). They extend the cloth materials of Part I (`ClothMaterial`) with what a
- * garment in contact needs: air permeability for drag and how far the sheet's thickness compresses in a pinch.
+ * Garment material presets (Stage III Part II, global stage 4). They extend the cloth materials of Part I
+ * (`ClothMaterial`) with what a garment in contact needs: air permeability for drag and how far the sheet's thickness
+ * compresses in a pinch.
  *
  * Every value is a **calibrated approximation**: a typical value inside the range published for that kind of fabric
  * (fabric weights, KES-F tensile, shear and bending tests, leather data sheets), checked here only for its mechanical
@@ -155,7 +156,7 @@ export const GARMENT_MATERIALS: GarmentMaterial[] = [
 
 export const garmentMaterial = (id: string): GarmentMaterial | undefined => GARMENT_MATERIALS.find((m) => m.id === id);
 
-/** Stage 2 visual fabric presets to garment materials (a garment with no physical material named falls back to cotton). */
+/** Internal Stage 2 (global stage 3) visual fabric presets to garment materials (a garment with no physical material named falls back to cotton). */
 export const FABRIC_TO_GARMENT: Record<string, string> = {
   'fabric-cotton': 'cotton',
   'fabric-denim': 'denim',
@@ -166,7 +167,7 @@ export const FABRIC_TO_GARMENT: Record<string, string> = {
   'fabric-knit': 'stretch',
 };
 
-/** Layer of a Stage 2 garment to a default material, where the appearance names none. */
+/** Layer of an internal Stage 2 garment to a default material, where the appearance names none. */
 export const STAGE2_LAYER_MATERIAL: Record<string, string> = { base: 'stretch', mid: 'cotton', outer: 'technical' };
 
 /** Problems in the preset table (used by tests): ids unique, every value inside its plausible range. */

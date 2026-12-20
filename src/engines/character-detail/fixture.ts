@@ -1,5 +1,5 @@
 /**
- * Reduced head exports for tests (Stage III Part V, §4–§6).
+ * Reduced head exports for tests (Stage III Part V, §4–§6; global stage 4).
  *
  * A full head export is 3–7 MB; a test fixture must stay under ~300 KB of plain JSON. `selectHeadSubset` picks what the
  * face, eye and mouth checks look at — the skin around the mouth, both eye windows and a midline strip, the skin and

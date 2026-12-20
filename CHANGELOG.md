@@ -8,6 +8,35 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Stage labels aligned with the global roadmap
+
+- Every stage label in the repository now follows docs/GLOBAL_ROADMAP.md, the one source for the nine global stages.
+  Its new section "Writing stage labels" gives the forms: a global stage is written "global stage N" (or with its
+  title, "Stage 4 — Physics & Animation"); internal work packages keep their labels, "internal Stage 1"
+  (global stages 1 and 2), "internal Stage 2" (global stage 3) and "Stage III" (global stage 4), and each file that
+  uses one names its global stage once. Bare numbers, "Stage II", "Stage 4 Part IV" and "internal Stage 3" are gone.
+  Quotations, file names (`STAGE2_*.md`, `STAGE1_DECISIONS.md`), test files and data values (`stage3`) keep their
+  wording. About 360 files changed (documents, ADRs, code comments, human-readable strings and test titles); no
+  scope, status, order or dependency of any planned work changed.
+- docs/CROSS_STAGE_GENERATION_ROADMAP.md is renumbered to the global stages (numbers 2–7 of its older numbering
+  become global stages 3–8, and its "8–9" global stage 9); the key from its older numbering stays in
+  GLOBAL_ROADMAP.md for records written before 2026-12-20.
+  `DOMAIN_AUDIT.next` (`src/core/generation/domains.ts`) moves to the same global numbers (+1), and
+  `tests/universal-generation.test.ts` now checks the "Next global stage" column of
+  docs/UNIVERSAL_GENERATION_ARCHITECTURE.md against it.
+- New `tests/stage-numbering.test.ts` checks every tracked text file: the roadmap's nine stages and titles, the
+  internal mapping table, each label's form, a title that matches its number, the mapping of each internal label to
+  its global stage, and every link to a stage heading's anchor.
+- Corrected on the way: src/engines/motion/grasp.ts named Part II of internal Stage 2 for the static grasp solver,
+  which came in Part III (commit 2753a84).
+
+### Graphify ledger after pull request 16
+
+- Review 2 of pull request 16 (`8fd26e6`, 5/5) found nothing, and pull request 16 was merged as `b4047b0`. Pull
+  requests 10 and 11 were closed as superseded by it. P11-2's thread has our replies and is resolved, so P11-2 has
+  left "Open"; the threads of P11-1, P12-1, P13-1 and P14-1 have our replies and stay unresolved until the owner
+  decides. The ledger still holds 184 rows for 218 findings; 14 rows (35 findings) are open.
+
 ### Dependency updates
 
 - CI actions: actions/checkout 4.4.0 to 7.0.1, actions/setup-node 4.4.0 to 7.2.0 and actions/upload-artifact 4.6.2 to
@@ -1067,9 +1096,10 @@ consistency commit, each merge commit recording its items, checks and the Graphi
   it and fails on stale allowlist entries.
 - Docs truth pass: docs/KNOWN_LIMITATIONS.md is the single living list for all engines (the five production-pipeline
   items moved there from docs/ROADMAP.md). GLOBAL_ROADMAP's addendum rules keep their wording with dated
-  annotations. The Stage III Part IV–VI statuses in GLOBAL_ROADMAP and physics/ROADMAP now agree (IV not accepted,
-  V partial, VI in progress); no acceptance status was raised. The character-system README states the Stage 2
-  closure status; the three superseded character limitation lists carry historical banners.
+  annotations. The Stage III (global stage 4) Part IV–VI statuses in GLOBAL_ROADMAP and physics/ROADMAP now agree
+  (IV not accepted, V partial, VI in progress); no acceptance status was raised. The character-system README states
+  the internal Stage 2 (global stage 3) closure status; the three superseded character limitation lists carry
+  historical banners.
 - Integration process written down in docs/DEVELOPMENT.md (branches and worktrees, integrating into main,
   releases): one open pull request per head branch; merge conditions (local verify, CI on the head SHA, Graphify
   review triaged and never reported as passed while pending); verdicts and skipped tests recorded in the pull
@@ -1625,9 +1655,9 @@ Opt-in: the new deformation engine's run modes default to `disabled`; no product
 ARCHIVE 001–003 or character-generation workflow uses it, and production use is refused while
 `PRODUCTION_STAGES_USE_DEFORMATION` is false (Part VI). Production skinning is unchanged (Blender generator:
 preserve-volume DQS; Three.js: LBS by default; DQS not enabled globally). The character engine, its C10 measure and
-thresholds, the physics engine (0.2.0) and `docs/physics/benchmarks/garment-regressions.json` are unchanged. Stage 2
-is not accepted or frozen; C10 and C5 remain technical failures of the generator's own output; C7, C11 and C15 are
-not accepted. No new dependency.
+thresholds, the physics engine (0.2.0) and `docs/physics/benchmarks/garment-regressions.json` are unchanged.
+Internal Stage 2 is not accepted or frozen; C10 and C5 remain technical failures of the generator's own output; C7,
+C11 and C15 are not accepted. No new dependency.
 
 - New engine `deformation` 0.1.0 (contract 1.0.0), `src/engines/deformation/`: LBS, Blender's preserve-volume DQS
   (with its scale path) and a hybrid on CPU; rig exports and a Blender measure tool
@@ -1672,8 +1702,8 @@ not accepted. No new dependency.
 Opt-in: the physics engine and its garment engine are disabled by default; no production stage, approved project or
 ARCHIVE 001–003 uses them, and production use is refused while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false
 (Part VI). ARCHIVE 001–003, `projects/` and the character engine are unchanged. No C1–C15 gate or threshold and no
-P01–P15 threshold changed. Stage 2 is not accepted or frozen; C5 and C10 remain technical failures; C7, C11 and C15
-are not accepted. Rapier 0.21.0 stays the solver; no new dependency.
+P01–P15 threshold changed. Internal Stage 2 is not accepted or frozen; C5 and C10 remain technical failures; C7, C11 and
+C15 are not accepted. Rapier 0.21.0 stays the solver; no new dependency.
 
 - Physics engine 0.1.0 → 0.2.0 (contract 1.0.0). New `src/engines/physics/garment/`, `foot-contact.ts`,
   `foot-run.ts` and the Blender export `src/engines/physics/blender/export_dressed.py` (Blender only for exporting
@@ -1683,9 +1713,9 @@ are not accepted. Rapier 0.21.0 stays the solver; no new dependency.
   solver were tried on real exports and rejected (ADR-010). docs/physics/BODY_GARMENT_COLLISION.md,
   docs/physics/MULTI_LAYER_CLOTHING.md.
 - C5 on five generated characters, seven poses (docs/physics/benchmarks/garment-regressions.json): failing C5 gate
-  checks 27 as exported → 2 after the fit, measured with the unchanged Stage 2 definition (2 mm, 2 %). Still failing:
-  e2e-03 `reach` collar 2.81 % → 2.25 % and e2e-02 `sit` inner layer through outer 6.92 % → 2.07 %. The cuff case
-  (hand skin inside the cuff, report-only) is not claimed fixed.
+  checks 27 as exported → 2 after the fit, measured with the unchanged internal Stage 2 definition (2 mm, 2 %). Still
+  failing: e2e-03 `reach` collar 2.81 % → 2.25 % and e2e-02 `sit` inner layer through outer 6.92 % → 2.07 %. The cuff
+  case (hand skin inside the cuff, report-only) is not claimed fixed.
 - Equipment attachment contract (equipment 1.0.0): seating per pose with stated collision behaviour, jointed-part
   dynamics. e2e-01-field wrist device in `present`: 1 vertex 3.15 mm in the suit as exported → clear; belt radio clear
   in all seven poses. docs/physics/EQUIPMENT_ATTACHMENT.md.
@@ -1716,7 +1746,7 @@ are not accepted. Rapier 0.21.0 stays the solver; no new dependency.
 ## 0.12.0 — Stage III Part I: physical foundation (unreleased)
 
 Opt-in: no production stage calls the physics engine, no production default changed, ARCHIVE 001–003 and
-`projects/` unchanged. No C1–C15 gate or threshold changed. None of the Stage 3 dependencies S3-1 to S3-9 is
+`projects/` unchanged. No C1–C15 gate or threshold changed. None of the Stage III dependencies S3-1 to S3-9 is
 resolved; docs/physics/STAGE2_HANDOVER_RECONCILIATION.md.
 
 - New engine `physics` 0.1.0 (contract 1.0.0), `src/engines/physics/`, registered as not required. docs/physics/.
@@ -1735,13 +1765,13 @@ resolved; docs/physics/STAGE2_HANDOVER_RECONCILIATION.md.
 - ADR-001 to ADR-009 in docs/physics/adr/; proposed roadmap reconciled with STAGE3_DEPENDENCIES.
 - Tests: `tests/physics.test.ts`, `tests/physics-sim.test.ts`.
 
-## 0.11.0 — Stage 2 Part II: generated bodies; Stage 1 accepted and decisions D1–D6 (unreleased)
+## 0.11.0 — internal Stage 2 Part II (global stage 3): generated bodies; internal Stage 1 accepted and decisions D1–D6 (unreleased)
 
 ARCHIVE 001–003 unchanged: no spec, frame or delivery of an existing production changed. Every new option is off
 unless a new production names it, and refused in ARCHIVE productions.
 
-### Stage 1
-- Criterion J accepted (2026-12-06); Stage 1 is accepted. docs/ACCEPTANCE_GATE.md, docs/engine-evaluation/STAGE1_DECISIONS.md.
+### Internal Stage 1
+- Criterion J accepted (2026-12-06); internal Stage 1 is accepted. docs/ACCEPTANCE_GATE.md, docs/engine-evaluation/STAGE1_DECISIONS.md.
 - D1: new-production defaults profile `new-production@1.0.0` (options A–F, each versioned, written into the spec by
   `fae new`, `--defaults=`); `src/core/production-defaults.ts`. `new-production@1.1.0` adds G (D3).
 - D2: shot-QC hard failures block production readiness; anomalies never block.
@@ -1900,9 +1930,10 @@ docs/character-system/STAGE2_ACCEPTANCE_CHECKLIST.md.
 - Final runs: five e2e runs (identity equal to D1, C1/C4 pass, C5 2/5, C10 0/5), quality reports on all five, the
   final storyboard (ten frames, three lights, both renderers) and a repeat of the Part IV–V storyboard with identical
   pixels. STAGE2_E2E_VALIDATION.md, STAGE2_QUALITY_GATE_STATUS.md (§23 audit), STAGE2_ACCEPTANCE_CHECKLIST.md
-  (verdict: ready with documented Stage 3 dependencies; not the owner's acceptance).
+  (verdict: ready with documented "Stage 3" dependencies, that is Stage III, global stage 4; not the owner's
+  acceptance).
 
-## 0.10.0 — Stage 2 Part I: universal character system foundations (unreleased)
+## 0.10.0 — internal Stage 2 Part I (global stage 3): universal character system foundations (unreleased)
 
 Nothing renders differently and no production reads the new modules. ARCHIVE 001–003 unchanged.
 
@@ -1913,7 +1944,7 @@ Nothing renders differently and no production reads the new modules. ARCHIVE 001
   with feasibility per hand size and contact on box/cylinder/sphere, asset licence policy, character gate C1–C15.
   CLI `src/cli/character.ts`; example `config/characters/example-senior-biotechnologist.json`;
   `tests/character-system.test.ts`. docs/character-system/.
-- Stage 1 review (docs/engine-evaluation/STAGE1_REVIEW.md): gap classification, the S02 glint flicker cause
+- Internal Stage 1 review (docs/engine-evaluation/STAGE1_REVIEW.md): gap classification, the S02 glint flicker cause
   measured (unresolved, fix needs approval), temporal-metric plan, intentional-effect proposal, open decisions.
 
 ## 0.9.0 — Part 4: Part III remediation, production-ready rendering system (unreleased)
@@ -1990,8 +2021,8 @@ their Three.js payloads and frames are unchanged. The validator refuses `look.pr
   the animated seed is measurably worse; no profile change. docs/TEMPORAL_QUALITY.md.
 - In-scattering: the pass reaches the figure but overshoots Cycles by a shot-dependent factor; it stays opt-in and
   no global preset is published. docs/ATMOSPHERE.md, decision E.
-- Visual quality acceptance gate A–J with evidence and status: docs/ACCEPTANCE_GATE.md (Stage 1 not complete:
-  human review open).
+- Visual quality acceptance gate A–J with evidence and status: docs/ACCEPTANCE_GATE.md (internal Stage 1 not
+  complete: human review open).
 
 ### Architecture
 - docs/HYBRID_ARCHITECTURE.md: the §3.1 requirements mapped to their implementation, the gaps, and the OpenUSD

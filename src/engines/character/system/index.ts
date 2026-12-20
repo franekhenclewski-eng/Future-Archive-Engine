@@ -1,6 +1,7 @@
 /**
- * Universal character system, Stage 2 Part I foundations (docs/character-system/README.md). Renderer-independent and
- * opt-in: nothing in a production uses it yet, and it changes no existing character, renderer or film.
+ * Universal character system, internal Stage 2 Part I foundations (global stage 3; docs/character-system/README.md).
+ * Renderer-independent and opt-in: nothing in a production uses it yet, and it changes no existing character, renderer
+ * or film.
  */
 export * from './spec.js';
 export * from './anthropometry.js';
@@ -43,7 +44,7 @@ export * from './gate.js';
 export * from './assets.js';
 export * from './generation.js';
 export * from './describe.js';
-// Stage 2 Part III (experimental, opt-in): appearance, safe asset import, object interaction
+// internal Stage 2 Part III (experimental, opt-in): appearance, safe asset import, object interaction
 export * as appearance from './appearance.js';
 export * as assetImport from './asset-import.js';
 export * as gltfImport from './gltf-import.js';

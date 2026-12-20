@@ -1,14 +1,14 @@
 /**
- * Contact measurements of a dressed character in a pose (Stage III Part II), on the arrays exported from the character
- * engine. They reproduce the Stage 2 measurements of appearance_gen step 4 and 5a', with the same tolerances, and add
- * one more precise definition beside them (never in place of them):
+ * Contact measurements of a dressed character in a pose (Stage III Part II, global stage 4), on the arrays exported
+ * from the character engine. They reproduce the internal Stage 2 (global stage 3) measurements of appearance_gen step 4
+ * and 5a', with the same tolerances, and add one more precise definition beside them (never in place of them):
  *
- * - `pokeThrough` — C5 as defined in Stage 2 (unchanged, authoritative): a covered, visible skin vertex whose signed
- *   distance to the *nearest* garment surface is above the poke tolerance (2 mm);
- * - `ownCover` — the bound-point measure proposed in Stage 2 Part V (C5_SLEEVE_CONTACT.md): the same vertex against
- *   the posed garment point it lay under in bind (same triangle, same barycentric coordinates), along that point's
- *   normal. It is stricter where the skin has left its own patch of cloth and does not count a vertex only because
- *   another sheet of the same garment came nearer. Reported beside C5, never instead of it;
+ * - `pokeThrough` — C5 as defined in internal Stage 2 (unchanged, authoritative): a covered, visible skin vertex whose
+ *   signed distance to the *nearest* garment surface is above the poke tolerance (2 mm);
+ * - `ownCover` — the bound-point measure proposed in internal Stage 2 Part V (C5_SLEEVE_CONTACT.md): the same vertex
+ *   against the posed garment point it lay under in bind (same triangle, same barycentric coordinates), along that
+ *   point's normal. It is stricter where the skin has left its own patch of cloth and does not count a vertex only
+ *   because another sheet of the same garment came nearer. Reported beside C5, never instead of it;
  * - `layerPoke` — an inner garment's vertices outside the garment over it by more than the tolerance;
  * - `contactInside` — visible skin this garment does not cover that lies inside it (a hand resting on a hip, skin
  *   beyond a cuff inside the sleeve), more than the tolerance and less than 4 cm deep, over the garment surface;
@@ -48,7 +48,7 @@ export interface PoseOverride {
   /**
    * per part: the garments stated to pass over it (attachment contract `coveredBy`). For those pairs the test is the
    * other way round — a part vertex outside the cloth by more than the tolerance — because a part under a garment is
-   * inside it by design. Without this the Stage 2 measurement is used unchanged.
+   * inside it by design. Without this the internal Stage 2 measurement is used unchanged.
    */
   covering?: Record<string, string[]>;
 }
@@ -110,7 +110,7 @@ export function measurePose(d: DressedPoses, pose: string, o: PoseOverride = {})
     const G = meshes[id].positions;
     const coverSet = new Set(it.cover);
     const cov = it.cover.filter((v) => d.body.visible[v]);
-    // C5 (Stage 2 definition): nearest garment surface
+    // C5 (internal Stage 2 definition): nearest garment surface
     const poke: number[] = [];
     let pokeMax = 0;
     for (const v of cov) {
@@ -209,7 +209,7 @@ export function measurePose(d: DressedPoses, pose: string, o: PoseOverride = {})
   return out;
 }
 
-/** The C5 checks of Stage 2 (APPEARANCE_TOLERANCE, unchanged): per item and pose, poke-through and layer poke as a fraction of the covered vertices, at most 0.02. */
+/** The C5 checks of internal Stage 2 (APPEARANCE_TOLERANCE, unchanged): per item and pose, poke-through and layer poke as a fraction of the covered vertices, at most 0.02. */
 export const C5_FRACTION_LIMIT = 0.02;
 
 export interface C5Check {

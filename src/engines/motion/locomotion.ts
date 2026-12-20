@@ -1,8 +1,8 @@
 /**
- * Locomotion of the motion engine (Stage III Part IV §6–§7): a footstep planner (start, walk or run, turn on the way,
- * turn in place, stop with the feet side by side) and a procedural gait that realises the footsteps with root
- * motion, a foot roll (heel off about the ball, heel strike, lowering about the heel), leg IK to the planted feet,
- * pelvis sway, bob, rotation and list, trunk counter-rotation and arm swing.
+ * Locomotion of the motion engine (Stage III Part IV §6–§7, global stage 4): a footstep planner (start, walk or run,
+ * turn on the way, turn in place, stop with the feet side by side) and a procedural gait that realises the footsteps
+ * with root motion, a foot roll (heel off about the ball, heel strike, lowering about the heel), leg IK to the planted
+ * feet, pelvis sway, bob, rotation and list, trunk counter-rotation and arm swing.
  *
  * Everything scales with the body: step length and speed from the leg length (dimensionless speed, Froude number
  * v² / (g·L): ~0.15–0.25 for a comfortable walk, ~0.5–1 for a run; Alexander 1989, "Optimization and gaits in the

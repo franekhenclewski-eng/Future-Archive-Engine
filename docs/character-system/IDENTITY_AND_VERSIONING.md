@@ -12,7 +12,7 @@ Code: `src/engines/character/system/fingerprint.ts`, `spec.ts`, `legacy.ts`; sna
 | Generator (resolution rules, foundation table) | `generation.generator` (1.0.0) and `fae-anthro@1.0.0` | yes: a character pins the generator it was approved with |
 | Building blocks | `id@MAJOR.MINOR.PATCH` | yes: content-hashed in `snapshots.json`; any change fails the test until it is published as a new version |
 | Props | `id@MAJOR.MINOR.PATCH` | yes, the same snapshot test |
-| Stage 1 materials | `id@version` | yes (Stage 1 look snapshots) |
+| Internal Stage 1 (global stage 1) materials | `id@version` | yes (internal Stage 1 look snapshots) |
 
 ## 2. Layered fingerprints
 
@@ -24,7 +24,7 @@ Each layer of a spec is hashed on its own (sha256, 16 hex, keys sorted):
 | `head` | head spec + seed + generator | face, hair or skin changes |
 | `wardrobe` | wardrobe items + generator | clothing changes |
 | `equipment` | equipment items + generator | equipment changes |
-| `posture` | habitual posture (Stage 2 Part III, [POSTURE_SYSTEM.md](POSTURE_SYSTEM.md)) | how the body is held changes; not in identity or appearance |
+| `posture` | habitual posture (internal Stage 2 Part III, global stage 3; [POSTURE_SYSTEM.md](POSTURE_SYSTEM.md)) | how the body is held changes; not in identity or appearance |
 | `motion` | gait | movement character changes |
 | `narrative` | story text | text changes |
 | **identity** | id + body + head | the person changes |

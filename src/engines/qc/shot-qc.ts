@@ -697,12 +697,12 @@ export function analyseShot(frames: ImageLike[], ctx: ShotQcContext = {}): ShotQ
 const overlaps = (a: Region, b: Region) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
- * Reclassify the findings a declaration covers (Stage 1 decision D6). A finding matches when the declaration names
- * its check, its frames overlap the declaration's frames (or the declaration has none), and — when the declaration
- * has a region — the finding has a region that overlaps it: a whole-frame finding cannot be attributed to a local
- * effect, so it stays as it is. Hard failures are never reclassified. A matched finding keeps its measurement, is
- * marked `intentional` with the declaration named, and still asks for human review: declared effects are shown, not
- * hidden.
+ * Reclassify the findings a declaration covers (internal Stage 1 decision D6, global stage 1). A finding matches when
+ * the declaration names its check, its frames overlap the declaration's frames (or the declaration has none), and —
+ * when the declaration has a region — the finding has a region that overlaps it: a whole-frame finding cannot be
+ * attributed to a local effect, so it stays as it is. Hard failures are never reclassified. A matched finding keeps
+ * its measurement, is marked `intentional` with the declaration named, and still asks for human review: declared
+ * effects are shown, not hidden.
  */
 export function applyDeclarations(findings: Finding[], declared: DeclaredEffect[] = []): void {
   if (!declared.length) return;

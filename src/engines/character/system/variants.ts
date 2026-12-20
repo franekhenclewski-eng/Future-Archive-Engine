@@ -1,6 +1,6 @@
 /**
- * Identity variants, change history, rollback and dependency-aware invalidation (Stage 2 Part III;
- * docs/character-system/CHARACTER_IDENTITY_VARIANTS.md).
+ * Identity variants, change history, rollback and dependency-aware invalidation (internal Stage 2 Part III,
+ * global stage 3; docs/character-system/CHARACTER_IDENTITY_VARIANTS.md).
  *
  * A variant (`identity.variantOf: base@version`) is the same person in another configuration. Every difference from
  * the base is classified, field by field:
@@ -162,7 +162,7 @@ export const LAYER_DEPENDENTS: Record<SpecLayer, string[]> = {
   wardrobe: ['character-appearance', 'visual benchmark renders', 'approval'],
   equipment: ['character-appearance (sockets)', 'visual benchmark renders', 'approval'],
   posture: ['shot staging (eyelines, seat heights)'],
-  motion: ['shot animation (Stage 3)'],
+  motion: ['shot animation (global stage 4)'],
   narrative: [],
 };
 

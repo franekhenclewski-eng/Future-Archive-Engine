@@ -1,12 +1,14 @@
 /**
- * Triangle meshes and nearest-surface queries (Stage III Part II). A bounding-volume hierarchy over the triangles
- * answers: the nearest surface point to a query point, the triangle it lies on with its barycentric coordinates, the
- * triangle's normal, the signed distance (positive on the side the normal points to) and the lateral offset (how far
- * the query point is from the normal line through the nearest point: ~0 over the surface, large beside an open edge).
+ * Triangle meshes and nearest-surface queries (Stage III Part II, global stage 4). A bounding-volume hierarchy over the
+ * triangles answers: the nearest surface point to a query point, the triangle it lies on with its barycentric
+ * coordinates, the triangle's normal, the signed distance (positive on the side the normal points to) and the lateral
+ * offset (how far the query point is from the normal line through the nearest point: ~0 over the surface, large beside
+ * an open edge).
  *
- * This is the same query as Blender's BVHTree.find_nearest that the Stage 2 measurements use (appearance_gen
- * `signed_to`): the sign comes from the normal of the nearest triangle, not from an angle-weighted pseudo-normal, so the
- * measurements reproduce Stage 2's definition. Positions are flat arrays [x0, y0, z0, x1, …] in metres.
+ * This is the same query as Blender's BVHTree.find_nearest that the internal Stage 2 (global stage 3) measurements use
+ * (appearance_gen `signed_to`): the sign comes from the normal of the nearest triangle, not from an angle-weighted
+ * pseudo-normal, so the measurements reproduce internal Stage 2's definition. Positions are flat arrays
+ * [x0, y0, z0, x1, …] in metres.
  */
 
 export interface TriMesh {

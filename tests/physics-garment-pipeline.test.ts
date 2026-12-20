@@ -1,6 +1,6 @@
 /**
- * Garment engine in the pipeline (Stage III Part II): run modes (default disabled), fingerprints, the result cache
- * and its invalidation, resuming, and isolation from production code. Synthetic case: runs everywhere.
+ * Garment engine in the pipeline (Stage III Part II, global stage 4): run modes (default disabled), fingerprints, the
+ * result cache and its invalidation, resuming, and isolation from production code. Synthetic case: runs everywhere.
  */
 import fs from 'node:fs';
 import os from 'node:os';

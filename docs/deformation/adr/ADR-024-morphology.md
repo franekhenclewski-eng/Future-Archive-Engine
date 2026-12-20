@@ -24,7 +24,7 @@ Alternative 3:
   each body's own rest edge lengths and to its own skinned input; nothing reads a reference body or a per-body table.
 - Body shape enters only through the body's geometry, weights and labels, all of which are in the body identity and the
   fingerprint ([ADR-020](ADR-020-output-contract-and-cache.md)). Part III adds no shape parameter: shapes come from
-  the Stage 2 generator's `fae-anthro@1.1.0` model.
+  the internal Stage 2 (global stage 3) generator's `fae-anthro@1.1.0` model.
 - The pose-space model is the one per-body dataset. It stores its body's topology hash and bind hash, and the engine
   refuses it on a body with another topology ("trained on another mesh") or another bind shape ("trained on another
   body shape"). A model file is read through a validating reader that refuses files it cannot evaluate. Poses outside

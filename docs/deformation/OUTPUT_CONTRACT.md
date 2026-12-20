@@ -1,5 +1,7 @@
 # Deformation output contract and renderer interoperability (Stage III Part III)
 
+Stage III Part III is work inside global stage 4.
+
 This document has two parts.
 
 - **Part 1** describes the contract as the code writes it today: the schema ids, the frame, the fields of a run's
@@ -10,8 +12,8 @@ This document has two parts.
 
 The deformation engine is opt-in and disabled by default ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)). No production stage
 reads its output. Production skinning is unchanged: the Blender generator deforms with "preserve volume" (dual
-quaternions), and Three.js skins linearly by default. C10, C5 and Stage 2 are not accepted or resolved by anything
-described here.
+quaternions), and Three.js skins linearly by default. C10, C5 and internal Stage 2 (global stage 3) are not accepted or
+resolved by anything described here.
 
 - Code: `src/engines/deformation/contracts.ts` (`DEFORMATION_FRAME`, `DeformationOutputSchema`,
   `CorrectiveDiagnostics`, `PoseDeformation`), `src/engines/deformation/run.ts` (`runDeformation`, `runFingerprint`),

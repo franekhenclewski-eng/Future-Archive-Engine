@@ -1,5 +1,5 @@
 """
-Exchange round-trip test (Stage 2 Part III, docs/character-system/COMPATIBILITY_MATRIX.md).
+Exchange round-trip test (internal Stage 2 Part III, global stage 3; docs/character-system/COMPATIBILITY_MATRIX.md).
 
 Run inside Blender (any supported version), with --factory-startup:
 

@@ -8,7 +8,8 @@ Checked on 2026-12-11. Every status below is a fact about the repository on that
 On 2026-12-14 the policy section was annotated (marked *Annotation*) and the Stage III Part IV and Part VI
 statuses were brought in line with the CHANGELOG and the carryover register; the other statuses were not
 re-checked then. On 2026-12-17 the owner's long-term scope for Stage 9 was appended as that stage's last
-subsection; no status changed.
+subsection; no status changed. On 2026-12-20 the stage labels across the repository were aligned with this page
+([Writing stage labels](#writing-stage-labels)); no status changed.
 
 Related records:
 
@@ -67,11 +68,11 @@ brought in line with this page: until then several documents still used the numb
 
   An internal label with an Arabic number always carries the word "internal", because "Stage 2" alone reads as
   global stage 2. Stage III is written in Roman numerals, which no global stage uses ("internal Stage III" is
-  correct too; "global Stage III" is not). A file that uses an internal label also names its global stage at least
-  once, for example "internal Stage 2 (global stage 3)" or "Stage III (global stage 4)".
+  correct too; "global" is never put before it). A file that uses an internal label also names its global stage at
+  least once, for example "internal Stage 2 (global stage 3)" or "Stage III (global stage 4)".
 - **Not used**, because each reads as another stage: "Stage II" or any Roman number other than III (internal Stage 2
   is written "internal Stage 2"); a global number with an internal Part, such as "Stage 4 Part IV" (write "Stage III
-  Part IV"); "internal Stage 3" (that is Stage III).
+  Part IV"); "internal" with an Arabic 3 (that is Stage III).
 - **Quotations stay verbatim.** The title of a brief or a sentence quoted from the owner keeps the label it was given,
   inside double quotes, for example the "Stage 2 Part V — final Stage 2 completion" brief; the file still names the
   global stage.
@@ -143,9 +144,9 @@ Part III is work inside global stage 4. It is not global stage 3.
 | Internal label | What it is | Global stage | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | Releases v0.1–v0.3 | first productions: runtime, sets, characters and clips, audio, story, edit, QC, pipeline, CI | baselines in 1, 3, 4, 5, 6, 7, 8, 9 | done (release history) | [ROADMAP.md](ROADMAP.md) |
-| Stage 1, rendering work | look library (Part 2), colour pipeline, reference library, shot QC, acceptance gate A–J (Part 4) | 1 | built; gate A–D partly met, E–I met, J approved by the owner on 2026-12-06 | [ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md), [LOOK_LIBRARY.md](LOOK_LIBRARY.md) |
-| Stage 1, technology work | technology evaluation (Parts 1 and 3); Cycles as a second backend; hybrid architecture (Part 4) | 2 | evaluation written; recommendation: keep the hybrid | [engine-evaluation/README.md](engine-evaluation/README.md), [HYBRID_ARCHITECTURE.md](HYBRID_ARCHITECTURE.md) |
-| Stage 2, Parts I–V, decisions D1–D8 | universal human character system | 3 | not accepted, not frozen; C7, C11, C15 await the owner | [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md) |
+| internal Stage 1, rendering work | look library (Part 2), colour pipeline, reference library, shot QC, acceptance gate A–J (Part 4) | 1 | built; gate A–D partly met, E–I met, J approved by the owner on 2026-12-06 | [ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md), [LOOK_LIBRARY.md](LOOK_LIBRARY.md) |
+| internal Stage 1, technology work | technology evaluation (Parts 1 and 3); Cycles as a second backend; hybrid architecture (Part 4) | 2 | evaluation written; recommendation: keep the hybrid | [engine-evaluation/README.md](engine-evaluation/README.md), [HYBRID_ARCHITECTURE.md](HYBRID_ARCHITECTURE.md) |
+| internal Stage 2, Parts I–V, decisions D1–D8 | universal human character system | 3 | not accepted, not frozen; C7, C11, C15 await the owner | [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part I | foundational architecture, physics, animation ecosystem, deformation systems, production infrastructure | 4 | done, opt-in | [physics/README.md](physics/README.md) |
 | Stage III, Part II | garment–body contact, cloth collision, garment layers, attachments, foot anchoring, opt-in integration | 4 | implemented as opt-in; two C5 failures remain | [physics/benchmarks/garment-regressions.json](physics/benchmarks/garment-regressions.json) |
 | Stage III, Part III | body deformation, skinning, correctives, PSD-based deformation | 4 (on global 3's rig) | implemented as an opt-in deformation engine, disabled by default; partial against its acceptance criteria; C10 passes with the engine's positions on the three e2e bodies, the generator's own C10 verdict is unchanged; the two C5 failures remain | [deformation/README.md](deformation/README.md), [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
@@ -159,12 +160,14 @@ It is not an acceptance of global stage 1 or 2 against the criteria on this page
 ### Global stage ↔ the older numbering of CROSS_STAGE_GENERATION_ROADMAP.md
 
 [CROSS_STAGE_GENERATION_ROADMAP.md](CROSS_STAGE_GENERATION_ROADMAP.md) was written in internal Stage 2 Part III,
-before this plan. Its Stages 2–7 are one lower than the global stages; its Stage 1 covers global 1 and 2, and its
-"8–9" is global 9. Checked against its ownership table:
+before this plan, with its own numbering: its Stages 2–7 were one lower than the global stages; its Stage 1 covered
+global 1 and 2, and its "8–9" was global 9. Since 2026-12-20 that file uses global numbers. This table is the key to
+its older numbering, which records written before 2026-12-20 still use (CHANGELOG entries, commit messages).
+Checked against its ownership table as it was before that date:
 
-| That file's stage | What its table gives the stage | Global stage |
+| That file's stage before 2026-12-20 | What its table gave the stage | Global stage |
 | --- | --- | --- |
-| 1 | renderers, look library, Blender environment, lighting contracts; it also calls the audio engine, grade, composition, delivery conversion and shot QC "Stage 1" | 1 and 2 (rendering); the audio engine belongs to 6, composition and delivery to 8 |
+| 1 | renderers, look library, Blender environment, lighting contracts; it also called the audio engine, grade, composition, delivery conversion and shot QC "Stage 1" | 1 and 2 (rendering); the audio engine belongs to 6, composition and delivery to 8 |
 | 2 | anatomy, body generation, head and face, clothing and hair fitting, character assets, static grasp | 3 |
 | 3 | motion, IK, dynamic grasp, cloth and hair dynamics, pose-time collision, correctives, facial animation | 4 |
 | 4 | layout-as-data, procedural locations, environment objects and props, lighting from a location | 5 |
@@ -176,7 +179,7 @@ before this plan. Its Stages 2–7 are one lower than the global stages; its Sta
 ## Dependencies between stages
 
 Every dependency points to an earlier stage. Rows 3–8 follow the "builds on" column of
-[CROSS_STAGE_GENERATION_ROADMAP.md](CROSS_STAGE_GENERATION_ROADMAP.md), read with the numbering table above. Rows 2
+[CROSS_STAGE_GENERATION_ROADMAP.md](CROSS_STAGE_GENERATION_ROADMAP.md) (global numbers since 2026-12-20). Rows 2
 and 9 are not stated in any source: they follow from the addendum's scope (stage 2 selects a renderer for stage 1's
 standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-level dependencies are in
 [resources/CROSS_STAGE_DEPENDENCIES.md](resources/CROSS_STAGE_DEPENDENCIES.md).
@@ -269,11 +272,11 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md) and the C1–C15
   gate ([character-system/STAGE2_QUALITY_GATE_STATUS.md](character-system/STAGE2_QUALITY_GATE_STATUS.md)), with no
   limit change. C5 and C10 must pass on the e2e characters (fixes S3-1 to S3-3, inside global stage 4). The owner
-  accepts C7, C11 and C15 (decision D4) and declares the Stage 2 freeze; today the freeze is only a proposal.
+  accepts C7, C11 and C15 (decision D4) and declares the internal Stage 2 freeze; today the freeze is only a proposal.
 - **Main risks.** C10 fails on all five e2e runs of the generator's own output. Stage III Part III's opt-in
   correctives pass it on the three e2e bodies (Blender's measure, [deformation/C10_DIAGNOSIS.md](deformation/C10_DIAGNOSIS.md)),
   but no production path uses the corrected positions yet (Part VI), so the gate result of the generator is unchanged. C5
-  fails on three of five runs in Stage 2's gate. C2, C3, C8, C9, C12 and C13 are not measured on generated
+  fails on three of five runs in internal Stage 2's gate. C2, C3, C8, C9, C12 and C13 are not measured on generated
   characters; C6 is measured only in the e2e step, not in the gate. Many body and face models carry
   non-commercial, AGPL or vendor terms: 7 of 22 stage-3 resources are REJECTED — LICENSE (for example SMPL, FLAME,
   MetaHuman, MB-Lab).
@@ -282,8 +285,9 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     generation scripts in `src/engines/character/generation/blender/`
     ([character-system/README.md](character-system/README.md)).
   - Tests: `tests/character-system.test.ts`, `tests/stage2-decisions.test.ts`, `tests/body-generation.test.ts`.
-  - The agent's verdict was "READY WITH DOCUMENTED STAGE 3 DEPENDENCIES". That is not acceptance. Stage 2 is not
-    accepted and not frozen. C7, C11 and C15 are not accepted. Not all gates pass.
+  - The agent's verdict was "READY WITH DOCUMENTED STAGE 3 DEPENDENCIES"; its "Stage 3" is the stage after internal
+    Stage 2, which became Stage III (global stage 4). That is not acceptance. Internal Stage 2 is not accepted and
+    not frozen. C7, C11 and C15 are not accepted. Not all gates pass.
   - The generated appearance is off the production path: the production renderers do not draw `cast[].appearance`
     yet (decision D7), and a look needs the owner's approval per fingerprint (D8).
 - **Internal work.** Internal Stage 2, Parts I–V and decisions D1–D8.
@@ -396,7 +400,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     `src/engines/character/system/gltf-import.ts`. Interaction objects:
     `src/engines/character/system/interaction-objects.ts`.
   - Not started: procedural environments, terrain, vegetation, LOD and streaming, environment records.
-- **Internal work.** None yet. Older numbering: Stage 4 of CROSS_STAGE_GENERATION_ROADMAP.md.
+- **Internal work.** None yet. CROSS_STAGE_GENERATION_ROADMAP.md numbered it 4 before 2026-12-20.
 - **Registry resources.** 29: 4 AA, 6 DV, 2 PF, 10 RE, 4 RL, 3 NR. Key: ambientCG (DV, CC0-1.0); Poly Haven HDRIs
   (DV, CC0-1.0); Physically Based database (DV, CC0-1.0); glTF Transform 4.5.1 (DV, MIT); meshoptimizer 1.3.0 (DV,
   MIT); Objaverse (RL). See [RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md).
@@ -424,7 +428,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   - Particles, dust and atmosphere in the renderer: `src/engines/render/runtime/atmosphere.ts`
     ([ATMOSPHERE.md](ATMOSPHERE.md)).
   - Not started: sound from physics contacts, spatial audio, smoke, fire and water simulation.
-- **Internal work.** None yet. Older numbering: Stage 5.
+- **Internal work.** None yet. CROSS_STAGE_GENERATION_ROADMAP.md numbered it 5 before 2026-12-20.
 - **Registry resources.** 25: 8 AA, 4 DV, 6 RE, 6 RL, 1 NR. Key: Kokoro-82M v1.0 ONNX (AA, Apache-2.0); FFmpeg
   (AA); Blender Mantaflow and OpenVDB (AA); MIT KEMAR HRTF (DV); DNSMOS P.835 (DV, CC-BY-4.0 and MIT); MusicGen (RL,
   CC-BY-NC-4.0). See [RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md).
@@ -460,7 +464,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     (`src/engines/story/composer.ts`). It does not interpret free narrative text.
   - Production Planning Engine: not started. The runner derives stages and shots from the spec
     (`src/pipeline/runner.ts`); `src/pipeline/estimate.ts` estimates render cost.
-- **Internal work.** None yet. Older numbering: Stage 6.
+- **Internal work.** None yet. CROSS_STAGE_GENERATION_ROADMAP.md numbered it 6 before 2026-12-20.
 - **Registry resources.** 23: 2 AA, 6 DV, 6 RE, 6 RL, 3 NR. Key: Zod 4 JSON Schema export (AA, MIT); winkNLP
   (DV, MIT); all-MiniLM-L6-v2 ONNX (DV, Apache-2.0); CMU Pronouncing Dictionary (DV, BSD-2-Clause); llama.cpp (DV,
   MIT); Qwen2.5-1.5B-Instruct GGUF (DV, Apache-2.0). See [RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md).
@@ -485,7 +489,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   - Tests: `tests/editing.test.ts`, `tests/delivery-color.test.ts`.
   - Not started: metadata-driven partial re-render (the render cache uses its own hash per shot), timeline
     interchange, archive formats, VMAF.
-- **Internal work.** None yet. Older numbering: Stage 7.
+- **Internal work.** None yet. CROSS_STAGE_GENERATION_ROADMAP.md numbered it 7 before 2026-12-20.
 - **Registry resources.** 28: 10 AA, 9 DV, 3 PF, 2 RE, 2 RL, 2 NR. Key: FFmpeg 6.1.1 (AA); x264 (AA,
   GPL-2.0-or-later); MediaInfo (DV, BSD-2-Clause); OpenTimelineIO 0.18.1 (DV, Apache-2.0); VMAF 3.2.1 (PF,
   BSD-2-Clause-Patent); FDK AAC (RL). See [RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md).
@@ -517,7 +521,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   - Not started: a persistent graph across all domains, a scheduler that regenerates from a plan
     ([UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md)), distributed workers,
     monitoring.
-- **Internal work.** None yet. Older numbering: "8–9".
+- **Internal work.** None yet. CROSS_STAGE_GENERATION_ROADMAP.md numbered it "8–9" before 2026-12-20.
 - **Registry resources.** 27: 5 AA, 6 DV, 4 RE, 4 RL, 1 RT, 7 NR. Key: FAE's own runner, queue and cache
   (AA); GitHub Actions (AA); hyperfine 2.0.0 (DV, MIT OR Apache-2.0); Gitleaks 8.30.1 (DV, MIT); BullMQ on Valkey
   (RE); Redis (RL). See [RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md).
@@ -691,7 +695,7 @@ Decisions open for the owner, from the sources above:
 
 | Decision | Stage | Where |
 | --- | --- | --- |
-| C7, C11, C15 (material quality, close-up quality, human review) and the Stage 2 freeze | 3 | [STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md) |
+| C7, C11, C15 (material quality, close-up quality, human review) and the internal Stage 2 freeze | 3 | [STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md) |
 | Acceptance of Stage III Part III; whether production ever uses the deformation engine's positions, and on which skinning (DQS is the engine's corrective base; production skinning unchanged) | 4 | [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md), [deformation/adr/ADR-016-skinning.md](deformation/adr/ADR-016-skinning.md) |
 | Move the Blender pin from 5.0.1 to the 5.2 LTS line (needs a parity re-baseline) | 2 | [registry.json](resources/registry.json), entry `blender-cycles` |
 | Which local model the Stage 7 engines use | 7 | [registry.json](resources/registry.json), entries `llama-cpp`, `qwen2-5-1-5b-instruct-gguf` |

@@ -1,10 +1,11 @@
-# Stage 2 final architecture: the canonical character contract
+# Internal Stage 2 final architecture: the canonical character contract
 
-Stage 2 Part V. This document describes how a character moves from a specification to a validated FAE character
-artefact, as the code does it at the end of Stage 2. It ties together the existing documents and does not repeat
-them. The layered design and its rationale are in [ARCHITECTURE.md](ARCHITECTURE.md). The shared generation
-infrastructure is in [../UNIVERSAL_GENERATION_ARCHITECTURE.md](../UNIVERSAL_GENERATION_ARCHITECTURE.md), and the
-index in [../ARTIFACT_INDEX.md](../ARTIFACT_INDEX.md).
+Internal Stage 2 Part V (global stage 3). This document describes how a character moves from a specification to a
+validated FAE character artefact, as the code does it at the end of internal Stage 2. It ties together the existing
+documents and does not repeat them. The layered design and its rationale are in [ARCHITECTURE.md](ARCHITECTURE.md). The
+shared generation infrastructure is in
+[../UNIVERSAL_GENERATION_ARCHITECTURE.md](../UNIVERSAL_GENERATION_ARCHITECTURE.md), and the index in
+[../ARTIFACT_INDEX.md](../ARTIFACT_INDEX.md).
 
 Nothing in this document is new code: it is the contract the existing modules already implement. Part V verified it
 on the e2e runs ([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run)).
@@ -49,7 +50,7 @@ to one does not change the identity of another.
 | Clothing and hair | spec `wardrobe` → appearance request | `wardrobe` |
 | Equipment | spec `equipment` → sockets, appearance equipment | `equipment` |
 | Posture (habitual) | spec `posture` → posture layer (static checks) | `posture` |
-| Movement | spec `motion` (Stage 3) | `motion` |
+| Movement | spec `motion` (global stage 4) | `motion` |
 | Narrative metadata | spec `narrative` | `narrative` |
 | Look (colours, presets) | appearance request surfaces | appearance `layer:look` (index input) |
 
@@ -98,7 +99,7 @@ parity is not claimed.
 | --- | --- | --- | --- |
 | Measurement | **P0** (`identity_asset.reference_pose`), and the check poses `stand`, `walk`, `sit`, `reach`, `overhead` | C1 skeleton measurements, C10, the appearance pose checks (C5), the Three.js rest pose | Fixed by the generator version. P0 stays in QC. A change to P0 is a decision (D1, [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)) |
 | Presentation | Any check pose, named per frame in configuration (storyboard `frames[].pose`) | storyboard, review sheets | Explicit, never substituted. A presentation pose does not change any gate result |
-| Animation | Clips, locomotion, posture offsets in motion | Stage 3 | Out of Stage 2 |
+| Animation | Clips, locomotion, posture offsets in motion | global stage 4 | Out of internal Stage 2 |
 
 ## Objects in a character scene
 

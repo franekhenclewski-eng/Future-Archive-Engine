@@ -16,8 +16,8 @@ build is fresh, exactly as before. A file that cannot be read is ignored and reb
 
 Generated bodies (record cinematic.generated, set by the pipeline from a production's cast[].body;
 docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md): instead of the MakeHuman macro build, the rig and body the
-Stage 2 body generator saved (body.blend) are appended and dressed with the same costume. The record carries the
-generation request hash, so the cache key changes with the body.
+internal Stage 2 (global stage 3) body generator saved (body.blend) are appended and dressed with the same costume.
+The record carries the generation request hash, so the cache key changes with the body.
 """
 import hashlib
 import json

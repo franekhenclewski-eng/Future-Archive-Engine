@@ -88,13 +88,15 @@ All 34 visual presets are mapped. The main ones are listed here; the full table 
 
 ## Part II: garment materials
 
-Garments in the Part II garment engine use their own presets, in `src/engines/physics/garment/materials.ts`
-(`GARMENT_MATERIALS_VERSION` 1.0.0): cotton, denim, wool, polyester, nylon, leather, technical and stretch.
+Garments in the Stage III Part II (global stage 4) garment engine use their own presets, in
+`src/engines/physics/garment/materials.ts` (`GARMENT_MATERIALS_VERSION` 1.0.0): cotton, denim, wool, polyester, nylon,
+leather, technical and stretch.
 
 - They extend the cloth material above with air permeability, compressed thickness fraction and compression ratio.
 - Every value is a calibrated approximation, not measured by FAE; each `basis` says so.
 - The garment fit reads only thickness and bending stiffness. The other values enter the garment fingerprint.
-- Stage 2 garments get a preset by layer: `base` → stretch, `mid` → cotton, `outer` → technical.
+- Internal Stage 2 (global stage 3) garments get a preset by layer: `base` → stretch, `mid` → cotton, `outer` →
+  technical.
 - The cloth, rigid and FEM presets above and the visual → physical mapping are unchanged.
 
 Values, their use and the cloth softness investigation: [MATERIAL_CALIBRATION.md](MATERIAL_CALIBRATION.md).

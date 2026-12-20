@@ -99,7 +99,7 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
 | 20 | Privacy | low | A private session link is in the trailer of most commit messages | accepted: the link opens only for the signed-in owner |
 | 21 | Copyright | medium | JetBrains Mono's licence file said Apache-2.0 (a stale packaging record) while the fonts are OFL-1.1, and the OFL text was missing | done: both font licence files corrected, with provenance and hashes |
 | 22 | Copyright | medium | No licence, ownership statement or third-party notice | done: [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md), a factual README section; the licence itself: approval (see below) |
-| 23 | Copyright | medium | Owner briefs and unreleased creative material (ARCHIVE 002/003 scripts and specs) are publicly readable | approval (O8); the verbatim Stage III Part VI brief is **not** committed |
+| 23 | Copyright | medium | Owner briefs and unreleased creative material (ARCHIVE 002/003 scripts and specs) are publicly readable | approval (O8); the verbatim Stage III Part VI (global stage 4) brief is **not** committed |
 | 24 | Copyright | low | Two docs recorded a Quaternius pack as "CC0, verified" though it was never downloaded and its licence conflicts | done |
 | 25 | Docs | low | A doc said merging to `main` needs the owner's approval, contradicting CLAUDE.md; a quoted approval was not in English | done |
 | 26 | GitHub | low | No rules for session branches or tags; three stale merged branches | stale branches deleted (O7 done); rules: owner (O2) |

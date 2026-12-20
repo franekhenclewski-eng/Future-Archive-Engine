@@ -1,5 +1,5 @@
 /**
- * The C10 deformation measures, computed in TypeScript (Stage III Part III).
+ * The C10 deformation measures, computed in TypeScript (Stage III Part III, global stage 4).
  *
  * This mirrors `deformation()` in src/engines/character/generation/blender/body_gen.py so that deformation work can be
  * iterated on without a Blender round trip: per pose, folded faces (a face normal more than 90° from its bone's

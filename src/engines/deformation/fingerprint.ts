@@ -1,5 +1,6 @@
 /**
- * Deformation fingerprints (Stage III Part III). A deformed pose is reused only if everything that shapes it is the same:
+ * Deformation fingerprints (Stage III Part III, global stage 4). A deformed pose is reused only if everything that
+ * shapes it is the same:
  *
  * - body: bind positions, topology (faces), skin weights, skeleton (bone names, parents, rest matrices) and the
  *   dominant-bone label of every vertex (the correctives scope by it);

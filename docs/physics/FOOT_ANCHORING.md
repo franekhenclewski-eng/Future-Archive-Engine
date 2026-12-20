@@ -1,5 +1,7 @@
 # Foot anchoring (Stage III Part II)
 
+Stage III Part II is work inside global stage 4.
+
 How the physics engine keeps the planted feet of a simulated character on the ground without freezing them: a
 reusable foot contact contract, a classifier that says what each foot is doing, and ground anchors that exist only
 while a foot is planted.
@@ -197,7 +199,8 @@ The Part I pose-holding ragdoll (experimental), 4 s, both feet standing for the 
 
 Tests:
 
-- `tests/physics-feet.test.ts`, describe "Stage 2 handover regressions on the generated characters": "P02:
+- `tests/physics-feet.test.ts`, describe "internal Stage 2 handover regressions on the generated characters"
+  (internal Stage 2 is global stage 3): "P02:
   e2e-01-standard sinks past 5 mm as handed over, and stays above ground when anchored" and "P10: e2e-03-senior-petite
   creeps past 10 mm as handed over, and holds when anchored". They re-simulate the committed fixtures, written by
   `npm run physics -- feet <body dir> --dump-world <dir>`, and need no Blender.

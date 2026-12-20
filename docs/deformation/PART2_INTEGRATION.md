@@ -1,9 +1,10 @@
 # Part II integration: the regression gate on corrected skin
 
-Stage III Part III; the Part IV re-run is in "Part IV: the gate with the 2.0.0 correctives". This document records what the corrected skin of the deformation engine does to the Part II
-garment results. It is a measurement, not an integration: the garment engine's defaults, its result store and the
-registry `docs/physics/benchmarks/garment-regressions.json` are unchanged, and no production path reads corrected skin.
-Method: [ADR-021](adr/ADR-021-part2-gating.md). Records: `docs/deformation/benchmarks/part2-gate.json` (corrected) and
+Stage III Part III (global stage 4); the Part IV re-run is in "Part IV: the gate with the 2.0.0 correctives". This
+document records what the corrected skin of the deformation engine does to the Part II garment results. It is a
+measurement, not an integration: the garment engine's defaults, its result store and the registry
+`docs/physics/benchmarks/garment-regressions.json` are unchanged, and no production path reads corrected skin. Method:
+[ADR-021](adr/ADR-021-part2-gating.md). Records: `docs/deformation/benchmarks/part2-gate.json` (corrected) and
 `docs/deformation/benchmarks/part2-identity.json` (control).
 
 ## Gate (brief §0 and §9)

@@ -1,5 +1,6 @@
 """
-FAE character visual benchmark (Stage 2 Part III; docs/character-system/VISUAL_QUALITY_BENCHMARK.md).
+FAE character visual benchmark (internal Stage 2 Part III, global stage 3;
+docs/character-system/VISUAL_QUALITY_BENCHMARK.md).
 
   blender -b --factory-startup --python visual_benchmark.py -- <out-dir> <model> [quick=1] [measure=1]
 

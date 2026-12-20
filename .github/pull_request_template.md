@@ -5,7 +5,7 @@ links or at-sign mentions: the body becomes the merge commit's message, which is
 
 ## Scope
 
-- Stage, Part and work package: <for example "Stage III Part VI, WP3", or "none">
+- Stage, Part and work package: <for example "Stage III Part VI (global stage 4), WP3", or "none">
 - Group: <group name, or "none">
 
 ## Checks on the head SHA

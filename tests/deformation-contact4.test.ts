@@ -1,5 +1,6 @@
 /**
- * skin-contact 4.0.0 and 4.1.0 and tension-relax 3.0.0 (Stage III, H1 follow-up), and the H1 criterion helpers.
+ * skin-contact 4.0.0 and 4.1.0 and tension-relax 3.0.0 (Stage III, H1 follow-up; global stage 4), and the H1 criterion
+ * helpers.
  *
  * skin-contact 4.0.0 measures each vertex's depth behind the partner's skinned surface and pushes in a fixed number of
  * passes; 4.1.0 (experimental) is 4.0.0 with smoothed partner normals (`normalSweeps`); tension-relax 3.0.0 is 2.0.0

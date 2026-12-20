@@ -9,7 +9,7 @@ system with approximate dynamics; identity consistency checks. Full documentatio
 **Status.** Opt-in, validation only. Registered in `src/pipeline/engines.ts` with `required: false`; run modes default
 to `disabled`; `production-opt-in` is refused while `PRODUCTION_STAGES_USE_CHARACTER_DETAIL` is false, and every mode
 but `disabled` is refused for ARCHIVE 001–003. No production render, approved project or character-generation
-workflow uses it. Renderer integration is Stage III Part VI.
+workflow uses it. Renderer integration is Stage III Part VI (global stage 4).
 
 ## Public interface (`src/engines/character-detail/index.ts`)
 

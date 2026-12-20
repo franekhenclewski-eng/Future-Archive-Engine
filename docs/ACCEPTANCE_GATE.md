@@ -1,8 +1,9 @@
 # Visual quality acceptance gate (Part 4, §8)
 
-Stage 1 (rendering system and visual quality) is complete only when every criterion below is met. Passing the
-automated tests is necessary but not sufficient (brief §8). This file records each criterion's evidence and its
-honest status at the end of Part 4. Where a criterion is not met, it is an outstanding limitation, not a footnote.
+Internal Stage 1 (rendering system and visual quality; global stage 1, with its technology work in global stage 2)
+is complete only when every criterion below is met. Passing the automated tests is necessary but not sufficient
+(brief §8). This file records each criterion's evidence and its honest status at the end of Part 4. Where a
+criterion is not met, it is an outstanding limitation, not a footnote.
 
 Statuses:
 - **met**: the evidence shows it on this machine;
@@ -23,12 +24,13 @@ SwiftShader, Blender 4.5.17 Cycles on CPU. Verified again in Part 4 (`machine` i
 | G | Regression protection | met |
 | H | Renderer reliability | met, with documented gaps |
 | I | Performance and stability | met for the measured envelope |
-| J | Human visual review | **met**: accepted by the owner on 2026-12-06 (Stage 2 Part II brief §0) |
+| J | Human visual review | **met**: accepted by the owner on 2026-12-06 (internal Stage 2 Part II brief §0) |
 
-**Verdict (2026-12-06): Stage 1 is accepted.** The owner approved criterion J in the Stage 2 Part II brief (§0)
-and decided the six open questions ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md)).
-A–D keep their documented gaps: the owner accepted them as they are, and they stay listed as limitations. The
-acceptance is the owner's decision, not a conclusion from the metrics.
+**Verdict (2026-12-06): internal Stage 1 is accepted.** The owner approved criterion J in the internal Stage 2
+Part II (global stage 3) brief (§0) and decided the six open questions
+([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md)). A–D keep their documented gaps:
+the owner accepted them as they are, and they stay listed as limitations. The acceptance is the owner's decision,
+not a conclusion from the metrics, and it is not an acceptance of global stage 1 or 2.
 
 Until 2026-12-06 the verdict read: "Stage 1 is not complete. J needs the owner's review of the sheets and sequences
 below." The sections below are unchanged evidence from Part 4.
@@ -88,9 +90,9 @@ below." The sections below are unchanged evidence from Part 4.
 
 **Found:** an open temporal defect in Three.js. Under an orbiting camera (temporal testbed S02, high tier), the
 helmet's rim glint and its bloom halo flicker; the frame mean oscillates 16.5–19.2. The flicker is confined to the
-glint's tiles. The Stage 2 Part I ablation measured the cause: specular aliasing of a sub-pixel highlight, amplified
-by bloom. Supersampling reduces the flicker but does not remove it. The defect is not fixed: a fix changes every
-glossy surface and needs an opt-in version and a sequence test
+glint's tiles. The internal Stage 2 Part I ablation measured the cause: specular aliasing of a sub-pixel highlight,
+amplified by bloom. Supersampling reduces the flicker but does not remove it. The defect is not fixed: a fix changes
+every glossy surface and needs an opt-in version and a sequence test
 ([engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#3-the-s02-helmet-glint-flicker-threejs)).
 
 **Gaps:** reflection-specific and character-region temporal metrics; DOF pumping; motion blur (off). No person has
@@ -220,7 +222,7 @@ document):
 - whether the sequences hold up in motion (B);
 - whether the remaining Three.js–Cycles differences are acceptable per scene (A, D);
 - the opt-in decisions A–F in [engine-evaluation/PART4_DECISIONS.md](engine-evaluation/PART4_DECISIONS.md), and the
-  six Stage 1 decisions in [engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#9-the-six-decisions-decided-2026-12-06-see-stage1_decisionsmd)
+  six internal Stage 1 decisions in [engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md#9-the-six-decisions-decided-2026-12-06-see-stage1_decisionsmd)
   (open at the time; since decided: [engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md)).
 
 **Outcome (2026-12-06).** The owner accepted J and chose the six decisions. The record is in

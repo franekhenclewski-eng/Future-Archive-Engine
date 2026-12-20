@@ -1,5 +1,6 @@
 /**
- * Stage III Part II — foot contact and ground anchoring (Stage 2 handover P02 and P10).
+ * Stage III Part II (global stage 4) — foot contact and ground anchoring (internal Stage 2 handover P02 and P10;
+ * internal Stage 2 is global stage 3).
  *
  * The two ragdoll worlds in tests/fixtures/physics are the pose-holding ragdolls of the generated characters
  * e2e-01-standard and e2e-03-senior-petite, written by `npm run physics -- feet <body dir> --dump-world`. They
@@ -167,7 +168,7 @@ describe('why a standing character sinks, and that the anchors stop it', () => {
   }, 120_000);
 });
 
-describe('Stage 2 handover regressions on the generated characters', () => {
+describe('internal Stage 2 handover regressions on the generated characters', () => {
   it('P02: e2e-01-standard sinks past 5 mm as handed over, and stays above ground when anchored', async () => {
     const c = await footAnchorComparison(fixture('e2e-01-standard'), FEET);
     // the original defect

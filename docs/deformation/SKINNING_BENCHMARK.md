@@ -1,5 +1,7 @@
 # Skinning benchmark (Stage III Part III)
 
+Stage III Part III is work inside global stage 4.
+
 Which skinning should the engine's correctives be built on? Four skinning variants, with and without the default
 corrective stack, on the three e2e bodies, judged by the C10 measures (TypeScript mirror), the distance from what
 Blender itself deforms, per-joint volume and time. Nothing here changes production skinning; the decision is in
@@ -22,7 +24,8 @@ Blender itself deforms, per-joint volume and time. Nothing here changes producti
 | `…+correctives` | the variant followed by the default stack, `tension-relax` then `skin-contact` |
 
 All weights are used in every variant (`weightSet: all`). Three.js's own 4-influence skinning is not one of these
-variants; it was measured in Stage 2 ([../character-system/SKINNING_STRATEGY_O5.md](../character-system/SKINNING_STRATEGY_O5.md)).
+variants; it was measured in internal Stage 2 (global stage 3;
+[../character-system/SKINNING_STRATEGY_O5.md](../character-system/SKINNING_STRATEGY_O5.md)).
 
 ## C10 and agreement with Blender
 

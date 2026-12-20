@@ -1,5 +1,6 @@
 /**
- * Stage III Part II — the Stage 2 handover regressions on the generated characters.
+ * Stage III Part II (global stage 4) — the internal Stage 2 (global stage 3) handover regressions on the generated
+ * characters.
  *
  * Two kinds of test:
  *
@@ -55,7 +56,7 @@ const failing = (c: C5[]) => c.filter((x) => !x.pass).map((x) => x.id);
 const POSES = ['bind', 'stand', 'walk', 'sit', 'reach', 'overhead', 'present'];
 
 describe('committed garment regressions (five generated characters, seven poses)', () => {
-  it('were measured with this engine version and the unchanged Stage 2 limits', () => {
+  it('were measured with this engine version and the unchanged internal Stage 2 limits', () => {
     expect(reg.schema).toBe('fae.physics.garment-regressions/1');
     expect(reg.engine).toBe(manifest.version);
     expect(reg.thresholds).toEqual({ clothPenetrationM: 0.002, c5Fraction: 0.02 });
@@ -162,7 +163,7 @@ describe('committed garment regressions (five generated characters, seven poses)
     }
   });
 
-  it('cuff contact on e2e-01 (hand skin inside the cuff, a Stage 2 report-only measure) is not claimed fixed', () => {
+  it('cuff contact on e2e-01 (hand skin inside the cuff, an internal Stage 2 report-only measure) is not claimed fixed', () => {
     // contactInside counts visible skin inside the garment's volume (here wrist and forearm skin at the cuffs, plus one
     // leg and one upper-spine vertex); the fit does not move skin.
     // It is reported as experimental (G12, uncovered skin inside a garment; G08 is experimental here too), never as
@@ -175,8 +176,8 @@ describe('committed garment regressions (five generated characters, seven poses)
   });
 
   it('uncovered skin inside a garment (contactInside, report-only) falls on e2e-03 and rises on three garments', () => {
-    // Not a gate in Stage 2 or here, but a measure the fit made worse on some garments: recorded so that any change
-    // is seen (docs/physics/PART2_REGRESSION_REPORT.md, "Uncovered skin inside a garment").
+    // Not a gate in internal Stage 2 or here, but a measure the fit made worse on some garments: recorded so that any
+    // change is seen (docs/physics/PART2_REGRESSION_REPORT.md, "Uncovered skin inside a garment").
     const sums: Record<string, [number, number]> = {};
     for (const r of reg.runs) {
       const who = r.character.replace(/-[0-9a-f]{6,}$/, '');

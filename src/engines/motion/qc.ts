@@ -1,8 +1,8 @@
 /**
- * Motion QC of the motion engine (Stage III Part IV): deterministic checks over a motion track (`fae.motion.track/1`).
- * Every check measures the poses, objects and claims the track carries; nothing is re-generated and nothing is
- * assumed. Failing frames of one check on one joint or object are grouped into one finding per run of consecutive
- * frames, graded by the run's peak against {@link MOTION_QC_THRESHOLDS}.
+ * Motion QC of the motion engine (Stage III Part IV, global stage 4): deterministic checks over a motion track
+ * (`fae.motion.track/1`). Every check measures the poses, objects and claims the track carries; nothing is re-generated
+ * and nothing is assumed. Failing frames of one check on one joint or object are grouped into one finding per run of
+ * consecutive frames, graded by the run's peak against {@link MOTION_QC_THRESHOLDS}.
  *
  * Checks (finding `check` names):
  * - `track-structure` (error): the track does not fit the skeleton (bone count, empty frames, a frame with the wrong

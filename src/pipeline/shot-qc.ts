@@ -1,5 +1,5 @@
 /**
- * Shot QC inside production QC (Stage 1 decision D2, docs/SHOT_QC.md "Production QC").
+ * Shot QC inside production QC (internal Stage 1 decision D2, global stage 1; docs/SHOT_QC.md "Production QC").
  *
  * Every shot's rendered frames go through the shot QC detectors (src/engines/qc/shot-qc.ts) with the shot's context:
  * lighting intent, flash/fade windows, dense atmosphere, depth of field, the grade's own grain, the backend that drew
@@ -8,7 +8,8 @@
  * Only hard failures block: a blank, corrupt or missing-texture frame makes the film not production-ready, and the
  * check says which shot, frame and detector. Anomalies and artistic findings are reported as a WARN that never
  * blocks; intentional findings are listed only. Blocking is switched on because criterion J (the owner's visual
- * review of the Stage 1 evidence) is recorded as accepted (docs/ACCEPTANCE_GATE.md); SHOT_QC_BLOCKING records that.
+ * review of the internal Stage 1 evidence) is recorded as accepted (docs/ACCEPTANCE_GATE.md); SHOT_QC_BLOCKING
+ * records that.
  */
 import fs from 'node:fs';
 import type { ProductionSpec } from '../core/schema.js';
@@ -31,7 +32,7 @@ import {
 } from '../engines/qc/index.js';
 
 /** Production QC blocks on shot-QC hard failures since criterion J was accepted (docs/ACCEPTANCE_GATE.md). */
-export const SHOT_QC_BLOCKING = { enabled: true, since: '2026-12-06', gate: 'criterion J accepted (Stage 1 decision D2)' } as const;
+export const SHOT_QC_BLOCKING = { enabled: true, since: '2026-12-06', gate: 'criterion J accepted (internal Stage 1 decision D2)' } as const;
 
 /** Width of the frames shot QC analyses (the same default as the shot-qc CLI). */
 export const SHOT_QC_WIDTH = 360;

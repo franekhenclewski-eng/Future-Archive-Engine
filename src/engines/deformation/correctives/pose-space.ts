@@ -1,6 +1,6 @@
 /**
- * Pose-space corrective (Stage III Part III): pose space deformation (Lewis, Cordner and Fong 2000) with Gaussian RBF
- * interpolation, written for this engine.
+ * Pose-space corrective (Stage III Part III, global stage 4): pose space deformation (Lewis, Cordner and Fong 2000)
+ * with Gaussian RBF interpolation, written for this engine.
  *
  * A model is trained from a *teacher* (the solver correctives: tension relaxation and skin contact) on a set of
  * training poses: for each pose the teacher's correction of each vertex is turned into the bind-space frame by the

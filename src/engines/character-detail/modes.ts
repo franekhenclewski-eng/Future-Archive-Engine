@@ -11,7 +11,8 @@
  * - validation: runs the validation suites with the default settings and writes results and diagnostics; never
  *   hands detail to a renderer.
  * - production-opt-in: may hand detail to a renderer. Needs the project's explicit opt-in, is refused for the
- *   protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI).
+ *   protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI,
+ *   global stage 4).
  */
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
 

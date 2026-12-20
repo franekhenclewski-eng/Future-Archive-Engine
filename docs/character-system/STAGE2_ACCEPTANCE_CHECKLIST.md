@@ -1,12 +1,13 @@
-# Stage 2 acceptance checklist
+# Internal Stage 2 acceptance checklist
 
-Final Part V (end of Stage 2). This page is for the owner's final acceptance of Stage 2:
+Final Part V (end of internal Stage 2, global stage 3). This page is for the owner's final acceptance of
+internal Stage 2:
 
 - the verdict of the agent;
 - the 33 acceptance criteria of the final Part V brief, each with its status and evidence;
 - the decisions only the owner can take;
 - the visual review package;
-- a proposal for freezing Stage 2. It is a proposal: **the freeze is not declared**.
+- a proposal for freezing internal Stage 2. It is a proposal: **the freeze is not declared**.
 
 Four things are reported separately:
 
@@ -22,6 +23,8 @@ A system that runs is not a passed gate: C5 and C10 fail on every e2e character
 
 **READY WITH DOCUMENTED STAGE 3 DEPENDENCIES**
 
+The dependencies in the verdict are those of Stage III (global stage 4), the internal stage after internal Stage 2.
+
 What this verdict means:
 
 - Every criterion below is met or documented with a measured cause.
@@ -35,8 +38,8 @@ What this verdict means:
   None of them was hidden, and no limit was changed.
 
 It is not "READY FOR STAGE 2 FINAL ACCEPTANCE", because C5 and C10 do not pass. It is not "NOT READY FOR CLOSURE",
-because no Stage 2 deliverable is missing and every failure has a measured cause outside Stage 2's scope (correctives,
-contact correction, facial rig).
+because no internal Stage 2 deliverable is missing and every failure has a measured cause outside
+internal Stage 2's scope (correctives, contact correction, facial rig).
 
 **This is the agent's verdict, not acceptance.** C7, C11 and C15 wait for the owner (D4), and the freeze below is a
 proposal.
@@ -70,14 +73,14 @@ Statuses:
 | 17 | Static grasp preserved | done | the grasp solver is unchanged since Part IV. Six-category views: [grasp-views.jpg](grasp-views.jpg). The tablet read hold in F09 and F10 of the final storyboard, in both renderers |
 | 18 | P0 and C5 honestly evaluated | done | P0 is still in QC; the limits are unchanged; C5 fails where it fails ([STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md)) |
 | 19 | C10 honestly evaluated | done | fails on all five runs, 18/24 or 20/24 poses; limits unchanged |
-| 20 | All of C1–C15 reported | done | [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md#audit-23): status, measurement, regression coverage, limitations, closure relevance, Stage 3, owner |
+| 20 | All of C1–C15 reported | done | [STAGE2_QUALITY_GATE_STATUS.md](STAGE2_QUALITY_GATE_STATUS.md#audit-23): status, measurement, regression coverage, limitations, closure relevance, Stage III, owner |
 | 21 | Visual-quality benchmarks created | done | seven distances × six lights, ID masks, checks A–G, defects with component, fix and status ([STAGE2_VISUAL_QUALITY_REPORT.md](STAGE2_VISUAL_QUALITY_REPORT.md)) |
 | 22 | Multi-character regression | done | five runs against their earlier benchmarks: 27/27, 22/27, 27/27, 22/27, 10/27 shots unchanged, each change explained ([STAGE2_E2E_VALIDATION.md](STAGE2_E2E_VALIDATION.md)) |
 | 23 | E2E production test | done, open item | fourteen steps on five runs. e2e-02 step 10 is a correct refusal (raised arms reach 2.38 m under the run's 2.20 m ceiling) |
 | 24 | Storyboard test | done | full, medium, close-up, clothing, equipment and object interaction, under studio, side and low-key light; no ARCHIVE content ([STORYBOARD_TEST.md](STORYBOARD_TEST.md#final-part-v)) |
 | 25 | Reproducibility | done | bodies and identities reused by hash; e2e-01 and -helmet rendered 27/27 unchanged after a re-dress; the storyboard repeat |
 | 26 | Licences and provenance | done | no asset was added to the repository in Part V. HBM is CC0, verified from its metadata, and not committed. AGPL candidates were rejected ([ASSET_PROVENANCE.md](ASSET_PROVENANCE.md)) |
-| 27 | Stage 3 dependencies | done | [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md), updated with the final Part V findings |
+| 27 | Stage III dependencies | done | [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md), updated with the final Part V findings |
 | 28 | Architecture docs updated | done | [STAGE2_FINAL_ARCHITECTURE.md](STAGE2_FINAL_ARCHITECTURE.md), [STAGE2_CAPABILITY_MATRIX.md](STAGE2_CAPABILITY_MATRIX.md) |
 | 29 | Visual-review package | done | [the package below](#visual-review-package) |
 | 30 | No approved production content modified | done | `projects/` and the ARCHIVE 001–003 specs have no change since the start of Part V (`git diff`) |
@@ -88,21 +91,21 @@ Statuses:
 ## Decisions
 
 Each decision says what is asked, why, the recommendation, what happens if it waits, and whether it blocks closing
-Stage 2. The owner approved the recommendations on 2026-12-07; what was done for each is in
+internal Stage 2. The owner approved the recommendations on 2026-12-07; what was done for each is in
 [Decision status](#decision-status).
 
 | # | Decision | Why | Recommendation | If it waits | Blocks closure |
 | --- | --- | --- | --- | --- | --- |
 | D1 | Revise P0: turn each upper arm out by 6° | P0 puts the hand inside the thigh; it is the cause of C5 failing in P0 on every character ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)) | **approve**, with a generator version bump and a re-baseline of the C10 references, the Three.js rest pose and the P0 measurements | C5 keeps failing in P0; dressed sheets in P0 show the hands in the trousers | yes, unless the owner accepts C5-in-P0 as a documented limitation |
 | D2 | Presentation pose policy | the dressed sheets and the storyboard's first frame show P0; `stand` is not clean on e2e-03 | no general substitute pose. Each sheet or frame names its pose explicitly, as the storyboard does | sheets keep showing P0 | no |
-| D3 | Dual-quaternion skinning in Three.js, behind a flag (O5) | linear skinning leaves centimetres in bent poses; DQS with 4 influences would leave p99 0.2–3.6 mm on the body and 0 on garments ([SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md#part-v-evaluation-what-dual-quaternions-in-threejs-would-leave-over)) | approve as an opt-in flag in Stage 3, off for productions until compared on the reference scenes | Three.js stays at linear skinning; Cycles is unaffected | no |
-| D4 | C11 and C15 (O1) | only a person can judge close-up quality and production readiness | review the [package below](#visual-review-package) | both stay needs review | no for Stage 2 closure; yes for production use |
+| D3 | Dual-quaternion skinning in Three.js, behind a flag (O5) | linear skinning leaves centimetres in bent poses; DQS with 4 influences would leave p99 0.2–3.6 mm on the body and 0 on garments ([SKINNING_STRATEGY_O5.md](SKINNING_STRATEGY_O5.md#part-v-evaluation-what-dual-quaternions-in-threejs-would-leave-over)) | approve as an opt-in flag in Stage III, off for productions until compared on the reference scenes | Three.js stays at linear skinning; Cycles is unaffected | no |
+| D4 | C11 and C15 (O1) | only a person can judge close-up quality and production readiness | review the [package below](#visual-review-package) | both stay needs review | no for internal Stage 2 closure; yes for production use |
 | D5 | Hair colour of e2e-02 | the spec gives none; the asset's light ash-brown is used. Inventing one is not allowed | the owner names a colour, or accepts the asset's | it stays the asset's colour | no |
 | D6 | e2e-03's fringe over the eye, and what `build` means ("heavy" reads broad) | both are look and spec-scale choices, not defects | fringe: choose another cut or keep it. `build`: calibrate against BMI or waist-to-height, as a new spec version | unchanged | no |
 | D7 | Productions selecting clothing and hair (O2), including the MakeHuman pack | it changes what a film may contain. The pack is registered `validated`, not `integrated` | approve after D1 and D4 | appearance stays opt-in, off the production path | no for closure; yes for production use |
 | D8 | Look approval of any generated character before a film, including the visor (O4) | approved designs are the owner's | per character, when one is proposed for a film | nothing reaches a film | no |
 
-Downloads for missing garments (O3) are unchanged from Part III and are not needed to close Stage 2.
+Downloads for missing garments (O3) are unchanged from Part III and are not needed to close internal Stage 2.
 
 ### Decision status
 
@@ -167,8 +170,8 @@ Review findings and their status:
 
 ## Freeze proposal
 
-A proposal for what Stage 3 may rely on unchanged. **It is not declared**: it takes effect when the owner accepts
-Stage 2.
+A proposal for what Stage III may rely on unchanged. **It is not declared**: it takes effect when the owner accepts
+internal Stage 2.
 
 - **Stable modules:**
   - spec and fingerprints (`src/engines/character/system/`);
@@ -194,5 +197,5 @@ Stage 2.
   - dual-quaternion skinning in Three.js (off).
 - **Remaining defects:** C5 outside P0 (S3-2, S3-3, S3-4) and C10 (S3-1).
 - **Deferred capabilities:** [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md).
-- **Maintenance rule:** after the freeze, a change to a frozen interface or a stable module needs a maintenance
-  request that states the defect, the evidence and the regression test. Changes that only add are allowed in Stage 3.
+- **Maintenance rule:** after the freeze, a change to a frozen interface or a stable module needs a maintenance request
+  that states the defect, the evidence and the regression test. Changes that only add are allowed in Stage III.

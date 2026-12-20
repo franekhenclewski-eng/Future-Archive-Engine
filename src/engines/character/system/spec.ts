@@ -12,8 +12,8 @@
  *   equipment   mounted items (air unit, radio, harness …): building blocks on body sockets
  *   generation  seed and generator version: what fills unspecified values deterministically
  *
- * Every building block is addressed as `id@MAJOR.MINOR.PATCH` (components.ts), like the Stage 1 look library, so a
- * new version of a block never changes a character that pins the old one.
+ * Every building block is addressed as `id@MAJOR.MINOR.PATCH` (components.ts), like the internal Stage 1 look library
+ * (global stage 1), so a new version of a block never changes a character that pins the old one.
  *
  * Opt-in: no production uses this yet. The legacy CharacterDef library (characters.ts) stays the source of truth for
  * ARCHIVE 001–003 and for every existing cast; legacy.ts maps it into this model without changing it.
@@ -77,8 +77,8 @@ export const BodySpec = z
     age: z.number().int().min(18).max(95).optional(),
     /**
      * Legacy place of the habitual posture (kept so existing specs parse). Posture is not anatomy: use the top-level
-     * `posture` (Stage 2 Part III, docs/character-system/POSTURE_SYSTEM.md). Either place goes into the posture
-     * fingerprint layer, never the body layer.
+     * `posture` (internal Stage 2 Part III, global stage 3; docs/character-system/POSTURE_SYSTEM.md). Either place
+     * goes into the posture fingerprint layer, never the body layer.
      */
     posture: z.enum(['upright', 'neutral', 'relaxed', 'stooped']).optional(),
     variation: BodyVariation.optional(),
@@ -147,7 +147,7 @@ export const ItemSpec = z
     component: Ref,
     /** Palette slots of the component (primary, secondary, accent …) → sRGB colour. */
     colors: z.record(Slug, Hex).optional(),
-    /** Material slots of the component → Stage 1 PBR preset `id@version` (src/core/look/materials.ts). */
+    /** Material slots of the component → internal Stage 1 PBR preset `id@version` (src/core/look/materials.ts). */
     materials: z.record(Slug, Ref).optional(),
     /** Component parameters (each component declares the names and ranges it accepts). */
     params: z.record(Slug, z.union([z.number(), z.string(), z.boolean()])).optional(),
@@ -178,8 +178,8 @@ export const CharacterSpec = z
         /** A variant shares the body and head of another identity (`id@version`) and changes wardrobe/equipment. */
         variantOf: Ref.optional(),
         /**
-         * Stage 2 Part III: identity-level changes a variant declares on purpose (hair style, facial hair, skin
-         * material, age). Anything else that differs from the base's body or head is drift
+         * Internal Stage 2 Part III: identity-level changes a variant declares on purpose (hair style, facial hair,
+         * skin material, age). Anything else that differs from the base's body or head is drift
          * (docs/character-system/CHARACTER_IDENTITY_VARIANTS.md).
          */
         variantChanges: z.array(z.enum(['hair', 'facialHair', 'skinMaterial', 'age'])).optional(),
@@ -199,14 +199,15 @@ export const CharacterSpec = z
     wardrobe: z.array(ItemSpec).min(1),
     equipment: z.array(ItemSpec).default([]),
     /**
-     * Stage 2 Part III: how the character habitually holds the body, separate from the body itself. Changing it
-     * changes neither the body, the identity nor the appearance fingerprint (docs/character-system/POSTURE_SYSTEM.md).
+     * Internal Stage 2 Part III: how the character habitually holds the body, separate from the body itself.
+     * Changing it changes neither the body, the identity nor the appearance fingerprint
+     * (docs/character-system/POSTURE_SYSTEM.md).
      */
     posture: z
       .object({ habitual: z.enum(['upright', 'neutral', 'relaxed', 'stooped']) })
       .strict()
       .optional(),
-    /** Movement character (Stage 3 owns motion; the walk tempo is part of identity already). */
+    /** Movement character (global stage 4 owns motion; the walk tempo is part of identity already). */
     motion: z
       .object({ gait: z.number().min(0.7).max(1.3) })
       .strict()

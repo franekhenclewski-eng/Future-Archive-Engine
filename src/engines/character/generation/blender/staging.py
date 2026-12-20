@@ -1,8 +1,8 @@
 """
-Staging props for still frames of a posed character (Stage 2 Part IV): a seat under a sitting body and a desk in front
-of it, sized from the posed rig and mesh. Used by the visual benchmark (the sit posture) and the storyboard test
-(storyboard_frames.py). Props for the picture, not contact solves: the pose is never changed to meet them
-(docs/character-system/STORYBOARD_TEST.md).
+Staging props for still frames of a posed character (internal Stage 2 Part IV, global stage 3): a seat under a sitting
+body and a desk in front of it, sized from the posed rig and mesh. Used by the visual benchmark (the sit posture) and
+the storyboard test (storyboard_frames.py). Props for the picture, not contact solves: the pose is never changed to meet
+them (docs/character-system/STORYBOARD_TEST.md).
 """
 import bpy
 from mathutils import Vector

@@ -1,6 +1,6 @@
 /**
- * Torso collider of the hair system (Stage III Part V, §8): the upper body (skin and what is worn on it) as a radial
- * surface in the hair head frame, from a body export written by blender/body_export.py
+ * Torso collider of the hair system (Stage III Part V, §8; global stage 4): the upper body (skin and what is worn on
+ * it) as a radial surface in the hair head frame, from a body export written by blender/body_export.py
  * (fae.character-detail.body-export/1).
  *
  * The head export holds no shoulder or chest skin, so without this the strands could only rest on the shoulder

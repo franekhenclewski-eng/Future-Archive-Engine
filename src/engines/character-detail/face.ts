@@ -1,5 +1,5 @@
 /**
- * Facial regions and landmarks on the exported head skin (Stage III Part V, §4).
+ * Facial regions and landmarks on the exported head skin (Stage III Part V, §4; global stage 4).
  *
  * Regions are vertex sets of the skin subset of a head export, from the dominant bone label of each vertex (the
  * MakeHuman face bones: orbicularis = eyelids, oris = lips, oculi = brows, levator06 = nose wings, levator05 and

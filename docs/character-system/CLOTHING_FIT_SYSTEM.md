@@ -1,7 +1,7 @@
 # Clothing fit and layering
 
-Stage 2 Part III. Experimental and opt-in: no production can select an item (the spec has no field for it), and
-ARCHIVE 001–003 keep their sealed suits. Code:
+Internal Stage 2 Part III (global stage 3). Experimental and opt-in: no production can select an item (the spec has no
+field for it), and ARCHIVE 001–003 keep their sealed suits. Code:
 
 - `src/engines/character/system/appearance.ts`: catalog, layers, clearances, tolerances, request and checks;
 - `src/engines/character/system/asset-import.ts`: what an asset file may contain;
@@ -200,8 +200,8 @@ Reading the failures:
   the gate).
 - **Few vertices.** The visible covered skin is small (48–392 vertices: the masks hide the rest), so 3–9 vertices
   are already several percent.
-- **What would fix it** is pose-time collision or corrective shapes. Those are the same Stage 3 dependency as the
-  remaining C10 contact failures ([C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md)).
+- **What would fix it** is pose-time collision or corrective shapes. Those are the same Stage III (global stage 4)
+  dependency as the remaining C10 contact failures ([C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md)).
 - **Not done here:** neither is done, and no gate was changed.
 
 Runtime: 20–36 s per dressed body on 4 vCPU (rebuild, fitting, five poses, four Cycles views at 24 samples); peak
@@ -217,7 +217,7 @@ RSS ~1.1 GB.
 | workwear | male_worksuit01 (with built-in shirt) | fitted, multi-shell |
 | footwear | shoes01, shoes02, shoes06 (shoes02 and shoes06 share one mesh; see ASSET_DISCOVERY.md) | fitted |
 | headwear | fedora01 | fitted over compressed hair |
-| protective, uniforms, lab coats, gloves, spacesuits | not in the CC0 pack | the Stage 1 procedural costume system (sealed suit, gloves, helmets) still covers them in productions; see ASSET_DISCOVERY.md |
+| protective, uniforms, lab coats, gloves, spacesuits | not in the CC0 pack | the internal Stage 1 (global stages 1 and 2) procedural costume system (sealed suit, gloves, helmets) still covers them in productions; see ASSET_DISCOVERY.md |
 
 ## Limits
 

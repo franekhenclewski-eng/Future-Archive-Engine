@@ -1,7 +1,8 @@
 # Asset discovery: catalog and assessment
 
-Stage 2 Part III. This is a catalog of external resources that could extend FAE's character generation. For each
-it gives what it is, how it would enter FAE, its licence and how sure we are of it, and a recommendation.
+Internal Stage 2 Part III (global stage 3). This is a catalog of external resources that could extend FAE's character
+generation. For each it gives what it is, how it would enter FAE, its licence and how sure we are of it, and a
+recommendation.
 
 Nothing listed as a *candidate* was downloaded. The only external content in use is the MakeHuman CC0 data already
 pinned in the manifest. That includes the appearance pack added in this part, under the owner's approval for this
@@ -35,7 +36,7 @@ Licence evidence levels:
 | MakeHuman system clothes | casual, formal, sport, work suits; shoes; fedora (15 items pinned) | CC0 (**repo**) | **in use** (opt-in appearance stage) | keep; see coverage in CLOTHING_FIT_SYSTEM.md |
 | MakeHuman community asset repository | user-made clothes (uniforms, lab coats, gloves, helmets...), each with its own licence | per asset: CC0 or CC-BY mostly (**unclear** until each is read) | candidate via the same `makehuman-proxy` adapter | the cheapest way to fill gaps (lab coat, uniform, gloves); licence must be read per item, and each item recorded |
 | Quaternius (Universal Base Characters, Modular Character Outfits) | stylised low-poly characters and modular outfits | CC0 on the pack pages (**source**), but the site-wide Quaternius Asset License v1.0 conflicts with it (UAL not verified, not downloaded; RESOURCE_REGISTRY.md `quaternius-ual`) | candidate for props and stylised gear; not body-fitted | low priority for realistic characters |
-| FAE procedural costume system | sealed suit, helmets, visors, gloves, boots, gear blocks (Stage 1) | project code | **in use** in productions | keep for protective clothing, spacesuits, uniforms: the CC0 pack has none |
+| FAE procedural costume system | sealed suit, helmets, visors, gloves, boots, gear blocks (internal Stage 1, global stages 1 and 2) | project code | **in use** in productions | keep for protective clothing, spacesuits, uniforms: the CC0 pack has none |
 | Marvelous Designer / CLO | pattern-based garments | paid | — | excluded (paid) |
 
 Gaps not covered by any CC0 source found: realistic spacesuits, lab coats and medical uniforms fitted to MakeHuman
@@ -48,7 +49,7 @@ garment-generator task (roadmap).
 |---|---|---|---|
 | MakeHuman hair, brows, lashes, eyes, skins | 6 hairstyles, 4 iris textures, 6 skins, brows, lashes | CC0 (**repo**) | **in use** |
 | MakeHuman community hair and beards | more styles, facial hair | per asset (**unclear**) | candidate for facial hair; read each licence |
-| Blender hair curves (geometry nodes, built in) | strand grooming | Blender: GPL tool, output not covered | candidate for strand hair in Stage 3 (needs Three.js strategy) |
+| Blender hair curves (geometry nodes, built in) | strand grooming | Blender: GPL tool, output not covered | candidate for strand hair in Stage III (global stage 4; needs Three.js strategy) |
 | Blender Studio character assets (open movies) | production hair and skin shaders | CC-BY (open movies; **source**, per film) | possible reference; CC-BY needs attribution |
 
 ## 4. Props and equipment
@@ -74,8 +75,8 @@ garment-generator task (roadmap).
 
 Material consistency between Cycles and Three.js:
 
-- **Known differences.** The Stage 1 parity suite and [../MATERIALS.md](../MATERIALS.md) record them: subsurface,
-  transmission and displacement do not exist in the runtime, and alpha cards need sorting.
+- **Known differences.** The internal Stage 1 parity suite and [../MATERIALS.md](../MATERIALS.md) record them:
+  subsurface, transmission and displacement do not exist in the runtime, and alpha cards need sorting.
 - **New in this part.** Skin subsurface scattering in Cycles; Three.js has no equivalent. This difference is recorded,
   not assumed away.
 

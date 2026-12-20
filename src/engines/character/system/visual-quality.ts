@@ -1,5 +1,6 @@
 /**
- * Human visual-quality system (Stage 2 Part V; docs/character-system/STAGE2_VISUAL_QUALITY_REPORT.md).
+ * Human visual-quality system (internal Stage 2 Part V, global stage 3;
+ * docs/character-system/STAGE2_VISUAL_QUALITY_REPORT.md).
  *
  * A dressed character is rendered at seven camera distances under six lighting setups (quality_views.py), with an ID
  * mask per camera. This module holds the plan (distances, lights, mask classes), the image measurements per picture,
@@ -492,7 +493,7 @@ export function dimensionChecks(app: AppearanceReportLike, gate?: GateLike): Qua
     dimension: 'E',
     title: 'hands do not sink into the clothes they rest on',
     measured: handIn ? `${handIn} hand vertices inside a garment${depthText} (${[...new Set(handPoses)].join(', ')})${mixedText}` : 'none',
-    limit: '0 (reported: contact without collision is Stage 3, S3-2)',
+    limit: '0 (reported: contact without collision is Stage III, S3-2)',
     status: handIn ? 'flag' : 'pass',
     source: 'appearance.json poses.*.contactInside',
   });
@@ -554,6 +555,7 @@ export function dimensionChecks(app: AppearanceReportLike, gate?: GateLike): Qua
 // report
 
 export type Severity = 'critical' | 'major' | 'minor' | 'cosmetic';
+/** `stage3`: the fix belongs to Stage III (global stage 4). */
 export type DefectStatus = 'open' | 'fixed' | 'stage3' | 'needs-decision' | 'by-design';
 
 export interface Defect {
@@ -641,7 +643,14 @@ const KNOWN: Array<{ re: RegExp; component: string; severity: Severity; fix: str
     status: 'stage3',
     regression: 'equipment.*.poses in appearance.json; tests/appearance-equipment.test.ts',
   },
-  { re: /^hair\./, component: 'appearance_gen.py (hair fit)', severity: 'major', fix: 'hair fit clearance (Stage 2) or S3-8', status: 'open', regression: 'clippingVertices in appearance.json' },
+  {
+    re: /^hair\./,
+    component: 'appearance_gen.py (hair fit)',
+    severity: 'major',
+    fix: 'hair fit clearance (internal Stage 2) or S3-8',
+    status: 'open',
+    regression: 'clippingVertices in appearance.json',
+  },
   {
     re: /^eyes\.visible$/,
     component: 'head proxies (eyes, lids) or the head close-up framing',
@@ -650,7 +659,7 @@ const KNOWN: Array<{ re: RegExp; component: string; severity: Severity; fix: str
     status: 'open',
     regression: 'eyes.visible in this report; C4 proxies.eyes',
   },
-  { re: /^skin\./, component: 'surfaces.ts / skin material', severity: 'minor', fix: 'material preset (Stage 2 look-dev)', status: 'open', regression: 'this report, skin.* checks' },
+  { re: /^skin\./, component: 'surfaces.ts / skin material', severity: 'minor', fix: 'material preset (internal Stage 2 look-dev)', status: 'open', regression: 'this report, skin.* checks' },
   { re: /^framing\./, component: 'quality_views.py framing', severity: 'cosmetic', fix: 'framing of the quality view (not the character)', status: 'open', regression: 'framing.* checks' },
   {
     re: /^face\.mouth-closed$/,

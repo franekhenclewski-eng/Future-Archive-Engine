@@ -1,5 +1,6 @@
-// Rig validation and retargeting (Stage III Part IV, G3: never silently report success when a required correction has
-// not run). Every rig variant is built here from the CC0 MakeHuman fixture; nothing is read from output/.
+// Rig validation and retargeting (Stage III Part IV, global stage 4; G3: never silently report success when a required
+// correction has not run). Every rig variant is built here from the CC0 MakeHuman fixture; nothing is read from
+// output/.
 import { describe, expect, it } from 'vitest';
 import { prng } from '../src/core/math.js';
 import { plausibleFor } from '../src/engines/character/system/anthropometry.js';

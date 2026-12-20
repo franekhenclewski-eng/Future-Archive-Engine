@@ -1,5 +1,5 @@
 /**
- * Oral anatomy over the jaw states of a head export (Stage III Part V, §6).
+ * Oral anatomy over the jaw states of a head export (Stage III Part V, §6; global stage 4).
  *
  * Per jaw state: the teeth split into upper and lower by jaw weight (> 0.5 lower) and into tooth crowns (the small
  * connected components) and gums (the large component that joins both arches); the lower teeth must move rigidly with

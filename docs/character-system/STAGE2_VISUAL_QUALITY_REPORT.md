@@ -1,4 +1,4 @@
-# Stage 2 Part V: human visual-quality report
+# Internal Stage 2 Part V (global stage 3): human visual-quality report
 
 The visual-quality system renders each dressed character at seven camera distances under six lighting setups. It
 measures every picture against an ID mask, reads the character's own fit and deformation measurements, and lists what
@@ -83,7 +83,7 @@ The checks below are kept apart from subjective notes.
   - severity: high for penetration and visible poke, medium otherwise;
   - the component that owns it;
   - a fix;
-  - a status: `open`, or `stage3` where the cause is known and its fix is listed in
+  - a status: `open`, or `stage3` where the cause is known and its fix is listed for Stage III (global stage 4) in
     [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md);
   - the regression check that would catch it again.
 - **Subjective notes** come from a separate `review.json` and are marked with their author. The notes in this report
@@ -190,4 +190,5 @@ head. They also found no defect that the gate does not already list.
   - The right hand rests against the jeans at the hip. This is the measured contact.
   - Under backlight, the skin between the fingers glows red. That is subsurface transmission, not a defect.
 - **Across the five.** Skin reads smooth at the 85 mm close-up, with little pore or vein detail. This is a limit of the
-  MakeHuman skin textures at this resolution. A higher-detail skin is an asset question (§18), not a Stage 2 change.
+  MakeHuman skin textures at this resolution. A higher-detail skin is an asset question (§18), not an internal Stage 2
+  change.

@@ -1,7 +1,7 @@
 /**
- * Small linear-algebra helpers for the deformation engine (Stage III Part III). Matrices are 4×4, row-major, in a
- * flat array of 16 (`m[r * 4 + c]`), the layout `numpy.array(mathutils.Matrix)` produces: the translation is in the
- * last column. Quaternions are [w, x, y, z]. Everything is float64.
+ * Small linear-algebra helpers for the deformation engine (Stage III Part III, global stage 4). Matrices are 4×4,
+ * row-major, in a flat array of 16 (`m[r * 4 + c]`), the layout `numpy.array(mathutils.Matrix)` produces: the
+ * translation is in the last column. Quaternions are [w, x, y, z]. Everything is float64.
  */
 
 export type Mat4 = Float64Array;

@@ -1,8 +1,8 @@
 /**
- * Character surfaces (Stage 2 Part IV, docs/character-system/MATERIAL_ARCHITECTURE.md): which look-library material
- * preset each part of a dressed character uses, and how that preset becomes a Cycles Principled BSDF and a Three.js
- * MeshPhysicalMaterial. One definition, two renderer conversions, versioned with the preset (`id@version`), so a
- * material change is traceable and only invalidates what uses that material.
+ * Character surfaces (internal Stage 2 Part IV, global stage 3; docs/character-system/MATERIAL_ARCHITECTURE.md): which
+ * look-library material preset each part of a dressed character uses, and how that preset becomes a Cycles Principled
+ * BSDF and a Three.js MeshPhysicalMaterial. One definition, two renderer conversions, versioned with the preset
+ * (`id@version`), so a material change is traceable and only invalidates what uses that material.
  *
  * Textured items (the MakeHuman pack) keep their own textures (colour, normal, alpha); the preset gives the scalar
  * response: roughness, specular level, sheen, coat, subsurface and how alpha is drawn. Untextured items take the

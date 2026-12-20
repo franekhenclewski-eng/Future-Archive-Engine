@@ -1,12 +1,14 @@
 # Audit before code (Stage III Part III)
 
+Stage III Part III is work inside global stage 4.
+
 The Part III brief asks for an audit before any deformation code (§2). This document records it: how a generated body
 is rigged and skinned, how each renderer skins it, how C10 is measured and judged, what Part II reads, which
 conventions a deformation engine must keep, and which defects or stale statements the audit found and left in place.
 
 The audit changed no file. The deformation engine that followed it is opt-in and disabled by default; no production
 stage calls it, and production skinning is unchanged ([README.md](README.md), [FEATURE_FLAGS.md](FEATURE_FLAGS.md)).
-C10, C5 and Stage 2 are not accepted.
+C10, C5 and internal Stage 2 (global stage 3) are not accepted.
 
 ## Scope and method
 
@@ -179,7 +181,7 @@ at index ⌊0.99 (n − 1)⌋; linear interpolation gives up to 0.06 mm more):
 | reach | 24.83 / 12.96 | 30.42 / 15.52 | 18.75 / 8.82 |
 | overhead | 51.90 / 19.68 | 69.17 / 24.39 | 35.03 / 13.48 |
 
-Three.js against Blender's DQS on the same three bodies, p99 / max in mm, was measured in Stage 2
+Three.js against Blender's DQS on the same three bodies, p99 / max in mm, was measured in internal Stage 2
 ([SKINNING_STRATEGY_O5.md](../character-system/SKINNING_STRATEGY_O5.md), lines 145-149): linear 3.93–6.45 / 10.8–17.4,
 opt-in DQS 1.01–1.31 / 10.8–16.7. The maximum stays because 4 influences are kept.
 

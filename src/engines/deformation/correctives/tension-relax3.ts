@@ -1,5 +1,6 @@
 /**
- * Tension relaxation corrective, version 3.0.0 (Stage III, H1 follow-up): 2.0.0 with a continuous projection count.
+ * Tension relaxation corrective, version 3.0.0 (Stage III, H1 follow-up; global stage 4): 2.0.0 with a continuous
+ * projection count.
  *
  * 2.0.0's edge-limit projection (tension-relax2.ts) is a Jacobi sweep: each vertex adds up the corrections of its edges
  * outside their limits and divides the sum by how many there are. That count steps by one when an edge reaches its

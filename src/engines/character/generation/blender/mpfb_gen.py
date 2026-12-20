@@ -1,6 +1,7 @@
 """
-FAE body provider `mpfb` (comparison adapter, Stage 2 Part II): the same generation request built by MPFB, the
-MakeHuman Plugin For Blender, and measured with the same code as `mh-skeletal`, so the two can be compared one to one.
+FAE body provider `mpfb` (comparison adapter, internal Stage 2 Part II, global stage 3): the same generation request
+built by MPFB, the MakeHuman Plugin For Blender, and measured with the same code as `mh-skeletal`, so the two can be
+compared one to one.
 
   BLENDER_USER_EXTENSIONS=~/.cache/fae/blender-extensions blender -b --factory-startup --python mpfb_gen.py -- <request.json> <out-dir>
 

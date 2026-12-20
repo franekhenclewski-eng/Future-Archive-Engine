@@ -1,4 +1,5 @@
-"""C5 sleeve-contact diagnostic (Stage 2 Part V, F3). Read-only: it measures a dressed character and saves nothing.
+"""C5 sleeve-contact diagnostic (internal Stage 2 Part V, F3; global stage 3). Read-only: it measures a dressed
+character and saves nothing.
 
     blender -b <appearance dir>/dressed.blend --python c5_sleeve_contact.py -- <out.json> [stand|walk|present]
 

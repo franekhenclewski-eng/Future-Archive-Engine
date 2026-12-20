@@ -1,4 +1,4 @@
-"""Stage III Part I technology audit: Blender's cloth solver on the cloth scenes of run-rapier-ext.mjs.
+"""Stage III Part I (global stage 4) technology audit: Blender's cloth solver on the cloth scenes of run-rapier-ext.mjs.
 
     blender --factory-startup -b --python-exit-code 1 --python scripts/physics-audit/blender_cloth.py -- <out.json>
 

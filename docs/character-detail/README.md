@@ -1,5 +1,7 @@
 # Character detail (Stage III Part V)
 
+Stage III Part V is work inside global stage 4.
+
 The opt-in `character-detail` engine (`src/engines/character-detail/`): appearance detail for generated characters,
 decided per component from coverage and visibility, with facial, eye, oral and hair validation. Validation only;
 renderer integration is Part VI. Engine page: [engines/character-detail.md](../engines/character-detail.md).

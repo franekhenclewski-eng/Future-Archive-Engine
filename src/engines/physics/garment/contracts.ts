@@ -1,8 +1,8 @@
 /**
- * Contracts of the garment–body contact engine (Stage III Part II): the body's collision representation, garments and
- * their meshes, explicit layer relations, equipment attachments and foot contact. They sit beside the Part I world
- * contract (`fae.physics.world/1`) and use the same units (SI, metres) and the same public entry point
- * (`src/engines/physics/index.ts`). Nothing here is read by a production stage: the engine stays opt-in
+ * Contracts of the garment–body contact engine (Stage III Part II, global stage 4): the body's collision
+ * representation, garments and their meshes, explicit layer relations, equipment attachments and foot contact. They sit
+ * beside the Part I world contract (`fae.physics.world/1`) and use the same units (SI, metres) and the same public
+ * entry point (`src/engines/physics/index.ts`). Nothing here is read by a production stage: the engine stays opt-in
  * (docs/physics/FEATURE_FLAGS.md).
  *
  * Distances that must not be confused (docs/physics/BODY_GARMENT_COLLISION.md):
@@ -14,8 +14,8 @@
  *   (skin offset + half the thickness);
  * - **render separation**: extra distance kept over visible skin so that the renderers do not show skin through the
  *   cloth at grazing angles (a display need, not a physical one);
- * - **intentional clearance**: the ease the garment was fitted with (Stage 2 `clearanceMm`): where the cloth sits
- *   when nothing presses on it.
+ * - **intentional clearance**: the ease the garment was fitted with (internal Stage 2 (global stage 3) `clearanceMm`):
+ *   where the cloth sits when nothing presses on it.
  */
 import { z } from 'zod';
 
@@ -119,7 +119,7 @@ export const LAYER_CLASSES = ['base', 'underwear', 't-shirt', 'shirt', 'trousers
 export type LayerClass = (typeof LAYER_CLASSES)[number];
 export const layerRank = (c: LayerClass): number => LAYER_CLASSES.indexOf(c);
 
-/** Stage 2 appearance layers (`base`, `mid`, `outer`) as layer classes */
+/** Internal Stage 2 appearance layers (`base`, `mid`, `outer`) as layer classes */
 export const STAGE2_LAYER: Record<string, LayerClass> = { base: 'base', mid: 'shirt', outer: 'jacket' };
 
 const meshRef = z.object({
@@ -253,7 +253,7 @@ export const EquipmentAttachmentSchema = z.object({
   massKg: z.number().positive().max(50).default(0.1),
   validation: z
     .object({
-      /** largest penetration into cloth or skin accepted, m (the Stage 2 tolerance, unchanged) */
+      /** largest penetration into cloth or skin accepted, m (the internal Stage 2 tolerance, unchanged) */
       penetrationToleranceM: z.number().positive().default(0.002),
       /** poses the attachment must hold in */
       poses: z.array(z.string()).default([]),

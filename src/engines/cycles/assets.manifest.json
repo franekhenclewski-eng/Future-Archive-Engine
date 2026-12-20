@@ -237,7 +237,7 @@
     },
     {
       "id": "mh-generation-targets",
-      "name": "MakeHuman shape targets for the Stage 2 body and head generator (macro grid, measure, torso, face, hands)",
+      "name": "MakeHuman shape targets for the internal Stage 2 (global stage 3) body and head generator (macro grid, measure, torso, face, hands)",
       "version": "makehuman-1.x-master@sha256-pinned",
       "kind": "morph-targets",
       "source": "https://github.com/makehumancommunity/makehuman (makehuman/data/targets)",
@@ -660,7 +660,7 @@
     },
     {
       "id": "mh-age-targets",
-      "name": "MakeHuman old-age macro targets for the Stage 2 body generator (young-old blend)",
+      "name": "MakeHuman old-age macro targets for the internal Stage 2 body generator (young-old blend)",
       "version": "makehuman-1.x-master@sha256-pinned",
       "kind": "morph-targets",
       "source": "https://github.com/makehumancommunity/makehuman (makehuman/data/targets/macrodetails)",

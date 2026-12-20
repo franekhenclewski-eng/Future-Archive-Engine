@@ -1,7 +1,7 @@
-// Character detail engine (Stage III Part V, §9): identity parameters with validated ranges, unsupported requests
-// listed (never dropped), a stable fingerprint, and consistency of the identity across LOD levels, equipment states
-// and shots, including the colour difference of the colours each representation declares. Rendered colour is not
-// measured here (NOT TESTED by design).
+// Character detail engine (Stage III Part V, §9; global stage 4): identity parameters with validated ranges,
+// unsupported requests listed (never dropped), a stable fingerprint, and consistency of the identity across LOD levels,
+// equipment states and shots, including the colour difference of the colours each representation declares. Rendered
+// colour is not measured here (NOT TESTED by design).
 import { describe, expect, it } from 'vitest';
 import { EYES, SKINS } from '../src/engines/character/system/appearance.js';
 import {

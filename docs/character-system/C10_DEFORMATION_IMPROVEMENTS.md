@@ -1,9 +1,10 @@
 # C4 (age) and C10 (deformation): root causes, corrections and results
 
-Stage 2 Part III, phase 2. Generator `mh-skeletal@1.3.0` (`src/engines/character/generation/blender/body_gen.py`),
-judged by `c1Checks`, `c4Checks` and `c10Checks` in `src/engines/character/system/generation.ts`. No threshold was
-changed: `GEOMETRY_TOLERANCE` and `DEFORMATION_TOLERANCE` are the Part II values. The Part II baseline is in
-[DEFORMATION.md](DEFORMATION.md) and [PART2_KNOWN_LIMITATIONS.md](PART2_KNOWN_LIMITATIONS.md); it is kept there.
+Internal Stage 2 Part III (global stage 3), phase 2. Generator `mh-skeletal@1.3.0`
+(`src/engines/character/generation/blender/body_gen.py`), judged by `c1Checks`, `c4Checks` and `c10Checks` in
+`src/engines/character/system/generation.ts`. No threshold was changed: `GEOMETRY_TOLERANCE` and `DEFORMATION_TOLERANCE`
+are the Part II values. The Part II baseline is in [DEFORMATION.md](DEFORMATION.md) and
+[PART2_KNOWN_LIMITATIONS.md](PART2_KNOWN_LIMITATIONS.md); it is kept there.
 
 ## Summary
 
@@ -16,7 +17,7 @@ changed: `GEOMETRY_TOLERANCE` and `DEFORMATION_TOLERANCE` are the Part II values
 
 C4 is resolved. C10 is materially improved where the generator caused the difference (bench-04's seat and inner
 thigh). The remaining C10 failures are a few percent above the unproportioned reference and come from the base
-asset's skinning in contact poses; they need pose-space correctives, which belong to Stage 3 (below).
+asset's skinning in contact poses; they need pose-space correctives, which belong to Stage III (global stage 4; below).
 
 ## C4: why age failed
 
@@ -103,7 +104,7 @@ Reading it:
   arms-down and sit poses, where the upper arm meets the torso and the curled fingers meet each other. Neither zone
   is touched by the rest smoothing.
 
-## Why the rest is a Stage 3 dependency
+## Why the rest is a Stage III dependency
 
 The remaining failures are **contact** (skin of two body parts meeting) in poses the base asset itself handles badly
 (the reference also has 229–1488 new pairs in these poses). They do not come from proportioning breaking the rig;
@@ -112,10 +113,10 @@ they come from linear blend skinning without volume correction:
 - a body with broader shoulders, larger hands or a fuller seat has more surface to bring into contact, so it fails
   "≤ reference" by a few percent even when its skinning is as good as the reference's;
 - the cure is **pose-space corrective shapes** (or a muscle/volume system) driven by the joint angles: shoulder down,
-  hip flexed, fingers curled. Those are part of the animation system (Stage 3): they need the pose library, the
-  driver set and the per-pose validation that Stage 3 builds;
+  hip flexed, fingers curled. Those are part of the animation system (global stage 4): they need the pose library, the
+  driver set and the per-pose validation that Stage III builds;
 - a **contact-aware C10** (a skin-to-skin contact zone that is allowed where two parts press together, as real skin
-  does) is also a Stage 3 decision: it changes what the gate accepts, so it is not done here.
+  does) is also a Stage III decision: it changes what the gate accepts, so it is not done here.
 
 What Part III did on the generator side is all that rest-pose weights can do without changing the posed skinning:
 the generator no longer creates the steep weight transitions that broke C4, and it no longer doubles the seat

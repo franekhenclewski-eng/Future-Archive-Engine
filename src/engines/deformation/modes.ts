@@ -7,7 +7,8 @@
  * - validation: deforms with the default settings, measures (C10 mirror) and writes results and diagnostics; never hands
  *   geometry to a renderer;
  * - production-opt-in: may hand corrected geometry to a renderer. Needs the project's explicit opt-in, is refused for
- *   the protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI).
+ *   the protected productions, and is refused altogether while no production stage is wired to it (Stage III Part VI,
+ *   global stage 4).
  */
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
 

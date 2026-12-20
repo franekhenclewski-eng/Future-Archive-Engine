@@ -1,4 +1,4 @@
-"""Rig export and authoritative C10 measurement for the deformation engine (Stage III Part III).
+"""Rig export and authoritative C10 measurement for the deformation engine (Stage III Part III, global stage 4).
 
 Rebuilds a generated body exactly as body_gen.py builds it (request.json + the proportioning factors in result.json),
 then either

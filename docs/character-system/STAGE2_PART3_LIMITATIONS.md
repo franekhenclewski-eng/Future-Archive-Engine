@@ -1,6 +1,6 @@
-# Stage 2 Part III: known limitations
+# Internal Stage 2 Part III: known limitations
 
-> **Historical.** This list records Stage 2 Part III as of 2026-12-07.
+> **Historical.** This list records internal Stage 2 Part III (global stage 3) as of 2026-12-07.
 > It is kept as written and not updated. Current open items: [../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)
 > (all engines) and, for the character system,
 > [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) and [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md).
@@ -19,7 +19,8 @@ the step that would close it. Part II's list, with its history, is in
     unproportioned reference.
   - Those regions are also the coarsest of the base mesh: shoulder 1.67×, hip and knee 2.0× the body's mean edge
     length ([TOPOLOGY_UV_DEFORMATION_READINESS.md](TOPOLOGY_UV_DEFORMATION_READINESS.md)).
-  - Closing it needs pose-space corrective shapes (Stage 3) ([C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md)).
+  - Closing it needs pose-space corrective shapes (global stage 4)
+    ([C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md)).
   - No threshold was changed.
 
 ## Found by the end-to-end run
@@ -106,7 +107,7 @@ Evidence: [POSTURE_SYSTEM.md](POSTURE_SYSTEM.md), [CHARACTER_IDENTITY_VARIANTS.m
 
 - **Habitual posture is specified, not drawn.**
   - Fixed in Part III: posture has its own fingerprint layer and no longer changes the body, identity or appearance.
-  - Still open: the joint offsets of upright, relaxed and stooped are not applied by any renderer (Stage 3 pose
+  - Still open: the joint offsets of upright, relaxed and stooped are not applied by any renderer (global stage 4 pose
     layer).
 - **Static posture checks are geometric.**
   - Seat height and overhead reach are checked against the body's segments.
@@ -137,13 +138,13 @@ What Part IV closed and what it found. Status per capability: [PART4_AUDIT.md](P
 - **Closed:** the ankle and the age-74 eye contacts (generator 1.4.0); the spec's hair colour; the Three.js path for
   dressed characters; an equipment scene and a grasp scene in both renderers; the seat under the sit pose; the
   ponytail seams in Three.js; the short02 shine.
-- **Found and left open: the P0 hands.** In P0 (arms straight down) the hands go into loose trouser legs, up to 4 cm
-  on e2e-01, and the forearms come through the sleeve cuffs. It is visible on e2e-01's dressed views and in the
+- **Found and left open: the P0 hands.** In P0 (arms straight down) the hands go into loose trouser legs, up to 4 cm on
+  e2e-01, and the forearms come through the sleeve cuffs. It is visible on e2e-01's dressed views and in the
   storyboard's F01. Every run now fails C5 on it. Not fixed: changing P0 or the presentation pose is the owner's
-  decision, and pushing cloth aside is Stage 3 body–garment collision
+  decision, and pushing cloth aside is global stage 4 body–garment collision
   ([VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md)).
-- **Rigid equipment on skinned surfaces** penetrates in some poses (belt radio up to 20.3 mm). Stage 3.
+- **Rigid equipment on skinned surfaces** penetrates in some poses (belt radio up to 20.3 mm). Global stage 4.
 - **Three.js drops** subsurface, soft card edges, scene reflections in the visor and the wear roughness
   ([THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md)).
 - **Teeth–lip contact with an open jaw** stays deferred: it needs facial rigging, which Part IV excludes.
-- **C10** still fails on every new body (Stage 3 corrective shapes). C11 and C15 are not accepted.
+- **C10** still fails on every new body (global stage 4 corrective shapes). C11 and C15 are not accepted.

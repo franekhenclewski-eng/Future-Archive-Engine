@@ -6,7 +6,7 @@ version in [config/blender.json](../config/blender.json) (read by `src/engines/c
 | Role | Version | Used by | Why this version |
 |---|---|---|---|
 | `production` | 5.0.1 (since 2026-12-06; was 4.5.17 LTS) | Cycles shots, parity, the reference library, identity assets, lookref | the owner approved the move; the reference library was re-baselined on it (below) |
-| `generation` | 5.0.1 | the Stage 2 body generator (`character.ts generate`, [character-system/BLENDER_GENERATION_PIPELINE.md](character-system/BLENDER_GENERATION_PIPELINE.md)) | new work with no recorded outputs to protect; installed and checked in Stage 2 Part II (decision D5) |
+| `generation` | 5.0.1 | the internal Stage 2 (global stage 3) body generator (`character.ts generate`, [character-system/BLENDER_GENERATION_PIPELINE.md](character-system/BLENDER_GENERATION_PIPELINE.md)) | new work with no recorded outputs to protect; installed and checked in internal Stage 2 Part II (decision D5) |
 
 4.5.17 stays in `installs` and on disk, for comparison and for rendering an older reference again
 (`FAE_BLENDER=/opt/blender-4.5.17-linux-x64/blender`). `scripts/setup-blender.sh` without an argument installs only
@@ -54,7 +54,7 @@ The temporary install and archive were deleted afterwards. CI has no Blender, so
 | Volume rendering changes (5.0 release notes) | atmosphere in Cycles | measured in the re-baseline: the fog, smoke and steam scenes (S04, S05, S08, S10, S11, S12) stay inside the reference limits |
 | `Action.fcurves` is gone. Actions are slotted (since 4.4): the F-curves live in `action.layers` → `strips` → the channelbag of a slot (`strip.channelbag(slot)`), and 4.4–4.5 kept `Action.fcurves` only as a legacy proxy | `locomotion.animate` (walk keys set to linear), parity `_neutral` (mutes the keyed exposure curve), PoC `scenes.py` | every caller reads F-curves through `src/engines/cycles/blender/anim_compat.py`: `animation_fcurves(id)` takes the channelbag of the slot assigned to the object, and a legacy action (before 4.4) is read from `Action.fcurves`. Without `is_action_layered` an action counts as layered when it has no `Action.fcurves`, so a keyed action never reads as empty. `tests/cycles-blender5.test.ts` fails, in CI too, on any `.fcurves` in a Python file under `src`, `poc`, `scripts` or `tests/blender` other than the adapter's `anim_compat.py`; its Blender runs need the production Blender (`tests/blender/anim_compat.py`), and the PoC tests and the contract render also the MakeHuman assets |
 
-## Compatibility results (Stage 2 Part II)
+## Compatibility results (internal Stage 2 Part II)
 
 Everything below ran on the same 4 vCPU container, CPU only.
 

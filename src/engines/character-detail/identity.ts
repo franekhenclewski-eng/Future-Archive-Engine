@@ -1,8 +1,8 @@
 /**
- * Identity parameters of a character's detail (Stage III Part V, §9) and their consistency across LOD levels,
- * equipment states and shots. Every parameter has a validated range; a value outside it is refused, never clamped.
- * Requests the engine cannot honour (facial hair, expressions and visemes, tattoos, scars, prosthetics, makeup) are
- * reported as unsupported, never silently dropped.
+ * Identity parameters of a character's detail (Stage III Part V, §9; global stage 4) and their consistency across LOD
+ * levels, equipment states and shots. Every parameter has a validated range; a value outside it is refused, never
+ * clamped. Requests the engine cannot honour (facial hair, expressions and visemes, tattoos, scars, prosthetics,
+ * makeup) are reported as unsupported, never silently dropped.
  *
  * What the colour check can and cannot say: it compares the colours each LOD representation *declares* (a card
  * texture's mean, a shell's base colour); it does not render anything, so the colour a renderer finally produces is

@@ -1,8 +1,9 @@
 # Skinning strategy across renderers (owner decision O5)
 
-Stage 2 Part IV. **This is a recommendation only.** The production skinning architecture is unchanged and must not
-be changed without the owner's explicit approval. Measurements: [COMPATIBILITY_MATRIX.md](COMPATIBILITY_MATRIX.md)
-(Three.js section) and [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md).
+Internal Stage 2 Part IV (global stage 3). **This is a recommendation only.** The production skinning architecture is
+unchanged and must not be changed without the owner's explicit approval. Measurements:
+[COMPATIBILITY_MATRIX.md](COMPATIBILITY_MATRIX.md) (Three.js section) and
+[END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md).
 
 ## The difference
 
@@ -28,7 +29,7 @@ close-up, a 1–2 cm difference at a bent elbow would be visible as a different 
 | What changes | Cycles stays DQS. Each export gets corrective data that brings linear skinning close to DQS: baked pose-space corrective shapes, or extra helper bones (twist bones at upper arm and forearm). | The generator writes 4 normalised influences and turns DQS off. Cycles and Three.js then compute the same deformation. | The canonical source is the generator's full weights plus the rig. Each renderer gets its best skinning: DQS in Cycles, a DQS shader in Three.js (custom `skinning_vertex` chunk). Influences stay limited to 4 in Three.js. |
 | Parity | approximate (what the correctives cover) | exact up to float precision | DQS on both sides; 4-influence truncation remains (p99 ~1 mm, max ~12.6 mm) |
 | Visual quality | best in Cycles; good in Three.js where correctives exist | candy-wrapper collapse at twisted wrists and shoulders, and volume loss at bent elbows, in **both** renderers | best in both |
-| Cost | corrective authoring per region; exports grow; needs a corrective generator (Stage 3 animation work) | a new generator version: every body's deformation changes, so C10 is re-measured, references are re-baselined and productions are re-approved | runtime shader work. Every skinned character in Three.js changes, including Stage 1 identities, so their parity is re-measured. |
+| Cost | corrective authoring per region; exports grow; needs a corrective generator (global stage 4 animation work) | a new generator version: every body's deformation changes, so C10 is re-measured, references are re-baselined and productions are re-approved | runtime shader work. Every skinned character in Three.js changes, including the internal Stage 1 (global stages 1 and 2) identities, so their parity is re-measured. |
 | Risk | correctives drift from the source if not regenerated with it (the artefact index can track this) | quality regression where DQS was hiding linear-skinning artefacts | shader maintenance across Three.js versions. DQS has its own artefact (bulging at some joint angles). |
 
 ## Recommendation
@@ -39,13 +40,13 @@ Steps, each requiring approval:
 
 1. Implement DQS skinning in the Three.js runtime behind a flag. Measure against Blender's DQS pose with the exchange
    test that produced the figures above. The goal is p99 ≤ 1.5 mm, leaving only the truncation.
-2. If step 1 holds, switch the Three.js path to it. Re-measure Stage 1 identity parity (silhouette IoU ≥ 0.85).
+2. If step 1 holds, switch the Three.js path to it. Re-measure internal Stage 1 identity parity (silhouette IoU ≥ 0.85).
 3. Revisit the 4-influence truncation only if close-ups need better than ~1 mm.
 
 Why not B: it makes both renderers equally worse. The generator's C10 deformation checks were tuned on DQS, so B
 would move every body's deformation for a parity gain only Three.js needs.
 
-Why not A: correctives are animation-stage work (Stage 3). They also add an artefact that can go stale.
+Why not A: correctives are animation-stage work (global stage 4). They also add an artefact that can go stale.
 
 ## Status
 
@@ -56,8 +57,8 @@ Why not A: correctives are animation-stage work (Stage 3). They also add an arte
 
 ## Part V evaluation: what dual quaternions in Three.js would leave over
 
-Stage 2 Part V. **Evaluation only: nothing was implemented or switched on.** The question: if the Three.js runtime
-skinned with dual quaternions (4 influences, the glTF limit), how far would it still be from Cycles?
+Internal Stage 2 Part V. **Evaluation only: nothing was implemented or switched on.** The question: if the Three.js
+runtime skinned with dual quaternions (4 influences, the glTF limit), how far would it still be from Cycles?
 
 Script: `src/engines/character/generation/blender/skinning_compare.py` (read-only). On a dressed character it
 deforms the body and each garment three ways in Blender and compares each with the production deformation (dual
@@ -109,7 +110,7 @@ Risks of the DQS shader option (C):
   tied to three.js's shader chunks, so every three.js upgrade needs a check.
 - Dual quaternions do not carry bone scale. The generated rigs pose by rotation only today; a scaled bone would need
   a fallback.
-- Every skinned character in Three.js changes, including the Stage 1 identities: their parity is re-measured.
+- Every skinned character in Three.js changes, including the internal Stage 1 identities: their parity is re-measured.
 - DQS bulges at some joint angles (the "joint bulge"); Cycles already shows it, so parity is kept, but it is not
   removed.
 
@@ -155,9 +156,9 @@ e2e characters, posed. Values are p99 / max in mm.
 
 ### Before switching it on for a production
 
-1. Compare linear and dual quaternion on the reference scenes (the storyboard frames and the Stage 1 identities), with
-   the frames looked at.
-2. Re-measure the Stage 1 parity (C12).
+1. Compare linear and dual quaternion on the reference scenes (the storyboard frames and the internal Stage 1
+   identities), with the frames looked at.
+2. Re-measure the internal Stage 1 parity (C12).
 3. Record the decision. Only then change the default or call `applySkinningMode(root, 'dual-quaternion')` in the
    production runtime.
 

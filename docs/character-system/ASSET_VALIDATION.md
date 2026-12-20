@@ -1,7 +1,7 @@
 # Asset validation and safe import
 
-Stage 2 Part III. What an external asset must satisfy before Blender touches it, and what FAE refuses to do with
-it. Code: `src/engines/character/system/asset-import.ts` (pure readers), `src/pipeline/appearance.ts`
+Internal Stage 2 Part III (global stage 3). What an external asset must satisfy before Blender touches it, and what FAE
+refuses to do with it. Code: `src/engines/character/system/asset-import.ts` (pure readers), `src/pipeline/appearance.ts`
 (`validateAppearanceAssets`), `asset-registry.ts` (`registryIssues`), `assets.ts` (`assetPolicyIssues`). Tests:
 `tests/appearance.test.ts`, `tests/asset-registry.test.ts`.
 

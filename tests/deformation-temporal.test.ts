@@ -1,5 +1,5 @@
 /**
- * H1 regression (Stage III Part IV): the default correctives must be continuous in the pose.
+ * H1 regression (Stage III Part IV, global stage 4): the default correctives must be continuous in the pose.
  *
  * A corrective that is continuous changes its correction by less and less as the pose step gets smaller; one with a
  * switch keeps a jump of the same size however finely the motion is sampled. Each test sweeps a smooth one-parameter

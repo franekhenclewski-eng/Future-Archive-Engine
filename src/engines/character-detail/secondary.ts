@@ -1,6 +1,6 @@
 /**
- * Secondary dynamics of the head and of small accessories (Stage III Part V, §7): damped springs and pendulum chains
- * on the checkpointed timeline (timeline.ts), driven by per-frame bone frames.
+ * Secondary dynamics of the head and of small accessories (Stage III Part V, §7; global stage 4): damped springs and
+ * pendulum chains on the checkpointed timeline (timeline.ts), driven by per-frame bone frames.
  *
  * Approximate: kinematic/position-based secondary motion, not a physical simulation (APPROXIMATION_LABEL); every result
  * carries the label. Parts:

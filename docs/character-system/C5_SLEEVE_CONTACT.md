@@ -1,4 +1,4 @@
-# C5 — the remaining upper-arm failures (Stage 2 Part V, F3)
+# C5 — the remaining upper-arm failures (internal Stage 2 Part V, F3; global stage 3)
 
 After decision D1 (P0 v2), C5 (no skin poking through a garment in any test pose) still fails on four runs:
 e2e-01-helmet (male_worksuit01), e2e-02 (male_worksuit01, female_sportsuit01) and e2e-03 (female_casualsuit01).
@@ -84,8 +84,9 @@ arm, back), top to bottom e2e-02, e2e-03, e2e-01-helmet:
 - The garment's own sheets (sleeve and torso panel) interpenetrate when an arm hangs against the torso. Without
   collision this cannot be fixed by fitting, weights or clearance: each sheet follows its own bones correctly.
   Garment-to-garment and garment-to-body collision in a pose is cloth simulation or corrective shapes, i.e.
-  **Stage 3** (S3-2 body–garment contact and S3-3 garment layer collision in `STAGE3_DEPENDENCIES.md`). The same holds for the inner layer showing through
-  the work suit at the armpit (`layerPoke`).
+  **Stage III** (global stage 4; S3-2 body–garment contact and S3-3 garment layer collision in
+  `STAGE3_DEPENDENCIES.md`). The same holds for the inner layer showing through the work suit at the armpit
+  (`layerPoke`).
 - **Not done, on purpose:**
   - the stand pose was not changed (arms further out would hide the contact);
   - the tolerance was not raised;
@@ -94,4 +95,4 @@ arm, back), top to bottom e2e-02, e2e-03, e2e-01-helmet:
   count and add the own-cover measure for visible skin as a second figure. Judge C5 on visible skin that left its
   own cover, and report garment-sheet interpenetration as its own item instead of as skin poke-through. Under that
   definition the four runs would have 0 (e2e-02 work suit, e2e-03, helmet) and 1 (e2e-02 sports suit collar)
-  vertex. The interpenetration (`garmentVertsInsideSkin`, `layerPoke`) would stay a reported Stage 3 defect.
+  vertex. The interpenetration (`garmentVertsInsideSkin`, `layerPoke`) would stay a reported Stage III defect.

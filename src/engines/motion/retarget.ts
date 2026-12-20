@@ -1,7 +1,7 @@
 /**
- * Retargeting of the motion engine (Stage III Part IV, G3): a pose of one validated skeleton carried onto another
- * through the canonical joints of both skeletons' explicit mappings. Bone names never matter; a renamed rig works
- * through its own mapping and a rig without one is refused.
+ * Retargeting of the motion engine (Stage III Part IV, G3; global stage 4): a pose of one validated skeleton carried
+ * onto another through the canonical joints of both skeletons' explicit mappings. Bone names never matter; a renamed
+ * rig works through its own mapping and a rig without one is refused.
  *
  * Method. For every canonical joint both skeletons map, each target bone of the joint's chain takes the world-space
  * rotation delta (posed world rotation × rest world rotation⁻¹, the root's placement included) of the source bone at

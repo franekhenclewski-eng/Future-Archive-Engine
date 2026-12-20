@@ -1,5 +1,7 @@
 # Multi-layer clothing (Stage III Part II)
 
+Stage III Part II is work inside global stage 4.
+
 How the garment engine keeps an inner garment inside the one over it. The layer order comes from stated relations,
 never from where the meshes are. The fit that uses it is described in
 [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md); the decision is
@@ -28,10 +30,10 @@ base, underwear, t-shirt, shirt, trousers, sweater, jacket, coat, outer-protecti
 | `regions` | all | body regions the relation applies to |
 | `source` | `explicit` | `explicit` or `layer-class` |
 
-**Stage 2 garments.** A dressed export carries each item's `under` list from the Stage 2 fit report.
-`dressedRelations()` (`src/engines/physics/garment/dressed-solve.ts`) turns each entry into an explicit relation. The
-Stage 2 layers map to classes `base` → base, `mid` → shirt, `outer` → jacket (`STAGE2_LAYER`). Shoes are rigid in the
-fit: they are not moved, and the garments over them are kept above them.
+**Internal Stage 2 (global stage 3) garments.** A dressed export carries each item's `under` list from the
+internal Stage 2 fit report. `dressedRelations()` (`src/engines/physics/garment/dressed-solve.ts`) turns each entry into
+an explicit relation. The internal Stage 2 layers map to classes `base` → base, `mid` → shirt, `outer` → jacket
+(`STAGE2_LAYER`). Shoes are rigid in the fit: they are not moved, and the garments over them are kept above them.
 
 ## The order planner
 
@@ -97,8 +99,8 @@ add bounds to those heights.
 e2e-02 wears female_sportsuit01 (class base, material stretch) under male_worksuit01 (class jacket, material
 technical), with shoes02. Source: [garment-regressions.json](benchmarks/garment-regressions.json), check
 `female_sportsuit01.under.male_worksuit01.<pose>` in `runs[].poses[].c5`, vertex counts in
-`contact.before/after.male_worksuit01.layerPoke.female_sportsuit01`. The limit is the Stage 2 C5 limit, unchanged:
-at most 2 % of the 1691 covered inner vertices beyond 2 mm.
+`contact.before/after.male_worksuit01.layerPoke.female_sportsuit01`. The limit is the internal Stage 2 C5 limit,
+unchanged: at most 2 % of the 1691 covered inner vertices beyond 2 mm.
 
 | pose | as exported | after the fit | status after |
 | --- | --- | --- | --- |
@@ -124,7 +126,7 @@ at most 2 % of the 1691 covered inner vertices beyond 2 mm.
 - **Skin through either suit.** The skin checks of e2e-02 also improve; for example `female_sportsuit01.sit.pokeThrough`
   15.22 % → 0 % (test 'remaining failure 2 …'). See [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md).
 
-The Stage 2 handover lists this case as 124 vertices, 36.8 mm in sit
+The internal Stage 2 handover lists this case as 124 vertices, 36.8 mm in sit
 ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md)). The Part II measurement of the exported
 `sit` pose counts 117 of 1691 vertices, deepest 36.80 mm. This document does not reconcile the two counts.
 
@@ -146,13 +148,13 @@ before and after; violet markers are inner layer through outer.
 | e2e-02 | shoes02, female_sportsuit01, male_worksuit01 | 1 class-contradiction |
 | e2e-03 | shoes06, female_casualsuit01 | 1 class-contradiction |
 
-The contradiction is always the shoes. They are Stage 2 layer `outer`, mapped to class jacket, and the fit report
-states them under a suit of a lower class (shirt or base). The explicit relation is used; the issue is reported, not
-hidden. It changes no position. Every `shoes*.under.*` C5 check is 0 % before and after in all poses.
+The contradiction is always the shoes. They are internal Stage 2 layer `outer`, mapped to class jacket, and the fit
+report states them under a suit of a lower class (shirt or base). The explicit relation is used; the issue is reported,
+not hidden. It changes no position. Every `shoes*.under.*` C5 check is 0 % before and after in all poses.
 
 e2e-01-helmet reports no issue. Its suit, male_worksuit01, has material technical, which the dressed path gives to
-Stage 2 layer `outer` (`STAGE2_LAYER_MATERIAL`), so its class is jacket, the same class as its shoes. The planner
-reports `class-contradiction` only when the inner garment's class ranks above the outer one's (`layers.ts`).
+internal Stage 2 layer `outer` (`STAGE2_LAYER_MATERIAL`), so its class is jacket, the same class as its shoes. The
+planner reports `class-contradiction` only when the inner garment's class ranks above the outer one's (`layers.ts`).
 
 ## Limitations
 
@@ -168,7 +170,7 @@ reports `class-contradiction` only when the inner garment's class ranks above th
   test in [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md) and the collar-like and cuff-like edge test above.
 - **Self-collision.** A fold over a fold of the same garment is not simulated (DEFERRED; it needs a dynamic garment
   solve, not scheduled in a Part).
-- **Stage 2 classes are coarse.** Three Stage 2 layers map to three of the ten classes.
+- **Internal Stage 2 classes are coarse.** Three internal Stage 2 layers map to three of the ten classes.
 
 ## Not verified
 
@@ -178,8 +180,9 @@ reports `class-contradiction` only when the inner garment's class ranks above th
 | `collide` false (mask) and `regions` on a relation | NOT VERIFIED: implemented; no test solves with them |
 | `gapM` | enters the fingerprint (`tests/physics-garment-pipeline.test.ts`, 'change with every physical input'); its effect on a solve is NOT VERIFIED |
 | More than two cloth layers on a real character | NOT VERIFIED: no such export |
-| Classes other than base, shirt and jacket on a real character | NOT VERIFIED: the Stage 2 exports only use those |
+| Classes other than base, shirt and jacket on a real character | NOT VERIFIED: the internal Stage 2 exports only use those |
 | Inner layer through outer in a renderer | NOT VERIFIED: no renderer consumes the result (Part VI) |
 
-**Stage 2 boundaries.** The layer check is part of C5, which remains a Stage 2 technical failure; its limits are
-unchanged. Stage 2 is not accepted and not frozen; C7, C11 and C15 are not accepted. Not all Stage 2 gates pass.
+**Internal Stage 2 boundaries.** The layer check is part of C5, which remains an internal Stage 2 technical failure; its
+limits are unchanged. Internal Stage 2 is not accepted and not frozen; C7, C11 and C15 are not accepted. Not all
+internal Stage 2 gates pass.
