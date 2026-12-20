@@ -1,11 +1,13 @@
 /**
  * Output neutrality of kept frames (ADR-037): a shot encoded from its frame files (encodeShotFromFrames, the image2
  * demuxer) is byte-identical to the same frames streamed into ffmpeg (renderShot's image2pipe) with the same encoder
- * arguments and x264's threaded lookahead off. The threaded lookahead (x264's default) makes a streamed encode depend on
- * how fast frames arrive, so the reference streamed encode here is the deterministic one (deterministicX264); the default
- * arguments reading the same files are logged beside it, not asserted (short sequences match, 75 real Cycles frames did
- * not). The Cycles backend keeps its arguments as given: its encode is the one it made before. Proven per ffmpeg build:
- * each case logs encoderInfo() (version and -buildconf hash) next to its result.
+ * arguments: the deterministic ones (deterministicX264 with x264Capabilities: x264's threaded lookahead off, and its
+ * AVX-512 code off on an AVX-512 CPU). The threaded lookahead (x264's default) makes a streamed encode depend on how fast
+ * frames arrive, and x264's AVX-512 macroblock tree on what the encoder's memory held, so the reference streamed encode
+ * here is the deterministic one; the default arguments reading the same files are logged beside it, not asserted (short
+ * sequences match, 75 real Cycles frames did not). The Cycles backend keeps its arguments as given: its encode is the one
+ * it made before. Proven per ffmpeg build and CPU: each case logs encoderInfo() (version and -buildconf hash) and x264's
+ * CPU capabilities next to its result.
  *
  * Synthetic frames always run (ffmpeg); real Three.js frames of a testbed shot at draft and preview need Chromium
  * (skipped without it, as in CI until it has a Chromium job).
@@ -16,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { deterministicX264, encodeFromFramesArgs, encodeShotFromFrames, partialFile } from '../src/lib/media/encode-frames.js';
+import { deterministicX264, encodeFromFramesArgs, encodeShotFromFrames, parseX264Capabilities, partialFile, x264Capabilities } from '../src/lib/media/encode-frames.js';
 import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
 import { encoderInfo, ffmpeg, ffmpegPipe } from '../src/lib/media/ffmpeg.js';
 import { frameName } from '../src/lib/media/frames.js';
@@ -29,7 +31,8 @@ const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)
 
 /** The streamed path of renderShot (PNG bytes piped into ffmpeg, image2pipe) with deterministic x264 arguments. */
 async function encodeStreamed(pngs: Buffer[], fps: number, out: string): Promise<void> {
-  const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', ...deterministicX264(INTERMEDIATE_ARGS), '-r', String(fps), '-an', out]);
+  const x264 = deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities());
+  const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', ...x264, '-r', String(fps), '-an', out]);
   for (const png of pngs) if (!enc.stdin.write(png)) await new Promise((r) => enc.stdin.once('drain', r));
   enc.stdin.end();
   await enc.done;
@@ -40,6 +43,18 @@ async function encodeDefaultFromFiles(dir: string, count: number, fps: number, o
   await ffmpeg(['-framerate', String(fps), '-i', path.join(dir, 'f%04d.png'), '-frames:v', String(count), ...(scale ? ['-vf', scale] : []), ...INTERMEDIATE_ARGS, '-r', String(fps), '-an', out]);
 }
 
+/** Runs `f` with every ffmpeg it starts filling the memory it allocates with `pattern` (glibc's MALLOC_PERTURB_). */
+async function withHeapPattern<T>(pattern: number, f: () => Promise<T>): Promise<T> {
+  const before = process.env.MALLOC_PERTURB_;
+  process.env.MALLOC_PERTURB_ = String(pattern);
+  try {
+    return await f();
+  } finally {
+    if (before === undefined) delete process.env.MALLOC_PERTURB_;
+    else process.env.MALLOC_PERTURB_ = before;
+  }
+}
+
 function writeFrames(dir: string, pngs: Buffer[]): void {
   fs.mkdirSync(dir, { recursive: true });
   pngs.forEach((png, f) => fs.writeFileSync(path.join(dir, frameName(f)), png));
@@ -47,8 +62,9 @@ function writeFrames(dir: string, pngs: Buffer[]): void {
 
 async function gateRecord(label: string, a: string, b: string) {
   const e = await encoderInfo();
-  // the gate result names the ffmpeg build it holds for (byte identity is specific to one build)
-  console.log(`encode-equivalence ${label}: ${sha(a) === sha(b) ? 'identical' : 'DIFFERENT'} ${sha(a).slice(0, 16)} (${e.version}; buildconf ${e.buildconfHash})`);
+  const cpu = (await x264Capabilities()).join(' ') || 'unknown';
+  // the gate result names the ffmpeg build and x264's CPU code it holds for (byte identity is specific to both)
+  console.log(`encode-equivalence ${label}: ${sha(a) === sha(b) ? 'identical' : 'DIFFERENT'} ${sha(a).slice(0, 16)} (${e.version}; buildconf ${e.buildconfHash}; x264 cpu ${cpu})`);
 }
 
 describe('encode from frames: the per-run partial file and the arguments', () => {
@@ -75,6 +91,27 @@ describe('encode from frames: the per-run partial file and the arguments', () =>
     expect(deterministicX264(['-c:v', 'libx264', '-x264-params', 'sync-lookahead=4'])).toEqual(['-c:v', 'libx264', '-x264-params', 'sync-lookahead=4']);
     expect(deterministicX264(['-c:v', 'prores_ks'])).toEqual(['-c:v', 'prores_ks']);
   });
+
+  it('turns x264’s AVX-512 code off on an AVX-512 CPU, keeping the other capabilities x264 detects and an asm given', () => {
+    const avx512 = ['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512'];
+    const asm = 'asm=MMX2,SSE2Fast,SSSE3,SSE4.2,AVX,FMA3,BMI2,AVX2';
+    expect(deterministicX264(['-c:v', 'libx264', '-crf', '12'], avx512)).toEqual(['-c:v', 'libx264', '-crf', '12', '-x264-params', `sync-lookahead=0:${asm}`]);
+    expect(deterministicX264(['-c:v', 'libx264', '-x264-params', 'keyint=30'], avx512)).toEqual(['-c:v', 'libx264', '-x264-params', `keyint=30:sync-lookahead=0:${asm}`]);
+    expect(deterministicX264(['-c:v', 'libx264', '-x264-params', 'asm=0'], avx512)).toEqual(['-c:v', 'libx264', '-x264-params', 'asm=0:sync-lookahead=0']);
+    // no AVX-512 (or capabilities unknown, or another CPU family): x264 keeps the code it detects
+    for (const cpu of [avx512.slice(0, -1), [], ['ARMv8', 'NEON']]) expect(deterministicX264(['-c:v', 'libx264'], cpu)).toEqual(['-c:v', 'libx264', '-x264-params', 'sync-lookahead=0']);
+    expect(deterministicX264(['-c:v', 'prores_ks'], avx512)).toEqual(['-c:v', 'prores_ks']);
+    // the frames encode passes them on; the Cycles arguments stay as given
+    expect(encodeFromFramesArgs({ dir: '/f', fps: 30, count: 54, x264Cpu: avx512 }, '/o.mp4')).toContain(`sync-lookahead=0:${asm}`);
+    expect(encodeFromFramesArgs({ dir: '/f', fps: 30, count: 54, lookahead: 'as-given', x264Cpu: avx512 }, '/o.mp4').slice(8, -4)).toEqual([...INTERMEDIATE_ARGS]);
+  });
+
+  it('reads x264’s CPU capabilities from its log line', () => {
+    const log = '[libx264 @ 0x55d0c1a2b3c0] using cpu capabilities: MMX2 SSE2Fast SSSE3 SSE4.2 AVX FMA3 BMI2 AVX2 AVX512\n[libx264 @ 0x55d0c1a2b3c0] profile High, level 1.0';
+    expect(parseX264Capabilities(log)).toEqual(['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512']);
+    expect(parseX264Capabilities('[libx264 @ 0x1] using cpu capabilities: none!\n')).toEqual([]);
+    expect(parseX264Capabilities('Unknown encoder libx264')).toEqual([]);
+  });
 });
 
 describe.skipIf(!HAS_FFMPEG)('encode from frames: byte identity with the streamed encode (synthetic frames)', () => {
@@ -90,7 +127,7 @@ describe.skipIf(!HAS_FFMPEG)('encode from frames: byte identity with the streame
     expect(r.frames).toBe(24);
     expect(verified).toBe(partialFile(fromFrames, 'run-a'));
     expect(fs.existsSync(verified)).toBe(false);
-    await gateRecord('synthetic rgba 180x320 (streamed, lookahead off)', streamed, fromFrames);
+    await gateRecord('synthetic rgba 180x320 (streamed, deterministic arguments)', streamed, fromFrames);
     expect(sha(fromFrames)).toBe(sha(streamed));
     // the default arguments reading the same files: logged only (the threaded lookahead decides differently on longer
     // sequences, so equality here would be a property of this sequence, not of the encode)
@@ -112,6 +149,26 @@ describe.skipIf(!HAS_FFMPEG)('encode from frames: byte identity with the streame
     const b = path.join(tmp, 'extra-frames.mp4');
     await encodeShotFromFrames({ dir, fps: 30, count: 12, outFile: b, runId: 'run-a' });
     expect(sha(b)).toBe(sha(a));
+  });
+
+  // CI regression (pull request 18, run on 81af4c7): with x264's AVX-512 macroblock tree the bytes depended on memory the
+  // encoder allocated and never wrote, so the image2 and image2pipe processes (other heap histories) encoded the same
+  // frames differently. glibc's MALLOC_PERTURB_ fills that memory with a chosen byte: each pattern gave its own file
+  // before the fix. Discriminating on an AVX-512 CPU with glibc (as the CI runner); elsewhere it passes either way.
+  it('the encode does not depend on what the encoder’s memory held (x264’s AVX-512 macroblock tree)', async () => {
+    const pngs = Array.from({ length: 24 }, (_, f) => framePng(180, 320, f));
+    const dir = path.join(tmp, 'heap');
+    writeFrames(dir, pngs);
+    const fromFrames = async (pattern: number) => {
+      const out = path.join(tmp, `heap-${pattern}.mp4`);
+      await withHeapPattern(pattern, () => encodeShotFromFrames({ dir, fps: 30, count: pngs.length, outFile: out, runId: 'run-a' }));
+      return sha(out);
+    };
+    const first = await fromFrames(85);
+    expect(await fromFrames(170)).toBe(first);
+    const streamed = path.join(tmp, 'heap-streamed.mp4');
+    await withHeapPattern(1, () => encodeStreamed(pngs, 30, streamed));
+    expect(sha(streamed)).toBe(first);
   });
 
   it('Cycles-style RGB frames scaled to the run size: the Cycles encode is the one it made before', async () => {
@@ -175,7 +232,7 @@ describe.skipIf(!HAS_FFMPEG || !HAS_CHROMIUM)('encode from frames: byte identity
       await encodeStreamed(pngs, spec.format.fps, streamed);
       const fromFrames = path.join(tmp, `real-${q}-frames.mp4`);
       await encodeShotFromFrames({ dir, fps: spec.format.fps, count: pngs.length, outFile: fromFrames, runId: 'run-a' });
-      await gateRecord(`three.js ${q} S03 ×12 (streamed, lookahead off)`, streamed, fromFrames);
+      await gateRecord(`three.js ${q} S03 ×12 (streamed, deterministic arguments)`, streamed, fromFrames);
       expect(sha(fromFrames)).toBe(sha(streamed));
       // logged only, as for the synthetic frames
       const byDefault = path.join(tmp, `real-${q}-default.mp4`);

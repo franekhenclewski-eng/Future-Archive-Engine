@@ -21,7 +21,7 @@ import { buildTimeline } from '../src/core/timeline.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import { renderShotFrames, type RuntimeSession } from '../src/engines/render/host/index.js';
 import { blenderLine } from '../src/engines/cycles/render-shot.js';
-import { deterministicX264 } from '../src/lib/media/encode-frames.js';
+import { deterministicX264, x264Capabilities } from '../src/lib/media/encode-frames.js';
 import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
 import { ffmpegPipe } from '../src/lib/media/ffmpeg.js';
 import { FRAME_RESUME_CAPABLE, FrameFailedError, frameName, prepareFrames, readManifest, type FrameSetSpec } from '../src/lib/media/frames.js';
@@ -101,7 +101,7 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect(ref.frameSet).toMatchObject({ mode: 'png', count: TOTAL, reused: 0, rendered: TOTAL });
     expect(ref.frameSet!.encoder?.version).toMatch(/^ffmpeg version/);
     const refSha = ref.sha256;
-    // the deterministic streamed encode of the same frames (renderShot's pipe, x264 lookahead off) is the same file
+    // the deterministic streamed encode of the same frames (renderShot's pipe, deterministicX264) is the same file
     const streamed = path.join(tmp, 'streamed.mp4');
     const enc = ffmpegPipe([
       '-f',
@@ -112,7 +112,7 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
       'png',
       '-i',
       '-',
-      ...deterministicX264(INTERMEDIATE_ARGS),
+      ...deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities()),
       '-r',
       String(spec.format.fps),
       '-an',

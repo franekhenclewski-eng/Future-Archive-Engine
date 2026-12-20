@@ -8,6 +8,25 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Kept frames: the encode no longer depends on x264's uninitialized memory
+
+- CI of pull request 18 failed two cases of `tests/encode-equivalence.test.ts`: the same 24 frames encoded from files
+  and streamed, both with x264's lookahead off, gave two files. x264 164 r3108 on an AVX-512 CPU reads memory it never
+  wrote in its AVX-512 macroblock-tree code, so its bytes followed the encoder's heap (glibc `MALLOC_PERTURB_` 1, 85
+  and 170: three files; `mbtree=0`, AVX-512 off or no asm: one). `deterministicX264` now also turns x264's AVX-512 code
+  off when x264 detects it (`asm=` with the other capabilities, read once per ffmpeg binary by `x264Capabilities()`);
+  `encodeShotFromFrames` passes them for Three.js frames, and Cycles keeps its arguments as given. Frame persistence
+  stays off by default; no shot key changes. New case: encodes under three heap fills give one file
+  ([ADR-037](docs/production/adr/ADR-037-frame-persistence.md)).
+
+### Shot-selection test: the preflight's Chromium probe is faked with the render stage
+
+- `tests/pipeline-shot-selection.test.ts` fakes the render stage but ran the real preflight, which refuses a `--shot`
+  run that reaches render when Playwright's Chromium is missing (`tools.chromium`). CI's `static-and-unit` job has no
+  Chromium, so the run ended `failed` there. The test now fakes `defaultProbes.chromium` too, and a new test pins the
+  refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
+  The preflight itself is unchanged.
+
 ### Secret scan: three false positives in Part VI history
 
 - The `secret-scan` job (gitleaks 8.30.1) reported 12 `generic-api-key` matches in Part VI commits: 10 Rapier state
