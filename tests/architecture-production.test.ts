@@ -138,8 +138,11 @@ const RUN = [
   'body-generation',
   'cache',
   'catalogue',
+  'character-plan',
+  'character-production',
   'character-qc',
   'clean',
+  'continuity',
   'deliver',
   'derive',
   'dir-lock',
@@ -159,6 +162,7 @@ const RUN = [
   'policy',
   'preflight',
   'production',
+  'production-plan',
   'queue',
   'reference-measurements',
   'render-config',
@@ -175,12 +179,8 @@ const RUN = [
 
 /** Modules a production may load or not: behind a command or tool, or a production module a run does not call yet. */
 const COMMAND: Record<string, string> = {
-  'production-plan': 'the production plan of src/cli/production-plan.ts (X5); src/pipeline/continuity.ts reads it',
   'renderer-comparison': 'the renderer comparison suite of src/cli/renderer-compare.ts, bench-render and parity (X3)',
   'visual-evidence': 'the visual evidence register of src/cli/visual-evidence.ts (X6)',
-  continuity: 'continuity across shots, src/cli/continuity.ts (X12); X17 adds its QC check to a run',
-  'character-production': 'character preparation through the production contract (X2); X17 calls it from the render stage',
-  'character-plan': 'the character plan from production data, validation mode only (X13); X17 records it in a run',
 };
 
 /** Validation harnesses: no production loads them. */
