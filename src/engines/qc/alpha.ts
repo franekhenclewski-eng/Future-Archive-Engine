@@ -1,9 +1,9 @@
 /**
  * Transparency in kept frames (docs/production/VISUAL_QC.md). Kept Three.js frames are RGBA PNGs
- * (src/pipeline/shot-render.ts, `channels: 'rgba'`) and the encode to yuv420p drops their alpha, keeping each pixel's
- * stored colour, so a hole in the picture (a mesh that did not draw, a clear colour with alpha 0, a material that
- * writes alpha) is not seen as a hole in the film: it shows whatever colour the renderer stored there. `alphaStats`
- * measures, per frame, the share of pixels whose alpha is below 255, and names the worst frame.
+ * (src/pipeline/render-backends/threejs.ts, `channels: 'rgba'`) and the encode to yuv420p drops their alpha,
+ * keeping each pixel's stored colour, so a hole in the picture (a mesh that did not draw, a clear colour with alpha
+ * 0, a material that writes alpha) is not seen as a hole in the film: it shows whatever colour the renderer stored
+ * there. `alphaStats` measures, per frame, the share of pixels whose alpha is below 255, and names the worst frame.
  *
  * Report-only: it gives numbers, no verdict, and production QC does not call it (VISUAL_QC.md gives the path to
  * activation). Decoding is ffmpeg's (`format=rgba,alphaextract`): an image without an alpha channel reads as opaque.

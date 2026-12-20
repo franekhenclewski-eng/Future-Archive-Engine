@@ -14,6 +14,13 @@ motion QC with conservative recovery, the `fae.motion.track/1` contract, and one
 `PRODUCTION_STAGES_USE_MOTION` is false (renderer integration is Stage III Part VI, global stage 4), and every mode but
 `disabled` is refused for the protected productions (ARCHIVE 001–003). It never writes a character's files.
 
+**How it is switched** ([ADR-048](../production/adr/ADR-048-engine-activation.md)). The manifest's `activation` is
+`run-mode`: the mode is the `--mode` flag of `npm run motion -- scenario` or `sheet`, else `FAE_MOTION`, else `disabled`
+(`resolveRunMode` in `src/core/run-mode.ts`; an unknown mode is an error, never a fallback). Its `production: false` is
+the value `PRODUCTION_STAGES_USE_MOTION` reads, so `production-opt-in` stays refused until a production stage consumes
+the engine; [docs/motion/README.md](../motion/README.md) is what opens it. `npm run fae -- engines` prints the switch,
+the state now, whether a production consumes the engine and that document.
+
 ## Public interface (`src/engines/motion/index.ts`)
 
 | Module | Main exports |

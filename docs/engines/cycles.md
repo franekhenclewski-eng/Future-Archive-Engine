@@ -152,6 +152,21 @@ docs/character-visual/07-production-integration.md.
   shot with its own error (`ffmpeg exited <code>` and the end of its output). A decode that fails is reported as
   `graded encode failed (decode <code>)` with the end of the decoder's output; a decoder that cannot be started has
   the code -1 and the error of the start.
+- Kept frames go through the shared frames library (`src/lib/media/frames.ts`, ADR-037: `frames.json` of schema
+  `fae.frames/2`; the frame folder and the frame key are unchanged, and a version-1 manifest is still read). A changed
+  input discards every frame and logs `cycles frames discarded: the render inputs changed` with the inputs that changed.
+  A frame Blender fails in is recorded as failed (`cycles frame failed`), and the shot fails with `FrameFailedError`
+  once one frame has failed `FRAME_ATTEMPTS` (3) times. A frame drawn again that gives another picture than the
+  recorded one logs `nondeterministic frame <shot>/<frame>` (pictures are compared, not files: Blender writes the
+  render time into every PNG).
+- An abort (`fae cancel`, an interrupted run) stops a Blender that is drawing: `runBlender` takes the job's signal and
+  sends SIGTERM, then SIGKILL if Blender is still running `BLENDER_KILL_GRACE_MS` (3 s) later. `renderShotCycles` reads
+  the signal before the scene is built, before Blender starts and after it ends. An aborted render logs
+  `cycles: Blender stopped by the abort` (frames finished, of how many, the signal) and throws the abort reason; the
+  frames Blender finished are recorded and flushed, and the frame it was drawing is not recorded as failed.
+- The scene diagnostics of a Cycles shot are the runtime's (`buildSceneContract` keeps what `RuntimeSession.load`
+  reports): the run logs `cycles shot scene` (meshes, triangles, lights, runtime errors) and warns
+  `tracks reference unknown controls`, as the Three.js backend does for its own shots.
 
 ## Tests
 
@@ -162,6 +177,18 @@ docs/character-visual/07-production-integration.md.
   Blender version and the adapter facts; they do not change with parity-only modules, or with comments and pin
   order in the fetch script.
 - `tests/cycles-resume.test.ts`: frame-level resume (PNG integrity, frame folder, resume key, GLB content hash).
+- `tests/cycles-frames.test.ts`: kept frames through the frames library, driven by a stand-in Blender: resume after a
+  failure, failed-frame tracking up to `FRAME_ATTEMPTS`, a changed input, report reuse, a selected-frame re-render, a
+  folder re-prepared by another writer and an abort; the cases that reach the encode need ffmpeg (skipped without it).
+- `tests/cycles-abort.test.ts` (stand-in Blender) and `tests/cycles-abort-blender.test.ts` (the production Blender
+  5.0.1 with the MakeHuman assets and ffmpeg; skipped without them): an abort stops Blender within seconds, the render
+  throws the abort reason, the finished frames are kept, none is recorded as failed, and a second render draws only
+  the rest.
+- `tests/cycles-stop.test.ts`: the render stage hands the job's signal through `renderOneShot` to
+  `renderShotCycles`, which reads it before the scene is built, before Blender starts and after it ends (fakes: no
+  browser, Blender or ffmpeg).
+- `tests/cycles-diagnostics.test.ts`: a Cycles shot reports the runtime's scene diagnostics, and QC's `scene` check
+  reads them (needs ffmpeg; skipped without it).
 - `tests/ffmpeg-pipe.test.ts`: the look grade against an encoder that cannot write its output, a frame that cannot be
   graded (no ffmpeg process is left), a decode that fails and a decoder that cannot be started; a graded encode that
   succeeds holds every frame.
@@ -178,6 +205,22 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.8.2 — Stage III Part VI (global stage 4). Contract unchanged.
+  - Kept frames through the shared frames library (WP4, ADR-037): `frames.json` of schema `fae.frames/2` with
+    failed-frame records (`FRAME_ATTEMPTS`), the changed inputs of a discarded set logged, selected frames rendered
+    again (`frameRange`), and pictures compared instead of files; `resume.ts` re-exports the library's names. The
+    frame key and the frame folder are unchanged, and the encode keeps the arguments Cycles always used
+    (`lookahead: 'as-given'`), so the intermediates are the bytes the backend made before (ADR-037, "A real Cycles
+    shot").
+  - X1: an abort stops Blender while it draws (`runBlender` `signal`, SIGTERM, then SIGKILL after
+    `BLENDER_KILL_GRACE_MS`); before, an aborted render waited until Blender had drawn every frame of the shot. A
+    Cycles shot returns the runtime's scene diagnostics; before, it returned placeholders (no meshes), so QC's `scene`
+    check failed every film with a Cycles shot as an empty scene.
+  - Fixes: the look grade's encoder that exits early fails the shot with its own error; Blender's failure message is
+    cut by `outputTail`; `seated_legs` (`acting.py`) reports a seat far below the floor point as too low instead of
+    stopping the build with a math domain error; `identity_asset.reference_pose` raises when the palm twist does not
+    converge. The `acting.py` change moves the adapter source hash and the identity source hash, so cached Cycles
+    shots render again and identity assets are rebuilt. The engine version is not in the shot salt (`cyclesSalt`).
 - 0.8.1 — Blender 5.0 compatibility of the animation code: Blender 5.0 removed `Action.fcurves` (slotted actions keep
   the F-curves in layers → strips → the channelbag of a slot), and `locomotion.animate` and the parity `neutral` pass
   read it, so on the production Blender 5.0.1 every Cycles shot with a walking character and the `neutral` pass
