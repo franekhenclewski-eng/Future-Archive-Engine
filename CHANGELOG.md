@@ -8,6 +8,14 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Secret scan: three false positives in Part VI history
+
+- The `secret-scan` job (gitleaks 8.30.1) reported 12 `generic-api-key` matches in Part VI commits: 10 Rapier state
+  hashes (24 hex digits) in `docs/physics/benchmarks/jolt-vs-rapier.json`, a generator-source cache key in
+  `tests/body-generation-reuse.test.ts` and the run-lock UUID of a fixture in `tests/cancel.test.ts`. None is a
+  credential. `.gitleaks.toml` allows each by its file and its exact match (condition AND), so another value in the
+  same file or on the same line is still reported; a scan with planted keys in those files still finds them.
+
 ### Stage labels aligned with the global roadmap
 
 - Every stage label in the repository now follows docs/GLOBAL_ROADMAP.md, the one source for the nine global stages.

@@ -153,7 +153,10 @@ true and says who can change it.
   `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression
   (by property, index or whole context) in a `run:` script, dispatch inputs validated before use, steps in a layout
   the checks can read, the gitleaks pin equal to `config/resources.json`, and grouped Dependabot entries.
-- **`.gitleaks.toml`:** gitleaks' default rules plus one allowlist entry for the fixture cache keys.
+- **`.gitleaks.toml`:** gitleaks' default rules plus allowlist entries for known false positives, each with its
+  reason: the fixture cache keys, and three exact matches of the `generic-api-key` rule, each bound to one file
+  (Rapier state hashes in the Jolt benchmark record, generator-source cache keys in a test, a run-lock UUID in a
+  test). Any other value in those files is still reported.
 - **`tests/repo-hygiene.test.ts`** (runs in `npm run check`, so it guards commits whether or not Actions runs):
   no `.env` files, local settings, keys or certificates, output folders, heavy media or files over 1 MiB tracked;
   no credential-shaped strings, npm registry credentials, agent scratch paths, personal home paths (macOS, Linux,
