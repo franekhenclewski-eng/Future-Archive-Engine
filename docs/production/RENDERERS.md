@@ -108,7 +108,20 @@ Cycles over Three.js luminance per region, the last complete 4.5.17 run (`202612
 reference library was first recorded from) against this record's 5.0.1 run (M3 `20261218-222451`). A ratio of 1 is
 equal brightness; above 1 Cycles is brighter.
 
-⟨lookref table⟩
+| Shot | Scene (look) | Frame | Figure | Set | Reflective |
+|---|---|---|---|---|---|
+| S01 | laboratory (`lab-clean@1.1.0`) | 0.82 → 0.81 | 0.82 → 0.82 | 0.74 → 0.74 | 0.95 → 0.95 |
+| S02 | suit character (`cold-scifi@1.1.0`) | 0.67 → 0.67 | 0.65 → 0.65 | 0.70 → 0.70 | 0.79 → 0.79 |
+| S03 | metal and glass (custom look) | 0.49 → 0.49 | — | — | 0.56 → 0.56 |
+| S04 | volumetric corridor (`low-key-mystery@1.1.0`) | 0.83 → 0.83 | 0.41 → 0.43 | 0.97 → 0.97 | 2.21 → 2.16 |
+| S05 | dramatic multi-light (`emergency-alert@1.1.0`) | 0.48 → 0.48 | 0.38 → 0.37 | 0.67 → 0.67 | 0.88 → 0.88 |
+| S06 | material close-up (`warm-interior@1.1.0`) | 0.62 → 0.62 | — | — | 0.79 → 0.79 |
+| S07 | depth of field and composition (`practical-glow@1.1.0`) | 0.72 → 0.72 | 0.65 → 0.65 | 0.82 → 0.83 | 6.25 → 6.50 |
+| S08 | multi-light with reflections (`rim-silhouette@1.1.0`) | 2.15 → 2.15 | 1.63 → 1.64 | 2.38 → 2.39 | 1.29 → 1.30 |
+| S09 | direct vs indirect light (`noir-contrast@1.1.0`) | 0.91 → 0.91 | 0.91 → 0.91 | 1.44 → 1.44 | 2.22 → 2.22 |
+| S10 | colour grading (`exterior-day@1.1.0`) | 1.34 → 1.34 | 1.11 → 1.10 | 1.79 → 1.79 | 0.79 → 0.80 |
+| S11 | industrial (`industrial-dust@1.1.0`) | 0.56 → 0.56 | 0.47 → 0.47 | 0.58 → 0.58 | 0.59 → 0.59 |
+| S12 | night exterior (no look) | 1.64 → 1.64 | 0.28 → 0.28 | 1.87 → 1.87 | 2.05 → 2.05 |
 
 Everything moved by at most 0.02 except the reflective regions of S07 (6.25 → 6.50: the practical-glow scene's glossy
 surfaces, Cycles brighter still) and S04 figure (0.41 → 0.43), and the colour difference of S03's reflective region
@@ -226,4 +239,24 @@ describe the code; a different runtime or adapter source means M1–M5 run again
 
 ### 10.3 How to re-check
 
-⟨recheck⟩
+Every run of §10.1 is one command; run them on scratch copies of the testbeds (`FAE_PROJECTS_DIR`, `FAE_OUTPUT_DIR`
+outside `projects/` and `output/`), one Blender at a time, and record `cat /proc/loadavg` beside every timing.
+
+1. **The fingerprints first.** If the runtime bundle or `cyclesSourceHash` differs from §10.2, M1–M5 run again; if
+   only the Blender version differs (`config/blender.json`), all of §10.1 runs again (a Blender upgrade is a
+   re-baseline, §8).
+2. **The suite.** `npx tsx src/cli/renderer-compare.ts --quick` runs M1–M5 and writes the §3 table
+   (`--reuse=<run dir>,…` reads runs made separately instead of rendering them again). Exit code 0 means every step
+   reported and parity's total pair is acceptable.
+3. **A parity verdict.** `npx tsx src/cli/parity.ts --verdict=<run dir>` classifies a run against the current
+   `config/parity-known.json` without rendering. A `regression` or `new` category is investigated to a cause (the
+   same commit on the previous Blender with `FAE_BLENDER`, as §4.1 did); it is never absorbed by a limit, and an entry
+   is re-recorded only with its cause and a link to the section that shows it.
+4. **The reference scenes.** `npx tsx src/cli/reference-library.ts check <lookref run dir>`: *matches* for every
+   scene, or the deviations it prints.
+5. **The costs and effects** (§5, §6): `bench-render`, `lookdev-cycles` (four profiles), `cycles-sampling`,
+   `cycles-temporal`, `build-cache-bench`, with the arguments of §10.1; their history lines in
+   `docs/benchmarks/history.jsonl` are comparable with the ones cited here when machine, software and fingerprints
+   match ([../BENCHMARKING.md](../BENCHMARKING.md)).
+6. **The pictures.** Open the sheets the commands write and compare them with §9; a description is agent inspection
+   until the owner accepts it.
