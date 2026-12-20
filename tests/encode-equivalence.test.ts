@@ -29,11 +29,14 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-encode-eq-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
-/** The streamed path of renderShot (PNG bytes piped into ffmpeg, image2pipe) with deterministic x264 arguments. */
+/**
+ * The streamed path of renderShot (PNG bytes piped into ffmpeg, image2pipe) with deterministic x264 arguments, fed as
+ * renderShot feeds it: ffmpegPipe's write, which rejects with ffmpeg's error once ffmpeg has exited.
+ */
 async function encodeStreamed(pngs: Buffer[], fps: number, out: string): Promise<void> {
   const x264 = deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities());
   const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', ...x264, '-r', String(fps), '-an', out]);
-  for (const png of pngs) if (!enc.stdin.write(png)) await new Promise((r) => enc.stdin.once('drain', r));
+  for (const png of pngs) await enc.write(png);
   enc.stdin.end();
   await enc.done;
 }
@@ -248,6 +251,15 @@ describe.skipIf(!HAS_FFMPEG)('encode from frames: byte identity with the streame
     expect(fs.readFileSync(out, 'utf8')).toBe('the previous intermediate');
     expect(fs.existsSync(partialFile(out, 'run-b'))).toBe(false);
   });
+
+  // Graphify P18-7 (pull request 18, review 3 of 1e26298): the reference streamed encode waited for 'drain' after a full
+  // pipe, and a pipe whose reader has exited never drains, so an ffmpeg that failed mid-input left the test waiting for
+  // its timeout instead of failing with ffmpeg's error. ffmpeg reads the start of its input, then cannot open its output
+  // and exits while the 120 frames (16 MB) are still being written; 24 frames (3.2 MB) were all read before the exit.
+  it('the streamed reference encode fails with ffmpeg’s error when ffmpeg exits before its input ended', async () => {
+    const pngs = Array.from({ length: 120 }, (_, f) => framePng(180, 320, f));
+    await expect(encodeStreamed(pngs, 30, path.join(tmp, 'no-such-directory', 'streamed.mp4'))).rejects.toThrow(/^ffmpeg exited \d+\n[\s\S]*No such file or directory/);
+  }, 20_000);
 });
 
 // Real runtime frames: the bytes a production render hands ffmpeg, at the two tiers kept frames will be used first.

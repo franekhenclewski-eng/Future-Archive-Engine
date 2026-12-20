@@ -118,7 +118,7 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
       '-an',
       streamed,
     ]);
-    for (let f = 0; f < TOTAL; f++) if (!enc.stdin.write(framePng(draft.width, draft.height, f))) await new Promise((r) => enc.stdin.once('drain', r));
+    for (let f = 0; f < TOTAL; f++) await enc.write(framePng(draft.width, draft.height, f)); // rejects with ffmpeg's error once it has exited
     enc.stdin.end();
     await enc.done;
     expect(fileSha(streamed)).toBe(refSha);
