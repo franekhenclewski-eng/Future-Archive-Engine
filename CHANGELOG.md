@@ -174,11 +174,11 @@ numbered section means it is not tagged; tags and releases are the owner's.
   nor a take (the stage failed with "No recorded voice for line S01-0"); on a case-insensitive file system the audio
   stage's `existsSync` would find it and the preflight's listing would not (read from the code, not run here). One
   helper, `voiceRecordings()` (audio engine 2.0.1, contract 1.1.0, additive), now names a line's recording and the
-  takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` is no line's recording on any
-  file system). Tests: `tests/preflight.test.ts` "a line recorded with an upper-case extension (S01-0.WAV) is that
-  line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an upper-case
-  extension, and the preflight agrees on every name". `NARRATION_VERSION` is unchanged (accepted edge case): a line
-  cut from a take and cached by the old code, for a project that also has such a file, would be reused until the
+  takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` was then no line's recording on
+  any file system; see P18-10). Tests: `tests/preflight.test.ts` "a line recorded with an upper-case extension
+  (S01-0.WAV) is that line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an
+  upper-case extension, and the preflight agrees on every name". `NARRATION_VERSION` is unchanged (accepted edge case):
+  a line cut from a take and cached by the old code, for a project that also has such a file, would be reused until the
   files in `voice/` change; that needs a cache made in the same container, and no project has a `voice/` folder.
 - P18-2, STILL_OPEN (fixed): the Jolt adapter restored a snapshot of a changed world with the same id and body and joint
   counts (other gravity, a resized body). The snapshot header now carries a hash of the whole parsed spec and `restore`
