@@ -71,8 +71,8 @@ checks the format of this file.
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
-  `9aa19c5`) and reviews 1 to 4 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`): 235 findings as Graphify
-  counted them, in 198 rows. A row is one distinct finding (a row whose text is
+  `9aa19c5`) and reviews 1 to 5 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`): 238 findings as
+  Graphify counted them, in 201 rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
@@ -113,11 +113,30 @@ Claims raised more than once. Check a new finding against this table first.
 
 Stage III Part VI (global stage 4), intermediate: production orchestration, packages X1 to X13, X15 and X16, and the
 Jolt adapter. Graphify's first review covered only part of the change, its findings were on its own review page and
-in its check run but in no review comment on GitHub, and its next three reviews looked only at what was pushed after
+in its check run but in no review comment on GitHub, and its next four reviews looked only at what was pushed after
 the one before; so no review of this pull request is a complete audit of it. Our triage of reviews 1 to 3 is in the
 pull request comment
-[7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037), and of
-review 4 in [7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245).
+[7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037), of
+review 4 in [7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245),
+and of review 5 in [7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529).
+
+### Review 5 of `d273efd`
+
+Reviewed SHA `d273efdd5454d0f6743f6efabacd6c5083b860d0`, requested in our comment 7892263491. No inline review;
+summary review 6430381021, rewritten for this commit (its `commit_id` still names `87449b1`), which carries P18-11 to
+P18-13; check run 156333117517 ("Graphify", success): 3/5, "review before merging", high impact, "2 P2, 1 P3 bugs";
+formal verification 1 of 2 changed functions verified (1 vacuous: `preflightDetail`). Graphify looked for new problems
+only in what was pushed since `98971f4`: 6 of 6 changed files inspected, 237 changed files that were unchanged since
+then not reviewed again, 75 non-source files not reviewed, and 3 earlier findings not re-checked ("3 not re-checked");
+its review tool reports the coverage as incomplete. Tests were not run by Graphify. Graphify reported 3 findings (2 P2
+risks, 1 P3 nit), all in `voiceRecordings`, which this pull request added (`a45e465`). Test titles of this review are
+quoted as they read at `e9c4127`.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-11 | `src/engines/audio/tts/voice-files.ts`:30, `voiceRecordings` | A `voice` path that is a file, not a folder, makes `voiceRecordings` throw instead of answering that there are no recordings, so the preflight and the recorded provider fail | STILL_OPEN | Reproduced at `d273efd` with a probe (kept in a scratch copy, not committed): the preflight's `recordedTakes` threw `ENOTDIR`, the `file` provider's `available()` answered `true`, and its `prepare` threw `ENOTDIR`. Fixed in `e9c4127`: `voiceRecordings` reads `voice/` only when it is a folder, and the provider's availability uses the same function, so both say the project has no `voice/` folder; audio engine 2.0.3; shot keys unchanged. Test `tests/voice.test.ts` "a voice path that is a file, not a folder, holds no recordings: the preflight and the recorded provider say so instead of throwing" (fails on the old code with `ENOTDIR`) | [comment 7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529) | n/a |
+| P18-12 | `src/engines/audio/tts/voice-files.ts`:30, `voiceRecordings` | A folder named like a recording (`voice/S01-0.wav/`) counts as that line's recording, so the preflight passes and the audio stage fails on it | STILL_OPEN | Reproduced at `d273efd` with the same probe: the preflight answered "a recording for each of the 1 line(s)", and the provider's `synthesize` failed in ffmpeg ("Error opening input: Is a directory"). Fixed in `e9c4127`: a name counts as a recording only when it is a file or a link to one; a broken link does not. Test "a folder named like a recording is neither a line file nor a take; a link to a file is a recording, a broken link is not" (fails on the old code: `expected 'S01-0.wav' to be undefined`) | [comment 7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529) | n/a |
+| P18-13 | `src/engines/audio/tts/voice-files.ts`:31, `voiceRecordings` (its description, lines 19 to 26) | The description says `undefined` is returned when the folder has no recordings, but an empty `voice/` folder gives a value with no line file and no takes | STILL_OPEN (description only) | Fixed in `e9c4127` by correcting the description; the code is kept, and Graphify's suggested change (return `undefined` for a folder without recordings) is not taken. No caller reads the value as "has recordings": they ask `lineFile(id)` and `takes[0]`, and the preflight then names the missing lines ("no recording for 1 of 1 line(s) (S01-0) and no continuous take") instead of saying that the project has no `voice/` folder, which would be false. Test "an empty voice folder is a folder without recordings: no line file and no take, and the preflight names the missing lines" pins the kept behaviour (it passes on the old code too) | [comment 7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529) | n/a |
 
 ### Review 4 of `98971f4`
 
@@ -903,8 +922,9 @@ FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left this list, 
 6, reproduced at HEAD and fixed in `4eb1048`, `d6e14f3` and `b16177e`, and R15-2, fixed in `2fbd3d9`.
 R8-P1-production-447 and R10 are reproduced at HEAD with no fix in this history, and C-24 item 16 waits for the owner's
 decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of pull request 18 entered
-this list: P18-1 to P18-7, P18-9 and P18-10 are each fixed with a regression test, P18-8 is a false positive, and the
-inline threads of P18-8 and P18-9 have our replies and are resolved (2026-12-20).
+this list: P18-1 to P18-7 and P18-9 to P18-12 are each fixed with a regression test, P18-13 is a corrected description
+with a test that pins the kept behaviour, P18-8 is a false positive, and the inline threads of P18-8 and P18-9 have
+our replies and are resolved (2026-12-20); P18-11 to P18-13 have no inline thread.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|

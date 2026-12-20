@@ -8,6 +8,23 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Graphify review 5 of pull request 18 (d273efd)
+
+- P18-11 and P18-12, STILL_OPEN, fixed in `e9c4127`: `voiceRecordings` treated any path named `voice` as the folder of
+  recordings and any name with a recording's extension as a recording. A `voice` that is a file made the preflight and
+  the audio stage throw (`ENOTDIR`) while the `file` provider called itself available, and a folder named like a
+  recording (`voice/S01-0.wav/`) passed the preflight as the line's recording before the audio stage failed on it
+  ("Is a directory"). It now reads `voice/` only when it is a folder, and counts a name only when it is a file or a
+  link to one (a broken link is not); the provider's availability uses the same function. Audio engine 2.0.3 (contract
+  unchanged); no shot key changes, and `NARRATION_VERSION` is unchanged for the same reason as P18-1 (no project has a
+  `voice/` folder). Tests: `tests/voice.test.ts` "a voice path that is a file, not a folder, holds no recordings: the
+  preflight and the recorded provider say so instead of throwing" and "a folder named like a recording is neither a
+  line file nor a take; a link to a file is a recording, a broken link is not" (both fail on the old code).
+- P18-13, STILL_OPEN (description only), corrected in `e9c4127`: the description of `voiceRecordings` said it returns
+  `undefined` for a folder without recordings; it returns a value with no line file and no takes, and that is kept, so
+  the preflight names the missing lines instead of saying there is no `voice/` folder. Test: "an empty voice folder is a
+  folder without recordings: no line file and no take, and the preflight names the missing lines".
+
 ### Kept frames: the encode no longer depends on x264's uninitialized memory
 
 - CI of pull request 18 failed two cases of `tests/encode-equivalence.test.ts`: the same 24 frames encoded from files
