@@ -660,6 +660,25 @@ describe('render stage on the job graph', () => {
     expect(usedBy).toEqual({ researcher: ['S01:threejs:procedural'], operator: [], security: ['S02:cycles:cinematic-build'] });
   });
 
+  it('draws and keys each shot with the models the preparation returned, and only a Three.js shot of their cast', async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const seen: Record<string, { key: string; models?: Record<string, string> }> = {};
+    const prepared = { researcher: 'researcher-model-under-test', security: 'security-model-under-test' };
+    const w = world({ backends: (spec) => Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S02' ? CYCLES : ({ backend: 'threejs' } as ShotBackend)])) });
+    await renderStage(ctx, {
+      ...w.deps,
+      prepareCharacters: async (spec, o) => ({ ...(await prepareCharacters(spec, o)), models: prepared }),
+      renderShot: (c, id, s, p, f, aux) => ((seen[id] = { key: aux.key, models: aux.models }), w.deps.renderShot!(c, id, s, p, f, aux)),
+    });
+    // S01 casts the researcher (Three.js); S02 casts security but Cycles builds its own; S03 casts no one
+    expect(seen.S01.models).toEqual({ researcher: prepared.researcher });
+    expect(seen.S02.models).toBeUndefined();
+    expect(seen.S03.models).toBeUndefined();
+    expect(seen.S01.key).toBe(visualShotKey(ctx.spec, 'S01', RUNTIME, 'draft', { models: { researcher: prepared.researcher } }));
+    expect(seen.S01.key).not.toBe(visualShotKey(ctx.spec, 'S01', RUNTIME, 'draft'));
+    expect(seen.S03.key).toBe(visualShotKey(ctx.spec, 'S03', RUNTIME, 'draft'));
+  });
+
   it("stops with the preparation's error, unchanged, before any browser opens or any shot renders", async () => {
     const { ctx } = scratchRun({ workers: 1 });
     const refusal = new CharacterPreparationError(ID, [{ cast: 'researcher', field: 'cast[].body', reason: 'refused under test', remedy: 'remove it' }]);
