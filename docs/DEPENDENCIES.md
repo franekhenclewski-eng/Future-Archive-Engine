@@ -18,7 +18,7 @@ Policy:
 | `overrides.sharp` | `0.35.6` | `@huggingface/transformers` 3.8 asks for `^0.34`, which has libvips/libheif/librsvg CVEs (npm audit, high). We never decode images through it. Kokoro + Whisper verified with the override (`tests/voice.test.ts`, models cached). |
 | `overrides.tar` | `8.1.2` | `onnxruntime-node` asks for `^7`, which has symlink-escape and PAX-header CVEs (npm audit, high). Install and ONNX inference verified with the override. |
 | `.npmrc` `onnxruntime-node-install-cuda=skip` | — | CPU only; avoids a CUDA download during install. The only setting the dependency gate accepts there (`NPMRC_SETTINGS`, below) |
-| Node | ≥ 20 (CI: 22) | ESM, `fetch`, `NODE_USE_ENV_PROXY` |
+| Node | ≥ 22.12 (`engines`; CI: 22) | ESM, `fetch`, `NODE_USE_ENV_PROXY` |
 | ffmpeg | 6.1 (Ubuntu 24.04) | needs libx264, libass, flite, rubberband, ebur128 — checked by `scripts/setup.sh` |
 
 `npm audit` after the overrides: **0 vulnerabilities**.
@@ -27,10 +27,10 @@ Policy:
 
 | Package | Locked | Latest | Decision |
 |---|---|---|---|
-| `typescript` | 5.9.3 | 7.x | Hold. A new major (native compiler); adopt in a dedicated change with a full check. |
-| `opentype.js` | 1.3.4 | 2.0.0 | Hold. A major release; caption layout depends on its metrics. Adopt only with a test that compares caption layout boxes before and after. |
-| `playwright` | 1.63.0 | 1.65.x | Hold. It must match the pre-installed Chromium. |
-| `@types/node` | 22.x | 26.x | Hold. The types follow the Node version we run (22). |
+| `typescript` | 5.9.3 | 7.1.2 | Hold. A new major (native compiler); adopt in a dedicated change with a full check. 7.0.2 (pull request 12, declined) fails the typecheck (`contact4.ts` TS7022); 7.1.2 typechecks, the full check was not run with it. |
+| `opentype.js` | 1.3.4 | 2.0.2 | Hold. A major release; caption layout depends on its metrics. Adopt only with a test that compares caption layout boxes before and after. 2.0.2 (pull request 13, declined): `loadSync` returns undefined (7 tests fail), font names moved, and the new kerning narrows Inter by up to 3.3 %. |
+| `playwright` | 1.63.0 | 1.66.1 | Hold. It must match the pre-installed Chromium. 1.66.0 (pull request 11) needs Chromium revision 1259 and 1.66.1 revision 1260; cloud sessions have 1243. `scripts/setup.sh` downloads a missing build (`npx playwright install chromium` ignores `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`; for 1.66.0, 15 s and about 720 MB in a cloud session, and the browser then launched), but a session that runs `npm ci` without it fails at the browser launch while the check stays green, and every render would move from Chromium 153 to 160 (161 with 1.66.1), which no render comparison has checked. |
+| `@types/node` | 22.x | 26.6.12 | Hold. The types follow the Node version we run (22). 26.6.12 (pull request 14, declined) typechecks but admits APIs Node 22 lacks (`URLPattern`: compiles, then a ReferenceError). |
 
 ## Upgrade procedure
 
@@ -272,10 +272,10 @@ Models and fonts are not npm packages:
 | `@types/opentype.js` | ^1.3.10 | 1.3.10 | dev | MIT | types |
 | `@types/three` | ^0.187.0 | 0.187.0 | dev | MIT | types |
 | `playwright` | 1.63.0 | 1.63.0 | dev | Apache-2.0 | headless Chromium driver (pinned to the pre-installed browser) |
-| `prettier` | 3.10.2 | 3.10.2 | dev | MIT | formatting |
-| `tsx` | ^4.23.15 | 4.23.15 | dev | MIT | run TypeScript |
+| `prettier` | 3.10.3 | 3.10.3 | dev | MIT | formatting |
+| `tsx` | ^4.23.16 | 4.23.16 | dev | MIT | run TypeScript |
 | `typescript` | ^5.9.3 | 5.9.3 | dev | Apache-2.0 | typecheck |
-| `vite` | ^8.4.1 | 8.4.1 | dev | MIT | runtime bundle |
+| `vite` | ^8.4.4 | 8.4.4 | dev | MIT | runtime bundle |
 | `vitest` | ^5.1.2 | 5.1.2 | dev | MIT | tests |
 
 ### All installed packages (184, from package-lock.json)
