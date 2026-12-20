@@ -81,7 +81,7 @@ Each folder has a README that lists its documents.
 |---|---|
 | [character-system/](character-system/README.md) | internal Stage 2 (global stage 3): the universal human character system, Parts I–V, acceptance checklist |
 | [character-visual/](character-visual/README.md) | documents 01–09: the character diagnosis, the Blender proof of concept, the hybrid backend and the shared identity models (history and design records) |
-| [physics/](physics/README.md) | Stage III Parts I–II (global stage 4): physics engine, garment–body contact, ADR-001–014 |
+| [physics/](physics/README.md) | Stage III Parts I–II (global stage 4): physics engine, garment–body contact, ADR-001–014; Stage III Part VI: the optional Jolt solver adapter, [ADR-034](physics/adr/ADR-034-jolt-adoption.md) |
 | [deformation/](deformation/README.md) | Stage III Parts III–V: deformation engine, ADR-015–028 |
 | [motion/](motion/README.md) | Stage III Part IV: motion engine, interaction and grasp |
 | [character-detail/](character-detail/README.md) | Stage III Part V: face, eyes, mouth, hair, ADR-029–033, carryover register |
@@ -93,9 +93,9 @@ Shared generation architecture (internal Stage 2 Part III):
 [UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md),
 [GENERATION_INTEGRITY_ADAPTATION.md](GENERATION_INTEGRITY_ADAPTATION.md).
 
-Stage III Part VI (production integration) will keep its documents in docs/production/ and its ADRs in
-docs/production/adr/. That folder does not exist yet; the docs test exempts it from the reachability rule until Part VI
-writes its index.
+Stage III Part VI (production integration) keeps its documents in docs/production/ and its ADRs in
+docs/production/adr/ (ADR-035 to ADR-049, linked in the register below). That folder has no index yet; the docs test
+exempts it from the reachability rule until Part VI's final work package writes one.
 
 ## Decisions
 
@@ -110,18 +110,23 @@ never renumber, reuse or move an accepted ADR. A reserved ADR is named in plain 
 | ADR-015 – ADR-028 | deformation (Stage III Parts III–V) | [deformation/adr/README.md](deformation/adr/README.md) | written |
 | ADR-029 – ADR-033 | character detail (Stage III Part V) | [character-detail/adr/README.md](character-detail/adr/README.md) | written |
 | ADR-034 | Jolt Physics adoption: an optional, opt-in second solver; Rapier stays the default (Stage III Part VI) | [physics/adr/ADR-034-jolt-adoption.md](physics/adr/ADR-034-jolt-adoption.md) | written |
-| ADR-035 | Production lifecycle, run state machine and completion evidence | docs/production/adr/ | reserved (Part VI) |
-| ADR-036 | Job model and in-process render scheduler | docs/production/adr/ | reserved (Part VI) |
-| ADR-037 | Frame persistence, frame manifests v2, resume compatibility keys and the PNG intermediate | docs/production/adr/ | reserved (Part VI) |
-| ADR-038 | Pre-render preflight and disk estimates | docs/production/adr/ | reserved (Part VI) |
-| ADR-039 | Encode presets, video validation, encoder provenance, licence position and the audio boundary | docs/production/adr/ | reserved (Part VI) |
-| ADR-040 | Output catalogue, immutable versions, record locking and output layout | docs/production/adr/ | reserved (Part VI) |
-| ADR-041 | Delivery transports and retrieval verification | docs/production/adr/ | reserved (Part VI) |
-| ADR-042 | Quality modes, downgrades, render-configuration snapshot and MP4 metadata | docs/production/adr/ | reserved (Part VI) |
-| ADR-043 | Resource admission, disk budget, frame retention and cleanup | docs/production/adr/ | reserved (Part VI) |
-| ADR-044 | Pipeline stage modules, CLI command modules and atomic record writes (the seams) | docs/production/adr/ | reserved (Part VI) |
+| ADR-035 | Production lifecycle, run state machine and completion evidence (Stage III Part VI, work package 2) | [production/adr/ADR-035-production-lifecycle.md](production/adr/ADR-035-production-lifecycle.md) | written (accepted, draft) |
+| ADR-036 | Job model and in-process render scheduler (Stage III Part VI, work package 5) | [production/adr/ADR-036-job-model.md](production/adr/ADR-036-job-model.md) | written (accepted, draft) |
+| ADR-037 | Frame persistence, frame manifests v2, resume compatibility keys and the PNG intermediate (Stage III Part VI, work package 4) | [production/adr/ADR-037-frame-persistence.md](production/adr/ADR-037-frame-persistence.md) | written (accepted, draft) |
+| ADR-038 | Pre-render preflight and disk estimates (Stage III Part VI, work package 3) | [production/adr/ADR-038-preflight.md](production/adr/ADR-038-preflight.md) | written (accepted, draft) |
+| ADR-039 | Encode presets, video validation, encoder provenance, licence position and the audio boundary (Stage III Part VI, work package 6) | [production/adr/ADR-039-encode-validate-audio.md](production/adr/ADR-039-encode-validate-audio.md) | written (accepted, draft) |
+| ADR-040 | Output catalogue, immutable versions, record locking and output layout (Stage III Part VI, work package 7) | [production/adr/ADR-040-output-catalogue.md](production/adr/ADR-040-output-catalogue.md) | written (accepted, draft) |
+| ADR-041 | Delivery by catalogue version, delivery transports and retrieval verification (Stage III Part VI, work package 10) | [production/adr/ADR-041-delivery-transports.md](production/adr/ADR-041-delivery-transports.md) | written (accepted, draft) |
+| ADR-042 | Quality modes, downgrades, the render-configuration snapshot and MP4 metadata (Stage III Part VI, work package 9) | [production/adr/ADR-042-quality-downgrades-metadata.md](production/adr/ADR-042-quality-downgrades-metadata.md) | written (accepted, draft) |
+| ADR-043 | Resources and retention: disk admission, resident memory, cleanup, render report (Stage III Part VI, work package 8) | [production/adr/ADR-043-resources-retention.md](production/adr/ADR-043-resources-retention.md) | written (accepted, draft) |
+| ADR-044 | Pipeline seams: stage modules, CLI command modules and atomic record writes (Stage III Part VI, work package 1) | [production/adr/ADR-044-pipeline-seams.md](production/adr/ADR-044-pipeline-seams.md) | written (accepted, draft) |
+| ADR-045 | Character production contract and unified character preparation (Stage III Part VI, package X2) | [production/adr/ADR-045-character-production-contract.md](production/adr/ADR-045-character-production-contract.md) | written (accepted, draft) |
+| ADR-046 | Render-backend interface: one registry for the render stage, the job planner, the shot renderer and backend QC (Stage III Part VI, package X16) | [production/adr/ADR-046-render-backend-interface.md](production/adr/ADR-046-render-backend-interface.md) | written (accepted, draft) |
+| ADR-047 | Scenes are derived, shots are explicit: the production plan (Stage III Part VI, package X5) | [production/adr/ADR-047-derived-scenes-explicit-shots.md](production/adr/ADR-047-derived-scenes-explicit-shots.md) | written (accepted, draft) |
+| ADR-048 | Engine activation: one run-mode resolver, and every manifest says how its engine is switched (Stage III Part VI, package X7) | [production/adr/ADR-048-engine-activation.md](production/adr/ADR-048-engine-activation.md) | written (accepted, draft) |
+| ADR-049 | One canonical hashing module in core (Stage III Part VI, package X8) | [production/adr/ADR-049-canonical-hashing.md](production/adr/ADR-049-canonical-hashing.md) | written (accepted, draft) |
 
-The next free number is ADR-045.
+The next free number is ADR-050.
 
 ### Decision series
 

@@ -67,11 +67,12 @@ checks the format of this file.
 ## Scope
 
 - The reviews of pull requests 1 to 17: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
-  `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14
-  (`f2cdd18`, `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase:
-  `5fabd7e`, `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and review 1 of PR #17 (`2c2bb85`):
-  225 findings as Graphify counted them, in 188 rows. A row is one distinct finding (a row whose text is lost may hold a
-  group); a repeat of it in a later review of the same pull request is named in that review's header and in the row.
+  `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
+  `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
+  `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
+  `9aa19c5`): 225 findings as Graphify counted them, in 188 rows. A row is one distinct finding (a row whose text is
+  lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
+  in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
   and PR #6 descriptions). They were not raised in a pull request review.
 
@@ -111,6 +112,20 @@ Claims raised more than once. Check a new finding against this table first.
 Stage labels aligned with the nine global stages of `docs/GLOBAL_ROADMAP.md`, and this ledger's rows for review 2 of
 pull request 16 and for pull requests 12 to 14 after their rebase. Our triage is in the pull request comment
 [7882552602](https://github.com/franekhenclewski-eng/future-archive-engine/pull/17#issuecomment-7882552602).
+
+### Review 2 of `9aa19c5`
+
+Reviewed SHA `9aa19c5e120689a00ac1f550cca33d4416dd4b89`, after our request 7882560301. Summary review 6428895491,
+rewritten for this commit (its `commit_id` still names `2c2bb85`), no inline review; check run 156120420564 ("Graphify",
+success): "no issues found (static checks)", nothing blocking, no merge score; formal verification 0 of 1 changed
+functions verified (1 vacuous). The commit changes only `docs/reviews/GRAPHIFY_LEDGER.md` and `CHANGELOG.md`: Graphify
+inspected 0 of 0 changed files and re-checked only the open review comments, did not review the 165 non-source files,
+and noted again that the pull request changes `CLAUDE.md`. It listed nine documentation sections as possibly stale
+(advisory, not findings), because they contain `anchors`, `slug`, `need`, `quoted` or `rules`. The pull request added
+functions and local names with these names in its new `tests/stage-numbering.test.ts`, and elsewhere changed the words
+only in comments and documentation (for example a comment in `src/engines/motion/balance.ts`); the listed sections use
+the words for other things, such as a set's anchors or the slug of a film's id. No findings. The pull request was merged
+as `897b7b8` on 2026-12-20.
 
 ### Review 1 of `2c2bb85`
 

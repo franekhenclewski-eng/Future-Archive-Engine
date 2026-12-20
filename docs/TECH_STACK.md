@@ -58,7 +58,8 @@ listed in docs/DEPENDENCIES.md.
 Packaging: it is under `optionalDependencies`, not `dependencies`, because only the dynamic import in `loadJolt()`
 reaches it.
 - A film production never loads it.
-- An install with `--omit=optional` runs every Rapier path.
+- An install with `--omit=optional` runs every Rapier path. It is not a development checkout: `npm run typecheck`
+  then fails with TS2307 (the module `jolt-physics/wasm-compat` is not found) and `tests/physics-jolt.test.ts` fails.
 - The package is 46.8 MB unpacked.
 
 Its single-threaded `wasm-compat` build embeds the WebAssembly, so no bundler step is needed. It refuses

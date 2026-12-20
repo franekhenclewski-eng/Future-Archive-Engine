@@ -5,7 +5,8 @@
  * shot's subject: the runtime's own inspection (the one the framing preflight and QC use) puts the subject's head and
  * chest inside the frame, with nothing in front of the head. For `pov` the camera is the researcher's eyes and the
  * subject is the operator it looks at; for `track` the subject is the walking researcher the camera follows. Needs
- * Chromium (skipped without it, as in CI until it has a Chromium job).
+ * Chromium: skipped without it (static-and-unit has none); CI's integration-render job runs it with Chromium and fails
+ * on a skip.
  */
 import fs from 'node:fs';
 import os from 'node:os';

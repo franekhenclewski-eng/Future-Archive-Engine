@@ -4,8 +4,9 @@
  * calls the scene contract already uses. One identity per cast member over S01–S05, a set that is the same when a shot
  * is loaded again, the sets of S01–S04 listed with both hashes (today each shot's own seed makes S01 and S02 differ:
  * CONTINUITY.md, "The set across a cut"), the researcher's end of S02 equals her start of S03 within 5 cm and 5°, and a
- * copy with S03's `at` moved by 1 m reports 1.00 m ± 0.05 (negative control). Camera continuity is clean on every rig of the camera-rig matrix fixture
- * (tests/camera-rig-fixture.ts). Needs Chromium (skipped without it, as in CI until it has a Chromium job).
+ * copy with S03's `at` moved by 1 m reports 1.00 m ± 0.05 (negative control). Camera continuity is clean on every rig
+ * of the camera-rig matrix fixture (tests/camera-rig-fixture.ts). Needs Chromium: skipped without it (static-and-unit
+ * has none); CI's integration-render job runs it with Chromium and fails on a skip.
  */
 import fs from 'node:fs';
 import path from 'node:path';
