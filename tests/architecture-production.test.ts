@@ -116,13 +116,22 @@ function testDataReads(files: Source[]): Array<{ file: string; path: string; at:
   return out;
 }
 
-/** Reads of tests/ that are not declared, and declarations no file makes any more. */
-function testDataViolations(found: Array<{ file: string; path: string; at: string }>, declared = TEST_DATA_READS): string[] {
+/**
+ * Reads of tests/ that are not declared, and declarations that no longer hold. `scope` holds the modules a production
+ * may load (without it, every file of `found`); `found` also holds the reads of the declared files outside the scope,
+ * so that a stale row says which fact changed: the file stopped reading the fixture, or no production loads it.
+ */
+function testDataViolations(found: Array<{ file: string; path: string; at: string }>, declared = TEST_DATA_READS, scope?: Set<string>): string[] {
+  const inScope = (file: string) => !scope || scope.has(file);
   const out: string[] = [];
   for (const r of found)
-    if (!declared.some((d) => d.file === r.file && d.path === r.path))
+    if (inScope(r.file) && !declared.some((d) => d.file === r.file && d.path === r.path))
       out.push(`${r.at} reads ${r.path}, and a production may load ${r.file}: move the data out of tests/fixtures/ (config/ or assets/ with its licence) or declare it in TEST_DATA_READS with why`);
-  for (const d of declared) if (!found.some((r) => r.file === d.file && r.path === d.path)) out.push(`${d.file} no longer reads ${d.path}: remove it from TEST_DATA_READS`);
+  for (const d of declared) {
+    const reads = found.some((r) => r.file === d.file && r.path === d.path);
+    if (reads && !inScope(d.file)) out.push(`${d.file} still reads ${d.path}, but no production loads it any more: wire it back into the run, or remove it from TEST_DATA_READS`);
+    else if (!reads) out.push(`${d.file} no longer reads ${d.path}${inScope(d.file) ? '' : ', and no production loads it'}: remove it from TEST_DATA_READS`);
+  }
   return out;
 }
 
@@ -470,8 +479,10 @@ describe('architecture: what a production reaches', () => {
   it('a module a production may load reads no test fixture but the declared ones', () => {
     const loaded = closure(g, entries, { followDynamic: true, skip: declaredDynamic(DYNAMIC_EXCEPTIONS) });
     // the closure, and the command modules a run may load once it is wired to them
-    const scope = [...new Set([...loaded.files, ...Object.keys(COMMAND).map((n) => path.join(N('src/pipeline'), `${n}.ts`))])].sort();
-    expect(testDataViolations(testDataReads(scope.map((f) => ({ file: f.split(path.sep).join('/'), text: fs.readFileSync(f, 'utf8') }))))).toEqual([]);
+    const scope = new Set([...loaded.files, ...Object.keys(COMMAND).map((n) => path.join(N('src/pipeline'), `${n}.ts`))]);
+    // the declared readers are read wherever they are, so that a stale row says which fact changed
+    const files = [...new Set([...scope, ...TEST_DATA_READS.map((d) => d.file).filter((f) => fs.existsSync(f))])].sort();
+    expect(testDataViolations(testDataReads(files.map((f) => ({ file: f.split(path.sep).join('/'), text: fs.readFileSync(f, 'utf8') }))), TEST_DATA_READS, scope)).toEqual([]);
   });
 
   it('the preflight boundary repair holds: the appearance runner is not loaded by a production (W3)', () => {
@@ -608,6 +619,38 @@ describe('architecture guards: negative controls (synthetic trees)', () => {
     expect(testDataViolations(testDataReads(files), declared)).toEqual([
       `src/pipeline/run.ts:2 reads tests/fixtures/a.json, and a production may load ${N('src/pipeline/run.ts')}: move the data out of tests/fixtures/ (config/ or assets/ with its licence) or declare it in TEST_DATA_READS with why`,
       `${N('src/pipeline/gone.ts')} no longer reads tests/fixtures/c.json: remove it from TEST_DATA_READS`,
+    ]);
+  });
+
+  it('a declared reader that left the production scope but still reads its fixture is told so; its other reads are not checked', () => {
+    // the shape of the unwired QC stage: character-plan.ts still reads the rig fixture, but no production loads it
+    const files: Source[] = [
+      { file: 'src/pipeline/run.ts', text: "const A = 'tests/fixtures/a.json';" },
+      { file: 'src/pipeline/left.ts', text: "const B = 'tests/fixtures/b.json';\nconst O = 'tests/fixtures/other.json';" },
+    ];
+    const declared = [
+      { file: N('src/pipeline/run.ts'), path: 'tests/fixtures/a.json', why: 'test' },
+      { file: N('src/pipeline/left.ts'), path: 'tests/fixtures/b.json', why: 'test' },
+    ];
+    const scope = new Set([N('src/pipeline/run.ts')]);
+    expect(testDataViolations(testDataReads(files), declared, scope)).toEqual([
+      `${N('src/pipeline/left.ts')} still reads tests/fixtures/b.json, but no production loads it any more: wire it back into the run, or remove it from TEST_DATA_READS`,
+    ]);
+  });
+
+  it('a declared reader that no longer reads its fixture is told so, in the production scope and out of it', () => {
+    const files: Source[] = [
+      { file: 'src/pipeline/stopped.ts', text: 'const A = 1;' },
+      { file: 'src/pipeline/gone.ts', text: 'const B = 2;' },
+    ];
+    const declared = [
+      { file: N('src/pipeline/stopped.ts'), path: 'tests/fixtures/a.json', why: 'test' },
+      { file: N('src/pipeline/gone.ts'), path: 'tests/fixtures/b.json', why: 'test' },
+    ];
+    const scope = new Set([N('src/pipeline/stopped.ts')]);
+    expect(testDataViolations(testDataReads(files), declared, scope)).toEqual([
+      `${N('src/pipeline/stopped.ts')} no longer reads tests/fixtures/a.json: remove it from TEST_DATA_READS`,
+      `${N('src/pipeline/gone.ts')} no longer reads tests/fixtures/b.json, and no production loads it: remove it from TEST_DATA_READS`,
     ]);
   });
 
