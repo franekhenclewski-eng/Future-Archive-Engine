@@ -35,7 +35,14 @@ numbered section means it is not tagged; tags and releases are the owner's.
 - Review 2 of pull request 16 (`8fd26e6`, 5/5) found nothing, and pull request 16 was merged as `b4047b0`. Pull
   requests 10 and 11 were closed as superseded by it. P11-2's thread has our replies and is resolved, so P11-2 has
   left "Open"; the threads of P11-1, P12-1, P13-1 and P14-1 have our replies and stay unresolved until the owner
-  decides. The ledger still holds 184 rows for 218 findings; 14 rows (35 findings) are open.
+  decides.
+- Dependabot rebased pull requests 12 to 14 on `b4047b0`, and Graphify reviewed the new heads (`5fabd7e`, `7111574`,
+  `2ae3a84`): 6 findings. Three repeat the stale inventory of P12-1, P13-1 and P14-1 (DUPLICATE, recorded in those
+  rows). Three are new and STILL_OPEN at their heads, not fixed because the updates are declined: P12-2 (TypeScript
+  7.0.2 fails the typecheck, TS7022 in `contact4.ts`), P13-2 (opentype.js 2 `loadSync` returns `undefined`, so
+  caption generation fails) and P14-2 (the Node 26 types accept APIs that the Node 22 runtime lacks). Each new thread
+  has our reply and stays unresolved until the owner decides. The ledger holds 187 rows for 224 findings; 17 rows
+  (41 findings) are open.
 
 ### Dependency updates
 

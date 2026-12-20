@@ -67,8 +67,9 @@ checks the format of this file.
 
 - The reviews of pull requests 1 to 16: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14
-  (`f2cdd18`, `bb34f81`, `332ef59`, `3b72502`, `1490009`) and reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`): 218
-  findings as Graphify counted them, in 184 rows. A row is one distinct finding (a row whose text is lost may hold a
+  (`f2cdd18`, `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase:
+  `5fabd7e`, `7111574`, `2ae3a84`) and reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`): 224 findings as Graphify
+  counted them, in 187 rows. A row is one distinct finding (a row whose text is lost may hold a
   group); a repeat of it in a later review of the same pull request is named in that review's header and in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
   and PR #6 descriptions). They were not raised in a pull request review.
@@ -102,7 +103,7 @@ Claims raised more than once. Check a new finding against this table first.
 | A shot's failure is dropped when another shot has already stopped the render | `src/pipeline/stages/render.ts`, `renderOne` (stop check) | R8-R5-render-186 (at `3ed9d61` and `ded77a4`) | FALSE_POSITIVE | A permanent error or a last attempt is thrown before the stop check, which only skips a retry. | `tests/render-retry.test.ts` "does not try a shot again when its attempt fails after another shot failed for good" |
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" |
-| A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" |
+| A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" |
 
 ## Pull request 16
 
@@ -209,11 +210,24 @@ raise `FileNotFoundError` on it, and they differ only on a reversed range read w
 ## Pull request 14
 
 Dependabot's update of `@types/node` from 22.20.7 to 26.6.12, open and not merged. Its CI fails at the dependency gate
-(`static-and-unit` jobs 155361695519 and 155393528030). The update is declined in the pull request that adds these
-rows: the runtime is Node 22 (`engines` `>=22.12`, CI `node-version: 22`), and the Node 26 types admit APIs that Node
-22 lacks. The finding stays open until the owner decides on the update.
+(`static-and-unit` jobs 155361695519 and 155393528030; at `2ae3a84`, after Dependabot rebased it on `b4047b0` on
+2026-12-20, jobs 156099553141 and 156099569175). The update is declined in the pull request that adds these rows: the
+runtime is Node 22 (`engines` `>=22.12`, CI `node-version: 22`), and the Node 26 types admit APIs that Node 22 lacks.
+The findings stay open until the owner decides on the update.
 
-### Review of `1490009`
+### Review 2 of `2ae3a84`
+
+Reviewed SHA `2ae3a849ee82eb4ebaecbc793c9326d86733c79a`, the head after Dependabot rebased the pull request on `b4047b0`
+on 2026-12-20: the update is unchanged (`@types/node` 26.6.12 in the lock), and the diff from `1490009` adds only the
+changes of `main`. Inline review 6428773540; check run 156107826888 (3/5, "review before merging", high impact).
+Graphify reported 2 findings: the runtime mismatch (P14-2), and the stale inventory again, a DUPLICATE of P14-1 recorded
+in that row (thread r4991754348, our reply 4991843493).
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P14-2 | `package.json`:37, `@types/node` 26.6.12 | The Node 26 types let the typecheck accept APIs that only Node 24 or later has, while the runtime is Node 22 (`engines` `>=22.12`), so such a call compiles and fails when it runs | STILL_OPEN | At `2ae3a84` the lock has `@types/node` 26.6.12, and `package.json` keeps `engines.node` at `>=22.12` (CI `node-version: 22`). Those types (installed in a scratch directory on 2026-12-20) declare `URLPattern` as a global (`web-globals/url.d.ts`), while `typeof URLPattern` is `undefined` on Node 22.23.5. The probe recorded under P14-1 (`new URLPattern(...)` compiles with 26.6.12 and throws `ReferenceError: URLPattern is not defined` on Node 22, and does not compile with the 22 types: TS2304) shows the defect. Not fixed: the update is declined. This is the runtime mismatch that review 1 did not report | [r4991754344](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4991754344) | no |
+
+### Review 1 of `1490009`
 
 Reviewed SHA `149000979a06001f694e828b1ddecca43b36f3da`. Summary review 6416006672 and inline review 6416021513; check
 run 155360691193 (3/5, "review before merging"); its formal verification did not run. Graphify reported 1 finding
@@ -221,16 +235,29 @@ run 155360691193 (3/5, "review before merging"); its formal verification did not
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P14-1 | `package.json`:37 (the `@types/node` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `@types/node` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `1490009` both `static-and-unit` jobs (155361695519, 155393528030) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the typecheck or the tests. Not fixed: the update is declined. With 26.6.12 the repository typechecks, but a probe that calls `new URLPattern(...)` compiles with those types and throws `ReferenceError: URLPattern is not defined` on Node 22; with the 22 types it does not compile (TS2304). See "Recurring claims" | [r4981653241](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4981653241) | no |
+| P14-1 | `package.json`:37 (the `@types/node` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `@types/node` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `1490009` both `static-and-unit` jobs (155361695519, 155393528030) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the typecheck or the tests. Not fixed: the update is declined. With 26.6.12 the repository typechecks, but a probe that calls `new URLPattern(...)` compiles with those types and throws `ReferenceError: URLPattern is not defined` on Node 22; with the 22 types it does not compile (TS2304). See "Recurring claims". Raised again in review 2 at `2ae3a84` (thread r4991754348, our reply 4991843493): both `static-and-unit` jobs (156099553141, 156099569175) stop at the same check (job logs read on 2026-12-20), and the same command run on a checkout of `2ae3a84` exits 1 with the same message | [r4981653241](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4981653241), [r4991754348](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4991754348) | no |
 
 ## Pull request 13
 
 Dependabot's update of `opentype.js` from 1.3.4 to 2.0.2, open and not merged. Its CI fails at the dependency gate
-(`static-and-unit` jobs 155360606346 and 155360662299). The update is declined in the pull request that adds these
-rows: opentype.js 2 breaks font loading and changes caption layout here. The finding stays open until the owner
-decides on the update.
+(`static-and-unit` jobs 155360606346 and 155360662299; at `7111574`, after Dependabot rebased it on `b4047b0` on
+2026-12-20, jobs 156099534542 and 156099548297). The update is declined in the pull request that adds these rows:
+opentype.js 2 breaks font loading and changes caption layout here. The finding stays open until the owner decides on the
+update.
 
-### Review of `3b72502`
+### Review 2 of `7111574`
+
+Reviewed SHA `7111574d422e76ce46ac5ab9ba07b3697a33314d`, the head after Dependabot rebased the pull request on `b4047b0`
+on 2026-12-20: the update is unchanged (`opentype.js` 2.0.2 in the lock), and the diff from `3b72502` adds only the
+changes of `main`. Inline review 6428774546; check run 156107821913 (2/5, "fix before merging", high impact). Graphify
+reported 2 findings: the font loading failure (P13-2), and the stale inventory again, a DUPLICATE of P13-1 recorded in
+that row (thread r4991755203, our reply 4991843364).
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P13-2 | `package.json`:32, `opentype.loadSync` (`src/engines/editing/text.ts`:15, `loadFont`) | With opentype.js 2, `loadSync` returns `undefined`, so the first font load of caption generation reads the names of `undefined` and throws, and subtitle generation fails | STILL_OPEN | At `7111574` the lock has `opentype.js` 2.0.2, and `src/engines/editing/text.ts` is the same as at `3b72502` (`loadFont` calls `opentype.loadSync`). With 2.0.2 (installed in a scratch directory on 2026-12-20), `loadSync` prints "DEPRECATED! migrate to: opentype.parse(...)" and returns `undefined` for a font of `assets/fonts`. The run recorded under P13-1 (with 2.0.2, 7 tests fail: 6 in `tests/editing.test.ts`, 1 in `tests/narration-qc.test.ts`) shows the failure. Not fixed: the update is declined. This is the font loading failure that review 1 did not report | [r4991755200](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4991755200) | no |
+
+### Review 1 of `3b72502`
 
 Reviewed SHA `3b725026f1e55d92ad3e536ee00a92ad74b47a7f`. Summary review 6416009955 and inline review 6416016239; check
 run 155360632112 (4/5, "review before merging"); its formal verification did not run. Graphify reported 1 finding
@@ -238,15 +265,28 @@ run 155360632112 (4/5, "review before merging"); its formal verification did not
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P13-1 | `package.json`:32 (the `opentype.js` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `opentype.js` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `3b72502` both `static-and-unit` jobs (155360606346, 155360662299) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the tests. Not fixed: the update is declined. With 2.0.2 installed, `loadSync` returns undefined and 7 tests fail (6 in `tests/editing.test.ts`, 1 in `tests/narration-qc.test.ts`) while the typecheck passes; font names moved under `names.windows`; the new kerning narrows Inter text by up to 3.3 %. See "Recurring claims" | [r4981648972](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4981648972) | no |
+| P13-1 | `package.json`:32 (the `opentype.js` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `opentype.js` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `3b72502` both `static-and-unit` jobs (155360606346, 155360662299) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the tests. Not fixed: the update is declined. With 2.0.2 installed, `loadSync` returns undefined and 7 tests fail (6 in `tests/editing.test.ts`, 1 in `tests/narration-qc.test.ts`) while the typecheck passes; font names moved under `names.windows`; the new kerning narrows Inter text by up to 3.3 %. See "Recurring claims". Raised again in review 2 at `7111574` (thread r4991755203, our reply 4991843364): both `static-and-unit` jobs (156099534542, 156099548297) stop at the same check (job logs read on 2026-12-20), and the same command run on a checkout of `7111574` exits 1 with the same message | [r4981648972](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4981648972), [r4991755203](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4991755203) | no |
 
 ## Pull request 12
 
 Dependabot's update of `typescript` from 5.9.3 to 7.0.2, open and not merged. Its CI fails at the dependency gate
-(`static-and-unit` jobs 155360551232 and 155360599677). The update is declined in the pull request that adds these
-rows: TypeScript 7.0.2 fails the typecheck. The finding stays open until the owner decides on the update.
+(`static-and-unit` jobs 155360551232 and 155360599677; at `5fabd7e`, after Dependabot rebased it on `b4047b0` on
+2026-12-20, jobs 156099535901 and 156099551161). The update is declined in the pull request that adds these rows:
+TypeScript 7.0.2 fails the typecheck. The findings stay open until the owner decides on the update.
 
-### Review of `332ef59`
+### Review 2 of `5fabd7e`
+
+Reviewed SHA `5fabd7e591a6a79a9ee6205b06e9f2587b135238`, the head after Dependabot rebased the pull request on `b4047b0`
+on 2026-12-20: the update is unchanged (`typescript` 7.0.2 in the lock), and the diff from `332ef59` adds only the
+changes of `main`. Inline review 6428775659; check run 156107827315 (3/5, "review before merging", high impact).
+Graphify reported 2 findings: the typecheck failure (P12-2), and the stale inventory again, a DUPLICATE of P12-1
+recorded in that row (thread r4991756126, our reply 4991843261).
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P12-2 | `package.json`:43, `typescript` 7.0.2 (`src/engines/deformation/correctives/contact4.ts`:641) | With TypeScript 7.0.2 the typecheck fails: TS7022 in `contact4.ts`, so `npm run typecheck` exits with an error | STILL_OPEN | At `5fabd7e` the lock has `typescript` 7.0.2, and `contact4.ts` is the same as at `332ef59`. `tsc --noEmit -p tsconfig.json` with 7.0.2 (installed in a scratch directory and run on the tree of `5fabd7e` on 2026-12-20) exits 1: `contact4.ts`(641,22): TS7022, `q` implicitly has type `any`. CI never reaches the typecheck, because the dependency gate fails first (P12-1). Not fixed: the update is declined. This is the typecheck failure that review 1 did not report | [r4991756124](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4991756124) | no |
+
+### Review 1 of `332ef59`
 
 Reviewed SHA `332ef59655c3f2b8323cda60d6e8c878a0e6d325`. Summary review 6416002697 and inline review 6416013328; check
 run 155360567866 (3/5, "review before merging"); its formal verification did not run. Graphify reported 1 finding
@@ -254,7 +294,7 @@ run 155360567866 (3/5, "review before merging"); its formal verification did not
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P12-1 | `package.json`:43 (the `typescript` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `typescript` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `332ef59` both `static-and-unit` jobs (155360551232, 155360599677) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the typecheck. Not fixed: the update is declined. `tsc --noEmit -p tsconfig.json` with 7.0.2 fails (`contact4.ts`(641,22): TS7022, `q` implicitly has type `any`); 7.1.2 typechecks the same tree (the full check was not run with it). See "Recurring claims" | [r4981646447](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4981646447) | no |
+| P12-1 | `package.json`:43 (the `typescript` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `typescript` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `332ef59` both `static-and-unit` jobs (155360551232, 155360599677) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the typecheck. Not fixed: the update is declined. `tsc --noEmit -p tsconfig.json` with 7.0.2 fails (`contact4.ts`(641,22): TS7022, `q` implicitly has type `any`); 7.1.2 typechecks the same tree (the full check was not run with it). See "Recurring claims". Raised again in review 2 at `5fabd7e` (thread r4991756126, our reply 4991843261): both `static-and-unit` jobs (156099535901, 156099551161) stop at the same check (job logs read on 2026-12-20), and the same command run on a checkout of `5fabd7e` exits 1 with the same message | [r4981646447](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4981646447), [r4991756126](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4991756126) | no |
 
 ## Pull request 11
 
@@ -745,18 +785,19 @@ Reviewed SHA `f4f8f9c1c920c5a86485f8e850d5f4ce3339dcc3`. Summary review 63197286
 ## Open
 
 Every finding above with no recorded classification, a STILL_OPEN with no fix, NEEDS_REPRODUCTION or an unresolved
-thread. Apart from the four threads of P11-1, P12-1, P13-1 and P14-1, which have our replies (2026-12-18) and stay
-unresolved until the owner decides, no inline thread is unresolved. P11-2 is fixed in `f13564f`, on `main` since the
-merge `b4047b0` of pull request 16; its thread has the reply and is resolved, so it has left this list (2026-12-20).
-P11-1 is not taken (playwright stays at 1.63.0) and waits for the owner, and P12-1, P13-1 and P14-1 hold at their
-heads, whose updates are declined; each leaves this list once the owner decides and its thread is resolved. The seven
-threads of review 14, that of R15-1 of review 15 and the four of review 16 of PR #7 have replies and are resolved
-(checked read-only on 2026-12-18), so R15-1 has left this list, and no finding of review 16 entered it. The rows of PR
-#6 and PR #7 classified later at `1ec0dc8` as FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left
-this list, and so have PR7-2, PR1-1 and C-24 item 6, reproduced at HEAD and fixed in `4eb1048`, `d6e14f3` and
-`b16177e`, and R15-2, fixed in `2fbd3d9`. R8-P1-production-447 and R10 are reproduced at HEAD with no fix in this
-history, and C-24 item 16 waits for the owner's decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their
-text.
+thread. Apart from the threads of P11-1, P12-1, P13-1 and P14-1, which have our replies (2026-12-18), the threads of the
+same findings raised again at the rebased heads of pull requests 12 to 14 and those of P12-2, P13-2 and P14-2, which
+have our replies (2026-12-20), all of which stay unresolved until the owner decides, no inline thread is unresolved.
+P11-2 is fixed in `f13564f`, on `main` since the merge `b4047b0` of pull request 16; its thread has the reply and is
+resolved, so it has left this list (2026-12-20). P11-1 is not taken (playwright stays at 1.63.0) and waits for the
+owner, and P12-1, P13-1 and P14-1, and P12-2, P13-2 and P14-2, hold at their heads, whose updates are declined; each
+leaves this list once the owner decides and its thread is resolved. The seven threads of review 14, that of R15-1 of
+review 15 and the four of review 16 of PR #7 have replies and are resolved (checked read-only on 2026-12-18), so R15-1
+has left this list, and no finding of review 16 entered it. The rows of PR #6 and PR #7 classified later at `1ec0dc8` as
+FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left this list, and so have PR7-2, PR1-1 and C-24 item
+6, reproduced at HEAD and fixed in `4eb1048`, `d6e14f3` and `b16177e`, and R15-2, fixed in `2fbd3d9`.
+R8-P1-production-447 and R10 are reproduced at HEAD with no fix in this history, and C-24 item 16 waits for the owner's
+decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
@@ -771,6 +812,9 @@ text.
 | S11-8 | 7 | `81dd6bd` | NEEDS_REPRODUCTION; the text of 1 finding is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | C14 | 7 | `46cbd1e` | STILL_OPEN (cleanup) at HEAD, not applied: the repeated same-host check changes no behaviour | The cleanup (`staleDirLock` calling `bootsDiffer` directly) with the tests passing, or the owner's decision to keep both checks |
 | P11-1 | 11 | `bb34f81` | STILL_OPEN at the reviewed head; not taken (`204af68` keeps playwright at 1.63.0); the inline thread has our reply 4984651176 and stays unresolved | The owner's decision: keep the 1.63.0 pin (then a reply in the thread and the thread resolved, with pull request 11 closed or superseded), or take playwright 1.66 with the Chromium build `scripts/setup.sh` then downloads (revision 1259 for 1.66.0, 1260 for 1.66.1) and a render comparison |
-| P12-1 | 12 | `332ef59` | STILL_OPEN at the reviewed head; not fixed, the update is declined (7.0.2 fails the typecheck); the inline thread has our reply 4984651698 and stays unresolved | The owner's decision: pull request 12 closed, or TypeScript 7.1 taken in its own change with its regenerated inventory and the full check; then a reply in the thread and the thread resolved |
-| P13-1 | 13 | `3b72502` | STILL_OPEN at the reviewed head; not fixed, the update is declined (font loading and caption layout); the inline thread has our reply 4984651921 and stays unresolved | The owner's decision: pull request 13 closed, or an opentype.js 2 migration with its regenerated inventory and the caption-layout test; then a reply in the thread and the thread resolved |
-| P14-1 | 14 | `1490009` | STILL_OPEN at the reviewed head; not fixed, the update is declined (Node 22 runtime); the inline thread has our reply 4984652170 and stays unresolved | The owner's decision: pull request 14 closed, or Node types that match the runtime taken with their regenerated inventory; then a reply in the thread and the thread resolved |
+| P12-1 | 12 | `332ef59`, `5fabd7e` | STILL_OPEN at both reviewed heads; not fixed, the update is declined (7.0.2 fails the typecheck, P12-2); the inline threads have our replies 4984651698 and 4991843261 and stay unresolved | The owner's decision: pull request 12 closed, or TypeScript 7.1 taken in its own change with its regenerated inventory and the full check; then a reply in the thread and the thread resolved |
+| P13-1 | 13 | `3b72502`, `7111574` | STILL_OPEN at both reviewed heads; not fixed, the update is declined (font loading and caption layout, P13-2); the inline threads have our replies 4984651921 and 4991843364 and stay unresolved | The owner's decision: pull request 13 closed, or an opentype.js 2 migration with its regenerated inventory and the caption-layout test; then a reply in the thread and the thread resolved |
+| P14-1 | 14 | `1490009`, `2ae3a84` | STILL_OPEN at both reviewed heads; not fixed, the update is declined (Node 22 runtime, P14-2); the inline threads have our replies 4984652170 and 4991843493 and stay unresolved | The owner's decision: pull request 14 closed, or Node types that match the runtime taken with their regenerated inventory; then a reply in the thread and the thread resolved |
+| P12-2 | 12 | `5fabd7e` | STILL_OPEN at the reviewed head; not fixed, the update is declined; the inline thread has our reply 4991843213 and stays unresolved | The owner's decision on pull request 12, as for P12-1; then a reply in the thread and the thread resolved |
+| P13-2 | 13 | `7111574` | STILL_OPEN at the reviewed head; not fixed, the update is declined; the inline thread has our reply 4991843329 and stays unresolved | The owner's decision on pull request 13, as for P13-1; then a reply in the thread and the thread resolved |
+| P14-2 | 14 | `2ae3a84` | STILL_OPEN at the reviewed head; not fixed, the update is declined; the inline thread has our reply 4991843440 and stays unresolved | The owner's decision on pull request 14, as for P14-1; then a reply in the thread and the thread resolved |
