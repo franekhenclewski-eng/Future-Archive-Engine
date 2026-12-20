@@ -485,7 +485,7 @@ describe the code; a different runtime or adapter source means M1–M5 run again
 
 ### 10.3 How to re-check
 
-Every run of §10.1 is one command; run them on scratch copies of the testbeds (`FAE_PROJECTS_DIR`, `FAE_OUTPUT_DIR`
+Every run of §10.1 but M12 is one command of the repository; run them on scratch copies of the testbeds (`FAE_PROJECTS_DIR`, `FAE_OUTPUT_DIR`
 outside `projects/` and `output/`), one Blender at a time, and record `cat /proc/loadavg` beside every timing.
 
 1. **The fingerprints first.** If the runtime bundle or `cyclesSourceHash` differs from §10.2, M1–M5 run again; if
@@ -503,6 +503,9 @@ outside `projects/` and `output/`), one Blender at a time, and record `cat /proc
 5. **The costs and effects** (§5, §6): `bench-render`, `lookdev-cycles` (four profiles), `cycles-sampling`,
    `cycles-temporal`, `build-cache-bench`, with the arguments of §10.1; their history lines in
    `docs/benchmarks/history.jsonl` are comparable with the ones cited here when machine, software and fingerprints
-   match ([../BENCHMARKING.md](../BENCHMARKING.md)).
+   match ([../BENCHMARKING.md](../BENCHMARKING.md)). Motion blur (M12) has no command here: the agent's scratch
+   script built one scene contract as `lookdev-cycles` does and rendered the same frame with `render_contract.py`
+   twice, once as built and once with the contract's `look.shutter` set to 0 (the set file copied beside each copy of
+   the contract). A shutter variant in a committed tool would make this step repeatable; it is not part of this record.
 6. **The pictures.** Open the sheets the commands write and compare them with §9; a description is agent inspection
    until the owner accepts it.
