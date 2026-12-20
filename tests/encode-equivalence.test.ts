@@ -17,7 +17,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicX264, encodeFromFramesArgs, encodeShotFromFrames, parseX264Capabilities, partialFile, x264Capabilities } from '../src/lib/media/encode-frames.js';
 import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
 import { encoderInfo, ffmpeg, ffmpegPipe } from '../src/lib/media/ffmpeg.js';
@@ -111,6 +111,49 @@ describe('encode from frames: the per-run partial file and the arguments', () =>
     expect(parseX264Capabilities(log)).toEqual(['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512']);
     expect(parseX264Capabilities('[libx264 @ 0x1] using cpu capabilities: none!\n')).toEqual([]);
     expect(parseX264Capabilities('Unknown encoder libx264')).toEqual([]);
+  });
+});
+
+// Graphify P18-6 (pull request 18, review 3 of 1e26298): a probe that failed once answered [] for every later encode of
+// the process, so those encodes kept x264's AVX-512 code (and its heap dependence) on an AVX-512 CPU. Stand-ins for
+// ffmpeg at one path (FAE_FFMPEG): the cache key is the binary, so the same path must be asked again after a failure.
+describe.skipIf(process.platform === 'win32')('x264Capabilities: one probe per ffmpeg binary, a failed probe is not kept', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const AVX512 = ['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512'];
+  let n = 0;
+  /** Puts a stand-in for ffmpeg at `bin` (a new file renamed over it, never a file being run): reads its input, then `end`. */
+  const standIn = (bin: string, end: string) => {
+    const next = `${bin}.${n++}`;
+    fs.writeFileSync(next, `#!/bin/sh\ncat >/dev/null\n${end}\n`, { mode: 0o755 });
+    fs.renameSync(next, bin);
+  };
+  const answers = (caps: string) => `echo "[libx264 @ 0x1] using cpu capabilities: ${caps}" >&2`;
+
+  it('asks the same binary again after a probe that could not start or ended before x264 answered, then keeps the answer', async () => {
+    const bin = path.join(tmp, 'ffmpeg-probe-retry');
+    vi.stubEnv('FAE_FFMPEG', bin);
+    // no binary at the path yet: the run rejects (spawn ENOENT)
+    expect(await x264Capabilities()).toEqual([]);
+    // killed before x264 logged its capabilities (no exit code), then exited with an error without them
+    standIn(bin, 'kill -9 $$');
+    expect(await x264Capabilities()).toEqual([]);
+    standIn(bin, 'echo "Cannot allocate memory" >&2\nexit 1');
+    expect(await x264Capabilities()).toEqual([]);
+    // the same binary answers: its capabilities, the AVX-512 code off in the deterministic arguments
+    standIn(bin, answers(AVX512.join(' ')));
+    expect(await x264Capabilities()).toEqual(AVX512);
+    // kept: once per binary, the binary is not asked again
+    standIn(bin, answers('none!'));
+    expect(await x264Capabilities()).toEqual(AVX512);
+  });
+
+  it('keeps an answer without capabilities (none!, exit 0) once per binary', async () => {
+    const bin = path.join(tmp, 'ffmpeg-probe-none');
+    vi.stubEnv('FAE_FFMPEG', bin);
+    standIn(bin, answers('none!'));
+    expect(await x264Capabilities()).toEqual([]);
+    standIn(bin, answers(AVX512.join(' ')));
+    expect(await x264Capabilities()).toEqual([]);
   });
 });
 

@@ -94,6 +94,9 @@ const capabilities = new Map<string, Promise<string[]>>();
 /**
  * The CPU capabilities libx264 detects in the configured ffmpeg (ffmpegBin), from a one-frame encode, once per ffmpeg
  * binary. [] when it cannot tell (no libx264, a failed run): deterministicX264 then leaves x264's CPU code as it is.
+ * Only an answer is kept (x264's capability line, or an exit 0 such as `none!`): a probe that could not start, or that
+ * ended in an error before x264 logged the line (a kill, no libx264), gives [] to its callers and the next call asks
+ * the binary again, so one failure does not leave every later encode of the process with x264's AVX-512 code.
  */
 export function x264Capabilities(): Promise<string[]> {
   const bin = ffmpegBin();
@@ -103,10 +106,15 @@ export function x264Capabilities(): Promise<string[]> {
     p = run('ffmpeg', ['-hide_banner', '-loglevel', 'info', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', '16x16', '-i', 'pipe:0', '-frames:v', '1', '-c:v', 'libx264', '-f', 'null', '-'], {
       input: frame,
       allowFail: true,
-    }).then(
-      (r) => parseX264Capabilities(r.stderr),
-      () => [],
-    );
+    })
+      .then((r) => {
+        if (r.code !== 0 && !/using cpu capabilities:/.test(r.stderr)) throw new Error(`x264 probe: ffmpeg exited ${r.code}`);
+        return parseX264Capabilities(r.stderr);
+      })
+      .catch(() => {
+        capabilities.delete(bin);
+        return [];
+      });
     capabilities.set(bin, p);
   }
   return p;

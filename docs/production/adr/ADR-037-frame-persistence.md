@@ -173,10 +173,10 @@ Turning a tier on is left to a later package, after its gates (see "Consequences
 - **Decision, per backend:**
   - Three.js frames are encoded with the lookahead off and, on an AVX-512 CPU, x264's AVX-512 code off
     (`deterministicX264` with `x264Capabilities()`, which reads the capabilities x264 detects from a one-frame encode
-    once per ffmpeg binary and passes them back without `AVX512`; `encodeShotFromFrames` with its default
-    `lookahead: 'off'`): a shot encoded from kept frames is a function of its frames and the arguments only, and equals
-    the same frames streamed with the same arguments. Without AVX-512, 30 frames at 1080×1920 took 13.9 s against
-    15.1 s with it (no asm: 37.2 s). The streamed path's arguments are not changed here
+    once per ffmpeg binary (a failed probe is not kept) and passes them back without `AVX512`; `encodeShotFromFrames`
+    with its default `lookahead: 'off'`): a shot encoded from kept frames is a function of its frames and the arguments
+    only, and equals the same frames streamed with the same arguments. Without AVX-512, 30 frames at 1080×1920 took
+    13.9 s against 15.1 s with it (no asm: 37.2 s). The streamed path's arguments are not changed here
     (`src/lib/media/encoding.ts` belongs to the encode package): with `frames.persist` at `none` every Three.js shot
     encodes exactly as before. With kept frames, a Three.js intermediate cannot be promised equal to a default streamed
     encode, because that encode has no single result. On an AVX-512 CPU that includes x264's heap: 30 real draft
