@@ -3,11 +3,12 @@
  * docs/architecture/CROSS_STAGE_WEAKNESSES.md W8). Every `FAE_*` name the code reads (TypeScript and Python under src)
  * is in `ENV_VARS` (src/core/config.ts), or in one of this test's tables:
  *
- * - PENDING_REGISTRATION: read by the code, not registered yet; WP11 registers it (each row says why it waits). A row
- *   fails once `ENV_VARS` has the name: remove it then.
+ * - PENDING_REGISTRATION: read by the code, not registered yet (each row says why it waits). A row fails once
+ *   `ENV_VARS` has the name: remove it then. Empty since WP11 registered the last seven names (H2, ADR-048).
  * - SET_BY_FAE: set by FAE for a child process (a Blender run, a CI step) or by hand for a Blender diagnostic, not by a
- *   user; with the file that sets it, or the document that tells a person how. `pendingDoc` marks the names WP11 still
- *   lists in docs/CONFIGURATION.md "as set by FAE for Blender, not for users" (H2); it fails once the document has them.
+ *   user; with the file that sets it, or the document that tells a person how. docs/CONFIGURATION.md lists them "set
+ *   by FAE, not by users": a name it does not list fails, unless `pendingDoc` marks it; `pendingDoc` fails once the
+ *   document lists the name.
  *
  * What counts as a read: `<x>env.FAE_X`, `<x>env?.FAE_X`, `<x>env['FAE_X']` (not as an assignment target), a call of a
  * function whose name says env with a `'FAE_X'` argument (`envValue`, `envBin`, `envOn`), a `*_ENV = 'FAE_X'` constant,
@@ -90,28 +91,19 @@ export interface EnvTables {
   registeredUnread: Record<string, string>;
 }
 
-/** Read by the code and not yet in ENV_VARS; WP11 registers them. */
-const PENDING_REGISTRATION: Record<string, string> = {
-  FAE_BUILD_CACHE: 'WP11 (H2): the Blender scene-build cache directory (src/engines/cycles/blender.ts passes it to Blender; builder.py reads it)',
-  FAE_PHYSICS_CACHE: 'WP11 (H2): off = the physics engine re-simulates instead of reusing a stored result (src/engines/physics/cache.ts, garment/run.ts)',
-  FAE_MAKEHUMAN_DIR: 'WP11 (H2): where the MakeHuman assets are (src/pipeline/makehuman.ts; src/engines/cycles/blender/mh.py)',
-  FAE_DEFORMATION: "WP11 (ADR-048, X7): the deformation engine's run mode, read through its manifest's activation",
-  FAE_MOTION: "WP11 (ADR-048, X7): the motion engine's run mode, read through its manifest's activation",
-  FAE_CHARACTER_DETAIL: "WP11 (ADR-048, X7): the character-detail engine's run mode, read through its manifest's activation",
-  FAE_GARMENT_PHYSICS: "WP11 (ADR-048, X7): garment physics' run mode, read through the physics manifest's activation",
-};
+/** Read by the code and not yet in ENV_VARS, with why it waits. Empty: WP11 registered the last seven. */
+const PENDING_REGISTRATION: Record<string, string> = {};
 
 /** Set by FAE for a child process, or by a person for a Blender diagnostic; never a user setting. */
 const SET_BY_FAE: EnvTables['setByFae'] = {
-  FAE_POSE_FILE: { setBy: 'src/cli/parity.ts', why: 'the parity tool hands Blender the pose file of the frame it compares', pendingDoc: true },
-  FAE_PARITY_PASSES: { setBy: 'src/cli/parity.ts', why: 'the parity tool asks render_contract.py for its comparison passes', pendingDoc: true },
-  FAE_CYCLES_SPEC_MATERIALS: { setBy: 'src/cli/parity.ts', why: 'the parity tool asks render_contract.py for the spec materials', pendingDoc: true },
-  FAE_CHAR_ITER: { setBy: null, doc: 'docs/character-visual/06-iteration-2.md', why: 'set by hand to rebuild costume iteration 1 for side-by-side sheets', pendingDoc: true },
+  FAE_POSE_FILE: { setBy: 'src/cli/parity.ts', why: 'the parity tool hands Blender the pose file of the frame it compares' },
+  FAE_PARITY_PASSES: { setBy: 'src/cli/parity.ts', why: 'the parity tool asks render_contract.py for its comparison passes' },
+  FAE_CYCLES_SPEC_MATERIALS: { setBy: 'src/cli/parity.ts', why: 'the parity tool asks render_contract.py for the spec materials' },
+  FAE_CHAR_ITER: { setBy: null, doc: 'docs/character-visual/06-iteration-2.md', why: 'set by hand to rebuild costume iteration 1 for side-by-side sheets' },
   FAE_GEN_EXPERIMENT: {
     setBy: null,
     doc: 'docs/character-system/C10_DEFORMATION_IMPROVEMENTS.md',
     why: "set by hand for a scratch body-generation experiment (an override of body_gen.py's settings)",
-    pendingDoc: true,
   },
   FAE_REPOSITORY_PRIVATE: {
     setBy: '.github/workflows/ci.yml',
@@ -156,6 +148,7 @@ export function envProblems(uses: EnvUse[], registered: string[], t: EnvTables, 
     } else if (!s.doc) out.push(`${name}: nothing in FAE sets it, so name the document that tells a person how (doc)`);
     if (s.doc && !(read(s.doc) ?? '').includes(name)) out.push(`${name}: ${s.doc} ${read(s.doc) === undefined ? 'does not exist' : 'does not mention it'}`);
     if (s.pendingDoc && configuration.includes(name)) out.push(`${name}: ${CONFIGURATION} lists it now: remove pendingDoc`);
+    else if (!s.pendingDoc && !configuration.includes(name)) out.push(`${name}: ${CONFIGURATION} does not list it: add it under "Set by FAE, not by users" (or mark it pendingDoc until it does)`);
   }
   for (const name of registered)
     if (!reads.has(name) && !(name in t.registeredUnread)) out.push(`${name} is in ENV_VARS but no code reads it: remove it from ENV_VARS, or say why in REGISTERED_UNREAD`);
@@ -248,7 +241,7 @@ describe('environment variables: negative controls', () => {
     'src/q.ts': "log('FAE_CHILD');",
     'notes/hand.md': 'set `FAE_HAND=1`',
     'ci.yml': 'FAE_CI: ${{ x }}',
-    [CONFIGURATION]: 'FAE_LISTED',
+    [CONFIGURATION]: 'FAE_LISTED FAE_CHILD FAE_CI',
   };
   const read = (f: string) => files[f];
   const uses = [...envUses([{ file: 'src/p.ts', text: files['src/p.ts'] }]), r('FAE_REG'), r('FAE_CHILD', 'src/c.py:3'), r('FAE_HAND'), r('FAE_CI'), r('FAE_WAIT')];
@@ -287,5 +280,12 @@ describe('environment variables: negative controls', () => {
       ['FAE_LISTED: docs/CONFIGURATION.md lists it now: remove pendingDoc'],
     );
     expect(envProblems(uses, ['FAE_REG', 'FAE_CI'], ok, read)).toEqual(['FAE_CI is in ENV_VARS, so users set it: remove it from SET_BY_FAE']);
+  });
+
+  it('a child-process name the configuration document does not list fails unless pendingDoc marks it', () => {
+    const unlisted = (f: string) => (f === CONFIGURATION ? 'FAE_LISTED FAE_CHILD' : read(f));
+    expect(envProblems(uses, ['FAE_REG'], ok, unlisted)).toEqual(['FAE_CI: docs/CONFIGURATION.md does not list it: add it under "Set by FAE, not by users" (or mark it pendingDoc until it does)']);
+    const marked = t({ ...ok, setByFae: { ...ok.setByFae, FAE_CI: { ...ok.setByFae.FAE_CI, pendingDoc: true } } });
+    expect(envProblems(uses, ['FAE_REG'], marked, unlisted)).toEqual([]);
   });
 });

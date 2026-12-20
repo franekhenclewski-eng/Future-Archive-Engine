@@ -1,5 +1,5 @@
 {
-  "$comment": "Test tiers (docs/TESTING.md). `npm run test:quick` (FAE_TEST_TIER=quick) leaves out the files under `heavy`; `npm test`, `npm run check`, `npm run verify` and CI always run every file. A test file not listed here is in the quick tier. Keys are tracked test files (tests/verify.test.ts checks this); values say why the file is left out of the inner loop. Times are per-file times from CI run 49382085660 (3 workers).",
+  "$comment": "Test tiers (docs/TESTING.md). `npm run test:quick` (FAE_TEST_TIER=quick) leaves out the files under `heavy`; `npm test`, `npm run check`, `npm run verify` and CI always run every file. A test file not listed here is in the quick tier. Keys are tracked test files (tests/verify.test.ts checks this); values say why the file is left out of the inner loop. Times are per-file times from CI run 49382085660 (3 workers), except where an entry names another run or says `locally`: a file that skips in CI's unit job (Blender, Chromium) has a local time, measured on 4 vCPU under load.",
   "heavy": {
     "tests/character-detail-dynamics.test.ts": "169.4 s in CI: checkpointed timeline and guide-strand hair dynamics simulations",
     "tests/motion-scenario.test.ts": "122.8 s in CI: the Part IV reference interaction end to end on the fixture rig",
@@ -10,6 +10,11 @@
     "tests/physics-garment-pipeline.test.ts": "10.3 s in CI: garment engine run modes, fingerprints, cache and resuming",
     "tests/deformation-contact4.test.ts": "10.0 s in CI: skin-contact 4.x and tension-relax correctives",
     "tests/cycles-blender5.test.ts": "starts Blender 5.0.1 processes when Blender is installed (skipped without it, as in CI)",
-    "tests/face-corrections-blender.test.ts": "starts Blender 5.0.1 processes when Blender is installed (skipped without it, as in CI)"
+    "tests/face-corrections-blender.test.ts": "starts Blender 5.0.1 processes when Blender is installed (skipped without it, as in CI)",
+    "tests/cycles-abort-blender.test.ts": "80.9 s locally at load 9.8, 163.8 s at load 12: two Blender 5.0.1 processes that each build a MakeHuman character (skipped without Blender, the MakeHuman assets and ffmpeg, as in CI)",
+    "tests/character-production-blender.test.ts": "about 47-50 s locally: three body generations in Blender (skipped without the generation Blender or the MakeHuman assets, as in CI)",
+    "tests/character-sequence-blender.test.ts": "110-150 s locally for its heavy case: a Blender build of a cinematic identity and three passes over every frame of a shot (needs Blender, Chromium and the MakeHuman assets; skipped in CI); the whole file is listed",
+    "tests/continuity-runtime.test.ts": "34-41 s locally: testbed-production-film resolved shot by shot in the Three.js runtime (needs Chromium; CI runs it in integration-render)",
+    "tests/pipeline-run.test.ts": "about 150 s locally: a whole draft run of a testbed copy, registered in the catalogue (needs Chromium and ffmpeg's flite filter; CI runs it in integration-render)"
   }
 }
