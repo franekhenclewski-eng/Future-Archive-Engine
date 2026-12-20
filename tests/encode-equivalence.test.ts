@@ -17,7 +17,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicX264, encodeFromFramesArgs, encodeShotFromFrames, parseX264Capabilities, partialFile, x264Capabilities } from '../src/lib/media/encode-frames.js';
 import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
 import { encoderInfo, ffmpeg, ffmpegPipe } from '../src/lib/media/ffmpeg.js';
@@ -29,11 +29,14 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-encode-eq-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
-/** The streamed path of renderShot (PNG bytes piped into ffmpeg, image2pipe) with deterministic x264 arguments. */
+/**
+ * The streamed path of renderShot (PNG bytes piped into ffmpeg, image2pipe) with deterministic x264 arguments, fed as
+ * renderShot feeds it: ffmpegPipe's write, which rejects with ffmpeg's error once ffmpeg has exited.
+ */
 async function encodeStreamed(pngs: Buffer[], fps: number, out: string): Promise<void> {
   const x264 = deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities());
   const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', ...x264, '-r', String(fps), '-an', out]);
-  for (const png of pngs) if (!enc.stdin.write(png)) await new Promise((r) => enc.stdin.once('drain', r));
+  for (const png of pngs) await enc.write(png);
   enc.stdin.end();
   await enc.done;
 }
@@ -111,6 +114,49 @@ describe('encode from frames: the per-run partial file and the arguments', () =>
     expect(parseX264Capabilities(log)).toEqual(['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512']);
     expect(parseX264Capabilities('[libx264 @ 0x1] using cpu capabilities: none!\n')).toEqual([]);
     expect(parseX264Capabilities('Unknown encoder libx264')).toEqual([]);
+  });
+});
+
+// Graphify P18-6 (pull request 18, review 3 of 1e26298): a probe that failed once answered [] for every later encode of
+// the process, so those encodes kept x264's AVX-512 code (and its heap dependence) on an AVX-512 CPU. Stand-ins for
+// ffmpeg at one path (FAE_FFMPEG): the cache key is the binary, so the same path must be asked again after a failure.
+describe.skipIf(process.platform === 'win32')('x264Capabilities: one probe per ffmpeg binary, a failed probe is not kept', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const AVX512 = ['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512'];
+  let n = 0;
+  /** Puts a stand-in for ffmpeg at `bin` (a new file renamed over it, never a file being run): reads its input, then `end`. */
+  const standIn = (bin: string, end: string) => {
+    const next = `${bin}.${n++}`;
+    fs.writeFileSync(next, `#!/bin/sh\ncat >/dev/null\n${end}\n`, { mode: 0o755 });
+    fs.renameSync(next, bin);
+  };
+  const answers = (caps: string) => `echo "[libx264 @ 0x1] using cpu capabilities: ${caps}" >&2`;
+
+  it('asks the same binary again after a probe that could not start or ended before x264 answered, then keeps the answer', async () => {
+    const bin = path.join(tmp, 'ffmpeg-probe-retry');
+    vi.stubEnv('FAE_FFMPEG', bin);
+    // no binary at the path yet: the run rejects (spawn ENOENT)
+    expect(await x264Capabilities()).toEqual([]);
+    // killed before x264 logged its capabilities (no exit code), then exited with an error without them
+    standIn(bin, 'kill -9 $$');
+    expect(await x264Capabilities()).toEqual([]);
+    standIn(bin, 'echo "Cannot allocate memory" >&2\nexit 1');
+    expect(await x264Capabilities()).toEqual([]);
+    // the same binary answers: its capabilities, the AVX-512 code off in the deterministic arguments
+    standIn(bin, answers(AVX512.join(' ')));
+    expect(await x264Capabilities()).toEqual(AVX512);
+    // kept: once per binary, the binary is not asked again
+    standIn(bin, answers('none!'));
+    expect(await x264Capabilities()).toEqual(AVX512);
+  });
+
+  it('keeps an answer without capabilities (none!, exit 0) once per binary', async () => {
+    const bin = path.join(tmp, 'ffmpeg-probe-none');
+    vi.stubEnv('FAE_FFMPEG', bin);
+    standIn(bin, answers('none!'));
+    expect(await x264Capabilities()).toEqual([]);
+    standIn(bin, answers(AVX512.join(' ')));
+    expect(await x264Capabilities()).toEqual([]);
   });
 });
 
@@ -205,6 +251,15 @@ describe.skipIf(!HAS_FFMPEG)('encode from frames: byte identity with the streame
     expect(fs.readFileSync(out, 'utf8')).toBe('the previous intermediate');
     expect(fs.existsSync(partialFile(out, 'run-b'))).toBe(false);
   });
+
+  // Graphify P18-7 (pull request 18, review 3 of 1e26298): the reference streamed encode waited for 'drain' after a full
+  // pipe, and a pipe whose reader has exited never drains, so an ffmpeg that failed mid-input left the test waiting for
+  // its timeout instead of failing with ffmpeg's error. ffmpeg reads the start of its input, then cannot open its output
+  // and exits while the 120 frames (16 MB) are still being written; 24 frames (3.2 MB) were all read before the exit.
+  it('the streamed reference encode fails with ffmpeg’s error when ffmpeg exits before its input ended', async () => {
+    const pngs = Array.from({ length: 120 }, (_, f) => framePng(180, 320, f));
+    await expect(encodeStreamed(pngs, 30, path.join(tmp, 'no-such-directory', 'streamed.mp4'))).rejects.toThrow(/^ffmpeg exited \d+\n[\s\S]*No such file or directory/);
+  }, 20_000);
 });
 
 // Real runtime frames: the bytes a production render hands ffmpeg, at the two tiers kept frames will be used first.
