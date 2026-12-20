@@ -140,8 +140,11 @@ describe('frames: names, capability table and PNG layout', () => {
       'IEND before the image data': Buffer.concat([head, iend, chunk(1, 'IDAT', 'x'), iend]),
       'an IEND with data': Buffer.concat([head, chunk(1, 'IDAT', 'x'), chunk(4, 'IEND', 'tail')]),
       'bytes after IEND': Buffer.concat([real, Buffer.from('x')]),
+      'an IDAT with no data': Buffer.concat([head, chunk(0, 'IDAT', ''), iend]),
     };
     for (const [what, buf] of Object.entries(notFrames)) expect(pngComplete(buf, W, H), what).toBe(false);
+    // no image data is no picture either: pngImageHash agrees
+    expect(pngImageHash(notFrames['an IDAT with no data'])).toBeNull();
     // the frames the engine writes: zlib frames like the runtime's, Blender's text chunks and split image data, ffmpeg's
     const frame = framePng(W, H, 3);
     for (const png of [real, frame, withText(frame, 'Date', '2026/12/20'), splitImageData(withText(frame, 'RenderTime', '00:01.25'))]) {

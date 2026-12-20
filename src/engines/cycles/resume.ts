@@ -9,7 +9,8 @@
  *
  *   key differs (any input changed) → every frame is discarded; outputs of two configurations are never mixed
  *   key matches → each recorded frame is kept only if the file still has its recorded hash and is a complete PNG
- *                 of the expected size (signature, IHDR size, IEND); unrecorded or damaged files are deleted
+ *                 of the expected size, by its chunk structure (frames.ts pngComplete); unrecorded or damaged files
+ *                 are deleted
  *
  * and Blender renders only the missing frames (render_contract.py's frame list). Cycles renders are seeded from
  * the contract, so a frame rendered in a second attempt is the frame the first attempt would have rendered.

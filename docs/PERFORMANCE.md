@@ -112,7 +112,7 @@ late in a shot now costs about one build instead of the whole shot.
   (`src/engines/cycles/fingerprint.ts`);
 - the file still has its recorded SHA-256;
 - it is a complete PNG of the expected size: its chunks are walked from the signature, IHDR first, at least one
-  IDAT, an empty IEND that ends the file, and no chunk past the end (CRCs are not checked).
+  IDAT with data, an empty IEND that ends the file, and no chunk past the end (CRCs are not checked).
 
 Otherwise the frame is deleted and rendered again. A changed input discards every frame, so frames of two
 configurations are never mixed.

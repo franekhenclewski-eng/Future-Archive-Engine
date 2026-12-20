@@ -205,10 +205,10 @@ function pngChunks(buf: Buffer): { chunks: Array<{ type: string; data: Buffer }>
 
 /**
  * A complete PNG of `width`×`height`, by its chunk structure: the signature, IHDR first (13 bytes) with that size, at
- * least one IDAT, an empty IEND last that ends the file, and no chunk running past the end; with `depth`, that bit
- * depth (IHDR byte 8); with `channels`, that colour type (IHDR byte 9: 2 RGB, 6 RGBA). Without them only the structure
- * and the size are checked, as for frames recorded before the layout was declared. CRCs are not checked: a recorded
- * frame is checked against its SHA-256 as well.
+ * least one IDAT with data, an empty IEND last that ends the file, and no chunk running past the end; with `depth`,
+ * that bit depth (IHDR byte 8); with `channels`, that colour type (IHDR byte 9: 2 RGB, 6 RGBA). Without them only the
+ * structure and the size are checked, as for frames recorded before the layout was declared. CRCs are not checked: a
+ * recorded frame is checked against its SHA-256 as well.
  */
 export function pngComplete(buf: Buffer, width: number, height: number, depth?: number, channels?: FrameChannels): boolean {
   const walk = pngChunks(buf);
@@ -216,7 +216,7 @@ export function pngComplete(buf: Buffer, width: number, height: number, depth?: 
   const [ihdr] = walk.chunks;
   const iend = walk.chunks[walk.chunks.length - 1];
   if (ihdr?.type !== 'IHDR' || ihdr.data.length !== 13 || iend.type !== 'IEND' || iend.data.length !== 0) return false;
-  if (!walk.chunks.some((c) => c.type === 'IDAT')) return false;
+  if (!walk.chunks.some((c) => c.type === 'IDAT' && c.data.length > 0)) return false;
   if (ihdr.data.readUInt32BE(0) !== width || ihdr.data.readUInt32BE(4) !== height) return false;
   if (depth !== undefined && ihdr.data[8] !== depth) return false;
   return channels === undefined || ihdr.data[9] === COLOUR_TYPE[channels];
