@@ -1,9 +1,12 @@
-# Physics engine (Stage III Parts I–II)
+# Physics engine (Stage III Parts I, II and VI)
 
 `src/engines/physics/` is FAE's own physics layer. It does not depend on any engine or renderer:
 
 - **Input.** A world is a JSON spec in SI units ([ARCHITECTURE.md](ARCHITECTURE.md)).
-- **Solver.** A solver adapter simulates it at a fixed step (Rapier today: [adr/ADR-002-rigid-technology.md](adr/ADR-002-rigid-technology.md)).
+- **Solver.** A solver adapter simulates it at a fixed step. There are two adapters:
+  - **Rapier**, the default of every path ([adr/ADR-002-rigid-technology.md](adr/ADR-002-rigid-technology.md));
+  - **Jolt**, an optional second rigid-body solver that runs only when a caller names it
+    ([adr/ADR-034-jolt-adoption.md](adr/ADR-034-jolt-adoption.md)). See [Solver adapters](#solver-adapters).
 - **Output.** The result is data:
   - samples;
   - contacts and events;
@@ -29,9 +32,16 @@ Its run mode is `disabled` by default ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)). `p
 `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false. Results: failing C5 checks 27 → 2 on the five generated e2e
 characters; **two still FAIL** ([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)). Stage 2 is not accepted.
 
+**Part VI** adds an optional second rigid-body solver, Jolt Physics. The decision is Section 6.4, outcome 1: adopt
+through an isolated adapter ([ADR-034](adr/ADR-034-jolt-adoption.md), [JOLT_ADAPTER.md](JOLT_ADAPTER.md)).
+- Rapier stays the default of every path.
+- Jolt is not a production solver.
+- No production default, flag or output changed.
+
 ```bash
 npm run physics -- bench                     # 15 benchmark scenarios with analytic checks and QC
 npm run physics -- run world.json            # simulate a world spec (cached by fingerprint)
+npm run physics -- bench --solver jolt       # the same on the optional Jolt solver (refused scenarios listed)
 npm run physics -- character <body dir>…     # proxies, balance and ragdolls of a generated body
 # Part II
 npm run physics -- dressed <appearance dir> <out.json>               # Blender export of a dressed character (read-only)
@@ -54,6 +64,20 @@ Without `--mode` and without `FAE_GARMENT_PHYSICS`, `garment` says that garment 
 3. e2e-02 `sit`: inner layer 6.92 % → 2.07 %, still FAILS.
 4. e2e-01-field `present`: wrist device 3.15 mm → clear. This is below the picture's resolution; the numbers are in
    [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json).
+
+## Solver adapters
+
+| adapter | status | how it is chosen | runs | refuses |
+| --- | --- | --- | --- | --- |
+| Rapier, `@dimforge/rapier3d-deterministic-compat` 0.21.0 (`adapters/rapier.ts`) | the default | `simulate(spec)`, `solverAdapter()`, CLI without `--solver` | all 15 benchmark scenarios; rigid bodies, maximal- and reduced-coordinate joints, cloth, FEM | no scenario of the suite (it refuses motors on reduced-coordinate joints) |
+| Jolt, `jolt-physics` 1.1.2, an optional dependency (`adapters/jolt.ts`) | opt-in; not a production solver | `simulate(spec, { adapter: joltAdapter })`, `solverAdapter('jolt')`, `--solver jolt` on `bench` and `run` | 10 of the 15 scenarios; rigid bodies, maximal-coordinate joints, sensors, CCD | reduced-coordinate joints, cloth, FEM, and the specs listed in [JOLT_ADAPTER.md](JOLT_ADAPTER.md#refusals-before-the-first-step) |
+
+How selection behaves:
+- An unknown name, or `--solver` without a name, is an error. Neither falls back to Rapier.
+- The other physics commands (`character`, `dressed`, `garment`, `garment-bench`, `feet`) always use Rapier.
+- The adapter that ran is recorded in the result and in the input fingerprint, so cached results of the two solvers
+  never mix.
+- Without the optional package, every Rapier path runs, and choosing Jolt fails with an error that names the package.
 
 ## Status of each subsystem
 
@@ -105,7 +129,7 @@ Labels:
 | Grasp contracts, animation–physics blending | planned | existing grasp solver unchanged | [ROADMAP.md](ROADMAP.md) Part IV |
 | Facial/body deformation (LBS/DQS/PSD) | planned | DQS stays opt-in (D3) | [adr/ADR-004-deformable-strategy.md](adr/ADR-004-deformable-strategy.md) |
 | Hair dynamics | deferred | — | S3-8 |
-| Jolt adapter (optional second rigid-body solver) | implemented, opt-in (chosen by name; Rapier stays the default); refuses reduced joints, cloth and FEM | `adapters/jolt.ts`, `solvers.ts` | 10 of 15 scenarios run and pass; [JOLT_ADAPTER.md](JOLT_ADAPTER.md) |
+| Jolt adapter (optional second rigid-body solver) | implemented, opt-in (chosen by name; Rapier stays the default); not a production solver; refuses reduced joints, cloth and FEM | `adapters/jolt.ts`, `solvers.ts` | 10 of 15 scenarios run and pass; controlled benchmarks S1–S9 against Rapier; [JOLT_ADAPTER.md](JOLT_ADAPTER.md), [ADR-034](adr/ADR-034-jolt-adoption.md) |
 | MuJoCo biomechanics | benchmark only | audit | [TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md) |
 | Blender cloth | benchmark only | audit | [TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md) |
 
@@ -134,4 +158,4 @@ Labels:
 | [PART2_IMPLEMENTATION_REPORT.md](PART2_IMPLEMENTATION_REPORT.md) | Part II final report (24 items) |
 | [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md) | Part II: every Stage 2 regression, before and after |
 | [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md) | Part II acceptance criteria A–G and the Stage 2 boundaries |
-| [adr/](adr/) | decision records ADR-001 to ADR-009 (Part I); [ADR-010](adr/ADR-010-garment-fit.md), [ADR-011](adr/ADR-011-layer-order.md), [ADR-012](adr/ADR-012-equipment-attachment.md), [ADR-013](adr/ADR-013-foot-anchoring.md), [ADR-014](adr/ADR-014-garment-modes-and-cache.md) (Part II); [ADR-034](adr/ADR-034-jolt-adapter.md) (Part VI) |
+| [adr/](adr/) | decision records ADR-001 to ADR-009 (Part I); [ADR-010](adr/ADR-010-garment-fit.md), [ADR-011](adr/ADR-011-layer-order.md), [ADR-012](adr/ADR-012-equipment-attachment.md), [ADR-013](adr/ADR-013-foot-anchoring.md), [ADR-014](adr/ADR-014-garment-modes-and-cache.md) (Part II); [ADR-034](adr/ADR-034-jolt-adoption.md) (Part VI) |

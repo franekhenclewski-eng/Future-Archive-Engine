@@ -13,7 +13,8 @@ pass without a limit change ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER
 
 The authoritative status of every Part is the mapping table in
 [GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md#mapping-global-stages-and-internal-work); acceptance is judged by each Part's
-checklist. Rows IV–VI were updated on 2026-12-14 from those records.
+checklist. Rows IV–VI were updated on 2026-12-14 from those records. Row VI was updated again on 2026-12-20, for the
+Jolt item.
 
 | Part | scope | S3 items | status | commit |
 | --- | --- | --- | --- | --- |
@@ -22,7 +23,7 @@ checklist. Rows IV–VI were updated on 2026-12-14 from those records.
 | III | body deformation corrections and skinning | S3-1 | implemented as an opt-in deformation engine, disabled by default; **partial** against the Part III criteria ([checklist](../deformation/PART3_ACCEPTANCE_CHECKLIST.md)); C10 passes with the engine's positions on the three e2e bodies, the generator's own verdict is unchanged; **the two C5 checks still fail** | this branch, after `eb566ea` |
 | IV | animation integration and dynamic grasp | S3-5, S3-6 | implemented as validation-only engines (at the end of Part IV: motion 0.1.0, deformation 0.2.0), disabled in production; **not accepted**: H1 fails on animation (still FAIL for the default deformation stack); the reference scenario completed on one of three bodies at the end of Part IV and, since Part V rounds B1 and C2, completes on all three e2e bodies ([motion](../motion/README.md), [carryover register](../character-detail/CARRYOVER.md)) | release 0.15.0 (CHANGELOG) |
 | V | facial interaction and hair dynamics | S3-7, S3-8 | implemented as the opt-in, validation-only `character-detail` engine, not used by production; **partial** against its acceptance criteria; open items in the [carryover register](../character-detail/CARRYOVER.md) | release 0.16.0 (CHANGELOG) |
-| VI | production integration and a second solver | S3-9 | in progress: batch 1 (pipeline defects from the handover audit) is in the CHANGELOG's Unreleased section; none of the items in the Part VI section below is delivered | — |
+| VI | production integration and a second solver | S3-9 | in progress: batch 1 (pipeline defects from the handover audit) is in the CHANGELOG's Unreleased section. Of the items in the Part VI section below, only the Jolt adapter is delivered: opt-in, and not a production solver ([ADR-034](adr/ADR-034-jolt-adoption.md)). | — |
 
 ## Part I — Physical foundation (done)
 
@@ -132,17 +133,28 @@ in [character-detail/CARRYOVER.md](../character-detail/CARRYOVER.md). See
 
 ## Part VI — Production integration (S3-9) and second solver
 
-*Status:* in progress (2026-12-14). Batch 1 fixed pipeline defects found in the handover audit of Parts I–V
-([CHANGELOG](../../CHANGELOG.md), Unreleased); none of the items below is delivered yet. The plan below is kept as
-written.
+*Status:* in progress.
+- Batch 1 (2026-12-14) fixed pipeline defects found in the handover audit of Parts I–V
+  ([CHANGELOG](../../CHANGELOG.md), Unreleased).
+- The Jolt item is delivered (2026-12-20).
+- The other items below are not delivered yet.
+
+The plan below is kept as written. The Jolt item has its status added after it.
 
 - **Dressed cast** in the production renderers, after S3-1 to S3-3 for bent poses.
 - **Fitted garments in a renderer.** A renderer reads the Part II result through its conversion layer. Writing a
   posed correction back into a skinned Blender mesh needs the inverse of its skinning. Until this Part,
   `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` stays false.
 - **Jolt adapter** behind `SolverAdapter`, compared scenario by scenario ([TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md)).
-  Delivered: an optional, opt-in adapter; Rapier stays the default ([JOLT_ADAPTER.md](JOLT_ADAPTER.md),
-  [ADR-034](adr/ADR-034-jolt-adapter.md)).
+  **Delivered (2026-12-20).** The Section 6.4 decision is outcome 1: adopt through an isolated adapter.
+  - The adapter is optional and opt-in, chosen by name. Rapier stays the default of every path. Jolt is not a
+    production solver.
+  - Jolt runs 10 of the 15 FAE scenarios and passes all 10. It refuses the other 5 (reduced joints, cloth, FEM).
+  - The controlled benchmarks S1–S9 compare it with Rapier.
+  - Promoting it needs the conditions of ADR-034 and the owner's approval.
+
+  Sources: [ADR-034](adr/ADR-034-jolt-adoption.md), [JOLT_ADAPTER.md](JOLT_ADAPTER.md),
+  [TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md#part-vi-re-evaluation-jolt-physics).
 - **Offline biomechanics** evaluation with MuJoCo, if the owner wants muscle-level motion.
 
 Every step stays opt-in until it is validated and approved. No production default changes without the owner.

@@ -1,7 +1,7 @@
 /**
  * Jolt adapter (Jolt Physics, MIT; its WebAssembly port JoltPhysics.js, npm `jolt-physics`, MIT). An optional second
  * rigid-body solver behind the same SolverAdapter contract (docs/physics/JOLT_ADAPTER.md,
- * docs/physics/adr/ADR-034-jolt-adapter.md). Opt-in only: a caller selects it explicitly (`simulate(spec, { adapter:
+ * docs/physics/adr/ADR-034-jolt-adoption.md). Opt-in only: a caller selects it explicitly (`simulate(spec, { adapter:
  * joltAdapter })`, `solverAdapter('jolt')`, the physics CLI's `--solver jolt`); Rapier stays the default everywhere and
  * no production stage reaches this file. The world contract is unchanged (1.0.0): the spec's `solver` block keeps its
  * only id, 'rapier', and the adapter that ran is recorded in `result.solver` and in the input fingerprint.

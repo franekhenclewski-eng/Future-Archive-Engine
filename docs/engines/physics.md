@@ -1,8 +1,15 @@
-# Physics engine (Stage III Parts I–II, opt-in)
+# Physics engine (Stage III Parts I, II and VI, opt-in)
 
-**Purpose.** FAE's own physics layer: SI world specs simulated at a fixed step through a solver adapter (Rapier
-deterministic-compat 0.21.0), with fingerprints, checkpoints, a cache and the physical QC P01–P15. Full
-documentation: [docs/physics/README.md](../physics/README.md).
+**Purpose.** FAE's own physics layer: SI world specs simulated at a fixed step through a solver adapter, with
+fingerprints, checkpoints, a cache and the physical QC P01–P15. Full documentation:
+[docs/physics/README.md](../physics/README.md).
+
+**Solver adapters** ([docs/physics/README.md, Solver adapters](../physics/README.md#solver-adapters)):
+- **Rapier** (deterministic-compat 0.21.0) is the default of every path.
+- **Jolt** (`jolt-physics` 1.1.2, Part VI) is an optional second rigid-body solver. It runs only when a caller names
+  it: `{ adapter: joltAdapter }`, `solverAdapter('jolt')`, or `--solver jolt` on `bench` and `run`.
+- Jolt is not a production solver. Promoting it needs the conditions of
+  [ADR-034](../physics/adr/ADR-034-jolt-adoption.md) and the owner's approval.
 
 **Part II (0.2.0)** adds garment–body contact for dressed characters: a garment fit on the posed skin surface with
 explicit layers, equipment attachment contracts, foot anchoring with time-windowed joints, garment QC G01–G13 and
@@ -61,7 +68,7 @@ Part II exports (same entry point):
 `core`; the character engine (glTF reader, generated body reports). npm: `@dimforge/rapier3d-deterministic-compat`
 0.21.0 (Apache-2.0), reason in [TECH_STACK.md](../TECH_STACK.md). Optional: `jolt-physics` 1.1.2 (MIT), loaded only
 when a caller chooses the Jolt adapter; an install without optional packages runs every Rapier path
-([ADR-034](../physics/adr/ADR-034-jolt-adapter.md)). Part II adds no dependency. Blender (5.0.1, through
+([ADR-034](../physics/adr/ADR-034-jolt-adoption.md)). Part II adds no dependency. Blender (5.0.1, through
 `src/engines/physics/blender/export_dressed.py`) is used only by `npm run physics -- dressed` to export dressed
 characters; nothing in the engine calls Blender at render time.
 
@@ -116,7 +123,7 @@ Part II:
 - 0.2.0, contract 1.1.0 — Stage III Part VI (additive; no Rapier result or fingerprint changes, so the version that
   is hashed into every Part I input fingerprint stays): solver selection by name (`solvers.ts`, the CLI's `--solver`),
   the optional `refusals` member of `SolverAdapter` and `refusalsOf`, and the optional Jolt adapter
-  (`adapters/jolt.ts`, [ADR-034](../physics/adr/ADR-034-jolt-adapter.md)). Rapier stays the default.
+  (`adapters/jolt.ts`, [ADR-034](../physics/adr/ADR-034-jolt-adoption.md)). Rapier stays the default.
 
 ## Versioning and rollback
 

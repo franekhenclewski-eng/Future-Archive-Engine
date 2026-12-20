@@ -108,7 +108,7 @@ never renumber, reuse or move an accepted ADR. A reserved ADR is named in plain 
 | ADR-001 – ADR-014 | physics (Stage III Parts I–II) | [physics/adr/README.md](physics/adr/README.md) | written |
 | ADR-015 – ADR-028 | deformation (Stage III Parts III–V) | [deformation/adr/README.md](deformation/adr/README.md) | written |
 | ADR-029 – ADR-033 | character detail (Stage III Part V) | [character-detail/adr/README.md](character-detail/adr/README.md) | written |
-| ADR-034 | Jolt Physics as an optional second solver (Stage III Part VI) | [physics/adr/ADR-034-jolt-adapter.md](physics/adr/ADR-034-jolt-adapter.md) | written |
+| ADR-034 | Jolt Physics adoption: an optional, opt-in second solver; Rapier stays the default (Stage III Part VI) | [physics/adr/ADR-034-jolt-adoption.md](physics/adr/ADR-034-jolt-adoption.md) | written |
 | ADR-035 | Production lifecycle, run state machine and completion evidence | docs/production/adr/ | reserved (Part VI) |
 | ADR-036 | Job model and in-process render scheduler | docs/production/adr/ | reserved (Part VI) |
 | ADR-037 | Frame persistence, frame manifests v2, resume compatibility keys and the PNG intermediate | docs/production/adr/ | reserved (Part VI) |

@@ -1,7 +1,9 @@
-# Physics technology audit (Stage III Parts I–II)
+# Physics technology audit (Stage III Parts I, II and VI)
 
 Part I made this audit. Part II added no dependency and kept its verdicts; what Part II used and tried is in
-[Part II: technology used and tried](#part-ii-technology-used-and-tried) at the end.
+[Part II: technology used and tried](#part-ii-technology-used-and-tried). Part VI re-evaluated Jolt and adopted it as
+an optional second solver: [Part VI re-evaluation (Jolt Physics)](#part-vi-re-evaluation-jolt-physics), at the end.
+The Part I and Part II sections are kept as they were written.
 
 Every number in the Part I sections comes from a real install and a run in this repository's cloud container:
 4 vCPU Intel Xeon at 2.30 GHz, 15 GB RAM, no GPU, Node v22.23.5, Python 3.13. Raw results:
@@ -160,8 +162,8 @@ sheet, so the fit has a rule for another body part straight ahead (the gap bound
 
 | candidate | Part I verdict | after Part II |
 | --- | --- | --- |
-| Rapier 0.21 | Adopt | unchanged; still the only solver (Part VI: still the default; Jolt is an optional second solver) |
-| Jolt 1.1.2 | Evaluate further; second adapter candidate | unchanged. Part II added no Jolt code. The adapter is planned for Part VI ([ROADMAP.md](ROADMAP.md)). **Part VI:** adopted as an isolated, optional, opt-in adapter ([JOLT_ADAPTER.md](JOLT_ADAPTER.md), [ADR-034](adr/ADR-034-jolt-adapter.md)). |
+| Rapier 0.21 | Adopt | unchanged; still the only solver |
+| Jolt 1.1.2 | Evaluate further; second adapter candidate | unchanged. Part II added no Jolt code. The adapter is planned for Part VI ([ROADMAP.md](ROADMAP.md)). |
 | MuJoCo 4.1 | Evaluate further (offline biomechanics) | unchanged; Part VI, if the owner wants it |
 | Blender cloth | Evaluate further (garment authoring, offline cloth) | unchanged. Part II uses Blender for export only, not its cloth solver. |
 | PyBullet, cannon-es, ammo.js, PhysX, Chaos, Havok | Reject or defer | unchanged; not re-tested |
@@ -169,3 +171,130 @@ sheet, so the fit has a rule for another body part straight ahead (the gap bound
 **Limits of this section.** Part II measured no other engine. The dynamic cloth of Part I (Rapier mass-spring) is
 unchanged and is not used by the garment fit. General cloth self-collision and a dynamic garment solve are DEFERRED
 and no Part schedules them yet ([PART2_IMPLEMENTATION_REPORT.md](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work)).
+
+## Part VI re-evaluation (Jolt Physics)
+
+Part VI, Section 6 asked for a decision on Jolt. This section records what Part VI re-checked and measured:
+- The decision is [ADR-034](adr/ADR-034-jolt-adoption.md).
+- The adapter, its mapping, refusals and full results are in [JOLT_ADAPTER.md](JOLT_ADAPTER.md).
+
+The Part I numbers above come from raw engines. They stay valid for the version they name, which is still the current
+one.
+
+**Conditions.**
+- **Machine.** The same kind of cloud container: 4 vCPU Intel Xeon (2.10 GHz in this run), 15.7 GB RAM, Node
+  v22.23.5.
+- **Shared load.** The container was shared with other jobs: the load average rose from 2.2 to 6.3 during the
+  controlled benchmarks. Absolute times are therefore indicative. The ratios between the engines, timed interleaved,
+  are the useful figures.
+- **Dates.** Version, licence and maintenance were re-checked on 2026-12-17. The benchmarks ran on 2026-12-20.
+
+### Version, licence and build
+
+| item | Part I (commit `0e46a1e`, 2026-12-08) | Part VI (re-checked 2026-12-17) |
+| --- | --- | --- |
+| npm version | `jolt-physics` 1.1.2, installed in a scratch directory | 1.1.2, still the latest. There is no newer version, it is not deprecated, and the registry reports no advisory. The registry's shasum equals the SHA-1 of the tarball measured here. |
+| upstream engine | not recorded | Jolt Physics (C++) commit `1a14e5e`: v5.7.0 plus 18 commits. Upstream master is 28 commits ahead, with no new tag. |
+| licence | MIT | MIT, read from the files: the package's `LICENSE` and `package.json`, the SPDX header of every shipped bundle, the C++ `LICENSE` at the pinned commit, and the SPDX headers of all 557 files of the engine source. The WebAssembly also contains the Emscripten runtime (MIT and University of Illinois/NCSA), musl (MIT) and libc++/libc++abi (Apache-2.0 WITH LLVM-exception). There is no GPL, AGPL, non-commercial or paid term. The package ships only the binding's licence file; the other components are listed in [DEPENDENCIES.md](../DEPENDENCIES.md). |
+| build | the package's default entry (`wasm-compat`) | the same `wasm-compat` build: single-threaded, single precision, WebAssembly embedded (3.2 MB), a fixed 128 MB heap. The package is 46.8 MB unpacked, holding all seven builds. |
+| cross-platform determinism | not checked | not compiled in. The npm build leaves Jolt's `CROSS_PLATFORM_DETERMINISTIC` option off: that is the CMake default, the publish scripts pass no flag, and the build provenance ties the binaries to those scripts. The option cannot be read at run time. |
+| in the repository | not a dependency | under `optionalDependencies`, pinned exactly. It is loaded only when a caller selects Jolt. |
+
+### Part I scenes against Part VI
+
+The two Parts measured differently:
+- **Part I** ran raw engines through `scripts/physics-audit/run-js.mjs`.
+- **Part VI** ran both solvers through FAE's adapters and `simulate()`, with the same spec, timestep, iterations,
+  materials and friction rule (`scripts/physics-audit/jolt-vs-rapier.ts`, record
+  [benchmarks/jolt-vs-rapier.json](benchmarks/jolt-vs-rapier.json)).
+
+The scenes are close but not identical. Compare each engine with its reference, not the two Parts number by number.
+
+| Part I scene | Part I, Jolt (raw) | Part VI scene and measure | Part VI, Rapier | Part VI, Jolt |
+| --- | --- | --- | --- | --- |
+| freefall | −0.0204 m, the semi-implicit Euler error | S2 free fall, 1 s: error against the analytic value; against semi-implicit Euler | −5.1 mm; +15.3 mm | −20.4 mm; −0.01 mm |
+| incline | +0.5 % | S2 incline: effective friction (0.475); sliding distance error | 0.466; 8.9 % | 0.470; 5.3 % |
+| bounce (e = 0.5) | +5.7 % | S2 bounce (rubber, e = 0.7, from 1 m): first apex (0.49 m) | 0.481 m (−1.9 %) | 0.500 m (+2.1 %) |
+| stack | 0.84 mm drop | S1 ten-cube stack, 10 s: top cube drop; largest drift | 2.24 mm; 0.17 mm | 1.06 mm; 0.51 mm |
+| pendulum | −1.1e-5 | S6 pendulum, 10 s: period (2.0104 s); largest rod length error | 2.0104 s; 0.0004 mm | 2.0104 s; 0.0046 mm |
+| ccd | discrete tunnels; CCD stops (100 and 1000 m/s) | S5 sphere and cube at 10–1000 m/s against a 5 mm wall | stops at every speed, with or without CCD (1000 m/s runs at the 400 m/s cap) | without CCD: passes through from 30 m/s. With CCD: stops at every speed, with 1.0 mm of overlap. |
+| determinism | exact / exact | S9, 14 scenarios: repeat; resume from 1–3 snapshots; fresh process | bit-exact | bit-exact |
+| pile (ms per step) | 8.9 (Rapier 10.9) | S7 1000 cubes into a box, 3 s: median ms per step | 6.47 | 25.9 |
+
+**The pile.** Part I's pile result for Jolt (faster than Rapier) does not hold through FAE's adapter. There, Jolt is
+4 × slower:
+- A third to a half of that time is the adapter's JavaScript contact listener. It applies FAE's friction and
+  restitution rule to every contact and records the manifolds.
+- Without the listener, Jolt was still 1.3 to 2 times slower than Rapier in two probes. That configuration does not
+  apply FAE's friction rule, so FAE cannot use it.
+
+The two Parts' pile numbers are not comparable one to one:
+- Part VI's times include building the world and FAE's sampling;
+- the run is longer (3 s against 2 s);
+- the container was shared.
+
+**Measured in Part VI only.** The controlled benchmarks added these scenes. Full table in
+[JOLT_ADAPTER.md](JOLT_ADAPTER.md#controlled-benchmarks-jolt-against-rapier-section-63):
+- **Joints.**
+  - On a ten-link maximal-coordinate chain at 4 iterations, Jolt opens 7.15 mm and P04 fails; Rapier opens 3.07 mm.
+  - A door pushed to its 90° hinge limit rebounds on Jolt, to 60.9° by 5 s, and stays at 90° on Rapier.
+- **Character against props, pickup and placement, impacts.**
+  - Jolt is better on resting contact, carried-box jitter and table-edge penetration.
+  - Rapier is better on character–crate overlap (0.35 mm against 1.36 mm) and on placement error.
+- **Memory.**
+  - A Jolt world uses about 19.4 MB of the fixed 128 MB heap, whatever the scene.
+  - Loading the module adds about 385 MB of RSS (Rapier: 22 MB).
+- **Recovery.** The Jolt adapter refuses 4 of 4 kinds of corrupt snapshot with an error. The Rapier adapter refuses 1
+  of 4; the other three end in a `TypeError`. In every case the next fresh run was identical on both engines.
+- **Integration.** At `63486f1`, the adapter was 1123 lines (931 of code) against Rapier's 556 (506). Jolt refuses 5
+  of the 15 FAE scenarios (c2, e1, e2, f1, f2).
+
+**Corrections to the Part I matrix**, Jolt column:
+
+| domain | Part I | after Part VI |
+| --- | --- | --- |
+| rigid bodies | measured | measured through FAE's adapter; adopted as an optional second solver |
+| articulated / reduced | not measured | not available: Jolt has maximal-coordinate constraints only. The adapter refuses reduced joints. |
+| cloth | not measured | XPBD cloth, which is not FAE's cloth model. The adapter refuses it. |
+| soft bodies / FEM | not measured | XPBD soft bodies, no FEM. The adapter refuses them. |
+| determinism / restore | exact / exact | exact / exact on one machine and one build, including byte snapshots restored into a newly built world. Not compiled for cross-platform determinism. |
+| licence | MIT | MIT, verified from the files (above) |
+
+**A detail of the Part I script.** `scripts/physics-audit/run-js.mjs` (line 165) saves state with
+`EStateRecoveryState_All`, a name the binding does not have. The binding's name is `EStateRecorderState_All`. The
+script falls back to `0xff`, which selects every part of the state, so the Part I result is unaffected. The script is
+the Part I record and is left as it is. The adapter uses the binding's name.
+
+### Maintenance
+
+- **The binding (`jolt-physics`).**
+  - 59 npm versions since 2023-04: 1.0.0 (2025-12-28), 1.0.1, 1.1.0, 1.1.1, then 1.1.2 (2026-11-21).
+  - Its releases follow the engine's.
+  - One npm maintainer. The release carries a build-provenance attestation.
+  - 29 commits in 12 months and 2 open issues.
+- **The engine (C++).**
+  - Two or three minor releases a year: v5.5.0 (2025-12-28), v5.6.0 (2026-07-11), v5.7.0 (2026-11-14).
+  - 358 commits in 12 months from about 36 authors, most of them by the maintainer.
+  - Its CI checks cross-platform determinism on every push.
+  - One maintainer carries both the binding and most of the engine.
+- **Fixes on upstream master that 1.1.2 does not have:**
+  - a swing-twist or 6DOF swing far outside its limits could hang the update; the adapter never builds a swing limit,
+    so it cannot reach this;
+  - short capsules could sink;
+  - contact points could land far away;
+  - rotations of 1e-6 rad per step or less were dropped.
+- **Open upstream issues that matter to FAE.**
+  - 2128: solved contact impulses, which the adapter reports as 0.
+  - 2291: trigonometry leaves its range for angles above about 3.1e7 rad, reproduced in the npm build. The adapter
+    passes quaternion components, never accumulated angles.
+- **Versions.** 1.1.2 is the minimum version: it carries the small-object inertia fix. The next npm release is the
+  trigger to re-run the Jolt tests and both benchmark suites.
+
+### Verdicts after Part VI
+
+| candidate | Part I verdict | after Part VI |
+| --- | --- | --- |
+| Rapier 0.21 | Adopt | Unchanged: the default solver of every path. The comparison found limits of its default path. They are recorded, not changed: speeds silently capped at 400 m/s, a CCD flag with no measured effect, P02 reading its engine-reported penetration, and `restore()` without snapshot validation ([ADR-034](adr/ADR-034-jolt-adoption.md), Consequences). |
+| Jolt 1.1.2 | Evaluate further; second adapter candidate | **Adopted through an isolated adapter** (Section 6.4, outcome 1): an optional, opt-in second rigid-body solver, chosen by name. It is not a production solver; production use needs the conditions of [ADR-034](adr/ADR-034-jolt-adoption.md#changing-a-default) and the owner's approval. |
+| MuJoCo 4.1, Blender cloth | Evaluate further | unchanged; not re-tested in Part VI |
+| PyBullet, cannon-es, ammo.js, PhysX, Chaos, Havok | Reject or defer | unchanged; not re-tested in Part VI |

@@ -37,14 +37,33 @@ cloth and FEM soft bodies, bit-exact snapshots and cross-platform determinism un
 production imports it. Decision record: docs/physics/adr/ADR-002-rigid-technology.md.
 
 `jolt-physics` 1.1.2 (MIT, pinned exactly, an **optional** dependency) — the optional second rigid-body solver of the
-physics engine (`src/engines/physics/adapters/jolt.ts`, Stage III Part VI). Reason: the Part I audit found Jolt the
-best on stacks and piles and with exact state recording, and Section 6 of Part VI asked for a decision on it. It runs
-behind the same `SolverAdapter` interface as Rapier and is chosen only by name (`solverAdapter('jolt')`, `--solver
-jolt`); Rapier stays the default of every path. It is under `optionalDependencies`, not `dependencies`, because only
-the dynamic import in `loadJolt()` reaches it: a film production never loads it, an install with `--omit=optional`
-runs every Rapier path, and the package is 46.8 MB unpacked. Its single-threaded `wasm-compat` build embeds the
-WebAssembly, so no bundler step is needed. It refuses reduced-coordinate joints, cloth and FEM soft bodies. Decision
-record: docs/physics/adr/ADR-034-jolt-adapter.md; details and measurements: docs/physics/JOLT_ADAPTER.md.
+physics engine (`src/engines/physics/adapters/jolt.ts`, Stage III Part VI).
+
+Reason:
+- The Part I audit, on raw engines, found Jolt the best on stacks and piles and with exact state recording. Section 6
+  of Part VI asked for a decision on it.
+- Measured through FAE's adapter against Rapier, Jolt is better on small rigid-contact scenes: resting contact,
+  stacks, carried props and impacts with CCD.
+- It is worse on joint chains, hinge limits and large piles; at 1000 cubes it is 4 × slower per step.
+- It is also an independent check of the default solver.
+
+So it is kept as a selectable second solver, not a default (Section 6.4, outcome 1). It runs behind the same
+`SolverAdapter` interface as Rapier and is chosen only by name (`solverAdapter('jolt')`, `--solver jolt`). Rapier
+stays the default of every path.
+
+Licence: MIT for the binding and for the Jolt Physics engine compiled into it. The compiled runtime parts are MIT,
+University of Illinois/NCSA and Apache-2.0 WITH LLVM-exception. Each was read from the files, and the components are
+listed in docs/DEPENDENCIES.md.
+
+Packaging: it is under `optionalDependencies`, not `dependencies`, because only the dynamic import in `loadJolt()`
+reaches it.
+- A film production never loads it.
+- An install with `--omit=optional` runs every Rapier path.
+- The package is 46.8 MB unpacked.
+
+Its single-threaded `wasm-compat` build embeds the WebAssembly, so no bundler step is needed. It refuses
+reduced-coordinate joints, cloth and FEM soft bodies. Decision record: docs/physics/adr/ADR-034-jolt-adoption.md;
+details and measurements: docs/physics/JOLT_ADAPTER.md.
 
 Stage III Part II (physics engine 0.2.0, garment–body contact) adds no runtime or dev dependency: `package.json` is
 unchanged. The garment fit, layer planner, equipment seating and foot anchoring are FAE's own TypeScript; Rapier

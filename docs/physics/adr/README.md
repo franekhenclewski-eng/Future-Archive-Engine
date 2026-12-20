@@ -21,4 +21,4 @@ Stage 2 or of any gate.
 | [ADR-012](ADR-012-equipment-attachment.md) | one attachment contract for every worn part; seating per pose and jointed dynamics; who yields is stated | accepted (opt-in, disabled by default) |
 | [ADR-013](ADR-013-foot-anchoring.md) | time-windowed spherical ground anchors on planted feet, released by the animation's track; P02 and P10 unchanged | accepted (opt-in) |
 | [ADR-014](ADR-014-garment-modes-and-cache.md) | garment run modes (default disabled; production use refused until Part VI) and garment results stored by fingerprint | accepted (opt-in, disabled by default) |
-| [ADR-034](ADR-034-jolt-adapter.md) | Jolt Physics as an optional second solver: an isolated adapter chosen by name, an optional dependency, honest refusals; Rapier stays the default | accepted (opt-in; not a production solver) |
+| [ADR-034](ADR-034-jolt-adoption.md) | Jolt Physics adoption, Section 6.4 outcome 1: an isolated adapter chosen by name, an optional dependency, honest refusals; Rapier stays the default; the conditions and the owner's approval needed to change a default | accepted (opt-in; not a production solver) |

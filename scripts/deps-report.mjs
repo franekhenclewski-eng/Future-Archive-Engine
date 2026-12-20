@@ -57,7 +57,7 @@ const PURPOSE = {
   three: '3D runtime (bundled into dist/runtime)',
   '@dimforge/rapier3d-deterministic-compat': 'physics engine solver (rigid, articulated, cloth, FEM; cross-platform deterministic build) — docs/physics/adr/ADR-002-rigid-technology.md',
   'jolt-physics':
-    'optional second rigid-body solver of the physics engine (opt-in, never the default; loaded only when a caller selects it) — docs/physics/JOLT_ADAPTER.md, docs/physics/adr/ADR-034-jolt-adapter.md',
+    'optional second rigid-body solver of the physics engine (opt-in, never the default; loaded only when a caller selects it) — docs/physics/JOLT_ADAPTER.md, docs/physics/adr/ADR-034-jolt-adoption.md',
   zod: 'spec and config validation',
   'opentype.js': 'font metrics for caption layout',
   'kokoro-js': 'local neural TTS (Kokoro-82M) via @huggingface/transformers / ONNX Runtime',

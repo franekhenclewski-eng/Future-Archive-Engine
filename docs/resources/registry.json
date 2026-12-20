@@ -2025,7 +2025,7 @@
       "limitations": "No reduced-coordinate joints; its soft bodies are not FAE's cloth or FEM contract (refused); the binding exposes no solved contact impulses (reported as 0); the npm build is not cross-platform deterministic; a 40-box rubber pile settles more slowly than in Rapier (docs/physics/JOLT_ADAPTER.md).",
       "risks": "Two solvers double the validation matrix for any shot that uses Jolt; a Jolt result is reproducible only on the same build and machine class.",
       "alternatives": ["Rapier (the default solver)"],
-      "futureIntegration": "Adopted in Stage III Part VI as an isolated, optional, opt-in adapter (docs/physics/adr/ADR-034-jolt-adapter.md). Production use needs a settling-pile scenario, a cross-platform determinism decision, QC on real shots and the owner's approval.",
+      "futureIntegration": "Adopted in Stage III Part VI as an isolated, optional, opt-in adapter (docs/physics/adr/ADR-034-jolt-adoption.md). Production use needs a settling-pile scenario, a cross-platform determinism decision, QC on real shots and the owner's approval.",
       "auditedIn": ["stages-1-5"]
     },
     {

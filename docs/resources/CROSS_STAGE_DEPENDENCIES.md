@@ -318,7 +318,7 @@ are Stage III Parts inside global stage 4.
 | `closed-chain-ik` | RE | 4 | IV | Stage 4 Part IV step 1 (arm IK to a solved grip frame): compare against an analytic two-bone solver first. |
 | `cmu-mocap` | PF | 4 | IV | Stage 4 Part IV: pick 5-10 clips (walk, sit, reach, turn), retarget in Blender, compare with the procedural gait on the S02 locomotion metrics. |
 | `ipc-toolkit` | RE | 4 | II | Stage 4 Part II: first use as an independent penetration/CCD oracle for the garment-layer collision gate (S3-3). |
-| `jolt-physics` | AA | 4 | I, VI | Adopted in Stage III Part VI as an optional, opt-in second solver ([ADR-034](../physics/adr/ADR-034-jolt-adapter.md)); production use needs a settling-pile scenario, a cross-platform determinism decision, QC on real shots and the owner's approval. |
+| `jolt-physics` | AA | 4 | I, VI | Adopted in Stage III Part VI as an optional, opt-in second solver ([ADR-034](../physics/adr/ADR-034-jolt-adoption.md)); production use needs a settling-pile scenario, a cross-platform determinism decision, QC on real shots and the owner's approval. |
 | `mujoco` | RE | 4 | I, IV, VI | Stage 4 Part IV: validation-only role - replay FAE joint trajectories on a MuJoCo humanoid built from the generated skeleton and report torque/limit violations. |
 | `myosuite` | RE | 4 | IV | Stage 4 Part IV: optional source of joint-limit and hand-opposition reference values for the grasp and posture systems. |
 | `nvidia-warp` | RE | 4 | II, III, V, VI | Stage 4 Part VI: include in the final technology evaluation with the repository's cloth scenes (hang, drape) on CPU. |
@@ -382,7 +382,7 @@ stage should fetch its own copy:
 
 | system | stages | layer that exists | layer that is planned (registry entry) |
 | --- | --- | --- | --- |
-| Physics solvers | 4 | The `SolverAdapter` interface (`src/engines/physics/solver.ts`); Rapier is the default (`src/engines/physics/adapters/rapier.ts`); Jolt is an optional second adapter chosen by name (`src/engines/physics/adapters/jolt.ts`, `src/engines/physics/solvers.ts`). | Jolt in production only after the conditions of [ADR-034](../physics/adr/ADR-034-jolt-adapter.md) (`jolt-physics`). MuJoCo in a validation-only role (`mujoco`). Blender cloth is a second cloth model beside Rapier's (`blender-physics` risks). |
+| Physics solvers | 4 | The `SolverAdapter` interface (`src/engines/physics/solver.ts`); Rapier is the default (`src/engines/physics/adapters/rapier.ts`); Jolt is an optional second adapter chosen by name (`src/engines/physics/adapters/jolt.ts`, `src/engines/physics/solvers.ts`). | Jolt in production only after the conditions of [ADR-034](../physics/adr/ADR-034-jolt-adoption.md) (`jolt-physics`). MuJoCo in a validation-only role (`mujoco`). Blender cloth is a second cloth model beside Rapier's (`blender-physics` risks). |
 | Render backends | 1, 2 | `src/pipeline/backends.ts` chooses Three.js or Cycles; `src/engines/cycles/contract.ts` translates the runtime payload. | MaterialX only if a third renderer is adopted (`materialx`). |
 | Colour | 1, 8 | Three.js tone mapping and the shared grade (`src/core/look/`); OpenColorIO only inside Blender. | One view transform baked with OCIO to a LUT and applied in Three.js and ffmpeg (`opencolorio`). |
 | Motion capture | 4 (Part IV) | — | Retarget in Blender, with Rigify as an intermediate rig (`blender-rigify`), the three-vrm humanoid bone list as neutral names (`three-vrm`), baked to the MakeHuman skeleton; foot-contact repair (`cmu-mocap`). |

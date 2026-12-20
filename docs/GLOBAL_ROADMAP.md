@@ -109,7 +109,7 @@ Part III is work inside global stage 4. It is not global stage 3.
 | Stage III, Part III | body deformation, skinning, correctives, PSD-based deformation | 4 (on global 3's rig) | implemented as an opt-in deformation engine, disabled by default; partial against its acceptance criteria; C10 passes with the engine's positions on the three e2e bodies, the generator's own C10 verdict is unchanged; the two C5 failures remain | [deformation/README.md](deformation/README.md), [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part IV | animation–physics blending, temporal integration, dynamic interaction and grasp | 4 | implemented as validation-only engines (motion 0.1.0, deformation 0.2.0), disabled in production; not accepted: H1 fails on animation (still FAIL for the default deformation stack); the reference scenario completed on one of three bodies at the end of Part IV and, since Part V rounds B1 and C2 (cup scenario 1.1.0), completes on all three e2e bodies ([character-detail/CARRYOVER.md](character-detail/CARRYOVER.md)) | [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md) |
 | Stage III, Part V | facial and hair physics, teeth–lip contact, character dynamics; delivered as visibility-aware character detail (face, eyes, mouth, hair, approximate secondary motion) | 4 | implemented as an opt-in, validation-only engine (`character-detail`), not used by production; partial against its acceptance criteria; H1 stays FAIL for the default deformation stack; later rounds (G–N) fixed the hood-up jump and the hood collar flips and added opt-in face profiles up to `face-eye-oral@1.4.0`; open items in the carryover register | [character-detail/README.md](character-detail/README.md) |
-| Stage III, Part VI | production integration, validation, renderer compatibility, performance, final technology evaluation | 4 (touches 1 and 2) | in progress (2026-12-14): batch 1 (pipeline defects from the handover audit) is in the CHANGELOG's Unreleased section; nothing of the Part VI plan is delivered | [physics/ROADMAP.md](physics/ROADMAP.md) |
+| Stage III, Part VI | production integration, validation, renderer compatibility, performance, final technology evaluation | 4 (touches 1 and 2) | in progress (2026-12-14): batch 1 (pipeline defects from the handover audit) is in the CHANGELOG's Unreleased section. Of the Part VI plan, only the Jolt evaluation is delivered (2026-12-20): an optional, opt-in second solver, not a production solver ([ADR-034](physics/adr/ADR-034-jolt-adoption.md)). | [physics/ROADMAP.md](physics/ROADMAP.md) |
 
 The criterion J record is an approval of internal Stage 1's human visual review, given before this plan existed.
 It is not an acceptance of global stage 1 or 2 against the criteria on this page.
@@ -276,7 +276,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   - Motion data licences: 7 of the 17 resources for Part IV are REJECTED — LICENSE (for example AMASS, LAFAN1,
     Mixamo).
   - A second solver doubles the validation matrix (registry risk of Jolt). Since Part VI, Jolt is an optional, opt-in
-    adapter; Rapier stays the default ([ADR-034](physics/adr/ADR-034-jolt-adapter.md)).
+    adapter; Rapier stays the default ([ADR-034](physics/adr/ADR-034-jolt-adoption.md)).
   - No renderer consumes corrected garments yet; that is Part VI.
 - **Status: partly implemented.**
   - Physics engine: `src/engines/physics/`, manifest version 0.2.0 (`src/engines/physics/manifest.ts`)
@@ -310,7 +310,8 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     uncommitted attempt passed H1 but left more intersections than the default (§10.11); Round F committed it as
     experimental `skin-contact` 4.1.0, and no committed stack passes H1 and is as effective as the default (§10.12).
     The motion engine's cup scenario 1.1.0 completes on e2e-02 and e2e-03 (docs/motion/README.md).
-    Part VI: in progress (2026-12-14): batch 1 of pipeline defect fixes; nothing of the Part VI plan is delivered.
+    Part VI: in progress (2026-12-14): batch 1 of pipeline defect fixes. Of the Part VI plan, only the Jolt evaluation
+    is delivered (2026-12-20, opt-in; Rapier stays the default).
   - **Physics is disabled by default.** The garment mode defaults to `disabled`, and production use is refused while
     `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`src/engines/physics/garment/modes.ts`). No production stage
     calls the engine.

@@ -1,7 +1,7 @@
 # Jolt adapter (optional second rigid-body solver)
 
 Stage III Part VI, Section 6 (physics architecture and the Jolt Physics evaluation). Decision record:
-[adr/ADR-034-jolt-adapter.md](adr/ADR-034-jolt-adapter.md). Code: `src/engines/physics/adapters/jolt.ts`,
+[adr/ADR-034-jolt-adoption.md](adr/ADR-034-jolt-adoption.md). Code: `src/engines/physics/adapters/jolt.ts`,
 `src/engines/physics/solvers.ts`. Tests: `tests/physics-jolt.test.ts`.
 
 ## Status and decision
@@ -120,7 +120,7 @@ list for any adapter.
 | more than 10 240 bodies | `<n> bodies: the Jolt world is set up for at most 10240` | `mMaxBodies` |
 | an initial velocity above the caps | `<body>: initial angular speed 500 rad/s is above the Jolt cap of 188.5 rad/s (…)` | Jolt would clamp it |
 
-Nothing is dropped or replaced silently: a spec feature is either mapped, refused here, or reported as a warning.
+No spec feature is dropped or replaced silently: each is either mapped, refused here, or reported as a warning.
 One limit shows only during the run: a collision step whose contact manifolds reach Jolt's capacity of 10 240 stops
 the run with `<n> contact manifolds in one collision step reached Jolt's capacity of 10240 by t = <t> s …`, because
 Jolt would drop the contacts past it without reporting them ([Memory and limits](#memory-and-limits)).
@@ -415,15 +415,18 @@ cannot use that configuration; the probe only shows where the time goes.
 
   Re-evaluate also if Rapier stops being maintained.
 
-  Promotion would need:
-  - a settling-pile scenario that both solvers pass (the 1000-cube pile of the controlled benchmarks settles on
-    neither, and Jolt through the adapter is 4 × slower there, a third to a half of it in the adapter's contact
-    listener);
-  - joint chains within P04 at the iterations FAE uses (Jolt's ten-link chain opens 7.15 mm at 4);
-  - a cross-platform determinism story: a deterministic build, or a rule never to share Jolt caches between
-    machines;
-  - QC on real shots;
-  - the owner's approval.
+  Promotion is a production-default change and needs the owner's approval
+  ([ADR-034, "Changing a default"](adr/ADR-034-jolt-adoption.md#changing-a-default)). Before asking, these must hold:
+  - **A settling pile.** A settling-pile scenario that both solvers pass. The 1000-cube pile of the controlled
+    benchmarks settles on neither. Jolt through the adapter is 4 × slower there, a third to a half of it in the
+    adapter's contact listener.
+  - **Joints.** Joint chains within P04 at the iterations FAE uses (Jolt's ten-link chain opens 7.15 mm at 4), and
+    hinge limits that hold (Jolt's door rebounds from its 90° limit to 61°).
+  - **Determinism.** A cross-platform determinism story: a deterministic build, or a rule never to share Jolt caches
+    between machines.
+  - **An upstream release.** A `jolt-physics` release with the upstream fixes 1.1.2 lacks, with the tests and both
+    benchmark suites re-run on it.
+  - **Real shots.** QC on real shots.
 - **Remove the adapter** if it is not used for a whole stage and an upgrade breaks it. It is isolated: delete
   `adapters/jolt.ts`, its entry in `solvers.ts` and its exports, `tests/physics-jolt.test.ts` and the optional
   dependency.

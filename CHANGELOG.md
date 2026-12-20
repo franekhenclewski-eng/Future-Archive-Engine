@@ -168,7 +168,7 @@ cycles engine changelogs.
 
 Decision (Section 6.4): adopt Jolt Physics through an isolated, optional adapter; Rapier stays the default
 ([docs/physics/JOLT_ADAPTER.md](docs/physics/JOLT_ADAPTER.md),
-[ADR-034](docs/physics/adr/ADR-034-jolt-adapter.md)). No production default, flag or output changes.
+[ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md)). No production default, flag or output changes.
 
 - `jolt-physics` 1.1.2 (MIT), pinned exactly under `optionalDependencies`. It is loaded only by the dynamic import
   in `loadJolt()`, which retries a failed load and discards a module that failed inside WebAssembly. The dependency
@@ -212,6 +212,24 @@ Decision (Section 6.4): adopt Jolt Physics through an isolated, optional adapter
   is up to 25.5 mm where the geometry overlaps 3.4 mm; the Rapier adapter's `restore` does not validate a snapshot (a
   cut or foreign snapshot ends in a `TypeError`), where Jolt's refuses all four corrupt cases. No solver default,
   flag or output changes.
+- Decision record for Section 6.4: [ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md).
+  - It was renamed from `ADR-034-jolt-adapter.md` before it reached `main`, and now draws on the controlled
+    benchmarks and the verification of the adapter.
+  - The outcome is outcome 1: adopt through an isolated adapter.
+  - It states what stays the default (Rapier, on every path), how Jolt is selected (by name only) and its documented
+    limitations.
+  - It lists the engineering conditions, and the owner's approval, needed to change any default.
+  - It records the follow-ups on the default path that the comparison found.
+- `docs/physics/TECHNOLOGY_AUDIT.md` has a new "Part VI re-evaluation" section:
+  - version and licence re-checked from the files;
+  - Part I scenes against Part VI;
+  - corrections to the Part I matrix;
+  - maintenance;
+  - verdicts.
+
+  The Part I and Part II sections are unchanged. The physics and global roadmaps mark the Jolt item delivered.
+  `docs/DEPENDENCIES.md` lists the licence components of the shipped WebAssembly. No solver default, flag or output
+  changes.
 
 ### Automated review, fifth round
 
