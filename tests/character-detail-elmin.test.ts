@@ -1,11 +1,11 @@
-// Part V carryover 7 (Stage III Part VI, X10): the jump of radialRadius across a radial surface's lowest grid row
-// (elevation elMin, src/engines/character-detail/hair/collision.ts radialRadius: "below the grid's lowest row the radius
-// is 0, so where that row has data the radius still jumps there"). Characterisation only: nothing in collision.ts
-// changes here. The pre-registered rule (docs/production/CHARACTER_CARRYOVER.md, elMin row) reads the exposure measured
-// below: the groom and dynamics points that lie within one grid cell of elMin, and the largest distance the lowest
-// row would push one of them out if the surface went on below elMin. Committed e2e-01 scalp fixture (head and torso
-// surfaces, tests/fixtures/character-detail/README-hair.md); the same measure on the full e2e exports is a scratch run
-// recorded in the register.
+// Part V carryover 7 (Stage III Part VI, global stage 4; X10): the jump of radialRadius across a radial surface's
+// lowest grid row (elevation elMin, src/engines/character-detail/hair/collision.ts radialRadius: "below the grid's
+// lowest row the radius is 0, so where that row has data the radius still jumps there"). Characterisation only: nothing
+// in collision.ts changes here. The pre-registered rule (docs/production/CHARACTER_CARRYOVER.md, elMin row) reads the
+// exposure measured below: the groom and dynamics points that lie within one grid cell of elMin, and the largest
+// distance the lowest row would push one of them out if the surface went on below elMin. Committed e2e-01 scalp fixture
+// (head and torso surfaces, tests/fixtures/character-detail/README-hair.md); the same measure on the full e2e exports
+// is a scratch run recorded in the register.
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { HairStyle, RigidFrame, V3 } from '../src/engines/character-detail/contracts.js';

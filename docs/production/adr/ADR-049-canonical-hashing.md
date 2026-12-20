@@ -1,8 +1,8 @@
 # ADR-049. One canonical hashing module in core
 
-**Status.** Accepted (draft). Stage III Part VI, package X8. Behaviour-neutral for every recorded hash: no stored hash,
-cache key, snapshot or approval changes. The one visible change is the message of the physics `canonicalJson` when it
-refuses a non-finite number: it now names the value's path.
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), package X8. Behaviour-neutral for every recorded hash:
+no stored hash, cache key, snapshot or approval changes. The one visible change is the message of the physics
+`canonicalJson` when it refuses a non-finite number: it now names the value's path.
 
 ## Problem
 
@@ -96,8 +96,9 @@ algorithms are written out nowhere else under `src/`.
 
 1. **Affected components, Parts and Stages.** Core (`canonical.ts`, `generation/artifact.ts`, `look/index.ts`), the
    pipeline's records (`production.ts`), the render quality profiles (`profiles.ts`), the physics, deformation and
-   motion fingerprints; through `stableJson` and `hash16`, every Stage I–III consumer of artefact, identity, appearance,
-   variant, grasp, look-approval, detail-cache and render-host keys.
+   motion fingerprints; through `stableJson` and `hash16`, every internal Stage 1 (global stages 1 and 2), internal
+   Stage 2 (global stage 3) and Stage III (global stage 4) consumer of artefact, identity, appearance, variant, grasp,
+   look-approval, detail-cache and render-host keys.
 2. **Dependencies and public interfaces.** Kept unchanged: `hashJson`, `scriptHash`, `profileHash`, `componentHash`,
    `stableJson` and `hash16` (artifact, and the character identity re-export), physics `canonicalJson` and `sha256`,
    deformation `sha256`. New: the exports of `src/core/canonical.ts`. `canonical.ts` imports only `node:crypto`.

@@ -1,6 +1,6 @@
 # ADR-035. Production lifecycle, run state machine and completion evidence
 
-**Status.** Accepted (draft). Stage III Part VI, work package 2 (group GA). Builds on the seams of
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 2 (group GA). Builds on the seams of
 `docs/production/adr/ADR-044-pipeline-seams.md`.
 
 ## Problem

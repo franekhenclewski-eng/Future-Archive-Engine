@@ -1,9 +1,9 @@
 # ADR-048. Engine activation: one run-mode resolver, and every manifest says how its engine is switched
 
-**Status.** Accepted (draft). Stage III Part VI, package X7. Behaviour-neutral for the shipped configuration: every
-production value stays `false`, no engine version, contract, configuration file, quality tier or QC limit changes, and
-the runtime bundle and every shot key are byte-identical (gates below). One new refusal: a `config/engines.json` that
-lists an engine that file cannot switch.
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), package X7. Behaviour-neutral for the shipped
+configuration: every production value stays `false`, no engine version, contract, configuration file, quality tier or QC
+limit changes, and the runtime bundle and every shot key are byte-identical (gates below). One new refusal: a
+`config/engines.json` that lists an engine that file cannot switch.
 
 ## Problem
 
@@ -110,8 +110,8 @@ Every validation-only engine and feature reaches production the same way. Nothin
 ## Change-impact analysis (brief §17.4)
 
 1. **Affected.** `src/core` (engine contract, new run-mode resolver); the four Stage III engines' `modes.ts`; all twelve
-   manifests; the character engine's look approval; the registry; the `engines` command. Stages I and III; Stage II
-   through the character manifest's appearance feature.
+   manifests; the character engine's look approval; the registry; the `engines` command. Internal Stage 1 and Stage III
+   (global stages 1, 2 and 4); internal Stage 2 (global stage 3) through the character manifest's appearance feature.
 2. **Interfaces.** Kept by name, shape and message: `resolveGarmentMode`, `resolveDeformationMode`, `resolveMotionMode`,
    `resolveDetailMode`, their request and result types (`solves` stays on the garment result), `*_MODES`, `*_MODE_ENV`,
    `PRODUCTION_STAGES_USE_*`, `PRODUCTION_RENDERERS_DRAW_APPEARANCE`. New: `RUN_MODES`, `resolveRunMode`,

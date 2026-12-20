@@ -167,7 +167,7 @@ export const LIMITATIONS = Object.freeze({
     scope: 'upstream',
     source: 'docs/character-detail/CARRYOVER.md',
     statement: 'deformation in the C10 poses: Blender baseline 71 of 72 (PARTIAL)',
-    quote: '| C10 Blender baseline 71 of 72 | Stage 2, deformation | PARTIAL |',
+    quote: '| C10 Blender baseline 71 of 72 | internal Stage 2 (global stage 3), deformation | PARTIAL |',
   },
   C5: {
     scope: 'upstream',

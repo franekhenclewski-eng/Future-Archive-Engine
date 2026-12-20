@@ -1,10 +1,10 @@
 # ADR-040. Output catalogue, immutable versions, record locking and output layout
 
-**Status.** Accepted (draft). Stage III Part VI, work package 7. No film changes: the register stage adds files beside
-the film (a version directory, a preview, a poster, a catalogue), and the film in a version directory is the working
-copy's own inode. What is new: every film that reaches the register stage becomes a numbered, immutable **version**
-with a catalogue entry; a film is approved **by version**; a run is complete only once its film is registered; and
-`fae catalogue` lists, shows, verifies and records deliveries of the versions.
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 7. No film changes: the register stage
+adds files beside the film (a version directory, a preview, a poster, a catalogue), and the film in a version directory
+is the working copy's own inode. What is new: every film that reaches the register stage becomes a numbered, immutable
+**version** with a catalogue entry; a film is approved **by version**; a run is complete only once its film is
+registered; and `fae catalogue` lists, shows, verifies and records deliveries of the versions.
 
 ## Problem
 

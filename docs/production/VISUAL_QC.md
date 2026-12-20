@@ -2,8 +2,8 @@
 
 This document answers three questions about the pictures of a film:
 
-1. For every kind of visual failure the Stage III Part VI brief lists (§10.1 frame-level, §10.2 temporal), what
-   detects it, at what level, and when must a person look instead (section 1, 2)?
+1. For every kind of visual failure the Stage III Part VI (global stage 4) brief lists (§10.1 frame-level, §10.2
+   temporal), what detects it, at what level, and when must a person look instead (section 1, 2)?
 2. Where are the Part V carryover items checked (section 3)?
 3. When a person (or an agent) looks at an image, how is that recorded so that someone else can check it later
    (section 6)?

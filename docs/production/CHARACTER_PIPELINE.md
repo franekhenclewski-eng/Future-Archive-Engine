@@ -1,6 +1,7 @@
 # Character production pipeline: the contract and the unified preparation
 
-Stage III Part VI. Decision record: [adr/ADR-045-character-production-contract.md](adr/ADR-045-character-production-contract.md).
+Stage III Part VI (global stage 4). Decision record:
+[adr/ADR-045-character-production-contract.md](adr/ADR-045-character-production-contract.md).
 
 What a production draws for a cast member used to be spread over several records that were never joined: the library
 definition (`CharacterDef`), the generated body request (`GeneratedBodyRef`), the Blender scene contract's character,

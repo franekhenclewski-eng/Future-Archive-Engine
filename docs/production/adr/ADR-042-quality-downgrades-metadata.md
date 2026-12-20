@@ -1,11 +1,11 @@
 # ADR-042. Quality modes, downgrades, the render-configuration snapshot and MP4 metadata
 
-**Status.** Accepted (draft). Stage III Part VI, work package 9. No film of ARCHIVE 001–003 changes: they opt into
-nothing this record adds (the validator refuses the opt-ins for them), and the new QC check passes for a film whose only
-downgrade is its tier. What is new: every run resolves its render configuration once and records it with a hash; every
-run records what it used that is not what was asked for (its **downgrades**) and QC checks them; a format larger than the
-final tier is an **upscale** that a final run refuses; and a production may opt into `fae_*` MP4 tags and a ProRes
-editing master.
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 9. No film of ARCHIVE 001–003 changes:
+they opt into nothing this record adds (the validator refuses the opt-ins for them), and the new QC check passes for a
+film whose only downgrade is its tier. What is new: every run resolves its render configuration once and records it with
+a hash; every run records what it used that is not what was asked for (its **downgrades**) and QC checks them; a format
+larger than the final tier is an **upscale** that a final run refuses; and a production may opt into `fae_*` MP4 tags
+and a ProRes editing master.
 
 ## Problem
 

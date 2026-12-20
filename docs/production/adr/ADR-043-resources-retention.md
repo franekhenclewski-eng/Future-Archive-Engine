@@ -1,9 +1,9 @@
 # ADR-043. Resources and retention: disk admission, resident memory, cleanup, render report
 
-**Status.** Accepted (draft). Stage III Part VI, work package 8. With the defaults (kept frames off on every tier, Cycles
-off), a run admits, renders and writes the same files as before; what changes is a full disk (the run ends
-`interrupted` instead of retrying, then `failed`), the temporary files of ended writers (removed at run start), two new
-preflight checks, a new `fae clean` command and a new evidence file per run (`render-report.json`). The behaviour
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 8. With the defaults (kept frames off on
+every tier, Cycles off), a run admits, renders and writes the same files as before; what changes is a full disk (the run
+ends `interrupted` instead of retrying, then `failed`), the temporary files of ended writers (removed at run start), two
+new preflight checks, a new `fae clean` command and a new evidence file per run (`render-report.json`). The behaviour
 changes are listed under "Behaviour changes".
 
 ## Problem

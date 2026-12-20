@@ -1,6 +1,7 @@
 /**
  * Run modes of the four validation-only engines (motion, deformation, character detail, garment physics):
- * docs/production/adr/ADR-048-engine-activation.md.
+ * docs/production/adr/ADR-048-engine-activation.md. Their refusal of production use names Stage III Part VI
+ * (global stage 4).
  *
  * Characterisation table. It was written first, against the four separate resolvers as they were before ADR-048, and
  * it must pass unchanged on any later implementation: for each resolver, every combination of {requested mode,

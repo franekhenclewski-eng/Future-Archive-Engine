@@ -1,10 +1,10 @@
 # ADR-037. Frame persistence, frame manifests v2, resume compatibility keys and the PNG intermediate
 
-**Status.** Accepted (draft). Stage III Part VI, work package 4 (group GA). Default off: every tier of `frames.persist`
-in `config/render.json` stays `none`, so a Three.js shot still streams its frames into the encoder and the output of
-every existing production is unchanged. Cycles keeps its frames as before, now through the shared library, and its
-intermediates are the bytes the Cycles backend made before (shown on a real shot, see "A real Cycles shot"). Turning a
-tier on is left to a later package, after its gates (see "Consequences").
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 4 (group GA). Default off: every tier of
+`frames.persist` in `config/render.json` stays `none`, so a Three.js shot still streams its frames into the encoder and
+the output of every existing production is unchanged. Cycles keeps its frames as before, now through the shared library,
+and its intermediates are the bytes the Cycles backend made before (shown on a real shot, see "A real Cycles shot").
+Turning a tier on is left to a later package, after its gates (see "Consequences").
 
 ## Problem
 

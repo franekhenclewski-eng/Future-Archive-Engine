@@ -1,10 +1,10 @@
 # ADR-039. Encode presets, video validation, encoder provenance, licence position and the audio boundary
 
-**Status.** Accepted (draft). Stage III Part VI, work package 6. A film made as before keeps its bytes and its QC
-verdict (measured, see "Evidence"). What is new: every encode has a named, versioned preset; the composed film is
-validated before QC (a failure gives one re-encode, then the run fails); QC has three more checks, which pass when the
-file is what it declares; QC's report and previews and the captions beside the film are replaced, never rewritten in
-place; and `--audio none` makes a film without a soundtrack, which can never be approved.
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 6. A film made as before keeps its bytes
+and its QC verdict (measured, see "Evidence"). What is new: every encode has a named, versioned preset; the composed
+film is validated before QC (a failure gives one re-encode, then the run fails); QC has three more checks, which pass
+when the file is what it declares; QC's report and previews and the captions beside the film are replaced, never
+rewritten in place; and `--audio none` makes a film without a soundtrack, which can never be approved.
 
 ## Problem
 

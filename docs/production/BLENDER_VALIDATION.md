@@ -1,10 +1,10 @@
 # Blender-dependent validation at head (C10 and the gated tests)
 
-Stage III Part VI, package X4. Every test, harness and measure that needs Blender runs on the pinned Blender 5.0.1
-(`config/blender.json`, roles `production` and `generation`) against artefacts made **in the same run at the same
-commit**: the bodies, dressed characters, dressed exports and rig exports are generated first, then the gated tests and
-measures read them. Nothing older is reused, so a result says something about the checked-out code, not about a body
-or a run directory from an earlier container.
+Stage III Part VI (global stage 4), package X4. Every test, harness and measure that needs Blender runs on the pinned
+Blender 5.0.1 (`config/blender.json`, roles `production` and `generation`) against artefacts made **in the same run at
+the same commit**: the bodies, dressed characters, dressed exports and rig exports are generated first, then the gated
+tests and measures read them. Nothing older is reused, so a result says something about the checked-out code, not about
+a body or a run directory from an earlier container.
 
 The runner is `scripts/blender-validation.mjs`; the list of what it validates is data in
 `scripts/lib/blender-validation.mjs`; its pure rules (classification, exit code, the C10 rows, the list naming only

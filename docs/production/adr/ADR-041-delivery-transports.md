@@ -1,10 +1,10 @@
 # ADR-041. Delivery by catalogue version, delivery transports and retrieval verification
 
-**Status.** Accepted (draft). Stage III Part VI, work package 10. No film changes and no ARCHIVE output changes: a
-delivery package is made beside the version directory, from its files (hard links), and a production without catalogue
-versions keeps batch 1's package of its last film. What is new: `fae deliver` packages a **catalogue version** into a
-new, never rewritten directory; three **transports** stage it (`local`, `outbox`, `github-artifact`); the catalogue
-records each delivery as `staged`, and only a receipt (`sent`, `automated`) or a person's confirmation
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 10. No film changes and no ARCHIVE output
+changes: a delivery package is made beside the version directory, from its files (hard links), and a production without
+catalogue versions keeps batch 1's package of its last film. What is new: `fae deliver` packages a **catalogue version**
+into a new, never rewritten directory; three **transports** stage it (`local`, `outbox`, `github-artifact`); the
+catalogue records each delivery as `staged`, and only a receipt (`sent`, `automated`) or a person's confirmation
 (`user-confirmed`) moves it on; CI gets a manual `delivery` job and a home for the Chromium-gated tests.
 
 ## Problem

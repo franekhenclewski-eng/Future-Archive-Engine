@@ -1,4 +1,4 @@
-# Character carryover register (Stage III Part VI, X10)
+# Character carryover register (Stage III Part VI, global stage 4; X10)
 
 What the Part V carryover list (brief §3.4, the twelve items of "Part V unresolved issues and carryover defects", plus
 H2 and H3) looks like at the Part VI head, measured again on real data, and whether a production can reach any of it.

@@ -1,8 +1,8 @@
 # ADR-047. Scenes are derived, shots are explicit: the production plan
 
-**Status.** Accepted (draft). Stage III Part VI, package X5. No schema change and no behaviour change: the plan is a new
-read-only view of the spec (`src/pipeline/production-plan.ts`, `src/cli/production-plan.ts`). The model, the field
-table and the limitations are in [SCENES_AND_SHOTS.md](../SCENES_AND_SHOTS.md).
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), package X5. No schema change and no behaviour change:
+the plan is a new read-only view of the spec (`src/pipeline/production-plan.ts`, `src/cli/production-plan.ts`). The
+model, the field table and the limitations are in [SCENES_AND_SHOTS.md](../SCENES_AND_SHOTS.md).
 
 ## Problem
 

@@ -1,6 +1,6 @@
 """
-Production-path character sequence probe (Stage III Part VI, X10): what a Cycles shot really draws of its
-characters, frame by frame, without rendering.
+Production-path character sequence probe (Stage III Part VI, global stage 4; X10): what a Cycles shot really draws
+of its characters, frame by frame, without rendering.
 
   blender -b --factory-startup --python-exit-code 1 --python tests/blender/character_sequence_probe.py -- \
       scene.json OUT.json [--seed N] [--frames a,b,c]

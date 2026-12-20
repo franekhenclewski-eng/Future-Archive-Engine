@@ -1,7 +1,8 @@
 # Scenes and shots: the production plan
 
-Stage III Part VI, package X5. Decision record: [ADR-047](adr/ADR-047-derived-scenes-explicit-shots.md). Code:
-`src/pipeline/production-plan.ts`; command: `src/cli/production-plan.ts`; tests: `tests/production-plan.test.ts`.
+Stage III Part VI (global stage 4), package X5. Decision record:
+[ADR-047](adr/ADR-047-derived-scenes-explicit-shots.md). Code: `src/pipeline/production-plan.ts`; command:
+`src/cli/production-plan.ts`; tests: `tests/production-plan.test.ts`.
 
 The production spec (`projects/<id>/project.json`) stays the single source of truth. It has no `scenes` field and this
 package adds none: a shot names its environment, and the plan derives the scenes from it. The plan states, for every

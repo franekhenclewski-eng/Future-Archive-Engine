@@ -1,9 +1,9 @@
 # ADR-036. Job model and in-process render scheduler
 
-**Status.** Accepted (draft). Stage III Part VI, work package 5. The render stage runs its shots as a job graph on an
-in-process scheduler. With kept frames off (every quality tier today), it renders the same shots into the same files
-under the same keys as before; the gate is a parity test on real renders (see "Evidence"). The behaviour changes are
-listed under "Behaviour changes".
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 5. The render stage runs its shots as a
+job graph on an in-process scheduler. With kept frames off (every quality tier today), it renders the same shots into
+the same files under the same keys as before; the gate is a parity test on real renders (see "Evidence"). The behaviour
+changes are listed under "Behaviour changes".
 
 ## Problem
 

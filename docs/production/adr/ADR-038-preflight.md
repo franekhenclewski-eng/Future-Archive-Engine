@@ -1,9 +1,9 @@
 # ADR-038. Pre-render preflight and disk estimates
 
-**Status.** Accepted (draft). Stage III Part VI, work package 3. The `preflight` stage, a stub since the pipeline-seams
-change (ADR-044), now runs its checks; `fae preflight` runs the same checks without starting a run; `fae estimate` gives
-every disk figure a basis and never shows an unknown size as 0. Preflight reads and probes; it renders nothing and
-changes no film's output.
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 3. The `preflight` stage, a stub since
+the pipeline-seams change (ADR-044), now runs its checks; `fae preflight` runs the same checks without starting a run;
+`fae estimate` gives every disk figure a basis and never shows an unknown size as 0. Preflight reads and probes; it
+renders nothing and changes no film's output.
 
 ## Problem
 

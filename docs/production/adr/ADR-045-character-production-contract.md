@@ -1,7 +1,7 @@
 # ADR-045. Character production contract and unified character preparation
 
-**Status.** Accepted (draft). Stage III Part VI. New modules only, not wired into a run: no shot key, frame or run
-record changes. Description: [../CHARACTER_PIPELINE.md](../CHARACTER_PIPELINE.md).
+**Status.** Accepted (draft). Stage III Part VI (global stage 4). New modules only, not wired into a run: no shot key,
+frame or run record changes. Description: [../CHARACTER_PIPELINE.md](../CHARACTER_PIPELINE.md).
 
 ## Problem
 

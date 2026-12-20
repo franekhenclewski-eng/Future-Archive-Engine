@@ -1,7 +1,8 @@
 /**
- * Production-path character sequence probe (Stage III Part VI, X10; docs/production/CHARACTER_CARRYOVER.md, the
- * "production path" row). What a Cycles shot really draws of its characters (the renderer's own skinning of the
- * cinematic identities), measured frame by frame on a complete shot, without rendering.
+ * Production-path character sequence probe (Stage III Part VI, global stage 4; X10;
+ * docs/production/CHARACTER_CARRYOVER.md, the "production path" row). What a Cycles shot really draws of its
+ * characters (the renderer's own skinning of the cinematic identities), measured frame by frame on a complete shot,
+ * without rendering.
  *
  *   npx tsx src/cli/character-sequence.ts <project> <shot>… [--quality draft|preview|high|final] [--seed 1] [--out <dir>]
  *

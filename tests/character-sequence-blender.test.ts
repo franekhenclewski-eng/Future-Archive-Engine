@@ -1,6 +1,6 @@
-// The production-path character sequence probe (Stage III Part VI, X10): src/cli/character-sequence.ts and
-// tests/blender/character_sequence_probe.py. The rule (sequenceVerdict) on synthetic probe reports, the exit code, the
-// refusal of the protected productions; where the production Blender exists, what the probe measures on a small
+// The production-path character sequence probe (Stage III Part VI, global stage 4; X10): src/cli/character-sequence.ts
+// and tests/blender/character_sequence_probe.py. The rule (sequenceVerdict) on synthetic probe reports, the exit code,
+// the refusal of the protected productions; where the production Blender exists, what the probe measures on a small
 // synthetic character (tests/blender/character_sequence_probe_selftest.py: the objects a render draws, at the render's
 // subdivision levels; no assets, about a second); and, where Blender, Chromium and the MakeHuman assets exist (heavy: a
 // Blender build of a cinematic identity and three passes over every frame of one shot), the probe on a scratch copy of
