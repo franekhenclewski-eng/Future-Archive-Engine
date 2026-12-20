@@ -8,7 +8,7 @@ export const voiceDir = (projectDir: string) => path.join(projectDir, 'voice');
 /** A file named like a narration line (S03-0.wav, any letter case): a line's recording, never a continuous take. */
 const LINE_NAME = /^S\d{2}-\d+\.[a-z0-9]+$/i;
 const extOf = (f: string) => path.extname(f).slice(1).toLowerCase();
-/** What a path is, following links; undefined when it is missing or cannot be read (a broken link, a loop of links). */
+/** What a path is, following links; undefined when it is missing or its stat fails (a broken link, a loop of links). */
 export const kindOf = (p: string) => {
   try {
     return fs.statSync(p, { throwIfNoEntry: false });
@@ -32,7 +32,9 @@ export interface VoiceRecordings {
  * and voice/s03-0.wav are line S03-0's, as voice/S03-0.wav is. A line with several files uses the first extension in
  * the order of VOICE_FILE_EXT and, among names with that extension, its exact name (S03-0.wav) first, then the others
  * in sorted order. The recorded provider and the preflight both read the folder through this function, so they agree
- * on what it holds.
+ * on what it holds. A voice/ folder that exists but cannot be listed (a permission error) throws that error: the
+ * preflight then says its narration check could not run and the audio stage fails naming the folder, and the folder
+ * is never read as one without recordings.
  */
 export function voiceRecordings(projectDir: string): VoiceRecordings | undefined {
   const dir = voiceDir(projectDir);
