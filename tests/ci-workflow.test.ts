@@ -28,6 +28,11 @@ import { describe, expect, it } from 'vitest';
  *   `npm run`, which applies the project .npmrc) before `npm ci`, and after it the advisory audit and the registry
  *   signature gate (`node scripts/audit-signatures.mjs`; no workflow runs `npm audit signatures` outside it, or fetches
  *   a package to run with `npx --yes` or installs one globally), and the gitleaks pin equals config/resources.json;
+ * - ci.yml integration-render: every Chromium-gated test file runs once, after the Chromium and flite checks;
+ *   pipeline-run, render-stage-parity and continuity-runtime each in a vitest run of its own, the other files
+ *   together at most two at a time (`--maxWorkers`); every run is made (`|| rc=1`), the skip check reads every run's
+ *   JSON report and the step fails at the end (`exit "$rc"`); the job's limit is at least 75 minutes
+ *   (docs/TESTING.md);
  * - Dependabot updates npm and the action pins, each grouped.
  */
 
@@ -848,7 +853,7 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     expect(loop?.text).toMatch(/^for f in projects\/\*\/project\.json testbeds\/\*\/project\.json; do .*\|\| exit 1; done$/);
   });
 
-  it('every Chromium-gated test file runs in integration-render, after a check that Chromium and flite are there, and a skip fails the step', () => {
+  it('every Chromium-gated test file runs in integration-render, after a check that Chromium and flite are there; the multi-browser files alone, the others two at a time; a skip or a failure fails the step after every run', () => {
     const gated = chromiumGated();
     expect(gated).toEqual(
       expect.arrayContaining(['tests/camera-rigs.test.ts', 'tests/continuity-runtime.test.ts', 'tests/pipeline-run.test.ts', 'tests/render-stage-parity.test.ts', ...CHROMIUM_CI_EXCLUDED]),
@@ -859,10 +864,21 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     const lines = step.script.map((l) => l.text);
     const runs = lines.filter((l) => /^npx vitest run /.test(l));
     // every file once, over the step's vitest runs
-    const files = runs.flatMap((run) => run.split(/\s+/).filter((t) => /^tests\/.*\.test\.ts$/.test(t)));
+    const filesOf = (run: string) => run.split(/\s+/).filter((t) => /^tests\/.*\.test\.ts$/.test(t));
+    const files = runs.flatMap(filesOf);
     expect(files.sort()).toEqual(gated.filter((f) => !CHROMIUM_CI_EXCLUDED.includes(f)));
-    // continuity-runtime in a run of its own: beside the other files' browsers its first test timed out on CI
-    expect(runs.filter((run) => run.includes('tests/continuity-runtime.test.ts'))).toEqual([expect.stringMatching(/^npx vitest run tests\/continuity-runtime\.test\.ts --/)]);
+    // each alone, in a vitest run of its own (docs/TESTING.md): continuity-runtime timed out at 300 s beside the other
+    // files' browsers; pipeline-run's render stage opens cpus − 1 = 3 browser sessions, and render-stage-parity's
+    // 3-worker pass opens 2 (beside other files on a slow runner they passed 600 s and 900 s, run 50664050972)
+    for (const f of ['tests/continuity-runtime.test.ts', 'tests/pipeline-run.test.ts', 'tests/render-stage-parity.test.ts']) {
+      const alone = new RegExp(`^npx vitest run ${f.replace(/\./g, '\\.')} --`);
+      expect(
+        runs.filter((run) => run.includes(f)),
+        f,
+      ).toEqual([expect.stringMatching(alone)]);
+    }
+    // a run of several files has at most two at once: one SwiftShader render uses most of the 4 vCPU
+    for (const run of runs.filter((r) => filesOf(r).length > 1)) expect(run).toMatch(/ --maxWorkers=[12] /);
     // each run writes a JSON report of its own, and the skip check after the last run reads every one of them
     const reports = runs.map((run) => /--reporter=json --outputFile="(\$RUNNER_TEMP\/[\w.-]+\.json)"/.exec(run)?.[1]);
     expect(reports.every(Boolean)).toBe(true);
@@ -874,6 +890,14 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     const guard = lines.slice(lastRun + 1).find((l) => /numPendingTests/.test(l) && /process\.exit\(1\)/.test(l));
     expect(guard).toBeDefined();
     for (const report of reports) expect(guard).toContain(`"${report}"`);
+    // a failed run does not end the step: every run is made, the skip check reads every report, and the step fails last
+    const rc0 = lines.indexOf('rc=0');
+    expect(rc0).toBeGreaterThan(-1);
+    expect(rc0).toBeLessThan(firstRun);
+    for (const run of runs) expect(run).toMatch(/ \|\| rc=1$/);
+    expect(lines.at(-1)).toBe('exit "$rc"');
+    // the job's limit holds the slowest runner class seen, with one heavy test running to its limit (docs/TESTING.md)
+    expect(Number(job.entries.find((e) => e.key === 'timeout-minutes')?.value)).toBeGreaterThanOrEqual(75);
     // after the runtime bundle is built, in the job that installs Chromium
     const at_ = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
     expect(at_(/npx playwright install --with-deps chromium/)).toBeGreaterThan(-1);

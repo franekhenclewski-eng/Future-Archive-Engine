@@ -27,6 +27,42 @@ numbered section means it is not tagged; tags and releases are the owner's.
   refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
   The preflight itself is unchanged.
 
+### integration-render on a slow runner: the multi-browser files alone, limits sized to the slowest runner, every Chromium session closed on a timeout
+
+- **What failed.** At `d273efd` the integration-render job of pull request 18 failed twice: run 50664056366 with one
+  timeout, the resume test of `tests/shot-render-frames.test.ts` ("abort at frame N, resume in a new session …") at
+  its 300 s limit; run 50664050972 with three, the resume test, `tests/pipeline-run.test.ts` at 600 s and
+  `tests/render-stage-parity.test.ts` at 900 s. The run of `1e26298` had passed the same three in 204 s, 280 s and
+  562 s.
+- **Cause.** The runners: the slow class of one runner image is 2–3x as slow as the fastest run seen (60 earlier jobs
+  took 40–84 s for one draft shot render; even the steps before the tests were 1.5–1.8x slower at `d273efd`). And the
+  schedule: since `continuity-runtime` left the run, `pipeline-run`'s 3 browsers started at once beside two other
+  browser files. No render-path code changed between `1e26298` and `d273efd`.
+- **Schedule.** The Chromium step makes four vitest runs: `camera-rigs`, `encode-equivalence`,
+  `frame-seek-determinism`, `runtime-session` and `shot-render-frames` together at `--maxWorkers=2`, then
+  `pipeline-run`, `render-stage-parity` and `continuity-runtime` each alone. Their exit codes are collected
+  (`rc=0`, `|| rc=1`, `exit "$rc"`): before, the step stopped at the first failed run, so `continuity-runtime` and the
+  skip check never ran after a failure (at `d273efd` neither did). The skip check now reads all four JSON reports.
+- **Limits and job.** Each limit is at least 1.5x the test's time on a runner 3.0x as slow as the fastest CI runner
+  seen, in its new schedule, and at least 1.5x the slowest time CI measured for it (docs/TESTING.md):
+  - `pipeline-run` 600 → 900 s, `render-stage-parity` 900 → 1800 s, the two Chromium tests of `encode-equivalence`
+    240 → 360 s, the resume test 300 → 900 s;
+  - the integration-render job 45 → 75 min: about 52 for the slowest case that passes, and room for one heavy test to
+    run to its limit and still be reported.
+- **Hygiene.**
+  - Sessions through `withOwnSession`, closed when vitest aborts the test: `encode-equivalence` and
+    `frame-seek-determinism` (now `it.for`, which hands the test its context; `it.each` does not, and the titles are
+    the same), `camera-rigs`, the sequential pass of `render-stage-parity` and each phase of the resume test.
+  - The test's `signal` reaches `runPipeline` in `pipeline-run` and the render-stage context in `render-stage-parity`,
+    so a timeout ends their renders too.
+  - Progress lines: the resume test logs each phase with its time, `render-stage-parity` each pass, `pipeline-run`
+    the runner's info log (stages and render progress) and then each stage's seconds, `encode-equivalence` each
+    tier's frames.
+- **Unchanged.** No assertion, frame, shot, quality tier, render pass or worker count of any test; no test is
+  skipped, retried or moved out of CI. `vitest.config.ts` is unchanged, so local runs behave as before.
+- **Pins in `tests/ci-workflow.test.ts`:** the three files that run alone; at most 2 workers in a run of several
+  files; every run made and the step failing at the end; a job limit of at least 75 minutes.
+
 ### Graphify review 4 of pull request 18 (98971f4)
 
 - P18-10, STILL_OPEN, fixed in `229c526`: a line recorded with a lower-case line id (`voice/s01-0.wav`) was no line's

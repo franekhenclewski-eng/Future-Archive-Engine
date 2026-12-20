@@ -31,6 +31,7 @@ import { renderOneShot, serialSlot, threeFramesDir, type FramePolicy } from '../
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import type { ShotBackend } from '../src/pipeline/backends.js';
 import { fakeSession, framePng, HAS_CHROMIUM, withText } from './frame-helpers.js';
+import { withOwnSession } from './runtime-test-session.js';
 
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-hide_banner', '-version']).status === 0;
 const ID = 'testbed-cinematic-reference';
@@ -391,53 +392,54 @@ describe('Cycles: the lines of render_contract.py', () => {
 });
 
 // The real runtime: an abort and a resume in a new browser session give the frames and the intermediate of an
-// uninterrupted render (S03 of the cinematic reference at draft; the overlap canary must match).
+// uninterrupted render (S03 of the cinematic reference at draft; the overlap canary must match). The test renders the
+// shot about twice over in three browser sessions: 204 s in the integration-render job of run 50636249832 (pull request
+// 18 at 1e26298), and more than 300 s in run 50664056366 (at d273efd), where every Chromium file of the job took 1.5 to
+// 2.7 times as long as in the run before. Its limit is that of the seek test (tests/frame-seek-determinism.test.ts);
+// each phase is logged with its time, and each session is the phase's own and closes when vitest aborts the test
+// (tests/runtime-test-session.ts), so a timeout shows where the time went and leaves no render running.
+const RESUME_TIMEOUT = 900_000;
+
 describe.skipIf(!HAS_FFMPEG || !HAS_CHROMIUM)('shot render with kept frames (Chromium)', () => {
   beforeAll(() => {
     vi.stubEnv('FAE_OUTPUT_DIR', path.join(tmp, 'chromium'));
   });
   afterAll(() => vi.unstubAllEnvs());
 
-  it('abort at frame N, resume in a new session: same frames, same intermediate as an uninterrupted render', async () => {
-    const { RuntimeSession, ensureRuntimeBuilt } = await import('../src/engines/render/host/index.js');
-    await ensureRuntimeBuilt();
-    const N = 14;
-    const open = () => RuntimeSession.open(draft);
-    const keep = { retain: 'always' as const, capable: capableDraft };
-    const dir = threeFramesDir(outDir(ID).frames, 'draft', SHOT);
-    const frameShas = () => Object.fromEntries(Object.entries(readManifest(dir)!.frames).map(([k, r]) => [k, r.sha256]));
+  it(
+    'abort at frame N, resume in a new session: same frames, same intermediate as an uninterrupted render',
+    async ({ signal }) => {
+      const { RuntimeSession, ensureRuntimeBuilt } = await import('../src/engines/render/host/index.js');
+      const t0 = performance.now();
+      const phase = (what: string) => console.log(`shot-render-frames chromium: ${what} at ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+      await ensureRuntimeBuilt();
+      const N = 14;
+      const open = () => RuntimeSession.open(draft);
+      const keep = { retain: 'always' as const, capable: capableDraft };
+      const dir = threeFramesDir(outDir(ID).frames, 'draft', SHOT);
+      const frameShas = () => Object.fromEntries(Object.entries(readManifest(dir)!.frames).map(([k, r]) => [k, r.sha256]));
 
-    const s0 = await open();
-    let whole;
-    try {
-      whole = await renderOneShot(context({ frames: 'png' }), SHOT, s0, threejs, () => undefined, aux(quietLog(), keep));
-    } finally {
-      await s0.close();
-    }
-    const wholeFrames = frameShas();
-    fs.rmSync(path.join(tmp, 'chromium'), { recursive: true, force: true });
+      const whole = await withOwnSession(signal, open, (s0) => renderOneShot(context({ frames: 'png' }), SHOT, s0, threejs, () => undefined, aux(quietLog(), keep)));
+      phase(`uninterrupted render of ${SHOT} (${TOTAL} frames) done`);
+      const wholeFrames = frameShas();
+      fs.rmSync(path.join(tmp, 'chromium'), { recursive: true, force: true });
 
-    const abort = new AbortController();
-    const s1 = await open();
-    try {
-      const e = await renderOneShot(context({ frames: 'png' }, abort.signal), SHOT, s1, threejs, (f) => f === N - 1 && abort.abort(), aux(quietLog(), keep)).catch((x: unknown) => x);
+      const abort = new AbortController();
+      const e = await withOwnSession(signal, open, (s1) =>
+        renderOneShot(context({ frames: 'png' }, abort.signal), SHOT, s1, threejs, (f) => f === N - 1 && abort.abort(), aux(quietLog(), keep)).catch((x: unknown) => x),
+      );
       expect((e as Error).name).toBe('AbortError');
-    } finally {
-      await s1.close();
-    }
-    expect(Object.keys(readManifest(dir)!.frames)).toHaveLength(N);
-    const s2 = await open();
-    let resumed;
-    const ctx = context({ frames: 'png' });
-    try {
-      resumed = await renderOneShot(ctx, SHOT, s2, threejs, () => undefined, aux(quietLog(), keep));
-    } finally {
-      await s2.close();
-    }
-    expect(resumed.frameSet).toMatchObject({ reused: N, rendered: TOTAL - N });
-    expect(events(ID, ctx.runId).filter((e) => e.type === 'frames.seek-nondeterministic')).toEqual([]);
-    expect(frameShas()).toEqual(wholeFrames);
-    expect(resumed.sha256).toBe(whole.sha256);
-    console.log(`shot-render-frames chromium: ${SHOT} draft, abort at ${N}, resumed: intermediate ${resumed.sha256?.slice(0, 16)} = uninterrupted ${whole.sha256?.slice(0, 16)}`);
-  }, 300_000);
+      phase(`render aborted after frame ${N - 1}`);
+      expect(Object.keys(readManifest(dir)!.frames)).toHaveLength(N);
+      const ctx = context({ frames: 'png' });
+      const resumed = await withOwnSession(signal, open, (s2) => renderOneShot(ctx, SHOT, s2, threejs, () => undefined, aux(quietLog(), keep)));
+      phase(`resumed render done (${TOTAL - N} frames rendered)`);
+      expect(resumed.frameSet).toMatchObject({ reused: N, rendered: TOTAL - N });
+      expect(events(ID, ctx.runId).filter((e) => e.type === 'frames.seek-nondeterministic')).toEqual([]);
+      expect(frameShas()).toEqual(wholeFrames);
+      expect(resumed.sha256).toBe(whole.sha256);
+      console.log(`shot-render-frames chromium: ${SHOT} draft, abort at ${N}, resumed: intermediate ${resumed.sha256?.slice(0, 16)} = uninterrupted ${whole.sha256?.slice(0, 16)}`);
+    },
+    RESUME_TIMEOUT,
+  );
 });

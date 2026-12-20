@@ -114,7 +114,7 @@ the changed test never ran.
 | CI job (`.github/workflows/ci.yml`) | What it runs | verify steps | In the CI verdict |
 |---|---|---|---|
 | `static-and-unit` | dependency gate (before `npm ci`), typecheck, format check, engines, `npm test`, `npm audit` and the signature gate (`node scripts/audit-signatures.mjs`) | Q1, Q2, Q3, Q4, F6, F10, F11 | yes |
-| `integration-render` | validate every project and testbed, runtime build, the Chromium-gated test files (two vitest runs, a skip fails the step), draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
+| `integration-render` | validate every project and testbed, runtime build, the Chromium-gated test files (four vitest runs: the one-browser files two at a time, then pipeline-run, render-stage-parity and continuity-runtime each alone; every run is made, and a skip or a failure in any of them fails the step), draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
 | `secret-scan` | gitleaks 8.30.1 (SHA-256 checked) over the history and the tree | F12 | yes |
 | `draft-film` | dispatch only: a draft film with scratch narration and its QC report | none (film-level QC) | never; skipped is not a pass |
 
@@ -123,14 +123,40 @@ speech models, so their tests are skipped there: compare a local run with CI by 
 
 The Chromium-gated test files (a `skipIf` on `HAS_CHROMIUM`, less the Blender-gated
 `tests/character-sequence-blender.test.ts`; `tests/ci-workflow.test.ts` keeps the step's list equal to them) skip in
-`static-and-unit` and run in `integration-render`, in two vitest runs: `tests/continuity-runtime.test.ts` alone, after
-the others. Run beside the other files' browsers, its first test timed out at 300 s in the CI of pull request 18; alone
-it takes about 27–50 s locally, and 69–77 s in a local run of all eight files at once. A vitest timeout fails a test but does
-not stop it: its async work goes on. On the session the continuity tests then shared, the timed-out test went on loading
-its shots into the page the next test sampled. So no Chromium test shares a runtime session with another test, and the
-continuity tests close theirs when vitest aborts the test's `signal` (`tests/runtime-test-session.ts`), which stops the
-work a timeout leaves behind. A Chromium test that runs for minutes logs its progress (the continuity test logs each
-shot as it resolves), so a timeout in CI shows where the time went.
+`static-and-unit` and run in `integration-render`, in four vitest runs (`tests/ci-workflow.test.ts` pins this schedule):
+
+- **Schedule.** `camera-rigs`, `encode-equivalence`, `frame-seek-determinism`, `runtime-session` and
+  `shot-render-frames` share one run at `--maxWorkers=2`. `pipeline-run` (its render stage opens 3 browsers:
+  `cpus − 1` workers), `render-stage-parity` (its 3-worker pass opens 2) and `continuity-runtime` each run alone,
+  because one SwiftShader render uses most of the 4 vCPU. Every run is made, also after a failure; the skip check reads
+  every run's JSON report, and the step fails at the end.
+- **Evidence.** Runners of one image differ 2–3x: 60 draft shot renders took 40–84 s. At `d273efd`, on a slow runner
+  with `pipeline-run` beside two other browser files, `pipeline-run` passed its 600 s limit and `render-stage-parity`
+  its 900 s limit (run 50664050972). Beside the other files' browsers, `continuity-runtime`'s first test timed out at
+  300 s in the CI of pull request 18; alone it takes about 27–50 s locally, and 69–77 s in a local run of all eight
+  files at once. The resume test of `tests/shot-render-frames.test.ts` renders S03 about twice over in three browser
+  sessions: 204 s in one CI run, more than its old 300 s limit in another.
+- **Sizing rule.** Each limit is at least 1.5x the test's time on a runner 3.0x as slow as the fastest CI runner seen,
+  in its own schedule, and at least 1.5x the slowest time CI measured for it. Limits: `pipeline-run` 900 s,
+  `render-stage-parity` 1800 s (an estimated 610–1150 s alone on such a runner), the two Chromium tests of
+  `encode-equivalence` 360 s, the resume test 900 s. The job has 75 minutes: about 52 for the slowest case that passes,
+  and room for one heavy test to run to its limit and still be reported. Parity alone above about 1200 s on any runner
+  calls for a look at its cost before its limit is raised again.
+- **General rules.** A vitest timeout fails a test but does not stop it: its async work goes on. On the session the
+  continuity tests once shared, the timed-out test went on loading its shots into the page the next test sampled. So no
+  Chromium test shares a runtime session with another test. Every Chromium test that renders opens its sessions through
+  `withOwnSession` (`tests/runtime-test-session.ts`), which closes them when vitest aborts the test's `signal`; a test
+  that drives a whole run passes the signal on instead (`pipeline-run` to `runPipeline`, `render-stage-parity` to its
+  render-stage context, whose job graph drops its sessions on the abort). Parametrised Chromium tests use `it.for`,
+  which hands the test its context; `it.each` does not.
+- **Progress logs.** A Chromium test that renders for minutes logs its progress, so a timeout in CI shows where the
+  time went:
+  - `continuity-runtime`: each shot as it resolves;
+  - the resume test: each of its three phases, with its time;
+  - `render-stage-parity`: each pass;
+  - `pipeline-run`: the runner's stages and the render progress (its info log), then each stage's seconds;
+  - `encode-equivalence`: each tier's frames;
+  - `frame-seek-determinism`: each shot.
 
 ## Quick tier and focused runs
 
