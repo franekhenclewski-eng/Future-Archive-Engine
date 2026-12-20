@@ -6,7 +6,9 @@
  * Jobs are evidence (`output/<id>/runs/<runId>/jobs.json`), never authority: a resumed run plans again from content keys
  * and verified files, and never reads an old jobs.json to decide anything.
  */
+import type { RenderBackendName } from '../core/config.js';
 import type { QualityName } from '../engines/render/index.js';
+import type { BackendJobNeeds } from './render-backends/types.js';
 import type { FrameInspectionSummary, FrameRange, InspectFrames } from './run-context.js';
 import type { ShotState } from './state.js';
 
@@ -164,11 +166,15 @@ export function jobId(kind: JobKind, shot?: string, range?: FrameRange): string 
   return [kind, ...(shot ? [shot] : []), ...(range ? [`${range.first}-${range.last}`] : [])].join(':');
 }
 
-/** Attempts of a shot render, by backend: a fresh browser session each time; Blender restarts with the missing frames. */
-export const RENDER_RETRY: Readonly<Record<'threejs' | 'cycles', JobRetry>> = Object.freeze({
+/**
+ * Attempts of a shot render, by backend: a fresh browser session each time; Blender restarts with the missing frames.
+ * The backends' `job` (render-backends/) holds these; planJobs reads a shot's needs through `needsOf`. Typed by its own
+ * entries, not by RenderBackendName: a new backend keeps its retry in its own `job` and adds nothing here.
+ */
+export const RENDER_RETRY = Object.freeze({
   threejs: Object.freeze({ attempts: 3, backoffMs: 0 }),
   cycles: Object.freeze({ attempts: 2, backoffMs: 0 }),
-});
+} satisfies Record<string, JobRetry>);
 
 /** Memory one Blender render needs beyond the browser session of its job: peak RSS 1.7–1.9 GB measured (docs/PERFORMANCE.md). */
 export const BLENDER_MEMORY_MB = 1900;
@@ -177,7 +183,7 @@ export const BLENDER_MEMORY_MB = 1900;
 export interface PlanShotSource {
   spec: { shots: ReadonlyArray<{ id: string }> };
   timeline: { shots: ReadonlyArray<{ id: string; renderFrames: number }> };
-  backends: { shots: Readonly<Record<string, { backend: 'threejs' | 'cycles' }>> };
+  backends: { shots: Readonly<Record<string, { backend: RenderBackendName }>> };
 }
 
 /** The run options the planner reads. */
@@ -204,6 +210,8 @@ export interface PlanInput extends PlanShotSource {
   inspect: InspectFrames;
   /** the run's frame size */
   size: { width: number; height: number };
+  /** what one render job of a backend holds and how often it is tried (the render stage: the registry's `job`) */
+  needsOf: (backend: RenderBackendName) => BackendJobNeeds;
 }
 
 /** The shots of the run, in spec order (only those of `--shot` when it is given). */
@@ -221,7 +229,7 @@ export function forcedShot(opts: PlanOptions, shot: string): boolean {
  * Shots whose recorded state has the current key and that are not forced: the files the render stage verifies before
  * planning (a verified one is planned done and cached).
  */
-export function cachedCandidates(input: Omit<PlanInput, 'verified' | 'inspect' | 'runId' | 'size'>): string[] {
+export function cachedCandidates(input: Omit<PlanInput, 'verified' | 'inspect' | 'runId' | 'size' | 'needsOf'>): string[] {
   return runShots(input, input.opts).filter((id) => !forcedShot(input.opts, id) && input.shotStates[id]?.key !== undefined && input.shotStates[id]?.key === keyOf(input.keys, id));
 }
 
@@ -245,9 +253,10 @@ function progressOf(total: number, summary: FrameInspectionSummary | null): JobP
 /**
  * Plan the render stage of a run. One `render-frames` job per shot of the run (in `--shot` order of the spec, then
  * sorted longest first, ties in spec order: today's order). A shot whose recorded key equals its current key and whose
- * file verified is planned done and cached, unless it is forced. A Three.js shot needs a chromium slot; a Cycles shot
- * needs a chromium slot (its scene contract is exported from the browser) and the Blender slot, and the memory of one
- * Blender. Pure: the same input gives the same graph.
+ * file verified is planned done and cached, unless it is forced. A job holds the slots and memory its backend needs and
+ * is tried as often as its backend allows (`needsOf`: a Three.js shot a chromium slot, three attempts; a Cycles shot a
+ * chromium slot, since its scene contract is exported from the browser, the Blender slot and the memory of one Blender,
+ * two attempts). Pure: the same input gives the same graph.
  */
 export function planJobs(input: PlanInput): JobGraph {
   const { opts } = input;
@@ -257,7 +266,8 @@ export function planJobs(input: PlanInput): JobGraph {
     const key = keyOf(input.keys, shot);
     const total = framesOf(input, shot);
     const backend = input.backends.shots[shot]?.backend;
-    if (backend !== 'threejs' && backend !== 'cycles') throw new Error(`planJobs: no backend planned for shot ${shot}`);
+    if (!backend) throw new Error(`planJobs: no backend planned for shot ${shot}`);
+    const needs = input.needsOf(backend);
     const range = opts.frameRange && opts.only?.includes(shot) ? opts.frameRange : undefined;
     const id = jobId('render-frames', shot, range);
     const job: Job = {
@@ -266,8 +276,8 @@ export function planJobs(input: PlanInput): JobGraph {
       shot,
       ...(range ? { frames: [range.first, range.last + 1] as [number, number] } : {}),
       deps: [],
-      slots: backend === 'cycles' ? { chromium: 1, blender: 1, memMB: BLENDER_MEMORY_MB } : { chromium: 1 },
-      retry: { ...RENDER_RETRY[backend] },
+      slots: { ...needs.slots },
+      retry: { ...needs.retry },
       key,
       state: 'pending',
       attempts: 0,

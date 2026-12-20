@@ -9,6 +9,10 @@
  * when they fit on the disk beside the reserve (config/render.json frames.reserveMB) and what the jobs in flight still
  * write, else the run ends interrupted (`disk: need X, free Y`); a full disk during a job is never retried
  * (DiskFullError); the resident memory of the run's processes is sampled every 2 s (each job's peak, the stage's peak).
+ *
+ * Backends (ADR-046, docs/production/adr/ADR-046-render-backend-interface.md): the stage names none. What a shot's
+ * backend adds to its key, whether it draws the shared identity models, whether it keeps its frames and what its jobs
+ * hold come from the registry (`deps.backends`, default RENDER_BACKENDS), which the shot render uses as well.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,22 +27,28 @@ import { prepareIdentityModels, shotModels } from '../identity-models.js';
 import { ensureGeneratedBodies } from '../generated-bodies.js';
 import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualShotKey } from '../cache.js';
 import { saveState, shotFile, type ShotState } from '../state.js';
-import { assertFrameOptionsAvailable, frameModeOf, framePolicy, renderOneShot, type SerialSlot } from '../shot-render.js';
+import { assertFrameOptionsAvailable, frameModeFor, framePolicy, renderOneShot, type SerialSlot } from '../shot-render.js';
+import { RENDER_BACKENDS, backendOf, fallbackBackend } from '../render-backends/index.js';
+import type { RenderBackend } from '../render-backends/types.js';
 import { diskCheck, freeBytes, keptFrameInspector, renderJobDiskBytes, shortFact, treeRssMB, type KeptFrameSet } from '../resources.js';
 import { loadBenchmarks, type RenderBenchmarks } from '../estimate.js';
 import { loadRenderConfig } from '../../core/config.js';
 import { needs, type FrameInspectionSummary, type InspectFrames, type RenderStats, type RunContext } from '../run-context.js';
 import type { HistoryEntry } from '../production.js';
 import { PROGRESS_INTERVAL_MS, appendEvent, writeProgress, writeRunFile, type JournalRun } from '../journal.js';
-import { RENDER_RETRY, cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, type Job, type JobGraph } from '../jobs.js';
+import { cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, type Job, type JobGraph } from '../jobs.js';
 import { SessionPool, runJobs, type DiskAdmission, type ExecutorContext, type FailurePolicy, type GraphResult, type SchedulerEvent } from '../scheduler.js';
 
-/** How often a Three.js shot is tried at most before the run gives it up (each failed attempt reopens the browser session). */
-export const SHOT_ATTEMPTS = RENDER_RETRY.threejs.attempts;
+/**
+ * How often a shot of the fallback backend (Three.js) is tried at most before the run gives it up (each failed attempt
+ * reopens the browser session): its `job.retry` in the registry.
+ */
+export const SHOT_ATTEMPTS = fallbackBackend().job.retry.attempts;
 
 /** What the render stage leaves to the outside world; tests replace them with fakes (no browser, no Blender, no ffprobe). */
 export interface RenderStageDeps {
-  planBackends: (spec: ProductionSpec, quality: QualityName, log: Logger) => Promise<BackendPlan>;
+  /** the backend of every shot, decided against `registry` (the stage passes `backends`, so a plan names only its backends) */
+  planBackends: (spec: ProductionSpec, quality: QualityName, log: Logger, registry: readonly RenderBackend[]) => Promise<BackendPlan>;
   openSession: (quality: QualityProfile, log: Logger) => Promise<RuntimeSession>;
   renderShot: typeof renderOneShot;
   verifyShot: typeof verifyShotFile;
@@ -53,10 +63,12 @@ export interface RenderStageDeps {
   bench: () => RenderBenchmarks | undefined;
   /** the planner's view of kept frames; default: the shot's frame folder (resources.ts keptFrameInspector) */
   inspect?: InspectFrames;
+  /** the render backends the stage plans with (handed to `planBackends`) and looks a plan's names up in (default RENDER_BACKENDS) */
+  backends: readonly RenderBackend[];
 }
 
 const DEFAULT_DEPS: RenderStageDeps = {
-  planBackends: (spec, quality, log) => planBackends(spec, quality, log),
+  planBackends: (spec, quality, log, registry) => planBackends(spec, quality, log, process.env, registry),
   openSession: (quality, log) => RuntimeSession.open(quality, log),
   renderShot: renderOneShot,
   verifyShot: verifyShotFile,
@@ -71,6 +83,7 @@ const DEFAULT_DEPS: RenderStageDeps = {
       return undefined;
     }
   },
+  backends: RENDER_BACKENDS,
 };
 
 /** What the planner saw of a shot's kept frames (jobs.json `frames`, the render report). */
@@ -175,20 +188,18 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const { spec, opts, log, dirs, timeline, quality, state } = ctx;
   const runtimeHash = needs(ctx.runtimeHash, 'the runtime hash');
   const renderStats = ctx.renderStats;
-  const backends = await deps.planBackends(spec, opts.quality, log);
+  const backends = await deps.planBackends(spec, opts.quality, log, deps.backends);
   ctx.backends = backends;
+  const backendOfShot = (id: string) => backendOf(backends.shots[id].backend, deps.backends);
   // generated bodies (cast[].body) before any Blender build needs them; a body the gates refused stops the run
   if (spec.cast.some((m) => m.body)) await ensureGeneratedBodies(spec, log);
-  // shared cinematic models for Three.js shots (feature flag; off = procedural characters, unchanged keys)
-  const needModels = spec.shots.some((s) => (!opts.only || opts.only.includes(s.id)) && backends.shots[s.id].backend === 'threejs');
+  // shared cinematic models for the shots of a backend that draws them (Three.js; feature flag; off = procedural
+  // characters, unchanged keys)
+  const needModels = spec.shots.some((s) => (!opts.only || opts.only.includes(s.id)) && backendOfShot(s.id).models);
   const { models } = needModels ? await prepareIdentityModels(spec, log) : { models: {} };
-  const modelsOf = (id: string) => (backends.shots[id].backend === 'threejs' ? shotModels(spec, id, models) : undefined);
-  const keyOf = (id: string) => {
-    const b = backends.shots[id];
-    const m = modelsOf(id);
-    // the asset name carries the identity and builder hashes: a rebuilt model is a legitimate re-render
-    return visualShotKey(spec, id, runtimeHash, opts.quality, b.backend === 'cycles' ? b.salt : m ? { models: m } : undefined);
-  };
+  const modelsOf = (id: string) => (backendOfShot(id).models ? shotModels(spec, id, models) : undefined);
+  // what the shot's backend adds to its key (Three.js: its models, if any; Cycles: its salt)
+  const keyOf = (id: string) => visualShotKey(spec, id, runtimeHash, opts.quality, backendOfShot(id).keySalt(backends.shots[id], { models: modelsOf(id) }));
   const qShots = (state.shots[opts.quality] ??= {});
   const shots = runShots({ spec, timeline, backends }, opts);
   const files = shots.map((id) => shotFile(dirs.shots, opts.quality, id));
@@ -205,12 +216,13 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   }
   // the kept frames of each shot (ADR-037): what a resume reuses, what is stale (evidence: the shot render decides by key)
   const policy = framePolicy();
-  const threejsKept = frameModeOf(opts, 'threejs', policy.persist) === 'png';
+  // whether a backend whose frames are configurable keeps them in this run (--frames, the tier's config, a frame range)
+  const configurableKept = frameModeFor(opts, 'configurable', policy.persist) === 'png';
   const planned: Record<string, PlannedFrames> = {};
   const inspect: InspectFrames =
     deps.inspect ??
     keptFrameInspector(ctx.projectId, spec, {
-      threejsKept,
+      threejsKept: configurableKept,
       runtimeHash,
       shotKeys: keys,
       capable: policy.capable,
@@ -220,7 +232,14 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
         if (p) planned[shot] = p;
       },
     });
-  const graph = planJobs({ runId: ctx.runId, ...source, verified, inspect, size: { width: quality.width, height: quality.height } });
+  const graph = planJobs({
+    runId: ctx.runId,
+    ...source,
+    verified,
+    inspect,
+    size: { width: quality.width, height: quality.height },
+    needsOf: (name) => backendOf(name, deps.backends).job,
+  });
   for (const [shot, p] of Object.entries(planned)) if (p.discard) log.info('kept frames the render discards', { shot, ...p });
   // what each job writes that the disk check admits: the frames it keeps and has still to render (ADR-043)
   const bench = deps.bench();
@@ -230,7 +249,8 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
     if (j.state === 'done') continue;
     const backend = backends.shots[j.shot!].backend;
     const toRender = j.frames ? j.frames[1] - j.frames[0] : (j.progress?.total ?? 0) - (j.progress?.reused ?? 0);
-    const bytes = renderJobDiskBytes({ spec, quality: opts.quality, backend, kept: backend === 'cycles' || threejsKept, frames: toRender, bench, cfg });
+    const kept = frameModeFor(opts, backendOfShot(j.shot!).frames, policy.persist) === 'png';
+    const bytes = renderJobDiskBytes({ spec, quality: opts.quality, backend, kept, frames: toRender, bench, cfg });
     if (bytes > 0) j.slots.diskBytes = bytes;
   }
   const disk = (bytes: number, inFlight: number): DiskAdmission => {
@@ -298,6 +318,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
         log: wlog,
         blender: HELD_BLENDER_SLOT,
         errorsBefore,
+        backends: deps.backends,
       });
     } catch (e) {
       wlog.warn('shot render attempt failed', { shot: id, attempt: x.attempt, error: (e as Error).message.slice(0, 500) });

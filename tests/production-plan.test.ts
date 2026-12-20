@@ -316,8 +316,9 @@ describe('every number from its single source', () => {
   });
 
   it('the Cycles kept-frames folder is the one the render writes (tied to its source)', () => {
-    // renderOneShot hands Cycles its work folder, renderShotCycles keeps its frames in <work folder>/frames
-    const shotRender = fs.readFileSync(path.join(REPO, 'src/pipeline/shot-render.ts'), 'utf8');
+    // the Cycles backend hands renderShotCycles its work folder (ADR-046: moved there from renderOneShot), and
+    // renderShotCycles keeps its frames in <work folder>/frames
+    const shotRender = fs.readFileSync(path.join(REPO, 'src/pipeline/render-backends/cycles.ts'), 'utf8');
     const cyclesRender = fs.readFileSync(path.join(REPO, 'src/engines/cycles/render-shot.ts'), 'utf8');
     expect(shotRender).toContain("workDir: path.join(dirs.base, 'cycles', opts.quality, shotId),");
     expect(cyclesRender).toContain("const framesDir = path.join(opts.workDir, 'frames');");

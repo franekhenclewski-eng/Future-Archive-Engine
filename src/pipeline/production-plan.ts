@@ -609,7 +609,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
     const frameMode = frameModeOf({ quality }, eligible, persist);
     const frames: Planned<string | null> =
       eligible === 'cycles'
-        ? planned(posix(path.join('cycles', quality, shot.id, 'frames')), 'derived', 'renderOneShot (src/pipeline/shot-render.ts)', { note: 'Cycles always keeps its frames' })
+        ? planned(posix(path.join('cycles', quality, shot.id, 'frames')), 'derived', 'the Cycles backend (src/pipeline/render-backends/cycles.ts)', { note: 'Cycles always keeps its frames' })
         : frameMode === 'png'
           ? planned(rel(threeFramesDir(dirs.frames, quality, shot.id)), 'config', `config/render.json frames.persist.${quality} (threeFramesDir)`)
           : none('config', `config/render.json frames.persist.${quality}`, 'frames are piped into the encoder, not kept (`--frames png` keeps them)');
