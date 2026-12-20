@@ -899,16 +899,18 @@ export async function preflight(
       add({ id: 'renderer.blender', area: 'renderer', severity: 'info', detail: 'not needed: no Cycles shot, no generated body to make, no identity model to build' });
       return;
     }
-    for (const n of needs) {
-      const f = blender(n.role);
-      if (f.install) add({ id: 'renderer.blender', area: 'renderer', severity: 'info', subject: n.role, detail: `Blender ${f.install.version} for ${n.why}` });
+    // one finding per role: the production Blender serves both Cycles shots and identity models
+    for (const role of [...new Set(needs.map((n) => n.role))]) {
+      const mine = needs.filter((n) => n.role === role);
+      const f = blender(role);
+      if (f.install) add({ id: 'renderer.blender', area: 'renderer', severity: 'info', subject: role, detail: `Blender ${f.install.version} for ${mine.map((n) => n.why).join('; ')}` });
       else
         add({
           id: 'renderer.blender',
           area: 'renderer',
-          severity: n.severity,
-          subject: n.role,
-          detail: `no Blender ${f.pinned} for role ${n.role}, needed for ${n.why}: ${n.consequence}${f.tried.length ? ` (tried: ${f.tried.join('; ')})` : ''}`,
+          severity: mine.some((n) => n.severity === 'error') ? 'error' : 'warn',
+          subject: role,
+          detail: `no Blender ${f.pinned} for role ${role}, needed for ${mine.map((n) => `${n.why}: ${n.consequence}`).join('; ')}${f.tried.length ? ` (tried: ${f.tried.join('; ')})` : ''}`,
           remedy: 'scripts/setup-blender.sh installs the pinned Blender (free, from download.blender.org), or set FAE_BLENDER',
         });
     }

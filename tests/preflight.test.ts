@@ -578,6 +578,42 @@ describe('renderers and characters', () => {
     expect(r.plan.backends).toEqual({ S01: 'threejs', S02: 'threejs', S03: 'threejs' });
   });
 
+  it('Cycles shots and identity models without a production Blender: one finding for the role, naming each need', async () => {
+    const tried = ['PATH: blender not found'];
+    let asked = 0;
+    const r = await run(
+      hybrid(),
+      draft,
+      {
+        identityReady: () => false,
+        blender: () => (asked++, { install: null, tried, pinned: '5.0.1' }),
+        backends: async (spec) => ({
+          shots: Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S01' ? { backend: 'threejs' as const } : { backend: 'threejs' as const, fallback: 'no usable Blender ≥ 4.2.0' }])),
+        }),
+      },
+      { ...cyclesOn, FAE_CINEMATIC_IDENTITIES: '1' },
+    );
+    const bl = one(r, 'renderer.blender');
+    expect(bl).toMatchObject({ severity: 'warn', subject: 'production', remedy: expect.stringContaining('scripts/setup-blender.sh') });
+    expect(bl.detail).toBe(
+      'no Blender 5.0.1 for role production, needed for Cycles shots (S02, S03): they fall back to Three.js (a downgrade); ' +
+        'identity models to build (researcher, operator, security): they are drawn procedurally (a downgrade) (tried: PATH: blender not found)',
+    );
+    expect(asked).toBe(1);
+    // with the production Blender: one info finding naming both needs
+    const ok = await run(
+      hybrid(),
+      draft,
+      { identityReady: () => false, blender: () => ({ install: { path: '/b', version: '5.0.1' }, tried: [], pinned: '5.0.1' }) },
+      { ...cyclesOn, FAE_CINEMATIC_IDENTITIES: '1' },
+    );
+    expect(one(ok, 'renderer.blender')).toMatchObject({
+      severity: 'info',
+      subject: 'production',
+      detail: expect.stringMatching(/^Blender 5\.0\.1 for Cycles shots \(S02, S03\); identity models to build/),
+    });
+  });
+
   it('Cycles shots with Blender: info, and the plan names them', async () => {
     const backends: PreflightProbes['backends'] = async (spec) => ({
       shots: Object.fromEntries(spec.shots.map((s) => [s.id, { backend: s.id === 'S01' ? ('threejs' as const) : ('cycles' as const) }])),
@@ -660,6 +696,7 @@ describe('renderers and characters', () => {
       { kind: 'identity-model-skipped', subject: 'researcher', requested: 'identity model', used: 'procedural', reason: 'not built and no usable Blender to build it' },
     ]);
     expect(one(r, 'renderer.blender')).toMatchObject({ severity: 'warn', subject: 'production' });
+    expect(one(r, 'renderer.blender').detail).toContain('needed for identity models to build (researcher, operator, security): they are drawn procedurally (a downgrade)');
     // switched off (the default): Three.js draws the procedural characters, as before
     expect(one(await run(hybrid(), draft, { identityReady: () => false }), 'characters.identities')).toMatchObject({ severity: 'info' });
   });
