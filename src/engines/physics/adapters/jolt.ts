@@ -21,7 +21,8 @@
  * - refused by this adapter: a body with both sensor and solid colliders, or colliders on different layers (Jolt makes a
  *   whole body a sensor and filters collisions per body), a kinematic triangle mesh, revolute limits wider than a
  *   turn, more than JOLT_MAX_BODIES bodies, an initial velocity above Jolt's speed caps (1e4 m/s, and a quarter turn
- *   per collision step: 0.25π·stepHz·substeps rad/s; Rapier has no caps, and a body that reaches them later is clamped);
+ *   per collision step: 0.25π·stepHz·substeps rad/s; a body that reaches them later is clamped. Rapier clamps silently
+ *   at 400 m/s and about 0.25π/dt rad/s, measured in docs/physics/JOLT_ADAPTER.md, "Controlled benchmarks");
  * - friction pairs combine by the mean and restitution by the larger value (FAE's rule, materials.ts), set per contact
  *   in a contact listener: Jolt's own friction rule is the geometric mean;
  * - `solver.iterations` are Jolt's velocity steps; `solver.contactHz` has no Jolt equivalent (Jolt corrects
@@ -76,7 +77,7 @@ export const JOLT_VERSION = '1.1.2';
 export const JOLT_BUILD = 'wasm-compat';
 /** Jolt's limit on bodies in one world (JoltSettings.mMaxBodies, its default); a spec with more is refused */
 export const JOLT_MAX_BODIES = 10240;
-/** penetration Jolt allows before it corrects positions, m (Jolt's default 0.02 m; 1 mm as Rapier's allowed error) */
+/** penetration Jolt allows before it corrects positions, m (Jolt's default 0.02 m; Rapier's allowed linear error is 5 mm) */
 export const JOLT_PENETRATION_SLOP = 0.001;
 /**
  * slowest approach speed that bounces, m/s. Jolt's default (1 m/s) drops every bounce under it: a rubber ball (e = 0.7)
