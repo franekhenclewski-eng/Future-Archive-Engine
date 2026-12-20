@@ -508,6 +508,29 @@ describe('Graphify ledger: lifecycle states', () => {
     const own = spec(COV({ findings: 0 }));
     own.reviews[0].rows[0][3] = 'STILL_OPEN State: VERIFIED at `c4c4c4c` (review `c1c1c1c`)';
     expectHas(run(own).problems, /does not verify the fix/);
+    // an earlier review, even complete and at a commit with the fix, never verifies a later row
+    const earlier: Spec = {
+      reviews: [
+        { pr: 18, sha: 'c4c4c4c', n: 1, intro: [COV({ findings: 0 })], rows: [] },
+        {
+          pr: 18,
+          sha: 'c2c2c2c',
+          n: 2,
+          intro: [COV({ findings: 1, complete: 'no', scope: 'incremental since `c4c4c4c`' }), 'Severity: P18-1 P2.'],
+          rows: [R('P18-1', 'STILL_OPEN State: VERIFIED at `aaaaaaa` (review `c4c4c4c`)', 'fixed in `c3c3c3c`')],
+        },
+      ],
+    };
+    expectHas(run(earlier).problems, /does not verify the fix: it must be a later review/);
+    // a review whose own row repeats the claim (a DUPLICATE or RECURRING link) raised it again, re-raised list or not
+    expectHas(run(spec(COV({ findings: 1 }), [R('P18-2', 'FALSE_POSITIVE; DUPLICATE of P18-1')])).problems, /does not verify the fix/);
+    expectNot(run(spec(COV({ findings: 1 }), [R('P18-2', 'FALSE_POSITIVE', 'x', 'n/a', '`src/b.ts`:1, `bar`', 'another claim')])).problems, /does not verify the fix/); // control
+  });
+
+  it('a fix commit that is not an ancestor of HEAD is reported (a fix on another branch is no fix here)', () => {
+    const spec = PR1([R('F-1', 'STILL_OPEN', 'fixed in `c3c3c3c`')]);
+    expectHas(run(spec, { ...git, head: 'c2c2c2c' }).problems, /F-1: fix commit c3c3c3c is not an ancestor of HEAD/);
+    expectNot(run(spec).problems, /not an ancestor of HEAD/); // control: HEAD bbbbbbb holds c3c3c3c
   });
 
   it('a VERIFIED note on a row with no fix changes nothing (it cannot close an open finding)', () => {
@@ -1112,6 +1135,12 @@ describe('Graphify ledger: metrics', () => {
     const q = L.quotedTests(`Fixed. Test "${TITLE}" in \`tests/a.test.ts\` (fails on \`c1c1c1c\`).`);
     expect(q.map((x) => [x.file, x.titles])).toEqual([['tests/a.test.ts', [TITLE]]]);
     expect(L.quotedTests('a "quoted remark" and then `tests/a.test.ts`').map((x) => x.titles)).toEqual([[]]); // negative control
+    // a first title follows the file directly: after a connector, a quote is prose; later titles may follow one
+    expect(L.quotedTests('`tests/a.test.ts` and "a remark after it" here').map((x) => x.titles)).toEqual([[]]);
+    expect(L.quotedTests('`tests/a.test.ts`, "a remark after it" here').map((x) => x.titles)).toEqual([[]]);
+    expect(L.quotedTests('`tests/a.test.ts` "first title" and "second title" (x)').map((x) => x.titles)).toEqual([['first title', 'second title']]);
+    // a title with quotes inside ends at the quote that balances them
+    expect(L.quotedTests('`tests/a.test.ts` "keeps "a" name" (fails at `c1c1c1c`)').map((x) => x.titles)).toEqual([['keeps "a" name']]);
     // negative control: a case inside a test, quoted before " in `tests/…`", is not a test title
     expect(L.quotedTests('the case "and so is one another run" in `tests/a.test.ts` (a case inside a test, not a test title)').map((x) => x.titles)).toEqual([[]]);
     const spec: Spec = {
@@ -1263,7 +1292,9 @@ describe('Graphify ledger: what each note may change (rule 8), claims and counts
     const cov = (line: string) => run({ reviews: [{ pr: 7, sha: 'c1c1c1c', intro: [line], rows: [R('C-1', 'FALSE_POSITIVE')] }] }).problems;
     expect(cov(COV())).toEqual([]);
     expectHas(cov(COV().replace('; source', '; colour blue; source')), /"colour blue" is not a coverage field/);
-    expectHas(cov(COV({ scope: 'partial' })), /scope/);
+    expectHas(cov(COV({ scope: 'partial' })), /scope "partial"/);
+    expectHas(cov(COV({ scope: 'incremental since main', complete: 'no' })), /scope "incremental since main"/); // a commit, not a branch
+    expectNot(cov(COV({ scope: 'incremental since `c1c1c1c`', complete: 'no' })), /scope "/); // control
     expectHas(cov(COV({ complete: 'maybe' })), /complete "maybe"/);
     expectHas(cov(COV({ source: 'check run 1, Graphify coverage flag incomplete' })), /complete yes, but Graphify coverage flag incomplete/);
     expect(cov(COV({ complete: 'no', source: 'check run 1, Graphify coverage flag incomplete' }))).toEqual([]);

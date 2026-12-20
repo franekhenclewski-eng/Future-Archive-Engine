@@ -93,8 +93,9 @@ evidence or dismissed without a check. CLAUDE.md, "Graphify findings", gives the
       review left code out. A run GitHub cancelled or timed out is `failed`, a skipped one `skipped`, and a run still
       queued or in progress has no result yet. A partial, unfinished or unknown review is recorded as such and never
       reported as a complete review, and no review covers the whole repository: Graphify reviews the changed files of
-      one pull request. `re-raised` names the earlier findings of the same pull request that the review raised again
-      without a row of its own; one raised at a commit that already has its fix is classified in that finding's row by
+      one pull request. `re-raised` names the findings of the same pull request that the review raised again without
+      a row of its own, whose row is in another of its reviews (an earlier one, or for pull request 1 sometimes a
+      later one); one raised at a commit that already has its fix is classified in that finding's row by
       a note at that commit, `Later: FALSE_POSITIVE at` (a stale report) or `Later: STILL_OPEN at …; REOPENED` (a
       recurrence). From pull request 18 on, the findings of a review are its rows' findings and the re-raised ones.
     - `Severity: <id> <P0|P1|P2|P3|cleanup|unknown>, …` gives one entry for each row of the review and no other. P0
