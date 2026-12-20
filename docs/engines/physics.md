@@ -126,11 +126,14 @@ Part II:
   the optional `refusals` member of `SolverAdapter` and `refusalsOf`, and the optional Jolt adapter
   (`adapters/jolt.ts`, [ADR-034](../physics/adr/ADR-034-jolt-adoption.md)). Rapier stays the default.
 - 0.2.0, contract 1.1.0, review fix (no version change; no result or fingerprint changes): the Rapier adapter's
-  `restore` refuses a snapshot of another world, as the Jolt adapter's does since P18-2. FAE's header of a Rapier
-  snapshot now carries the world id, the body, joint, cloth and soft-body counts and `specHash` (shared with the Jolt
-  adapter, `fingerprint.ts`); Rapier's own bytes after it are unchanged. Snapshots live in memory only. Test:
-  `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity
-  or a changed body shape)".
+  `restore` refuses a snapshot of another world, as the Jolt adapter's does since P18-2: any change to the spec, also to
+  `time.durationS`, `time.sampleHz` or `record`. FAE's header of a Rapier snapshot now carries the solver (`rapier`),
+  the world id, the body, joint, cloth and soft-body counts and `specHash` (shared with the Jolt adapter,
+  `fingerprint.ts`); Rapier's own bytes after it are unchanged. The Jolt header carries its solver (`jolt`) too, and
+  each adapter refuses the other's snapshot (`not a jolt snapshot (a rapier snapshot of …)`). Snapshots live in memory
+  only. Tests: `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with
+  other gravity or a changed body shape)", `tests/physics-jolt.test.ts` "refuses a snapshot of the other solver, or with
+  no solver in its header, with a message that names it".
 
 ## Versioning and rollback
 

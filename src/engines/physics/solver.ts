@@ -94,6 +94,16 @@ export function refusalsOf(adapter: SolverAdapter, spec: PhysicsWorldSpec): stri
   return adapter.refusals ? adapter.refusals(spec) : unsupported(spec, adapter.capabilities);
 }
 
+/**
+ * the solver and world a snapshot header names, for a restore that refuses it: "a rapier snapshot of a4-stack", or
+ * "no solver in its header" (a header written before the solver was recorded, or not FAE's). Each adapter writes its
+ * `identity.id` as `solver` into its snapshot header and restores only its own.
+ */
+export function snapshotOrigin(meta: unknown): string {
+  const m = meta as { solver?: unknown; spec?: { id?: unknown } } | null | undefined;
+  return typeof m?.solver === 'string' ? `a ${m.solver} snapshot of ${String(m.spec?.id)}` : 'no solver in its header';
+}
+
 /** spec features the adapter cannot do at all: an error before the first step */
 export function unsupported(spec: PhysicsWorldSpec, c: SolverCapabilities): string[] {
   const out: string[] = [];

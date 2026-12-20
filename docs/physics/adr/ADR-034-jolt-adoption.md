@@ -250,9 +250,10 @@ default.
   `scripts/physics-audit/jolt-vs-rapier.ts`. 1.1.2 is the minimum version: it carries the small-object inertia fix.
 - **Follow-ups on the default path.** The comparison found these. They are not part of this decision, because each
   changes the default solver's or the QC's behaviour, so each needs its own change, with a regression test:
-  - the Rapier adapter's `restore()` does not validate a snapshot (a defect). Partly done in the follow-up of P18-2:
-    the snapshot header carries the world id, counts and spec hash, and `restore()` refuses another world's snapshot
-    (`tests/physics-sim.test.ts`). A cut snapshot or flipped solver bytes still end in a `TypeError`;
+  - the Rapier adapter's `restore()` does not validate a snapshot (a defect). Partly done in the follow-up of P18-2: the
+    snapshot header carries the solver, the world id, counts and spec hash, and `restore()` refuses another world's or
+    another solver's snapshot (`tests/physics-sim.test.ts`, `tests/physics-jolt.test.ts`). A cut snapshot or flipped
+    solver bytes still end in a `TypeError`;
   - P02 reads the engine-reported penetration;
   - Rapier clamps speeds silently;
   - the physical QC does not detect tunnelling.

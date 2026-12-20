@@ -17,7 +17,7 @@ import { LAYERS } from '../contracts.js';
 import { specHash } from '../fingerprint.js';
 import { clothMaterial, rigidMaterial, softMaterial } from '../materials.js';
 import type { ClothTopology, SolverAdapter, SolverCapabilities, SolverInstance, StepContact, StepEvent } from '../solver.js';
-import { approximations, unsupported } from '../solver.js';
+import { approximations, snapshotOrigin, unsupported } from '../solver.js';
 import { samplePath } from '../time.js';
 import { add, quatConj, quatMul, rotate, sub, type Quat, type Vec3 } from '../units.js';
 
@@ -348,6 +348,8 @@ function buildCloth(R: R, world: RapierNS.World, spec: PhysicsWorldSpec, c: Clot
 
 /** FAE's header of a Rapier snapshot (before World.takeSnapshot()'s bytes) */
 interface Meta {
+  /** the adapter that wrote it: each restores only its own (`snapshotOrigin`) */
+  solver: 'rapier';
   stepIndex: number;
   /** the world it belongs to: id, counts and the hash of the whole parsed spec (`specHash`) */
   spec: { id: string; bodies: number; joints: number; cloths: number; softBodies: number; hash: string };
@@ -529,7 +531,7 @@ function instance(R: R, spec: PhysicsWorldSpec, b: Built, stepIndex0: number, wi
     },
     snapshot() {
       const bytes = world.takeSnapshot();
-      const m: Meta = { stepIndex, spec: worldOf(spec), ...(windowed.length ? { windowed: windowed.map((w) => w.handle) } : {}) };
+      const m: Meta = { solver: 'rapier', stepIndex, spec: worldOf(spec), ...(windowed.length ? { windowed: windowed.map((w) => w.handle) } : {}) };
       const meta = new TextEncoder().encode(JSON.stringify(m));
       const out = new Uint8Array(4 + meta.length + bytes.length);
       new DataView(out.buffer).setUint32(0, meta.length, true);
@@ -565,7 +567,9 @@ export const rapierAdapter: SolverAdapter = {
   },
   async restore(spec, snap) {
     const metaLen = new DataView(snap.buffer, snap.byteOffset, snap.byteLength).getUint32(0, true);
-    const meta = JSON.parse(new TextDecoder().decode(snap.subarray(4, 4 + metaLen))) as Meta;
+    const meta = JSON.parse(new TextDecoder().decode(snap.subarray(4, 4 + metaLen))) as Meta | null;
+    // a Jolt snapshot has a header of the same form (tests/physics-jolt.test.ts)
+    if (meta?.solver !== 'rapier') throw new Error(`not a rapier snapshot (${snapshotOrigin(meta)})`);
     // Rapier's bytes hold the whole world (gravity, bodies, colliders): restored into another spec, the old world would
     // run on under the new spec's fingerprint. The id and counts are not enough, the spec hash must match too
     // (tests/physics-sim.test.ts).

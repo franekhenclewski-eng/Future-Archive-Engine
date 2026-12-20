@@ -17,16 +17,35 @@ numbered section means it is not tagged; tags and releases are the owner's.
   contract (`src/engines/physics/solver.ts`) needs a snapshot of the same spec. FAE's header of a Rapier snapshot now
   records the world id, the body, joint, cloth and soft-body counts and the hash of the whole parsed spec, and `restore`
   refuses a mismatch before Rapier is loaded, with a message in the Jolt adapter's form ("rapier snapshot of … does not
-  belong to … (spec …)"). The hash is `specHash` of `src/engines/physics/fingerprint.ts` (the canonical JSON of the input
-  fingerprint), now shared by both adapters; the Jolt adapter's own copy is gone, with the same value. Snapshots live in
-  memory only (`simulate`'s checkpoints; `simulateCached` takes neither checkpoints nor a resume), so no stored snapshot
-  has the older header, and no version changes. Rapier's own snapshot bytes and every state hash are unchanged: the 15
-  benchmark scenarios and the windowed-joint foot world, each resumed from a mid-run checkpoint, give the same
-  uninterrupted and resumed state hashes and the same Rapier bytes as before (`e2-cloth-drape` resumed at step 360 ends
-  in another state than its uninterrupted run, before and after; not addressed here). A cut snapshot or flipped solver
-  bytes still end in a `TypeError` ([ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md), Consequences). Test:
+  belong to … (spec …)"). The hash is `specHash` of `src/engines/physics/fingerprint.ts` (the canonical JSON of the
+  input fingerprint), now shared by both adapters; the Jolt adapter's own copy is gone, with the same value. Snapshots
+  live in memory only (`simulate`'s checkpoints; `simulateCached` takes neither checkpoints nor a resume), so no stored
+  snapshot has the older header, and no version changes. Rapier's own snapshot bytes and every state hash are unchanged:
+  the 15 benchmark scenarios and the windowed-joint foot world, each resumed from checkpoints at steps 1, n/4, n/2, 3n/4
+  and n-1, give the same uninterrupted and resumed state hashes and the same Rapier bytes as before. One world resumes
+  inexactly, before and after: `e2-cloth-drape` resumed at step 360 or later (360, 540 and 719 of its 720 steps; steps 1
+  and 180 resume exactly) ends in another state than its uninterrupted run. It is not addressed here and is an open item
+  in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Physics). A cut snapshot or flipped solver bytes still end
+  in a `TypeError` ([ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md), Consequences). Test:
   `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity
-  or a changed body shape)" (on the old code the restore resolved instead of rejecting).
+  or a changed body shape)" (on the old code the restore resolved instead of rejecting); the order (refused before the
+  module is loaded) is checked by `tests/physics-rapier-load.test.ts` "refuses a snapshot of another solver or another
+  world before it loads the module" (the module is mocked; the test fails when `loadRapier()` runs before the check).
+- A resume now needs the whole spec unchanged, on Rapier as on Jolt since P18-2: the hash covers every field of the
+  parsed spec, so a spec that differs only in `time.durationS`, `time.sampleHz` or `record` is another world too. The
+  old Rapier `restore` accepted "extend the run": `a4-stack` (5 s) checkpointed at step 120 and resumed as a 5.5 s spec
+  ended in 244d22f0542f260a07b4e50b, the state of a fresh 5.5 s run; it is now refused (`does not belong to`), as the
+  `SolverAdapter` contract asks. No caller resumes into a changed spec.
+- Review of this change: the Rapier header's world record had the form the Jolt adapter checks, so the Jolt `restore`
+  passed a Rapier snapshot of the same spec and ended in a `TypeError` ("Cannot read properties of undefined (reading
+  'map')") where it used to refuse with its own message; a Jolt snapshot given to the Rapier `restore` was refused with
+  a message that named the same world and hash on both sides. No caller mixes the two solvers. Both headers now name the
+  adapter that wrote them (`solver`: `rapier` or `jolt`), and each `restore` refuses any other before it checks the
+  world, also a header with no solver (an older one, or not FAE's): "not a jolt snapshot (a rapier snapshot of
+  a4-stack)", "not a rapier snapshot (no solver in its header)" (`snapshotOrigin`, `src/engines/physics/solver.ts`). The
+  Jolt header gains the field too; snapshots live in memory only, so none has the older header. Test:
+  `tests/physics-jolt.test.ts` "refuses a snapshot of the other solver, or with no solver in its header, with a message
+  that names it" (on the previous head the Jolt restore of a Rapier snapshot ended in that `TypeError`).
 
 ### Kept frames: the encode no longer depends on x264's uninitialized memory
 
