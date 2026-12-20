@@ -440,7 +440,7 @@ cannot use that configuration; the probe only shows where the time goes.
 
 ## Tests
 
-`tests/physics-jolt.test.ts` (38 tests):
+`tests/physics-jolt.test.ts` (40 tests):
 - loading with a mocked module: retry after a failed load, a missing package named in the error, refusal before
   loading, a module discarded after a WebAssembly error;
 - capabilities and refusals;
@@ -448,7 +448,8 @@ cannot use that configuration; the probe only shows where the time goes.
 - the Jolt defaults it keeps and the ones it changes;
 - the ten admitted scenarios with their analytic checks and the physical QC;
 - determinism and checkpoint resume (with windowed joints);
-- reset, snapshot refusals, and 200 worlds without heap growth;
+- reset, snapshot refusals (another world, another solver, no solver in the header), and 200 worlds without heap
+  growth;
 - regressions: gyroscopic precession, spherical motors (swing and twist), hinge and slider limits that do not contain
   the start, per-collider friction, low-speed bounce, contact events;
 - the contact capacity: a world that reaches it is stopped with an error, one just below it runs, and the heap is

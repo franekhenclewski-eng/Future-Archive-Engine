@@ -90,7 +90,7 @@ characters; nothing in the engine calls Blender at render time.
 
 `tests/physics.test.ts` (contracts, materials, time, fingerprints, QC, mass model, diagnostics) and
 `tests/physics-sim.test.ts` (determinism, resume, cache, fast scenarios, adapter regressions).
-`tests/physics-jolt.test.ts` (38): the Jolt adapter's loading and recovery, refusals, the ten scenarios it admits with
+`tests/physics-jolt.test.ts` (40): the Jolt adapter's loading and recovery, refusals, the ten scenarios it admits with
 the Rapier tests' tolerances, determinism, snapshot/restore, reset, memory over 200 worlds, the contact capacity and
 mapping regressions.
 

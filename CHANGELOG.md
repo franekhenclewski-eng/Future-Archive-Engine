@@ -23,8 +23,8 @@ numbered section means it is not tagged; tags and releases are the owner's.
   snapshot has the older header, and no version changes. Rapier's own snapshot bytes and every state hash are unchanged:
   the 15 benchmark scenarios and the windowed-joint foot world, each resumed from checkpoints at steps 1, n/4, n/2, 3n/4
   and n-1, give the same uninterrupted and resumed state hashes and the same Rapier bytes as before. One world resumes
-  inexactly, before and after: `e2-cloth-drape` resumed at step 360 or later (360, 540 and 719 of its 720 steps; steps 1
-  and 180 resume exactly) ends in another state than its uninterrupted run. It is not addressed here and is an open item
+  inexactly, before and after: `e2-cloth-drape` resumed at step 360, 540 or 719 of its 720 steps (steps 1 and 180
+  resume exactly) ends in another state than its uninterrupted run. It is not addressed here and is an open item
   in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Physics). A cut snapshot or flipped solver bytes still end
   in a `TypeError` ([ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md), Consequences). Test:
   `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity
