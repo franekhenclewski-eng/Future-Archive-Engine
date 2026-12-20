@@ -243,7 +243,7 @@ function status() {
   if (unresolved.length) lines.push('', `Unresolved threads of closed claims: ${unresolved.length}`, ...unresolved.map((r) => `  ${rowText(r)}`));
   lines.push('', `Accepted risks: ${accepted.length || 'none'}`);
   for (const d of accepted) lines.push(`  ${d.root}: ${d.decisions.join('; ')}`);
-  lines.push('', `Fixed, not verified: ${fixedNotVerified.length} claims; ${x.cleanupsDone} cleanup claims done (no behaviour to test)`);
+  lines.push('', `Fixed, not verified: ${fixedNotVerified.length} claims; ${x.cleanupsDone} cleanup claims done with no test that fails before the cleanup`);
   for (const d of fixedNotVerified) lines.push(`  ${d.root}: ${d.rows.map((r) => `${r.id} ${r.state} (evidence ${r.evidence})`).join('; ')}`);
   lines.push('', `Reopened: ${x.reopenedIds.length ? x.reopenedIds.join(', ') : 'none'}`);
   lines.push(`Rows linked to another row, by relation: ${L.RELATION_KINDS.map((k) => `${k} ${x.relationRows[k]}`).join(', ')}`);
