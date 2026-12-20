@@ -179,13 +179,18 @@ Turning a tier on is left to a later package, after its gates (see "Consequences
     15.1 s with it (no asm: 37.2 s). The streamed path's arguments are not changed here
     (`src/lib/media/encoding.ts` belongs to the encode package): with `frames.persist` at `none` every Three.js shot
     encodes exactly as before. With kept frames, a Three.js intermediate cannot be promised equal to a default streamed
-    encode, because that encode has no single result.
+    encode, because that encode has no single result. On an AVX-512 CPU that includes x264's heap: 30 real draft
+    frames of the cinematic reference S03 (360×640) streamed with the intermediate arguments gave four files under five
+    heap fills (none, 1, 7, 85, 170), while 60 runs without a fill gave one; with `deterministicX264` every fill gave
+    that one file. `tests/render-stage-parity.test.ts` compares streamed shot files of three renders byte for byte, so
+    it depends on the heap staying the same.
   - Cycles keeps its arguments as given (`lookahead: 'as-given'`): it always encoded from files, which is reproducible,
     so its intermediates stay the bytes the Cycles backend made before (shown below on the real shot). On an AVX-512
     CPU those bytes keep x264's dependence on its heap; two encodes from files have matched in every run so far.
-  - Adding `sync-lookahead=0` to the intermediate arguments would make every streamed encode reproducible and equal to
-    the frames encode. It changes the bytes of some outputs (the 75-frame case), so it is a hand-off to the encode
-    package, not a change made here.
+  - Passing the intermediate arguments through `deterministicX264` (lookahead off and, on an AVX-512 CPU, AVX-512 off;
+    `sync-lookahead=0` alone is not enough there) would make every streamed encode reproducible and equal to the frames
+    encode. It changes the bytes of some outputs (the 75-frame case, and with AVX-512 the synthetic sequence), so it is
+    a hand-off to the encode package, not a change made here.
 - **Equivalence evidence** (`tests/encode-equivalence.test.ts`; each result is logged with `encoderInfo()`, because
   byte identity holds per ffmpeg build; run on 2026-12-17 with ffmpeg 6.1.1-3ubuntu5, `-buildconf` hash
   `f1e6bf8a39fc8b4d`): synthetic RGBA frames, 24 at 180×320 (from files = streamed with the lookahead off,
