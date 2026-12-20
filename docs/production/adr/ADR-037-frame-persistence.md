@@ -285,6 +285,10 @@ frame that the render deletes while it is read counts as damaged, not as an erro
   540×960 (RGBA), about 3.6 MB at 1080×1920. Admission against free disk and `reserveMB` is the scheduler's.
 - A Cycles render whose run is aborted stops before the scene build, before Blender starts and after it ends; Blender
   itself is not interrupted (`runBlender` takes no signal).
+  *Amendment (2026-12-20, WP11):* since cycles 0.8.2 (Part VI X1: commit 43a027c, merged in a8f0e70) a running
+  Blender is stopped by the abort: SIGTERM, then SIGKILL after 3 s (`src/engines/cycles/blender.ts`); the frames it
+  finished are kept in `frames.json` and the frame it was drawing is not recorded as failed
+  (`tests/cycles-abort.test.ts`).
 - The run journal gets `frames.seek-nondeterministic` and `frames.nondeterministic` events; a render report that lists
   them is the reporting package's.
 - `fae help` lists `frames`; `render --frames a-b` and `--frames png|none` are honoured instead of refused.

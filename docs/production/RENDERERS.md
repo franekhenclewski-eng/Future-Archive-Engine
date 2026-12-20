@@ -1,10 +1,10 @@
 # Renderers: the Part VI record (Three.js and Cycles on Blender 5.0.1)
 
-The closing record of the renderer evaluation (brief §4.3–§4.6): which backend produces the films, what each backend
-is for, what must match between them and what may differ, what they cost, which effects are worth their cost, what
-cannot be done here, and how a further backend would be added. Every number names the run that produced it
-([§10](#10-runs-fingerprints-and-how-to-re-check)); the instrument that runs the comparisons is described in
-[RENDERER_COMPARISON.md](RENDERER_COMPARISON.md).
+The closing record of the renderer evaluation of Stage III Part VI (global stage 4; brief §4.3–§4.6): which backend
+produces the films, what each backend is for, what must match between them and what may differ, what they cost, which
+effects are worth their cost, what cannot be done here, and how a further backend would be added. Every number names
+the run that produced it ([§10](#10-runs-fingerprints-and-how-to-re-check)); the instrument that runs the comparisons
+is described in [RENDERER_COMPARISON.md](RENDERER_COMPARISON.md).
 
 **Labels.** *Measured*: a run on this machine at the commit given in §10. *Agent inspection*: an image opened and
 described by the agent that ran it; it is never the owner's visual acceptance, which is outstanding for every image on
@@ -167,10 +167,10 @@ equal brightness; above 1 Cycles is brighter.
 Everything moved by at most 0.02 except the reflective regions of S07 (6.25 → 6.50: the practical-glow scene's glossy
 surfaces, Cycles brighter still) and S04 figure (0.41 → 0.43), and the colour difference of S03's reflective region
 (ΔE 8.14 → 8.28). The 5.0.1 run of 2026-12-06 (`20261206-210449`, commit 8c31f03) and this one agree to the second
-decimal in every cell: twelve days of Part V and Part VI code did not move a reference scene. The reference check of
-this run against the library (M4) reports *matches* for all twelve scenes. The per-scene causes of the large ratios
-(S08 steam, S12 night exterior, S05 emergency light) are in [../REFERENCE_SCENES.md](../REFERENCE_SCENES.md) and
-unchanged.
+decimal in every cell: twelve days of Stage III Part V and Part VI code did not move a reference scene. The reference
+check of this run against the library (M4) reports *matches* for all twelve scenes. The per-scene causes of the large
+ratios (S08 steam, S12 night exterior, S05 emergency light) are in [../REFERENCE_SCENES.md](../REFERENCE_SCENES.md)
+and unchanged.
 
 ### 4.3 What else differs by design
 
@@ -385,9 +385,11 @@ What cannot be done here, or is not done by either backend (the full list is
 ## 8. Future migration and extension
 
 - **A further backend plugs in behind the render-backend interface** (package X16 of Part VI and its decision record
-  ADR-046, integrated separately from this record): it reads the same scene contract, declares its capabilities, and
-  the run, the scheduler, the frame persistence, the encode, QC, catalogue and delivery stay as they are. The
-  stub-backend conformance test of that package is the evidence that no orchestration code has to change.
+  [ADR-046](adr/ADR-046-render-backend-interface.md), integrated in merge c59ebb8: the registry in
+  `src/pipeline/render-backends/`): it reads the same scene contract, declares its capabilities, and the run, the
+  scheduler, the frame persistence, the encode, QC, catalogue and delivery stay as they are. The stub-backend
+  conformance test of that package (`tests/render-backends.test.ts`) is the evidence that no orchestration code has to
+  change.
 - **Cycles on a GPU** is the first and cheapest step up (theoretical here: no GPU on this machine, and renting one is a
   paid service that needs the owner's approval). The adapter already selects a GPU device when one is present
   (`cycles.device: "auto"` in `config/render.json`); the same commands (`cycles-sampling`, `lookdev-cycles`,

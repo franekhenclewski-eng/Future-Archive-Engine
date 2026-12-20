@@ -195,8 +195,12 @@ export function codeRefProblems(refs: CodeDocRef[], files: Set<string>, allow: R
   return bad;
 }
 
-/** Stage III Part VI (global stage 4) writes its documents under docs/production/ and links them from its index last; its final package removes this entry. */
-const REACHABILITY_EXEMPT = [`${D}/production/`];
+/**
+ * Prefixes the reachability check skips: none. Stage III Part VI (global stage 4) wrote its documents under
+ * docs/production/ before its index linked them; its documentation package (WP11) added that index and removed the
+ * entry for the folder here, so every Part VI document must now be reachable.
+ */
+const REACHABILITY_EXEMPT: string[] = [];
 
 describe('docs', () => {
   it('relative Markdown links resolve to tracked files or folders', () => {
@@ -301,9 +305,10 @@ describe('docs', () => {
       [`${D}/T.md`, '[back](README.md)'],
       [`${D}/orphan.md`, '[cluster](cluster.md)'], // nothing links here
       [`${D}/cluster.md`, '[orphan](orphan.md)'], // linked, but only from an orphan
-      [`${D}/production/ADR-x.md`, 'draft'], // exempt prefix
+      [`${D}/drafts/ADR-x.md`, 'draft'], // under an exempt prefix when one is given
     ]);
     const files = new Set(texts.keys());
-    expect(unreachableDocs(texts, files, trackedDirs(files), REACHABILITY_EXEMPT)).toEqual([`${D}/cluster.md`, `${D}/orphan.md`]);
+    expect(unreachableDocs(texts, files, trackedDirs(files), [`${D}/drafts/`])).toEqual([`${D}/cluster.md`, `${D}/orphan.md`]);
+    expect(unreachableDocs(texts, files, trackedDirs(files), REACHABILITY_EXEMPT)).toEqual([`${D}/cluster.md`, `${D}/drafts/ADR-x.md`, `${D}/orphan.md`]);
   });
 });
