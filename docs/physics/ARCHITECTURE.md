@@ -6,8 +6,9 @@ Stage III Parts I–II. Part I sections first; the Part II garment–body contac
 ## Principles
 
 - **FAE owns the model.** A world is FAE data (`PhysicsWorldSpec`): no solver type appears outside
-  `src/engines/physics/adapters/`. A second solver (Jolt is the candidate) is a second adapter; the spec, the
-  runner, the QC and the cache do not change ([adr/ADR-001-solver-abstraction.md](adr/ADR-001-solver-abstraction.md)).
+  `src/engines/physics/adapters/`. A second solver is a second adapter; the spec, the runner, the QC and the cache
+  do not change. Jolt is that second adapter since Part VI: optional, chosen by name (`solvers.ts`), with Rapier the
+  default ([JOLT_ADAPTER.md](JOLT_ADAPTER.md)) ([adr/ADR-001-solver-abstraction.md](adr/ADR-001-solver-abstraction.md)).
 - **Simulation is separate from presentation.** The result is samples of body poses, particle positions, contacts
   and energy. A renderer, or the character engine, reads them later. Nothing here draws.
 - **Explicit units.** SI throughout:

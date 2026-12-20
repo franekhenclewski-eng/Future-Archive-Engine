@@ -160,8 +160,8 @@ sheet, so the fit has a rule for another body part straight ahead (the gap bound
 
 | candidate | Part I verdict | after Part II |
 | --- | --- | --- |
-| Rapier 0.21 | Adopt | unchanged; still the only solver |
-| Jolt 1.1.2 | Evaluate further; second adapter candidate | unchanged. Part II added no Jolt code. The adapter is planned for Part VI ([ROADMAP.md](ROADMAP.md)). |
+| Rapier 0.21 | Adopt | unchanged; still the only solver (Part VI: still the default; Jolt is an optional second solver) |
+| Jolt 1.1.2 | Evaluate further; second adapter candidate | unchanged. Part II added no Jolt code. The adapter is planned for Part VI ([ROADMAP.md](ROADMAP.md)). **Part VI:** adopted as an isolated, optional, opt-in adapter ([JOLT_ADAPTER.md](JOLT_ADAPTER.md), [ADR-034](adr/ADR-034-jolt-adapter.md)). |
 | MuJoCo 4.1 | Evaluate further (offline biomechanics) | unchanged; Part VI, if the owner wants it |
 | Blender cloth | Evaluate further (garment authoring, offline cloth) | unchanged. Part II uses Blender for export only, not its cloth solver. |
 | PyBullet, cannon-es, ammo.js, PhysX, Chaos, Havok | Reject or defer | unchanged; not re-tested |

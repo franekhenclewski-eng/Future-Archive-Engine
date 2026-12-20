@@ -141,6 +141,8 @@ written.
   posed correction back into a skinned Blender mesh needs the inverse of its skinning. Until this Part,
   `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` stays false.
 - **Jolt adapter** behind `SolverAdapter`, compared scenario by scenario ([TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md)).
+  Delivered: an optional, opt-in adapter; Rapier stays the default ([JOLT_ADAPTER.md](JOLT_ADAPTER.md),
+  [ADR-034](adr/ADR-034-jolt-adapter.md)).
 - **Offline biomechanics** evaluation with MuJoCo, if the owner wants muscle-level motion.
 
 Every step stays opt-in until it is validated and approved. No production default changes without the owner.

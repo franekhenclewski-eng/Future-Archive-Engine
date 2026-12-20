@@ -275,7 +275,8 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   - Rapier's cross-platform determinism has been checked on one machine only (registry risk).
   - Motion data licences: 7 of the 17 resources for Part IV are REJECTED — LICENSE (for example AMASS, LAFAN1,
     Mixamo).
-  - A second solver doubles the validation matrix (registry risk of Jolt).
+  - A second solver doubles the validation matrix (registry risk of Jolt). Since Part VI, Jolt is an optional, opt-in
+    adapter; Rapier stays the default ([ADR-034](physics/adr/ADR-034-jolt-adapter.md)).
   - No renderer consumes corrected garments yet; that is Part VI.
 - **Status: partly implemented.**
   - Physics engine: `src/engines/physics/`, manifest version 0.2.0 (`src/engines/physics/manifest.ts`)
@@ -322,9 +323,9 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     `tests/deformation-c10.test.ts`.
 - **Internal work.** Internal Stage III, Parts I–VI. Registry entries for physics and animation carry their Part:
   I 5, II 6, III 4, IV 17, V 9, VI 7 resources. Part III includes one stage 3 entry, `blender-human-base-meshes`.
-- **Registry resources.** 32: 3 AA, 1 DV, 2 PF, 13 RE, 9 RL, 3 RT, 1 NR. Key: Rapier 0.21.0 (AA, Apache-2.0, the
-  solver); Blender cloth and soft body (AA, GPL-3.0-or-later); Jolt Physics (RE, MIT); MuJoCo (RE, Apache-2.0);
-  CMU motion capture database (PF); 100STYLE (PF, CC-BY-4.0). See
+- **Registry resources.** 32: 4 AA, 1 DV, 2 PF, 12 RE, 9 RL, 3 RT, 1 NR. Key: Rapier 0.21.0 (AA, Apache-2.0, the
+  default solver); Blender cloth and soft body (AA, GPL-3.0-or-later); Jolt Physics (AA, MIT, optional second
+  solver); MuJoCo (RE, Apache-2.0); CMU motion capture database (PF); 100STYLE (PF, CC-BY-4.0). See
   [RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md).
 
 ## Stage 5 — Assets & Environment

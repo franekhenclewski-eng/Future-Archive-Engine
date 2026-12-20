@@ -36,6 +36,16 @@ cloth and FEM soft bodies, bit-exact snapshots and cross-platform determinism un
 `-compat` build embeds its WebAssembly, so no bundler step is needed. It is loaded lazily: nothing in a film
 production imports it. Decision record: docs/physics/adr/ADR-002-rigid-technology.md.
 
+`jolt-physics` 1.1.2 (MIT, pinned exactly, an **optional** dependency) — the optional second rigid-body solver of the
+physics engine (`src/engines/physics/adapters/jolt.ts`, Stage III Part VI). Reason: the Part I audit found Jolt the
+best on stacks and piles and with exact state recording, and Section 6 of Part VI asked for a decision on it. It runs
+behind the same `SolverAdapter` interface as Rapier and is chosen only by name (`solverAdapter('jolt')`, `--solver
+jolt`); Rapier stays the default of every path. It is under `optionalDependencies`, not `dependencies`, because only
+the dynamic import in `loadJolt()` reaches it: a film production never loads it, an install with `--omit=optional`
+runs every Rapier path, and the package is 46.8 MB unpacked. Its single-threaded `wasm-compat` build embeds the
+WebAssembly, so no bundler step is needed. It refuses reduced-coordinate joints, cloth and FEM soft bodies. Decision
+record: docs/physics/adr/ADR-034-jolt-adapter.md; details and measurements: docs/physics/JOLT_ADAPTER.md.
+
 Stage III Part II (physics engine 0.2.0, garment–body contact) adds no runtime or dev dependency: `package.json` is
 unchanged. The garment fit, layer planner, equipment seating and foot anchoring are FAE's own TypeScript; Rapier
 0.21.0 stays the solver for rigid bodies, ragdolls, joints and the Part I cloth. Rapier's trimesh soft bodies were

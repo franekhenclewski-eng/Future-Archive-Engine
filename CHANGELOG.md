@@ -164,6 +164,41 @@ cycles engine changelogs.
 - Run records name no machine: `runner.host` in `production.json` is `host-` plus 16 hex digits of a salted SHA-256.
   The salt is `output/.host-salt` (never committed); `fae status` does not create it.
 
+### Stage III Part VI, Section 6: optional Jolt solver adapter
+
+Decision (Section 6.4): adopt Jolt Physics through an isolated, optional adapter; Rapier stays the default
+([docs/physics/JOLT_ADAPTER.md](docs/physics/JOLT_ADAPTER.md),
+[ADR-034](docs/physics/adr/ADR-034-jolt-adapter.md)). No production default, flag or output changes.
+
+- `jolt-physics` 1.1.2 (MIT), pinned exactly under `optionalDependencies`. It is loaded only by the dynamic import
+  in `loadJolt()`, which retries a failed load and discards a module that failed inside WebAssembly. The dependency
+  report lists optional dependencies.
+- `src/engines/physics/adapters/jolt.ts`: `joltAdapter` behind the existing `SolverAdapter` interface.
+  - Honest capabilities: no reduced-coordinate joints, cloth or FEM soft bodies; not cross-platform deterministic.
+  - Its own refusals before the first step:
+    - mixed sensor and solid colliders on one body;
+    - colliders of one body on different layers;
+    - a kinematic triangle mesh;
+    - revolute limits wider than a turn;
+    - more than 10 240 bodies;
+    - an initial velocity above Jolt's caps.
+  - Every inexact mapping is a warning in the result.
+  - FAE's friction and restitution rule per contact and per collider.
+  - Convex radius 0, gyroscopic force on, a restitution threshold of 0.1 m/s and 1 mm allowed penetration.
+  - Bit-exact snapshot and restore, including time-windowed joints.
+  - Every WebAssembly object freed.
+- `src/engines/physics/solvers.ts` (`SOLVERS`, `DEFAULT_SOLVER = 'rapier'`, `solverAdapter`). The optional
+  `SolverAdapter.refusals` member and `refusalsOf`.
+- The physics CLI's `bench` and `run` take `--solver rapier|jolt`. `bench` lists a scenario the solver refuses as
+  REFUSED, with the reasons. `--solver` without a name is an error.
+- Physics engine contract 1.0.0 → 1.1.0 (additive). The engine version 0.2.0, which every Part I fingerprint hashes,
+  is unchanged, as is every Rapier result.
+- `tests/physics-jolt.test.ts` (32 tests). Jolt runs 10 of the 15 benchmark scenarios and passes all 10, with the
+  Rapier tests' tolerances, and refuses c2, e1, e2, f1 and f2. Recorded open difference: a 40-box rubber pile settles
+  more slowly in Jolt than in Rapier.
+- Resource registry: `jolt-physics` moves to ALREADY AVAILABLE (optional, opt-in). The global audit, cross-stage
+  dependencies and roadmap counts are updated.
+
 ### Automated review, fifth round
 
 - `head_export.py` imports `vertex_labels` from the character engine's folder and takes that folder off `sys.path`

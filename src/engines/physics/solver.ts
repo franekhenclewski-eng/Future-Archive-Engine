@@ -82,6 +82,16 @@ export interface SolverAdapter {
   create(spec: PhysicsWorldSpec): Promise<SolverInstance>;
   /** rebuild an instance from `snapshot()` bytes of an instance created from the same spec */
   restore(spec: PhysicsWorldSpec, snapshot: Uint8Array): Promise<SolverInstance>;
+  /**
+   * everything in `spec` this adapter refuses before the first step, when it refuses more than its capability table
+   * says (`unsupported`); `create` and `restore` throw on the same list
+   */
+  refusals?(spec: PhysicsWorldSpec): string[];
+}
+
+/** what `adapter` refuses in `spec` before the first step: its own list, or the capability refusals. Empty = it runs. */
+export function refusalsOf(adapter: SolverAdapter, spec: PhysicsWorldSpec): string[] {
+  return adapter.refusals ? adapter.refusals(spec) : unsupported(spec, adapter.capabilities);
 }
 
 /** spec features the adapter cannot do at all: an error before the first step */

@@ -1,8 +1,8 @@
 /**
  * Physics engine command line (Stage III Parts I–II; opt-in, nothing here touches a production).
  *
- *   npm run physics -- bench [scenario ids…] [--write docs/physics/benchmarks/results.json]
- *   npm run physics -- run <world.json> [--no-cache]
+ *   npm run physics -- bench [scenario ids…] [--solver rapier|jolt] [--write docs/physics/benchmarks/results.json]
+ *   npm run physics -- run <world.json> [--solver rapier|jolt] [--no-cache]
  *   npm run physics -- character <body dir>… [--write docs/physics/benchmarks/character.json]
  *   npm run physics -- dressed <appearance dir> <out.json>
  *   npm run physics -- garment <dressed.json>… [--mode validation|preview] [--poses a,b] [--repeat] [--no-cache]
@@ -11,9 +11,13 @@
  *   npm run physics -- feet <body dir>… [--write docs/physics/benchmarks/feet.json] [--dump-world <dir>]
  *
  * bench      runs the benchmark scenarios (src/engines/physics/scenarios.ts) with their analytic checks and the
- *            physical QC P01–P15; exit code 1 if any scenario fails.
+ *            physical QC P01–P15; exit code 1 if any scenario fails. A scenario the chosen solver refuses before its
+ *            first step (a capability it does not have) is REFUSED: listed with the reasons, neither a pass nor a
+ *            failure.
  * run        simulates a PhysicsWorldSpec JSON file (cached by input fingerprint under output/_physics/) and writes
  *            result.json, qc.json, contacts.txt and SVG plots next to it.
+ * --solver   the solver adapter of bench and run (src/engines/physics/solvers.ts): rapier, the default, or jolt, an
+ *            optional second rigid-body solver (docs/physics/JOLT_ADAPTER.md). The other commands always use Rapier.
  * character  builds physical proxies of a generated body (character engine output: body.glb + report.json), checks
  *            static balance and simulates a passive and a pose-holding ragdoll.
  * dressed    exports a dressed character (appearance directory with dressed.blend) in its reference poses for the
@@ -76,7 +80,10 @@ import {
   runScenario,
   simulateCached,
   rapierAdapter,
+  refusalsOf,
+  solverAdapter,
   RIGID_MATERIALS,
+  type SolverAdapter,
 } from '../engines/physics/index.js';
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -98,17 +105,38 @@ const writeJson = (file: string, v: unknown) => {
   console.log(`wrote ${file}`);
 };
 const qcLines = (qc: QcCheck[], indent = '   ') => qc.filter((q) => q.status !== 'n/a').map((q) => `${indent}${q.id} ${q.status.padEnd(4)} ${q.name}: ${q.measured}`);
-const environment = async () => ({ node: process.version, platform: `${process.platform}-${process.arch}`, cpus: (await import('node:os')).cpus().length, solver: rapierAdapter.identity });
+/** `--solver <name>`: Rapier when the option is absent; the option without a name is an error, never the default */
+const chosenSolver = (): SolverAdapter => {
+  const named = rest.includes('--solver');
+  const id = opt('solver');
+  if (named && (id === undefined || id.startsWith('--'))) throw new Error('--solver needs a name: rapier or jolt');
+  return solverAdapter(id);
+};
+const environment = async (adapter: SolverAdapter = rapierAdapter) => ({
+  node: process.version,
+  platform: `${process.platform}-${process.arch}`,
+  cpus: (await import('node:os')).cpus().length,
+  solver: adapter.identity,
+});
 
 async function bench(): Promise<number> {
   const write = opt('write');
+  const adapter = chosenSolver();
   const only = rest;
   const unknown = only.filter((id) => !SCENARIOS.some((s) => s.id === id));
   if (unknown.length) throw new Error(`unknown scenario(s): ${unknown.join(', ')}; known: ${SCENARIOS.map((s) => s.id).join(', ')}`);
   const reports = [];
+  const refused: Array<{ id: string; reasons: string[] }> = [];
   let failed = 0;
   for (const s of SCENARIOS.filter((x) => !only.length || only.includes(x.id))) {
-    const { report } = await runScenario(s);
+    const reasons = refusalsOf(adapter, parseWorld(s.spec));
+    if (reasons.length) {
+      refused.push({ id: s.id, reasons });
+      console.log(`REFUSED ${s.id}  (${adapter.identity.id} cannot run it)`);
+      for (const r of reasons) console.log(`   ${r}`);
+      continue;
+    }
+    const { report } = await runScenario(s, { adapter });
     reports.push(report);
     if (!report.pass) failed++;
     console.log(`${report.pass ? 'PASS' : 'FAIL'} ${s.id}  (${report.perf.wallMs} ms, ${report.perf.msPerStep.toFixed(3)} ms/step)`);
@@ -119,17 +147,25 @@ async function bench(): Promise<number> {
     for (const l of qcLines(report.qc)) console.log(l);
     for (const w of report.warnings) console.log(`   warning: ${w}`);
   }
-  console.log(`\n${reports.length - failed}/${reports.length} scenarios pass`);
-  if (write) writeJson(write, { schema: 'fae.physics.benchmarks/1', environment: await environment(), thresholds: QC_THRESHOLDS, scenarios: reports });
+  console.log(`\n${reports.length - failed}/${reports.length} scenarios pass${refused.length ? `; ${refused.length} refused by ${adapter.identity.id}: ${refused.map((r) => r.id).join(', ')}` : ''}`);
+  if (write)
+    writeJson(write, {
+      schema: 'fae.physics.benchmarks/1',
+      environment: await environment(adapter),
+      thresholds: QC_THRESHOLDS,
+      scenarios: reports,
+      ...(refused.length ? { refused } : {}),
+    });
   return failed ? 1 : 0;
 }
 
 async function run(): Promise<number> {
   const noCache = flag('no-cache');
+  const adapter = chosenSolver();
   const file = rest[0];
-  if (!file) throw new Error('usage: physics run <world.json> [--no-cache]');
+  if (!file) throw new Error('usage: physics run <world.json> [--solver rapier|jolt] [--no-cache]');
   const spec = parseWorld(JSON.parse(fs.readFileSync(file, 'utf8')));
-  const { result, dir, reused } = await simulateCached(spec, { cache: !noCache });
+  const { result, dir, reused } = await simulateCached(spec, { cache: !noCache, adapter });
   const qc = physicalQc(spec, result);
   fs.writeFileSync(path.join(dir, 'qc.json'), JSON.stringify({ checks: qc, summary: qcSummary(qc) }, null, 2) + '\n');
   fs.writeFileSync(path.join(dir, 'contacts.txt'), contactTable(result));

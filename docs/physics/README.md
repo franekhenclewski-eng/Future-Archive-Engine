@@ -105,7 +105,7 @@ Labels:
 | Grasp contracts, animation–physics blending | planned | existing grasp solver unchanged | [ROADMAP.md](ROADMAP.md) Part IV |
 | Facial/body deformation (LBS/DQS/PSD) | planned | DQS stays opt-in (D3) | [adr/ADR-004-deformable-strategy.md](adr/ADR-004-deformable-strategy.md) |
 | Hair dynamics | deferred | — | S3-8 |
-| Jolt adapter | benchmark only | audit | [TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md) |
+| Jolt adapter (optional second rigid-body solver) | implemented, opt-in (chosen by name; Rapier stays the default); refuses reduced joints, cloth and FEM | `adapters/jolt.ts`, `solvers.ts` | 10 of 15 scenarios run and pass; [JOLT_ADAPTER.md](JOLT_ADAPTER.md) |
 | MuJoCo biomechanics | benchmark only | audit | [TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md) |
 | Blender cloth | benchmark only | audit | [TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md) |
 
@@ -120,6 +120,7 @@ Labels:
 | [MATERIALS.md](MATERIALS.md) | physical presets, visual → physical mapping |
 | [CHARACTER_PHYSICS.md](CHARACTER_PHYSICS.md) | proxies, mass model, balance, ragdolls, measured results |
 | [CLOTH.md](CLOTH.md) | cloth and soft bodies: parameters, measured stretch, limits |
+| [JOLT_ADAPTER.md](JOLT_ADAPTER.md) | Part VI: the optional Jolt adapter: selection, capabilities, mapping, refusals, results against Rapier, determinism, memory, licence |
 | [ROADMAP.md](ROADMAP.md) | Stage III parts, progress, reconciled with the Stage 3 dependencies |
 | [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md) | Stage 2 findings → Stage III subsystems, regression cases; Part II status |
 | [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md) | Part II: body collision contract, regions, the garment fit, C5 measurement, results |
@@ -133,4 +134,4 @@ Labels:
 | [PART2_IMPLEMENTATION_REPORT.md](PART2_IMPLEMENTATION_REPORT.md) | Part II final report (24 items) |
 | [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md) | Part II: every Stage 2 regression, before and after |
 | [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md) | Part II acceptance criteria A–G and the Stage 2 boundaries |
-| [adr/](adr/) | decision records ADR-001 to ADR-009 (Part I); [ADR-010](adr/ADR-010-garment-fit.md), [ADR-011](adr/ADR-011-layer-order.md), [ADR-012](adr/ADR-012-equipment-attachment.md), [ADR-013](adr/ADR-013-foot-anchoring.md), [ADR-014](adr/ADR-014-garment-modes-and-cache.md) (Part II) |
+| [adr/](adr/) | decision records ADR-001 to ADR-009 (Part I); [ADR-010](adr/ADR-010-garment-fit.md), [ADR-011](adr/ADR-011-layer-order.md), [ADR-012](adr/ADR-012-equipment-attachment.md), [ADR-013](adr/ADR-013-foot-anchoring.md), [ADR-014](adr/ADR-014-garment-modes-and-cache.md) (Part II); [ADR-034](adr/ADR-034-jolt-adapter.md) (Part VI) |

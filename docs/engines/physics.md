@@ -29,7 +29,9 @@ ARCHIVE 001–003 uses it. Two C5 checks still fail after the fit on the generat
 |---|---|
 | `parseWorld`, `PhysicsWorldSpec` and the schemas | the world contract (`contracts.ts`) |
 | `simulate`, `simulateCached` | run a world; reuse a cached result with the same fingerprint |
-| `rapierAdapter`, `SolverAdapter` | the solver adapter and its interface |
+| `rapierAdapter`, `SolverAdapter` | the default solver adapter and its interface |
+| `joltAdapter`, `loadJolt`, `joltRefusals`, `joltApproximations`, `JOLT_CAPABILITIES` | the optional second rigid-body solver (opt-in; [JOLT_ADAPTER.md](../physics/JOLT_ADAPTER.md)) |
+| `SOLVERS`, `DEFAULT_SOLVER`, `solverAdapter`, `refusalsOf` | choose an adapter by name (`rapier` unless a caller names `jolt`); what an adapter refuses in a spec before the first step |
 | `physicalQc` | P01–P15 on a result |
 | `SCENARIOS`, `runScenario` | the benchmark scenarios A–F |
 | `buildProxies`, `ragdollWorld`, `characterPhysicsRun` | character proxies, balance and ragdolls of a generated body |
@@ -57,7 +59,9 @@ Part II exports (same entry point):
 ## Dependencies
 
 `core`; the character engine (glTF reader, generated body reports). npm: `@dimforge/rapier3d-deterministic-compat`
-0.21.0 (Apache-2.0), reason in [TECH_STACK.md](../TECH_STACK.md). Part II adds no dependency. Blender (5.0.1, through
+0.21.0 (Apache-2.0), reason in [TECH_STACK.md](../TECH_STACK.md). Optional: `jolt-physics` 1.1.2 (MIT), loaded only
+when a caller chooses the Jolt adapter; an install without optional packages runs every Rapier path
+([ADR-034](../physics/adr/ADR-034-jolt-adapter.md)). Part II adds no dependency. Blender (5.0.1, through
 `src/engines/physics/blender/export_dressed.py`) is used only by `npm run physics -- dressed` to export dressed
 characters; nothing in the engine calls Blender at render time.
 
@@ -70,11 +74,16 @@ characters; nothing in the engine calls Blender at render time.
 - Garment results: `output/_physics/garment/<character>/<pose>.<fingerprint>.json`, schema
   `fae.physics.garment-result/1` ([CACHE_AND_FINGERPRINTS.md](../physics/CACHE_AND_FINGERPRINTS.md)).
 - Commands: `npm run physics -- dressed | garment | garment-bench | feet` (`src/cli/physics.ts`).
+- Solver: `npm run physics -- bench|run … --solver jolt` runs the benchmark scenarios or a world on Jolt; without
+  `--solver` (or with `--solver rapier`) they run on Rapier. A scenario Jolt cannot run is listed as REFUSED with the
+  reasons. There is no environment variable or production switch for the solver.
 
 ## Tests
 
 `tests/physics.test.ts` (contracts, materials, time, fingerprints, QC, mass model, diagnostics) and
 `tests/physics-sim.test.ts` (determinism, resume, cache, fast scenarios, adapter regressions).
+`tests/physics-jolt.test.ts` (32): the Jolt adapter's loading and recovery, refusals, the ten scenarios it admits with
+the Rapier tests' tolerances, determinism, snapshot/restore, reset, memory over 200 worlds and mapping regressions.
 
 Part II:
 
@@ -102,6 +111,11 @@ Part II:
   and simulated as before): a `trimesh` index must name one of its vertices (nonnegative, below `vertices.length`;
   before, an index past the end or below 0 was passed to Rapier as an unsigned 32-bit number); `loadRapier()` no longer
   keeps a failed WASM load for the rest of the process, the next call loads again.
+
+- 0.2.0, contract 1.1.0 — Stage III Part VI (additive; no Rapier result or fingerprint changes, so the version that
+  is hashed into every Part I input fingerprint stays): solver selection by name (`solvers.ts`, the CLI's `--solver`),
+  the optional `refusals` member of `SolverAdapter` and `refusalsOf`, and the optional Jolt adapter
+  (`adapters/jolt.ts`, [ADR-034](../physics/adr/ADR-034-jolt-adapter.md)). Rapier stays the default.
 
 ## Versioning and rollback
 
