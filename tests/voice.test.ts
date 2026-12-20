@@ -242,6 +242,60 @@ describe('a continuous take next to line files (Whisper replaced)', () => {
       }),
     60_000,
   );
+
+  it(
+    'a line file removed between runs in one work dir: the take is aligned again for that line',
+    () =>
+      withTake(async (project, out) => {
+        asr.heard = (start) => (start < 1.5 ? lines[0].spoken : lines[1].spoken);
+        await prepare(project, out);
+        expect(reports(out)).toEqual([['S02-0']]);
+        fs.rmSync(path.join(project, 'voice', 'S01-0.wav'));
+        const placed = await prepare(project, out);
+        expect(placed.map((l) => [l.lineId, l.note])).toEqual([
+          ['S01-0', expect.stringMatching(/^recorded take take\.wav 0\.00–1\.\d\d s \(match 1\.00, cleaned\)$/)],
+          ['S02-0', expect.stringMatching(/^recorded take take\.wav 1\.\d\d–3\.\d\d s \(match 1\.00, cleaned\)$/)],
+        ]);
+        expect(reports(out).map(String).sort()).toEqual(['S01-0,S02-0', 'S02-0']);
+      }),
+    60_000,
+  );
+});
+
+describe('a take alignment that failed, in one work dir (Whisper replaced)', () => {
+  // one shot of one line, S01-0, and a take of one speech segment (0–1 s) that does not say it
+  const narrated = {
+    id: 'p',
+    voice: { provider: 'file', voice: 'narrator', rate: 1, treatment: 'none' },
+    shots: [{ id: 'S01', narration: [{ text: lines[0].text, spoken: lines[0].spoken, at: 0 }] }],
+  } as unknown as ProductionSpec;
+  const timeline = { duration: 5, shots: [{ id: 'S01', start: 0 }] } as unknown as Timeline;
+  afterEach(() => {
+    asr.heard = undefined;
+    asr.calls = 0;
+  });
+
+  it('fails again on the next run: the report it left is read with its scores checked, never cut from at a low match', async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-voice-failed-take-'));
+    try {
+      const voice = path.join(project, 'voice');
+      fs.mkdirSync(voice);
+      await run('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=1', '-ac', '1', path.join(voice, 'take.wav')]);
+      const out = path.join(project, 'out');
+      const prepare = () => prepareNarration(narrated, timeline, { dir: out, projectDir: project, log: new Logger('test', { quiet: true }) });
+      asr.heard = () => 'um';
+      const failed = /^recorded take: line S01-0 not found reliably \(score 0\.00, heard "um"\)/;
+      await expect(prepare()).rejects.toThrow(failed);
+      expect(asr.calls).toBe(1);
+      // the report stays for diagnosis; the next run reads it (no transcription) and fails the same way
+      const [report] = fs.readdirSync(out).filter((f) => f.startsWith('take-alignment-'));
+      expect(JSON.parse(fs.readFileSync(path.join(out, report), 'utf8'))).toEqual([expect.objectContaining({ lineId: 'S01-0', score: 0, heard: 'um' })]);
+      await expect(prepare()).rejects.toThrow(failed);
+      expect(asr.calls).toBe(1);
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe('caption timing follows the voice', () => {

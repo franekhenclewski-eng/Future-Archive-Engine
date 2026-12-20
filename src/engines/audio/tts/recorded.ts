@@ -8,7 +8,8 @@
  *      transcribed locally (Whisper), and a dynamic-programming alignment assigns runs of segments to the script
  *      lines that have no file of their own, in order, skipping false starts / retakes / noise (a line with its own
  *      file is never cut from the take). The alignment report is written next to the audio cache and every aligned
- *      line's match score is checked (a line that cannot be found fails the stage).
+ *      line's match score is checked (a line that cannot be found fails the stage), also when a later run reads the
+ *      report instead of aligning the take again.
  *
  * Every recorded line is cleaned: high-pass (rumble), FFT denoise, de-esser, gentle compression and
  * per-line loudness normalisation, so lines from different sessions sit at the same level.
@@ -106,6 +107,11 @@ export function alignSegments(lines: ScriptLine[], segs: Array<Segment & { text:
   return out;
 }
 
+/** A line the take alignment did not find reliably fails the audio stage, whether it was aligned now or read from a report. */
+function foundReliably(a: Alignment) {
+  if (a.score < 0.5) throw new Error(`recorded take: line ${a.lineId} not found reliably (score ${a.score.toFixed(2)}, heard "${a.heard}") — re-record or provide voice/${a.lineId}.wav`);
+}
+
 export function recordedProvider(projectDir: string): TtsProvider {
   const dir = voiceDir(projectDir);
   // voiceRecordings is what the preflight reads too (src/pipeline/preflight.ts, recordedTakes)
@@ -130,7 +136,10 @@ export function recordedProvider(projectDir: string): TtsProvider {
       const key = crypto.createHash('sha1').update(fs.readFileSync(take)).update(JSON.stringify(pending)).digest('hex').slice(0, 12);
       const report = path.join(workDir, `take-alignment-${key}.json`);
       if (fs.existsSync(report)) {
-        aligned = new Map((JSON.parse(fs.readFileSync(report, 'utf8')) as Alignment[]).map((a) => [a.lineId, a]));
+        // the report is written before its scores are checked, so one left by a failed run fails this run too
+        const cached = JSON.parse(fs.readFileSync(report, 'utf8')) as Alignment[];
+        cached.forEach(foundReliably);
+        aligned = new Map(cached.map((a) => [a.lineId, a]));
         return;
       }
       const { transcribeFile, textSimilarity } = await import('../../../integrations/models/index.js');
@@ -142,7 +151,7 @@ export function recordedProvider(projectDir: string): TtsProvider {
       fs.writeFileSync(report, JSON.stringify(result, null, 2));
       for (const a of result) {
         log.info('recorded take: line aligned', { lineId: a.lineId, start: Number(a.start.toFixed(2)), end: Number(a.end.toFixed(2)), score: Number(a.score.toFixed(2)) });
-        if (a.score < 0.5) throw new Error(`recorded take: line ${a.lineId} not found reliably (score ${a.score.toFixed(2)}, heard "${a.heard}") — re-record or provide voice/${a.lineId}.wav`);
+        foundReliably(a);
       }
       aligned = new Map(result.map((a) => [a.lineId, a]));
     },

@@ -71,8 +71,8 @@ checks the format of this file.
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
-  `9aa19c5`) and reviews 1 to 5 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`): 238 findings as
-  Graphify counted them, in 201 rows. A row is one distinct finding (a row whose text is
+  `9aa19c5`) and reviews 1 to 6 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`, `0a66ef9`): 242
+  findings as Graphify counted them, in 205 rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
@@ -119,6 +119,28 @@ pull request comment
 [7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037), of
 review 4 in [7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245),
 and of review 5 in [7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529).
+Review 6 reported its coverage as incomplete too; no triage comment of it is posted yet (see Open).
+
+### Review 6 of `0a66ef9`
+
+Reviewed SHA `0a66ef97c212d480d0b4e68712bc9ad8f1794b26`. Check run 156365219156 ("Graphify"): 3/5, "review before
+merging", high impact, "4 P2 bugs · 1 preexisting"; formal verification 1 of 2 changed functions verified (1 vacuous:
+`preflightDetail`). The check keeps the earlier findings because it "did not report complete changed-file coverage",
+and says "3 not re-checked"; tests were not run by Graphify. Graphify reported 4 findings (4 P2), one of them marked
+pre-existing; by our check P18-15 and P18-17 both describe code older than `d273efd` (P18-17's since `a4f8fb8`). P18-14
+has an inline thread; P18-15 to P18-17 were in the check run's summary only. No finding repeats an earlier row: P18-15
+is about the function of P18-11 and P18-13, with another cause. Our review of the P18-17 fix found a related defect that
+Graphify did not raise, fixed with it and recorded in the CHANGELOG, not in this table, which holds Graphify's findings:
+a take alignment that failed left its report, and the next run in the same work folder read it without checking the
+scores. Test titles of this review are quoted as they read at `216f1e7`, except those added with the review fixes that
+follow it, quoted as they read in the change that adds these rows.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-14 | `.github/workflows/ci.yml`:133, the integration-render skip check (`node -e`, `process.argv.slice(1)`) | The skip check reads its reports from `process.argv.slice(1)`, so it never reads the first one (`chromium-tests.json`) and a skipped test there goes unnoticed | FALSE_POSITIVE | With `node -e`, `process.argv[0]` is the node binary and `process.argv[1]` the first argument after the program, so `slice(1)` starts at the first report. A probe on Node 22.23.5 (kept in a scratch copy, not committed): the exact command of `ci.yml` with a first report holding 2 skipped tests printed "a.json: 3 passed, 2 skipped" and exited 1, and with clean reports printed all four and exited 0; `node -e` printing `process.argv.slice(1)` for two arguments prints both. `ci.yml` unchanged. Pinned since `8fce545` by `tests/ci-workflow.test.ts` "the skip check, run as the step writes it, reads every report: a skipped or todo test, or no passed test, in any report, the first included, fails it", which runs the program as the step writes it; with `argv.slice(2)` in `ci.yml` (the defect the finding describes) it fails, the clean case printing three reports instead of four | [r4994820209](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#discussion_r4994820209) | no |
+| P18-15 | `src/engines/audio/tts/voice-files.ts`:40, `voiceRecordings` | A `voice/` folder that exists but cannot be listed (a permission error) makes `voiceRecordings` throw from `readdirSync`, though its description promises `undefined` for a folder that cannot be read | FALSE_POSITIVE | The throw is real and pre-existing (the audio stage on `main` lists the folder the same way), but no description promised `undefined` for it: at `0a66ef9` the description of `voiceRecordings` gives `undefined` only for a project with no `voice/` folder, and "cannot be read" was in that of `kindOf`, about a path whose `stat` fails. Re-checked as uid 65534 on a mode-000 `voice/` (a probe kept in a scratch copy, not committed): `voiceRecordings` threw "EACCES: permission denied, scandir '…/voice'"; as root it lists the folder, so no test can run here. Graphify's suggestion (answer no recordings) is not taken: it would hide the cause behind "no voice/ folder" or a list of missing lines. Both descriptions now say what happens (`216f1e7`, comments only) | summary only | n/a |
+| P18-16 | `tests/render-stage-parity.test.ts`:92, `comparable` | The parity test compares the `sha256` that the run state records for each shot, not the shot files on disk, so it does not prove that the files are byte-identical | FALSE_POSITIVE | The recorded `sha256` is the hash of the shot file on disk: `renderOneShot` sets it to `fileSha256(r.file)` after the render (`src/pipeline/shot-render.ts`:189), and `r.file` must be the shot's own file (:172; another file is a permanent error). Each pass renders into an output folder of its own, every shot rendered and none reused (the test checks `renderStats.rendered`), and reads its own state. A probe at `216f1e7`, whose state, production and shot-render code is that of `0a66ef9` (kept in a scratch copy, not committed): `fileSha256` equals the SHA-256 of the file's bytes, and each pass's state is a file of its own, empty at the start, that reads back what that pass wrote. Equal hashes are byte-identical files, so hashing the files again adds nothing. Unchanged; the parity test is Chromium-gated and was not run for this triage | summary only | n/a |
+| P18-17 | `src/engines/audio/tts/recorded.ts`:124, `recordedProvider` (`prepare`) | With line files for some lines and a take that holds only the other lines, `prepare` aligns every line with the take, so a line that has its own file scores low and the audio stage fails ("not found reliably") | STILL_OPEN | Pre-existing since `a4f8fb8`, which added `prepare`: it skipped the take only when every line had a file and otherwise aligned the whole script with it, while the preflight says the take is aligned "to the other line(s)". Reproduced by the regression test on the old code: "recorded take: line S01-0 not found reliably (score 0.00, …)". Fixed in `94ea894`: `prepare` aligns only the lines without a file of their own, and the key of its alignment report covers those lines; audio engine 2.0.3 (unreleased); shot keys unchanged. Tests `tests/voice.test.ts` "a line with a file of its own is not aligned: a take that holds only the other line is cut for that line, as the preflight says" (fails on the old code), "a take that holds every line, one of which has a file of its own: the other line is cut from its own segment", "every line has a file of its own: the take is not transcribed and no alignment is written" and, added by our review of the fix, "a line file removed between runs in one work dir: the take is aligned again for that line" (fails when the key covers every line again, which no other case caught) | summary only | n/a |
 
 ### Review 5 of `d273efd`
 
@@ -921,10 +943,11 @@ has left this list, and no finding of review 16 entered it. The rows of PR #6 an
 FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left this list, and so have PR7-2, PR1-1 and C-24 item
 6, reproduced at HEAD and fixed in `4eb1048`, `d6e14f3` and `b16177e`, and R15-2, fixed in `2fbd3d9`.
 R8-P1-production-447 and R10 are reproduced at HEAD with no fix in this history, and C-24 item 16 waits for the owner's
-decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of pull request 18 entered
-this list: P18-1 to P18-7 and P18-9 to P18-12 are each fixed with a regression test, P18-13 is a corrected description
-with a test that pins the kept behaviour, P18-8 is a false positive, and the inline threads of P18-8 and P18-9 have
-our replies and are resolved (2026-12-20); P18-11 to P18-13 have no inline thread.
+decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. Of pull request 18, only P18-14 entered
+this list, a false positive whose inline thread has no reply from us yet: P18-1 to P18-7, P18-9 to P18-12 and P18-17
+are each fixed with a regression test, P18-13 is a corrected description with a test that pins the kept behaviour,
+P18-8, P18-15 and P18-16 are false positives, and the inline threads of P18-8 and P18-9 have our replies and are
+resolved (2026-12-20); P18-11 to P18-13 and P18-15 to P18-17 have no inline thread.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
@@ -945,3 +968,4 @@ our replies and are resolved (2026-12-20); P18-11 to P18-13 have no inline threa
 | P12-2 | 12 | `5fabd7e` | STILL_OPEN at the reviewed head; not fixed, the update is declined; the inline thread has our reply 4991843213 and stays unresolved | The owner's decision on pull request 12, as for P12-1; then a reply in the thread and the thread resolved |
 | P13-2 | 13 | `7111574` | STILL_OPEN at the reviewed head; not fixed, the update is declined; the inline thread has our reply 4991843329 and stays unresolved | The owner's decision on pull request 13, as for P13-1; then a reply in the thread and the thread resolved |
 | P14-2 | 14 | `2ae3a84` | STILL_OPEN at the reviewed head; not fixed, the update is declined; the inline thread has our reply 4991843440 and stays unresolved | The owner's decision on pull request 14, as for P14-1; then a reply in the thread and the thread resolved |
+| P18-14 | 18 | `0a66ef9` | FALSE_POSITIVE; the inline thread r4994820209 has no reply from us yet and is unresolved | Our reply in the thread with the classification and its evidence, then the thread resolved |

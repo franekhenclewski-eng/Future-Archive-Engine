@@ -8,6 +8,46 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Graphify review 6 of pull request 18 (0a66ef9)
+
+- P18-17, STILL_OPEN (pre-existing since `a4f8fb8`), fixed in `94ea894`: with recordings of their own for some lines
+  and a continuous take for the others, the `file` provider aligned every line of the script with the take, including
+  the lines that have their own file and are never cut from it. A take that held only the other lines failed the
+  audio stage ("recorded take: line S01-0 not found reliably (score 0.00, …)") after the preflight had said the take
+  is aligned "to the other line(s)". It now aligns only the lines without a file of their own, and the key of the
+  alignment report covers those lines, so a report made while a line had its own file is not reused once that file is
+  gone. Folded into the unreleased audio engine 2.0.3 (contract unchanged); no shot key changes. Tests:
+  `tests/voice.test.ts` "a line with a file of its own is not aligned: a take that holds only the other line is cut for
+  that line, as the preflight says" (fails on the old code), "a take that holds every line, one of which has a file of
+  its own: the other line is cut from its own segment", "every line has a file of its own: the take is not transcribed
+  and no alignment is written" and, from our review of the fix, "a line file removed between runs in one work dir: the
+  take is aligned again for that line" (it fails when the key covers every line again, which the other cases let
+  pass: the second run read the report that held only S02-0 and refused S01-0).
+- Found by our review of that fix, not by Graphify, and fixed with it: a take alignment that failed left its report
+  next to the audio cache (the report is written before the scores are checked), and the next run in the same work
+  dir read that report without checking the scores. That run cut the line from the take at "match 0.00" and delivered
+  it as recorded production narration. A report that is read back is now checked as a fresh alignment is, so the run
+  fails again naming the line; the report stays for diagnosis. Pre-existing since `a4f8fb8`, and still the case after
+  P18-17's fix whenever no line has a file of its own. Audio engine 2.0.3 (contract unchanged); no shot key changes.
+  `NARRATION_VERSION` is unchanged: a line cut that way is cached under the key of the recordings, and with the same
+  recordings the stage now fails before it reads a cached line. Test: "fails again on the next run: the report it left
+  is read with its scores checked, never cut from at a low match" (on the old code the second run resolved and
+  delivered "recorded take take.wav 0.00–1.00 s (match 0.00, cleaned)").
+- P18-14, FALSE_POSITIVE: the integration-render skip check reads its reports from `process.argv.slice(1)`, which with
+  `node -e` starts at the first report (`process.argv[0]` is the node binary), so `chromium-tests.json` is read.
+  `ci.yml` is unchanged; a new test in `8fce545` runs the check as the step writes it on reports in a temporary folder
+  and fails on a mutant that skips the first report. Test: `tests/ci-workflow.test.ts` "the skip check, run as the
+  step writes it, reads every report: a skipped or todo test, or no passed test, in any report, the first included,
+  fails it".
+- P18-15, FALSE_POSITIVE: a `voice/` folder that exists but cannot be listed makes `voiceRecordings` throw the
+  permission error (`EACCES`, naming the folder), as the audio stage on `main` does when it lists the folder; no
+  description promised `undefined` for it, and answering "no recordings" would hide the cause. The descriptions of
+  `voiceRecordings` and `kindOf` now say what happens (`216f1e7`, comments only). No test: the container runs as root,
+  which lists a mode-000 folder; a probe as another user threw `EACCES`.
+- P18-16, FALSE_POSITIVE: the render-stage parity test compares the `sha256` of each shot's state, which
+  `renderOneShot` takes from the shot file on disk after the render (`fileSha256`), in an output folder of each pass's
+  own; equal hashes are byte-identical files. Unchanged.
+
 ### Graphify review 5 of pull request 18 (d273efd)
 
 - P18-11 and P18-12, STILL_OPEN, fixed in `e9c4127`: `voiceRecordings` treated any path named `voice` as the folder of
