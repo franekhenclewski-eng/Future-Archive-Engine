@@ -36,9 +36,9 @@ const FILM = 'testbeds/testbed-production-film/project.json';
 const ARCHIVES = ['archive-001-the-last-signal', 'archive-002-the-unsent-reply', 'archive-003-the-third-signature'];
 
 const specOf = (raw: Raw): ProductionSpec => parseProductionSpec(structuredClone(raw));
-const factsOf = (raw: Raw, quality = 'draft'): ContinuityFacts => {
+const factsOf = (raw: Raw, quality = 'draft', cyclesEnabled = false): ContinuityFacts => {
   const spec = specOf(raw);
-  return continuityFacts(spec, productionPlan(spec, { quality, cyclesEnabled: false }));
+  return continuityFacts(spec, productionPlan(spec, { quality, cyclesEnabled }));
 };
 
 /**
@@ -208,9 +208,12 @@ describe('continuity facts: what is listed, compared across what', () => {
     expect(f.changes.map(brief)).toEqual(['S02<S01 place control-center#1->control-center#2', 'S02<S01 camera.profile documentary-s35@1.0.0->cinema-ff-prime@1.0.0']);
   });
 
-  it('the facts do not depend on the quality, are frozen, and refuse the plan of another spec', () => {
+  it('the facts do not depend on the quality or the Cycles switch, are frozen, and refuse the plan of another spec', () => {
     const raw = read(FILM);
     expect(JSON.stringify(factsOf(raw, 'final'))).toBe(JSON.stringify(factsOf(raw, 'draft')));
+    // the CLI plans with Cycles off; a run plans with its own switch (a testbed whose shots ask for Cycles included)
+    for (const file of [FILM, 'testbeds/testbed-hybrid-control/project.json', 'testbeds/testbed-generated-body/project.json'])
+      expect(JSON.stringify(factsOf(read(file), 'preview', true))).toBe(JSON.stringify(factsOf(read(file))));
     expect(Object.isFrozen(factsOf(raw).changes)).toBe(true);
     const other = specOf(film(2));
     expect(() => continuityFacts(specOf(raw), productionPlan(other, { quality: 'draft', cyclesEnabled: false }))).toThrow(/production plan is of/);
