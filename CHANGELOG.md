@@ -40,6 +40,11 @@ numbered section means it is not tagged; tags and releases are the owner's.
   review fixes of `2e5c6f9`, which this history holds: its row gets `Later: FIXED_LATER in e591ed3`, its two tests
   (`tests/cancel.test.ts`, `tests/run-status.test.ts`) pass at `59f5ab3`, and it leaves "Open". It reads FIXED, not
   VERIFIED: no run of its tests before the fix is recorded (both files came with the fix).
+- Pull request 18 is the first to use the procedure. Its three Coverage lines were re-read against Graphify's check runs
+  (gh GET); `npm run graphify -- match` finds no earlier claim for P18-1 to P18-7. `npm run graphify -- verify` ran
+  each row's regression test before its fix and at `b31b640`: P18-1 to P18-6 failed before and passed after, so they
+  read VERIFIED by a `State:` note that names the commit the test fails at. P18-7 stays FIXED: its defect is in the
+  test file's own helper, so HEAD's copy of the test passes before the fix too.
 
 ### Kept frames: the encode no longer depends on x264's uninitialized memory
 
