@@ -108,6 +108,7 @@ configuration record is WP9's, written in a parallel package, and does not read 
 | L18 | `journal.ts` (the render report), `catalogue.ts`, `stages/register.ts:41` | record types that spell `'threejs' \| 'cycles'`; a shot record without `backend` reads as Three.js | recorded formats of the render report and the catalogue (WP8, WP7); a new backend adds its name to them (with a third name in the enums the type check asks for it in `runner.ts` and `stages/register.ts`) |
 | L19 | `appearance-compare.ts`, `grasp-render.ts`, `storyboard-test.ts`, `reference-library.ts` | a folder or a metric per renderer, by name | validation and comparison tools: they compare the two renderers by design |
 | L20 | `render-config.ts` (WP9's run configuration record, merged beside this change) | the settings of each backend by name (the Three.js tier, the Cycles profile) | WP9's record; it may read `settings(quality)` later |
+| L21 | `character-plan.ts` (X13) and `continuity.ts` (X12), merged beside this change | the character plan's `Renderer`, `castCoverage` and `RENDERER_PROVIDES` (the Three.js library outfit or the Cycles sealed suit; a Cycles shot planned from the scene contract, a Three.js shot from the run's framing samples); the continuity check's `ResolvedShotRecord.backend` and `runRecords` (a Cycles shot's identities from `cycles.identities` of its shot state, a Three.js shot's from the runtime payload) | validation records of what each renderer of today draws or builds, by design; no render path imports either (only `src/cli/continuity.ts` imports `continuity.ts`); a new backend adds its coverage and its identity record to them |
 
 `tests/render-backends.test.ts` finds every module of `src/pipeline` outside `render-backends/` that names a backend in
 code and checks that this table lists it.
@@ -265,5 +266,5 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
 - Still by name: the closed enums, the kept-frame folders on disk, the estimates and preflight checks about Blender,
   the register stage (L14), character preparation and the preflight's backend summary (L16), shot QC's renderer
   context (L17), the record types of the render report and the catalogue (L18), the comparison tools (L19), WP9's run
-  configuration record (L20), and the `cycles` record field. Each is listed above with its reason, and the test keeps
-  the list complete for `src/pipeline`.
+  configuration record (L20), the character plan and the continuity check (L21), and the `cycles` record field. Each is
+  listed above with its reason, and the test keeps the list complete for `src/pipeline`.
