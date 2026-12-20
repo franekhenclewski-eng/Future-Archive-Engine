@@ -179,9 +179,7 @@ X18 and the draft of X20), and the documentation package itself.
     test checks that appended text starts with one, for every ledger version from the baseline and each version a merge
     brought in (those three appends are the only exceptions it lets through);
   - the recurrence guard has a test for a match of score 2 (same file and symbol, or same file and claim words): a
-    guard that asked for a score of 3 fails it;
-  - `tests/fixtures/engine-surface.json` and `docs/architecture/architecture-map.json` name the audio contract 1.1.0
-    (`VoiceRecordings`), which the merged audio engine declares; `npm run check` failed on both.
+    guard that asked for a score of 3 fails it.
 
 ### Rapier restore refuses a snapshot of another world (follow-up of P18-2)
 
