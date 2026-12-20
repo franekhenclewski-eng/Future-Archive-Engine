@@ -1902,7 +1902,7 @@
       }
     },
     "audio": {
-      "contract": "1.0.0",
+      "contract": "1.1.0",
       "entries": {
         "src/engines/audio/index.ts": [
           "ACOUSTICS",
@@ -1917,6 +1917,7 @@
           "SoundtrackResult",
           "TtsProvider",
           "TtsResult",
+          "VoiceRecordings",
           "VoiceTier",
           "buildSoundtrack",
           "getProvider",
@@ -1924,6 +1925,7 @@
           "measureLoudness",
           "prepareNarration",
           "renderSfx",
+          "voiceRecordings",
           "warmKokoro"
         ]
       }

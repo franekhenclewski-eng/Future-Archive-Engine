@@ -37,6 +37,15 @@ export const SHA_RE = /^[0-9a-f]{7,40}$/;
 /** The fix commits a row names: "fixed in `abc1234`", "fix `abc1234`", "fixed in `a` and `b`", "fixed in `a` (…), `b`". */
 const FIX_RE_G = /\b[Ff]ix(?:ed)?(?: in)?:? `([0-9a-f]{7,40})`((?:\s*(?:\([^)]*\))?\s*(?:,|and)\s*`[0-9a-f]{7,40}`)*)/g;
 /**
+ * A correction that takes commits out of a row's fixes (rule 6): "Correction: not a fix of this finding: `abc1234` and
+ * `def5678`". It is for an Evidence note that says "fixed in" about another defect, such as a follow-up outside the
+ * finding: read as a fix of the row, its commits would make the recurrence rules wait for a commit that the row's own
+ * fix never needed (a DUPLICATE that holds after the row's fix would no longer have to be RECURRING).
+ */
+const NOT_FIX_RE_G = /Correction: not a fix of this finding: (`[0-9a-f]{7,40}`(?:(?:,\s*|,?\s+and\s+)`[0-9a-f]{7,40}`)*)/g;
+/** Two spellings of one commit (a short and a long SHA). */
+const sameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
+/**
  * A later note: "FIXED_LATER in `abc1234`" (the commit that changed the outcome) or "FALSE_POSITIVE at `abc1234`" (the
  * commit whose code the evidence was taken at), optionally followed by "; DUPLICATE of <id>".
  */
@@ -388,11 +397,15 @@ export function rows(text) {
       const [id, whereCell, finding, classification = '', evidence = '', thread = '', resolved = ''] = r.cells;
       const hist = history(classification);
       // fix commits named in the text ("fixed in `sha`"), which has no position in the history, then those of ordered notes
-      const textFixes = [];
+      const namedFixes = [];
       for (const m of `${classification} ${evidence}`.matchAll(FIX_RE_G)) {
-        textFixes.push(m[1]);
-        for (const x of (m[2] ?? '').matchAll(/`([0-9a-f]{7,40})`/g)) textFixes.push(x[1]);
+        namedFixes.push(m[1]);
+        for (const x of (m[2] ?? '').matchAll(/`([0-9a-f]{7,40})`/g)) namedFixes.push(x[1]);
       }
+      // commits that a Correction says fix another defect, though a note named them after "fixed in"
+      const notFixes = [];
+      for (const m of evidence.matchAll(NOT_FIX_RE_G)) for (const x of m[1].matchAll(/`([0-9a-f]{7,40})`/g)) notFixes.push(x[1]);
+      const textFixes = namedFixes.filter((f) => !notFixes.some((n) => sameCommit(n, f)));
       const fixes = [...textFixes];
       for (const e of hist) if (e.kind === 'later' && e.prep === 'in' && ['FIXED_LATER', 'SUPERSEDED_BY_REFACTOR'].includes(e.cls)) fixes.push(e.commit);
       const groupCount = /^Not recorded: (\d+|one) /.exec(finding);
@@ -412,6 +425,8 @@ export function rows(text) {
         hist,
         fixes: [...new Set(fixes)],
         textFixes: [...new Set(textFixes)],
+        notFixes: [...new Set(notFixes)],
+        namedFixes: [...new Set(namedFixes)],
         tests: quotedTests(`${classification} ${evidence}`),
         // "STILL_OPEN (cleanup)", never a mention ("not a cleanup"); from pull request 18 on, `model` takes it from the Severity line
         cleanup: /\(cleanup\b/i.test(classification) || /^cleanup\b/i.test(finding) || /\bA cleanup\b|\bcleanup done in\b|\(cleanup\)/.test(evidence),
@@ -891,6 +906,8 @@ export function lifecycleProblems(m, ctx = {}) {
       if (e.kind === 'later' && e.prep === 'in' && ['FIXED_LATER', 'SUPERSEDED_BY_REFACTOR'].includes(e.cls)) fixesSoFar.add(e.commit);
       prior = e.kind === 'later' && e.cls === 'FIXED_LATER' ? 'FIXED' : prior;
     });
+    for (const n of r.notFixes ?? [])
+      if (!(r.namedFixes ?? []).some((f) => sameCommit(n, f))) bad.push(`${at}: "Correction: not a fix of this finding" names ${n}, which the row never names as a fix ("fixed in")`);
     if (ctx.isCommit) for (const f of r.fixes) if (!ctx.isCommit(f)) bad.push(`${at}: fix commit ${f} is not in this history`);
     if (ctx.isAncestor && ctx.head) for (const f of r.fixes) if (ctx.isCommit?.(f) && !ctx.isAncestor(f, ctx.head)) bad.push(`${at}: fix commit ${f} is not an ancestor of HEAD`);
   }
@@ -1431,7 +1448,10 @@ export function checkRunCoverage(runs) {
     o.counts = {};
     for (const c of countLine.matchAll(/(\d+) (P[0-3])\b/g)) o.counts[c[2]] = (o.counts[c[2]] ?? 0) + Number(c[1]);
     for (const c of countLine.matchAll(/(\d+) cleanup suggestions?/g)) o.counts.cleanup = (o.counts.cleanup ?? 0) + Number(c[1]);
-    // a bug with no P level ("1 P2, 1 P3 bugs, 1 unranked") is one of the issues found; a "preexisting" one is not
+    // a bug with no P level ("1 P2, 1 P3 bugs, 1 unranked") is one of the issues found. "N preexisting" says how many
+    // of the bugs were already in the code before the pull request: they are among the bugs counted, never extra ones
+    // (review 2 of pull request 4: the check run's "2 P2 bugs · 1 preexisting" and "2 issues found", and its summary
+    // review's "2 bugs (1 preexisting)" above its two P2 findings)
     for (const c of countLine.matchAll(/(\d+) unranked\b/g)) o.counts.unranked = (o.counts.unranked ?? 0) + Number(c[1]);
     for (const c of countLine.matchAll(/(\d+) preexisting\b/g)) o.counts.preexisting = (o.counts.preexisting ?? 0) + Number(c[1]);
   }
@@ -1463,8 +1483,8 @@ export function summaryReviewCoverage(body, sha) {
 
 /**
  * The finding counts of a check run in words: "3 P2 bugs, 2 cleanup suggestions", "1 P1, 1 P2 bugs", "1 P2, 1 unranked
- * bugs". A preexisting issue, which Graphify lists beside the issues it found but does not count among them, is named
- * as such.
+ * bugs", "4 P2 bugs, 1 of them preexisting". Graphify's "N preexisting" says how many of the bugs it counted were in the
+ * code before the pull request, so it is named after the bugs and adds nothing to the count.
  */
 export function countsText(counts) {
   if (!counts) return '';
@@ -1472,8 +1492,8 @@ export function countsText(counts) {
   const bugs = levels.reduce((n, p) => n + counts[p], 0);
   const parts = [];
   if (levels.length) parts.push(`${levels.map((p) => `${counts[p]} ${p}`).join(', ')} bug${bugs === 1 ? '' : 's'}`);
+  if (counts.preexisting) parts.push(levels.length ? `${counts.preexisting} of them preexisting` : `${counts.preexisting} preexisting`);
   if (counts.cleanup) parts.push(`${counts.cleanup} cleanup suggestion${counts.cleanup === 1 ? '' : 's'}`);
-  if (counts.preexisting) parts.push(`${counts.preexisting} preexisting, not counted`);
   return parts.join(', ');
 }
 
