@@ -27,6 +27,28 @@ numbered section means it is not tagged; tags and releases are the owner's.
   refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
   The preflight itself is unchanged.
 
+### Continuity runtime test on CI: a session per test, and a vitest run of its own
+
+- CI of pull request 18 (head 1e26298, `integration-render`) failed two tests of `tests/continuity-runtime.test.ts`:
+  the first (testbed-production-film) timed out at 300 s, and the camera-rig test found jumps on the static rig
+  (9.04 m, 99.8°) and the track rig (8.17 m, 88.4°). The three tests shared one runtime session, and a vitest timeout
+  fails a test without stopping it: the timed-out test's `resolveShots` went on loading testbed-production-film's shots
+  into that page while the next tests ran. Computed in the runtime, the step from the static rig's camera to the camera
+  of testbed-production-film S03, and from the track rig's to S04's, gives CI's numbers exactly (9.04265 m, 99.80995°;
+  8.17377 m, 88.44563°); only the first test loads S04. With the first test's timeout forced to 8 s the failure
+  reproduces locally (the track rig jumps 8.24 m).
+- Each test now resolves on a session of its own, closed when the test ends and when vitest aborts the test's
+  `signal` (`tests/runtime-test-session.ts`): the timed-out test's next runtime call fails, and no other test's page is
+  touched. With the same forced timeout the other two tests pass (track rig 0.03 m). A new case in
+  `tests/continuity.test.ts` pins this with an injected session. The tests log each shot as it resolves, so a timeout
+  shows where the time went. No assertion changed.
+- CI runs the file in a vitest run of its own, after the other Chromium-gated files; each run writes its JSON report
+  and the skip check reads both (`tests/ci-workflow.test.ts`). Beside the other files' browsers the first test needed
+  more than 300 s on CI; alone it takes 27–45 s locally (77 s in a local run of all eight files together), so the
+  timeouts stay 300 s ([docs/TESTING.md](docs/TESTING.md)). No production path runs two operations on one page:
+  `src/cli/continuity.ts --resolve` opens its own session and awaits each call, and the render stage keeps one session
+  per Chromium slot and closes it after a failed attempt.
+
 ### Secret scan: three false positives in Part VI history
 
 - The `secret-scan` job (gitleaks 8.30.1) reported 12 `generic-api-key` matches in Part VI commits: 10 Rapier state

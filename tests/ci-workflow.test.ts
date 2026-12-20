@@ -795,18 +795,30 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
 
   it('every Chromium-gated test file runs in integration-render, after a check that Chromium and flite are there, and a skip fails the step', () => {
     const gated = chromiumGated();
-    expect(gated).toEqual(expect.arrayContaining(['tests/camera-rigs.test.ts', 'tests/pipeline-run.test.ts', 'tests/render-stage-parity.test.ts', ...CHROMIUM_CI_EXCLUDED]));
+    expect(gated).toEqual(
+      expect.arrayContaining(['tests/camera-rigs.test.ts', 'tests/continuity-runtime.test.ts', 'tests/pipeline-run.test.ts', 'tests/render-stage-parity.test.ts', ...CHROMIUM_CI_EXCLUDED]),
+    );
     const job = ci.jobs.find((j) => j.id === 'integration-render')!;
     const step = job.steps.find((s) => s.script.some((l) => /^npx vitest run /.test(l.text)))!;
     expect(step).toBeDefined();
-    const run = step.script.find((l) => /^npx vitest run /.test(l.text))!.text;
-    const files = run.split(/\s+/).filter((t) => /^tests\/.*\.test\.ts$/.test(t));
-    expect(files.sort()).toEqual(gated.filter((f) => !CHROMIUM_CI_EXCLUDED.includes(f)));
     const lines = step.script.map((l) => l.text);
-    const runAt = lines.findIndex((l) => l === run);
-    expect(lines.findIndex((l) => /chromium\.executablePath\(\)/.test(l))).toBeLessThan(runAt);
-    expect(lines.findIndex((l) => /grep -qw flite/.test(l))).toBeLessThan(runAt);
-    expect(lines.slice(runAt + 1).some((l) => /numPendingTests/.test(l) && /process\.exit\(1\)/.test(l))).toBe(true);
+    const runs = lines.filter((l) => /^npx vitest run /.test(l));
+    // every file once, over the step's vitest runs
+    const files = runs.flatMap((run) => run.split(/\s+/).filter((t) => /^tests\/.*\.test\.ts$/.test(t)));
+    expect(files.sort()).toEqual(gated.filter((f) => !CHROMIUM_CI_EXCLUDED.includes(f)));
+    // continuity-runtime in a run of its own: beside the other files' browsers its first test timed out on CI
+    expect(runs.filter((run) => run.includes('tests/continuity-runtime.test.ts'))).toEqual([expect.stringMatching(/^npx vitest run tests\/continuity-runtime\.test\.ts --/)]);
+    // each run writes a JSON report of its own, and the skip check after the last run reads every one of them
+    const reports = runs.map((run) => /--reporter=json --outputFile="(\$RUNNER_TEMP\/[\w.-]+\.json)"/.exec(run)?.[1]);
+    expect(reports.every(Boolean)).toBe(true);
+    expect(new Set(reports).size).toBe(runs.length);
+    const firstRun = lines.indexOf(runs[0]);
+    const lastRun = lines.indexOf(runs.at(-1)!);
+    expect(lines.findIndex((l) => /chromium\.executablePath\(\)/.test(l))).toBeLessThan(firstRun);
+    expect(lines.findIndex((l) => /grep -qw flite/.test(l))).toBeLessThan(firstRun);
+    const guard = lines.slice(lastRun + 1).find((l) => /numPendingTests/.test(l) && /process\.exit\(1\)/.test(l));
+    expect(guard).toBeDefined();
+    for (const report of reports) expect(guard).toContain(`"${report}"`);
     // after the runtime bundle is built, in the job that installs Chromium
     const at_ = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
     expect(at_(/npx playwright install --with-deps chromium/)).toBeGreaterThan(-1);

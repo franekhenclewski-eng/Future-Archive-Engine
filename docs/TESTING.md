@@ -114,12 +114,23 @@ the changed test never ran.
 | CI job (`.github/workflows/ci.yml`) | What it runs | verify steps | In the CI verdict |
 |---|---|---|---|
 | `static-and-unit` | dependency gate (before `npm ci`), typecheck, format check, engines, `npm test`, npm audit and signatures | Q1, Q2, Q3, Q4, F6, F10, F11 | yes |
-| `integration-render` | validate every project, runtime build, draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
+| `integration-render` | validate every project and testbed, runtime build, the Chromium-gated test files (two vitest runs, a skip fails the step), draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
 | `secret-scan` | gitleaks 8.30.1 (SHA-256 checked) over the history and the tree | F12 | yes |
 | `draft-film` | dispatch only: a draft film with scratch narration and its QC report | none (film-level QC) | never; skipped is not a pass |
 
 GitHub requires no status check yet; which checks `main` requires is owner action O2. CI has no Blender and no
 speech models, so their tests are skipped there: compare a local run with CI by test name, not by totals.
+
+The Chromium-gated test files (a `skipIf` on `HAS_CHROMIUM`, less the Blender-gated
+`tests/character-sequence-blender.test.ts`; `tests/ci-workflow.test.ts` keeps the step's list equal to them) skip in
+`static-and-unit` and run in `integration-render`, in two vitest runs: `tests/continuity-runtime.test.ts` alone, after
+the others. Run beside the other files' browsers, its first test timed out at 300 s in the CI of pull request 18;
+alone it takes 27–45 s locally, and 77 s in a local run of all eight files at once. A vitest timeout fails a test but
+does not stop it: its async work goes on. On the session the continuity tests then shared, the timed-out test went on
+loading its shots into the page the next test sampled. So no Chromium test shares a runtime session with another
+test, and the continuity tests close theirs when vitest aborts the test's `signal` (`tests/runtime-test-session.ts`),
+which stops the work a timeout leaves behind. A Chromium test that runs for minutes logs its progress (the continuity
+test logs each shot as it resolves), so a timeout in CI shows where the time went.
 
 ## Quick tier and focused runs
 
