@@ -27,6 +27,29 @@ numbered section means it is not tagged; tags and releases are the owner's.
   refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
   The preflight itself is unchanged.
 
+### Graphify review 4 of pull request 18 (98971f4)
+
+- P18-10, STILL_OPEN, fixed in `229c526`: a line recorded with a lower-case line id (`voice/s01-0.wav`) was no line's
+  recording, while the rule that keeps line files out of the continuous takes matches a line name in any letter case.
+  Such a file was neither a line file nor a take: without a take the run was refused ("No recorded voice for line
+  S01-0"), and with one the take was aligned and the file was ignored without a word. `voiceRecordings().lineFile` now
+  compares the line id in any letter case, as it already did the extension; among names with one extension the exact
+  name (`S01-0.wav`) comes first, then sorted order. The audio stage and the preflight read the folder through it and
+  agree. Audio engine 2.0.2 (contract unchanged); no shot key changes, and `NARRATION_VERSION` is unchanged for the
+  same reason as P18-1 (no project has a `voice/` folder). Tests: `tests/voice.test.ts` "uses a line recorded with a
+  lower-case line id (s01-0.wav) next to a continuous take, and the preflight agrees" (on the old code the preflight
+  chose the take) and the lower-case cases of the two P18-1 tests, which now expect the line's recording.
+- P18-9, STILL_OPEN (cosmetic), fixed in `bddb45b`: `scripts/audit-signatures.mjs` tracked only stdout's last
+  character, so where npm's stdout and stderr share a terminal or a log, a script line could continue a stderr line
+  that npm left without its end. The script now tracks the last character of stdout and of both streams, and starts a
+  line when either is open. Graphify's suggested change (stderr updating the stdout tracker) would join a script line
+  to an unended stdout line in stdout read alone; a test covers both orders. Tests: `tests/audit-signatures.test.ts`
+  "a script line after npm output on stderr that ends without a line break starts a line of its own (one terminal)"
+  (fails on the old code) and a new case in "passes the first pass through unchanged".
+- P18-8, FALSE_POSITIVE: the download error's proxy hint follows the error and its cause and states a fact, not a
+  cause: with `HTTPS_PROXY` set and `NODE_USE_ENV_PROXY` unset, Node's `fetch` does not use the proxy. A probe on Node
+  22.23.5 counted 0 connections to a local proxy without `NODE_USE_ENV_PROXY` and 2 with it. Unchanged.
+
 ### Graphify review 3 of pull request 18 (1e26298)
 
 - P18-6, STILL_OPEN, fixed in `10a167b`: `x264Capabilities()` kept a failed probe (a run that could not start answered

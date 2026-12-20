@@ -57,7 +57,7 @@ checks the format of this file.
   quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`; those in
   review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull requests 11 to 14,
   as they read at `f13564f`; those of pull request 16, as they read at `274657e`; those of pull request 17, as they read
-  at `2c2bb85`; those of pull request 18, as they read at `beb086d`. A probe test kept in a scratch copy, not committed, is named as such.
+  at `2c2bb85`; those of pull request 18, as they read at `beb086d` (review 4: at `229c526`). A probe test kept in a scratch copy, not committed, is named as such.
 - **Thread**: the inline review thread (`r…`), the pull request comment that classified a summary finding, the pull
   request description that recorded the outcome, or "summary only" when the finding was only in Graphify's summary
   and no reply answered it.
@@ -71,8 +71,8 @@ checks the format of this file.
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
-  `9aa19c5`) and reviews 1 to 3 of PR #18 (`81af4c7`, `87449b1`, `1e26298`): 232 findings as Graphify counted them,
-  in 195 rows. A row is one distinct finding (a row whose text is
+  `9aa19c5`) and reviews 1 to 4 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`): 235 findings as Graphify
+  counted them, in 198 rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
@@ -113,9 +113,28 @@ Claims raised more than once. Check a new finding against this table first.
 
 Stage III Part VI (global stage 4), intermediate: production orchestration, packages X1 to X13, X15 and X16, and the
 Jolt adapter. Graphify's first review covered only part of the change, its findings were on its own review page and
-in its check run but in no review comment on GitHub, and its next two reviews looked only at what was pushed after the
-one before; so no review of this pull request is a complete audit of it. Our triage is in the pull request comment
-[7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037).
+in its check run but in no review comment on GitHub, and its next three reviews looked only at what was pushed after
+the one before; so no review of this pull request is a complete audit of it. Our triage of reviews 1 to 3 is in the
+pull request comment
+[7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037), and of
+review 4 in [7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245).
+
+### Review 4 of `98971f4`
+
+Reviewed SHA `98971f434c803808c3d7da8167f43cfc57f88ce2`, requested in our comment 7892013294. Inline review 6431775421
+(P18-8 and P18-9, two nits); summary review 6430381021, rewritten for this commit (its `commit_id` still names
+`87449b1`), which also carries P18-10; check run 156327615867 ("Graphify", success): 3/5, "review before merging",
+high impact, "1 P2, 2 P3 bugs"; formal verification 1 of 2 changed functions verified (1 vacuous). Graphify looked for
+new problems only in what was pushed since `1e26298`: 33 of 33 changed files inspected, 210 changed files that were
+unchanged since then not reviewed again, 75 non-source files not reviewed, and 2 earlier findings not re-checked ("2
+not re-checked"); its review tool reports the coverage as incomplete. Tests were not run by Graphify. Graphify reported
+3 findings (1 P2 risk, 2 P3 nits). Test titles of this review are quoted as they read at `229c526`.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-8 | `scripts/audit-signatures.mjs`:64, `download` | The hint added to a failed download says that fetch did not use the proxy whenever `HTTPS_PROXY` is set without `NODE_USE_ENV_PROXY`, even when the failure has another cause | FALSE_POSITIVE | The hint follows the error and its cause, which stay first (`fetch failed (ENOTFOUND); …`), and states what Node does, not why the download failed: with `HTTPS_PROXY` set and `NODE_USE_ENV_PROXY` unset, Node's `fetch` does not use the proxy. A probe on Node 22.23.5 (kept in a scratch copy, not committed) counted 0 connections to a local proxy without `NODE_USE_ENV_PROXY` and 2 with it. Unchanged | [r4994373322](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#discussion_r4994373322) | yes |
+| P18-9 | `scripts/audit-signatures.mjs`:44, `lastOut` | Only stdout's last character is tracked, so where stdout and stderr share a terminal or a log, a script line can continue a stderr line that npm left without its end | STILL_OPEN (cosmetic) | Reproduced by the regression test on the old code (both streams in one file: the script line followed `npm warn a line without its end` on the same line). Fixed in `bddb45b`: the script tracks the last character of stdout and of either stream, and starts a line when either is open. Graphify's suggested change (stderr updates the stdout tracker) fails the new case for stdout read alone. Tests `tests/audit-signatures.test.ts` "a script line after npm output on stderr that ends without a line break starts a line of its own (one terminal)" (fails on the old code) and the case for stdout left without its end, then a whole stderr line, in "passes the first pass through unchanged" | [r4994373348](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#discussion_r4994373348) | yes |
+| P18-10 | `src/engines/audio/tts/voice-files.ts`:31, `lineFile` | A recording named with a lower-case line id (`s03-0.wav`) is neither its line's recording nor a take, so it is never used | STILL_OPEN | `LINE_NAME`, which keeps line files out of the takes, matches a line name in any letter case, and `lineFile` compared the line id exactly. Reproduced by the regression test on the old code: with `s01-0.wav` and `take.wav` the preflight (and the audio stage) chose the take and ignored the file; without a take the run was refused ("No recorded voice for line S01-0"). Fixed in `229c526`: `lineFile` compares the line id in any letter case, the exact name first; audio engine 2.0.2; shot keys unchanged. Tests `tests/voice.test.ts` "uses a line recorded with a lower-case line id (s01-0.wav) next to a continuous take, and the preflight agrees" (fails on the old code) and the `s01-0.wav` cases of the two P18-1 tests, which now expect the line's recording | [comment 7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245) | n/a |
 
 ### Review 3 of `1e26298`
 
@@ -884,7 +903,8 @@ FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left this list, 
 6, reproduced at HEAD and fixed in `4eb1048`, `d6e14f3` and `b16177e`, and R15-2, fixed in `2fbd3d9`.
 R8-P1-production-447 and R10 are reproduced at HEAD with no fix in this history, and C-24 item 16 waits for the owner's
 decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of pull request 18 entered
-this list: P18-1 to P18-7 are each fixed with a regression test, and none had an inline thread (2026-12-20).
+this list: P18-1 to P18-7, P18-9 and P18-10 are each fixed with a regression test, P18-8 is a false positive, and the
+inline threads of P18-8 and P18-9 have our replies and are resolved (2026-12-20).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
