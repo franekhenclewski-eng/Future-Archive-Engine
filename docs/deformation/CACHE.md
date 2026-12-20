@@ -93,7 +93,7 @@ a file round trip, and a model that cannot be evaluated is refused".
 | --- | --- |
 | the rest of the rig export: the reference body, Blender's DQS and LBS positions, the C10 numbers, `rigWorld`, the geometry hashes | none for the store: the deformation does not read them |
 | the corrective's default option values | covered only by the corrective's version (above) |
-| the manifest's `contract` field (`1.1.0`) | changing it alone changes no fingerprint; the data contract `fae.deformation/1` is hashed instead |
+| the manifest's `contract` field (its value and history: "manifest `contract`" in the version table below) | changing it alone changes no fingerprint; the data contract `fae.deformation/1` is hashed instead |
 | the source code | a code change that bumps none of the versions in the configuration fingerprint changes no fingerprint |
 | per-corrective timings (`ms`) and diagnostics | none: they are outputs |
 
