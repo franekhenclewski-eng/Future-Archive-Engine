@@ -37,11 +37,11 @@ adapter. Every Cycles frame in this record was resolved this way. A further back
 
 | Candidate role (brief §4.3) | Three.js | Command that performs it | Run here | Finding |
 |---|---|---|---|---|
-| Interactive previews | not provided: the runtime runs headless in Chromium and has no viewer | — | — | ⟨M10 interactive⟩ |
-| Real-time scene inspection | provided per frame, not in real time: `RuntimeSession.inspect` reports what the camera sees of each character (framing QC, preflight) | `npm run fae -- framing <id> --shot S01,S07` | M10c | ⟨M10c⟩ |
-| Lightweight visualization | the draft tier (360×640, no ambient occlusion, no depth of field) | `npm run fae -- stills <id> S07:1 S08:1 --quality draft` | M10b | ⟨M10b⟩ |
+| Interactive previews | not provided: the runtime runs headless in Chromium and has no viewer | — | — | not available in either backend: nothing here opens a window or reacts to input. The nearest is a look-dev still: M10a rendered S01 and S07 of the cinematic reference at `preview` in 5.0 s and 8.1 s, 19 s with the start of the runtime |
+| Real-time scene inspection | provided per frame, not in real time: `RuntimeSession.inspect` reports what the camera sees of each character (framing QC, preflight) | `npm run fae -- framing <id> --shot S01,S07` | M10c | works, and reported one blocking issue that is the testbed's, not a renderer's: five samples per shot in 5.3 s; S01 researcher in frame 5/5; S07 operator 5/5, researcher 0/5, "character-off-frame" (exit 1). Cause, found with the same samples: S07 is an over-the-shoulder shot and the researcher is the foreground shoulder; the check counts a character in frame when its head, chest or feet point projects inside the frame, and the researcher's head projects at x = 1.49–1.50 in normalized device coordinates (the frame ends at 1.0), so only the edge of the helmet and the shoulder are in the picture (they are, defocused, at the right edge of the M10a, M10b and M10d stills). The shot does not mark the researcher `"framing": "optional"`; the testbed and the check are outside this package (register, X15) |
+| Lightweight visualization | the draft tier (360×640, no ambient occlusion, no depth of field) | `npm run fae -- stills <id> S07:1 S08:1 --quality draft` | M10b | works: S07 and S08 at 360×640 in 7.7 s and 12.5 s per still (27 s with the start), the same composition as the preview stills; these per-still times include each shot's set-up, so they are not the tier's per-frame cost (the draft tier's frame time was not measured by this package, §5.1) |
 | Character and asset previews | procedural characters, or the shared identity model (`FAE_CINEMATIC_IDENTITIES=1`) beside the Cycles build | `npx tsx src/cli/lookdev-cycles.ts <id> <quality> S01:1` (third panel: the shared model) | M6 | works: four profiles of S01 and S08 rendered in Cycles beside the Three.js procedural character and the shared identity model (§6.2 sheet). The shared model matches Cycles in costume and silhouette; the procedural stand-in, which production Three.js draws by default (`threejs.cinematicIdentities: false`), wears a different costume (untinted dark visor, a chest plate and hose instead of the gold visor and chest unit), as documented in [../character-visual/09-shared-identity-models.md](../character-visual/09-shared-identity-models.md) |
-| Shot composition | look-dev stills and the exposure preview | `npx tsx src/cli/lookdev.ts <id> preview S01:1 S07:1`; `npm run fae -- exposure <id> --quality draft` | M10a, M10d | ⟨M10a/d⟩ |
+| Shot composition | look-dev stills and the exposure preview | `npx tsx src/cli/lookdev.ts <id> preview S01:1 S07:1`; `npm run fae -- exposure <id> --quality draft` | M10a, M10d | works: M10a as above; M10d judged three draft stills per shot (frames 9, 18, 27) against the lighting intent in 18.3 s: S01 "ok" (mean 85.6, 99th percentile 199.3), S07 "dark" (mean 8.3, 99th percentile 96.7) against the default intent `normal`, the subject reading in both (subject contrast 175.3 and 72.3). S07 is the low-key `practical-glow` look in the night preset with no lighting intent declared; the stills show the operator's helmet and the lit screen text readable in a dark room. Not blocking (exit 0); an intent for S07 belongs to the testbed (register, X15) |
 | Material previews | the same material specification drawn by both backends | `npx tsx src/cli/parity.ts testbed-material-parity preview` (material and renderer pairs) | M2 | works: M2 drew the three suits (S01–S03) with the procedural Cycles material, the shared specification in Cycles and the specification in Three.js. The material pair (what the specification loses against Cycles' own material) passes in all three (silhouette 1.000, ΔE 1.5–2.8, luminance 0.87–0.90); the renderer pair keeps the one known gap (S01, the light-grey suit, 1.307) |
 | Debug visualization | object-ID mattes, shadow plates, one light group at a time, the additive effects removed | `parity` matte overlay; `lookref --lights=…` solo groups | M1, M3 | works: the matte overlay of M1 (sheet in §4.1) shows where the silhouettes differ (IoU 0.94–0.97, held tablet only in the Three.js matte); the `--lighting` rows split the head gaps into shadow, ambient and bounce (§4.1); the solo light groups of M3 (S01, S05, S09) give the ambient share (S01: Cycles 0.40× Three.js) |
 | Production review | the production renderer: every tier of every film, and the preview and poster of each registered version | `npm run fae -- produce <id> --quality preview` | not here | not run by this package: the testbed films of the rehearsals (queue slots Q1, Q6) and the scenario runs of package X19 are its evidence; this record measures stills and short frame ranges only |
@@ -57,7 +57,33 @@ The eighteen properties of brief §4.4 as the comparison suite holds them (`REND
 The status is the one `renderer-compare --quick` gave over the runs of §10 (M13); the last column says what that
 status rests on at Blender 5.0.1.
 
-⟨M13 table⟩
+M13 (`renderer-compare.ts --quick`, run `20261220-095807`) rendered the hybrid parity afresh (`20261220-095808`, the
+same 108 values as M1 to the third decimal) and reused M2, M3 and M5; the reference check ran on the M3 run. Verdict: exit
+code 0, no failure, nothing incomplete; the reference library: 12 of 12 scenes match their 5.0.1 references.
+
+| Property | Class | Status | What it rests on at 5.0.1 |
+|---|---|---|---|
+| Geometry | must-match | pass | object-ID mattes: silhouette IoU 0.94–0.97 in the 12 total and renderer pairs of `testbed-hybrid-control` and `testbed-material-parity` (limit ≥ 0.85) |
+| Character proportions | must-match | pass | the same 12 silhouettes: both backends draw the shared identity model in the shared pose |
+| Skinning | must-match | pass | the same 12 silhouettes (shared bone matrices); the pose pair, Cycles' own acting against the shared pose, is reported and not classified: IoU 0.40 (S02 hybrid, the seated pair) to 0.81 |
+| Materials | must-match | pass | colour ΔE in 18 pairs (limit ≤ 12): the material pair 0.8–2.8 (what the specification loses against Cycles' own material), the renderer pair 1.9–10.2 |
+| Textures | must-match | pass | detail ratio 0.97–1.52 in the 12 pairs (limit 0.5–2); no dedicated texture measure (the suit materials are procedural) |
+| Lighting | must-match | known | the ten known gaps of §4.1, each classified known against its recorded value: figure luminance ratio known in 7 of 12 pairs (1.29–2.12), head luminance ratio known in 3 (S01 renderer 1.617, S02 total 2.500 and renderer 2.398; the head entries re-recorded by this package with their 5.0.1 cause, §4.1); lookref figure and set ratios 0.28–2.39 across the twelve looks (reported); the reference check 10 of 10 entries within their drift |
+| Shadows | must-match | pass | shadow delta ≤ 0.0015 in the 12 pairs (limit ≤ 0.1) |
+| Reflections | may-differ | pass | lookref reflective regions Cycles/Three.js luminance 0.56–6.5 and ΔE 1.0–10.2 (reported: a probe against traced reflections); the reference check 12 of 12 |
+| Roughness | must-match | pass | highlight delta ≤ 0.022 in the 12 pairs (limit ≤ 0.05) |
+| Transparency | must-match | pass | the visor: head detail ratio 0.64–1.88 and head ΔE 2.0–11.0 in the 12 pairs (limits 0.4–2.5 and ≤ 18); the glass scene S03: Cycles 0.49× Three.js over the frame (reported) |
+| Volumetrics | may-differ | pass | lookref frame and set ratios of the five media scenes 0.48–2.39 (reported: Cycles scatters light in the volume, Three.js has a constant fog colour); the reference check 5 of 5 |
+| Hair | not-compared | not-compared | no production renderer draws hair (`PRODUCTION_RENDERERS_DRAW_APPEARANCE` is false) |
+| Denoising | not-compared | not-compared | Cycles only; measured against its own high-sample reference instead: M7 and M8 (§6.2) |
+| Color management | must-match | pass | lookref frame ΔE 1.4–11.7 across the twelve looks (reported); the reference check 12 of 12; the shared post stage is tested by `tests/look.test.ts` (run by the check, not by the suite) |
+| Exposure | must-match | pass | lookref frame difference −1.07 to +1.11 EV (reported; it also carries the lighting gaps); the reference check 12 of 12 |
+| Tone mapping | must-match | pass | lookref frame ΔE 1.4–11.7 with the looks, 1.1–16.5 for the legacy shots without a look (different view transforms by decision); the reference check 12 of 12 |
+| Output color space | not-compared | not-compared | one encode path for both backends; the delivery conversion is measured by `colorcheck`, which `--quick` does not run (not run by this package) |
+| Image stability | not-compared | not-compared | each backend against itself: Cycles by `cycles-temporal` (M8, §6.2; `--quick` does not read it), Three.js by the temporal shot QC of a film (not run here) |
+
+Reading: every must-match property passes or is known at 5.0.1, and the only known one, lighting, is the set of
+recorded shading gaps; no property is `regression`, `new` or `changed`.
 
 ## 4. Known differences
 
@@ -394,6 +420,9 @@ owner's acceptance). Paths under `$FAE_OUTPUT_DIR` are scratch output (git-ignor
 | [renderers/cycles-sampling-temporal-501.jpg](renderers/cycles-sampling-temporal-501.jpg) | M7 and M8 crops (above) | §6.2 |
 | `$FAE_OUTPUT_DIR/_bench/sampling/20261220-084447/sheet.png` | M7: S05 frame 18 at 270×480, the eight settings side by side (identical, pixel for pixel, to the row of the first attempt `20261220-083101`) | at sheet size only the raw settings differ visibly: 16 samples grainy all over, 64 samples finely grainy; the denoised ones and the reference look alike |
 | `$FAE_OUTPUT_DIR/_bench/temporal/20261220-085701/sheet.png` | M8: S01 frame 27 (the middle of the window) at 270×480, the seven settings and the reference | only the raw 16-sample frame differs visibly: grain over the whole frame, most visible on the dark ceiling and around the wall lamp |
+| `$FAE_OUTPUT_DIR/testbed-cinematic-reference/lookdev/S0[17]_f0030.png` | M10a: Three.js `preview` (540×960), cinematic reference S01 and S07, frame 30 | S01: the researcher from behind and to the side, the visor reflecting the ceiling panels, a haze cone under the ceiling light (Three.js-only geometry, §7); S07: the operator's helmet behind a screen whose text ("…GRCV 2.1") is cut by the left edge, the researcher's helmet and shoulder large and defocused at the right edge |
+| `…/testbed-cinematic-reference/stills/S0[78]_f0030.png` | M10b: Three.js `draft` (360×640), S07 and S08, frame 30 | S07: the same composition as the preview; S08: the dark-suited figure rim-lit from behind against a dark set, red rings at wrists and ankles; no steam veil (Three.js draws no in-scattering, §7) |
+| `…/testbed-cinematic-reference/lookdev/exposure/S0[17]_f00{09,18,27}.png` | M10d: Three.js `draft`, three frames per shot | S01 evenly lit, the three frames alike; S07 a dark room in which the screens, the operator's helmet and the screen text read; the researcher's helmet edge in frame at the right (see M10c, §2) |
 ⟨inspected-more⟩
 
 ## 10. Runs, fingerprints and how to re-check
@@ -427,6 +456,11 @@ the run measured (`dirty` noted when the tree had an uncommitted change).
 | M8 | `cycles-temporal.ts testbed-temporal-reference S01 --frames=6`, first attempt: stopped by the agent in its first minute, before rendering, when M7 showed the one-shot defect it shared (run directory `20261220-084237`, no report) | — | 5.0.1 | no | a7b95be | 1.74 | under 1 |
 | M8 | the same after the fix | `20261220-085701` | 5.0.1 | yes | dfb93a0 | 3.63 → 4.21 | 26.2 |
 | M9 | `build-cache-bench.ts testbed-cinematic-reference S01` | `20261220-093714` | 5.0.1 | yes | 1402eac | 2.18 → 3.40 | 3.6 |
+| M10a | `lookdev.ts testbed-cinematic-reference preview S01:1 S07:1` (Three.js) | — | — | no (writes stills only) | 8f0e85b | 2.42 → 2.45 | 0.3 |
+| M10b | `npm run fae -- stills testbed-cinematic-reference S07:1 S08:1 --quality draft` | — | — | no | 8f0e85b (4e8531e, a record-only commit, landed during the run) | 2.45 → 2.49 | 0.5 |
+| M10c | `npm run fae -- framing testbed-cinematic-reference --shot S01,S07` (exit 1: S07 researcher, §2) | — | — | no | 4e8531e | 2.82 → 2.67 | 0.1 |
+| M10d | `npm run fae -- exposure testbed-cinematic-reference --shot S01,S07 --quality draft` | — | — | no | 4e8531e | 2.67 → 2.54 | 0.3 |
+| M13 | `renderer-compare.ts --quick --reuse=<M2 run>,<M3 run>,<M5 run>` (renders the hybrid parity afresh: `20261220-095808`, its own history line; the reference check on the M3 run) | `20261220-095807` | 5.0.1 | yes (and the parity child's) | 4e8531e | 3.16 → 2.65 | 38.8 |
 ⟨runs-more⟩
 
 ### 10.2 Fingerprints
