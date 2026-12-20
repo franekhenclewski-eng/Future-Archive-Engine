@@ -11,7 +11,9 @@
  *    but those declared in TEST_DATA_READS.
  * 2. Pipeline roles. Every module of src/pipeline is a `run` module (a production loads it), a `command` module (behind
  *    a command or tool, or a production module not wired into a run yet: a production may load it or not) or a
- *    `harness` (a validation harness: no production loads it). An unclassified module fails.
+ *    `harness` (a validation harness: no production loads it). An unclassified module fails. A run module named in RUN
+ *    must be loaded by a value or dynamic import; only a module classified by its folder may be reached through
+ *    type-only imports (a module of types, such as transports/types.ts, which nothing loads).
  * 3. Python edges. Blender scripts reach other engines' folders through sys.path and module names, which the TypeScript
  *    architecture test (tests/architecture.test.ts) cannot see. Every such edge, with the modules it carries, is
  *    declared in PYTHON_EDGES.
@@ -223,14 +225,21 @@ function roleViolations(graph: Graph, entries: string[], t: RoleTable, exception
   for (const n of names) if (!modules.includes(path.join(N('src/pipeline'), `${n}.ts`))) out.push(`${n}: classified, but src/pipeline/${n}.ts does not exist: remove it from the table`);
   for (const d of Object.keys(t.folders)) if (!modules.some((f) => f.startsWith(path.join(N('src/pipeline'), d) + path.sep))) out.push(`${d}/: a folder role without a module: remove it`);
   const loaded = closure(graph, entries, { followDynamic: true, skip: declaredDynamic(exceptions) });
-  // a module that holds only types is part of the run's program although nothing loads it: run modules are looked up
-  // in the closure that follows type-only imports too
+  // a module that holds only types is part of the run's program although nothing loads it (transports/types.ts): a
+  // module classified by its folder is looked up in the closure that follows type-only imports too. A module named in
+  // RUN must be loaded: a type-only import is erased by the compiler and does not wire a module into a run.
   const program = closure(graph, entries, { followDynamic: true, skip: declaredDynamic(exceptions), followTypes: true });
+  const byFolder = (f: string) => path.relative(N('src/pipeline'), f).split(path.sep).length > 1;
   for (const f of modules) {
     const role = roleOf(f, t);
     if (!role) out.push(`${f}: not classified: add it to RUN, COMMAND or HARNESS in tests/architecture-production.test.ts (a production loads a run module; a harness never)`);
     else if (role === 'harness' && loaded.files.has(f)) out.push(`${f} is a harness and a production loads it: ${chainTo(loaded, f)}`);
-    else if (role === 'run' && !program.files.has(f)) out.push(`${f} is a run module and no production reaches it: classify it as command or harness, or remove it`);
+    else if (role === 'run' && !(byFolder(f) ? program : loaded).files.has(f))
+      out.push(
+        program.files.has(f)
+          ? `${f} is a run module and a production reaches it only through type-only imports, which load nothing (${chainTo(program, f)}): import it by value from the run, or classify it as command or harness`
+          : `${f} is a run module and no production reaches it: classify it as command or harness, or remove it`,
+      );
   }
   return out;
 }
@@ -547,11 +556,11 @@ describe('architecture guards: negative controls (synthetic trees)', () => {
     const g = tree({
       [ENTRY]: [edge('src/pipeline/runner.ts')],
       'src/cli/commands/bench.ts': [edge('src/pipeline/bench-meta.ts')],
-      'src/pipeline/runner.ts': [edge('src/pipeline/types-only.ts', { typeOnly: true })],
+      'src/pipeline/runner.ts': [edge('src/pipeline/transports/types.ts', { typeOnly: true })],
       'src/pipeline/orphan.ts': [],
       'src/pipeline/new.ts': [],
     });
-    const t: RoleTable = { folders: { gone: 'run' }, run: ['runner', 'types-only', 'orphan', 'removed'], command: {}, harness: { 'bench-meta': 'test' } };
+    const t: RoleTable = { folders: { gone: 'run', transports: 'run' }, run: ['runner', 'orphan', 'removed'], command: {}, harness: { 'bench-meta': 'test' } };
     expect(roleViolations(g, [N(ENTRY), N('src/cli/commands/bench.ts')], t)).toEqual([
       'removed: classified, but src/pipeline/removed.ts does not exist: remove it from the table',
       'gone/: a folder role without a module: remove it',
@@ -561,6 +570,24 @@ describe('architecture guards: negative controls (synthetic trees)', () => {
     ]);
     // a module classified twice
     expect(roleViolations(g, [N(ENTRY)], { folders: {}, run: ['runner'], command: { runner: 'x' }, harness: {} })[0]).toBe('runner: classified twice');
+  });
+
+  it('a top-level run module reached only through a type-only import fails; a type module of a role folder passes', () => {
+    // the shape of the unwired QC stage: stages/qc.ts no longer imports character-qc by value, while run-context.ts
+    // still imports a type from it (the compiler erases that import, so no run loads character-qc)
+    const g = tree({
+      [ENTRY]: [edge('src/pipeline/runner.ts')],
+      'src/pipeline/runner.ts': [edge('src/pipeline/stages/qc.ts'), edge('src/pipeline/run-context.ts'), edge('src/pipeline/transports/types.ts', { typeOnly: true })],
+      'src/pipeline/run-context.ts': [edge('src/pipeline/character-qc.ts', { typeOnly: true })],
+      'src/pipeline/stages/qc.ts': [],
+    });
+    const t: RoleTable = { folders: { stages: 'run', transports: 'run' }, run: ['runner', 'run-context', 'character-qc'], command: {}, harness: {} };
+    expect(roleViolations(g, [N(ENTRY)], t)).toEqual([
+      `${N('src/pipeline/character-qc.ts')} is a run module and a production reaches it only through type-only imports, which load nothing (${[ENTRY, 'src/pipeline/runner.ts', 'src/pipeline/run-context.ts', 'src/pipeline/character-qc.ts'].map(N).join(' → ')}): import it by value from the run, or classify it as command or harness`,
+    ]);
+    // wired again by a value import: no violation
+    g[N('src/pipeline/stages/qc.ts')] = [edge('src/pipeline/character-qc.ts')];
+    expect(roleViolations(g, [N(ENTRY)], t)).toEqual([]);
   });
 
   it('a module in a role folder is classified by the folder', () => {
