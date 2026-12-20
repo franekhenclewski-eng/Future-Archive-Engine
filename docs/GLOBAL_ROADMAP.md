@@ -26,8 +26,10 @@ Related records:
 ## How to read this page
 
 - **Global stage** means one of the nine stages below. **Internal stage** means a label the repository used before
-  this plan: "Stage 1", "Stage 2" and "Stage III". They are different numbering systems. The mapping is
-  [below](#mapping-global-stages-and-internal-work).
+  this plan: internal Stage 1, internal Stage 2 and Stage III. They are different numbering systems. The mapping is
+  [below](#mapping-global-stages-and-internal-work), and how the repository writes each label is in
+  [Writing stage labels](#writing-stage-labels).
+- Stage numbers in this document are global stages: a bare "Stage 4" or "stage 4" on this page is global stage 4.
 - **Baseline** means code that exists from the releases v0.1–v0.3 ([ROADMAP.md](ROADMAP.md)). It was built before
   the nine-stage plan. A baseline is not the stage's work; it is what the stage starts from.
 - **Registry counts.** A resource can serve several stages, so the per-stage counts add up to more than 181.
@@ -40,6 +42,46 @@ Related records:
   was fetched or configured. No resource is INSTALLED AND CONFIGURED.
 - **Acceptance criteria.** Where the repository already has a gate, it is named. Where it has none, the criteria
   are marked *proposed*: they follow the addendum's scope and are not approved by the owner.
+
+## Writing stage labels
+
+This page is the only source of the nine global stage numbers. Every tracked file writes stage labels as below;
+`tests/stage-numbering.test.ts` checks it. The rules were set on 2026-12-20, when the repository's older labels were
+brought in line with this page: until then several documents still used the numbering of the time they were written.
+
+- **A global stage** is written "global stage N" (N from 1 to 9, plural "global stages 3–6"), or with its title from
+  the [overview](#overview), exactly as written there: "Stage 4 — Physics & Animation" or "stage 4 (Physics &
+  Animation)". A title written next to a global number must be that number's title.
+- **Documents numbered globally.** A document whose stage numbers are all global says so near its top, with the
+  sentence "Stage numbers in this document are global stages". In that document a bare "Stage N" is global stage N.
+  They are this page, [CROSS_STAGE_GENERATION_ROADMAP.md](CROSS_STAGE_GENERATION_ROADMAP.md) and the resource
+  records under [resources/](resources/) (the registry data says it in its `$comment`).
+- **Internal labels** name the work packages the repository ran before and inside this plan. They keep their own
+  numbers, and each one maps to the global stages in the [mapping](#mapping-global-stages-and-internal-work):
+
+  | Internal label | Its parts | Global stage |
+  | --- | --- | --- |
+  | internal Stage 1 | Parts 1–4; criteria A–J; decisions D1–D6 | 1 (rendering work) and 2 (technology work) |
+  | internal Stage 2 | Parts I–V; criteria C1–C15; decisions D1–D8 | 3 |
+  | Stage III | Parts I–VI | 4 |
+
+  An internal label with an Arabic number always carries the word "internal", because "Stage 2" alone reads as
+  global stage 2. Stage III is written in Roman numerals, which no global stage uses ("internal Stage III" is
+  correct too; "global Stage III" is not). A file that uses an internal label also names its global stage at least
+  once, for example "internal Stage 2 (global stage 3)" or "Stage III (global stage 4)".
+- **Not used**, because each reads as another stage: "Stage II" or any Roman number other than III (internal Stage 2
+  is written "internal Stage 2"); a global number with an internal Part, such as "Stage 4 Part IV" (write "Stage III
+  Part IV"); "internal Stage 3" (that is Stage III).
+- **Quotations stay verbatim.** The title of a brief or a sentence quoted from the owner keeps the label it was given,
+  inside double quotes, for example the "Stage 2 Part V — final Stage 2 completion" brief; the file still names the
+  global stage.
+- **Identifiers keep their names.** File names such as `STAGE2_ACCEPTANCE_CHECKLIST.md`, `STAGE1_DECISIONS.md` and
+  `STAGE3_DEPENDENCIES.md`, test files such as `tests/stage2-decisions.test.ts`, code names such as `STAGE1_J` and
+  data values such as the visual-quality status `stage3` keep the internal number they were created with: renaming
+  them would break links, records and history. The document or code around them says which global stage they
+  belong to. Finding IDs (S3-1 to S3-9, C1–C15, P01–P15) are identifiers too.
+- The word "stage" for a step of the production pipeline (the render stage, the encode stage) is not a roadmap stage
+  and carries no number of this plan.
 
 ## Policy
 
