@@ -119,14 +119,14 @@ rules hold for every stage, with the two annotations below.
 | 1 | Visual & Rendering | internal Stage 1 (look library, quality gate) | partly implemented | 10 | 7 | 0 | 6 | 0 | 0 | 0 | 23 |
 | 2 | Rendering Engine Evaluation & Technology Selection | internal Stage 1 (Cycles backend, engine evaluation) | partly implemented | 8 | 1 | 0 | 9 | 2 | 2 | 1 | 23 |
 | 3 | Character & Anatomy | internal Stage 2 (Parts I–V, decisions D1–D8) | partly implemented | 5 | 2 | 0 | 8 | 7 | 0 | 0 | 22 |
-| 4 | Physics & Animation | internal Stage III (Parts I–VI) | partly implemented | 3 | 1 | 2 | 13 | 9 | 3 | 1 | 32 |
+| 4 | Physics & Animation | internal Stage III (Parts I–VI) | partly implemented | 4 | 1 | 2 | 12 | 9 | 3 | 1 | 32 |
 | 5 | Assets & Environment | none yet; baseline sets from v0.1–v0.2 | partly implemented (baseline only) | 4 | 6 | 2 | 10 | 4 | 0 | 3 | 29 |
 | 6 | Audio & Cinematic Effects | none yet; baseline audio from v0.1–v0.2 | partly implemented (baseline only) | 8 | 4 | 0 | 6 | 6 | 0 | 1 | 25 |
 | 7 | Story & Content Generation | none yet; baseline story engine from v0.1–v0.2 | partly implemented (baseline only) | 2 | 6 | 0 | 6 | 6 | 0 | 3 | 23 |
 | 8 | Post-Production & Delivery | none yet; baseline edit, QC, delivery from v0.1–v0.3 | partly implemented (baseline only) | 10 | 9 | 3 | 2 | 2 | 0 | 2 | 28 |
 | 9 | Production Orchestration & Optimization | none yet; baseline runner, cache, CI from v0.1–v0.3 | partly implemented (baseline only) | 5 | 6 | 0 | 4 | 4 | 1 | 7 | 27 |
 
-All registry totals: 181 resources. AA 35, DV 30, IC 0, PF 7, RE 52, RL 35, RT 6, NR 16
+All registry totals: 181 resources. AA 36, DV 30, IC 0, PF 7, RE 51, RL 35, RT 6, NR 16
 ([registry.json](resources/registry.json)). The pinned files of the 30 DOWNLOADED AND VERIFIED resources add up to
 1 456 990 756 bytes (about 1.46 GB; the sum of the file sizes in `config/resources.json`). The largest is the
 Qwen2.5-1.5B-Instruct GGUF model, 1 117 320 736 bytes. They are fetched into the git-ignored cache
