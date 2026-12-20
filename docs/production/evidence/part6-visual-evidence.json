@@ -1,0 +1,250 @@
+{
+  "schema": "fae.visual-evidence/1",
+  "title": "Stage III Part VI (global stage 4) visual evidence register: scenario sheets A-F (X19) and the committed sheets of X10 and X14",
+  "entries": [
+    {
+      "id": "V001",
+      "kind": "contact-sheet",
+      "file": "docs/production/scenarios/r1-high-contact-cuts-dissolve.jpg",
+      "sha256": "0fccf2962fa094acde0fdfb7c6c1fdf02a61a8cf1eb7ae59c52a3fa8b4c1526a",
+      "configuration": {
+        "project": "testbed-production-film",
+        "shot": "S01-S05",
+        "frames": "contact sheet; cuts S01 f59|S02 f0, S02 f77|S03 f0, S03 f59|S04 f0; dissolve film 244-262",
+        "quality": "high",
+        "backend": "threejs",
+        "runId": "2026-12-20T17-28-23-802Z",
+        "commit": "e05a781"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:53.351Z",
+      "finding": "Agent inspection. Top: the high contact sheet of testbed-production-film, five shots, the same composition as at draft and preview. Middle, the three cuts: S01 f59 to S02 f0 keeps the place, the positions and the researcher's twin-tank pack; S02 f77 to S03 f0 keeps positions and headings (continuity 0 m, 0.0007 deg) but the operator jumps from leaning with both hands on the console to standing upright with his arms at his sides, and no check covers pose or action across a cut; S03 f59 to S04 f0 goes from the low-key look to the cold look, the researcher facing the camera with the tablet low. Bottom: the S04 to S05 dissolve, film frames 244-262, a symmetric fade over 246-260 with the caption 'The console kept watch.' from frame 250. Owner review for the operator's pose jump.",
+      "verdict": "needs-owner-review"
+    },
+    {
+      "id": "V002",
+      "kind": "sequence-frames",
+      "file": "docs/production/scenarios/r1-high-walk-press-closeup.jpg",
+      "sha256": "ee7821e399e94695c71cc76eb874e1865dcc9c5db8916b5cf58f3cc5bfc9ccfe",
+      "configuration": {
+        "project": "testbed-production-film",
+        "shot": "S02, S03, S04",
+        "frames": "S02 0,15,30,45,60,66,77; S03 12,24,32,36,40,48; S04 31",
+        "quality": "high",
+        "backend": "threejs",
+        "runId": "2026-12-20T17-28-23-802Z",
+        "commit": "e05a781"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:53.839Z",
+      "finding": "Agent inspection. Top: the S02 walk under the tracking camera, standing start, strides, feet together by f66, the tablet carried at the right hip from f45; the shot-QC popping at f28-f29 is a boot lifting across a floor tile, not a flash. Middle: S03 press crop, the operator's right index fingertip down at the keyboard's front edge from f32 to f40 and released at f48; contact with a key cannot be decided from pixels and Three.js reports no fingertip metric. Right: S04 f31 close-up at f/2, helmet sharp and background blurred; the tablet rests on one hand in the read grip while the free hand pinches empty air at the visor's chin, with one extended digit (about 230 px against 190 px for the other thumb) that reads like a hose. Owner review for the examine hand (character runtime).",
+      "verdict": "needs-owner-review"
+    },
+    {
+      "id": "V003",
+      "kind": "shot-preview",
+      "file": "docs/production/scenarios/r0-high-s01-s02-f0-27-53.jpg",
+      "sha256": "51c64cae98d432ed130600dd06e524840e6db123d09c9c4b57cea78b21affd5c",
+      "configuration": {
+        "project": "testbed-temporal-reference",
+        "shot": "S01, S02",
+        "frames": "0, 27, 53",
+        "quality": "high",
+        "backend": "threejs",
+        "runId": "2026-12-20T18-05-04-013Z",
+        "commit": "e05a781"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:54.345Z",
+      "finding": "Agent inspection. Frames 0, 27 and 53 of S01 and S02 at high, then a 2x crop of S01. S01: the researcher enters at the right edge and walks left under the dolly. S02: the security officer stands still, rim-lit, with a starburst glint at the helmet's top right (the shot-QC popping at f21-f42, the known bloom limitation). The crop shows a defect: jagged white trouser patches above both boot tops and jagged wisps in the knee-ring stacks and above the elbow ring, where the procedural suit and the body pass through each other; it reproduces the Q1 preview finding at high. Each glove also shows one thin straight dark digit pointing forward and down (not measured).",
+      "verdict": "defect"
+    },
+    {
+      "id": "V004",
+      "kind": "sequence-frames",
+      "file": "docs/production/scenarios/r2-hybrid-cycles-press-walk.jpg",
+      "sha256": "5a911551a698ad9da8cbe859446346c7def5cd63416e12481fab9a9c1db29e12",
+      "configuration": {
+        "project": "testbed-hybrid-control",
+        "shot": "S03, S02",
+        "frames": "S03 0,12,24,36,48,60,75,89; S02 0,18,37,56,74",
+        "quality": "draft",
+        "backend": "cycles (Blender 5.0.1)",
+        "runId": "2026-12-20T18-35-01-153Z",
+        "commit": "e05a781"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:54.828Z",
+      "finding": "Agent inspection of the first whole Cycles film made by the runner (draft, 8 samples). Top, S03: the security officer (slot helmet with a red light) and the operator (halo helmet) are each present once; the officer points left toward the main display from about f48 and the operator leans to the console from f24, but the operator's hands and the key are hidden behind the foreground monitor in every frame, so only the cycles-contact metric (2 mm against the 10 mm limit) stands for the press. Bottom, S02: the researcher (gold-visor dome helmet) walks toward the camera with the cyan tablet glow at the hand, in mid-stride poses. Owner review for the hidden press (a staging question; the spec was left unchanged so that X14's M1 still holds).",
+      "verdict": "needs-owner-review"
+    },
+    {
+      "id": "V005",
+      "kind": "character-closeup",
+      "file": "docs/production/scenarios/r2g-r4-character-closeups.jpg",
+      "sha256": "6729ce791a53b5826b9740ead37ab8a3e481f31c65ba453970c5effb4c085c42",
+      "configuration": {
+        "project": "testbed-tablet-grip, testbed-seated-posture, testbed-generated-body",
+        "shot": "tablet S03; seated S01; generated S01-S03",
+        "frames": "30",
+        "quality": "preview (tablet, seated); draft (generated bodies)",
+        "backend": "cycles (Blender 5.0.1) and threejs",
+        "runId": "lookdev-cycles 20261220-224507; 2026-12-20T21-38-00-519Z reused by 2026-12-20T22-36-41-522Z",
+        "commit": "37c6aac"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:55.309Z",
+      "finding": "Agent inspection. Top left, testbed-tablet-grip S03 f30 carry in Cycles, Three.js and the Three.js shared model: Cycles hangs the tablet about 25 deg from vertical, away from the leg, pinched at its top corner, while both Three.js panels hang it vertical beside the thigh as docs/TABLET_GRIP.md describes the carry; the finger metrics equal the documented table, so the difference is the tablet's attachment orientation. Right, testbed-seated-posture S01 f30 and a 2x hips crop: thighs on the stool's seat disc, shins vertical, no gap or deep overlap visible. Bottom left, testbed-generated-body in Cycles, 2x: the library researcher smallest, the generated athletic operator with a V-shaped torso and broad shoulders, the generated heavy officer tallest with a boxy torso; each once, no swap. Owner review for the carry orientation.",
+      "verdict": "needs-owner-review"
+    },
+    {
+      "id": "V006",
+      "kind": "lighting-comparison",
+      "file": "docs/production/scenarios/r3-lighting-matrix-f20.jpg",
+      "sha256": "3740323a17423679abe6edc51c6cb32eb9cd8051291a548f90166217e17e50c4",
+      "configuration": {
+        "project": "testbed-lighting-matrix",
+        "shot": "S01-S04",
+        "frames": "20",
+        "quality": "preview",
+        "backend": "threejs and cycles (Blender 5.0.1)",
+        "runId": "lookref 20261220-225330; key solo 20261220-230812",
+        "commit": "37c6aac"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:55.798Z",
+      "finding": "Agent inspection. Frame 20 of one staging under four rigs, Three.js top and Cycles bottom: laboratory, low-key, backlight-rim and emergency. The first three agree between the renderers (even lab light; a side key with a long floor shadow; rims on helmet and shoulders). Emergency: Three.js draws the figure and floor red, Cycles the floor orange and the figure neutral grey (figure luminance ratio 0.49). Bottom, the emergency key alone: everything lit is red in Three.js, nothing is red in Cycles. Cause found in the scene contract: the key spot sits at y 4.169 m, above the 3.6 m lab ceiling, which Cycles treats as an occluder and the Three.js shadow map does not. The haze cones are Three.js-only by design; the character mattes are byte-identical in all four shots.",
+      "verdict": "defect"
+    },
+    {
+      "id": "V007",
+      "kind": "sequence-frames",
+      "file": "docs/production/character-hood-sequence.jpg",
+      "sha256": "fcc5049ca5bdb1961c2ddaa4f8f1a510176d925f2a9524f15d3185b5699f0655",
+      "configuration": {
+        "project": "e2e-01",
+        "shot": "hood-up transition, back three-quarter",
+        "frames": "9, 11, 13, 16, 19, 22, 25, 33",
+        "backend": "blender (detail views, 8 samples)",
+        "commit": "24e535a"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:56.307Z",
+      "finding": "Agent inspection, re-opened in X19. Eight frames of the hood-up transition from behind, long hair on the top row and the afro below. The hood reads as a smooth white opaque shell with a straight lower band, like a helmet, with no folds and no opening. Long hair: two dark bunches hang below the shell at f9-f19, thin strands run through the lower band at f22, and at f25 and f33 only short tufts and two dark marks at ear level remain. Afro: the curls lie over the whole back of the shell with a brown crown above it at f9-f22 and disappear inside by f25, one tuft sticking out at the top front. Hair drawn outside the shell for most of the transition: not acceptable as a hood. Validation-only output; no production draws it.",
+      "verdict": "defect"
+    },
+    {
+      "id": "V008",
+      "kind": "renderer-comparison",
+      "file": "docs/production/renderers/parity-hybrid-501.jpg",
+      "sha256": "45cab7b1f985d21f0f71670293053cc0fe84360e25879b49cebdd995ef92473f",
+      "configuration": {
+        "project": "testbed-hybrid-control",
+        "shot": "S01, S02, S03",
+        "frames": "S01 30, S02 30, S03 66",
+        "quality": "preview",
+        "backend": "cycles (Blender 5.0.1) and threejs",
+        "runId": "20261218-214709",
+        "commit": "a776401"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:56.819Z",
+      "finding": "Agent inspection, re-opened in X19. Rows S01, S02, S03; columns Cycles, Cycles with the specification materials, Three.js and the matte overlay. S01: two helmeted figures from behind at the console under the TESTBED CONTROL screens; S02: the researcher walking in a dark room with the tablet; S03: two figures behind the monitors, one pointing. The overlays are nearly all grey (the silhouettes coincide; IoU 0.97, 0.94, 0.96 recorded) with thin red edges and the S02 tablet green (in the Three.js matte only). Three.js is brighter in every shot and shows more of the S02 room; the S03 suits are greener in Cycles. These are the recorded known gaps; the S02 head gap is classed a regression on Blender 5.0.1.",
+      "verdict": "needs-owner-review"
+    },
+    {
+      "id": "V009",
+      "kind": "before-after",
+      "file": "docs/production/renderers/s02-head-4517-501.jpg",
+      "sha256": "93eb04247b0de7ec017c41b2895e62b0f2291977df1d288d1d24fcb63eede8a3",
+      "configuration": {
+        "project": "testbed-hybrid-control",
+        "shot": "S02",
+        "frames": "30",
+        "quality": "preview",
+        "backend": "cycles (Blender 4.5.17 and 5.0.1) and threejs",
+        "runId": "20261218-214709 (M1); 20261218-230021 (M1b)",
+        "commit": "c034469"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:57.300Z",
+      "finding": "Agent inspection, re-opened in X19. S02 frame 30, head crop x3: Cycles on Blender 4.5.17 (before), Cycles on 5.0.1 (after), their signed luminance difference x20 in red and green, and Three.js. On 5.0.1 the visor's separate bright points merge into a dimmer band and the dome top is darker; the difference map lights up on the visor, the neck ring and the suit edges and is noise elsewhere on the suit. Three.js draws the head much brighter, with an amber visor and two clear highlights. The Blender version is the recorded cause of the S02 head regression; nothing was fixed.",
+      "verdict": "needs-owner-review"
+    },
+    {
+      "id": "V010",
+      "kind": "renderer-comparison",
+      "file": "docs/production/renderers/cycles-profiles-501.jpg",
+      "sha256": "c26e7b037caed7af1d3d626b92143aed7e0a4e383bc3b3ddc0902389fc94e1b6",
+      "configuration": {
+        "project": "testbed-cinematic-reference",
+        "shot": "S01, S08",
+        "frames": "30",
+        "quality": "Cycles draft, review, high, production; Three.js final",
+        "backend": "cycles (Blender 5.0.1) and threejs",
+        "runId": "20261218-235944, 20261219-001533, 20261219-001901, 20261220-062014",
+        "commit": "639c203"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:57.794Z",
+      "finding": "Agent inspection, re-opened in X19. S01 (lab, helmet and chest close) and S08 (rim-lit steam), frame 30, Cycles draft, review, high, production and the Three.js final tier. S01: the four Cycles profiles are alike at sheet size, the draft slightly softer; Three.js has a brighter shell, sharper visor highlights and a ceiling haze cone that Cycles does not draw. S08: the draft has a black background because volumetrics are off in the draft profile, while review, high and production show the lit steam veil at the top right; Three.js draws a dark blue room with sharp rim highlights and no steam over the figure. The differences are the profiles' documented settings and known renderer differences.",
+      "verdict": "acceptable"
+    },
+    {
+      "id": "V011",
+      "kind": "sequence-frames",
+      "file": "docs/production/renderers/cycles-sampling-temporal-501.jpg",
+      "sha256": "f72161bf188b1ba4f1c1374006d140cdba19e02d29d0d20d71b77ae6f5893267",
+      "configuration": {
+        "project": "testbed-cinematic-reference (M7), testbed-temporal-reference (M8)",
+        "shot": "S05 (M7); S01 (M8)",
+        "frames": "S05 18; S01 26-27",
+        "backend": "cycles (Blender 5.0.1)",
+        "runId": "20261220-084447 (M7); 20261220-085701 (M8)",
+        "commit": "dfb93a0"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:58.284Z",
+      "finding": "Agent inspection, re-opened in X19. 270x480 crops. M7, S05 frame 18 around the chest label: 4 and 16 samples with the denoiser are smooth and the label reads, softer than the 256-sample reference; 16 samples raw are covered in grain with red and green speckle, 64 raw are still grainy. M8, S01 frame 27 and its absolute difference to frame 26 x6: the walking figure's own motion draws bright edges in every difference image; behind it the raw 16-sample difference is full of speckle while every denoised setting, the animated-seed one included, is as dark as the 128-sample reference. The denoised profiles are stable from frame to frame at this size.",
+      "verdict": "acceptable"
+    },
+    {
+      "id": "V012",
+      "kind": "before-after",
+      "file": "docs/production/renderers/cycles-motion-blur-501.jpg",
+      "sha256": "a2d3d72fd92714d9531a4f92dba1765a0a3de50f9081d03eed745b2e9e640c35",
+      "configuration": {
+        "project": "testbed-temporal-reference",
+        "shot": "S01",
+        "frames": "30",
+        "quality": "preview (Cycles review profile)",
+        "backend": "cycles (Blender 5.0.1)",
+        "runId": "20261220-104035",
+        "commit": "23ac68a"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:58.770Z",
+      "finding": "Agent inspection, re-opened in X19. S01 frame 30, crop: shutter 0 (before), the look's shutter 0.5 (after) and their absolute difference x4. With shutter 0.5 the trailing boot and the swinging hand smear along the walk and the leg's cyan stripe softens, while the helmet and the pack stay sharp. The difference image is dark except for thin outlines along the moving edges, brightest at the boots and the hand: the blur acts only where the figure moves.",
+      "verdict": "acceptable"
+    },
+    {
+      "id": "V013",
+      "kind": "before-after",
+      "file": "docs/production/renderers/threejs-effects-final.jpg",
+      "sha256": "e668ed7a496ee54a1afbf242e1fe4ee2dde5d5653e625bdb5fd56676e66005b8",
+      "configuration": {
+        "project": "testbed-cinematic-reference",
+        "shot": "S01, S03, S07, S08",
+        "quality": "final",
+        "backend": "threejs (SwiftShader)",
+        "runId": "20261220-065815",
+        "commit": "639c203"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-20T23:27:59.258Z",
+      "finding": "Agent inspection, re-opened in X19. Three.js final tier, rows S01, S03, S07, S08: the base, the absolute difference to the base x4 for environment reflections, ambient occlusion and depth of field, and all three. Reflections change the most (helmets, the material spheres, walls); ambient occlusion darkens the contacts under the spheres and pedestals and around the arms and neck ring; the depth-of-field difference is black in S01, S03 and S08 and shows the background screens and text only in S07, the one shot with depth of field on. The all-effects column is the base with richer reflections and contact shading.",
+      "verdict": "acceptable"
+    }
+  ],
+  "absent": []
+}
