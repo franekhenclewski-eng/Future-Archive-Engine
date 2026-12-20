@@ -25,7 +25,9 @@ import { describe, expect, it } from 'vitest';
  *   trusted and allowed);
  * - ci.yml: the jobs static-and-unit, integration-render and secret-scan exist, draft-film runs only on a manual
  *   dispatch, static-and-unit runs the dependency gate (`node scripts/deps-report.mjs --check`, never through
- *   `npm run`, which applies the project .npmrc) before `npm ci`, and the gitleaks pin equals config/resources.json;
+ *   `npm run`, which applies the project .npmrc) before `npm ci`, and after it the advisory audit and the registry
+ *   signature gate (`node scripts/audit-signatures.mjs`; no workflow runs `npm audit signatures` outside it, or fetches
+ *   a package to run with `npx --yes` or installs one globally), and the gitleaks pin equals config/resources.json;
  * - Dependabot updates npm and the action pins, each grouped.
  */
 
@@ -359,6 +361,35 @@ function depsBeforeInstall(w: Workflow): string[] {
   return deps < install ? [] : [`${at(w, job.steps[deps].line)}: node scripts/deps-report.mjs --check runs after npm ci`];
 }
 
+/**
+ * ci.yml: static-and-unit runs, after `npm ci`, the advisory audit (`npm audit --omit=dev --audit-level=high`) and the
+ * registry signature gate (`node scripts/audit-signatures.mjs`: `npm audit signatures`, and the checksum-pinned npm 11
+ * only on the npm/cli#10300 symptom; docs/DEPENDENCIES.md). No workflow runs `npm audit signatures` outside that
+ * script, and none runs a package fetched by `npx --yes` or installed globally: nothing unpinned runs in its place
+ */
+function auditGate(w: Workflow): string[] {
+  const job = w.jobs.find((j) => j.id === 'static-and-unit');
+  if (!job) return [`${w.file}: no static-and-unit job`];
+  const out: string[] = [];
+  const index = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
+  const install = index(/\bnpm\s+ci\b/);
+  const gates: [string, number][] = [
+    ['npm audit --omit=dev --audit-level=high', index(/^npm audit --omit=dev --audit-level=high$/)],
+    ['node scripts/audit-signatures.mjs', index(/^node scripts\/audit-signatures\.mjs$/)],
+  ];
+  for (const [command, i] of gates) {
+    if (i < 0) out.push(`${w.file}: static-and-unit does not run ${command}`);
+    else if (install < 0 || i < install) out.push(`${at(w, job.steps[i].line)}: ${command} does not run after npm ci`);
+  }
+  for (const j of w.jobs)
+    for (const s of j.steps)
+      for (const l of s.script) {
+        if (/\baudit\s+signatures\b/.test(l.text)) out.push(`${at(w, l.line)}: runs npm audit signatures outside scripts/audit-signatures.mjs`);
+        if (/\bnpx\b.*\s(?:-y|--yes)\b/.test(l.text) || /\bnpm\s+(?:i|install|add)\b.*\s(?:-g|--global)\b/.test(l.text)) out.push(`${at(w, l.line)}: runs an unpinned package: ${l.text}`);
+      }
+  return out;
+}
+
 /** dependabot.yml: npm and github-actions updates exist and each has at least one group with patterns */
 function dependabot(text: string): string[] {
   const L = text.split('\n');
@@ -426,6 +457,11 @@ describe('CI workflows (public repository rules)', () => {
 
   it('ci.yml: static-and-unit checks the lockfile (node scripts/deps-report.mjs --check) before npm ci', () => {
     expect(depsBeforeInstall(ci)).toEqual([]);
+  });
+
+  it('ci.yml: static-and-unit runs the advisory audit and the registry signature gate (scripts/audit-signatures.mjs) after npm ci', () => {
+    expect(auditGate(ci)).toEqual([]);
+    expect(workflows.flatMap((w) => (w.file.endsWith('ci.yml') ? [] : auditGate(w).filter((p) => !p.includes('static-and-unit'))))).toEqual([]);
   });
 
   it('ci.yml: the gitleaks version and checksum equal the pin in config/resources.json, and the download is verified', () => {
@@ -604,6 +640,25 @@ describe('CI workflow rules: negative controls', () => {
     ]);
     // another mode is not the full check
     expect(depsBeforeInstall(steps('node scripts/deps-report.mjs --check-lock', 'npm ci'))).toEqual([expect.stringContaining('does not run')]);
+  });
+
+  it('a signature gate that is missing, before npm ci, bypassed or replaced by an unpinned package is reported', () => {
+    const steps = (...runs: string[]) => parseWorkflow('t.yml', ['jobs:', '  static-and-unit:', '    steps:', ...runs.map((r) => `      - run: ${r}`)].join('\n'));
+    const ok = ['npm ci --no-audit --no-fund', 'npm audit --omit=dev --audit-level=high', 'node scripts/audit-signatures.mjs'];
+    expect(auditGate(steps(...ok))).toEqual([]);
+    expect(auditGate(steps(ok[0], ok[1]))).toEqual([expect.stringContaining('does not run node scripts/audit-signatures.mjs')]);
+    expect(auditGate(steps(ok[0], ok[2]))).toEqual([expect.stringContaining('does not run npm audit --omit=dev --audit-level=high')]);
+    expect(auditGate(steps(ok[2], ok[0], ok[1]))).toEqual([expect.stringContaining('node scripts/audit-signatures.mjs does not run after npm ci')]);
+    // the bare npm audit signatures beside or instead of the script, and npm 11 fetched unpinned
+    expect(auditGate(steps(...ok, 'npm audit signatures'))).toEqual([expect.stringContaining('runs npm audit signatures outside scripts/audit-signatures.mjs')]);
+    expect(auditGate(steps(ok[0], ok[1], 'npx -y npm@11 audit signatures'))).toEqual([
+      expect.stringContaining('does not run node scripts/audit-signatures.mjs'),
+      expect.stringContaining('runs npm audit signatures outside'),
+      expect.stringContaining('runs an unpinned package'),
+    ]);
+    expect(auditGate(steps(...ok, 'npm install -g npm@11'))).toEqual([expect.stringContaining('runs an unpinned package')]);
+    // npx without --yes runs the locked local package (playwright in integration-render): not reported
+    expect(auditGate(steps(...ok, 'npx playwright install --with-deps chromium'))).toEqual([]);
   });
 
   it('a pin comment that is not one exact release is reported (a stale major with the release in brackets, a major, none)', () => {
