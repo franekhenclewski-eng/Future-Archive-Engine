@@ -29,6 +29,7 @@ import {
   type ContinuitySession,
   type ResolvedShotRecord,
 } from '../src/pipeline/continuity.js';
+import { withOwnSession } from './runtime-test-session.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 type Raw = Record<string, any>;
@@ -691,6 +692,91 @@ describe('resolveShots with an injected session (no Chromium)', () => {
     await resolveShots(session, spec, f, { sets: 'none', camera: false });
     expect(calls.filter((c) => c.startsWith('set'))).toEqual([]);
     await expect(resolveShots(session, spec, f, { shots: ['S09'] })).rejects.toThrow(/no shot "S09"/);
+  });
+
+  it('a session of the test’s own, closed when vitest aborts the test (its timeout), stops the resolveShots that vitest lets run on (tests/runtime-test-session.ts)', async () => {
+    const spec = specOf(read(FILM));
+    const f = factsOf(read(FILM));
+    const log: string[] = [];
+    // like RuntimeSession: every call is asynchronous, and refused once the browser is closed
+    const fake = (name: string) => {
+      let closed = false;
+      let closes = 0;
+      const call = async <T>(what: string, value: T): Promise<T> => {
+        await new Promise((r) => setImmediate(r));
+        log.push(`${name} ${what}${closed ? ' refused' : ''}`);
+        if (closed) throw new Error('Target page, context or browser has been closed');
+        return value;
+      };
+      return {
+        closes: () => closes,
+        close: async () => {
+          closes++;
+          if (!closed) log.push(`${name} closed`);
+          closed = true;
+        },
+        load: (p: { shot: { id: string } }) => call(`load ${p.shot.id}`, undefined),
+        sample: () => call('sample', { camera: { position: [0, 1.5, 3] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number], fovDeg: 40 } }),
+        feet: (frames: number[]) => call(`feet ${frames.join(',')}`, {}),
+        exportSet: () => call('exportSet', { glb: Buffer.alloc(0) }),
+      } satisfies ContinuitySession & { close(): Promise<void>; closes(): number };
+    };
+    const timeout = () => new Error('Test timed out in 300000ms.');
+    const opts = (abort: AbortController) => ({ sets: 'none' as const, camera: false, onShot: (shot: string) => void (shot === 'S01' && abort.abort(timeout())) });
+    const loads = () => log.filter((l) => / load /.test(l));
+
+    // the failure on CI: one session for every test, and nothing listens to the signal, so after the abort the shots go
+    // on loading into the page the next test reads
+    const shared = fake('shared');
+    const a = new AbortController();
+    expect((await resolveShots(shared, spec, f, opts(a))).map((r) => r.record.shot)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05']);
+    expect(a.signal.aborted).toBe(true);
+    expect(loads()).toEqual(['shared load S01', 'shared load S02', 'shared load S03', 'shared load S04', 'shared load S05']);
+
+    // the session of its own is closed at the abort: the next runtime call is refused and nothing more runs on it
+    log.length = 0;
+    const own = fake('own');
+    const b = new AbortController();
+    await expect(
+      withOwnSession(
+        b.signal,
+        async () => own,
+        (s) => resolveShots(s, spec, f, opts(b)),
+      ),
+    ).rejects.toThrow(/has been closed/);
+    expect(log.slice(log.indexOf('own closed'))).toEqual(['own closed', 'own load S02 refused']);
+    expect(loads()).toEqual(['own load S01', 'own load S02 refused']);
+
+    // aborted while the browser opened: the test's work never starts, and the session is closed
+    log.length = 0;
+    const late = fake('late');
+    const c = new AbortController();
+    c.abort(timeout());
+    let started = false;
+    await expect(
+      withOwnSession(
+        c.signal,
+        async () => late,
+        async () => (started = true),
+      ),
+    ).rejects.toThrow(/timed out/);
+    expect([started, late.closes(), log]).toEqual([false, 1, ['late closed']]);
+
+    // a test that ends in time closes its session once; an abort after it touches nothing
+    log.length = 0;
+    const done = fake('done');
+    const d = new AbortController();
+    expect(
+      (
+        await withOwnSession(
+          d.signal,
+          async () => done,
+          (s) => resolveShots(s, spec, f, { shots: ['S02'], sets: 'none', camera: false }),
+        )
+      ).map((r) => r.record.shot),
+    ).toEqual(['S02']);
+    d.abort(timeout());
+    expect([done.closes(), log.at(-1)]).toEqual([1, 'done closed']);
   });
 });
 

@@ -112,11 +112,15 @@ jobs:
         # static-and-unit has no Chromium, so these files skip there. Here Chromium, ffmpeg and its flite filter must be
         # present (a missing tool fails the step), and the JSON report must show every test run: a skip fails the step.
         # The Blender-gated file (character-sequence-blender) stays out: no Blender on the runner.
+        # continuity-runtime runs in a vitest run of its own, after the others: run beside their browsers, its first
+        # test timed out at 300 s on CI (about 27-50 s alone, measured locally; docs/TESTING.md). Each run writes a JSON
+        # report; the check reads both.
         run: |
           node -e "require('node:fs').accessSync(require('playwright').chromium.executablePath())"
           ffmpeg -hide_banner -filters | grep -qw flite || { echo "ffmpeg has no flite filter"; exit 1; }
-          npx vitest run tests/camera-rigs.test.ts tests/continuity-runtime.test.ts tests/encode-equivalence.test.ts tests/frame-seek-determinism.test.ts tests/pipeline-run.test.ts tests/render-stage-parity.test.ts tests/runtime-session.test.ts tests/shot-render-frames.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-tests.json"
-          node -e "const r=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8'));const n=r.numPendingTests+r.numTodoTests;console.log(r.numPassedTests+' passed, '+n+' skipped');if(n>0||r.numPassedTests===0)process.exit(1)" "$RUNNER_TEMP/chromium-tests.json"
+          npx vitest run tests/camera-rigs.test.ts tests/encode-equivalence.test.ts tests/frame-seek-determinism.test.ts tests/pipeline-run.test.ts tests/render-stage-parity.test.ts tests/runtime-session.test.ts tests/shot-render-frames.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-tests.json"
+          npx vitest run tests/continuity-runtime.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-continuity-tests.json"
+          node -e "for(const f of process.argv.slice(1)){const r=JSON.parse(require('node:fs').readFileSync(f,'utf8'));const n=r.numPendingTests+r.numTodoTests;console.log(f+': '+r.numPassedTests+' passed, '+n+' skipped');if(n>0||r.numPassedTests===0)process.exit(1)}" "$RUNNER_TEMP/chromium-tests.json" "$RUNNER_TEMP/chromium-continuity-tests.json"
       - name: Draft still (render engine smoke test)
         run: npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft
       - name: Draft shot render (pipeline render stage)

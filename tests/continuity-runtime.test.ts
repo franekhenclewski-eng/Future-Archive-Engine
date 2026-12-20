@@ -6,40 +6,50 @@
  * CONTINUITY.md, "The set across a cut"), the researcher's end of S02 equals her start of S03 within 5 cm and 5°, and a
  * copy with S03's `at` moved by 1 m reports 1.00 m ± 0.05 (negative control). Camera continuity is clean on every rig
  * of the camera-rig matrix fixture (tests/camera-rig-fixture.ts). Needs Chromium: skipped without it (static-and-unit
- * has none); CI's integration-render job runs it with Chromium and fails on a skip.
+ * has none); CI's integration-render job runs it with Chromium, in a vitest run of its own after the other Chromium
+ * files, and fails on a skip. Each test resolves on a runtime session of its own, closed when the test ends or times
+ * out (tests/runtime-test-session.ts), and logs each shot as it resolves.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { characters, identityHash } from '../src/engines/character/index.js';
 import { productionPlan } from '../src/pipeline/production-plan.js';
-import { continuityCheck, continuityFacts, resolvedContinuity, resolveShots, type ContinuityFacts } from '../src/pipeline/continuity.js';
+import { continuityCheck, continuityFacts, resolvedContinuity, resolveShots, type ContinuityFacts, type ResolvedShot } from '../src/pipeline/continuity.js';
+import type { RuntimeSession } from '../src/engines/render/host/index.js';
 import { HAS_CHROMIUM } from './frame-helpers.js';
 import { rigMatrixSpec, RIGS } from './camera-rig-fixture.js';
+import { withOwnSession } from './runtime-test-session.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 const FILM = path.join(REPO, 'testbeds/testbed-production-film/project.json');
 const raw = () => JSON.parse(fs.readFileSync(FILM, 'utf8'));
 const factsOf = (spec: ProductionSpec): ContinuityFacts => continuityFacts(spec, productionPlan(spec, { quality: 'draft', cyclesEnabled: false }));
+/** logs each shot of a test as it resolves, with the seconds since the test started: a timeout shows where the time went */
+const progress = (test: string) => {
+  const t0 = Date.now();
+  return (shot: string, ms: ResolvedShot['ms']) =>
+    console.log(`continuity-runtime ${test}: ${shot} at ${((Date.now() - t0) / 1000).toFixed(1)} s (load ${ms.load} poses ${ms.poses} camera ${ms.camera} set ${ms.set} ms)`);
+};
 
 describe.skipIf(!HAS_CHROMIUM)('continuity in the runtime (Chromium)', () => {
-  // opened in beforeAll, not here: vitest runs a skipped suite's body to collect it
-  let session: Awaited<ReturnType<typeof import('../src/engines/render/host/index.js').RuntimeSession.open>> | undefined;
+  // the runtime is built in beforeAll, not here: vitest runs a skipped suite's body to collect it. No session is shared
+  // between the tests: vitest does not stop a test that times out, and its resolveShots would go on loading shots into
+  // the page the next test reads (withOwnSession)
+  let open: (() => Promise<RuntimeSession>) | undefined;
   beforeAll(async () => {
     const { RuntimeSession, ensureRuntimeBuilt } = await import('../src/engines/render/host/index.js');
     const { QUALITY } = await import('../src/engines/render/index.js');
     await ensureRuntimeBuilt();
-    session = await RuntimeSession.open(QUALITY.draft);
+    open = () => RuntimeSession.open(QUALITY.draft);
   }, 300_000);
-  afterAll(async () => {
-    await session?.close();
-  });
 
-  it('testbed-production-film: one identity per cast member, a reproducible set, the sets of the scene listed, the researcher carries over S02→S03, no camera jump', async () => {
+  it('testbed-production-film: one identity per cast member, a reproducible set, the sets of the scene listed, the researcher carries over S02→S03, no camera jump', async ({ signal }) => {
+    const onShot = progress('testbed-production-film');
     const spec = parseProductionSpec(raw());
     const facts = factsOf(spec);
-    const shots = await resolveShots(session!, spec, facts);
+    const shots = await withOwnSession(signal, open!, (session) => resolveShots(session, spec, facts, { onShot }));
     const resolved = resolvedContinuity(
       facts,
       shots.map((s) => s.record),
@@ -84,14 +94,15 @@ describe.skipIf(!HAS_CHROMIUM)('continuity in the runtime (Chromium)', () => {
     expect(continuityCheck(facts, resolved).status).toBe('pass');
   }, 300_000);
 
-  it('negative control: S03 with the researcher moved 1 m reports 1.00 m ± 0.05 across S02→S03', async () => {
+  it('negative control: S03 with the researcher moved 1 m reports 1.00 m ± 0.05 across S02→S03', async ({ signal }) => {
+    const onShot = progress('negative control');
     const r = raw();
     const s03 = r.shots.find((s: { id: string }) => s.id === 'S03');
     const researcher = s03.characters.find((c: { cast: string }) => c.cast === 'researcher');
     researcher.at = [researcher.at[0] + 1, researcher.at[1], researcher.at[2]];
     const spec = parseProductionSpec(r);
     const facts = factsOf(spec);
-    const shots = await resolveShots(session!, spec, facts, { shots: ['S02', 'S03'], sets: 'none', camera: false });
+    const shots = await withOwnSession(signal, open!, (session) => resolveShots(session, spec, facts, { shots: ['S02', 'S03'], sets: 'none', camera: false, onShot }));
     const resolved = resolvedContinuity(
       facts,
       shots.map((s) => s.record),
@@ -105,10 +116,11 @@ describe.skipIf(!HAS_CHROMIUM)('continuity in the runtime (Chromium)', () => {
     expect(continuityCheck(facts, resolved).status).toBe('pass');
   }, 300_000);
 
-  it('camera continuity is clean on every rig of the camera-rig matrix fixture', async () => {
+  it('camera continuity is clean on every rig of the camera-rig matrix fixture', async ({ signal }) => {
+    const onShot = progress('rig matrix');
     const spec = rigMatrixSpec();
     const facts = factsOf(spec);
-    const shots = await resolveShots(session!, spec, facts, { sets: 'none' });
+    const shots = await withOwnSession(signal, open!, (session) => resolveShots(session, spec, facts, { sets: 'none', onShot }));
     const found = Object.fromEntries(shots.map((s, i) => [RIGS[i], s.camera!.findings]));
     console.log(`continuity-runtime rigs: ${shots.map((s, i) => `${RIGS[i]} ${s.camera!.frames} frames, max step ${s.camera!.steps.position.max} m / ${s.camera!.steps.rotation.max}°`).join('; ')}`);
     expect(shots.map((s) => s.camera!.frames)).toEqual(facts.shots.map((s) => s.renderFrames));
