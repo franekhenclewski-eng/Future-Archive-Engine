@@ -7,7 +7,7 @@
  */
 export async function withOwnSession<S extends { close(): Promise<void> }, T>(signal: AbortSignal, open: () => Promise<S>, use: (session: S) => Promise<T>): Promise<T> {
   const session = await open();
-  const close = () => void session.close();
+  const close = () => void session.close().catch(() => undefined);
   signal.addEventListener('abort', close, { once: true });
   try {
     // aborted while the browser opened: nothing runs on it

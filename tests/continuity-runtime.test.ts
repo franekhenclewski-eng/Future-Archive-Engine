@@ -117,7 +117,7 @@ describe.skipIf(!HAS_CHROMIUM)('continuity in the runtime (Chromium)', () => {
   }, 300_000);
 
   it('camera continuity is clean on every rig of the camera-rig matrix fixture', async ({ signal }) => {
-    const onShot = progress('rigs');
+    const onShot = progress('rig matrix');
     const spec = rigMatrixSpec();
     const facts = factsOf(spec);
     const shots = await withOwnSession(signal, open!, (session) => resolveShots(session, spec, facts, { sets: 'none', onShot }));
