@@ -3,8 +3,9 @@
  *
  * `preflight(spec, opts, env, probes)` checks, before the first frame, what a run will need: the spec and its format,
  * the policy and the run's options, ffmpeg and its encoders/filters/muxers, Chromium, the render backends and Blender,
- * generated bodies and identity models, the narration provider, the fonts and their licences, the output directory,
- * disk and memory, and the protection of the ARCHIVE productions. It runs as the `preflight` stage of every run and as
+ * generated bodies and identity models, every cast member through the character production contract, the
+ * character-detail switch, the narration provider, the fonts and their licences, the output directory, disk and
+ * memory, and the protection of the ARCHIVE productions. It runs as the `preflight` stage of every run and as
  * `fae preflight`.
  *
  * Rules:
@@ -45,7 +46,9 @@ import { getProvider } from '../engines/audio/index.js';
 import { MODELS, modelCached } from '../integrations/models/index.js';
 import { STAGES, type FrameRange, type PreflightFinding, type PreflightOutcome, type StageName } from './run-context.js';
 import { decideRun } from './policy.js';
-import { engineStatus } from './engines.js';
+import { ENGINES, engineStatus } from './engines.js';
+import { runModeActivation } from '../core/engine.js';
+import { inspectCharacters, type CharacterPreparation, type CharacterPreparationOptions } from './character-production.js';
 import { cyclesCandidates, planBackends } from './backends.js';
 import { availableMemoryMB, planWorkers } from './cache.js';
 import { inspectGeneratedBody, type GeneratedBodyInspection } from './generated-bodies.js';
@@ -89,7 +92,9 @@ export const PREFLIGHT_CHECKS: readonly string[] = Object.freeze([
   'characters.bodies',
   'renderer.blender',
   'characters.identities',
+  'characters.contract',
   'characters.flags',
+  'characters.detail',
   'audio.narration',
   'audio.asr',
   'audio.fonts',
@@ -112,16 +117,15 @@ export interface BriefCoverage {
 
 /**
  * The brief's dependency items and what resolves each, stated honestly: textures and simulation data do not apply to
- * this pipeline (they are reported as n/a, not as passed), and the character contract check is absent until the
- * character workstream provides it.
+ * this pipeline (they are reported as n/a, not as passed).
  */
 export const BRIEF_COVERAGE: readonly BriefCoverage[] = Object.freeze([
   { item: 'required assets, environment assets', checks: ['spec.valid'], status: 'checked', note: 'catalog anchors, props, environments, looks and cast, through the validator' },
   {
     item: 'character configurations',
-    checks: ['characters.bodies', 'characters.identities'],
+    checks: ['characters.bodies', 'characters.identities', 'characters.contract', 'characters.detail'],
     status: 'checked',
-    note: 'the character contract (prepareCharacter of the character workstream) does not exist yet: not checked, not passed',
+    note: 'every cast member through the character production contract (inspectCharacters: refusals are errors, substitutions listed); the character-detail switch against the protected productions',
   },
   {
     item: 'rig dependencies',
@@ -146,6 +150,19 @@ export const BRIEF_COVERAGE: readonly BriefCoverage[] = Object.freeze([
  */
 export const VALIDATION_ONLY_ENGINES =
   'the validation-only engines are not loaded by a production run (the engine registry reads only their manifests), so no production stage uses them; their PRODUCTION_STAGES_USE_* flags are not read here';
+
+/** The mode in which QC computes the character plan (src/pipeline/character-qc.ts DETAIL_PLAN_MODE, held equal by a test). */
+export const DETAIL_PLAN_MODE = 'validation';
+
+/** The run-mode variable of the character-detail engine (`FAE_CHARACTER_DETAIL`), from its manifest through the registry (ADR-048). */
+export function detailModeEnvName(): string {
+  const m = ENGINES.find((e) => e.id === 'character-detail');
+  if (!m) throw new Error('the engine registry has no "character-detail" manifest');
+  return runModeActivation(m).env;
+}
+
+/** One substitution, as the contract records it. */
+const substitutionText = (s: CharacterPreparation['substitutions'][number]) => `${s.kind} in ${s.shots.join(', ')}: ${s.used} instead of ${s.requested} (${s.reason})`;
 
 /**
  * The MakeHuman CC0 assets (scripts/fetch-makehuman.sh; `FAE_MAKEHUMAN_DIR` or assets/cache/makehuman) that the body
@@ -302,6 +319,8 @@ export interface PreflightProbes {
   /** the MakeHuman CC0 assets the body generator reads on every generation (`MAKEHUMAN_INPUTS`): their directory, and those missing from it */
   makehumanAssets(): { dir: string; missing: string[] };
   identityReady(spec: ProductionSpec, castId: string): boolean;
+  /** every cast member of the run through the character production contract, read only (`inspectCharacters`) */
+  characters(spec: ProductionSpec, opts: CharacterPreparationOptions): CharacterPreparation;
   productionFlags(): Promise<Record<string, boolean>>;
   /** whether `provider` can speak every narration line of `spec` (the project directory: undefined for an invalid id) */
   narration(provider: string, projectDir: string | undefined, spec: ProductionSpec): Promise<NarrationProbe>;
@@ -483,6 +502,7 @@ export const defaultProbes: PreflightProbes = {
     const def = castCharacter(spec, castId);
     return !!def && identityAssetReady(identityAsset(def));
   },
+  characters: (spec, opts) => inspectCharacters(spec, opts),
   // the character engine draws in a production run, so its flag is read; the validation-only engines are not loaded by
   // production code at all (the engine registry reads only their manifests: tests/deformation-engine.test.ts and
   // tests/physics-garment-pipeline.test.ts), so their PRODUCTION_STAGES_USE_* flags are not read here
@@ -807,12 +827,15 @@ export async function preflight(
     });
   });
   const backends: Record<string, 'threejs' | 'cycles'> = Object.fromEntries(spec.shots.map((s) => [s.id, 'threejs' as const]));
+  // the plan as the renderer.backends probe made it (with each fallback), for the character contract
+  let plannedShots: NonNullable<CharacterPreparationOptions['backends']>['shots'] | undefined;
   let planned = false;
   await guard('renderer.backends', 'renderer', async () => {
     if (!scoped('renderer.backends', 'renderer', 'render')) return;
     const plan = await probes.backends(spec, quality, env);
     for (const [id, b] of Object.entries(plan.shots)) backends[id] = b.backend;
     planned = true;
+    if (!plan.error) plannedShots = plan.shots;
     if (plan.error) {
       add({
         id: 'renderer.backends',
@@ -954,6 +977,44 @@ export async function preflight(
       }
     }
   });
+  // every cast member through the character production contract, as the render stage will prepare it (read only)
+  await guard('characters.contract', 'characters', () => {
+    if (!spec.cast.length) {
+      add({ id: 'characters.contract', area: 'characters', severity: 'info', detail: 'no cast member' });
+      return;
+    }
+    if (!scoped('characters.contract', 'characters', 'render')) return;
+    const prep = probes.characters(spec, { quality, ...(plannedShots ? { backends: { shots: plannedShots } } : {}), ...(opts.only ? { only: opts.only } : {}), env });
+    const record = prep.record;
+    const source = record.backends === 'plan' ? 'the backend plan' : 'the shots that ask for Cycles (backends not planned)';
+    for (const c of prep.contracts) {
+      const cast = c.identity.cast;
+      const refusals = record.refusals.filter((r) => r.cast === cast);
+      const subs = c.substitutions.map(substitutionText);
+      if (refusals.length)
+        add({
+          id: 'characters.contract',
+          area: 'characters',
+          severity: 'error',
+          subject: cast,
+          detail: `refused: ${refusals.map((r) => `${r.field}: ${r.reason}`).join('; ')} (the render stage stops on it)`,
+          remedy: [...new Set(refusals.map((r) => r.remedy))].join('; '),
+          data: { state: c.validation.state, refusals },
+        });
+      else
+        add({
+          id: 'characters.contract',
+          area: 'characters',
+          severity: 'info',
+          subject: cast,
+          detail: `${c.validation.state}; ${c.usedBy.length} shot(s) of this run by ${source}${subs.length ? `; substitution: ${subs.join('; ')}` : '; no substitution'}`,
+          data: { state: c.validation.state, key: c.key, substitutions: c.substitutions },
+        });
+    }
+    // a cast member no contract could be made for (an unknown library character)
+    for (const r of record.refusals.filter((x) => !prep.contracts.some((c) => c.identity.cast === x.cast)))
+      add({ id: 'characters.contract', area: 'characters', severity: 'error', subject: r.cast, detail: `refused: ${r.field}: ${r.reason} (the render stage stops on it)`, remedy: r.remedy });
+  });
   await guard('characters.flags', 'characters', async () => {
     const flags = await probes.productionFlags();
     const on = Object.entries(flags).filter(([, v]) => v);
@@ -964,6 +1025,39 @@ export async function preflight(
       detail: `${on.length ? `on: ${on.map(([k]) => k).join(', ')}` : `all off (${Object.keys(flags).join(', ')})`}; ${VALIDATION_ONLY_ENGINES}`,
       data: flags,
     });
+  });
+  // the character-detail switch: reads only the variable's value and PROTECTED_PRODUCTIONS (the engine is not loaded)
+  await guard('characters.detail', 'characters', () => {
+    const name = detailModeEnvName();
+    const raw = (env[name] ?? '').trim();
+    if (raw === '' || raw === 'disabled') {
+      add({
+        id: 'characters.detail',
+        area: 'characters',
+        severity: 'info',
+        detail: `${name} is ${raw ? 'disabled' : 'not set'}: no character plan is computed (the character-detail engine is not loaded)`,
+      });
+      return;
+    }
+    if (!scoped('characters.detail', 'characters', 'qc')) return;
+    if ((PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id))
+      add({
+        id: 'characters.detail',
+        area: 'characters',
+        severity: 'error',
+        subject: spec.id,
+        detail: `${name}=${raw}: ${spec.id} is a protected production; the character-detail engine refuses it, so QC's character plan would fail`,
+        remedy: `unset ${name} (or set it to disabled) for this production`,
+      });
+    else if (raw === DETAIL_PLAN_MODE)
+      add({
+        id: 'characters.detail',
+        area: 'characters',
+        severity: 'info',
+        detail: `${name}=${raw}: QC computes the character plan of every cast member (check character-detail-plan) and adds it to the run's characters.json; nothing is handed to a renderer and no key changes`,
+      });
+    else
+      add({ id: 'characters.detail', area: 'characters', severity: 'info', detail: `${name}=${raw}: no production stage computes a plan in this mode (QC computes it for ${DETAIL_PLAN_MODE} only)` });
   });
 
   // ------------------------------------------------------------------ audio

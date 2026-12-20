@@ -2,6 +2,11 @@
  * Character system (internal Stage 2 Part I, global stage 3) — inspect a character specification without rendering
  * anything.
  *
+ *   npx tsx src/cli/character.ts contract <project>                         the production contract of every cast member
+ *                                                                          (Stage III Part VI, global stage 4): states,
+ *                                                                          the shots that draw each, substitutions, refusals
+ *   npx tsx src/cli/character.ts plan <project> [--shot S] [--run=<runId>]   the character plan QC recorded in a run
+ *                                                                          (FAE_CHARACTER_DETAIL=validation), per shot
  *   npx tsx src/cli/character.ts check <spec.json> [prop@version:hold ...]   resolve, fingerprints, issues, gate
  *   npx tsx src/cli/character.ts legacy <character-id>                       a library character as a spec (JSON)
  *   npx tsx src/cli/character.ts props [handLength]                          the prop library and hold feasibility
@@ -34,9 +39,12 @@ import { runVisualBenchmark } from '../pipeline/visual-benchmark.js';
 import { runVisualQuality } from '../pipeline/visual-quality.js';
 import { e2eFailureCases, runCharacterE2E } from '../pipeline/character-e2e.js';
 import { Logger } from '../core/logger.js';
-import { paths } from '../core/paths.js';
+import { outDir, paths } from '../core/paths.js';
 import { CHARACTER_INDEX, readIndex } from '../pipeline/artifact-index.js';
 import { indexPlan, indexStatus } from '../core/generation/artifact-index.js';
+import { loadSpec } from '../pipeline/production.js';
+import { inspectCharacters } from '../pipeline/character-production.js';
+import { contractTable, planTable, recordedDetailPlan } from '../pipeline/character-qc.js';
 
 const { characterGate, fromLegacy, holdIssues, parseCharacterSpec, PROPS, REFERENCE_HAND, resolve, toLegacy, legacyIssues } = characterSystem;
 
@@ -76,8 +84,29 @@ function check(file: string, holds: string[]) {
   process.exitCode = a.issues.some((i) => i.severity === 'error') ? 1 : 0;
 }
 
+/** `--name value` or `--name=value` */
+const option = (args: readonly string[], name: string): string | undefined => {
+  const i = args.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
+  if (i < 0) return undefined;
+  return args[i].includes('=') ? args[i].slice(args[i].indexOf('=') + 1) : args[i + 1];
+};
+
 if (cmd === 'check' && rest[0]) check(rest[0], rest.slice(1));
-else if (cmd === 'describe' && rest[0]) describe(rest[0], rest.slice(1));
+else if (cmd === 'contract' && rest[0]) {
+  // read only: the spec through the contract, as the render stage would prepare it (Cycles shots: those that ask for it)
+  const record = inspectCharacters(loadSpec(rest[0]), { env: process.env }).record;
+  for (const l of contractTable(record)) console.log(l);
+  process.exitCode = record.refusals.length ? 1 : 0;
+} else if (cmd === 'plan' && rest[0]) {
+  const found = recordedDetailPlan(outDir(rest[0]).runs, option(rest, 'run'));
+  if ('reason' in found) {
+    console.error(found.reason);
+    process.exitCode = 1;
+  } else {
+    console.log(`${rest[0]} run ${found.runId}`);
+    for (const l of planTable(found.detail, option(rest, 'shot'))) console.log(l);
+  }
+} else if (cmd === 'describe' && rest[0]) describe(rest[0], rest.slice(1));
 else if (cmd === 'generate' && rest[0]) {
   generate(rest[0], rest.slice(1)).catch((e) => {
     console.error(e instanceof Error ? e.message : e);
@@ -293,7 +322,7 @@ else if (cmd === 'generate' && rest[0]) {
     }
 } else {
   console.error(
-    'usage: character.ts check <spec.json> [prop@version:hold ...] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | quality <appearance-dir> [--out=<dir>] [--samples=<n>] [--distances=a,b] [--lights=a,b] [--pose=stand|present|bind] [--e2e=<e2e-report.json>] [--reference=<earlier run>] [--review=<review.json>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | look-key <spec.json> <appearance.json> | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>] | grasp-render [object...] [--out=<dir>] | storyboard <storyboard.json> [--out=<dir>] [--repeat-of=<earlier run>] [--e2e=<e2e-report.json>]',
+    'usage: character.ts check <spec.json> [prop@version:hold ...] | contract <project> | plan <project> [--shot S] [--run=<runId>] | describe <text> --id=<id> --seed=<n> [--out=<spec.json>] | generate <spec.json> [--out=<dir>] [--no-views] [--force] [--repeat] | dress <body-dir> <appearance.json> [--force] | exchange <body-dir> [--out=<dir>] | benchmark <body.blend|dressed.blend|.glb> [--out=<dir>] [--quick] [--reference=<earlier run>] | e2e <run.json> [--out=<dir>] [--reference=<earlier benchmark dir>] | quality <appearance-dir> [--out=<dir>] [--samples=<n>] [--distances=a,b] [--lights=a,b] [--pose=stand|present|bind] [--e2e=<e2e-report.json>] [--reference=<earlier run>] [--review=<review.json>] | e2e-failures <spec.json> | variant <base.json> <variant.json> | history <spec.json> [--record] [--note=<text>] | rollback <spec.json> <version> [--out=<file>] | grasp <object> <intent> [handLength] | look-key <spec.json> <appearance.json> | legacy <character-id> | props [handLength] | artifacts [status|plan <key>...] [--index=<file>] | grasp-render [object...] [--out=<dir>] | storyboard <storyboard.json> [--out=<dir>] [--repeat-of=<earlier run>] [--e2e=<e2e-report.json>]',
   );
   process.exitCode = 2;
 }
