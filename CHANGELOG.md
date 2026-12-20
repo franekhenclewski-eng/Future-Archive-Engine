@@ -314,12 +314,14 @@ cycles engine changelogs.
 Work packages 2 to 10 of the Part VI plan (work package 1, the pipeline seams of ADR-044, is on `main` already). Each
 has an ADR in `docs/production/adr/` with the status "Accepted (draft)"; the register is in
 [docs/README.md](docs/README.md). The defaults named below are the committed ones. Engine versions are unchanged, apart
-from the physics contract (1.1.0, the Jolt adapter below); `package.json` stays 0.16.0.
+from the physics contract (1.1.0, the Jolt adapter below): the version bumps these changes call for (qc and cycles among
+them) are left to work package 11. `package.json` stays 0.16.0.
 
 - **Run lifecycle (WP2, [ADR-035](docs/production/adr/ADR-035-production-lifecycle.md)): a run moves only along the
-  transitions the lifecycle lists, and ends `completed` only with its evidence.** `transitionRun` refuses a transition
-  `RUN_TRANSITIONS` does not list, and `REQUIRED_EVIDENCE` names what a completed run must have recorded (QC, and since
-  WP6 the validated video). New run statuses `cancelled` and `interrupted`; a full disk ends a run `interrupted`.
+  transitions the lifecycle lists, and ends `succeeded` or `awaiting-approval` only with its evidence.** `transitionRun`
+  refuses a transition `RUN_TRANSITIONS` does not list, and `REQUIRED_EVIDENCE` names what such a run must have recorded
+  (QC; since WP6 the validated video, since WP7 the catalogue registration). A run can now end `cancelled` (the status
+  work package 1 declared; `interrupted` came with batch 1), and a full disk ends a run `interrupted`, not `failed`.
   `fae status` prints the production's phase first (`phase:` one of retired, in-production, interrupted, failed,
   cancelled, delivered, completed, review, ready, draft), and for a run in progress its heartbeat from `progress.json`.
   Commands refuse what the phase does not allow.
@@ -333,8 +335,8 @@ from the physics contract (1.1.0, the Jolt adapter below); `package.json` stays 
   accepts only `validate`, `preflight` or `render`. `fae produce`, `fae render` and `fae resume` exit 1 when the run
   ends `failed`, `interrupted` or `cancelled`. SIGHUP (a closed terminal) is still not handled.
 - **Preflight (WP3, [ADR-038](docs/production/adr/ADR-038-preflight.md)): a run checks what it needs before it renders
-  anything.** The new `preflight` stage writes `runs/<runId>/preflight.json`; every check runs, scoped to the stages the
-  run reaches.
+  anything.** The `preflight` stage (a stub since work package 1) now runs its checks and writes
+  `runs/<runId>/preflight.json`; every check runs, scoped to the stages the run reaches.
   `fae preflight <id> [--quality q] [--shot S] [--stop-after stage] [--frames png|none] [--audio mix|none] [--json]`
   runs the same checks with the run's options, renders nothing and exits 1 when the report blocks. What the installed
   ffmpeg can do comes from one place (`src/lib/media/capabilities.ts`). The disk plan gives each item its basis
@@ -346,8 +348,8 @@ from the physics contract (1.1.0, the Jolt adapter below); `package.json` stays 
   `reserveMB` 2048. `fae frames <id> [--quality q] [--fast] [--json]` lists the kept frames per shot and changes
   nothing; `fae render <id> --shot S --frames a-b` renders those kept frames of one shot again. A Three.js shot can
   resume from kept frames at draft and final after the seek-determinism gate. A shot encoded from its frames
-  (`encodeShotFromFrames`) uses x264 with the lookahead off for Three.js; Cycles keeps its encoder arguments. Activating
-  frame persistence is left to WP11.
+  (`encodeShotFromFrames`) turns x264's threaded lookahead off (`sync-lookahead=0`) for Three.js; Cycles keeps its
+  encoder arguments. Activating frame persistence is left to WP11.
 - **Jobs and scheduler (WP5, [ADR-036](docs/production/adr/ADR-036-job-model.md)): the render stage runs each shot as a
   job of an in-process scheduler.** `src/pipeline/jobs.ts` and `src/pipeline/scheduler.ts`; a job starts only once it
   holds every slot it needs, and a Cycles job is also admitted by memory. The run's journal is `jobs.json`,
@@ -365,17 +367,17 @@ from the physics contract (1.1.0, the Jolt adapter below); `package.json` stays 
 - **Output catalogue (WP7, [ADR-040](docs/production/adr/ADR-040-output-catalogue.md)): every finished film becomes an
   immutable, numbered version.** The catalogue (`src/pipeline/catalogue.ts`, `fae.catalogue/1`) is
   `projects/<id>/catalogue.json`, committed; the protected productions keep theirs in `output/<id>/catalogue.local.json`
-  until the open decision P6-O2. The new `register` stage writes `outputs/v<NNNN>-<quality>/` (the film as a hard link,
+  until the open decision P6-O2. The `register` stage now writes `outputs/v<NNNN>-<quality>/` (the film as a hard link,
   a preview, a poster, copies of the QC files and `manifest.json`), and a run is complete only once its film is
   registered. The 5 newest versions of each tier but final are kept; final and pinned versions are never pruned. New
   commands `fae catalogue list|show|verify|verify-file|check|backfill|receipt|confirm`;
   `fae approve <id> film [--version=<n>]` approves a catalogue version.
 - **Resources and retention (WP8, [ADR-043](docs/production/adr/ADR-043-resources-retention.md)): disk and memory are
   admitted per job, and what a run leaves behind can be cleaned.** A full disk is never retried and ends the run
-  `interrupted`. A run that keeps frames admits each job only when the free space, less a 2 GiB reserve
-  (`frames.reserveMB`), covers it. `jobs.json` records each job's peak resident memory, and
-  `runs/<runId>/render-report.json` (also copied into the version) sums the run up. A run sweeps the temporary files of
-  writers that have ended; preflight checks `resume.frames` and `resume.stale`.
+  `interrupted`. A render job that keeps its frames (every Cycles shot, and a Three.js shot with `--frames png`) starts
+  only when the free space, less a 2 GiB reserve (`frames.reserveMB`), covers them. `jobs.json` records each job's peak
+  resident memory, and `runs/<runId>/render-report.json` (also copied into the version) sums the run up. A run sweeps
+  the temporary files of writers that have ended; preflight checks `resume.frames` and `resume.stale`.
   `fae clean <id> [frames] [shots] [versions] [outbox] [--quality q] [--dry-run] [--yes] [--json]` frees disk space;
   without a category it only shows what each would free. The outbox rule matches a staged package to its send.
 - **Render configuration and downgrades (WP9, [ADR-042](docs/production/adr/ADR-042-quality-downgrades-metadata.md)): a
@@ -384,25 +386,28 @@ from the physics contract (1.1.0, the Jolt adapter below); `package.json` stays 
   `backend-fallback`, `identity-model-skipped`, `narration-scratch`, `audio-none`, `frames-none`, `master-skipped`,
   `upscale`. The new QC check `downgrades` warns about each, and blocks `backend-fallback`, `narration-scratch` and
   `audio-none` at final; an upscale is an error at final. Opt-ins, off by default and refused for ARCHIVE 001–003: MP4
-  tags (`delivery.metadata: ['fae-tags@1.0.0']`), a ProRes master (`delivery.outputs: ['master-prores@1.0.0']`) and the
-  poster time (`delivery.poster.at`). New productions get the defaults profile `new-production@1.2.0`.
+  tags (`delivery.metadata: 'fae-tags@1.0.0'`) and a ProRes master (`delivery.outputs: ['master-prores@1.0.0']`). The
+  poster time (`delivery.poster.at`, default 40 % of the film) is optional and allowed for every production. New
+  productions get the defaults profile `new-production@1.2.0`.
 - **Delivery by catalogue version (WP10, [ADR-041](docs/production/adr/ADR-041-delivery-transports.md)): a delivery is a
   new package of one version, never rewritten.** `fae deliver <id> [--version=<n>] [--json]`, with
   `--transport=local|outbox|github-artifact` and `--target=claude-file|claude-artifact`, writes
   `delivery/v<NNNN>-<time>-<6 hex>/` and records it `staged`; only a receipt
   (`fae catalogue receipt … --sent-sha256=<sha>`) or a person's confirmation (`fae catalogue confirm … --note "..."`)
-  moves it on. `fae deliver --verify <dir>` also decodes the media. `scripts/fetch-delivery-artifact.sh` fetches and
-  checks a CI artifact. CI: a manual `delivery` job (`workflow_dispatch` with `delivery=true`; the film is uploaded only
-  from a private repository, `FAE_REPOSITORY_PRIVATE`), and the `integration-render` job now runs eight Chromium test
-  files and fails on a skip. Scenario H (`docs/production/SCENARIO_H.md`) is not PASS: the final film was sent through
-  `outbox` to `claude-file` and awaits the person's confirmation; `local` and `claude-artifact` are NOT TESTED, and
-  `github-artifact` was not run (the film is BLOCKED on a public repository).
+  moves it on (for a `local` delivery, a clean `fae deliver --verify` of its package records it `automated`).
+  `fae deliver --verify <dir>` also decodes the media of a version package. `scripts/fetch-delivery-artifact.sh` fetches
+  and checks a CI artifact. CI: a manual `delivery` job (`workflow_dispatch` with `delivery=true`; the film is uploaded
+  only from a private repository, `FAE_REPOSITORY_PRIVATE`), and the `integration-render` job now runs eight Chromium
+  test files and fails on a skip. Scenario H (`docs/production/SCENARIO_H.md`) is not PASS: the final film was sent
+  through `outbox` to `claude-file` and awaits the person's confirmation; `local` and `claude-artifact` are NOT TESTED,
+  and `github-artifact` was not run (the film is BLOCKED on a public repository).
 
 ### Stage III Part VI: packages X1 to X13, X15, X16 and the Q1 rehearsal
 
-- **X1: Cycles scene diagnostics read the real scene.** Shot QC's `scene` check failed every Cycles shot as empty
-  before. An abort now stops a running Blender (SIGTERM, then SIGKILL after 3 s); this replaces "a Blender render
-  already running is not interrupted" in the render-stage entry under "Automated review of pull request 7".
+- **X1: Cycles scene diagnostics read the real scene.** QC's `scene` check (`src/engines/qc/checks.ts`) failed every
+  Cycles shot as an empty scene before (the diagnostics were placeholders). An abort now stops a running Blender
+  (SIGTERM, then SIGKILL after 3 s); this replaces "a Blender render already running is not interrupted" in the
+  render-stage entry under "Automated review of pull request 7".
 - **X2: character production contract (`fae.character.production/1`).** `inspectCharacters` and `prepareCharacters` in
   one place; not wired into a run yet (X17). [ADR-045](docs/production/adr/ADR-045-character-production-contract.md),
   `docs/production/CHARACTER_PIPELINE.md`.
@@ -452,11 +457,11 @@ from the physics contract (1.1.0, the Jolt adapter below); `package.json` stays 
 ### Stage III Part VI: what stays off, and what this release does not include yet
 
 - **Off by default or validation-only:** frame persistence (`frames.persist` is `none` on every tier; `--frames png` per
-  run); the ProRes master, MP4 tags and the poster time (opt-in, refused for ARCHIVE 001–003); `hevc` (refused, P6-O1);
-  `--audio none` (never approvable); the character plan (`FAE_CHARACTER_DETAIL`, default `disabled`); the continuity
-  check, `cameraContinuity` and `alphaStats` (commands and reports, not production QC); the character production
-  contract (not called by a run); the Jolt solver (`--solver jolt` only; Rapier stays the default); the `fail-fast`
-  policy (no option selects it); the `delivery` CI job (manual).
+  run); the ProRes master and MP4 tags (opt-in, refused for ARCHIVE 001–003); the poster time (optional); `hevc`
+  (refused, P6-O1); `--audio none` (never approvable); the character plan (`FAE_CHARACTER_DETAIL`, default `disabled`);
+  the continuity check, `cameraContinuity` and `alphaStats` (commands and reports, not production QC); the character
+  production contract (not called by a run); the Jolt solver (`--solver jolt` only; Rapier stays the default); the
+  `fail-fast` policy (no option selects it); the `delivery` CI job (manual).
 - **Not included:** X14 (renderer measurements on Blender 5.0.1), X17 (run wiring of X2, X12 and X13: the preparation
   call, a preflight check, the QC checks and the run records), X18 (architecture guards and the preflight boundary
   repair), X19 (scenario evidence A to F), X20 (one architecture overview, a generated map and the cross-stage
