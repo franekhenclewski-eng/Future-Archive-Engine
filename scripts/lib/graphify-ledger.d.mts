@@ -112,6 +112,10 @@ export type Row = {
   fixes: string[];
   /** Only the fix commits the cells name, before any note. */
   textFixes: string[];
+  /** Commits that a `Correction: not a fix of this finding: \`sha\`` note takes out of the fixes the cells name. */
+  notFixes: string[];
+  /** Every commit the cells name after "fixed in" or "fix", the corrected ones included. */
+  namedFixes: string[];
   tests: QuotedTests[];
   cleanup: boolean;
   groupSize: number;
@@ -258,7 +262,7 @@ export type CheckRun = {
   conclusion?: string | null;
   output?: { title?: string | null; summary?: string | null; text?: string | null };
 };
-/** Issues by P level, `unranked` bugs (no P level) and cleanups; `preexisting` ones are listed but not counted as found. */
+/** Issues by P level, `unranked` bugs (no P level) and cleanups; `preexisting`: how many of the bugs were in the code before the change (counted among them, not added). */
 export type Counts = Partial<Record<'P0' | 'P1' | 'P2' | 'P3' | 'unranked' | 'cleanup' | 'preexisting', number>>;
 export type CheckRunCoverage = {
   id?: number;

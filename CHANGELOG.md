@@ -162,6 +162,26 @@ X18 and the draft of X20), and the documentation package itself.
   finding names, and passed at `05fcf8f`, so those rows read VERIFIED by a `State:` note. P18-7 stays FIXED (HEAD's
   copy of its test file does not load before the fix, and the defect was in that file's own helper), and so do P18-12
   and P18-13, which name their tests without the file (P18-13's passes on the old code too); each row says why.
+- After the review of that merge:
+  - a note about another defect no longer counts as a fix of the row it is appended to. P18-2's "Later, at `8c71a93`"
+    note named the Rapier follow-up's commits `d8a10d8` and `8c71a93` after "fixed in", so the library read them as
+    fixes of the Jolt defect, and a repeat at a commit with `19711bb` but before those two read as a DUPLICATE, not
+    RECURRING (rules 7 and 9). The new Evidence form `Correction: not a fix of this finding: <commit>` takes them out;
+    `check` reports one that names a commit the row never names as a fix. P18-2's fixes read `19711bb` only;
+  - Graphify's "N preexisting" counts some of the bugs, not findings beside them (review 2 of pull request 4 lists two
+    P2 findings under "2 P2 bugs · 1 preexisting"). The Coverage line now reads "1 of them preexisting", and the lines
+    of `ded77a4` and `8f3155d`, which said "not counted", are read again so; review 6's intro says why P18-17 is one of
+    its four P2 rows;
+  - review 7 of pull request 18 (`12505af`, the merged head: no findings, 4 of 4 changed files, coverage incomplete) is
+    recorded with its Coverage line;
+  - P18-12, P18-13 and P18-15 got their SIMILAR links at the merges `3cb4bce` and `05fcf8f` without the note rule 6 asks
+    for; each Evidence now has a Correction that says so, rule 6 names every form of an appended note, and the history
+    test checks that appended text starts with one, for every ledger version from the baseline and each version a merge
+    brought in (those three appends are the only exceptions it lets through);
+  - the recurrence guard has a test for a match of score 2 (same file and symbol, or same file and claim words): a
+    guard that asked for a score of 3 fails it;
+  - `tests/fixtures/engine-surface.json` and `docs/architecture/architecture-map.json` name the audio contract 1.1.0
+    (`VoiceRecordings`), which the merged audio engine declares; `npm run check` failed on both.
 
 ### Rapier restore refuses a snapshot of another world (follow-up of P18-2)
 

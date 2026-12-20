@@ -646,6 +646,34 @@ describe('Graphify ledger: recurrence and claims', () => {
     expect(r.m.byId.get('U-1')?.relationKinds[0].kind).toBe('STALE_OR_DUPLICATE_REPORT (fixed defect re-raised)');
   });
 
+  it('a Correction takes a commit that fixes another defect out of the fixes, so a repeat after the fix must still be RECURRING', () => {
+    // P18-2's Evidence says "Later, at `8c71a93`: that follow-up is fixed in `d8a10d8` … and `8c71a93`" about the Rapier
+    // follow-up, a defect outside the finding. Read as fixes of the row, those commits made rule 9 wait for them: a
+    // DUPLICATE that holds at a commit with the row's own fix but not with the follow-up's was no longer refused.
+    const spec = (ev: string): Spec => ({
+      reviews: [
+        { pr: 1, sha: 'c1c1c1c', intro: [COV()], rows: [R('T-1', 'STILL_OPEN', ev)] },
+        { pr: 2, sha: 'c4c4c4c', intro: [COV()], rows: [R('U-1', 'STILL_OPEN; DUPLICATE of T-1')] },
+      ],
+      open: ['U-1'],
+    });
+    const followUp = 'fixed in `c2c2c2c`. Later, at `aaaaaaa`: that follow-up is fixed in `aaaaaaa`';
+    const uncorrected = run(spec(followUp));
+    expect(uncorrected.m.byId.get('T-1')?.fixes).toEqual(['c2c2c2c', 'aaaaaaa']);
+    expectNot(uncorrected.problems, /RECURRING of T-1, not a DUPLICATE/);
+    const corrected = run(spec(`${followUp}. Correction: not a fix of this finding: \`aaaaaaa\` (it mends the follow-up)`));
+    expect(corrected.m.byId.get('T-1')?.fixes).toEqual(['c2c2c2c']);
+    expect(corrected.m.byId.get('T-1')?.notFixes).toEqual(['aaaaaaa']);
+    expectHas(corrected.problems, /U-1: holds at c4c4c4c, which already contains the fix of T-1: that is RECURRING of T-1, not a DUPLICATE/);
+    // several commits, with a comma and "and"; the row's own fix stays
+    const two = run(spec('fixed in `c2c2c2c`, `c3c3c3c` and `aaaaaaa`. Correction: not a fix of this finding: `c3c3c3c` and `aaaaaaa`'));
+    expect(two.m.byId.get('T-1')?.fixes).toEqual(['c2c2c2c']);
+    // negative control: a Correction that names a commit the row never names as a fix is reported
+    expectHas(run(spec(`${followUp}. Correction: not a fix of this finding: \`c3c3c3c\``)).problems, /T-1: "Correction: not a fix of this finding" names c3c3c3c, which the row never names as a fix/);
+    // the real ledger: P18-2's fix is 19711bb alone, so a repeat of the Jolt restore defect at 0a66ef9 must be RECURRING
+    expect(L.rows(fs.readFileSync(LEDGER, 'utf8')).find((r) => r.id === 'P18-2')?.fixes).toEqual(['19711bb']);
+  });
+
   it('a DUPLICATE with no class of its own is undecided (DETECTED), never its target state, and is rejected', () => {
     const spec = (cls: string, target = WITH_TEST): Spec => ({
       reviews: [
@@ -725,6 +753,34 @@ describe('Graphify ledger: recurrence and claims', () => {
     const sep = run({ ...three, recurring: [{ claim: 'c', ids: ['T-1', 'T-2', 'T-3'], relation: 'separate defects' }] });
     expect(sep.problems).toEqual([]);
     expect(sep.m.defects.length).toBe(2);
+  });
+
+  it('the recurrence guard flags a match of score 2 (same file and symbol, or same file and claim words), not one of score 1', () => {
+    // every link the guard asked for in pull request 18 (P18-12, P18-13, P18-15) was a score-2 match: same file, same symbol
+    const old = R('G-1', 'FALSE_POSITIVE', 'x', 'n/a', '`src/lock.ts`:10, `createWhole`', 'the lock directory is taken over while its owner is alive');
+    const spec = (where: string, finding: string): Spec => ({
+      reviews: [
+        { pr: 7, sha: 'c1c1c1c', intro: [COV()], rows: [old] },
+        { pr: 18, sha: 'c4c4c4c', intro: [COV(), 'Severity: P18-1 P2.'], rows: [R('P18-1', 'FALSE_POSITIVE', 'x', 'n/a', where, finding)] },
+      ],
+    });
+    const score = (s: Spec) => {
+      const { m } = run(s);
+      const q = m.byId.get('P18-1');
+      return q ? L.candidates(m, q).map((c) => [c.row.id, c.score, c.why]) : [];
+    };
+    const fileSymbol = spec('`src/lock.ts`:40, `createWhole`', 'a partial write leaves an empty marker behind');
+    expect(score(fileSymbol)).toEqual([['G-1', 2, 'same file, same symbol']]);
+    expectHas(run(fileSymbol).problems, /P18-1 matches G-1 \(same file, same symbol; FALSE_POSITIVE\): link it/);
+    const fileWords = spec('`src/lock.ts`:40, `releaseLock`', 'the lock directory is taken over while its owner is still alive');
+    expect(score(fileWords).map(([id, n]) => [id, n])).toEqual([['G-1', 2]]);
+    expectHas(run(fileWords).problems, /P18-1 matches G-1 \(same file, claim words 0\.\d+; FALSE_POSITIVE\): link it/);
+    // a link answers it
+    fileSymbol.reviews[1].rows = [R('P18-1', 'FALSE_POSITIVE; SIMILAR to G-1', 'x', 'n/a', '`src/lock.ts`:40, `createWhole`', 'a partial write leaves an empty marker behind')];
+    expectNot(run(fileSymbol).problems, /matches G-1/);
+    // negative controls, score 1: the same file alone, or the claim words alone in another file
+    expectNot(run(spec('`src/lock.ts`:40, `releaseLock`', 'a partial write leaves an empty marker behind')).problems, /matches G-1/);
+    expectNot(run(spec('`src/other.ts`:40, `createWhole`', 'the lock directory is taken over while its owner is still alive')).problems, /matches G-1/);
   });
 
   it('forward IDs are P<pr>-<n>; the recurrence guard flags an unlinked match, history is grandfathered', () => {
@@ -980,7 +1036,7 @@ describe('Graphify ledger: coverage from a check run and a summary review', () =
     expect(L.checkRunCoverage([verdict])?.status).toBe('completed');
   });
 
-  it('counts an unranked bug among the issues found, and names a preexisting one without counting it', () => {
+  it('counts an unranked bug among the issues found, and names a preexisting one among the bugs, not beside them', () => {
     const c = L.checkRunCoverage([
       run1({
         summary: '1 P2, 1 P3 bugs, 1 unranked · 1 preexisting · 2 cleanup suggestions\n\n5 not re-checked · Review 3',
@@ -990,10 +1046,24 @@ describe('Graphify ledger: coverage from a check run and a summary review', () =
     expect(c?.counts).toEqual({ P2: 1, P3: 1, unranked: 1, preexisting: 1, cleanup: 2 });
     const counted = Object.entries(c?.counts ?? {}).reduce((n, [k, v]) => n + (k === 'preexisting' ? 0 : (v ?? 0)), 0);
     expect(counted).toBe(c?.findings);
-    expect(L.countsText(c?.counts)).toBe('1 P2, 1 P3, 1 unranked bugs, 2 cleanup suggestions, 1 preexisting, not counted');
-    expect(L.coverageLine({ ...c, status: c?.status })).toContain('findings 5 (1 P2, 1 P3, 1 unranked bugs, 2 cleanup suggestions, 1 preexisting, not counted);');
+    expect(L.countsText(c?.counts)).toBe('1 P2, 1 P3, 1 unranked bugs, 1 of them preexisting, 2 cleanup suggestions');
+    expect(L.coverageLine({ ...c, status: c?.status })).toContain('findings 5 (1 P2, 1 P3, 1 unranked bugs, 1 of them preexisting, 2 cleanup suggestions);');
     // negative control: the words outside the count line are not counts
     expect(L.checkRunCoverage([run1({ summary: '2 P2 bugs', text: 'An unranked list of 9 preexisting notes.' })])?.counts).toEqual({ P2: 2 });
+  });
+
+  it('a preexisting bug is one of the bugs counted (review 2 of pull request 4), never an extra finding', () => {
+    // Recorded text of review 2 of pull request 4 (8f3155d): the check run counts "2 P2 bugs · 1 preexisting" and
+    // "2 issues found", and the summary review for that commit reads "2 bugs (1 preexisting)" above exactly two P2
+    // findings (H4-3 and H4-4). The words used to read "1 preexisting, not counted", as if a third finding stood beside
+    // the two, which made "4 P2 bugs · 1 preexisting" (review 6 of pull request 18) look like five findings.
+    const c = L.checkRunCoverage([run1({ summary: '2 P2 bugs · 1 preexisting\n\n2 not re-checked · Review 2', text: '**Code review:** the investigation completed. 2 issues found.' })]);
+    expect(c?.findings).toBe(2);
+    expect(c?.counts).toEqual({ P2: 2, preexisting: 1 });
+    expect(L.countsText(c?.counts)).toBe('2 P2 bugs, 1 of them preexisting');
+    expect(L.countsText({ P2: 4, preexisting: 1 })).toBe('4 P2 bugs, 1 of them preexisting');
+    expect(L.countsText({ preexisting: 1 })).toBe('1 preexisting');
+    expect(L.countsText({ P1: 1, P2: 7, P3: 1, preexisting: 1, cleanup: 2 })).toBe('1 P1, 7 P2, 1 P3 bugs, 1 of them preexisting, 2 cleanup suggestions');
   });
 
   it('reads a summary review only while its footer names the commit', () => {
@@ -1483,6 +1553,39 @@ function rewrites(older: string, head: string): string[] {
   return out;
 }
 
+/** Text appended to a row starts with a note (rule 6): `Later:` or `State:` in Classification, "Later, at" or "Correction:" in Evidence. */
+const NOTE_START = {
+  classification: /^\s*(?:Later|State): /,
+  evidence: /^[.;,]?\s*(?:Later, at `[0-9a-f]{7,40}`:|Correction:)/,
+} as const;
+/**
+ * Appends made with no note before this rule was checked: the SIMILAR links that `npm run graphify -- check` asked for,
+ * appended at the merges `3cb4bce` (P18-12, P18-13) and `05fcf8f` (P18-15) with a "Link (2026-12-20)" Evidence note.
+ * Each row's Evidence has a Correction that says so. Only these exact appends are let through.
+ */
+const UNMARKED_APPENDS: Record<string, string[]> = {
+  'P18-12': ['; SIMILAR to P18-11', '. Link (2026-12-20): SIMILAR to P18-11,'],
+  'P18-13': ['; SIMILAR to P18-11 and P18-12', '. Link (2026-12-20): SIMILAR to P18-11 and P18-12,'],
+  'P18-15': ['; SIMILAR to P18-11, P18-12 and P18-13', '. Link (2026-12-20): SIMILAR to P18-11, P18-12 and P18-13,'],
+};
+
+/** Text appended to a row of an older ledger version in `head` that does not start with a note (rule 6). */
+function unmarkedAppends(older: string, head: string, allowed: Record<string, string[]> = {}): string[] {
+  const now = new Map(L.rows(head).map((r) => [r.id, r]));
+  const out: string[] = [];
+  for (const r of L.rows(older)) {
+    const h = now.get(r.id);
+    if (!h) continue; // a removed row is reported by rewrites()
+    for (const k of ['classification', 'evidence'] as const) {
+      if (!h[k].startsWith(r[k])) continue; // so is a rewritten cell
+      const added = h[k].slice(r[k].length);
+      if (!added.trim() || NOTE_START[k].test(added) || (allowed[r.id] ?? []).some((a) => added.startsWith(a))) continue;
+      out.push(`${r.id}: ${k} appended without a note ("${added.trim().slice(0, 40)}")`);
+    }
+  }
+  return out;
+}
+
 describe('Graphify ledger: history from the baseline (needs the git history; CI checks out all of it)', () => {
   const isShallow = shallow();
   const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 2 ** 20 });
@@ -1497,6 +1600,21 @@ describe('Graphify ledger: history from the baseline (needs the git history; CI 
     expect(rewrites(older, rowsOf(R('B-1', 'STILL_OPEN', 'fixed in `c2c2c2c`', 'yes', '`src/a.ts`:1', 'y'), R('B-2', 'FALSE_POSITIVE')))).toEqual(['B-1: Finding changed']);
     expect(rewrites(older, rowsOf(R('B-1', 'STILL_OPEN', 'fixed in `c9c9c9c`', 'yes', '`src/a.ts`:1', 'x'), R('B-2', 'FALSE_POSITIVE')))).toEqual(['B-1: evidence not only appended to']);
     expect(rewrites(older, rowsOf(R('B-1', 'STILL_OPEN', 'fixed in `c2c2c2c`', 'no', '`src/a.ts`:1', 'x'), R('B-2', 'FALSE_POSITIVE')))).toEqual(['B-1: Resolved yes -> no']);
+    // rule 6: what is appended starts with a note
+    const appended = (cls: string, ev: string) => unmarkedAppends(older, rowsOf(R('B-1', 'STILL_OPEN', ev, 'yes', '`src/a.ts`:1', 'x'), R('B-2', cls)));
+    expect(appended('FALSE_POSITIVE Later: FALSE_POSITIVE at `c3c3c3c`; SIMILAR to B-1', 'fixed in `c2c2c2c`. Later, at `c3c3c3c`: y. Correction: z')).toEqual([]);
+    expect(appended('FALSE_POSITIVE State: VERIFIED at `c3c3c3c` (y)', 'fixed in `c2c2c2c` Correction: z')).toEqual([]);
+    expect(appended('FALSE_POSITIVE; SIMILAR to B-1', 'fixed in `c2c2c2c`. Link (2026-12-20): SIMILAR to B-2, y')).toEqual([
+      'B-1: evidence appended without a note (". Link (2026-12-20): SIMILAR to B-2, y")',
+      'B-2: classification appended without a note ("; SIMILAR to B-1")',
+    ]);
+    // the exact appends of the allowed list pass, and nothing else of the same rows
+    expect(
+      unmarkedAppends(older, rowsOf(R('B-1', 'STILL_OPEN', 'fixed in `c2c2c2c`', 'yes', '`src/a.ts`:1', 'x'), R('B-2', 'FALSE_POSITIVE; SIMILAR to B-1')), { 'B-2': ['; SIMILAR to B-1'] }),
+    ).toEqual([]);
+    expect(
+      unmarkedAppends(older, rowsOf(R('B-1', 'STILL_OPEN', 'fixed in `c2c2c2c`', 'yes', '`src/a.ts`:1', 'x'), R('B-2', 'FALSE_POSITIVE; DUPLICATE of B-1')), { 'B-2': ['; SIMILAR to B-1'] }),
+    ).toHaveLength(1);
   });
 
   it.skipIf(isShallow)('the baseline is the commit that added the Metrics block, and an ancestor of HEAD', () => {
@@ -1505,13 +1623,42 @@ describe('Graphify ledger: history from the baseline (needs the git history; CI 
     expect(() => git('merge-base', '--is-ancestor', BASELINE, 'HEAD')).not.toThrow();
   });
 
-  it.skipIf(isShallow)('every version of the ledger from the baseline on is append-only against HEAD', () => {
+  it.skipIf(isShallow)('every version of the ledger from the baseline on, and each one a merge brought in, is append-only against HEAD', () => {
     const head = fs.readFileSync(LEDGER, 'utf8');
     const versions = [BASELINE, ...git('rev-list', '--ancestry-path', `${BASELINE}..HEAD`, '--', LEDGER).split('\n').filter(Boolean)];
     // each text keeps its own commit, so a problem is labelled with the version it was found in
     const texts = versions.map((c) => ({ c, t: git('show', `${c}:${LEDGER}`) })).filter((v) => v.t.includes(L.METRICS_BEGIN));
     expect(texts.length).toBeGreaterThanOrEqual(1);
-    expect(texts.flatMap((v) => rewrites(v.t, head).map((p) => `${v.c.slice(0, 7)}: ${p}`))).toEqual([]);
+    // the ledger a merge brought in from a line that does not hold the baseline (pull request 18's head, part6-int2):
+    // the merge must keep its rows too, and append to them only by notes
+    const graph = git('rev-list', '--ancestry-path', '--parents', `${BASELINE}..HEAD`)
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => l.split(' '));
+    const onPath = new Set([BASELINE, ...graph.map((g) => g[0])]);
+    // (a parent that the baseline already holds is older than the rule, and is left out)
+    const beforeBaseline = (c: string) => {
+      try {
+        git('merge-base', '--is-ancestor', c, BASELINE);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const mergedIn = [...new Set(graph.flatMap((g) => g.slice(1)).filter((p) => !onPath.has(p) && !beforeBaseline(p)))].flatMap((c) => {
+      try {
+        return [{ c, t: git('show', `${c}:${LEDGER}`) }];
+      } catch {
+        return []; // that line has no ledger
+      }
+    });
+    expect(mergedIn.map((v) => v.c.slice(0, 7))).toEqual(expect.arrayContaining(['82db1df', '0a66ef9']));
+    const all = [...texts, ...mergedIn];
+    expect(all.flatMap((v) => rewrites(v.t, head).map((p) => `${v.c.slice(0, 7)}: ${p}`))).toEqual([]);
+    expect(all.flatMap((v) => unmarkedAppends(v.t, head, UNMARKED_APPENDS).map((p) => `${v.c.slice(0, 7)}: ${p}`))).toEqual([]);
+    // the merges of this line so far brought in 0a66ef9 (pull request 18) and 82db1df (part6-int2); without the allowed
+    // list their SIMILAR links are reported
+    expect(mergedIn.flatMap((v) => unmarkedAppends(v.t, head)).length).toBeGreaterThanOrEqual(6);
     // negative control: the baseline version against a HEAD whose P15-4 Evidence lost its Correction
     const p154 = L.rows(head).find((r) => r.id === 'P15-4');
     expect(p154?.evidence).toContain('Correction:');
