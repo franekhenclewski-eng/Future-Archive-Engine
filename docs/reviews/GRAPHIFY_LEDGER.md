@@ -41,17 +41,16 @@ checks the format of this file.
   this ledger's; our replies to reviews 14 and 15, posted on 2026-12-18, use them, and those to review 16, posted the
   same day, name each finding by its claim and line instead. P15-n are the findings of pull request 15, numbered by
   this ledger in the order of Graphify's list; our comment on that pull request uses them. P11-n to P14-n are the
-  findings of Dependabot's pull requests 11 to 14, numbered the same way (pull request 10 has none); no reply on GitHub
-  uses them yet. P16-n are the findings of pull request 16, numbered the same way; our comment on that pull request uses
-  them.
+  findings of Dependabot's pull requests 11 to 14, numbered the same way (pull request 10 has none); our replies in
+  their threads, posted on 2026-12-18, use them. P16-n are the findings of pull request 16, numbered the same way; our
+  comment on that pull request uses them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
-  what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note
-  is a classification made afterwards for this ledger, with evidence taken at the commit it names (the code of
-  `1ec0dc8` for the notes of 2026-12-18; for a NEEDS_REPRODUCTION, the sources searched that day); it has not been
-  posted as a reply. The rows of pull requests 11 to 14 are the exception: no reply has been posted in their threads
-  yet, so their classification is this ledger's, made at the reviewed heads, and the replies are to give the same
-  (see "Open").
+  what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
+  a classification made afterwards for this ledger, with evidence taken at the commit it names (the code of `1ec0dc8`
+  for the notes of 2026-12-18; for a NEEDS_REPRODUCTION, the sources searched that day); it has not been posted as a
+  reply. The rows of pull requests 11 to 14 were classified by this ledger at the reviewed heads; the replies posted
+  in their threads on 2026-12-18 give the same classifications (see "Open").
 - **Evidence**: the fix commit and its regression test, or the test or probe that pins a false positive. Test titles
   are quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`;
   those in review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull
@@ -68,9 +67,9 @@ checks the format of this file.
 
 - The reviews of pull requests 1 to 16: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14
-  (`f2cdd18`, `bb34f81`, `332ef59`, `3b72502`, `1490009`) and review 1 of PR #16 (`7aed1d0`): 218 findings as Graphify
-  counted them, in 184 rows. A row is one distinct finding (a row whose text is lost may hold a group); a repeat of it
-  in a later review of the same pull request is named in that review's header and in the row.
+  (`f2cdd18`, `bb34f81`, `332ef59`, `3b72502`, `1490009`) and reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`): 218
+  findings as Graphify counted them, in 184 rows. A row is one distinct finding (a row whose text is lost may hold a
+  group); a repeat of it in a later review of the same pull request is named in that review's header and in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
   and PR #6 descriptions). They were not raised in a pull request review.
 
@@ -111,6 +110,15 @@ Dependency updates: the v7 action pins, prettier, tsx and vite (it supersedes De
 and the declined updates of pull requests 12 to 14. Graphify's first request, posted in the same second the pull
 request was opened, started no review; a second request did. Our triage is in the pull request comment
 [7857071608](https://github.com/franekhenclewski-eng/future-archive-engine/pull/16#issuecomment-7857071608).
+
+### Review 2 of `8fd26e6`
+
+Reviewed SHA `8fd26e65b616dce0a56e8fc7f70548dd283344aa`, started by the push of `8fd26e6` (our request 7857101230,
+posted before that push, got no new review). The summary review 6420009371 was rewritten for it; check run
+155558899362 ("Graphify", success): 5/5, "looks safe to merge", high impact, no finding. It reviewed only what changed
+since `7aed1d0`: 1 of 1 changed source file (`package-lock.json`), 5 non-source files not reviewed, 2 changed files
+not reviewed again, and P16-1 not re-checked (fixed in `274657e`). Tests were not run by Graphify and the changed code
+had no formal proof. The pull request was merged as `b4047b0` on 2026-12-20. No findings.
 
 ### Review 1 of `7aed1d0`
 
@@ -250,11 +258,11 @@ run 155360567866 (3/5, "review before merging"); its formal verification did not
 
 ## Pull request 11
 
-Dependabot's group update of playwright (1.63.0 to 1.66.0), prettier (3.10.2 to 3.10.3), tsx (4.23.15 to 4.23.16)
-and vite (8.4.1 to 8.4.4), open and not merged. Its CI fails at the dependency gate (`static-and-unit` jobs
-155360445677 and 155361717682). The pull request that adds these rows takes prettier, tsx and vite: Dependabot's commit
-as `66283f2`, `204af68` keeping playwright at 1.63.0, and `f13564f` regenerating `docs/DEPENDENCIES.md`. Playwright
-1.66 waits for the owner's decision.
+Dependabot's group update of playwright (1.63.0 to 1.66.0), prettier (3.10.2 to 3.10.3), tsx (4.23.15 to 4.23.16) and
+vite (8.4.1 to 8.4.4), not merged: closed on 2026-12-20 as superseded by pull request 16 (comment 7881605528). Its CI
+failed at the dependency gate (`static-and-unit` jobs 155360445677 and 155361717682). The pull request that adds these
+rows takes prettier, tsx and vite: Dependabot's commit as `66283f2`, `204af68` keeping playwright at 1.63.0, and
+`f13564f` regenerating `docs/DEPENDENCIES.md`. Playwright 1.66 waits for the owner's decision.
 
 ### Review of `bb34f81`
 
@@ -265,18 +273,19 @@ run 155360462307 (3/5, "review before merging"); its formal verification did not
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
 | P11-1 | `package.json`:40, `chromium.launch` (playwright 1.66.0) | Playwright 1.66 looks for a Chromium build that cloud sessions do not have, so a render there fails when it launches the browser | STILL_OPEN | At `bb34f81` playwright-core 1.66.0 expects Chromium revision 1259 (160.0.8195.19, its `browsers.json`), while cloud sessions provide revision 1243 in `/opt/pw-browsers` with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` (both read on 2026-12-18). With 1.66 installed, `chromium.launch()` fails ("Executable doesn't exist" for `chromium_headless_shell-1259`) and `tests/runtime-session.test.ts` skips its real-Chromium case (4 passed and 1 skipped, against 5 passed with 1.63), so the check stays green. `scripts/setup.sh` does install a missing build, as Graphify's evidence notes: `npx playwright install chromium` ignores `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`, and with 1.66.0 in a cloud session on 2026-12-18 it downloaded revision 1259 in 15 s (about 720 MB on disk), after which `chromium.launch()` succeeded; the defect holds for a session that runs `npm ci` without the script. CI installs its own Chromium and is not affected. Not taken: `204af68` keeps playwright at 1.63.0, so the defect does not reach `main`; keeping the pin, or taking 1.66 with that download in every fresh session and a render comparison (Chromium 153 to 160, or 161 with 1.66.1), is the owner's decision | [r4981652623](https://github.com/franekhenclewski-eng/future-archive-engine/pull/11#discussion_r4981652623) | no |
-| P11-2 | `package.json`:40 (the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old versions, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `bb34f81` both `static-and-unit` jobs (155360445677, 155361717682) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), while the lock rules pass there (`--check-lock`, 184 entries). Fixed in `f13564f` (`node scripts/deps-report.mjs --write` after prettier 3.10.3, tsx 4.23.16 and vite 8.4.4, with playwright at 1.63.0): the full gate passes with it (184 entries, inventory up to date). The gate's test `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" pins the failure. See "Recurring claims" | [r4981652630](https://github.com/franekhenclewski-eng/future-archive-engine/pull/11#discussion_r4981652630) | no |
+| P11-2 | `package.json`:40 (the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old versions, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `bb34f81` both `static-and-unit` jobs (155360445677, 155361717682) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), while the lock rules pass there (`--check-lock`, 184 entries). Fixed in `f13564f` (`node scripts/deps-report.mjs --write` after prettier 3.10.3, tsx 4.23.16 and vite 8.4.4, with playwright at 1.63.0): the full gate passes with it (184 entries, inventory up to date). The gate's test `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" pins the failure. See "Recurring claims". Later, at `b4047b0`: our replies 4984651448 (the classification) and 4991657169 (the fix is on `main` in the merge `b4047b0` of pull request 16) are in the thread, and the thread is resolved (2026-12-20) | [r4981652630](https://github.com/franekhenclewski-eng/future-archive-engine/pull/11#discussion_r4981652630) | yes |
 
 ## Pull request 10
 
 Dependabot's update of the three action pins in `.github/workflows/ci.yml` (actions/checkout 4.4.0 to 7.0.1,
-actions/setup-node 4.4.0 to 7.2.0, actions/upload-artifact 4.6.2 to 7.0.2), head `f2cdd18`, open and not merged; its CI
-passed. Graphify's summary review 6415986893 of `f2cdd18` (check run 155360184254: 5/5, "looks safe to merge", low
-impact) reported no finding. Its code graph was out of date (last indexed `d3a7b7e`, 41 commits behind the base), and
-its formal verification did not run. It did not report that the pull request leaves the nine version comments at the
-v4 releases (`# v4 (v4.4.0)` on a v7 pin): Dependabot rewrites a comment only when it ends with the old version, so it
-never updates that form. The pull request that adds these rows takes the same three pins with exact-release comments
-(`# v7.0.1`, `# v7.2.0`, `# v7.0.2`), and `tests/ci-workflow.test.ts` now requires that form. No findings.
+actions/setup-node 4.4.0 to 7.2.0, actions/upload-artifact 4.6.2 to 7.0.2), head `f2cdd18`, not merged: closed on
+2026-12-20 as superseded by pull request 16 (comment 7881605833); its CI passed. Graphify's summary review 6415986893
+of `f2cdd18` (check run 155360184254: 5/5, "looks safe to merge", low impact) reported no finding. Its code graph was
+out of date (last indexed `d3a7b7e`, 41 commits behind the base), and its formal verification did not run. It did not
+report that the pull request leaves the nine version comments at the v4 releases (`# v4 (v4.4.0)` on a v7 pin):
+Dependabot rewrites a comment only when it ends with the old version, so it never updates that form. The pull request
+that adds these rows takes the same three pins with exact-release comments (`# v7.0.1`, `# v7.2.0`, `# v7.0.2`), and
+`tests/ci-workflow.test.ts` now requires that form. No findings.
 
 ## Pull request 9
 
@@ -736,16 +745,18 @@ Reviewed SHA `f4f8f9c1c920c5a86485f8e850d5f4ce3339dcc3`. Summary review 63197286
 ## Open
 
 Every finding above with no recorded classification, a STILL_OPEN with no fix, NEEDS_REPRODUCTION or an unresolved
-thread. Apart from the five threads of Dependabot's pull requests 11 to 14, which have no reply and are unresolved
-(checked read-only on 2026-12-18), no inline thread is unresolved. P11-2 is fixed in `f13564f`, P11-1 is not taken
-(playwright stays at 1.63.0) and waits for the owner, and P12-1, P13-1 and P14-1 hold at their heads, whose updates
-are declined; each leaves this list with a reply in its thread and the thread resolved. The seven threads of review 14, that of R15-1 of review 15 and the four of
-review 16 of PR #7 have replies and are resolved (checked read-only on 2026-12-18), so R15-1 has left this list, and no
-finding of review 16 entered it. The rows of PR #6 and PR #7 classified later at `1ec0dc8` as FIXED_LATER (with a fix
-in this history) or FALSE_POSITIVE have left this list, and so have PR7-2, PR1-1 and C-24 item 6, reproduced at HEAD
-and fixed in `4eb1048`, `d6e14f3` and `b16177e`, and R15-2, fixed in `2fbd3d9`. R8-P1-production-447 and R10 are
-reproduced at HEAD with no fix in this history, and C-24 item 16 waits for the owner's decision; C-23, PR7-5, PR7-6,
-PR7-7 and S11-8 are still without their text.
+thread. Apart from the four threads of P11-1, P12-1, P13-1 and P14-1, which have our replies (2026-12-18) and stay
+unresolved until the owner decides, no inline thread is unresolved. P11-2 is fixed in `f13564f`, on `main` since the
+merge `b4047b0` of pull request 16; its thread has the reply and is resolved, so it has left this list (2026-12-20).
+P11-1 is not taken (playwright stays at 1.63.0) and waits for the owner, and P12-1, P13-1 and P14-1 hold at their
+heads, whose updates are declined; each leaves this list once the owner decides and its thread is resolved. The seven
+threads of review 14, that of R15-1 of review 15 and the four of review 16 of PR #7 have replies and are resolved
+(checked read-only on 2026-12-18), so R15-1 has left this list, and no finding of review 16 entered it. The rows of PR
+#6 and PR #7 classified later at `1ec0dc8` as FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left
+this list, and so have PR7-2, PR1-1 and C-24 item 6, reproduced at HEAD and fixed in `4eb1048`, `d6e14f3` and
+`b16177e`, and R15-2, fixed in `2fbd3d9`. R8-P1-production-447 and R10 are reproduced at HEAD with no fix in this
+history, and C-24 item 16 waits for the owner's decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their
+text.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
@@ -759,8 +770,7 @@ PR7-7 and S11-8 are still without their text.
 | R10 | 7 | `d771c79` | STILL_OPEN: reproduced at HEAD (through the API only); no fix in this history. The fix, `e591ed3` with the review fixes of `2e5c6f9`, is on the Part VI branch `part6-integration` | The merge of `part6-integration` into `main`, then the fix and its tests recorded in the row |
 | S11-8 | 7 | `81dd6bd` | NEEDS_REPRODUCTION; the text of 1 finding is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | C14 | 7 | `46cbd1e` | STILL_OPEN (cleanup) at HEAD, not applied: the repeated same-host check changes no behaviour | The cleanup (`staleDirLock` calling `bootsDiffer` directly) with the tests passing, or the owner's decision to keep both checks |
-| P11-1 | 11 | `bb34f81` | STILL_OPEN at the reviewed head; not taken (`204af68` keeps playwright at 1.63.0); the inline thread has no reply and is unresolved | The owner's decision: keep the 1.63.0 pin (then a reply in the thread and the thread resolved, with pull request 11 closed or superseded), or take playwright 1.66 with the Chromium build `scripts/setup.sh` then downloads (revision 1259 for 1.66.0, 1260 for 1.66.1) and a render comparison |
-| P11-2 | 11 | `bb34f81` | Fixed in `f13564f`, but the inline thread has no reply and is unresolved | A reply in the thread naming `f13564f` once the pull request that carries it is open, then the thread resolved |
-| P12-1 | 12 | `332ef59` | STILL_OPEN at the reviewed head; not fixed, the update is declined (7.0.2 fails the typecheck); the inline thread has no reply and is unresolved | The owner's decision: pull request 12 closed, or TypeScript 7.1 taken in its own change with its regenerated inventory and the full check; then a reply in the thread and the thread resolved |
-| P13-1 | 13 | `3b72502` | STILL_OPEN at the reviewed head; not fixed, the update is declined (font loading and caption layout); the inline thread has no reply and is unresolved | The owner's decision: pull request 13 closed, or an opentype.js 2 migration with its regenerated inventory and the caption-layout test; then a reply in the thread and the thread resolved |
-| P14-1 | 14 | `1490009` | STILL_OPEN at the reviewed head; not fixed, the update is declined (Node 22 runtime); the inline thread has no reply and is unresolved | The owner's decision: pull request 14 closed, or Node types that match the runtime taken with their regenerated inventory; then a reply in the thread and the thread resolved |
+| P11-1 | 11 | `bb34f81` | STILL_OPEN at the reviewed head; not taken (`204af68` keeps playwright at 1.63.0); the inline thread has our reply 4984651176 and stays unresolved | The owner's decision: keep the 1.63.0 pin (then a reply in the thread and the thread resolved, with pull request 11 closed or superseded), or take playwright 1.66 with the Chromium build `scripts/setup.sh` then downloads (revision 1259 for 1.66.0, 1260 for 1.66.1) and a render comparison |
+| P12-1 | 12 | `332ef59` | STILL_OPEN at the reviewed head; not fixed, the update is declined (7.0.2 fails the typecheck); the inline thread has our reply 4984651698 and stays unresolved | The owner's decision: pull request 12 closed, or TypeScript 7.1 taken in its own change with its regenerated inventory and the full check; then a reply in the thread and the thread resolved |
+| P13-1 | 13 | `3b72502` | STILL_OPEN at the reviewed head; not fixed, the update is declined (font loading and caption layout); the inline thread has our reply 4984651921 and stays unresolved | The owner's decision: pull request 13 closed, or an opentype.js 2 migration with its regenerated inventory and the caption-layout test; then a reply in the thread and the thread resolved |
+| P14-1 | 14 | `1490009` | STILL_OPEN at the reviewed head; not fixed, the update is declined (Node 22 runtime); the inline thread has our reply 4984652170 and stays unresolved | The owner's decision: pull request 14 closed, or Node types that match the runtime taken with their regenerated inventory; then a reply in the thread and the thread resolved |
