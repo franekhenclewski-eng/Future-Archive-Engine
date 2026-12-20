@@ -19,6 +19,14 @@ numbered section means it is not tagged; tags and releases are the owner's.
   stays off by default; no shot key changes. New case: encodes under three heap fills give one file
   ([ADR-037](docs/production/adr/ADR-037-frame-persistence.md)).
 
+### Shot-selection test: the preflight's Chromium probe is faked with the render stage
+
+- `tests/pipeline-shot-selection.test.ts` fakes the render stage but ran the real preflight, which refuses a `--shot`
+  run that reaches render when Playwright's Chromium is missing (`tools.chromium`). CI's `static-and-unit` job has no
+  Chromium, so the run ended `failed` there. The test now fakes `defaultProbes.chromium` too, and a new test pins the
+  refusal: on a machine without Chromium the run stops in the preflight stage before anything is built or rendered.
+  The preflight itself is unchanged.
+
 ### Secret scan: three false positives in Part VI history
 
 - The `secret-scan` job (gitleaks 8.30.1) reported 12 `generic-api-key` matches in Part VI commits: 10 Rapier state
