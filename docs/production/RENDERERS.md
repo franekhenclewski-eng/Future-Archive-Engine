@@ -222,7 +222,30 @@ change).
 
 ### 5.3 Scene-build cache (Cycles)
 
-⟨M9⟩
+The Cycles render process builds every cinematic character (body, costume, helmet, materials) before it renders, and
+keeps the result as a `.blend` library per character build; the key includes the Blender version, so a 5.0.1 build
+never appends a 4.5.17 one ([../PERFORMANCE.md](../PERFORMANCE.md), "Scene-build cache"). M9
+(`build-cache-bench.ts testbed-cinematic-reference S01`, 270×480, review profile) renders the same frame four times:
+twice without the cache, once into an empty cache and once from it.
+
+| S01 (one character) | 4.5.17 (`20261206-113644`) | 5.0.1 (`20261220-093714`) |
+|---|---|---|
+| Build without the cache, two runs (s) | 44.9 / 49.5 | 43.1 / 43.2 |
+| Build into an empty cache (s) | 45.9 (miss) | 41.0 (miss) |
+| Build from the cache (s) | 14.8 (hit) | 13.2 (hit) |
+| Character stage: without → from the cache (s) | 42.4 → 12.7 | 41.4 → 11.5 |
+| Frame (s), the four runs | 17.9 / 16.6 / 17.1 / 16.1 | 16.7 / 17.3 / 16.6 / 17.3 |
+| Peak memory (MB) | 1417–1431 | 1436–1452 |
+| Frame from the cache against the frame built into it | identical (RMSE 0) | identical (RMSE 0) |
+| PSNR against the first build without the cache: second build / cached | 46.9 / 86.5 dB | 48.6 / 81.1 dB |
+
+On 5.0.1 the cache works as it did on 4.5.17: it saves 30 s of the 43 s build (−69 %) per character, and the cached
+frame is pixel for pixel the frame of the build that wrote it. Two builds are not bit-identical: the second build
+without the cache differs from the first more (48.6 dB) than the cached frame does (81.1 dB), as on 4.5.17 (46.9
+against 86.5 dB); both are far above what a viewer sees.
+The frame time does not depend on the cache (16.6–17.3 s). The two-character shot S07 was not measured on 5.0.1
+(NOT TESTED: S01 answers the question the cache poses, and the lane time went to the remaining steps); on 4.5.17 it
+built in 87.2 s without and 28.8 s with the cache. Load 2.18 → 3.40 (the 4.5.17 run's load was not recorded).
 
 ### 5.4 Memory
 
@@ -401,8 +424,9 @@ the run measured (`dirty` noted when the tree had an uncommitted change).
 | M2 | `parity.ts testbed-material-parity preview` | `20261220-075551` | 5.0.1 | yes | 1417a0c | 4.97 → 3.51 | 19.8 |
 | M7 | `cycles-sampling.ts testbed-cinematic-reference S05` | `20261220-083101` | 5.0.1 | no: exit 1 after every setting was measured and `report.json` written (one shot gave `vstack=inputs=1`, which ffmpeg refuses; fixed by this package in d29b648: `stackArgs` in `src/lib/media/ffmpeg.ts`, `tests/image-stack.test.ts`) | a7b95be | 2.39 → 4.39 | 10.6 |
 | M7 | the same, again after the fix | `20261220-084447` | 5.0.1 | yes | d29b648 | 1.91 → 6.00 | 11.2 |
-| M8 | `cycles-temporal.ts testbed-temporal-reference S01 --frames=6`, first attempt: stopped by the agent in its first minute, before rendering, when M7 showed the one-shot defect it shared (run directory `20261220-084237`, no report) | — | 5.0.1 | no | a7b95be | 1.74 | 1 |
+| M8 | `cycles-temporal.ts testbed-temporal-reference S01 --frames=6`, first attempt: stopped by the agent in its first minute, before rendering, when M7 showed the one-shot defect it shared (run directory `20261220-084237`, no report) | — | 5.0.1 | no | a7b95be | 1.74 | under 1 |
 | M8 | the same after the fix | `20261220-085701` | 5.0.1 | yes | dfb93a0 | 3.63 → 4.21 | 26.2 |
+| M9 | `build-cache-bench.ts testbed-cinematic-reference S01` | `20261220-093714` | 5.0.1 | yes | 1402eac | 2.18 → 3.40 | 3.6 |
 ⟨runs-more⟩
 
 ### 10.2 Fingerprints
