@@ -8,6 +8,14 @@ export const voiceDir = (projectDir: string) => path.join(projectDir, 'voice');
 /** A file named like a narration line (S03-0.wav, any letter case): a line's recording, never a continuous take. */
 const LINE_NAME = /^S\d{2}-\d+\.[a-z0-9]+$/i;
 const extOf = (f: string) => path.extname(f).slice(1).toLowerCase();
+/** What a path is, following links; undefined when it is missing or cannot be read (a broken link, a loop of links). */
+const kindOf = (p: string) => {
+  try {
+    return fs.statSync(p, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+};
 
 export interface VoiceRecordings {
   /** The file name of one line's recording in voice/ (S03-0.wav, any letter case), or undefined when the line has none. */
@@ -17,17 +25,19 @@ export interface VoiceRecordings {
 }
 
 /**
- * The recordings in a project's voice/ folder, or undefined when it has none. A file is a recording when its extension,
- * in any letter case, is one of VOICE_FILE_EXT. A file named like a line, the line id and the extension in any letter
- * case, is that line's recording: voice/S03-0.WAV and voice/s03-0.wav are line S03-0's, as voice/S03-0.wav is. A line
- * with several files uses the first extension in the order of VOICE_FILE_EXT and, among names with that extension, its
- * exact name (S03-0.wav) first, then the others in sorted order. The recorded provider and the preflight both read the
- * folder through this function, so they agree on what it holds.
+ * The recordings in a project's voice/ folder, or undefined when the project has no voice/ folder (a `voice` that is a
+ * file is none). A folder without recordings gives no line file and no takes. A recording is a file, or a link to one,
+ * whose extension, in any letter case, is one of VOICE_FILE_EXT: a folder named like one (voice/S03-0.wav/) is not.
+ * A file named like a line, the line id and the extension in any letter case, is that line's recording: voice/S03-0.WAV
+ * and voice/s03-0.wav are line S03-0's, as voice/S03-0.wav is. A line with several files uses the first extension in
+ * the order of VOICE_FILE_EXT and, among names with that extension, its exact name (S03-0.wav) first, then the others
+ * in sorted order. The recorded provider and the preflight both read the folder through this function, so they agree
+ * on what it holds.
  */
 export function voiceRecordings(projectDir: string): VoiceRecordings | undefined {
   const dir = voiceDir(projectDir);
-  if (!fs.existsSync(dir)) return undefined;
-  const files = fs.readdirSync(dir).filter((f) => VOICE_FILE_EXT.includes(extOf(f)));
+  if (!kindOf(dir)?.isDirectory()) return undefined;
+  const files = fs.readdirSync(dir).filter((f) => VOICE_FILE_EXT.includes(extOf(f)) && kindOf(path.join(dir, f))?.isFile());
   return {
     lineFile: (lineId) => {
       // the same letter-case rule as LINE_NAME, which keeps every such file out of the takes

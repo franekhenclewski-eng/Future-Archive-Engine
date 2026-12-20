@@ -5,7 +5,7 @@ export const manifest: EngineManifest = {
   id: 'audio',
   kind: 'engine',
   name: 'Audio engine',
-  version: '2.0.2',
+  version: '2.0.3',
   contract: '1.1.0',
   purpose: 'Narration (TTS adapters, treatment, fit), 39 procedural SFX, set acoustics, 4 music cues, ducking and −14 LUFS mastering.',
   entry: 'src/engines/audio/index.ts',

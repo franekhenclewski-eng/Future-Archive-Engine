@@ -197,3 +197,49 @@ describe('production readiness', () => {
     expect(productionBlockers([{ ...pass, status: 'fail' as const }])).toEqual(['FAIL A']);
   });
 });
+
+describe('the recordings in voice/: only files count', () => {
+  const spec = { shots: [{ id: 'S01', narration: [{ text: 'A dead station.' }] }] } as unknown as ProductionSpec;
+  const withProject = async (body: (project: string) => Promise<void> | void) => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-voice-kinds-'));
+    try {
+      await body(project);
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+  };
+
+  it('a voice path that is a file, not a folder, holds no recordings: the preflight and the recorded provider say so instead of throwing', () =>
+    withProject(async (project) => {
+      fs.writeFileSync(path.join(project, 'voice'), 'x');
+      expect(voiceRecordings(project)).toBeUndefined();
+      expect(recordedTakes(project, spec, () => true)).toMatchObject({ available: false, detail: 'the project has no voice/ folder' });
+      expect(await recordedProvider(project).available()).toBe(false);
+    }));
+
+  it('a folder named like a recording is neither a line file nor a take; a link to a file is a recording, a broken link is not', () =>
+    withProject(async (project) => {
+      const voice = path.join(project, 'voice');
+      for (const d of ['S01-0.wav', 'take.wav']) fs.mkdirSync(path.join(voice, d), { recursive: true });
+      expect(voiceRecordings(project)!.lineFile('S01-0')).toBeUndefined();
+      expect(voiceRecordings(project)!.takes).toEqual([]);
+      expect(recordedTakes(project, spec, () => true)).toMatchObject({ available: false, detail: 'no recording for 1 of 1 line(s) (S01-0) and no continuous take' });
+      fs.writeFileSync(path.join(project, 'recorded.flac'), 'x');
+      fs.symlinkSync(path.join('..', 'recorded.flac'), path.join(voice, 'S01-0.flac'));
+      fs.symlinkSync(path.join('..', 'missing.wav'), path.join(voice, 'other.wav'));
+      expect(voiceRecordings(project)!.lineFile('S01-0')).toBe('S01-0.flac');
+      expect(voiceRecordings(project)!.takes).toEqual([]);
+      expect(recordedTakes(project, spec, () => true)).toEqual({ available: true, detail: 'a recording for each of the 1 line(s)' });
+    }));
+
+  it('an empty voice folder is a folder without recordings: no line file and no take, and the preflight names the missing lines', () =>
+    withProject(async (project) => {
+      fs.mkdirSync(path.join(project, 'voice'));
+      const recordings = voiceRecordings(project);
+      expect(recordings).toBeDefined();
+      expect(recordings!.lineFile('S01-0')).toBeUndefined();
+      expect(recordings!.takes).toEqual([]);
+      expect(recordedTakes(project, spec, () => true)).toMatchObject({ available: false, detail: 'no recording for 1 of 1 line(s) (S01-0) and no continuous take' });
+      expect(await recordedProvider(project).available()).toBe(true);
+    }));
+});
