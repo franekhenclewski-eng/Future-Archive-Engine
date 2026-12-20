@@ -730,7 +730,7 @@ describe('the character production contract (characters.contract) and the charac
     expect(one(r, 'characters.contract').severity).toBe('info');
   });
 
-  it('characters.detail: off is info; validation is info for a testbed and an error for a protected production', async () => {
+  it('characters.detail: off is info; validation is info for a testbed and an error for a protected production; other modes are info', async () => {
     expect(detailModeEnvName()).toBe(detailModeEnv());
     expect(DETAIL_PLAN_MODE).toBe(QC_DETAIL_PLAN_MODE);
     const name = detailModeEnvName();
@@ -743,10 +743,15 @@ describe('the character production contract (characters.contract) and the charac
     expect(testbed).toMatchObject({ severity: 'info' });
     expect(testbed.detail).toContain('character-detail-plan');
     expect(one(await run(loadSpec('testbed-hybrid-control'), draft, {}, { [name]: 'preview' }), 'characters.detail').detail).toContain('no production stage computes a plan in this mode');
-    for (const value of ['validation', 'preview', 'production-opt-in']) {
+    const refused = await run(loadArchive001(), draft, {}, { [name]: ' validation ' });
+    expect(one(refused, 'characters.detail')).toMatchObject({ severity: 'error', subject: ARCHIVE, remedy: `unset ${name} (or set it to disabled) for this production` });
+    expect(refused.blocking).toBe(true);
+    // in any other mode no stage of a run loads the engine, so nothing would fail: not an error, even for ARCHIVE
+    // (ADR-038: errors only for what would fail anyway)
+    for (const value of ['preview', 'production-opt-in', 'not-a-mode']) {
       const r = await run(loadArchive001(), draft, {}, { [name]: value });
-      expect(one(r, 'characters.detail'), value).toMatchObject({ severity: 'error', subject: ARCHIVE, remedy: `unset ${name} (or set it to disabled) for this production` });
-      expect(r.blocking, value).toBe(true);
+      expect(one(r, 'characters.detail'), value).toMatchObject({ severity: 'info', detail: `${name}=${value}: no production stage computes a plan in this mode (QC computes it for validation only)` });
+      expect(r.blocking, value).toBe(false);
     }
     // a run that stops before QC never computes the plan: not needed
     expect(one(await run(loadArchive001(), renderS01, {}, { [name]: 'validation' }), 'characters.detail').severity).toBe('info');

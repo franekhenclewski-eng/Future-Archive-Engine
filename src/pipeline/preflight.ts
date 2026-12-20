@@ -1040,7 +1040,8 @@ export async function preflight(
       return;
     }
     if (!scoped('characters.detail', 'characters', 'qc')) return;
-    if ((PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id))
+    // an error only where the run would fail: in another mode no stage of a run loads the engine (ADR-038)
+    if (raw === DETAIL_PLAN_MODE && (PROTECTED_PRODUCTIONS as readonly string[]).includes(spec.id))
       add({
         id: 'characters.detail',
         area: 'characters',
