@@ -165,8 +165,9 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   engine's results recorded in the run's artefact record and a spec field for the project's opt-in; evidence on testbed
   copies and QC checks; then the manifest switch with a version bump; ARCHIVE stays refused. None of the four has
   started it. *(read: `docs/production/adr/ADR-048-engine-activation.md`)*
-- Before activation, three preconditions are open: results recorded in the artefact index (W14, DF5), a declared and
-  tested Python boundary (W11, X18), and the motion source (W13, DF1). *(judgement, from the register)*
+- Before activation, two preconditions are open: results recorded in the artefact index (W14, DF5) and the motion
+  source (W13, DF1). A third, a declared and tested Python boundary, is met since X18 (`e28a458`, merged `6194be8`):
+  W11 is PARTIAL, its shared Python package deferred (DF10). *(judgement, from the register)*
 - Size: the four Stage III engines are 41,366 TypeScript lines, 38 % of the 108,019 lines of `src`. *(measured, M1)*
 - Documentation: 40 Markdown files in the four engines' document folders besides their decision records.
   *(measured: `ls docs/physics docs/deformation docs/motion docs/character-detail | grep -c '\.md$'`)*

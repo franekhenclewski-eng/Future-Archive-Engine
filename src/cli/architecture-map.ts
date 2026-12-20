@@ -29,7 +29,7 @@ import { paths } from '../core/paths.js';
 import type { EngineManifest } from '../core/engine.js';
 import { loadEnginesConfig, loadRenderConfig } from '../core/config.js';
 import { ENGINES, activationReport, type ActivationRow } from '../pipeline/engines.js';
-import { COMMANDS_DIR, commandFiles } from './command.js';
+import { commandFiles } from './command.js';
 
 export const MAP_SCHEMA = 'fae.architecture-map/1';
 /** The command that regenerates both committed copies. */
@@ -62,8 +62,10 @@ export interface UnitDecl {
 }
 
 /**
- * Where each folder of src/ belongs (docs/architecture/README.md, "Stages"). The longest matching path wins, so a
- * subfolder can belong to another stage than its parent. A source file in no unit is an error that names this table.
+ * Where each folder of src/ belongs. The stages are those of docs/architecture/README.md, "Stages"; the folders every
+ * stage builds on (core, core/look, lib/media, pipeline, cli), which that table splits by stage, are one `shared` group
+ * here. The longest matching path wins, so a subfolder can belong to another stage than its parent. A source file in no
+ * unit is an error that names this table.
  */
 export const UNITS: UnitDecl[] = [
   { path: 'src/core', stage: 'shared', what: 'spec schema, style, paths, configuration, engine contract, canonical hashing, logger, atomic records' },
@@ -171,7 +173,11 @@ export interface MapUnit {
   languages: Array<'ts' | 'py'>;
   /** the engine or integration the unit belongs to */
   engine: string | null;
-  /** what a production process (fae and its command modules) loads of it */
+  /**
+   * what a production process (fae and its command modules) imports of it. TypeScript only: a Python file is never
+   * imported, it is run by a Blender child process (the body generator by src/pipeline/body-generation.ts, which a
+   * production loads), so a Python-only unit is `not-loaded` here whether or not a production runs it.
+   */
   production: Load;
   /** whether the browser runtime bundle includes a file of it (a change there can move every rendered shot's key) */
   bundle: boolean;
@@ -232,6 +238,8 @@ export interface MapInputs {
 }
 
 const STAGE_ORDER: StageId[] = ['I', 'II', 'III', 'shared'];
+/** Code-unit order: the map must not depend on the locale of the process that writes it (localeCompare does). */
+export const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byStage = (a: StageId, b: StageId) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b);
 const engineUnit = (m: Pick<EngineManifest, 'entry'>) => unitId(path.posix.dirname(m.entry));
 
@@ -293,7 +301,7 @@ export function buildMap(i: MapInputs): ArchitectureMap {
       const [from, to] = k.split(' → ');
       return { from, to, kinds: kindOrder.filter((x) => kinds.has(x)) };
     })
-    .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+    .sort((a, b) => byCode(a.from, b.from) || byCode(a.to, b.to));
 
   const stageOf = new Map(mapUnits.map((u) => [u.id, u.stage]));
   const between = new Map<string, string[]>();
@@ -323,7 +331,7 @@ export function buildMap(i: MapInputs): ArchitectureMap {
       stages,
       contract: m.contract,
       required: m.required,
-      dependsOn: Object.fromEntries(Object.entries(m.dependsOn).sort(([a], [b]) => a.localeCompare(b))),
+      dependsOn: Object.fromEntries(Object.entries(m.dependsOn).sort(([a], [b]) => byCode(a, b))),
       activation: { switch: row.switch, state: row.state, production: row.production, gate: row.gate ?? null },
       features: (m.features ?? []).map((f) => {
         const r = i.activation.find((x) => x.id === `${m.id}/${f.id}`);
@@ -356,7 +364,7 @@ export function buildMap(i: MapInputs): ArchitectureMap {
         crossesLanguage: (py(f.writers) || (f.owner?.endsWith('.py') ?? false)) && f.readers.some((x) => x.endsWith('.ts')),
       };
     })
-    .sort((a, b) => a.id.localeCompare(b.id));
+    .sort((a, b) => byCode(a.id, b.id));
 
   return {
     schema: MAP_SCHEMA,
@@ -393,9 +401,10 @@ export function mermaid(map: ArchitectureMap): string {
     const title = s === 'shared' ? 'shared infrastructure' : STAGES[s].split(':')[0];
     lines.push(`  subgraph stage_${s}["${title}"]`);
     for (const u of us) {
+      const pythonOnly = !u.languages.includes('ts');
       const marks = [
-        u.languages.includes('ts') ? '' : 'Python only',
-        u.production === 'manifest-only' ? 'production loads its manifest only' : u.production === 'not-loaded' ? 'not loaded by a production' : '',
+        pythonOnly ? 'Python only, run by Blender' : '',
+        u.production === 'manifest-only' ? 'production loads its manifest only' : u.production === 'not-loaded' && !pythonOnly ? 'not loaded by a production' : '',
         u.bundle ? 'in the browser bundle' : '',
       ]
         .filter(Boolean)
@@ -436,17 +445,18 @@ function bundleEntries(root: string): string[] {
   return out;
 }
 
-/** The map of the checkout at `root`, read now. */
+/** The inputs of the checkout at `root`, read now: its files, configuration and registry (the manifests are those of the running code). */
 export function readInputs(root = paths.root): MapInputs {
   const rel = (f: string) => path.relative(root, f).split(path.sep).join('/');
+  const config = path.join(root, 'config');
   const registry = JSON.parse(fs.readFileSync(path.join(root, DATA_FORMATS_FILE), 'utf8')) as { formats: MapInputs['formats'] };
   return {
     root,
     graph: readSourceGraph(root),
     files: filesUnder(root, 'src').filter((f) => f.endsWith('.ts') || f.endsWith('.py')),
     engines: ENGINES,
-    activation: activationReport({ disabled: loadEnginesConfig().disabled, render: loadRenderConfig(), env: {} }),
-    productionEntries: ['src/cli/main.ts', ...commandFiles(COMMANDS_DIR).map(rel)],
+    activation: activationReport({ disabled: loadEnginesConfig(config).disabled, render: loadRenderConfig(config), env: {} }),
+    productionEntries: ['src/cli/main.ts', ...commandFiles(path.join(root, 'src/cli/commands')).map(rel)],
     bundleEntries: bundleEntries(root),
     formats: registry.formats,
   };

@@ -6,6 +6,7 @@
  * in the same change, so this part of the architecture documentation cannot contradict the code. Negative controls
  * show that each kind of change moves the map, and that a change that should not (a line added to a file) does not.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +20,7 @@ import {
   OVERVIEW_FILE,
   UNITS,
   buildMap,
+  byCode,
   mapJson,
   mermaid,
   readInputs,
@@ -52,9 +54,14 @@ describe('architecture map: the committed copies equal the generated map', () =>
   it('every source file is in a unit, every unit holds files, and every engine is in the map with its manifest contract', () => {
     for (const f of inputs.files) expect(() => unitOf(f), f).not.toThrow();
     expect(map.units.map((u) => u.path)).toEqual(UNITS.map((u) => u.path));
-    expect(map.engines.map((e) => [e.id, e.contract, e.dependsOn])).toEqual(
-      ENGINES.map((m) => [m.id, m.contract, Object.fromEntries(Object.entries(m.dependsOn).sort(([a], [b]) => a.localeCompare(b)))]),
-    );
+    expect(map.engines.map((e) => [e.id, e.contract, e.dependsOn])).toEqual(ENGINES.map((m) => [m.id, m.contract, Object.fromEntries(Object.entries(m.dependsOn).sort(([a], [b]) => byCode(a, b)))]));
+  });
+
+  it('is the same map under another locale (a Czech collation sorts "ch" after "h")', () => {
+    const env = { ...process.env, LANG: 'cs_CZ.UTF-8', LC_ALL: 'cs_CZ.UTF-8' };
+    const r = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/architecture-map.ts'], { encoding: 'utf8', env, maxBuffer: 64 * 2 ** 20 });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe(mapJson(map));
   });
 
   it('holds no counts and no implementation versions (they change with every commit)', () => {
@@ -90,7 +97,34 @@ const OVERVIEW_SECTIONS = [
 ];
 
 /** Brief §17.7: the rows of the acceptance record, A–E, and the evidence E1–E8 they rest on. */
-const CRITERIA_ROWS = ['A.1', 'A.2', 'A.3', 'B.1', 'B.2', 'B.3', 'B.4', 'B.5', 'C.1', 'C.2', 'C.3', 'C.4', 'C.5', 'D.1', 'D.2', 'D.3', 'D.4', 'D.5', 'D.6', 'E.1', 'E.2', 'E.3', 'E.4', 'E.5'];
+const CRITERIA_ROWS = [
+  'A.1',
+  'A.2',
+  'A.3',
+  'A.4',
+  'A.5',
+  'B.1',
+  'B.2',
+  'B.3',
+  'B.4',
+  'B.5',
+  'C.1',
+  'C.2',
+  'C.3',
+  'C.4',
+  'C.5',
+  'D.1',
+  'D.2',
+  'D.3',
+  'D.4',
+  'D.5',
+  'D.6',
+  'E.1',
+  'E.2',
+  'E.3',
+  'E.4',
+  'E.5',
+];
 const EVIDENCE_ROWS = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'];
 const VERDICTS = ['PASS', 'PARTIAL', 'FAIL', 'NOT TESTED', 'SKIPPED', 'BLOCKED'];
 const PENDING = 'pending: final head';
@@ -257,7 +291,7 @@ describe('architecture map: negative controls (synthetic inputs)', () => {
         { from: 'pipeline', to: 'engines/alpha', kinds: ['value'] },
         { from: 'pipeline', to: 'engines/beta', kinds: ['value'] },
         { from: 'cli', to: 'pipeline', kinds: ['value'] },
-      ].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
+      ].sort((a, b) => byCode(a.from, b.from) || byCode(a.to, b.to)),
     );
     expect(before.units.find((u) => u.id === 'engines/beta')!.production).toBe('manifest-only');
     expect(before.stageDependencies).toEqual([
@@ -293,6 +327,27 @@ describe('architecture map: negative controls (synthetic inputs)', () => {
     const fmt = base(tree);
     fmt.formats = [{ id: 'fae.beta.thing/1', kind: 'document', owner: 'src/engines/beta/solver.ts', writers: ['src/engines/beta/solver.ts'], readers: ['src/pipeline/runner.ts'] }];
     expect(buildMap(fmt).dataFormats).toEqual([{ id: 'fae.beta.thing/1', kind: 'document', owner: 'engines/beta', writers: ['engines/beta'], readers: ['pipeline'], crossesLanguage: false }]);
+  });
+
+  it('orders imports, dependencies and data formats by code unit, not by the locale (localeCompare puts "alpha" before "Zeta")', () => {
+    const z = [...units, { path: 'src/engines/Zeta', stage: 'I' as const, what: 'zeta' }];
+    const i = base({ ...tree, 'src/engines/Zeta/index.ts': [], 'src/pipeline/runner.ts': [...tree['src/pipeline/runner.ts'], edge('src/engines/Zeta/index.ts')] });
+    i.units = z;
+    i.engines = [manifest('alpha', { dependsOn: { beta: '^1.0.0', Zeta: '^1.0.0' } }), ...i.engines.slice(1)];
+    i.formats = ['fae.alpha.x/1', 'fae.Zeta.x/1'].map((id) => ({ id, kind: 'document', owner: null, writers: [], readers: [] }));
+    const m = buildMap(i);
+    expect(m.imports.filter((e) => e.from === 'pipeline').map((e) => e.to)).toEqual(['core', 'engines/Zeta', 'engines/alpha', 'engines/beta']);
+    expect(Object.keys(m.engines[0].dependsOn)).toEqual(['Zeta', 'beta']);
+    expect(m.dataFormats.map((f) => f.id)).toEqual(['fae.Zeta.x/1', 'fae.alpha.x/1']);
+  });
+
+  it('labels a Python-only unit as run by Blender, not as a unit no production uses', () => {
+    const py = base({ ...tree });
+    py.units = [...units, { path: 'src/engines/alpha/blender', stage: 'II', what: 'generator' }];
+    py.files = [...Object.keys(tree), 'src/engines/alpha/blender/gen.py'];
+    const d = mermaid(buildMap(py));
+    expect(d).toContain('engines/alpha/blender<br/><small>Python only, run by Blender</small>');
+    expect(d).not.toContain('not loaded by a production');
   });
 
   it('a line or a file added inside a unit without a new import between units does not change the map', () => {

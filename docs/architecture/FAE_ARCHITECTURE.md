@@ -18,7 +18,11 @@ the open findings (CF…). This page puts them together and adds what only the w
 **The generated part.** The diagram in "Dependencies between the stages" and
 [architecture-map.json](architecture-map.json) are generated from the code by `src/cli/architecture-map.ts`: the units
 of `src` and their stages, the import edges between them, every engine manifest with its activation, what a production
-loads, the browser bundle's entry and the data formats of [data-formats.json](data-formats.json). Regenerate both with
+loads, the browser bundle's entry and the data formats of [data-formats.json](data-formats.json). The folders every
+stage builds on (`src/core`, `src/core/look`, `src/lib/media`, `src/pipeline`, `src/cli`), which the table of
+[README.md](README.md), "Stages", splits by stage, are one shared group in the map. "Loads" means what a production
+process imports: a Python file is never imported but run by a Blender child process, so the map marks a Python-only
+unit "run by Blender" and says nothing of whether a production runs it (see internal Stage 2 below). Regenerate both with
 one command, `npx tsx src/cli/architecture-map.ts --write`; `tests/architecture-map.test.ts` fails, naming that command,
 when the committed copies differ from what the code gives. The map holds no line or file counts and no implementation
 versions, so it changes only when the structure does.
@@ -44,11 +48,14 @@ line; *judgement* — an assessment, said so.
   `npm run -s fae -- engines`)*
 - **The browser bundle.** One page, `src/engines/render/runtime/index.html`, with one module entry,
   `src/engines/render/runtime/main.ts`; the units it pulls in are `core`, `core/look`, `engines/render`,
-  `engines/character` and `engines/character/runtime`. Its source hash is part of every shot's render key. *(measured:
-  map, `bundle` and `units[].bundle`; read: `src/pipeline/cache.ts`:30)*
-- **The production run** is internal Stage 1's design, kept by Part VI: twelve stages, `validate`, `script-approval`,
-  `preflight`, `runtime`, `framing`, `render`, `audio`, `captions`, `compose`, `qc`, `register`, `film-approval`.
-  *(read: `src/pipeline/run-context.ts`:23)*
+  `engines/character` and `engines/character/runtime`. The hash of the built bundle is part of every shot's render key;
+  the hash of its sources only decides whether to rebuild it (see "Critical integration boundaries"). *(measured: map,
+  `bundle` and `units[].bundle`; read: `src/pipeline/cache.ts`:30, `src/engines/render/host/runtime-build.ts`:6-9)*
+- **The production run** is internal Stage 1's design, ten stages, kept by Part VI and extended to twelve: `validate`,
+  `script-approval`, `preflight`, `runtime`, `framing`, `render`, `audio`, `captions`, `compose`, `qc`, `register`,
+  `film-approval`; `preflight` (ADR-038) and `register` (ADR-040) are Part VI's, in the list since the pipeline seams
+  (ADR-044, `64738b0`). *(read: `src/pipeline/run-context.ts`:23; measured: `git show 64738b0 --
+  src/pipeline/runner.ts src/pipeline/run-context.ts`)*
 - *Judgement:* the strongest part of the system: one source of truth, deterministic frames, content-hash caching and
   QC before a human. Its two structural costs are the render ⇄ character pair (W17) and a story validator that accepts
   `@prop` targets the runtime cannot resolve (W26).
@@ -67,7 +74,9 @@ line; *judgement* — an assessment, said so.
   *(measured: map, `engines`)*
 - **Reach into a production.** A cast member with a generated body is prepared once per run by the render stage
   (`prepareCharacters`, `src/pipeline/character-production.ts`, contract `fae.character.production/1`, recorded per
-  run as `characters.json`; X17). Twelve modules of `src/pipeline` are not loaded by a production: the appearance
+  run as `characters.json`; X17). A body that is not built yet is generated then: `src/pipeline/generated-bodies.ts`
+  calls `src/pipeline/body-generation.ts`, which a production loads, and Blender runs the generator's Python
+  (`engines/character/generation`). Twelve modules of `src/pipeline` are not loaded by a production: the appearance
   runner and eleven validation, comparison and benchmark harnesses, named in the map. Production appearance is
   a feature of the `character` manifest, off (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`). *(measured: map,
   `production.pipeline` and `engines[character].features`; read: `src/pipeline/stages/render.ts`)*
@@ -87,8 +96,9 @@ line; *judgement* — an assessment, said so.
 - **Part VI: production orchestration.** Not an engine: modules of `src/pipeline` and `src/lib/media` that wrap the
   internal Stage 1 run with a lifecycle and a queue, jobs and a scheduler, frame persistence, a preflight, encode and
   validation, a catalogue of immutable versions, delivery transports, resource admission and retention, a
-  render-backend interface, the character production contract and its run wiring, derived scenes, engine activation
-  and canonical hashing, each with a decision record (ADR-035–049; "Architectural changes implemented" below). The
+  render-backend interface, the character production contract, derived scenes, engine activation and canonical
+  hashing, each with a decision record (ADR-035–049; "Architectural changes implemented" below), and the run wiring of
+  the character preparation (X17), which has none of its own. The
   Jolt evaluation added an opt-in second physics solver (ADR-034; Rapier stays the default).
 - *Judgement:* Stage III is four validation libraries and one production layer. The libraries are fenced off from
   production by data (activation) and by one closure test; the production layer is the most carefully tested part of
@@ -119,7 +129,7 @@ flowchart LR
   subgraph stage_II["internal Stage 2 (global stage 3)"]
     core_generation["core/generation"]
     engines_character_system["engines/character/system"]
-    engines_character_generation["engines/character/generation<br/><small>Python only, not loaded by a production</small>"]
+    engines_character_generation["engines/character/generation<br/><small>Python only, run by Blender</small>"]
   end
   subgraph stage_III["Stage III (global stage 4)"]
     engines_physics["engines/physics<br/><small>production loads its manifest only</small>"]
@@ -190,8 +200,10 @@ flowchart LR
 
 What the map shows *(measured: map, `stageDependencies`)*:
 
-- **Stage III depends on both earlier stages and nothing depends on it** except the production run and the command
-  line, which load only its manifests (plus the one gated `import()`): character-detail, motion and physics import
+- **Stage III depends on both earlier stages and nothing depends on it** except the production run, which loads only
+  its manifests (plus the one gated `import()`), and the engines' own command-line tools (`src/cli/physics.ts`,
+  `src/cli/deformation.ts`, `src/cli/motion.ts`, the `detail-*` tools), which import the engines and which a
+  production does not load: character-detail, motion and physics import
   `engines/character`; character-detail, deformation and motion import `core/generation`. No unit of internal Stage 1
   or internal Stage 2 imports a Stage III unit.
 - **Internal Stage 1 and internal Stage 2 depend on each other**, through the character engine: `engines/character`
@@ -226,7 +238,7 @@ What the map shows *(measured: map, `stageDependencies`)*:
 | logger, atomic records, exit hooks, clock | `src/core/logger.ts`, `src/core/atomic-write.ts`, `src/core/exit-hooks.ts`, `src/core/clock.ts` | the production run and the tools |
 | scene contract | `src/core/scene-contract.ts` | the Three.js runtime and the Cycles adapter |
 | look library | `src/core/look` | both renderers, QC |
-| artefact record | `src/core/generation/artifact.ts`; its index `src/pipeline/artifact-index.ts` | internal Stage 2 generation, the look library, three Stage III engines |
+| artefact record | `src/core/generation/artifact.ts`; its index `src/pipeline/artifact-index.ts` | internal Stage 2, the character and render engines of internal Stage 1, the look library, three Stage III engines, the production run and the tools |
 | media | `src/lib/media` (ffmpeg, encoding, frame sets, capabilities, colour check, images) | render, audio, editing, QC, Part VI encode |
 | directory lock, journal, run state, shot keys | `src/pipeline/dir-lock.ts`, `src/pipeline/journal.ts`, `src/pipeline/state.ts`, `src/pipeline/cache.ts` (`visualShotKey`) | the production run |
 | architecture registries | [data-formats.json](data-formats.json), `tests/fixtures/engine-surface.json`, this page's map | the guards (next section) |
@@ -245,7 +257,7 @@ What the map shows *(measured: map, `stageDependencies`)*:
 | character production contract | `src/engines/character/production-contract.ts`, `src/pipeline/character-production.ts` | `fae.character.production/1` | `tests/character-production.test.ts` (ADR-045) |
 | catalogue and versions | `src/pipeline/catalogue.ts` | `fae.catalogue/1` | `tests/catalogue.test.ts` (ADR-040) |
 | delivery | `src/pipeline/deliver.ts`, `src/pipeline/transports` | `fae.delivery/1` | `tests/deliver.test.ts`, `tests/transports.test.ts` (ADR-041) |
-| frames, jobs, preflight, render configuration, production plan | `src/lib/media/frames.ts`, `src/pipeline/jobs.ts`, `src/pipeline/preflight.ts`, `src/pipeline/render-config.ts`, `src/pipeline/production-plan.ts` | `fae.frames/2`, `fae.jobs/1`, `fae.preflight/1`, `fae.render-config/1`, `fae.production.plan/1` | `tests/frames.test.ts`, `tests/jobs.test.ts`, `tests/preflight.test.ts`, `tests/render-config.test.ts`, `tests/production-plan.test.ts` (ADR-037, 036, 038, 042, 047) |
+| frames, jobs, preflight, render configuration, production plan | `src/lib/media/frames.ts`, `src/pipeline/jobs.ts` (the record written by `src/pipeline/stages/render.ts`), `src/pipeline/preflight.ts`, `src/pipeline/render-config.ts`, `src/pipeline/production-plan.ts` | `fae.frames/2`, `fae.jobs/1`, `fae.preflight/1`, `fae.render-config/1`, `fae.production.plan/1` | `tests/frames.test.ts`, `tests/jobs.test.ts`, `tests/preflight.test.ts`, `tests/render-config.test.ts`, `tests/production-plan.test.ts` (ADR-037, 036, 038, 042, 047) |
 | the command line | `src/cli/main.ts` and the command modules of `src/cli/commands` | — | `tests/cli-commands.test.ts` |
 
 *(read: the files named; measured: map, `dataFormats` — 43 ids at this draft, this package's map included)*
@@ -267,10 +279,13 @@ What the map shows *(measured: map, `stageDependencies`)*:
   `generation`) → `result.json` with a `source.key` → the artefact index. The Stage III engines are exercised by their
   own tools (`src/cli/physics.ts`, `src/cli/deformation.ts`, `src/cli/motion.ts`, the `detail-*` tools), which write
   their own stores under `output/` (`_physics`, `_deformation`, `_motion`, `_detail`; W14, DF5). *(read)*
-- **Control.** What runs is decided by data, not by code edits: the manifests' activation (ADR-048), the committed
-  configuration (`config/engines.json`, `config/render.json`), the run-mode switches, and the spec's own opt-ins; a
-  protected production (ARCHIVE 001–003) refuses every run mode but `disabled`. *(read: ADR-048; measured: map,
-  `engines[].activation`)*
+- **Control.** Within what the code declares, what runs is chosen by data: the committed configuration
+  (`config/engines.json`, `config/render.json`), the run-mode switches and the spec's own opt-ins; a protected
+  production (ARCHIVE 001–003) refuses every run mode but `disabled`. What the code declares is the manifests'
+  activation (ADR-048): whether a production consumes a run-mode engine (`production` in its manifest) and whether a
+  feature is on (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`) are constants, so changing either is a code change with a
+  version bump (`fae engines` says so for the feature). *(read: ADR-048, `src/pipeline/engines.ts`, `activationReport`;
+  measured: map, `engines[].activation`)*
 
 ## Critical integration boundaries
 
@@ -340,7 +355,7 @@ The register is the list; at this draft, by status *(read: [CROSS_STAGE_WEAKNESS
 - **Owner decisions** (recorded under these ids by WP11): P6-O1, GPL encoders used as separate executables and HEVC
   (refused until decided; ADR-039, ADR-042); P6-O2, the committed catalogue of a protected production (the local
   catalogue is used until decided; ADR-040); P6-O3, the default frame retention for final quality (the WP11 activation
-  value; ADR-043 describes the modes).
+  value; ADR-037 describes the retention modes, `frames.retain` in `config/render.json`).
 - **Public repository:** a film in the `delivery` job's Actions artifact is BLOCKED (public repository) until the
   owner decides; only the manifest and the QC report are uploaded (ADR-041).
 - **H1:** the default corrective stack fails the temporal criterion on real animation (CF1); the deformation engine
