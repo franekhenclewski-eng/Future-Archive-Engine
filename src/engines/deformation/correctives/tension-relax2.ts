@@ -1,5 +1,5 @@
 /**
- * Tension relaxation corrective, version 2.0.0 (Stage III Part IV, fixes H1 for this corrective).
+ * Tension relaxation corrective, version 2.0.0 (Stage III Part IV, fixes H1 for this corrective; global stage 4).
  *
  * Same purpose, mask and solve as 1.0.0 (tension-relax.ts): edge strain drives a smoothstep mask, grown by `rings` with
  * a geometric falloff and limited to the allowed bones; inside the mask each vertex goes to the mean of its neighbours

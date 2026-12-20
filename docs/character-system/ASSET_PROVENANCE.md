@@ -1,7 +1,7 @@
 # Asset provenance and reproducibility
 
-Stage 2 Part III. Every integrated asset can be traced to its source and version, and every result names the exact
-files it was made from.
+Internal Stage 2 Part III (global stage 3). Every integrated asset can be traced to its source and version, and every
+result names the exact files it was made from.
 
 ## What is recorded, and where
 

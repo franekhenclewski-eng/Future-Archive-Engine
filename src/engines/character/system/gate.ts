@@ -5,7 +5,8 @@
  * Statuses:
  *   pass / fail       measured now, from the assembly (structure and proportions only)
  *   not-measured      the measurement is designed but needs built geometry or renders (planned per Part)
- *   blocked           depends on a Stage 1 decision or on the Stage 1 human review (criterion J)
+ *   blocked           depends on an internal Stage 1 decision (global stages 1 and 2) or on the internal Stage 1
+ *                     human review (criterion J)
  *   needs-review      only a person can judge it
  * The verdict is never "accepted": at best a character is ready for a person's review. Passing structural checks
  * says nothing about how the character looks.
@@ -29,14 +30,14 @@ export const CHARACTER_GATE: GateCriterion[] = [
   { id: 'C4', title: 'Geometry integrity', method: 'manifold, no degenerate faces, normals, triangle budget per quality tier (planned, on the built asset)' },
   { id: 'C5', title: 'Clothing structure and fit', method: 'layers and regions (now); body–garment penetration and gap in reference poses (planned)' },
   { id: 'C6', title: 'Equipment placement', method: 'sockets and exclusivity (now); attachment distance to the body surface in reference poses (planned)' },
-  { id: 'C7', title: 'Material quality', method: 'Stage 1 PBR presets only (now: references resolve); material review sheet under the reference lights (needs review)' },
+  { id: 'C7', title: 'Material quality', method: 'internal Stage 1 PBR presets only (now: references resolve); material review sheet under the reference lights (needs review)' },
   { id: 'C8', title: 'Hands and feet', method: 'hand and foot proportions (now); finger joint ranges and foot contact (foot-contact.ts) on renders (planned)' },
   { id: 'C9', title: 'Hand-prop contact and grip', method: 'hold feasibility for this hand (now, props.ts); per-digit gap and penetration on built hands (shapeContacts, as the tablet grip)' },
   { id: 'C10', title: 'Pose compatibility', method: 'reference pose set (P0, reach, sit, kneel, walk) without penetration or collapse (planned)' },
   { id: 'C11', title: 'Close-up quality', method: 'close-up review sheet (needs review)' },
-  { id: 'C12', title: 'Lighting compatibility', method: 'Stage 1 reference scenes with the character: exposure, readability, colour (blocked until Stage 1 lighting is accepted)' },
-  { id: 'C13', title: 'Renderer consistency', method: 'parity suite on the character (parity.ts) against known Three.js/Cycles gaps (blocked until Stage 1 J)' },
-  { id: 'C14', title: 'Temporal consistency', method: 'shot QC and per-region temporal stability on the figure matte (planned; Stage 1 temporal metrics)' },
+  { id: 'C12', title: 'Lighting compatibility', method: 'internal Stage 1 reference scenes with the character: exposure, readability, colour (blocked until internal Stage 1 lighting is accepted)' },
+  { id: 'C13', title: 'Renderer consistency', method: 'parity suite on the character (parity.ts) against known Three.js/Cycles gaps (blocked until internal Stage 1 J)' },
+  { id: 'C14', title: 'Temporal consistency', method: 'shot QC and per-region temporal stability on the figure matte (planned; internal Stage 1 temporal metrics)' },
   { id: 'C15', title: 'Human visual review', method: 'a person reviews the character sheet, poses and close-ups and records an approval (fingerprint.ts)' },
 ];
 
@@ -46,7 +47,10 @@ export interface GateResult {
   evidence: string[];
 }
 
-/** Stage 1 criterion J (the owner's visual review of the Stage 1 evidence): accepted (docs/ACCEPTANCE_GATE.md). */
+/**
+ * Internal Stage 1 criterion J (the owner's visual review of the internal Stage 1 evidence): accepted
+ * (docs/ACCEPTANCE_GATE.md).
+ */
 export const STAGE1_J = { accepted: true, recorded: '2026-12-06' } as const;
 
 /** A generated body's verdicts (src/pipeline/body-generation.ts), measured on built geometry. */
@@ -63,7 +67,7 @@ export interface GeneratedVerdicts {
 export interface GateOptions {
   /** props the character must hold in production: `prop@version` and hold id */
   holds?: Array<{ prop: string; hold: string }>;
-  /** Stage 1 human review (criterion J) has been accepted; default STAGE1_J.accepted */
+  /** internal Stage 1 human review (criterion J) has been accepted; default STAGE1_J.accepted */
   stage1Accepted?: boolean;
   /** the character's generated body, when one was built: C1 is then judged on the geometry and C4 is measured */
   generated?: GeneratedVerdicts;
@@ -141,8 +145,10 @@ export function characterGate(a: CharacterAssembly, opts: GateOptions = {}): { r
   if (g?.c10) push('C10', g.c10.pass ? 'pass' : 'fail', g.c10.pass ? [`built geometry ${g.geometryHash}: ${g.c10.checks.length} pose checks within the reference`] : failedChecks(g.c10));
   else push('C10', 'not-measured', ['needs the built asset and the reference pose set']);
   push('C11', 'needs-review', ['close-up sheet']);
-  push('C12', stage1 ? 'not-measured' : 'blocked', [stage1 ? 'run the Stage 1 reference scenes with the character' : 'Stage 1 lighting and the human review (J) are not accepted yet']);
-  push('C13', stage1 ? 'not-measured' : 'blocked', [stage1 ? 'run the parity suite on the character' : 'Stage 1 criterion J is open; known Three.js/Cycles gaps are documented']);
+  push('C12', stage1 ? 'not-measured' : 'blocked', [
+    stage1 ? 'run the internal Stage 1 reference scenes with the character' : 'internal Stage 1 lighting and the human review (J) are not accepted yet',
+  ]);
+  push('C13', stage1 ? 'not-measured' : 'blocked', [stage1 ? 'run the parity suite on the character' : 'internal Stage 1 criterion J is open; known Three.js/Cycles gaps are documented']);
   push('C14', 'not-measured', ['needs animated renders and the per-region temporal metrics']);
   push('C15', 'needs-review', ['a person reviews and records an approval']);
 

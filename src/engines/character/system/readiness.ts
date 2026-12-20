@@ -1,5 +1,5 @@
 /**
- * Topology, UV and deformation readiness (Stage 2 Part III; docs/character-system/
+ * Topology, UV and deformation readiness (internal Stage 2 Part III, global stage 3; docs/character-system/
  * TOPOLOGY_UV_DEFORMATION_READINESS.md).
  *
  * The Blender side (visual_benchmark.py `readiness`) measures each mesh of a generated or dressed character in its rest

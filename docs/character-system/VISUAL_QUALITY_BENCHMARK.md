@@ -1,7 +1,8 @@
 # Visual quality benchmark
 
-Stage 2 Part III. Technical tests show that a character is measurably sound. They do not show that it looks right on
-screen. This benchmark renders every character the same way, from the same views and under the same lights, so that:
+Internal Stage 2 Part III (global stage 3). Technical tests show that a character is measurably sound. They do not show
+that it looks right on screen. This benchmark renders every character the same way, from the same views and under the
+same lights, so that:
 
 - a person can judge it (C11, C15);
 - a later change can be compared shot by shot.

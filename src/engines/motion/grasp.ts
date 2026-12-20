@@ -1,7 +1,7 @@
 /**
- * Dynamic grasp on a motion skeleton (Stage III Part IV §7). It extends the character engine's static grasp solver
- * (characterSystem.grasp: an idealised hand model placed on an object, digits closed by an adaptive rule, Part II of
- * Stage II) to the rig and to time; the solver itself is unchanged.
+ * Dynamic grasp on a motion skeleton (Stage III Part IV §7, global stage 4). It extends the character engine's static
+ * grasp solver (characterSystem.grasp: an idealised hand model placed on an object, digits closed by an adaptive rule,
+ * internal Stage 2 Part III, global stage 3) to the rig and to time; the solver itself is unchanged.
  *
  * - rigHand(): the rig's hand measured from its rest pose (wrist, middle knuckle, digit bone lengths, knuckle span) as
  *   a character-engine HandModel. The palm thickness and the digit radii stay GRASP_ESTIMATES: a skeleton has no

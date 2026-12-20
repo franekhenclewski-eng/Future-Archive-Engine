@@ -10,7 +10,7 @@
   "narrative": {
     "role": "End-to-end test subject",
     "occupation": "Pipeline validation",
-    "description": "Variant of e2e-01-standard: other hair, relaxed posture, field equipment. Test subject for the Stage 2 end-to-end run: not a character design, not for ARCHIVE 001-003."
+    "description": "Variant of e2e-01-standard: other hair, relaxed posture, field equipment. Test subject for the internal Stage 2 (global stage 3) end-to-end run: not a character design, not for ARCHIVE 001-003."
   },
   "body": {
     "height": 1.75,

@@ -13,7 +13,8 @@
  * be pinched by one hand and need a palm by another. Limits marked "engineering estimate" are working values for
  * believable sustained holding on screen, not ergonomic standards; they are kept in one table (GRASP_LIMITS).
  *
- * Stage 3 owns the motion (reach, IK, physics). This module owns the data and the checks a pose solver will need.
+ * Global stage 4 owns the motion (reach, IK, physics). This module owns the data and the checks a pose solver will
+ * need.
  */
 import { boxSdf, DIGITS, nearestFace, type BoardFace, type Digit, type Vec3 } from '../grip-measure.js';
 import { TABLET_GRIPS, type TabletGrip } from '../interaction.js';

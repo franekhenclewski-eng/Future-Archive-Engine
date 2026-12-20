@@ -1,9 +1,9 @@
 # Skin surface and morphology (brief §7)
 
-Stage III Part III. What the deformation engine does to the skin surface, which body shapes it was run on, the ranges
-those cover, and what it detects and reports when something it was given does not fit the body. The C10 rule and its
-thresholds are unchanged throughout ([adr/ADR-019-c10-methodology.md](adr/ADR-019-c10-methodology.md)). Decision record:
-[ADR-024](adr/ADR-024-morphology.md).
+Stage III Part III (global stage 4). What the deformation engine does to the skin surface, which body shapes it was run
+on, the ranges those cover, and what it detects and reports when something it was given does not fit the body. The C10
+rule and its thresholds are unchanged throughout ([adr/ADR-019-c10-methodology.md](adr/ADR-019-c10-methodology.md)).
+Decision record: [ADR-024](adr/ADR-024-morphology.md).
 
 ## 1. Skin surface: geometry or shader detail (§7.1)
 
@@ -25,9 +25,10 @@ correction is 0.00 mm in every Part II pose.
 
 ## 2. Bodies the engine was run on (§7.2, §7.3)
 
-Sixteen generated bodies, all built by the Stage 2 character generator from the `fae-anthro@1.1.0` proportion model. The
-values below are the generator's inputs (`request.json`), which both generator builds used. Part III adds no body-shape
-parameter of its own: shape comes only from this parameter model, through the body's geometry and weights.
+Sixteen generated bodies, all built by the internal Stage 2 (global stage 3) character generator from the
+`fae-anthro@1.1.0` proportion model. The values below are the generator's inputs (`request.json`), which both generator
+builds used. Part III adds no body-shape parameter of its own: shape comes only from this parameter model, through the
+body's geometry and weights.
 
 | body | height (m) | gender | muscle | weight | age | shoulder half-width (m) | hip half-width (m) | upper arm (m) | thigh (m) | asymmetry |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

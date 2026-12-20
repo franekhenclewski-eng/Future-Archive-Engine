@@ -1,6 +1,7 @@
 /**
- * Render/simulation dependency graph and detail classes (Stage III Part V, §3). Nodes are the DETAIL_COMPONENTS (their
- * render) and `<component>:simulation` for the simulated ones; an edge `from → to` says `to` needs `from`:
+ * Render/simulation dependency graph and detail classes (Stage III Part V, §3; global stage 4). Nodes are the
+ * DETAIL_COMPONENTS (their render) and `<component>:simulation` for the simulated ones; an edge `from → to` says `to`
+ * needs `from`:
  *
  * - render-input: `from`'s geometry or state is an input of `to` (lashes sit on the eyelid skin and follow the eyes;
  *   rendered hair is the output of the hair simulation);

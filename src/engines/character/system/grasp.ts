@@ -19,8 +19,9 @@
  *   grip registry        solved grips keyed by object, intent and hand, with the fingerprints they were solved
  *                        from; a changed hand, object or engine makes an entry stale
  *
- * Static only: no reach, no wrist or arm solve, no motion, no physics. Stage 3 drives the arm to the hand placement
- * this module returns. Values marked "estimate" are engineering estimates, not measurements (GRASP_ESTIMATES).
+ * Static only: no reach, no wrist or arm solve, no motion, no physics. Global stage 4 drives the arm to the hand
+ * placement this module returns. Values marked "estimate" are engineering estimates, not measurements
+ * (GRASP_ESTIMATES).
  */
 import { DIGITS, type Digit, type Vec3 } from '../grip-measure.js';
 import { GRASP_LIMITS, REFERENCE_HAND, shapeSdf, type GraspType, type PropShape } from './props.js';

@@ -1,7 +1,7 @@
 # ADR-015. A separate, opt-in deformation engine
 
 **Status.** Accepted for the deformation engine (opt-in; run modes default to `disabled`; no production stage
-calls it). Not an acceptance of Stage 2, C10 or any gate.
+calls it). Not an acceptance of internal Stage 2 (global stage 3), C10 or any gate.
 
 ## Problem
 

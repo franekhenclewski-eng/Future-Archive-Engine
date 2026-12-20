@@ -1,5 +1,5 @@
 /**
- * Skeleton, canonical joint mapping, forward kinematics and rig validation (Stage III Part IV, G3).
+ * Skeleton, canonical joint mapping, forward kinematics and rig validation (Stage III Part IV, G3; global stage 4).
  *
  * The motion engine works on the generated body's armature as the rig export carries it (`fae.deformation.rig-export/1`):
  * bones in parent-before-child order, rest matrices in armature space (row-major 4 × 4, Blender `bone.matrix_local`;

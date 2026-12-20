@@ -1,4 +1,5 @@
-"""O5 skinning evaluation (Stage 2 Part V). Read-only: it measures a dressed character and saves nothing.
+"""O5 skinning evaluation (internal Stage 2 Part V, global stage 3). Read-only: it measures a dressed character and
+saves nothing.
 
     blender -b <appearance dir>/dressed.blend --python skinning_compare.py -- <out.json>
 

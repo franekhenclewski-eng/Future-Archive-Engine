@@ -1,7 +1,7 @@
 /**
- * Appearance of a generated body (experimental, opt-in; Stage 2 Part III, docs/character-system/CLOTHING_FIT_SYSTEM.md):
- * fitted garments, shoes, headwear and hair, skin and eye materials, attachment points — layered over a body that is
- * never changed by them.
+ * Appearance of a generated body (experimental, opt-in; internal Stage 2 Part III, global stage 3;
+ * docs/character-system/CLOTHING_FIT_SYSTEM.md): fitted garments, shoes, headwear and hair, skin and eye materials,
+ * attachment points — layered over a body that is never changed by them.
  *
  * The catalog holds the CC0 MakeHuman assets pinned in scripts/fetch-makehuman.sh (`--appearance`), each with its
  * layer and licence. A request names a body that was already generated and judged (its geometry hash), the items and

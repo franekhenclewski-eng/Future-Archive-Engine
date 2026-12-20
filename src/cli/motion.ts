@@ -1,5 +1,6 @@
 /**
- * Motion engine command line (Stage III Part IV; validation only, nothing here touches a production or a character).
+ * Motion engine command line (Stage III Part IV, global stage 4; validation only, nothing here touches a production or
+ * a character).
  *
  *   npm run motion -- scenario [reference|moved|left]… [--mode validation|preview]
  *   npm run motion -- sheet [reference|moved|left]… [--mode validation|preview] [--frames 24] [--hand 16] [--res 360]   (needs Blender)

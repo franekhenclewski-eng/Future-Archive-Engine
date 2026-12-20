@@ -9,11 +9,11 @@ gear), the walk solver, and the in-browser rig and clips.
 |---|---|
 | `characters`, `CharacterDef`, `OUTFIT_BASES`, `HEADGEAR`, `GEAR` | the character library (part of every render cache key that shows the character) |
 | `evaluateLocomotion`, `footstepTimes`, `STEP_LENGTH`, `DEFAULT_WALK_SPEED` | deterministic walk solver; the audio engine places footsteps from it |
-| `characterSystem` | Stage 2 character system namespace (`system/index.ts`): spec schema, `resolve`, proportions, fingerprints, props, gate |
+| `characterSystem` | internal Stage 2 (global stage 3) character system namespace (`system/index.ts`): spec schema, `resolve`, proportions, fingerprints, props, gate |
 
 `./runtime/*` (rig, outfits, clips) is imported only by the render runtime bundle.
 
-`./system/*` is the Stage 2 universal character system: specification schema, proportions, building blocks,
+`./system/*` is the internal Stage 2 universal character system: specification schema, proportions, building blocks,
 layered fingerprints, props and holds, character gate. Pure TypeScript, no renderer imports, used by
 `src/cli/character.ts` only; no production reads it yet. See [../character-system/README.md](../character-system/README.md).
 
@@ -40,7 +40,7 @@ character changes are not in it.
 
 ## Changelog
 
-- 2.8.1, Stage III Part VI batch 1 (fixes; contract unchanged) —
+- 2.8.1, Stage III Part VI (global stage 4) batch 1 (fixes; contract unchanged) —
   - glTF reader 1.0.1 (`GLTF_READER_VERSION`): values of the wrong JSON type are refused with an error finding that
     names the member, never coerced (a numeric or null `uri`, a string `extensionsRequired`, `"0"` or `[0]` as an
     index, a missing `byteLength` or `count`). A buffer view's `byteStride` that glTF 2.0 does not allow (not a
@@ -78,14 +78,14 @@ character changes are not in it.
   `src/engines/motion/fingerprint.ts`), so a bump would change every `cupScenarioKey`. Probe on 2026-12-13: the same
   inputs give `7c8bef0a4534e24daa1d16a1` at 2.8.0 and `da064d17d93e0c337dbc3e5e` at 2.9.0. Details:
   docs/character-system/HEAD_AND_FACE_GENERATION.md.
-- 2.8.0 — generated bodies in productions and generator 1.2.0 (Stage 2 Part II follow-up): `cast.ts`
+- 2.8.0 — generated bodies in productions and generator 1.2.0 (internal Stage 2 Part II follow-up): `cast.ts`
   (`castCharacter`, `generatedBodyRef`, `castBodyIssues`, `GENERATED_HEIGHT_TOLERANCE`) for the optional spec field
   `cast[].body`; `mh-skeletal@1.2.0` (eyes, brows, lashes, teeth and tongue fitted to the head, shoulder skin
   smoothing, the lip resolver, the age blend, `body.blend`); C10 deformation in six reference poses; provider `mpfb`
   (adapter 1.0.0, MPFB 2.0.18, comparison only). Library definitions and identity hashes unchanged: a cast member
   without `body` resolves exactly as before. docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md, DEFORMATION.md,
   MPFB_ADAPTER.md.
-- 2.7.0 — body generation (Stage 2 Part II): spec schema 1.1.0 (shape, asymmetry, face and finger controls),
+- 2.7.0 — body generation (internal Stage 2 Part II): spec schema 1.1.0 (shape, asymmetry, face and finger controls),
   foundation `fae-anthro@1.1.0` (barefoot), the description interpreter `fae-describe@1.0.0`, body requests and the
   C1/C4 judge (`system/generation.ts`), the Blender generator `mh-skeletal@1.1.1`
   (`generation/blender/body_gen.py`, role `generation`, Blender 5.0.1). Contract unchanged: the additions are inside

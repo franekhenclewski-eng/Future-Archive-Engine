@@ -1,8 +1,8 @@
 /**
- * Coverage of the canonical regions by worn items (Stage III Part V, §3): which regions a helmet, hood, glove, boot,
- * garment, mask, pair of glasses or hat covers, how (opaque, transparent, partly) and whether it encloses them. Data,
- * not geometry: the numbers are the share of a region an item hides, chosen per kind and documented here; the measured
- * ones say where they were measured.
+ * Coverage of the canonical regions by worn items (Stage III Part V, §3; global stage 4): which regions a helmet, hood,
+ * glove, boot, garment, mask, pair of glasses or hat covers, how (opaque, transparent, partly) and whether it encloses
+ * them. Data, not geometry: the numbers are the share of a region an item hides, chosen per kind and documented here;
+ * the measured ones say where they were measured.
  *
  * Combination per region (monotone: adding a cover never makes a region more visible): any opaque cover makes it
  * opaque; partial fractions combine as independent covers (1 − Π(1 − f)) and a transparent cover over a partly covered

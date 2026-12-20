@@ -1,7 +1,7 @@
 # ADR-044. Pipeline seams: stage modules, CLI command modules and atomic record writes
 
-**Status.** Accepted (draft). Stage III Part VI, work package 1. The change is behaviour-neutral except for one fix in
-the render workers (see "Fix"). The batch 1 alignment note is at the end.
+**Status.** Accepted (draft). Stage III Part VI (global stage 4), work package 1. The change is behaviour-neutral
+except for one fix in the render workers (see "Fix"). The batch 1 alignment note is at the end.
 
 ## Problem
 

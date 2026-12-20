@@ -1,6 +1,6 @@
 # Character detail decision records
 
-Stage III Part V. Numbering continues the deformation records
+Stage III Part V (global stage 4). Numbering continues the deformation records
 ([../../deformation/adr/README.md](../../deformation/adr/README.md)). Each record states the problem, the
 alternatives, the decision, the reasons, the evidence, the limitations and the consequences. "Accepted" is an
 engineering decision for the opt-in character detail engine; it is not the owner's acceptance of any gate, and no

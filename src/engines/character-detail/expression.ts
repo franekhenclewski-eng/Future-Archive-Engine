@@ -1,6 +1,6 @@
 /**
  * The `expressions` block of appearance.json (written by appearance_gen `expression_checks`): schema and judge
- * (Stage III Part V, §4–§6).
+ * (Stage III Part V, §4–§6; global stage 4).
  *
  * The block holds, per face state (neutral, jawOpen8/15/22, lookLeft/Right/Up/Down), the number of proxy × skin
  * triangle pairs that intersect (BVHTree.overlap, as body_gen `proxy_skin_hits`) for the eyes, teeth and tongue, the

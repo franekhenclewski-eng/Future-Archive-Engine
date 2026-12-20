@@ -1,8 +1,9 @@
 # Grasp visualization
 
-Stage 2 Part IV. Before Part IV, the grasp adaptation engine ([GRASP_ADAPTATION_ENGINE.md](GRASP_ADAPTATION_ENGINE.md))
-returned numbers only: a strategy, digit contacts, penetration depths and a verdict. Part IV draws the resolved hold
-in both renderers, for every registered object category.
+Internal Stage 2 Part IV (global stage 3). Before Part IV, the grasp adaptation engine
+([GRASP_ADAPTATION_ENGINE.md](GRASP_ADAPTATION_ENGINE.md)) returned numbers only: a strategy, digit contacts,
+penetration depths and a verdict. Part IV draws the resolved hold in both renderers, for every registered object
+category.
 
 Code:
 
@@ -43,14 +44,14 @@ uniform grey world, no tone mapping.
 
 - **Static.** A resolved hold: no reach, approach, release or arm IK (prohibited in Part IV).
 - **Not on a skinned character.** The hand is the solver's capsule model, not the posed character mesh. The posed
-  mesh holding an object needs the arm and hand poses solved and applied to the rig, which is Stage 3.
+  mesh holding an object needs the arm and hand poses solved and applied to the rig, which is global stage 4.
 - **No new judgement.** The verdict and contacts are the solver's. The drawing makes them reviewable.
 
 ## Cases
 
-`graspCases()` lists every registered object and intent, with the tablet first: the tablet `read` hold is the Stage 1
-regression baseline (docs/TABLET_GRIP.md). In the e2e, step 8 draws the run's own grips with the character's
-generated hands (`handFromMeasurements`) into `output/_characters/e2e/<run>/grasp/`.
+`graspCases()` lists every registered object and intent, with the tablet first: the tablet `read` hold is the
+internal Stage 1 (global stages 1 and 2) regression baseline (docs/TABLET_GRIP.md). In the e2e, step 8 draws the run's
+own grips with the character's generated hands (`handFromMeasurements`) into `output/_characters/e2e/<run>/grasp/`.
 
 ## Results
 
@@ -84,4 +85,4 @@ Reading the frames:
   almost none. This is the known difference in specular response between the two BSDFs (see
   [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md)). It is a material difference, not a grasp difference.
 - **The tablet baseline is unchanged.** The read hold shows the four fingers on the back face and the thumb free,
-  as in Stage 1. The digit chains are on the surface in both renderers.
+  as in internal Stage 1. The digit chains are on the surface in both renderers.

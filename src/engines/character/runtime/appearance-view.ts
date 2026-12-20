@@ -1,9 +1,9 @@
 /**
- * Browser-side renderer for the appearance comparison (Stage 2 Part IV, docs/character-system/THREEJS_APPEARANCE.md):
- * load a dressed GLB the way the runtime does, convert its materials by surface preset (appearance-materials.ts) and
- * draw the same orthographic views, under the same light, as the Cycles side (appearance_views.py). Bundled on demand
- * by src/pipeline/appearance-compare.ts; not part of the render runtime. The stage (light, cameras, colour output) is
- * view-stage.ts, shared with the grasp viewer.
+ * Browser-side renderer for the appearance comparison (internal Stage 2 Part IV, global stage 3;
+ * docs/character-system/THREEJS_APPEARANCE.md): load a dressed GLB the way the runtime does, convert its materials by
+ * surface preset (appearance-materials.ts) and draw the same orthographic views, under the same light, as the Cycles
+ * side (appearance_views.py). Bundled on demand by src/pipeline/appearance-compare.ts; not part of the render runtime.
+ * The stage (light, cameras, colour output) is view-stage.ts, shared with the grasp viewer.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';

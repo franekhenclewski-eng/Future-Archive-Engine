@@ -1,12 +1,12 @@
-# Universal human character system (Stage 2)
+# Universal human character system (internal Stage 2, global stage 3)
 
 The goal: generate new, believable human characters for any story from structured specifications, reusing procedural
 methods, modular blocks and CC0 assets, without a closed set of finished characters. Visual target: cinematic stylized
 realism.
 
-**Stage 2 status (closure, Part V):** not accepted and not frozen. The agent's verdict is READY WITH DOCUMENTED
-STAGE 3 DEPENDENCIES; C7, C11 and C15 await the owner
-([STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md); global status in
+**Internal Stage 2 status (closure, Part V):** not accepted and not frozen. The agent's verdict is READY WITH DOCUMENTED
+STAGE 3 DEPENDENCIES (dependencies on Stage III, the next internal stage, inside global stage 4); C7, C11 and C15 await
+the owner ([STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md); global status in
 [../GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md)). The Part II status below is kept as written.
 
 **Status (Part II, 2026-12-06):** bodies are generated from a spec in Blender 5.0.1 (headless, deterministic) by
@@ -18,18 +18,19 @@ neutral clay references; two benchmark bodies fail C4 and eight of nine fail C10
 ([GENERATED_BODIES_IN_PRODUCTION.md](GENERATED_BODIES_IN_PRODUCTION.md)); only `testbed-generated-body` does, and
 ARCHIVE 001–003 are unchanged. MPFB runs behind the provider adapter for comparison
 ([MPFB_ADAPTER.md](MPFB_ADAPTER.md)). The appearance has not been approved (C11, C15): the sheets are for the owner's
-review. Stage 1 was accepted on 2026-12-06 (criterion J).
+review. Internal Stage 1 (work inside global stages 1 and 2) was accepted on 2026-12-06 (criterion J); that is not
+an acceptance of global stage 1 or 2.
 
 Part I (architecture, foundations) is below in the first table; Part II in the second.
 
 | Document | Contents |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | audit of the existing character code, target architecture (layers A–I), renderer integration, compatibility, dependencies, rig interface, what can proceed before Stage 1 is accepted |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | audit of the existing character code, target architecture (layers A–I), renderer integration, compatibility, dependencies, rig interface, what can proceed before internal Stage 1 is accepted |
 | [GENERATION_MODEL.md](GENERATION_MODEL.md) | spec schema 1.0.0, proportions (foundation table), building blocks, resolution, generation technology |
 | [IDENTITY_AND_VERSIONING.md](IDENTITY_AND_VERSIONING.md) | layered fingerprints, variants, approvals, migration rules |
 | [ASSET_LIBRARY.md](ASSET_LIBRARY.md) | library structure, external asset records, licence policy, downloads |
 | [HAND_PROP_INTERACTION.md](HAND_PROP_INTERACTION.md) | prop, grip site and hold model; feasibility; contact on any shape; the tablet as one case |
-| [VISUAL_QUALITY.md](VISUAL_QUALITY.md) | Character Visual Acceptance Gate, benchmark library design, temporal metrics, Stage 1 integration |
+| [VISUAL_QUALITY.md](VISUAL_QUALITY.md) | Character Visual Acceptance Gate, benchmark library design, temporal metrics, internal Stage 1 integration |
 | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | Parts by dependency |
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | what is implemented, validated, designed, blocked |
 
@@ -50,13 +51,13 @@ Part I (architecture, foundations) is below in the first table; Part II in the s
 | [PART2_IMPLEMENTATION_ROADMAP.md](PART2_IMPLEMENTATION_ROADMAP.md) | what Part II delivered, what comes next |
 | [PART2_KNOWN_LIMITATIONS.md](PART2_KNOWN_LIMITATIONS.md) | what Part II does not do |
 
-### Stage 2 Part III
+### Internal Stage 2 Part III
 
 Opt-in tools outside production; nothing here changes ARCHIVE 001–003 or an approved design.
 
 | Document | Contents |
 |---|---|
-| [STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md) | what Part III delivered, owner decisions, Stage 3 dependencies |
+| [STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md) | what Part III delivered, owner decisions, Stage III dependencies |
 | [STAGE2_PART3_LIMITATIONS.md](STAGE2_PART3_LIMITATIONS.md) | what Part III does not do |
 | [C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md) | C4 (age) resolved, C10 causes and corrections, generator 1.3.0 |
 | [COMPATIBILITY_MATRIX.md](COMPATIBILITY_MATRIX.md) | formats and engines: round trips, Three.js probe, verdicts |
@@ -80,7 +81,7 @@ Opt-in tools outside production; nothing here changes ARCHIVE 001–003 or an ap
 | [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md) | four new test characters through 14 steps |
 | [DETERMINISM_AND_RECOVERY.md](DETERMINISM_AND_RECOVERY.md) | reproducibility, caching, recovery, controlled failures |
 
-### Stage 2 Part IV
+### Internal Stage 2 Part IV
 
 | Document | Contents |
 |---|---|
@@ -94,7 +95,7 @@ Opt-in tools outside production; nothing here changes ARCHIVE 001–003 or an ap
 | [STORYBOARD_TEST.md](STORYBOARD_TEST.md) | the storyboard dev test (not a film) |
 | [VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md) | the owner's visual review findings: causes, classification, status |
 
-### Stage 2 Part V: closure
+### Internal Stage 2 Part V: closure
 
 | Document | Contents |
 |---|---|
@@ -104,7 +105,7 @@ Opt-in tools outside production; nothing here changes ARCHIVE 001–003 or an ap
 | [C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md) | why the hands were inside the thighs in P0; the correction (D1) and its results |
 | [PRODUCTION_APPEARANCE.md](PRODUCTION_APPEARANCE.md) | clothing and hair in productions (D7) and the look approval (D8) |
 | [BUILD_CALIBRATION.md](BUILD_CALIBRATION.md) | what `build` means, measured against BMI and waist-to-height (D6) |
-| [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) | what Stage 3 must build, with evidence |
+| [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) | what Stage III must build, with evidence |
 | [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md) | the 33 criteria, owner decisions, visual review package, freeze proposal |
 
 The end-to-end validation of Part V is a section of [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-v-re-run).

@@ -11,8 +11,8 @@ motion QC with conservative recovery, the `fae.motion.track/1` contract, and one
 
 **Status.** Validation only. No production stage calls it; it is registered in `src/pipeline/engines.ts` with
 `required: false`. Its run modes default to `disabled`; `production-opt-in` is refused on every path while
-`PRODUCTION_STAGES_USE_MOTION` is false (renderer integration is Stage III Part VI), and every mode but `disabled` is
-refused for the protected productions (ARCHIVE 001–003). It never writes a character's files.
+`PRODUCTION_STAGES_USE_MOTION` is false (renderer integration is Stage III Part VI, global stage 4), and every mode but
+`disabled` is refused for the protected productions (ARCHIVE 001–003). It never writes a character's files.
 
 ## Public interface (`src/engines/motion/index.ts`)
 

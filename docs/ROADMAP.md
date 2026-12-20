@@ -3,7 +3,8 @@
 ## Nine-stage product roadmap
 
 The product roadmap is now [GLOBAL_ROADMAP.md](GLOBAL_ROADMAP.md): the nine global stages, their status with
-evidence, and how they map to the internal Stage 1, Stage 2 and Stage III work. Resources for every stage are in
+evidence, and how they map to the internal work: internal Stage 1 (global stages 1 and 2), internal Stage 2
+(global stage 3) and Stage III (global stage 4). Resources for every stage are in
 [resources/RESOURCE_REGISTRY.md](resources/RESOURCE_REGISTRY.md). This file stays the release history (v0.1–v0.3)
 and the release-level backlog.
 

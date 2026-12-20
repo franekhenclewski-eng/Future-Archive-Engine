@@ -35,6 +35,7 @@ describe('package metadata', () => {
   });
 
   it('the CHANGELOG version reader skips Unreleased and ignores titles and "(unreleased)" (negative controls)', () => {
+    // a release title as CHANGELOG.md writes it; Stage III is internal work of global stage 4
     expect(changelogVersion('# Changelog\n\n## Unreleased\n\n### A part\n\n## 0.16.0 — Stage III Part V: detail (unreleased)\n\n## 0.15.0 — x\n')).toBe('0.16.0');
     expect(changelogVersion('## 1.2.3\n')).toBe('1.2.3');
     expect(changelogVersion('## Unreleased\n### 0.17.0 is a subsection, not a release\n')).toBeNull();

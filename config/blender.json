@@ -1,5 +1,5 @@
 {
-  "$comment": "Blender environment of FAE (src/engines/cycles/blender-env.ts, docs/BLENDER_ENVIRONMENT.md). Each role names the exact Blender version it runs on; findBlender picks that version, never simply the newest install. production: Cycles shots, parity, reference library, identity assets: every recorded Cycles output was made with it, so changing it is a re-baseline. generation: Stage 2 character generation (body generator). FAE_BLENDER still overrides every role for one session. Installs come from download.blender.org only, verified against the official .sha256 file; scripts/setup-blender.sh installs them.",
+  "$comment": "Blender environment of FAE (src/engines/cycles/blender-env.ts, docs/BLENDER_ENVIRONMENT.md). Each role names the exact Blender version it runs on; findBlender picks that version, never simply the newest install. production: Cycles shots, parity, reference library, identity assets: every recorded Cycles output was made with it, so changing it is a re-baseline. generation: internal Stage 2 (global stage 3) character generation (body generator). FAE_BLENDER still overrides every role for one session. Installs come from download.blender.org only, verified against the official .sha256 file; scripts/setup-blender.sh installs them.",
   "schema": "1.0.0",
   "installs": {
     "4.5.17": {

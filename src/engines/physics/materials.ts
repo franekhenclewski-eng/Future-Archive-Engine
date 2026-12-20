@@ -215,7 +215,7 @@ export const VISUAL_TO_PHYSICAL: Record<string, { kind: 'rigid' | 'cloth' | 'sof
   'fabric-suit': { kind: 'cloth', id: 'technical-ripstop', note: 'the suit fabric is ripstop nylon' },
   'organic-specimen': { kind: 'soft', id: 'soft-tissue' },
   'skin-subsurface': { kind: 'rigid', id: 'soft-tissue-contact', note: 'body collision proxies; deforming tissue is the soft preset soft-tissue' },
-  'hair-cards': { kind: 'rigid', id: 'soft-tissue-contact', note: 'hair is not simulated in Stage III Part I: the head proxy collides for it' },
+  'hair-cards': { kind: 'rigid', id: 'soft-tissue-contact', note: 'hair is not simulated in Stage III Part I (global stage 4): the head proxy collides for it' },
 };
 
 export const rigidMaterial = (id: string): RigidMaterial | undefined => RIGID_MATERIALS.find((m) => m.id === id);

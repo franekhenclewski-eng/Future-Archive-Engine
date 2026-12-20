@@ -544,7 +544,7 @@
       "name": "OpenTimelineIO",
       "version": "0.18.1 (PyPI, 2025-11-09)",
       "stages": [8],
-      "purpose": "Interchange format for the edit decision (shots, handles, transitions, audio clips, markers) so a film's assembly can be opened in an NLE or reviewed outside FAE; also a neutral record of the timeline for Stage 7 metadata-driven post.",
+      "purpose": "Interchange format for the edit decision (shots, handles, transitions, audio clips, markers) so a film's assembly can be opened in an NLE or reviewed outside FAE; also a neutral record of the timeline for global stage 8 metadata-driven post.",
       "licence": "Apache-2.0",
       "licenceUrl": "https://raw.githubusercontent.com/AcademySoftwareFoundation/OpenTimelineIO/HEAD/LICENSE.txt",
       "files": [

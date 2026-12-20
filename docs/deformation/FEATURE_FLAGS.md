@@ -1,5 +1,7 @@
 # Deformation run modes and feature flags (Stage III Part III)
 
+Stage III Part III is work inside global stage 4.
+
 The deformation engine's `run` command (skinning, the corrective stack, the result store) runs only when a caller asks
 for a mode; the experiment commands run without one ("Commands", below). The default is `disabled`. No production
 render, no approved project, none of ARCHIVE 001–003 and no character-generation workflow asks for a mode, and a
@@ -203,8 +205,8 @@ engine's `findBlender`/`runBlender`. Outside its own files the engine imports on
   engine only ([adr/ADR-016-skinning.md](adr/ADR-016-skinning.md)).
 - The command line writes under `output/_deformation/` only, plus the file a `--write` flag names and the run directory
   `measure --run` names. It writes no file into a character's directory, into `output/_physics/garment/` or into the Part II registry.
-- C10, C5 and Stage 2 are not accepted or resolved by the engine or by any mode. The C10 numbers `run` prints come from
-  the TypeScript mirror; the authoritative C10 stays Blender's measurement (`measure`,
+- C10, C5 and internal Stage 2 (global stage 3) are not accepted or resolved by the engine or by any mode. The C10
+  numbers `run` prints come from the TypeScript mirror; the authoritative C10 stays Blender's measurement (`measure`,
   [adr/ADR-019-c10-methodology.md](adr/ADR-019-c10-methodology.md), [C10_DIAGNOSIS.md](C10_DIAGNOSIS.md)).
 
 ## Not verified and deferred

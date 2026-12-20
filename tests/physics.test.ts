@@ -1,6 +1,6 @@
 /**
- * Physics engine (Stage III Part I): contracts, materials, time plan, fingerprints, QC rules, character geometry and
- * diagnostics. Pure code, no solver. The simulations are in physics-sim.test.ts.
+ * Physics engine (Stage III Part I, global stage 4): contracts, materials, time plan, fingerprints, QC rules, character
+ * geometry and diagnostics. Pure code, no solver. The simulations are in physics-sim.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import { parseWorld, PHYSICS_CONTRACT } from '../src/engines/physics/contracts.js';

@@ -1,5 +1,6 @@
 /**
- * Visual benchmark: regression rules (Stage 2 Part III; docs/character-system/VISUAL_QUALITY_BENCHMARK.md).
+ * Visual benchmark: regression rules (internal Stage 2 Part III, global stage 3;
+ * docs/character-system/VISUAL_QUALITY_BENCHMARK.md).
  *
  * The benchmark renders fixed views of a character (visual_benchmark.py). This module compares a run with an earlier
  * one, shot by shot, from small image statistics. It answers "did the picture change, and where", never "is it good":

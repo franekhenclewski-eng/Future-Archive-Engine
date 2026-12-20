@@ -1,7 +1,8 @@
 /**
- * Deformation engine (Stage III Part III): modes and isolation, skinning, kinematics, RBF, triangle intersection,
- * correctives and fingerprints on small synthetic rigs and meshes (no Blender, no output/ needed). Tests that need a rig
- * export of a generated body are in tests/deformation-c10.test.ts and are skipped where none exists (CI).
+ * Deformation engine (Stage III Part III, global stage 4): modes and isolation, skinning, kinematics, RBF, triangle
+ * intersection, correctives and fingerprints on small synthetic rigs and meshes (no Blender, no output/ needed). Tests
+ * that need a rig export of a generated body are in tests/deformation-c10.test.ts and are skipped where none exists
+ * (CI).
  */
 import fs from 'node:fs';
 import os from 'node:os';

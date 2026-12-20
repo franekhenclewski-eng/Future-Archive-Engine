@@ -8,7 +8,7 @@
   "narrative": {
     "role": "End-to-end test subject",
     "occupation": "Pipeline validation",
-    "description": "Small older adult: short stature, slight build, small hands, aged surface. Test subject for the Stage 2 end-to-end run: not a character design, not for ARCHIVE 001-003."
+    "description": "Small older adult: short stature, slight build, small hands, aged surface. Test subject for the internal Stage 2 (global stage 3) end-to-end run: not a character design, not for ARCHIVE 001-003."
   },
   "body": {
     "height": 1.53,

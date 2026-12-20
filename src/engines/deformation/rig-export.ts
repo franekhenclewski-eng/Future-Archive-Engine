@@ -1,8 +1,8 @@
 /**
- * Reader for the rig export written by src/engines/deformation/blender/rig_tool.py (export mode) (Stage III Part III): a generated
- * body and its unproportioned reference, each with bones, rest matrices, skin weights, bind positions, faces and, per
- * reference pose, the posed bone matrices and Blender's own deformed positions (DQS and LBS). The large arrays are in
- * `rig.bin`; `rig.json` holds the shapes, offsets and everything small.
+ * Reader for the rig export written by src/engines/deformation/blender/rig_tool.py (export mode) (Stage III Part III,
+ * global stage 4): a generated body and its unproportioned reference, each with bones, rest matrices, skin weights,
+ * bind positions, faces and, per reference pose, the posed bone matrices and Blender's own deformed positions (DQS and
+ * LBS). The large arrays are in `rig.bin`; `rig.json` holds the shapes, offsets and everything small.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

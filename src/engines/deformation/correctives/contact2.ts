@@ -1,5 +1,5 @@
 /**
- * Skin contact corrective, version 2.0.0 (Stage III Part IV, fixes H1 for this corrective).
+ * Skin contact corrective, version 2.0.0 (Stage III Part IV, fixes H1 for this corrective; global stage 4).
  *
  * Same purpose as 1.0.0 (contact.ts): where skinning drives two skin surfaces into each other (a hanging upper arm into
  * the ribcage, a flexed thigh into the lower belly, finger into finger), push both sides back along their normals so

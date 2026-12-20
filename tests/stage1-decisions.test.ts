@@ -1,4 +1,7 @@
-/** Stage 1 decisions implemented in Stage 2 Part II: D2 (shot QC blocking), D3 (bloom input clamp), D6 (qc.intentional). */
+/**
+ * Internal Stage 1 (global stage 1) decisions implemented in internal Stage 2 Part II (global stage 3): D2 (shot QC
+ * blocking), D3 (bloom input clamp), D6 (qc.intentional).
+ */
 import { describe, expect, it } from 'vitest';
 import { applyDeclarations, type Finding } from '../src/engines/qc/index.js';
 import { shotQcCheck, SHOT_QC_BLOCKING } from '../src/pipeline/shot-qc.js';

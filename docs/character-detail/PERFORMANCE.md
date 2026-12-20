@@ -1,5 +1,7 @@
 # Performance, caching and determinism (Stage III Part V, §11)
 
+Stage III Part V is work inside global stage 4.
+
 Measured on the session machine: 4 vCPU, Node 22, Blender 5.0.1 Cycles CPU. Times vary between runs and machines;
 the hashes below must not. Offline numbers only: nothing here is a real-time claim (§0.9).
 

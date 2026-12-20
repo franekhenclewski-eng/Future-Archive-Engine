@@ -1,6 +1,7 @@
 /**
- * Guide-strand dynamics (Stage III Part V, §7): deterministic position-based dynamics on the guide strands of a groom,
- * in WORLD space, driven by per-frame head frames (the hair head frame of scalp.ts in the world) and body colliders.
+ * Guide-strand dynamics (Stage III Part V, §7; global stage 4): deterministic position-based dynamics on the guide
+ * strands of a groom, in WORLD space, driven by per-frame head frames (the hair head frame of scalp.ts in the world)
+ * and body colliders.
  *
  * Approximate: kinematic/position-based secondary motion, not a physical simulation (APPROXIMATION_LABEL). Every
  * result carries that label. What it does, per frame (fixed dt = 1/fps, `substeps` substeps, the head frame

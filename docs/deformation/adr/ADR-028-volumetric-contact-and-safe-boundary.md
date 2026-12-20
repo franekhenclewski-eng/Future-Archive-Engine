@@ -1,8 +1,9 @@
 # ADR-028. Volumetric skin contact (3.0.0) as an experiment, and a safe boundary for Part V
 
 **Status.** Accepted for the deformation engine (experimental, opt-in by version; the validation default stack is
-unchanged; the engine stays disabled by default and no production stage uses it). Stage III Part V. Amended in Round A
-(H1 criterion, `skin-contact` 4.0.0, `tension-relax` 3.0.0; [amendment](#amendment-round-a-an-h1-criterion-surface-contact-400-and-tension-relax-300)),
+unchanged; the engine stays disabled by default and no production stage uses it). Stage III Part V (global stage 4).
+Amended in Round A (H1 criterion, `skin-contact` 4.0.0, `tension-relax` 3.0.0;
+[amendment](#amendment-round-a-an-h1-criterion-surface-contact-400-and-tension-relax-300)),
 in Round F (`skin-contact` 4.1.0, corrections) and in Round G (the head under the default stack, `skin-contact` 2.1.0;
 [amendment](#amendment-round-g-the-head-under-the-default-stack-and-skin-contact-210)).
 

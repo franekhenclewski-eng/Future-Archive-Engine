@@ -1,4 +1,4 @@
-# Technology and tool evaluation (Stage 2 Part III)
+# Technology and tool evaluation (internal Stage 2 Part III, global stage 3)
 
 The questions for Part III:
 
@@ -17,7 +17,7 @@ and the asset survey ([ASSET_DISCOVERY.md](ASSET_DISCOVERY.md)).
 | **GLB** | geometry, UVs, rig, 4 weights per vertex, morph targets, animation, base-colour texture | influences beyond 4 (max 12.7 mm in a test pose); dual-quaternion skinning; Blender's importer does not bind morph animation | **runtime format** (Three.js). Keep |
 | **USD** | everything FBX carries, smaller files (2.0 MB vs 5.8 MB), fast (0.06 s export) | dual-quaternion skinning; weights within 0.046 | **recommended interchange format** for any future external tool (open, versioned, carries shape keys and animation) |
 | **FBX** | everything exactly except the skinning mode (0.003 mm once restored) | dual-quaternion skinning; exports hidden helper meshes (seen with a glTF-imported source) | acceptable interchange; proprietary format, Blender's exporter is reverse-engineered |
-| **Alembic** | exact baked deformation per frame | rig, shape keys as such, materials | handing finished animation to another renderer (Stage 3+) |
+| **Alembic** | exact baked deformation per frame | rig, shape keys as such, materials | handing finished animation to another renderer (global stage 4 and later) |
 | **OBJ** | static geometry, UVs, material | everything that moves | static props and proxies (MakeHuman proxies are OBJ) |
 | **.blend** | everything | readable by Blender only; a newer file in an older Blender warns of data loss | internal working file (`body.blend`) |
 
@@ -39,8 +39,8 @@ and the asset survey ([ASSET_DISCOVERY.md](ASSET_DISCOVERY.md)).
 | MPFB 2.0.18 | comparison provider | keep as comparison: its GLB bodies exchange exactly; GPL code stays outside FAE |
 | MakeHuman 1.x app | none | not adopted (AGPL desktop app); its CC0 data is read directly |
 | MakeHuman proxy format | clothing, hair, skins | adopted through FAE's own reader (`makehuman-proxy` adapter 0.1.0) |
-| Blender cloth simulation | none | not used (Stage 3): needs motion to be useful; the static fit and per-pose measurements are its future regression test |
-| Blender hair curves | none | candidate for Stage 3 strand hair; needs a Three.js representation first |
+| Blender cloth simulation | none | not used (global stage 4): needs motion to be useful; the static fit and per-pose measurements are its future regression test |
+| Blender hair curves | none | candidate for global stage 4 strand hair; needs a Three.js representation first |
 
 ## Candidates not adopted now
 

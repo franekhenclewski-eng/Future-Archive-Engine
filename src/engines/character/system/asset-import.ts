@@ -1,5 +1,6 @@
 /**
- * Safe import of external character assets (Stage 2 Part III, docs/character-system/ASSET_VALIDATION.md).
+ * Safe import of external character assets (internal Stage 2 Part III, global stage 3;
+ * docs/character-system/ASSET_VALIDATION.md).
  *
  * External assets are data. Every file is parsed by a reader that knows its format and accepts only the keys FAE uses;
  * nothing in an asset is executed, evaluated or followed outside the asset's own directory:

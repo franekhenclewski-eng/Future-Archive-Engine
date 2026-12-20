@@ -1,5 +1,7 @@
 # Stage III Part III — acceptance checklist
 
+Stage III Part III is work inside global stage 4.
+
 Every acceptance criterion of the Part III brief (§18 A–L), one row each.
 
 **Status values.**
@@ -11,7 +13,7 @@ Every acceptance criterion of the Part III brief (§18 A–L), one row each.
 - **DEFERRED** — outside Part III; the row names what it waits for.
 
 A PASS here is an engineering result for the opt-in deformation engine. It is not the owner's acceptance of Part III,
-of Stage 2, of C10 or of any gate, and it changes no production default.
+of internal Stage 2 (global stage 3), of C10 or of any gate, and it changes no production default.
 
 **Evidence keys.**
 
@@ -65,7 +67,7 @@ not accepted: acceptance is the owner's.
 
 | # | criterion | status | evidence |
 | --- | --- | --- | --- |
-| C1 | Existing production mode is measured | PASS | Blender's preserve-volume DQS (the generator's mode) reproduced to float32 rounding (≤ 0.001 mm) and measured on C10, joint volume and time (SB). `c10` › 'dual quaternion skinning reproduces Blender within 0.01 mm in every pose'. Three.js's 4-influence LBS was measured in Stage 2 (SKINNING_STRATEGY_O5), not again here |
+| C1 | Existing production mode is measured | PASS | Blender's preserve-volume DQS (the generator's mode) reproduced to float32 rounding (≤ 0.001 mm) and measured on C10, joint volume and time (SB). `c10` › 'dual quaternion skinning reproduces Blender within 0.01 mm in every pose'. Three.js's 4-influence LBS was measured in internal Stage 2 (SKINNING_STRATEGY_O5), not again here |
 | C2 | DQS is evaluated objectively | PASS | SB: C10 checks, distance from Blender, joint volume per joint type, time; with and without correctives, three bodies |
 | C3 | Hybrid alternatives are considered | PASS | `hybrid-0.5` and `hybrid-by-part` measured, with and without correctives (SB) |
 | C4 | Recommendation is documented | PASS | ADR-016, SB "Recommendation and approval status": DQS as the engine's corrective base; LBS and hybrids not selected |
@@ -133,7 +135,7 @@ not accepted: acceptance is the owner's.
 | J2 | Historical failures are traced | PASS | as A2, A3 |
 | J3 | Measurable improvement is demonstrated | PASS | Blender's own measure on the engine's positions: e2e-01 18 → 24, e2e-02 20 → 24, e2e-03 18 → 24; mirror 326 → 382 of 384 on 16 bodies, 0 broke (C10 §3). The generator's own C10 verdict is unchanged (no production path uses the positions) |
 | J4 | Original thresholds are preserved | PASS | `c10Checks()` and `body_gen.deformation` unchanged (no diff in `src/engines/character/`); the references are uncorrected |
-| J5 | All acceptance decisions are supported by evidence | PASS | Every C10 number comes from the `measure` command's output in `c10.json`; no C10 acceptance is claimed (Stage 2 and C10 are the owner's) |
+| J5 | All acceptance decisions are supported by evidence | PASS | Every C10 number comes from the `measure` command's output in `c10.json`; no C10 acceptance is claimed (internal Stage 2 and C10 are the owner's) |
 
 ## K. Performance
 
@@ -158,7 +160,7 @@ not accepted: acceptance is the owner's.
 
 Stage III Part IV (engine 0.2.0). For each criterion Part III left PARTIAL or FAIL, and for H3's cross-machine part:
 the Part III status (unchanged above), what Part IV did, and the status the Part IV evidence supports. This is an
-engineering record for the validation-only engine, not an acceptance of Part III, C5, C10 or Stage 2.
+engineering record for the validation-only engine, not an acceptance of Part III, C5, C10 or internal Stage 2.
 
 | # | Part III | Part IV evidence | status after Part IV |
 | --- | --- | --- | --- |

@@ -1,7 +1,7 @@
 /**
- * Garment–body contact engine (Stage III Part II) on the synthetic reference case (tubes with known defects): the
- * fit against the body surface, layers, confined zones, hems, materials, measurements, QC and determinism. Runs
- * everywhere: it needs no character data.
+ * Garment–body contact engine (Stage III Part II, global stage 4) on the synthetic reference case (tubes with known
+ * defects): the fit against the body surface, layers, confined zones, hems, materials, measurements, QC and
+ * determinism. Runs everywhere: it needs no character data.
  */
 import { describe, expect, it } from 'vitest';
 import {

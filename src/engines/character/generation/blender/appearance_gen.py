@@ -1,6 +1,6 @@
 """
-FAE appearance stage (experimental, opt-in; Stage 2 Part III): dress a generated body with fitted CC0 garments, hair
-and skin, and measure the result.
+FAE appearance stage (experimental, opt-in; internal Stage 2 Part III, global stage 3): dress a generated body with
+fitted CC0 garments, hair and skin, and measure the result.
 
   blender -b --factory-startup --python appearance_gen.py -- <appearance-request.json> <out-dir>
 
@@ -2211,7 +2211,8 @@ def main():
                     row[b['it']['id']]['layerPoke'] = lp
                 # contact: visible skin this item does not cover that is inside it (a hand resting on a trouser leg
                 # goes into the cloth: no collision between body parts and garments without simulation). Reported,
-                # not judged: the contact itself is wanted, the interpenetration is a Stage 3 matter.
+                # not judged: the contact itself is wanted, the interpenetration is a Stage III (global stage 4)
+                # matter.
                 free = np.nonzero(visible & ~np.isin(np.arange(len(PB)), b['cover']))[0]
                 if len(free):
                     dc, _, lc = signed_to(surface(PG, b['faces']), PB[free], lateral=True)

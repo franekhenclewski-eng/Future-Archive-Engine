@@ -1,5 +1,6 @@
 /**
- * Appearance comparison, Cycles vs Three.js (Stage 2 Part IV, docs/character-system/THREEJS_APPEARANCE.md).
+ * Appearance comparison, Cycles vs Three.js (internal Stage 2 Part IV, global stage 3;
+ * docs/character-system/THREEJS_APPEARANCE.md).
  *
  * For a dressed character (an appearance directory: request.json, dressed.blend, dressed.glb): render the same
  * orthographic views under the same light in Cycles (appearance_views.py, from the .blend) and in Three.js

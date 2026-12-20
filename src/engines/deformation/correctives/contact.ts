@@ -1,5 +1,5 @@
 /**
- * Skin contact corrective (Stage III Part III): an anatomical space constraint for skin against skin.
+ * Skin contact corrective (Stage III Part III, global stage 4): an anatomical space constraint for skin against skin.
  *
  * Linear and dual quaternion skinning move each body part rigidly about its joints and know nothing about the
  * neighbouring part, so a hanging upper arm of a broad-torso body sinks into the ribcage and a flexed thigh into the

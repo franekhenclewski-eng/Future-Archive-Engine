@@ -1,8 +1,8 @@
 /**
- * Canonical regions of the character detail engine (Stage III Part V) and the explicit mapping of every older region
- * vocabulary of the repository onto them. Each vocabulary is imported from its owner (never copied), and each of its
- * terms has a row in the table below; `toDetailRegions` throws on a term it does not know, so a vocabulary that gains
- * a term fails loudly (tests/character-detail-visibility.test.ts walks every term of every vocabulary).
+ * Canonical regions of the character detail engine (Stage III Part V, global stage 4) and the explicit mapping of every
+ * older region vocabulary of the repository onto them. Each vocabulary is imported from its owner (never copied), and
+ * each of its terms has a row in the table below; `toDetailRegions` throws on a term it does not know, so a vocabulary
+ * that gains a term fails loudly (tests/character-detail-visibility.test.ts walks every term of every vocabulary).
  *
  * The same word can mean different things in two vocabularies (`head` in the appearance catalog is the crown a hat
  * sits on; `head` in the deformation engine's body parts is everything above the shoulders, neck included), so a

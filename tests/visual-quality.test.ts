@@ -24,6 +24,7 @@ const img = (w: number, h: number, px: (i: number) => [number, number, number]):
 };
 const cls = (c: MaskClass) => MASK_CLASSES[c].map((v) => Math.round(v * 255)) as [number, number, number];
 
+// "Part V" in this file is internal Stage 2 Part V (global stage 3), the part that built the visual-quality system.
 describe('visual-quality plan', () => {
   it('has the seven distances and six lights of the brief', () => {
     expect(QUALITY_DISTANCES.map((d) => d.id)).toEqual(['full', 'medium', 'upper', 'head', 'hand', 'clothing', 'equipment']);
@@ -197,7 +198,7 @@ describe('dimension checks A–G', () => {
     expect(c.find((x) => x.id === 'anatomy.C4')!.status).toBe('flag');
   });
 
-  it('turns flags into defects with a component, a fix and a status; known Stage 3 causes are marked', () => {
+  it('turns flags into defects with a component, a fix and a status; known Stage III (global stage 4) causes are marked', () => {
     const d = defectsFrom(dimensionChecks(APP));
     const poke = d.find((x) => x.id === 'clothing.suit.poke')!;
     expect(poke.status).toBe('stage3');

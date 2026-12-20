@@ -1,7 +1,7 @@
 /**
- * Contracts of the character detail engine (Stage III Part V). Everything here is renderer-independent data: the
- * modules (visibility, dependency graph, LOD, cache, face, eyes, mouth, hair, secondary dynamics, identity) take and
- * return these shapes, and the validation CLI writes them as JSON.
+ * Contracts of the character detail engine (Stage III Part V, global stage 4). Everything here is renderer-independent
+ * data: the modules (visibility, dependency graph, LOD, cache, face, eyes, mouth, hair, secondary dynamics, identity)
+ * take and return these shapes, and the validation CLI writes them as JSON.
  *
  * Coordinates: metres, Z up, the character faces −Y and its left is +X (the motion engine's convention,
  * src/engines/motion/skeleton.ts). A frame of a sequence is an integer index at a fixed fps.

@@ -1,6 +1,8 @@
 /**
- * Defaults for NEW productions (Stage 2 Part II decision D1; docs/engine-evaluation/PART4_DECISIONS.md A–F, and G: the
- * bloom input clamp of decision D3, docs/engine-evaluation/STAGE1_DECISIONS.md).
+ * Defaults for NEW productions (internal Stage 1 decision D1; docs/engine-evaluation/PART4_DECISIONS.md A–F, and G:
+ * the bloom input clamp of decision D3, docs/engine-evaluation/STAGE1_DECISIONS.md). D1 and D3 decide open questions
+ * of internal Stage 1 (global stage 1); the owner gave them in the brief of internal Stage 2 Part II, which is
+ * global stage 3 work.
  *
  * The owner accepted the Part 4 recommendations as defaults for new productions. Each option is applied on its
  * own, has its own version and can be left out (`fae new … --defaults=A,F` or `--defaults=none`). They are applied
@@ -24,7 +26,7 @@ export type DefaultOptionId = (typeof DEFAULT_OPTION_IDS)[number];
 /** Every published profile and its options: a spec written under an older profile stays valid. */
 export const KNOWN_PROFILES: Record<string, readonly DefaultOptionId[]> = {
   'new-production@1.0.0': ['A', 'B', 'C', 'D', 'E', 'F'],
-  // 1.1.0: G, the bloom input clamp (Stage 1 decision D3, accepted by the owner for new productions)
+  // 1.1.0: G, the bloom input clamp (internal Stage 1 decision D3, accepted by the owner for new productions)
   'new-production@1.1.0': DEFAULT_OPTION_IDS,
 };
 

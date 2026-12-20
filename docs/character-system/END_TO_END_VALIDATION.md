@@ -1,8 +1,8 @@
 # End-to-end validation
 
-Stage 2 Part III (brief §14). Separate module tests do not show that the character pipeline works as one system.
-This run takes new characters from a specification through all fourteen steps, on one machine, with the real
-tools: Blender 5.0.1, CPU Cycles, the Three.js probe. It also runs the controlled failures. Every number below
+Internal Stage 2 Part III (global stage 3; brief §14). Separate module tests do not show that the character pipeline
+works as one system. This run takes new characters from a specification through all fourteen steps, on one machine, with
+the real tools: Blender 5.0.1, CPU Cycles, the Three.js probe. It also runs the controlled failures. Every number below
 comes from a run on 2026-12-07 (generator 1.3.0, appearance 0.2.1, benchmark 0.1.0, 4 vCPU).
 
 The four characters are **test subjects, not character designs**. They are not approved and must never appear in
@@ -206,7 +206,7 @@ poses, equipment, UVs on equipment).
 - **e2e-03's C1 and C4 now pass** (41/41, 13/13): the ankle and the eye contacts were fixed at their causes in
   generator 1.4.0, without changing a limit.
 - **C10 still fails on every new body**, for the same reasons: a few new self-intersections over the reference
-  (e2e-01: stand 271 vs 265, sit 335 vs 325) and edge stretch on e2e-02. Stage 3 corrective shapes.
+  (e2e-01: stand 271 vs 265, sit 335 vs 325) and edge stretch on e2e-02. Stage III (global stage 4) corrective shapes.
 - **C5 now fails on every run.** P0 was added to the checked poses in Part IV. In P0 every garment fails its
   skin-through check: on e2e-01 the forearms come through the sleeve cuffs (6.3 % of the covered skin, limit 2 %),
   and the hands go into the trouser legs ([VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md#fingers-inside-the-trouser-leg-p0)).
@@ -215,7 +215,7 @@ poses, equipment, UVs on equipment).
 - **The helmet run's step 7 passes:** the shell clears head and hair by at least 12.0 mm, the visor is 20.6 mm in
   front of the face, and no equipment part penetrates in any pose.
 - **The field variant's belt radio** goes up to 20.3 mm into the suit in overhead, reach and sit: a rigid part on a
-  skinned surface (Stage 3, skinned attachment).
+  skinned surface (Stage III, skinned attachment).
 
 **Selected character for the storyboard test: e2e-01.** It has the fewest clothing failures (only P0) and one
 garment layer, and it is the base of the field, helmet and recolour variants. Its storyboard frames are in
@@ -295,7 +295,7 @@ Run on 2026-12-07 after the owner approved decision D1: the P0 of generated char
 | Shoes were fitted after the garments and against the feet only. Trouser legs and shoes were never fitted against each other or checked against each other; the shoe upper came through the jeans | e2e-03 render; 12 unchecked overlaps on e2e-01 | **fixed** in appearance 0.2.0 (`tests/appearance.test.ts`): trouser legs now lie over the shoes in every pose of all four runs |
 | The ankle joint is built −2.3 to +14 mm from its planned height; nothing compares the two | e2e-03 fails C1 plausibility | **fixed** in generator 1.4.0 (Part IV): the ankle is in the proportioning solve and `ankleHeight` is a C1 check; e2e-03 C1 41/41 |
 | Eye–skin intersections at age 74 with a small head | e2e-03 C4 | **fixed** in generator 1.4.0 at the cause (negative MakeHuman weights, float32 rounding); the limit unchanged; e2e-03 C4 13/13 |
-| C10 fails on every new body | all four | open: Stage 3 corrective shapes, as for the Part II bodies |
+| C10 fails on every new body | all four | open: Stage III corrective shapes, as for the Part II bodies |
 | The gate showed C9 "no holds requested" although every run solves grips | all Part IV reports | **fixed** in Part V: the gate takes the grasp engine's grips (`tests/character-system.test.ts`); C9 stays not measured |
 | In P0 (arms straight down) the hands go into loose trouser legs and the forearms through the sleeve cuffs | all five Part IV runs; visible on e2e-01 and in storyboard F01 | open. Part V: root cause is the P0 definition (the hand is inside the thigh); a 6° correction is verified but awaits decision D1 ([C5_P0_HAND_CONTACT.md](C5_P0_HAND_CONTACT.md)) |
 | Equipment parts had no UV layer; the readiness step reported an error | e2e-01-field on appearance 0.4.0 | **fixed** in appearance 0.4.1 (box-projected UVs, tested) |

@@ -1,7 +1,8 @@
 /**
- * Interaction primitives of the motion engine (Stage III Part IV §9): pick, place, carry, pass, push, pull and support,
- * and foundations for doors, drawers, buttons and leaning. A primitive produces hand targets over normalised time and
- * says what kind of contact each phase claims (track.ts ContactKind); the scenario layer turns them into frames.
+ * Interaction primitives of the motion engine (Stage III Part IV §9, global stage 4): pick, place, carry, pass, push,
+ * pull and support, and foundations for doors, drawers, buttons and leaning. A primitive produces hand targets over
+ * normalised time and says what kind of contact each phase claims (track.ts ContactKind); the scenario layer turns them
+ * into frames.
  *
  * Kinematic only. An object moves because a constraint ties it to a hand (constrained attachment) or because a hand
  * pushes it along a declared axis; nothing is simulated, and no primitive reports a physically simulated contact.

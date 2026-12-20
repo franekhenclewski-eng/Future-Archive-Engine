@@ -1,8 +1,9 @@
 # Deformation engine documentation (Stage III Parts III–V)
 
-Stage III Part III added an opt-in character deformation engine (`src/engines/deformation/`): Blender-compatible
-skinning on CPU, a versioned corrective stack with diagnostics, a TypeScript mirror of the C10 measures, fingerprints,
-a result store and an output contract. Its primary target was C10, the generator's deformation gate.
+Stage III Part III (global stage 4) added an opt-in character deformation engine (`src/engines/deformation/`):
+Blender-compatible skinning on CPU, a versioned corrective stack with diagnostics, a TypeScript mirror of the C10
+measures, fingerprints, a result store and an output contract. Its primary target was C10, the generator's deformation
+gate.
 
 **Status in one paragraph.** The engine is disabled by default and no production stage, approved project, ARCHIVE
 001–003 or character-generation workflow calls it. Production skinning is unchanged (Blender generator:
@@ -13,7 +14,7 @@ before fails). The generator's own C10 verdict is unchanged, because no producti
 (Part VI). The Part II gate with the corrected body keeps C5 at 89 of 91 with the same two failures, both unresolved;
 one of them (e2e-02 `sit` layer) got worse in degree. The correction is repeatable but not continuous in the pose: it
 can jump by up to 22 mm between nearby poses ([TEMPORAL.md](TEMPORAL.md)). Part III is not complete by its own
-acceptance criteria. Stage 2, C5, C7, C10, C11 and C15 are not accepted.
+acceptance criteria. Internal Stage 2 (global stage 3), C5, C7, C10, C11 and C15 are not accepted.
 
 **Part IV in one paragraph.** Engine 0.2.0, still disabled by default. The default correctives were rewritten without
 yes-or-no decisions (`tension-relax` and `skin-contact` 2.0.0, [ADR-026](adr/ADR-026-continuous-correctives.md)): the

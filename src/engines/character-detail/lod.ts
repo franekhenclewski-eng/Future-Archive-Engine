@@ -1,6 +1,6 @@
 /**
- * Screen-space level of detail (Stage III Part V, §3): per-component thresholds in projected pixels and a per-shot LOD
- * schedule with hysteresis, a minimum hold, prewarm and single-step crossfades.
+ * Screen-space level of detail (Stage III Part V, §3; global stage 4): per-component thresholds in projected pixels and
+ * a per-shot LOD schedule with hysteresis, a minimum hold, prewarm and single-step crossfades.
  *
  * The schedule is a pure function of the whole shot (every frame's screen size, visibility state and relevance): the
  * level of frame f may depend on later frames (the hold and prewarm look ahead), so it is computed for the shot and

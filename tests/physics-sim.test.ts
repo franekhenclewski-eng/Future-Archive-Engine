@@ -1,6 +1,7 @@
 /**
  * Physics engine simulations through the Rapier adapter: determinism, checkpoint/resume, cache, the analytic
- * benchmark scenarios that run in under a second, and regressions for adapter bugs found during Stage III Part I.
+ * benchmark scenarios that run in under a second, and regressions for adapter bugs found during Stage III Part I
+ * (global stage 4).
  */
 import fs from 'node:fs';
 import os from 'node:os';

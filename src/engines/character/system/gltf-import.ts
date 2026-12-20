@@ -1,5 +1,6 @@
 /**
- * glTF 2.0 / GLB reader for external assets (Stage 2 Part IV, docs/character-system/GLTF_ADAPTER.md).
+ * glTF 2.0 / GLB reader for external assets (internal Stage 2 Part IV, global stage 3;
+ * docs/character-system/GLTF_ADAPTER.md).
  *
  * glTF is FAE's first third-party format: it is what free asset libraries publish most (CC0 kits, Khronos samples),
  * Blender and Three.js both read it, and its content is pure data (JSON + binary buffers): there is nothing to execute.

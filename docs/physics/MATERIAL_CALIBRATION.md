@@ -1,5 +1,7 @@
 # Garment material calibration (Stage III Part II)
 
+Stage III Part II is work inside global stage 4.
+
 `src/engines/physics/garment/materials.ts`, version `GARMENT_MATERIALS_VERSION` 1.0.0.
 
 **Every value is a calibrated approximation, not measured by FAE.** Each preset is a typical value inside the range
@@ -77,9 +79,9 @@ every physical input' (the shirt's material changed from cotton to denim gives a
 
 ## Which preset a garment gets
 
-- **Dressed exports.** A garment with no material named gets one by its Stage 2 layer (`STAGE2_LAYER_MATERIAL`):
-  `base` → stretch, `mid` → cotton, `outer` → technical; otherwise cotton. A caller can name a preset per garment
-  (`materials` option of `buildDressedSystem()`).
+- **Dressed exports.** A garment with no material named gets one by its internal Stage 2 (global stage 3) layer
+  (`STAGE2_LAYER_MATERIAL`): `base` → stretch, `mid` → cotton, `outer` → technical; otherwise cotton. A caller can name
+  a preset per garment (`materials` option of `buildDressedSystem()`).
 - **Real runs.** In [garment-regressions.json](benchmarks/garment-regressions.json) (`runs[].system.materials`):
   female_sportsuit01 stretch; male_worksuit01 technical; male_casualsuit02 and female_casualsuit01 cotton; all shoes
   technical (shoes are rigid in the fit, so only their thickness is used).

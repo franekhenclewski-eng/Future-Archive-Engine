@@ -1,5 +1,6 @@
-// Stage III Part I technology audit: the scenes only Rapier among the JS candidates can run (soft bodies, cloth,
-// reduced-coordinate multibodies), plus solver tuning of the stack. Same install directory as run-js.mjs.
+// Stage III Part I (global stage 4) technology audit: the scenes only Rapier among the JS candidates can run (soft
+// bodies, cloth, reduced-coordinate multibodies), plus solver tuning of the stack. Same install directory as
+// run-js.mjs.
 //
 //   node scripts/physics-audit/run-rapier-ext.mjs <dir> > audit-rapier-ext.json
 import { createRequire } from 'node:module';

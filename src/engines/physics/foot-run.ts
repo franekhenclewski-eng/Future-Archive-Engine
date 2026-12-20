@@ -1,9 +1,9 @@
 /**
- * Foot anchoring measured against the unanchored run (Stage III Part II, docs/physics/FOOT_ANCHORING.md): the same
- * world simulated as it is and with ground anchors on its planted feet, with P02 (resting penetration) and P10 (foot
- * sliding) of Part I measured on both — the thresholds are those of qc.ts, unchanged — and the feet's own report.
- * Also two small worlds that isolate the mechanism: a light foot under a heavy load (why it sinks) and a foot that is
- * anchored and then released on a slope it cannot hold by friction (that release works).
+ * Foot anchoring measured against the unanchored run (Stage III Part II, docs/physics/FOOT_ANCHORING.md;
+ * global stage 4): the same world simulated as it is and with ground anchors on its planted feet, with P02 (resting
+ * penetration) and P10 (foot sliding) of Part I measured on both — the thresholds are those of qc.ts, unchanged — and
+ * the feet's own report. Also two small worlds that isolate the mechanism: a light foot under a heavy load (why it
+ * sinks) and a foot that is anchored and then released on a slope it cannot hold by friction (that release works).
  */
 import { FootContactSchema, type FootContactInput } from './garment/contracts.js';
 import { parseWorld, type PhysicsWorldInput, type SimulationResult } from './contracts.js';

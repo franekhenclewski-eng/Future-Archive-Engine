@@ -21,7 +21,7 @@ renderer support per backend (`native` | `approximate` | `none`) with a one-line
 | camera | `src/core/look/camera.ts` | documentary-s35, cinema-ff-prime, vintage-anamorphic-look, clean-reference (+ composition presets) |
 | grade | `src/core/look/grade.ts` | archive-legacy (stable), neutral-reference, cinematic-neutral, teal-amber, cold-scifi, warm-interior, bleach-bypass (1.1.0: the last five with the calibrated bloom model `excess`) |
 | falloff (Part 4) | `src/core/look/falloff.ts` | authored (stable, the legacy behaviour), physical (experimental) |
-| bloom clamp (Stage 1 D3) | `src/core/look/bloom-clamp.ts` | glint-clamp (experimental; ceiling 128, Three.js only) |
+| bloom clamp (internal Stage 1 D3, global stage 1) | `src/core/look/bloom-clamp.ts` | glint-clamp (experimental; ceiling 128, Three.js only) |
 | look preset | `src/core/look/index.ts` | lab-clean, industrial-dust, emergency-alert, cold-scifi, warm-interior, noir-contrast, low-key-mystery, exterior-day, rim-silhouette, practical-glow, measurement (1.1.0: all but `measurement`, pointing at the 1.1.0 grades) |
 
 ## Using it in a production
@@ -47,12 +47,12 @@ renderer support per backend (`native` | `approximate` | `none`) with a one-line
   ambient factor, so Cycles' probe light no longer depends on that factor
   ([LIGHTING.md](LIGHTING.md#environment-probe-cap-part-4)). It needs a lighting rig and is refused in ARCHIVE
   productions.
-- `bloomClamp` (optional, no default, Stage 1 decision D3): `"glint-clamp@1.0.0"` limits the luminance one pixel may
-  feed into the Three.js bloom, against the flicker of an aliased sub-pixel glint
+- `bloomClamp` (optional, no default, internal Stage 1 decision D3): `"glint-clamp@1.0.0"` limits the luminance one
+  pixel may feed into the Three.js bloom, against the flicker of an aliased sub-pixel glint
   ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d3-bloom-input-clamp)). Cycles is
   unchanged. Refused in ARCHIVE productions.
-- `inscatter` (optional, no default, shot level only, Stage 1 decision D4): the Three.js in-scattering strength for
-  one shot, replacing the atmosphere profile's. It needs an atmosphere, is refused in ARCHIVE productions, and the
+- `inscatter` (optional, no default, shot level only, internal Stage 1 decision D4): the Three.js in-scattering strength
+  for one shot, replacing the atmosphere profile's. It needs an atmosphere, is refused in ARCHIVE productions, and the
   validator warns until it is checked against Cycles
   ([engine-evaluation/STAGE1_DECISIONS.md](engine-evaluation/STAGE1_DECISIONS.md#d4-per-shot-in-scattering)).
 

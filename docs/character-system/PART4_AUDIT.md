@@ -1,4 +1,4 @@
-# Stage 2 Part IV: implementation audit
+# Internal Stage 2 Part IV (global stage 3): implementation audit
 
 Classification of character-system capabilities at the start of Part IV (after Part III, commit 277aa64) and at its
 end. Categories:
@@ -22,9 +22,9 @@ Evidence is in the linked documents. Part IV changes are in the last column.
 | Three.js clothing and hair | partial (GLB exported; cards drawn with sorted blending, dark seams) | **limited** | presets converted to MeshPhysicalMaterial; hair cards alpha-tested with alpha-to-coverage; cornea blended; Cycles-vs-Three.js comparison ([THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md)). Subsurface is dropped in Three.js |
 | Material parity | partial (look presets for environment materials only) | **limited** | character surfaces from one preset per part, two conversions; 34 presets in 15 families ([MATERIAL_ARCHITECTURE.md](MATERIAL_ARCHITECTURE.md)) |
 | Grasp rendering | designed (solver output was numbers only) | **verified (static holds)** | resolved holds drawn as primitives in Cycles and Three.js for every registered object ([GRASP_VISUALIZATION.md](GRASP_VISUALIZATION.md)). Reach, approach and release remain out of scope |
-| Posture offsets rendering | designed (specified and checked, not drawn) | **designed** | unchanged. Habitual offsets need the animation layer (Stage 3) |
+| Posture offsets rendering | designed (specified and checked, not drawn) | **designed** | unchanged. Habitual offsets need the animation layer (global stage 4) |
 | Full E2E success | partial (steps 1–13 run; C10 failed on 3 of 4 runs; 3 limitation steps) | **partial** | five runs end to end on 0.4.1, no stage crashed; every run fails C10 (unchanged cause) and C5 (P0 now checked: hands in the trouser legs, forearms through the cuffs). e2e-03's C1 and C4 now pass ([END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md#part-iv-re-run-appearance-041-generator-140)) |
-| Equipment and helmet | designed (sockets measured, nothing built) | **limited** | procedural box, cylinder and helmet-with-visor parts on sockets, UVs, presets, checked for penetration in every pose; the helmet run passes step 7. Rigid parts on skinned surfaces penetrate in some poses (belt radio up to 20.3 mm): Stage 3 ([EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md)) |
+| Equipment and helmet | designed (sockets measured, nothing built) | **limited** | procedural box, cylinder and helmet-with-visor parts on sockets, UVs, presets, checked for penetration in every pose; the helmet run passes step 7. Rigid parts on skinned surfaces penetrate in some poses (belt radio up to 20.3 mm): global stage 4 ([EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md)) |
 | Storyboard-level dev test | not started | **verified with a recorded defect** | six frames of e2e-01 in both renderers; repeat gives identical pixels. Frame F01 (P0) shows the hands in the trouser legs ([STORYBOARD_TEST.md](STORYBOARD_TEST.md)) |
 | Owner's visual review issues (Part III sheets) | reported | **classified** | short02 shine fixed (preset) and colour from the spec; ponytail seams fixed; seat added; fringe and heavy build are owner decisions; the P0 hands are an unacceptable penetration left open ([VISUAL_REVIEW_PART4.md](VISUAL_REVIEW_PART4.md)) |
 | Identity continuity across look changes | designed (layered fingerprints) | **verified** | geometry layer equal across appearance 0.3.0–0.4.1 and a recolour; only the look layer changes ([CHARACTER_IDENTITY_VARIANTS.md](CHARACTER_IDENTITY_VARIANTS.md)) |

@@ -1,6 +1,6 @@
 /**
- * Anatomical joint model of the motion engine (Stage III Part IV): joint frames in the skeleton's rest frame,
- * anatomical posing (flexion, abduction, twist in degrees), measurement, and joint limits.
+ * Anatomical joint model of the motion engine (Stage III Part IV, global stage 4): joint frames in the skeleton's rest
+ * frame, anatomical posing (flexion, abduction, twist in degrees), measurement, and joint limits.
  *
  * Frames are expressed in the armature's rest frame (Z up, the character faces −Y, its left is +X) and act on the
  * joint's first bone relative to its parent (the parent's motion is removed before measuring, so the hip's frame moves

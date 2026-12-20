@@ -1,7 +1,8 @@
 # Deformation in poses (C10) and the shoulder skin
 
-Stage 2 Part II. Generator `mh-skeletal@1.2.0` (`src/engines/character/generation/blender/body_gen.py`), judged by
-`c10Checks` in `src/engines/character/system/generation.ts`.
+Internal Stage 2 Part II (global stage 3). Generator `mh-skeletal@1.2.0`
+(`src/engines/character/generation/blender/body_gen.py`), judged by `c10Checks` in
+`src/engines/character/system/generation.ts`.
 
 > **Part III.** Generator 1.3.0 changed the results below for four bodies; the current numbers and causes are in
 > [C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md). Topology, UV and skinning readiness are in

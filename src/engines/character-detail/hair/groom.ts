@@ -1,6 +1,6 @@
 /**
- * Groom: guide strands grown on a scalp from a GroomSpec (Stage III Part V, §8), in the hair head frame of
- * hair/scalp.ts (origin at the head joint, x = the character's left, y = backwards, z = up).
+ * Groom: guide strands grown on a scalp from a GroomSpec (Stage III Part V, §8; global stage 4), in the hair head frame
+ * of hair/scalp.ts (origin at the head joint, x = the character's left, y = backwards, z = up).
  *
  * 1. Roots: area-uniform candidates on the scalp triangles (seeded PRNG), thinned by Poisson-disk dart throwing
  *    (radius shrinking from 0.75 × the hexagonal spacing until `guides` roots are accepted): uniform density per area

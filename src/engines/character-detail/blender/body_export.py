@@ -1,5 +1,6 @@
 """
-Upper-body export for the hair colliders of the character detail engine (Stage III Part V, hair; validation only).
+Upper-body export for the hair colliders of the character detail engine (Stage III Part V, hair; validation only;
+global stage 4).
 
     blender -b --factory-startup <dressed.blend> --python body_export.py -- x <out.json>
 

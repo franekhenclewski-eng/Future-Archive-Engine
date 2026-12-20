@@ -5,7 +5,7 @@
  * Roles:
  *  - production: Cycles shots, parity, the reference library and identity assets. Every recorded Cycles output was
  *    made with this version, so changing it is a re-baseline (a reviewed change, never an automatic upgrade).
- *  - generation: Stage 2 character generation (the body generator).
+ *  - generation: internal Stage 2 (global stage 3) character generation (the body generator).
  *
  * `findBlender` resolves a role to its pinned version. Installing a newer Blender next to it changes nothing until
  * this file says so.

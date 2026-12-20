@@ -1,7 +1,7 @@
 /**
- * Reusable hair system of the character detail engine (Stage III Part V, §7–§8): scalp, groom, representations,
- * colliders and guide dynamics; torso surface, measures, render pipeline helpers and render calibration (round B2).
- * Every dynamics result carries APPROXIMATION_LABEL (contracts.ts).
+ * Reusable hair system of the character detail engine (Stage III Part V, §7–§8; global stage 4): scalp, groom,
+ * representations, colliders and guide dynamics; torso surface, measures, render pipeline helpers and render
+ * calibration (round B2). Every dynamics result carries APPROXIMATION_LABEL (contracts.ts).
  */
 export * from './scalp.js';
 export * from './collision.js';

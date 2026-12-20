@@ -38,10 +38,13 @@ the failure is reported:
 - the f2 strain metric bug;
 - the pose-holding P02 and P10 results in [CHARACTER_PHYSICS.md](CHARACTER_PHYSICS.md).
 
-**C5 and C10 are not changed.** Their thresholds and definitions stay as Stage 2 left them. P02 and P13 are the
-physics-side counterparts that later parts will use for body–garment contact. They do not replace C5.
+**C5 and C10 are not changed.** Their thresholds and definitions stay as internal Stage 2 (global stage 3) left them.
+P02 and P13 are the physics-side counterparts that later parts will use for body–garment contact. They do not replace
+C5.
 
 ## Stage III Part II: P01–P15 unchanged
+
+Stage III Part II is work inside global stage 4.
 
 Part II adds two sets of checks beside P01–P15: the garment QC G01–G13 and the foot checks F01–F03. It replaces none
 of P01–P15 and changes none of their thresholds.
@@ -88,8 +91,8 @@ A check that did not run is never a pass. A vitest test that is skipped (for exa
 
 `garmentQc()` in `src/engines/physics/garment/qc.ts` judges one garment solve (one pose of one dressed character). It
 is part of every garment result ([CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md)). Its thresholds are existing
-ones, unchanged: Stage 2 C5 (2 mm, 2 % of the covered vertices per item per pose; `C5_FRACTION_LIMIT` 0.02) and P13
-(2 mm; `GARMENT_QC_THRESHOLDS.clothPenetrationM` = `QC_THRESHOLDS.clothPenetration`).
+ones, unchanged: internal Stage 2 C5 (2 mm, 2 % of the covered vertices per item per pose; `C5_FRACTION_LIMIT` 0.02) and
+P13 (2 mm; `GARMENT_QC_THRESHOLDS.clothPenetrationM` = `QC_THRESHOLDS.clothPenetration`).
 
 | id | check | measured | pass | other statuses |
 | --- | --- | --- | --- | --- |
@@ -97,14 +100,14 @@ ones, unchanged: Stage 2 C5 (2 mm, 2 % of the covered vertices per item per pose
 | G02 | solve converged and settled | per garment: relaxation converged; last coarse-face correction | relaxation at its tolerance and no correction above 0.1 mm left | fail otherwise |
 | G03 | cloth–body penetration | deepest cloth particle inside the body after the fit, where the body leaves room | ≤ 2 mm (P13) | fail above; not-applicable with no garment |
 | G04 | cloth between body parts with no room | particles in confined zones or where two body parts overlap | none | experimental when any: no accepted limit, the cloth cannot make room the body does not leave (Part III) |
-| G05 | skin through cloth (C5) | the Stage 2 `pokeThrough` checks after the fit | every item ≤ 2 % of its covered vertices beyond 2 mm | fail if any item is above; not-applicable when nothing is covered |
-| G06 | inner layer through outer (C5) | the Stage 2 layer checks (`<inner>.under.<outer>`) after the fit | every pair ≤ 2 % | fail if any pair is above; not-applicable when nothing is covered |
+| G05 | skin through cloth (C5) | the internal Stage 2 `pokeThrough` checks after the fit | every item ≤ 2 % of its covered vertices beyond 2 mm | fail if any item is above; not-applicable when nothing is covered |
+| G06 | inner layer through outer (C5) | the internal Stage 2 layer checks (`<inner>.under.<outer>`) after the fit | every pair ≤ 2 % | fail if any pair is above; not-applicable when nothing is covered |
 | G07 | no C5 gate made worse | C5 checks that passed before the fit | all still pass | fail if one fails after |
 | G08 | vertex counts not increased | skin through cloth, skin inside, inner layer through outer: vertex counts before and after | no count rises | experimental when one rises: no accepted limit below the C5 gates |
 | G09 | edge strain against the skinned garment | p95 and largest strain of the solved cloth against its skinned shape | — | always experimental when cloth was solved; not-applicable otherwise. P12 (5 %) measures strain against rest length in a simulation, a different quantity |
-| G10 | equipment penetration | deepest point of a seated part in cloth or skin | ≤ 2 mm (Stage 2 tolerance) | fail above; not-measured without seating; not-applicable without equipment |
+| G10 | equipment penetration | deepest point of a seated part in cloth or skin | ≤ 2 mm (internal Stage 2 tolerance) | fail above; not-measured without seating; not-applicable without equipment |
 | G11 | equipment lift within its limit | lift each part needs | ≤ the part's `allowedMotion.maxLiftM` | fail when a part needs more; not-measured / not-applicable as G10 |
-| G12 | uncovered skin inside a garment | the Stage 2 report-only measure `contactInside`, before and after | none before and after | experimental when any: no Stage 2 gate (a hand at a hip can be resolved; a wrist inside a cuff opening is not penetration of the cloth) |
+| G12 | uncovered skin inside a garment | the internal Stage 2 report-only measure `contactInside`, before and after | none before and after | experimental when any: no internal Stage 2 gate (a hand at a hip can be resolved; a wrist inside a cuff opening is not penetration of the cloth) |
 | G13 | repeatable | state hashes of two solves of one input | identical | fail if different; not-measured when solved once |
 
 Tests (`tests/physics-garment.test.ts`, describe "garment QC"):
@@ -129,9 +132,9 @@ Tests (`tests/physics-garment.test.ts`, describe "garment QC"):
 | G10, G11 | 14 each | 0 | 0 | 21 each |
 | G12 | 0 | 0 | 35 | 0 |
 
-- Two poses fail. Both are remaining C5 failures, judged by the unchanged Stage 2 measurement
+- Two poses fail. Both are remaining C5 failures, judged by the unchanged internal Stage 2 measurement
   ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md), [MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md)).
-  C5 remains a Stage 2 technical failure; not all Stage 2 quality gates pass.
+  C5 remains an internal Stage 2 technical failure; not all internal Stage 2 quality gates pass.
 - The experimental counts are reports, not passes. G12 is experimental in all 35 poses: skin inside a garment is
   reported with its depth, and the fit does not move skin. The cuff case on e2e-01 (hand skin inside the cuff
   opening) is NOT claimed fixed: in `present` 10 vertices, 39.24 mm deepest as exported, and 11 vertices, 39.34 mm

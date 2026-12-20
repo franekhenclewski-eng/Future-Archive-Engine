@@ -1,7 +1,7 @@
 # Generated bodies in productions (`cast[].body`)
 
-This was approved by the owner on 2026-12-06 (Stage 2 Part II). The owner also approved "any production using a
-generated body". The protected productions ARCHIVE 001–003 never use one: the validator refuses it.
+This was approved by the owner on 2026-12-06 (internal Stage 2 Part II, global stage 3). The owner also approved "any
+production using a generated body". The protected productions ARCHIVE 001–003 never use one: the validator refuses it.
 
 A cast member can name a character spec. The body generated from that spec then replaces the library character's
 MakeHuman macro body in the cinematic build:

@@ -1,5 +1,6 @@
 /**
- * Body generation runner (Stage 2 Part II, docs/character-system/BLENDER_GENERATION_PIPELINE.md).
+ * Body generation runner (internal Stage 2 Part II, global stage 3;
+ * docs/character-system/BLENDER_GENERATION_PIPELINE.md).
  *
  * character spec → resolve (character engine) → body request (generation.ts) → Blender, role `generation`
  * (config/blender.json) running the provider's script headless → result.json (measurements, integrity, deformation in

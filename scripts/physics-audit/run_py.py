@@ -1,4 +1,4 @@
-"""Stage III Part I technology audit: the benchmark scenes of scenes.mjs on PyBullet and MuJoCo.
+"""Stage III Part I (global stage 4) technology audit: the benchmark scenes of scenes.mjs on PyBullet and MuJoCo.
 
     python3 -m venv <venv> && <venv>/bin/pip install pybullet mujoco
     <venv>/bin/python -I scripts/physics-audit/run_py.py [pybullet|mujoco ...] > audit-py.json

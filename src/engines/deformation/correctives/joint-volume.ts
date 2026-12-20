@@ -1,5 +1,5 @@
 /**
- * Joint volume corrective, version 1.0.0 (Stage III Part IV, D4/E1).
+ * Joint volume corrective, version 1.0.0 (Stage III Part IV, D4/E1; global stage 4).
  *
  * Skinning changes the volume of the skin around a bent joint. Under DQS the raised shoulder loses 35–43 % of its
  * patch volume and the bent elbow gains 5–13 % (docs/deformation/SKINNING_BENCHMARK.md "Joint volume"). This corrective

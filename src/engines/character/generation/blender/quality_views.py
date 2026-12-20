@@ -1,5 +1,6 @@
 """
-Human visual-quality views (Stage 2 Part V, docs/character-system/STAGE2_VISUAL_QUALITY_REPORT.md).
+Human visual-quality views (internal Stage 2 Part V, global stage 3;
+docs/character-system/STAGE2_VISUAL_QUALITY_REPORT.md).
 
     blender -b --factory-startup --python quality_views.py -- <dressed.blend> <plan.json> <out_dir>
 

@@ -1,5 +1,5 @@
 /**
- * Character physics foundation: anatomical proxies built from a Stage 2 generated body.
+ * Character physics foundation: anatomical proxies built from an internal Stage 2 (global stage 3) generated body.
  *
  * Inputs are measured, never invented: joint positions come from the body's GLB skeleton, widths and depths from
  * the body report's girths, the total mass from the body mesh volume × whole-body density. The mass is split by

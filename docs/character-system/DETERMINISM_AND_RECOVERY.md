@@ -1,7 +1,8 @@
 # Determinism and recovery
 
-Stage 2 Part III. This document covers how a character result is reproduced, how a repeat is checked, and what
-happens when a run is interrupted or a stage fails. It describes what exists; nothing here is planned work.
+Internal Stage 2 Part III (global stage 3). This document covers how a character result is reproduced, how a repeat is
+checked, and what happens when a run is interrupted or a stage fails. It describes what exists; nothing here is planned
+work.
 
 ## What makes a result reproducible
 

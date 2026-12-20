@@ -1,6 +1,6 @@
 # Part II known limitations
 
-> **Historical.** This list records Stage 2 Part II and its follow-ups up to Part III.
+> **Historical.** This list records internal Stage 2 Part II (global stage 3) and its follow-ups up to Part III.
 > It is kept as written and not updated. Current open items: [../KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)
 > (all engines) and, for the character system,
 > [STAGE3_DEPENDENCIES.md](STAGE3_DEPENDENCIES.md) and [STAGE2_ACCEPTANCE_CHECKLIST.md](STAGE2_ACCEPTANCE_CHECKLIST.md).
@@ -9,7 +9,7 @@ What Part II does not do, or does only partly. Each item says how it was found a
 section lists what the follow-up work on 2026-12-06 closed or reduced, so that the remaining items can be read
 against it.
 
-## Closed or reduced in Stage 2 Part III (2026-12-07, generator 1.3.0)
+## Closed or reduced in internal Stage 2 Part III (2026-12-07, generator 1.3.0)
 
 The items below the Part III table are kept as they were written, as the baseline. Read them against this table.
 What Part III leaves open is in [STAGE2_PART3_LIMITATIONS.md](STAGE2_PART3_LIMITATIONS.md).
@@ -17,7 +17,7 @@ What Part III leaves open is in [STAGE2_PART3_LIMITATIONS.md](STAGE2_PART3_LIMIT
 | Part II item | Now | Where |
 |---|---|---|
 | Age causes two C4 failures (bench-04, bench-06) | C4 passes on all 11 bodies; no threshold changed | [C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md) |
-| C10 fails for 8 of 9 bodies | still 8 of 9; smaller for four bodies (bench-04's seat and thigh fixed at the cause). The rest needs pose-space correctives (Stage 3) | [C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md) |
+| C10 fails for 8 of 9 bodies | still 8 of 9; smaller for four bodies (bench-04's seat and thigh fixed at the cause). The rest needs pose-space correctives (global stage 4) | [C10_DEFORMATION_IMPROVEMENTS.md](C10_DEFORMATION_IMPROVEMENTS.md) |
 | Posture is not built; it sat in `body.posture` | Posture is its own spec layer (`posture.habitual`) with its own fingerprint, outside the body. Static postures are checked (seat range, overhead reach). The habitual offsets are still not drawn | [POSTURE_SYSTEM.md](POSTURE_SYSTEM.md) |
 | No hair, no skin shading | CC0 hair, garments, shoes, skins and eyes fitted to generated bodies and checked in six poses (opt-in `character.ts dress`) | [CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md), [HAIR_APPEARANCE_SYSTEM.md](HAIR_APPEARANCE_SYSTEM.md) |
 | Generated characters had no end-to-end check | 14-step end-to-end run on four new test characters, with controlled failure cases | [END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md) |
@@ -59,7 +59,7 @@ What Part III leaves open is in [STAGE2_PART3_LIMITATIONS.md](STAGE2_PART3_LIMIT
   constraint in the solve.
 - **Age shapes the surface only.** fae-anthro has no age term, so the skeleton does not change with age.
 - **Posture is not built.** `posture` (e.g. bench-06's `stooped`) is a pose, not anatomy. It belongs with the acting
-  library (Stage 3), and the generated body is always built upright.
+  library (global stage 4), and the generated body is always built upright.
 - **No hair, no skin shading.** The CC0 set has no hair the generator uses. The views and sheets are neutral clay
   with the head proxies; they are geometry references, not character renders.
 - **Narrow calibration.** fae-anthro 1.1.0 comes from three bodies; each end of the skeletal-form axis is one body
@@ -102,7 +102,7 @@ What Part III leaves open is in [STAGE2_PART3_LIMITATIONS.md](STAGE2_PART3_LIMIT
 - **C11 and C15 are open.** The sheets in `docs/character-system/benchmark/` were sent to the owner for review.
   Nothing here declares the bodies' appearance approved.
 
-## Stage 1 decisions
+## Internal Stage 1 decisions (global stages 1 and 2)
 
 - **D1 option B** (foot contact 3 as a new-production default) was approved while the boot-vertex floor check is
   still open. A new production should check its kneel framing.

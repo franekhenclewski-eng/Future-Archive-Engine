@@ -1,5 +1,6 @@
 /**
- * Deformation engine command line (Stage III Part III; opt-in, nothing here touches a production or a character's files).
+ * Deformation engine command line (Stage III Part III, global stage 4; opt-in, nothing here touches a production or a
+ * character's files).
  *
  *   npm run deformation -- export <character dir>…                 (needs Blender)
  *   npm run deformation -- run <id>… [--mode validation|preview] [--skinning linear|dual-quaternion|hybrid]

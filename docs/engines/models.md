@@ -91,7 +91,7 @@ did not follow a format instruction. No FAE command loads it, and its quality fo
 **Verdict:** optional. Worth a trial only if the user wants alternative wordings to choose from. The ~1.1 GB file is
 pinned in `config/resources.json`; the cache does not survive a cloud container, and
 `scripts/fetch-resources.sh qwen2-5-1-5b-instruct-gguf llama-cpp` restores it. The trial still needs the user's
-approval for the CPU time, and which model Stage 7 uses is an open owner decision
+approval for the CPU time, and which model global stage 7 uses is an open owner decision
 ([GLOBAL_ROADMAP.md](../GLOBAL_ROADMAP.md)). To try it: run a local server, set `FAE_LLM_URL`, and run the story
 refinement on a draft. Treat each accepted proposal as a suggestion for the user's script review.
 

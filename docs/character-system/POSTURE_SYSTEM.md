@@ -1,14 +1,14 @@
 # Posture system
 
-Stage 2 Part III. Posture is separate from anatomy. It is not built into the body, the body generator or the
-proportions.
+Internal Stage 2 Part III (global stage 3). Posture is separate from anatomy. It is not built into the body, the body
+generator or the proportions.
 
 Code:
 
 - `src/engines/character/system/posture.ts`: habitual postures, static postures, static validation;
 - `src/engines/character/system/fingerprint.ts`: the `posture` fingerprint layer;
 - `src/engines/character/system/spec.ts`: the top-level `posture` field;
-- `src/engines/character/posture.ts`: the sitting geometry both renderers use (Stage 1).
+- `src/engines/character/posture.ts`: the sitting geometry both renderers use (internal Stage 1, global stages 1 and 2).
 
 Tests: `tests/character-posture.test.ts`.
 
@@ -58,7 +58,7 @@ How a character habitually holds the body. Offsets from the neutral standing pos
 
 - These numbers are **engineering estimates** chosen to read at documentary framing, not population data.
 - **No renderer applies them yet.** Applying them is a pose layer over the rig, which belongs with the motion work in
-  Stage 3.
+  global stage 4.
 - What exists now: the specification, the separate fingerprint, and an eye-height estimate for staging eyelines.
   For bench-06 (1.95 m, stooped) the estimate is 1.791 m, against 1.829 m for the standing anatomy.
 
@@ -88,7 +88,7 @@ error naming the reason.
 
 | Check | Rule | Error when |
 |---|---|---|
-| sitting | the Stage 1 seat geometry (`seatedLegs`): hip `0.048·H` above the seat, thigh and shin from the body's own segments | the feet would hang above the floor, or the seat is so low it becomes a squat (shin tilt > 0.9 rad) |
+| sitting | the internal Stage 1 seat geometry (`seatedLegs`): hip `0.048·H` above the seat, thigh and shin from the body's own segments | the feet would hang above the floor, or the seat is so low it becomes a squat (shin tilt > 0.9 rad) |
 | seat range | every seat height 0.15–1.20 m (1 cm steps) that passes the rule above | — (reported) |
 | arms raised | fingertip height = shoulder joint + upper arm + forearm + hand | a given ceiling is lower |
 | habitual | eye height after the habitual offsets (rigid segments, one joint each) | — (reported, marked as an estimate) |
@@ -113,7 +113,7 @@ shin tilt.
 
 ## Not done
 
-- Habitual posture is not drawn by either renderer (Stage 3 pose layer).
+- Habitual posture is not drawn by either renderer (global stage 4 pose layer).
 - No posture transitions or animation (the brief excludes them from Part III).
 - Static postures are poses of one side only (reach and overhead use the right arm).
 - Sitting is checked against seat height only, not seat depth or back support.

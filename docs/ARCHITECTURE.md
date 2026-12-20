@@ -130,8 +130,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `config.ts` — loads and validates `config/*.json`; lists the `FAE_*` environment variables.
 - `engine.ts` — `EngineManifest`, SemVer ranges, `checkCompatibility`.
 - `production-defaults.ts` — the new-production defaults profile `new-production@1.0.0` (options A–F, each
-  versioned, written into the spec by `fae new`; refused for ARCHIVE 001–003) and its validator issues (Stage 1
-  decision D1).
+  versioned, written into the spec by `fae new`; refused for ARCHIVE 001–003) and its validator issues
+  (internal Stage 1 decision D1; global stage 1).
 - `look/bloom-clamp.ts` — the versioned bloom input clamp `glint-clamp@1.0.0` (opt-in, Three.js only, decision D3).
 
 ### `src/engines/render`
@@ -162,18 +162,18 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   function drives the rig in the browser and the footstep sounds in Node, so steps are frame-accurate.
 - `runtime/character.ts` — procedural rig (joint hierarchy, lathe/tube body parts), clips (idle, walk, type,
   reach, recoil, stare, crouch-inspect), 0.4 s cross-fades, look-at layer, held props (flashlight with light).
-- `system/` — Stage 2 universal character system (spec, proportions, building blocks, fingerprints, props, gate),
-  renderer-independent. `system/generation.ts` turns a spec into a body request and judges the built body (C1, C4,
-  C10); `generation/blender/body_gen.py` builds it in Blender (role `generation`; `mpfb_gen.py` is the comparison
-  provider). `cast.ts` resolves a cast member with `body` to the library definition plus its generated body
-  (`castCharacter`), the one entry point the Cycles contract, the cache keys and the identity models use.
+- `system/` — internal Stage 2 (global stage 3) universal character system (spec, proportions, building blocks,
+  fingerprints, props, gate), renderer-independent. `system/generation.ts` turns a spec into a body request and judges
+  the built body (C1, C4, C10); `generation/blender/body_gen.py` builds it in Blender (role `generation`; `mpfb_gen.py`
+  is the comparison provider). `cast.ts` resolves a cast member with `body` to the library definition plus its generated
+  body (`castCharacter`), the one entry point the Cycles contract, the cache keys and the identity models use.
   See [character-system/README.md](character-system/README.md).
 
 ### `src/engines/physics`
-Stage III Part I, opt-in: no production stage calls it. SI world specs simulated at a fixed step through a solver
-adapter (Rapier deterministic-compat), with input fingerprints, checkpoints, a cache in `output/_physics/`, physical
-materials mapped from the visual presets, the physical QC P01–P15, benchmarks A–F and character proxies and ragdolls
-read from generated bodies. See [physics/README.md](physics/README.md).
+Stage III Part I (global stage 4), opt-in: no production stage calls it. SI world specs simulated at a fixed step
+through a solver adapter (Rapier deterministic-compat), with input fingerprints, checkpoints, a cache in
+`output/_physics/`, physical materials mapped from the visual presets, the physical QC P01–P15, benchmarks A–F and
+character proxies and ragdolls read from generated bodies. See [physics/README.md](physics/README.md).
 
 Stage III Part II (engine 0.2.0) adds garment–body contact, still opt-in. The garment engine is `disabled` by default
 and production use is refused ([physics/FEATURE_FLAGS.md](physics/FEATURE_FLAGS.md)):
@@ -182,8 +182,8 @@ and production use is refused ([physics/FEATURE_FLAGS.md](physics/FEATURE_FLAGS.
   contact, contact diagnostic, modes), `mesh.ts` and `body-surface.ts` (BVH and the posed skin with signed distance),
   `regions.ts` (18 anatomical regions), `materials.ts` (eight fabric presets), `layers.ts` (layer order),
   `fit.ts` (the quasi-static garment fit), `dressed.ts` and `dressed-solve.ts` (dressed exports, one pose solved),
-  `measure.ts` (the Stage 2 C5 measurement, same definition), `equipment.ts` and `surface-part.ts` (worn parts),
-  `render-binding.ts` (render mesh bound to the simulation mesh), `modes.ts` (run modes), `fingerprint.ts`,
+  `measure.ts` (the internal Stage 2 C5 measurement, same definition), `equipment.ts` and `surface-part.ts` (worn
+  parts), `render-binding.ts` (render mesh bound to the simulation mesh), `modes.ts` (run modes), `fingerprint.ts`,
   `run.ts` (a garment run and its result store under `output/_physics/garment/`), `qc.ts` (G01–G13), `convert.ts`
   (the only place that knows a renderer's axes), `bench.ts`, `diagnostics.ts` (before/after pictures) and
   `synthetic.ts` (a synthetic dressed character for tests).

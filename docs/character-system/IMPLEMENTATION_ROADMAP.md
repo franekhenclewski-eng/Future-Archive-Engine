@@ -1,7 +1,7 @@
 # Implementation roadmap
 
-Stage 2 is divided by dependency, not into a fixed number of Parts. Each Part ends with measured evidence and a
-review sheet. Nothing becomes a default for productions without the owner's approval.
+Internal Stage 2 (global stage 3) is divided by dependency, not into a fixed number of Parts. Each Part ends with
+measured evidence and a review sheet. Nothing becomes a default for productions without the owner's approval.
 
 ## Part I — architecture and foundations (this Part, done)
 
@@ -11,7 +11,7 @@ review sheet. Nothing becomes a default for productions without the owner's appr
   character gate, CLI (`src/cli/character.ts`). 36 tests.
 - Nothing renders differently, and no production uses the new modules.
 
-## Part II — body generation from the representation (next; independent of Stage 1 decisions)
+## Part II — body generation from the representation (next; independent of internal Stage 1 decisions)
 
 Goal: a new body from a spec, in Blender, measured against its representation.
 
@@ -43,17 +43,17 @@ needs approval if the existing macro targets prove insufficient for segment vari
 - Face structure from the spec (CC0 targets or procedural) and hair.
 - Visible-face close-ups need the owner's decision on the Visual Bible §7 rule for new productions.
 
-## Part V — materials and renderer consistency (after Stage 1 acceptance)
+## Part V — materials and renderer consistency (after internal Stage 1 acceptance)
 
-- Character material presets (skin, hair, fabrics, coatings, visors) as Stage 1 materials.
+- Character material presets (skin, hair, fabrics, coatings, visors) as internal Stage 1 (global stage 1) materials.
 - Parity suite and the reference scenes on characters (C12, C13).
-- The glossy visor flicker in Three.js must be resolved first (Stage 1 open item).
+- The glossy visor flicker in Three.js must be resolved first (internal Stage 1 open item).
 
 ## Part VI — hand-prop interaction in the runtime
 
 - Prop builders per backend from `PropDefinition`, the generalised grip fit (SDF), and per-frame contact measurement
   for every prop (C9).
-- Coordinate with Stage 3 for reach and IK.
+- Coordinate with global stage 4 for reach and IK.
 
 ## Wiring into productions (needs approval)
 

@@ -1,7 +1,8 @@
 /**
- * Physical QC of a garment solve (G01–G13). It stands beside P01–P15 of Part I (qc.ts) and replaces none of them; the
- * thresholds it uses are the existing ones (Stage 2 C5: 2 mm and 2 % of the covered vertices; P13: 2 mm of cloth in a
- * collider), unchanged.
+ * Physical QC of a garment solve (G01–G13; Stage III Part II, global stage 4). It stands beside P01–P15 of Stage III
+ * Part I (qc.ts) and replaces none of them; the thresholds it uses are the existing ones
+ * (internal Stage 2 (global stage 3) C5: 2 mm and 2 % of the covered vertices; P13: 2 mm of cloth in a collider),
+ * unchanged.
  *
  * Statuses: pass, fail, not-measured (the check exists but this run has not the data for it), not-applicable (nothing
  * of that kind in the scene) and experimental (measured, but no accepted threshold yet: reported, never counted as a
@@ -24,9 +25,9 @@ export interface GarmentQcCheck {
 }
 
 export const GARMENT_QC_THRESHOLDS = {
-  /** G03: cloth under its contact offset, m (Part I P13, unchanged) */
+  /** G03: cloth under its contact offset, m (Stage III Part I P13, unchanged) */
   clothPenetrationM: QC_THRESHOLDS.clothPenetration,
-  /** G05, G06: fraction of covered vertices through the cloth (Stage 2 C5, unchanged) */
+  /** G05, G06: fraction of covered vertices through the cloth (internal Stage 2 C5, unchanged) */
   c5Fraction: C5_FRACTION_LIMIT,
 } as const;
 
@@ -85,10 +86,10 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
     confined.length ? 'experimental' : 'pass',
     confined.length ? `${confined.length} particles (${confined.filter((d) => d.unresolved === 'body-overlap').length} where the two parts overlap)` : 'none',
     'no accepted limit: the cloth cannot make room the body does not leave',
-    'needs the deformation correctives of Part III; reported, not hidden',
+    'needs the deformation correctives of Stage III Part III; reported, not hidden',
   );
 
-  // G05, G06 the Stage 2 C5 gates
+  // G05, G06 the internal Stage 2 C5 gates
   const poke = s.c5After.filter((c) => c.id.endsWith('.pokeThrough'));
   const layer = s.c5After.filter((c) => c.id.includes('.under.'));
   const gate = (id: string, name: string, list: typeof poke, why: string) => {
@@ -100,7 +101,7 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
       name,
       failed.length ? 'fail' : 'pass',
       failed.length ? failed.map((c) => `${c.id} ${pct(c.measured)}`).join('; ') : `worst ${worst.id} ${pct(worst.measured)}`,
-      `≤ ${pct(GARMENT_QC_THRESHOLDS.c5Fraction)} of the covered vertices beyond 2 mm (Stage 2 C5)`,
+      `≤ ${pct(GARMENT_QC_THRESHOLDS.c5Fraction)} of the covered vertices beyond 2 mm (internal Stage 2 C5)`,
       why,
     );
   };
@@ -162,7 +163,7 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
       'equipment penetration',
       pen.length ? 'fail' : 'pass',
       pen.length ? pen.map((x) => `${x.equipmentId} ${mm(x.maxPenetrationAfterM)}`).join('; ') : `deepest ${worst.equipmentId} ${mm(worst.maxPenetrationAfterM)}`,
-      '≤ 2.00 mm (Stage 2 tolerance)',
+      '≤ 2.00 mm (internal Stage 2 tolerance)',
       'a rigid part inside cloth or skin',
     );
     const far = o.seats.filter((x) => x.exceedsLift);
@@ -185,7 +186,7 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
     'uncovered skin inside a garment',
     anyInside.length ? 'experimental' : 'pass',
     anyInside.length ? anyInside.map((x) => `${x.id} ${x.b.vertices} (${x.b.maxMm} mm) → ${x.a.vertices} (${x.a.maxMm} mm)`).join('; ') : 'none',
-    'no Stage 2 gate: reported with its depth',
+    'no internal Stage 2 gate: reported with its depth',
     'a hand in a hip is a contact the cloth can resolve; a wrist inside a cuff opening is not penetration of the cloth',
   );
 

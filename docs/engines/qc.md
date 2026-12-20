@@ -33,9 +33,9 @@ subject readability, insert clipping), `tests/narration-qc.test.ts`, `tests/fram
 ## Changelog
 
 - 2.4.1 — the `format` check's title names the spec's own format, `Delivery format (H.264/AAC, <width>x<height>,
-  <fps> fps, <aspect>)`, instead of the fixed "1080x1920, 30 fps, 9:16" (Stage III Part VI, audit PP-D5); a film of
-  another format used to pass under that title. With the default format the title is unchanged, and what the check
-  measures is unchanged.
+  <fps> fps, <aspect>)`, instead of the fixed "1080x1920, 30 fps, 9:16" (Stage III Part VI, global stage 4;
+  audit PP-D5); a film of another format used to pass under that title. With the default format the title is unchanged,
+  and what the check measures is unchanged.
 - 2.4.0 — intentional-effect declarations (`applyDeclarations`, `QC_DECLARABLE_CHECKS`; decision D6): a matching
   finding becomes `intentional`, keeps its measurement and still asks for review; hard failures are never
   reclassified. Contract unchanged (additive).

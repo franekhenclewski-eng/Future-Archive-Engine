@@ -1,5 +1,5 @@
 /**
- * The boundaries of the character-detail engine (Stage III Part V), checked on the source, not assumed:
+ * The boundaries of the character-detail engine (Stage III Part V, global stage 4), checked on the source, not assumed:
  *
  * 1. H1 safe boundary (docs/deformation/TEMPORAL.md §9.4): the engine never consumes corrected or skinned body
  *    positions from the deformation engine. It may use the deformation engine's pure geometry utilities (triangle

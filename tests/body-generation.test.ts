@@ -1,4 +1,4 @@
-/** Stage 2 Part II: body proportion engine, foundation 1.1.0, generation requests, C1/C4 judging. */
+/** Internal Stage 2 Part II (global stage 3): body proportion engine, foundation 1.1.0, generation requests, C1/C4 judging. */
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { characterSystem as cs } from '../src/engines/character/index.js';

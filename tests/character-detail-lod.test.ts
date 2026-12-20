@@ -1,7 +1,8 @@
-// Character detail engine (Stage III Part V, §3): dependency graph and detail classes, screen-space LOD with
-// hysteresis/hold/prewarm/crossfade, the content-keyed cache, and whole-shot planning with the §3.6 scenarios (helmet,
-// visor states, hood, gloves, boots, clothing, partial equipment, temporary occluder, dolly, turn, equipment removal,
-// one-frame visibility flips, cached vs uncached). The rig is the CC0 MakeHuman fixture of tests/fixtures/motion.
+// Character detail engine (Stage III Part V, §3; global stage 4): dependency graph and detail classes, screen-space LOD
+// with hysteresis/hold/prewarm/crossfade, the content-keyed cache, and whole-shot planning with the §3.6 scenarios
+// (helmet, visor states, hood, gloves, boots, clothing, partial equipment, temporary occluder, dolly, turn, equipment
+// removal, one-frame visibility flips, cached vs uncached). The rig is the CC0 MakeHuman fixture of
+// tests/fixtures/motion.
 import { describe, expect, it } from 'vitest';
 import { fixtureSkeleton } from './motion-fixture.js';
 import { restPose, worldTransforms } from '../src/engines/motion/skeleton.js';

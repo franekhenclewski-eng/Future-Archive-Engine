@@ -1,8 +1,8 @@
 # Asset adapter architecture
 
-Stage 2 Part III. How external libraries enter FAE without the rest of the code knowing their formats, and how one
-can be replaced. Code: `src/engines/character/system/asset-registry.ts` (registry, providers, lifecycle,
-invalidation), `asset-import.ts` (what a file may contain), `assets.ts` (licence policy, Part I). Tests:
+Internal Stage 2 Part III (global stage 3). How external libraries enter FAE without the rest of the code knowing their
+formats, and how one can be replaced. Code: `src/engines/character/system/asset-registry.ts` (registry, providers,
+lifecycle, invalidation), `asset-import.ts` (what a file may contain), `assets.ts` (licence policy, Part I). Tests:
 `tests/asset-registry.test.ts`, `tests/appearance.test.ts`.
 
 ## Layers
@@ -104,5 +104,6 @@ The duplicates it finds in the real data are reported as information:
 
 - **Opt-in:** the registry is not consulted by the production pipeline yet. Productions still use only the assets
   they always used (the manifest's integrated records) and the appearance stage is a separate command. Wiring
-  `availableForProduction` into spec validation is a Stage 3 task, together with a spec field for appearance.
+  `availableForProduction` into spec validation is a Stage III (global stage 4) task, together with a spec field for
+  appearance.
 - **One provider per category in use:** the adapter boundary is tested with records, not with a second real library.

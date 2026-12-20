@@ -1,8 +1,8 @@
 # Compatibility matrix
 
-Stage 2 Part III. What survives when a generated character moves between FAE's tools and the exchange formats.
-Every status here comes from a round trip run on this machine and read back (2026-12-07). Nothing is copied from a
-format's documentation.
+Internal Stage 2 Part III (global stage 3). What survives when a generated character moves between FAE's tools and the
+exchange formats. Every status here comes from a round trip run on this machine and read back (2026-12-07). Nothing is
+copied from a format's documentation.
 
 ```bash
 npx tsx src/cli/character.ts exchange <body-dir> [--out=<dir>]     # ~55 s for both Blender versions + Three.js
@@ -111,8 +111,8 @@ roles both use 5.0.1 (config/blender.json); 4.5.17 stays installed and reads 5.0
 Three.js has no dual-quaternion skinning. Productions draw a generated body this way: Cycles uses `body.blend`
 (dual quaternions, all influences), and the Three.js identity asset is a GLB (linear, 4 influences). So **the same
 pose can differ by up to ~12 mm between the two renderers at the shoulder and elbow.** In productions the sealed
-suit covers the body. The Stage 1 parity measure (silhouette IoU ≥ 0.85) is not designed to catch a difference of
-this size. It is recorded here as a measured limitation; see the options below.
+suit covers the body. The internal Stage 1 (global stages 1 and 2) parity measure (silhouette IoU ≥ 0.85) is not
+designed to catch a difference of this size. It is recorded here as a measured limitation; see the options below.
 
 FBX, USD and OBJ loaders exist in three.js's examples, but FAE's runtime uses GLB only. They are **NOT VERIFIED**.
 
@@ -149,7 +149,7 @@ Sheet ([compatibility/exchange-renders.jpg](compatibility/exchange-renders.jpg))
 | Dual-quaternion skinning in the Three.js runtime (custom shader) | Three.js matches Cycles | runtime work; affects every skinned character |
 | Leave it | documented difference under a costume | none |
 
-This is a decision for the owner and for Stage 3 (deformation is animation work). It is listed in
+This is a decision for the owner and for Stage III (global stage 4; deformation is animation work). It is listed in
 [STAGE2_PART3_ROADMAP.md](STAGE2_PART3_ROADMAP.md).
 
 ## Not covered

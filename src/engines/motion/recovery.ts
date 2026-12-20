@@ -1,6 +1,6 @@
 /**
- * Conservative recovery of a motion track from its motion QC findings (Stage III Part IV). Only observable, local
- * fixes, each recorded with its frames and magnitude:
+ * Conservative recovery of a motion track from its motion QC findings (Stage III Part IV, global stage 4). Only
+ * observable, local fixes, each recorded with its frames and magnitude:
  *
  * 1. `foot-relock`: frames of a planted foot flagged by `foot-slide` or `foot-drift` are re-solved with two-bone leg
  *    IK (ik.ts `solveTwoBone`, knee pole `kneePole`) to the plant's lock transform; on declared heel-strike or heel-off

@@ -1,7 +1,8 @@
 /**
- * The reference interaction scenario of the motion engine (Stage III Part IV §15): a character walks to a table,
- * stops and plants its feet, reaches for a cup, adapts its hand, grips, lifts, carries the cup to another surface,
- * places it, releases it and returns to neutral. The result is one fixed-rate motion track (`fae.motion.track/1`).
+ * The reference interaction scenario of the motion engine (Stage III Part IV §15, global stage 4): a character walks to
+ * a table, stops and plants its feet, reaches for a cup, adapts its hand, grips, lifts, carries the cup to another
+ * surface, places it, releases it and returns to neutral. The result is one fixed-rate motion track
+ * (`fae.motion.track/1`).
  *
  * Nothing is positioned by hand. The stand points come from the surfaces and the skeleton (standPointFor: facing the
  * nearest edge, toes clear of it, the working shoulder in line with the target, at a reach distance from the arm's

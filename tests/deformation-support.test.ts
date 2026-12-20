@@ -1,6 +1,6 @@
-// Deformation engine support checks (Stage III Part IV, G3): rig identity, mapping, hierarchy and the measured body
-// range. A required correction must never silently do nothing: a corrective that cannot run as designed on a body is
-// refused with the reason, and a body outside the measured range is reported as NOT VERIFIED.
+// Deformation engine support checks (Stage III Part IV, G3; global stage 4): rig identity, mapping, hierarchy and the
+// measured body range. A required correction must never silently do nothing: a corrective that cannot run as designed
+// on a body is refused with the reason, and a body outside the measured range is reported as NOT VERIFIED.
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';

@@ -1,11 +1,13 @@
 # Stage III Part II — implementation report
 
+Stage III Part II is work inside global stage 4.
+
 Garment–body contact engine: body–garment collision, multi-layer clothing, equipment attachment and foot anchoring,
 built on the Part I physics engine (`src/engines/physics/`). The sections follow the 24 items of the final report
 the Part II brief asks for (§23).
 
-**Status in one line.** Implemented and opt-in, disabled by default. Two C5 checks still fail. Stage 2 is not
-accepted and not frozen.
+**Status in one line.** Implemented and opt-in, disabled by default. Two C5 checks still fail. Internal Stage 2
+(global stage 3) is not accepted and not frozen.
 
 **Evidence rules.** Every number below comes from a committed JSON file (key given), a test (file and name given) or
 the implementing session's measurements (marked "session measurement, not in a committed file"). A skipped test is
@@ -27,22 +29,22 @@ Abbreviations for the committed measurement files:
 - **C5.** On the five generated e2e characters in seven poses, failing C5 gate checks fall from **27 as exported to 2
   after the fit** (GR; `tests/physics-garment-regressions.test.ts` › 'C5 gate checks failing: 27 as handed over, 2
   after the fit — and those two are recorded as failing'). **Two still FAIL:** the e2e-03 `reach` collar (2.81 % →
-  2.25 %, limit 2 %) and the e2e-02 `sit` inner layer through outer (6.92 % → 2.07 %, limit 2 %). C5 remains a Stage 2
-  technical failure.
+  2.25 %, limit 2 %) and the e2e-02 `sit` inner layer through outer (6.92 % → 2.07 %, limit 2 %). C5 remains an
+  internal Stage 2 technical failure.
 - **Equipment.** The wrist device of e2e-01-field in `present` goes from 1 vertex 3.15 mm inside the suit to clear.
   The belt radio is clear in all seven poses before and after, and is never lifted.
 - **Feet.** With anchors, no P check fails on the four generated bodies (P02 failed on three and P10 on one as handed
   over; FT).
-- **A measure the fit made worse.** Uncovered skin inside a garment (`contactInside`, the Stage 2 report-only measure
-  behind G12) falls from 275 to 193 vertices over the 35 poses only because it falls on e2e-03 (167 → 9; the hip
+- **A measure the fit made worse.** Uncovered skin inside a garment (`contactInside`, the internal Stage 2 report-only
+  measure behind G12) falls from 275 to 193 vertices over the 35 poses only because it falls on e2e-03 (167 → 9; the hip
   case 149 → 1 of it). It rises on the three other garments that have any: the worksuit (e2e-02 24 → 63,
   e2e-01-helmet 16 → 41), the casual suit (e2e-01 33 → 37, e2e-01-field 33 → 40) and the e2e-02 sportsuit
   (2 → 3). Whether this is visible is NOT VERIFIED; the cause was not investigated
   ([regression report](PART2_REGRESSION_REPORT.md)).
 - **Not done.** No renderer draws the fitted garments (NOT VERIFIED in a renderer, Part VI). C10 is unchanged
   (Part III). Production use is refused while `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false.
-- **Boundaries.** Thresholds were not weakened. Stage 2 is not accepted or frozen; C7, C11 and C15 are not accepted.
-  Not all Stage 2 gates pass. Rapier 0.21.0 stays the solver. No new dependency.
+- **Boundaries.** Thresholds were not weakened. Internal Stage 2 is not accepted or frozen; C7, C11 and C15 are not
+  accepted. Not all internal Stage 2 gates pass. Rapier 0.21.0 stays the solver. No new dependency.
 
 ## 2. Starting and final commit hashes
 
@@ -209,8 +211,9 @@ Details: [MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md); decision: [ADR-011]
 - **Order** comes from an explicit relation, else from the class; never from mesh positions. Planner issues: cycle,
   unknown garment, same class without a relation (refused), class contradiction (the explicit relation is used and
   the contradiction reported).
-- Every real character reports one class contradiction: the shoes (Stage 2 layer `outer`, class `jacket`) are stated
-  under the suit by the fit report. It is cosmetic; the explicit relation is used (GR `runs[].system.layerIssues`).
+- Every real character reports one class contradiction: the shoes (internal Stage 2 layer `outer`, class `jacket`) are
+  stated under the suit by the fit report. It is cosmetic; the explicit relation is used (GR
+  `runs[].system.layerIssues`).
 - **In the fit** the outer garment is bounded above the inner one.
 - **Result on e2e-02** (sportsuit under worksuit): the inner layer is over the limit in `stand`, `sit` and `present`
   as exported, and in `sit` only after the fit (test 'inner layer through outer on e2e-02: over the limit in stand,
@@ -260,24 +263,24 @@ Details: [FOOT_ANCHORING.md](FOOT_ANCHORING.md); decision: [ADR-013](adr/ADR-013
 
 Full table with every check: [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md). Tests are in
 `tests/physics-garment-regressions.test.ts`. Threshold for every C5 row: 2 % of covered vertices per item per pose;
-the definition is the Stage 2 one, unchanged.
+the definition is the internal Stage 2 one, unchanged.
 
-| Stage 2 regression | original value | new value | threshold | test | status | evidence |
+| internal Stage 2 regression | original value | new value | threshold | test | status | evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| failing C5 checks, 5 characters × 7 poses | 27 (Stage 2: C5 passes on 2 of 5 runs) | 2 | 2 % | 'C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing' | **FAIL** (2 remain) | GR `c5.before` / `c5.after` |
-| upper-arm and shoulder pokes (Stage 2: 4–12 vertices, up to 21.0 mm) | e2e-02 `stand` worksuit 8.28 % (12 of 145, 20.95 mm) | 0.69 % (1 of 145, 11.30 mm) | 2 % | same test | pass | GR `e2e-02` / `stand` |
-| cuff, e2e-01 and e2e-01-field (Stage 2: 15 vertices; C5 passes there) | e2e-01 `present` hand skin inside the cuff (`contactInside`): 10 vertices, 39.24 mm | 11 vertices, 39.34 mm | no gate (report-only); C5 0 % before and after | 'cuff contact on e2e-01 (hand skin inside the cuff, a Stage 2 report-only measure) is not claimed fixed' | **not fixed** (the fit does not move skin; G08, G12 experimental) | GR `e2e-01` / `present` |
-| hip, e2e-03 `stand` (Stage 2: 134 vertices; 149–168 up to 9.1 mm) | `contactInside` 149 vertices, 8.68 mm; C5 4.49 % (8 of 178) FAIL | `contactInside` 1 vertex, 3.28 mm; C5 1.12 % (2 of 178) | 2 % | 'hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after' | pass (C5) | GR `e2e-03` / `stand` |
-| collar, e2e-02 (Stage 2: poke at `neck01`) | sportsuit pokes FAIL in six poses, 1–2 vertices at `neck01` each | sportsuit 0 % in every pose | 2 % | C5 aggregate test (no `neck01`-only assertion) | pass | GR `e2e-02` |
+| failing C5 checks, 5 characters × 7 poses | 27 (internal Stage 2: C5 passes on 2 of 5 runs) | 2 | 2 % | 'C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing' | **FAIL** (2 remain) | GR `c5.before` / `c5.after` |
+| upper-arm and shoulder pokes (internal Stage 2: 4–12 vertices, up to 21.0 mm) | e2e-02 `stand` worksuit 8.28 % (12 of 145, 20.95 mm) | 0.69 % (1 of 145, 11.30 mm) | 2 % | same test | pass | GR `e2e-02` / `stand` |
+| cuff, e2e-01 and e2e-01-field (internal Stage 2: 15 vertices; C5 passes there) | e2e-01 `present` hand skin inside the cuff (`contactInside`): 10 vertices, 39.24 mm | 11 vertices, 39.34 mm | no gate (report-only); C5 0 % before and after | 'cuff contact on e2e-01 (hand skin inside the cuff, an internal Stage 2 report-only measure) is not claimed fixed' | **not fixed** (the fit does not move skin; G08, G12 experimental) | GR `e2e-01` / `present` |
+| hip, e2e-03 `stand` (internal Stage 2: 134 vertices; 149–168 up to 9.1 mm) | `contactInside` 149 vertices, 8.68 mm; C5 4.49 % (8 of 178) FAIL | `contactInside` 1 vertex, 3.28 mm; C5 1.12 % (2 of 178) | 2 % | 'hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after' | pass (C5) | GR `e2e-03` / `stand` |
+| collar, e2e-02 (internal Stage 2: poke at `neck01`) | sportsuit pokes FAIL in six poses, 1–2 vertices at `neck01` each | sportsuit 0 % in every pose | 2 % | C5 aggregate test (no `neck01`-only assertion) | pass | GR `e2e-02` |
 | collar, e2e-03 `reach` | 2.81 % (5 of 178, 5.81 mm) | 2.25 % (4 of 178, 2.89 mm) | 2 % | 'remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 % — improved, still failing, G05 fails' | **FAIL** | GR `e2e-03` / `reach` |
-| inner layer through outer, e2e-02 `sit` (Stage 2: 124 vertices, 36.8 mm) | 6.92 % (117 of 1691, 36.80 mm) | 2.07 % (35 of 1691, 35.04 mm) | 2 % | 'remaining failure 2 (inner layer through outer): e2e-02 sit 6.92 % → 2.07 % against 2 % — still failing, G06 fails' | **FAIL** | GR `e2e-02` / `sit` |
-| wrist device, e2e-01-field `present` (Stage 2: 3.1 mm) | 1 vertex, 3.15 mm | none | ≤ 2 mm (G10) | 'wrist device in `present` (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after' | pass | GR `e2e-01-field` / `present` `contact.equipmentBefore` / `equipmentAfter` |
-| belt radio, 7 poses (Stage 2: clear after the socket fix) | clear in 7 | clear in 7, lift 0 | ≤ 2 mm | 'belt radio (e2e-01-field): clear in all seven poses, before and after, and never lifted off its seat' | pass | GR `e2e-01-field` `seats` |
+| inner layer through outer, e2e-02 `sit` (internal Stage 2: 124 vertices, 36.8 mm) | 6.92 % (117 of 1691, 36.80 mm) | 2.07 % (35 of 1691, 35.04 mm) | 2 % | 'remaining failure 2 (inner layer through outer): e2e-02 sit 6.92 % → 2.07 % against 2 % — still failing, G06 fails' | **FAIL** | GR `e2e-02` / `sit` |
+| wrist device, e2e-01-field `present` (internal Stage 2: 3.1 mm) | 1 vertex, 3.15 mm | none | ≤ 2 mm (G10) | 'wrist device in `present` (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after' | pass | GR `e2e-01-field` / `present` `contact.equipmentBefore` / `equipmentAfter` |
+| belt radio, 7 poses (internal Stage 2: clear after the socket fix) | clear in 7 | clear in 7, lift 0 | ≤ 2 mm | 'belt radio (e2e-01-field): clear in all seven poses, before and after, and never lifted off its seat' | pass | GR `e2e-01-field` `seats` |
 
 - Two checks rose inside the limit (bind pose): e2e-02 layer 0 → 0.12 %, e2e-03 skin 0 → 0.56 %. No check that
   passed before fails after (G07 pass in 35 of 35 poses).
-- Some Stage 2 counts are not reproduced exactly (117 against 124 vertices for the `sit` layer case; 10 against 15
-  for the cuff). The reason is not recorded in this report's sources.
+- Some internal Stage 2 counts are not reproduced exactly (117 against 124 vertices for the `sit` layer case; 10 against
+  15 for the cuff). The reason is not recorded in this report's sources.
 - `contactInside` (report-only, no gate) rises on three garments while it falls on e2e-03 (167 → 9, the hip case
   149 → 1 of it): 275 → 193 vertices over all poses; e2e-02 `male_worksuit01` 24 → 63, e2e-01-helmet
   `male_worksuit01` 16 → 41, `male_casualsuit02` 33 → 37 (e2e-01) and 33 → 40 (e2e-01-field), e2e-02
@@ -287,8 +290,8 @@ the definition is the Stage 2 one, unchanged.
 
 ## 13. C10 regression status
 
-- C10 is unchanged and was not re-measured in Part II. It remains a Stage 2 technical failure: 18/24 poses on four
-  runs, 20/24 on one (Stage 2 values).
+- C10 is unchanged and was not re-measured in Part II. It remains an internal Stage 2 technical failure: 18/24 poses on
+  four runs, 20/24 on one (internal Stage 2 values).
 - Part II does not deform the body, does not touch skinning, does not enable DQS and made no Part III skinning
   decision. `src/engines/character/` is untouched (`git diff 0e46a1e f9dfa6f -- src/engines/character` is empty).
 - The fit moves garment particles only. Where the body leaves no room, the zone is reported (G04, experimental)
@@ -469,7 +472,7 @@ P02 and P10 (Part I physical QC, not S3 items): pass on all four bodies with anc
 
 ## 23. Updated Part II acceptance checklist
 
-The full checklist, one row per criterion of §22 A–G with its evidence, and the Stage 2 boundaries of §19:
+The full checklist, one row per criterion of §22 A–G with its evidence, and the internal Stage 2 boundaries of §19:
 [PART2_ACCEPTANCE_CHECKLIST.md](PART2_ACCEPTANCE_CHECKLIST.md).
 
 Part II is **not complete** by the brief's own rule: some criteria FAIL (C5 across the character set, inter-layer
@@ -493,7 +496,7 @@ Recommendation for the owner's decision:
 5. **Out of Part III.** The e2e-03 `reach` collar needs tangential motion in the fit; temporal coherence belongs to
    Part IV; renderer consumption to Part VI.
 
-**Stage 2 boundaries.** C5 and C10 remain Stage 2 technical failures. Stage 2 is not accepted and not frozen. C7,
-C11 and C15 are reserved for the owner and not accepted. This report does not claim that all Stage 2 gates pass.
-The physics engine and the garment engine are opt-in and disabled by default; no production render, approved project
-or ARCHIVE 001–003 uses them. DQS is not enabled globally. Rapier 0.21.0 stays the solver.
+**Internal Stage 2 boundaries.** C5 and C10 remain internal Stage 2 technical failures. Internal Stage 2 is not accepted
+and not frozen. C7, C11 and C15 are reserved for the owner and not accepted. This report does not claim that all
+internal Stage 2 gates pass. The physics engine and the garment engine are opt-in and disabled by default; no production
+render, approved project or ARCHIVE 001–003 uses them. DQS is not enabled globally. Rapier 0.21.0 stays the solver.

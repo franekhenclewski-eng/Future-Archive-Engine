@@ -349,13 +349,14 @@ describe('hand-prop interaction model', () => {
 });
 
 describe('character gate', () => {
-  it('never accepts on structure alone; Stage 1 dependencies show as blocked while J is open', () => {
+  it('never accepts on structure alone; internal Stage 1 (global stage 1) dependencies show as blocked while J is open', () => {
     const g = characterGate(resolve(example()), { holds: [{ prop: 'tablet@1.0.0', hold: 'read' }], stage1Accepted: false });
     expect(g.verdict).toBe('not-ready');
     const st = Object.fromEntries(g.results.map((r) => [r.criterion.id, r.status]));
     expect(st).toMatchObject({ C1: 'pass', C9: 'not-measured', C12: 'blocked', C13: 'blocked', C15: 'needs-review' });
     expect(Object.values(st)).not.toContain('fail');
-    // criterion J is accepted (Stage 2 Part II): by default C12/C13 are open measurements, no longer blocked
+    // criterion J (internal Stage 1) was accepted in the internal Stage 2 Part II brief (global stage 3): by default C12/C13
+    // are open measurements, no longer blocked
     expect(STAGE1_J.accepted).toBe(true);
     const open = characterGate(resolve(example()));
     expect(open.results.find((r) => r.criterion.id === 'C12')!.status).toBe('not-measured');

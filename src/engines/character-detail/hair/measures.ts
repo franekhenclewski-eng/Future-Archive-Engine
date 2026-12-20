@@ -1,6 +1,6 @@
 /**
- * Geometric measures of the hair representations (Stage III Part V, §8; round B2): numbers for what the renders showed,
- * so a change can be judged before and after without rendering.
+ * Geometric measures of the hair representations (Stage III Part V, §8; round B2; global stage 4): numbers for what the
+ * renders showed, so a change can be judged before and after without rendering.
  *
  * Envelope (L3) — envelopeMeasures, in direction space around the cranium centre (azimuth 0 = front, +90° = the
  * character's left; elevation from the horizontal), the mesh drawn into a 0.5° grid where its vertex alpha is ≥ 0.5:

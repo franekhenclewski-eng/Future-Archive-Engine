@@ -1,7 +1,7 @@
 # MPFB adapter (`--provider=mpfb`)
 
-Stage 2 Part II. The owner approved installing MPFB (GPL-3.0-or-later) on 2026-12-06, for evaluation behind the
-provider adapter. It is not part of the repository and no FAE code imports it at load time.
+Internal Stage 2 Part II (global stage 3). The owner approved installing MPFB (GPL-3.0-or-later) on 2026-12-06, for
+evaluation behind the provider adapter. It is not part of the repository and no FAE code imports it at load time.
 
 | | |
 |---|---|

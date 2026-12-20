@@ -1,5 +1,5 @@
 /**
- * Foot contact and ground anchoring (Stage III Part II).
+ * Foot contact and ground anchoring (Stage III Part II, global stage 4).
  *
  * Why it exists (measured, docs/physics/FOOT_ANCHORING.md): the solver's contact is a damped spring whose stiffness
  * scales with the mass of the two bodies that touch. A 0.9 kg foot proxy that carries half the body through the ankle

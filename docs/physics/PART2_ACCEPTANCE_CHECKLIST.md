@@ -1,6 +1,9 @@
 # Stage III Part II — acceptance checklist
 
-Every acceptance criterion of the Part II brief (§22 A–G), one row each, and the Stage 2 boundaries (§19).
+Stage III Part II is work inside global stage 4.
+
+Every acceptance criterion of the Part II brief (§22 A–G), one row each, and the internal Stage 2 (global stage 3)
+boundaries (§19).
 
 **Status values.**
 
@@ -46,13 +49,13 @@ Test files are named in full the first time; `garment` = `tests/physics-garment.
 
 | # | criterion | status | evidence |
 | --- | --- | --- | --- |
-| B1 | The original C5 cuff cases are reproducible and tested | PASS (reproduced and tested); the defect is **not fixed** | e2e-01 and e2e-01-field, seven poses: hand skin inside the cuff (`contactInside`, Stage 2 report-only) in every pose, 10 vertices 39.24 mm in `present` (e2e-01) before, 11 vertices 39.34 mm after. The Stage 2 count was 15 vertices; the count differs (REG). `regressions` › 'cuff contact on e2e-01 (hand skin inside the cuff, a Stage 2 report-only measure) is not claimed fixed'. The fit does not move skin |
-| B2 | The original C5 hip case is reproducible and tested | PASS | e2e-03 `stand`: `contactInside` 149 vertices 8.68 mm as exported (Stage 2: 134; 149–168 up to 9.1 mm) → 1 vertex 3.28 mm (G12, experimental); C5 4.49 % → 1.12 % (pass). `regressions` › 'hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after'; R2 SKIPPED without exports. GR `e2e-03`/`stand` |
+| B1 | The original C5 cuff cases are reproducible and tested | PASS (reproduced and tested); the defect is **not fixed** | e2e-01 and e2e-01-field, seven poses: hand skin inside the cuff (`contactInside`, internal Stage 2 report-only) in every pose, 10 vertices 39.24 mm in `present` (e2e-01) before, 11 vertices 39.34 mm after. The internal Stage 2 count was 15 vertices; the count differs (REG). `regressions` › 'cuff contact on e2e-01 (hand skin inside the cuff, an internal Stage 2 report-only measure) is not claimed fixed'. The fit does not move skin |
+| B2 | The original C5 hip case is reproducible and tested | PASS | e2e-03 `stand`: `contactInside` 149 vertices 8.68 mm as exported (internal Stage 2: 134; 149–168 up to 9.1 mm) → 1 vertex 3.28 mm (G12, experimental); C5 4.49 % → 1.12 % (pass). `regressions` › 'hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after'; R2 SKIPPED without exports. GR `e2e-03`/`stand` |
 | B3 | The original C5 collar case is reproducible and tested | e2e-03 collar: PASS (reproduced and tested), the check still **FAILS** C5; e2e-02 collar: NOT VERIFIED as a dedicated case | e2e-03 `reach`: 2.81 % → 2.25 % against 2 %, `regressions` › 'remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 % — improved, still failing, G05 fails'. e2e-02: the `neck01` pokes are in GR (1–2 vertices per pose as exported, sportsuit 0 % after), covered only by the item-level check of T1; no test asserts the neck alone |
-| B4 | Skin-to-clothing penetration is measured accurately | NOT VERIFIED | The Stage 2 definition is reimplemented unchanged (`src/engines/physics/garment/measure.ts`) and the limits are asserted unchanged. No test compares it with an independent reference. The counts are close to but not equal to the Stage 2 ones (e2e-02 `sit` layer 117 against 124 vertices, 36.80 against 36.8 mm) and the difference is not explained in the sources |
+| B4 | Skin-to-clothing penetration is measured accurately | NOT VERIFIED | The internal Stage 2 definition is reimplemented unchanged (`src/engines/physics/garment/measure.ts`) and the limits are asserted unchanged. No test compares it with an independent reference. The counts are close to but not equal to the internal Stage 2 ones (e2e-02 `sit` layer 117 against 124 vertices, 36.80 against 36.8 mm) and the difference is not explained in the sources |
 | B5 | Collision proxies no longer prevent the required garment clearance | PASS | Garment contact uses the posed skin surface, not Part I's capsules; contact offset 0.5 mm per region. G03 (cloth–body penetration ≤ 2 mm) passes in 35 of 35 poses (GR `qc`). `garment` › 'removes it: no covered skin through the cloth, no particle under its contact offset' |
 | B6 | The solution works across the generated character set | **FAIL** | Five characters: failing C5 checks 27 → 2; e2e-01, e2e-01-field, e2e-01-helmet pass after; e2e-02 (`sit` layer, 2.07 %) and e2e-03 (`reach` collar, 2.25 %) still fail. `regressions` › 'C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing' |
-| B7 | No C5 threshold has been weakened | PASS | Every check in GR has limit 0.02; `regressions` › 'were measured with this engine version and the unchanged Stage 2 limits'; `garment` › 'uses the existing thresholds, unchanged' |
+| B7 | No C5 threshold has been weakened | PASS | Every check in GR has limit 0.02; `regressions` › 'were measured with this engine version and the unchanged internal Stage 2 limits'; `garment` › 'uses the existing thresholds, unchanged' |
 
 Beside these criteria, not one of them: uncovered skin inside a garment (`contactInside`, the report-only measure
 behind G12) rises on three garments after the fit (for example e2e-02 worksuit 24 → 63 vertices over seven poses)
@@ -118,17 +121,17 @@ visibility NOT VERIFIED, cause not investigated ([PART2_REGRESSION_REPORT.md](PA
 | G8 | No prohibited licence or paid dependency was introduced | PASS | `package.json` unchanged between `0e46a1e` and `f9dfa6f`; no new dependency; Rapier 0.21.0 (Apache-2.0) stays; Blender 5.0.1 only for export, not linked ([TECHNOLOGY_AUDIT.md](TECHNOLOGY_AUDIT.md)) |
 | G9 | No ARCHIVE 001–003 or `projects/` content was modified | PASS | `git diff 0e46a1e f9dfa6f -- projects` is empty; protected productions are refused by `resolveGarmentMode` (`pipeline` › 'refuses production use: …') |
 
-## Stage 2 acceptance boundaries (§19)
+## Internal Stage 2 acceptance boundaries (§19)
 
 | boundary | status after Part II | evidence |
 | --- | --- | --- |
 | C1 and C4 were previously passing | unchanged; not re-measured in Part II. No character code changed | `git diff 0e46a1e f9dfa6f -- src/engines/character` is empty |
 | C5 remains a technical failure | **yes**: 2 of 91 checks still fail (e2e-03 `reach` collar, e2e-02 `sit` layer). Definition and limits unchanged | REG |
-| C10 remains a technical failure | **yes**: unchanged, not re-measured (18/24 poses on four runs, 20/24 on one, Stage 2) | REG § C10 |
+| C10 remains a technical failure | **yes**: unchanged, not re-measured (18/24 poses on four runs, 20/24 on one, internal Stage 2) | REG § C10 |
 | C7, C11 and C15 are reserved for the owner | **yes**: not reviewed or accepted in Part II | — |
-| Stage 2 has not been accepted | **not accepted** | — |
-| Stage 2 has not been frozen | **not frozen** | — |
-| Claim that all Stage 2 quality gates pass | **not claimed**: they do not all pass | — |
+| Internal Stage 2 has not been accepted | **not accepted** | — |
+| Internal Stage 2 has not been frozen | **not frozen** | — |
+| Claim that all internal Stage 2 quality gates pass | **not claimed**: they do not all pass | — |
 | S3-2, S3-3, S3-4 technical status (allowed to update with measured evidence) | S3-2 and S3-3: open — improved, not resolved. S3-4: technical fix measured, opt-in, not drawn in production | REP §22 |
 | P02 and P10 technical status (allowed to update with measured evidence) | pass on all four bodies with anchors (opt-in); without anchors the Part I failures remain | FT |
 | Unrelated dependencies | S3-1, S3-5 to S3-9 unchanged | REP §22 |

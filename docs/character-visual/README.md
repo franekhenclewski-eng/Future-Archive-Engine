@@ -1,10 +1,10 @@
 # Character visual work: documents 01–09
 
-The character work of internal Stage 1 (written on 2026-12-04; document 09 extended until 2026-12-06): why the
-original characters read as mannequins, the technology evaluation, the Blender proof of concept, the hybrid Cycles
-backend and the shared identity models. The universal character system of Stage 2
-([../character-system/README.md](../character-system/README.md)) generalises the architecture of document 04. Nothing
-here is moved or rewritten; each document keeps its own status line.
+The character work of internal Stage 1 (global stages 1 and 2; written on 2026-12-04; document 09 extended until
+2026-12-06): why the original characters read as mannequins, the technology evaluation, the Blender proof of concept,
+the hybrid Cycles backend and the shared identity models. The universal character system of internal Stage 2
+(global stage 3) ([../character-system/README.md](../character-system/README.md)) generalises the architecture of
+document 04. Nothing here is moved or rewritten; each document keeps its own status line.
 
 ## History (01–05)
 

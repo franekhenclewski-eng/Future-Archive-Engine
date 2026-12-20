@@ -1,5 +1,5 @@
 """
-Head export for the character detail engine (Stage III Part V, docs/character-detail/README.md).
+Head export for the character detail engine (Stage III Part V, docs/character-detail/README.md; global stage 4).
 
     blender -b --factory-startup --python head_export.py -- <dressed.blend|body.blend> <out.json> [states.json]
 

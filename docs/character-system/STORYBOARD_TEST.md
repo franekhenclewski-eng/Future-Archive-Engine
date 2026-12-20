@@ -1,7 +1,7 @@
 # Storyboard dev test
 
-Stage 2 Part IV. A controlled, storyboard-level test of one generated, dressed character in a plain set. It is
-rendered in both renderers and repeated to check reproducibility.
+Internal Stage 2 Part IV (global stage 3). A controlled, storyboard-level test of one generated, dressed character in a
+plain set. It is rendered in both renderers and repeated to check reproducibility.
 
 It is a **development test**, not a film of the series:
 
@@ -148,7 +148,7 @@ by decoded pixels (`classifyRepeat`, tested).
   test light, not the character. A production frame would use a light rig and a grade.
 - Three.js draws card hair with hard edges (alpha-tested): at the hairline of the close-up (F05) single cards show
   as lighter flecks. Known and listed in [THREEJS_APPEARANCE.md](THREEJS_APPEARANCE.md).
-- Nothing moves: these are posed stills. The walk is one pose of the cycle; animation is Stage 3.
+- Nothing moves: these are posed stills. The walk is one pose of the cycle; animation is global stage 4.
 
 ## Part V: object interaction (F07, F08)
 
@@ -244,8 +244,8 @@ Cycles row over the Three.js row.
 - **Renderers agree under the studio and low-key lights.** Mean abs Δ is 3.3–8.2, and luminance is within 7 %.
 - **The side light is darker in Three.js.** F02, F05 and F08 come out 20–33 % darker. A single hard lamp at 90°
   leaves the far half of the frame to the world light and to bounce light. Cycles traces the bounce; Three.js has
-  only its ambient term. This is a renderer difference, not a character defect. It is the C12/C13 work that Stage 3
-  starts with.
+  only its ambient term. This is a renderer difference, not a character defect. It is the C12/C13 work that Stage III
+  (global stage 4) starts with.
 - **Hair.**
   - Under low-key light (F06), the ponytail's crown shows light gaps between hair cards in Cycles. This is the card
     layering of the CC0 asset (S3-8).

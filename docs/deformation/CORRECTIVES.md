@@ -1,5 +1,7 @@
 # Corrective stack (Stage III Parts III–IV)
 
+Stage III Parts III–IV are work inside global stage 4.
+
 The deformation engine deforms a body in two steps: skinning, then a stack of correctives applied in order. This
 document describes the three correctives the code implements, as the code implements them: what each one corrects,
 its algorithm, its options and their defaults, its guards, its diagnostics, its determinism, its cost and its
@@ -17,7 +19,8 @@ correctives below describe 1.0.0, which stays selectable by version; the 2.0.0 v
 described in "Part IV correctives" near the end, and in full in their source headers.
 
 The engine is opt-in and disabled by default ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)). No production stage calls it,
-and production skinning is unchanged. C10, C5 and Stage 2 are not accepted or resolved by anything described here.
+and production skinning is unchanged. C10, C5 and internal Stage 2 (global stage 3) are not accepted or resolved by
+anything described here.
 
 - Code: `src/engines/deformation/deform.ts` (`CORRECTIVES`, `DEFAULT_CORRECTIVES`, `deformationConfig`,
   `resolvedOptions`, `prepareBody`, `faceRotations`, `deformPose`),

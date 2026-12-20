@@ -1,9 +1,9 @@
-# Stage 2 end-to-end validation (final Part V)
+# Internal Stage 2 end-to-end validation (final Part V)
 
-This page is the multi-character benchmark (§20 of the brief) and the end-to-end production test (§23 of the
-acceptance list) at the end of Stage 2. It reuses the e2e runner and records of
-[END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md). The fourteen steps, the characters' specs and the earlier
-re-runs (Part III, Part IV, Part V, D1) are described there.
+This page is the multi-character benchmark (§20 of the brief) and the end-to-end production test (§23 of the acceptance
+list) at the end of internal Stage 2 (global stage 3). It reuses the e2e runner and records of
+[END_TO_END_VALIDATION.md](END_TO_END_VALIDATION.md). The fourteen steps, the characters' specs and the earlier re-runs
+(Part III, Part IV, Part V, D1) are described there.
 
 ## Run
 
@@ -73,9 +73,10 @@ under the run's ceiling.
     change ([EQUIPMENT_AND_VISOR.md](EQUIPMENT_AND_VISOR.md#part-v-belt-sockets)).
   - What remains is the wrist device: 1 vertex, 3.14 mm into the suit in `present`.
   - Step 7 stays a limitation, because posed contact remains.
-- **C5.** Unchanged. It passes on e2e-01 and e2e-01-field. On the other three it fails on the upper-arm sleeve pokes
-  and on the inner layer coming through the outer layer. The cause is measured in
-  [C5_SLEEVE_CONTACT.md](C5_SLEEVE_CONTACT.md) and assigned to Stage 3 (S3-2, S3-3). The limits are unchanged.
+- **C5.** Unchanged. It passes on e2e-01 and e2e-01-field. On the other three it fails on the upper-arm sleeve pokes and
+  on the inner layer coming through the outer layer. The cause is measured in
+  [C5_SLEEVE_CONTACT.md](C5_SLEEVE_CONTACT.md) and assigned to Stage III, inside global stage 4 (S3-2, S3-3). The limits
+  are unchanged.
 - **C10.** Unchanged and failing on all five, by a few self-intersections above the reference per pose (S3-1).
 
 ## Per character (§20)

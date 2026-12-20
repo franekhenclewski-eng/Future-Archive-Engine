@@ -1,7 +1,8 @@
 /**
- * Detail plan of a whole shot (Stage III Part V, §3): visibility per frame (cached by content key), relevance from the
- * whole shot (future visibility within the prewarm window, simulation state carried into a later reveal), a detail
- * class per component and frame (dependency.ts) and a deterministic LOD schedule per component (lod.ts).
+ * Detail plan of a whole shot (Stage III Part V, §3; global stage 4): visibility per frame (cached by content key),
+ * relevance from the whole shot (future visibility within the prewarm window, simulation state carried into a later
+ * reveal), a detail class per component and frame (dependency.ts) and a deterministic LOD schedule per component
+ * (lod.ts).
  *
  * Inputs are plain data (JSON-serialisable): a camera per frame or keyframes, bone frames per frame (or one set), an
  * equipment timeline, occluders with frame ranges, the jaw opening per frame. The plan is a pure function of them.

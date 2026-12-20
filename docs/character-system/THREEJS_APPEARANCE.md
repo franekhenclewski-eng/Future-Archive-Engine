@@ -1,8 +1,8 @@
 # Three.js appearance path
 
-Stage 2 Part IV. Before Part IV, Three.js drew generated bodies from the identity GLB with flat materials. Garments,
-hair, eyes and the surface presets were drawn only in Cycles. Part IV draws the whole dressed character in Three.js
-from the same exported file and the same presets, and measures it against Cycles view by view.
+Internal Stage 2 Part IV (global stage 3). Before Part IV, Three.js drew generated bodies from the identity GLB with
+flat materials. Garments, hair, eyes and the surface presets were drawn only in Cycles. Part IV draws the whole dressed
+character in Three.js from the same exported file and the same presets, and measures it against Cycles view by view.
 
 Code:
 

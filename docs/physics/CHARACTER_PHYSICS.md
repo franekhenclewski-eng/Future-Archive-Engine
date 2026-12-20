@@ -96,11 +96,11 @@ These are in [ROADMAP.md](ROADMAP.md). The C5 and C10 gates are unchanged ([PHYS
 
 ## Part II: foot anchors, windowed joints and equipment
 
-Stage III Part II adds to the character worlds without changing them: `character.ts` and `character-run.ts` are
-unchanged, and `npm run physics -- character` still simulates the pose-holding ragdoll without anchors (the table
-above). Everything here is opt-in, like the rest of the engine. Details: [FOOT_ANCHORING.md](FOOT_ANCHORING.md),
-[EQUIPMENT_ATTACHMENT.md](EQUIPMENT_ATTACHMENT.md), [ADR-013](adr/ADR-013-foot-anchoring.md),
-[ADR-012](adr/ADR-012-equipment-attachment.md).
+Stage III Part II (global stage 4) adds to the character worlds without changing them: `character.ts` and
+`character-run.ts` are unchanged, and `npm run physics -- character` still simulates the pose-holding ragdoll without
+anchors (the table above). Everything here is opt-in, like the rest of the engine. Details:
+[FOOT_ANCHORING.md](FOOT_ANCHORING.md), [EQUIPMENT_ATTACHMENT.md](EQUIPMENT_ATTACHMENT.md),
+[ADR-013](adr/ADR-013-foot-anchoring.md), [ADR-012](adr/ADR-012-equipment-attachment.md).
 
 **Why the feet sink and creep.** A world with no motor at all, two 0.9 kg box feet each carrying 32 kg on a fixed
 joint, also sinks (sole 2.47 mm and 2.74 mm under at the end) and creeps (P10 fail, 10.9 mm). The same load on 8 kg

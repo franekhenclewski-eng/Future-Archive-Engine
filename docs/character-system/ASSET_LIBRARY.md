@@ -12,18 +12,18 @@ The library holds capabilities that combine into characters. It does not hold fi
 |---|---|---|---|
 | Body foundations | `fae-anthro@1.0.0` proportions; MakeHuman CC0 base mesh, rig and macro targets | foundation id + version; asset records | more CC0 targets (measure, face), new foundation versions |
 | Anatomical components | none separate (part of the body) | — | face and hand targets, as asset records |
-| Heads and faces | Three.js procedural head; MakeHuman head | head spec (structure in SD units) | head generator (Part III of the roadmap) |
+| Heads and faces | Three.js procedural head; MakeHuman head | head spec (structure in SD units) | head generator (Part III of the [internal Stage 2 roadmap](IMPLEMENTATION_ROADMAP.md)) |
 | Hands and feet | articulated procedural hand; MakeHuman hands and feet | part of the foundation | — |
 | Clothing | 5 outfit bases, sealed suit | `outfit-*@1.0.0`, `sealed-suit@0.2.0` | garment generators as new blocks |
 | Footwear, gloves | part of the outfit bases; `gloves-work@1.0.0`; sealed-suit gloves and boots | blocks | separate footwear and glove generators |
 | Helmets and visors | 6 headgear blocks; 3 sealed-suit helmets | blocks, with `visor` parameter | helmet generator sized to the head |
 | Equipment | 12 gear blocks; sealed-suit role modules | blocks on sockets | socket-sized equipment generator |
 | Hand props | 6 built props + 2 designed | `prop@version`, holds | prop builders per backend |
-| Materials | Stage 1 PBR presets | `id@version` (`src/core/look/materials.ts`) | character presets: skin, hair, fabrics, coated textiles, visor coatings |
+| Materials | Internal Stage 1 (global stage 1) PBR presets | `id@version` (`src/core/look/materials.ts`) | character presets: skin, hair, fabrics, coated textiles, visor coatings |
 | Rigging components | MakeHuman default skeleton (163 bones) | asset record | — |
 
 Every block and prop is versioned and content-hashed. Changing a published one fails the snapshot test until it is
-published under a new version, as for the Stage 1 look library.
+published under a new version, as for the internal Stage 1 look library.
 
 ## 2. External assets: what each must record
 
@@ -48,7 +48,8 @@ output its licence does not cover.
 
 ## 4. Downloads
 
-Nothing was downloaded in Part I. Future candidates, each needing approval and a licence check before download:
+Nothing was downloaded in internal Stage 2 Part I (global stage 3). Future candidates, each needing approval and a
+licence check before download:
 
 | Candidate | Why | Licence (to verify) |
 |---|---|---|

@@ -1,5 +1,6 @@
 /**
- * Storyboard-level dev test of a dressed generated character (Stage 2 Part IV, docs/character-system/STORYBOARD_TEST.md).
+ * Storyboard-level dev test of a dressed generated character (internal Stage 2 Part IV, global stage 3;
+ * docs/character-system/STORYBOARD_TEST.md).
  *
  * A testbed `storyboard.json` names an e2e run (its dressed character, from the run's report), a set (floor and wall
  * presets of the look library) and a list of vertical frames: a pose, staging props, a framing and a camera. Blender

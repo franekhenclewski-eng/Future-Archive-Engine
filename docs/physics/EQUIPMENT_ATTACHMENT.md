@@ -1,5 +1,7 @@
 # Equipment attachment (Stage III Part II)
 
+Stage III Part II is work inside global stage 4.
+
 How a rigid part worn on a character (a wrist device, a belt radio, a badge, a backpack) is described, how it meets
 cloth and skin in a pose, and how a jointed part behaves on a moving frame.
 
@@ -15,7 +17,7 @@ cloth and skin in a pose, and how a jointed part behaves on a moving frame.
 | what | where |
 | --- | --- |
 | contract | `src/engines/physics/garment/contracts.ts` (`EquipmentAttachmentSchema`, `ATTACHMENT_REGIONS`, `HAND_HELD_REGIONS`) |
-| seating, the Stage 2 measurement, parts of an export, dynamics | `src/engines/physics/garment/equipment.ts` |
+| seating, the internal Stage 2 (global stage 3) measurement, parts of an export, dynamics | `src/engines/physics/garment/equipment.ts` |
 | parts as colliders of the garment fit | `src/engines/physics/garment/fit.ts` (`FitCollider`) |
 | parts set on the body surface | `src/engines/physics/garment/surface-part.ts` |
 | one pose: fit, seating, measurement, QC | `src/engines/physics/garment/run.ts`, `src/engines/physics/garment/qc.ts` (G10, G11) |
@@ -50,7 +52,7 @@ default"). "Contract only" means: the value is stored and enters the result fing
 | `detachment.allowed`, `detachment.breakForceN` | false, none | dynamics |
 | `simulationOwnership` | `animation` (default), `physics` | contract only |
 | `massKg` | up to 50 kg (0.1 kg) | dynamics |
-| `validation.penetrationToleranceM` | 0.002 m (the Stage 2 tolerance, unchanged) | seating, G10 |
+| `validation.penetrationToleranceM` | 0.002 m (the internal Stage 2 tolerance, unchanged) | seating, G10 |
 | `validation.poses` | pose names (`[]`) | contract only |
 | `validation.maxDriftM` | 0.001 m | dynamics pass/fail |
 
@@ -95,8 +97,8 @@ and an upper bound ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)). A p
   fails: the part would have to leave its seat. It is never moved further to make the check pass.
 - A seat passes when its deepest vertex after seating is within the tolerance and its lift within `maxLiftM`.
 
-**The measurement** (`partContact`) is the Stage 2 equipment measurement: vertices of the part inside a surface by
-more than the tolerance (2 mm), less than 4 cm deep, within the export's lateral tolerance (`coverLateral`). For a
+**The measurement** (`partContact`) is the internal Stage 2 equipment measurement: vertices of the part inside a surface
+by more than the tolerance (2 mm), less than 4 cm deep, within the export's lateral tolerance (`coverLateral`). For a
 garment that covers the part the test is reversed: vertices of the part outside the cloth. A run reports it as
 exported (`contact.before.equipment`) and after the fit and seating (`contact.after.equipment`), and per seat
 (`seats[]`: `liftM`, `clothLiftM`, `exceedsLift`, `pass`). The committed regressions JSON stores the first two as
@@ -147,7 +149,7 @@ g4-combined) and is the reference implementation of the `surface` reference fram
 
 - gets its region from its socket (`wrist-left` → `wrist.L`, `belt-left` → `hip.L`, `belt-front` → `belt`,
   `chest-badge` → `chest`, `back-pack` → `back`, …; `chest` when the socket is unknown);
-- rides on its socket's bone as Stage 2 placed it (`transform-driven`);
+- rides on its socket's bone as internal Stage 2 placed it (`transform-driven`);
 - has `collisionBehavior: 'both'` and the export's tolerance;
 - can be overridden field by field per part.
 
@@ -157,7 +159,7 @@ Beside P01–P15 (unchanged) and the other G checks ([PHYSICAL_QC.md](PHYSICAL_Q
 
 | check | passes when | otherwise |
 | --- | --- | --- |
-| G10 equipment penetration | the deepest vertex of every part after seating ≤ 2 mm (the Stage 2 tolerance) | fail; `not-applicable` without equipment; `not-measured` when the run did no seating |
+| G10 equipment penetration | the deepest vertex of every part after seating ≤ 2 mm (the internal Stage 2 tolerance) | fail; `not-applicable` without equipment; `not-measured` when the run did no seating |
 | G11 equipment lift within its limit | no part has `exceedsLift` (lift limit reached, still too deep) | fail; same statuses |
 
 Only `pass` is a pass.
@@ -213,7 +215,7 @@ a spherical mount on the violent path with 3 s to settle and asserts > 100 mm/s 
 motion used for damping 8 and 20 are not recorded. Two runs of one input give the same state hash and fingerprint
 (test "is deterministic").
 
-## The Stage 2 regressions on e2e-01-field
+## The internal Stage 2 regressions on e2e-01-field
 
 e2e-01-field wears four parts from its export, all `transform-driven` with `collisionBehavior: 'both'`. Measured in
 validation mode, solved twice per pose (`--repeat`, `--no-cache`), seven poses (bind, stand, walk, sit, reach,
@@ -228,22 +230,23 @@ overhead, present). Source: [benchmarks/garment-regressions.json](benchmarks/gar
 | `badge` | `chest` | clear in all 7 | clear in all 7 | 0 m in all 7 | pass in all 7 |
 | `backpack` | `back` | clear in all 7 | clear in all 7 | 0 m in all 7 | pass in all 7 |
 
-- **Wrist device.** The Stage 2 handover recorded 3.1 mm in `present`
+- **Wrist device.** The internal Stage 2 handover recorded 3.1 mm in `present`
   ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md), row 8). The part was not lifted
   (`seats[].liftM` 0), so the change is in the cloth. In `present` 20 particles of `male_casualsuit02` got a bound
   from a part (`stats.garments.male_casualsuit02.raisedByEquipment`). That count is over all four parts and cannot be
   attributed to the wrist device alone; it is 9–14 in the other six poses. Test: "wrist device in `present`
   (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after".
-- **Belt radio.** Clear in all seven poses before and after, and never lifted. The Stage 2 socket fix is preserved.
-  Test: "belt radio (e2e-01-field): clear in all seven poses, before and after, and never lifted off its seat".
+- **Belt radio.** Clear in all seven poses before and after, and never lifted. The internal Stage 2 socket fix is
+  preserved. Test: "belt radio (e2e-01-field): clear in all seven poses, before and after, and never lifted off its
+  seat".
 - Both tests read the committed JSON and always run. The re-run of the engine on the real export (describe "re-run on
   the export: e2e-01-field") needs `output/_physics/dressed/e2e-01-field.json`, which needs Blender and the generated
   characters. Without it, as in CI, that test is SKIPPED, and a skipped test is not a pass.
 - **Picture.** The last row of [part2-garment-contact-sheet.jpg](part2-garment-contact-sheet.jpg) shows the wrist
   before and after. The 3.15 mm is below the picture's resolution: the evidence is the JSON, not the picture.
 - **What this is not.** These are technical results of the opt-in engine. No production render draws the fitted cloth
-  or the seated parts (Part VI). They do not change the status of any Stage 2 gate: C5 stays a technical fail, C7,
-  C11 and C15 await the owner, and Stage 2 is not accepted or frozen.
+  or the seated parts (Part VI). They do not change the status of any internal Stage 2 gate: C5 stays a technical fail,
+  C7, C11 and C15 await the owner, and internal Stage 2 is not accepted or frozen.
 
 ### Benchmarks with equipment
 
@@ -260,10 +263,10 @@ limit. This is reported, not hidden.
 
 ## Cuff contact: NOT claimed fixed
 
-The Stage 2 handover lists 15 vertices at the cuffs of e2e-01 and e2e-01-field (row 4 of
+The internal Stage 2 handover lists 15 vertices at the cuffs of e2e-01 and e2e-01-field (row 4 of
 [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md)). Part II measures hand skin inside the cuff
-opening with the Stage 2 report-only measure `contactInside`. The fit moves cloth, never skin, so this measure is
-not resolved. It is reported as G12 (experimental) and, where its count rises, G08 (experimental). It is not a C5
+opening with the internal Stage 2 report-only measure `contactInside`. The fit moves cloth, never skin, so this measure
+is not resolved. It is reported as G12 (experimental) and, where its count rises, G08 (experimental). It is not a C5
 gate: no C5 check got worse (G07 pass).
 
 From [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json),
@@ -278,7 +281,7 @@ measure lists (wrists, forearms, a lower leg and, after the fit, one `spine01` v
 
 In the other six poses both characters go from 2–5 to 2–6 vertices at 39.24–39.25 mm → 39.34 mm. Both wear
 `male_casualsuit02` on the same body; e2e-01-field also wears the four parts. No cause is recorded for the larger rise
-at `wrist.L` on e2e-01-field. Test: "cuff contact on e2e-01 (hand skin inside the cuff, a Stage 2 report-only
+at `wrist.L` on e2e-01-field. Test: "cuff contact on e2e-01 (hand skin inside the cuff, an internal Stage 2 report-only
 measure) is not claimed fixed" (`tests/physics-garment-regressions.test.ts`).
 
 ## Limitations

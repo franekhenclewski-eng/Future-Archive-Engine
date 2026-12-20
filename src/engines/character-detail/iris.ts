@@ -1,5 +1,6 @@
 /**
- * Iris colour of an eye texture (Stage III Part V, §5 and §9; docs/character-detail/VISUAL_VALIDATION.md).
+ * Iris colour of an eye texture (Stage III Part V, §5 and §9; docs/character-detail/VISUAL_VALIDATION.md;
+ * global stage 4).
  *
  * Why this exists: the close-up renders of e2e-01 show red irises under a warm key light. The cause is the texture
  * the appearance catalogue maps to the eye colour `brown` (MakeHuman `brown_eye.png`): its iris is a saturated red

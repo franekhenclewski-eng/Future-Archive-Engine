@@ -18,15 +18,15 @@ this report needs updating.
 
 ## Stage numbers used here
 
-"Stage" means a global roadmap stage 1–9 from the addendum. The repository's older documents use internal names. This
-is how they map:
+"Stage" means a global roadmap stage 1–9 from the addendum. Stage numbers in this document are global stages. The
+repository's older documents use internal names. This is how they map:
 
 | global stage | name | earlier repository work it continues | status (as in GLOBAL_ROADMAP.md) | evidence |
 | --- | --- | --- | --- | --- |
-| 1 | Visual & Rendering | internal "Stage 1": Three.js runtime, look library, Cycles backend, parity | partly implemented | [ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md), `src/engines/render/`, `src/core/look/` |
-| 2 | Rendering Engine Evaluation & Technology Selection | internal "Stage 1": technology evaluation, benchmarks | partly implemented | [engine-evaluation/README.md](../engine-evaluation/README.md), `src/engines/cycles/` (opt-in) |
-| 3 | Character & Anatomy | internal "Stage 2": character system ([character-system/](../character-system/README.md)) | partly implemented; not accepted and not frozen (C7, C11 and C15 are not accepted) | [STAGE2_ACCEPTANCE_CHECKLIST.md](../character-system/STAGE2_ACCEPTANCE_CHECKLIST.md), `src/engines/character/` |
-| 4 | Physics & Animation | internal "Stage III", Parts I–VI ([physics/](../physics/README.md)) | partly implemented: Part I done (opt-in); Part II implemented as opt-in, two C5 checks still fail (e2e-03 reach collar 2.25 %, e2e-02 sit inner layer 2.07 %, limit 2 %); Part III not started, needs the owner's approval; Parts IV–VI planned. Physics is disabled by default. | [physics/ROADMAP.md](../physics/ROADMAP.md), `src/engines/physics/` |
+| 1 | Visual & Rendering | internal Stage 1: Three.js runtime, look library, Cycles backend, parity | partly implemented | [ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md), `src/engines/render/`, `src/core/look/` |
+| 2 | Rendering Engine Evaluation & Technology Selection | internal Stage 1: technology evaluation, benchmarks | partly implemented | [engine-evaluation/README.md](../engine-evaluation/README.md), `src/engines/cycles/` (opt-in) |
+| 3 | Character & Anatomy | internal Stage 2: character system ([character-system/](../character-system/README.md)) | partly implemented; not accepted and not frozen (C7, C11 and C15 are not accepted) | [STAGE2_ACCEPTANCE_CHECKLIST.md](../character-system/STAGE2_ACCEPTANCE_CHECKLIST.md), `src/engines/character/` |
+| 4 | Physics & Animation | internal Stage III, Parts I–VI ([physics/](../physics/README.md)) | partly implemented: Part I done (opt-in); Part II implemented as opt-in, two C5 checks still fail (e2e-03 reach collar 2.25 %, e2e-02 sit inner layer 2.07 %, limit 2 %); Part III not started, needs the owner's approval; Parts IV–VI planned. Physics is disabled by default. | [physics/ROADMAP.md](../physics/ROADMAP.md), `src/engines/physics/` |
 | 5 | Assets & Environment | no internal stage; earlier release work only ([ROADMAP.md](../ROADMAP.md)) | partly implemented (baseline only) | `src/engines/render/runtime/environments/` |
 | 6 | Audio & Cinematic Effects | no internal stage; earlier release work only | partly implemented (baseline only) | `src/engines/audio/` |
 | 7 | Story & Content Generation | no internal stage; one stage with three systems: Story Engine, Narrative-to-Film Interpretation Engine, Production Planning Engine | partly implemented (baseline only: a rule-based story engine) | `src/engines/story/` |
@@ -38,8 +38,9 @@ stage is accepted. GLOBAL_ROADMAP.md keeps the full status, criteria and evidenc
 repeats it.
 
 The registry field `stage3Parts` uses the internal Stage III Part numbers I–VI (physics and animation only).
-[CROSS_STAGE_GENERATION_ROADMAP.md](../CROSS_STAGE_GENERATION_ROADMAP.md) uses an older numbering: its Stage 1 covers
-global stages 1 and 2, its Stage 2 to Stage 7 are global stages 3 to 8, and its "8–9" is global stage 9.
+[CROSS_STAGE_GENERATION_ROADMAP.md](../CROSS_STAGE_GENERATION_ROADMAP.md) used an older numbering until 2026-12-20:
+its Stage 1 covered global stages 1 and 2, its Stage 2 to Stage 7 were global stages 3 to 8, and its "8–9" was global
+stage 9.
 
 ## 1. Method
 

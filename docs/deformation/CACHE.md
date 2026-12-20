@@ -1,5 +1,7 @@
 # Deformation cache and fingerprints (Stage III Part III)
 
+Stage III Part III is work inside global stage 4.
+
 Part III adds fingerprints for deformed poses and a store of deformation runs by fingerprint. The physics caches are
 unchanged: Part I's world cache and Part II's garment results keep their own fingerprints
 ([../physics/CACHE_AND_FINGERPRINTS.md](../physics/CACHE_AND_FINGERPRINTS.md)). Decision record:

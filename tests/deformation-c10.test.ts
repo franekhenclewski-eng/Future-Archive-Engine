@@ -1,5 +1,5 @@
 /**
- * Deformation engine on real rig exports of generated bodies (Stage III Part III). Needs
+ * Deformation engine on real rig exports of generated bodies (Stage III Part III, global stage 4). Needs
  * output/_deformation/<id>/rig/ (`npm run deformation -- export <character dir>`, Blender); every describe here is
  * SKIPPED where no rig export exists (CI). The authoritative C10 stays the Blender measurement
  * (`npm run deformation -- measure`); these tests pin the TypeScript side to it:

@@ -1,6 +1,6 @@
 /**
- * Mesh topology helpers for the deformation engine (Stage III Part III): vertex neighbours over polygon edges, fan
- * triangles, and the body part each vertex belongs to (from its dominant bone).
+ * Mesh topology helpers for the deformation engine (Stage III Part III, global stage 4): vertex neighbours over polygon
+ * edges, fan triangles, and the body part each vertex belongs to (from its dominant bone).
  */
 
 /** Body parts used to scope correctives and contact handling, from the dominant bone of a vertex. */

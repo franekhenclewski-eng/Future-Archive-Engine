@@ -321,12 +321,12 @@ export const ShotSpec = z.object({
   /** Look components for this shot (see LookSelection); overrides the production's `look`. */
   look: LookSelection.optional(),
   /**
-   * Shot QC declarations (Stage 1 decision D6, docs/SHOT_QC.md "Declared intentional effects"): an effect the shot
-   * asks for on purpose — a lens flare, a blinking light, a strobe — that a detector would otherwise report as a
-   * defect. Each names what the effect is, why, which checks it affects (only the measurable checks in
-   * QC_DECLARABLE_CHECKS: a hard failure can never be declared), and optionally when (seconds within the shot) and
-   * where (normalised frame region). A matching finding stays in the report, reclassified `intentional` with the
-   * declaration named and still marked for human review. Optional without a default.
+   * Shot QC declarations (internal Stage 1 decision D6, global stage 1; docs/SHOT_QC.md "Declared intentional
+   * effects"): an effect the shot asks for on purpose — a lens flare, a blinking light, a strobe — that a detector
+   * would otherwise report as a defect. Each names what the effect is, why, which checks it affects (only the
+   * measurable checks in QC_DECLARABLE_CHECKS: a hard failure can never be declared), and optionally when (seconds
+   * within the shot) and where (normalised frame region). A matching finding stays in the report, reclassified
+   * `intentional` with the declaration named and still marked for human review. Optional without a default.
    */
   qc: z
     .object({

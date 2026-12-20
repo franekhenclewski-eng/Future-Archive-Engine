@@ -1,7 +1,7 @@
 # ADR-029. A separate opt-in character-detail engine with read-only inputs
 
 **Status.** Accepted for the opt-in `character-detail` engine (run modes default `disabled`; no production stage uses
-it). Stage III Part V.
+it). Stage III Part V (global stage 4).
 
 ## Problem
 

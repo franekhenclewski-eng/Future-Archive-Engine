@@ -1,6 +1,7 @@
 # Character material architecture
 
-Stage 2 Part IV. How a dressed character's surfaces get their materials, in Cycles and Three.js, from one definition.
+Internal Stage 2 Part IV (global stage 3). How a dressed character's surfaces get their materials, in Cycles and
+Three.js, from one definition.
 
 Code:
 

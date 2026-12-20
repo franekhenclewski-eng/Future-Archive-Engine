@@ -1,5 +1,5 @@
-"""Export a dressed character in its reference poses for the physics engine (Stage III Part II). Read-only: the
-.blend is not saved.
+"""Export a dressed character in its reference poses for the physics engine (Stage III Part II, global stage 4).
+Read-only: the .blend is not saved.
 
     blender -b <appearance dir>/dressed.blend --python export_dressed.py -- <out.json>
     blender -b --python export_dressed.py -- <appearance dir>/dressed.blend <out.json>     (npm run physics -- dressed)

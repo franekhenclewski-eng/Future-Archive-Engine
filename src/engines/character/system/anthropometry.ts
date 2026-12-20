@@ -37,8 +37,8 @@ type FoundationTable = Record<
  *
  * 1.0.0: joint-centre ratios of the nominal height, from the identity assets in P0 (measurements.json). Those stand
  *        on boot soles 32–34 mm thick, so its five heights (eye, shoulder, hip, knee, ankle) are ~0.02 of stature too
- *        high for a body (found in Stage 2 Part II when the generator measured real bodies; kept for the specs that
- *        pinned it).
+ *        high for a body (found in internal Stage 2 Part II, global stage 3, when the generator measured real
+ *        bodies; kept for the specs that pinned it).
  * 1.1.0: the same bodies barefoot (src/engines/character/system/foundation-calibration.json, written by
  *        src/engines/character/generation/blender/calibrate_foundation.py), as ratios of the standing stature in P0
  *        (the stature the generator measures and controls). Head height and foot length stay anthropometric.
