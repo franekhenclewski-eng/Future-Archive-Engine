@@ -279,6 +279,15 @@ high and production are crisp. The draft S08 has a black background (no volumes)
 lit steam. The Three.js panel (final tier, the shared identity model) has no steam veil over the figure, sharper rim
 highlights and a ceiling haze cone in S01 that Cycles does not draw (the cones are Three.js-only geometry, §7).
 
+![Cycles samples and denoising (M7, S05) and frame-to-frame stability (M8, S01) on Blender 5.0.1](renderers/cycles-sampling-temporal-501.jpg)
+
+*Agent inspection* of the sampling sheet (270×480 crops, M7: S05 frame 18 around the chest label; M8: S01 frame 27 and
+the absolute difference to frame 26, ×6): with the denoiser, 4 and 16 samples are smooth and the label "HB-04 BIO
+RESEARCH" reads, a little softer than in the 256-sample reference; without it, 16 samples are covered in grain with red
+and green speckle and the label is barely readable, and 64 samples are still grainy. In M8 the walking figure's own
+motion draws bright edges in every difference image; behind it, the raw 16-sample difference is full of speckle (the
+noise changes every frame), while every denoised setting is as dark there as the reference.
+
 ![Three.js final tier: base, the difference each effect makes, and all three](renderers/threejs-effects-final.jpg)
 
 *Agent inspection* of the effects sheet (M11 final, frame 35; the middle columns are |variant − base| ×4 per pixel):
@@ -359,6 +368,9 @@ owner's acceptance). Paths under `$FAE_OUTPUT_DIR` are scratch output (git-ignor
 | `$FAE_OUTPUT_DIR/testbed-cinematic-reference/lookdev-cycles/20261219-001533/*_pair.png` | M6 review: Cycles, Three.js procedural character, Three.js shared identity model | all three face the camera as the spec stages them; the procedural stand-in wears its own costume (untinted dark visor, chest plate and hose), the shared model matches Cycles' costume; in S08 Cycles has the lit steam behind the figure, both Three.js panels a dark background with a soft cone |
 | [renderers/threejs-effects-final.jpg](renderers/threejs-effects-final.jpg) | M11 final: base, |variant − base| ×4 for reflections, ambient occlusion and depth of field, all three | §6.1 |
 | `$FAE_OUTPUT_DIR/testbed-material-parity/parity/20261220-075551/S0[1-3]_f0030_sheet.png` | M2: the three suits; Cycles with its own material, Cycles with the specification, Three.js | the two Cycles columns are alike in every row; Three.js draws the suits brighter (most the light-grey S01 suit), the ceiling black where Cycles lights it by bounce, visible spot cones, and a brighter reflection on the floor disc |
+| [renderers/cycles-sampling-temporal-501.jpg](renderers/cycles-sampling-temporal-501.jpg) | M7 and M8 crops (above) | §6.2 |
+| `$FAE_OUTPUT_DIR/_bench/sampling/20261220-084447/sheet.png` | M7: S05 frame 18 at 270×480, the eight settings side by side (identical, pixel for pixel, to the row of the first attempt `20261220-083101`) | at sheet size only the raw settings differ visibly: 16 samples grainy all over, 64 samples finely grainy; the denoised ones and the reference look alike |
+| `$FAE_OUTPUT_DIR/_bench/temporal/20261220-085701/sheet.png` | M8: S01 frame 27 (the middle of the window) at 270×480, the seven settings and the reference | only the raw 16-sample frame differs visibly: grain over the whole frame, most visible on the dark ceiling and around the wall lamp |
 ⟨inspected-more⟩
 
 ## 10. Runs, fingerprints and how to re-check
