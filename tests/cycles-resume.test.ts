@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { glb } from './helpers.js';
 import { FRAME_MANIFEST, frameKey, frameName, glbContentHash, pngComplete, prepareFrames, readManifest, recordFrame } from '../src/engines/cycles/resume.js';
 
-/** Minimal PNG-shaped bytes: signature, IHDR with the size, a payload, IEND (pngComplete checks exactly these). */
+/**
+ * Minimal PNG-shaped bytes: signature, IHDR with the size, an IDAT with the payload, IEND: the chunk structure
+ * pngComplete walks (src/lib/media/frames.ts), without real image data or CRCs.
+ */
 function png(w: number, h: number, payload = 'x'): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const len = Buffer.alloc(4);
