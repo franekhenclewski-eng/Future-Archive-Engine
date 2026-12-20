@@ -181,3 +181,38 @@ never depend on a stale index.
 
 Graphify reviews exist only for pull requests. While pull requests are disabled (owner action O1), a commit has
 no review: report it as missing, never as passed.
+
+### Graphify findings: the ledger and `npm run graphify`
+
+Every Graphify finding is a row of [reviews/GRAPHIFY_LEDGER.md](reviews/GRAPHIFY_LEDGER.md), the only record of
+them. `npm run graphify` (`scripts/graphify.mjs`, on the parser `scripts/lib/graphify-ledger.mjs`, which
+`tests/graphify-ledger.test.ts` tests) derives from it each finding's lifecycle state (DETECTED, TRIAGED, IN_PROGRESS,
+FIXED, VERIFIED, REOPENED, ACCEPTED_RISK, FALSE_POSITIVE), the claims (a finding together with its repeats, counted
+once), each review's coverage and the "Metrics" block. It stores nothing of its own, and only its `coverage` command
+reads GitHub (`gh api` GET requests, locally; never in tests or CI). The ledger's rules 6 to 10 give the notes it reads.
+
+- **Before work** (with the preflight, and before you change a file): `npm run graphify -- status` lists the open
+  claims with their severity, the accepted risks, the fixes not yet verified, the latest review recorded for each pull
+  request with its coverage, and whether a review of HEAD is recorded ("no review of `<sha>` recorded" when not).
+  `npm run graphify -- match --file <path>` lists the open and fixed claims that name a file, so that a change does
+  not reopen a fixed defect unseen.
+- **After a Graphify review:**
+  1. `npm run graphify -- next-id <pr>` numbers the findings (`P<pr>-<n>`, in the order of Graphify's list).
+  2. Record the review section with its `Coverage:` line (`npm run graphify -- coverage <sha> --pr <n>` prints it from
+     the check run) and its `Severity:` line.
+  3. For each finding, `npm run graphify -- match --file <path> --symbol <name> --claim "<words>" --pr <n>` lists the
+     earlier findings it may repeat; then reproduce it at the reviewed SHA (rules 3 and 4) and classify it, linked as
+     `DUPLICATE of`, `RECURRING of` (a defect that holds again after its fix reached the reviewed commit) or
+     `SIMILAR to` (a look-alike with another cause), or with no link.
+  4. While a fix is under way, append `State: IN_PROGRESS at <commit> (pull request <n>)`.
+  5. Once fixed ("fixed in" the commit, as before), `npm run graphify -- verify <id>` runs the finding's regression test
+     at a commit without the fix and at HEAD, in a temporary worktree, and prints the `State: VERIFIED` note to append
+     only when the test failed there and passed at HEAD. Without such a run the finding stays FIXED: a statement that
+     it was fixed never makes it VERIFIED.
+  6. When the owner declines a fix, append `State: ACCEPTED_RISK at <commit> (<link to the owner's decision>)`.
+  7. `npm run graphify -- report --write` writes "Metrics" again, then `npm run graphify -- check` must report no
+     problem (exit 0; exit 3 means the git rules could not run, so the check is not complete), then `npm run check`.
+- A review that is missing, pending, unfinished or partial is reported as such, never as passed or complete: its
+  Coverage line says what it inspected, and no review covers more than the changed files of its pull request.
+  `npm run verify` names what the ledger records for HEAD in P3 and in its Graphify verdict, which stays "not checked
+  by this script".

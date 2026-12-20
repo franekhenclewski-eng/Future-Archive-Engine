@@ -30,14 +30,17 @@ npm run check                    # typecheck + format check + all tests (vitest)
 npm run test:quick               # faster inner loop: skips the heaviest test files; never a gate
 npm run -s verify -- --preflight # read-only: git and CI state of HEAD; Graphify is checked separately
 npm run verify                   # stage end: local verdict (exit 0 pass, 1 fail, 2 incomplete) and CI state of HEAD
+npm run graphify -- status       # Graphify findings: open claims, accepted risks, the review recorded for HEAD
 npm run fae -- engines           # engine versions + compatibility check
 npm run fae -- produce archive-001-the-last-signal --quality draft   # fast draft (no approval needed, labelled unapproved)
 # final quality only after YOU have read projects/<id>/script.md and run: npm run fae -- approve <id> script
 ```
 
 What each check covers, the test tiers and the steps of `npm run verify` are in [docs/TESTING.md](docs/TESTING.md).
-The Graphify review of HEAD is checked separately and never counts as passed while it is pending. Every document is
-listed in [docs/README.md](docs/README.md).
+The Graphify review of HEAD is checked separately and never counts as passed while it is pending. Every Graphify
+finding and what became of it is in [docs/reviews/GRAPHIFY_LEDGER.md](docs/reviews/GRAPHIFY_LEDGER.md);
+`npm run graphify -- check` checks it, and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Graphify", gives the
+procedure. Every document is listed in [docs/README.md](docs/README.md).
 
 The film lands in `output/archive-001-the-last-signal/final/archive-001-the-last-signal.mp4`, the QC report in
 `output/archive-001-the-last-signal/qc/report.md` (with a contact sheet). `output/` is git-ignored — see

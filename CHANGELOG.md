@@ -8,6 +8,35 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Graphify findings: lifecycle states, recurrence, coverage, verification and metrics
+
+- `docs/reviews/GRAPHIFY_LEDGER.md` stays the only record of Graphify's findings; nothing in it was rewritten or
+  renumbered. `scripts/lib/graphify-ledger.mjs` (pure, no dependency) reads it, and `npm run graphify` (`status`,
+  `check`, `report`, `match`, `next-id`, `coverage`, `verify`; `scripts/graphify.mjs`) prints what it derives:
+  - each finding's lifecycle state (DETECTED, TRIAGED, IN_PROGRESS, FIXED, VERIFIED, REOPENED, ACCEPTED_RISK,
+    FALSE_POSITIVE), from its classification and its `Later:` notes; only IN_PROGRESS, VERIFIED and ACCEPTED_RISK are
+    written, as a `State:` note (ledger rule 8). VERIFIED needs a regression test that exists and the commit it fails
+    at, which `npm run graphify -- verify <id>` finds by running the test in a temporary worktree, or a later complete
+    review of the same pull request; never a statement. Findings of pull requests 1 to 17 with a fix in the history
+    and a quoted test found at HEAD stay VERIFIED without a note, frozen at the baseline `2183879`;
+  - repeats as `DUPLICATE of`, `RECURRING of` (holds again after its fix: reopened) or `SIMILAR to` (rule 9), and
+    claims, a finding with its repeats, counted once; from pull request 18 on, a new finding that matches an earlier
+    one by file and symbol or claim words must be linked;
+  - each review's `Coverage:` line (status, scope, files inspected and not, complete yes, no or unknown; a partial or
+    unfinished review is never complete) and `Severity:` line (rule 10), now recorded for every review;
+  - the "Metrics" section of the ledger, a generated block that `tests/graphify-ledger.test.ts` and
+    `npm run graphify -- report --check` compare with the file: findings, claims and rows by state, open and
+    high-risk claims, verified fixes by kind of evidence, coverage. Counts are read there, no longer typed by hand.
+- The "Recurring claims" table has a new last column, Relation (`same claim` or `separate defects`): a one-time change
+  of the table's shape. P15-4's Evidence has a Correction with its test title as renamed in `dfce8ea`.
+- The format test moved into the library and `tests/graphify-ledger.test.ts` now checks every rule with a negative
+  control, and the history from the baseline: every later ledger version is append-only, and no finding becomes
+  VERIFIED without a note. "Open" is now defined by state (rule 7); on this ledger it lists the same findings as
+  before.
+- `npm run verify`: P3's reason and the Graphify verdict line add what the ledger records for HEAD (a recorded review
+  with its coverage, or "no review of `<sha>` recorded", and the open claims). The verdict stays "not checked by this
+  script (agent step)" and is never a pass.
+
 ### Kept frames: the encode no longer depends on x264's uninitialized memory
 
 - CI of pull request 18 failed two cases of `tests/encode-equivalence.test.ts`: the same 24 frames encoded from files

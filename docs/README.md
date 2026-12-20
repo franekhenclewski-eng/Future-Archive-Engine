@@ -170,7 +170,10 @@ Superseded limitation lists, kept as history: [character-system/KNOWN_LIMITATION
   measured on 2026-12-06), [physics/STAGE2_HANDOVER_RECONCILIATION.md](physics/STAGE2_HANDOVER_RECONCILIATION.md).
 - Graphify review findings: [reviews/GRAPHIFY_LEDGER.md](reviews/GRAPHIFY_LEDGER.md), every finding of the automated
   pull request reviewer with its classification, evidence and thread, the claims it raises again and again, and the
-  findings still open. Read it before triaging a new review.
+  findings still open; each review's coverage and its findings' severity; and its "Metrics" section, generated from
+  the file (claims by lifecycle state, open and high-risk claims, verified fixes, coverage). Read it before triaging a
+  new review: `npm run graphify -- status` prints the open claims and what is recorded for HEAD
+  ([DEVELOPMENT.md](DEVELOPMENT.md), "Graphify").
 - Acceptance checklists: [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md),
   [physics/PART2_ACCEPTANCE_CHECKLIST.md](physics/PART2_ACCEPTANCE_CHECKLIST.md),
   [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md).

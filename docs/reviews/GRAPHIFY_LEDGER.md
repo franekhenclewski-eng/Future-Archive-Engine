@@ -22,8 +22,67 @@ evidence or dismissed without a check. CLAUDE.md, "Graphify findings", gives the
    after `in` or `at`; a repeat of another finding then adds `; DUPLICATE of <id>`. The new evidence is appended to
    the Evidence cell after "Later, at <commit>:", and a fix commit there reads "fixed in" and the commit. A correction
    of the row (a misquoted test title, a comment cited as a test) is appended to the Evidence cell as "Correction:".
-7. "Open" lists every finding that has no recorded classification, an unresolved thread, a STILL_OPEN with no fix, or
-   NEEDS_REPRODUCTION. An entry leaves it only in the change that records the classification or the fix in its row.
+7. "Open" lists every finding in an open state (rule 8: DETECTED, TRIAGED, IN_PROGRESS or REOPENED), that is every
+   finding that has no recorded classification, a STILL_OPEN with no fix, NEEDS_REPRODUCTION, a fix under way or a
+   defect that holds again after its fix, and every finding with an unresolved thread. An entry leaves it only in the
+   change that records the classification or the fix in its row.
+8. Every finding has a lifecycle state, derived from its Classification cell (see "How to read the tables") and printed
+   by `npm run graphify -- status`; no column stores it. Only three states are written, each as a note appended to the
+   Classification cell after any `Later:` note: `State: <STATE> in <commit> (<reference>)`, or `at <commit>` for the
+   commit whose code the evidence was taken at, with the commit in backticks.
+   - `IN_PROGRESS`: a fix is under way. The reference names a pull request (`pull request <n>`), a commit in backticks
+     or a branch (`` branch `<name>` ``). From then on only a `Later: FIXED_LATER in <commit>` note closes the finding.
+   - `VERIFIED`: the fix is proven by a machine check. The reference quotes a regression test that exists at HEAD, as
+     the Evidence cells do (its file in backticks, then its title in double quotes), and names the commit it fails
+     at, `` fails at `<sha>` ``: a commit of this history that has none of the finding's fix commits.
+     `npm run graphify -- verify <id>` runs the test there and at HEAD and prints the note only when vitest reports
+     that it failed there and passed at HEAD. The other form is `` review `<sha>` ``: a later review of the same pull
+     request, recorded here with `complete yes`, at a commit that has every fix commit of the finding, which neither
+     raised it again nor added a row linked to it. A statement that it was fixed, a probe, the typecheck, a link to
+     another finding or a review of another pull request never makes a finding VERIFIED: it stays FIXED.
+   - `ACCEPTED_RISK`: the defect holds, and the owner decided not to fix it. The reference links that decision on this
+     repository (a comment, review or review comment on one of its pull requests or issues) or names a tracked
+     decision record under `docs/` (an ADR).
+
+   DETECTED, TRIAGED, FIXED, REOPENED and FALSE_POSITIVE are derived and never written. A note that its finding's state
+   does not allow changes nothing and is reported. A finding of pull requests 1 to 17 whose fix commit is in this
+   history and whose quoted regression test exists at HEAD is VERIFIED without a note, but no run before its fix is
+   recorded for it; that set is frozen at `2183879`, the commit that added "Metrics", and any other finding becomes
+   VERIFIED only through a note.
+9. A finding raised again is linked to the earlier one, after its own classification at the commit it was checked at,
+   by one of three words:
+   - `DUPLICATE of <id>`: the same defect or claim. With STILL_OPEN or FIXED_LATER it repeats a defect that its fix had
+     not yet reached at the reviewed commit; with FALSE_POSITIVE or STALE_REVIEW_OR_INDEX it is a repeated false claim,
+     or a fixed defect raised again. A DUPLICATE always carries its own classification and never takes the state of the
+     finding it names.
+   - `RECURRING of <id>`: the earlier finding was fixed, its fix is in the reviewed commit, and the defect holds again.
+     It reopens the defect (REOPENED). A DUPLICATE that holds at a commit which already has the earlier fix is refused:
+     it is a recurrence. In one row, a `Later: STILL_OPEN` at a commit that has the row's own fix adds `; REOPENED`.
+   - `SIMILAR to <id>`: it looks alike (the same file, symbol or words), but the cause is another; the two stay
+     separate defects.
+
+   The older forms "(also of …)" and "(the same finding as …)" read as DUPLICATE. Findings linked by DUPLICATE or
+   RECURRING, or named in one `same claim` row of "Recurring claims", are one claim, and "Metrics" counts each claim
+   once. From pull request 18 on, `npm run graphify -- match` compares a new finding with every earlier one, and each
+   earlier finding of the same file and symbol, or of the same file and claim words, must be linked by one of the three
+   words.
+10. The intro of every review has a `Coverage:` line, and from pull request 18 on a review with rows has a `Severity:`
+    line. `npm run graphify -- coverage <sha> --pr <n>` prints the Coverage line from Graphify's check run (read-only).
+    - `Coverage: status <completed|unfinished|failed|skipped|rate-limited|unknown>; scope <whole|incremental since
+      `<sha>`|unknown>; changed <n>; inspected <n>; not inspected <n>; non-source <n>; complete <yes|no|unknown>;
+      findings <n> (<detail>); re-checked <n>; not re-checked <n>; re-raised <ids|none>; source <where the values come
+      from>.`, on one line. Any value but the source may be `unknown`, never a guess. `complete` is derived: `yes`
+      only for a completed review of the whole change that left no changed file uninspected, `no` for an unfinished,
+      failed, skipped or rate-limited review, an incremental one or one with files not inspected, `unknown`
+      otherwise. A partial, unfinished or unknown review is recorded as such and never reported as a complete review,
+      and no review covers the whole repository: Graphify reviews the changed files of one pull request. `re-raised`
+      names the earlier findings of the same pull request that the review raised again without a row of its own. From
+      pull request 18 on, the findings of a review are its rows' findings and the re-raised ones.
+    - `Severity: <id> <P0|P1|P2|P3|cleanup|unknown>, …` gives one entry for each row of the review and no other. P0
+      and P1 are high-risk.
+
+    After a change to this file, `npm run graphify -- report --write` writes "Metrics" again, and
+    `npm run graphify -- check` must report no problem.
 
 The classifications are those of CLAUDE.md: FIXED_LATER, STILL_OPEN, FALSE_POSITIVE, DUPLICATE,
 SUPERSEDED_BY_REFACTOR, NEEDS_REPRODUCTION and STALE_REVIEW_OR_INDEX. A row may combine two ("FALSE_POSITIVE;
@@ -31,7 +90,8 @@ DUPLICATE of G7-36"). STILL_OPEN means the defect existed at the reviewed SHA; t
 was fixed. A STILL_OPEN reproduced at HEAD with no fix stays under "Open" as "reproduced at HEAD; fix pending". A cleanup
 suggestion is classified like a defect: STILL_OPEN (cleanup) while it holds, FIXED_LATER once a commit has done it (with
 no regression test when no behaviour changes), FALSE_POSITIVE when it does not hold. `tests/graphify-ledger.test.ts`
-checks the format of this file.
+checks the format of this file. `npm run graphify -- check` runs the same rules and those that need the git history (a
+fix commit is in it, a `fails at` commit has no fix), and `scripts/lib/graphify-ledger.mjs` is the parser both use.
 
 ## How to read the tables
 
@@ -64,6 +124,24 @@ checks the format of this file.
 - **Resolved**: yes or no for an inline thread; n/a for a summary finding, which has no thread to resolve.
 - Graphify keeps one summary review per pull request and rewrites it for each new commit. A summary finding's review
   is that summary review, and its reviewed SHA is the commit whose check run reported it.
+- **Coverage** and **Severity**: the lines in each review's intro (rule 10) give what the review inspected and how
+  complete it was, and the priority of each of its rows.
+- **Relation** (in "Recurring claims"): whether the IDs a row of that table raises are one claim or separate defects.
+
+Each finding's lifecycle state (rule 8) is derived from its Classification cell: the initial classification and then
+each `Later:` note in order, the latest deciding, and then each `State:` note that the state reached allows.
+`npm run graphify -- status` prints the states; "Metrics" counts them.
+
+| State | Open | From the Classification cell |
+|---|---|---|
+| DETECTED | yes | "not recorded", NEEDS_REPRODUCTION, or a DUPLICATE with no classification of its own |
+| TRIAGED | yes | STILL_OPEN with no fix commit in the row, or a FIXED_LATER that names none |
+| IN_PROGRESS | yes | a `State: IN_PROGRESS` note on a TRIAGED or REOPENED finding |
+| FIXED | no | STILL_OPEN or FIXED_LATER with a fix commit (the row reads "fixed in" it, or a `Later: FIXED_LATER in` note names it), or SUPERSEDED_BY_REFACTOR; a cleanup ends here, as it changes no behaviour to test |
+| VERIFIED | no | FIXED, and a `State: VERIFIED` note that rule 8 accepts; for pull requests 1 to 17, a quoted regression test found at HEAD (rule 8) |
+| REOPENED | yes | `RECURRING of <id>`, or a `Later: STILL_OPEN …; REOPENED` note after a fix |
+| ACCEPTED_RISK | no (listed in "Metrics") | a `State: ACCEPTED_RISK` note on a TRIAGED, REOPENED or IN_PROGRESS finding |
+| FALSE_POSITIVE | no | FALSE_POSITIVE or STALE_REVIEW_OR_INDEX |
 
 ## Scope
 

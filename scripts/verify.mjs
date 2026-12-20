@@ -113,6 +113,17 @@ if (!sha) {
   process.exit(V.EXIT.incomplete);
 }
 const short = await git('rev-parse', '--short', 'HEAD');
+/** What the Graphify review ledger records for HEAD (a clause of P3's reason and of the Graphify verdict; never a pass). */
+const ledgerClause = V.graphifyLedgerClause(
+  (() => {
+    try {
+      return fs.readFileSync(path.join(ROOT, V.GRAPHIFY_LEDGER), 'utf8');
+    } catch {
+      return null;
+    }
+  })(),
+  sha,
+);
 const branch = await git('symbolic-ref', '--quiet', '--short', 'HEAD');
 /**
  * What the end guard compares (V.endGuard): HEAD, the status entries, the staged changes, and the content of every
@@ -296,7 +307,7 @@ const STEP_IMPL = {
   P3() {
     return {
       status: 'not-run',
-      reason: `agent step: read the Graphify review for ${short} with the review tool and report it as completed (findings triaged, actionable ones fixed with a regression test), pending or missing; reviews exist only for pull requests`,
+      reason: `agent step: read the Graphify review for ${short} with the review tool and report it as completed (findings triaged, actionable ones fixed with a regression test), pending or missing; reviews exist only for pull requests; ${ledgerClause}`,
     };
   },
 
@@ -632,7 +643,7 @@ const render = (verdict, reportPath) => {
       ci: { verdict: ctx.ci?.verdict ?? 'not checked', line: ciLine, runs: ctx.ci?.runs ?? [] },
       graphify: {
         verdict: V.GRAPHIFY_NOT_CHECKED,
-        line: `${V.GRAPHIFY_NOT_CHECKED} — read the review for ${short} with the review tool; report completed (+ findings), pending or missing, never passed while pending or missing`,
+        line: `${V.GRAPHIFY_NOT_CHECKED} — read the review for ${short} with the review tool; report completed (+ findings), pending or missing, never passed while pending or missing; ${ledgerClause}`,
       },
     },
     warnings: ctx.warnings.map(redact),
