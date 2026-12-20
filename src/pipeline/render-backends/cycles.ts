@@ -8,7 +8,7 @@
 import path from 'node:path';
 import { cyclesEnabled, loadRenderConfig, type RenderConfig } from '../../core/config.js';
 import type { RenderProfileSpec } from '../../core/scene-contract.js';
-import { characters, identityHash } from '../../engines/character/index.js';
+import { castCharacter, identityHash } from '../../engines/character/index.js';
 import {
   chooseDevice,
   cyclesAssetPinsHash,
@@ -64,9 +64,10 @@ export function cyclesChecks(spec: Parameters<RenderBackend['checks']>[0], shots
   for (const shot of cyc) {
     const got = shots[shot.id]!.cycles?.identities ?? {};
     for (const c of shot.characters) {
-      const def = characters[spec.cast.find((m) => m.id === c.cast)?.character ?? ''];
+      // the definition the cast member is drawn as: a generated body (cast `body`) has its own identity hash
+      const def = castCharacter(spec, c.cast);
       if (!def) continue;
-      if (got[c.cast] !== identityHash(def)) drift.push(`${shot.id} ${c.cast}: built ${got[c.cast] ?? 'nothing'}, library ${identityHash(def)}`);
+      if (got[c.cast] !== identityHash(def)) drift.push(`${shot.id} ${c.cast}: built ${got[c.cast] ?? 'nothing'}, expected ${identityHash(def)}`);
     }
   }
   out.push({
