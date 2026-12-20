@@ -57,7 +57,7 @@ checks the format of this file.
   quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`; those in
   review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull requests 11 to 14,
   as they read at `f13564f`; those of pull request 16, as they read at `274657e`; those of pull request 17, as they read
-  at `2c2bb85`; those of pull request 18, as they read at `beb086d`. A probe test kept in a scratch copy, not committed, is named as such.
+  at `2c2bb85`; those of pull request 18, as they read at `beb086d` (review 4: at `229c526`). A probe test kept in a scratch copy, not committed, is named as such.
 - **Thread**: the inline review thread (`r…`), the pull request comment that classified a summary finding, the pull
   request description that recorded the outcome, or "summary only" when the finding was only in Graphify's summary
   and no reply answered it.
@@ -71,8 +71,8 @@ checks the format of this file.
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
-  `9aa19c5`) and reviews 1 to 3 of PR #18 (`81af4c7`, `87449b1`, `1e26298`): 232 findings as Graphify counted them,
-  in 195 rows. A row is one distinct finding (a row whose text is
+  `9aa19c5`) and reviews 1 to 6 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`, `0a66ef9`): 242
+  findings as Graphify counted them, in 205 rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
 - Not here: the duplicate-code findings of Graphify's repository scans at `44e164c` and `634b09b` (named in the PR #5
@@ -113,9 +113,75 @@ Claims raised more than once. Check a new finding against this table first.
 
 Stage III Part VI (global stage 4), intermediate: production orchestration, packages X1 to X13, X15 and X16, and the
 Jolt adapter. Graphify's first review covered only part of the change, its findings were on its own review page and
-in its check run but in no review comment on GitHub, and its next two reviews looked only at what was pushed after the
-one before; so no review of this pull request is a complete audit of it. Our triage is in the pull request comment
-[7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037).
+in its check run but in no review comment on GitHub, and its next five reviews looked only at what was pushed after
+the one before; so no review of this pull request is a complete audit of it. Our triage of reviews 1 to 3 is in the
+pull request comment
+[7891664037](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7891664037), of
+review 4 in [7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245),
+of review 5 in [7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529),
+and of review 6 in [7894487670](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7894487670).
+
+### Review 6 of `0a66ef9`
+
+Reviewed SHA `0a66ef97c212d480d0b4e68712bc9ad8f1794b26`, requested in our comment 7893738157. Inline review 6432280117
+(P18-14); summary review 6430381021, rewritten for this commit (its `commit_id` still names `87449b1`), which links
+P18-14 and carries P18-15 to P18-17; check run 156365219156 ("Graphify", neutral): 3/5, "review before merging", high
+impact, "4 P2 bugs · 1 preexisting"; formal verification 1 of 2 changed functions verified (1 vacuous:
+`preflightDetail`). Graphify looked for new problems only in what was pushed since `d273efd`: 14 of 14 changed files
+inspected, 230 changed files that were unchanged since then not reviewed again, 75 non-source files not reviewed, and 3
+earlier findings not re-checked ("3 not re-checked"). The summary review says that the review stopped early and that
+its findings are from the part that ran, and the check keeps the earlier findings because it "did not report complete
+changed-file coverage". Tests were not run by Graphify. Graphify reported 4 findings ("4 P2 bugs" in the check run; the
+summary review labels P18-14 to P18-16 "Risk" and P18-17 "Nit", marked "preexisting"); as in reviews 1 to 5, the
+coupling hotspots that the check lists (144 functions, "each is listed as a finding") are not counted as findings. By
+our check P18-15 and P18-17 both name code that `main` has: P18-17's alignment since `a4f8fb8`, and the unguarded
+listing of `voice/` behind P18-15 in `main`'s `recorded.ts`. No finding repeats an earlier row: P18-15 is about the
+function of P18-11 and P18-13, with another claim. Our review of the P18-17 fix found a related defect that Graphify did
+not raise, fixed in `86252bb` and recorded in the CHANGELOG, not in this table, which holds Graphify's findings: a take
+alignment that failed left its report, and the next run in the same work folder read it without checking the scores and
+cut the line from the take at "match 0.00". Test titles of this review are quoted as they read at `86252bb`.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-14 | `.github/workflows/ci.yml`:133, the integration-render skip check (`node -e`, `process.argv.slice(1)`) | The skip check reads its reports from `process.argv.slice(1)`, so it never reads the first one (`chromium-tests.json`) and a skipped test there goes unnoticed | FALSE_POSITIVE | With `node -e` there is no script path: `process.argv[0]` is the node binary and `process.argv[1]` the first argument after the program (as the finding itself says), so `slice(1)` starts at the first report. The program taken from line 133 and run on Node 22.23.5, the version `actions/setup-node` gives the runner (a probe kept in a scratch copy, not committed): with clean reports it printed all four, `chromium-tests.json` first, and exited 0; with 2 skipped tests in the first report it printed "…/chromium-tests.json: 3 passed, 2 skipped" and exited 1, and so did a todo test or no passed test there; the finding's reading, `slice(2)`, exits 0 on a skipping first report. Real CI agrees: in both CI runs of `0a66ef9`, the integration-render step of job 156367449839 printed "/home/runner/work/_temp/chromium-tests.json: 41 passed, 0 skipped" first, then the pipeline-run, render-stage-parity and continuity reports (1, 1 and 3 passed, 0 skipped), and job 156367472994 printed the same four lines. `ci.yml` unchanged. Pinned since `8fce545` by `tests/ci-workflow.test.ts` "the skip check, run as the step writes it, reads every report: a skipped or todo test, or no passed test, in any report, the first included, fails it", which runs the program as the step writes it on reports in a temporary folder; with `argv.slice(2)` in `ci.yml` it fails (the clean case prints three reports instead of four), while the earlier test, which reads only the step's text, passes | [r4994820209](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#discussion_r4994820209) | yes |
+| P18-15 | `src/engines/audio/tts/voice-files.ts`:40, `voiceRecordings` | A `voice/` folder that exists but cannot be listed (a permission error) makes `voiceRecordings` throw from `readdirSync`, though a description promises `undefined` for a folder that cannot be read | FALSE_POSITIVE | The throw is real and is the intended answer, and no description promised `undefined` for it: at `0a66ef9` the description of `voiceRecordings` gives `undefined` only when the project has no `voice/` folder (a `voice` that is a file is none), and "cannot be read" was in that of `kindOf` (:11), about a path whose `stat` fails, which a mode-000 folder's does not. A probe as uid 65534 on a mode-000 `voice/` (kept in a scratch copy, not committed): `kindOf` answered a folder, and `voiceRecordings`, the `file` provider's `available()`, the preflight's `recordedTakes` and the audio stage's `prepareNarration` threw "EACCES: permission denied, scandir '…/voice'"; the `preflight` command reported "WARN audio.narration: the check could not run: EACCES …" (a probe that throws is a warning, ADR-038) and the audio stage fails naming the folder, with no other voice put in its place. Pre-existing: `main` lists `voice/` the same way in `recorded.ts`. Graphify's suggestion (answer no recordings) is not taken: it would hide the cause behind a false "no voice/ folder" or "TTS provider "file" is not available". The descriptions of `voiceRecordings` and `kindOf` now say what happens (`216f1e7`, comments only). No committed test: the container runs as root, which lists a mode-000 folder | [comment 7894487670](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7894487670) | n/a |
+| P18-16 | `tests/render-stage-parity.test.ts`:92, `comparable` | The parity test compares the `sha256` that the run state records for each shot, not the shot files on disk, so it does not prove that the files are byte-identical | FALSE_POSITIVE | The recorded `sha256` is the hash of the shot file on disk: `renderOneShot` sets it to `fileSha256(r.file)` (`src/pipeline/shot-render.ts`:189) once the backend has written and verified the shot's own file (another file is a permanent error, :172), and the Three.js writer encodes to a partial file that it renames only after ffmpeg has exited (`src/engines/render/host/render-shot.ts`:265 to 286). Each pass renders into an output folder of its own (`FAE_OUTPUT_DIR`, which `paths.output` reads at each use), every shot rendered and none reused (the test checks `renderStats.rendered`), and nothing writes a shot file after its hash is taken. A probe at `0a66ef9` with the real path, state and production modules (kept in a scratch copy, not committed): `fileSha256` equals the SHA-256 of the file's bytes, and each pass's state is a file of its own, empty at the start, that reads back what that pass wrote. Equal hashes are byte-identical files, so hashing the files again would compute the same values. Unchanged; the parity test is Chromium-gated and was not run for this triage | [comment 7894487670](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7894487670) | n/a |
+| P18-17 | `src/engines/audio/tts/recorded.ts`:124, `recordedProvider` (`prepare`) | With recordings of their own for some lines and a continuous take for the others, `prepare` aligns every line with the take, so a line that has its own file scores low and the audio stage fails ("not found reliably") | STILL_OPEN | Pre-existing since `a4f8fb8`, which added `prepare` (`main` has the same code): it skipped the take only when every line had a file and otherwise aligned the whole script with it, though `synthesize` never cuts a line that has its own file from the take and the preflight says the take is aligned "to the other line(s)". Reproduced by the regression test on the old code: "recorded take: line S01-0 not found reliably (score 0.00, …)". Fixed in `94ea894`: `prepare` aligns only the lines without a file of their own, and the key of its alignment report covers those lines; audio engine 2.0.3 (unreleased); shot keys and `NARRATION_VERSION` unchanged. Tests `tests/voice.test.ts` "a line with a file of its own is not aligned: a take that holds only the other line is cut for that line, as the preflight says" (fails on the old code), "a take that holds every line, one of which has a file of its own: the other line is cut from its own segment" and "every line has a file of its own: the take is not transcribed and no alignment is written" (both pass on the old code too: they pin kept behaviour) and, from our review of the fix (`86252bb`), "a line file removed between runs in one work dir: the take is aligned again for that line" (fails when the key covers every line again, which the other cases let pass) | [comment 7894487670](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7894487670) | n/a |
+
+### Review 5 of `d273efd`
+
+Reviewed SHA `d273efdd5454d0f6743f6efabacd6c5083b860d0`, requested in our comment 7892263491. No inline review;
+summary review 6430381021, rewritten for this commit (its `commit_id` still names `87449b1`), which carries P18-11 to
+P18-13; check run 156333117517 ("Graphify", success): 3/5, "review before merging", high impact, "2 P2, 1 P3 bugs";
+formal verification 1 of 2 changed functions verified (1 vacuous: `preflightDetail`). Graphify looked for new problems
+only in what was pushed since `98971f4`: 6 of 6 changed files inspected, 237 changed files that were unchanged since
+then not reviewed again, 75 non-source files not reviewed, and 3 earlier findings not re-checked ("3 not re-checked");
+its review tool reports the coverage as incomplete. Tests were not run by Graphify. Graphify reported 3 findings (2 P2
+risks, 1 P3 nit), all in `voiceRecordings`, which this pull request added (`a45e465`). Test titles of this review are
+quoted as they read at `e9c4127`.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-11 | `src/engines/audio/tts/voice-files.ts`:30, `voiceRecordings` | A `voice` path that is a file, not a folder, makes `voiceRecordings` throw instead of answering that there are no recordings, so the preflight and the recorded provider fail | STILL_OPEN | Reproduced at `d273efd` with a probe (kept in a scratch copy, not committed): the preflight's `recordedTakes` threw `ENOTDIR`, the `file` provider's `available()` answered `true`, and its `prepare` threw `ENOTDIR`. Fixed in `e9c4127`: `voiceRecordings` reads `voice/` only when it is a folder, and the provider's availability uses the same function, so both say the project has no `voice/` folder; audio engine 2.0.3; shot keys unchanged. Test `tests/voice.test.ts` "a voice path that is a file, not a folder, holds no recordings: the preflight and the recorded provider say so instead of throwing" (fails on the old code with `ENOTDIR`) | [comment 7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529) | n/a |
+| P18-12 | `src/engines/audio/tts/voice-files.ts`:25 as Graphify anchored it (the defect is the filter at :30), `voiceRecordings` | A folder named like a recording (`voice/S01-0.wav/`) counts as that line's recording, so the preflight passes and the audio stage fails on it | STILL_OPEN | Reproduced at `d273efd` with the same probe: the preflight answered "a recording for each of the 1 line(s)", and the provider's `synthesize` failed in ffmpeg ("Error opening input: Is a directory"). Fixed in `e9c4127`: a name counts as a recording only when it is a file or a link to one; a broken link does not. Test "a folder named like a recording is neither a line file nor a take; a link to a file is a recording, a broken link is not" (fails on the old code: `expected 'S01-0.wav' to be undefined`) | [comment 7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529) | n/a |
+| P18-13 | `src/engines/audio/tts/voice-files.ts`:31, `voiceRecordings` (its description, lines 19 to 26) | The description says `undefined` is returned when the folder has no recordings, but an empty `voice/` folder gives a value with no line file and no takes | STILL_OPEN (description only) | Fixed in `e9c4127` by correcting the description; the code is kept, and Graphify's suggested change (return `undefined` for a folder without recordings) is not taken. No caller reads the value as "has recordings": they ask `lineFile(id)` and `takes[0]`, and the preflight then names the missing lines ("no recording for 1 of 1 line(s) (S01-0) and no continuous take") instead of saying that the project has no `voice/` folder, which would be false. Test "an empty voice folder is a folder without recordings: no line file and no take, and the preflight names the missing lines" pins the kept behaviour (it passes on the old code too) | [comment 7893131529](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7893131529) | n/a |
+
+### Review 4 of `98971f4`
+
+Reviewed SHA `98971f434c803808c3d7da8167f43cfc57f88ce2`, requested in our comment 7892013294. Inline review 6431775421
+(P18-8 and P18-9, two nits); summary review 6430381021, rewritten for this commit (its `commit_id` still names
+`87449b1`), which also carries P18-10; check run 156327615867 ("Graphify", success): 3/5, "review before merging",
+high impact, "1 P2, 2 P3 bugs"; formal verification 1 of 2 changed functions verified (1 vacuous). Graphify looked for
+new problems only in what was pushed since `1e26298`: 33 of 33 changed files inspected, 210 changed files that were
+unchanged since then not reviewed again, 75 non-source files not reviewed, and 2 earlier findings not re-checked ("2
+not re-checked"); its review tool reports the coverage as incomplete. Tests were not run by Graphify. Graphify reported
+3 findings (1 P2 risk, 2 P3 nits). Test titles of this review are quoted as they read at `229c526`.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P18-8 | `scripts/audit-signatures.mjs`:64, `download` | The hint added to a failed download says that fetch did not use the proxy whenever `HTTPS_PROXY` is set without `NODE_USE_ENV_PROXY`, even when the failure has another cause | FALSE_POSITIVE | The hint follows the error and its cause, which stay first (`fetch failed (ENOTFOUND); …`), and states what Node does, not why the download failed: with `HTTPS_PROXY` set and `NODE_USE_ENV_PROXY` unset, Node's `fetch` does not use the proxy. A probe on Node 22.23.5 (kept in a scratch copy, not committed) counted 0 connections to a local proxy without `NODE_USE_ENV_PROXY` and 2 with it. Unchanged | [r4994373322](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#discussion_r4994373322) | yes |
+| P18-9 | `scripts/audit-signatures.mjs`:44, `lastOut` | Only stdout's last character is tracked, so where stdout and stderr share a terminal or a log, a script line can continue a stderr line that npm left without its end | STILL_OPEN (cosmetic) | Reproduced by the regression test on the old code (both streams in one file: the script line followed `npm warn a line without its end` on the same line). Fixed in `bddb45b`: the script tracks the last character of stdout and of either stream, and starts a line when either is open. Graphify's suggested change (stderr updates the stdout tracker) fails the new case for stdout read alone. Tests `tests/audit-signatures.test.ts` "a script line after npm output on stderr that ends without a line break starts a line of its own (one terminal)" (fails on the old code) and the case for stdout left without its end, then a whole stderr line, in "passes the first pass through unchanged" | [r4994373348](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#discussion_r4994373348) | yes |
+| P18-10 | `src/engines/audio/tts/voice-files.ts`:31, `lineFile` | A recording named with a lower-case line id (`s03-0.wav`) is neither its line's recording nor a take, so it is never used | STILL_OPEN | `LINE_NAME`, which keeps line files out of the takes, matches a line name in any letter case, and `lineFile` compared the line id exactly. Reproduced by the regression test on the old code: with `s01-0.wav` and `take.wav` the preflight (and the audio stage) chose the take and ignored the file; without a take the run was refused ("No recorded voice for line S01-0"). Fixed in `229c526`: `lineFile` compares the line id in any letter case, the exact name first; audio engine 2.0.2; shot keys unchanged. Tests `tests/voice.test.ts` "uses a line recorded with a lower-case line id (s01-0.wav) next to a continuous take, and the preflight agrees" (fails on the old code) and the `s01-0.wav` cases of the two P18-1 tests, which now expect the line's recording | [comment 7892247245](https://github.com/franekhenclewski-eng/future-archive-engine/pull/18#issuecomment-7892247245) | n/a |
 
 ### Review 3 of `1e26298`
 
@@ -884,7 +950,10 @@ FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left this list, 
 6, reproduced at HEAD and fixed in `4eb1048`, `d6e14f3` and `b16177e`, and R15-2, fixed in `2fbd3d9`.
 R8-P1-production-447 and R10 are reproduced at HEAD with no fix in this history, and C-24 item 16 waits for the owner's
 decision; C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of pull request 18 entered
-this list: P18-1 to P18-7 are each fixed with a regression test, and none had an inline thread (2026-12-20).
+this list: P18-1 to P18-7, P18-9 to P18-12 and P18-17 are each fixed with a regression test, P18-13 is a corrected
+description with a test that pins the kept behaviour, P18-8, P18-14, P18-15 and P18-16 are false positives (P18-14 with
+a test that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18-14 have our replies and are
+resolved (2026-12-20); P18-11 to P18-13 and P18-15 to P18-17 have no inline thread.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|

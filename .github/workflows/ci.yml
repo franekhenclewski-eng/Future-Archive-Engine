@@ -87,7 +87,9 @@ jobs:
   integration-render:
     needs: static-and-unit
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # a runner 3.0x as slow as the fastest seen needs about 52 min with every test passing, about 63 with one heavy
+    # test running to its limit instead (docs/TESTING.md)
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,17 +112,26 @@ jobs:
         run: npm run build:runtime
       - name: Chromium-gated unit tests (their CI home)
         # static-and-unit has no Chromium, so these files skip there. Here Chromium, ffmpeg and its flite filter must be
-        # present (a missing tool fails the step), and the JSON report must show every test run: a skip fails the step.
+        # present (a missing tool fails the step), and the JSON reports must show every test run: a skip fails the step.
         # The Blender-gated file (character-sequence-blender) stays out: no Blender on the runner.
-        # continuity-runtime runs in a vitest run of its own, after the others: run beside their browsers, its first
-        # test timed out at 300 s on CI (about 27-50 s alone, measured locally; docs/TESTING.md). Each run writes a JSON
-        # report; the check reads both.
+        # One SwiftShader render uses most of the 4 vCPU, so the one-browser files share a run at 2 workers, and each
+        # file that opens several browsers, or that timed out beside other browsers, runs alone:
+        # - pipeline-run: its render stage opens 3 browser sessions (planWorkers: cpus - 1);
+        # - render-stage-parity: its 3-worker pass opens 2;
+        # - continuity-runtime: run beside the other files' browsers, its first test timed out at 300 s.
+        # On the slowest runners seen, beside other files, pipeline-run took more than 600 s and render-stage-parity
+        # more than 900 s (run 50664050972; docs/TESTING.md). Every run is made: a failed run sets rc, the skip check
+        # reads every report, and the step fails at the end.
         run: |
           node -e "require('node:fs').accessSync(require('playwright').chromium.executablePath())"
           ffmpeg -hide_banner -filters | grep -qw flite || { echo "ffmpeg has no flite filter"; exit 1; }
-          npx vitest run tests/camera-rigs.test.ts tests/encode-equivalence.test.ts tests/frame-seek-determinism.test.ts tests/pipeline-run.test.ts tests/render-stage-parity.test.ts tests/runtime-session.test.ts tests/shot-render-frames.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-tests.json"
-          npx vitest run tests/continuity-runtime.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-continuity-tests.json"
-          node -e "for(const f of process.argv.slice(1)){const r=JSON.parse(require('node:fs').readFileSync(f,'utf8'));const n=r.numPendingTests+r.numTodoTests;console.log(f+': '+r.numPassedTests+' passed, '+n+' skipped');if(n>0||r.numPassedTests===0)process.exit(1)}" "$RUNNER_TEMP/chromium-tests.json" "$RUNNER_TEMP/chromium-continuity-tests.json"
+          rc=0
+          npx vitest run tests/camera-rigs.test.ts tests/encode-equivalence.test.ts tests/frame-seek-determinism.test.ts tests/runtime-session.test.ts tests/shot-render-frames.test.ts --maxWorkers=2 --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-tests.json" || rc=1
+          npx vitest run tests/pipeline-run.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-pipeline-run.json" || rc=1
+          npx vitest run tests/render-stage-parity.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-render-stage-parity.json" || rc=1
+          npx vitest run tests/continuity-runtime.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/chromium-continuity-tests.json" || rc=1
+          node -e "for(const f of process.argv.slice(1)){const r=JSON.parse(require('node:fs').readFileSync(f,'utf8'));const n=r.numPendingTests+r.numTodoTests;console.log(f+': '+r.numPassedTests+' passed, '+n+' skipped');if(n>0||r.numPassedTests===0)process.exit(1)}" "$RUNNER_TEMP/chromium-tests.json" "$RUNNER_TEMP/chromium-pipeline-run.json" "$RUNNER_TEMP/chromium-render-stage-parity.json" "$RUNNER_TEMP/chromium-continuity-tests.json"
+          exit "$rc"
       - name: Draft still (render engine smoke test)
         run: npm run -s fae -- stills archive-001-the-last-signal S04:1.5 --quality draft
       - name: Draft shot render (pipeline render stage)

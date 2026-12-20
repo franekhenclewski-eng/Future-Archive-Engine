@@ -1,4 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -28,6 +31,12 @@ import { describe, expect, it } from 'vitest';
  *   `npm run`, which applies the project .npmrc) before `npm ci`, and after it the advisory audit and the registry
  *   signature gate (`node scripts/audit-signatures.mjs`; no workflow runs `npm audit signatures` outside it, or fetches
  *   a package to run with `npx --yes` or installs one globally), and the gitleaks pin equals config/resources.json;
+ * - ci.yml integration-render: every Chromium-gated test file runs once, after the Chromium and flite checks;
+ *   pipeline-run, render-stage-parity and continuity-runtime each in a vitest run of its own, the other files
+ *   together at most two at a time (`--maxWorkers`); every run is made (`|| rc=1`), the skip check reads every run's
+ *   JSON report and the step fails at the end (`exit "$rc"`); the job's limit is at least 75 minutes
+ *   (docs/TESTING.md); the skip check, run with node as the step writes it on reports in a temporary folder, prints
+ *   every report and fails on a skipped or todo test, or no passed test, in any of them, the first included;
  * - Dependabot updates npm and the action pins, each grouped.
  */
 
@@ -848,7 +857,7 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     expect(loop?.text).toMatch(/^for f in projects\/\*\/project\.json testbeds\/\*\/project\.json; do .*\|\| exit 1; done$/);
   });
 
-  it('every Chromium-gated test file runs in integration-render, after a check that Chromium and flite are there, and a skip fails the step', () => {
+  it('every Chromium-gated test file runs in integration-render, after a check that Chromium and flite are there; the multi-browser files alone, the others two at a time; a skip or a failure fails the step after every run', () => {
     const gated = chromiumGated();
     expect(gated).toEqual(
       expect.arrayContaining(['tests/camera-rigs.test.ts', 'tests/continuity-runtime.test.ts', 'tests/pipeline-run.test.ts', 'tests/render-stage-parity.test.ts', ...CHROMIUM_CI_EXCLUDED]),
@@ -859,10 +868,21 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     const lines = step.script.map((l) => l.text);
     const runs = lines.filter((l) => /^npx vitest run /.test(l));
     // every file once, over the step's vitest runs
-    const files = runs.flatMap((run) => run.split(/\s+/).filter((t) => /^tests\/.*\.test\.ts$/.test(t)));
+    const filesOf = (run: string) => run.split(/\s+/).filter((t) => /^tests\/.*\.test\.ts$/.test(t));
+    const files = runs.flatMap(filesOf);
     expect(files.sort()).toEqual(gated.filter((f) => !CHROMIUM_CI_EXCLUDED.includes(f)));
-    // continuity-runtime in a run of its own: beside the other files' browsers its first test timed out on CI
-    expect(runs.filter((run) => run.includes('tests/continuity-runtime.test.ts'))).toEqual([expect.stringMatching(/^npx vitest run tests\/continuity-runtime\.test\.ts --/)]);
+    // each alone, in a vitest run of its own (docs/TESTING.md): continuity-runtime timed out at 300 s beside the other
+    // files' browsers; pipeline-run's render stage opens cpus − 1 = 3 browser sessions, and render-stage-parity's
+    // 3-worker pass opens 2 (beside other files on a slow runner they passed 600 s and 900 s, run 50664050972)
+    for (const f of ['tests/continuity-runtime.test.ts', 'tests/pipeline-run.test.ts', 'tests/render-stage-parity.test.ts']) {
+      const alone = new RegExp(`^npx vitest run ${f.replace(/\./g, '\\.')} --`);
+      expect(
+        runs.filter((run) => run.includes(f)),
+        f,
+      ).toEqual([expect.stringMatching(alone)]);
+    }
+    // a run of several files has at most two at once: one SwiftShader render uses most of the 4 vCPU
+    for (const run of runs.filter((r) => filesOf(r).length > 1)) expect(run).toMatch(/ --maxWorkers=[12] /);
     // each run writes a JSON report of its own, and the skip check after the last run reads every one of them
     const reports = runs.map((run) => /--reporter=json --outputFile="(\$RUNNER_TEMP\/[\w.-]+\.json)"/.exec(run)?.[1]);
     expect(reports.every(Boolean)).toBe(true);
@@ -874,9 +894,59 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     const guard = lines.slice(lastRun + 1).find((l) => /numPendingTests/.test(l) && /process\.exit\(1\)/.test(l));
     expect(guard).toBeDefined();
     for (const report of reports) expect(guard).toContain(`"${report}"`);
+    // a failed run does not end the step: every run is made, the skip check reads every report, and the step fails last
+    const rc0 = lines.indexOf('rc=0');
+    expect(rc0).toBeGreaterThan(-1);
+    expect(rc0).toBeLessThan(firstRun);
+    // set once: a later rc=0 would reset a failure of an earlier run
+    expect(lines.filter((l) => /^rc=/.test(l))).toEqual(['rc=0']);
+    for (const run of runs) expect(run).toMatch(/ \|\| rc=1$/);
+    expect(lines.at(-1)).toBe('exit "$rc"');
+    // the job's limit holds a runner 3.0x as slow as the fastest seen, with one heavy test running to its limit
+    // (docs/TESTING.md)
+    expect(Number(job.entries.find((e) => e.key === 'timeout-minutes')?.value)).toBeGreaterThanOrEqual(75);
     // after the runtime bundle is built, in the job that installs Chromium
     const at_ = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
     expect(at_(/npx playwright install --with-deps chromium/)).toBeGreaterThan(-1);
     expect(at_(/npm run build:runtime/)).toBeLessThan(job.steps.indexOf(step));
+  });
+
+  it('the skip check, run as the step writes it, reads every report: a skipped or todo test, or no passed test, in any report, the first included, fails it', () => {
+    const job = ci.jobs.find((j) => j.id === 'integration-render')!;
+    const lines = job.steps.flatMap((s) => s.script).map((l) => l.text);
+    const lastRun = lines.indexOf(lines.filter((l) => /^npx vitest run /.test(l)).at(-1)!);
+    const guard = lines.slice(lastRun + 1).find((l) => /numPendingTests/.test(l) && /process\.exit\(1\)/.test(l));
+    // node -e "<program>" "$RUNNER_TEMP/<report>" …: in double quotes, bash passes the program as written when it holds
+    // no $, ` or \ (with -e, process.argv[1] is the first report)
+    const parts = /^node -e "([^"]*)"((?: "\$RUNNER_TEMP\/[\w.-]+\.json")+)$/.exec(guard ?? '');
+    expect(parts, guard).not.toBeNull();
+    const [, program, args] = parts!;
+    expect(program).not.toMatch(/[$`\\]/);
+    const names = [...args.matchAll(/"\$RUNNER_TEMP\/([\w.-]+\.json)"/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(1);
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'fae-ci-skip-check-'));
+    try {
+      const files = names.map((n) => path.join(tmp, n));
+      const clean = { numPassedTests: 3, numPendingTests: 0, numTodoTests: 0 };
+      const check = (report: (i: number) => typeof clean) => {
+        files.forEach((f, i) => writeFileSync(f, JSON.stringify(report(i))));
+        const r = spawnSync(process.execPath, ['-e', program, ...files], { encoding: 'utf8' });
+        return { status: r.status, out: r.stdout.trim().split('\n') };
+      };
+      const passed = (f: string) => `${f}: 3 passed, 0 skipped`;
+      // every report is printed, in order, and the check passes
+      expect(check(() => clean)).toEqual({ status: 0, out: files.map(passed) });
+      // a skipped test in any report fails the check at that report: the first, the last and those between
+      for (const [k, f] of files.entries())
+        expect(
+          check((i) => (i === k ? { ...clean, numPendingTests: 2 } : clean)),
+          f,
+        ).toEqual({ status: 1, out: [...files.slice(0, k).map(passed), `${f}: 3 passed, 2 skipped`] });
+      // a todo test, or no passed test, in the first report fails it too
+      expect(check((i) => (i === 0 ? { ...clean, numTodoTests: 1 } : clean))).toEqual({ status: 1, out: [`${files[0]}: 3 passed, 1 skipped`] });
+      expect(check((i) => (i === 0 ? { ...clean, numPassedTests: 0 } : clean))).toEqual({ status: 1, out: [`${files[0]}: 0 passed, 0 skipped`] });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

@@ -444,9 +444,9 @@ describe('recorded narration (the `file` provider)', () => {
       available: true,
       detail: `a recording for each of the ${lines.length} line(s)`,
     });
-    // a lower-case shot id is neither a line file nor a take, here as in the audio stage (tests/voice.test.ts)
+    // a lower-case line id (s01-0.wav) is that line's recording too, here as in the audio stage (tests/voice.test.ts)
     const lower = recordedTakes(project([`${lines[0].toLowerCase()}.wav`, ...lines.slice(1).map((l) => `${l}.wav`)]), spec, whisper);
-    expect(lower).toMatchObject({ available: false, detail: `no recording for 1 of ${lines.length} line(s) (${lines[0]}) and no continuous take` });
+    expect(lower).toEqual({ available: true, detail: `a recording for each of the ${lines.length} line(s)` });
   });
 
   it('is what preflight reports for --narration file', async () => {

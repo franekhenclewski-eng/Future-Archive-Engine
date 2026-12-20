@@ -10,7 +10,8 @@
  * CPU capabilities next to its result.
  *
  * Synthetic frames always run (ffmpeg); real Three.js frames of a testbed shot at draft and preview need Chromium
- * (skipped without it, as in CI until it has a Chromium job).
+ * (skipped without it, as in static-and-unit; they run in integration-render). Their browser session is the test's own
+ * and closes when vitest aborts the test (tests/runtime-test-session.ts).
  */
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -23,6 +24,7 @@ import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
 import { encoderInfo, ffmpeg, ffmpegPipe } from '../src/lib/media/ffmpeg.js';
 import { frameName } from '../src/lib/media/frames.js';
 import { framePng, HAS_CHROMIUM } from './frame-helpers.js';
+import { withOwnSession } from './runtime-test-session.js';
 
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-hide_banner', '-version']).status === 0;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-encode-eq-'));
@@ -263,37 +265,43 @@ describe.skipIf(!HAS_FFMPEG)('encode from frames: byte identity with the streame
 });
 
 // Real runtime frames: the bytes a production render hands ffmpeg, at the two tiers kept frames will be used first.
+// On CI the draft test took 35–126 s and the preview test 56–194 s, 81 % of the old 240 s limit in job 156329338066
+// (docs/TESTING.md: each limit at least 1.5x the slowest time CI measured while it passed, and the time on a runner
+// 3.0x as slow as the fastest CI runner seen). `it.for`, not `it.each`: vitest's it.each calls the test without its
+// context (`signal`).
+const REAL_FRAMES_TIMEOUT = 360_000;
+
 describe.skipIf(!HAS_FFMPEG || !HAS_CHROMIUM)('encode from frames: byte identity on real Three.js frames (Chromium)', () => {
-  it.each(['draft', 'preview'] as const)(
-    '%s: testbed-cinematic-reference S03, frames 0–11',
-    async (q) => {
-      const { RuntimeSession, buildPayload, ensureRuntimeBuilt } = await import('../src/engines/render/host/index.js');
-      const { QUALITY } = await import('../src/engines/render/index.js');
-      const { parseProductionSpec } = await import('../src/core/schema.js');
-      const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join('testbeds', 'testbed-cinematic-reference', 'project.json'), 'utf8')));
-      const shot = spec.shots.find((s) => s.id === 'S03')!;
-      await ensureRuntimeBuilt();
-      const session = await RuntimeSession.open(QUALITY[q]);
-      const pngs: Buffer[] = [];
-      try {
+  it.for(['draft', 'preview'] as const)('%s: testbed-cinematic-reference S03, frames 0–11', { timeout: REAL_FRAMES_TIMEOUT }, async (q, { signal }) => {
+    const { RuntimeSession, buildPayload, ensureRuntimeBuilt } = await import('../src/engines/render/host/index.js');
+    const { QUALITY } = await import('../src/engines/render/index.js');
+    const { parseProductionSpec } = await import('../src/core/schema.js');
+    const t0 = performance.now();
+    const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join('testbeds', 'testbed-cinematic-reference', 'project.json'), 'utf8')));
+    const shot = spec.shots.find((s) => s.id === 'S03')!;
+    await ensureRuntimeBuilt();
+    const pngs = await withOwnSession(
+      signal,
+      () => RuntimeSession.open(QUALITY[q]),
+      async (session) => {
         await session.load(buildPayload(spec, shot, QUALITY[q]));
-        for (let f = 0; f < 12; f++) pngs.push(await session.renderPng(f));
-      } finally {
-        await session.close();
-      }
-      const dir = path.join(tmp, `real-${q}`);
-      writeFrames(dir, pngs);
-      const streamed = path.join(tmp, `real-${q}-streamed.mp4`);
-      await encodeStreamed(pngs, spec.format.fps, streamed);
-      const fromFrames = path.join(tmp, `real-${q}-frames.mp4`);
-      await encodeShotFromFrames({ dir, fps: spec.format.fps, count: pngs.length, outFile: fromFrames, runId: 'run-a' });
-      await gateRecord(`three.js ${q} S03 ×12 (streamed, deterministic arguments)`, streamed, fromFrames);
-      expect(sha(fromFrames)).toBe(sha(streamed));
-      // logged only, as for the synthetic frames
-      const byDefault = path.join(tmp, `real-${q}-default.mp4`);
-      await encodeDefaultFromFiles(dir, pngs.length, spec.format.fps, byDefault);
-      await gateRecord(`three.js ${q} S03 ×12 (default arguments, files)`, byDefault, fromFrames);
-    },
-    240_000,
-  );
+        const out: Buffer[] = [];
+        for (let f = 0; f < 12; f++) out.push(await session.renderPng(f));
+        return out;
+      },
+    );
+    console.log(`encode-equivalence ${q}: ${pngs.length} frames rendered at ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    const dir = path.join(tmp, `real-${q}`);
+    writeFrames(dir, pngs);
+    const streamed = path.join(tmp, `real-${q}-streamed.mp4`);
+    await encodeStreamed(pngs, spec.format.fps, streamed);
+    const fromFrames = path.join(tmp, `real-${q}-frames.mp4`);
+    await encodeShotFromFrames({ dir, fps: spec.format.fps, count: pngs.length, outFile: fromFrames, runId: 'run-a' });
+    await gateRecord(`three.js ${q} S03 ×12 (streamed, deterministic arguments)`, streamed, fromFrames);
+    expect(sha(fromFrames)).toBe(sha(streamed));
+    // logged only, as for the synthetic frames
+    const byDefault = path.join(tmp, `real-${q}-default.mp4`);
+    await encodeDefaultFromFiles(dir, pngs.length, spec.format.fps, byDefault);
+    await gateRecord(`three.js ${q} S03 ×12 (default arguments, files)`, byDefault, fromFrames);
+  });
 });

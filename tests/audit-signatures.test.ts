@@ -519,8 +519,39 @@ describe('scripts/audit-signatures.mjs with a stand-in npm (no network)', () => 
     // npm output without a final line break: the script's line still starts a line of its own
     const unended = withNpm(`printf '1 package has an invalid registry signature:'\nexit 1`);
     expect(unended.stdout).toMatch(/^1 package has an invalid registry signature:\n\[audit-signatures\] the first pass failed /);
+    // npm's stdout ends without a line break and a stderr line follows: stdout read on its own still separates them
+    const unendedThenStderr = withNpm(`printf '1 package has an invalid registry signature:'\necho 'npm warn a whole line' >&2\nexit 1`);
+    expect(unendedThenStderr.stdout).toMatch(/^1 package has an invalid registry signature:\n\[audit-signatures\] the first pass failed /);
     const unreachable = withNpm(`echo 'npm error code E502' >&2\necho 'npm error 502 Bad Gateway - GET https://registry.npmjs.org/-/npm/v1/keys' >&2\nexit 1`);
     expect(signatureAuditStatus(unreachable.status, `${unreachable.stdout}${unreachable.stderr}`)).toMatchObject({ status: 'skipped' });
+  });
+
+  it('a script line after npm output on stderr that ends without a line break starts a line of its own (one terminal)', () => {
+    // stdout and stderr on one file, as on a terminal or in a CI log that merges the two streams
+    const top = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-audit-signatures-tty-'));
+    try {
+      fs.mkdirSync(path.join(top, 'bin'));
+      fs.writeFileSync(path.join(top, 'bin', 'npm'), `#!/bin/sh\nprintf '1 package has an invalid registry signature:\\n'\nprintf 'npm warn a line without its end' >&2\nexit 1\n`, { mode: 0o755 });
+      const base: NodeJS.ProcessEnv = { ...process.env };
+      delete base[FORCE_ENV];
+      const log = path.join(top, 'out.txt');
+      const fd = fs.openSync(log, 'w');
+      let r: ReturnType<typeof spawnSync>;
+      try {
+        r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/audit-signatures.mjs')], {
+          cwd: top,
+          env: { ...base, PATH: `${path.join(top, 'bin')}${path.delimiter}${process.env.PATH}` },
+          stdio: ['ignore', fd, fd],
+          timeout: 30_000,
+        });
+      } finally {
+        fs.closeSync(fd);
+      }
+      expect(r.status).toBe(1);
+      expect(fs.readFileSync(log, 'utf8')).toMatch(/^1 package has an invalid registry signature:\nnpm warn a line without its end\n\[audit-signatures\] the first pass failed /);
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true });
+    }
   });
 
   it('an invalid force value fails before npm runs', () => {
