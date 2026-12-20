@@ -120,6 +120,17 @@ numbered section means it is not tagged; tags and releases are the owner's.
   `H264_LEVELS[42]`, with the same frozen shape and values. Test: `tests/encode.test.ts` "takes the limits of the
   delivery level from H264_LEVELS: the level 4.2 limits are written once".
 
+### Graphify ledger: pull request 18, and two slow hair tests sized to their cost
+
+- `docs/reviews/GRAPHIFY_LEDGER.md` records Graphify's three reviews of pull request 18 (`81af4c7`, `87449b1`,
+  `1e26298`) and its seven findings, P18-1 to P18-7, each STILL_OPEN and fixed with a regression test. No review of
+  this pull request covered all of it: the first inspected 44 of 227 changed files, the next two only what was pushed
+  after the one before, and none re-checked the findings of the first, which were on Graphify's review page and not
+  in a review comment. Our triage is in the pull request comment 7891664037.
+- `tests/character-detail-dynamics.test.ts`: the two ponytail-in-a-plain-hood tests have a 180 s timeout instead of
+  the 60 s default. Each simulates a whole sequence: 30.6–35.4 s on CI, 41.9 s alone on four local vCPUs and
+  61.7–66.9 s under a full local check, where it timed out twice. Nothing is skipped and the assertions are unchanged.
+
 ### Secret scan: three false positives in Part VI history
 
 - The `secret-scan` job (gitleaks 8.30.1) reported 12 `generic-api-key` matches in Part VI commits: 10 Rapier state
