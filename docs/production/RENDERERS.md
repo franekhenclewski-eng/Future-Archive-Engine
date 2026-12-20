@@ -264,7 +264,7 @@ on ARCHIVE 001 (reflections ×1.45, ambient occlusion ×1.80, depth of field ×1
 | Effect | Profiles that have it now | Contribution | Cost | Decision |
 |---|---|---|---|---|
 | Volumetrics (fog volume, light shafts) | review, high, production (not draft) | S08 (`rim-silhouette` steam): the draft frame without volumes is 0.37× as bright as the production frame, PSNR 13.2 dB; review against production 40.6 dB (agent's computation on the M6 frames, below) | included in the profile times of §5.1; not isolated | keep: without volumes a media shot is a different picture; draft is a blocking profile |
-| Samples and denoising | 8 / 16 / 24 / 32 samples with OpenImageDenoise | ⟨M7⟩ | ⟨M7⟩ | ⟨M7⟩ |
+| Samples and denoising | draft 8, review 16, high 24, production 32 samples, all with OpenImageDenoise | S05 (`emergency-alert`: red multi-light with smoke) at 270×480, against a 256-sample denoised frame (M7): denoised 4 / 8 / 16 / 32 / 64 samples 33.7 / 35.7 / 37.9 / 40.4 / 42.7 dB; without the denoiser 16 samples 25.4 dB and 64 samples 31.2 dB, so at 16 samples the denoiser is worth 12.5 dB, more than four times the samples without it. Blender 4.5.17 (`20261206-091901`, same shot and size): 34.4 / 36.6 / 37.7 / 39.5 / 40.9 dB, raw 25.3 / 30.6: on 5.0.1 4 and 8 samples are 0.8–1.0 dB further from their reference and 32–64 samples 0.9–1.8 dB closer. The stopped first 5.0.1 run gave the same values to the second decimal (the sampling is seeded) | seconds per frame 8.2 / 12.9 / 19.1 / 34.9 / 70.0 for 4–64 samples, 267 for the reference, about linear in samples above 8 (4.5.17: 8.4 / 12.0 / 18.2 / 30.8 / 56.4 / 209; this run's load rose from 1.9 to 6.0, which slowed its later settings); denoising adds nothing measurable (16 samples: 19.1 s denoised, 26.0 s raw, within that spread) | keep: the denoiser in every profile, and the sample counts: review's 16 is 2.5 dB short of production's 32 at about half the time, and 64 would add 2.2 dB for twice the time |
 | Temporal stability of the denoiser | all | ⟨M8⟩ | ⟨M8⟩ | ⟨M8⟩ |
 | Motion blur | off in every profile; on when a look's camera profile has a shutter | ⟨M12⟩ | ⟨M12⟩ | ⟨M12⟩ |
 | Light bounces (4 / 6 / 8) | draft 4, review 6, high and production 8 | not isolated: no tool varies bounces alone; the profiles change them together with samples and size | — | keep (no measurement to act on) |
@@ -387,6 +387,8 @@ the run measured (`dirty` noted when the tree had an uncommitted change).
 | M11 | `bench-render.ts final --project testbed-cinematic-reference --shots S01,S03,S07,S08` | `20261220-065815` | — | no (the tool writes its report only) | 639c203 | 2.88 → 1.53 | 16.8 |
 | M11 | the same at `preview` | `20261220-072935` | — | no | 639c203 | 1.70 → 1.95 | 9.4 |
 | M2 | `parity.ts testbed-material-parity preview` | `20261220-075551` | 5.0.1 | yes | 1417a0c | 4.97 → 3.51 | 19.8 |
+| M7 | `cycles-sampling.ts testbed-cinematic-reference S05` | `20261220-083101` | 5.0.1 | no: exit 1 after every setting was measured and `report.json` written (one shot gave `vstack=inputs=1`, which ffmpeg refuses; fixed by this package in d29b648: `stackArgs` in `src/lib/media/ffmpeg.ts`, `tests/image-stack.test.ts`) | a7b95be | 2.39 → 4.39 | 10.6 |
+| M7 | the same, again after the fix | `20261220-084447` | 5.0.1 | yes | d29b648 | 1.91 → 6.00 | 11.2 |
 ⟨runs-more⟩
 
 ### 10.2 Fingerprints
