@@ -1,0 +1,2199 @@
+{
+  "schema": "fae.architecture-map/1",
+  "about": "Generated from the engine manifests, activationReport() for the committed configuration and an empty environment, the import graph of src/ and docs/architecture/data-formats.json. Explained in docs/architecture/FAE_ARCHITECTURE.md; checked by tests/architecture-map.test.ts.",
+  "regenerate": "npx tsx src/cli/architecture-map.ts --write",
+  "stages": {
+    "I": "internal Stage 1 (global stages 1 and 2): runtime, story, audio, editing, QC, look library, Cycles backend",
+    "II": "internal Stage 2 (global stage 3): the universal human character system",
+    "III": "Stage III (global stage 4): physics, deformation, motion, character detail (validation only)",
+    "shared": "shared infrastructure every stage builds on: core, media, the production run and the command line"
+  },
+  "units": [
+    {
+      "id": "core",
+      "path": "src/core",
+      "stage": "shared",
+      "what": "spec schema, style, paths, configuration, engine contract, canonical hashing, logger, atomic records",
+      "languages": [
+        "ts"
+      ],
+      "engine": null,
+      "production": "loaded",
+      "bundle": true
+    },
+    {
+      "id": "core/generation",
+      "path": "src/core/generation",
+      "stage": "II",
+      "what": "the artefact record and index of generated character assets",
+      "languages": [
+        "ts"
+      ],
+      "engine": null,
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "core/look",
+      "path": "src/core/look",
+      "stage": "shared",
+      "what": "the look library (internal Stage 1): grade, materials, lighting, atmosphere, shared by both renderers",
+      "languages": [
+        "ts"
+      ],
+      "engine": null,
+      "production": "loaded",
+      "bundle": true
+    },
+    {
+      "id": "lib/media",
+      "path": "src/lib/media",
+      "stage": "shared",
+      "what": "ffmpeg and frame helpers: probe, encode, kept frame sets",
+      "languages": [
+        "ts"
+      ],
+      "engine": null,
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "integrations/models",
+      "path": "src/integrations/models",
+      "stage": "I",
+      "what": "local, free models (TTS, transcription) fetched and cached",
+      "languages": [
+        "ts"
+      ],
+      "engine": "models",
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "engines/story",
+      "path": "src/engines/story",
+      "stage": "I",
+      "what": "story structures and the spec validator",
+      "languages": [
+        "ts"
+      ],
+      "engine": "story",
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "engines/render",
+      "path": "src/engines/render",
+      "stage": "I",
+      "what": "the Three.js renderer: browser runtime, catalogue of anchors and props, host driver",
+      "languages": [
+        "ts"
+      ],
+      "engine": "render",
+      "production": "loaded",
+      "bundle": true
+    },
+    {
+      "id": "engines/character",
+      "path": "src/engines/character",
+      "stage": "I",
+      "what": "the character engine: library, rig, locomotion, production contract",
+      "languages": [
+        "ts"
+      ],
+      "engine": "character",
+      "production": "loaded",
+      "bundle": true
+    },
+    {
+      "id": "engines/character/runtime",
+      "path": "src/engines/character/runtime",
+      "stage": "I",
+      "what": "the character rig drawn in the browser runtime",
+      "languages": [
+        "ts"
+      ],
+      "engine": "character",
+      "production": "types-only",
+      "bundle": true
+    },
+    {
+      "id": "engines/character/system",
+      "path": "src/engines/character/system",
+      "stage": "II",
+      "what": "the universal character system: specification, appearance, grasp, fingerprints",
+      "languages": [
+        "ts"
+      ],
+      "engine": "character",
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "engines/character/generation",
+      "path": "src/engines/character/generation",
+      "stage": "II",
+      "what": "the Blender body generator (Python)",
+      "languages": [
+        "py"
+      ],
+      "engine": "character",
+      "production": "not-loaded",
+      "bundle": false
+    },
+    {
+      "id": "engines/cycles",
+      "path": "src/engines/cycles",
+      "stage": "I",
+      "what": "the Blender Cycles backend: scene contract adapter, Blender process control",
+      "languages": [
+        "ts",
+        "py"
+      ],
+      "engine": "cycles",
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "engines/audio",
+      "path": "src/engines/audio",
+      "stage": "I",
+      "what": "narration, ambience, effects and music",
+      "languages": [
+        "ts"
+      ],
+      "engine": "audio",
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "engines/editing",
+      "path": "src/engines/editing",
+      "stage": "I",
+      "what": "the edit: shot assembly, captions, graphics",
+      "languages": [
+        "ts"
+      ],
+      "engine": "editing",
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "engines/qc",
+      "path": "src/engines/qc",
+      "stage": "I",
+      "what": "film and shot quality control",
+      "languages": [
+        "ts"
+      ],
+      "engine": "qc",
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "engines/physics",
+      "path": "src/engines/physics",
+      "stage": "III",
+      "what": "rigid, cloth and garment physics (validation only)",
+      "languages": [
+        "ts",
+        "py"
+      ],
+      "engine": "physics",
+      "production": "manifest-only",
+      "bundle": false
+    },
+    {
+      "id": "engines/deformation",
+      "path": "src/engines/deformation",
+      "stage": "III",
+      "what": "skinning and corrective deformation (validation only)",
+      "languages": [
+        "ts",
+        "py"
+      ],
+      "engine": "deformation",
+      "production": "manifest-only",
+      "bundle": false
+    },
+    {
+      "id": "engines/motion",
+      "path": "src/engines/motion",
+      "stage": "III",
+      "what": "animation, locomotion, IK and grasp (validation only)",
+      "languages": [
+        "ts",
+        "py"
+      ],
+      "engine": "motion",
+      "production": "manifest-only",
+      "bundle": false
+    },
+    {
+      "id": "engines/character-detail",
+      "path": "src/engines/character-detail",
+      "stage": "III",
+      "what": "face, eyes, mouth, hair and secondary motion (validation only)",
+      "languages": [
+        "ts",
+        "py"
+      ],
+      "engine": "character-detail",
+      "production": "manifest-only",
+      "bundle": false
+    },
+    {
+      "id": "pipeline",
+      "path": "src/pipeline",
+      "stage": "shared",
+      "what": "the production run (stages, jobs, lifecycle, catalogue, delivery) and validation harnesses",
+      "languages": [
+        "ts"
+      ],
+      "engine": null,
+      "production": "loaded",
+      "bundle": false
+    },
+    {
+      "id": "cli",
+      "path": "src/cli",
+      "stage": "shared",
+      "what": "the fae command and the tools",
+      "languages": [
+        "ts"
+      ],
+      "engine": null,
+      "production": "loaded",
+      "bundle": false
+    }
+  ],
+  "imports": [
+    {
+      "from": "cli",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "core/generation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "core/look",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/audio",
+      "kinds": [
+        "dynamic"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/character",
+      "kinds": [
+        "value",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/character-detail",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/cycles",
+      "kinds": [
+        "value",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/deformation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/motion",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/physics",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/qc",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/render",
+      "kinds": [
+        "value",
+        "type",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "engines/story",
+      "kinds": [
+        "value",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "integrations/models",
+      "kinds": [
+        "dynamic"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "lib/media",
+      "kinds": [
+        "value",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "cli",
+      "to": "pipeline",
+      "kinds": [
+        "value",
+        "type",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "core",
+      "to": "core/look",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "core/generation",
+      "to": "core",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "core/look",
+      "to": "core",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "core/look",
+      "to": "core/generation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/audio",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/audio",
+      "to": "engines/character",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/audio",
+      "to": "engines/render",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/audio",
+      "to": "integrations/models",
+      "kinds": [
+        "value",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "engines/audio",
+      "to": "lib/media",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character",
+      "to": "core/generation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character",
+      "to": "engines/character/runtime",
+      "kinds": [
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character",
+      "to": "engines/character/system",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character",
+      "to": "engines/render",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character-detail",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character-detail",
+      "to": "core/generation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character-detail",
+      "to": "core/look",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character-detail",
+      "to": "engines/character",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character-detail",
+      "to": "engines/deformation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character-detail",
+      "to": "engines/motion",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character-detail",
+      "to": "engines/physics",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character-detail",
+      "to": "lib/media",
+      "kinds": [
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character/runtime",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character/runtime",
+      "to": "engines/character",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character/runtime",
+      "to": "engines/character/system",
+      "kinds": [
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character/runtime",
+      "to": "engines/render",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character/system",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character/system",
+      "to": "core/generation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/character/system",
+      "to": "core/look",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/character/system",
+      "to": "engines/character",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/cycles",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/cycles",
+      "to": "core/look",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/cycles",
+      "to": "engines/character",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/cycles",
+      "to": "engines/render",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/cycles",
+      "to": "lib/media",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/deformation",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/deformation",
+      "to": "core/generation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/editing",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/editing",
+      "to": "engines/audio",
+      "kinds": [
+        "type"
+      ]
+    },
+    {
+      "from": "engines/editing",
+      "to": "lib/media",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/motion",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/motion",
+      "to": "core/generation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/motion",
+      "to": "engines/character",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/motion",
+      "to": "engines/physics",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/physics",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/physics",
+      "to": "core/look",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/physics",
+      "to": "engines/character",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/qc",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/qc",
+      "to": "core/look",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/qc",
+      "to": "engines/audio",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/qc",
+      "to": "engines/editing",
+      "kinds": [
+        "type"
+      ]
+    },
+    {
+      "from": "engines/qc",
+      "to": "engines/story",
+      "kinds": [
+        "type"
+      ]
+    },
+    {
+      "from": "engines/qc",
+      "to": "integrations/models",
+      "kinds": [
+        "value",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "engines/qc",
+      "to": "lib/media",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/render",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/render",
+      "to": "core/generation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/render",
+      "to": "core/look",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/render",
+      "to": "engines/character",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/render",
+      "to": "engines/character/runtime",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/render",
+      "to": "lib/media",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/story",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "engines/story",
+      "to": "core/look",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/story",
+      "to": "engines/audio",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/story",
+      "to": "engines/character",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/story",
+      "to": "engines/render",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/story",
+      "to": "lib/media",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "integrations/models",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "integrations/models",
+      "to": "lib/media",
+      "kinds": [
+        "dynamic"
+      ]
+    },
+    {
+      "from": "lib/media",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "lib/media",
+      "to": "core/look",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "core",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "core/generation",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "core/look",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/audio",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/character",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/character-detail",
+      "kinds": [
+        "value",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/cycles",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/deformation",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/editing",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/motion",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/physics",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/qc",
+      "kinds": [
+        "value",
+        "type",
+        "dynamic"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/render",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "engines/story",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "integrations/models",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "pipeline",
+      "to": "lib/media",
+      "kinds": [
+        "value",
+        "type"
+      ]
+    }
+  ],
+  "stageDependencies": [
+    {
+      "from": "I",
+      "to": "II",
+      "via": [
+        "engines/character → core/generation",
+        "engines/character → engines/character/system",
+        "engines/character/runtime → engines/character/system",
+        "engines/render → core/generation"
+      ]
+    },
+    {
+      "from": "I",
+      "to": "shared",
+      "via": [
+        "engines/audio → core",
+        "engines/audio → lib/media",
+        "engines/character → core",
+        "engines/character/runtime → core",
+        "engines/cycles → core",
+        "engines/cycles → core/look",
+        "engines/cycles → lib/media",
+        "engines/editing → core",
+        "engines/editing → lib/media",
+        "engines/qc → core",
+        "engines/qc → core/look",
+        "engines/qc → lib/media",
+        "engines/render → core",
+        "engines/render → core/look",
+        "engines/render → lib/media",
+        "engines/story → core",
+        "engines/story → core/look",
+        "engines/story → lib/media",
+        "integrations/models → core",
+        "integrations/models → lib/media"
+      ]
+    },
+    {
+      "from": "II",
+      "to": "I",
+      "via": [
+        "engines/character/system → engines/character"
+      ]
+    },
+    {
+      "from": "II",
+      "to": "shared",
+      "via": [
+        "core/generation → core",
+        "engines/character/system → core",
+        "engines/character/system → core/look"
+      ]
+    },
+    {
+      "from": "III",
+      "to": "I",
+      "via": [
+        "engines/character-detail → engines/character",
+        "engines/motion → engines/character",
+        "engines/physics → engines/character"
+      ]
+    },
+    {
+      "from": "III",
+      "to": "II",
+      "via": [
+        "engines/character-detail → core/generation",
+        "engines/deformation → core/generation",
+        "engines/motion → core/generation"
+      ]
+    },
+    {
+      "from": "III",
+      "to": "shared",
+      "via": [
+        "engines/character-detail → core",
+        "engines/character-detail → core/look",
+        "engines/character-detail → lib/media",
+        "engines/deformation → core",
+        "engines/motion → core",
+        "engines/physics → core",
+        "engines/physics → core/look"
+      ]
+    },
+    {
+      "from": "shared",
+      "to": "I",
+      "via": [
+        "cli → engines/audio",
+        "cli → engines/character",
+        "cli → engines/cycles",
+        "cli → engines/qc",
+        "cli → engines/render",
+        "cli → engines/story",
+        "cli → integrations/models",
+        "pipeline → engines/audio",
+        "pipeline → engines/character",
+        "pipeline → engines/cycles",
+        "pipeline → engines/editing",
+        "pipeline → engines/qc",
+        "pipeline → engines/render",
+        "pipeline → engines/story",
+        "pipeline → integrations/models"
+      ]
+    },
+    {
+      "from": "shared",
+      "to": "II",
+      "via": [
+        "cli → core/generation",
+        "core/look → core/generation",
+        "pipeline → core/generation"
+      ]
+    },
+    {
+      "from": "shared",
+      "to": "III",
+      "via": [
+        "cli → engines/character-detail",
+        "cli → engines/deformation",
+        "cli → engines/motion",
+        "cli → engines/physics",
+        "pipeline → engines/character-detail",
+        "pipeline → engines/deformation",
+        "pipeline → engines/motion",
+        "pipeline → engines/physics"
+      ]
+    }
+  ],
+  "engines": [
+    {
+      "id": "story",
+      "kind": "engine",
+      "unit": "engines/story",
+      "stages": [
+        "I"
+      ],
+      "contract": "1.1.0",
+      "required": true,
+      "dependsOn": {
+        "audio": "^1.0.0",
+        "character": "^1.0.0",
+        "render": "^1.0.0"
+      },
+      "activation": {
+        "switch": "always",
+        "state": "on",
+        "production": true,
+        "gate": null
+      },
+      "features": []
+    },
+    {
+      "id": "render",
+      "kind": "engine",
+      "unit": "engines/render",
+      "stages": [
+        "I"
+      ],
+      "contract": "1.4.0",
+      "required": true,
+      "dependsOn": {
+        "character": "^1.0.0"
+      },
+      "activation": {
+        "switch": "always",
+        "state": "on",
+        "production": true,
+        "gate": null
+      },
+      "features": []
+    },
+    {
+      "id": "character",
+      "kind": "engine",
+      "unit": "engines/character",
+      "stages": [
+        "I",
+        "II"
+      ],
+      "contract": "1.5.0",
+      "required": true,
+      "dependsOn": {
+        "render": "^1.0.0"
+      },
+      "activation": {
+        "switch": "always",
+        "state": "on",
+        "production": true,
+        "gate": null
+      },
+      "features": [
+        {
+          "id": "production-appearance",
+          "flag": "PRODUCTION_RENDERERS_DRAW_APPEARANCE",
+          "state": "off",
+          "production": false,
+          "gate": "docs/character-system/PRODUCTION_APPEARANCE.md"
+        }
+      ]
+    },
+    {
+      "id": "cycles",
+      "kind": "engine",
+      "unit": "engines/cycles",
+      "stages": [
+        "I"
+      ],
+      "contract": "1.1.0",
+      "required": false,
+      "dependsOn": {
+        "character": "^1.1.0",
+        "render": "^1.1.0"
+      },
+      "activation": {
+        "switch": "render-config",
+        "state": "off",
+        "production": true,
+        "gate": null
+      },
+      "features": []
+    },
+    {
+      "id": "physics",
+      "kind": "engine",
+      "unit": "engines/physics",
+      "stages": [
+        "III"
+      ],
+      "contract": "1.1.0",
+      "required": false,
+      "dependsOn": {
+        "character": "^1.5.0"
+      },
+      "activation": {
+        "switch": "run-mode",
+        "state": "disabled (default)",
+        "production": false,
+        "gate": "docs/physics/FEATURE_FLAGS.md"
+      },
+      "features": []
+    },
+    {
+      "id": "deformation",
+      "kind": "engine",
+      "unit": "engines/deformation",
+      "stages": [
+        "III"
+      ],
+      "contract": "1.4.0",
+      "required": false,
+      "dependsOn": {},
+      "activation": {
+        "switch": "run-mode",
+        "state": "disabled (default)",
+        "production": false,
+        "gate": "docs/deformation/FEATURE_FLAGS.md"
+      },
+      "features": []
+    },
+    {
+      "id": "motion",
+      "kind": "engine",
+      "unit": "engines/motion",
+      "stages": [
+        "III"
+      ],
+      "contract": "1.0.0",
+      "required": false,
+      "dependsOn": {
+        "character": "^1.5.0",
+        "deformation": "^1.0.0",
+        "physics": "^1.0.0"
+      },
+      "activation": {
+        "switch": "run-mode",
+        "state": "disabled (default)",
+        "production": false,
+        "gate": "docs/motion/README.md"
+      },
+      "features": []
+    },
+    {
+      "id": "character-detail",
+      "kind": "engine",
+      "unit": "engines/character-detail",
+      "stages": [
+        "III"
+      ],
+      "contract": "2.2.0",
+      "required": false,
+      "dependsOn": {
+        "character": "^1.5.0",
+        "deformation": "^1.2.0",
+        "motion": "^1.0.0",
+        "physics": "^1.0.0"
+      },
+      "activation": {
+        "switch": "run-mode",
+        "state": "disabled (default)",
+        "production": false,
+        "gate": "docs/character-detail/README.md"
+      },
+      "features": []
+    },
+    {
+      "id": "audio",
+      "kind": "engine",
+      "unit": "engines/audio",
+      "stages": [
+        "I"
+      ],
+      "contract": "1.0.0",
+      "required": true,
+      "dependsOn": {
+        "character": "^1.0.0",
+        "models": "^1.0.0",
+        "render": "^1.0.0"
+      },
+      "activation": {
+        "switch": "always",
+        "state": "on",
+        "production": true,
+        "gate": null
+      },
+      "features": []
+    },
+    {
+      "id": "editing",
+      "kind": "engine",
+      "unit": "engines/editing",
+      "stages": [
+        "I"
+      ],
+      "contract": "1.0.0",
+      "required": true,
+      "dependsOn": {
+        "audio": "^1.0.0"
+      },
+      "activation": {
+        "switch": "always",
+        "state": "on",
+        "production": true,
+        "gate": null
+      },
+      "features": []
+    },
+    {
+      "id": "qc",
+      "kind": "engine",
+      "unit": "engines/qc",
+      "stages": [
+        "I"
+      ],
+      "contract": "1.3.0",
+      "required": true,
+      "dependsOn": {
+        "audio": "^1.0.0",
+        "editing": "^1.0.0",
+        "models": "^1.0.0",
+        "story": "^1.0.0"
+      },
+      "activation": {
+        "switch": "always",
+        "state": "on",
+        "production": true,
+        "gate": null
+      },
+      "features": []
+    },
+    {
+      "id": "models",
+      "kind": "integration",
+      "unit": "integrations/models",
+      "stages": [
+        "I"
+      ],
+      "contract": "1.1.0",
+      "required": false,
+      "dependsOn": {},
+      "activation": {
+        "switch": "engines-config",
+        "state": "on",
+        "production": true,
+        "gate": null
+      },
+      "features": []
+    }
+  ],
+  "production": {
+    "entries": [
+      "src/cli/main.ts",
+      "src/cli/commands/approve.ts",
+      "src/cli/commands/cancel.ts",
+      "src/cli/commands/catalogue.ts",
+      "src/cli/commands/clean.ts",
+      "src/cli/commands/deliver.ts",
+      "src/cli/commands/frames.ts",
+      "src/cli/commands/preflight.ts",
+      "src/cli/commands/produce.ts",
+      "src/cli/commands/queue.ts",
+      "src/cli/commands/render.ts",
+      "src/cli/commands/resume.ts",
+      "src/cli/commands/retire.ts",
+      "src/cli/commands/status.ts"
+    ],
+    "gatedImports": [
+      {
+        "from": "src/pipeline/character-plan.ts",
+        "to": "src/engines/character-detail/index.ts",
+        "engine": "character-detail"
+      }
+    ],
+    "pipeline": [
+      {
+        "module": "appearance-compare",
+        "production": "not-loaded"
+      },
+      {
+        "module": "appearance",
+        "production": "not-loaded"
+      },
+      {
+        "module": "artifact-index",
+        "production": "loaded"
+      },
+      {
+        "module": "backends",
+        "production": "loaded"
+      },
+      {
+        "module": "bench-meta",
+        "production": "not-loaded"
+      },
+      {
+        "module": "body-generation",
+        "production": "loaded"
+      },
+      {
+        "module": "cache",
+        "production": "loaded"
+      },
+      {
+        "module": "catalogue",
+        "production": "loaded"
+      },
+      {
+        "module": "character-e2e",
+        "production": "not-loaded"
+      },
+      {
+        "module": "character-plan",
+        "production": "loaded"
+      },
+      {
+        "module": "character-production",
+        "production": "loaded"
+      },
+      {
+        "module": "character-qc",
+        "production": "loaded"
+      },
+      {
+        "module": "clean",
+        "production": "loaded"
+      },
+      {
+        "module": "continuity",
+        "production": "loaded"
+      },
+      {
+        "module": "deliver",
+        "production": "loaded"
+      },
+      {
+        "module": "derive",
+        "production": "loaded"
+      },
+      {
+        "module": "dir-lock",
+        "production": "loaded"
+      },
+      {
+        "module": "draft-history",
+        "production": "loaded"
+      },
+      {
+        "module": "engines",
+        "production": "loaded"
+      },
+      {
+        "module": "estimate",
+        "production": "loaded"
+      },
+      {
+        "module": "evidence",
+        "production": "loaded"
+      },
+      {
+        "module": "exchange",
+        "production": "not-loaded"
+      },
+      {
+        "module": "exposure",
+        "production": "loaded"
+      },
+      {
+        "module": "framing",
+        "production": "loaded"
+      },
+      {
+        "module": "generated-bodies",
+        "production": "loaded"
+      },
+      {
+        "module": "grasp-render",
+        "production": "not-loaded"
+      },
+      {
+        "module": "identity-models",
+        "production": "loaded"
+      },
+      {
+        "module": "identity",
+        "production": "loaded"
+      },
+      {
+        "module": "jobs",
+        "production": "loaded"
+      },
+      {
+        "module": "journal",
+        "production": "loaded"
+      },
+      {
+        "module": "lifecycle",
+        "production": "loaded"
+      },
+      {
+        "module": "makehuman",
+        "production": "loaded"
+      },
+      {
+        "module": "policy",
+        "production": "loaded"
+      },
+      {
+        "module": "preflight",
+        "production": "loaded"
+      },
+      {
+        "module": "production-plan",
+        "production": "loaded"
+      },
+      {
+        "module": "production",
+        "production": "loaded"
+      },
+      {
+        "module": "queue",
+        "production": "loaded"
+      },
+      {
+        "module": "reference-library",
+        "production": "not-loaded"
+      },
+      {
+        "module": "reference-measurements",
+        "production": "loaded"
+      },
+      {
+        "module": "render-backends/cycles",
+        "production": "loaded"
+      },
+      {
+        "module": "render-backends/index",
+        "production": "loaded"
+      },
+      {
+        "module": "render-backends/threejs",
+        "production": "loaded"
+      },
+      {
+        "module": "render-backends/types",
+        "production": "loaded"
+      },
+      {
+        "module": "render-config",
+        "production": "loaded"
+      },
+      {
+        "module": "renderer-comparison",
+        "production": "not-loaded"
+      },
+      {
+        "module": "resources",
+        "production": "loaded"
+      },
+      {
+        "module": "run-context",
+        "production": "loaded"
+      },
+      {
+        "module": "run-signals",
+        "production": "loaded"
+      },
+      {
+        "module": "runner",
+        "production": "loaded"
+      },
+      {
+        "module": "scheduler",
+        "production": "loaded"
+      },
+      {
+        "module": "shot-qc",
+        "production": "loaded"
+      },
+      {
+        "module": "shot-render",
+        "production": "loaded"
+      },
+      {
+        "module": "stages/audio",
+        "production": "loaded"
+      },
+      {
+        "module": "stages/compose",
+        "production": "loaded"
+      },
+      {
+        "module": "stages/preflight",
+        "production": "loaded"
+      },
+      {
+        "module": "stages/prepare",
+        "production": "loaded"
+      },
+      {
+        "module": "stages/qc",
+        "production": "loaded"
+      },
+      {
+        "module": "stages/register",
+        "production": "loaded"
+      },
+      {
+        "module": "stages/render",
+        "production": "loaded"
+      },
+      {
+        "module": "staging",
+        "production": "loaded"
+      },
+      {
+        "module": "state",
+        "production": "loaded"
+      },
+      {
+        "module": "storyboard-test",
+        "production": "not-loaded"
+      },
+      {
+        "module": "transports/github-artifact",
+        "production": "loaded"
+      },
+      {
+        "module": "transports/index",
+        "production": "loaded"
+      },
+      {
+        "module": "transports/local",
+        "production": "loaded"
+      },
+      {
+        "module": "transports/outbox",
+        "production": "loaded"
+      },
+      {
+        "module": "transports/types",
+        "production": "types-only"
+      },
+      {
+        "module": "visual-benchmark",
+        "production": "not-loaded"
+      },
+      {
+        "module": "visual-evidence",
+        "production": "not-loaded"
+      },
+      {
+        "module": "visual-quality",
+        "production": "not-loaded"
+      }
+    ]
+  },
+  "bundle": {
+    "page": "src/engines/render/runtime/index.html",
+    "entries": [
+      "src/engines/render/runtime/main.ts"
+    ]
+  },
+  "dataFormats": [
+    {
+      "id": "fae.architecture-map/1",
+      "kind": "document",
+      "owner": "cli",
+      "writers": [
+        "cli"
+      ],
+      "readers": [
+        "cli"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.catalogue/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [
+        "pipeline"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character-detail.body-export/1",
+      "kind": "document",
+      "owner": "engines/character-detail",
+      "writers": [
+        "engines/character-detail"
+      ],
+      "readers": [
+        "engines/character-detail"
+      ],
+      "crossesLanguage": true
+    },
+    {
+      "id": "fae.character-detail.cache/1",
+      "kind": "key",
+      "owner": "engines/character-detail",
+      "writers": [
+        "engines/character-detail"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character-detail.head-export/1",
+      "kind": "document",
+      "owner": "engines/character-detail",
+      "writers": [
+        "engines/character-detail"
+      ],
+      "readers": [
+        "engines/character-detail"
+      ],
+      "crossesLanguage": true
+    },
+    {
+      "id": "fae.character-detail.identity/1",
+      "kind": "key",
+      "owner": "engines/character-detail",
+      "writers": [
+        "engines/character-detail"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character-detail.scalp-fixture/1",
+      "kind": "document",
+      "owner": "engines/character-detail",
+      "writers": [
+        "engines/character-detail"
+      ],
+      "readers": [
+        "engines/character-detail"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character-detail.timeline/1",
+      "kind": "key",
+      "owner": "engines/character-detail",
+      "writers": [
+        "engines/character-detail"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character-detail.torso-surface/1",
+      "kind": "document",
+      "owner": "engines/character-detail",
+      "writers": [
+        "engines/character-detail"
+      ],
+      "readers": [
+        "engines/character-detail"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character-detail.visibility-groundtruth/1",
+      "kind": "document",
+      "owner": "engines/character-detail",
+      "writers": [
+        "engines/character-detail"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character-detail.visibility-proxies/1",
+      "kind": "document",
+      "owner": "engines/character-detail",
+      "writers": [
+        "engines/character-detail"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character.dependencies/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character.plan/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [
+        "pipeline"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character.preparation/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.character.production/1",
+      "kind": "document",
+      "owner": "engines/character",
+      "writers": [
+        "engines/character"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.continuity.facts/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.continuity/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "cli"
+      ],
+      "readers": [
+        "pipeline"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.deformation.c10-measure/1",
+      "kind": "document",
+      "owner": "engines/deformation",
+      "writers": [
+        "engines/deformation"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.deformation.motion-track/2",
+      "kind": "document",
+      "owner": "cli",
+      "writers": [
+        "cli"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.deformation.output/1",
+      "kind": "document",
+      "owner": "engines/deformation",
+      "writers": [
+        "engines/deformation"
+      ],
+      "readers": [
+        "engines/deformation"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.deformation.pose-space/1",
+      "kind": "document",
+      "owner": "engines/deformation",
+      "writers": [
+        "engines/deformation"
+      ],
+      "readers": [
+        "engines/deformation"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.deformation.rig-export/1",
+      "kind": "document",
+      "owner": "engines/deformation",
+      "writers": [
+        "engines/deformation"
+      ],
+      "readers": [
+        "engines/deformation"
+      ],
+      "crossesLanguage": true
+    },
+    {
+      "id": "fae.deformation/1",
+      "kind": "key",
+      "owner": "engines/deformation",
+      "writers": [
+        "engines/deformation"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.delivery/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [
+        "cli",
+        "pipeline"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.frames/2",
+      "kind": "document",
+      "owner": "lib/media",
+      "writers": [
+        "lib/media"
+      ],
+      "readers": [
+        "lib/media"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.jobs/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.motion.track/1",
+      "kind": "document",
+      "owner": "engines/motion",
+      "writers": [
+        "cli",
+        "engines/motion"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.output/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.physics.benchmarks/1",
+      "kind": "document",
+      "owner": "cli",
+      "writers": [
+        "cli"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.physics.character-run/1",
+      "kind": "document",
+      "owner": "engines/physics",
+      "writers": [
+        "engines/physics"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.physics.character-runs/1",
+      "kind": "document",
+      "owner": "cli",
+      "writers": [
+        "cli"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.physics.dressed-poses/1",
+      "kind": "document",
+      "owner": "engines/physics",
+      "writers": [
+        "engines/physics"
+      ],
+      "readers": [
+        "engines/physics"
+      ],
+      "crossesLanguage": true
+    },
+    {
+      "id": "fae.physics.foot-anchoring/1",
+      "kind": "document",
+      "owner": "cli",
+      "writers": [
+        "cli"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.physics.garment-benchmarks/1",
+      "kind": "document",
+      "owner": "cli",
+      "writers": [
+        "cli"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.physics.garment-regressions/1",
+      "kind": "document",
+      "owner": "cli",
+      "writers": [
+        "cli"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.physics.garment-result/1",
+      "kind": "document",
+      "owner": "engines/physics",
+      "writers": [
+        "engines/physics"
+      ],
+      "readers": [
+        "engines/physics"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.physics.garment/1",
+      "kind": "contract",
+      "owner": "engines/physics",
+      "writers": [],
+      "readers": [
+        "engines/physics"
+      ],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.physics.world/1",
+      "kind": "prose",
+      "owner": null,
+      "writers": [],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.preflight/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.production.plan/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.render-config/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.render-report/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [],
+      "crossesLanguage": false
+    },
+    {
+      "id": "fae.visual-evidence/1",
+      "kind": "document",
+      "owner": "pipeline",
+      "writers": [
+        "pipeline"
+      ],
+      "readers": [
+        "pipeline"
+      ],
+      "crossesLanguage": false
+    }
+  ]
+}

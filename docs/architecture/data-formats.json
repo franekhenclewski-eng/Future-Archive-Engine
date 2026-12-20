@@ -2,6 +2,19 @@
   "$comment": "Registry of FAE's data formats (Stage III Part VI (global stage 4), X18; docs/architecture/CROSS_STAGE_WEAKNESSES.md W6). formats: every fae.<area>[.<name>]/<n> id that src/**/*.{ts,py} names, with the file that holds it as a code literal (owner, and its constant if any), the files that write it and the files that read it. kind: document (a file or a printed report carrying the id), key (a tag inside a content key or fingerprint), contract (the version of an input the engine accepts), prose (named in comments only). An id written in Python needs a TypeScript reader that names it, or uncheckedByReader with the reason. conventions: the other ways FAE versions a format. tests/data-formats.test.ts checks this file against the source tree.",
   "formats": [
     {
+      "id": "fae.architecture-map/1",
+      "kind": "document",
+      "owner": "src/cli/architecture-map.ts",
+      "constant": "MAP_SCHEMA",
+      "writers": [
+        "src/cli/architecture-map.ts"
+      ],
+      "readers": [
+        "src/cli/architecture-map.ts"
+      ],
+      "what": "The generated architecture map (docs/architecture/architecture-map.json): units, imports between them, engines and their activation, the production closure and the data formats; --check compares the committed copy."
+    },
+    {
       "id": "fae.catalogue/1",
       "kind": "document",
       "owner": "src/pipeline/catalogue.ts",
