@@ -144,7 +144,8 @@ The version directory is flat, and its `manifest.json` (schema `fae.output/1`) h
 | `<id>-v<NNNN>-<quality>.srt` | its captions (a copy), when there are any |
 | `<id>-v<NNNN>-preview.mp4` | the preview, half the film's size (`preview-h264@1.0.0`) |
 | `<id>-v<NNNN>-poster.png` | the poster, one full-size frame (`poster@1.0.0`) |
-| `qc-report.json`, `qc-report.md`, `contact-sheet.jpg`, `thumbnail.jpg`, `waveform.png` | copies of the run's QC files, those present |
+| `qc-report.json`, `qc-report.md` | the run's QC report as the version holds it: the film named by its file name here (`<id>-v<NNNN>-<quality>.mp4`), each preview by its file name, no local directory in a check's detail or the Markdown (`writePackagedQcReport`, since X19 O4; before, copies with the film's absolute local path) |
+| `contact-sheet.jpg`, `thumbnail.jpg`, `waveform.png` | copies of the run's QC previews, those present |
 | `render-report.json`, `render-config.json` | copies from the run's journal, when present |
 | `validation.json` | the validations of the film, the preview and the poster |
 | `manifest.json` | the version, run, quality, spec hash, engine, encoder, downgrades, the four states, the limitations and every file with its SHA-256 and size |

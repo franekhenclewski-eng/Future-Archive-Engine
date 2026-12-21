@@ -700,9 +700,8 @@ export interface RegisteredVersion {
 /** link errors after which the film is copied instead (another device; a filesystem without hard links; too many links) */
 const LINK_FALLBACK = new Set(['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EMLINK']);
 
+/** copied from qc/; its report.json and report.md are written as the version holds them (deliver.ts writePackagedQcReport) */
 const QC_FILES: ReadonlyArray<[source: string, name: string, kind: CatalogueOutputKind]> = [
-  ['report.json', 'qc-report.json', 'qc-report'],
-  ['report.md', 'qc-report.md', 'qc-report'],
   ['contact-sheet.jpg', 'contact-sheet.jpg', 'contact-sheet'],
   ['thumbnail.jpg', 'thumbnail.jpg', 'thumbnail'],
   ['waveform.png', 'waveform.png', 'waveform'],
@@ -930,7 +929,9 @@ async function buildVersion(input: RegisterInput, version: number, tmp: string, 
     }
   }
 
-  // QC and run evidence: copies (their writers rewrite them in place)
+  // QC and run evidence: copies (their writers rewrite them in place); the QC report names the film and its previews
+  // as the version holds them, never by their local paths
+  if (input.qcDir) for (const name of (await packages()).writePackagedQcReport(input.qcDir, tmp, names.film)) kinds.set(name, 'qc-report');
   for (const [src, name, kind] of QC_FILES) copy(input.qcDir && path.join(input.qcDir, src), name, kind);
   for (const [name, kind] of RUN_FILES) copy(input.runDir && path.join(input.runDir, name), name, kind);
   const preview = derived[0][0];

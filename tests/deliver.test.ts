@@ -208,6 +208,28 @@ describe('delivery package integrity', () => {
     expect(verifyDelivery(dir).problems).toEqual([]);
   });
 
+  // Regression (X19 O4, scenario evidence): a package's qc-report.json named the film and the previews by their absolute
+  // local paths (3 times) and qc-report.md the film (once): copies of qc/report.json and report.md as QC wrote them.
+  it("names the film and the previews in the package's QC report as the package holds them, never by a local path", async () => {
+    const film = await run('run A', 'red', 1);
+    record('run-a', film);
+    const qc = JSON.parse(fs.readFileSync(path.join(outDir(ID).qc, 'report.json'), 'utf8'));
+    expect(qc.file).toBe(film); // qc/ keeps the report as QC wrote it: deliver checks the film it names
+    const { dir } = deliver(ID);
+    const json = fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8');
+    const md = fs.readFileSync(path.join(dir, 'qc-report.md'), 'utf8');
+    for (const text of [json, md]) expect(text).not.toContain(root);
+    const rep = JSON.parse(json);
+    expect(rep.file).toBe(`${ID}.draft.mp4`);
+    expect(fs.existsSync(path.join(dir, rep.file))).toBe(true);
+    expect(rep.previews).toEqual({ contactSheet: 'contact-sheet.jpg', thumbnail: 'thumbnail.jpg', waveform: 'waveform.png' });
+    for (const p of Object.values(rep.previews) as string[]) expect(fs.existsSync(path.join(dir, p)), p).toBe(true);
+    expect({ ...rep, file: qc.file, previews: qc.previews }).toEqual(qc); // nothing else changed
+    expect(md).toContain(`- File: \`${ID}.draft.mp4\``);
+    expect(fs.readFileSync(path.join(outDir(ID).qc, 'report.md'), 'utf8').replace(film, `${ID}.draft.mp4`)).toBe(md);
+    expect(verifyDelivery(dir).problems).toEqual([]);
+  });
+
   /** Deliver while run B's compose (a new .partial.mp4 renamed over the film) lands right after deliver checked the film's hash. */
   const deliverWhileComposed = (film: string) => {
     const partial = film.replace(/\.mp4$/, '.partial.mp4');

@@ -2,7 +2,8 @@
  * Delivery packages: everything a reviewer or a publisher needs about one produced film, in one folder with a
  * checksummed manifest (docs/production/adr/ADR-041-delivery-transports.md).
  *
- *  film and captions (.srt) · qc-report.json / qc-report.md · contact sheet, thumbnail, waveform · audio-report.md ·
+ *  film and captions (.srt) · qc-report.json / qc-report.md (naming the film as the package does: writePackagedQcReport)
+ *  · contact sheet, thumbnail, waveform · audio-report.md ·
  *  project.json + script.md (the spec as it is now, with its hash) · config snapshot (series.json, engines.json) ·
  *  timing.json (when it belongs to the film's run) · states.json (the four states) · README.md (summary and
  *  limitations) · manifest.json (sha256 of every file, engine versions, run).
@@ -89,6 +90,40 @@ function place(src: string, dst: string, link = false) {
       // another filesystem (or no hard links): copy
     }
   fs.copyFileSync(src, dst);
+}
+
+/**
+ * Write the QC directory's report (report.json, report.md) into a package directory beside its film (a catalogue
+ * version, whose package links it; batch 1's package of the last film) as qc-report.json and qc-report.md, as the package
+ * holds them: the film named by its file name there (`film`), each preview by its file name (they lie beside it), and no
+ * local directory left in a check's detail or in the Markdown (withoutLocalPaths). The QC directory keeps its report as
+ * QC wrote it: the run, and the delivery of the last film, read the film it names. A file already at the destination is
+ * removed first (as `place` does). Returns the names written; none without a report.json.
+ */
+export function writePackagedQcReport(qcDir: string, dir: string, film: string): string[] {
+  const jsonFile = path.join(qcDir, 'report.json');
+  if (!fs.existsSync(jsonFile)) return [];
+  const report = JSON.parse(fs.readFileSync(jsonFile, 'utf8')) as { file?: unknown; previews?: unknown; checks?: unknown };
+  const local = typeof report.file === 'string' && report.file ? report.file : undefined;
+  const relocated = (text: string) => withoutLocalPaths(local ? text.split(local).join(film) : text);
+  const packaged = {
+    ...report,
+    ...(local !== undefined ? { file: film } : {}),
+    ...(report.previews && typeof report.previews === 'object'
+      ? { previews: Object.fromEntries(Object.entries(report.previews).map(([k, v]) => [k, typeof v === 'string' ? path.basename(v) : v])) }
+      : {}),
+    ...(Array.isArray(report.checks)
+      ? { checks: report.checks.map((c: unknown) => (c && typeof c === 'object' && typeof (c as QcCheck).detail === 'string' ? { ...c, detail: relocated((c as QcCheck).detail) } : c)) }
+      : {}),
+  };
+  const files: Array<[string, string]> = [['qc-report.json', JSON.stringify(packaged, null, 2)]];
+  const md = path.join(qcDir, 'report.md');
+  if (fs.existsSync(md)) files.push(['qc-report.md', relocated(fs.readFileSync(md, 'utf8'))]);
+  for (const [name, text] of files) {
+    fs.rmSync(path.join(dir, name), { force: true });
+    fs.writeFileSync(path.join(dir, name), text, { flag: 'wx' });
+  }
+  return files.map(([name]) => name);
 }
 
 export interface DeliveryProblem {
@@ -251,8 +286,7 @@ function deliverLastFilm(projectId: string): DeliveryResult {
   fs.rmSync(staged, { force: true }); // rename leaves both names when they already link the same file
   const srt = film.replace(/\.mp4$/, '.srt');
   if (fs.existsSync(srt)) place(srt, path.join(dir, `${base}.srt`));
-  place(qcJson, path.join(dir, 'qc-report.json'));
-  if (fs.existsSync(path.join(o.qc, 'report.md'))) place(path.join(o.qc, 'report.md'), path.join(dir, 'qc-report.md'));
+  writePackagedQcReport(o.qc, dir, `${base}.mp4`);
   for (const f of ['contact-sheet.jpg', 'thumbnail.jpg', 'waveform.png']) if (fs.existsSync(path.join(o.qc, f))) place(path.join(o.qc, f), path.join(dir, f));
   fs.copyFileSync(path.join(projectDir(projectId), 'project.json'), path.join(dir, 'project.json'));
   fs.writeFileSync(path.join(dir, 'script.md'), renderScript(spec));

@@ -111,6 +111,14 @@ X18 and the draft of X20), and the documentation package itself.
     `failed` with the reason, as an abort that reaches the stage does, and writes the heartbeat once more (`status` the
     run's end, `stage: null`). New cases in `tests/render-stage.test.ts`, `tests/run-lifecycle.test.ts` and
     `tests/run-status.test.ts`.
+  - **A catalogue version's and a delivery package's QC report hold no local path.** They were copies of
+    `qc/report.json` and `report.md` as QC wrote them: the film's and the previews' absolute local paths three times in
+    the JSON and the film's once in the Markdown, and the GitHub artifact transport uploads `qc-report.json` even from a
+    public repository. `writePackagedQcReport` (`src/pipeline/deliver.ts`) now writes them into the version directory
+    (and batch 1's package of the last film) naming the film by its file name there and each preview by its file name,
+    with `withoutLocalPaths` over the check details and the Markdown; `qc/report.json` keeps the absolute paths (the
+    delivery of the last film checks the film it names). Versions registered before keep their reports. New cases in
+    `tests/deliver-version.test.ts` and `tests/deliver.test.ts`.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
   2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2. Each engine's changelog in `docs/engines/<id>.md` says what its version
   covers; `npm run fae -- engines` prints them.
