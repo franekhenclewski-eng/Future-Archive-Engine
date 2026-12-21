@@ -174,6 +174,33 @@ X18, X19 and the draft of X20), and the documentation package itself.
     contract: after a `kill -9` of the process running `render_contract.py`, Blender lived 1346 ms and drew one more
     frame before, at most 5 ms and none after (two runs); the frames both drew have the same pictures. Cycles engine
     0.8.5 (contract, Blender-side sources and cache key unchanged). New case in `tests/cycles-abort.test.ts`.
+- **Scenario H follow-up fixes.** What the 2026-12-21 run of
+  [docs/production/SCENARIO_H.md](docs/production/SCENARIO_H.md) found. Each code fix has a regression test that fails
+  on the code before it:
+  - **A film with no narration says it has none.** A spec with no narration line, produced at final with Kokoro, was
+    given a blocking `narration-scratch` downgrade ("kokoro → kokoro (no voice) (the narration fell back to a scratch
+    voice)"). Its package's limitations, README and the catalogue's version line also called Kokoro a scratch voice.
+    No voice was made at all. `whyNoNarration` and `narrationSummary` (`src/pipeline/production.ts`) now name a film
+    with no narration line, or one made with `--audio none`. `downgradesOf` gives such a film no `narration-scratch`.
+    The limitations say "The film has no narration: …". The README, `fae catalogue show` and the audio stage's log
+    say the same. Decision: a film with no narration is **not** production-ready. Its one blocker is QC's `narration`
+    check ("film has no narration", a blocking WARN since Narration v2): the series is a narrated documentary, and
+    narration is a readiness gate (docs/AUDIO.md). Flite is still never narration-ready, and Kokoro is still labelled
+    synthetic. No engine version changes: the QC engine is unchanged, and the pipeline has no manifest. New cases in
+    `tests/downgrades.test.ts`, `tests/deliver.test.ts` (unit and package) and `tests/catalogue.test.ts`.
+  - **`--narration kokoro` with another provider's voice stops before the render.** `--narration` overrides the
+    provider only (`prepare.ts` keeps the spec's `voice.voice`). A spec with narration lines and a flite voice such as
+    `slt` would pass the preflight and then fail in the audio stage, after the render: Kokoro refuses a voice it does
+    not have. The preflight's `audio.narration` is now an error naming the voice and the remedy. A spec with no
+    narration line, or a Kokoro voice, is not affected. New case in `tests/preflight.test.ts`.
+  - **Runbook.** F1 sets `voice.voice` to `af_heart` as well as `voice.provider` to `kokoro`. A voice belongs to its
+    provider. The validator's `unknown Kokoro voice "slt"` is right and early: the spec format has no default voice,
+    and the composer writes provider and voice together. This is not a code change. Step 4 sends `manifest.json`
+    last, after the film, as the CLI's next steps already say (ADR-041 stages it). It is not media: it lets the person
+    check a downloaded copy (`fae catalogue verify-file … --manifest=`), and the pass conditions do not depend on it.
+    The CLI and ADR-041 agree, so no code changes. T-local applies F1 before `--narration kokoro`. The results table
+    is updated for the 2026-12-21 run: the final v2 was sent and recorded `sent`, and steps 5–6 are still to do, so
+    the result is not PASS.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
   2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2, cycles 0.8.3 for X19's adapter fix (`f903f9d`), and cycles 0.8.4 and
   0.8.5 for the X19 follow-up fixes O3 and O1. Each engine's
