@@ -153,7 +153,12 @@ function framesCommand(o: Pick<EncodeFromFramesOptions, 'dir' | 'fps' | 'count' 
   ];
 }
 
-/** The ffmpeg arguments of an encode from frames (exported for the equivalence test and for logs). */
+/**
+ * The ffmpeg arguments of an encode from frames, which encodeShotFromFrames runs (exported for its tests). The one place
+ * that decides its encoder arguments: as given with `lookahead: 'as-given'` (Cycles), else made deterministic
+ * (deterministicX264) with `x264Cpu`; with the capabilities x264 detects, those are the arguments renderShot streams with
+ * (deterministicIntermediateArgs).
+ */
 export function encodeFromFramesArgs(o: Pick<EncodeFromFramesOptions, 'dir' | 'fps' | 'count' | 'args' | 'scale' | 'lookahead' | 'x264Cpu'>, out: string): string[] {
   const args = o.args ?? INTERMEDIATE_ARGS;
   return framesCommand(o, o.lookahead === 'as-given' ? args : deterministicX264(args, o.x264Cpu), out);
@@ -165,10 +170,10 @@ export async function encodeShotFromFrames(o: EncodeFromFramesOptions): Promise<
   const t0 = Date.now();
   fs.mkdirSync(path.dirname(o.outFile), { recursive: true });
   const partial = partialFile(o.outFile, o.runId);
-  // as given (the Cycles backend), else the arguments of the streamed Three.js encode (deterministicIntermediateArgs)
-  const encoder = o.lookahead === 'as-given' ? (o.args ?? INTERMEDIATE_ARGS) : await deterministicIntermediateArgs(o.args, o.x264Cpu);
+  // as given (the Cycles backend), else deterministic with the capabilities x264 detects: deterministicIntermediateArgs
+  const x264Cpu = o.lookahead === 'as-given' ? undefined : (o.x264Cpu ?? (await x264Capabilities()));
   try {
-    await ffmpeg(framesCommand(o, encoder, partial));
+    await ffmpeg(encodeFromFramesArgs({ ...o, x264Cpu }, partial));
     await o.verify?.(partial);
     fs.renameSync(partial, o.outFile);
   } catch (e) {
