@@ -14,6 +14,7 @@ import { PY_DIR, cyclesSourceFiles } from '../src/engines/cycles/index.js';
 import { characterSystem as cs, generatedBodyRef, lookApprovalKey, readAppearanceFile } from '../src/engines/character/index.js';
 import { parseProductionSpec } from '../src/core/schema.js';
 import { paths } from '../src/core/paths.js';
+import { Logger, readLog } from '../src/core/logger.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
 import {
   GENERATOR_SOURCE_KEY_FILE,
@@ -278,6 +279,43 @@ describe('generateBody: the key is written with a complete result and checked be
     expect([fs.existsSync(path.join(out, 'result.json')), fs.existsSync(keyFile()), runs()]).toEqual([true, false, 4]);
     const r = await generate();
     expect([r.cached, runs()]).toEqual([false, 5]);
+  });
+});
+
+/**
+ * X19 O7: the reason a generation logs (`because`). A forced generation of a body that had no earlier result logged
+ * 'forced' (generated-bodies.ts forces one when body.blend is missing, which it is for a body never generated); it is a
+ * first generation. A caller's reason is logged as given.
+ */
+describe('generateBody: the reason it logs for generating (stand-in Blender)', () => {
+  let root: string;
+  let env: NodeJS.ProcessEnv;
+  const spec = () => JSON.parse(fs.readFileSync(path.join(paths.root, 'config/characters/testbed/testbed-operator-athletic.json'), 'utf8'));
+  /** generates into `out` with `force` and returns the `because` of its 'generating body' line */
+  async function because(out: string, force: boolean | string): Promise<unknown> {
+    const file = path.join(root, `log-${fs.readdirSync(root).length}.jsonl`);
+    const log = new Logger('test', { file, quiet: true });
+    await generateBody(spec(), { outDir: out, views: false, env, force, log });
+    await log.close();
+    return readLog(file).find((r) => r.msg === 'generating body')?.data?.because;
+  }
+
+  beforeAll(() => {
+    root = tmp('fae-body-because-');
+    const bin = path.join(root, 'blender');
+    fs.writeFileSync(bin, STAND_IN);
+    fs.chmodSync(bin, 0o755);
+    env = { ...process.env, FAE_BLENDER: bin };
+  });
+  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it('a forced generation of a body with no earlier result says so, not "forced"', async () => {
+    const out = path.join(root, 'fresh');
+    expect(await because(out, true)).toBe('no earlier result');
+    // with an earlier result, forcing it is the reason; a caller's reason is logged as given
+    expect(await because(out, true)).toBe('forced');
+    expect(await because(out, 'no body.blend beside it')).toBe('no body.blend beside it');
+    expect(await because(path.join(root, 'fresh-2'), 'no body.blend beside it')).toBe('no earlier result');
   });
 });
 

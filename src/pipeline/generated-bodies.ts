@@ -71,7 +71,7 @@ export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger):
       log?.info('generating body for cast member', { cast: m.id, spec: m.body, request: ref.requestHash });
       const json = JSON.parse(fs.readFileSync(path.resolve(paths.root, m.body), 'utf8'));
       // a result of the same request without body.blend (made before the builder needed it) is regenerated
-      report = await generateBody(json, { specFile: m.body, outDir: ref.dir, views: false, force: !fs.existsSync(ref.blend), log });
+      report = await generateBody(json, { specFile: m.body, outDir: ref.dir, views: false, force: fs.existsSync(ref.blend) ? false : 'no body.blend beside it', log });
       if (!fs.existsSync(ref.blend)) throw new Error(`cast "${m.id}": generation of ${m.body} wrote no body.blend in ${ref.dir}`);
     }
     const refused = refusingGates(report);

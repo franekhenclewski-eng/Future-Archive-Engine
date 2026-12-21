@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Logger, type LogLevel, type LogRecord } from '../src/core/logger.js';
+import { runSyncExitHooks } from '../src/core/exit-hooks.js';
 import { outDir, paths } from '../src/core/paths.js';
 import type { ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
@@ -464,6 +465,42 @@ describe('render stage on the job graph', () => {
     expect(overallOf(log)).toEqual(['30/162', '70/162', '94/162', '114/162', '126/162', '156/162', '162/162']);
   });
 
+  // X19 O6: the attempt's log line and its events.jsonl entry kept the first 500 characters of the error; a Blender
+  // failure ends with its exception, after the traceback, so neither had it.
+  it("keeps a failed attempt's error start and end (the exception) in its log line and events.jsonl, within 500 characters", async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    const blender = `blender failed for S03 (exit 1): Traceback (most recent call last): | ${'  File "/srv/fae/src/engines/cycles/blender/render_contract.py", line 669, in main | '.repeat(6)}TypeError: 'str' object cannot be interpreted as an integer | Blender quit`;
+    const w = world({ fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error(blender) : undefined) });
+    await renderStage(ctx, w.deps);
+    const logged = log.records.find((r) => r.msg === 'shot render attempt failed')!.data!.error as string;
+    const event = journalOf(ctx).events.find((e) => e.job === 'render-frames:S03' && e.to === 'retry-wait')!.error as string;
+    for (const [where, kept] of [
+      ['log line', logged],
+      ['events.jsonl', event],
+    ] as const) {
+      expect(kept.length, where).toBeLessThanOrEqual(500);
+      expect(kept.startsWith('blender failed for S03 (exit 1)'), where).toBe(true);
+      expect(kept, `${where}: the exception line is lost`).toContain("TypeError: 'str' object cannot be interpreted as an integer");
+    }
+  });
+
+  // X19 O3: a resume renders only the frames an earlier run did not keep, and a backend reports only the frames it
+  // renders, so the progress log ended short of its total (142/162 here) and its ETA counted the kept frames as to do.
+  it('counts the frames the plan keeps from an earlier run as done: the progress log of a resume reaches its total', async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    // S03 kept 20 of its 72 frames from an earlier run; its render reports frames 20 … 71
+    const inspect: RenderStageDeps['inspect'] = ({ shot, total }) => (shot === 'S03' ? { total, reusable: 20, missing: range(20, total), failed: [], stale: false } : null);
+    const w = world({ frames: (shot, _attempt, total) => (shot === 'S03' ? range(20, total) : range(0, total)) });
+    await renderStage(ctx, { ...w.deps, inspect });
+    expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1']);
+    expect(overallOf(log)).toEqual(['30/162', '60/162', '72/162', '102/162', '126/162', '156/162', '162/162']);
+    expect(log.records.find((r) => r.msg === 'rendering shots')?.data).toMatchObject({ totalFrames: 162, reusedFrames: 20 });
+    // the ETA of the first line: the time of 10 rendered frames per frame, for the 132 frames left
+    const first = log.records.find((r) => r.data?.overall === '30/162')!;
+    expect(first.data!.etaSec as number).toBeGreaterThanOrEqual(0);
+    expect(journalOf(ctx).progress.frames).toMatchObject({ total: 162, reused: 20 });
+  });
+
   // The same review found that a browser session whose close failed after a failed attempt replaced the attempt's error
   // and skipped the retry. On the job graph a session leaves the pool before it is closed, and a close error is reported,
   // never thrown: the attempt keeps its own error and is retried on a new session.
@@ -602,6 +639,40 @@ describe('render stage on the job graph', () => {
     const j = journalOf(ctx).jobs;
     expect(j.jobs['render-frames:S03']).toMatchObject({ state: 'cancelled', attempts: 1, reason: 'the run was cancelled: cancel requested' });
     expect(j.jobs['render-frames:S01']).toMatchObject({ state: 'cancelled', attempts: 0, reason: 'not started: the run was cancelled: cancel requested' });
+  });
+
+  // Regression (X19 O2, scenario evidence): `fae cancel` writes the cancel request and sends SIGTERM; the run's signal
+  // handler records the run cancelled and ends the process before the scheduler sees any abort, so jobs.json kept its
+  // job running, events.jsonl ended at `ready → running` and progress.json counted a running job while production.json
+  // said cancelled. The handler runs the synchronous exit hooks first (run-signals.ts): the render stage's records how
+  // its jobs ended.
+  it.each([
+    ['cancelled', true],
+    ['interrupted', false],
+  ] as const)('records its jobs %s in the journal when the process ends while they run (a signal: the exit hooks)', async (state, cancel) => {
+    const ac = new AbortController();
+    const { ctx } = scratchRun({ workers: 1 }, ac.signal);
+    const w = world({ hold: () => true });
+    const run = renderStage(ctx, w.deps);
+    await until(() => w.held.size === 1 && jobState(ctx, 'S03') === 'running', 'a shot in flight');
+    if (cancel) fs.writeFileSync(path.join(ctx.journal.dir, 'cancel.request'), JSON.stringify({ by: 'operator', at: new Date().toISOString() }));
+    runSyncExitHooks('interrupted by SIGTERM');
+    const j = journalOf(ctx);
+    const note = `the run was ${state}: interrupted by SIGTERM`;
+    expect(j.jobs.jobs['render-frames:S03']).toMatchObject({ state, attempts: 1, reason: note });
+    expect(j.jobs.jobs['render-frames:S03'].finishedAt).toBeDefined();
+    expect(j.jobs.jobs['render-frames:S01']).toMatchObject({ state, attempts: 0, reason: `not started: ${note}` });
+    expect(j.events.filter((e) => e.type === 'job' && e.event === 'aborted').map((e) => [e.job, e.from, e.to])).toEqual([
+      ['render-frames:S03', 'running', state],
+      ['render-frames:S02', 'ready', state],
+      ['render-frames:S01', 'ready', state],
+    ]);
+    expect(j.progress.jobs).toMatchObject({ [state]: 3, running: 0 });
+    expect(j.progress.shots.S03).toMatchObject({ state });
+    // a process that goes on (a stubbed exit) still has its graph: the scheduler settles it as before
+    ac.abort(new Error('SIGTERM'));
+    await failureOf(run);
+    expect(journalOf(ctx).jobs.jobs['render-frames:S03'].state).toBe(state);
   });
 
   it('starts no render on a browser that finished opening after the abort', async () => {

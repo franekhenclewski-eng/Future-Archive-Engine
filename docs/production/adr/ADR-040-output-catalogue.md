@@ -61,7 +61,7 @@ An entry is one version:
 
 - **Identity** (immutable): `id` (`<project>@v<version>`), `version`, `project`, `title`, `archiveNumber`, `runId`,
   `resumeOf`, `createdAt` (run start), `completedAt` (the film's validation), `outputRoot` (how the output directory was
-  named, as records write it; for display only).
+  named, as records write it: shown, and the directory `fae catalogue verify` looks for the version's files in).
 - **Configuration** (immutable): `quality`, `profile`, `renderConfig` (null until the render configuration package
   writes one), `downgrades`, `shots[]` (environment, backend, frames, render key, the intermediate's SHA-256),
   `specHash`, `scriptApproved`, `narration`, `audio`, `engine`, `encoder`, `blender`.
@@ -144,7 +144,8 @@ The version directory is flat, and its `manifest.json` (schema `fae.output/1`) h
 | `<id>-v<NNNN>-<quality>.srt` | its captions (a copy), when there are any |
 | `<id>-v<NNNN>-preview.mp4` | the preview, half the film's size (`preview-h264@1.0.0`) |
 | `<id>-v<NNNN>-poster.png` | the poster, one full-size frame (`poster@1.0.0`) |
-| `qc-report.json`, `qc-report.md`, `contact-sheet.jpg`, `thumbnail.jpg`, `waveform.png` | copies of the run's QC files, those present |
+| `qc-report.json`, `qc-report.md` | the run's QC report as the version holds it: the film named by its file name here (`<id>-v<NNNN>-<quality>.mp4`), each preview by its file name, no local directory in any other text of the report (a check's detail or data) or the Markdown (`writePackagedQcReport`, since X19 O4; before, copies with the film's absolute local path) |
+| `contact-sheet.jpg`, `thumbnail.jpg`, `waveform.png` | copies of the run's QC previews, those present |
 | `render-report.json`, `render-config.json` | copies from the run's journal, when present |
 | `validation.json` | the validations of the film, the preview and the poster |
 | `manifest.json` | the version, run, quality, spec hash, engine, encoder, downgrades, the four states, the limitations and every file with its SHA-256 and size |
@@ -210,7 +211,7 @@ last film.
 
 | Command | What it does | Exit 1 |
 |---|---|---|
-| `fae catalogue verify <id> [v<n>] [--decode=strict\|qc\|none]` | re-hashes every output (streaming); checks that every file is read-only; validates the film, preview, master and poster against the recorded SHA-256; checks the directory against its manifest and the manifest against its recorded SHA-256; reports orphans and entries the record does not name; updates `present` | a changed, writable or invalid file, a missing film of the version named, a broken invariant |
+| `fae catalogue verify <id> [v<n>] [--decode=strict\|qc\|none]` | re-hashes every output (streaming), in the output directory the version was registered in (`outputRootOf`: its `outputRoot` when that is a directory of the checkout, else this run's); checks that every file is read-only; validates the film, preview, master and poster against the recorded SHA-256; checks the directory against its manifest and the manifest against its recorded SHA-256; reports orphans and entries the record does not name; updates `present` | a changed, writable or invalid file, a missing film of the version named, a broken invariant |
 | `fae catalogue verify-file <file> [--manifest=<manifest.json> \| --sha256=<sha>]` | checks a retrieved copy against the manifest it came with or a given SHA-256, and decodes every stream | a mismatch or a decode error |
 | `fae catalogue check [<id>]` | the invariants of the catalogue files: every entry readable, versions and runs unique, `id` matching, `nextVersion` above every version, a known status that the history ends at, at most one approved | any problem |
 
@@ -275,7 +276,15 @@ output/<id>/
 ## Consequences and limits
 
 - A run that reaches the register stage always makes a new version, also when its film has the same bytes as the one
-  before (a deterministic encode): versions are runs' results, not distinct byte strings.
+  before (a deterministic encode): versions are runs' results, not distinct byte strings. X19 saw it (its R1b, a cached
+  repeat of a draft in a second output directory on the same projects tree, registered v0004 with R1's bytes and
+  superseded v0001); this is the design, not a defect: the new version records the run that made it.
+- Two output directories on one projects tree (a scratch `FAE_OUTPUT_DIR` beside `output/`) share one catalogue.
+  `fae catalogue verify` looks for each version's files in the directory it was registered in when its `outputRoot` is
+  a directory inside the checkout, so neither output directory marks the other's versions not present (X19 O5; before,
+  it looked in this run's output directory only and flipped their `present` flags). A root recorded as
+  `$FAE_OUTPUT_DIR` names whichever directory the variable names now: such versions are still looked for in this run's.
+  `fae deliver`, `fae approve` and the pruning resolve a version in this run's output directory.
 - The extra disk of a version is the preview, the poster and the copied reports; the film costs nothing while the
   working copy or another version links it, and its full size afterwards. Finals accumulate until a person removes them.
 - The version directories live in `output/`, which does not survive the container. The catalogue then lists versions
@@ -332,6 +341,8 @@ output/<id>/
 - **The run lock** is taken by the commands, not inside `verifyVersion` and `backfill`: a library function called from a
   run would otherwise wait for its own lock.
 - **`outputRoot`** is the output directory as records name it, not its real path: a committed file holds no home path.
+  `verify` honours it only inside the checkout (a committed catalogue may come from anywhere: it never points a
+  verification at a directory outside it).
 - **`fae catalogue check`** is a subcommand of its own beside `verify`: it reads the files only and needs no output.
 - **A derived file that fails** does not fail the registration (the plan does not say): the film is the product, and
   the entry records what is missing.

@@ -26,7 +26,10 @@ A film is never "ready" unless the latest run's QC is not `fail` **and** you loo
 QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `report.json`,
 `contact-sheet.jpg` — one frame from the middle of each shot, `thumbnail.jpg`, `waveform.png`). The `register` stage
 then copies them into the film's catalogue version (`output/<id>/outputs/v<NNNN>-<quality>/qc-report.json`, …) with
-`render-config.json`, the settings the run used (production-manager skill).
+`render-config.json`, the settings the run used (production-manager skill). The version's (and every delivery
+package's) `qc-report.json` and `qc-report.md` name the film by its file name in that folder and the previews by theirs,
+never by a local path, and hold no local directory elsewhere (a check's detail or data); `qc/report.json` keeps the
+absolute paths.
 
 Before a run, `npm run fae -- preflight <id>` lists what the run would refuse or warn about; its `resume.frames` and
 `resume.stale` items say which kept frames each shot would reuse and which it would discard because an input changed.

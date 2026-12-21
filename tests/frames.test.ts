@@ -374,7 +374,22 @@ describe('frames: the writer key guard (R2)', () => {
   });
 });
 
+/** A Blender failure as render-shot.ts words it (X19 R2g): its exception comes after more than 500 characters of traceback. */
+const BLENDER_FAILURE = `blender failed for S03 (exit 1): Blender 5.0.1 | Traceback (most recent call last): | ${'  File "/srv/fae/src/engines/cycles/blender/render_contract.py", line 669, in main | '.repeat(6)}TypeError: 'str' object cannot be interpreted as an integer | Blender quit`;
+
 describe('frames: failed frames', () => {
+  it("X19 O6: keeps a long error's start and its end (the exception), within 500 characters", () => {
+    const dir = tmp();
+    const s = set();
+    prepareFrames(dir, s);
+    expect(BLENDER_FAILURE.slice(0, 500)).not.toContain('TypeError');
+    const { error } = recordFailedFrame(dir, 0, s.key, BLENDER_FAILURE);
+    expect(error.length).toBeLessThanOrEqual(500);
+    expect(error.startsWith('blender failed for S03 (exit 1)')).toBe(true);
+    expect(error, 'the exception line is lost').toContain("TypeError: 'str' object cannot be interpreted as an integer");
+    expect(readManifest(dir)!.failed[frameName(0)]!.error).toBe(error);
+  });
+
   it('records each failure at once, counts the attempts across attempts, and clears them when the frame renders', () => {
     const dir = tmp();
     const s = set();

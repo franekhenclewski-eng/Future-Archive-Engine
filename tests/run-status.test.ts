@@ -189,6 +189,41 @@ describe('run status', () => {
     expect(fake.calls).not.toContain('captions');
   });
 
+  // Regression (review of X19 O6): the failed stage's detail and the run's transition reason in production.json kept the
+  // first 500 characters of the error, so a Blender failure lost its exception there (the run's error keeps 1000).
+  it("keeps the start and the end of a long stage error in the stage's detail and the run's reason", async () => {
+    fakePipeline({ evidence: true });
+    const script = '/srv/build/future-archive-engine/.claude/worktrees/part6-x19/src/engines/cycles/blender/render_contract.py';
+    const message = [
+      'blender failed for S01 (exit 1): Blender 5.0.1 (hash a3db93c5b259 built 2025-12-16 01:30:59)',
+      'Traceback (most recent call last):',
+      `  File "${script}", line 702, in <module>`,
+      '    main()',
+      `  File "${script}", line 669, in main`,
+      '    for f in (only if only is not None else range(n)):',
+      '                                            ^^^^^^^^',
+      "TypeError: 'str' object cannot be interpreted as an integer",
+      `Error: script failed, file: '${script}', exiting.`,
+      'Blender quit',
+    ].join(' | ');
+    expect(message.length).toBeGreaterThan(600);
+    expect(message.slice(0, 500)).not.toContain('TypeError');
+    fake.stages.render = async () => {
+      throw new Error(message);
+    };
+    expect((await runPipeline(ID, { quality: 'draft', log: quiet() })).status).toBe('failed');
+    const e = lastEntry();
+    expect(e.error).toBe(message);
+    const kept = { detail: e.stages.render!.detail!, reason: e.transitions!.at(-1)!.reason };
+    expect(e.transitions!.at(-1)).toMatchObject({ from: 'running', to: 'failed' });
+    for (const [k, text] of Object.entries(kept)) {
+      expect(text.length, k).toBeLessThanOrEqual(500);
+      expect(text.startsWith('blender failed for S01 (exit 1)'), k).toBe(true);
+      expect(text, k).toContain("TypeError: 'str' object cannot be interpreted as an integer");
+      expect(text.endsWith('Blender quit'), k).toBe(true);
+    }
+  });
+
   it('records a run ended by a full disk as interrupted (resumable), any other error as failed', async () => {
     fakePipeline({
       evidence: true,
@@ -254,13 +289,15 @@ describe('run status', () => {
     const order: string[] = [];
     vi.spyOn(process, 'exit').mockImplementation(((code: number) => void order.push(`exit ${code}`)) as never);
     registerSyncExitHook(() => order.push('frames flushed'));
+    // the render stage's hook records its jobs' end with the reason the run ends (X19 O2)
+    registerSyncExitHook((why) => order.push(`jobs ended: ${why}`));
     const off = onInterruption((reason) => order.push(`recorded: ${reason}`));
     try {
       (process.listeners('SIGINT')[0] as (s: NodeJS.Signals) => void)('SIGINT');
     } finally {
       off();
     }
-    expect(order).toEqual(['frames flushed', 'recorded: interrupted by SIGINT', 'exit 130']);
+    expect(order).toEqual(['frames flushed', 'jobs ended: interrupted by SIGINT', 'recorded: interrupted by SIGINT', 'exit 130']);
   });
 
   it('refuses to run a retired production, and records the resume link on the run it resumes', async () => {

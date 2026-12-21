@@ -22,6 +22,7 @@ import {
   closeFrames,
   describeKeyDiff,
   describeSequence,
+  discardedFrames,
   FRAME_ATTEMPTS,
   FrameFailedError,
   frameKey,
@@ -74,7 +75,7 @@ export interface CyclesShotResult extends RenderShotResult {
   /** frames kept from an earlier attempt with the same inputs, not rendered by this one (frames.ts) */
   resumedFrames: number;
   /** the kept frames the intermediate was encoded from (ShotState.frameSet) */
-  frameSet: { key: string; manifestSha256: string | null; count: number; reused: number; rendered: number };
+  frameSet: { key: string; manifestSha256: string | null; count: number; reused: number; rendered: number; discarded: number };
   /** a selected-frame re-render: frames whose new PNG differs from the record they replaced (determinism canary) */
   nondeterministic: number[];
 }
@@ -173,10 +174,12 @@ export async function renderShotCycles(opts: {
   };
   let todo: number[];
   let previous: Map<number, ForgottenFrame> | undefined;
+  // frame files prepareFrames deleted: unrecorded (an orphaned writer's), damaged, or of other inputs
+  let discarded: number;
   if (opts.frameRange) {
     const refusal = frameRangeRefusal(inspectFrames(framesDir, set), shot.id, opts.frameRange);
     if (refusal) throw new FrameRangeError(refusal);
-    prepareFrames(framesDir, set);
+    discarded = discardedFrames(prepareFrames(framesDir, set).discarded);
     todo = Array.from({ length: opts.frameRange.last - opts.frameRange.first + 1 }, (_, i) => opts.frameRange!.first + i);
     previous = forgetFrames(framesDir, todo, key);
     log.info('cycles: re-rendering selected frames', { shot: shot.id, frames: `${opts.frameRange.first}-${opts.frameRange.last}` });
@@ -185,6 +188,7 @@ export async function renderShotCycles(opts: {
     if (prep.stale && prep.keyDiff) log.warn('cycles frames discarded: the render inputs changed', { shot: shot.id, discarded: prep.discarded.length, changes: describeKeyDiff(prep.keyDiff) });
     if (prep.failed.length) log.info('cycles frames that failed before', { shot: shot.id, frames: prep.failed });
     todo = prep.missing;
+    discarded = discardedFrames(prep.discarded);
     if (prep.reused.length) log.info('cycles resume', { shot: shot.id, reused: prep.reused.length, toRender: todo.length, discarded: prep.discarded.length });
   }
   const reportFile = path.join(opts.workDir, 'report.json');
@@ -327,7 +331,7 @@ export async function renderShotCycles(opts: {
     seconds,
     msPerFrame: (Date.now() - tr) / Math.max(1, todo.length),
     resumedFrames: total - todo.length,
-    frameSet: { key, manifestSha256: v.manifestSha256, count: total, reused: total - todo.length, rendered: todo.length },
+    frameSet: { key, manifestSha256: v.manifestSha256, count: total, reused: total - todo.length, rendered: todo.length, discarded },
     nondeterministic,
     diagnostics,
     framing,

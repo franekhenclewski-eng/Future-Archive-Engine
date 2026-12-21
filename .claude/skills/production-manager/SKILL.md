@@ -37,7 +37,9 @@ editing master is `<film>.master.mov` beside the film.
 `projects/<id>/catalogue.json` (committed). The protected ARCHIVE films use `output/<id>/catalogue.local.json` instead,
 untracked. Per quality other than final, the 5 newest versions keep their files (`DRAFT_HISTORY_KEEP`); an older one is
 pruned unless it is pinned (approved, or delivered at least once). Finals are never pruned. `fae catalogue list|show`
-reads it, `fae catalogue verify <id> [v<n>]` re-hashes a version. New runs no longer write `output/<id>/history/`
+reads it, `fae catalogue verify <id> [v<n>]` re-hashes a version (in the output directory it was registered in, when
+that is a directory of the checkout; else in this run's). A cached re-run makes a new version, also of the same bytes:
+versions are runs' results. New runs no longer write `output/<id>/history/`
 (`src/pipeline/draft-history.ts` is legacy: `fae status` still lists what older runs left there). Like all of
 `output/`, version files do not survive the container; `production.json` and a committed `catalogue.json` do.
 
@@ -92,8 +94,9 @@ npm run fae -- retitle <id> --title "T" [--rename]      # only on the user's dec
 npm run verify -- --quick                               # inner loop: environment, typecheck, format, quick tests
 ```
 
-Run final renders **in the background** (≈ 20–25 min for a 38 s film on 4 vCPU) and monitor the log tail; ETA is
-printed every 30 frames.
+Run final renders **in the background** (≈ 20–25 min for a 38 s film on 4 vCPU) and monitor the log tail; every 30
+frames a shot's line gives `overall` (frames done of the run's total, the frames a resume keeps from an earlier run
+included) and the ETA (from the frames this run rendered).
 
 Before a long run, `fae preflight` shows what the run would refuse or warn about: the spec and policy, engine
 compatibility, ffmpeg, Chromium, the renderers and Blender, the characters (bodies, identities, the production contract
@@ -157,7 +160,8 @@ In a new session: `scripts/setup.sh`, then re-run the same `produce` command; it
 spec. Within a session, an interrupted run resumes from cached shots automatically, and `fae resume <id>` starts a new
 run with the options of the latest interrupted, failed or cancelled one (never `--force`). A shot failing 3 times
 stops the run with the error in the log; fix and re-run. `fae cancel <id>` ends a run `cancelled`: it is never resumed
-on its own.
+on its own. Its journal says so too: `progress.json` (`status: cancelled`, no stage running), `jobs.json` and
+`events.jsonl` (each unfinished render job `cancelled`), and the stage it stopped is `failed` in `production.json`.
 
 One run per project at a time. A run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`) for
 its whole length. A second run of the same project fails at once with "another run of this project is in progress",
@@ -193,7 +197,7 @@ and `fae status` shows it as `running?`.
 A Cycles shot also resumes inside the shot. Its frame folder keeps `frames.json`, which holds the render key
 (contract, set, Blender sources, Blender version) and a SHA-256 per finished frame. A re-run keeps the frames whose
 key and hash still match and that are complete PNGs, and Blender renders only the missing ones. A changed input
-discards every frame (`src/engines/cycles/resume.ts`; the log line `cycles resume` gives the `reused`, `toRender` and `discarded` counts, and the report gives `resumedFrames`).
+discards every frame (`src/engines/cycles/resume.ts`; the log line `cycles resume` gives the `reused`, `toRender` and `discarded` counts, and the report gives `resumedFrames`). A frame file without a record (an orphaned Blender's, after a kill of the runner) is deleted too, and the run's `render-report.json` counts every deleted frame file in `framesDiscarded`.
 
 ## Render backends
 

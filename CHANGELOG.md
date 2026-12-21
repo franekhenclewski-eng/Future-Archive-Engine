@@ -110,8 +110,73 @@ X18, X19 and the draft of X20), and the documentation package itself.
   latest send of the version to the same target, is `automated` or `user-confirmed`; one that no send records stays.
   Before, no staging of WP10's transport matched a send, and none was reclaimed. Tests in `tests/clean.test.ts` and
   `tests/transports.test.ts`.
+- **X19 follow-up fixes.** Defects the scenario evidence of X19 found (the open items of
+  [docs/production/SCENARIOS.md](docs/production/SCENARIOS.md)), each fixed at its cause with a regression test that
+  fails on the code before it:
+  - **A generated body that did not exist is no longer logged as generated "because: forced".** The production run
+    forces a generation when `body.blend` is missing, which it is for a body never generated; `generateBody` now logs
+    `because: no earlier result` when there is no earlier result, and the caller's reason (`no body.blend beside it`)
+    when there is one without `body.blend`. Log wording only. New case in `tests/body-generation-reuse.test.ts`.
+  - **A failed render attempt's error keeps its end, where a Blender failure has its exception.** The attempt's log
+    line (`shot render attempt failed`), its `events.jsonl` entry, the failed-frame record in `frames.json`, the
+    render report's shot error, and in `production.json` the failed stage's `detail` and the run's transition reason
+    kept the first 500 characters; a Blender failure message ends with its exception after
+    the traceback (X19's R2g: 764 characters, the `TypeError` 229 from the end), so none of them had it. They now keep
+    the start and the end within the same 500 characters, cut between words and joined by ` … ` (`headAndTail` in
+    `src/core/paths.ts`, beside `outputTail`; a path is never cut in two). A word is cut inside only when it holds no
+    path and its edge is more than half a part's room away, so a message with no whitespace (a long token, JSON) keeps
+    its start and its end too. The longer records keep their first characters as before (`jobs.json` 2000, the run's `error` in `production.json` 1000). New cases in
+    `tests/local-paths.test.ts`, `tests/frames.test.ts`, `tests/render-stage.test.ts`, `tests/render-report.test.ts`
+    and `tests/run-status.test.ts`.
+  - **The render report counts the frames a backend discarded, and the progress line counts the frames a resume
+    keeps.** After a kill of the runner an orphaned Blender wrote one more frame that no record names; the resume
+    deleted it (`cycles resume … discarded 1`) but the report said `framesDiscarded 0`, because it took the plan's
+    count, which sees recorded frames only. Both backends now return the frame files they deleted when they prepared a
+    shot's frames (`ShotFrameSet.discarded`: unrecorded, damaged, of other inputs, or kept frames a tier that cannot
+    resume renders again), and the report uses that count for a shot rendered in the run (the plan's for any other).
+    The progress line's `overall` left out the frames a resume kept from an earlier run, so a resumed render ended
+    short of its total by the kept frames and its ETA counted the kept frames as still to do; they now count as done from the
+    start, and the ETA's rate is the frames this run rendered. Cycles engine 0.8.4 (the result's `frameSet.discarded`;
+    contract, pixels and cache key unchanged). New cases in `tests/render-report.test.ts`,
+    `tests/render-stage.test.ts`, `tests/cycles-frames.test.ts` and `tests/shot-render-frames.test.ts`.
+  - **A run that `fae cancel` ends says `cancelled` in its journal too.** `fae cancel` writes the cancel request and
+    sends SIGTERM; the signal handler recorded the run `cancelled` in `production.json` and ended the process before the
+    scheduler saw any abort, so `jobs.json` kept the render job `running`, `events.jsonl` ended at `ready → running`,
+    `progress.json` still said `status: running` with the render stage running, and `production.json`'s stages map kept
+    the stage `running`. While its jobs run, the render stage now holds a synchronous exit hook (run by the handler
+    before it records the run, and given its reason) that records every unfinished job as the abort would have
+    (`cancelled` with a cancel request, else `interrupted`) in the three files; the handler marks the stage in flight
+    `failed` with the reason, as an abort that reaches the stage does, and writes the heartbeat once more (`status` the
+    run's end, `stage: null`). New cases in `tests/render-stage.test.ts`, `tests/run-lifecycle.test.ts` and
+    `tests/run-status.test.ts`.
+  - **A catalogue version's and a delivery package's QC report hold no local path.** They were copies of
+    `qc/report.json` and `report.md` as QC wrote them: the film's and the previews' absolute local paths three times in
+    the JSON and the film's once in the Markdown, and the GitHub artifact transport uploads `qc-report.json` even from a
+    public repository. `writePackagedQcReport` (`src/pipeline/deliver.ts`) now writes them into the version directory
+    (and batch 1's package of the last film) naming the film by its file name there and each preview by its file name,
+    with `withoutLocalPaths` over every other text of the report (the check details, and paths in the checks' data such
+    as the continuity check's resolution file) and over the Markdown; `qc/report.json` keeps the absolute paths (the
+    delivery of the last film checks the film it names). Versions registered before keep their reports. New cases in
+    `tests/deliver-version.test.ts` and `tests/deliver.test.ts`.
+  - **`fae catalogue verify` looks for a version's files where it was registered.** With two output directories on
+    one projects tree (X19's R1 in `out/`, its repeat in `out-repeat/`), verify from either found the other's versions
+    not present and wrote their `present` flags false, although each entry records its `outputRoot`. It now resolves
+    each version in its recorded output directory when that is a directory inside the checkout (`outputRootOf`), else
+    in this run's as before (no `outputRoot`, `$FAE_OUTPUT_DIR`, a directory that is not there), and says so (`(in
+    <root>, where it was registered)`). A cached re-run that registers a new version of byte-identical files is the
+    catalogue's design (ADR-040: versions are runs' results, not distinct byte strings), now noted there with X19's
+    case. New case in `tests/catalogue.test.ts`.
+  - **A Blender ends with the runner that started it, also after `kill -9`.** A SIGKILL runs no exit handler, so the
+    Cycles Blender of X19's killed run lived on, re-parented to pid 1, for 7–10 s and wrote one frame no record names.
+    On Linux `runBlender` now starts Blender through util-linux `setpriv --pdeathsig KILL`, which sets the parent-death
+    signal and then executes Blender in its place, so the kernel kills it with the process that started it; without
+    `setpriv` Blender is started directly, as before. Measured with the production Blender (5.0.1) on a draft
+    contract: after a `kill -9` of the process running `render_contract.py`, Blender lived 1346 ms and drew one more
+    frame before, at most 5 ms and none after (two runs); the frames both drew have the same pictures. Cycles engine
+    0.8.5 (contract, Blender-side sources and cache key unchanged). New case in `tests/cycles-abort.test.ts`.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
-  2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2, and cycles 0.8.3 for X19's adapter fix (`f903f9d`). Each engine's
+  2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2, cycles 0.8.3 for X19's adapter fix (`f903f9d`), and cycles 0.8.4 and
+  0.8.5 for the X19 follow-up fixes O3 and O1. Each engine's
   changelog in `docs/engines/<id>.md` says what its version covers; `npm run fae -- engines` prints them.
 - **Documentation (WP11).** The skills follow the run as it is now: the stages with preflight and register,
   `render-config.json` and its downgrades, `characters.json`, the catalogue and its versions, `fae cancel`,

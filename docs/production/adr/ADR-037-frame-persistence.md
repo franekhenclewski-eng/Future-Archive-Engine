@@ -44,8 +44,9 @@ Turning a tier on is left to a later package, after its gates (see "Consequences
 - **Manifest `fae.frames/2`** (`frames.json`): `key` (the authority), `facts` (the inputs of the key, readable; used for
   diagnostics only, never to decide a reuse), `backend`, `shot`, `quality`, `width`, `height`, `fps`, `total`,
   `format: png`, `bitDepth: 8` and `channels` (`rgb` for Cycles, `rgba` for the Three.js canvas), `colour:
-  srgb-display`, per frame `{sha256, bytes, runId, ms?}`, per failed frame `{error, attempts, at}`, the `runs` that
-  wrote into the set, and `released` once retention deleted the frames.
+  srgb-display`, per frame `{sha256, bytes, runId, ms?}`, per failed frame `{error, attempts, at}` (a longer error is
+  kept to 500 characters, its start and its end: `headAndTail`, since X19 O6), the `runs` that wrote into the set, and
+  `released` once retention deleted the frames.
 - A version-1 file is read and upgraded in memory: its records are kept (run `v1`), it declares no PNG layout and no
   inputs. A file of any other schema is not trusted: the folder is treated as having no manifest. In a version-2 file,
   an entry of the wrong type (a frame or failure record, a recorded input, a release) counts as absent.

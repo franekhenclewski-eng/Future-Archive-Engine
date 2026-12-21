@@ -164,6 +164,13 @@ docs/character-visual/07-production-integration.md.
   the signal before the scene is built, before Blender starts and after it ends. An aborted render logs
   `cycles: Blender stopped by the abort` (frames finished, of how many, the signal) and throws the abort reason; the
   frames Blender finished are recorded and flushed, and the frame it was drawing is not recorded as failed.
+- A Blender ends with the process that started it, also when that process is killed with SIGKILL (`kill -9`, the
+  OOM killer) and runs no exit handler. On Linux `runBlender` starts Blender through util-linux
+  `setpriv --pdeathsig KILL`, which sets the parent-death signal and then executes Blender in its place (same pid,
+  arguments and environment), so the kernel kills Blender when the thread that started it ends. Without `setpriv`
+  (another system, or a `setpriv` without `--pdeathsig`) Blender is started directly, as before, and an orphan ends
+  only at its next write to the closed output pipe (X19 run R2: 7–10 s, one unrecorded frame that the resume
+  discarded).
 - The scene diagnostics of a Cycles shot are the runtime's (`buildSceneContract` keeps what `RuntimeSession.load`
   reports): the run logs `cycles shot scene` (meshes, triangles, lights, runtime errors) and warns
   `tracks reference unknown controls`, as the Three.js backend does for its own shots.
@@ -205,6 +212,18 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.8.5 — X19 follow-up (O1). Contract unchanged. On Linux `runBlender` starts Blender through util-linux
+  `setpriv --pdeathsig KILL`, so a Blender ends with the process that started it, also after `kill -9` of that process
+  (the runner, the OOM killer), which runs no exit handler. X19 run R2 found such an orphan alive 7–10 s, re-parented to
+  pid 1, and one frame it wrote that no record names; measured with the production Blender on a draft contract, a
+  `kill -9` of the process that ran `render_contract.py` left Blender alive 1346 ms and one unrecorded frame before,
+  at most 5 ms and none after, with the same pictures for the frames both drew. Without `setpriv` Blender is started
+  as before.
+  Rendered pixels, the Blender-side sources (`cyclesSourceHash`) and the cache key are unchanged.
+- 0.8.4 — X19 follow-up (O3). Contract unchanged. A Cycles shot's result says how many frame files it deleted when it
+  prepared its frames (`frameSet.discarded`: unrecorded, damaged, or of other inputs; an orphaned Blender's frame after
+  a kill of the runner is one), and the render report counts them as `framesDiscarded`. Rendered pixels, the frame key
+  and the cache key (`cyclesSalt`) are unchanged.
 - 0.8.3 — Stage III Part VI (global stage 4), package X19. Contract unchanged. `render_contract.py`: the two loops that
   log the set's export notes reused `n`, the name of the shot's frame count, so every full-shot render of a set with
   export notes (the lab interior) stopped at frame 0 with `TypeError: 'str' object cannot be interpreted as an
