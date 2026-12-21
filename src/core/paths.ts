@@ -259,6 +259,25 @@ export const ELISION = ' … ';
  */
 const WORD_ENDS = [/\s/, /[\s'"\x60=;,()[\]{}<>|]/] as const;
 
+/**
+ * Where withoutLocalPaths could find a path: a separator, also after a drive letter, where a path may start (BEFORE);
+ * not the `//` after a URL's scheme (`https://`). A `/` inside a word (base64, a URL's path) starts none.
+ */
+const PATH_START = new RegExp(String.raw`${BEFORE}(?:[A-Za-z]:)?(?!(?<=[A-Za-z]:)[\\/]{2})[\\/]`, 'g');
+
+/** Does the word [start, end) of `text` hold a place withoutLocalPaths could find a path at (PATH_START)? */
+function holdsPath(text: string, [start, end]: [number, number]): boolean {
+  PATH_START.lastIndex = start;
+  const m = PATH_START.exec(text);
+  return m !== null && m.index < end;
+}
+
+/** `at`, or the index next to it (forward, or `back`) where `at` falls between the two halves of a surrogate pair */
+function wholeCharacter(text: string, at: number, back: boolean): number {
+  const split = /[\uD800-\uDBFF]/.test(text[at - 1] ?? '') && /[\uDC00-\uDFFF]/.test(text[at] ?? '');
+  return split ? at + (back ? -1 : 1) : at;
+}
+
 /** The word of `text` that index `at` falls in, [start, end) between two word ends; [at, at] when `at` is between words. */
 function wordAround(text: string, at: number, end: RegExp): [number, number] {
   const edge = (i: number) => i <= 0 || i >= text.length || end.test(text[i - 1]!) || end.test(text[i]!);
@@ -273,9 +292,9 @@ function wordAround(text: string, at: number, end: RegExp): [number, number] {
  * Where headAndTail cuts near `at` for a part of `room` characters: at the edge of the word `at` falls in, the next (a
  * tail's start, forward) or the previous (a head's end, `back`), when that edge is within half the room: of the word
  * between whitespace, else of the word between delimiters (JSON). Further away, at that edge only when the word holds a
- * path (a path cut in two is not recognised by withoutLocalPaths); else, in a long word with no path in it (an encoded
- * blob, a long name), at `at` itself, as a plain slice cuts: an edge further away would lose most of the part, or all
- * of it.
+ * place withoutLocalPaths could find a path at (holdsPath: a path cut in two is not recognised); else, in a long word
+ * with no path in it (an encoded blob such as base64, a URL, a long name), at `at` itself, as a plain slice cuts, moved
+ * by one where it would split a surrogate pair: an edge further away would lose most of the part, or all of it.
  */
 function cutNear(text: string, at: number, room: number, back = false): number {
   let word: [number, number] = [at, at];
@@ -284,17 +303,19 @@ function cutNear(text: string, at: number, room: number, back = false): number {
     const to = back ? word[0] : word[1];
     if (Math.abs(to - at) <= room / 2) return to;
   }
-  return /[\\/]/.test(text.slice(word[0], word[1])) ? word[back ? 0 : 1] : at;
+  return holdsPath(text, word) ? word[back ? 0 : 1] : wholeCharacter(text, at, back);
 }
 
 /**
  * A long message for a bounded record: at most `max` characters, its start (up to a third) and its end with ELISION
  * between them. A tool's error usually comes last (a Python exception after its traceback, which a Blender failure
  * message ends with) and what failed comes first (shot, exit code): keeping only the start loses the error. Each part
- * is cut between words (whitespace or a delimiter, cutNear), so a path is never cut in two (withoutLocalPaths would
- * not recognise the part left, and a home directory's name could stay in a record); the room a cut frees at the end
- * goes to the start. Only a long word with no path in it is cut inside, where its edge is more than half a part's room
- * away: a message with no whitespace (a long token, JSON) keeps its start and its end.
+ * is cut between words (whitespace or a delimiter, cutNear), so a path is not cut in two (withoutLocalPaths would not
+ * recognise the part left, and a home directory's name could stay in a record); the room a cut frees at the end goes to
+ * the start. Only a long word with no path in it is cut inside (never inside a character), where its edge is more than
+ * half a part's room away: a message with no whitespace (a long token such as base64, a URL, JSON) keeps its start and
+ * its end. A path whose own name holds whitespace or a delimiter (`/srv/it's here/…`) can be cut there: text for a
+ * committed record is relocated (withoutLocalPaths) before it is cut, as the runner does.
  */
 export function headAndTail(text: string, max: number): string {
   if (text.length <= max) return text;
