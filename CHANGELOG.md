@@ -154,7 +154,9 @@ X18, X19 and the draft of X20), and the documentation package itself.
     short of its total by the kept frames and its ETA counted the kept frames as still to do; they now count as done from the
     start, and the ETA's rate is the frames this run rendered. Cycles engine 0.8.4 (the result's `frameSet.discarded`;
     contract, pixels and cache key unchanged). New cases in `tests/render-report.test.ts`,
-    `tests/render-stage.test.ts`, `tests/cycles-frames.test.ts` and `tests/shot-render-frames.test.ts`.
+    `tests/render-stage.test.ts`, `tests/cycles-frames.test.ts` and `tests/shot-render-frames.test.ts`. Scenario G's
+    kill case (`tests/scenario-g-recovery.test.ts`, case 2) expected `framesDiscarded 0` for the frame files its resume
+    deletes; it now expects their number. The full check at the integration head caught it: the case got 1 there.
   - **A run that `fae cancel` ends says `cancelled` in its journal too.** `fae cancel` writes the cancel request and
     sends SIGTERM; the signal handler recorded the run `cancelled` in `production.json` and ended the process before the
     scheduler saw any abort, so `jobs.json` kept the render job `running`, `events.jsonl` ended at `ready → running`,

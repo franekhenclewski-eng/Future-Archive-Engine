@@ -341,9 +341,15 @@ describe.skipIf(!HAS_CHROMIUM || !HAS_FLITE)('scenario G: a draft run interrupte
         ['running', 'interrupted'],
       ]);
 
-      // S01 cached; S02 resumed from the recorded frames only (the unrecorded files were deleted); S03 rendered whole
+      // S01 cached; S02 resumed from the recorded frames only; S03 rendered whole. The resume deleted the unrecorded
+      // frame files, and the report counts them as discarded (the backend's count, ShotFrameSet.discarded)
       expect(reportShot(res.runId, FIRST)).toMatchObject({ cached: true, framesRendered: 0 });
-      expect(reportShot(res.runId, SHOT)).toMatchObject({ frameMode: 'png', framesReused: recorded.length, framesRendered: TOTAL - recorded.length, framesDiscarded: 0 });
+      expect(reportShot(res.runId, SHOT)).toMatchObject({
+        frameMode: 'png',
+        framesReused: recorded.length,
+        framesRendered: TOTAL - recorded.length,
+        framesDiscarded: unrecorded.length,
+      });
       expect(reportShot(res.runId, LAST)).toMatchObject({ framesReused: 0, framesRendered: TOTAL });
       expect(shotState(SHOT)?.frameSet).toMatchObject({ reused: recorded.length, rendered: TOTAL - recorded.length });
       expect(reportOf(res.runId).determinism).toEqual({ seekNondeterministic: [], nondeterministic: [] });
