@@ -75,6 +75,13 @@ X18 and the draft of X20), and the documentation package itself.
   latest send of the version to the same target, is `automated` or `user-confirmed`; one that no send records stays.
   Before, no staging of WP10's transport matched a send, and none was reclaimed. Tests in `tests/clean.test.ts` and
   `tests/transports.test.ts`.
+- **X19 follow-up fixes.** Defects the scenario evidence of X19 found (the open items of
+  [docs/production/SCENARIOS.md](docs/production/SCENARIOS.md)), each fixed at its cause with a regression test that
+  fails on the code before it:
+  - **A generated body that did not exist is no longer logged as generated "because: forced".** The production run
+    forces a generation when `body.blend` is missing, which it is for a body never generated; `generateBody` now logs
+    `because: no earlier result` when there is no earlier result, and the caller's reason (`no body.blend beside it`)
+    when there is one without `body.blend`. Log wording only. New case in `tests/body-generation-reuse.test.ts`.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
   2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2. Each engine's changelog in `docs/engines/<id>.md` says what its version
   covers; `npm run fae -- engines` prints them.

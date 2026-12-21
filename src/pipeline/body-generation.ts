@@ -192,7 +192,17 @@ export function readStoredBody(dir: string): StoredBody | undefined {
 
 export async function generateBody(
   specInput: unknown,
-  opts: { specFile?: string; outDir?: string; views?: boolean; force?: boolean; log?: Logger; env?: NodeJS.ProcessEnv; provider?: string; index?: string } = {},
+  opts: {
+    specFile?: string;
+    outDir?: string;
+    views?: boolean;
+    /** generate again even when the earlier result could be reused; a string is the reason, logged as `because` */
+    force?: boolean | string;
+    log?: Logger;
+    env?: NodeJS.ProcessEnv;
+    provider?: string;
+    index?: string;
+  } = {},
 ): Promise<GenerationReport> {
   const t0 = Date.now();
   const spec = cs.parseCharacterSpec(specInput);
@@ -209,7 +219,8 @@ export async function generateBody(
   // computed before the run: a source edited while Blender runs is not in this key, so the next call generates again
   const sourceKey = generatorSourceKey(script);
   let cached = false;
-  let refusal: string | undefined = 'forced';
+  // a forced generation with no earlier result is a first one, and is logged as such
+  let refusal: string | undefined = !fs.existsSync(resultFile) ? 'no earlier result' : typeof opts.force === 'string' ? opts.force : 'forced';
   if (!opts.force) {
     const want: BodyReuseWant = { requestHash: req.requestHash!, generatorVersion: provider.version, blender: install.version, views: opts.views ?? true, sourceKey };
     refusal = bodyReuseRefusal(readStoredBody(dir), want);
