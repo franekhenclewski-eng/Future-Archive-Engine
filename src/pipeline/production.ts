@@ -191,8 +191,9 @@ export interface HistoryEntry {
  * Why a run's film has no narration, or undefined when it has some. The audio stage records the tier of every voice it
  * made, so a record with no tier means no voice was made at all, by any provider: the spec has no narration line, or
  * the film has no soundtrack (`--audio none`, recorded as provider "none"). Such a film has no scratch narration either:
- * it is never described as a voice that is not production narration or that fell back. QC's `narration` check reports
- * it ("film has no narration", a WARN that blocks production readiness).
+ * it is never described as a voice that is not production narration or that fell back. QC's `narration` check blocks
+ * either from production readiness with a WARN: "film has no narration" for a spec with no line, "not applicable: no
+ * audio (…)" for `--audio none`.
  */
 export function whyNoNarration(n: { provider: string; tiers: readonly string[] }): string | undefined {
   if (n.provider === 'none') return 'no soundtrack (--audio none)';

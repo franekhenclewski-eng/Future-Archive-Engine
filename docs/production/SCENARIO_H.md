@@ -32,7 +32,8 @@ The options `--version`, `--transport` and `--target` of `fae deliver`, and `--d
 ## T-claude-file (an agent session; executable today)
 
 1. The scratch copy above.
-2. A draft with scratch narration (labelled as such everywhere):
+2. A draft with the flite provider (scratch). This testbed has no narration lines, so the draft has no voice and every
+   report says the film has no narration; a spec with narration lines would be labelled scratch:
    ```bash
    npm run fae -- produce testbed-temporal-reference --quality draft --narration flite
    npm run fae -- catalogue verify testbed-temporal-reference v1
@@ -128,8 +129,8 @@ match, and the transport is reported **BLOCKED (public repository)**, never PASS
 6. The person, logged in to GitHub: Actions → the run → Artifacts → download → unzip → play, then
    `fae catalogue confirm …`. Only when the film was uploaded.
 
-The CI job makes a draft with scratch narration (the runner has no speech models), so it proves the transport, not
-scenario H. Artifacts are kept 7 days.
+The CI job makes a draft with the flite provider (scratch; the runner has no speech models; this testbed has no
+narration lines, so its draft has no voice), so it proves the transport, not scenario H. Artifacts are kept 7 days.
 
 ## T-claude-artifact (candidate)
 

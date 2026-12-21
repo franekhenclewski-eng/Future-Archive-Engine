@@ -188,7 +188,8 @@ X18, X19 and the draft of X20), and the documentation package itself.
     check ("film has no narration", a blocking WARN since Narration v2): the series is a narrated documentary, and
     narration is a readiness gate (docs/AUDIO.md). Flite is still never narration-ready, and Kokoro is still labelled
     synthetic. No engine version changes: the QC engine is unchanged, and the pipeline has no manifest. New cases in
-    `tests/downgrades.test.ts`, `tests/deliver.test.ts` (unit and package) and `tests/catalogue.test.ts`.
+    `tests/downgrades.test.ts`, `tests/deliver.test.ts` (unit and package), `tests/catalogue.test.ts` and
+    `tests/compose-stage.test.ts` (the audio stage's log).
   - **`--narration kokoro` with another provider's voice stops before the render.** `--narration` overrides the
     provider only (`prepare.ts` keeps the spec's `voice.voice`). A spec with narration lines and a flite voice such as
     `slt` would pass the preflight and then fail in the audio stage, after the render: Kokoro refuses a voice it does
