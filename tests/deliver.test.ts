@@ -14,7 +14,7 @@ import { buildTimeline, type Timeline } from '../src/core/timeline.js';
 import { composeFilm } from '../src/engines/editing/compose.js';
 import { makePreviews, summarize, writeReport } from '../src/engines/qc/report.js';
 import { ffmpeg } from '../src/lib/media/ffmpeg.js';
-import { audioReport, deliver, deliveryDirectoryName, limitationsOf, verifyDelivery } from '../src/pipeline/deliver.js';
+import { audioReport, deliver, deliveryDirectoryName, limitationsOf, verifyDelivery, writePackagedQcReport } from '../src/pipeline/deliver.js';
 import { fileSha256, loadSpec, narrationSummary, type FilmStates, type HistoryEntry } from '../src/pipeline/production.js';
 
 const entry = (over: Partial<HistoryEntry> = {}): HistoryEntry => ({
@@ -271,6 +271,25 @@ describe('delivery package integrity', () => {
     expect(md).toContain(`- File: \`${ID}.draft.mp4\``);
     expect(fs.readFileSync(path.join(outDir(ID).qc, 'report.md'), 'utf8').replace(film, `${ID}.draft.mp4`)).toBe(md);
     expect(verifyDelivery(dir).problems).toEqual([]);
+  });
+
+  // Regression (review of the X19 follow-up repair): a check's data keyed by a local path kept it (only the values were
+  // relocated), and the film's path was replaced as a substring, so a file beside it whose name starts with the film's
+  // (`<film>.partial`, `<film>2`) was named as if it were the packaged film
+  it("relocates a check's data keys too, and names the packaged film only where the whole path is the film's", () => {
+    const o = outDir(ID);
+    fs.mkdirSync(o.qc, { recursive: true });
+    const film = path.join(o.final, `${ID}.draft.mp4`);
+    const shot = path.join(o.shots, 'S01.png');
+    const detail = `${film}.partial and ${film}2 and ${film}.`;
+    fs.writeFileSync(path.join(o.qc, 'report.json'), JSON.stringify({ file: film, checks: [{ id: 'x', detail, data: { [shot]: 1, [film]: 2 } }] }));
+    const dir = path.join(root, 'package');
+    fs.mkdirSync(dir);
+    expect(writePackagedQcReport(o.qc, dir, 'film.mp4')).toEqual(['qc-report.json']);
+    const json = fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8');
+    expect(json).not.toContain(root);
+    const rel = `./output/${ID}/final/${ID}.draft.mp4`;
+    expect(JSON.parse(json).checks[0]).toEqual({ id: 'x', detail: `${rel}.partial and ${rel}2 and film.mp4.`, data: { [`./output/${ID}/shots/S01.png`]: 1, 'film.mp4': 2 } });
   });
 
   /** Deliver while run B's compose (a new .partial.mp4 renamed over the film) lands right after deliver checked the film's hash. */

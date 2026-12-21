@@ -27,7 +27,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hashOf } from '../core/canonical.js';
-import { paths, outDir, projectDir, resolveRecordedPath, withoutLocalPaths } from '../core/paths.js';
+import { paths, outDir, projectDir, replacePath, resolveRecordedPath, withoutLocalPaths } from '../core/paths.js';
 import type { ProductionSpec } from '../core/schema.js';
 import { renderScript } from '../engines/story/index.js';
 import {
@@ -107,9 +107,10 @@ function place(src: string, dst: string, link = false) {
 /**
  * Write the QC directory's report (report.json, report.md) into a package directory beside its film (a catalogue
  * version, whose package links it; batch 1's package of the last film) as qc-report.json and qc-report.md, as the package
- * holds them: the film named by its file name there (`film`), each preview by its file name (they lie beside it), and no
- * local directory left in any other text of the report (a check's detail, a path in a check's data such as the
- * continuity resolution file) or in the Markdown (withoutLocalPaths). The QC directory keeps its report as QC wrote it:
+ * holds them: the film named by its file name there (`film`) where the whole path is the film's (replacePath: not
+ * `<film>.partial`), each preview by its file name (they lie beside it), and no local directory left in any other text
+ * of the report (a check's detail, a path in a check's data such as the continuity resolution file, a key of its data)
+ * or in the Markdown (withoutLocalPaths). The QC directory keeps its report as QC wrote it:
  * the run, and the delivery of the last film, read the film it names. A file already at the destination is removed
  * first (as `place` does). Returns the names written; none without a report.json.
  */
@@ -118,10 +119,16 @@ export function writePackagedQcReport(qcDir: string, dir: string, film: string):
   if (!fs.existsSync(jsonFile)) return [];
   const report = JSON.parse(fs.readFileSync(jsonFile, 'utf8')) as { file?: unknown; previews?: unknown };
   const local = typeof report.file === 'string' && report.file ? report.file : undefined;
-  const relocated = (text: string) => withoutLocalPaths(local ? text.split(local).join(film) : text);
-  /** every string of a parsed JSON value relocated */
+  const relocated = (text: string) => withoutLocalPaths(local ? replacePath(text, local, film) : text);
+  /** every string of a parsed JSON value relocated, an object's keys too (a check's data may be keyed by a file) */
   const relocatedAll = (v: unknown): unknown =>
-    typeof v === 'string' ? relocated(v) : Array.isArray(v) ? v.map(relocatedAll) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, relocatedAll(x)])) : v;
+    typeof v === 'string'
+      ? relocated(v)
+      : Array.isArray(v)
+        ? v.map(relocatedAll)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [relocated(k), relocatedAll(x)]))
+          : v;
   const packaged = {
     ...(relocatedAll(report) as object),
     ...(local !== undefined ? { file: film } : {}),

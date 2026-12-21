@@ -233,6 +233,15 @@ export function withoutLocalPaths(text: string, places: LocalPlaces = localPlace
 }
 
 /**
+ * `text` with each whole occurrence of the path `file` written `as`: where withoutLocalPaths would find a directory
+ * (BEFORE and AFTER it), so another file whose name starts with it (`<file>.partial`, `<file>2`) stays as it is.
+ */
+export function replacePath(text: string, file: string, as: string): string {
+  if (!file) return text;
+  return text.replace(new RegExp(`${BEFORE}${escapeRegExp(file)}${AFTER}`, 'g'), () => as);
+}
+
+/**
  * The end of a tool's output for an error message: at most `max` characters, starting after a separator (a line break,
  * or what the lines were joined with), never inside a line. A path cut in two is not recognised by withoutLocalPaths,
  * and its first part (a home directory's name, for one) would stay in a committed record. One line longer than `max`:
