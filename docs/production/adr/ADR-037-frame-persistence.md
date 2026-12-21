@@ -209,6 +209,15 @@ Turning a tier on is left to a later package, after its gates (see "Consequences
     `sync-lookahead=0` alone is not enough there) would make every streamed encode reproducible and equal to the frames
     encode. It changes the bytes of some outputs (the 75-frame case, and with AVX-512 the synthetic sequence), so it is
     a hand-off to the encode package, not a change made here.
+    *Amendment (2026-12-21, WP11):* taken in render 2.6.1. One function, `deterministicIntermediateArgs`
+    (`src/lib/media/encode-frames.ts`), gives the arguments of both Three.js encodes: `renderShot` streams with it and
+    `encodeShotFromFrames` uses it by default (`x264Capabilities` is probed once per ffmpeg binary, so a shot awaits it
+    once, never per frame). Cycles, its grade stage and `colorcheck` keep their arguments. The bytes of a streamed
+    Three.js intermediate change on an AVX-512 CPU (and wherever the threaded lookahead decided otherwise); the frames
+    and the shot keys do not, so an intermediate already in the cache is kept. `tests/shot-render-frames.test.ts`
+    checks the command `renderShot` starts and, with the streamed encoder's memory filled with another byte, that a
+    `--frames none` render gives the intermediate of the `--frames png` render of the same frames; on the old
+    `renderShot` the command check fails on every CPU, and the byte check failed on an AVX-512 CPU (x264 164 r3108).
 - **Equivalence evidence** (`tests/encode-equivalence.test.ts`; each result is logged with `encoderInfo()`, because
   byte identity holds per ffmpeg build; run on 2026-12-17 with ffmpeg 6.1.1-3ubuntu5, `-buildconf` hash
   `f1e6bf8a39fc8b4d`): synthetic RGBA frames, 24 at 180×320 (from files = streamed with the lookahead off,
@@ -450,6 +459,9 @@ plus the script, profile and look-component hashes: 608 shot keys, 416 lines) gi
    sha256 (passed at draft for ARCHIVE 001 and at final for ARCHIVE 001 and 002). Switching a tier on that basis
    changes the bytes of the intermediates the tier makes by default, so the design's "byte-identical intermediates"
    line for frame persistence would need amending.
+
+*2026-12-21:* the first is implemented (render 2.6.1, "Decision, per backend" above); the activation check has to be
+run again on that code, and until it passes every tier stays `none`.
 
 Either way the runs not made come first: ARCHIVE 003 S01 at final, the three archives at high, and final measured again
 without the watcher. Until then every tier stays `none`, a Three.js shot interrupted without `--frames png` renders

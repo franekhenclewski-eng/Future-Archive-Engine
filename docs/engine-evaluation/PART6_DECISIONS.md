@@ -78,7 +78,8 @@ production is run by an agent.
 
 **What waits on it.** The retention value used when frame persistence is activated for a tier. Work package 11 ran
 the frame gates and measured the activation, and switched no tier on: the intermediate of kept frames did not equal
-the streamed one (the frames are the same; the two encodes use different x264 arguments on an AVX-512 CPU). What would
+the streamed one (the frames are the same; the two encodes used different x264 arguments on an AVX-512 CPU, until
+render 2.6.1 gave the streamed encode the arguments of the encode from kept frames). What would
 let a tier pass is in [ADR-037](../production/adr/ADR-037-frame-persistence.md), amendment 2026-12-20.
 
 ## Owner action: films in public CI artifacts (security O5 and O8)

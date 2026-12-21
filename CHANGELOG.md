@@ -125,6 +125,17 @@ X18 and the draft of X20), and the documentation package itself.
   [PART6_DECISIONS.md](docs/engine-evaluation/PART6_DECISIONS.md) (P6-O3) say so, and so do the comments of
   `config/render.json` (`$comment`, which the parsed configuration drops) and of `RenderConfig.frames`; ADR-037's
   amendment lists the eight intermediates' full sha256 values.
+- **The streamed Three.js encode uses the arguments of the encode from kept frames (render 2.6.1,
+  [ADR-037](docs/production/adr/ADR-037-frame-persistence.md), amendment 2026-12-21).** The first way forward of the
+  activation record above: `deterministicIntermediateArgs` (`src/lib/media/encode-frames.ts`) gives the x264
+  arguments of both Three.js encodes (`INTERMEDIATE_ARGS` with x264's threaded lookahead off and, on an AVX-512 CPU,
+  its AVX-512 code off); `renderShot` streams with it and `encodeShotFromFrames` uses it by default. Cycles, its grade
+  stage and `colorcheck` keep their arguments. The bytes of a streamed Three.js intermediate change on an AVX-512 CPU
+  (before, they depended on what x264's memory held); the frames and the shot keys do not, so cached intermediates
+  stay. Regression test: `tests/shot-render-frames.test.ts` ("--frames none streams with the arguments of the encode
+  from kept frames"), which fails on the old `renderShot`. `tests/ffmpeg-pipe.test.ts` encodes its reference with the
+  same arguments (with the old reference it failed under two of three heap fills). The activation check has not been
+  run again on this code; `frames.persist` stays `none`.
 
 ### Graphify findings: lifecycle states, recurrence, coverage, verification and metrics
 
