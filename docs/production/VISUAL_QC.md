@@ -174,11 +174,12 @@ the scene contract's camera, which both renderers draw; a renderer that drew a d
 and the lowest alpha, plus the worst frame and the number of frames with any transparency. `alphaShare` is the pure
 part, on one alpha plane.
 
-Why it matters: kept Three.js frames (`--frames png`) are RGBA, and the encode to yuv420p drops their alpha while
-keeping each pixel's stored colour. A hole in the picture (a mesh that did not draw, a clear colour with alpha 0, a
-material that writes alpha) is therefore not seen as a hole in the film; it shows whatever colour the renderer stored
-there. An image without an alpha channel reads as opaque. Streamed frames are encoded without alpha and are not
-measured. `tests/alpha-stats.test.ts` builds PNGs with ffmpeg (skipped where ffmpeg is missing).
+Why it matters: kept Three.js frames (the default at every tier since 2026-12-21, `frames.persist` `png`) are RGBA, and
+the encode to yuv420p drops their alpha while keeping each pixel's stored colour. A hole in the picture (a mesh that did
+not draw, a clear colour with alpha 0, a material that writes alpha) is therefore not seen as a hole in the film; it
+shows whatever colour the renderer stored there. An image without an alpha channel reads as opaque. Streamed frames are
+encoded without alpha and are not measured. `tests/alpha-stats.test.ts` builds PNGs with ffmpeg (skipped where ffmpeg is
+missing).
 
 ## 6. The visual evidence register
 

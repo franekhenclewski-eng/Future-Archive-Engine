@@ -48,10 +48,11 @@ test), core, lib/media (ffmpeg, encoding args). No network. Chromium comes pre-i
 Browser console errors and page errors are logged per shot and counted; a shot whose frame count or size does not
 match is re-rendered (`verifyShotFile` in the pipeline). Transient browser failures are retried by the runner.
 
-A shot's frames are piped into one ffmpeg process (`ffmpegPipe` in `src/lib/media/ffmpeg.ts`). An encoder that exits
-before the shot's last frame (a full disk, a kill, a binary that does not start) fails that shot with the encoder's
-own error (`ffmpeg exited <code>` and the end of its output, the error of the start, or
-`ffmpeg exited before its input ended` for an exit 0): the frame loop stops at the failed write and the
+A shot rendered by `renderShot` (a run with `--frames none`; by default every tier keeps its frames and the pipeline
+encodes them from files, ADR-037) has its frames piped into one ffmpeg process (`ffmpegPipe` in
+`src/lib/media/ffmpeg.ts`). An encoder that exits before the shot's last frame (a full disk, a kill, a binary that does
+not start) fails that shot with the encoder's own error (`ffmpeg exited <code>` and the end of its output, the error of
+the start, or `ffmpeg exited before its input ended` for an exit 0): the frame loop stops at the failed write and the
 `.partial.mp4` is removed. It does not end the process, as it did while nothing handled the pipe's error or the
 encoder's exit, so the other shots of the run are not lost with it. The Cycles look grade
 (`src/engines/cycles/grade-stage.ts`) and the exposure preview's PNG decode also fail with the child's error and never
@@ -80,7 +81,10 @@ modules) do not re-render anything; narration/caption/sound edits never re-rende
   what x264's memory held. The bytes of a streamed intermediate change on an AVX-512 CPU (and wherever the threaded
   lookahead decided otherwise); the frames are drawn as before and the shot key is unchanged, so an intermediate already
   in the cache is kept, not encoded again. Test: `tests/shot-render-frames.test.ts` ("--frames none streams with the
-  arguments of the encode from kept frames").
+  arguments of the encode from kept frames"). The activation itself is a configuration change, not a runtime one:
+  since 2026-12-21 `config/render.json` sets `frames.persist` to `png` at every tier (ADR-037, amendment 2026-12-21),
+  so a Three.js shot renders through `renderShotFrames` and is encoded from its kept frames unless the run passes
+  `--frames none`.
 - 2.6.0 — Stage III Part VI (global stage 4). Contract unchanged (the new host exports are additive). The engine
   version is not part of any cache key.
   - WP4 (ADR-037): `renderShotFrames` renders a shot's frames into its kept-frame folder and records each one, so an

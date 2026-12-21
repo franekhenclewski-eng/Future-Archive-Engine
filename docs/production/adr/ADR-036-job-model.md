@@ -5,6 +5,11 @@ job graph on an in-process scheduler. With kept frames off (every quality tier t
 the same files under the same keys as before; the gate is a parity test on real renders (see "Evidence"). The behaviour
 changes are listed under "Behaviour changes".
 
+*Amendment (2026-12-21, WP11):* kept frames are on at every tier since 2026-12-21 (ADR-037, amendment 2026-12-21). The
+shots, their keys and their intermediates are unchanged (the intermediate of kept frames equals the streamed one); the
+stage now also writes each Three.js shot's frames (released once the shot verified) and its `frames.json`, and admits
+every Three.js job against the disk (ADR-043).
+
 ## Problem
 
 Before this change the render stage was a set of workers (`runShotWorkers`) taking shots from a queue, with a promise

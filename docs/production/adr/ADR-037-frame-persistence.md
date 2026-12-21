@@ -312,6 +312,9 @@ frame that the render deletes while it is read counts as damaged, not as an erro
   frames did not equal the streamed one at any tier measured, because the two encodes use different x264 arguments on
   an AVX-512 CPU (the frames are the same). §8.1 stays PARTIAL for draft, preview, high and final. Evidence, gates and
   what would let a tier pass: "Amendment (2026-12-20, WP11): activation of `frames.persist`" below.
+  *Amendment (2026-12-21, WP11):* the check was run again on render 2.6.1 and passed at every tier: `frames.persist` is
+  `png` for draft, preview, high and final, and §8.1 is PASS for all four. Preview and high still cannot resume
+  mid-shot. See "Amendment (2026-12-21, WP11): activation of `frames.persist`, second attempt" below.
 - Kept Three.js frames cost disk: the plan's probe measured about 0.5 MB a frame at 360×640 and 0.6 to 1.1 MB at
   540×960 (RGBA), about 3.6 MB at 1080×1920. Admission against free disk and `reserveMB` is the scheduler's.
 - A Cycles render whose run is aborted stops before the scene build, before Blender starts and after it ends; Blender
@@ -466,3 +469,144 @@ run again on that code, and until it passes every tier stays `none`.
 Either way the runs not made come first: ARCHIVE 003 S01 at final, the three archives at high, and final measured again
 without the watcher. Until then every tier stays `none`, a Three.js shot interrupted without `--frames png` renders
 again from frame 0, and preview and high cannot resume mid-shot even with kept frames.
+
+*2026-12-21, second attempt:* those runs were made on render 2.6.1 (ARCHIVE 003 at final, the three archives at high,
+final again without the watcher, and every tier again on all three archives); the check passed at every tier and every
+tier is now `png`. See the next amendment.
+
+## Amendment (2026-12-21, WP11): activation of `frames.persist`, second attempt
+
+Work package 11, item 2, run again on render 2.6.1, the first way forward of the amendment above. **Every tier is
+switched on:** `frames.persist` is `png` for draft, preview, high and final in `config/render.json`, and brief §8.1
+(frames → encode as the default) is **PASS** for all four Three.js tiers. A Three.js shot keeps its frames as PNG
+files, is encoded from them, and they are released once the shot verified (`retain: until-shot-verified`, unchanged).
+`--frames none` streams for one run, recorded as the `frames-none` downgrade (ADR-042).
+
+**The rule** is the one above: at a tier, a `--frames png` render of one shot of each of ARCHIVE 001, 002 and 003
+(scratch copies) must give an intermediate whose sha256 equals the streamed render's; preview and draft also need an
+overhead of at most 5 % on ARCHIVE 001 (median of three interleaved runs per mode).
+
+**The code measured.** `a52000f` on branch `part6-wp11a` (render 2.6.1: `deterministicIntermediateArgs` gives both
+Three.js encodes the same x264 arguments, "Decision, per backend" above), runtime bundle `aea9bf3649d1a0ef`.
+
+**Setup.** As in the first attempt: one scratch tree per mode under `output/_scratch/` holding byte copies of the
+archives' `project.json`, `script.md` and `concepts.md` where it exists (sha256 checked against the tracked files
+before and after the runs, 16 of 16; no `production.json`); `fae render <id> --shot <S> --quality <q> --frames none|png
+--workers 1 --yes`, one run at a time in the heavy lane on 4 vCPU shared with other work, `FAE_OPERATOR=claude-agent`
+(the test-fixture script approval that `--yes` recorded in each scratch copy was deleted with it). ffmpeg
+6.1.1-3ubuntu5 (`-buildconf` hash `f1e6bf8a39fc8b4d`, recorded in every `frameSet.encoder`), x264 core 164 r3108, which
+detects AVX-512 on this CPU; Chromium with SwiftShader. No frame-copy watcher this time: only the 1-minute load average
+and the free disk were sampled, every 5 s. Shots: ARCHIVE 001 S07 and ARCHIVE 002 S01 (102 frames, no cast), ARCHIVE
+003 S01 (102 frames, with cast). 38 runs, exit code 0 in each, `framesRendered` 102 in each render report, and in each
+the sha256 in `state.json` equals the sha256 of the file. Job time is the shot's render job in the run journal, as
+above; load is the mean of the samples.
+
+| Tier | Shot | Runs none / png | Intermediate sha256, streamed = kept frames | Equal | Job s, none / png (median) | Overhead | Mean load none / png | Kept frames, released after verify |
+|---|---|---|---|---|---|---|---|---|
+| final | ARCHIVE 001 S07 | 2 / 2 | `52002cc9d556d80e` | yes | 455.4 / 477.2 | +4.8 % (pairs +4.0 %, +5.7 %) | 3.93, 1.25 / 6.90, 1.14 | 102 PNG, 327,195,002 B |
+| final | ARCHIVE 002 S01 | 1 / 1 | `492c18ba345664b7` | yes | 578.7 / 614.7 | +6.2 % | 2.54 / 5.73 | 102 PNG, 419,600,578 B |
+| final | ARCHIVE 003 S01 | 1 / 1 | `65a3e497b9bcdd7f` | yes | 521.6 / 500.9 | −4.0 % | 2.73 / 5.52 | 102 PNG, 218,132,105 B |
+| high | ARCHIVE 001 S07 | 1 / 1 | `bb7226b1630f5558` | yes | 256.7 / 287.4 | +12.0 % | 4.56 / 6.39 | 102 PNG, 190,370,761 B |
+| high | ARCHIVE 002 S01 | 1 / 1 | `5d11161efcf2c371` | yes | 314.6 / 325.5 | +3.5 % | 3.41 / 1.39 | 102 PNG, 242,961,796 B |
+| high | ARCHIVE 003 S01 | 1 / 1 | `02e07cdb01cbe600` | yes | 274.4 / 283.5 | +3.3 % | 1.19 / 1.21 | 102 PNG, 128,016,679 B |
+| preview | ARCHIVE 001 S07 | 3 / 3 (and 1 / 1 warm-up) | `498ee6751b277e3c` | yes | 85.7 / 82.4 | −3.9 % | 1.35, 1.40, 1.29 / 1.30, 1.26, 1.22 | 102 PNG, 89,970,399 B |
+| preview | ARCHIVE 002 S01 | 1 / 1 | `5e1f64f9864d1508` | yes | 107.5 / 106.3 | −1.1 % | 1.65 / 1.32 | 102 PNG, 111,190,299 B |
+| preview | ARCHIVE 003 S01 | 1 / 1 | `6e55855aceeedd62` | yes | 112.0 / 107.2 | −4.3 % | 1.18 / 1.26 | 102 PNG, 60,694,641 B |
+| draft | ARCHIVE 001 S07 | 3 / 3 (and 1 / 1 warm-up) | `84db4ef537051300` | yes | 39.9 / 41.4 | +3.7 % | 1.69, 1.43, 1.44 / 1.69, 1.46, 1.21 | 102 PNG, 41,313,623 B |
+| draft | ARCHIVE 002 S01 | 1 / 1 | `1463ad2394bafd72` | yes | 61.1 / 62.5 | +2.3 % | 1.59 / 1.52 | 102 PNG, 50,984,545 B |
+| draft | ARCHIVE 003 S01 | 1 / 1 | `6d2c51f624d70387` | yes | 60.8 / 60.1 | −1.2 % | 1.32 / 1.59 | 102 PNG, 28,000,213 B |
+
+Full sha256 values (streamed and kept frames gave the same value in every row; every run of a row gave its row's value):
+- final: ARCHIVE 001 S07 `52002cc9d556d80edf6b15329c9560cc7a1c75c643ee4ec7d2d2a1b1d8b2f779`, ARCHIVE 002 S01
+  `492c18ba345664b7c99ae7b8c7212e487e5bdc53c873b270b4dae576ae532c99`, ARCHIVE 003 S01
+  `65a3e497b9bcdd7f8523f27ac9729bd6c685a75c95da63a8fa6d61ed1e0c7dff`
+- high: ARCHIVE 001 S07 `bb7226b1630f55587a5731edb00d25f9d8664d425309a6fc707b590f087cfa64`, ARCHIVE 002 S01
+  `5d11161efcf2c371817c17464964d41c40014e4c387dda424a29a4446f76ac4b`, ARCHIVE 003 S01
+  `02e07cdb01cbe6005951fd38e4424829af5ce1f753dee0afc9fd7e6123f41b98`
+- preview: ARCHIVE 001 S07 `498ee6751b277e3c7ce5aaacdb66e66430ea7c2d3c2bb970a941d585323aaef8`, ARCHIVE 002 S01
+  `5e1f64f9864d150841dbd405a02a6658d4e449175d316cd963f0f24a87419329`, ARCHIVE 003 S01
+  `6e55855aceeedd6210e30668c9c45058832708f023c9174c067b7b8996a936b6`
+- draft: ARCHIVE 001 S07 `84db4ef5370513004e51b8f50e3cf908e69f7de870af98cf0a7c1b504e71be63`, ARCHIVE 002 S01
+  `1463ad2394bafd72970c3f2da3b5163089c3a46511c81d989a86e1ea3fee402f`, ARCHIVE 003 S01
+  `6d2c51f624d703876e92eb639531bd87426856a27b9cab097a2382e97eebde6b`
+
+Repeats gave one value each: draft ARCHIVE 001 8 of 8 runs, preview ARCHIVE 001 8 of 8, final ARCHIVE 001 4 of 4. The
+streamed values now equal the first attempt's kept-frame values wherever both exist (draft `84db4ef5…`, preview
+`498ee675…`, final ARCHIVE 001 `52002cc9…`, final ARCHIVE 002 `492c18ba…`): render 2.6.1 changed the streamed bytes, as
+its amendment says, and not the kept-frame bytes. As before, the intermediates were deleted with the scratch trees.
+
+**Verdicts.**
+
+| Tier | sha256 check ARCHIVE 001 / 002 / 003 | Overhead, ARCHIVE 001 | Verdict |
+|---|---|---|---|
+| final | PASS / PASS / PASS | +4.8 % (no limit applies) | PASS: `png` |
+| high | PASS / PASS / PASS | +12.0 %, one pair at unequal load (no limit applies) | PASS: `png` |
+| preview | PASS / PASS / PASS | −3.9 %, at most 5 % | PASS: `png` |
+| draft | PASS / PASS / PASS | +3.7 %, at most 5 % | PASS: `png` |
+
+**Overhead.** From each run's log (render loop: scene built to last frame; tail: last frame to shot rendered): at draft
+and preview the `png` render loop is as fast as the streamed one or faster per frame (no encoder runs beside it), and its
+tail (encode from files, validation, release) adds 1 to 4 s. At final, at low load (ARCHIVE 001, second pair, load about
+1.2), the loop took 436.8 s with `png` and 421.1 s streamed (+3.7 %), the tail 12.1 s and 3.6 s; the final `png` tail
+is 12 to 29 s. High and final are one run per mode per archive (two for final ARCHIVE 001) under varying load, so their
+figures are indications: high ARCHIVE 001 ran its `png` half at load 6.39 against 4.56, while ARCHIVE 002 and 003 at
+equal or lower load gave +3.5 % and +3.3 %. The first attempt's +20.6 % and +21.7 % at final (with a frame-copy watcher,
+and x264's AVX-512 code off only on the `png` side) are not reproduced.
+
+**Disk.** Every `png` run kept exactly 102 PNGs (`frameSet.count` = `released.frames` = the shot's `renderFrames`), the
+same byte count on every repeat, and released them once the shot verified. Per frame: 0.27 to 0.50 MB at draft (360×640
+RGBA), 0.60 to 1.09 MB at preview (540×960), 1.26 to 2.38 MB at high (810×1440), 2.14 to 4.11 MB at final (1080×1920);
+the plan's probe gave about 3.6 MB at final. The admission bound (`DISK_BOUNDS.frameBytesPerPixel`,
+2.4 bytes a pixel: 0.55, 1.24, 2.80 and 4.98 MB a frame) is above every set, whose averages reached 83 to 90 % of it;
+a 102-frame final shot is admitted at about 508 MB plus `reserveMB` (2048). The bound and the reserve are unchanged;
+`tests/estimate-disk.test.ts` checks the measured sets against the bound and the disk plan. With one worker the peak is
+one shot's set (420 MB here); the lowest free disk during any run was 3407 MB. `fae estimate` keeps counting the files a
+run leaves behind (shot MP4s, and Cycles frames, which no run releases): with the committed retention, kept Three.js
+frames are freed shot by shot and count in preflight's disk plan and the job admission only.
+
+**Frames inspected** (final, frame 51 decoded from each kept-frame intermediate, 1080×1920, byte-identical to the
+streamed file). ARCHIVE 001 S07: the cream receiver nameplate on the dark body, a blue-violet bloom above, the
+background in depth-of-field blur; the two small white wedges at the ends of the plate are still there (for the set's
+owner, not judged here). ARCHIVE 002 S01: the "SECTOR 7 / LIVE" monitor with four waveform traces, a soft glare and
+out-of-focus keys below. ARCHIVE 003 S01 (first look at this shot): two suited figures walking towards the camera in a
+dark room, the front one in a white hard hat holding a tablet with a green waveform; a thin dark vertical line runs from
+the hard hat down over the front figure's face to the chest (strap or harness geometry, or a clipping line; for the
+character's owner, not judged here). No black frame, tearing or missing texture in any of them.
+
+**The change.**
+- `config/render.json`: `frames.persist` `png` for draft, preview, high and final, and its `$comment`. The parsed
+  `RenderConfig` before and after differs only in `frames.persist` (52 keys compared; the schema drops `$comment`).
+- The schema defaults in `src/core/config.ts` stay `none` (its comment says why): they apply only to a configuration file
+  without the `frames` block or a tier it leaves out, that is one written before Part VI, which streamed. Every
+  production run reads the committed file, which names all four tiers, so the default never decides one; and a file
+  that does not mention frames should not start keeping them on disk (up to 508 MB a final shot by the bound).
+- Tests pin the shipped behaviour: `tests/pipeline-seams.test.ts` (the committed file keeps frames at every tier; a
+  file without the block, or a tier it leaves out, streams), `tests/shot-render-frames.test.ts` (a render without
+  `--frames` keeps the frames and gives the intermediate of `--frames none`), `tests/render-stage.test.ts` (every Three.js
+  job is admitted against the disk at the bound), `tests/estimate-disk.test.ts` (the measured sets), and the
+  preflight, register and render-stage tests that expect kept frames by default or pass `--frames none` where they test
+  the streamed path.
+- After the change, with no `--frames` option, a scratch copy of ARCHIVE 001 S07 rendered at draft and at preview
+  (`FAE_OPERATOR=claude-agent`, `--yes`, scratch copy deleted afterwards) recorded `frames.persist` `png` from the
+  config in its `render-config.json`, kept and released 102 frames (`frameSet.mode` `png`) and gave `84db4ef5…` and
+  `498ee675…`, the values above: the config takes the path the `--frames png` runs took.
+
+**Shot keys.** `frames.persist` is in no shot key (`visualShotKey` does not read it, and the kept-frame key is not part
+of a shot's key), so intermediates already in the cache stay valid. The key gate of X8 gives
+`bd4f9b11cbc3b35178a6b51f7e4b8eb44f15c9c03d1b72527efc2032d919c52d` after the change, equal to its reference. The run
+record's `renderConfig.hash` does include it, so runs after the change record another render-configuration hash; no code
+compares that hash to reuse anything.
+
+**Resume.** `FRAME_RESUME_CAPABLE.threejs` is unchanged: draft and final `true`, preview and high `false`. Keeping frames
+at preview and high therefore gives no mid-shot resume there: a shot interrupted part-way at those tiers leaves its
+partial set, and the next run discards it and renders the shot again from frame 0 (the log says `not resume-capable
+yet`, preflight lists the frames as not reused), and `render --shot S --frames a-b` is refused there. At draft and final
+an interrupted Three.js shot now resumes from its last recorded frame by default, behind the overlap canary. Making
+preview and high resume-capable needs the seek-determinism gate (`tests/frame-seek-determinism.test.ts`) at those tiers.
+
+**Not run.** The check covers one shot per archive per tier on one machine (AVX-512, ffmpeg 6.1.1-3ubuntu5, x264 164
+r3108, SwiftShader): byte identity holds per ffmpeg build, and since both encodes now take the same arguments it is
+expected on other machines too, but that was not measured. High and final overheads rest on one or two runs per mode.
+No whole film was rendered with kept frames for this amendment. The seek-determinism gate at preview and high was not
+run. Scenario G and the QC-verdict-stability gate were not run again on render 2.6.1; the encode-equivalence,
+render-stage-parity, shot-render-frames and frame-seek-determinism gates passed at `a52000f` (36 of 36 tests).

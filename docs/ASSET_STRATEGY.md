@@ -94,8 +94,9 @@ Stage III Part VI (global stage 4) gave every film a place and a record; the fil
   approved version has a delivery whose retrieval was verified: `automated` (a program checked the manifest and
   decoded the film) or `user-confirmed` (a person retrieved and played it). A `staged` or `sent` delivery is not a
   retrieval.
-- **Kept frames.** `config/render.json` `frames.persist` is `none` for every tier: Three.js frames are piped into the
-  encoder, not kept. When a tier keeps them (`png`, or `--frames png` for one run), `frames.retain` says how long:
+- **Kept frames.** `config/render.json` `frames.persist` is `png` for every tier since 2026-12-21 (ADR-037, amendment
+  2026-12-21): Three.js frames are written as PNG files under `output/<id>/frames/` (git-ignored) and the shot is
+  encoded from them; `--frames none` pipes them into the encoder for one run. `frames.retain` says how long they stay:
   `until-shot-verified` (the default) releases a shot's frames once its encode is verified; `until-delivered` and
   `always` keep more. The default retention for final quality is the owner's open decision P6-O3
   ([engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md)); the recommendation is

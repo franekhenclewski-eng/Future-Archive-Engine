@@ -6,6 +6,10 @@ ends `interrupted` instead of retrying, then `failed`), the temporary files of e
 new preflight checks, a new `fae clean` command and a new evidence file per run (`render-report.json`). The behaviour
 changes are listed under "Behaviour changes".
 
+*Amendment (2026-12-21, WP11):* kept frames are on at every tier since 2026-12-21 (`frames.persist` `png`, ADR-037,
+amendment 2026-12-21), so every Three.js shot job is now admitted against the free disk at the frame bound plus
+`reserveMB`, and a shot's frames are released once its encode is verified (`until-shot-verified`).
+
 ## Problem
 
 Frame persistence (docs/production/adr/ADR-037-frame-persistence.md) keeps PNG frames on disk, and a final film keeps a
