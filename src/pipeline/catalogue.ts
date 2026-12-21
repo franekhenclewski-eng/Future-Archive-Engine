@@ -534,14 +534,30 @@ export function storedPath(file: string): string {
 }
 
 /**
- * The file a stored path names in the output directory. A catalogue is committed and may come from anywhere, so a path
- * that is absolute, has a backslash or a drive letter, or leaves the output directory (`..`) is refused.
+ * The file a stored path names in the output directory (`root`, default this run's). A catalogue is committed and may
+ * come from anywhere, so a path that is absolute, has a backslash or a drive letter, or leaves the output directory
+ * (`..`) is refused.
  */
-export function resolveStoredPath(stored: string): string {
+export function resolveStoredPath(stored: string, root: string = paths.output): string {
   const parts = typeof stored === 'string' ? stored.split('/') : [];
   if (!parts.length || /^[A-Za-z]:/.test(stored) || stored.includes('\\') || parts.some((p) => p === '' || p === '.' || p === '..'))
     throw new Error(`catalogue path ${JSON.stringify(stored)} is not a relative path inside the output directory`);
-  return path.join(paths.output, ...parts);
+  return path.join(root, ...parts);
+}
+
+/**
+ * The output directory version `e` was registered in, which its stored paths are relative to: its recorded `outputRoot`
+ * where that is a directory of this checkout (recordedPath writes an output directory inside the checkout relative to
+ * it), else this run's output directory, as before (no `outputRoot`; `$FAE_OUTPUT_DIR`, which names this run's; a
+ * directory that is not here). Two output directories on one projects tree each keep their own versions (X19 O5).
+ */
+export function outputRootOf(e: Pick<CatalogueEntry, 'outputRoot'>): string {
+  const recorded = e.outputRoot;
+  if (!recorded || path.isAbsolute(recorded) || /^(\$FAE_OUTPUT_DIR|~)(?:[\\/]|$)/.test(recorded)) return paths.output;
+  const root = resolveRecordedPath(recorded);
+  const rel = path.relative(paths.root, root);
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) || root === path.resolve(paths.output)) return paths.output;
+  return fs.statSync(root, { throwIfNoEntry: false })?.isDirectory() ? root : paths.output;
 }
 
 /** A version number as a command gives it: `7`, `v7` or `v0007`. */
@@ -1047,6 +1063,8 @@ export interface VersionVerification {
   status: CatalogueStatus;
   /** the version directory (stored form), if it has one */
   dir?: string;
+  /** the output directory its files were looked for in, as records write it, when it is not this run's (outputRootOf) */
+  root?: string;
   /** every output is on disk */
   present: boolean;
   outputs: OutputCheck[];
@@ -1130,12 +1148,24 @@ export async function verifyVersion(id: string, version?: number, o: { decode?: 
   const versions: VersionVerification[] = [];
   const presentChanged: CatalogueVerification['presentChanged'] = [];
   for (const e of entries) {
-    const v: VersionVerification = { version: e.version, quality: e.quality, status: e.status, dir: versionDirOf(e), present: true, outputs: [], validations: [], failures: [] };
+    // its files are where it was registered: another output directory's run neither hides nor stands in for them
+    const root = outputRootOf(e);
+    const v: VersionVerification = {
+      version: e.version,
+      quality: e.quality,
+      status: e.status,
+      dir: versionDirOf(e),
+      ...(root !== paths.output ? { root: recordedPath(root) } : {}),
+      present: true,
+      outputs: [],
+      validations: [],
+      failures: [],
+    };
     const film = filmOf(e);
     for (const out of e.outputs) {
       let file: string;
       try {
-        file = resolveStoredPath(out.path);
+        file = resolveStoredPath(out.path, root);
       } catch (err) {
         v.outputs.push({ kind: out.kind, path: out.path, status: 'invalid', detail: (err as Error).message });
         continue;
@@ -1181,7 +1211,7 @@ export async function verifyVersion(id: string, version?: number, o: { decode?: 
     for (const x of v.validations) if (!x.ok) v.failures.push(`${x.kind}: validation failed (${x.failed.join(', ')}): ${x.problems.slice(0, 400)}`);
     if (version !== undefined && film && v.outputs.find((x) => x.path === film.path)?.status === 'missing')
       v.failures.push(`the film of v${e.version} is not present (pruned, or made in another container)`);
-    const dir = v.dir && resolveStoredPath(v.dir);
+    const dir = v.dir && resolveStoredPath(v.dir, root);
     if (dir && fs.existsSync(path.join(dir, 'manifest.json'))) {
       const pkg = verifyDelivery(dir);
       const sha256Match = fileSha256(path.join(dir, 'manifest.json')) === e.manifestSha256;

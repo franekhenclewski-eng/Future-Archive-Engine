@@ -152,7 +152,7 @@ export function verificationLines(r: CatalogueVerification): string[] {
     lines.push(
       `${bad ? '✗' : '✓'} ${versionTag(v.version)} ${v.quality} (${v.status}): ${v.outputs.filter((o) => o.status === 'ok').length}/${v.outputs.length} file(s) match${missing ? `, ${missing} not present` : ''}${
         v.validations.length ? `; validated: ${v.validations.map((x) => `${x.kind} ${x.ok ? 'ok' : 'FAILED'}`).join(', ')}` : ''
-      }${v.manifest ? `; manifest ${v.manifest.problems.length || !v.manifest.sha256Match ? 'DIFFERS' : 'ok'}` : ''}`,
+      }${v.manifest ? `; manifest ${v.manifest.problems.length || !v.manifest.sha256Match ? 'DIFFERS' : 'ok'}` : ''}${v.root ? ` (in ${v.root}, where it was registered)` : ''}`,
     );
     for (const f of v.failures) lines.push(`    ${f}`);
   }

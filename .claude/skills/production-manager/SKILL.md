@@ -37,7 +37,9 @@ editing master is `<film>.master.mov` beside the film.
 `projects/<id>/catalogue.json` (committed). The protected ARCHIVE films use `output/<id>/catalogue.local.json` instead,
 untracked. Per quality other than final, the 5 newest versions keep their files (`DRAFT_HISTORY_KEEP`); an older one is
 pruned unless it is pinned (approved, or delivered at least once). Finals are never pruned. `fae catalogue list|show`
-reads it, `fae catalogue verify <id> [v<n>]` re-hashes a version. New runs no longer write `output/<id>/history/`
+reads it, `fae catalogue verify <id> [v<n>]` re-hashes a version (in the output directory it was registered in, when
+that is a directory of the checkout; else in this run's). A cached re-run makes a new version, also of the same bytes:
+versions are runs' results. New runs no longer write `output/<id>/history/`
 (`src/pipeline/draft-history.ts` is legacy: `fae status` still lists what older runs left there). Like all of
 `output/`, version files do not survive the container; `production.json` and a committed `catalogue.json` do.
 

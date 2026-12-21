@@ -119,6 +119,14 @@ X18 and the draft of X20), and the documentation package itself.
     with `withoutLocalPaths` over the check details and the Markdown; `qc/report.json` keeps the absolute paths (the
     delivery of the last film checks the film it names). Versions registered before keep their reports. New cases in
     `tests/deliver-version.test.ts` and `tests/deliver.test.ts`.
+  - **`fae catalogue verify` looks for a version's files where it was registered.** With two output directories on
+    one projects tree (X19's R1 in `out/`, its repeat in `out-repeat/`), verify from either found the other's versions
+    not present and wrote their `present` flags false, although each entry records its `outputRoot`. It now resolves
+    each version in its recorded output directory when that is a directory inside the checkout (`outputRootOf`), else
+    in this run's as before (no `outputRoot`, `$FAE_OUTPUT_DIR`, a directory that is not there), and says so (`(in
+    <root>, where it was registered)`). A cached re-run that registers a new version of byte-identical files is the
+    catalogue's design (ADR-040: versions are runs' results, not distinct byte strings), now noted there with X19's
+    case. New case in `tests/catalogue.test.ts`.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
   2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2. Each engine's changelog in `docs/engines/<id>.md` says what its version
   covers; `npm run fae -- engines` prints them.
