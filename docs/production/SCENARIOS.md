@@ -338,10 +338,14 @@ refused). A generated body's identity hash depends on the output directory (the 
 | Cycles asset pins | `9121b649cfd1be7c` | `9121b649cfd1be7c` | `9121b649cfd1be7c` | equal |
 
 By the rule of §10.2 the runtime bundle and the adapter source differ, so the measurements M1–M5 of RENDERERS.md have
-to run again at this head; X19 did not run them. Every cached Cycles shot renders again on its next produce (the
-adapter hash is in the Cycles cache key). The shot keys of the thirteen committed specifications are unchanged: the
+to run again at this head; X19 did not run them. X20 ran them at a92e2de, which contains f903f9d (RENDERERS.md §10.1
+and §10.2: suite run `20261221-035706`, exit code 0, every property with its earlier status, all ten parity gaps
+*known*, the reference check 12 of 12 *matches*, no figure moved beyond the build noise); the *Value* column of §10.2
+now holds the fingerprints above. Every cached Cycles shot renders again on its next produce (the adapter hash is in
+the Cycles cache key). The shot keys of the thirteen committed specifications are unchanged: the
 key gate (13 specifications, 608 shot keys, 416 lines) gives sha256
-`bd4f9b11cbc3b35178a6b51f7e4b8eb44f15c9c03d1b72527efc2032d919c52d` at `e05a781`, `f903f9d` and `37c6aac`.
+`bd4f9b11cbc3b35178a6b51f7e4b8eb44f15c9c03d1b72527efc2032d919c52d` at `e05a781`, `f903f9d` and `37c6aac`, and at
+`a92e2de` (X20).
 
 ## 12. What the six sheets show (agent inspection)
 
@@ -404,7 +408,7 @@ The first seven rows are X19's open items O1 to O7, in that order. The X19 follo
 test that fails on the code before it (CHANGELOG, "X19 follow-up fixes"): O1 `dee8083`, O2 `be06736`, O3 `1d27630`,
 O4 `cf16d83`, O5 `12cf7e3` (a cached re-run's new version of identical bytes is the catalogue's design, ADR-040), O6
 `5f6d762`, O7 `9ad531d`. What O1 leaves open is in [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md), "Blender
-processes". The rows from V001 on are open.
+processes". The rows from V001 on are open, except the last one, which X20 closed (RENDERERS.md §10.2).
 
 | Item | Owner | Reproduce |
 |---|---|---|
@@ -421,4 +425,4 @@ processes". The rows from V001 on are open.
 | The Cycles press in `testbed-hybrid-control` S03 is hidden by the foreground monitor | owner (staging; the spec was kept so that X14's M1 still holds) | V004 |
 | The Cycles carry hangs the tablet about 25° off vertical | owner decision on the contract, then the Cycles adapter or the interaction contract | V005, §9 |
 | The emergency key sits above the ceiling; Cycles blocks it, Three.js does not | look rigs and renderer parity (`src/core/look/lighting.ts`) | §10 |
-| M1–M5 of RENDERERS.md must run again for the new bundle and adapter hashes | renderer record | §11 |
+| M1–M5 of RENDERERS.md must run again for the new bundle and adapter hashes (done: X20 ran them at a92e2de, suite run `20261221-035706`) | renderer record | §11 |

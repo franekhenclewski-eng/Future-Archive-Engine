@@ -64,6 +64,22 @@ X18, X19 and the draft of X20), and the documentation package itself.
   `tests/architecture-map.test.ts` fail when a committed copy is out of date.
   [docs/architecture/CROSS_STAGE_ACCEPTANCE.md](docs/architecture/CROSS_STAGE_ACCEPTANCE.md) lists E1–E8 and the
   acceptance rows with their commands; every result is still "pending: final head".
+- **Renderer record re-baselined at a92e2de (X20).** Two fingerprints that
+  [RENDERERS.md](docs/production/RENDERERS.md) §10.2 compares had moved since X14: the runtime bundle to
+  `aea9bf3649d1a0ef` (the vite 8.4.4 / rolldown 1.5.0 update; the bundle's source did not change) and
+  `cyclesSourceHash` to `7890af2b41cff3ef` (`f903f9d`); the Cycles asset pins stayed `9121b649cfd1be7c`. So M1–M5 ran
+  again: `renderer-compare.ts --quick` without `--reuse`, run `20261221-035706`, 191 min, load 9.13 → 3.91. Exit code
+  0; every property of §3 has the status of X14's suite run; both parity runs are *acceptable* with all ten gaps
+  *known* (four S02 values moved in the third decimal); the reference check matches 12 of 12 scenes. The value moves
+  trace to identity models and Blender scene builds made afresh, which are not byte-identical from build to build, not
+  to the code. M5's frames cost more on a loaded 2.10 GHz host (Cycles sums +38 % and +42 %) with byte-identical
+  contracts and pixel-identical Cycles frames for S01, S04 and S05, so M5's 5.0.1 cost table stays. RENDERERS.md §3,
+  §4.1 (an X20 column), §4.2, §5, §9, §10.1 and §10.2, [PERFORMANCE.md](docs/PERFORMANCE.md),
+  [RENDER_BASELINE.md](docs/RENDER_BASELINE.md), [REFERENCE_SCENES.md](docs/REFERENCE_SCENES.md) and
+  [SCENARIOS.md](docs/production/SCENARIOS.md) §11 and §15 record it; `docs/benchmarks/history.jsonl` gains the five
+  history lines of the suite and its steps; `tests/renderers-record.test.ts` checks the X20 column against them and the
+  §10.2 *Value* column against the suite run that §3 cites. Sheet descriptions are agent inspection, not the owner's
+  acceptance.
 - **Scenario evidence A–F (X19):** [docs/production/SCENARIOS.md](docs/production/SCENARIOS.md) records scenario runs
   R0–R4 on scratch copies of seven testbeds (preview, draft and high tiers; no ARCHIVE film and no final-tier film),
   with six contact sheets in `docs/production/scenarios/` and the Part VI visual evidence register

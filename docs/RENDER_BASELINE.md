@@ -145,6 +145,14 @@ faster), so Cycles 5.0.1 costs the same per frame as 4.5.17. The Three.js next f
 and its reading are in [production/RENDERERS.md](production/RENDERERS.md) §5.2; the tables above stay as measured on
 4.5.17.
 
+X20 ran M5 again at a92e2de (run `20261221-065716`, 2026-12-21, the last step of the suite run `20261221-035706`; load
+3.75 → 3.91 over the step after three hours of the suite beside other work, on a host reported at 2.10 GHz). The frames
+cost more in all but one case (S01's Cycles next frame, 47.06 → 42.25 s): the Cycles first-frame sum 185.3 → 264.0 s
+(+42 %), the next-frame sum 189.0 → 260.3 s (+38 %), the Three.js next frames +37 to +62 %. The five scene contracts are byte-identical to M5's and the Cycles frames of S01, S04 and S05
+pixel-identical (S02 and S03, which draw rebuilt identity models, at 67–74 dB), so the rise is the machine, not the
+code. Blender's peak memory is within 1 % of M5's. The M5 figures above stay the 5.0.1 cost record; a quiet re-run was
+not done (NOT TESTED).
+
 ## Limitations of this baseline
 
 - One frame per shot at preview quality: no motion, no final-quality features (AO, Cycles `final` profile).
