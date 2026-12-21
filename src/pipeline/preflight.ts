@@ -42,7 +42,7 @@ import { runtimeBuildCurrent } from '../engines/render/host/index.js';
 import { validateSpec } from '../engines/story/index.js';
 import { castCharacter, PRODUCTION_RENDERERS_DRAW_APPEARANCE } from '../engines/character/index.js';
 import { findBlender, identityAsset, identityAssetReady, type BlenderRole } from '../engines/cycles/index.js';
-import { getProvider, voiceRecordings } from '../engines/audio/index.js';
+import { KOKORO_VOICES, getProvider, voiceRecordings } from '../engines/audio/index.js';
 import { MODELS, modelCached } from '../integrations/models/index.js';
 import { STAGES, type FrameRange, type PreflightFinding, type PreflightOutcome, type StageName } from './run-context.js';
 import { decideRun } from './policy.js';
@@ -1060,6 +1060,19 @@ export async function preflight(
     if (!scoped('audio.narration', 'audio', 'audio')) return;
     if (audio === 'none') {
       add({ id: 'audio.narration', area: 'audio', severity: 'info', detail: 'not needed: --audio none' });
+      return;
+    }
+    // a voice belongs to its provider: a run switched to Kokoro (--narration kokoro) keeps the spec's voice, and Kokoro
+    // refuses one that is not its own in the audio stage, after the render (the validator checks the spec's provider)
+    if (provider === 'kokoro' && provider !== spec.voice.provider && narrationLineIds(spec).length && !Object.hasOwn(KOKORO_VOICES, spec.voice.voice)) {
+      add({
+        id: 'audio.narration',
+        area: 'audio',
+        severity: 'error',
+        subject: provider,
+        detail: `voice "${spec.voice.voice}" (the spec's voice.voice, a ${spec.voice.provider} voice) is not a Kokoro voice: --narration kokoro keeps it, and the audio stage would fail after the render`,
+        remedy: 'set voice.provider to "kokoro" and voice.voice to a Kokoro voice in the spec (the series narrator in config/series.json; npm run fae -- voices lists them)',
+      });
       return;
     }
     const r = await probes.narration(provider, idOk ? projectDir(projectId) : undefined, spec);
