@@ -253,23 +253,57 @@ export function outputTail(text: string, max: number, sep = '\n'): string {
 export const ELISION = ' … ';
 
 /**
+ * What ends a word for headAndTail: whitespace, else also a delimiter around a path in tool output (a quote, `,`, `;`,
+ * a bracket, `|`, `=`; not `:`, which `file:` and `C:` put before one). withoutLocalPaths recognises a whole path that
+ * a part starts or ends with at either.
+ */
+const WORD_ENDS = [/\s/, /[\s'"\x60=;,()[\]{}<>|]/] as const;
+
+/** The word of `text` that index `at` falls in, [start, end) between two word ends; [at, at] when `at` is between words. */
+function wordAround(text: string, at: number, end: RegExp): [number, number] {
+  const edge = (i: number) => i <= 0 || i >= text.length || end.test(text[i - 1]!) || end.test(text[i]!);
+  let s = at;
+  let e = at;
+  while (!edge(s)) s--;
+  while (!edge(e)) e++;
+  return [s, e];
+}
+
+/**
+ * Where headAndTail cuts near `at` for a part of `room` characters: at the edge of the word `at` falls in, the next (a
+ * tail's start, forward) or the previous (a head's end, `back`), when that edge is within half the room: of the word
+ * between whitespace, else of the word between delimiters (JSON). Further away, at that edge only when the word holds a
+ * path (a path cut in two is not recognised by withoutLocalPaths); else, in a long word with no path in it (an encoded
+ * blob, a long name), at `at` itself, as a plain slice cuts: an edge further away would lose most of the part, or all
+ * of it.
+ */
+function cutNear(text: string, at: number, room: number, back = false): number {
+  let word: [number, number] = [at, at];
+  for (const end of WORD_ENDS) {
+    word = wordAround(text, at, end);
+    const to = back ? word[0] : word[1];
+    if (Math.abs(to - at) <= room / 2) return to;
+  }
+  return /[\\/]/.test(text.slice(word[0], word[1])) ? word[back ? 0 : 1] : at;
+}
+
+/**
  * A long message for a bounded record: at most `max` characters, its start (up to a third) and its end with ELISION
  * between them. A tool's error usually comes last (a Python exception after its traceback, which a Blender failure
  * message ends with) and what failed comes first (shot, exit code): keeping only the start loses the error. Each part
- * is cut at whitespace, never inside a word, so a path is never cut in two (withoutLocalPaths would not recognise the
- * part left, and a home directory's name could stay in a record); the room a cut frees at the end goes to the start.
+ * is cut between words (whitespace or a delimiter, cutNear), so a path is never cut in two (withoutLocalPaths would
+ * not recognise the part left, and a home directory's name could stay in a record); the room a cut frees at the end
+ * goes to the start. Only a long word with no path in it is cut inside, where its edge is more than half a part's room
+ * away: a message with no whitespace (a long token, JSON) keeps its start and its end.
  */
 export function headAndTail(text: string, max: number): string {
   if (text.length <= max) return text;
   const room = max - ELISION.length;
   if (room <= 0) return outputTail(text, max, ' ');
-  let from = text.length - (room - Math.floor(room / 3));
-  if (!/\s/.test(text[from - 1]!)) {
-    const word = text.slice(from).search(/\s/);
-    from = word < 0 ? text.length : from + word + 1;
-  }
-  const tail = text.slice(from).trimStart();
-  const head = text.slice(0, room - (text.length - from) + 1).replace(/\s*\S*$/, '');
+  const tailRoom = room - Math.floor(room / 3);
+  const tail = text.slice(cutNear(text, text.length - tailRoom, tailRoom)).trimStart();
+  const headRoom = room - tail.length;
+  const head = text.slice(0, cutNear(text, headRoom, headRoom, true)).trimEnd();
   return `${head}${ELISION}${tail}`;
 }
 

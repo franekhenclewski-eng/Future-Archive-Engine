@@ -21,7 +21,7 @@ import path from 'node:path';
 import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline, type Timeline } from '../core/timeline.js';
 import { Logger } from '../core/logger.js';
-import { bindOutputOrigin, outDir, projectDir, withoutLocalPaths } from '../core/paths.js';
+import { bindOutputOrigin, headAndTail, outDir, projectDir, withoutLocalPaths } from '../core/paths.js';
 import { QUALITY, QUALITY_VERSIONS, assertDeliveryProfile, profileHash } from '../engines/render/index.js';
 import { loadRecord, loadSpec, markInterruptedRuns, recordRunEndSync, recordedHost, updateRecords, type HistoryEntry, type RunStatus } from './production.js';
 import { DIR_LOCK_FILE, dirLockHolder, withDirLock, type DirLockOwner } from './dir-lock.js';
@@ -440,7 +440,7 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       sample(true);
       const msg = (e as Error).message;
       // production.json is committed: tool messages there name no local directory (state.json and the log keep them)
-      entry.stages[name] = { status: 'failed', seconds: (Date.now() - t0) / 1000, detail: withoutLocalPaths(msg).slice(0, 500) };
+      entry.stages[name] = { status: 'failed', seconds: (Date.now() - t0) / 1000, detail: headAndTail(withoutLocalPaths(msg), 500) };
       state.stages[name] = { status: 'failed', at: new Date().toISOString(), detail: msg.slice(0, 500) };
       saveState(state);
       log.error(`stage ${name} failed`, { error: msg.slice(0, 2000) });
@@ -617,10 +617,10 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       const reason: unknown = controller.signal.reason;
       const req = readCancelRequest(cancelFile) ?? (e instanceof RunAbortedError ? e.cancel : undefined) ?? (reason instanceof RunAbortedError ? reason.cancel : undefined);
       if (req) settle('cancelled', `cancelled by ${req.by}${req.reason ? ` (${req.reason})` : ''}`, { cancel: { ...req }, error: msg.slice(0, 1000) });
-      else if (controller.signal.aborted) settle('interrupted', `aborted: ${msg.slice(0, 500)}`, { error: msg.slice(0, 1000) });
+      else if (controller.signal.aborted) settle('interrupted', `aborted: ${headAndTail(msg, 500)}`, { error: msg.slice(0, 1000) });
       // a full disk is not the run's fault: interrupted, so that `fae resume` (once space is freed) and the queue pick it up
       else if (isDiskFull(e)) settle('interrupted', diskReason(e, msg), { error: msg.slice(0, 1000) });
-      else settle('failed', msg.slice(0, 500), { error: msg.slice(0, 1000) });
+      else settle('failed', headAndTail(msg, 500), { error: msg.slice(0, 1000) });
     }
     res = result(entry.status as RunResult['status']);
   }

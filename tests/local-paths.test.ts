@@ -318,19 +318,65 @@ describe('headAndTail: the start and the end of a long message, never cut inside
     expect(kept.split(ELISION)).toHaveLength(2);
   });
 
-  it('never cuts a word (a path) in two: each part starts and ends at whitespace of the message', () => {
+  /** a cut between `a` and `b` falls between words: at whitespace or a delimiter around a path (or an end) */
+  const between = (a: string, b: string) => /[\s'"\x60=;,()[\]{}<>|]$|^$/.test(a) || /^[\s'"\x60=;,()[\]{}<>|]|^$/.test(b);
+
+  it('never cuts a word (a path) in two: each part starts and ends between words of the message', () => {
     for (const max of [80, 120, 200, 333, 499, 500, 640, r2g.length - 1]) {
       const kept = headAndTail(r2g, max);
       expect(kept.length, `max ${max}`).toBeLessThanOrEqual(max);
       const [head, tail] = kept.split(ELISION);
       expect(r2g.startsWith(head!), `max ${max}`).toBe(true);
       expect(r2g.endsWith(tail!), `max ${max}`).toBe(true);
-      // the cuts fall at whitespace: the word after the head and the word before the tail are whole
-      expect(/^\s|^$/.test(r2g.slice(head!.length)), `max ${max}: head ends inside a word`).toBe(true);
-      expect(/\s$|^$/.test(r2g.slice(0, r2g.length - tail!.length)), `max ${max}: tail starts inside a word`).toBe(true);
+      // the cuts fall between words: the word after the head and the word before the tail are whole
+      expect(between(head!, r2g.slice(head!.length)), `max ${max}: head ends inside a word`).toBe(true);
+      const before = r2g.slice(0, r2g.length - tail!.length);
+      expect(between(before, tail!), `max ${max}: tail starts inside a word`).toBe(true);
       // a path is kept whole or not at all, so withoutLocalPaths rewrites what is left
-      for (const p of kept.match(/\/srv\S*/g) ?? []) expect([`"${script}",`, `'${script}',`].map((q) => q.slice(1))).toContain(p);
+      for (const p of kept.match(/\/srv[^\s'"]*/g) ?? []) expect(p, `max ${max}`).toBe(script);
     }
+  });
+
+  // Regression (review of X19 O6): a cut inside a run with no whitespace moved the tail to the end of the message and
+  // cut the head back to its last whitespace, so a message with none kept nothing but the elision (' … '), and a Blender
+  // or JSON error with none after its prefix kept only the prefix ('blender failed for S01 (exit 1): … ').
+  it('a message with no whitespace (a long token, JSON) keeps its start and its end', () => {
+    const token = Array.from({ length: 60 }, (_, i) => `t${String(i).padStart(2, '0')}abcdef`).join(''); // 600, no delimiter
+    for (const text of [token, `Error: ${token}`]) {
+      const kept = headAndTail(text, 500);
+      expect(kept.length, text.slice(0, 10)).toBe(500);
+      const [head, tail] = kept.split(ELISION);
+      expect(text.startsWith(head!) && head!.length, text.slice(0, 10)).toBeGreaterThan(150);
+      expect(text.endsWith(tail!) && tail!.length, text.slice(0, 10)).toBeGreaterThan(300);
+      expect(tail!.endsWith('t59abcdef')).toBe(true);
+    }
+    const file = '/srv/fae/output/x/qc/continuity.json';
+    const json = JSON.stringify({ shot: 'S01', file, frames: Array.from({ length: 90 }, (_, i) => `f${i}`), error: 'TypeError:object' });
+    const message = `blender failed for S01 (exit 1): ${json}`;
+    const kept = headAndTail(message, 500);
+    expect(message.length).toBeGreaterThan(600);
+    expect(kept.length).toBeLessThanOrEqual(500);
+    expect(kept.length, 'nearly all of the room is used').toBeGreaterThan(480);
+    const [head, tail] = kept.split(ELISION);
+    expect(head!.startsWith(`blender failed for S01 (exit 1): {"shot":"S01","file":"${file}"`)).toBe(true);
+    expect(tail!.endsWith('"error":"TypeError:object"}')).toBe(true);
+    // cut between JSON's words: at its delimiters, never inside the path
+    expect(between(head!, message.slice(head!.length))).toBe(true);
+    expect(between(message.slice(0, message.length - tail!.length), tail!)).toBe(true);
+  });
+
+  it('cuts a long word with no path in it, never one with a path: that is left out whole', () => {
+    const blob = 'A1b2C3d4'.repeat(80); // 640 characters: no whitespace, no delimiter, no path separator
+    const kept = headAndTail(`frame 12: ${blob} rejected`, 500);
+    expect(kept.length).toBe(500);
+    expect(kept.startsWith(`frame 12: ${blob.slice(0, 100)}`)).toBe(true);
+    expect(kept.endsWith(`${blob.slice(-300)} rejected`)).toBe(true);
+    const long = `/srv/fae/${'deep/'.repeat(80)}scene.blend`; // 420 characters: longer than a part
+    const paths = headAndTail(`cannot open ${long} for S01: ${'x '.repeat(200)}${long} missing`, 500);
+    expect(paths.length).toBeLessThanOrEqual(500);
+    for (const p of paths.match(/\/srv\S*/g) ?? []) expect(p).toBe(long);
+    expect(paths.startsWith('cannot open')).toBe(true);
+    expect(paths.endsWith('missing')).toBe(true);
   });
 });
 
