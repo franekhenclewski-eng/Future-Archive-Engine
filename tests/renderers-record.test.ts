@@ -2,16 +2,17 @@
  * The renderer record of Part VI (docs/production/RENDERERS.md) against the data it reports on: the six closing records
  * of brief §4.6 are there, every candidate role of brief §4.3 is answered, the consistency table is the property table
  * of the comparison suite with the statuses its cited run wrote to the history, every known parity gap has its
- * recorded value, a Blender 4.5.17 value and a Blender 5.0.1 value with a verdict (the 5.0.1 value equal to the parity
- * history line of the run it cites), every run cited as written to the benchmark history is in
- * docs/benchmarks/history.jsonl with the Blender version the record gives it, the fingerprints the record states are
- * the ones its history runs recorded, and the contact sheets are few and small (docs/ASSET_STRATEGY.md). Pure: reads
- * files.
+ * recorded value, a Blender 4.5.17 value and a Blender 5.0.1 value with a verdict, when the record was made and at its
+ * last re-baseline (each equal to the parity history line of the run it cites; the re-baseline's verdict the category
+ * parity gives that value), every run cited as written to the benchmark history is in docs/benchmarks/history.jsonl
+ * with the Blender version the record gives it, the fingerprints the record states are the ones its history runs
+ * recorded (the current ones those of the suite run it cites, the earlier ones those of the runs before its last
+ * re-baseline), and the contact sheets are few and small (docs/ASSET_STRATEGY.md). Pure: reads files.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PARITY_LIMITS, parseKnownGaps } from '../src/engines/qc/index.js';
+import { PARITY_LIMITS, classifyMetric, parseKnownGaps } from '../src/engines/qc/index.js';
 import { RENDERER_PROPERTIES } from '../src/pipeline/renderer-comparison.js';
 
 const REPO = path.join(import.meta.dirname, '..');
@@ -127,6 +128,16 @@ describe('docs/production/RENDERERS.md', () => {
       const metrics = (line!.shots?.[g.shot] as Record<string, Record<string, number>> | undefined)?.[g.pair];
       expect(metrics?.[g.metric], id).toBeDefined();
       expect(metrics![g.metric].toFixed(3), id).toBe(now!.value.toFixed(3));
+      // the re-run at the head of the last re-baseline (§10.2): its value, from the history line of its run, and the
+      // category parity gives that value against the known gap (src/engines/qc/parity-verdict.ts, as src/cli/parity.ts
+      // classifies it)
+      const rerun = /^(\d+\.\d{3}) \((\d{8}-\d{6})\) (pass|known|resolved|regression|new)$/.exec(row![8]);
+      expect(rerun, `${id}: re-run value`).not.toBeNull();
+      const again = history.find((h) => h.kind === 'parity' && h.runId === rerun![2]);
+      expect(again?.software?.blender, `${id}: run ${rerun![2]} in docs/benchmarks/history.jsonl`).toBe('5.0.1');
+      const metricsAgain = (again!.shots?.[g.shot] as Record<string, Record<string, number>> | undefined)?.[g.pair];
+      expect(metricsAgain?.[g.metric]?.toFixed(3), id).toBe(rerun![1]);
+      expect(rerun![3], `${id}: re-run category`).toBe(classifyMetric(g.metric, metricsAgain![g.metric], PARITY_LIMITS[g.metric], g).category);
     }
   });
 
@@ -142,17 +153,35 @@ describe('docs/production/RENDERERS.md', () => {
   });
 
   it('states the fingerprints its runs measured, so a later head can tell whether the measurements still hold', () => {
-    const rows = Object.fromEntries(table('10.2 Fingerprints').map((r) => [r[0], r[1].replace(/`/g, '')]));
-    for (const k of ['runtime bundle', 'runtime source', 'Cycles adapter source', 'Cycles asset pins']) expect(rows[k], k).toMatch(/^[0-9a-f]{16}$/);
-    // every 5.0.1 history run the record cites measured these sources
+    // two value columns: the current one (what the suite run of §3 measured) and the earlier one (what the runs before
+    // the last re-baseline measured; the measurements that were not due again keep describing that code)
+    const fp = table('10.2 Fingerprints');
+    const now = Object.fromEntries(fp.map((r) => [r[0], r[1].replace(/`/g, '')]));
+    const earlier = Object.fromEntries(fp.map((r) => [r[0], r[2].replace(/`/g, '')]));
+    for (const k of ['runtime bundle', 'runtime source', 'Cycles adapter source', 'Cycles asset pins']) {
+      expect(now[k], k).toMatch(/^[0-9a-f]{16}$/);
+      expect(earlier[k], k).toMatch(/^[0-9a-f]{16}$/);
+    }
+    const facts = (h: HistoryLine) => ({
+      'runtime source': h.fingerprints?.threejsRuntime,
+      'Cycles adapter source': h.fingerprints?.cyclesAdapter?.source,
+      'Cycles asset pins': h.fingerprints?.cyclesAdapter?.assets,
+    });
+    // the suite run that §3 cites measured the current values
+    const section = md.slice(md.indexOf('## 3. What must match'), md.indexOf('## 4. Known differences'));
+    const suiteRun = /renderer-compare\.ts --quick`, run `(\d{8}-\d{6})`/.exec(section)?.[1];
+    const suite = history.find((h) => h.kind === 'renderer-compare' && h.runId === suiteRun);
+    expect(suite, `run ${suiteRun}`).toBeDefined();
+    for (const [k, v] of Object.entries(facts(suite!))) expect(v, `${suiteRun} ${k}`).toBe(now[k]);
+    // every 5.0.1 history run the record cites measured either the current or the earlier sources
     const cited = table('10.1 Runs')
       .filter((r) => /^yes\b/.test(r[4]) && r[3] === '5.0.1')
       .map((r) => history.find((h) => h.runId === r[2].replace(/`/g, ''))!);
     expect(cited.length).toBeGreaterThan(0);
     for (const h of cited) {
-      if (h.fingerprints?.threejsRuntime) expect(h.fingerprints.threejsRuntime, h.runId).toBe(rows['runtime source']);
-      if (h.fingerprints?.cyclesAdapter?.source) expect(h.fingerprints.cyclesAdapter.source, h.runId).toBe(rows['Cycles adapter source']);
-      if (h.fingerprints?.cyclesAdapter?.assets) expect(h.fingerprints.cyclesAdapter.assets, h.runId).toBe(rows['Cycles asset pins']);
+      const f = facts(h);
+      const era = f['Cycles adapter source'] === now['Cycles adapter source'] ? now : earlier;
+      for (const [k, v] of Object.entries(f)) if (v) expect(v, `${h.runId} ${k}`).toBe(era[k]);
     }
   });
 

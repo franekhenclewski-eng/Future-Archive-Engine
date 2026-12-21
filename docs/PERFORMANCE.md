@@ -186,5 +186,11 @@ review profile) repeated the S01 measurement: build without the cache 43.1 / 43.
 from the cache 13.2 s (hit); the character stage 41.4 → 11.5 s; the cached frame identical to the frame of the build
 that wrote it (RMSE 0); PSNR against the first build without the cache 48.6 dB for the second build and 81.1 dB for the
 cached one. The two-character S07 was not measured on 5.0.1 (NOT TESTED). On the reference suite (M5, run
-`20261218-234035`), Cycles 5.0.1 costs the same per frame as 4.5.17 within about 8 %. The tables and their reading are
-in [production/RENDERERS.md](production/RENDERERS.md) §5.2 and §5.3; the figures above for 4.5.17 stay as measured.
+`20261218-234035`), Cycles 5.0.1 costs the same per frame as 4.5.17 within about 8 %. X20 ran M5 again at a92e2de
+(run `20261221-065716`, 2026-12-21) on a 2.10 GHz host under load (1-minute load 3.75–9.13 at its suite's step
+boundaries, up to 11.4 in 30-s samples taken during the suite): the Cycles first-frame sum
+rose 42 % (264.0 s), the next-frame sum 38 % (260.3 s) and the Three.js next frames 37–62 %, with byte-identical scene
+contracts and pixel-identical Cycles frames for S01, S04 and S05, so the machine, not the code; the M5 figures stay the
+cost record.
+The tables and their reading are in [production/RENDERERS.md](production/RENDERERS.md) §5.2 and §5.3; the figures above
+for 4.5.17 stay as measured.
