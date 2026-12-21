@@ -112,6 +112,8 @@ records in [production/adr/](production/adr/README.md) (ADR-035 to ADR-049, also
 | [production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md) | Blender-dependent validation at the head: C10 and the gated tests (X4) |
 | [production/CHARACTER_CARRYOVER.md](production/CHARACTER_CARRYOVER.md) | the Part V carryover items measured again at the Part VI head (X10) |
 | [production/SCENARIO_H.md](production/SCENARIO_H.md) | scenario H: a film retrieved and played by the person it is delivered to (ADR-041) |
+| [production/SCENARIOS.md](production/SCENARIOS.md) | scenarios A–F: the evidence runs R0–R4 on scratch copies of seven testbeds, with verdicts, numbers, six sheets and handovers (X19) |
+| [production/evidence/part6-visual-evidence.json](production/evidence/part6-visual-evidence.json) | the visual evidence register of Part VI: every committed sheet with its finding and verdict, agent inspection only (X6 format, X19 entries); `npx tsx src/cli/visual-evidence.ts check docs/production/evidence/part6-visual-evidence.json` checks it |
 
 ## Decisions
 

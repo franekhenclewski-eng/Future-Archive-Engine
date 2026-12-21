@@ -96,9 +96,18 @@ members:
   broad shoulders);
 - the security officer uses `config/characters/testbed/testbed-security-heavy.json` (1.84 m, age 32, heavy, short legs).
 
-Both bodies pass C1 and C4 and fail C10 (relative). The first versions, aged 34 and 48, failed C4: the operator had
-2 new eyelash pairs, and the security officer had compressed seat edges (0.42). The production would have refused
-them. The ages were lowered rather than the gates.
+Both bodies pass C1 and C4. The first versions, aged 34 and 48, failed C4: the operator had 2 new eyelash pairs, and
+the security officer had compressed seat edges (0.42). The production would have refused them. The ages were lowered
+rather than the gates.
+
+C10 (relative) is reported, never refused. At the renders of 2026-12-06 below it was reported for both bodies. In
+package X19's run R2g (2026-12-20; provider `mh-skeletal@1.5.0` on Blender 5.0.1, generator sources
+`e3f1f614a8f48960`) only the operator's body fails it
+([../production/SCENARIOS.md](../production/SCENARIOS.md) §8). In that run's body reports the operator (request
+`f56baecc404eaba0`, geometry `df0cd86a9326875a`) passes 23 of the 24 C10 checks and fails `sit.newIntersections`,
+314 new intersections against the reference's 306; the security officer (request `0e1c8e2afb406ad4`, geometry
+`87785c9833a2f20c`) passes all 24. The run logs `C10 fails against its reference (reported, not refused)` for the
+operator only.
 
 Render (look-dev stills, both renderers):
 

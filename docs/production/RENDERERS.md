@@ -495,6 +495,16 @@ with the caches present, `d6b466db651deabe` without them).
 | Cycles adapter source | `a033cd3796728c8d` | `cyclesSourceHash()`; `fingerprints.cyclesAdapter.source` |
 | Cycles asset pins | `9121b649cfd1be7c` | `cyclesAssetPinsHash()`; `fingerprints.cyclesAdapter.assets` |
 
+*Note (2026-12-21, after package X19; not a re-baseline).* At the integration head two compared fingerprints differ
+from the table, which keeps the values M1–M5 measured. The runtime bundle is `aea9bf3649d1a0ef`: the Dependabot update
+to vite 8.4.4 and rolldown 1.5.0 changed what the bundler writes, not the bundle's source (X19 built the measured
+commit's source with the old and the new dependencies and got `0949dcaa9ee0637c` and `aea9bf3649d1a0ef`;
+[SCENARIOS.md](SCENARIOS.md) §11). `cyclesSourceHash` moved twice: to `83ed5e8e6913d032` (its value at e05a781) by
+037cc18 (stage labels), which changed only the module docstring of `builder.py`, then to `7890af2b41cff3ef` by f903f9d, which
+changed `render_contract.py` (the set export notes no longer overwrite the frame count; cycles 0.8.3). The Cycles asset pins
+are unchanged (`9121b649cfd1be7c`). By the rule above, M1–M5 are due to run again at the final head (package X20); until
+they do, §3 to §6 describe the code of the commits in §10.1.
+
 ### 10.3 How to re-check
 
 Every run of §10.1 but M12 is one command of the repository; run them on scratch copies of the testbeds (`FAE_PROJECTS_DIR`, `FAE_OUTPUT_DIR`

@@ -128,6 +128,12 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 - Remaining scene-specific gaps: S05's saturated red key (Cycles 0.31×, not the smoke), steam in-scattering in front
   of the figure (S08), bounce light in shadow (S09, S10) ([REFERENCE_SCENES.md](REFERENCE_SCENES.md),
   [ATMOSPHERE.md](ATMOSPHERE.md)).
+- The emergency look rig places its key spot at y 4.169 m, above the lab's 3.6 m ceiling. Cycles treats the ceiling as
+  an occluder, so the key never reaches the figure; in Three.js the ceiling casts no shadow map and the key lights the
+  room (Cycles only). Part VI package X19, run R3 on `testbed-lighting-matrix` S04 with the key alone: Cycles over
+  Three.js figure 0.36, no red-dominant figure pixel in Cycles against 24,294 of 46,189 in Three.js
+  ([production/SCENARIOS.md](production/SCENARIOS.md) §10; evidence V006, `defect`). It is a probable cause of the S05
+  red-key gap above; that link is not tested. Owner: look rigs (`src/core/look/lighting.ts`).
 - Rect lights cannot shadow in Three.js.
 
 ## Materials and atmosphere
@@ -474,7 +480,8 @@ path. The cross-stage list with owners is
   lighting and no per-object light linking; scenes are grouped by exact equality of the environment's params, and
   sequences only across cuts; the camera floor fact tests end points only. A character with a generated body, and the
   plan key, change with `FAE_OUTPUT_DIR`; so do the character contract and shot keys, which name `body.blend` by an
-  absolute path when the output directory is outside the checkout (W24).
+  absolute path when the output directory is outside the checkout (W24; X19 notes the same for the identity hash of
+  R2g's generated bodies, [production/SCENARIOS.md](production/SCENARIOS.md) §8).
 - **Level of detail.** Neither renderer has one (`lod-none`): every character is drawn at full detail. The visibility
   plan is computed but not used; the Cycles plan poses a standing proxy; the set and the other characters are not
   occluders; with a level camera, a steep high or low angle gives a farther fitted camera; unfitted samples are listed
@@ -486,7 +493,7 @@ path. The cross-stage list with owners is
   reported as not measured; `--resolve` is Three.js only; a track on one side of a cut lists the other value as
   `null`. In production QC, without a resolved `continuity.json` for the same spec and runtime bundle, the environment
   invariant and `sets` are reported as not tested. A generated-body member drawn procedurally by Three.js and built by
-  Cycles fails `continuity` and `cycles-identity`.
+  Cycles fails `continuity`.
 - **Report-only QC.** `cameraContinuity` (camera jumps) and `alphaStats` (the transparent share of kept RGBA frames)
   give no verdict until their activation gate is met; an `easeInExpo` dolly gives one rotation-jump finding.
   Gate G-B3 is reported, not enforced. The visual-QC coverage test finds QC check ids by matching patterns in the
@@ -503,13 +510,26 @@ path. The cross-stage list with owners is
     ([production/CHARACTER_CARRYOVER.md](production/CHARACTER_CARRYOVER.md)).
   - `src/pipeline/character-plan.ts` reads the test fixture `tests/fixtures/motion/makehuman-rig.json` (declared in
     `TEST_DATA_READS`); `readRigExport` does not check `rig.json` against a schema.
+  - At high quality the procedural suit and the body pass through each other on the S01 walk of
+    `testbed-temporal-reference` (X19 run R0, Three.js): jagged trouser patches above both boot tops and wisps at the
+    knee and elbow rings ([production/SCENARIOS.md](production/SCENARIOS.md) §12; evidence V003, `defect`). Owner:
+    character runtime, with owner review.
+  - **approval** In Cycles the carry grip hangs the tablet about 25° off vertical, its lower edge swung in across the
+    front of the thigh, where both Three.js panels (procedural and shared model) and [TABLET_GRIP.md](TABLET_GRIP.md)
+    hang it upright beside the thigh; the finger metrics equal the documented table, so the difference is the tablet's
+    attachment orientation (X19 run R4, `testbed-tablet-grip` S03; [production/SCENARIOS.md](production/SCENARIOS.md)
+    §9; evidence V005, `needs-owner-review`). Owner decision on the contract, then the Cycles adapter or the interaction
+    contract.
 - **Renderers** ([production/RENDERERS.md](production/RENDERERS.md)):
   - Blender 5.0.1 draws the helmet heads darker than 4.5.17 (classified, not explained; §4.1).
   - SwiftShader offers only 4× multisampling for the half-float target, so the preview tier's MSAA 2 is drawn as 4.
   - `bench-render` times the same clamped frame twice on shots shorter than 1.4 s.
   - Every backend gets its scene from the Three.js runtime (one Chromium slot per job); a backend's `settings()` is not
     read by the configuration record; the preflight backend summary reports every shot not drawn by Three.js as Cycles.
-  - Render cost and size estimates predate Blender 5.0.1 and the scene-build cache (W33, NEEDS_REPRODUCTION).
+  - The Cycles draft cost that `fae estimate` uses (`config/render-benchmarks.json`) is X19's shared-machine figure
+    on Blender 5.0.1 (7.86 s per frame, build 254.2 s for two characters, 1-minute load 3.38 to 8.80), not an isolated
+    benchmark; the Cycles frame and MP4 sizes (the only fields the preflight's disk plan reads) and the Three.js costs
+    are still the 2026-12-04 figures (W33, NEEDS_REPRODUCTION).
 - **Story and data.**
   - The validator accepts `@<prop>` targets that the runtime resolves only for `unit7` and note props; use
     coordinates (W26).

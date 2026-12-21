@@ -205,6 +205,13 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.8.3 — Stage III Part VI (global stage 4), package X19. Contract unchanged. `render_contract.py`: the two loops that
+  log the set's export notes reused `n`, the name of the shot's frame count, so every full-shot render of a set with
+  export notes (the lab interior) stopped at frame 0 with `TypeError: 'str' object cannot be interpreted as an
+  integer`; a partial render (`only`) and a set without notes were not affected. The loops use `note` (f903f9d;
+  `tests/cycles-contract-scope.test.ts`). The change moves the adapter source hash (`cyclesSourceHash`
+  `7890af2b41cff3ef`), which is in the Cycles cache key, so cached Cycles shots render again. The engine version is
+  not in the shot salt (`cyclesSalt`).
 - 0.8.2 — Stage III Part VI (global stage 4). Contract unchanged.
   - Kept frames through the shared frames library (WP4, ADR-037): `frames.json` of schema `fae.frames/2` with
     failed-frame records (`FRAME_ATTEMPTS`), the changed inputs of a discarded set logged, selected frames rendered

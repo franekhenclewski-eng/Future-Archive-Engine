@@ -1,6 +1,6 @@
 {
-  "machine": "cloud container, 4 vCPU Intel Xeon @ 2.30GHz, no GPU, Blender 4.5.17 (Cycles CPU), Chromium SwiftShader",
-  "measuredAt": "2026-12-04",
+  "machine": "cloud container, 4 vCPU Intel Xeon, no GPU, Chromium SwiftShader; Three.js rows at 2.30GHz; Cycles draft row on Blender 5.0.1 (Cycles CPU) at 2.10GHz on a shared machine, not an isolated benchmark (its Blender 4.5.17 figures are in its source)",
+  "measuredAt": "2026-12-04; Cycles draft 2026-12-20",
   "costs": [
     {
       "backend": "threejs",
@@ -24,14 +24,14 @@
     {
       "backend": "cycles",
       "quality": "draft",
-      "secondsPerFrame": 4.71,
-      "buildSeconds": 100,
+      "secondsPerFrame": 7.86,
+      "buildSeconds": 254.2,
       "characters": 2,
       "pixels": 186624,
       "samples": 8,
       "frameBytes": 213000,
       "mp4BytesPerSecond": 225000,
-      "source": "testbed-hybrid-control draft run 2 (2026-12-04, adapter 0.2.0, characters built before the set is imported): S03 (2 characters, 90 frames) 4.91 s/frame, build 100.5 s; S02 (1 walking character, 75 frames) 4.48 s/frame, build 59.9 s; frame-weighted mean 4.71 s/frame; build about 50 s per character; 324x576, 8 samples, denoised. PNG frames 213 kB each (S03, 19.2 MB for 90); shot MP4s 300 kB/s (S03) and 152 kB/s (S02). Run 3 (S02 after the step-timing fix): 4.55 s/frame, build 54.8 s. Run 1 with the old build order: build 270 s (S03) and 120 s (S02)"
+      "source": "Blender 5.0.1, shared-machine numbers, not an isolated benchmark: testbed-hybrid-control draft, package X19 run R2 (2026-12-20T18-35-01-153Z, docs/production/SCENARIOS.md §6), 4 threads Intel Xeon @ 2.10GHz shared with other agents' jobs (1-minute load 3.38 -> 8.80): S03 (2 characters, 90 frames) 8.64 s/frame, build 254.2 s; S02 (1 character, 75 frames) 6.93 s/frame, build 91.4 s; frame-weighted 7.86 s/frame; the two S03 resumes with the build cache 10.36 and 10.05 s/frame, builds 225.4 and 135.5 s; 324x576, 8 samples, denoised. Frame and MP4 sizes were not measured again: they are the 4.5.17 figures below. Before, Blender 4.5.17 on 2026-12-04 (Intel Xeon @ 2.30GHz): testbed-hybrid-control draft run 2 (adapter 0.2.0, characters built before the set is imported): S03 (2 characters, 90 frames) 4.91 s/frame, build 100.5 s; S02 (1 walking character, 75 frames) 4.48 s/frame, build 59.9 s; frame-weighted mean 4.71 s/frame; build about 50 s per character. PNG frames 213 kB each (S03, 19.2 MB for 90); shot MP4s 300 kB/s (S03) and 152 kB/s (S02). Run 3 (S02 after the step-timing fix): 4.55 s/frame, build 54.8 s. Run 1 with the old build order: build 270 s (S03) and 120 s (S02)"
     }
   ],
   "gpuAssumption": {

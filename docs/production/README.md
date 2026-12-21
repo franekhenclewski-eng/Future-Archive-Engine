@@ -27,13 +27,17 @@ Part VI record of the physics engine and lives with its records
 | [BLENDER_VALIDATION.md](BLENDER_VALIDATION.md) | Blender-dependent validation at the head: C10 and the gated tests | X4 |
 | [CHARACTER_CARRYOVER.md](CHARACTER_CARRYOVER.md) | the Part V carryover items measured again at the Part VI head, and whether a production reaches them | X10 |
 | [SCENARIO_H.md](SCENARIO_H.md) | scenario H: a film retrieved and played by the person it is delivered to | WP10 (ADR-041) |
+| [SCENARIOS.md](SCENARIOS.md) | scenarios A–F: the evidence runs R0–R4 on scratch copies of seven testbeds, verdicts, numbers, what the sheets show, limits and handovers | X19 |
+| [evidence/part6-visual-evidence.json](evidence/part6-visual-evidence.json) | the visual evidence register: each committed sheet of Part VI with its kind, finding and verdict (agent inspection, never the owner's acceptance) | X6 (format), X19 |
 
-The scenario evidence of Part VI (scenarios A–H, package X19) is to come in SCENARIOS.md in this folder; until it is
-written, the evidence of each package is in its own record above and in its decision record.
+The scenario evidence of Part VI is in [SCENARIOS.md](SCENARIOS.md) (scenarios A–F, package X19) and
+[SCENARIO_H.md](SCENARIO_H.md) (scenario H); the evidence of each package is also in its own record above and in its
+decision record.
 
 Images in this folder are small committed JPEGs, each shown by the document that explains it: the sheets under
-`renderers/` by [RENDERERS.md](RENDERERS.md), and
-[character-hood-sequence.jpg](character-hood-sequence.jpg) by [CHARACTER_CARRYOVER.md](CHARACTER_CARRYOVER.md).
+`renderers/` by [RENDERERS.md](RENDERERS.md), the sheets under `scenarios/` by [SCENARIOS.md](SCENARIOS.md), and
+[character-hood-sequence.jpg](character-hood-sequence.jpg) by [CHARACTER_CARRYOVER.md](CHARACTER_CARRYOVER.md). Every one
+of them is registered in [evidence/part6-visual-evidence.json](evidence/part6-visual-evidence.json).
 
 ## Open owner decisions
 
