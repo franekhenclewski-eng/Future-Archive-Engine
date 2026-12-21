@@ -194,6 +194,17 @@ A `running` entry counts as ended (`markInterruptedRuns` in `src/pipeline/produc
 A live run is never marked. An entry from before runs recorded their process has no `runner`, cannot be checked,
 and `fae status` shows it as `running?`.
 
+A Three.js shot keeps its frames by default (`config/render.json` `frames.persist` is `png` at every tier since
+2026-12-21, ADR-037): they are written to `output/<id>/frames/<quality>/<shot>/` with `frames.json`, the shot is encoded
+from them, and they are deleted once its intermediate verifies (`frames.retain: until-shot-verified`; the manifest
+stays). At draft and final an interrupted shot resumes from its last recorded frame (after the overlap canary renders
+that frame again and finds it equal; a mismatch discards the set and logs `seek-nondeterministic`). Preview and high are
+not resume-capable (`FRAME_RESUME_CAPABLE`): their partial set is discarded and the shot renders again from frame 0,
+and the log says so. `--frames none` streams the frames into the encoder for one run (no frames on disk, nothing to
+resume from); the run records it as the `frames-none` downgrade. The kept-frame mode does not change the intermediate:
+the encode from files and the streamed encode give the same bytes, by construction (both use the same x264 arguments
+since render 2.6.1) and as measured on one machine (one shot of each ARCHIVE film per tier, ADR-037).
+
 A Cycles shot also resumes inside the shot. Its frame folder keeps `frames.json`, which holds the render key
 (contract, set, Blender sources, Blender version) and a SHA-256 per finished frame. A re-run keeps the frames whose
 key and hash still match and that are complete PNGs, and Blender renders only the missing ones. A changed input
@@ -240,6 +251,12 @@ their shot's intermediate verifies for them, and stale frame sets; `shots`: stal
 bytes of old unpinned versions (5 kept per tier; an orphan version directory only with `--yes`); `outbox`: outbox
 staging of a version once its own send, or the latest send of that version to the same target, is `automated` or
 `user-confirmed`. Temporary files of writers that have ended are always removed.
+
+Kept Three.js frames need room while a shot renders: up to about 420 MB for a 102-frame final shot (218 to 420 MB on
+ARCHIVE 001 to 003). Each Three.js render job is admitted against the free space of the output disk at the bound
+(width × height × 2.4 bytes a frame, about 508 MB for such a shot) plus `frames.reserveMB` (2048); a job that does not
+fit ends the run `interrupted` (disk), resumable once space is freed. With several workers each shot in flight holds
+its own set. On a nearly full disk free space first (`fae clean`), or stream with `--frames none` for that run.
 
 ## Delivery checklist
 

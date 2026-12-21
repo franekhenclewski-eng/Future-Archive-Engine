@@ -72,10 +72,17 @@ high → high, final → production). See [engines/cycles.md](engines/cycles.md)
 
 `config/render.json` → `frames` (ADR-037, ADR-043), as committed:
 - `persist` per quality tier (`draft`, `preview`, `high`, `final`): `"png"` keeps a Three.js shot's frames as files and
-  encodes the shot from them, `"none"` streams them into the encoder. Committed: `"none"` for every tier (work package
-  11's activation check passed at no tier: ADR-037, amendment 2026-12-20). `--frames png|none` overrides it for one
-  run; `--frames a-b` (a frame range, `render --shot S` only) needs exactly one shot and always keeps frames. Cycles
-  always keeps its frames.
+  encodes the shot from them, `"none"` streams them into the encoder. Committed: `"png"` for every tier since
+  2026-12-21 (work package 11's activation check, second attempt, passed at draft, preview, high and final on ARCHIVE
+  001, 002 and 003: the intermediate of kept frames equals the streamed one byte for byte; ADR-037, amendment
+  2026-12-21. The first attempt passed at no tier: amendment 2026-12-20). A file without the block, or a tier it
+  leaves out, streams (`"none"`, the schema default and the behaviour before Part VI). `--frames png|none` overrides
+  it for one run (`--frames none` streams, as before); `--frames a-b` (a frame range, `render --shot S` only) needs
+  exactly one shot and always keeps frames. Cycles always keeps its frames.
+- Keeping frames is not the same as resuming from them: only draft and final are resume-capable for Three.js
+  (`FRAME_RESUME_CAPABLE`). At preview and high a shot interrupted part-way keeps its partial set, but the next run
+  renders it again from frame 0 (the log and preflight say so); at draft and final it continues from the last recorded
+  frame.
 - `retain` (`until-shot-verified`, `until-delivered` or `always`; committed: `until-shot-verified`).
   `until-shot-verified` deletes a Three.js shot's frames once its intermediate verified and keeps the manifest with
   the release; the other two keep them until `fae clean` removes them. Cycles frames are never released by a run. The
@@ -85,7 +92,12 @@ high → high, final → production). See [engines/cycles.md](engines/cycles.md)
   the free space of the output directory (`diskCheck` in `src/pipeline/resources.ts`); a job that does not fit ends
   the run interrupted (disk), resumable once space is freed, and free space that cannot be read admits the job.
   Preflight checks the whole run's disk plan beforehand (`disk.space`: an error only when what it writes by measured
-  and benchmarked sizes alone does not fit).
+  and benchmarked sizes alone does not fit). With `png` at every tier, every Three.js shot job is admitted this way:
+  its frames count at the bound `width × height × 2.4` bytes (`DISK_BOUNDS.frameBytesPerPixel`: 0.55 MB a frame at
+  draft, 1.24 at preview, 2.80 at high, 4.98 at final; the largest kept set of the activation at each tier averaged 83
+  to 90 % of it, all its sets 43 to 90 %), so a 102-frame final shot needs about 508 MB plus the reserve; with
+  `until-shot-verified` the set is freed once the shot verified. A `--frames none` run admits no Three.js job against
+  the disk.
 
 ## Delivery options of a film
 

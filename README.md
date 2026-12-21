@@ -100,7 +100,7 @@ npm run fae -- approve <id> script    # manual approval, bound to the spec hash
 npm run fae -- preflight <id> [--quality q]      # the checks a run makes before its first frame; nothing renders
 npm run fae -- produce <id> --quality preview   # 540×960 fast pass (≈4× faster)
 npm run fae -- produce <id>                      # final quality; cached shots are reused
-npm run fae -- produce <id> --frames png         # keep the Three.js frames (none streams them); --audio none: no soundtrack, never approved
+npm run fae -- produce <id> --frames none        # stream the Three.js frames instead of keeping them (kept by default); --audio none: no soundtrack, never approved
 npm run fae -- render <id> --shot S05            # re-render one shot only
 npm run fae -- render <id> --shot S05 --frames 40-52   # render those kept frames of one shot again
 npm run fae -- stills <id> S07:1.5 S09:2.1       # look-dev frames

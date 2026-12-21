@@ -303,6 +303,50 @@ X18, X19 and the draft of X20), and the documentation package itself.
   [PART6_DECISIONS.md](docs/engine-evaluation/PART6_DECISIONS.md) (P6-O3) say so, and so do the comments of
   `config/render.json` (`$comment`, which the parsed configuration drops) and of `RenderConfig.frames`; ADR-037's
   amendment lists the eight intermediates' full sha256 values.
+- **The streamed Three.js encode uses the arguments of the encode from kept frames (render 2.6.1,
+  [ADR-037](docs/production/adr/ADR-037-frame-persistence.md), amendment 2026-12-21).** The first way forward of the
+  activation record above: `deterministicIntermediateArgs` (`src/lib/media/encode-frames.ts`) gives the x264
+  arguments of both Three.js encodes (`INTERMEDIATE_ARGS` with x264's threaded lookahead off and, on an AVX-512 CPU,
+  its AVX-512 code off); `renderShot` streams with it and `encodeShotFromFrames` uses it by default. Cycles, its grade
+  stage and `colorcheck` keep their arguments. The bytes of a streamed Three.js intermediate change on an AVX-512 CPU
+  (before, they depended on what x264's memory held); the frames and the shot keys do not, so cached intermediates
+  stay. Regression test: `tests/shot-render-frames.test.ts` ("--frames none streams with the arguments of the encode
+  from kept frames"), which fails on the old `renderShot`. `tests/ffmpeg-pipe.test.ts` encodes its reference with the
+  same arguments (with the old reference it failed under two of three heap fills). The activation check had not been
+  run again on this code when this was written, and `frames.persist` stayed `none`; the next bullet records the second
+  attempt, which switched every tier on.
+- **Kept frames are on at every tier (WP11 item 2, second attempt,
+  [ADR-037](docs/production/adr/ADR-037-frame-persistence.md), amendment 2026-12-21).** `frames.persist` in
+  `config/render.json` is `png` for draft, preview, high and final, and brief §8.1 (frames → encode as the default) is
+  PASS for all four Three.js tiers: a Three.js shot keeps its frames as PNG files, is encoded from them, and they are
+  released once it verified (`retain: until-shot-verified`, unchanged). `--frames none` streams for one run and is
+  recorded as the `frames-none` downgrade. Measured at `a52000f` (render 2.6.1) on scratch copies, 38 runs: at every
+  tier the `--frames png` intermediate of ARCHIVE 001 S07, 002 S01 and 003 S01 has the sha256 of the streamed one (draft
+  `84db4ef5…`, `1463ad23…`, `6d2c51f6…`; preview `498ee675…`, `5e1f64f9…`, `6e55855a…`; high `bb7226b1…`, `5d11161e…`,
+  `02e07cdb…`; final `52002cc9…`, `492c18ba…`, `65a3e497…`; the full values are in the amendment). Overhead on ARCHIVE
+  001: draft +3.7 % and preview −3.9 % (median of three interleaved runs per mode, within the 5 % rule), final +4.8 %
+  (two pairs), high +12.0 % (one pair at unequal load; ARCHIVE 002 and 003 +3.5 % and +3.3 %); the design sets no limit
+  for high and final. Kept sets per 102-frame shot: 28 to 51 MB at draft, 61 to 111 MB at preview, 128 to 243 MB at
+  high, 218 to 420 MB at final, 83 to 90 % of the disk admission bound at most; the bound and `reserveMB` (2048) are
+  unchanged, and every Three.js job is now admitted against the disk. After the flip, renders without `--frames` at
+  draft and preview kept their frames and gave `84db4ef5…` and `498ee675…`. The schema defaults in `src/core/config.ts`
+  stay `none`, so a configuration without the `frames` block still streams. Preview and high are not resume-capable
+  (`FRAME_RESUME_CAPABLE`, unchanged): an interrupted shot there renders again from frame 0; draft and final resume from
+  the last recorded frame. Shot keys are unchanged (the key gate's output equals its reference); the run record's
+  `renderConfig.hash` changes with the setting. Tests pin the shipped setting and its effects:
+  `tests/pipeline-seams.test.ts`, `tests/estimate-disk.test.ts`, `tests/shot-render-frames.test.ts`,
+  `tests/render-stage.test.ts`, `tests/preflight.test.ts`, `tests/register-stage.test.ts`. With this the activation of
+  frame persistence is no longer among what is still to come (the first bullet of this section), and these earlier
+  statements that frame persistence stays off describe the state before this change and no longer hold: the first
+  activation bullet above ("no tier is switched on"), the end of the render 2.6.1 bullet above, "Frame persistence
+  stays off by default" in "Kept frames: the encode no longer depends on x264's uninitialized memory", "off by default"
+  and "`none` on every quality tier" in the "Kept frames (WP4)" bullet of "Stage III Part VI: production orchestration
+  (work packages 2 to 10)", and the "Off by default" bullet of "Stage III Part VI: what stays off, and what this release
+  does not include yet" below. Documentation: [CONFIGURATION.md](docs/CONFIGURATION.md),
+  [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), [PART6_DECISIONS.md](docs/engine-evaluation/PART6_DECISIONS.md) and
+  the production README (P6-O3: the retention stays the recommended `until-shot-verified` until the owner decides),
+  ADR-043 and ADR-044 (dated notes), the asset strategy, the render engine document, the roadmap, the README and the
+  production-manager and quality-control skills.
 
 ### Graphify findings: lifecycle states, recurrence, coverage, verification and metrics
 

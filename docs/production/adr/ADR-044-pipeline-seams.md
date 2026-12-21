@@ -120,6 +120,8 @@ Without seams, the later packages would edit the same lines in parallel and thei
 - **Frame persistence settings.** `config/render.json` gains an explicit `frames` block (`persist` per run quality,
   `retain`, `reserveMB`). Every tier is `none`, which is today's behaviour (frames are piped into the encoder); a file
   without the block parses to the same defaults. Turning a tier on belongs to the frame-persistence work and its gates.
+  *Amendment (2026-12-21, WP11):* every tier is `png` since the activation check passed at each (ADR-037, amendment
+  2026-12-21); the schema defaults stay `none`, so a file without the block still parses to streaming.
 - **Record types.** `HistoryEntry` and `ProductionRecord` gain the optional fields that later packages fill (transitions,
   evidence, resume links, cancellation, preflight, render configuration, downgrades, audio, options, output version and
   encoding, `retired`). `RunStatus` adds `cancelled`; nothing records it yet.

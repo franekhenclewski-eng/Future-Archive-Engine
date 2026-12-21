@@ -210,8 +210,9 @@ describe('register stage', () => {
     expect(manifest.limitations.length).toBeGreaterThan(0); // an unapproved draft says what it is not
 
     // how the film was made: the resolved configuration (its summary, its file) and the downgrades
+    // (frames: the draft tier keeps them, config/render.json frames.persist; ADR-037, activation 2026-12-21)
     const rc = ctx.renderConfig!;
-    expect(v1.renderConfig).toEqual({ version: rc.version, hash: rc.hash, width: 72, height: 128, fps: 30, aspect: '9:16', backends: { threejs: 2, cycles: 0 }, frames: 'none' });
+    expect(v1.renderConfig).toEqual({ version: rc.version, hash: rc.hash, width: 72, height: 128, fps: 30, aspect: '9:16', backends: { threejs: 2, cycles: 0 }, frames: 'png' });
     expect(manifest.renderConfig).toEqual(v1.renderConfig);
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'render-config.json'), 'utf8'))).toEqual(rc);
     expect(v1.downgrades.map((d) => [d.kind, d.requested, d.used])).toEqual([['quality-tier', 'final', 'draft']]);

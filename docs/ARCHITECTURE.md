@@ -207,7 +207,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
     noise and shake from `post.shake`.
 - `host/` — Node side: `runtime-build.ts` (Vite build, rebuilt when the source hash changes; returns the hash of
   the *built* bundle, which is the render cache key), `render-shot.ts` (`RuntimeSession`:
-  one Chromium page reused across shots; frames piped into ffmpeg), `stills.ts` (look-dev).
+  one Chromium page reused across shots; `renderShotFrames` writes a shot's kept frames, the default at every tier, and
+  `renderShot` pipes them into ffmpeg for `--frames none`), `stills.ts` (look-dev).
 
 ### `src/engines/character`
 - `characters.ts` — the character library (proportions, colours, wardrobe, gait). Characters are referenced by

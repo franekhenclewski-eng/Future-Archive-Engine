@@ -72,17 +72,21 @@ production is run by an agent.
 **Recommendation.** `until-shot-verified`.
 
 **Until decided.**
-- `config/render.json` sets `frames.persist` to `none` for every tier, so frames are piped into the encoder and not
-  kept.
+- `config/render.json` sets `frames.persist` to `png` for every tier since 2026-12-21 (the WP11 activation), so
+  Three.js frames are kept while a shot renders and encoded from files.
 - `frames.retain` is `until-shot-verified`, the schema's default (`src/core/config.ts`;
   [ADR-037](../production/adr/ADR-037-frame-persistence.md),
   [ADR-043](../production/adr/ADR-043-resources-retention.md)).
-- One run can keep its frames with `--frames png`.
+- One run can stream its frames instead with `--frames none` (recorded as a downgrade).
 
-**What waits on it.** The retention value used when frame persistence is activated for a tier. Work package 11 ran
-the frame gates and measured the activation, and switched no tier on: the intermediate of kept frames did not equal
-the streamed one (the frames are the same; the two encodes use different x264 arguments on an AVX-512 CPU). What would
-let a tier pass is in [ADR-037](../production/adr/ADR-037-frame-persistence.md), amendment 2026-12-20.
+**What waits on it.** The retention value of the activated tiers. Work package 11 ran the frame gates and measured
+the activation twice. The first attempt switched no tier on: the intermediate of kept frames did not equal the
+streamed one (the frames were the same; the two encodes used different x264 arguments on an AVX-512 CPU;
+[ADR-037](../production/adr/ADR-037-frame-persistence.md), amendment 2026-12-20). Render 2.6.1 gave the streamed
+encode the arguments of the encode from kept frames, and the second attempt passed at draft, preview, high and final on
+ARCHIVE 001, 002 and 003, so every tier keeps its frames since 2026-12-21 (ADR-037, amendment 2026-12-21) with the
+recommended retention, `until-shot-verified`, which stays in force until the owner decides. The measured kept sets
+were 218 to 420 MB per 102-frame shot at final.
 
 ## Owner action: films in public CI artifacts (security O5 and O8)
 

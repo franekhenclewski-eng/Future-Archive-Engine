@@ -51,7 +51,7 @@ and O8 (films in public CI artifacts).
 |---|---|---|---|
 | P6-O1 | GPL encoders used as separate executables, and HEVC | confirm the policy; keep HEVC opt-in after it | `hevc@1.0.0` is refused (`encodePreset` throws; ADR-039, ADR-042); libx264 stays the H.264 encoder, run as a separate ffmpeg process |
 | P6-O2 | derived files, `fae_*` tags and a committed catalogue for the protected productions (ARCHIVE 001–003) | derived files yes, outside git; tags no, a sidecar only; a committed catalogue once a final is approved | their versions are recorded in the untracked `output/<id>/catalogue.local.json`, which `fae catalogue list` and `show` mark as a local catalogue kept out of git (ADR-040) |
-| P6-O3 | the default frame retention at final quality | `until-shot-verified` | `frames.persist` is `none` for every tier and `frames.retain` is `until-shot-verified` in `config/render.json` (ADR-037, ADR-043) |
+| P6-O3 | the default frame retention at final quality | `until-shot-verified` | `frames.retain` is `until-shot-verified` in `config/render.json`, and since 2026-12-21 `frames.persist` is `png` for every tier, final included (the WP11 activation), so a final shot's frames are kept while it renders and released once its encode is verified (ADR-037, ADR-043) |
 
 ## Related records
 

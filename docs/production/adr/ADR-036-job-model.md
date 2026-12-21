@@ -5,6 +5,15 @@ job graph on an in-process scheduler. With kept frames off (every quality tier t
 the same files under the same keys as before; the gate is a parity test on real renders (see "Evidence"). The behaviour
 changes are listed under "Behaviour changes".
 
+*Amendment (2026-12-21, WP11):* kept frames are on at every tier since 2026-12-21 (ADR-037, amendment 2026-12-21). The
+shots and their keys are unchanged. Switching the tiers on does not change an intermediate given render 2.6.1, which
+gives both Three.js encodes the same x264 arguments: the encode from kept frames gave the streamed intermediate's sha256
+on one shot of each of ARCHIVE 001, 002 and 003 at every tier, measured on one machine (AVX-512, x264 164 r3108).
+Render 2.6.1 itself changed the bytes of streamed Three.js intermediates on an AVX-512 CPU (and wherever x264's threaded
+lookahead decided otherwise; ADR-037, "Decision, per backend"), so those are no longer the files "as before" above
+describes. The stage now also writes each Three.js shot's frames (released once the shot verified) and its
+`frames.json`, and admits every Three.js job against the disk (ADR-043).
+
 ## Problem
 
 Before this change the render stage was a set of workers (`runShotWorkers`) taking shots from a queue, with a promise

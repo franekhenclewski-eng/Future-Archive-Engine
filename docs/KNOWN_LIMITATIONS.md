@@ -42,16 +42,23 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   - Windows is not supported (hard links, POSIX locks and `/proc` are assumed).
   - `characters.json`, the run's character record, is not copied into the version directory.
 - **Kept frames (ADR-037).**
-  - Three.js frames are not kept by default: `frames.persist` is `none` at every tier, so a Three.js shot interrupted
-    in a run without `--frames png` renders again from frame 0. Brief §8.1 (frames → encode as the default) is PARTIAL
-    for draft, preview, high and final. The WP11 activation check (the intermediate of a `--frames png` render equal
-    by sha256 to the streamed one, at the tier, on ARCHIVE 001, 002 and 003) failed at draft and preview on ARCHIVE
-    001 and at final on ARCHIVE 001 and 002: the frames are the same, but on an AVX-512 CPU the encode from kept frames
-    turns x264's AVX-512 code off and the streamed encode does not. High, ARCHIVE 003, and ARCHIVE 002 at draft and
-    preview were not run. The two ways forward (the streamed encode with the same arguments, or a check by frame
-    identity) are in ADR-037, amendment 2026-12-20.
-  - With kept frames, preview and high still cannot resume mid-shot (`FRAME_RESUME_CAPABLE`: the seek-determinism
-    gate ran at draft and final only).
+  - Three.js frames are kept by default since 2026-12-21: `frames.persist` is `png` at every tier. The WP11 activation
+    check, second attempt (render 2.6.1: both Three.js encodes use the same x264 arguments), gave the streamed
+    intermediate's sha256 at draft, preview, high and final on one shot each of ARCHIVE 001, 002 and 003 (ADR-037,
+    amendment 2026-12-21). That is one machine (AVX-512 CPU, ffmpeg 6.1.1-3ubuntu5, x264 164 r3108, SwiftShader);
+    byte identity of the two encodes holds per ffmpeg build and was not measured on another CPU or build.
+  - Preview and high cannot resume mid-shot (`FRAME_RESUME_CAPABLE`: the seek-determinism gate ran at draft and final
+    only). A shot interrupted part-way at those tiers leaves its partial set on disk; the next run discards it and
+    renders the shot again from frame 0 (the log and preflight say so), and `render --shot S --frames a-b` is refused
+    there. Draft and final continue from the last recorded frame.
+  - Kept frames cost disk while a shot renders: the activation's 102-frame sets took 28 to 51 MB at draft, 61 to 111 MB
+    at preview, 128 to 243 MB at high and 218 to 420 MB at final, freed once the shot verified (`retain:
+    until-shot-verified`). Each Three.js job is admitted against the free disk at the bound (about 508 MB for a
+    102-frame final shot) plus `reserveMB` (2048), one set per shot in flight, so a run on a nearly full disk can stop
+    as interrupted (disk) where a streamed run would have gone on. `--frames none` streams for one run.
+  - The overhead of keeping frames was measured with few runs under varying load: draft +3.7 % and preview -3.9 %
+    (ARCHIVE 001, median of three runs per mode), final -4.0 % to +6.2 % and high +3.3 % to +12.0 % (one or two runs
+    per mode per archive; the +12.0 % with the kept-frame run at higher load).
 - **Resources and clean-up (ADR-043).**
   - The peak memory figure of the render report is the sum of VmRSS over the process tree, an upper bound (shared
     pages count once per process). Child CPU time counts reaped child processes only.

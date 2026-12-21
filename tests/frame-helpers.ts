@@ -1,7 +1,8 @@
 /**
  * Frames for the kept-frame tests (tests/frames.test.ts, tests/encode-equivalence.test.ts,
  * tests/shot-render-frames.test.ts, tests/frame-seek-determinism.test.ts): PNG-shaped bytes for the structure checks,
- * real PNGs (zlib) for encodes, a fake runtime session that draws them, and whether a Chromium is installed.
+ * real PNGs (zlib) for encodes, a fake runtime session that draws them, whether a Chromium is installed, and a heap fill
+ * for the encoders a test starts.
  */
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -128,4 +129,20 @@ export function fakeSession(w: number, h: number, draw: (f: number, call: number
     close: async () => undefined,
   };
   return { session: session as unknown as RuntimeSession, stats };
+}
+
+/**
+ * Runs `f` with every process it starts (ffmpeg) filling the memory it allocates with `pattern` (glibc's MALLOC_PERTURB_):
+ * an encode that reads memory it never wrote (x264's AVX-512 macroblock tree, ADR-037) gives other bytes under another
+ * fill, so two encodes under two fills show whether the bytes depend on the heap.
+ */
+export async function withHeapPattern<T>(pattern: number, f: () => Promise<T>): Promise<T> {
+  const before = process.env.MALLOC_PERTURB_;
+  process.env.MALLOC_PERTURB_ = String(pattern);
+  try {
+    return await f();
+  } finally {
+    if (before === undefined) delete process.env.MALLOC_PERTURB_;
+    else process.env.MALLOC_PERTURB_ = before;
+  }
 }

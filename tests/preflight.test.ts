@@ -181,7 +181,8 @@ describe('preflight report', () => {
       expect(['spec', 'policy', 'tools', 'renderer', 'characters', 'audio', 'disk', 'memory', 'output', 'resume', 'protection']).toContain(c.area);
       expect(c.detail.length).toBeGreaterThan(0);
     }
-    expect(r.plan).toMatchObject({ frames: 'none', audio: 'mix', narration: 'kokoro', shots: loadArchive001().shots.map((s) => s.id) });
+    // config/render.json keeps the frames of every tier (ADR-037, activation 2026-12-21)
+    expect(r.plan).toMatchObject({ frames: 'png', audio: 'mix', narration: 'kokoro', shots: loadArchive001().shots.map((s) => s.id) });
     expect(Object.keys(r.plan.backends)).toHaveLength(loadArchive001().shots.length);
     expect(r.disk.free).toBe(500_000 * MB);
     expect(r.disk.items.map((i) => i.item)).toContain('film');
@@ -371,7 +372,8 @@ describe('narration', () => {
     expect(one(r, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'info' });
     expect(one(r, 'tools.ffmpeg.caps').detail).toMatch(/^all needed: libx264, mp4 \(not needed by this run: atempo, ebur128, aac, /);
     expect(r.plan.shots).toEqual(['S01']);
-    expect(r.disk.items.map((i) => `${i.item}:${i.subject ?? ''}`)).toEqual(['intermediates:S01']);
+    // the draft tier keeps the shot's frames until it verifies (config/render.json frames.persist.draft)
+    expect(r.disk.items.map((i) => `${i.item}:${i.subject ?? ''}`)).toEqual(['frames:S01', 'intermediates:S01']);
     // the ARCHIVE notice is the only warning
     expect(r.checks.filter((c) => c.severity !== 'info').map((c) => c.id)).toEqual(['protection.archive']);
   });
@@ -649,8 +651,11 @@ describe('renderers and characters', () => {
     const r = await run(hybrid(), draft, { backends }, cyclesOn);
     expect(one(r, 'renderer.backends')).toMatchObject({ severity: 'info', detail: 'three.js: S01; cycles: S02, S03' });
     expect(one(r, 'renderer.blender')).toMatchObject({ severity: 'info', subject: 'production' });
-    // Cycles keeps its frames: the disk plan counts them
-    expect(r.disk.items.filter((i) => i.item === 'frames').map((i) => i.subject)).toEqual(['S02', 'S03']);
+    // Cycles keeps its frames, and the draft tier keeps the Three.js shot's (config/render.json): the disk plan counts them
+    expect(r.disk.items.filter((i) => i.item === 'frames').map((i) => i.subject)).toEqual(['S01', 'S02', 'S03']);
+    // with --frames none the Three.js shot streams; the Cycles shots keep theirs all the same
+    const streamed = await run(hybrid(), { ...draft, frames: 'none' }, { backends }, cyclesOn);
+    expect(streamed.disk.items.filter((i) => i.item === 'frames').map((i) => i.subject)).toEqual(['S02', 'S03']);
   });
 
   it('a backend plan that fails (gpu without a GPU) is an error', async () => {
@@ -833,7 +838,10 @@ describe('disk, memory, output', () => {
     const r = await run(loadArchive001(), draft, { freeBytes: () => 10 * MB });
     const c = one(r, 'disk.space');
     expect(c.severity).toBe('error');
-    expect(c.detail).toMatch(/^10 MB free < \d+ MB that the run writes by measured and benchmarked sizes alone \(intermediates \d+ MB \(benchmark\), audio \d+ MB \(bound\), film \d+ MB \(bound\)\)$/);
+    // the kept frames of the draft tier are a bound: they are in the breakdown, not in what the run writes at least
+    expect(c.detail).toMatch(
+      /^10 MB free < \d+ MB that the run writes by measured and benchmarked sizes alone \(frames \d+ MB \(bound\), intermediates \d+ MB \(benchmark\), audio \d+ MB \(bound\), film \d+ MB \(bound\)\)$/,
+    );
     expect(c.remedy).toContain('FAE_OUTPUT_DIR');
   });
 
@@ -941,7 +949,8 @@ describe('spec, policy and protection', () => {
     expect(one(unknown, 'policy.options')).toMatchObject({ severity: 'warn' });
     expect(one(unknown, 'policy.options').detail).toMatch(/^--shot S99: not a shot of this film \(S01, S02, .*\): nothing is rendered for it$/);
     expect(unknown.plan.shots).toEqual(['S01']);
-    expect(one(await run(loadArchive001(), renderS01), 'policy.options')).toMatchObject({ severity: 'info', detail: 'frames none, audio mix, shots S01' });
+    expect(one(await run(loadArchive001(), renderS01), 'policy.options')).toMatchObject({ severity: 'info', detail: 'frames png, audio mix, shots S01' });
+    expect(one(await run(loadArchive001(), { ...renderS01, frames: 'none' }), 'policy.options')).toMatchObject({ severity: 'info', detail: 'frames none, audio mix, shots S01' });
     // the last stage is where every run ends: `--stop-after film-approval` is honoured, no warning
     expect(one(await run(loadArchive001(), { ...draft, stopAfter: 'film-approval' }), 'policy.options')).toMatchObject({ severity: 'info' });
   });

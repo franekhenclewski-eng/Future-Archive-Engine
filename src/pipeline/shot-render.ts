@@ -5,11 +5,12 @@
  * its own (render-backends/threejs.ts, render-backends/cycles.ts).
  *
  * Frames (ADR-037, docs/production/adr/ADR-037-frame-persistence.md): a backend whose frames are `configurable`
- * (Three.js) streams them into the encoder (`none`, every tier's default in config/render.json) or keeps them (`png`:
- * output/<id>/frames/<quality>/<shot>/, src/lib/media/frames.ts) and is encoded from the validated set. Kept frames let an
- * interrupted shot resume from its last recorded frame (only on a tier FRAME_RESUME_CAPABLE marks seek-deterministic)
- * and let `render --shot S --frames a-b` re-render a few frames. A backend whose frames are `always` kept (Cycles)
- * keeps them whatever the run asks, as before.
+ * (Three.js) keeps them (`png`, every tier's setting in config/render.json since the WP11 activation, ADR-037 amendment
+ * 2026-12-21: output/<id>/frames/<quality>/<shot>/, src/lib/media/frames.ts) and is encoded from the validated set, or
+ * streams them into the encoder (`none`: `--frames none`, or a configuration file without the frames block). Kept
+ * frames let an interrupted shot resume from its last recorded frame (only on a tier FRAME_RESUME_CAPABLE marks
+ * seek-deterministic) and let `render --shot S --frames a-b` re-render a few frames. A backend whose frames are
+ * `always` kept (Cycles) keeps them whatever the run asks, as before.
  */
 import path from 'node:path';
 import type { Logger } from '../core/logger.js';
