@@ -177,6 +177,14 @@ Ubuntu 24.04: `apt-get install -y ffmpeg` (6.1 ships libass, flite and rubberban
 for the required filters and fails loudly if one is missing. It also stops with an error when the runtime build
 fails, so "setup complete" is printed only with `dist/runtime` built.
 
+`setpriv` (util-linux, GPL-2.0-or-later; part of the Linux base system, nothing to install). On Linux `runBlender`
+(`src/engines/cycles/blender.ts`) starts Blender through `setpriv --pdeathsig KILL`. Reason: a `kill -9` of the runner
+runs no exit handler, and X19's run R2 found its Cycles Blender alive 7–10 s after one, writing a frame no record
+names; the kernel's parent-death signal is the one guard such a kill cannot skip, and `setpriv` sets it without a
+native addon or a change on the Blender side. It is a separate executable that executes Blender in its place, under
+owner decision P6-O1 (open) with ffmpeg and Blender ([engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md)).
+Without it Blender is started directly, as before.
+
 ## Experimental: Blender character PoC (not part of the production pipeline)
 
 `poc/character-visual/blender/` needs Blender 4.5 LTS (GPL; the tool only — rendered output and the project's

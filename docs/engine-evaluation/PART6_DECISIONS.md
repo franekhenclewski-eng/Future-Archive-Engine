@@ -18,8 +18,9 @@ under the entry, then change the code in a separate, reviewed pull request.
 
 ## P6-O1. GPL tools as separate executables, and HEVC
 
-**Question.** Confirm the policy that GPL-licensed tools (the system ffmpeg build with libx264 and libx265, and
-Blender) are used only as separate executables: run as their own processes, never bundled with FAE or linked into it.
+**Question.** Confirm the policy that GPL-licensed tools (the system ffmpeg build with libx264 and libx265, Blender,
+and since the X19 follow-up util-linux `setpriv`, GPL-2.0-or-later, which starts the Cycles Blender on Linux) are used
+only as separate executables: run as their own processes, never bundled with FAE or linked into it.
 The policy reconciles the brief's licence rule with the production encoder FAE has always used (libx264). There is no
 other software H.264 encoder in the ffmpeg build here: it is configured with `--enable-gpl`, and libopenh264 is absent.
 
@@ -27,6 +28,8 @@ other software H.264 encoder in the ffmpeg build here: it is configured with `--
 
 **Until decided.**
 - H.264 is encoded with libx264 in a separate ffmpeg process, as before (`src/lib/media/encoding.ts`).
+- On Linux `runBlender` starts Blender through `setpriv --pdeathsig KILL`, a separate executable that executes Blender
+  in its place (`src/engines/cycles/blender.ts`); without `setpriv` Blender is started directly.
 - The `hevc@1.0.0` preset is refused: the encoder throws (`src/lib/media/encoding.ts`), and the validator refuses
   `delivery.outputs: "hevc@1.0.0"` in a spec (`src/engines/story/validate.ts`)
   ([ADR-039](../production/adr/ADR-039-encode-validate-audio.md),

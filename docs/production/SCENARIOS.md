@@ -400,6 +400,12 @@ sheet.
 
 ## 15. Handovers
 
+The first seven rows are X19's open items O1 to O7, in that order. The X19 follow-up fixes them, each with a regression
+test that fails on the code before it (CHANGELOG, "X19 follow-up fixes"): O1 `dee8083`, O2 `be06736`, O3 `1d27630`,
+O4 `cf16d83`, O5 `12cf7e3` (a cached re-run's new version of identical bytes is the catalogue's design, ADR-040), O6
+`5f6d762`, O7 `9ad531d`. What O1 leaves open is in [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md), "Blender
+processes". The rows from V001 on are open.
+
 | Item | Owner | Reproduce |
 |---|---|---|
 | An orphaned Blender outlives a killed runner by 7–10 s and writes one unrecorded frame (the next resume discards it) | Cycles adapter: `src/engines/cycles/blender.ts` (`runBlender`) or a parent watch in `render_contract.py` | §6.2 |

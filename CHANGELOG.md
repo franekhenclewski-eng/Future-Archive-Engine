@@ -83,13 +83,16 @@ X18 and the draft of X20), and the documentation package itself.
     `because: no earlier result` when there is no earlier result, and the caller's reason (`no body.blend beside it`)
     when there is one without `body.blend`. Log wording only. New case in `tests/body-generation-reuse.test.ts`.
   - **A failed render attempt's error keeps its end, where a Blender failure has its exception.** The attempt's log
-    line (`shot render attempt failed`), its `events.jsonl` entry, the failed-frame record in `frames.json` and the
-    render report's shot error kept the first 500 characters; a Blender failure message ends with its exception after
+    line (`shot render attempt failed`), its `events.jsonl` entry, the failed-frame record in `frames.json`, the
+    render report's shot error, and in `production.json` the failed stage's `detail` and the run's transition reason
+    kept the first 500 characters; a Blender failure message ends with its exception after
     the traceback (X19's R2g: 764 characters, the `TypeError` 229 from the end), so none of them had it. They now keep
-    the start and the end within the same 500 characters, cut at whitespace and joined by ` … ` (`headAndTail` in
-    `src/core/paths.ts`, beside `outputTail`; a path is never cut in two). The longer records keep
-    their first characters as before (`jobs.json` 2000, the run's `error` in `production.json` 1000). New cases in `tests/local-paths.test.ts`, `tests/frames.test.ts`,
-    `tests/render-stage.test.ts` and `tests/render-report.test.ts`.
+    the start and the end within the same 500 characters, cut between words and joined by ` … ` (`headAndTail` in
+    `src/core/paths.ts`, beside `outputTail`; a path is never cut in two). A word is cut inside only when it holds no
+    path and its edge is more than half a part's room away, so a message with no whitespace (a long token, JSON) keeps
+    its start and its end too. The longer records keep their first characters as before (`jobs.json` 2000, the run's `error` in `production.json` 1000). New cases in
+    `tests/local-paths.test.ts`, `tests/frames.test.ts`, `tests/render-stage.test.ts`, `tests/render-report.test.ts`
+    and `tests/run-status.test.ts`.
   - **The render report counts the frames a backend discarded, and the progress line counts the frames a resume
     keeps.** After a kill of the runner an orphaned Blender wrote one more frame that no record names; the resume
     deleted it (`cycles resume … discarded 1`) but the report said `framesDiscarded 0`, because it took the plan's
@@ -116,7 +119,8 @@ X18 and the draft of X20), and the documentation package itself.
     the JSON and the film's once in the Markdown, and the GitHub artifact transport uploads `qc-report.json` even from a
     public repository. `writePackagedQcReport` (`src/pipeline/deliver.ts`) now writes them into the version directory
     (and batch 1's package of the last film) naming the film by its file name there and each preview by its file name,
-    with `withoutLocalPaths` over the check details and the Markdown; `qc/report.json` keeps the absolute paths (the
+    with `withoutLocalPaths` over every other text of the report (the check details, and paths in the checks' data such
+    as the continuity check's resolution file) and over the Markdown; `qc/report.json` keeps the absolute paths (the
     delivery of the last film checks the film it names). Versions registered before keep their reports. New cases in
     `tests/deliver-version.test.ts` and `tests/deliver.test.ts`.
   - **`fae catalogue verify` looks for a version's files where it was registered.** With two output directories on

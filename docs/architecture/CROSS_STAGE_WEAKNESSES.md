@@ -53,7 +53,7 @@ maintenance or clarity only.
 | W25 | The preflight's brief coverage says the character contract does not exist | low | III | FIXED | X17 (`319fdb8`) |
 | W26 | The story validator accepts `@prop` targets the runtime cannot resolve | medium | I | STILL_OPEN | story validator owner or runtime prop builders |
 | W27 | The QC report names the film by an absolute local path, and delivery compares that path | medium | I, III | STILL_OPEN | delivery owner (WP9 and WP10 merged without it) |
-| W28 | Blender process control residuals after X1 | medium | I, III | NEEDS_REPRODUCTION | X16, X19 (run R2) |
+| W28 | Blender process control residuals after X1 | medium | I, III | PARTIAL | X19 O1 (`dee8083`, the `kill -9` orphan); X16 (the other three) |
 | W29 | The reference check skips a region a run lacks; the renderer-compare summary does not escape table cells | low | I | NEEDS_REPRODUCTION | X14 / reference library owner |
 | W30 | Documents that contradict the code | low | I, II, III | FIXED | this package; WP11 (merged `2392be8`); the 2026-12-20 corrections |
 | W31 | No render-backend interface: orchestration dispatches by backend name | medium | I, III | FIXED | X16 (`c59ebb8`) |
@@ -412,7 +412,10 @@ maintenance or clarity only.
   not match the same film in another (read, not run); the recorded film path is relative.
 - **Status:** STILL_OPEN; handed to WP9 / WP10 (their files, group GC), which merged (`95670ca`, `e6789af`) without
   it. Re-read at `7beda4a`: the comparison is now `src/pipeline/deliver.ts`:229. Owner: the delivery owner, as a
-  follow-up.
+  follow-up. The X19 follow-up O4 (`cf16d83`) changed only the copies: the QC report a catalogue version and a
+  delivery package hold names the film by its file name there and no local directory (`writePackagedQcReport`), while
+  `qc/report.json` keeps the absolute path that delivery compares (`src/pipeline/deliver.ts`:271), so the row stays
+  open.
 
 ### W28 — Blender process control residuals after X1 (handed over by X1)
 
@@ -426,9 +429,11 @@ maintenance or clarity only.
   frame); the X19 follow-up O1 starts Blender through `setpriv --pdeathsig KILL` in `runBlender`, so on Linux it ends
   with its runner ([KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md), "Blender processes"). The other three residuals
   were not reproduced.
-- **Status:** NEEDS_REPRODUCTION: settled by X19's run R2 (cancel during a scene build, then `kill -9`) and a test that
-  aborts a run while an identity asset builds. Owners: X16 (the render-backend interface carries the signal) and X19
-  run R2 (its `kill -9` step decides whether a process guard is needed).
+- **Status:** PARTIAL. The `kill -9` orphan is fixed by the X19 follow-up O1 (`dee8083`; its case in
+  `tests/cycles-abort.test.ts` fails on the code before it); the race and the starts it does not cover are in
+  KNOWN_LIMITATIONS.md. The other three remain NEEDS_REPRODUCTION, settled by a test that aborts a run while an
+  identity asset builds and one that sends SIGTERM during a build-cache write. Owner: X16 (the render-backend interface
+  carries the signal).
 
 ### W29 — Reference check and renderer-compare summary gaps (handed over by X3)
 
