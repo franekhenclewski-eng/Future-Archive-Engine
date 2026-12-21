@@ -106,6 +106,21 @@ X18 and the draft of X20), and the documentation package itself.
   KeyDiff. It needs Chromium and ffmpeg's flite filter and takes 10 to 13 minutes, so it is in the heavy tier and runs
   locally only, not in CI (`CHROMIUM_CI_EXCLUDED` in `tests/ci-workflow.test.ts`). Four local runs passed (581 to
   783 s); in the last two the kill lost one record (38 files, 37 recorded and reused). No production code changed.
+- **Activation of kept frames (WP11 items 1 and 2, [ADR-037](docs/production/adr/ADR-037-frame-persistence.md),
+  amendment 2026-12-20): no tier is switched on.** `frames.persist` in `config/render.json` stays `none` for draft,
+  preview, high and final, and brief §8.1 stays PARTIAL for all four Three.js tiers. On scratch copies of ARCHIVE 001
+  S07 (draft, preview, final) and ARCHIVE 002 S01 (final), the intermediate of a `--frames png` render never equalled
+  the streamed one (draft `84db4ef5…` against `a1afe9a8…`, preview `498ee675…` against `f83ea8c9…`, final
+  `52002cc9…` against `b85187e6…` and `492c18ba…` against `7a691623…`), though each was reproducible. The frames are
+  the same: piped through the streamed command, the kept PNGs give the streamed sha256 exactly. The difference is the
+  encoder's: on an AVX-512 CPU the encode from kept frames turns x264's AVX-512 code off and the streamed encode does
+  not. Overhead: draft +2.7 %, preview +0.1 % (three interleaved runs each), final +20.6 % and +21.7 % (one run each,
+  confounded by load and a frame-copy watcher). ARCHIVE 003 and the high tier were not run. The gates pass at
+  `23ec377`: `encode-equivalence` 15 of 15, `frame-seek-determinism` 2 of 2 (draft and final),
+  `scenario-g-recovery` 4 of 4, `qc-verdict-stability` 2 of 2, `render-stage-parity` 1 of 1. The shot keys are
+  unchanged (the key gate's output equals its reference). Documentation only:
+  [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (kept frames), [CONFIGURATION.md](docs/CONFIGURATION.md) and
+  [PART6_DECISIONS.md](docs/engine-evaluation/PART6_DECISIONS.md) (P6-O3) say so.
 
 ### Graphify findings: lifecycle states, recurrence, coverage, verification and metrics
 

@@ -72,9 +72,10 @@ high → high, final → production). See [engines/cycles.md](engines/cycles.md)
 
 `config/render.json` → `frames` (ADR-037, ADR-043), as committed:
 - `persist` per quality tier (`draft`, `preview`, `high`, `final`): `"png"` keeps a Three.js shot's frames as files and
-  encodes the shot from them, `"none"` streams them into the encoder. Committed: `"none"` for every tier. `--frames
-  png|none` overrides it for one run; `--frames a-b` (a frame range, `render --shot S` only) needs exactly one shot
-  and always keeps frames. Cycles always keeps its frames.
+  encodes the shot from them, `"none"` streams them into the encoder. Committed: `"none"` for every tier (work package
+  11's activation check passed at no tier: ADR-037, amendment 2026-12-20). `--frames png|none` overrides it for one
+  run; `--frames a-b` (a frame range, `render --shot S` only) needs exactly one shot and always keeps frames. Cycles
+  always keeps its frames.
 - `retain` (`until-shot-verified`, `until-delivered` or `always`; committed: `until-shot-verified`).
   `until-shot-verified` deletes a Three.js shot's frames once its intermediate verified and keeps the manifest with
   the release; the other two keep them until `fae clean` removes them. Cycles frames are never released by a run. The
