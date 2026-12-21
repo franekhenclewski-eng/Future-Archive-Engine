@@ -36,6 +36,7 @@ import {
   findOrphans,
   listCatalogues,
   localCatalogue,
+  outputRootOf,
   parseCatalogue,
   parseVersion,
   pinned,
@@ -1022,6 +1023,27 @@ describe('verifyVersion', () => {
       paths.root = checkout;
     }
   }, 60_000);
+
+  // Regression (review of X19 O5): "inside the checkout" was tested on the recorded name only, so a link in the checkout
+  // to a directory outside it was honoured, and verify read (and flipped `present` for) files outside the checkout
+  it('never honours a recorded output directory that is a link in the checkout to a directory outside it', () => {
+    const checkout = paths.root;
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-outside-'));
+    fs.mkdirSync(path.join(outside, 'sub'));
+    paths.root = path.join(root, 'checkout');
+    try {
+      fs.mkdirSync(path.join(paths.root, 'out'), { recursive: true });
+      fs.symlinkSync(outside, path.join(paths.root, 'away'));
+      fs.symlinkSync(path.join(paths.root, 'out'), path.join(paths.root, 'here'));
+      expect(outputRootOf({ outputRoot: 'out' })).toBe(path.join(paths.root, 'out'));
+      expect(outputRootOf({ outputRoot: 'here' }), 'a link to a directory of the checkout').toBe(path.join(paths.root, 'here'));
+      expect(outputRootOf({ outputRoot: 'away' })).toBe(paths.output);
+      expect(outputRootOf({ outputRoot: 'away/sub' })).toBe(paths.output);
+    } finally {
+      paths.root = checkout;
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 
   it('verifies a version made by a run: hashes, read-only files, the film, preview and poster decoded, the manifest', async () => {
     const v = await register({ quality: 'final', qcDir: writeQc() }, {});
