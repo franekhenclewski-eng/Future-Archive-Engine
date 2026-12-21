@@ -219,8 +219,11 @@ X18, X19 and the draft of X20), and the documentation package itself.
     last, after the film, as the CLI's next steps already say (ADR-041 stages it). It is not media: it lets the person
     check a downloaded copy (`fae catalogue verify-file … --manifest=`), and the pass conditions do not depend on it.
     The CLI and ADR-041 agree, so no code changes. T-local applies F1 before `--narration kokoro`. The results table
-    is updated for the 2026-12-21 run: the final v2 was sent and recorded `sent`, and steps 5–6 are still to do, so
-    the result is not PASS.
+    is updated for the 2026-12-21 run: the final v2 was sent and recorded `sent`.
+  - **Scenario H is PASS for `claude-file`.** The owner played the final v2 in the Claude app (5 seconds; the poster
+    matches), and `fae catalogue confirm --by=owner` recorded the delivery `user-confirmed`. The film is a testbed
+    with a stand-in figure and no narration: this passes the transport, not a film. `local` and `claude-artifact`
+    stay NOT TESTED; `github-artifact` is not run yet.
 - **X19 follow-up review fixes.** A read-only review of the X19 follow-up fixes (at `a92e2de`) found these. Each code
   fix has a regression test that fails on the code before it:
   - **A long token with a `/` in it keeps its start and its end.** `headAndTail` left out whole any long word with a
@@ -1075,8 +1078,9 @@ them) are left to work package 11. `package.json` stays 0.16.0.
   `fae deliver --verify <dir>` also decodes the media of a version package. `scripts/fetch-delivery-artifact.sh` fetches
   and checks a CI artifact. CI: a manual `delivery` job (`workflow_dispatch` with `delivery=true`; the film is uploaded
   only from a private repository, `FAE_REPOSITORY_PRIVATE`), and the `integration-render` job now runs eight Chromium
-  test files and fails on a skip. Scenario H (`docs/production/SCENARIO_H.md`) is not PASS: the final film was sent
-  through `outbox` to `claude-file` and awaits the person's confirmation; `local` and `claude-artifact` are NOT TESTED,
+  test files and fails on a skip. Scenario H (`docs/production/SCENARIO_H.md`) was not PASS then: the final film was sent
+  through `outbox` to `claude-file` and awaited the person's confirmation (it is PASS for `claude-file` since
+  2026-12-21, see "Scenario H follow-up fixes"); `local` and `claude-artifact` are NOT TESTED,
   and `github-artifact` was not run (the film is BLOCKED on a public repository).
 
 ### Stage III Part VI: packages X1 to X13, X15, X16 and the Q1 rehearsal

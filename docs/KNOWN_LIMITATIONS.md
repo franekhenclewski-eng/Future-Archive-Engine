@@ -89,8 +89,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
     leaves a `.v<NNNN>-….tmp-<pid>` directory under `delivery/`. Neither is reused or cleaned: remove them by hand.
   - Batch 1's package (productions without catalogue versions) is still rewritten when delivered again, and its QC
     comparison reads the absolute film path that the QC report records.
-  - Scenario H is not PASS yet: it needs a `user-confirmed` delivery of a final-tier version
-    ([production/SCENARIO_H.md](production/SCENARIO_H.md)).
+  - Scenario H is PASS for one transport only, `claude-file` (a final-tier testbed film, `user-confirmed` on
+    2026-12-21). `local` and `claude-artifact` are NOT TESTED, and `github-artifact` cannot carry the film from a
+    public repository ([production/SCENARIO_H.md](production/SCENARIO_H.md)).
 
 ## Colour and delivery
 

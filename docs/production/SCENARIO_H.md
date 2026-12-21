@@ -146,7 +146,7 @@ As of 2026-12-21. The ids are those of the scratch catalogue; the scratch copy i
 | Transport | Tier | Steps run | Result |
 |---|---|---|---|
 | `outbox` → `claude-file` | draft (rehearsal) | 1–3: v1 (draft, flite; the testbed has no narration lines) verified 13/13; staged as `outbox:2026-12-21T03:14:20.903Z:0a90b9`, not sent | rehearsal only; never PASS |
-| `outbox` → `claude-file` | final | F1 (provider `kokoro` and voice `af_heart`), F2 (a test fixture by `claude-agent`, not an owner approval), F3, then F4 steps 1–4: v2 (final, `delivery-h264@1.0.0`, 1080×1920, 5.4 s, 162 frames, film 2,259,547 B) verified 13/13 (film, poster and preview validated; manifest ok); its package re-hashed and decoded in full by `deliver --verify` (162 frames); staged as `outbox:2026-12-21T03:23:46.895Z:981998`; the preview, the poster and the film sent and recorded `sent` with a SHA-256 match (receipts at 03:42Z); `manifest.json` staged, not sent. F5: no size refusal. Steps 5–6 (the person plays it and confirms) pending | **not PASS**: sent, retrieval not confirmed |
+| `outbox` → `claude-file` | final | F1 (provider `kokoro` and voice `af_heart`), F2 (a test fixture by `claude-agent`, not an owner approval), F3, then F4 steps 1–4: v2 (final, `delivery-h264@1.0.0`, 1080×1920, 5.4 s, 162 frames, film 2,259,547 B) verified 13/13 (film, poster and preview validated; manifest ok); its package re-hashed and decoded in full by `deliver --verify` (162 frames); staged as `outbox:2026-12-21T03:23:46.895Z:981998`; the preview, the poster and the film sent and recorded `sent` with a SHA-256 match (receipts at 03:42Z); `manifest.json` staged, not sent. F5: no size refusal. Step 5: the owner played the film in the Claude app; the player showed 5 seconds, and the owner said the poster matches (they confirmed it rather than describing it). The two files were sent again on request, the same files with the same SHA-256. Step 6: `catalogue confirm … --by=owner` recorded `user-confirmed` at 04:31:33Z, and `catalogue verify` gave 13/13 again | **PASS** |
 | `local` | – | – | NOT TESTED (no Mac attached) |
 | `github-artifact` | draft | not dispatched yet: the workflow must be on the default branch for a dispatch | NOT RUN; the film BLOCKED (public repository) |
 | `outbox` → `claude-artifact` | – | – | NOT TESTED |
@@ -160,5 +160,8 @@ Earlier, on 2026-12-18 (WP10), on another scratch catalogue: a draft rehearsal (
 and a final v2 (`outbox:2026-12-18T19:53:29.617Z:091635`) were each verified 12/12, and the preview, the poster and the
 film were sent with a SHA-256 match. Steps 5–6 were never done, and that container is gone.
 
-Scenario H becomes PASS for `claude-file` once the person confirms the final film (step 6 with
-`--delivery=outbox:2026-12-21T03:23:46.895Z:981998`, on the same scratch catalogue; a new container needs F1–F4 again).
+Scenario H is **PASS for `claude-file`** since 2026-12-21: the final v2 delivery `outbox:2026-12-21T03:23:46.895Z:981998`
+is `user-confirmed`, its sending-side checks passed, and it is a final-tier film with the delivery preset. This passes
+the transport, not the film: the testbed's figure is a procedural stand-in, the film has no narration, and its
+readiness stays blocked. `local` and `claude-artifact` stay NOT TESTED and `github-artifact` is not run yet; each is
+reported on its own.
