@@ -453,7 +453,13 @@ path. The cross-stage list with owners is
 [architecture/CROSS_STAGE_WEAKNESSES.md](architecture/CROSS_STAGE_WEAKNESSES.md).
 
 - **Blender processes.** The Blender runs outside the shot render (generated-body and identity-asset builds) take no
-  abort signal, so `kill -9` of the runner leaves a running Blender behind. CI has no Blender and no GPU. The
+  abort signal. A `kill -9` of the runner runs no exit handler: X19's run R2 found its Cycles Blender alive 7–10 s
+  after the kill, re-parented to pid 1, and one frame it wrote that no record names (the resume discarded it). On
+  Linux `runBlender` now starts Blender through util-linux `setpriv --pdeathsig KILL`, so the kernel kills it
+  with the process that started it (with the production Blender on a draft contract: 1346 ms and one unrecorded frame
+  before, at most 5 ms and none after). Still open: without `setpriv` (another system) Blender is started as before;
+  a runner killed in the instant between Blender's start and `setpriv` setting the signal leaves the old orphan; and
+  `src/cli/detail.ts` starts Blender with `spawnSync`, not through `runBlender`. CI has no Blender and no GPU. The
   Blender-dependent validation is PARTIAL at its last full run (66 pass, 3 fail, 8 not run;
   [production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). The three failures were the dressing defect
   fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Its gated test files

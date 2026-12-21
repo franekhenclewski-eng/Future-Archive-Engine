@@ -355,7 +355,9 @@ never links them: each one runs as a separate executable, in its own process.
   overrides every role for one session. Details: [BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md).
 - Licence: GPL-3.0-or-later (registry entry `blender-cycles`).
 - Invocation: headless (`-b --factory-startup`) in its own process, through `runBlender` in
-  `src/engines/cycles/blender.ts`; `src/cli/detail.ts` starts it the same way to work on a saved `.blend`.
+  `src/engines/cycles/blender.ts`; `src/cli/detail.ts` starts it the same way to work on a saved `.blend`. On Linux
+  `runBlender` starts it through `setpriv --pdeathsig KILL` (util-linux, part of the base system), so Blender ends with
+  the process that started it; without `setpriv` it starts Blender directly.
 - CI has no Blender: the Blender-gated tests skip there ([TESTING.md](TESTING.md)).
 
 **Policy: open owner decision P6-O1.** Using GPL tools only as separate executables, as above, is the policy the

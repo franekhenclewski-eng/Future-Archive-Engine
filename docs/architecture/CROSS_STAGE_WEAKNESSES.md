@@ -421,7 +421,11 @@ maintenance or clarity only.
   bodies, identity assets: `prepareIdentityModels` in `src/pipeline/identity-models.ts`) take no abort signal; a
   `kill -9` of the run would orphan its Blender (no exit handler runs); SIGTERM during a build-cache write leaves a
   `tmp*.blend` in the build cache; Cycles shots cached before X1 keep `meshes: 0` in their state until re-rendered.
-  None of the four was run: X1 read them from the code and left run R2's `kill -9` step to X19.
+  None of the four was run: X1 read them from the code and left run R2's `kill -9` step to X19. X19's run R2
+  reproduced the orphan (its Cycles Blender lived 7–10 s after the kill, re-parented to pid 1, and wrote one unrecorded
+  frame); the X19 follow-up O1 starts Blender through `setpriv --pdeathsig KILL` in `runBlender`, so on Linux it ends
+  with its runner ([KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md), "Blender processes"). The other three residuals
+  were not reproduced.
 - **Status:** NEEDS_REPRODUCTION: settled by X19's run R2 (cancel during a scene build, then `kill -9`) and a test that
   aborts a run while an identity asset builds. Owners: X16 (the render-backend interface carries the signal) and X19
   run R2 (its `kill -9` step decides whether a process guard is needed).

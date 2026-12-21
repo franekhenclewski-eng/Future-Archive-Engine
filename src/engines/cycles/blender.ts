@@ -116,6 +116,40 @@ export interface BlenderRun {
 /** After an abort, how long Blender has to end on SIGTERM before it is killed (SIGKILL), ms. */
 export const BLENDER_KILL_GRACE_MS = 3_000;
 
+const executableFile = (p: string) => {
+  try {
+    fs.accessSync(p, fs.constants.X_OK);
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** `setpriv` (util-linux) when it can set a parent-death signal here, found once per process; null elsewhere. */
+let setpriv: string | null | undefined;
+function parentDeathWrapper(): string | null {
+  if (setpriv !== undefined) return setpriv;
+  setpriv = null;
+  if (process.platform !== 'linux') return setpriv;
+  const found = [...(process.env.PATH ?? '').split(path.delimiter), '/usr/bin', '/bin'].map((dir) => dir && path.join(dir, 'setpriv')).find((p) => p && executableFile(p));
+  if (found && spawnSync(found, ['--pdeathsig', 'KILL', '--', 'true'], { stdio: 'ignore', timeout: 10_000 }).status === 0) setpriv = found;
+  return setpriv;
+}
+
+/**
+ * The command that starts Blender so that it ends with the process that starts it. Node's exit and signal handlers
+ * (runBlender) stop Blender when this process ends normally, but nothing runs when it is killed with SIGKILL
+ * (`kill -9`, the OOM killer): Blender went on as an orphan and drew one more frame (X19 run R2: 7-10 s, one
+ * unrecorded frame). On Linux, `setpriv --pdeathsig KILL` sets Blender's parent-death signal and then executes Blender
+ * in its own place (the same pid, arguments and environment), so the kernel kills Blender as soon as the thread that
+ * started it ends, however it ends. Without setpriv (not Linux, or an old util-linux), or for a program that is not an
+ * executable file (the spawn error stays the one it was), Blender is started directly, as before.
+ */
+function blenderCommand(bin: string, args: string[]): [string, string[]] {
+  const wrapper = parentDeathWrapper();
+  return wrapper && executableFile(bin) ? [wrapper, ['--pdeathsig', 'KILL', '--', bin, ...args]] : [bin, args];
+}
+
 /**
  * Run a Python script in background Blender; `onLine` sees every stdout line as it arrives.
  *
@@ -132,9 +166,11 @@ export function runBlender(
 ): Promise<BlenderRun> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return resolve({ code: -1, lines: [], aborted: true });
-    const child = spawn(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args], { env: { ...blenderEnv(), ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const [command, argv] = blenderCommand(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args]);
+    const child = spawn(command, argv, { env: { ...blenderEnv(), ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
     // a background Blender outlives its parent unless told otherwise: stop it when this process exits
-    // (on exit, and on SIGINT/SIGTERM, which otherwise end Node without running exit handlers)
+    // (on exit, and on SIGINT/SIGTERM, which otherwise end Node without running exit handlers; a SIGKILL of this
+    // process runs no handler at all, and there the parent-death signal of blenderCommand ends Blender)
     const stop = () => child.kill('SIGKILL');
     const onSignal = (sig: NodeJS.Signals) => {
       stop();

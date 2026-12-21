@@ -8,15 +8,21 @@
  * and SIGKILL for one that ignores it), the render throws the abort reason itself, the frames Blender finished are
  * recorded and the frame it was drawing is not recorded as failed, and the next render draws only the rest. The same
  * with the real Blender is tests/cycles-abort-blender.test.ts. A render that reaches the encode needs ffmpeg.
+ *
+ * And a Blender whose runner is killed with SIGKILL, which runs no exit handler, ends with it and draws no further
+ * frame (runBlender starts it through `setpriv --pdeathsig KILL` on Linux; X19 run R2 found the orphan of a killed
+ * runner).
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { ProductionSpec, ShotSpec } from '../src/core/schema.js';
 import type { TimelineShot } from '../src/core/timeline.js';
 import { Logger } from '../src/core/logger.js';
+import { paths } from '../src/core/paths.js';
 import type { RuntimeSession } from '../src/engines/render/host/index.js';
 import type { QualityProfile } from '../src/engines/render/index.js';
 import { BLENDER_KILL_GRACE_MS, runBlender } from '../src/engines/cycles/blender.js';
@@ -210,4 +216,67 @@ describe('runBlender and its signal', () => {
     expect(run.lines.filter((l) => l.startsWith('FAE_FRAME'))).toEqual(['FAE_FRAME 0 0.01s', 'FAE_FRAME 1 0.01s']);
     expect(alive(blender.calls()[0].pid)).toBe(false);
   }, 30_000);
+
+  // The parent-death signal is Linux's (prctl), set by util-linux's setpriv: elsewhere runBlender starts Blender as
+  // before.
+  const PARENT_DEATH = process.platform === 'linux' && spawnSync('setpriv', ['--pdeathsig', 'KILL', '--', 'true']).status === 0;
+  /** Is `pid` a process that still runs (a zombie nobody has reaped yet has ended)? */
+  const running = (pid: number) => {
+    try {
+      return fs.readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '')[0] !== 'Z';
+    } catch {
+      return false;
+    }
+  };
+
+  it.skipIf(!PARENT_DEATH)(
+    'a Blender whose starter is killed with SIGKILL ends with it and draws no further frame (X19 run R2)',
+    async () => {
+      // X19 run R2: after `kill -9` of the runner, its Blender lived on for 7-10 s (re-parented to pid 1) and wrote one
+      // frame nobody recorded. The stand-in pauses 2 s after each frame, then writes the next one and prints its line.
+      blender.set({ pauseMs: 2_000 });
+      const [scene, framesDir, report] = args(path.join(tmp, 'rb-4'), 10);
+      // the runner: runBlender in a Node process of its own, which passes Blender's lines on
+      const starter = path.join(tmp, 'starter.mts');
+      const blenderTs = pathToFileURL(path.join(paths.root, 'src', 'engines', 'cycles', 'blender.ts')).href;
+      fs.writeFileSync(
+        starter,
+        `import { runBlender } from ${JSON.stringify(blenderTs)};\nawait runBlender(process.argv[2], process.argv[3], process.argv.slice(4), { onLine: (l) => console.log(l) });\n`,
+      );
+      const runner = spawn(process.execPath, ['--import', 'tsx', starter, blender.bin, script, scene, framesDir, report], { cwd: paths.root, stdio: ['ignore', 'pipe', 'inherit'] });
+      let pid = 0;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          let out = '';
+          runner.stdout.on('data', (chunk: Buffer) => {
+            out += chunk.toString('utf8');
+            if (out.includes('FAE_FRAME 0 ')) resolve();
+          });
+          runner.once('exit', (code) => reject(new Error(`the runner ended (${code}) before Blender's first frame: ${out}`)));
+        });
+        pid = blender.calls()[0].pid;
+        expect(running(pid)).toBe(true); // positive control: Blender draws, and its next frame is 2 s away
+        const killedAt = Date.now();
+        runner.kill('SIGKILL');
+        let endedAfterMs = -1;
+        while (Date.now() - killedAt < 8_000) {
+          if (!running(pid)) {
+            endedAfterMs = Date.now() - killedAt;
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        // what an orphan would have done by now: the frame after the first one
+        await new Promise((r) => setTimeout(r, Math.max(0, killedAt + 2_500 - Date.now())));
+        console.log(`cycles-abort: Blender pid ${pid} ended ${endedAfterMs} ms after the SIGKILL of its runner`);
+        expect(fs.readdirSync(framesDir).sort(), 'an orphaned Blender drew a frame after its runner was killed').toEqual(['f0000.png']);
+        expect(endedAfterMs).toBeGreaterThanOrEqual(0);
+        expect(endedAfterMs).toBeLessThan(1_000);
+      } finally {
+        runner.kill('SIGKILL');
+        if (pid && running(pid)) process.kill(pid, 'SIGKILL');
+      }
+    },
+    30_000,
+  );
 });

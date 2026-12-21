@@ -127,6 +127,14 @@ X18 and the draft of X20), and the documentation package itself.
     <root>, where it was registered)`). A cached re-run that registers a new version of byte-identical files is the
     catalogue's design (ADR-040: versions are runs' results, not distinct byte strings), now noted there with X19's
     case. New case in `tests/catalogue.test.ts`.
+  - **A Blender ends with the runner that started it, also after `kill -9`.** A SIGKILL runs no exit handler, so the
+    Cycles Blender of X19's killed run lived on, re-parented to pid 1, for 7–10 s and wrote one frame no record names.
+    On Linux `runBlender` now starts Blender through util-linux `setpriv --pdeathsig KILL`, which sets the parent-death
+    signal and then executes Blender in its place, so the kernel kills it with the process that started it; without
+    `setpriv` Blender is started directly, as before. Measured with the production Blender (5.0.1) on a draft
+    contract: after a `kill -9` of the process running `render_contract.py`, Blender lived 1346 ms and drew one more
+    frame before, at most 5 ms and none after (two runs); the frames both drew have the same pictures. Cycles engine
+    0.8.4 (contract, Blender-side sources and cache key unchanged). New case in `tests/cycles-abort.test.ts`.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
   2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2. Each engine's changelog in `docs/engines/<id>.md` says what its version
   covers; `npm run fae -- engines` prints them.
