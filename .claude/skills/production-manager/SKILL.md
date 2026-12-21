@@ -198,7 +198,8 @@ that frame again and finds it equal; a mismatch discards the set and logs `seek-
 not resume-capable (`FRAME_RESUME_CAPABLE`): their partial set is discarded and the shot renders again from frame 0,
 and the log says so. `--frames none` streams the frames into the encoder for one run (no frames on disk, nothing to
 resume from); the run records it as the `frames-none` downgrade. The kept-frame mode does not change the intermediate:
-the encode from files and the streamed encode give the same bytes.
+the encode from files and the streamed encode give the same bytes, by construction (both use the same x264 arguments
+since render 2.6.1) and as measured on one machine (one shot of each ARCHIVE film per tier, ADR-037).
 
 A Cycles shot also resumes inside the shot. Its frame folder keeps `frames.json`, which holds the render key
 (contract, set, Blender sources, Blender version) and a SHA-256 per finished frame. A re-run keeps the frames whose

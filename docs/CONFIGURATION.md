@@ -94,9 +94,10 @@ high → high, final → production). See [engines/cycles.md](engines/cycles.md)
   Preflight checks the whole run's disk plan beforehand (`disk.space`: an error only when what it writes by measured
   and benchmarked sizes alone does not fit). With `png` at every tier, every Three.js shot job is admitted this way:
   its frames count at the bound `width × height × 2.4` bytes (`DISK_BOUNDS.frameBytesPerPixel`: 0.55 MB a frame at
-  draft, 1.24 at preview, 2.80 at high, 4.98 at final; the activation's kept sets averaged 83 to 90 % of it), so a
-  102-frame final shot needs about 508 MB plus the reserve; with `until-shot-verified` the set is freed once the shot
-  verified. A `--frames none` run admits no Three.js job against the disk.
+  draft, 1.24 at preview, 2.80 at high, 4.98 at final; the largest kept set of the activation at each tier averaged 83
+  to 90 % of it, all its sets 43 to 90 %), so a 102-frame final shot needs about 508 MB plus the reserve; with
+  `until-shot-verified` the set is freed once the shot verified. A `--frames none` run admits no Three.js job against
+  the disk.
 
 ## Delivery options of a film
 

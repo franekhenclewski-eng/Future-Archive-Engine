@@ -134,8 +134,9 @@ X18 and the draft of X20), and the documentation package itself.
   (before, they depended on what x264's memory held); the frames and the shot keys do not, so cached intermediates
   stay. Regression test: `tests/shot-render-frames.test.ts` ("--frames none streams with the arguments of the encode
   from kept frames"), which fails on the old `renderShot`. `tests/ffmpeg-pipe.test.ts` encodes its reference with the
-  same arguments (with the old reference it failed under two of three heap fills). The activation check has not been
-  run again on this code; `frames.persist` stays `none`.
+  same arguments (with the old reference it failed under two of three heap fills). The activation check had not been
+  run again on this code when this was written, and `frames.persist` stayed `none`; the next bullet records the second
+  attempt, which switched every tier on.
 - **Kept frames are on at every tier (WP11 item 2, second attempt,
   [ADR-037](docs/production/adr/ADR-037-frame-persistence.md), amendment 2026-12-21).** `frames.persist` in
   `config/render.json` is `png` for draft, preview, high and final, and brief §8.1 (frames → encode as the default) is
@@ -157,9 +158,13 @@ X18 and the draft of X20), and the documentation package itself.
   `renderConfig.hash` changes with the setting. Tests pin the shipped setting and its effects:
   `tests/pipeline-seams.test.ts`, `tests/estimate-disk.test.ts`, `tests/shot-render-frames.test.ts`,
   `tests/render-stage.test.ts`, `tests/preflight.test.ts`, `tests/register-stage.test.ts`. With this the activation of
-  frame persistence is no longer among what is still to come (the first bullet of this section), and the "Off by
-  default" bullet of "Stage III Part VI: what stays off, and what this release does not include yet" below no longer
-  holds for frame persistence. Documentation: [CONFIGURATION.md](docs/CONFIGURATION.md),
+  frame persistence is no longer among what is still to come (the first bullet of this section), and these earlier
+  statements that frame persistence stays off describe the state before this change and no longer hold: the first
+  activation bullet above ("no tier is switched on"), the end of the render 2.6.1 bullet above, "Frame persistence
+  stays off by default" in "Kept frames: the encode no longer depends on x264's uninitialized memory", "off by default"
+  and "`none` on every quality tier" in the "Kept frames (WP4)" bullet of "Stage III Part VI: production orchestration
+  (work packages 2 to 10)", and the "Off by default" bullet of "Stage III Part VI: what stays off, and what this release
+  does not include yet" below. Documentation: [CONFIGURATION.md](docs/CONFIGURATION.md),
   [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), [PART6_DECISIONS.md](docs/engine-evaluation/PART6_DECISIONS.md) and
   the production README (P6-O3: the retention stays the recommended `until-shot-verified` until the owner decides),
   ADR-043 and ADR-044 (dated notes), the asset strategy, the render engine document, the roadmap, the README and the

@@ -6,6 +6,12 @@ the output of every existing production is unchanged. Cycles keeps its frames as
 and its intermediates are the bytes the Cycles backend made before (shown on a real shot, see "A real Cycles shot").
 Turning a tier on is left to a later package, after its gates (see "Consequences").
 
+*Amendment (2026-12-21, WP11):* since 2026-12-21 every tier of `frames.persist` in `config/render.json` is `png`: a
+Three.js shot keeps its frames and is encoded from them by default, and `--frames none`, or a configuration file without
+the `frames` block, streams. The first activation attempt (2026-12-20) switched no tier on; render 2.6.1 gave both
+Three.js encodes the same x264 arguments, and the second attempt switched every tier on. See "Amendment (2026-12-21,
+WP11): activation of `frames.persist`, second attempt".
+
 ## Problem
 
 - A Three.js shot pipes its PNG frames from Chromium into ffmpeg (`image2pipe`) and keeps nothing. An interrupted shot
