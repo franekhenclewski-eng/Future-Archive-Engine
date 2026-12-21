@@ -19,11 +19,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { deterministicX264, encodeFromFramesArgs, encodeShotFromFrames, parseX264Capabilities, partialFile, x264Capabilities } from '../src/lib/media/encode-frames.js';
+import { deterministicIntermediateArgs, deterministicX264, encodeFromFramesArgs, encodeShotFromFrames, parseX264Capabilities, partialFile, x264Capabilities } from '../src/lib/media/encode-frames.js';
 import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
 import { encoderInfo, ffmpeg, ffmpegPipe } from '../src/lib/media/ffmpeg.js';
 import { frameName } from '../src/lib/media/frames.js';
-import { framePng, HAS_CHROMIUM } from './frame-helpers.js';
+import { framePng, HAS_CHROMIUM, withHeapPattern } from './frame-helpers.js';
 import { withOwnSession } from './runtime-test-session.js';
 
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-hide_banner', '-version']).status === 0;
@@ -32,11 +32,12 @@ afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
 /**
- * The streamed path of renderShot (PNG bytes piped into ffmpeg, image2pipe) with deterministic x264 arguments, fed as
- * renderShot feeds it: ffmpegPipe's write, which rejects with ffmpeg's error once ffmpeg has exited.
+ * The streamed path of renderShot (PNG bytes piped into ffmpeg, image2pipe) with its arguments
+ * (deterministicIntermediateArgs), fed as renderShot feeds it: ffmpegPipe's write, which rejects with ffmpeg's error once
+ * ffmpeg has exited.
  */
 async function encodeStreamed(pngs: Buffer[], fps: number, out: string): Promise<void> {
-  const x264 = deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities());
+  const x264 = await deterministicIntermediateArgs();
   const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', ...x264, '-r', String(fps), '-an', out]);
   for (const png of pngs) await enc.write(png);
   enc.stdin.end();
@@ -46,18 +47,6 @@ async function encodeStreamed(pngs: Buffer[], fps: number, out: string): Promise
 /** The default intermediate arguments (threaded lookahead on) reading the frame files: what Cycles did before Part VI. */
 async function encodeDefaultFromFiles(dir: string, count: number, fps: number, out: string, scale?: string): Promise<void> {
   await ffmpeg(['-framerate', String(fps), '-i', path.join(dir, 'f%04d.png'), '-frames:v', String(count), ...(scale ? ['-vf', scale] : []), ...INTERMEDIATE_ARGS, '-r', String(fps), '-an', out]);
-}
-
-/** Runs `f` with every ffmpeg it starts filling the memory it allocates with `pattern` (glibc's MALLOC_PERTURB_). */
-async function withHeapPattern<T>(pattern: number, f: () => Promise<T>): Promise<T> {
-  const before = process.env.MALLOC_PERTURB_;
-  process.env.MALLOC_PERTURB_ = String(pattern);
-  try {
-    return await f();
-  } finally {
-    if (before === undefined) delete process.env.MALLOC_PERTURB_;
-    else process.env.MALLOC_PERTURB_ = before;
-  }
 }
 
 function writeFrames(dir: string, pngs: Buffer[]): void {
@@ -109,6 +98,17 @@ describe('encode from frames: the per-run partial file and the arguments', () =>
     // the frames encode passes them on; the Cycles arguments stay as given
     expect(encodeFromFramesArgs({ dir: '/f', fps: 30, count: 54, x264Cpu: avx512 }, '/o.mp4')).toContain(`sync-lookahead=0:${asm}`);
     expect(encodeFromFramesArgs({ dir: '/f', fps: 30, count: 54, lookahead: 'as-given', x264Cpu: avx512 }, '/o.mp4').slice(8, -4)).toEqual([...INTERMEDIATE_ARGS]);
+  });
+
+  it('one set of arguments for both Three.js encodes: INTERMEDIATE_ARGS made deterministic with x264’s capabilities', async () => {
+    const avx512 = ['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512'];
+    const asm = 'asm=MMX2,SSE2Fast,SSSE3,SSE4.2,AVX,FMA3,BMI2,AVX2';
+    expect(await deterministicIntermediateArgs(undefined, avx512)).toEqual([...INTERMEDIATE_ARGS, '-x264-params', `sync-lookahead=0:${asm}`]);
+    expect(await deterministicIntermediateArgs(undefined, [])).toEqual([...INTERMEDIATE_ARGS, '-x264-params', 'sync-lookahead=0']);
+    // without capabilities given: those x264 detects in the configured ffmpeg (one probe per binary)
+    expect(await deterministicIntermediateArgs()).toEqual(deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities()));
+    // the encode from frames by default
+    expect(encodeFromFramesArgs({ dir: '/f', fps: 30, count: 54, x264Cpu: avx512 }, '/o.mp4').slice(8, -4)).toEqual(await deterministicIntermediateArgs(undefined, avx512));
   });
 
   it('reads x264’s CPU capabilities from its log line', () => {
