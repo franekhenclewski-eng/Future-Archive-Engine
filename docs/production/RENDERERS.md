@@ -128,7 +128,9 @@ also of the same source (X19's build of `f7e298eba5e5` differs from X20's as wel
 0.01 µm and the normals to 0.0001, but the triangle order differs in every larger primitive, and two body primitives of
 the operator and of the security officer split their vertices differently (68 and 88 vertices move between them); the
 `measurements.json` of the builds are identical (the Blender build noise of §5.3). The Cycles adapter change of
-f903f9d renames a loop variable of the full-shot frame loop, which the parity stills do not reach. Measured on the
+f903f9d renames the variable of the set-export-notes loop, which used to overwrite the frame count `n`; single-frame
+stills (`only` set: `render_contract.py` reads `n` only when `only` is unset) never read `n`, so their pixels cannot
+change. Measured on the
 frames of the hybrid run against M13: the Cycles frames differ on 0.15–0.26 % of the pixels, spread over the frame, by
 at most 12 of 255 (mean under 0.001), the Three.js frames on one pixel of S01 and a few of S02 by 1–2 levels (S03
 identical), and the object-ID mattes not at all. X14's M1 and M13, which shared one build, gave the same 108 values.
@@ -195,7 +197,9 @@ exterior, S05 emergency light) are in [../REFERENCE_SCENES.md](../REFERENCE_SCEN
 
 **X20 at a92e2de.** The lookref run of M13 (X20) (`20261221-054044`) gives every cell of the table above again, to the
 second decimal, and the reflective-region ΔE of every scene to the second decimal (S03 8.28); of its 3,959 report
-values, 36 differ from M3's by more than 0.005, the largest by 0.07 (S07's legacy reflective ΔE 1.28 → 1.35). Its
+values, 36 differ from M3's by more than 0.005, the largest by one 8-bit level (S09's Cycles reflective-region p99
+58 → 59 and the two dP99 values taken from it); of the non-integer values, the largest by 0.07 (S07's legacy reflective
+ΔE 1.28 → 1.35). Its
 reference check (M4) reports *matches* for all twelve scenes. The scene contracts are byte-identical to M3's. The two
 scenes without a figure (S03, S06) render pixel-identical frames in both backends; the ten with a figure differ in
 Cycles by PSNR 46–90 dB against M3 (Three.js: identical or above 72 dB), from the character's Blender scene build, a
@@ -278,14 +282,15 @@ for S02 was 1685 MB against 879 MB on December 5 (observed, not investigated: Ch
 change).
 
 **X20 at a92e2de (M5 again, run `20261221-065716`, the last step of M13 (X20)).** On a host reported at 2.10 GHz and
-after three hours of the suite beside other agents' checks and renders (1-minute load 3.75 → 3.91 over the step, 3.5–9
-over the suite), the frames cost more than in M5 in all but one case: Cycles first frames 46.39 / 48.66 / 57.33 /
+after three hours of the suite beside other agents' checks and renders and X20's own two E5 full checks (1-minute load
+3.75 → 3.91 over the step, 3.75–9.13 at the suite's step boundaries, up to 11.4 in 30-s samples taken during it), the frames cost more than in M5 in all but one case: Cycles first frames 46.39 / 48.66 / 57.33 /
 68.32 / 43.25 s (S01–S05, +12 to +68 %; sum 264.0 s, +42 %), next frames 42.25 / 50.71 / 57.29 / 65.57 / 44.46 s (S01
 −10 %, the others +41 to +72 %; sum 260.3 s, +38 %), and the Three.js next frames 592.5 / 3007.5 / 1215 / 655 / 583 ms
 (+37 to +62 %); per frame Cycles is 17× (S02) to 100× (S04) a Three.js frame. This is the machine, not the code: the five scene contracts are byte-identical to M5's, the Cycles
 frames of S01, S04 and S05 are pixel-identical to M5's (S02 and S03, which draw the rebuilt identity models, differ at
-67–74 dB), the Blender version is the same, the adapter changes since M5 are a docstring and a loop variable the stills
-do not reach (§10.2), and Three.js, which does not involve Blender, slowed by as much. Blender's peak memory is within
+67–74 dB), the Blender version is the same, the adapter changes since M5 are a docstring and the renamed variable of
+the set-export-notes loop, which used to overwrite the frame count `n` that single-frame stills (`only` set) never
+read (§4.1, §10.2), and Three.js, which does not involve Blender, slowed by as much. Blender's peak memory is within
 1 % of M5's (985–1897 MB); Chromium's is 743–934 MB, so the 1685 MB of M5's S02 did not recur (934 MB). The table and
 the reading above stay the cost record of 5.0.1; a re-run of M5 on a quiet machine was not done by X20 (NOT TESTED: the
 heavy lane was taken by another workflow's renders when the suite ended).
