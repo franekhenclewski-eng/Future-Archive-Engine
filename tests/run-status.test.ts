@@ -285,6 +285,34 @@ describe('run status', () => {
     expect(lastEntry().status).toBe(request ? 'cancelled' : 'interrupted');
   });
 
+  // Regression (review of the X19 follow-up repair): the signal handler kept the first 500 characters of the reason in
+  // the stage's detail, so a cancel with a long --reason (not capped) lost why the run ended (': interrupted by SIGTERM')
+  it("keeps the start and the end of a long cancel reason in the stage's detail (signal handler)", async () => {
+    vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let reached = false;
+    fake.stages.validate = async () => {
+      reached = true;
+      await held;
+    };
+    const run = runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet(), cancelPollMs: 60_000 });
+    await until(() => reached);
+    const long = `wrong take: ${'the light in shot four is wrong '.repeat(30)}`.trim();
+    expect(long.length).toBeGreaterThan(600);
+    writeRequest(lastEntry().runId, { by: 'tester', at: '2026-12-15T10:00:00.000Z', reason: long });
+    (process.listeners('SIGTERM')[0] as (s: NodeJS.Signals) => void)('SIGTERM');
+    const last = lastEntry();
+    expect(last.error).toBe(`cancelled by tester (${long}): interrupted by SIGTERM`);
+    const detail = last.stages.validate!.detail!;
+    expect(last.stages.validate!.status).toBe('failed');
+    expect(detail.length).toBeLessThanOrEqual(500);
+    expect(detail.startsWith('cancelled by tester (wrong take:')).toBe(true);
+    expect(detail.endsWith('): interrupted by SIGTERM')).toBe(true);
+    release();
+    expect((await run).status).toBe('cancelled');
+  });
+
   it('runs the synchronous exit hooks before recording the run and ending the process (signal handler)', () => {
     const order: string[] = [];
     vi.spyOn(process, 'exit').mockImplementation(((code: number) => void order.push(`exit ${code}`)) as never);

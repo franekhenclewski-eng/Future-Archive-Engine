@@ -414,8 +414,8 @@ maintenance or clarity only.
   it. Re-read at `7beda4a`: the comparison is now `src/pipeline/deliver.ts`:229. Owner: the delivery owner, as a
   follow-up. The X19 follow-up O4 (`cf16d83`) changed only the copies: the QC report a catalogue version and a
   delivery package hold names the film by its file name there and no local directory (`writePackagedQcReport`), while
-  `qc/report.json` keeps the absolute path that delivery compares (`src/pipeline/deliver.ts`:271), so the row stays
-  open.
+  `qc/report.json` keeps the absolute path that delivery compares (`deliverLastFilm` in `src/pipeline/deliver.ts`), so
+  the row stays open.
 
 ### W28 — Blender process control residuals after X1 (handed over by X1)
 

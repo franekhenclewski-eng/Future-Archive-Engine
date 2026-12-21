@@ -378,6 +378,50 @@ describe('headAndTail: the start and the end of a long message, never cut inside
     expect(paths.startsWith('cannot open')).toBe(true);
     expect(paths.endsWith('missing')).toBe(true);
   });
+
+  // Regression (review of the X19 follow-up repair): a long word with a `/` anywhere in it was taken for one holding a
+  // path and left out whole, so a base64 token kept only ' … ', an error with one only its prefix, and a URL only the
+  // text before it. withoutLocalPaths finds a path only where a separator starts one (BEFORE), and that is still kept
+  // whole: at a word's start, after `:` or `=`, `file://`, a drive letter.
+  it('a long token with a slash where no path starts (base64, a URL) keeps its start and its end', () => {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const b64 = Array.from({ length: 688 }, (_, i) => alphabet[(i * 37) % 64]).join('');
+    expect(b64.split('/').length).toBeGreaterThan(5);
+    const url = `https://registry.example.org/${'a1b2c3d4/'.repeat(70)}pkg.tgz`;
+    // a scheme that ends in a digit (`s3://`) is a scheme too: its `//` starts no path (review of 411111f)
+    const s3 = `s3://bucket/${'k1k2k3/'.repeat(100)}obj`;
+    for (const text of [b64, `Error: invalid payload ${b64}`, `fetch failed: ${url}`, `upload failed: ${s3}`]) {
+      const kept = headAndTail(text, 500);
+      expect(kept.length, text.slice(0, 20)).toBe(500);
+      const [head, tail] = kept.split(ELISION);
+      expect(text.startsWith(head!) && head!.length, text.slice(0, 20)).toBeGreaterThan(150);
+      expect(text.endsWith(tail!) && tail!.length, text.slice(0, 20)).toBeGreaterThan(300);
+    }
+    const long = `/srv/fae/${'deep/'.repeat(80)}scene.blend`;
+    for (const word of [long, `path:${long}`, `file=${long}`, `file://${long}`, `C:${long.replaceAll('/', '\\')}`]) {
+      const kept = headAndTail(`cannot open ${word} for S01: ${'x '.repeat(200)}${word} missing`, 500);
+      expect(kept.length, word.slice(0, 12)).toBeLessThanOrEqual(500);
+      for (const p of kept.match(/[\\/]srv\S*/g) ?? []) expect(p, word.slice(0, 12)).toBe(long.replaceAll('/', p[0]!));
+      expect(kept.endsWith('missing')).toBe(true);
+    }
+  });
+
+  // Regression (same review): a cut inside a long word could fall between the two halves of a surrogate pair (an emoji),
+  // and each half alone is written as U+FFFD in a UTF-8 log line or record
+  it('never splits a character in two (a surrogate pair)', () => {
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const emoji = '\u{1F600}';
+    for (const text of [emoji.repeat(400), `x${emoji.repeat(400)}`, `x${emoji.repeat(50)}`])
+      for (const max of [...Array.from({ length: 37 }, (_, i) => i + 4), 499, 500, 501]) {
+        const kept = headAndTail(text, max);
+        expect(kept.length, `${text.length} chars at ${max}`).toBeLessThanOrEqual(max);
+        expect(lone.test(kept), `${text.length} chars at ${max}: ${JSON.stringify(kept)}`).toBe(false);
+      }
+    const kept = headAndTail(emoji.repeat(400), 500);
+    const [head, tail] = kept.split(ELISION);
+    expect(head!.length).toBeGreaterThan(150);
+    expect(tail!.length).toBeGreaterThan(300);
+  });
 });
 
 describe('recordedPath and resolveRecordedPath', () => {

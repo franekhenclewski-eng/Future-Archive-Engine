@@ -14,8 +14,8 @@ import { buildTimeline, type Timeline } from '../src/core/timeline.js';
 import { composeFilm } from '../src/engines/editing/compose.js';
 import { makePreviews, summarize, writeReport } from '../src/engines/qc/report.js';
 import { ffmpeg } from '../src/lib/media/ffmpeg.js';
-import { audioReport, deliver, deliveryDirectoryName, limitationsOf, verifyDelivery } from '../src/pipeline/deliver.js';
-import { fileSha256, loadSpec, type FilmStates, type HistoryEntry } from '../src/pipeline/production.js';
+import { audioReport, deliver, deliveryDirectoryName, limitationsOf, verifyDelivery, writePackagedQcReport } from '../src/pipeline/deliver.js';
+import { fileSha256, loadSpec, narrationSummary, type FilmStates, type HistoryEntry } from '../src/pipeline/production.js';
 
 const entry = (over: Partial<HistoryEntry> = {}): HistoryEntry => ({
   runId: 'r1',
@@ -66,6 +66,27 @@ describe('delivery', () => {
       /Only the user approves/,
     ])
       expect(l).toMatch(re);
+  });
+
+  // Regression (scenario H, 2026-12-21): a kokoro film of a spec with no narration line was delivered with the limitation
+  // 'Narration provider "kokoro" is not production narration; scratch voices are never narration-ready', although no
+  // voice was made. It now says the film has no narration (QC's narration check blocks it), and calls nothing scratch.
+  it('a film with no narration line says it has none, never that its provider is a scratch voice', () => {
+    const noLine = { provider: 'kokoro', override: false, tiers: [], production: false };
+    const qc = [{ id: 'narration', title: 'Narration source (voice tier)', status: 'warn', detail: 'film has no narration', blocksProduction: true }];
+    const l = limitationsOf(entry({ narration: noLine }), qc, states(), true);
+    expect(l).toEqual(['The film has no narration: the spec has no narration line (voice provider "kokoro" made no voice).', 'QC WARN narration (blocks production): film has no narration']);
+    // a film without a soundtrack (--audio none) has no narration either
+    expect(limitationsOf(entry({ narration: { provider: 'none', override: false, tiers: [], production: false } }), [], states(), true)).toEqual([
+      'The film has no narration: no soundtrack (--audio none).',
+    ]);
+    // the README line says the same; a scratch narration is still never narration-ready
+    expect(narrationSummary(noLine)).toBe('none: the spec has no narration line (voice provider "kokoro" made no voice)');
+    expect(narrationSummary({ provider: 'flite', tiers: ['scratch'], production: false })).toBe('flite (not production narration)');
+    expect(narrationSummary({ provider: 'kokoro', tiers: ['neural'], production: true })).toBe('kokoro');
+    expect(limitationsOf(entry({ narration: { provider: 'flite', override: false, tiers: ['scratch'], production: false } }), [], states(), true)).toEqual([
+      'Narration provider "flite" is not production narration; scratch voices are never narration-ready.',
+    ]);
   });
 
   it('does not claim the spec changed when the run did not record it', () => {
@@ -167,7 +188,7 @@ describe('delivery package integrity', () => {
     return film;
   }
 
-  function record(runId: string, film: string) {
+  function record(runId: string, film: string, over: Partial<HistoryEntry> = {}) {
     const entry: HistoryEntry = {
       runId,
       startedAt: '',
@@ -176,6 +197,7 @@ describe('delivery package integrity', () => {
       stages: {},
       scriptApproved: false,
       output: { file: film, sha256: fileSha256(film), bytes: fs.statSync(film).size, duration: 6 },
+      ...over,
     };
     fs.writeFileSync(path.join(paths.projects, ID, 'production.json'), JSON.stringify({ project: ID, approvals: {}, history: [entry] }));
   }
@@ -189,6 +211,18 @@ describe('delivery package integrity', () => {
     'waveform.png': path.join(o.qc, 'waveform.png'),
     [`${ID}.draft.srt`]: path.join(o.final, `${ID}.draft.srt`),
     [`${ID}.draft.mp4`]: path.join(o.final, `${ID}.draft.mp4`),
+  });
+
+  // Regression (scenario H, 2026-12-21): the README of a film with no narration line said "Narration: kokoro (not
+  // production narration)" and its limitations called kokoro a scratch voice, although no voice was made
+  it('the package of a film with no narration line says it has none, in its README and its limitations', async () => {
+    record('run-a', await run('run A', 'red', 1), { narration: { provider: 'kokoro', override: false, tiers: [], production: false } });
+    const { dir, limitations } = deliver(ID);
+    const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
+    expect(readme).toContain('Narration: none: the spec has no narration line (voice provider "kokoro" made no voice)');
+    expect(limitations).toContain('The film has no narration: the spec has no narration line (voice provider "kokoro" made no voice).');
+    expect(readme).not.toMatch(/scratch voice|not production narration/);
+    expect(verifyDelivery(dir).problems).toEqual([]);
   });
 
   it('a delivered package still matches its manifest after the next run rewrites final/ and qc/', async () => {
@@ -237,6 +271,25 @@ describe('delivery package integrity', () => {
     expect(md).toContain(`- File: \`${ID}.draft.mp4\``);
     expect(fs.readFileSync(path.join(outDir(ID).qc, 'report.md'), 'utf8').replace(film, `${ID}.draft.mp4`)).toBe(md);
     expect(verifyDelivery(dir).problems).toEqual([]);
+  });
+
+  // Regression (review of the X19 follow-up repair): a check's data keyed by a local path kept it (only the values were
+  // relocated), and the film's path was replaced as a substring, so a file beside it whose name starts with the film's
+  // (`<film>.partial`, `<film>2`) was named as if it were the packaged film
+  it("relocates a check's data keys too, and names the packaged film only where the whole path is the film's", () => {
+    const o = outDir(ID);
+    fs.mkdirSync(o.qc, { recursive: true });
+    const film = path.join(o.final, `${ID}.draft.mp4`);
+    const shot = path.join(o.shots, 'S01.png');
+    const detail = `${film}.partial and ${film}2 and ${film}.`;
+    fs.writeFileSync(path.join(o.qc, 'report.json'), JSON.stringify({ file: film, checks: [{ id: 'x', detail, data: { [shot]: 1, [film]: 2 } }] }));
+    const dir = path.join(root, 'package');
+    fs.mkdirSync(dir);
+    expect(writePackagedQcReport(o.qc, dir, 'film.mp4')).toEqual(['qc-report.json']);
+    const json = fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8');
+    expect(json).not.toContain(root);
+    const rel = `./output/${ID}/final/${ID}.draft.mp4`;
+    expect(JSON.parse(json).checks[0]).toEqual({ id: 'x', detail: `${rel}.partial and ${rel}2 and film.mp4.`, data: { [`./output/${ID}/shots/S01.png`]: 1, 'film.mp4': 2 } });
   });
 
   /** Deliver while run B's compose (a new .partial.mp4 renamed over the film) lands right after deliver checked the film's hash. */

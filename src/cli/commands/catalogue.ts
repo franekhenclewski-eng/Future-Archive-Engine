@@ -33,7 +33,7 @@ import {
   type CatalogueVerification,
 } from '../../pipeline/catalogue.js';
 import { withDirLock } from '../../pipeline/dir-lock.js';
-import { loadSpec } from '../../pipeline/production.js';
+import { loadSpec, narrationSummary } from '../../pipeline/production.js';
 import type { ParsedArgs } from '../args.js';
 import { flag, operator, opt, type CliCommand } from '../command.js';
 
@@ -126,7 +126,7 @@ export function versionDetail(e: CatalogueEntry): string[] {
     `spec:      ${e.specHash}   script ${e.scriptApproved ? 'approved' : 'not approved'}   profile ${e.profile.version} ${e.profile.hash}`,
     `encoder:   ${e.encoder.video}${e.encoder.audio ? ` + ${e.encoder.audio}` : ' (no audio)'}, ${e.encoder.ffmpeg}`,
     `engine:    v${e.engine.engine} git ${e.engine.git}${e.engine.dirty ? ' (uncommitted changes)' : ''}`,
-    `audio:     ${e.audio.present ? 'mix' : `none${e.audio.reason ? ` (${e.audio.reason})` : ''}`}${e.audio.integratedLufs !== undefined ? `, ${e.audio.integratedLufs} LUFS` : ''}   narration ${e.narration ? `${e.narration.provider}${e.narration.production ? '' : ' (scratch)'}` : 'none'}`,
+    `audio:     ${e.audio.present ? 'mix' : `none${e.audio.reason ? ` (${e.audio.reason})` : ''}`}${e.audio.integratedLufs !== undefined ? `, ${e.audio.integratedLufs} LUFS` : ''}   narration ${e.narration ? narrationSummary(e.narration) : 'none'}`,
     `shots:     ${e.shots.length ? e.shots.map((s) => `${s.id} ${s.backend}${s.fallback ? ` (fallback: ${s.fallback})` : ''}`).join(', ') : 'not recorded'}`,
     ...(e.downgrades.length ? [`downgrades: ${e.downgrades.map((d) => `${d.kind}${d.subject ? ` ${d.subject}` : ''}: ${d.requested} → ${d.used}`).join('; ')}`] : []),
     `outputs:   (${e.outputRoot ? `in ${e.outputRoot}; ` : ''}manifest sha ${e.manifestSha256 ? e.manifestSha256.slice(0, 12) : 'none'})`,

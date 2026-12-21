@@ -32,7 +32,7 @@ import { PermanentError } from './cache.js';
 import type { CatalogueEntry } from './catalogue.js';
 import { cinematicCast } from './identity-models.js';
 import { writeRunFile } from './journal.js';
-import type { Downgrade, HistoryEntry } from './production.js';
+import { whyNoNarration, type Downgrade, type HistoryEntry } from './production.js';
 import type { RunContext, RunOptions } from './run-context.js';
 
 declare module './run-context.js' {
@@ -256,12 +256,13 @@ export function downgradesOf(c: ResolvedRenderConfig, o: RunOutcomes = {}): Down
     out.push({ kind: 'identity-model-skipped', subject: cast, requested: 'identity model', used: 'procedural stand-in', reason: why });
   const n = o.narration;
   // a scratch voice is a downgrade when the run overrode the spec's voice, or when the spec's voice is a production
-  // voice that fell back (a spec that names a scratch voice gets what it asked for)
-  if (n && n.provider !== 'none' && !n.production && (n.override || (o.finalProviders ?? []).includes(c.voice.value)))
+  // voice that fell back (a spec that names a scratch voice gets what it asked for); a film with no narration at all (no
+  // narration line, or --audio none, its own downgrade) made no voice, scratch or other: QC's narration check reports it
+  if (n && !whyNoNarration(n) && !n.production && (n.override || (o.finalProviders ?? []).includes(c.voice.value)))
     out.push({
       kind: 'narration-scratch',
       requested: c.voice.value,
-      used: `${n.provider} (${n.tiers.join('+') || 'no voice'})`,
+      used: `${n.provider} (${n.tiers.join('+')})`,
       reason: n.override ? 'narration provider overridden for this run (--narration)' : 'the narration fell back to a scratch voice',
     });
   if (c.audio.value === 'none') out.push({ kind: 'audio-none', requested: 'mix', used: 'none', reason: o.audioReason ?? 'requested with --audio none' });

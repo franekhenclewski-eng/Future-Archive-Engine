@@ -333,6 +333,25 @@ describe('narration', () => {
     expect(one(final, 'audio.narration').remedy).not.toContain('flite');
   });
 
+  // Regression (scenario H, 2026-12-21, F1): a run switched to Kokoro keeps the spec's voice (`--narration kokoro` changes
+  // the provider only), so a flite spec's voice "slt" reached Kokoro, which refuses it in the audio stage, after the
+  // render. Preflight now refuses it before the first frame; the validator already refuses it in a spec that names Kokoro.
+  it('a run switched to Kokoro with a voice that is not a Kokoro voice: an error before the render', async () => {
+    const flite = clone(loadArchive001());
+    flite.voice = { ...flite.voice, provider: 'flite', voice: 'slt' };
+    const narration = vi.fn(async () => ({ available: true }));
+    const c = one(await run(flite, { ...draft, narration: 'kokoro' }, { narration }), 'audio.narration');
+    expect(c).toMatchObject({ severity: 'error', subject: 'kokoro' });
+    expect(c.detail).toBe('voice "slt" (the spec\'s voice.voice, a flite voice) is not a Kokoro voice: --narration kokoro keeps it, and the audio stage would fail after the render');
+    expect(c.remedy).toContain('voice.voice to a Kokoro voice');
+    expect(narration).not.toHaveBeenCalled();
+    // the spec's own voice, a Kokoro voice, or a spec with no narration line (Kokoro speaks nothing): no such error
+    expect(one(await run(flite, draft), 'audio.narration').severity).toBe('info');
+    expect(one(await run({ ...flite, voice: { ...flite.voice, voice: 'af_heart' } }, { ...draft, narration: 'kokoro' }), 'audio.narration').severity).toBe('info');
+    const silent = { ...flite, shots: flite.shots.map((s) => ({ ...s, narration: [] })) };
+    expect(one(await run(silent, { ...draft, narration: 'kokoro' }), 'audio.narration').severity).toBe('info');
+  });
+
   it('CI: render --shot S01 at draft, offline without Kokoro: narration is not needed (info), and not probed', async () => {
     const narration = vi.fn(async () => ({ available: false }));
     const asr = vi.fn(() => ({ cached: false, downloads: false }));

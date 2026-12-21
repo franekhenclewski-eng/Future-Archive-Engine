@@ -27,7 +27,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hashOf } from '../core/canonical.js';
-import { paths, outDir, projectDir, resolveRecordedPath, withoutLocalPaths } from '../core/paths.js';
+import { paths, outDir, projectDir, replacePath, resolveRecordedPath, withoutLocalPaths } from '../core/paths.js';
 import type { ProductionSpec } from '../core/schema.js';
 import { renderScript } from '../engines/story/index.js';
 import {
@@ -46,7 +46,19 @@ import {
 } from './catalogue.js';
 import { tryDirLockSync, withDirLock, type DirLockOwner } from './dir-lock.js';
 import { CommandNotAllowedError, assertCommandAllowed, assertVersionCommandAllowed, productionPhase } from './lifecycle.js';
-import { fileSha256, filmStates, loadRecord, loadSpec, markInterruptedRuns, scriptHash, type FilmStates, type HistoryEntry, type ProductionRecord } from './production.js';
+import {
+  fileSha256,
+  filmStates,
+  loadRecord,
+  loadSpec,
+  markInterruptedRuns,
+  narrationSummary,
+  scriptHash,
+  whyNoNarration,
+  type FilmStates,
+  type HistoryEntry,
+  type ProductionRecord,
+} from './production.js';
 import type { DeliveryTransport, RetrievalCheck, StagedDelivery, TransportContext, TransportTarget } from './transports/types.js';
 
 interface QcCheck {
@@ -95,9 +107,10 @@ function place(src: string, dst: string, link = false) {
 /**
  * Write the QC directory's report (report.json, report.md) into a package directory beside its film (a catalogue
  * version, whose package links it; batch 1's package of the last film) as qc-report.json and qc-report.md, as the package
- * holds them: the film named by its file name there (`film`), each preview by its file name (they lie beside it), and no
- * local directory left in any other text of the report (a check's detail, a path in a check's data such as the
- * continuity resolution file) or in the Markdown (withoutLocalPaths). The QC directory keeps its report as QC wrote it:
+ * holds them: the film named by its file name there (`film`) where the whole path is the film's (replacePath: not
+ * `<film>.partial`), each preview by its file name (they lie beside it), and no local directory left in any other text
+ * of the report (a check's detail, a path in a check's data such as the continuity resolution file, a key of its data)
+ * or in the Markdown (withoutLocalPaths). The QC directory keeps its report as QC wrote it:
  * the run, and the delivery of the last film, read the film it names. A file already at the destination is removed
  * first (as `place` does). Returns the names written; none without a report.json.
  */
@@ -106,10 +119,16 @@ export function writePackagedQcReport(qcDir: string, dir: string, film: string):
   if (!fs.existsSync(jsonFile)) return [];
   const report = JSON.parse(fs.readFileSync(jsonFile, 'utf8')) as { file?: unknown; previews?: unknown };
   const local = typeof report.file === 'string' && report.file ? report.file : undefined;
-  const relocated = (text: string) => withoutLocalPaths(local ? text.split(local).join(film) : text);
-  /** every string of a parsed JSON value relocated */
+  const relocated = (text: string) => withoutLocalPaths(local ? replacePath(text, local, film) : text);
+  /** every string of a parsed JSON value relocated, an object's keys too (a check's data may be keyed by a file) */
   const relocatedAll = (v: unknown): unknown =>
-    typeof v === 'string' ? relocated(v) : Array.isArray(v) ? v.map(relocatedAll) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, relocatedAll(x)])) : v;
+    typeof v === 'string'
+      ? relocated(v)
+      : Array.isArray(v)
+        ? v.map(relocatedAll)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [relocated(k), relocatedAll(x)]))
+          : v;
   const packaged = {
     ...(relocatedAll(report) as object),
     ...(local !== undefined ? { file: film } : {}),
@@ -173,7 +192,10 @@ export function limitationsOf(entry: HistoryEntry, checks: QcCheck[], states: Re
   if (states.scriptApproved !== 'approved') out.push(`The script is ${states.scriptApproved} for the current spec.`);
   if (specMatches === false) out.push('The spec has changed since this film was made: the film does not show the current spec.');
   if (specMatches === null) out.push('Cannot verify that the film shows the current spec: this older run did not record its spec hash.');
-  if (entry.narration && !entry.narration.production)
+  // a film with no narration made no voice: it is said so, never called a scratch voice (QC's narration check blocks it)
+  const noNarration = entry.narration && whyNoNarration(entry.narration);
+  if (noNarration) out.push(`The film has no narration: ${noNarration}.`);
+  else if (entry.narration && !entry.narration.production)
     out.push(`Narration provider "${entry.narration.provider}" is not production narration${entry.narration.override ? ' (explicit override)' : ''}; scratch voices are never narration-ready.`);
   for (const c of checks.filter((c) => c.status === 'fail')) out.push(`QC FAIL ${c.id}: ${c.detail}`);
   for (const c of checks.filter((c) => c.status === 'warn')) out.push(`QC WARN ${c.id}${c.blocksProduction ? ' (blocks production)' : ''}: ${c.detail}`);
@@ -311,7 +333,7 @@ function deliverLastFilm(projectId: string): DeliveryResult {
     `4. Final approval: **${states.approval.state}**`,
     '',
     `Script: ${states.scriptApproved} · spec hash now ${hash}${entry.specHash ? `, at render ${entry.specHash}` : ', at render not recorded (older run)'}`,
-    `Narration: ${entry.narration ? `${entry.narration.provider}${entry.narration.production ? '' : ' (not production narration)'}` : 'not recorded (older run)'}`,
+    `Narration: ${entry.narration ? narrationSummary(entry.narration) : 'not recorded (older run)'}`,
     `Engine: ${
       entry.engine
         ? `${entry.engine.engine} · git ${entry.engine.git}${entry.engine.dirty ? ' (dirty)' : ''} · runtime ${entry.engine.runtime}${
@@ -482,7 +504,7 @@ function readmeOf(
     `4. Final approval: **${states.approval.state}**`,
     '',
     `Script: ${states.scriptApproved} · spec hash now ${o.hash}${o.specHash ? `, at render ${o.specHash}` : ', at render not recorded (older run)'}`,
-    `Narration: ${o.narration ? `${o.narration.provider}${o.narration.production ? '' : ' (not production narration)'}` : 'not recorded (older run)'}`,
+    `Narration: ${o.narration ? narrationSummary(o.narration) : 'not recorded (older run)'}`,
     `Engine: ${
       engine
         ? `${engine.engine} · git ${engine.git}${engine.dirty ? ' (dirty)' : ''} · runtime ${engine.runtime}${

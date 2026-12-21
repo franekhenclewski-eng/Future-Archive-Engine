@@ -15,7 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
 import { parseArgs } from '../src/cli/args.js';
-import { checkCatalogues, command as catalogueCommand, underRunLock, valueOpt, verificationLines } from '../src/cli/commands/catalogue.js';
+import { checkCatalogues, command as catalogueCommand, underRunLock, valueOpt, verificationLines, versionDetail } from '../src/cli/commands/catalogue.js';
 import {
   CATALOGUE_SCHEMA,
   CATALOGUE_STATUSES,
@@ -36,6 +36,7 @@ import {
   findOrphans,
   listCatalogues,
   localCatalogue,
+  outputRootOf,
   parseCatalogue,
   parseVersion,
   pinned,
@@ -1023,6 +1024,27 @@ describe('verifyVersion', () => {
     }
   }, 60_000);
 
+  // Regression (review of X19 O5): "inside the checkout" was tested on the recorded name only, so a link in the checkout
+  // to a directory outside it was honoured, and verify read (and flipped `present` for) files outside the checkout
+  it('never honours a recorded output directory that is a link in the checkout to a directory outside it', () => {
+    const checkout = paths.root;
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-outside-'));
+    fs.mkdirSync(path.join(outside, 'sub'));
+    paths.root = path.join(root, 'checkout');
+    try {
+      fs.mkdirSync(path.join(paths.root, 'out'), { recursive: true });
+      fs.symlinkSync(outside, path.join(paths.root, 'away'));
+      fs.symlinkSync(path.join(paths.root, 'out'), path.join(paths.root, 'here'));
+      expect(outputRootOf({ outputRoot: 'out' })).toBe(path.join(paths.root, 'out'));
+      expect(outputRootOf({ outputRoot: 'here' }), 'a link to a directory of the checkout').toBe(path.join(paths.root, 'here'));
+      expect(outputRootOf({ outputRoot: 'away' })).toBe(paths.output);
+      expect(outputRootOf({ outputRoot: 'away/sub' })).toBe(paths.output);
+    } finally {
+      paths.root = checkout;
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it('verifies a version made by a run: hashes, read-only files, the film, preview and poster decoded, the manifest', async () => {
     const v = await register({ quality: 'final', qcDir: writeQc() }, {});
     await updateRecord(ID, (r) => void r.history.push(historyOf(v.entry)));
@@ -1375,6 +1397,16 @@ describe('deliveries', () => {
 describe('fae catalogue', () => {
   const run = (...argv: string[]) => catalogueCommand.run(parseArgs(['catalogue', ...argv]));
   const printed = (log: { mock: { calls: unknown[][] } }) => log.mock.calls.flat().join('\n');
+
+  // Regression (scenario H, 2026-12-21): `catalogue show` printed "narration kokoro (scratch)" for a final film of a spec
+  // with no narration line, although no voice was made
+  it('shows a version with no narration line as having none, never as a scratch voice', async () => {
+    await register({ quality: 'final', narration: { provider: 'kokoro', tiers: [], production: false } });
+    await register({ quality: 'draft', narration: { provider: 'flite', tiers: ['scratch'], production: false } });
+    const audio = (v: number) => versionDetail(versionOf(cat(), v)!).find((l) => l.startsWith('audio:'));
+    expect(audio(1)).toBe('audio:     mix, -14.2 LUFS   narration none: the spec has no narration line (voice provider "kokoro" made no voice)');
+    expect(audio(2)).toBe('audio:     mix, -14.2 LUFS   narration flite (not production narration)');
+  });
 
   it('lists and shows versions, as text and as JSON', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);

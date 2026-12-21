@@ -368,7 +368,7 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       Object.assign(entry, { finishedAt: at, error: reason, ...(end.cancel ? { cancel: { ...end.cancel } } : {}) });
       // the stage in flight ends with the run, as a stage an abort stops does (stage() below): never left running
       if (currentStage && entry.stages[currentStage]?.status === 'running')
-        entry.stages[currentStage] = { status: 'failed', seconds: (Date.now() - stageStartedAt) / 1000, detail: reason.slice(0, 500) };
+        entry.stages[currentStage] = { status: 'failed', seconds: (Date.now() - stageStartedAt) / 1000, detail: headAndTail(reason, 500) };
     }
     // progress.json says how the run ended (its last heartbeat said running); the render stage's exit hook has
     // recorded its jobs (run-signals.ts runs the hooks first)

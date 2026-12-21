@@ -550,14 +550,23 @@ export function resolveStoredPath(stored: string, root: string = paths.output): 
  * where that is a directory of this checkout (recordedPath writes an output directory inside the checkout relative to
  * it), else this run's output directory, as before (no `outputRoot`; `$FAE_OUTPUT_DIR`, which names this run's; a
  * directory that is not here). Two output directories on one projects tree each keep their own versions (X19 O5).
+ * Inside the checkout as the system resolves both: a link in the checkout to a directory outside it is not honoured.
  */
 export function outputRootOf(e: Pick<CatalogueEntry, 'outputRoot'>): string {
   const recorded = e.outputRoot;
   if (!recorded || path.isAbsolute(recorded) || /^(\$FAE_OUTPUT_DIR|~)(?:[\\/]|$)/.test(recorded)) return paths.output;
   const root = resolveRecordedPath(recorded);
-  const rel = path.relative(paths.root, root);
-  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) || root === path.resolve(paths.output)) return paths.output;
-  return fs.statSync(root, { throwIfNoEntry: false })?.isDirectory() ? root : paths.output;
+  const inside = (dir: string, parent: string) => {
+    const rel = path.relative(parent, dir);
+    return !!rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  };
+  if (!inside(root, paths.root) || root === path.resolve(paths.output)) return paths.output;
+  if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) return paths.output;
+  try {
+    return inside(fs.realpathSync(root), fs.realpathSync(paths.root)) ? root : paths.output;
+  } catch {
+    return paths.output; // gone meanwhile
+  }
 }
 
 /** A version number as a command gives it: `7`, `v7` or `v0007`. */
