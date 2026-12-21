@@ -144,7 +144,7 @@ The version directory is flat, and its `manifest.json` (schema `fae.output/1`) h
 | `<id>-v<NNNN>-<quality>.srt` | its captions (a copy), when there are any |
 | `<id>-v<NNNN>-preview.mp4` | the preview, half the film's size (`preview-h264@1.0.0`) |
 | `<id>-v<NNNN>-poster.png` | the poster, one full-size frame (`poster@1.0.0`) |
-| `qc-report.json`, `qc-report.md` | the run's QC report as the version holds it: the film named by its file name here (`<id>-v<NNNN>-<quality>.mp4`), each preview by its file name, no local directory in any other text of the report (a check's detail or data) or the Markdown (`writePackagedQcReport`, since X19 O4; before, copies with the film's absolute local path) |
+| `qc-report.json`, `qc-report.md` | the run's QC report as the version holds it: the film named by its file name here (`<id>-v<NNNN>-<quality>.mp4`), each preview by its file name, no local directory in any other text of the report (a check's detail or data, a key of its data included) or the Markdown, and another file named by the film's path with more after it (`<film>.partial`) left as it is (`writePackagedQcReport`, since X19 O4; before, copies with the film's absolute local path) |
 | `contact-sheet.jpg`, `thumbnail.jpg`, `waveform.png` | copies of the run's QC previews, those present |
 | `render-report.json`, `render-config.json` | copies from the run's journal, when present |
 | `validation.json` | the validations of the film, the preview and the poster |
@@ -211,7 +211,7 @@ last film.
 
 | Command | What it does | Exit 1 |
 |---|---|---|
-| `fae catalogue verify <id> [v<n>] [--decode=strict\|qc\|none]` | re-hashes every output (streaming), in the output directory the version was registered in (`outputRootOf`: its `outputRoot` when that is a directory of the checkout, else this run's); checks that every file is read-only; validates the film, preview, master and poster against the recorded SHA-256; checks the directory against its manifest and the manifest against its recorded SHA-256; reports orphans and entries the record does not name; updates `present` | a changed, writable or invalid file, a missing film of the version named, a broken invariant |
+| `fae catalogue verify <id> [v<n>] [--decode=strict\|qc\|none]` | re-hashes every output (streaming), in the output directory the version was registered in (`outputRootOf`: its `outputRoot` when that is a directory of the checkout, also as the system resolves it, else this run's); checks that every file is read-only; validates the film, preview, master and poster against the recorded SHA-256; checks the directory against its manifest and the manifest against its recorded SHA-256; reports orphans and entries the record does not name; updates `present` | a changed, writable or invalid file, a missing film of the version named, a broken invariant |
 | `fae catalogue verify-file <file> [--manifest=<manifest.json> \| --sha256=<sha>]` | checks a retrieved copy against the manifest it came with or a given SHA-256, and decodes every stream | a mismatch or a decode error |
 | `fae catalogue check [<id>]` | the invariants of the catalogue files: every entry readable, versions and runs unique, `id` matching, `nextVersion` above every version, a known status that the history ends at, at most one approved | any problem |
 
@@ -341,7 +341,8 @@ output/<id>/
 - **The run lock** is taken by the commands, not inside `verifyVersion` and `backfill`: a library function called from a
   run would otherwise wait for its own lock.
 - **`outputRoot`** is the output directory as records name it, not its real path: a committed file holds no home path.
-  `verify` honours it only inside the checkout (a committed catalogue may come from anywhere: it never points a
+  `verify` honours it only inside the checkout, by its name and as the system resolves it, so a link in the checkout
+  to a directory outside it is not followed (a committed catalogue may come from anywhere: it never points a
   verification at a directory outside it).
 - **`fae catalogue check`** is a subcommand of its own beside `verify`: it reads the files only and needs no output.
 - **A derived file that fails** does not fail the registration (the plan does not say): the film is the product, and

@@ -123,9 +123,10 @@ X18, X19 and the draft of X20), and the documentation package itself.
     kept the first 500 characters; a Blender failure message ends with its exception after
     the traceback (X19's R2g: 764 characters, the `TypeError` 229 from the end), so none of them had it. They now keep
     the start and the end within the same 500 characters, cut between words and joined by ` … ` (`headAndTail` in
-    `src/core/paths.ts`, beside `outputTail`; a path is never cut in two). A word is cut inside only when it holds no
-    path and its edge is more than half a part's room away, so a message with no whitespace (a long token, JSON) keeps
-    its start and its end too. The longer records keep their first characters as before (`jobs.json` 2000, the run's `error` in `production.json` 1000). New cases in
+    `src/core/paths.ts`, beside `outputTail`; a path is not cut in two, unless its own name holds whitespace or a
+    delimiter). A word is cut inside only when it holds no path and its edge is more than half a part's room away, so a
+    message with no whitespace (a long token, JSON) keeps its start and its end too (a token with a `/` in it, such as
+    base64 or a URL, only since the X19 follow-up review fixes below). The longer records keep their first characters as before (`jobs.json` 2000, the run's `error` in `production.json` 1000). New cases in
     `tests/local-paths.test.ts`, `tests/frames.test.ts`, `tests/render-stage.test.ts`, `tests/render-report.test.ts`
     and `tests/run-status.test.ts`.
   - **The render report counts the frames a backend discarded, and the progress line counts the frames a resume
@@ -201,6 +202,34 @@ X18, X19 and the draft of X20), and the documentation package itself.
     The CLI and ADR-041 agree, so no code changes. T-local applies F1 before `--narration kokoro`. The results table
     is updated for the 2026-12-21 run: the final v2 was sent and recorded `sent`, and steps 5–6 are still to do, so
     the result is not PASS.
+- **X19 follow-up review fixes.** A read-only review of the X19 follow-up fixes (at `a92e2de`) found these. Each code
+  fix has a regression test that fails on the code before it:
+  - **A long token with a `/` in it keeps its start and its end.** `headAndTail` left out whole any long word with a
+    `/` or `\` in it, taking it for a path: a 688-character base64 token kept only ` … `, `Error: invalid payload
+    <token>` lost its end, and a long URL kept only the text before it. A word now holds a path only where
+    `withoutLocalPaths` could find one: a separator at its start, or after `:`, `=`, `file://`, a drive letter or a
+    colour code, but not the `//` after a URL's scheme. Such a word is still left out whole. New case in
+    `tests/local-paths.test.ts`.
+  - **A cut never splits a character.** A cut inside a long word could fall between the two halves of a surrogate pair
+    (an emoji), and each half alone is written as U+FFFD in a UTF-8 log line or record. The cut now moves by one. New
+    case in `tests/local-paths.test.ts`.
+  - **A path whose own name holds whitespace or a delimiter can be cut there.** `headAndTail` cuts at a quote, a
+    bracket, `=`, `;`, `,` or `|` as it does at whitespace. This is now documented, not changed: text for a committed
+    record is relocated (`withoutLocalPaths`) before it is cut, as the runner does for `production.json`.
+  - **The signal handler keeps the end of a long reason in the stage's detail.** When `fae cancel --reason` (not
+    capped) gave a reason longer than 500 characters, the failed stage's `detail` in `production.json` kept its first
+    500 characters and lost `: interrupted by SIGTERM`. It now uses `headAndTail`, as a stage that fails does. New case
+    in `tests/run-status.test.ts`.
+  - **A packaged QC report relocates its data's keys, and names the film only by its whole path.**
+    `writePackagedQcReport` relocated the values of a check's data but not its keys, and replaced the film's path as a
+    substring, so `<film>.partial` was named as if it were the packaged film. Keys are now relocated too, and the
+    film's path is replaced only where it is whole (`replacePath` in `src/core/paths.ts`, with the boundaries of
+    `withoutLocalPaths`). No QC check keys its data by a path today. New case in `tests/deliver.test.ts`.
+  - **`fae catalogue verify` does not follow a link out of the checkout.** `outputRootOf` tested "inside the checkout"
+    on the recorded name only, so a link in the checkout to a directory outside it was honoured, and verify read (and
+    set `present` for) files there. It now compares the real paths too (ADR-040). New case in
+    `tests/catalogue.test.ts`.
+  - **W27** names `deliverLastFilm` for the comparison of the QC report's path, not a line number that had moved.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
   2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2, cycles 0.8.3 for X19's adapter fix (`f903f9d`), and cycles 0.8.4 and
   0.8.5 for the X19 follow-up fixes O3 and O1. Each engine's
