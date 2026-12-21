@@ -29,6 +29,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { writeFileAtomic } from '../../core/atomic-write.js';
 import { registerSyncExitHook } from '../../core/exit-hooks.js';
+import { headAndTail } from '../../core/paths.js';
 
 export const FRAME_MANIFEST = 'frames.json';
 export const FRAME_SCHEMA = 'fae.frames/2';
@@ -526,7 +527,7 @@ export function recordFrameFile(dir: string, f: number, expectedKey: string, run
 export function recordFailedFrame(dir: string, f: number, expectedKey: string, error: string): FailedFrame {
   const w = checkKey(dir, writerOf(dir), expectedKey);
   const name = checkFrame(w, f);
-  const failed: FailedFrame = { error: error.slice(0, 500), attempts: (w.manifest.failed[name]?.attempts ?? 0) + 1, at: new Date().toISOString() };
+  const failed: FailedFrame = { error: headAndTail(error, 500), attempts: (w.manifest.failed[name]?.attempts ?? 0) + 1, at: new Date().toISOString() };
   w.manifest.failed[name] = failed;
   delete w.manifest.frames[name];
   w.dirty++;

@@ -464,6 +464,25 @@ describe('render stage on the job graph', () => {
     expect(overallOf(log)).toEqual(['30/162', '70/162', '94/162', '114/162', '126/162', '156/162', '162/162']);
   });
 
+  // X19 O6: the attempt's log line and its events.jsonl entry kept the first 500 characters of the error; a Blender
+  // failure ends with its exception, after the traceback, so neither had it.
+  it("keeps a failed attempt's error start and end (the exception) in its log line and events.jsonl, within 500 characters", async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    const blender = `blender failed for S03 (exit 1): Traceback (most recent call last): | ${'  File "/srv/fae/src/engines/cycles/blender/render_contract.py", line 669, in main | '.repeat(6)}TypeError: 'str' object cannot be interpreted as an integer | Blender quit`;
+    const w = world({ fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error(blender) : undefined) });
+    await renderStage(ctx, w.deps);
+    const logged = log.records.find((r) => r.msg === 'shot render attempt failed')!.data!.error as string;
+    const event = journalOf(ctx).events.find((e) => e.job === 'render-frames:S03' && e.to === 'retry-wait')!.error as string;
+    for (const [where, kept] of [
+      ['log line', logged],
+      ['events.jsonl', event],
+    ] as const) {
+      expect(kept.length, where).toBeLessThanOrEqual(500);
+      expect(kept.startsWith('blender failed for S03 (exit 1)'), where).toBe(true);
+      expect(kept, `${where}: the exception line is lost`).toContain("TypeError: 'str' object cannot be interpreted as an integer");
+    }
+  });
+
   // The same review found that a browser session whose close failed after a failed attempt replaced the attempt's error
   // and skipped the retry. On the job graph a session leaves the pool before it is closed, and a close error is reported,
   // never thrown: the attempt keeps its own error and is retried on a new session.

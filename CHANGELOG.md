@@ -82,6 +82,14 @@ X18 and the draft of X20), and the documentation package itself.
     forces a generation when `body.blend` is missing, which it is for a body never generated; `generateBody` now logs
     `because: no earlier result` when there is no earlier result, and the caller's reason (`no body.blend beside it`)
     when there is one without `body.blend`. Log wording only. New case in `tests/body-generation-reuse.test.ts`.
+  - **A failed render attempt's error keeps its end, where a Blender failure has its exception.** The attempt's log
+    line (`shot render attempt failed`), its `events.jsonl` entry, the failed-frame record in `frames.json` and the
+    render report's shot error kept the first 500 characters; a Blender failure message ends with its exception after
+    the traceback (X19's R2g: 764 characters, the `TypeError` 229 from the end), so none of them had it. They now keep
+    the start and the end within the same 500 characters, cut at whitespace and joined by ` … ` (`headAndTail` in
+    `src/core/paths.ts`, beside `outputTail`; a path is never cut in two). The longer records keep
+    their first characters as before (`jobs.json` 2000, the run's `error` in `production.json` 1000). New cases in `tests/local-paths.test.ts`, `tests/frames.test.ts`,
+    `tests/render-stage.test.ts` and `tests/render-report.test.ts`.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
   2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2. Each engine's changelog in `docs/engines/<id>.md` says what its version
   covers; `npm run fae -- engines` prints them.

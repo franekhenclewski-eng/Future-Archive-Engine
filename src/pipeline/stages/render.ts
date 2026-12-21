@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { outDir } from '../../core/paths.js';
+import { headAndTail, outDir } from '../../core/paths.js';
 import { RuntimeSession } from '../../engines/render/host/index.js';
 import { WORKER_MEMORY_MB, type QualityName, type QualityProfile } from '../../engines/render/index.js';
 import type { Logger } from '../../core/logger.js';
@@ -337,7 +337,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
         backends: deps.backends,
       });
     } catch (e) {
-      wlog.warn('shot render attempt failed', { shot: id, attempt: x.attempt, error: (e as Error).message.slice(0, 500) });
+      wlog.warn('shot render attempt failed', { shot: id, attempt: x.attempt, error: headAndTail((e as Error).message, 500) });
       await pool.discard(slot);
       throw e;
     } finally {
@@ -462,7 +462,7 @@ function renderJournal(
           event: e.event,
           attempt: j.attempts,
           ...(e.grant?.chromium !== undefined ? { slot: e.grant.chromium } : {}),
-          ...(failedAttempt && j.error ? { error: j.error.message.slice(0, 500) } : {}),
+          ...(failedAttempt && j.error ? { error: headAndTail(j.error.message, 500) } : {}),
           ...(isTerminalJobState(e.to) && j.reason ? { reason: j.reason } : {}),
         }),
       );

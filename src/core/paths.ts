@@ -249,6 +249,30 @@ export function outputTail(text: string, max: number, sep = '\n'): string {
   return word >= 0 ? tail.slice(word + 1) : '';
 }
 
+/** What headAndTail puts where it left text out. */
+export const ELISION = ' … ';
+
+/**
+ * A long message for a bounded record: at most `max` characters, its start (up to a third) and its end with ELISION
+ * between them. A tool's error usually comes last (a Python exception after its traceback, which a Blender failure
+ * message ends with) and what failed comes first (shot, exit code): keeping only the start loses the error. Each part
+ * is cut at whitespace, never inside a word, so a path is never cut in two (withoutLocalPaths would not recognise the
+ * part left, and a home directory's name could stay in a record); the room a cut frees at the end goes to the start.
+ */
+export function headAndTail(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const room = max - ELISION.length;
+  if (room <= 0) return outputTail(text, max, ' ');
+  let from = text.length - (room - Math.floor(room / 3));
+  if (!/\s/.test(text[from - 1]!)) {
+    const word = text.slice(from).search(/\s/);
+    from = word < 0 ? text.length : from + word + 1;
+  }
+  const tail = text.slice(from).trimStart();
+  const head = text.slice(0, room - (text.length - from) + 1).replace(/\s*\S*$/, '');
+  return `${head}${ELISION}${tail}`;
+}
+
 /**
  * A file's path for a committed record: repository-relative (`output/<id>/final/<id>.mp4`) inside the checkout, else
  * through `$FAE_OUTPUT_DIR` or `~` (withoutLocalPaths). resolveRecordedPath reads it back.

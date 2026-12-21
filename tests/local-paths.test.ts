@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { localPlaces, outputTail, paths, recordedPath, resolveRecordedPath, withoutLocalPaths, type LocalPlaces } from '../src/core/paths.js';
+import { ELISION, headAndTail, localPlaces, outputTail, paths, recordedPath, resolveRecordedPath, withoutLocalPaths, type LocalPlaces } from '../src/core/paths.js';
 import { run } from '../src/lib/media/ffmpeg.js';
 
 // The home directory is the generic container user's: tests/repo-hygiene.test.ts refuses any other home path in git.
@@ -276,6 +276,61 @@ describe('outputTail: the end of a tool output, never starting inside a line (a 
     const recorded = withoutLocalPaths(e!.message);
     expect(recorded).not.toContain(paths.root.slice(6));
     expect(recorded).toBe(`sh exited 3\n${prefix}.${path.sep}${path.join('assets', 'fonts', 'Inter-Medium.otf')}'\n${filler}`);
+  });
+});
+
+/**
+ * X19 O6: a failed attempt's message is kept in bounded records (the attempt's log line, events.jsonl, the failed-frame
+ * record, the render report). They kept its first 500 characters; a Blender failure ends with its exception, after a
+ * traceback, so the exception was lost. The X19 R2g message, with the checkout at /srv/fae.
+ */
+describe('headAndTail: the start and the end of a long message, never cut inside a word', () => {
+  const script = '/srv/build/future-archive-engine/.claude/worktrees/part6-x19/src/engines/cycles/blender/render_contract.py';
+  const r2g = [
+    'blender failed for S01 (exit 1): Blender 5.0.1 (hash a3db93c5b259 built 2025-12-16 01:30:59)',
+    'Traceback (most recent call last):',
+    `  File "${script}", line 702, in <module>`,
+    '    main()',
+    `  File "${script}", line 669, in main`,
+    '    for f in (only if only is not None else range(n)):',
+    '                                            ^^^^^^^^',
+    "TypeError: 'str' object cannot be interpreted as an integer",
+    '',
+    `Error: script failed, file: '${script}', exiting.`,
+    '',
+    'Blender quit',
+  ].join(' | ');
+
+  it('keeps text within the limit whole', () => {
+    expect(headAndTail('short', 500)).toBe('short');
+    expect(headAndTail(r2g, r2g.length)).toBe(r2g);
+  });
+
+  it('a Blender failure: what failed and its exception line, within the limit', () => {
+    expect(r2g.length).toBeGreaterThan(700);
+    expect(r2g.length - r2g.indexOf('TypeError')).toBe(229); // as in X19's jobs.json
+    expect(r2g.slice(0, 500), 'the first 500 characters lose the exception').not.toContain('TypeError');
+    const kept = headAndTail(r2g, 500);
+    expect(kept.length).toBeLessThanOrEqual(500);
+    expect(kept.startsWith('blender failed for S01 (exit 1): Blender 5.0.1')).toBe(true);
+    expect(kept).toContain("TypeError: 'str' object cannot be interpreted as an integer");
+    expect(kept.endsWith('Blender quit')).toBe(true);
+    expect(kept.split(ELISION)).toHaveLength(2);
+  });
+
+  it('never cuts a word (a path) in two: each part starts and ends at whitespace of the message', () => {
+    for (const max of [80, 120, 200, 333, 499, 500, 640, r2g.length - 1]) {
+      const kept = headAndTail(r2g, max);
+      expect(kept.length, `max ${max}`).toBeLessThanOrEqual(max);
+      const [head, tail] = kept.split(ELISION);
+      expect(r2g.startsWith(head!), `max ${max}`).toBe(true);
+      expect(r2g.endsWith(tail!), `max ${max}`).toBe(true);
+      // the cuts fall at whitespace: the word after the head and the word before the tail are whole
+      expect(/^\s|^$/.test(r2g.slice(head!.length)), `max ${max}: head ends inside a word`).toBe(true);
+      expect(/\s$|^$/.test(r2g.slice(0, r2g.length - tail!.length)), `max ${max}: tail starts inside a word`).toBe(true);
+      // a path is kept whole or not at all, so withoutLocalPaths rewrites what is left
+      for (const p of kept.match(/\/srv\S*/g) ?? []) expect([`"${script}",`, `'${script}',`].map((q) => q.slice(1))).toContain(p);
+    }
   });
 });
 

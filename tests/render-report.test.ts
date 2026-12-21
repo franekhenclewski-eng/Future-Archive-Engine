@@ -235,6 +235,12 @@ describe('the render report', () => {
     // a failed job says why
     const failed = buildRenderReport(input({ jobs: { jobs: { j: { kind: 'render-frames', shot: 'S01', state: 'failed', attempts: 3, error: { message: 'browser crashed' } } } } }));
     expect(failed.shots[0]).toMatchObject({ state: 'failed', attempts: 3, error: 'browser crashed' });
+    // X19 O6: a long error keeps its start and its end (a Blender failure's exception), within 500 characters
+    const blender = `blender failed for S01 (exit 1): Traceback (most recent call last): | ${'  File "/srv/fae/src/engines/cycles/blender/render_contract.py", line 669, in main | '.repeat(6)}TypeError: 'str' object cannot be interpreted as an integer | Blender quit`;
+    const long = buildRenderReport(input({ jobs: { jobs: { j: { kind: 'render-frames', shot: 'S01', state: 'failed', attempts: 2, error: { message: blender } } } } })).shots[0]!.error!;
+    expect(long.length).toBeLessThanOrEqual(500);
+    expect(long.startsWith('blender failed for S01 (exit 1)')).toBe(true);
+    expect(long, 'the exception line is lost').toContain("TypeError: 'str' object cannot be interpreted as an integer");
   });
 
   it('reads the run journal it is built from, leaving out what cannot be read', () => {

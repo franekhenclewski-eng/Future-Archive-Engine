@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { outDir } from '../core/paths.js';
+import { headAndTail, outDir } from '../core/paths.js';
 import { writeFileAtomic } from '../core/atomic-write.js';
 
 /** The run a journal belongs to. */
@@ -241,7 +241,7 @@ export function buildRenderReport(i: RenderReportInput): RenderReport {
       peakRssMB: job?.peakRssMB ?? null,
       attempts: job?.attempts ?? 0,
       state: job?.state ?? 'not-planned',
-      ...(job?.state === 'failed' && job.error?.message ? { error: job.error.message.slice(0, 500) } : {}),
+      ...(job?.state === 'failed' && job.error?.message ? { error: headAndTail(job.error.message, 500) } : {}),
     };
   });
   const kinds: RenderReport['render']['jobs'] = {};
