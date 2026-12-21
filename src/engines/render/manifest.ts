@@ -5,7 +5,7 @@ export const manifest: EngineManifest = {
   id: 'render',
   kind: 'engine',
   name: 'Render engine',
-  version: '2.6.0',
+  version: '2.6.1',
   contract: '1.4.0',
   purpose: 'Three.js runtime in headless Chromium (SwiftShader): sets, props, lighting, camera, post. Renders shots and stills; owns the asset catalog shared with the validator.',
   entry: 'src/engines/render/index.ts',

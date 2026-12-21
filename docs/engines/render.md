@@ -72,6 +72,15 @@ modules) do not re-render anything; narration/caption/sound edits never re-rende
 
 ## Changelog
 
+- 2.6.1 — Stage III Part VI (global stage 4), WP11 (ADR-037, activation of `frames.persist`). Contract unchanged.
+  `renderShot` streams a shot into ffmpeg with the encoder arguments of the encode from kept frames
+  (`deterministicIntermediateArgs` of `src/lib/media/encode-frames.ts`: x264's threaded lookahead off and, on an
+  AVX-512 CPU, x264's AVX-512 code off), so the same frames give the same intermediate whether they were streamed or
+  kept. Before, the streamed encode passed `INTERMEDIATE_ARGS` as they are, and on an AVX-512 CPU its bytes depended on
+  what x264's memory held. The bytes of a streamed intermediate change on an AVX-512 CPU (and wherever the threaded
+  lookahead decided otherwise); the frames are drawn as before and the shot key is unchanged, so an intermediate already
+  in the cache is kept, not encoded again. Test: `tests/shot-render-frames.test.ts` ("--frames none streams with the
+  arguments of the encode from kept frames").
 - 2.6.0 — Stage III Part VI (global stage 4). Contract unchanged (the new host exports are additive). The engine
   version is not part of any cache key.
   - WP4 (ADR-037): `renderShotFrames` renders a shot's frames into its kept-frame folder and records each one, so an

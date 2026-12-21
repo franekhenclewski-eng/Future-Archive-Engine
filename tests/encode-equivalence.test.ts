@@ -1,13 +1,14 @@
 /**
  * Output neutrality of kept frames (ADR-037): a shot encoded from its frame files (encodeShotFromFrames, the image2
  * demuxer) is byte-identical to the same frames streamed into ffmpeg (renderShot's image2pipe) with the same encoder
- * arguments: the deterministic ones (deterministicX264 with x264Capabilities: x264's threaded lookahead off, and its
- * AVX-512 code off on an AVX-512 CPU). The threaded lookahead (x264's default) makes a streamed encode depend on how fast
- * frames arrive, and x264's AVX-512 macroblock tree on what the encoder's memory held, so the reference streamed encode
- * here is the deterministic one; the default arguments reading the same files are logged beside it, not asserted (short
- * sequences match, 75 real Cycles frames did not). The Cycles backend keeps its arguments as given: its encode is the one
- * it made before. Proven per ffmpeg build and CPU: each case logs encoderInfo() (version and -buildconf hash) and x264's
- * CPU capabilities next to its result.
+ * arguments: deterministicIntermediateArgs, which both paths use since render 2.6.1 (tests/shot-render-frames.test.ts
+ * checks renderShot's own command): deterministicX264 with x264Capabilities, x264's threaded lookahead off and, on an
+ * AVX-512 CPU, its AVX-512 code off. With x264's defaults a streamed encode depends on how fast frames arrive (the
+ * threaded lookahead) and, on an AVX-512 CPU, on what the encoder's memory held (the AVX-512 macroblock tree). The
+ * default arguments reading the same files are logged beside each result, not asserted (short sequences match, 75 real
+ * Cycles frames did not). The Cycles backend keeps its arguments as given: its encode is the one it made before. Proven
+ * per ffmpeg build and CPU: each case logs encoderInfo() (version and -buildconf hash) and x264's CPU capabilities next
+ * to its result.
  *
  * Synthetic frames always run (ffmpeg); real Three.js frames of a testbed shot at draft and preview need Chromium
  * (skipped without it, as in static-and-unit; they run in integration-render). Their browser session is the test's own
@@ -107,7 +108,7 @@ describe('encode from frames: the per-run partial file and the arguments', () =>
     expect(await deterministicIntermediateArgs(undefined, [])).toEqual([...INTERMEDIATE_ARGS, '-x264-params', 'sync-lookahead=0']);
     // without capabilities given: those x264 detects in the configured ffmpeg (one probe per binary)
     expect(await deterministicIntermediateArgs()).toEqual(deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities()));
-    // the encode from frames by default
+    // the encode from frames by default (renderShot streams with deterministicIntermediateArgs())
     expect(encodeFromFramesArgs({ dir: '/f', fps: 30, count: 54, x264Cpu: avx512 }, '/o.mp4').slice(8, -4)).toEqual(await deterministicIntermediateArgs(undefined, avx512));
   });
 

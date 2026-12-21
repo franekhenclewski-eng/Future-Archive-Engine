@@ -19,7 +19,7 @@ import { hash16 } from '../../../core/generation/artifact.js';
 import { characters, type CharacterDef } from '../../character/index.js';
 import type { LightingExperiment, QualityProfile, RuntimeShot } from '../runtime/context.js';
 import { ffmpegPipe } from '../../../lib/media/ffmpeg.js';
-import { INTERMEDIATE_ARGS } from '../../../lib/media/encoding.js';
+import { deterministicIntermediateArgs } from '../../../lib/media/encode-frames.js';
 import {
   closeFrames,
   FRAME_ATTEMPTS,
@@ -263,7 +263,9 @@ export async function renderShot(opts: {
   const t0 = Date.now();
   const diagnostics = await loadShot(session, buildPayload(spec, shot, quality, opts.models), shot.id, log, t0);
   const tmp = outFile + '.partial.mp4';
-  const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(spec.format.fps), '-c:v', 'png', '-i', '-', ...INTERMEDIATE_ARGS, '-r', String(spec.format.fps), '-an', tmp]);
+  // the arguments of the encode from kept frames too (ADR-037): the same frames give the same intermediate on both paths
+  const x264 = await deterministicIntermediateArgs();
+  const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(spec.format.fps), '-c:v', 'png', '-i', '-', ...x264, '-r', String(spec.format.fps), '-an', tmp]);
   const total = timing.renderFrames;
   const tr = Date.now();
   try {

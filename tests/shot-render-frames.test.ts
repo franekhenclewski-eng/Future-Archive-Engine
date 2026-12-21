@@ -2,7 +2,8 @@
  * Kept Three.js frames through a shot render (ADR-037): `renderOneShot` of src/pipeline/shot-render.ts with the
  * Three.js backend, and `renderShotFrames` of src/engines/render/host/render-shot.ts, which that backend calls
  * (src/pipeline/render-backends/threejs.ts). Covered: an aborted shot resumes from its recorded frames and encodes to
- * the same intermediate as an uninterrupted render, the overlap canary (both branches), the determinism canary of a
+ * the same intermediate as an uninterrupted render, a streamed shot (`--frames none`) encodes with the arguments of the
+ * encode from kept frames and gives the same intermediate, the overlap canary (both branches), the determinism canary of a
  * selected-frame re-render, failed-frame records, the retention refusal of `--frames a-b`, the resume-capability gate,
  * stale frames, and how the Cycles render reads Blender's progress lines.
  *
@@ -23,8 +24,7 @@ import { buildTimeline } from '../src/core/timeline.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import { renderShotFrames, type RuntimeSession } from '../src/engines/render/host/index.js';
 import { blenderLine } from '../src/engines/cycles/render-shot.js';
-import { deterministicX264, x264Capabilities } from '../src/lib/media/encode-frames.js';
-import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
+import { deterministicIntermediateArgs } from '../src/lib/media/encode-frames.js';
 import { ffmpegPipe } from '../src/lib/media/ffmpeg.js';
 import { FRAME_RESUME_CAPABLE, FrameFailedError, frameName, prepareFrames, readManifest, type FrameSetSpec } from '../src/lib/media/frames.js';
 import { PermanentError } from '../src/pipeline/cache.js';
@@ -32,8 +32,14 @@ import { openJournal } from '../src/pipeline/journal.js';
 import { renderOneShot, serialSlot, threeFramesDir, type FramePolicy } from '../src/pipeline/shot-render.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import type { ShotBackend } from '../src/pipeline/backends.js';
-import { fakeSession, framePng, HAS_CHROMIUM, withText } from './frame-helpers.js';
+import { fakeSession, framePng, HAS_CHROMIUM, withHeapPattern, withText } from './frame-helpers.js';
 import { withOwnSession } from './runtime-test-session.js';
+
+// renderShot's streamed encode: the arguments it starts ffmpeg with (the real ffmpegPipe runs)
+vi.mock('../src/lib/media/ffmpeg.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/lib/media/ffmpeg.js')>();
+  return { ...o, ffmpegPipe: vi.fn(o.ffmpegPipe) };
+});
 
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-hide_banner', '-version']).status === 0;
 const ID = 'testbed-cinematic-reference';
@@ -104,7 +110,7 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect(ref.frameSet).toMatchObject({ mode: 'png', count: TOTAL, reused: 0, rendered: TOTAL });
     expect(ref.frameSet!.encoder?.version).toMatch(/^ffmpeg version/);
     const refSha = ref.sha256;
-    // the deterministic streamed encode of the same frames (renderShot's pipe, deterministicX264) is the same file
+    // the deterministic streamed encode of the same frames (renderShot's pipe, deterministicIntermediateArgs) is the same file
     const streamed = path.join(tmp, 'streamed.mp4');
     const enc = ffmpegPipe([
       '-f',
@@ -115,7 +121,7 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
       'png',
       '-i',
       '-',
-      ...deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities()),
+      ...(await deterministicIntermediateArgs()),
       '-r',
       String(spec.format.fps),
       '-an',
@@ -194,6 +200,26 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect(st.frames).toBe(TOTAL);
     // the run state stays a version-1 state: no kept-frame record in it
     expect(ctx.state.schema).toBeUndefined();
+  }, 120_000);
+
+  // WP11 item 2 (ADR-037, activation of frames.persist): renderShot streamed with INTERMEDIATE_ARGS as they are, while the
+  // encode from kept frames passed them through deterministicX264, so on an AVX-512 CPU the same frames gave two
+  // intermediates (x264's AVX-512 macroblock tree reads memory it never wrote: the streamed bytes depended on the heap).
+  // Both paths now take deterministicIntermediateArgs. The command check fails on the old code on every CPU; the byte
+  // check, with the streamed encoder's memory filled with another byte (MALLOC_PERTURB_), on an AVX-512 CPU.
+  it('--frames none streams with the arguments of the encode from kept frames: the same frames, the same intermediate', async () => {
+    const kept = await renderOneShot(context({ frames: 'png' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog()));
+    expect(kept.frameSet?.mode).toBe('png');
+    const pipe = vi.mocked(ffmpegPipe);
+    pipe.mockClear();
+    const streamed = await withHeapPattern(170, () => renderOneShot(context({ frames: 'none' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog())));
+    expect(streamed.frameSet).toBeUndefined();
+    const fps = String(spec.format.fps);
+    const x264 = await deterministicIntermediateArgs();
+    expect(x264).toContain('-x264-params');
+    const commands = pipe.mock.calls.map(([args]) => args).filter((args) => args.includes('image2pipe'));
+    expect(commands.map((args) => args.slice(0, -1))).toEqual([['-f', 'image2pipe', '-framerate', fps, '-c:v', 'png', '-i', '-', ...x264, '-r', fps, '-an']]);
+    expect(streamed.sha256).toBe(kept.sha256);
   }, 120_000);
 
   it('discards kept frames of another configuration and logs which recorded input changed', async () => {
