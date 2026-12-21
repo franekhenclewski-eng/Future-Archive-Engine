@@ -208,8 +208,8 @@ X18, X19 and the draft of X20), and the documentation package itself.
     `/` or `\` in it, taking it for a path: a 688-character base64 token kept only ` … `, `Error: invalid payload
     <token>` lost its end, and a long URL kept only the text before it. A word now holds a path only where
     `withoutLocalPaths` could find one: a separator at its start, or after `:`, `=`, `file://`, a drive letter or a
-    colour code, but not the `//` after a URL's scheme. Such a word is still left out whole. New case in
-    `tests/local-paths.test.ts`.
+    colour code, but not the `//` after a URL's scheme, any scheme (`https://`, also one that ends in a digit, such
+    as `s3://`). Such a word is still left out whole. New case in `tests/local-paths.test.ts`.
   - **A cut never splits a character.** A cut inside a long word could fall between the two halves of a surrogate pair
     (an emoji), and each half alone is written as U+FFFD in a UTF-8 log line or record. The cut now moves by one. New
     case in `tests/local-paths.test.ts`.

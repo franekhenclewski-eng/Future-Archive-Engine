@@ -388,7 +388,9 @@ describe('headAndTail: the start and the end of a long message, never cut inside
     const b64 = Array.from({ length: 688 }, (_, i) => alphabet[(i * 37) % 64]).join('');
     expect(b64.split('/').length).toBeGreaterThan(5);
     const url = `https://registry.example.org/${'a1b2c3d4/'.repeat(70)}pkg.tgz`;
-    for (const text of [b64, `Error: invalid payload ${b64}`, `fetch failed: ${url}`]) {
+    // a scheme that ends in a digit (`s3://`) is a scheme too: its `//` starts no path (review of 411111f)
+    const s3 = `s3://bucket/${'k1k2k3/'.repeat(100)}obj`;
+    for (const text of [b64, `Error: invalid payload ${b64}`, `fetch failed: ${url}`, `upload failed: ${s3}`]) {
       const kept = headAndTail(text, 500);
       expect(kept.length, text.slice(0, 20)).toBe(500);
       const [head, tail] = kept.split(ELISION);

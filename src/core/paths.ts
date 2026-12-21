@@ -270,9 +270,10 @@ const WORD_ENDS = [/\s/, /[\s'"\x60=;,()[\]{}<>|]/] as const;
 
 /**
  * Where withoutLocalPaths could find a path: a separator, also after a drive letter, where a path may start (BEFORE);
- * not the `//` after a URL's scheme (`https://`). A `/` inside a word (base64, a URL's path) starts none.
+ * not the `//` after a URL's scheme, any scheme (a letter, then letters, digits, `+`, `.` or `-`: `https://`, `s3://`,
+ * `svn+ssh://`), as no local directory starts with `//`. A `/` inside a word (base64, a URL's path) starts none.
  */
-const PATH_START = new RegExp(String.raw`${BEFORE}(?:[A-Za-z]:)?(?!(?<=[A-Za-z]:)[\\/]{2})[\\/]`, 'g');
+const PATH_START = new RegExp(String.raw`${BEFORE}(?:[A-Za-z]:)?(?!(?<=[A-Za-z][A-Za-z\d+.-]*:)[\\/]{2})[\\/]`, 'g');
 
 /** Does the word [start, end) of `text` hold a place withoutLocalPaths could find a path at (PATH_START)? */
 function holdsPath(text: string, [start, end]: [number, number]): boolean {
