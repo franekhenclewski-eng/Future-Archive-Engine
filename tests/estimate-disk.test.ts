@@ -123,6 +123,28 @@ describe('disk plan', () => {
     expect(diskPlan(spec, 'draft', { ...base, frames: 'png', retain: 'always' as const }).items.filter((i) => i.item === 'frames')).toHaveLength(spec.shots.length);
   });
 
+  // The kept frames the WP11 activation measured (ADR-037, amendment 2026-12-21): bytes of the 102 PNGs of one shot,
+  // released once the shot verified, for ARCHIVE 001 S07, 002 S01 and 003 S01. The committed config keeps the frames
+  // of every tier, so the bound that the disk plan and the job admission use must stay above each of them.
+  it('bounds every kept Three.js frame set measured at the tiers the committed config keeps frames at', () => {
+    const measured: Record<keyof typeof QUALITY, number[]> = {
+      draft: [41_313_623, 50_984_545, 28_000_213],
+      preview: [89_970_399, 111_190_299, 60_694_641],
+      high: [190_370_761, 242_961_796, 128_016_679],
+      final: [327_195_002, 419_600_578, 218_132_105],
+    };
+    expect(frames('S07')).toBe(102);
+    for (const q of Object.keys(measured) as (keyof typeof QUALITY)[]) {
+      expect(cfg.frames.persist[q], q).toBe('png');
+      const bound = 102 * frameBytesBound(QUALITY[q].width, QUALITY[q].height);
+      for (const bytes of measured[q]) expect(bytes, `${q} ${bytes} B`).toBeLessThan(bound);
+      // the plan of a one-shot run counts the bound, so it covers the largest set measured at the tier
+      const held = diskPlan(spec, q, { ...base, frames: 'png', shots: ['S07'] }).items.find((i) => i.item === 'frames');
+      expect(held).toMatchObject({ subject: 'S07', bytes: bound, basis: 'bound' });
+      expect(held!.bytes).toBeGreaterThan(Math.max(...measured[q]));
+    }
+  });
+
   it('counts a file on disk as measured and as a replacement, not as new space', () => {
     const plan = diskPlan(spec, 'draft', { ...base, existing: { shots: { S01: 5 * MB }, film: 40 * MB } });
     expect(plan.items.find((i) => i.subject === 'S01')).toMatchObject({ bytes: 5 * MB, basis: 'measured', replaces: true });

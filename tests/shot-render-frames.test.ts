@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadRenderConfig } from '../src/core/config.js';
 import { Logger } from '../src/core/logger.js';
 import { outDir } from '../src/core/paths.js';
 import { parseProductionSpec } from '../src/core/schema.js';
@@ -191,15 +192,32 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect((third as Error).message).toBe('frame S03/f0003 failed 3 times (last: Target page, context or browser has been closed)');
   }, 120_000);
 
-  it('--frames none (the default) streams as before: no frame folder, no frame record', async () => {
+  it('--frames none streams as before: no frame folder, no frame record', async () => {
     const s = fakeSession(draft.width, draft.height);
-    const ctx = context({});
+    const ctx = context({ frames: 'none' });
     const st = await renderOneShot(ctx, SHOT, s.session, threejs, () => undefined, aux(quietLog()));
     expect(st.frameSet).toBeUndefined();
     expect(fs.existsSync(outDir(ID).frames)).toBe(false);
     expect(st.frames).toBe(TOTAL);
     // the run state stays a version-1 state: no kept-frame record in it
     expect(ctx.state.schema).toBeUndefined();
+  }, 120_000);
+
+  // WP11 item 2 (ADR-037, activation, second attempt): config/render.json keeps the frames of every tier, so a render
+  // without --frames takes the path of --frames png, and its intermediate is the streamed one byte for byte.
+  it('without --frames the tier keeps its frames (config/render.json frames.persist) and gives the intermediate of --frames none', async () => {
+    expect(loadRenderConfig().frames.persist.draft).toBe('png');
+    const ctx = context({});
+    const configured = await renderOneShot(ctx, SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog()));
+    expect(configured.frameSet?.mode).toBe('png');
+    expect(configured.frameSet?.count).toBe(TOTAL);
+    // the frames were released once the shot verified (retain: until-shot-verified); the manifest keeps the release
+    const dir = threeFramesDir(outDir(ID).frames, 'draft', SHOT);
+    expect(readManifest(dir)?.released?.frames).toBe(TOTAL);
+    expect(fs.readdirSync(dir).filter((f) => f.endsWith('.png'))).toEqual([]);
+    const streamed = await renderOneShot(context({ frames: 'none' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog()));
+    expect(streamed.frameSet).toBeUndefined();
+    expect(configured.sha256).toBe(streamed.sha256);
   }, 120_000);
 
   // WP11 item 2 (ADR-037, activation of frames.persist): renderShot streamed with INTERMEDIATE_ARGS as they are, while the

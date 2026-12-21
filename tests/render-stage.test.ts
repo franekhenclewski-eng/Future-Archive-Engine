@@ -24,7 +24,7 @@ import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import { loadState, shotFile } from '../src/pipeline/state.js';
 import { plannedFrames, renderProgress, renderStage, type PlannedFrames, type RenderStageDeps } from '../src/pipeline/stages/render.js';
 import { DiskAdmissionError } from '../src/pipeline/scheduler.js';
-import type { KeptFrameSet } from '../src/pipeline/resources.js';
+import { frameBytesBound, type KeptFrameSet } from '../src/pipeline/resources.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { closeFrames, frameName, prepareFrames, recordFrame } from '../src/lib/media/frames.js';
 import { CHARACTER_PREPARATION_SCHEMA, CharacterPreparationError, prepareCharacters, type CharacterPreparationOptions } from '../src/pipeline/character-production.js';
@@ -404,7 +404,9 @@ describe('render stage on the job graph', () => {
     expect(w.started).toEqual(['S03#1', 'S01#1', 'S02#1']);
     const j = journalOf(ctx).jobs;
     expect(j.jobs['render-frames:S03']).toMatchObject({ slots: { chromium: 1, blender: 1, memMB: BLENDER_MEMORY_MB }, retry: { attempts: 2, backoffMs: 0 } });
-    expect(j.jobs['render-frames:S01'].slots).toEqual({ chromium: 1 });
+    // the Three.js shot keeps its frames at draft (config/render.json frames.persist): it carries their bytes, not a Blender slot
+    const s01 = ctx.timeline.shots.find((t) => t.id === 'S01')!.renderFrames;
+    expect(j.jobs['render-frames:S01'].slots).toEqual({ chromium: 1, diskBytes: s01 * frameBytesBound(QUALITY.draft.width, QUALITY.draft.height) });
     // a Cycles shot's key carries its backend salt, as before
     expect(loadState(ID).shots.draft.S02.key).toBe(visualShotKey(ctx.spec, 'S02', RUNTIME, 'draft', (CYCLES as Extract<ShotBackend, { backend: 'cycles' }>).salt));
   });
@@ -827,7 +829,7 @@ describe('render stage: disk admission, kept frames and memory (ADR-043)', () =>
   });
 
   it('a Three.js shot that streams its frames writes nothing kept: no disk check, as before', async () => {
-    const { ctx } = scratchRun({ workers: 1 });
+    const { ctx } = scratchRun({ workers: 1, frames: 'none' });
     const w = world();
     let checked = 0;
     await renderStage(ctx, { ...w.deps, freeBytes: () => (checked++, 1) });
@@ -835,6 +837,18 @@ describe('render stage: disk admission, kept frames and memory (ADR-043)', () =>
     expect(w.started).toHaveLength(3);
     const j = journalOf(ctx).jobs;
     for (const job of Object.values(j.jobs)) expect(job.slots.diskBytes).toBeUndefined();
+  });
+
+  it('without --frames a Three.js shot keeps its frames (config/render.json frames.persist): every job is admitted against the disk', async () => {
+    expect(loadRenderConfig().frames.persist.draft).toBe('png');
+    const { ctx } = scratchRun({ workers: 1 });
+    const w = world();
+    let checked = 0;
+    await renderStage(ctx, { ...w.deps, freeBytes: () => (checked++, 1e12) });
+    expect(checked).toBeGreaterThanOrEqual(3);
+    expect(w.started).toHaveLength(3);
+    const j = journalOf(ctx).jobs;
+    for (const job of Object.values(j.jobs)) expect(job.slots.diskBytes, job.id).toBe(job.progress!.total * frameBytesBound(QUALITY.draft.width, QUALITY.draft.height));
   });
 
   it('records what the plan found of the kept frames: a stale set is discarded (with the input that changed), a set this run does not use is left', async () => {
@@ -847,7 +861,7 @@ describe('render stage: disk admission, kept frames and memory (ADR-043)', () =>
     expect(log.records.find((r) => r.msg === 'kept frames the render discards')?.data).toMatchObject({ shot: 'S01', discard: 5 });
 
     // a streaming run does not use them (nor discard them)
-    const run2 = scratchRun({ workers: 1 });
+    const run2 = scratchRun({ workers: 1, frames: 'none' });
     keptSet(run2.ctx, 'S02', { fps: '30' }, 4);
     await renderStage(run2.ctx, { ...world().deps });
     expect((journalOf(run2.ctx).jobs as unknown as { frames: Record<string, PlannedFrames> }).frames).toEqual({ S02: { kept: 4, reusable: 0, discard: 0, reason: 'not used by this run' } });

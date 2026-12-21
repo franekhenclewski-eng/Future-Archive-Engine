@@ -3,7 +3,7 @@
  * in the middle of a shot resumes from its kept frames and makes the same film as a run that was never interrupted.
  *
  * On scratch copies of testbed-temporal-reference (S01–S03, 54 frames each: frame 37 of S02 is well inside the shot),
- * every run at draft with an explicit `--frames png` (config/render.json keeps no Three.js frames by default),
+ * every run at draft with an explicit `--frames png` (so the test does not rest on config/render.json `frames.persist`),
  * `--narration flite` and one worker (the shots render in spec order, so S01 is done before S02 starts):
  *
  * - **reference:** an uninterrupted run; its film's framemd5 (every decoded video and audio frame) is the reference;

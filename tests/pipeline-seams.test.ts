@@ -119,22 +119,38 @@ describe('pipeline seams', () => {
     expect(imports(path.join('src', 'core', 'exit-hooks.ts')).filter((s) => !s.startsWith('node:'))).toEqual([]);
   });
 
-  it('keeps every frame-persistence tier off, explicitly and when the block is missing', () => {
+  // WP11 item 2 (ADR-037, amendment 2026-12-21): the activation check passed at every tier, so the committed file keeps
+  // the frames of a Three.js shot at draft, preview, high and final. The schema defaults stay `none`: they decide only a
+  // file without the block (a configuration written before Part VI) or a tier it leaves out, and such a file streams,
+  // as it did before kept frames existed.
+  it('ships kept frames at every tier; a file without the block, or a tier it leaves out, streams', () => {
     const shipped = loadRenderConfig();
     expect(shipped.frames).toEqual({
-      persist: { draft: 'none', preview: 'none', high: 'none', final: 'none' },
+      persist: { draft: 'png', preview: 'png', high: 'png', final: 'png' },
       retain: 'until-shot-verified',
       reserveMB: 2048,
     });
     const raw = JSON.parse(fs.readFileSync(path.join('config', 'render.json'), 'utf8')) as Record<string, unknown>;
+    // the committed file states every tier itself: no tier of the shipped behaviour rests on a schema default
+    expect(Object.keys((raw.frames as { persist: Record<string, unknown> }).persist).sort()).toEqual(['draft', 'final', 'high', 'preview']);
     delete raw.frames;
     fs.writeFileSync(path.join(tmp, 'render.json'), JSON.stringify(raw));
-    expect(loadRenderConfig(tmp).frames).toEqual(shipped.frames);
+    expect(loadRenderConfig(tmp).frames).toEqual({
+      persist: { draft: 'none', preview: 'none', high: 'none', final: 'none' },
+      retain: 'until-shot-verified',
+      reserveMB: 2048,
+    });
     expect(RenderConfig.parse({ ...raw, frames: { persist: { final: 'png' } } }).frames.persist).toEqual({
       draft: 'none',
       preview: 'none',
       high: 'none',
       final: 'png',
+    });
+    expect(RenderConfig.parse({ ...raw, frames: { persist: { draft: 'none' } } }).frames.persist).toEqual({
+      draft: 'none',
+      preview: 'none',
+      high: 'none',
+      final: 'none',
     });
   });
 });
