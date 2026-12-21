@@ -121,6 +121,19 @@ Turning a tier on is left to a later package, after its gates (see "Consequences
   kept frame is discarded, the log says `seek-nondeterministic S05 f0063`, the shot is loaded again and rendered from
   frame 0, and the run journal gets a `frames.seek-nondeterministic` event. The cost is one frame per resumed shot. The
   gate covers two shots; the canary covers every other one.
+  *Amendment (2026-12-21, WP11):* scenario G (`tests/scenario-g-recovery.test.ts`, the WP11 gate of kept frames;
+  Chromium 158.0.8127.36, SwiftShader) resumes whole draft runs of a copy of `testbed-temporal-reference` (S01–S03, 54
+  frames each) made with `--frames png` and one worker. One run is aborted in process once frame 37 of S02 is drawn
+  (the abort flushes the manifest: 37 records); another, `fae produce` in a child process, is killed with SIGKILL
+  while S02 renders (only the records of the last batched flush survive, at least k − 8 of the k files on disk, and
+  the resume deletes the unrecorded files). Both are reconciled as `interrupted`. On resume (`fae resume`'s plan in
+  process, `fae resume` in a child) S01 is cached, S02 reuses every recorded frame, the canary matches, no
+  `frames.seek-nondeterministic` event is recorded, and the film's framemd5 (every decoded video and audio frame)
+  equals that of an uninterrupted run. A lens edit of S02 after an interrupted shot render discards its 8 kept frames,
+  with the KeyDiff (`shotKey`, `payloadHash`) in the log, and draws the shot again from frame 0. Four local runs
+  passed on 2026-12-20 and 2026-12-21, 581 to 783 s each. In the first two the kill came right after a flush (37
+  files, all recorded); the test then waits for a moment with records pending, and in the last two the kill left 38
+  files with 37 recorded: the resume deleted the unrecorded one and drew that frame again.
 - **Selected frames:** `fae render <id> --shot S05 --frames 40-47`. Refused before any render when the range is outside
   the shot, when the shot has no kept frames, when retention released them (`frames of S05 were deleted after
   verification (retain: until-shot-verified); re-render the shot`), when they are stale (the message names the changed

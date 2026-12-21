@@ -97,6 +97,15 @@ X18 and the draft of X20), and the documentation package itself.
   reference-scene and Blender-environment documents point to the 5.0.1 figures of `docs/production/RENDERERS.md` and
   keep their 4.5.17 tables as history. The header of `tests/shot-render-frames.test.ts` names the functions it covers
   and the CI job that runs its Chromium case.
+- **Scenario G, the WP11 gate of kept frames (`tests/scenario-g-recovery.test.ts`,
+  [ADR-037](docs/production/adr/ADR-037-frame-persistence.md)).** On scratch copies of `testbed-temporal-reference` at
+  draft with `--frames png`, a run aborted in process once frame 37 of S02 is drawn, and a `fae produce` process killed
+  with SIGKILL while S02 renders, are reconciled as `interrupted`; their resume keeps S01 cached, reuses the recorded
+  frames of S02 (37 after the abort; at least k − 8 of the k files the kill left) once the overlap canary matched, and
+  makes a film whose framemd5 equals an uninterrupted run's. A lens edit of S02 discards its kept frames and logs the
+  KeyDiff. It needs Chromium and ffmpeg's flite filter and takes 10 to 13 minutes, so it is in the heavy tier and runs
+  locally only, not in CI (`CHROMIUM_CI_EXCLUDED` in `tests/ci-workflow.test.ts`). Four local runs passed (581 to
+  783 s); in the last two the kill lost one record (38 files, 37 recorded and reused). No production code changed.
 
 ### Graphify findings: lifecycle states, recurrence, coverage, verification and metrics
 
