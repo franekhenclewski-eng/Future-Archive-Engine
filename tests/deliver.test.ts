@@ -213,7 +213,13 @@ describe('delivery package integrity', () => {
   it("names the film and the previews in the package's QC report as the package holds them, never by a local path", async () => {
     const film = await run('run A', 'red', 1);
     record('run-a', film);
-    const qc = JSON.parse(fs.readFileSync(path.join(outDir(ID).qc, 'report.json'), 'utf8'));
+    // a check's data that names a file by its absolute path, as the continuity check names its resolution file
+    const qcJson = path.join(outDir(ID).qc, 'report.json');
+    const resolution = { merged: true, file: path.join(outDir(ID).qc, 'continuity.json'), shots: 1 };
+    const written = JSON.parse(fs.readFileSync(qcJson, 'utf8'));
+    written.checks.push({ id: 'continuity', title: 'Continuity', status: 'pass', detail: 'merged', data: { resolution } });
+    fs.writeFileSync(qcJson, JSON.stringify(written, null, 2));
+    const qc = JSON.parse(fs.readFileSync(qcJson, 'utf8'));
     expect(qc.file).toBe(film); // qc/ keeps the report as QC wrote it: deliver checks the film it names
     const { dir } = deliver(ID);
     const json = fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8');
@@ -224,6 +230,9 @@ describe('delivery package integrity', () => {
     expect(fs.existsSync(path.join(dir, rep.file))).toBe(true);
     expect(rep.previews).toEqual({ contactSheet: 'contact-sheet.jpg', thumbnail: 'thumbnail.jpg', waveform: 'waveform.png' });
     for (const p of Object.values(rep.previews) as string[]) expect(fs.existsSync(path.join(dir, p)), p).toBe(true);
+    // Regression (review of X19 O4): a check's data kept its local paths; the checkout is written `.`
+    expect(rep.checks[1].data.resolution).toEqual({ ...resolution, file: `./output/${ID}/qc/continuity.json` });
+    rep.checks[1].data.resolution.file = resolution.file;
     expect({ ...rep, file: qc.file, previews: qc.previews }).toEqual(qc); // nothing else changed
     expect(md).toContain(`- File: \`${ID}.draft.mp4\``);
     expect(fs.readFileSync(path.join(outDir(ID).qc, 'report.md'), 'utf8').replace(film, `${ID}.draft.mp4`)).toBe(md);

@@ -174,8 +174,15 @@ describe('deliver by version: the package', () => {
     const film = path.join(outDir(ID).final, `${ID}.high.mp4`);
     const previews = { contactSheet: path.join(qcDir, 'contact-sheet.jpg'), thumbnail: path.join(qcDir, 'thumbnail.jpg'), waveform: path.join(qcDir, 'waveform.png') };
     for (const p of Object.values(previews)) fs.writeFileSync(p, 'a preview');
-    const checks = [{ id: 'captions', title: 'Captions', status: 'pass' as const, detail: `read ${film.replace(/\.mp4$/, '.srt')}` }];
+    // the continuity check's data names the resolution file it merged by its absolute path (character-qc.ts
+    // runContinuity: resolution.file is <qc>/continuity.json)
+    const resolution = { merged: true, file: path.join(qcDir, 'continuity.json'), shots: 2 };
+    const checks = [
+      { id: 'captions', title: 'Captions', status: 'pass' as const, detail: `read ${film.replace(/\.mp4$/, '.srt')}` },
+      { id: 'continuity', title: 'Continuity', status: 'pass' as const, detail: 'resolution: 2 shot(s) of continuity.json merged', data: { resolution, films: [film] } },
+    ];
     writeReport(summarize(f.fx.spec, film, checks, previews), qcDir);
+    expect(readJson(path.join(qcDir, 'report.json')).checks[1].data.resolution.file).toBe(resolution.file);
     expect(readJson(path.join(qcDir, 'report.json')).file).toBe(film);
     await register(f, 'high', { qcDir });
     const r = await deliverVersion(ID, { version: 1 });
@@ -189,6 +196,8 @@ describe('deliver by version: the package', () => {
       expect(fs.existsSync(path.join(dir, name))).toBe(true);
       expect(rep.previews).toEqual({ contactSheet: 'contact-sheet.jpg', thumbnail: 'thumbnail.jpg', waveform: 'waveform.png' });
       expect(rep.checks[0].detail).toBe(`read $FAE_OUTPUT_DIR/${ID}/final/${ID}.high.srt`);
+      // Regression (review of X19 O4): a check's data kept its local paths (the continuity resolution file)
+      expect(rep.checks[1].data).toEqual({ resolution: { ...resolution, file: `$FAE_OUTPUT_DIR/${ID}/qc-of-the-run/continuity.json` }, films: [name] });
       expect(md).toContain(`- File: \`${name}\``);
     }
     // the version records the report it holds; the package verifies
