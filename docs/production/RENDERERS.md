@@ -499,8 +499,9 @@ with the caches present, `d6b466db651deabe` without them).
 from the table, which keeps the values M1–M5 measured. The runtime bundle is `aea9bf3649d1a0ef`: the Dependabot update
 to vite 8.4.4 and rolldown 1.5.0 changed what the bundler writes, not the bundle's source (X19 built the measured
 commit's source with the old and the new dependencies and got `0949dcaa9ee0637c` and `aea9bf3649d1a0ef`;
-[SCENARIOS.md](SCENARIOS.md) §11). `cyclesSourceHash` is `7890af2b41cff3ef` after f903f9d, which changed
-`render_contract.py` (the set export notes no longer overwrite the frame count; cycles 0.8.3). The Cycles asset pins
+[SCENARIOS.md](SCENARIOS.md) §11). `cyclesSourceHash` moved twice: to `83ed5e8e6913d032` (its value at e05a781) by
+037cc18 (stage labels), which changed only the module docstring of `builder.py`, then to `7890af2b41cff3ef` by f903f9d, which
+changed `render_contract.py` (the set export notes no longer overwrite the frame count; cycles 0.8.3). The Cycles asset pins
 are unchanged (`9121b649cfd1be7c`). By the rule above, M1–M5 are due to run again at the final head (package X20); until
 they do, §3 to §6 describe the code of the commits in §10.1.
 
