@@ -483,6 +483,23 @@ describe('render stage on the job graph', () => {
     }
   });
 
+  // X19 O3: a resume renders only the frames an earlier run did not keep, and a backend reports only the frames it
+  // renders, so the progress log ended short of its total (142/162 here) and its ETA counted the kept frames as to do.
+  it('counts the frames the plan keeps from an earlier run as done: the progress log of a resume reaches its total', async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    // S03 kept 20 of its 72 frames from an earlier run; its render reports frames 20 … 71
+    const inspect: RenderStageDeps['inspect'] = ({ shot, total }) => (shot === 'S03' ? { total, reusable: 20, missing: range(20, total), failed: [], stale: false } : null);
+    const w = world({ frames: (shot, _attempt, total) => (shot === 'S03' ? range(20, total) : range(0, total)) });
+    await renderStage(ctx, { ...w.deps, inspect });
+    expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1']);
+    expect(overallOf(log)).toEqual(['30/162', '60/162', '72/162', '102/162', '126/162', '156/162', '162/162']);
+    expect(log.records.find((r) => r.msg === 'rendering shots')?.data).toMatchObject({ totalFrames: 162, reusedFrames: 20 });
+    // the ETA of the first line: the time of 10 rendered frames per frame, for the 132 frames left
+    const first = log.records.find((r) => r.data?.overall === '30/162')!;
+    expect(first.data!.etaSec as number).toBeGreaterThanOrEqual(0);
+    expect(journalOf(ctx).progress.frames).toMatchObject({ total: 162, reused: 20 });
+  });
+
   // The same review found that a browser session whose close failed after a failed attempt replaced the attempt's error
   // and skipped the retry. On the job graph a session leaves the pool before it is closed, and a close error is reported,
   // never thrown: the attempt keeps its own error and is retried on a new session.

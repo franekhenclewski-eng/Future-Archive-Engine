@@ -92,8 +92,9 @@ npm run fae -- retitle <id> --title "T" [--rename]      # only on the user's dec
 npm run verify -- --quick                               # inner loop: environment, typecheck, format, quick tests
 ```
 
-Run final renders **in the background** (≈ 20–25 min for a 38 s film on 4 vCPU) and monitor the log tail; ETA is
-printed every 30 frames.
+Run final renders **in the background** (≈ 20–25 min for a 38 s film on 4 vCPU) and monitor the log tail; every 30
+frames a shot's line gives `overall` (frames done of the run's total, the frames a resume keeps from an earlier run
+included) and the ETA (from the frames this run rendered).
 
 Before a long run, `fae preflight` shows what the run would refuse or warn about: the spec and policy, engine
 compatibility, ffmpeg, Chromium, the renderers and Blender, the characters (bodies, identities, the production contract
@@ -193,7 +194,7 @@ and `fae status` shows it as `running?`.
 A Cycles shot also resumes inside the shot. Its frame folder keeps `frames.json`, which holds the render key
 (contract, set, Blender sources, Blender version) and a SHA-256 per finished frame. A re-run keeps the frames whose
 key and hash still match and that are complete PNGs, and Blender renders only the missing ones. A changed input
-discards every frame (`src/engines/cycles/resume.ts`; the log line `cycles resume` gives the `reused`, `toRender` and `discarded` counts, and the report gives `resumedFrames`).
+discards every frame (`src/engines/cycles/resume.ts`; the log line `cycles resume` gives the `reused`, `toRender` and `discarded` counts, and the report gives `resumedFrames`). A frame file without a record (an orphaned Blender's, after a kill of the runner) is deleted too, and the run's `render-report.json` counts every deleted frame file in `framesDiscarded`.
 
 ## Render backends
 

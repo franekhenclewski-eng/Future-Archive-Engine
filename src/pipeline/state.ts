@@ -22,6 +22,11 @@ export interface ShotFrameSet {
   count: number;
   reused: number;
   rendered: number;
+  /**
+   * frame files the backend deleted when it prepared the set (unrecorded, damaged, or of other inputs), as the
+   * render report's framesDiscarded; absent in a state written before it was counted
+   */
+  discarded?: number;
   /** the ffmpeg that encoded the shot from its frames */
   encoder?: EncoderInfo;
 }

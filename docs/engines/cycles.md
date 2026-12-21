@@ -205,6 +205,10 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.8.3 — X19 follow-up (O3). Contract unchanged. A Cycles shot's result says how many frame files it deleted when it
+  prepared its frames (`frameSet.discarded`: unrecorded, damaged, or of other inputs; an orphaned Blender's frame after
+  a kill of the runner is one), and the render report counts them as `framesDiscarded`. Rendered pixels, the frame key
+  and the cache key (`cyclesSalt`) are unchanged.
 - 0.8.2 — Stage III Part VI (global stage 4). Contract unchanged.
   - Kept frames through the shared frames library (WP4, ADR-037): `frames.json` of schema `fae.frames/2` with
     failed-frame records (`FRAME_ATTEMPTS`), the changed inputs of a discarded set logged, selected frames rendered

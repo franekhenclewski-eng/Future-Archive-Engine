@@ -66,6 +66,9 @@ export function frameIndex(name: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** How many of the files prepareFrames deleted (FramePrep.discarded) were frames, not temporary or other files. */
+export const discardedFrames = (discarded: readonly string[]): number => discarded.filter((name) => frameIndex(name) !== null).length;
+
 const sha = (b: Buffer | string) => crypto.createHash('sha256').update(b).digest('hex');
 
 /** Manifest writes are flushed after this many new records … */

@@ -139,12 +139,16 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect(m.failed).toEqual({});
     expect(fs.existsSync(path.join(outDir(ID).shots, 'draft', `${SHOT}.mp4`))).toBe(false);
 
+    // a frame file no record names (a writer killed before its record reached the disk): the resume deletes it
+    fs.writeFileSync(path.join(dir, frameName(N)), framePng(draft.width, draft.height, N));
+
     // resumed by another run on a resume-capable tier: the canary re-renders frame N−1, then N … TOTAL−1
     const second = fakeSession(draft.width, draft.height);
     const ctxB = context({ frames: 'png' });
     const st = await renderOneShot(ctxB, SHOT, second.session, threejs, () => undefined, aux(quietLog(), { capable: capableDraft }));
     expect(second.stats.rendered).toEqual([N - 1, ...Array.from({ length: TOTAL - N }, (_, i) => N + i)]);
-    expect(st.frameSet).toMatchObject({ reused: N, rendered: TOTAL - N });
+    // X19 O3: the frames it deleted are in the state, for the render report
+    expect(st.frameSet).toMatchObject({ reused: N, rendered: TOTAL - N, discarded: 1 });
     expect(st.sha256).toBe(refSha);
     expect(events(ID, ctxB.runId)).toEqual([]);
     // released after verification: the manifest keeps the release, the runs that wrote the frames, no frame files
@@ -161,9 +165,11 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     const log = quietLog();
     const info = vi.spyOn(log, 'info');
     const second = fakeSession(draft.width, draft.height);
+    const kept = fs.readdirSync(threeFramesDir(outDir(ID).frames, 'draft', SHOT)).filter((f) => /^f\d+\.png$/.test(f)).length;
+    expect(kept).toBeGreaterThan(0);
     const st = await renderOneShot(context({ frames: 'png' }), SHOT, second.session, threejs, () => undefined, aux(log, { capable: noSeekDraft }));
     expect(second.stats.rendered).toEqual(Array.from({ length: TOTAL }, (_, f) => f));
-    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL });
+    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL, discarded: kept });
     expect(info.mock.calls.some(([msg]) => /Three\.js draft is not resume-capable yet .*rendering S03 again from frame 0/.test(msg))).toBe(true);
   }, 120_000);
 
@@ -206,7 +212,8 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     const warn = vi.spyOn(log, 'warn');
     const again = fakeSession(draft.width, draft.height);
     const st = await renderOneShot(context({ frames: 'png' }), SHOT, again.session, threejs, () => undefined, aux(log, keep, 'shot-key-2'));
-    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL });
+    // a key change the plan cannot check (here the shot key) is counted as discarded frames (X19 O3)
+    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL, discarded: TOTAL });
     const call = warn.mock.calls.find(([msg]) => msg === 'frames discarded: the render configuration changed');
     expect(call?.[1]?.changes).toBe('shotKey shot-key-1 → shot-key-2');
     // the same configuration again: every frame is reused, only the encode runs

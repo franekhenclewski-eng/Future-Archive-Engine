@@ -178,6 +178,22 @@ describe('the render report', () => {
     ]);
   });
 
+  // X19 O3: a resume after kill -9 deleted the frame an orphaned Blender wrote after the runner died (unrecorded), and
+  // the report said framesDiscarded 0: the plan counts recorded frames only.
+  it('frames discarded of a shot rendered in this run are those its backend deleted; of any other shot, the plan’s', () => {
+    const shots = (states: RenderReportInput['states']) => buildRenderReport(input({ states })).shots.map((s) => [s.shot, s.framesDiscarded]);
+    const base = input().states;
+    expect(shots({ ...base, S01: { ...base.S01!, frameSet: { reused: 20, rendered: 80, discarded: 1 } } })).toEqual([
+      ['S01', 1],
+      ['S02', 0],
+      ['S03', 0],
+    ]);
+    // a state written before the backend counted them: the plan's count
+    expect(shots(base)[0]).toEqual(['S01', 12]);
+    // a cached shot was not prepared by this run: its state's count is an earlier run's
+    expect(shots({ ...base, S03: { ...base.S03!, frameSet: { reused: 0, rendered: 90, discarded: 5 } } })[2]).toEqual(['S03', 0]);
+  });
+
   it('per stage the wall time; render and encode throughput; jobs per kind with their retries; the determinism findings', () => {
     const r = buildRenderReport(input());
     expect(r.stages).toEqual({ render: { status: 'done', seconds: 1200.12 }, compose: { status: 'done', seconds: 40 }, qc: { status: 'done', seconds: 20 } });

@@ -90,7 +90,11 @@ export interface RenderReportShot {
   framesRendered: number;
   /** kept frames reused by this run */
   framesReused: number;
-  /** kept frames the plan found stale or not resumable at this tier, so the render discarded them */
+  /**
+   * frame files deleted before the render: for a shot rendered in this run, those its backend deleted when it prepared
+   * the frames (unrecorded, damaged, of other inputs, or kept frames a tier that cannot resume renders again); for any
+   * other shot, the kept frames the plan found stale or not resumable at this tier
+   */
   framesDiscarded: number;
   /** how the shot's frames went to the encoder: kept as PNG files, or streamed */
   frameMode: 'png' | 'streamed' | null;
@@ -177,7 +181,7 @@ export interface RenderReportInput {
   /** the shots of the spec, in order, with their rendered frame counts */
   shots: Array<{ id: string; frames: number }>;
   /** state.json's shots of the run's tier */
-  states: Record<string, { frames: number; msPerFrame: number; backend?: 'threejs' | 'cycles'; fallback?: string; frameSet?: { reused: number; rendered: number } }>;
+  states: Record<string, { frames: number; msPerFrame: number; backend?: 'threejs' | 'cycles'; fallback?: string; frameSet?: { reused: number; rendered: number; discarded?: number } }>;
   renderStats: { rendered: string[]; cached: string[]; framesRendered: number; seconds: number; workers: number; limitedBy: string };
   /** the render stage's jobs.json (null: the stage did not run, or the file could not be read) */
   jobs: {
@@ -235,7 +239,9 @@ export function buildRenderReport(i: RenderReportInput): RenderReport {
       frames,
       framesRendered: thisRun ? (fs_ ? fs_.rendered : (st?.frames ?? 0)) : 0,
       framesReused: thisRun && fs_ ? fs_.reused : 0,
-      framesDiscarded: i.jobs?.frames?.[id]?.discard ?? 0,
+      // the backend saw the folder (an orphaned writer's unrecorded frame, a key change the plan cannot check); the plan
+      // only its records
+      framesDiscarded: thisRun && fs_?.discarded !== undefined ? fs_.discarded : (i.jobs?.frames?.[id]?.discard ?? 0),
       frameMode: st ? (fs_ ? 'png' : 'streamed') : null,
       msPerFrame: st ? round(st.msPerFrame, 1) : null,
       peakRssMB: job?.peakRssMB ?? null,
@@ -271,7 +277,7 @@ export function buildRenderReport(i: RenderReportInput): RenderReport {
     'transfer seconds are not part of a run: they are recorded with each delivery receipt in the catalogue',
     'peak memory is the sum of the resident memory of the run process and its children, sampled every 2 s: a peak between samples is missed, and shared pages are counted once per process',
     "a job's peak memory is the whole process tree while it ran, shared with the jobs that ran beside it",
-    'frames discarded are those the plan found stale or not resumable; a key change the plan cannot check (the browser build, the exported scene) is counted as frames rendered',
+    'frames discarded are, for a shot rendered in this run, the frame files its backend deleted before the render (its last attempt only), else those the plan found stale or not resumable',
     'peak disk use is the drop in free space on the output disk while the run ran: other writers on the same disk count too',
     'CPU time of child processes counts only those that ended and were waited for: the processes a browser starts (renderer, GPU) count only as far as the browser waited for them, so a browser render is undercounted',
   ];

@@ -136,7 +136,8 @@ one send, `v<NNNN>-<target>-<6 hex>/` (`fae deliver --transport=outbox`, ADR-041
 
 Every run writes `runs/<runId>/render-report.json` (`fae.render-report/1`), built from the run's journal, before
 register (so register can copy it into the version directory) and again when the run ends. It holds, per shot: backend,
-fallback, cached, frames rendered, reused and discarded, kept or streamed, ms per frame, peak RSS, attempts, state and
+fallback, cached, frames rendered, reused and discarded (for a shot rendered in the run, the frame files its backend
+deleted when it prepared them; else the plan's count), kept or streamed, ms per frame, peak RSS, attempts, state and
 error (at most 500 characters: its start and its end); per stage: seconds; the render stage: seconds, workers, what limited them, frames per second, peak RSS, jobs per
 kind (count, done, failed, retries), memory waits; the encode: frames, bytes, seconds, MB/s; the preflight verdicts; the
 downgrades; CPU seconds (Node and reaped children), peak RSS (run, per stage, Node VmHWM), samples; free disk at start,

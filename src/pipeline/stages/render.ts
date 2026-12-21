@@ -284,10 +284,16 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   renderStats.limitedBy = plan.limitedBy;
   const frameCount = (id: string) => timeline.shots.find((s) => s.id === id)!.renderFrames;
   const totalFrames = pending.reduce((n, id) => n + frameCount(id), 0);
-  log.info('rendering shots', { pending, workers, quality: opts.quality, totalFrames });
+  // the frames the plan found kept by an earlier run: done before this run renders anything, and never reported through
+  // onFrame (a backend reports the frames it renders), so they are counted here
+  const reusedOf = new Map(pending.map((id) => [id, Math.min(frameCount(id), jobOf.get(id)?.progress?.reused ?? 0)]));
+  const reusedFrames = [...reusedOf.values()].reduce((a, b) => a + b, 0);
+  log.info('rendering shots', { pending, workers, quality: opts.quality, totalFrames, ...(reusedFrames ? { reusedFrames } : {}) });
 
   const t0 = Date.now();
-  let framesDone = 0;
+  // frames of the run done (kept or rendered), and those rendered by this run (the ETA's rate)
+  let framesDone = reusedFrames;
+  let framesRendered = 0;
   // the frames of each shot counted in framesDone: a retry renders a failed attempt's frames again (Three.js), or keeps
   // the frames its failed attempt recorded and reports only the ones it renders (a Cycles resume); each frame counts
   // once, so framesDone ends at totalFrames and never passes it
@@ -318,12 +324,15 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       const onFrame = (f: number, total: number) => {
         if (!seen.has(f)) {
           seen.add(f);
-          framesDone++;
+          framesRendered++;
+          // a shot whose kept frames the backend discarded after all (an input the plan cannot check) renders them:
+          // they were counted already
+          if (reusedOf.get(id)! + seen.size <= frameCount(id)) framesDone++;
         }
         x.progress(++done, total);
         if (f % 30 === 29 || f === total - 1) {
           const el = (Date.now() - t0) / 1000;
-          const eta = (el / framesDone) * (totalFrames - framesDone);
+          const eta = (el / framesRendered) * (totalFrames - framesDone);
           wlog.info(`${id} ${f + 1}/${total}`, { overall: `${framesDone}/${totalFrames}`, etaSec: Math.round(eta) });
         }
       };

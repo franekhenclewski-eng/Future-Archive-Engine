@@ -90,6 +90,17 @@ X18 and the draft of X20), and the documentation package itself.
     `src/core/paths.ts`, beside `outputTail`; a path is never cut in two). The longer records keep
     their first characters as before (`jobs.json` 2000, the run's `error` in `production.json` 1000). New cases in `tests/local-paths.test.ts`, `tests/frames.test.ts`,
     `tests/render-stage.test.ts` and `tests/render-report.test.ts`.
+  - **The render report counts the frames a backend discarded, and the progress line counts the frames a resume
+    keeps.** After a kill of the runner an orphaned Blender wrote one more frame that no record names; the resume
+    deleted it (`cycles resume … discarded 1`) but the report said `framesDiscarded 0`, because it took the plan's
+    count, which sees recorded frames only. Both backends now return the frame files they deleted when they prepared a
+    shot's frames (`ShotFrameSet.discarded`: unrecorded, damaged, of other inputs, or kept frames a tier that cannot
+    resume renders again), and the report uses that count for a shot rendered in the run (the plan's for any other).
+    The progress line's `overall` left out the frames a resume kept from an earlier run, so a resumed render ended
+    short of its total by the kept frames and its ETA counted the kept frames as still to do; they now count as done from the
+    start, and the ETA's rate is the frames this run rendered. Cycles engine 0.8.3 (the result's `frameSet.discarded`;
+    contract, pixels and cache key unchanged). New cases in `tests/render-report.test.ts`,
+    `tests/render-stage.test.ts`, `tests/cycles-frames.test.ts` and `tests/shot-render-frames.test.ts`.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
   2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2. Each engine's changelog in `docs/engines/<id>.md` says what its version
   covers; `npm run fae -- engines` prints them.

@@ -184,6 +184,7 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
       count: c.frameSet.count,
       reused: c.frameSet.reused,
       rendered: c.frameSet.rendered,
+      discarded: c.frameSet.discarded,
       encoder: await encoderInfo(),
     };
     return { result: c, frameSet, record: { cycles } };
