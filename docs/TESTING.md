@@ -136,8 +136,10 @@ GitHub requires no status check yet; which checks `main` requires is owner actio
 speech models, so their tests are skipped there: compare a local run with CI by test name, not by totals.
 
 The Chromium-gated test files (a `skipIf` on `HAS_CHROMIUM`, less the Blender-gated
-`tests/character-sequence-blender.test.ts`; `tests/ci-workflow.test.ts` keeps the step's list equal to them) skip in
-`static-and-unit` and run in `integration-render`, in four vitest runs (`tests/ci-workflow.test.ts` pins this schedule):
+`tests/character-sequence-blender.test.ts` and `tests/scenario-g-recovery.test.ts`, which takes 10 to 13 minutes
+locally and runs locally only: the job's budget below has no room for it; `tests/ci-workflow.test.ts` keeps the step's
+list equal to them) skip in `static-and-unit` and run in `integration-render`, in four vitest runs
+(`tests/ci-workflow.test.ts` pins this schedule):
 
 - **Schedule.** `camera-rigs`, `encode-equivalence`, `frame-seek-determinism`, `runtime-session` and
   `shot-render-frames` share one run at `--maxWorkers=2`. `pipeline-run` (its render stage opens 3 browsers:
@@ -178,13 +180,14 @@ The Chromium-gated test files (a `skipIf` on `HAS_CHROMIUM`, less the Blender-ga
 
 ## Quick tier and focused runs
 
-- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 15 heavy files listed in `tests/tiers.json`, each with
+- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 16 heavy files listed in `tests/tiers.json`, each with
   its reason: eight that took 10 s or more each in CI run 49382085660, the two Blender-gated files from before Part VI,
-  and five of Part VI that skip in CI's unit job. Three of those start Blender (`tests/cycles-abort-blender.test.ts`,
-  `tests/character-production-blender.test.ts` and the whole of `tests/character-sequence-blender.test.ts`), and two
-  need Chromium (`tests/continuity-runtime.test.ts`, about 34–41 s locally, and `tests/pipeline-run.test.ts`, about
-  150 s). `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or more in CI but stay in the quick tier:
-  they cover the encode and lock code of the pipeline. `tests/camera-rigs.test.ts` (Chromium, about 27 s locally)
+  and six of Part VI that skip in CI's unit job. Three of those start Blender (`tests/cycles-abort-blender.test.ts`,
+  `tests/character-production-blender.test.ts` and the whole of `tests/character-sequence-blender.test.ts`), and three
+  need Chromium (`tests/continuity-runtime.test.ts`, about 34–41 s locally, `tests/pipeline-run.test.ts`, about
+  150 s, and `tests/scenario-g-recovery.test.ts`, 10 to 13 minutes, which runs locally only, not in CI).
+  `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or more in CI but stay in the quick tier: they
+  cover the encode and lock code of the pipeline. `tests/camera-rigs.test.ts` (Chromium, about 27 s locally)
   stays too. Five Part VI files that run in CI's unit job stay under the 10 s line there, so they stay: in CI run
   50664056366 `tests/catalogue.test.ts` took 9.8 s, `tests/compose-master.test.ts` 5.1 s, `tests/transports.test.ts`
   8.3 s, `tests/deliver-version.test.ts` 6.4 s and `tests/fetch-delivery-artifact.test.ts` 4.9 s; each alone, locally
@@ -207,7 +210,7 @@ The Chromium-gated test files (a `skipIf` on `HAS_CHROMIUM`, less the Blender-ga
 
 A vitest filter matches file names as substrings, so an area command can also pick a file of another area. The
 counts are what `npx vitest list --filesOnly <filters>` listed for each command when the table was last updated
-(Stage III Part VI (global stage 4), WP11): 248 files in all. All files: `npm test`.
+(Stage III Part VI (global stage 4), WP11): 249 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|
@@ -223,7 +226,7 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 | QC | `npx vitest run qc readiness parity visual-quality framing` | 19 |
 | Repository rules (architecture, contracts, docs, hygiene, dependencies, CI workflow, Python syntax, verification, setup script, Graphify ledger, engine surface, data formats, environment variables, canonical encodings, run modes, registry signatures) | `npx vitest run architecture engine-contracts docs repo-hygiene resources deps-report models-pinning local-paths ci-workflow python-syntax verify version setup-script graphify-ledger engine-surface data-formats env-registry env-example canonical run-mode audit-signatures` | 28 |
 | Production runs (lifecycle, cancel, jobs, scheduler, render stage, records, journal, locks, CLI run options, paths) | `npx vitest run lifecycle cancel run-status jobs scheduler render-stage render-workers records journal atomic-write exit-hooks dir-lock-boot cli-commands cli-run-options pipeline-seams tests/paths` | 19 |
-| Frames, encode, compose and video validation | `npx vitest run frames frame-seek encode-equivalence compose encoding-presets video-validation qc-verdict-stability qc-report-atomic ffmpeg-bins capabilities image-stack` | 16 |
+| Frames, encode, compose and video validation (and scenario G) | `npx vitest run frames frame-seek encode-equivalence compose encoding-presets video-validation qc-verdict-stability qc-report-atomic ffmpeg-bins capabilities image-stack scenario-g` | 17 |
 | Catalogue, delivery and resources | `npx vitest run catalogue derive register-stage approve-version deliver transports clean disk-full estimate-disk render-report render-config downgrades preflight` | 18 |
 | Character production, continuity and plans | `npx vitest run character-production character-plan character-qc qc-stage-characters character-sequence continuity production-plan testbed-scenarios camera-rigs body-generation-reuse` | 14 |
 | Renderers and Blender validation | `npx vitest run render-backends renderer-comparison renderers-record blender-validation cycles-abort cycles-diagnostics cycles-stop cycles-frames visual-evidence visual-qc-coverage alpha-stats` | 12 |
@@ -256,6 +259,7 @@ What some of these files check:
 | `atomic-write.test.ts`, `records.test.ts`, `records-sync.test.ts`, `journal.test.ts`, `exit-hooks.test.ts`, `dir-lock-boot.test.ts`, `paths.test.ts` | what a run writes and where: atomic writes (a reader sees the old file or the new one); every write of production.json and of the catalogue takes the record lock, so concurrent writers lose no update, and a signal or exit handler waits for it a bounded time; the run journal `output/<id>/runs/<runId>/`; synchronous exit hooks; lock owners across machine boots; where specs, records and output live (`FAE_OUTPUT_DIR`, `FAE_PROJECTS_DIR`) |
 | `preflight.test.ts`, `preflight-cli.test.ts`, `estimate-disk.test.ts` | preflight with injected probes (no tool, no network, no render): what is an error, a warning or info, every check runs whatever fails, checks scoped to the stages a run reaches; `fae preflight` and `fae estimate` through the real CLI; disk figures with a basis (measured, benchmark, bound; an unknown size is a bound, never 0) and the disk plan of a run |
 | `frames.test.ts`, `frames-command.test.ts`, `shot-render-frames.test.ts`, `encode-equivalence.test.ts`, `frame-seek-determinism.test.ts`, `cycles-frames.test.ts`, `alpha-stats.test.ts` | kept frames (ADR-037): the frames library (manifests, key changes, damaged frames, the writer's key guard); `fae frames`, which reports and changes nothing; an aborted Three.js shot resumes from its frames and encodes to the same intermediate as an uninterrupted render; a shot encoded from frame files is byte-identical to the streamed encode; the seek-determinism gate of frame-level resume; the Cycles backend with kept frames through a stand-in for Blender; transparency in kept frames |
+| `scenario-g-recovery.test.ts` | scenario G, the WP11 gate of kept frames (ADR-037), with Chromium and ffmpeg's flite filter, locally only (10 to 13 minutes; not in CI): on scratch copies of testbed-temporal-reference at draft with `--frames png` and one worker, a run aborted in process once frame 37 of S02 is drawn, and a `fae produce` child killed with SIGKILL while S02 renders (at a moment when the last records are not flushed yet), both end `interrupted` after the reconcile; the resume (`fae resume`'s plan in process, `fae resume` in a child) keeps S01 cached, reuses the recorded frames of S02 (37, and at least k − 8 of the k files the kill left; the files without a record are deleted and drawn again) once the overlap canary matched, and makes a film whose framemd5 equals an uninterrupted run's; a lens edit of S02 after an interrupted shot render discards its kept frames and logs the KeyDiff (shotKey and payloadHash) |
 | `encoding-presets.test.ts`, `compose-audio.test.ts`, `compose-stage.test.ts`, `video-validation.test.ts`, `qc-verdict-stability.test.ts`, `qc-report-atomic.test.ts`, `qc-thumbnail.test.ts`, `capabilities.test.ts`, `ffmpeg-bins.test.ts`, `image-stack.test.ts` | encode and validation (ADR-039): versioned encode presets whose arguments equal what every film was encoded with before they had names (HEVC refused, the ProRes master opt-in); the audio boundary of compose (`--audio none`); the compose stage validates the film it made; encoding validation on tiny real encodes; the QC verdict does not move with the new checks; QC replaces its files instead of rewriting them in place; the QC thumbnail frame; ffmpeg capabilities from real 6.1.1 listings; which ffmpeg runs (`FAE_FFMPEG`, `FAE_FFPROBE`) and its recorded build; sheet rows of a single input |
 | `catalogue.test.ts`, `register-stage.test.ts`, `derive.test.ts`, `approve-version.test.ts`, `pipeline-run.test.ts` | the output catalogue (ADR-040): version numbers monotonic and never reused, across concurrent registrations and processes; the register stage makes a version of the composed film; the half-size preview and the poster derived from it; `fae approve <id> film [--version=<n>]` binds a version; and, with Chromium, a whole draft run of a testbed copy ends with its film registered |
 | `render-config.test.ts`, `downgrades.test.ts`, `compose-master.test.ts`, `validate-delivery-outputs.test.ts` | the run's render configuration (ADR-042): every setting resolved once with its source, a hash of the values (not the sources, not the workers), the film's `fae_*` tags; downgrades (what a run used that was not asked for); the ProRes editing master as a second output of the film's own encode; the spec's opt-in delivery options, refused for ARCHIVE 001–003 |

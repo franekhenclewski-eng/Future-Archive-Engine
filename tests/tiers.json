@@ -15,6 +15,7 @@
     "tests/character-production-blender.test.ts": "about 47-50 s locally: three body generations in Blender (skipped without the generation Blender or the MakeHuman assets, as in CI)",
     "tests/character-sequence-blender.test.ts": "110-150 s locally for its heavy case: a Blender build of a cinematic identity and three passes over every frame of a shot (needs Blender, Chromium and the MakeHuman assets; skipped in CI); the whole file is listed",
     "tests/continuity-runtime.test.ts": "34-41 s locally: testbed-production-film resolved shot by shot in the Three.js runtime (needs Chromium; CI runs it in integration-render)",
-    "tests/pipeline-run.test.ts": "about 150 s locally: a whole draft run of a testbed copy, registered in the catalogue (needs Chromium and ffmpeg's flite filter; CI runs it in integration-render)"
+    "tests/pipeline-run.test.ts": "about 150 s locally: a whole draft run of a testbed copy, registered in the catalogue (needs Chromium and ffmpeg's flite filter; CI runs it in integration-render)",
+    "tests/scenario-g-recovery.test.ts": "581 to 783 s locally in four runs (load 2 to 17, beside other renders): scenario G, three draft film runs of a testbed copy, two of them interrupted and resumed, and two renders of one shot (needs Chromium and ffmpeg's flite filter; runs locally only, not in CI)"
   }
 }

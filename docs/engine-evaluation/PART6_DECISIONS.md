@@ -76,8 +76,10 @@ production is run by an agent.
   [ADR-043](../production/adr/ADR-043-resources-retention.md)).
 - One run can keep its frames with `--frames png`.
 
-**What waits on it.** The retention value used when work package 11 activates frame persistence. The activation itself
-also waits on the frame gates of the scenario evidence (X19).
+**What waits on it.** The retention value used when frame persistence is activated for a tier. Work package 11 ran
+the frame gates and measured the activation, and switched no tier on: the intermediate of kept frames did not equal
+the streamed one (the frames are the same; the two encodes use different x264 arguments on an AVX-512 CPU). What would
+let a tier pass is in [ADR-037](../production/adr/ADR-037-frame-persistence.md), amendment 2026-12-20.
 
 ## Owner action: films in public CI artifacts (security O5 and O8)
 
