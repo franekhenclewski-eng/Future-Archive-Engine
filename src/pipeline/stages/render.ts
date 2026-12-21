@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { headAndTail, outDir } from '../../core/paths.js';
+import { registerSyncExitHook } from '../../core/exit-hooks.js';
 import { RuntimeSession } from '../../engines/render/host/index.js';
 import { WORKER_MEMORY_MB, type QualityName, type QualityProfile } from '../../engines/render/index.js';
 import type { Logger } from '../../core/logger.js';
@@ -36,7 +37,7 @@ import { loadRenderConfig } from '../../core/config.js';
 import { needs, type FrameInspectionSummary, type InspectFrames, type RenderStats, type RunContext } from '../run-context.js';
 import type { HistoryEntry } from '../production.js';
 import { PROGRESS_INTERVAL_MS, appendEvent, writeProgress, writeRunFile, type JournalRun } from '../journal.js';
-import { cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, type Job, type JobGraph } from '../jobs.js';
+import { cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, transitionJob, type Job, type JobGraph } from '../jobs.js';
 import { SessionPool, runJobs, type DiskAdmission, type ExecutorContext, type FailurePolicy, type GraphResult, type SchedulerEvent } from '../scheduler.js';
 
 /**
@@ -367,6 +368,9 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   };
 
   let result: GraphResult;
+  // a signal (or an exit) while the jobs run ends the process before the scheduler sees the abort: the journal records
+  // how its jobs ended all the same (run-signals.ts runs this hook before it records the run)
+  const unhook = registerSyncExitHook((why) => journal.abandoned(cancelRequested(run), why));
   try {
     journal.planned();
     result = await runJobs(
@@ -375,6 +379,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       { slots, memory: deps.memory, disk, rss: deps.rss, signal: ctx.signal, isCancel: () => cancelRequested(run), failurePolicy: FAILURE_POLICY, onEvent: journal.onEvent },
     );
   } finally {
+    unhook();
     await pool.closeAll();
   }
   for (const e of [...pool.closeErrors, ...result.listenerErrors]) log.warn('render stage: a browser session or the run journal reported an error', { error: e.message.slice(0, 300) });
@@ -412,16 +417,16 @@ function renderJournal(
       log.warn('could not write the run journal (it is evidence only; the render goes on)', { file: what, error: (e as Error).message.slice(0, 300) });
     }
   };
-  const writeJobs = () =>
+  const writeJobs = (g: JobGraph = graph) =>
     safe('jobs.json', () =>
       writeRunFile(run, 'jobs.json', {
         schema: 'fae.jobs/1',
-        runId: graph.runId,
+        runId: g.runId,
         stage: 'render',
         failurePolicy: FAILURE_POLICY,
         slots: o.slots,
-        order: graph.order,
-        jobs: graph.jobs,
+        order: g.order,
+        jobs: g.jobs,
         // ADR-043: the kept frames the plan found, the disk reserve the admission kept, the stage's peak resident memory
         frames: o.planned,
         disk: { reserveMB: o.reserveMB },
@@ -431,12 +436,12 @@ function renderJournal(
   // the stage's own clock, not the journal's: the run's heartbeat writes progress.json every 2 s, and on the shared
   // clock no frame would ever be written between two heartbeats
   let lastWrite = 0;
-  const progress = (force: boolean) =>
+  const progress = (force: boolean, g: JobGraph = graph) =>
     safe('progress.json', () => {
       if (!force && Date.now() - lastWrite < PROGRESS_INTERVAL_MS) return;
       // another writer's fields (the run's heartbeat) are kept; the render stage's own are replaced
       const { at: _at, ...kept } = readJson(path.join(run.journal.dir, 'progress.json'));
-      writeProgress(run, { ...kept, ...renderProgress(ctx, graph, o.t0, attemptStart) }, { force: true });
+      writeProgress(run, { ...kept, ...renderProgress(ctx, g, o.t0, attemptStart) }, { force: true });
       lastWrite = Date.now();
     });
   const needsChromiumLater = () =>
@@ -484,6 +489,31 @@ function renderJournal(
       peakRssMB = peak;
       writeJobs();
       progress(true);
+    },
+    /**
+     * The process ends while the jobs run (a signal, or an exit: a synchronous exit hook, so nothing awaited runs):
+     * record every job that has not ended as the scheduler would have, had the abort reached it (cancelled with a cancel
+     * request, else interrupted; a blocked job cancelled), in events.jsonl, jobs.json and progress.json. On a copy of
+     * the graph: should the process go on (a stubbed exit), the scheduler still owns the live one.
+     */
+    abandoned(cancel: boolean, why = 'the process ended') {
+      const g = structuredClone(graph);
+      const to = cancel ? 'cancelled' : 'interrupted';
+      const note = `the run was ${to}: ${why}`;
+      const at = new Date().toISOString();
+      for (const id of g.order) {
+        const j = g.jobs[id];
+        if (isTerminalJobState(j.state)) continue;
+        const from = j.state;
+        const blocked = from === 'blocked';
+        const event = blocked ? 'settled' : 'aborted';
+        transitionJob(j, blocked ? 'cancelled' : to, event);
+        j.reason = blocked ? (j.reason ?? 'blocked') : from === 'running' ? note : from === 'retry-wait' || (from === 'ready' && j.attempts > 0) ? `not retried: ${note}` : `not started: ${note}`;
+        if (j.startedAt !== undefined) j.finishedAt = at;
+        safe('events.jsonl', () => appendEvent(run, { type: 'job', job: id, from, to: j.state, event, attempt: j.attempts, reason: j.reason }));
+      }
+      writeJobs(g);
+      progress(true, g);
     },
   };
 }

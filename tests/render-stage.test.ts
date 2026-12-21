@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Logger, type LogLevel, type LogRecord } from '../src/core/logger.js';
+import { runSyncExitHooks } from '../src/core/exit-hooks.js';
 import { outDir, paths } from '../src/core/paths.js';
 import type { ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
@@ -638,6 +639,40 @@ describe('render stage on the job graph', () => {
     const j = journalOf(ctx).jobs;
     expect(j.jobs['render-frames:S03']).toMatchObject({ state: 'cancelled', attempts: 1, reason: 'the run was cancelled: cancel requested' });
     expect(j.jobs['render-frames:S01']).toMatchObject({ state: 'cancelled', attempts: 0, reason: 'not started: the run was cancelled: cancel requested' });
+  });
+
+  // Regression (X19 O2, scenario evidence): `fae cancel` writes the cancel request and sends SIGTERM; the run's signal
+  // handler records the run cancelled and ends the process before the scheduler sees any abort, so jobs.json kept its
+  // job running, events.jsonl ended at `ready → running` and progress.json counted a running job while production.json
+  // said cancelled. The handler runs the synchronous exit hooks first (run-signals.ts): the render stage's records how
+  // its jobs ended.
+  it.each([
+    ['cancelled', true],
+    ['interrupted', false],
+  ] as const)('records its jobs %s in the journal when the process ends while they run (a signal: the exit hooks)', async (state, cancel) => {
+    const ac = new AbortController();
+    const { ctx } = scratchRun({ workers: 1 }, ac.signal);
+    const w = world({ hold: () => true });
+    const run = renderStage(ctx, w.deps);
+    await until(() => w.held.size === 1 && jobState(ctx, 'S03') === 'running', 'a shot in flight');
+    if (cancel) fs.writeFileSync(path.join(ctx.journal.dir, 'cancel.request'), JSON.stringify({ by: 'operator', at: new Date().toISOString() }));
+    runSyncExitHooks('interrupted by SIGTERM');
+    const j = journalOf(ctx);
+    const note = `the run was ${state}: interrupted by SIGTERM`;
+    expect(j.jobs.jobs['render-frames:S03']).toMatchObject({ state, attempts: 1, reason: note });
+    expect(j.jobs.jobs['render-frames:S03'].finishedAt).toBeDefined();
+    expect(j.jobs.jobs['render-frames:S01']).toMatchObject({ state, attempts: 0, reason: `not started: ${note}` });
+    expect(j.events.filter((e) => e.type === 'job' && e.event === 'aborted').map((e) => [e.job, e.from, e.to])).toEqual([
+      ['render-frames:S03', 'running', state],
+      ['render-frames:S02', 'ready', state],
+      ['render-frames:S01', 'ready', state],
+    ]);
+    expect(j.progress.jobs).toMatchObject({ [state]: 3, running: 0 });
+    expect(j.progress.shots.S03).toMatchObject({ state });
+    // a process that goes on (a stubbed exit) still has its graph: the scheduler settles it as before
+    ac.abort(new Error('SIGTERM'));
+    await failureOf(run);
+    expect(journalOf(ctx).jobs.jobs['render-frames:S03'].state).toBe(state);
   });
 
   it('starts no render on a browser that finished opening after the abort', async () => {

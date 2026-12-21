@@ -158,7 +158,8 @@ In a new session: `scripts/setup.sh`, then re-run the same `produce` command; it
 spec. Within a session, an interrupted run resumes from cached shots automatically, and `fae resume <id>` starts a new
 run with the options of the latest interrupted, failed or cancelled one (never `--force`). A shot failing 3 times
 stops the run with the error in the log; fix and re-run. `fae cancel <id>` ends a run `cancelled`: it is never resumed
-on its own.
+on its own. Its journal says so too: `progress.json` (`status: cancelled`, no stage running), `jobs.json` and
+`events.jsonl` (each unfinished render job `cancelled`), and the stage it stopped is `failed` in `production.json`.
 
 One run per project at a time. A run holds the run lock `output/<id>/.run.lock` (`src/pipeline/dir-lock.ts`) for
 its whole length. A second run of the same project fails at once with "another run of this project is in progress",

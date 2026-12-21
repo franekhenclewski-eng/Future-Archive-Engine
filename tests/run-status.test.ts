@@ -254,13 +254,15 @@ describe('run status', () => {
     const order: string[] = [];
     vi.spyOn(process, 'exit').mockImplementation(((code: number) => void order.push(`exit ${code}`)) as never);
     registerSyncExitHook(() => order.push('frames flushed'));
+    // the render stage's hook records its jobs' end with the reason the run ends (X19 O2)
+    registerSyncExitHook((why) => order.push(`jobs ended: ${why}`));
     const off = onInterruption((reason) => order.push(`recorded: ${reason}`));
     try {
       (process.listeners('SIGINT')[0] as (s: NodeJS.Signals) => void)('SIGINT');
     } finally {
       off();
     }
-    expect(order).toEqual(['frames flushed', 'recorded: interrupted by SIGINT', 'exit 130']);
+    expect(order).toEqual(['frames flushed', 'jobs ended: interrupted by SIGINT', 'recorded: interrupted by SIGINT', 'exit 130']);
   });
 
   it('refuses to run a retired production, and records the resume link on the run it resumes', async () => {

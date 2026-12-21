@@ -120,7 +120,12 @@ chain that let one Cycles render run at a time. That left five problems:
     measured on the frames rendered in this run. Written at every transition and at most every 2 s while frames come in.
     Fields another writer put there (the run's heartbeat) are kept.
 
-  A journal write that fails is logged once; the render goes on.
+  A journal write that fails is logged once; the render goes on. A signal (`fae cancel`'s SIGTERM, Ctrl-C) ends the
+  process before the scheduler sees an abort: while its jobs run, the render stage holds a synchronous exit hook
+  (`core/exit-hooks.ts`, run by the signal handler before it records the run) that records every job not yet ended as
+  the abort would have (`cancelled` with a cancel request, else `interrupted`; a blocked job `cancelled`, the reason
+  `the run was cancelled: interrupted by SIGTERM` and its `not started:` / `not retried:` forms) in all three files
+  (since X19 O2; before, they kept the job `running` while `production.json` said `cancelled`).
 - `runShotWorkers` stays, as a thin adapter over `runJobs` for a plain list of shots: its tests keep the contract of the
   render-worker fix (`docs/production/adr/ADR-044-pipeline-seams.md`). The render stage does not use it.
 

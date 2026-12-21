@@ -8,7 +8,8 @@
  */
 import fs from 'node:fs';
 
-type Hook = () => void;
+/** `why`: why the process ends (`interrupted by SIGTERM`, …), when the code that ends it says so */
+type Hook = (why?: string) => void;
 
 const KEY = Symbol.for('future-archive-engine/exit-hooks');
 /** shared by every copy of this module in the realm (tsx and vitest may load a module twice) */
@@ -16,7 +17,7 @@ const hooks: Set<Hook> = ((globalThis as unknown as Record<symbol, Set<Hook> | u
 
 /** Register `fn` to run (synchronously) at runSyncExitHooks; returns the function that unregisters it. */
 export function registerSyncExitHook(fn: Hook): () => void {
-  const hook: Hook = () => fn();
+  const hook: Hook = (why) => fn(why);
   hooks.add(hook);
   return () => {
     hooks.delete(hook);
@@ -24,16 +25,16 @@ export function registerSyncExitHook(fn: Hook): () => void {
 }
 
 /**
- * Run every registered hook once, in the order they were registered, and unregister them. A hook that throws is
- * reported on stderr and never stops the others (the process is about to end; every hook must get its turn).
- * Returns how many hooks ran.
+ * Run every registered hook once, in the order they were registered, and unregister them; each is given `why` (why the
+ * process ends). A hook that throws is reported on stderr and never stops the others (the process is about to end;
+ * every hook must get its turn). Returns how many hooks ran.
  */
-export function runSyncExitHooks(): number {
+export function runSyncExitHooks(why?: string): number {
   const all = [...hooks];
   hooks.clear();
   for (const h of all) {
     try {
-      h();
+      h(why);
     } catch (e) {
       try {
         fs.writeSync(2, `exit hook failed: ${(e as Error).message}\n`);

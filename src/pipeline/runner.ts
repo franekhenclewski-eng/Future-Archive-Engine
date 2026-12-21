@@ -290,6 +290,8 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
   // the heartbeat: output/<id>/runs/<runId>/progress.json, merged (other writers add their own keys), at most every 2 s
   // unless forced. Display only: no decision reads it (it compares the clocks of possibly different hosts)
   let currentStage: StageName | null = null;
+  /** when the stage in flight started (Date.now()) */
+  let stageStartedAt = 0;
   let lastBeat = 0;
   const heartbeat = (force = false) => {
     if (!ctx) return; // no journal (yet)
@@ -364,7 +366,14 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
       const reason = withoutLocalPaths(end.reason);
       transitionRun(entry, end.status, reason, { at });
       Object.assign(entry, { finishedAt: at, error: reason, ...(end.cancel ? { cancel: { ...end.cancel } } : {}) });
+      // the stage in flight ends with the run, as a stage an abort stops does (stage() below): never left running
+      if (currentStage && entry.stages[currentStage]?.status === 'running')
+        entry.stages[currentStage] = { status: 'failed', seconds: (Date.now() - stageStartedAt) / 1000, detail: reason.slice(0, 500) };
     }
+    // progress.json says how the run ended (its last heartbeat said running); the render stage's exit hook has
+    // recorded its jobs (run-signals.ts runs the hooks first)
+    currentStage = null;
+    beat(true);
     try {
       recordRunEndSync(
         projectId,
@@ -403,6 +412,7 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     const t0 = Date.now();
     log.info(`▶ ${name}`);
     currentStage = name;
+    stageStartedAt = t0;
     entry.stages[name] = { status: 'running' };
     beat(true);
     sample(true);

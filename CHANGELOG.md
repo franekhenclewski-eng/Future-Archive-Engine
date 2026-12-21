@@ -101,6 +101,16 @@ X18 and the draft of X20), and the documentation package itself.
     start, and the ETA's rate is the frames this run rendered. Cycles engine 0.8.3 (the result's `frameSet.discarded`;
     contract, pixels and cache key unchanged). New cases in `tests/render-report.test.ts`,
     `tests/render-stage.test.ts`, `tests/cycles-frames.test.ts` and `tests/shot-render-frames.test.ts`.
+  - **A run that `fae cancel` ends says `cancelled` in its journal too.** `fae cancel` writes the cancel request and
+    sends SIGTERM; the signal handler recorded the run `cancelled` in `production.json` and ended the process before the
+    scheduler saw any abort, so `jobs.json` kept the render job `running`, `events.jsonl` ended at `ready → running`,
+    `progress.json` still said `status: running` with the render stage running, and `production.json`'s stages map kept
+    the stage `running`. While its jobs run, the render stage now holds a synchronous exit hook (run by the handler
+    before it records the run, and given its reason) that records every unfinished job as the abort would have
+    (`cancelled` with a cancel request, else `interrupted`) in the three files; the handler marks the stage in flight
+    `failed` with the reason, as an abort that reaches the stage does, and writes the heartbeat once more (`status` the
+    run's end, `stage: null`). New cases in `tests/render-stage.test.ts`, `tests/run-lifecycle.test.ts` and
+    `tests/run-status.test.ts`.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
   2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2. Each engine's changelog in `docs/engines/<id>.md` says what its version
   covers; `npm run fae -- engines` prints them.

@@ -180,8 +180,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `canonical.ts` — the canonical JSON encodings and content hashes every stored hash depends on (ADR-049, Part VI X8;
   golden vectors in `tests/canonical.test.ts`).
 - `atomic-write.ts` — atomic file writes (a temporary `.<name>.<tag>.fae-tmp` beside the target, then a rename).
-- `exit-hooks.ts` — synchronous exit hooks, run before a signal handler ends the process (a frame manifest's last
-  records, a run's interrupted status).
+- `exit-hooks.ts` — synchronous exit hooks, run before a signal handler ends the process, given the reason it ends (a
+  frame manifest's last records, the render jobs' end in the run journal).
 - `production-defaults.ts` — the new-production defaults profile `new-production@1.2.0` (options A–H, each
   versioned, written into the spec by `fae new`; refused for ARCHIVE 001–003) and its validator issues
   (internal Stage 1 decisions D1 and D3, global stage 1; G is the bloom input clamp, H the film's embedded `fae_*`
