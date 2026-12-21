@@ -515,10 +515,10 @@ path. The cross-stage list with owners is
   - `bench-render` times the same clamped frame twice on shots shorter than 1.4 s.
   - Every backend gets its scene from the Three.js runtime (one Chromium slot per job); a backend's `settings()` is not
     read by the configuration record; the preflight backend summary reports every shot not drawn by Three.js as Cycles.
-  - The Cycles draft cost that `fae estimate` and the preflight use (`config/render-benchmarks.json`) is X19's
-    shared-machine figure on Blender 5.0.1 (7.86 s per frame, build 254.2 s for two characters, 1-minute load 3.38 to
-    8.80), not an isolated benchmark; the Cycles frame and MP4 sizes and the Three.js costs are still the 2026-12-04
-    figures (W33, NEEDS_REPRODUCTION).
+  - The Cycles draft cost that `fae estimate` uses (`config/render-benchmarks.json`) is X19's shared-machine figure
+    on Blender 5.0.1 (7.86 s per frame, build 254.2 s for two characters, 1-minute load 3.38 to 8.80), not an isolated
+    benchmark; the Cycles frame and MP4 sizes (the only fields the preflight's disk plan reads) and the Three.js costs
+    are still the 2026-12-04 figures (W33, NEEDS_REPRODUCTION).
 - **Story and data.**
   - The validator accepts `@<prop>` targets that the runtime resolves only for `unit7` and note props; use
     coordinates (W26).
