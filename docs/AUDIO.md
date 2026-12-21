@@ -141,6 +141,6 @@ A/V sync at the climax: the light onset in the decoded video against the impact 
 | loudness | −14 LUFS ±1, true peak |
 | `av-structural` | every cue lies inside its shot; narration lines do not overlap |
 | `av-measured` | flash-to-impact offset |
-| `narration` | voice tier; scratch or placeholder blocks production |
+| `narration` | voice tier; scratch or placeholder blocks production; a film with no narration line ("film has no narration") blocks it too |
 | `intelligibility` | local Whisper transcribes the mix and compares the transcript with the script |
 | `audio-dead-air` | no silent stretch outside the intended climax silence |

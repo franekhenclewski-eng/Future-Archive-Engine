@@ -15,7 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
 import { parseArgs } from '../src/cli/args.js';
-import { checkCatalogues, command as catalogueCommand, underRunLock, valueOpt, verificationLines } from '../src/cli/commands/catalogue.js';
+import { checkCatalogues, command as catalogueCommand, underRunLock, valueOpt, verificationLines, versionDetail } from '../src/cli/commands/catalogue.js';
 import {
   CATALOGUE_SCHEMA,
   CATALOGUE_STATUSES,
@@ -1375,6 +1375,16 @@ describe('deliveries', () => {
 describe('fae catalogue', () => {
   const run = (...argv: string[]) => catalogueCommand.run(parseArgs(['catalogue', ...argv]));
   const printed = (log: { mock: { calls: unknown[][] } }) => log.mock.calls.flat().join('\n');
+
+  // Regression (scenario H, 2026-12-21): `catalogue show` printed "narration kokoro (scratch)" for a final film of a spec
+  // with no narration line, although no voice was made
+  it('shows a version with no narration line as having none, never as a scratch voice', async () => {
+    await register({ quality: 'final', narration: { provider: 'kokoro', tiers: [], production: false } });
+    await register({ quality: 'draft', narration: { provider: 'flite', tiers: ['scratch'], production: false } });
+    const audio = (v: number) => versionDetail(versionOf(cat(), v)!).find((l) => l.startsWith('audio:'));
+    expect(audio(1)).toBe('audio:     mix, -14.2 LUFS   narration none: the spec has no narration line (voice provider "kokoro" made no voice)');
+    expect(audio(2)).toBe('audio:     mix, -14.2 LUFS   narration flite (not production narration)');
+  });
 
   it('lists and shows versions, as text and as JSON', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);

@@ -14,6 +14,7 @@ import { writeFileAtomic } from '../../core/atomic-write.js';
 import { buildSoundtrack, type SoundtrackResult } from '../../engines/audio/index.js';
 import { buildSubtitles } from '../../engines/editing/index.js';
 import { PermanentError } from '../cache.js';
+import { whyNoNarration } from '../production.js';
 import { needs, type RunContext, type RunOptions } from '../run-context.js';
 
 /** Why a film has no soundtrack: the operator asked for one without (the only way a film gets none). */
@@ -57,7 +58,10 @@ export function noteNarration(ctx: RunContext): void {
   }
   const sound = needs(ctx.sound, 'the soundtrack');
   entry.narration = { provider: decision.provider, override: decision.override, tiers: sound.voiceTiers, production: sound.narrationIsProduction };
-  if (!sound.narrationIsProduction)
+  // a spec with no narration line makes no voice: not a scratch one, none (QC's narration check blocks the film)
+  const none = whyNoNarration(entry.narration);
+  if (none) log.warn(`the film has no narration: ${none} — it is blocked from production readiness`);
+  else if (!sound.narrationIsProduction)
     log.warn('narration is NOT production audio (scratch/placeholder voice) — the film will be blocked from production readiness', {
       tiers: sound.voiceTiers,
       providers: [...new Set(sound.lines.map((l) => l.provider))],

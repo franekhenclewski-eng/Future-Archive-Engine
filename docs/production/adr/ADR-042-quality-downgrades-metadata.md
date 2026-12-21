@@ -88,7 +88,7 @@ order.
 | `quality-tier` | the run is below final | `final` → the tier |
 | `backend-fallback` | a shot drawn by another backend than the one it asked for (one per shot) | `cycles` → `threejs`, with the reason the backend plan gave |
 | `identity-model-skipped` | identities switched on, and a cinematic cast member of a shot Three.js drew has no built model | identity model → procedural stand-in |
-| `narration-scratch` | the narration is not production narration, and the run overrode the spec's voice (`--narration`) or the spec's voice is a final provider that fell back | the spec's voice → the provider and its tiers |
+| `narration-scratch` | the narration is not production narration, and the run overrode the spec's voice (`--narration`) or the spec's voice is a final provider that fell back. Never for a film with no narration (no narration line, or `--audio none`): it made no voice to fall back from, and QC's `narration` check reports it | the spec's voice → the provider and its tiers |
 | `audio-none` | `--audio none` | `mix` → `none` |
 | `frames-none` | the frames were streamed although the configuration keeps them for the tier | `png` → `none` |
 | `master-skipped` | the spec asks for the master and the run did not make it | `master-prores@1.0.0` → `none` |
