@@ -11,13 +11,13 @@ numbered section means it is not tagged; tags and releases are the owner's.
 ### Part VI documentation package (work package 11)
 
 Stage III Part VI (global stage 4): the packages on the integration branch that had no entry here yet (WP1, X14, X17,
-X18 and the draft of X20), and the documentation package itself.
+X18, X19 and the draft of X20), and the documentation package itself.
 
-- **X14, X17, X18 and the draft of X20 are now included.** The "Not included" bullet of "Stage III Part VI: what stays
-  off, and what this release does not include yet" below is history for them, and its "Off by default" bullet no
-  longer holds for the continuity check and the character production contract, which X17 wires into every run. Still
-  to come: X19 (scenario evidence), the final X20 record (E1–E8 at the final head), the activation of frame
-  persistence and version 0.17.0; `package.json` stays 0.16.0.
+- **X14, X17, X18, X19 and the draft of X20 are now included.** The "Not included" bullet of "Stage III Part VI: what
+  stays off, and what this release does not include yet" below is history for them, and its "Off by default" bullet
+  no longer holds for the continuity check and the character production contract, which X17 wires into every run.
+  Still to come: the final X20 record (E1–E8 at the final head), the activation of frame persistence and version
+  0.17.0; `package.json` stays 0.16.0.
 
 - **Pipeline seams (WP1, [ADR-044](docs/production/adr/ADR-044-pipeline-seams.md); merged to `main` before this
   release without an entry here).** The runner is an orchestrator: its stages are modules in `src/pipeline/stages/`
@@ -64,6 +64,41 @@ X18 and the draft of X20), and the documentation package itself.
   `tests/architecture-map.test.ts` fail when a committed copy is out of date.
   [docs/architecture/CROSS_STAGE_ACCEPTANCE.md](docs/architecture/CROSS_STAGE_ACCEPTANCE.md) lists E1–E8 and the
   acceptance rows with their commands; every result is still "pending: final head".
+- **Scenario evidence A–F (X19):** [docs/production/SCENARIOS.md](docs/production/SCENARIOS.md) records scenario runs
+  R0–R4 on scratch copies of seven testbeds (preview, draft and high tiers; no ARCHIVE film and no final-tier film),
+  with six contact sheets in `docs/production/scenarios/` and the Part VI visual evidence register
+  `docs/production/evidence/part6-visual-evidence.json` (V001–V013: every image with its run, what it shows and its
+  defects; every verdict is agent inspection, none is the owner's acceptance). The only narrated film,
+  `testbed-production-film`, uses Kokoro-82M, a synthetic voice; the other films are silent, and no recorded narration
+  was used. The findings that stay open are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+- **Run journal: progress.json shows the frames of a render again (X19, `990d8c8`).** Scenario run R2 found
+  `runs/<runId>/progress.json` at 0 frames for a whole Cycles render while the frames came in, so `fae status` showed
+  no render progress. The run's heartbeat writes progress.json every 2 s, forced, and that reset the journal's shared
+  2-s clock that the render stage's frame writes were throttled on. The render stage now keeps its own clock (still at
+  most one frame write every 2 s, and every job transition). Display only: no decision reads progress.json. New case
+  in `tests/render-stage.test.ts`.
+- **Cycles: full-shot renders of a set with export notes no longer stop at frame 0 (X19, `f903f9d`).**
+  `render_contract.py` reused the frame-count name `n` in the loops that log the set's export notes, so on a set with
+  notes (the lab interior) every full-shot Cycles render failed at frame 0 with "TypeError: 'str' object cannot be
+  interpreted as an integer"; the loops use `note`. `tests/cycles-contract-scope.test.ts` checks with Python's `ast`
+  module that a name bound to the contract's frame count has one binding in its scope (skipped without python3). The
+  change moves `cyclesSourceHash` to `7890af2b41cff3ef`, so cached Cycles shots render again; the cycles engine is
+  0.8.3.
+- **QC `cycles-identity` compares a Cycles-built identity with the definition the cast member is drawn as (X19,
+  `37c6aac`).** The check compared with the library character, so a cast member with a generated body
+  (drawn from `castCharacter`) failed QC on every Cycles shot although the build was right; it now uses
+  `castCharacter(spec, c.cast)`, generated bodies pass, and the drift message names the expected hash. Case in
+  `tests/cycles.test.ts`; this fixes X17's F3.
+- **What X19 measured, in the shared documents.** The Cycles draft row of `config/render-benchmarks.json` (read by
+  `fae estimate`) is X19's Blender 5.0.1 figure from run R2: 7.86 s/frame frame-weighted (S03 8.64, S02 6.93) and a
+  scene build of 254.2 s, on a shared machine, not an isolated benchmark; its source text keeps the Blender 4.5.17
+  figure (4.71 s/frame, 2026-12-04). [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) adds the findings that stay
+  open (the emergency rig's key above the ceiling in Cycles, the Cycles tablet carry angle, suit and body
+  interpenetration at high) and no longer lists `cycles-identity` for a mixed generated-body cast member.
+  [docs/TESTING.md](docs/TESTING.md) lists the new test file and cases;
+  [GENERATED_BODIES_IN_PRODUCTION.md](docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md) says that in R2g only
+  the operator's body fails C10 (security passes 24 of 24); [RENDERERS.md](docs/production/RENDERERS.md) §10.2 notes
+  the fingerprints that moved since M1–M5 (not a re-baseline; M1–M5 are due again at the final head).
 - **The engine-surface fixture and the architecture map record the audio contract 1.1.0 from pull request 18
   (`a45e465`).** That commit raised the audio engine's contract to 1.1.0 and exported `VoiceRecordings` and
   `voiceRecordings`, but `tests/fixtures/engine-surface.json` and `docs/architecture/architecture-map.json` still had
@@ -76,8 +111,8 @@ X18 and the draft of X20), and the documentation package itself.
   Before, no staging of WP10's transport matched a send, and none was reclaimed. Tests in `tests/clean.test.ts` and
   `tests/transports.test.ts`.
 - **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
-  2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2. Each engine's changelog in `docs/engines/<id>.md` says what its version
-  covers; `npm run fae -- engines` prints them.
+  2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2, and cycles 0.8.3 for X19's adapter fix (`f903f9d`). Each engine's
+  changelog in `docs/engines/<id>.md` says what its version covers; `npm run fae -- engines` prints them.
 - **Documentation (WP11).** The skills follow the run as it is now: the stages with preflight and register,
   `render-config.json` and its downgrades, `characters.json`, the catalogue and its versions, `fae cancel`,
   `fae resume`, `fae clean`, delivery by version with its retrieval states, the new QC and preflight checks, the
