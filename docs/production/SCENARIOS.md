@@ -41,8 +41,11 @@ shared-machine numbers, not isolated benchmarks.
 
 - **Code.** The runs started at `e05a781` (the Part VI integration head merged into the package branch) and ended at
   `37c6aac`; R2v and the first R2g attempt ran at `990d8c8`, the second R2g attempt at `f903f9d`. The commits between
-  them are the three code fixes of §8; none of them is in a shot key (key gate below), so every shot rendered at
-  `e05a781` stays valid at the head.
+  them are the three code fixes these runs found: `990d8c8` (the run journal's frame progress, §6.1), `f903f9d` and
+  `37c6aac` (§8). None of them changes a shot key of the thirteen committed specifications (key gate, §11), so the
+  Three.js shots rendered at `e05a781` stay valid at the head. `f903f9d` changes the Cycles adapter source, which is
+  in the Cycles cache key, so R2's Cycles shots render again on their next produce at the head (§11); R2g's shots,
+  rendered at `f903f9d`, were reused at `37c6aac`.
 - **Scratch copies.** `testbed-production-film`, `testbed-temporal-reference`, `testbed-hybrid-control`,
   `testbed-generated-body`, `testbed-tablet-grip`, `testbed-seated-posture` and `testbed-lighting-matrix` were copied
   byte for byte into a scratch projects directory under `output/_scratch/` (`FAE_PROJECTS_DIR`), with
@@ -199,7 +202,8 @@ file moved aside first), `fae cancel` once 20 frames existed (run `2026-12-20T19
 - **S03.mp4 sha256 `c66df1d04cb228bb80be9cf845cd71710f0ff6283ad4b908bba0b4000bd98d0d`, byte-identical to the
   produce's**; 90 of 90 decoded pictures equal. (The PNG files themselves differ, because Blender writes the render
   date and time into them; the pictures are compared, as the runner does.)
-- Found: `progress.json` showed 0 frames for the whole render (fixed, §8); after the cancel the run journal
+- Found: `progress.json` showed 0 frames for the whole render (fixed in `990d8c8`, with a case in
+  `tests/render-stage.test.ts` that fails on the old code); after the cancel the run journal
   (`progress.json`, `jobs.json`, `events.jsonl`) still says "running" although `production.json` says cancelled
   (handover).
 
@@ -350,7 +354,7 @@ sheet.
   hold but the operator jumps from leaning at the console with both hands to standing upright with his arms at his
   sides. The dissolve S04→S05 fades evenly over film frames 246–260 with its caption. `needs-owner-review`.
 - **V002** [scenarios/r1-high-walk-press-closeup.jpg](scenarios/r1-high-walk-press-closeup.jpg) (sequence frames, R1
-  high): the S02 walk starts, strides and stops with the feet together, tablet at the hip; the S03 fingertip rests on
+  high): the S02 walk starts, strides and stops with the feet together, the tablet in the left hand beside the leg; the S03 fingertip rests on
   the keyboard's front edge f32–f40; the S04 close-up is sharp on the helmet with the background blurred, and the free
   hand pinches empty air at the visor's chin with one long extended digit. `needs-owner-review`.
 - **V003** [scenarios/r0-high-s01-s02-f0-27-53.jpg](scenarios/r0-high-s01-s02-f0-27-53.jpg) (shot preview, R0 high):
