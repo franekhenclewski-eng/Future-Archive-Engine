@@ -8,9 +8,10 @@
  *
  * - **reference:** an uninterrupted run; its film's framemd5 (every decoded video and audio frame) is the reference;
  * - **case 1, an in-process abort:** the run is aborted (its signal) once frame 37 of S02 is drawn, and ends
- *   `interrupted` with the 37 records of S02 flushed; `fae resume`'s plan (planResume: reconcile, then the latest run
- *   with its recorded options) runs it again: S01 is cached, S02 reuses the 37 frames after the overlap canary (frame
- *   36 drawn again in the new browser) matched, and the film's framemd5 equals the reference;
+ *   `interrupted` with the 37 records of S02 on disk (the 37th written by the flush on the abort alone, see
+ *   abortAfterFrame); `fae resume`'s plan (planResume: reconcile, then the latest run with its recorded options) runs
+ *   it again: S01 is cached, S02 reuses the 37 frames after the overlap canary (frame 36 drawn again in the new
+ *   browser) matched, and the film's framemd5 equals the reference;
  * - **case 2, SIGKILL:** `fae produce` in a child process of its own is killed with SIGKILL while S02 is in progress,
  *   once k ≥ 37 of its frame files are on disk, at a moment when the last of them have no record on disk yet (so the
  *   kill loses records; within 8 more frames it is killed anyway); the record still says `running` until the reconcile
@@ -27,20 +28,19 @@
  * guard of tests/pipeline-run.test.ts. 10 to 13 minutes on 4 vCPU beside other renders (tests/tiers.json "heavy"),
  * more than CI's integration-render job has room for, so it runs locally only (`CHROMIUM_CI_EXCLUDED` in
  * tests/ci-workflow.test.ts; docs/TESTING.md). Never on an ARCHIVE spec: each case has a copy of the testbed in its
- * own FAE_PROJECTS_DIR and FAE_OUTPUT_DIR under a temporary folder.
+ * own FAE_PROJECTS_DIR and FAE_OUTPUT_DIR under output/_scratch/scenario-g-<random>/ (git-ignored, deleted afterwards).
  *
  * The in-process runs get the test's `signal` (runPipeline drops their browsers when vitest aborts the test, as in
  * tests/pipeline-run.test.ts); a child process is killed when it fires. Each phase is logged with its time.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { readLog } from '../src/core/logger.js';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
 import { RuntimeSession } from '../src/engines/render/host/index.js';
-import { FLUSH_EVERY_FRAMES, FRAME_RESUME_CAPABLE, frameIndex, frameName, inspectFrames, readManifest } from '../src/lib/media/frames.js';
+import { FLUSH_EVERY_FRAMES, FRAME_RESUME_CAPABLE, flushManifest, frameIndex, frameName, inspectFrames, readManifest } from '../src/lib/media/frames.js';
 import { planResume } from '../src/cli/commands/resume.js';
 import type { RenderReport } from '../src/pipeline/journal.js';
 import { loadRecord, type HistoryEntry } from '../src/pipeline/production.js';
@@ -66,7 +66,9 @@ const KILL_AT = 37;
 /** the run options of every film run here, as `fae produce <id> --quality draft --frames png --narration flite --workers 1` passes them */
 const FILM_OPTIONS = { quality: 'draft', frames: 'png', narration: 'flite', workers: 1 } as const satisfies RunOptions;
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-scenario-g-'));
+// the scratch trees go under the checkout's output/_scratch (git-ignored), as the WP11 design sets for scenario G
+fs.mkdirSync(path.join(paths.root, 'output', '_scratch'), { recursive: true });
+const tmp = fs.mkdtempSync(path.join(paths.root, 'output', '_scratch', 'scenario-g-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 afterEach(() => {
   vi.restoreAllMocks();
@@ -125,7 +127,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Abort `controller` once the runtime has drawn frame `frame` of shot `shot` (in this process). The frame is still
- * written and recorded: the render loop checks the signal before it draws the next one.
+ * written and recorded: the render loop checks the signal before it draws the next one. The records so far are flushed
+ * just before the abort, so the drawn frame's record is the only one pending (no batched flush is due when it is
+ * recorded): only the render's flush when its loop ends by the abort (renderShot's closeFrames) can write it, and the
+ * count of records on disk after the run shows that flush. Without it the batched flush (FLUSH_EVERY_MS) may have
+ * written that record already, and the count would not tell.
  */
 function abortAfterFrame(shot: string, frame: number, controller: AbortController): void {
   const shotOf = new WeakMap<RuntimeSession, string>();
@@ -137,7 +143,10 @@ function abortAfterFrame(shot: string, frame: number, controller: AbortControlle
   });
   vi.spyOn(RuntimeSession.prototype, 'renderPng').mockImplementation(async function (this: RuntimeSession, f: number) {
     const png = await renderPng.call(this, f);
-    if (shotOf.get(this) === shot && f === frame) controller.abort(new Error(`scenario G: aborted after frame ${frame} of ${shot}`));
+    if (shotOf.get(this) === shot && f === frame) {
+      flushManifest(threeFramesDir(outDir(ID).frames, 'draft', shot));
+      controller.abort(new Error(`scenario G: aborted after frame ${frame} of ${shot}`));
+    }
     return png;
   });
 }

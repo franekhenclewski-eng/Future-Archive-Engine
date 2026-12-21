@@ -45,10 +45,11 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   - Three.js frames are not kept by default: `frames.persist` is `none` at every tier, so a Three.js shot interrupted
     in a run without `--frames png` renders again from frame 0. Brief §8.1 (frames → encode as the default) is PARTIAL
     for draft, preview, high and final. The WP11 activation check (the intermediate of a `--frames png` render equal
-    by sha256 to the streamed one, at the tier, on ARCHIVE 001, 002 and 003) failed at draft, preview and final on
-    ARCHIVE 001 and 002: the frames are the same, but on an AVX-512 CPU the encode from kept frames turns x264's
-    AVX-512 code off and the streamed encode does not. High and ARCHIVE 003 were not run. The two ways forward (the
-    streamed encode with the same arguments, or a check by frame identity) are in ADR-037, amendment 2026-12-20.
+    by sha256 to the streamed one, at the tier, on ARCHIVE 001, 002 and 003) failed at draft and preview on ARCHIVE
+    001 and at final on ARCHIVE 001 and 002: the frames are the same, but on an AVX-512 CPU the encode from kept frames
+    turns x264's AVX-512 code off and the streamed encode does not. High, ARCHIVE 003, and ARCHIVE 002 at draft and
+    preview were not run. The two ways forward (the streamed encode with the same arguments, or a check by frame
+    identity) are in ADR-037, amendment 2026-12-20.
   - With kept frames, preview and high still cannot resume mid-shot (`FRAME_RESUME_CAPABLE`: the seek-determinism
     gate ran at draft and final only).
 - **Resources and clean-up (ADR-043).**

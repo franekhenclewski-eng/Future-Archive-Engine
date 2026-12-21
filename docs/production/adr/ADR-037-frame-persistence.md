@@ -133,7 +133,12 @@ Turning a tier on is left to a later package, after its gates (see "Consequences
   with the KeyDiff (`shotKey`, `payloadHash`) in the log, and draws the shot again from frame 0. Four local runs
   passed on 2026-12-20 and 2026-12-21, 581 to 783 s each. In the first two the kill came right after a flush (37
   files, all recorded); the test then waits for a moment with records pending, and in the last two the kill left 38
-  files with 37 recorded: the resume deleted the unrecorded one and drew that frame again.
+  files with 37 recorded: the resume deleted the unrecorded one and drew that frame again. After a review of the gate
+  (2026-12-21) the in-process aborts flush the records drawn before them first, so the last record reaches the disk
+  only by the flush when the render loop ends by the abort: without that flush (a mutant of `renderShot` that skips
+  it on an abort) case 1 fails with 36 records instead of 37, where before the change the batched flush could write
+  the 37th and hide it. The scratch trees moved to `output/_scratch/scenario-g-*` (git-ignored), as the design sets.
+  The file then passed again, 4 of 4 in 697 s (kill at 38 files, 37 recorded and reused).
 - **Selected frames:** `fae render <id> --shot S05 --frames 40-47`. Refused before any render when the range is outside
   the shot, when the shot has no kept frames, when retention released them (`frames of S05 were deleted after
   verification (retain: until-shot-verified); re-render the shot`), when they are stale (the message names the changed
@@ -364,9 +369,19 @@ average sampled every 5 s during the run.
 | ARCHIVE 003 S01 (102, with cast) | final | not run | | | | | | | |
 | ARCHIVE 001, 002, 003 | high | not run | | | | | | | |
 
-The full sha256 values and one line per run (wall and job time, load at start and end, the render report, `frameSet`
-and the release record) are in the work package's activation record, kept with the Part VI coordination outside the
-repository.
+Full sha256 values of the eight intermediates (every run of a row gave its row's value):
+- draft, ARCHIVE 001 S07, `none`: `a1afe9a824045d28ce12ad7a392ee68ab69cb5293b7fc8e7097883dfe37bb57d`
+- draft, ARCHIVE 001 S07, `png`: `84db4ef5370513004e51b8f50e3cf908e69f7de870af98cf0a7c1b504e71be63`
+- preview, ARCHIVE 001 S07, `none`: `f83ea8c9bcee77af44a248815477df25bc8497d7202520c3441446a450d2a276`
+- preview, ARCHIVE 001 S07, `png`: `498ee6751b277e3c7ce5aaacdb66e66430ea7c2d3c2bb970a941d585323aaef8`
+- final, ARCHIVE 001 S07, `none`: `b85187e6e55066e1fd431f8f4c5b37375dafca8108fab82f26dc8edeb6c527b2`
+- final, ARCHIVE 001 S07, `png`: `52002cc9d556d80edf6b15329c9560cc7a1c75c643ee4ec7d2d2a1b1d8b2f779`
+- final, ARCHIVE 002 S01, `none`: `7a6916234eb5824fbe56f62030d565914fe1ab198e74d69f23bce8d21598652f`
+- final, ARCHIVE 002 S01, `png`: `492c18ba345664b7c99ae7b8c7212e487e5bdc53c873b270b4dae576ae532c99`
+
+The intermediates themselves were deleted with the scratch trees, so these values cannot be hashed again. The lines per
+run (wall and job time, load at start and end, the render report, `frameSet` and the release record) were in the work
+package's working record outside the repository, which is not kept; the figures of the tables here are taken from it.
 
 **Why the check fails: the encoder arguments, not the frames.**
 - Each path is reproducible on its own (the counts in the table).
