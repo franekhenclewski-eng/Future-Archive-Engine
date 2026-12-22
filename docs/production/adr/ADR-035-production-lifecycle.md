@@ -139,7 +139,9 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   (`staleDirLock`: the job records its runner as a lock records its owner): `process.kill(pid, 0)` alone kept a job
   `running` for ever once its runner's pid belonged to another process (a reboot, a wrap-around; internal review of the
   run lifecycle, `tests/queue.test.ts`). A job claimed by an older version, or by a runner of another host, is still
-  judged by its pid alone. `claimNext` recovers the jobs of a dead runner by their run: a run
+  judged by its pid alone. A runner of this host in another PID namespace (a restarted container) cannot be checked: its
+  job stays `running`, since a live one must never be run twice, and `queue run` names it and says how to settle it
+  (`fae queue cancel`, then add the production again). `claimNext` recovers the jobs of a dead runner by their run: a run
   that finished (`succeeded`, `awaiting-approval` or `stopped`, the ends `completeJob` records as `done`; the runner died
   before it recorded the job) makes the job `done`, never run again (a second run would make the film again: at final
   quality, another film awaiting approval); a cancelled run, or a run that did not finish and has a cancel request

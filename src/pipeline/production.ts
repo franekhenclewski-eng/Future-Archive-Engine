@@ -326,8 +326,10 @@ function readRunEnd(projectId: string, runId: string): RunEndJournal | undefined
  * dirLockOwnerEnded). A run is this host's when its record names this host as this output directory's salt hashes it,
  * or when it ran in this boot of this machine and in this PID namespace (ownerOfThisBoot): a run started with another
  * FAE_OUTPUT_DIR records the host with that directory's salt and holds its run lock there, and is checked by its
- * process all the same. A live run is never marked; an entry without `runner` (from before run locks) and without a
- * journal cannot be checked and stays as it is. Returns the entries it marked; saving `rec` is the caller's choice.
+ * process all the same. A live run is not marked, with one exception: one of another FAE_OUTPUT_DIR on a machine without
+ * a kernel boot id, or in another PID namespace, reads as another host's and is marked (recordedHost). An entry without
+ * `runner` (from before run locks) and without a journal cannot be checked and stays as it is. Returns the entries it
+ * marked; saving `rec` is the caller's choice.
  */
 export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner | null | undefined, at = new Date().toISOString()): HistoryEntry[] {
   const marked: HistoryEntry[] = [];
