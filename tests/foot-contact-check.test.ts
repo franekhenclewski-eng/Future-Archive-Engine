@@ -62,7 +62,7 @@ describe('foot-contact: a production on the locomotion plan', () => {
     // regression: the value was printed with one decimal, as "5.0 mm (limit 5 mm)"
     ['a value just over its limit, told from the limit', { maxMm: { ...mm, drift: 5.04, penetration: 2.0004 } }, /drift 5\.04 mm \(limit 5 mm\), ground penetration 2\.0004 mm \(limit 2 mm\)/],
     // regression: a reused shot kept the record of older metrics, which passed what the current ones fail
-    ['a record of other contact metrics', { version: '2.0.0' }, new RegExp(`measured with contact metrics 2\\.0\\.0, this engine judges by ${CONTACT_METRICS_VERSION.replaceAll('.', '\\.')}`)],
+    ['a record of other contact metrics', { version: '2.0.0' }, new RegExp(`measured with foot-contact metrics 2\\.0\\.0, these limits need ${CONTACT_METRICS_VERSION.replaceAll('.', '\\.')}`)],
     ['a record of another backend than the one that drew the shot', { backend: 'cycles' }, /cycles: measured on cycles, drawn by threejs/],
     ['legacy motion in a production that is not pinned', { locomotion: '1.0.0' }, /drawn with locomotion 1\.0\.0, this production uses 2\.0\.0/],
   ];
