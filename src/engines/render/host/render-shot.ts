@@ -24,6 +24,7 @@ import { ffmpegPipe } from '../../../lib/media/ffmpeg.js';
 import { INTERMEDIATE_ARGS } from '../../../lib/media/encoding.js';
 import {
   closeFrames,
+  discardedFrames,
   FRAME_ATTEMPTS,
   FrameFailedError,
   frameIndex,
@@ -113,8 +114,7 @@ export class RuntimeSession {
         if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
         return route.fulfill({ body: fs.readFileSync(file), contentType: MIME[path.extname(file)] ?? 'application/octet-stream' });
       });
-      await page.goto(`${ORIGIN}/index.html`);
-      await page.waitForFunction(() => (window as unknown as { FAE?: { ready: boolean } }).FAE?.ready === true, null, { timeout: 60_000 });
+      await session.openPage();
       return session;
     } catch (e) {
       await browser.close().catch(() => undefined);
@@ -122,8 +122,20 @@ export class RuntimeSession {
     }
   }
 
+  /** Navigate to the runtime page and wait for it: a new document, so no module state of an earlier one is left. */
+  private async openPage(): Promise<void> {
+    await this.page.goto(`${ORIGIN}/index.html`);
+    await this.page.waitForFunction(() => (window as unknown as { FAE?: { ready: boolean } }).FAE?.ready === true, null, { timeout: 60_000 });
+  }
+
   async load(payload: RuntimeShot) {
     return this.page.evaluate((p) => window.FAE.load(p), payload);
+  }
+
+  /** Load the page again, then the shot (the fresh evaluation of the foot-contact measurement). */
+  async reload(payload: RuntimeShot) {
+    await this.openPage();
+    return this.load(payload);
   }
 
   async inspect(frame: number) {
@@ -145,7 +157,7 @@ export class RuntimeSession {
   async poses(frame: number) {
     return this.page.evaluate((f) => window.FAE.poses(f), frame);
   }
-  /** Ankle and toe world positions per character at each frame (foot-contact measurement). */
+  /** Foot-contact samples per character at each frame (runtime/feet.ts). */
   async feet(frames: number[]) {
     return this.page.evaluate((f) => window.FAE.feet(f), frames);
   }
@@ -274,20 +286,75 @@ export interface RenderShotResult {
   footContact?: FootContactSummary;
 }
 
+/** The render a foot-contact report belongs to. */
+export interface FeetReportOwner {
+  /** quality tier: the reports of two tiers are two files (default: the frame size) */
+  quality?: string;
+  /** the shot's render key (pipeline/cache.ts) */
+  key?: string;
+  runId?: string;
+}
+
 /**
  * Measure the foot contact of a rendered shot (host/foot-contact.ts) and write the full report to
- * output/<id>/qc/foot-contact/<shot>.json; the summary names that file (relative to the production's output folder).
- * Runs after every frame exists: it reloads the shot, so it can never alter the pictures.
+ * output/<id>/qc/foot-contact/<quality>/<shot>.json; the summary names that file (relative to the production's output
+ * folder). Runs after every frame exists, on a page that is loaded again, so it can never alter the pictures.
+ *
+ * A measurement that fails twice never costs the shot its rendered file: the shot has no record then (undefined, logged
+ * as a warning), which QC reports as not measured, and the next run measures the finished shot again
+ * (pipeline/shot-render.ts). An abort rejects.
  */
-async function measureFeet(session: RuntimeSession, spec: ProductionSpec, shot: ShotSpec, payload: RuntimeShot, frames: number, log: Logger): Promise<FootContactSummary | undefined> {
+export async function measureFeet(opts: {
+  session: RuntimeSession;
+  spec: ProductionSpec;
+  shot: ShotSpec;
+  quality: QualityProfile;
+  /** the shot's payload when it is loaded in the session; else it is built and loaded here */
+  payload?: RuntimeShot;
+  models?: Record<string, string>;
+  /** frames the shot renders */
+  frames: number;
+  owner?: FeetReportOwner;
+  log: Logger;
+  signal?: AbortSignal;
+}): Promise<FootContactSummary | undefined> {
+  const { session, spec, shot, quality, log } = opts;
   if (!shot.characters.length) return undefined;
   const t = Date.now();
-  const m = await measureShotFeet(session, payload, frames);
-  const rel = path.join('qc', 'foot-contact', `${shot.id}.json`);
-  const file = path.join(outDir(spec.id).qc, 'foot-contact', `${shot.id}.json`);
+  const payload = opts.payload ?? buildPayload(spec, shot, quality, opts.models);
+  const text = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
+  let m: Awaited<ReturnType<typeof measureShotFeet>>;
+  try {
+    if (!opts.payload) await session.load(payload);
+    m = await measureShotFeet(session, payload, opts.frames, {
+      signal: opts.signal,
+      onRetry: (e) => log.warn('foot contact: the measurement failed; trying again on a new page', { shot: shot.id, error: text(e) }),
+    });
+  } catch (e) {
+    opts.signal?.throwIfAborted();
+    log.warn('foot contact not measured: the shot has no record of it (QC reports it; the next run measures the shot again)', { shot: shot.id, error: text(e) });
+    return undefined;
+  }
+  const { owner } = opts;
+  const tier = owner?.quality ?? `${quality.width}x${quality.height}`;
+  const rel = ['qc', 'foot-contact', tier, `${shot.id}.json`];
+  const file = path.join(outDir(spec.id).qc, ...rel.slice(1));
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ shot: shot.id, locomotion: payload.locomotion.version, samples: m.samples, freshFrames: m.freshFrames, subFrames: m.subFrames, report: m.report }) + '\n');
-  const summary = footContactSummary(payload, m.report, rel.split(path.sep).join('/'));
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      shot: shot.id,
+      quality: tier,
+      ...(owner?.key ? { key: owner.key } : {}),
+      ...(owner?.runId ? { runId: owner.runId } : {}),
+      locomotion: payload.locomotion.version,
+      samples: m.samples,
+      freshFrames: m.freshFrames,
+      subFrames: m.subFrames,
+      report: m.report,
+    }) + '\n',
+  );
+  const summary = footContactSummary(payload, m.report, rel.join('/'));
   const r = m.report;
   log[summary.pass ? 'info' : 'warn']('foot contact measured', {
     shot: shot.id,
@@ -300,6 +367,7 @@ async function measureFeet(session: RuntimeSession, spec: ProductionSpec, shot: 
     discontinuities: r.discontinuities.length,
     unexplainedLockLoss: r.lockLoss.unexplained.length,
     freshMismatchMm: r.freshMismatchMm,
+    ...(r.unmeasured.length ? { unmeasured: r.unmeasured } : {}),
     ms: Date.now() - t,
   });
   return summary;
@@ -317,8 +385,10 @@ export async function renderShot(opts: {
   onFrame?: (frame: number, total: number) => void;
   /** cast id → identity asset name (cinematic identities drawn from their shared model) */
   models?: Record<string, string>;
-  /** the run's cancel: checked before every frame; an abort removes the partial file and rethrows */
+  /** the run's cancel: checked before every frame and while the feet are measured; an abort removes the partial file and rethrows */
   signal?: AbortSignal;
+  /** recorded in the foot-contact report */
+  owner?: FeetReportOwner;
 }): Promise<RenderShotResult> {
   const { session, spec, shot, timing, quality, outFile, log } = opts;
   opts.signal?.throwIfAborted();
@@ -350,8 +420,9 @@ export async function renderShot(opts: {
   const msPerFrame = (Date.now() - tr) / total;
   let footContact: FootContactSummary | undefined;
   try {
-    footContact = await measureFeet(session, spec, shot, payload, total, log);
+    footContact = await measureFeet({ session, spec, shot, quality, payload, frames: total, owner: opts.owner, log, signal: opts.signal });
   } catch (e) {
+    // only an abort ends here: a measurement that fails leaves the finished encode alone
     fs.rmSync(tmp, { force: true });
     throw e;
   }
@@ -426,6 +497,8 @@ export interface RenderShotFramesResult {
   canary?: OverlapCanary;
   /** a selected-frame re-render: frames whose new PNG differs from the record they replaced (determinism canary) */
   nondeterministic: number[];
+  /** frame files deleted during the render (a canary mismatch, M4); those the caller deleted before it are not counted */
+  discarded: number;
   /** M4: a nondeterministic frame made the whole shot render again from a fresh load (nothing was spliced) */
   rerendered?: boolean;
   /** foot contact of the drawn characters; absent for a shot without characters */
@@ -466,6 +539,10 @@ export async function renderShotFrames(opts: {
   onFrame?: (frame: number, total: number) => void;
   /** renders one frame to PNG bytes; default `session.renderPng` (tests inject one) */
   renderFrame?: (frame: number) => Promise<Buffer>;
+  /** the shot's render key, recorded in its foot-contact report */
+  shotKey?: string;
+  /** M4, before the kept frames of a nondeterministic shot are discarded: the caller records it (journal, retry) */
+  onNondeterministic?: (frames: number[]) => void;
 }): Promise<RenderShotFramesResult> {
   const { session, spec, shot, timing, quality, dir, set, log } = opts;
   const total = timing.renderFrames;
@@ -481,6 +558,7 @@ export async function renderShotFrames(opts: {
   const rendered: number[] = [];
   const nondeterministic: number[] = [];
   let rerendered = false;
+  let discarded = 0;
   let renders = 0;
   let renderMs = 0;
   const timed = async (f: number) => {
@@ -509,14 +587,15 @@ export async function renderShotFrames(opts: {
             rendered: canary.rendered,
             action: 'every kept frame of the shot is discarded; rendering again from frame 0',
           });
-          prepareFrames(dir, set, { discard: true });
+          discarded += discardedFrames(prepareFrames(dir, set, { discard: true }).discarded);
           diagnostics = await loadShot(session, payload, shot.id, log, Date.now());
           todo = Array.from({ length: total }, (_, f) => f);
           reused = 0;
         }
       }
     }
-    for (const f of todo) {
+    /** Render, write and record one frame; a frame whose render throws gets its failure record. */
+    const keep = async (f: number) => {
       opts.signal?.throwIfAborted();
       let out: { png: Buffer; ms: number };
       try {
@@ -531,8 +610,12 @@ export async function renderShotFrames(opts: {
       }
       const rec = writeFrame(dir, f, out.png, set.runId, out.ms);
       recordFrame(dir, f, set.key, rec);
+      return { png: out.png, rec };
+    };
+    for (const f of todo) {
+      const { png, rec } = await keep(f);
       const old = opts.previous?.get(f);
-      if (old && !samePicture(old, out.png)) {
+      if (old && !samePicture(old, png)) {
         nondeterministic.push(f);
         log.warn(`nondeterministic frame ${shot.id}/${frameLabel(f)}`, { shot: shot.id, frame: f, recorded: old.sha256, rendered: rec.sha256 });
       }
@@ -543,15 +626,14 @@ export async function renderShotFrames(opts: {
       // M4: a frame that drew differently from its record means the kept frames around it cannot be trusted to match
       // it; the whole shot renders again from a fresh load, never a splice of new frames between old ones
       log.warn(`nondeterministic shot ${shot.id}: rendering every frame again from a fresh load`, { shot: shot.id, frames: nondeterministic });
-      prepareFrames(dir, set, { discard: true });
+      opts.onNondeterministic?.([...nondeterministic]);
+      discarded += discardedFrames(prepareFrames(dir, set, { discard: true }).discarded);
       diagnostics = await loadShot(session, payload, shot.id, log, Date.now());
       rendered.length = 0;
       reused = 0;
       rerendered = true;
       for (let f = 0; f < total; f++) {
-        opts.signal?.throwIfAborted();
-        const out = await timed(f);
-        recordFrame(dir, f, set.key, writeFrame(dir, f, out.png, set.runId, out.ms));
+        await keep(f);
         rendered.push(f);
         opts.onFrame?.(f, total);
       }
@@ -568,7 +650,17 @@ export async function renderShotFrames(opts: {
   }
   if (failure !== undefined) throw failure;
   const framing = await inspectFraming(session, shot, timing);
-  const footContact = await measureFeet(session, spec, shot, payload, total, log);
+  const footContact = await measureFeet({
+    session,
+    spec,
+    shot,
+    quality,
+    payload,
+    frames: total,
+    owner: { quality: set.quality, ...(opts.shotKey ? { key: opts.shotKey } : {}), runId: set.runId },
+    log,
+    signal: opts.signal,
+  });
   return {
     dir,
     frames: total,
@@ -580,6 +672,7 @@ export async function renderShotFrames(opts: {
     framing,
     ...(canary ? { canary } : {}),
     nondeterministic,
+    discarded,
     ...(rerendered ? { rerendered } : {}),
     ...(footContact ? { footContact } : {}),
   };

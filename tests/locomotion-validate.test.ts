@@ -56,10 +56,10 @@ describe('locomotion validation: unpinned productions are planned', () => {
         s5.characters = [{ ...s5.characters[0], at: [0, 0, 1.2], holding: 'none', grip: undefined, actions: [{ clip: 'walk', start: 0, path: [[0, 0, z]] }] }];
       });
     const S05 = (spec: ProductionSpec) => locomotionIssues(spec).filter((i) => i.shot === 'S05' && i.severity === 'error' && /floor/.test(i.message));
-    const found = S05(lab(-0.9)).map((i) => i.message);
+    const found = S05(lab(-0.95)).map((i) => i.message);
     expect(found.length).toBeGreaterThan(0);
-    expect(found[0]).toMatch(/^researcher: footprint [LR] at \(-?0\.1\d?, -0\.90\) is partly inside a floor 120 mm higher \(a level edge under the foot\)$/);
-    expect(errors(lab(-0.9)).some((i) => i.shot === 'S05' && /partly inside a floor/.test(i.message))).toBe(true);
+    expect(found[0]).toMatch(/^researcher: footprint [LR] at \(-?0\.1\d?, -0\.95\) is partly inside a floor 120 mm higher \(a level edge under the foot\)$/);
+    expect(errors(lab(-0.95)).some((i) => i.shot === 'S05' && /partly inside a floor/.test(i.message))).toBe(true);
     expect(S05(lab(-0.8))).toEqual([]);
   });
 

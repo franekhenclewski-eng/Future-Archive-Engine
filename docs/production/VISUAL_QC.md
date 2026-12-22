@@ -78,7 +78,7 @@ A star (\*) marks a report-only detector: it measures, gives no verdict, and pro
 | 10.2 | Camera discontinuities | `cameraContinuity`\* | partial | yes |
 | 10.2 | Missing or duplicated frames | `shot-qc` duplicated-frame, `frames` missing, `qc` shots, `video` frames | yes | no |
 | 10.2 | Temporal color shifts | `shot-qc` colour-shift | yes | no |
-| 10.2 | Simulation resets | `tests/frame-seek-determinism.test.ts` | partial | yes |
+| 10.2 | Simulation resets | `tests/frame-seek-determinism.test.ts`, `qc` frames-deterministic | partial | yes |
 | 10.2 | Incorrect animation transitions | rules "has overlapping walk actions", "recoils while still walking" (`src/engines/story/validate.ts`) and "sit and walk in the same shot" (`src/pipeline/staging.ts`), `shot-qc` popping | partial | yes |
 
 The functions live in `src/pipeline/reference-library.ts` (`compareToReference`), `src/engines/story/ground.ts`

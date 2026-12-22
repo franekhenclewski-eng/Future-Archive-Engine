@@ -157,6 +157,11 @@ export interface RenderBackend<P extends ShotPlan = ShotPlan> {
   keySalt(plan: P, extra: { models?: Record<string, string> }): Record<string, unknown> | undefined;
   /** render one shot into `request.outFile` */
   render(request: ShotRenderRequest, plan: P): Promise<BackendRenderOutput>;
+  /**
+   * Measure the feet of a shot whose file is finished, without rendering it (a shot without a record, or with one of
+   * other metrics); undefined: they could not be measured. A backend that measures only what it draws has no such call.
+   */
+  measureFeet?(request: Pick<ShotRenderRequest, 'ctx' | 'shot' | 'timing' | 'session' | 'key' | 'runTag' | 'models' | 'log'>): Promise<FootContactSummary | undefined>;
   /** the backend's QC checks over the shots of a film (it picks its own shots from the records) */
   checks(spec: ProductionSpec, shots: Readonly<Record<string, BackendShotRecord | undefined>>): CheckResult[];
 }

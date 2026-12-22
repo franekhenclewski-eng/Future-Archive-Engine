@@ -1,8 +1,6 @@
 /**
- * Foot-contact samples of the drawn procedural rig in the node harness (the same quantities FAE.feet v2 reads in the
- * browser, render/runtime/feet.ts): the heel, ball and tip as bone-attached points of the drawn ankle and toe joints,
- * the lowest boot vertex of the foot and toe segments, the leg joints, the leg solve (target, miss) and the plan's
- * schedule fields. The metrics are computed by src/engines/character/contact-metrics.ts.
+ * Foot-contact samples of the drawn procedural rig in the node harness, taken by the code the browser runs (FAE.feet
+ * v2, render/runtime/feet.ts). The metrics are computed by src/engines/character/contact-metrics.ts.
  */
 import * as THREE from 'three';
 import { contactSchedule, rootAt, type CharacterPlan, type V3 } from '../../src/engines/character/gait/index.js';
@@ -20,11 +18,27 @@ export interface RuntimeRun {
   plans: Record<string, CharacterPlan>;
 }
 
+/** Change what is drawn of a posed rig (the skeleton stays as the controller left it): a defect the metrics must see. */
+export type DrawnDefect = (rig: ReturnType<typeof buildShot>['rigs'][number], t: number) => void;
+
+const undeformed = new WeakMap<THREE.Object3D, THREE.Matrix4>();
+/** Move the boot meshes of one side by the world transform `m`, on top of where their joints put them. */
+export function moveBoot(rig: ReturnType<typeof buildShot>['rigs'][number], side: 'L' | 'R', m: THREE.Matrix4): void {
+  rig.root.updateMatrixWorld(true);
+  rig.joints[`ankle${side}`].traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh) return;
+    if (!undeformed.has(o)) undeformed.set(o, o.matrix.clone());
+    const parent = o.parent!.matrixWorld;
+    o.matrixAutoUpdate = false;
+    o.matrix.copy(parent).invert().multiply(m).multiply(parent).multiply(undeformed.get(o)!);
+  });
+}
+
 /**
  * Evaluate the harness characters at every frame of [from, until] (sequentially), re-evaluate every `freshEvery`-th
  * frame on a freshly built rig, and measure. `resample` re-evaluates on a fresh rig (subframe bisection).
  */
-export function runRuntime(chars: HarnessCharacter[], o: HarnessOpts & { from?: number; until: number; freshEvery?: number }): RuntimeRun {
+export function runRuntime(chars: HarnessCharacter[], o: HarnessOpts & { from?: number; until: number; freshEvery?: number; defect?: DrawnDefect }): RuntimeRun {
   const fps = o.fps ?? 30;
   const envId = o.envId ?? 'lab-interior';
   // the plan covers every evaluated time, as in production (horizon = shot duration + handle ≥ the last frame)
@@ -35,14 +49,18 @@ export function runRuntime(chars: HarnessCharacter[], o: HarnessOpts & { from?: 
   const first = Math.round((o.from ?? 0) * fps);
   const last = Math.floor(o.until * fps + 1e-9);
   const geometry = Object.fromEntries(Object.entries(plans).map(([cast, p]) => [cast, p.drawers.procedural.foot]));
+  const pose = (s: ReturnType<typeof buildShot>, t: number) => {
+    s.step(t);
+    if (o.defect) for (const rig of s.rigs) o.defect(rig, t);
+  };
   for (let f = first; f <= last; f++) {
-    shot.step(f / fps);
+    pose(shot, f / fps);
     samples.push(...footSamplesOf(shot.rigs, f, f / fps, geometry));
   }
   const opts = { ...o, plans };
   const at = (t: number, frame: number) => {
     const s = buildShot(chars, opts);
-    s.step(t);
+    pose(s, t);
     return footSamplesOf(s.rigs, frame, t, geometry);
   };
   const fresh: FootContactSample[] = [];
@@ -52,7 +70,7 @@ export function runRuntime(chars: HarnessCharacter[], o: HarnessOpts & { from?: 
   // (tests/character-purity.test.ts), so evaluating arbitrary times in any order gives the fresh result
   const probe = buildShot(chars, opts);
   const resample = (t: number) => {
-    probe.step(t);
+    pose(probe, t);
     return footSamplesOf(probe.rigs, t * fps, t, geometry);
   };
   const floor = floorSampler(envId);
@@ -61,7 +79,7 @@ export function runRuntime(chars: HarnessCharacter[], o: HarnessOpts & { from?: 
     samples,
     fresh,
     schedules,
-    floor: (x, z) => floor(x, z).y ?? 0,
+    floor: (x, z) => floor(x, z).y,
     fps,
     resample,
   });

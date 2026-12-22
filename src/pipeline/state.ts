@@ -28,6 +28,11 @@ export interface ShotFrameSet {
    * render report's framesDiscarded; absent in a state written before it was counted
    */
   discarded?: number;
+  /**
+   * selected frames that drew differently from their records (Three.js then renders the whole shot again, M4); QC warns
+   * about them (frames-deterministic). Absent: none
+   */
+  nondeterministic?: number[];
   /** the ffmpeg that encoded the shot from its frames */
   encoder?: EncoderInfo;
 }

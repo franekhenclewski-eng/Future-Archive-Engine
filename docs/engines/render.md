@@ -19,7 +19,8 @@ bundled with Vite and driven frame by frame in headless Chromium on SwiftShader.
 | `ensureRuntimeBuilt(log)` | builds `dist/runtime` if its sources changed → **bundle hash** (render cache key) |
 | `RuntimeSession`, `renderShot({...})` | spec + shot + quality → `output/<id>/shots/<q>/<shot>.mp4` (+ inspection samples for QC framing) |
 | `renderShotFrames({...})` | the frames to do of one shot → PNG files in its kept-frame folder, each recorded under the set's key (`src/lib/media/frames.ts`, ADR-037); the caller encodes them |
-| `measureShotFeet(src, payload, frames)`, `freshFrames(total)`, `FeetSource`, `ShotFootContact` | the foot contact of a loaded shot: `FAE.feet` samples of every frame, a fresh-load check of 12 frames, the sub-frames the discontinuity bisection asks for (batched) → the contact-metrics report of `src/engines/character/contact-metrics.ts` |
+| `measureShotFeet(src, payload, frames, opts)`, `freshFrames(total)`, `FeetSource`, `ShotFootContact` | the foot contact of a loaded shot: `FAE.feet` samples of every frame, every 12th frame plus the first and the last sampled again on a newly loaded page, the sub-frames the discontinuity bisection asks for (batched) → the contact-metrics report of `src/engines/character/contact-metrics.ts`; what must be measured (cast, frames) comes from the payload |
+| `measureFeet({...})` | the foot contact of a finished shot, without rendering it → its `footContact` record and the full report |
 | `payloadHashOf`, `canaryFrame`, `RendererFingerprint` | parts of the key of kept Three.js frames (the runtime payload's hash; the Chromium build and WebGL renderer) and the frame the overlap canary renders again |
 | `renderStills(spec, requests, quality, dir)` | look-dev PNGs |
 
@@ -75,7 +76,10 @@ Locomotion and foot contact: `tests/locomotion-runtime.test.ts` and `tests/locom
 (the plan controller on the Node character harness: the six metrics against the owner limits, sequential against
 fresh evaluation over start and fps), `tests/locomotion-legacy-runtime.test.ts` (the frozen legacy controller of
 pinned productions), `tests/foot-contact-host.test.ts` (`measureShotFeet`, the batched bisection, the `footContact`
-record of `renderShotFrames`), `tests/character-purity.test.ts`.
+record of `renderShotFrames`), `tests/foot-contact-drawn.test.ts` (the metrics on the drawn feet: a correct walk passes;
+raised, sliding, tilted, missing or hidden feet fail), `tests/foot-contact-cases.test.ts` (the cases of
+`src/cli/foot-contact.ts`), `tests/character-purity.test.ts`. The floor table: `tests/ground.test.ts` and
+`tests/floor-parity.test.ts` (rays cast down on every built set).
 
 ## Changelog
 
@@ -83,21 +87,36 @@ record of `renderShotFrames`), `tests/character-purity.test.ts`.
   - The runtime payload carries `locomotion: { version, mode, plans }` (`shotLocomotion`, from `planShot` of the
     character engine, with the measured legs of identity models). In `plan` mode `runtime/character.ts` draws each
     planned character from its plan (`sampleAt`): root, pelvis and both two-segment feet; `runtime/legs.ts` reaches
-    the planned ankle and ball analytically (hip–knee–ankle in the plane of the planned knee, with a soft reach
-    limit), so the planted foot stays where the plan put it. A production pinned to legacy locomotion
+    the planned ankle and ball analytically (hip–knee–ankle in the plane of the planned knee, clamped at
+    the leg's reach), so the planted foot stays where the plan put it. A production pinned to legacy locomotion
     (`src/core/locomotion-pin.ts`) is drawn by `runtime/legacy-controller.ts`, the 1.0.0 controller frozen as it was
     (its frames are unchanged). The planted-foot IK of contact models 2 and 3 (`runtime/contact.ts`) is removed; the
     payload field `contact` is no longer read.
   - The camera follows `rootAt` of the plan for a tracked character (`runtime/camera.ts`).
   - `FAE.feet(frames)` v2 (`runtime/feet.ts`): heel, ball, toe tip and the sole frame of both feet, for the procedural
-    rig and for identity models (their foot and toe bones and lowest skinned vertices), with the planned contact
-    window, at any time including sub-frames.
-  - Every rendered shot with characters is measured: `renderShotFrames` writes
-    `output/<id>/qc/foot-contact/<shot>.json` and returns `footContact` (drift, penetration, lift, IK error,
-    discontinuities, unexplained lock loss, fresh-load mismatch; pass against `FOOT_CONTACT_LIMITS`); the Three.js
-    backend records it in the shot's state for the QC check.
-  - M4: when the overlap canary finds a nondeterministic shot, every frame of the shot is rendered again from a fresh
-    load (the event carries `rerendered: true`), so no film mixes frames of two runtime states.
+    rig and for identity models, with the planned contact window, at any time including sub-frames. What it reports is
+    drawn: up to ten vertices of the sole per foot (medial and lateral, under the heel, the foot and the toe), the
+    heel, ball and toe tip as points fixed to the drawn foot and toe bones, and the lowest vertex of each region. A
+    foot without drawn vertices reports none (null), never a value.
+  - Every rendered shot with characters is measured: `renderShot` and `renderShotFrames` write
+    `output/<id>/qc/foot-contact/<quality>/<shot>.json` and return `footContact` (drift, penetration, lift, IK error,
+    discontinuities, unexplained lock loss, fresh-load mismatch, what was not measured; pass against
+    `FOOT_CONTACT_LIMITS`); the Three.js backend records it in the shot's state for the QC check. The cast and the
+    frame count are the payload's, and a foot outside the set's floor is not measured, so a missing one fails. A
+    measurement that throws is tried once more on a newly loaded page; if it fails again the shot keeps its render and
+    has no record, and the render stage measures a cached shot without a current record again (`measureFeet`), without
+    rendering it.
+  - M4: when a selected frame that is rendered again differs from its record, every frame of the shot is rendered again
+    from a fresh load, so no film mixes frames of two runtime states. The event `frames.nondeterministic`
+    (`rerendered: true`) is written before the frames are discarded, a retry after a crash finishes
+    the whole shot, and the frames stay named in the shot's record (`frameSet.nondeterministic`), which QC reports. (The
+    overlap canary of a resumed shot is separate: it discards the kept frames.)
+  - The floor table (`library/floors.ts`) has every level a set draws: the service corridor's grating (+31 mm) and its
+    edge, the road and its lines on the array exterior, the pad of the station exterior, the painted lines of the
+    research platform, the chamfers of the laboratory's platform and the control centre's tiers, and the ring around
+    the observatory's dome slot. Beyond its area a set has no floor: `floorAt` gives null, and the foot metrics
+    report such a foot as not measured. `tests/floor-parity.test.ts` casts rays down on every built set and holds the
+    table to 2 mm.
   - Shot keys gain `loco` (see Cache): every key of a shot of a planned production changes once; a pinned
     production's keys change once by the constant `loco: { v: '1.0.0' }`.
 - 2.6.0 — Stage III Part VI (global stage 4). Contract unchanged (the new host exports are additive). The engine

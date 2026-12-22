@@ -249,12 +249,47 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     const all = Array.from({ length: TOTAL }, (_, f) => f);
     expect(changed.stats.rendered).toEqual([4, 5, 6, ...all]);
     expect(changed.stats.loads).toBe(2);
-    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL });
+    // H9: every kept frame of the shot was deleted on the way, and the state keeps which frames drew differently (QC)
+    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL, discarded: TOTAL, nondeterministic: [5] });
     const warned = warn.mock.calls.map(([msg]) => msg);
     expect(warned).toContain('nondeterministic frame S03/f0005');
     expect(warned).toContain('nondeterministic shot S03: rendering every frame again from a fresh load');
     expect(events(ID, ctx.runId)).toEqual([expect.objectContaining({ type: 'frames.nondeterministic', shot: SHOT, frames: [5], rerendered: true })]);
     expect(st.sha256).not.toBe(base.sha256);
+  }, 120_000);
+
+  it('a crash during that whole-shot render: the retry of the same run goes on with the whole shot instead of refusing its range (H6)', async () => {
+    const keep = { retain: 'always' as const, capable: capableDraft };
+    await renderOneShot(context({ frames: 'png' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog(), keep));
+    const picture = (f: number) => framePng(draft.width, draft.height, f === 5 ? 1000 : f);
+    // frame 5 draws differently; the browser goes away at frame 9 of the whole-shot render
+    let calls = 0;
+    const crashing = fakeSession(draft.width, draft.height, (f) => {
+      if (calls++ >= 3 && f === 9) throw new Error('Target page, context or browser has been closed');
+      return picture(f);
+    });
+    const ctx = context({ frameRange: { first: 4, last: 6 }, only: [SHOT] });
+    const e = await renderOneShot(ctx, SHOT, crashing.session, threejs, () => undefined, aux(quietLog(), keep)).catch((x: unknown) => x);
+    expect((e as Error).message).toMatch(/browser has been closed/);
+    expect(e).not.toBeInstanceOf(PermanentError);
+    const dir = threeFramesDir(outDir(ID).frames, 'draft', SHOT);
+    expect(readManifest(dir)!.failed[frameName(9)].attempts).toBe(1);
+    // the event is there although the attempt did not finish: the frames it threw away are explained
+    const event = expect.objectContaining({ type: 'frames.nondeterministic', shot: SHOT, frames: [5], rerendered: true });
+    expect(events(ID, ctx.runId)).toEqual([event]);
+    // the retry of the same run, on a new session and with the same options (the render stage gives each attempt a copy
+    // of the context)
+    const again = fakeSession(draft.width, draft.height, picture);
+    const st = await renderOneShot({ ...ctx }, SHOT, again.session, threejs, () => undefined, aux(quietLog(), keep));
+    expect(again.stats.rendered).toEqual([8, ...Array.from({ length: TOTAL - 9 }, (_, i) => 9 + i)]);
+    expect(st.frameSet).toMatchObject({ reused: 9, rendered: TOTAL - 9, nondeterministic: [5] });
+    expect(events(ID, ctx.runId)).toEqual([event]);
+    // the shot is whole again: the next selected frames are spliced as before
+    const next = fakeSession(draft.width, draft.height, picture);
+    const st2 = await renderOneShot({ ...ctx }, SHOT, next.session, threejs, () => undefined, aux(quietLog(), keep));
+    expect(next.stats.rendered).toEqual([4, 5, 6]);
+    expect(st2.frameSet!.nondeterministic).toBeUndefined();
+    expect(st2.sha256).toBe(st.sha256);
   }, 120_000);
 
   it('a re-rendered frame that differs from its record by metadata only is not nondeterministic', async () => {

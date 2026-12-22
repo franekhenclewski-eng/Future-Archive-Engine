@@ -9,7 +9,8 @@
  *
  * - `fail` (blocks): a value over its limit, a discontinuity, an unexplained lock loss, a frame that is not the same
  *   when it is evaluated on its own, something the record could not measure, or no measurement at all. A shot with
- *   characters and no measurement is a gap in the evidence, never a pass. A record that is not evidence about the
+ *   characters and no measurement is a gap in the evidence, never a pass; the next run closes it for a Three.js shot,
+ *   whose feet the render stage measures without rendering it again (pipeline/shot-render.ts). A record that is not evidence about the
  *   delivered frames fails too: one made with another version of the metrics (what passed then may not pass now), or by
  *   another backend than the one that drew the shot. So does motion of the other kind: legacy in a production that is
  *   not pinned to it, and anything else in one that is.
@@ -50,7 +51,8 @@ function show(v: number, unit: string, limit?: number): string {
 /** Why one measurement does not pass (empty: it passes). A value that is not a number does not pass. */
 export function footContactIssues(s: FootContactSummary): string[] {
   const out = VALUES.filter((v) => !(v.of(s) <= v.limit + 1e-9 && Number.isFinite(v.of(s)))).map((v) => `${v.name} ${show(v.of(s), v.unit, v.limit)} (limit ${v.limit}${v.unit})`);
-  if (s.unmeasured?.length) out.push(`not measured: ${s.unmeasured.join(', ')}`);
+  // what was not measured says more than the zeros beside it
+  if (s.unmeasured?.length) out.unshift(`not measured: ${s.unmeasured.slice(0, 3).join(' | ')}${s.unmeasured.length > 3 ? ` | and ${s.unmeasured.length - 3} more` : ''}`);
   return out.length || s.pass ? out : [`the measurement did not pass${s.report ? ` (${s.report})` : ''}`];
 }
 
@@ -78,10 +80,13 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
   });
   if (!shots.length) return result('pass', 'no shot has a character');
 
-  // a reused shot keeps the record of its render, so only a forced render measures it again
+  // a reused shot keeps the record of its render; only a missing or an older one is made again without --force, and only
+  // by a backend that can measure a shot it does not draw (feetToMeasure in pipeline/shot-render.ts)
   const again = (bad: ReadonlyArray<{ id: string; why: string }>): CheckResult => {
     const ids = bad.map((b) => b.id);
-    return result('fail', `${bad.map((b) => `${b.id} ${b.why}`).join('; ')}. Render again: ${ids.join(', ')} (--force=${ids.join(',')})`);
+    const open = shots.filter((s) => ids.includes(s.id) && s.drawnBy === 'threejs' && s.footContact?.version !== CONTACT_METRICS_VERSION).map((s) => s.id);
+    const measure = open.length ? `. The next run measures ${open.join(', ')} again without rendering` : '';
+    return result('fail', `${bad.map((b) => `${b.id} ${b.why}`).join('; ')}. Render again: ${ids.join(', ')} (--force=${ids.join(',')})${measure}`);
   };
   const otherKind = shots
     .filter((s) => s.footContact && s.footContact.locomotion !== expected)
@@ -93,7 +98,11 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
       if (!f) return `${id} not measured`;
       // legacy has no leg IK, so there is no IK error to give
       const values = VALUES.filter((v) => v.name !== 'IK contact error').map((v) => `${v.name} ${show(v.of(f), v.unit)}`);
-      return `${id} ${values.join(', ')}`;
+      const notes = [
+        ...(f.version === CONTACT_METRICS_VERSION ? [] : [`metrics ${f.version}, now ${CONTACT_METRICS_VERSION}`]),
+        ...(f.unmeasured?.length ? [`not measured: ${f.unmeasured[0]}${f.unmeasured.length > 1 ? ` and ${f.unmeasured.length - 1} more` : ''}`] : []),
+      ];
+      return `${id}${notes.length ? ` (${notes.join('; ')})` : ''} ${values.join(', ')}`;
     });
     return result('warn', `pinned to legacy locomotion ${LOCOMOTION_LEGACY_VERSION} (owner decision pending): ${said.join('; ')}`);
   }

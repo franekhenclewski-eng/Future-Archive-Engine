@@ -122,7 +122,7 @@ export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plan
   }
   const schedules = Object.fromEntries(Object.entries(plans.plans).map(([c, p]) => [c, contactSchedule(p)]));
   const floor = floorSampler(envId);
-  return measureContact({ samples, schedules, floor: (x, z) => floor(x, z).y ?? 0, fps });
+  return measureContact({ samples, schedules, floor: (x, z) => floor(x, z).y, fps });
 }
 
 /** The measured identity legs and feet the plan is built for, by cast id (identity assets, pipeline). */

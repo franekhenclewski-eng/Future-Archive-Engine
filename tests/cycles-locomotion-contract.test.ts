@@ -239,11 +239,12 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
       // the whole planned body, hips and knees included: the metric compares every channel's frame step with the plan's
       const s = plannedSample(plan, t, f, 'identity', 'cycles');
       const l = s.feet.L;
-      const mv = (v: [number, number, number]): [number, number, number] => [v[0] + slide(f), v[1], v[2]];
+      const mv = <P extends [number, number, number] | null>(v: P): P => (v && ([v[0] + slide(f), v[1], v[2]] as P)) as P;
       const region = { heel: mv(l.regionMin.heel), ball: mv(l.regionMin.ball), toe: mv(l.regionMin.toe) };
       const joints = { ...l.joints, ankle: mv(l.joints.ankle), toe: mv(l.joints.toe) };
-      const outline = l.outline?.map(mv);
-      const L = { ...l, heel: mv(l.heel), ball: mv(l.ball), tip: mv(l.tip), ankle: mv(l.ankle), regionMin: region, meshMin: mv(l.meshMin), joints, ...(outline ? { outline } : {}) };
+      const sole = l.sole && { heel: l.sole.heel.map(mv), foot: l.sole.foot.map(mv), toe: l.sole.toe.map(mv) };
+      const edges = l.edges && { medial: mv(l.edges.medial), lateral: mv(l.edges.lateral) };
+      const L = { ...l, heel: mv(l.heel), ball: mv(l.ball), tip: mv(l.tip), ankle: mv(l.ankle), regionMin: region, meshMin: mv(l.meshMin), joints, sole, edges };
       out.push({ ...s, feet: { L, R: s.feet.R } });
     }
     return { raw: { [cast]: out }, plans, fps, env: shot.environment.template };

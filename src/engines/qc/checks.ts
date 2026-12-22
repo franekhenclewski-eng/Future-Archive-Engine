@@ -57,7 +57,15 @@ export interface QcInputs {
   cueSheet: { duration: number; lines: PlacedLine[]; cues: Cue[] };
   logFiles: string[];
   /** per-shot render state of this quality (scene diagnostics, character framing samples) */
-  shotStates?: Record<string, { scene?: { meshes: number; unknownTracks: string[]; runtimeErrors: string[] }; framing?: CharacterViewSample[] }>;
+  shotStates?: Record<
+    string,
+    {
+      backend?: string;
+      scene?: { meshes: number; unknownTracks: string[]; runtimeErrors: string[] };
+      framing?: CharacterViewSample[];
+      frameSet?: { rendered?: number; count?: number; nondeterministic?: number[] };
+    }
+  >;
   /** story critique of the spec */
   critique?: Critique;
   /** the preset the film was encoded with (default delivery-h264@1.0.0; review-h264@1.0.0 expects the same file) */
@@ -137,6 +145,22 @@ export function sampleLuma(file: string, frames: number[]): Promise<Map<number, 
 const ok = (id: string, title: string, detail: string, data?: Record<string, unknown>): CheckResult => ({ id, title, status: 'pass', detail, data });
 const warn = (id: string, title: string, detail: string, data?: Record<string, unknown>, blocksProduction = false): CheckResult => ({ id, title, status: 'warn', detail, data, blocksProduction });
 const fail = (id: string, title: string, detail: string, data?: Record<string, unknown>): CheckResult => ({ id, title, status: 'fail', detail, data });
+
+/**
+ * A warning when a selected-frame re-render (`render --shot S --frames a-b`) drew a frame differently from its record
+ * (ShotFrameSet.nondeterministic): the effect that did it is still in the film, whichever render of the shot it uses.
+ * null when no shot has such a frame.
+ */
+export function determinismCheck(states: NonNullable<QcInputs['shotStates']>): CheckResult | null {
+  const shots = Object.entries(states).filter(([, s]) => s.frameSet?.nondeterministic?.length);
+  if (!shots.length) return null;
+  const detail = shots.map(([id, s]) => {
+    const f = s.frameSet!;
+    const whole = f.rendered !== undefined && f.rendered === f.count;
+    return `${id}: frame(s) ${f.nondeterministic!.join(', ')} drew differently when rendered again (${whole ? 'every frame of the shot was rendered again' : 'the other frames are of the earlier render'})`;
+  });
+  return warn('frames-deterministic', 'A frame rendered again shows the same picture', detail.join('; '), { shots: Object.fromEntries(shots.map(([id, s]) => [id, s.frameSet!.nondeterministic])) });
+}
 
 /** Time windows where uniform (white/black) frames are intentional: flashes and fades at ≥95%. */
 export function intentionalUniformWindows(spec: ProductionSpec, timeline: Timeline): Array<[number, number]> {
@@ -623,6 +647,10 @@ export async function runChecks(q: QcInputs): Promise<CheckResult[]> {
     else if (bad.length) results.push(warn('exposure', 'Exposure per shot', fmt(bad) + note, { shots }));
     else results.push(ok('exposure', 'Exposure per shot', `${shots.length} shots within exposure limits (darkest mean ${Math.min(...shots.map((x) => x.mean))})${note}`, { shots }));
   }
+
+  // frames that drew differently when they were rendered again (only when there are any)
+  const drew = determinismCheck(q.shotStates ?? {});
+  if (drew) results.push(drew);
 
   // 14. scene integrity (runtime diagnostics recorded at render time)
   if (q.shotStates) {

@@ -607,11 +607,16 @@ describe('floor heights and levels', () => {
     // regression: only the ankle's place was asked, so both tips stood 120 mm inside the receiver platform with no issue
     const lab = floorSampler('lab-interior');
     const to = (z: number) => synthetic({ at: [0, 0, 1.2], actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, z]] }], floor: lab, horizon: 8 });
-    const into = to(-0.9);
+    const into = to(-0.95);
     expect(deepest(into, lab)).toBeGreaterThan(0.1);
     const found = into.issues.filter((i) => i.code === 'uneven-floor' && /^footprint/.test(i.detail));
     expect(found).toHaveLength(2);
     expect(found[0].value).toBeCloseTo(0.12, 6);
+    // the platform's side slants: a walk that ends 50 mm earlier has its tips in the slant only, and is refused as well
+    const slant = to(-0.9).issues.filter((i) => i.code === 'uneven-floor' && /^footprint/.test(i.detail));
+    expect(slant).toHaveLength(2);
+    expect(slant[0].value).toBeGreaterThan(0.05);
+    expect(slant[0].value).toBeLessThan(0.12);
     const before = to(-0.8);
     expect(codesAt(before)).toEqual([]);
     expect(deepest(before, lab)).toBeLessThan(1e-3);

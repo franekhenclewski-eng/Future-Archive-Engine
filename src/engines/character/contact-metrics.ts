@@ -1,23 +1,26 @@
 /**
  * Foot-contact metrics: the six owner metrics of P0 foot sliding (docs/FOOT_CONTACT.md), measured on
  * per-frame samples of the drawn body against the contact windows of the plan (or of the legacy schedule for a pinned
- * production) — never against the model being measured.
+ * production) — never against the model being measured. "Drawn" is meant literally: a contact point is measured at the
+ * point fixed to the bone *and* at drawn sole vertices (FootSampleSide.sole), so a boot that floats, slides or tilts on
+ * a correct skeleton fails, and a foot without drawn vertices is not measured, which fails too.
  *
  * | metric                | limit | definition |
- * | stance drift          | 5 mm  | 3-D distance of an active contact point from where it was when it first became active in this stance: the entry lasts over HS-FF, FF-HO, HO-TO and stand windows until a swing (or a gap) breaks the contact |
+ * | stance drift          | 5 mm  | 3-D distance of an active contact point, and of each drawn sole vertex it puts on the floor, from where it was when it first became active in this stance: the entry lasts over HS-FF, FF-HO, HO-TO and stand windows until a swing (or a gap) breaks the contact |
  * | ground penetration    | 2 mm  | largest depth of any drawn point of a foot below the floor under that point (not only of the lowest point: floors have levels), over all frames |
- * | unintended stance lift| 3 mm  | height above the floor of an active contact point (the 'all' rule: every listed point) |
+ * | unintended stance lift| 3 mm  | height above the floor of an active contact point and of the drawn sole vertices it puts on the floor (the 'all' rule: every listed point and vertex, so also one raised edge of a tilted sole) |
  * | IK foot-contact error | 5 mm  | 3-D distance of an active point from its planned position (n/a without leg IK: legacy) |
  * | discontinuities       | 0     | root, pelvis, heading, ankles, contact points and leg joints: a jump of > 1 mm (or 0.5°) that survives bisection to 0.1 ms; without resampling, a frame step that differs from the planned step by > 2 mm |
  * | unexplained lock loss | 0     | a stance frame > 3 mm above or > 2 mm below the floor, > 2 mm horizontal per frame, or > 5 mm from plan, without a reason code on its own foot and window that can explain this kind of loss (EXPLAINS) |
  *
  * A pass needs measurements: whatever could not be measured (no samples, a cast member or a foot without a schedule,
- * frames outside it or not sampled, a schedule of another locomotion model, values that are not finite, no IK data on a
- * planned body, a reference that does not cover the samples) is listed in `unmeasured` and fails.
+ * frames outside it or not sampled, a schedule of another locomotion model, values that are not finite, a foot without
+ * drawn vertices, a foot outside the set's floor, no IK data on a planned body, a reference that does not cover the
+ * samples) is listed in `unmeasured` and fails.
  *
  * Pure (no three, no file access). Motion QC calls the primitives with its own thresholds.
  */
-import { fwd } from './gait/frame.js';
+import { add3, fwd, qMulXyzw, qPitch, qRotate } from './gait/frame.js';
 import { footOutline, footPointsOf } from './gait/foot.js';
 import { hipJoints } from './gait/pelvis.js';
 import { sampleAt } from './gait/plan.js';
@@ -46,8 +49,22 @@ export const EXPLAINS: Record<ReasonCode, ReadonlySet<'lift' | 'sink' | 'slide' 
   'start-step': new Set(['lift', 'slide'] as const),
 };
 
+/**
+ * Drawn sole vertices of one foot: the same vertices in every sample (chosen once, on the undeformed model), so their
+ * paths show whether the picture of the boot stays where it stands. Which of them stand on the floor follows from the
+ * two-segment foot (gait/foot.ts):
+ */
+export interface SolePoints {
+  /** at the heel-strike pivot line of the foot segment: on the floor while the heel is active, also in the heel roll */
+  heel: V3[];
+  /** corners of the foot segment's sole: on the floor while the foot is flat (heel and ball active, after HS-FF) */
+  foot: V3[];
+  /** corners of the toe segment's sole: on the floor while the ball (or only the tip) is active, also in heel-off */
+  toe: V3[];
+}
+
 export interface FootSampleSide {
-  /** bone-attached reference points (heel = the foot's heelPivot) */
+  /** bone-attached reference points (heel = the foot's heelPivot on the foot bone, ball and tip on the toe bone) */
   heel: V3;
   ball: V3;
   tip: V3;
@@ -55,16 +72,20 @@ export interface FootSampleSide {
   /** null: legacy model 1 (no leg IK) */
   ankleTarget: V3 | null;
   miss: number | null;
-  regionMin: { heel: V3; ball: V3; toe: V3 };
-  meshMin: V3;
+  /** lowest drawn vertex of the rear and the front half of the foot segment and of the toe segment; null: none is drawn */
+  regionMin: { heel: V3 | null; ball: V3 | null; toe: V3 | null };
+  /** lowest drawn vertex of the foot; null: none is drawn */
+  meshMin: V3 | null;
+  /** null or an empty group: nothing is drawn there, so the foot is not measured */
+  sole: SolePoints | null;
   /**
    * Drawn foot points to test against the floor under each of them (the foot's vertices, or their lower outline). The
    * lowest point of a foot is not the deepest one where the floor has levels: without the outline only the lowest
    * points and the three contact points are tested.
    */
   outline?: V3[];
-  /** medial and lateral edge of the sole at the ball line: the roll of the foot about its long axis (tilt) */
-  edges?: { medial: V3; lateral: V3 };
+  /** drawn medial and lateral edge of the sole at the ball line: the roll of the foot about its long axis (tilt) */
+  edges: { medial: V3; lateral: V3 } | null;
   joints: { hip: V3; knee: V3; ankle: V3; toe: V3 };
   plan: { phase: FootPhase; contact: ContactPoint[]; reason?: ReasonCode } & Partial<Record<ContactPoint, V3>>;
 }
@@ -143,7 +164,8 @@ export interface ContactReport {
   skate: Distribution;
   penetration: Distribution;
   lift: Distribution;
-  /** roll of the sole about its long axis during flat stance: height difference of its edges (n = 0 without `edges`) */
+  /** roll of the sole about its long axis during flat stance: height difference of its edges (companion: each edge is
+   *  also a sole vertex, whose height counts as lift) */
   tilt: Distribution;
   /** height difference of heel and ball during flat stance (pitch about the lateral axis; companion, not gating) */
   pitch: Distribution;
@@ -182,8 +204,10 @@ export interface FootContactSummary {
  * (QC accepts a record of the current version only).
  * 2.1.0: whole stances (drift over the sub-phases), depth of every foot point under the floor below it, every channel of
  * the discontinuity rule against the plan's own steps, and `unmeasured`.
+ * 2.2.0: lift, drift and slide also of drawn sole vertices; a foot without drawn vertices, a foot outside the set's
+ * floor and a cast member without a fresh evaluation are `unmeasured`.
  */
-export const CONTACT_METRICS_VERSION = '2.1.0';
+export const CONTACT_METRICS_VERSION = '2.2.0';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // primitives (shared with motion/qc.ts)
@@ -304,15 +328,17 @@ function change(a: V3 | number, b: V3 | number, unit: 'mm' | 'deg'): V3 {
 const size = (v: V3): number => Math.hypot(v[0], v[1], v[2]);
 
 /** Narrow [t0, t1] (where the channel changes by more than `limit`) down to `bisectTo`; the jump that survives, or null. */
-function bisectJump(at: (t: number) => V3 | number, t0: number, t1: number, unit: 'mm' | 'deg', limit: number): { t0: number; t1: number; jump: number } | null {
+function bisectJump(at: (t: number) => V3 | number | null, t0: number, t1: number, unit: 'mm' | 'deg', limit: number): { t0: number; t1: number; jump: number } | null {
   let a = t0;
   let b = t1;
   let va = at(a);
   let vb = at(b);
+  if (va === null || vb === null) return null;
   if (size(change(va, vb, unit)) <= limit) return null;
   while (b - a > DISCONTINUITY.bisectTo) {
     const m = (a + b) / 2;
     const vm = at(m);
+    if (vm === null) return null;
     if (size(change(va, vm, unit)) >= size(change(vm, vb, unit))) {
       b = m;
       vb = vm;
@@ -361,12 +387,16 @@ export interface MeasureInput {
   samples: FootContactSample[];
   fresh?: FootContactSample[];
   schedules: Record<string, ContactSchedule>;
-  floor: (x: number, z: number) => number;
+  /** height of the set's floor under (x, z); null: the set has no floor there (nothing to measure against) */
+  floor: (x: number, z: number) => number | null;
   fps: number;
   /** number of frames of the shot: frames 0 … frames − 1 have to be sampled (without it only gaps between samples show) */
   frames?: number;
-  /** re-sample the drawn body at any time (Three.js host): discontinuities are confirmed by bisection */
-  resample?: (t: number) => FootContactSample[];
+  /**
+   * Re-sample the drawn body at any time (Three.js host): discontinuities are confirmed by bisection. null: no sample of
+   * that time (the host has not drawn it yet); the bisection stops there and is reported as not resolved.
+   */
+  resample?: (t: number) => FootContactSample[] | null;
   /**
    * The planned samples of the same frames (plannedSample), for a schedule that does not carry its plan. A backend that
    * cannot resample (Cycles) compares every channel's frame step with the planned step: contactSchedule(plan) carries
@@ -395,6 +425,14 @@ function plannedSteps(plan: CharacterPlan, s: PlanSample, frame: number, drawer:
   for (const side of ['L', 'R'] as const) {
     const f = s.feet[side];
     const p = footPointsOf(f, geo.foot);
+    const g = geo.foot;
+    const qt = qMulXyzw(f.sole.quat, qPitch(f.toe));
+    // both edges of the sole (x = ±half width) at the pivot, the ball line and the tip
+    const onFoot = (x: number, [z, y]: [number, number]): V3 => add3(f.sole.origin, qRotate(f.sole.quat, [x, y, z]));
+    const onToe = (x: number, [z, y]: [number, number]): V3 => add3(p.mtp, qRotate(qt, [x, y - g.mtp[1], z - g.mtp[0]]));
+    const inner = side === 'L' ? -g.halfWidth : g.halfWidth;
+    const both = (at: (x: number, q: [number, number]) => V3, q: [number, number]): V3[] => [at(inner, q), at(-inner, q)];
+    const toe = [...both(onToe, g.ball), ...both(onToe, g.tip)];
     feet[side] = {
       heel: p.heel,
       ball: p.ball,
@@ -404,6 +442,8 @@ function plannedSteps(plan: CharacterPlan, s: PlanSample, frame: number, drawer:
       miss: 0,
       regionMin: { heel: p.footLow, ball: p.toeLow, toe: p.toeLow },
       meshMin: p.footLow[1] < p.toeLow[1] ? p.footLow : p.toeLow,
+      sole: { heel: both(onFoot, g.heelPivot), foot: [...both(onFoot, g.heelPivot), ...both(onFoot, g.ball)], toe },
+      edges: { medial: toe[0], lateral: toe[1] },
       joints: { hip: hips[side], knee: kneeOf(hips[side], f.ankleTarget, geo.leg.thigh, geo.leg.shin, s.heading), ankle: f.ankleTarget, toe: p.mtp },
       plan: { phase: f.phase, contact: f.contact, ...(f.reason ? { reason: f.reason } : {}), ...f.planned },
     };
@@ -442,8 +482,29 @@ function sideWindows(ws: readonly ContactWindow[], side: Side): SideWindow[] {
 
 /** Points of a foot whose depth is tested: everything the sample has (the floor may differ under each of them). */
 function bodyPoints(f: FootSampleSide): V3[] {
-  return [f.regionMin.heel, f.regionMin.ball, f.regionMin.toe, f.meshMin, f.heel, f.ball, f.tip, ...(f.outline ?? [])];
+  const drawn = [f.regionMin.heel, f.regionMin.ball, f.regionMin.toe, f.meshMin].filter((p): p is V3 => !!p);
+  return [...drawn, f.heel, f.ball, f.tip, ...(f.sole ? [...f.sole.heel, ...f.sole.foot, ...f.sole.toe] : []), ...(f.outline ?? [])];
 }
+
+/** The parts of a foot that no drawn vertex shows. */
+function undrawn(f: FootSampleSide): string[] {
+  const out: string[] = [];
+  if (!f.regionMin.heel || !f.sole?.heel.length || !f.sole.foot.length) out.push('heel');
+  if (!f.regionMin.ball || !f.edges) out.push('ball');
+  if (!f.regionMin.toe || !f.sole?.toe.length) out.push('toe');
+  return out;
+}
+
+/** The drawn sole vertices that active point `pt` puts on the floor in window `w`, each under a name that stays its own. */
+function soleOf(f: FootSampleSide, w: ContactWindow, pt: ContactPoint): Array<[string, V3]> {
+  if (!f.sole) return [];
+  const named = (group: keyof SolePoints): Array<[string, V3]> => f.sole![group].map((p, i) => [`${group}:${i}`, p]);
+  if (pt === 'heel') return isFlat(w) ? [...named('heel'), ...named('foot')] : named('heel');
+  return pt === 'ball' || !w.active.includes('ball') ? named('toe') : [];
+}
+
+/** The whole foot stands: heel and ball down, after the heel roll. */
+const isFlat = (w: ContactWindow): boolean => w.active.includes('heel') && w.active.includes('ball') && w.kind !== 'HS-FF';
 
 const finite = (p: V3 | null | undefined): boolean => !!p && p.every(Number.isFinite);
 
@@ -490,10 +551,15 @@ export function measureFootContact(input: MeasureInput): ContactReport {
   // the rule that was used: the weakest one of any frame step
   let predicted = false;
   // one evaluation per time: the channels and both feet bisect through the same midpoints
-  const resampled = new Map<number, FootContactSample[]>();
-  const resample = (t: number, cast: string): FootContactSample => {
+  const resampled = new Map<number, FootContactSample[] | null>();
+  const unresolved = new Set<number>();
+  const resample = (t: number, cast: string): FootContactSample | null => {
     let all = resampled.get(t);
-    if (!all) resampled.set(t, (all = input.resample!(t)));
+    if (all === undefined) resampled.set(t, (all = input.resample!(t)));
+    if (!all) {
+      unresolved.add(t);
+      return null;
+    }
     const s = all.find((x) => x.cast === cast);
     if (!s) throw new Error(`foot contact: resample(${t}) has no sample of ${cast}`);
     return s;
@@ -525,9 +591,11 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       if (schedule && !ws.some((x) => x.w.active.length)) unmeasured.push(`${cast}.${side}: no stance window in the schedule`);
       // per unbroken contact: the entry and previous-frame positions of the points
       let contact = -1;
-      let entry = new Map<ContactPoint, V3>();
-      let prev = new Map<ContactPoint, V3>();
+      let entry = new Map<string, V3>();
+      let prev = new Map<string, V3>();
       let prevMiss = 0;
+      const missingParts = new Map<string, number[]>();
+      const offFloor: number[] = [];
       const uncovered: number[] = [];
       const infinite: number[] = [];
       const noPlan: number[] = [];
@@ -541,9 +609,15 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           infinite.push(s.frame);
           continue;
         }
+        for (const part of undrawn(f)) (missingParts.get(part) ?? missingParts.set(part, []).get(part)!).push(s.frame);
         // penetration: the foot point that is deepest under the floor below it, every frame
+        const heights = points.map((p) => input.floor(p[0], p[2]));
+        if (heights.includes(null)) {
+          offFloor.push(s.frame);
+          continue;
+        }
         let depth = -Infinity;
-        for (const p of points) depth = Math.max(depth, (input.floor(p[0], p[2]) - p[1]) * 1000);
+        points.forEach((p, k) => (depth = Math.max(depth, (heights[k]! - p[1]) * 1000)));
         if (!Number.isFinite(depth)) {
           infinite.push(s.frame);
           continue;
@@ -564,23 +638,35 @@ export function measureFootContact(input: MeasureInput): ContactReport {
             entry = new Map();
             prev = new Map();
           }
-          const now = new Map<ContactPoint, V3>();
+          const now = new Map<string, V3>();
           let onPlan = true;
           for (const pt of w.active) {
             const p = f[pt];
-            if (!entry.has(pt)) {
-              entry.set(pt, p);
-              if (w.kind === 'HS-FF' && pt === 'heel') landing.push({ v: 0, cast, side, frame: s.frame, t: s.t, point: pt });
+            if (!entry.has(pt) && w.kind === 'HS-FF' && pt === 'heel') landing.push({ v: 0, cast, side, frame: s.frame, t: s.t, point: pt });
+            // the point on the bone and the drawn sole vertices it puts on the floor: the worst of them counts
+            let dr = 0;
+            let sk = 0;
+            let above = -Infinity;
+            let below = -Infinity;
+            const at = { drift: pt as string, lift: pt as string, skate: pt as string };
+            for (const [name, q] of [[pt, p] as [string, V3], ...soleOf(f, w, pt)]) {
+              const who = name === pt ? pt : `${pt} (drawn ${name})`;
+              if (!entry.has(name)) entry.set(name, q);
+              const d = d3(q, entry.get(name)!) * 1000;
+              if (d > dr) ((dr = d), (at.drift = who));
+              const h = (q[1] - input.floor(q[0], q[2])!) * 1000;
+              if (h > above) ((above = h), (at.lift = who));
+              below = Math.max(below, -h);
+              const pv = prev.get(name);
+              const step = pv ? Math.hypot(q[0] - pv[0], q[2] - pv[2]) * 1000 : 0;
+              if (step > sk) ((sk = step), (at.skate = who));
+              now.set(name, q);
             }
-            const dr = d3(p, entry.get(pt)!) * 1000;
-            drift.push({ v: dr, cast, side, frame: s.frame, t: s.t, point: pt });
+            drift.push({ v: dr, cast, side, frame: s.frame, t: s.t, point: at.drift });
             row.driftMm = Math.max(row.driftMm, dr);
-            const above = (p[1] - input.floor(p[0], p[2])) * 1000;
-            lift.push({ v: Math.max(0, above), cast, side, frame: s.frame, t: s.t, point: pt });
+            lift.push({ v: Math.max(0, above), cast, side, frame: s.frame, t: s.t, point: at.lift });
             row.liftMm = Math.max(row.liftMm, Math.max(0, above));
-            const pv = prev.get(pt);
-            const sk = pv ? Math.hypot(p[0] - pv[0], p[2] - pv[2]) * 1000 : 0;
-            skate.push({ v: sk, cast, side, frame: s.frame, t: s.t, point: pt });
+            skate.push({ v: sk, cast, side, frame: s.frame, t: s.t, point: at.skate });
             const planned = f.plan[pt];
             const err = f.ankleTarget && finite(planned) ? d3(p, planned!) * 1000 : null;
             if (err !== null) {
@@ -593,7 +679,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
             }
             const losses: Array<[LockLossFrame['kind'], number, number]> = [];
             if (above > LOCK_LOSS.aboveMm) losses.push(['lift', above, LOCK_LOSS.aboveMm]);
-            if (-above > LOCK_LOSS.belowMm) losses.push(['sink', -above, LOCK_LOSS.belowMm]);
+            if (below > LOCK_LOSS.belowMm) losses.push(['sink', below, LOCK_LOSS.belowMm]);
             if (sk > LOCK_LOSS.slideMm) losses.push(['slide', sk, LOCK_LOSS.slideMm]);
             if (err !== null && err > LOCK_LOSS.planMm) losses.push(['plan', err, LOCK_LOSS.planMm]);
             for (const [kind, valueMm, allowed] of losses) {
@@ -608,14 +694,13 @@ export function measureFootContact(input: MeasureInput): ContactReport {
               const lf: LockLossFrame = { cast, side, frame: s.frame, t: s.t, point: pt, kind, valueMm, window: i, ...(reason ? { reason } : {}) };
               (reason ? explained : unexplained).push(lf);
             }
-            now.set(pt, p);
           }
           prev = now;
           if (onPlan && ankleMm !== null && ankleMm > FOOT_GEOMETRY_MM) geometry.push({ frame: s.frame, t: s.t, v: ankleMm });
-          if (w.active.includes('heel') && w.active.includes('ball') && w.kind !== 'HS-FF') {
+          if (isFlat(w)) {
             pitch.push({ v: Math.abs(f.heel[1] - f.ball[1]) * 1000, cast, side, frame: s.frame, t: s.t, point: 'heel-ball' });
             if (f.edges) {
-              const above = (p: V3) => p[1] - input.floor(p[0], p[2]);
+              const above = (p: V3) => p[1] - input.floor(p[0], p[2])!;
               tilt.push({ v: Math.abs(above(f.edges.medial) - above(f.edges.lateral)) * 1000, cast, side, frame: s.frame, t: s.t, point: 'medial-lateral' });
             }
           }
@@ -623,6 +708,8 @@ export function measureFootContact(input: MeasureInput): ContactReport {
         prevMiss = missMm;
       }
       if (uncovered.length) unmeasured.push(`${cast}.${side}: frames outside the contact schedule: ${frameList(uncovered)}`);
+      for (const [part, at] of missingParts) unmeasured.push(`${cast}.${side}: no drawn vertices of the ${part} in frames ${frameList(at)}`);
+      if (offFloor.length) unmeasured.push(`${cast}.${side}: outside the set's floor in frames ${frameList(offFloor)}`);
       if (infinite.length) unmeasured.push(`${cast}.${side}: values that are not finite in frames ${frameList(infinite)}`);
       if (noPlan.length) unmeasured.push(`${cast}.${side}: no IK target or planned point in frames ${frameList(noPlan)}`);
       if (ws.some((x) => x.w.active.length) && !drift.some((v) => v.cast === cast && v.side === side)) unmeasured.push(`${cast}.${side}: no sampled frame in contact`);
@@ -639,18 +726,33 @@ export function measureFootContact(input: MeasureInput): ContactReport {
     if (!unmeasured.some((u) => u.startsWith(cast) && u.includes('not finite'))) disc.push(...discontinuitiesOf(cast, frames, refs, input.resample ? resample : null));
   }
 
+  if (unresolved.size)
+    unmeasured.push(
+      `a discontinuity was not resolved: no sample at ${[...unresolved]
+        .slice(0, 3)
+        .map((t) => `${t.toFixed(4)} s`)
+        .join(', ')}${unresolved.size > 3 ? ` and ${unresolved.size - 3} more times` : ''}`,
+    );
+
   let freshMismatchMm = 0;
   if (input.fresh) {
     const key = (s: FootContactSample) => `${s.cast}:${s.frame}`;
     const seq = new Map(input.samples.map((s) => [key(s), s]));
-    let compared = 0;
+    const compared = new Set<string>();
+    const other = new Set<string>();
     for (const f of input.fresh) {
       const s = seq.get(key(f));
       if (!s) continue;
-      compared++;
-      for (const side of ['L', 'R'] as const) for (const p of ['ankle', ...POINTS] as const) freshMismatchMm = Math.max(freshMismatchMm, d3(s.feet[side][p], f.feet[side][p]) * 1000);
+      compared.add(f.cast);
+      for (const side of ['L', 'R'] as const) {
+        const [a, b] = [s.feet[side], f.feet[side]];
+        const [va, vb] = [a, b].map((x) => [x.ankle, ...POINTS.map((p) => x[p]), ...(x.sole ? [...x.sole.heel, ...x.sole.foot, ...x.sole.toe] : [])]);
+        if (va.length !== vb.length) other.add(f.cast);
+        else va.forEach((p, k) => (freshMismatchMm = Math.max(freshMismatchMm, d3(p, vb[k]) * 1000)));
+      }
     }
-    if (!compared) unmeasured.push('fresh evaluation: no frame in common with the samples');
+    for (const cast of other) unmeasured.push(`${cast}: the fresh evaluation has other drawn sole vertices`);
+    for (const cast of byCast.keys()) if (!compared.has(cast)) unmeasured.push(`${cast}: no fresh evaluation of a sampled frame`);
   }
   const L = FOOT_CONTACT_LIMITS;
   const report: ContactReport = {
@@ -694,7 +796,7 @@ function discontinuitiesOf(
   cast: string,
   frames: readonly FootContactSample[],
   refs: ReadonlyMap<string, FootContactSample>,
-  resample: ((t: number, cast: string) => FootContactSample) | null,
+  resample: ((t: number, cast: string) => FootContactSample | null) | null,
 ): Discontinuity[] {
   const out: Discontinuity[] = [];
   const adjacent = (k: number) => k >= 1 && k < frames.length && frames[k].frame === frames[k - 1].frame + 1;
@@ -725,7 +827,11 @@ function discontinuitiesOf(
           const p = planned(k);
           const odd = p ? size(sub(step, p)) : steps[k - 1] && steps[k + 1] ? unevenness(steps, k)! : Infinity;
           if (odd <= limit) continue;
-          const j = bisectJump((t) => ch.get(resample(t, cast), d), frames[k - 1].t, frames[k].t, ch.unit, limit);
+          const at = (t: number) => {
+            const s = resample(t, cast);
+            return s && ch.get(s, d);
+          };
+          const j = bisectJump(at, frames[k - 1].t, frames[k].t, ch.unit, limit);
           if (j) add(j.t0, j.t1, j.jump);
         }
         continue;

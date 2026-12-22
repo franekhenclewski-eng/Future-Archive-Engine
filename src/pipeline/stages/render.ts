@@ -28,7 +28,7 @@ import { shotModels } from '../identity-models.js';
 import { prepareCharacters, type CharacterPreparation, type CharacterPreparationOptions } from '../character-production.js';
 import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualShotKey } from '../cache.js';
 import { saveState, shotFile, type ShotState } from '../state.js';
-import { assertFrameOptionsAvailable, frameModeFor, framePolicy, renderOneShot, type SerialSlot } from '../shot-render.js';
+import { assertFrameOptionsAvailable, feetToMeasure, frameModeFor, framePolicy, measureFinishedShot, renderOneShot, type SerialSlot } from '../shot-render.js';
 import { RENDER_BACKENDS, backendOf, fallbackBackend } from '../render-backends/index.js';
 import type { RenderBackend } from '../render-backends/types.js';
 import { diskCheck, freeBytes, keptFrameInspector, renderJobDiskBytes, shortFact, treeRssMB, type KeptFrameSet } from '../resources.js';
@@ -52,6 +52,8 @@ export interface RenderStageDeps {
   planBackends: (spec: ProductionSpec, quality: QualityName, log: Logger, registry: readonly RenderBackend[]) => Promise<BackendPlan>;
   openSession: (quality: QualityProfile, log: Logger) => Promise<RuntimeSession>;
   renderShot: typeof renderOneShot;
+  /** the feet of a cached shot without a current measurement (feetToMeasure) */
+  measureShot: typeof measureFinishedShot;
   verifyShot: typeof verifyShotFile;
   /** memory this process may still use (MB) */
   memory: () => number;
@@ -77,6 +79,7 @@ const DEFAULT_DEPS: RenderStageDeps = {
   planBackends: (spec, quality, log, registry) => planBackends(spec, quality, log, process.env, registry),
   openSession: (quality, log) => RuntimeSession.open(quality, log),
   renderShot: renderOneShot,
+  measureShot: measureFinishedShot,
   verifyShot: verifyShotFile,
   memory: availableMemoryMB,
   cpus: () => os.cpus().length,
@@ -367,6 +370,35 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
     wlog.info('shot rendered', { shot: id, frames: st.frames, seconds: Math.round(st.seconds), msPerFrame: Math.round(st.msPerFrame) });
   };
 
+  /**
+   * Cached shots whose foot contact QC could not judge (feetToMeasure): measured after the renders, one after another,
+   * without rendering them. A shot that cannot be measured keeps its file and stays without a record: QC says so, and
+   * the next run tries again.
+   */
+  const measureCached = async () => {
+    for (const id of renderStats.cached) {
+      const st = qShots[id];
+      if (!feetToMeasure(spec, id, st, backends.shots[id], deps.backends)) continue;
+      ctx.signal?.throwIfAborted();
+      const wlog = workerLog(0);
+      wlog.info('measuring the foot contact of a cached shot', { shot: id, record: st!.footContact ? `metrics ${st!.footContact.version}` : 'none' });
+      const dropSession = () => void pool.discard(0);
+      ctx.signal?.addEventListener('abort', dropSession, { once: true });
+      try {
+        const footContact = await deps.measureShot(ctx, id, await pool.get(0), backends.shots[id], { key: keys[id], models: modelsOf(id), log: wlog, backends: deps.backends });
+        if (!footContact) continue;
+        qShots[id] = { ...st!, footContact };
+        saveState(state);
+      } catch (e) {
+        ctx.signal?.throwIfAborted();
+        wlog.warn('the foot contact of a cached shot was not measured', { shot: id, error: headAndTail((e as Error).message, 300) });
+        await pool.discard(0);
+      } finally {
+        ctx.signal?.removeEventListener('abort', dropSession);
+      }
+    }
+  };
+
   let result: GraphResult;
   // a signal (or an exit) while the jobs run ends the process before the scheduler sees the abort: the journal records
   // how its jobs ended all the same (run-signals.ts runs this hook before it records the run)
@@ -378,6 +410,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       { 'render-frames': renderFrames },
       { slots, memory: deps.memory, disk, rss: deps.rss, signal: ctx.signal, isCancel: () => cancelRequested(run), failurePolicy: FAILURE_POLICY, onEvent: journal.onEvent },
     );
+    if (result.status === 'done') await measureCached();
   } finally {
     unhook();
     await pool.closeAll();

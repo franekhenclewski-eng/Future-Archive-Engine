@@ -10,6 +10,7 @@ import { LEGACY_LOCOMOTION_PRODUCTIONS } from '../src/core/locomotion-pin.js';
 import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { CONTACT_METRICS_VERSION, FOOT_CONTACT_LIMITS, type FootContactSummary } from '../src/engines/character/index.js';
+import { determinismCheck } from '../src/engines/qc/checks.js';
 import { footContactCheck, productionBlockers, type FootContactStates } from '../src/engines/qc/index.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(dir, id, 'project.json'), 'utf8')));
@@ -58,6 +59,11 @@ describe('foot-contact: a production on the locomotion plan', () => {
     ['a fresh mismatch', { freshMismatchMm: 0.001 }, /fresh-frame mismatch 0\.0010 mm \(limit 0 mm\)/],
     ['a value that is not a number (null after JSON)', { maxMm: JSON.parse(JSON.stringify({ ...mm, drift: NaN })) }, /stance drift not a number/],
     ['a measurement that says it did not pass', { pass: false }, /the measurement did not pass \(output\/x\/qc\/foot-contact\/S01\.json\)/],
+    [
+      'a part that was not measured, by name',
+      { pass: false, unmeasured: ['operator.R: no drawn vertices of the toe in frames 3–9 (7 frames)'] },
+      /threejs: not measured: operator\.R: no drawn vertices of the toe in frames 3–9/,
+    ],
     ['something the record could not measure', { unmeasured: ['lead: no sample of frames 0-3'] }, /not measured: lead: no sample of frames 0-3/],
     // regression: the value was printed with one decimal, as "5.0 mm (limit 5 mm)"
     ['a value just over its limit, told from the limit', { maxMm: { ...mm, drift: 5.04, penetration: 2.0004 } }, /drift 5\.04 mm \(limit 5 mm\), ground penetration 2\.0004 mm \(limit 2 mm\)/],
@@ -92,6 +98,15 @@ describe('foot-contact: a production on the locomotion plan', () => {
     const r = footContactCheck(free, withFirst(undefined));
     expect(r.data!.shots).toEqual(Object.fromEntries(withCharacters(free).map((id) => [id, id === first ? null : onLimit()])));
   });
+
+  it('names the shots that the next run measures without rendering: a Three.js shot without a current record (H7)', () => {
+    // regression: a shot whose measurement failed was cached without a record, and only a forced render could close the gap
+    const [a, b] = withCharacters(free);
+    const detail = (part: FootContactStates) => footContactCheck(free, { ...states(free, onLimit()), ...part }).detail;
+    expect(detail({ [a]: {}, [b]: { footContact: onLimit({ version: '2.0.0' }) } })).toMatch(new RegExp(`The next run measures ${a}, ${b} again without rendering$`));
+    // Cycles measures only what it draws, and a value over a limit needs new pictures
+    expect(detail({ [a]: { backend: 'cycles' }, [b]: { footContact: onLimit({ pass: false }) } })).toMatch(new RegExp(`Render again: ${a}, ${b} \\(--force=${a},${b}\\)$`));
+  });
 });
 
 describe('foot-contact: a production pinned to legacy locomotion', () => {
@@ -106,6 +121,10 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
     );
     expect(r.detail).not.toContain('IK');
     expect(productionBlockers([r])).toEqual([]);
+    // what the record lacks is said, and does not block either
+    const old = footContactCheck(pinned, states(pinned, { ...slides, version: '2.1.0', unmeasured: ['a', 'b'] }));
+    expect(old.detail).toContain(`(metrics 2.1.0, now ${CONTACT_METRICS_VERSION}; not measured: a and 1 more) stance drift`);
+    expect(productionBlockers([old])).toEqual([]);
   });
 
   // regression: a pinned production drawn with the plan was a warning only
@@ -125,5 +144,22 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
     expect(footContactCheck(pinned, states(pinned, { ...slides, pass: true, maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0 }, discontinuities: 0, unexplainedLockLoss: 0 })).status).toBe(
       'warn',
     );
+  });
+});
+
+describe('frames-deterministic', () => {
+  it('is said only when a frame rendered again drew differently, and names the shot, its frames and what the film has', () => {
+    expect(determinismCheck({})).toBeNull();
+    expect(determinismCheck({ S01: {}, S02: { frameSet: { rendered: 1, count: 90 } }, S03: { frameSet: { rendered: 1, count: 90, nondeterministic: [] } } })).toBeNull();
+    const r = determinismCheck({
+      S01: { frameSet: { rendered: 90, count: 90, nondeterministic: [5, 6] } },
+      S02: { frameSet: { rendered: 2, count: 90, nondeterministic: [7] } },
+      S03: { frameSet: { rendered: 90, count: 90 } },
+    })!;
+    expect(r).toMatchObject({ id: 'frames-deterministic', status: 'warn', blocksProduction: false, data: { shots: { S01: [5, 6], S02: [7] } } });
+    expect(r.detail).toBe(
+      'S01: frame(s) 5, 6 drew differently when rendered again (every frame of the shot was rendered again); S02: frame(s) 7 drew differently when rendered again (the other frames are of the earlier render)',
+    );
+    expect(productionBlockers([r])).toEqual([]);
   });
 });

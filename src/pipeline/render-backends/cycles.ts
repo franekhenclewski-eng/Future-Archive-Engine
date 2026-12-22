@@ -214,6 +214,7 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
       reused: c.frameSet.reused,
       rendered: c.frameSet.rendered,
       discarded: c.frameSet.discarded,
+      ...(c.nondeterministic.length ? { nondeterministic: c.nondeterministic } : {}),
       encoder: await encoderInfo(),
     };
     return { result: c, frameSet, record: { cycles } };
