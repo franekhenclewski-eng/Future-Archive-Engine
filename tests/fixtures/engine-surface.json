@@ -94,7 +94,7 @@
       }
     },
     "character": {
-      "contract": "1.5.0",
+      "contract": "1.6.0",
       "entries": {
         "src/engines/character/index.ts": [
           "AppearanceLightSpec",
@@ -154,6 +154,7 @@
           "digitContact",
           "evaluateLocomotion",
           "footstepTimes",
+          "gaitParams",
           "generatedBodyDir",
           "generatedBodyRef",
           "gripContacts",

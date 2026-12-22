@@ -22,25 +22,13 @@ import type { FootSole } from './balance.js';
 const G = 9.81;
 
 // The gait parameters, the locomotion planning constants and the swing / turn timing live in the character engine's
-// locomotion plan (character/gait/params.ts, ADR-050), moved there unchanged in value; motion re-exports them.
-import { GAITS, TURN_PAIR_GAPS, blendGait, swingTime, turnSwingTime, type GaitParams } from '../character/gait/params.js';
-export {
-  GAITS,
-  blendGait,
-  swingTime,
-  turnSwingTime,
-  turnPairTime,
-  MAX_STANCE_DORSIFLEXION,
-  LEG_REACH,
-  SWING_REACH_SOFTNESS,
-  PELVIS_DROP_WINDOW,
-  ROLL_WINDOW,
-  TOE_RELEASE,
-  EXTRA_ROLL_ITERATIONS,
-  type GaitKind,
-  type GaitParams,
-} from '../character/gait/params.js';
-import { MAX_STANCE_DORSIFLEXION, LEG_REACH, SWING_REACH_SOFTNESS, PELVIS_DROP_WINDOW, ROLL_WINDOW, TOE_RELEASE, EXTRA_ROLL_ITERATIONS } from '../character/gait/params.js';
+// locomotion plan (character/gait/params.ts, reached through the engine's public entry), moved there unchanged in
+// value; motion re-exports the names it exported before.
+import { gaitParams } from '../character/index.js';
+export type GaitKind = gaitParams.GaitKind;
+export type GaitParams = gaitParams.GaitParams;
+export const { GAITS, blendGait, MAX_STANCE_DORSIFLEXION, LEG_REACH, SWING_REACH_SOFTNESS, PELVIS_DROP_WINDOW, ROLL_WINDOW, TOE_RELEASE, EXTRA_ROLL_ITERATIONS } = gaitParams;
+const { TURN_PAIR_GAPS, swingTime, turnSwingTime } = gaitParams;
 
 /** Pace of the plan at time t, linear between the middles of consecutive steps' swings (continuous in t). */
 export function paceAt(plan: FootstepPlan, t: number): number {
