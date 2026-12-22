@@ -24,7 +24,9 @@ function namesIn(node: ts.Node, out = new Set<string>()): Set<string> {
   return out;
 }
 
-const parsed = (file: string, read: (file: string) => string): ts.SourceFile => ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest);
+const parsed = (file: string, text: string): ts.SourceFile => ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+/** Whether one of the names stands anywhere in the text: only such a file has to be parsed. */
+const mentions = (text: string, names: Set<string>): boolean => [...names].some((n) => text.includes(n));
 
 /**
  * `findBlender`, and every name that the top-level code of `file` or of a module of tests/ it imports makes of it (an
@@ -33,12 +35,13 @@ const parsed = (file: string, read: (file: string) => string): ts.SourceFile => 
 function blenderNames(file: string, read: (file: string) => string, within: readonly string[] = []): Set<string> {
   const names = new Set(['findBlender']);
   if (within.includes(file)) return names;
-  const { statements } = parsed(file, read);
-  for (const s of statements) {
-    if (!(ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) || !s.moduleSpecifier || !ts.isStringLiteral(s.moduleSpecifier)) continue;
-    const from = path.posix.join(path.posix.dirname(file), s.moduleSpecifier.text).replace(/\.js$/, '.ts');
-    if (s.moduleSpecifier.text.startsWith('.') && from.startsWith('tests/')) for (const n of blenderNames(from, read, [...within, file])) names.add(n);
+  const text = read(file);
+  for (const [, module] of text.matchAll(/\b(?:from|import\()\s*['"](\.[^'"]*)['"]/g)) {
+    const from = path.posix.join(path.posix.dirname(file), module).replace(/\.js$/, '.ts');
+    if (from.startsWith('tests/')) for (const n of blenderNames(from, read, [...within, file])) names.add(n);
   }
+  if (!mentions(text, names)) return names;
+  const { statements } = parsed(file, text);
   // what the top-level code declares, each with the code it is made of
   const made = statements.flatMap((s): { name: ts.Node; of: ts.Node }[] => {
     if (ts.isVariableStatement(s)) return s.declarationList.declarations.map((d) => ({ name: d.name, of: d }));
@@ -56,7 +59,8 @@ function blenderNames(file: string, read: (file: string) => string, within: read
 /** Whether the code of a test file uses `findBlender`, or a name made of it. */
 function looksForBlender(file: string, read: (file: string) => string): boolean {
   const names = blenderNames(file, read);
-  return [...namesIn(parsed(file, read))].some((n) => names.has(n));
+  const text = read(file);
+  return mentions(text, names) && [...namesIn(parsed(file, text))].some((n) => names.has(n));
 }
 
 describe('the list of what is validated', () => {
@@ -134,6 +138,7 @@ export function blenderIt(name: string) { return it.skipIf(!HAS_BLENDER)(name, (
       `import { HAS_BLENDER } from './helpers.js';\ndescribe.skipIf(!HAS_BLENDER)('x', () => {});`,
       `import * as H from './helpers.js';\nH.blenderIt('x');`,
       `import { READY as ok } from './more.js';\ndescribe.skipIf(!ok)('x', () => {});`,
+      `const { HAS_BLENDER: ok } = await import('./helpers.js');\ndescribe.skipIf(!ok)('x', () => {});`,
     ])
       expect(looks(test), test).toBe(true);
     for (const test of [
