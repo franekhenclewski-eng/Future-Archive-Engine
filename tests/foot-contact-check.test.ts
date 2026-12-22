@@ -24,7 +24,7 @@ const onLimit = (over: Partial<FootContactSummary> = {}): FootContactSummary => 
   backend: 'threejs',
   locomotion: '2.0.0',
   pass: true,
-  maxMm: { drift: 5, penetration: 2, lift: 3, ikError: 5 },
+  maxMm: { drift: 5, penetration: 2, lift: 3, ikError: 5, drag: 5 },
   discontinuities: 0,
   unexplainedLockLoss: 0,
   freshMismatchMm: 0,
@@ -62,6 +62,8 @@ describe('foot-contact: a production on the locomotion plan', () => {
     ['penetration', { maxMm: { ...mm, penetration: 2.1 } }, /ground penetration 2\.1 mm \(limit 2 mm\)/],
     ['lift', { maxMm: { ...mm, lift: 3.1 } }, /stance lift 3\.1 mm \(limit 3 mm\)/],
     ['IK error', { maxMm: { ...mm, ikError: 5.1 } }, /IK contact error 5\.1 mm \(limit 5 mm\)/],
+    // regression: a swinging foot that slid along the floor was measured by nothing
+    ['a dragged swing', { maxMm: { ...mm, drag: 5.1 } }, /swing drag 5\.1 mm \(limit 5 mm\)/],
     ['a discontinuity', { discontinuities: 1 }, /discontinuities 1 \(limit 0\)/],
     ['an unexplained lock loss', { unexplainedLockLoss: 2 }, /unexplained lock losses 2 \(limit 0\)/],
     ['a fresh mismatch', { freshMismatchMm: 0.001 }, /fresh-frame mismatch 0\.0010 mm \(limit 0 mm\)/],
@@ -118,14 +120,14 @@ describe('foot-contact: a production on the locomotion plan', () => {
 });
 
 describe('foot-contact: a production pinned to legacy locomotion', () => {
-  const slides = onLimit({ locomotion: '1.0.0', pass: false, maxMm: { drift: 153.2, penetration: 14.3, lift: 32.4, ikError: 0 }, discontinuities: 4, unexplainedLockLoss: 61 });
+  const slides = onLimit({ locomotion: '1.0.0', pass: false, maxMm: { drift: 153.2, penetration: 14.3, lift: 32.4, ikError: 0, drag: 210.4 }, discontinuities: 4, unexplainedLockLoss: 61 });
 
   it('warns with the measured values and does not block', () => {
     const r = footContactCheck(pinned, states(pinned, slides));
     expect(r).toMatchObject({ status: 'warn', blocksProduction: false });
     expect(r.detail).toMatch(/^pinned to legacy locomotion 1\.0\.0 \(owner decision pending\): /);
     expect(r.detail).toContain(
-      `${withCharacters(pinned)[0]} stance drift 153.2 mm, ground penetration 14.3 mm, stance lift 32.4 mm, discontinuities 4, unexplained lock losses 61, fresh-frame mismatch 0.0 mm`,
+      `${withCharacters(pinned)[0]} stance drift 153.2 mm, ground penetration 14.3 mm, stance lift 32.4 mm, discontinuities 4, unexplained lock losses 61, fresh-frame mismatch 0.0 mm, swing drag 210.4 mm`,
     );
     expect(r.detail).not.toContain('IK');
     expect(productionBlockers([r])).toEqual([]);
@@ -133,6 +135,10 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
     const old = footContactCheck(pinned, states(pinned, { ...slides, version: '2.1.0', unmeasured: ['a', 'b'] }));
     expect(old.detail).toContain(`(metrics 2.1.0, now ${CONTACT_METRICS_VERSION}; not measured: a and 1 more) stance drift`);
     expect(productionBlockers([old])).toEqual([]);
+    // a record of metrics before 2.3.0 has no swing drag to give
+    const { drag: _drag, ...before } = slides.maxMm;
+    const older = footContactCheck(pinned, states(pinned, { ...slides, version: '2.2.0', maxMm: before as typeof slides.maxMm }));
+    expect(older.detail).not.toMatch(/swing drag|not a number/);
   });
 
   // regression: a pinned production drawn with the plan was a warning only
@@ -149,9 +155,9 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
     const r = footContactCheck(pinned, {});
     expect(r).toMatchObject({ status: 'warn', blocksProduction: false });
     expect(r.detail).toContain(`${withCharacters(pinned)[0]} not measured`);
-    expect(footContactCheck(pinned, states(pinned, { ...slides, pass: true, maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0 }, discontinuities: 0, unexplainedLockLoss: 0 })).status).toBe(
-      'warn',
-    );
+    expect(
+      footContactCheck(pinned, states(pinned, { ...slides, pass: true, maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0, drag: 0 }, discontinuities: 0, unexplainedLockLoss: 0 })).status,
+    ).toBe('warn');
   });
 });
 

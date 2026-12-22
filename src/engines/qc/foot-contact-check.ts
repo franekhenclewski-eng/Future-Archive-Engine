@@ -34,7 +34,10 @@ const VALUES: ReadonlyArray<{ name: string; unit: ' mm' | ''; limit: number; of:
   { name: 'discontinuities', unit: '', limit: FOOT_CONTACT_LIMITS.discontinuities, of: (s) => s.discontinuities },
   { name: 'unexplained lock losses', unit: '', limit: FOOT_CONTACT_LIMITS.unexplainedLockLoss, of: (s) => s.unexplainedLockLoss },
   { name: 'fresh-frame mismatch', unit: ' mm', limit: 0, of: (s) => s.freshMismatchMm },
+  { name: 'swing drag', unit: ' mm', limit: FOOT_CONTACT_LIMITS.driftMm, of: (s) => s.maxMm.drag },
 ];
+/** The ones a passing check names: the distances that may be more than zero. */
+const DISTANCES = VALUES.filter((v) => v.unit && v.limit > 0);
 
 /**
  * A value as text: a decimal for millimetres, and as many more as it takes to tell a value over its limit from the limit
@@ -96,8 +99,8 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
     if (otherKind.length) return again(otherKind);
     const said = shots.map(({ id, footContact: f }) => {
       if (!f) return `${id} not measured`;
-      // legacy has no leg IK, so there is no IK error to give
-      const values = VALUES.filter((v) => v.name !== 'IK contact error').map((v) => `${v.name} ${show(v.of(f), v.unit)}`);
+      // legacy has no leg IK, so there is no IK error to give; a record of older metrics has no swing drag
+      const values = VALUES.filter((v) => v.name !== 'IK contact error' && v.of(f) !== undefined).map((v) => `${v.name} ${show(v.of(f), v.unit)}`);
       const notes = [
         ...(f.version === CONTACT_METRICS_VERSION ? [] : [`metrics ${f.version}, now ${CONTACT_METRICS_VERSION}`]),
         ...(f.unmeasured?.length ? [`not measured: ${f.unmeasured[0]}${f.unmeasured.length > 1 ? ` and ${f.unmeasured.length - 1} more` : ''}`] : []),
@@ -118,7 +121,7 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
     }
   }
   if (bad.length) return again(bad);
-  const worst = VALUES.slice(0, 4).map((v) => `${v.name} ${show(Math.max(...shots.map((s) => v.of(s.footContact!))), v.unit)}`);
+  const worst = DISTANCES.map((v) => `${v.name} ${show(Math.max(...shots.map((s) => v.of(s.footContact!))), v.unit)}`);
   // a finding of the measurement that does not gate (contact-metrics.ts ContactWarning) is still said
   const noted = shots.flatMap((s) => (s.footContact!.warnings ?? []).map((w) => `${s.id} ${w.cast}.${w.side} ${w.code} ${show(w.valueMm, ' mm')} in ${w.frames} frame(s)`));
   return result('pass', `${shots.length} shot(s) with characters measured; worst: ${worst.join(', ')}; no pop, no unexplained lost contact${noted.length ? `; noted: ${noted.join(', ')}` : ''}`);

@@ -1,9 +1,10 @@
 /**
- * Foot-contact metrics: the six owner metrics of P0 foot sliding (docs/FOOT_CONTACT.md), measured on
- * per-frame samples of the drawn body against the contact windows of the plan (or of the legacy schedule for a pinned
- * production) — never against the model being measured. "Drawn" is meant literally: a contact point is measured at the
- * point fixed to the bone *and* at drawn sole vertices (FootSampleSide.sole), so a boot that floats, slides or tilts on
- * a correct skeleton fails, and a foot without drawn vertices is not measured, which fails too.
+ * Foot-contact metrics: the six owner metrics of P0 foot sliding (docs/FOOT_CONTACT.md), and the drag of a swinging foot,
+ * which none of the six sees. They are measured on per-frame samples of the drawn body against the contact windows of the
+ * plan (or of the legacy schedule for a pinned production) — never against the model being measured. "Drawn" is meant
+ * literally: a contact point is measured at the point fixed to the bone *and* at drawn sole vertices
+ * (FootSampleSide.sole), so a boot that floats, slides or tilts on a correct skeleton fails, and a foot without drawn
+ * vertices is not measured, which fails too.
  *
  * | metric                | limit | definition |
  * | stance drift          | 5 mm  | 3-D distance of an active contact point, and of each drawn sole vertex it puts on the floor, from where it was when it first became active in this stance: the entry lasts over HS-FF, FF-HO, HO-TO and stand windows until a swing (or a gap) breaks the contact |
@@ -11,6 +12,7 @@
  * | unintended stance lift| 3 mm  | height above the floor of an active contact point and of the drawn sole vertices it puts on the floor (the 'all' rule: every listed point and vertex, so also one raised edge of a tilted sole) |
  * | IK foot-contact error | 5 mm  | 3-D distance of an active point from its planned position (n/a without leg IK: legacy) |
  * | discontinuities       | 0     | root, pelvis, heading, ankles, contact points and leg joints: a jump of > 1 mm (or 0.5°) that survives bisection to 0.1 ms; without resampling, a frame step that differs from the planned step by > 2 mm |
+ * | swing drag            | 5 mm  | horizontal travel of a swinging foot with its lowest drawn point < 1 mm over the floor, per swing: from each frame to the next one when it is that low in both, of the sole or bone point nearest to the lowest one (the limit is the one of the drift: a foot that slides on the floor slides, whatever the plan calls it) |
  * | unexplained lock loss | 0     | a stance frame > 3 mm above or > 2 mm below the floor, > 2 mm horizontal per frame, or > 5 mm from plan, without a reason code on its own foot and window that can explain this kind of loss (EXPLAINS) |
  *
  * A pass needs measurements: whatever could not be measured (no samples, a cast member or a foot without a schedule,
@@ -30,6 +32,8 @@ export const FOOT_CONTACT_LIMITS = { driftMm: 5, penetrationMm: 2, liftMm: 3, ik
 
 /** Thresholds of the lock-loss and discontinuity rules (mm, degrees, seconds). */
 export const LOCK_LOSS = { aboveMm: 3, belowMm: 2, slideMm: 2, planMm: 5 } as const;
+/** A swinging foot whose lowest drawn point is lower than this over the floor is on it: its travel there is swing drag (mm). */
+export const DRAG_CLEARANCE_MM = 1;
 export const DISCONTINUITY = { jumpMm: 1, jumpDeg: 0.5, bisectTo: 1e-4, frameStepMm: 2 } as const;
 
 /** Largest distance between the drawn ankle and its IK target while the active points are on plan (mm, design D14). */
@@ -153,6 +157,8 @@ export interface FrameRow {
   t: number;
   phase: FootPhase | 'none';
   driftMm: number;
+  /** swing drag of this swing up to this frame */
+  dragMm: number;
   liftMm: number;
   penetrationMm: number;
   ikErrorMm: number | null;
@@ -161,6 +167,8 @@ export interface FrameRow {
 export interface ContactReport {
   limits: typeof FOOT_CONTACT_LIMITS;
   drift: Distribution;
+  /** swing drag: one value per swing, at the last frame of the swing that adds to it */
+  drag: Distribution;
   skate: Distribution;
   penetration: Distribution;
   lift: Distribution;
@@ -190,7 +198,7 @@ export interface FootContactSummary {
   backend: 'threejs' | 'cycles';
   locomotion: '2.0.0' | '1.0.0';
   pass: boolean;
-  maxMm: { drift: number; penetration: number; lift: number; ikError: number };
+  maxMm: { drift: number; penetration: number; lift: number; ikError: number; drag: number };
   discontinuities: number;
   unexplainedLockLoss: number;
   freshMismatchMm: number;
@@ -208,8 +216,9 @@ export interface FootContactSummary {
  * the discontinuity rule against the plan's own steps, and `unmeasured`.
  * 2.2.0: lift, drift and slide also of drawn sole vertices; a foot without drawn vertices, a foot outside the set's
  * floor and a cast member without a fresh evaluation are `unmeasured`.
+ * 2.3.0: swing drag. Up to 2.2.0 a swinging foot was tested for depth only, and one whose toe slid 0.6 m along the floor passed.
  */
-export const CONTACT_METRICS_VERSION = '2.2.0';
+export const CONTACT_METRICS_VERSION = '2.3.0';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // primitives (shared with motion/qc.ts)
@@ -488,6 +497,19 @@ function bodyPoints(f: FootSampleSide): V3[] {
   return [...drawn, f.heel, f.ball, f.tip, ...(f.sole ? [...f.sole.heel, ...f.sole.foot, ...f.sole.toe] : []), ...(f.outline ?? [])];
 }
 
+/** The points of a foot that are the same material points in every sample, in a fixed order: on the bones and on the drawn sole. */
+const materialPoints = (f: FootSampleSide): V3[] => [f.heel, f.ball, f.tip, ...(f.sole ? [...f.sole.heel, ...f.sole.foot, ...f.sole.toe] : [])];
+
+/** Horizontal travel (mm) from sample `a` to `b` of the foot where it is lowest at `b`: of the material point nearest to `low`. */
+function travelAt(a: FootSampleSide, b: FootSampleSide, low: V3): number {
+  let was = materialPoints(a);
+  let now = materialPoints(b);
+  // (a sole that is not drawn in one of the two frames, which is `unmeasured`: the points on the bones)
+  if (was.length !== now.length) [was, now] = [was.slice(0, 3), now.slice(0, 3)];
+  const k = now.reduce((best, p, i) => (d3(p, low) < d3(now[best], low) ? i : best), 0);
+  return Math.hypot(now[k][0] - was[k][0], now[k][2] - was[k][2]) * 1000;
+}
+
 /** The parts of a foot that no drawn vertex shows. */
 function undrawn(f: FootSampleSide): string[] {
   const out: string[] = [];
@@ -526,6 +548,7 @@ const median = (v: readonly number[]): number => [...v].sort((a, b) => a - b)[Ma
 
 export function measureFootContact(input: MeasureInput): ContactReport {
   const drift: Val[] = [];
+  const drag: Val[] = [];
   const skate: Val[] = [];
   const pen: Val[] = [];
   const lift: Val[] = [];
@@ -596,6 +619,9 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       let entry = new Map<string, V3>();
       let prev = new Map<string, V3>();
       let prevMiss = 0;
+      // the last frame with the foot on the floor or just over it, and the drag of the swing since its last contact
+      let near: { frame: number; f: FootSampleSide; stance: boolean } | null = null;
+      let swing: Val | null = null;
       const missingParts = new Map<string, number[]>();
       const offFloor: number[] = [];
       const uncovered: number[] = [];
@@ -604,7 +630,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       const geometry: Array<{ frame: number; t: number; v: number }> = [];
       for (const s of frames) {
         const f = s.feet[side];
-        const row: FrameRow = { cast, side, frame: s.frame, t: s.t, phase: f.plan.phase ?? 'none', driftMm: 0, liftMm: 0, penetrationMm: 0, ikErrorMm: null };
+        const row: FrameRow = { cast, side, frame: s.frame, t: s.t, phase: f.plan.phase ?? 'none', driftMm: 0, dragMm: 0, liftMm: 0, penetrationMm: 0, ikErrorMm: null };
         rows.push(row);
         const points = bodyPoints(f);
         if (![...points, f.ankle, f.joints.hip, f.joints.knee, f.joints.ankle, f.joints.toe, ...(f.ankleTarget ? [f.ankleTarget] : [])].every(finite)) {
@@ -619,7 +645,11 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           continue;
         }
         let depth = -Infinity;
-        points.forEach((p, k) => (depth = Math.max(depth, (heights[k]! - p[1]) * 1000)));
+        let low = points[0];
+        points.forEach((p, k) => {
+          const d = (heights[k]! - p[1]) * 1000;
+          if (d > depth) ((depth = d), (low = p));
+        });
         if (!Number.isFinite(depth)) {
           infinite.push(s.frame);
           continue;
@@ -633,6 +663,16 @@ export function measureFootContact(input: MeasureInput): ContactReport {
         const missMm = Math.abs(f.miss ?? 0) * 1000;
         const at = windowAt(ws, s.t);
         if (schedule && !at) uncovered.push(s.frame);
+        // drag: the steps of a swing, its first and last one included, that begin and end on the floor
+        const stance = !at || at.w.active.length > 0;
+        if (!stance && !swing) drag.push((swing = { v: 0, cast, side, frame: s.frame, t: s.t, point: 'foot' }));
+        if (swing && depth > -DRAG_CLEARANCE_MM && near?.frame === s.frame - 1 && !(near.stance && stance)) {
+          const step = travelAt(near.f, f, low);
+          if (step > 0) Object.assign(swing, { v: swing.v + step, frame: s.frame, t: s.t });
+        }
+        if (swing) row.dragMm = swing.v;
+        if (stance) swing = null;
+        near = depth > -DRAG_CLEARANCE_MM ? { frame: s.frame, f, stance } : null;
         if (at && at.w.active.length) {
           const { w, i } = at;
           if (at.contact !== contact) {
@@ -760,6 +800,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
   const report: ContactReport = {
     limits: L,
     drift: distribution(drift, L.driftMm),
+    drag: distribution(drag, L.driftMm),
     skate: distribution(skate, null),
     penetration: distribution(pen, L.penetrationMm),
     lift: distribution(lift, L.liftMm),
@@ -784,6 +825,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
   report.pass =
     unmeasured.length === 0 &&
     report.drift.violations === 0 &&
+    report.drag.violations === 0 &&
     report.penetration.violations === 0 &&
     report.lift.violations === 0 &&
     report.ikError.violations === 0 &&
@@ -878,7 +920,7 @@ export function summarize(r: ContactReport, meta: { backend: 'threejs' | 'cycles
     backend: meta.backend,
     locomotion: meta.locomotion,
     pass: r.pass,
-    maxMm: { drift: r.drift.max, penetration: r.penetration.max, lift: r.lift.max, ikError: r.ikError.max },
+    maxMm: { drift: r.drift.max, penetration: r.penetration.max, lift: r.lift.max, ikError: r.ikError.max, drag: r.drag.max },
     discontinuities: r.discontinuities.length,
     unexplainedLockLoss: r.lockLoss.unexplained.length,
     freshMismatchMm: r.freshMismatchMm,

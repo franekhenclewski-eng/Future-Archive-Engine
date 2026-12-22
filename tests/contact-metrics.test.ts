@@ -346,17 +346,100 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
     const r = measure(samples(10));
     const s = summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'qc/foot-contact/S01.json' });
     expect(s).toEqual({
-      version: '2.2.0',
+      version: '2.3.0',
       backend: 'cycles',
       locomotion: '2.0.0',
       pass: true,
-      maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0 },
+      maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0, drag: 0 },
       discontinuities: 0,
       unexplainedLockLoss: 0,
       freshMismatchMm: 0,
       report: 'qc/foot-contact/S01.json',
     });
     expect(r.limits).toEqual(FOOT_CONTACT_LIMITS);
+  });
+});
+
+describe('swing drag: a swinging foot on the floor', () => {
+  // the left foot swings 0.3 m forward from 0.2 to 0.8 s, `up(u)` over the floor (m), and stands before and after
+  const T = [0.2, 0.8] as const;
+  const sched: ContactSchedule = {
+    cast: 'c',
+    version: '2.0.0',
+    windows: [win('L', 0, T[0], 'stand'), win('L', ...T, 'swing'), { ...win('L', T[1], 1, 'stand'), stance: 1 }, win('R', 0, 1, 'stand')],
+  };
+  const swung = (up: (u: number) => number, stride = 0.3) =>
+    samples(30, (side, t, f) => {
+      if (side === 'R') return f;
+      const u = Math.min(1, Math.max(0, (t - T[0]) / (T[1] - T[0])));
+      const d: V3 = [0, up(u), stride * u ** 3 * (u * (6 * u - 15) + 10)];
+      const m = moved(f, d);
+      return { ...m, ankleTarget: m.ankle, plan: { ...f.plan, ...(u > 0 && u < 1 ? { phase: 'swing', contact: [] } : { heel: m.heel, ball: m.ball, tip: m.tip }) } };
+    });
+  const drag = (up: (u: number) => number, stride?: number) => measure(swung(up, stride), sched);
+
+  // regression: metrics 2.2.0 passed this foot (docs/FOOT_CONTACT.md; a kneel dragged its toe 0.6 m along the floor)
+  it('a foot that slides 300 mm to its next footprint fails, although no stance and no depth is wrong', () => {
+    const r = drag(() => 0);
+    expect({ drift: r.drift.max, penetration: r.penetration.max, lift: r.lift.max, ik: r.ikError.max }).toEqual({ drift: 0, penetration: 0, lift: 0, ik: 0 });
+    expect(r.lockLoss.unexplained).toEqual([]);
+    expect(r.discontinuities).toEqual([]);
+    expect(r.unmeasured).toEqual([]);
+    expect(r.drag.max).toBeCloseTo(300, 6);
+    expect(r.drag).toMatchObject({ n: 1, violations: 1, worst: { cast: 'c', side: 'L' } });
+    expect(r.pass).toBe(false);
+    expect(summarize(r, { backend: 'threejs', locomotion: '2.0.0', report: 'r' })).toMatchObject({ pass: false, maxMm: { drag: r.drag.max } });
+    // the rows show where: the drag grows along the swing and is over in the next stance
+    const rows = r.rows.filter((x) => x.side === 'L').map((x) => x.dragMm);
+    expect(rows[6]).toBe(0);
+    expect(rows[15]).toBeCloseTo(150, 6);
+    expect(rows[24]).toBeCloseTo(300, 6);
+    expect(rows[25]).toBe(0);
+  });
+
+  it('only while it is less than 1 mm over the floor under it: 0.99 mm is a drag, 1.01 mm and a foot that is lifted are not', () => {
+    const over = (mm: number) => (u: number) => (u > 0 && u < 1 ? mm / 1000 : 0);
+    expect(drag(over(0.99)).drag.max).toBeCloseTo(300, 6);
+    expect(drag(over(1.01)).drag.max).toBe(0);
+    expect(drag(over(1.01)).pass).toBe(true);
+    const lifted = drag((u) => 0.033 * 16 * u ** 2 * (1 - u) ** 2);
+    expect(lifted.drag.max).toBeLessThan(1);
+    expect(lifted.pass).toBe(true);
+    // the floor is the one under the foot: 300 mm over a floor that rises with it is on it
+    const slope = measure(
+      swung((u) => 0.1 * u ** 3 * (u * (6 * u - 15) + 10)),
+      sched,
+      { floor: (x, z) => (x > 0 ? Math.max(0, z) / 3 : 0) },
+    );
+    expect(slope.drag.max).toBeGreaterThan(100);
+  });
+
+  it('its limit is the one of the drift: 4.9 mm passes, 5.1 mm fails', () => {
+    expect(drag(() => 0, 0.0049).pass).toBe(true);
+    const r = drag(() => 0, 0.0051);
+    expect(r.drag.violations).toBe(1);
+    expect(r.pass).toBe(false);
+  });
+
+  it('each swing counts for itself, and a foot that touches with its drawn sole alone drags too', () => {
+    const two: ContactSchedule = {
+      ...sched,
+      windows: [win('L', 0, T[0], 'stand'), win('L', 0.2, 0.5, 'swing'), win('L', 0.5, 0.5, 'stand'), win('L', 0.5, T[1], 'swing'), win('L', T[1], 1, 'stand'), win('R', 0, 1, 'stand')],
+    };
+    const r = measure(
+      swung(() => 0),
+      two,
+    );
+    expect(r.drag.n).toBe(2);
+    expect(r.drag.max).toBeCloseTo(150, 6);
+    // the bones 20 mm up, the drawn boot on the floor: what is drawn drags
+    const low = swung(() => 0).map((s) => {
+      const f = s.feet.L;
+      if (f.plan.phase !== 'swing') return s;
+      const up = (p: V3): V3 => shift(p, [0, 0.02, 0]);
+      return { ...s, feet: { ...s.feet, L: { ...f, heel: up(f.heel), ball: up(f.ball), tip: up(f.tip) } } };
+    });
+    expect(measure(low, sched).drag.max).toBeCloseTo(300, 6);
   });
 });
 

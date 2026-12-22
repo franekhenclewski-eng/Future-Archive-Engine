@@ -59,7 +59,7 @@ const FEET: FootContactSummary = {
   backend: 'threejs',
   locomotion: '2.0.0',
   pass: true,
-  maxMm: { drift: 1, penetration: 0.5, lift: 0.5, ikError: 0.5 },
+  maxMm: { drift: 1, penetration: 0.5, lift: 0.5, ikError: 0.5, drag: 1 },
   discontinuities: 0,
   unexplainedLockLoss: 0,
   freshMismatchMm: 0,
