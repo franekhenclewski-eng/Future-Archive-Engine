@@ -5,7 +5,7 @@
   "characters": {
     "researcher-hb04": {
       "identityHash": "7fa5cfbfb26981a9",
-      "asset": "researcher-hb04-7fa5cfbfb26981a9-9aedbe029b83",
+      "asset": "researcher-hb04-7fa5cfbfb26981a9-bcf8545b2d66",
       "blender": "5.0.1",
       "metres": {
         "height": 1.66,
@@ -84,7 +84,7 @@
     },
     "operator-ops11": {
       "identityHash": "80648a59827ca124",
-      "asset": "operator-ops11-80648a59827ca124-9aedbe029b83",
+      "asset": "operator-ops11-80648a59827ca124-bcf8545b2d66",
       "blender": "5.0.1",
       "metres": {
         "height": 1.79,
@@ -160,7 +160,7 @@
     },
     "security-sec02": {
       "identityHash": "510b5206c66c40c5",
-      "asset": "security-sec02-510b5206c66c40c5-9aedbe029b83",
+      "asset": "security-sec02-510b5206c66c40c5-bcf8545b2d66",
       "blender": "5.0.1",
       "metres": {
         "height": 1.84,
@@ -239,7 +239,7 @@
   "generated": {
     "operator-ops11-gen-f56baecc404eaba0": {
       "identityHash": "80648a59827ca124",
-      "asset": "operator-ops11-gen-f56baecc-eb446709cc47e804-9aedbe029b83",
+      "asset": "operator-ops11-gen-f56baecc-eb446709cc47e804-bcf8545b2d66",
       "blender": "5.0.1",
       "metres": {
         "height": 1.79,
@@ -316,7 +316,7 @@
     },
     "security-sec02-gen-0e1c8e2afb406ad4": {
       "identityHash": "510b5206c66c40c5",
-      "asset": "security-sec02-gen-0e1c8e2a-ccbe5a28abb29fe2-9aedbe029b83",
+      "asset": "security-sec02-gen-0e1c8e2a-ccbe5a28abb29fe2-bcf8545b2d66",
       "blender": "5.0.1",
       "metres": {
         "height": 1.84,
@@ -341,8 +341,8 @@
           "heelPivot": [-0.07531, 0],
           "mtp": [0.15151, 0.05827],
           "mtpBone": "toe3-1",
-          "ball": [0.15151, 2e-5],
-          "tip": [0.2259, 2e-5],
+          "ball": [0.15151, 0.00002],
+          "tip": [0.2259, 0.00002],
           "halfWidth": 0.06874,
           "toeBones": ["toe1-1", "toe2-1", "toe3-1", "toe4-1", "toe5-1"],
           "toeLimit": 0.95993,
@@ -360,7 +360,7 @@
             "toe": [
               [0.23007, 0.00403],
               [0.2289, 0.0012],
-              [0.22607, 3e-5],
+              [0.22607, 0.00003],
               [0.22573, 0],
               [0.13809, 0],
               [0.11401, 0]
