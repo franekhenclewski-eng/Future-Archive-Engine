@@ -7,12 +7,12 @@ import { DEG, GRID_DT, gridAt, gridCount, r6, unwrapNear } from './frame.js';
 import { placeFeet } from './floor.js';
 import { footPoseAt, isStandKind, type FootContext } from './foot.js';
 import { HIP_TWIST_MAX, hipTwist } from './heading.js';
-import { cadence, froudeSpeedLimit, PLAN_WALK } from './params.js';
+import { cadence, froudeSpeedLimit, PLAN_WALK, SIT_LEAN } from './params.js';
 import { pathAt } from './path.js';
-import { buildPelvis, raisePushOff, type PelvisInputs } from './pelvis.js';
+import { buildPelvis, raisePushOff, seatAt, type PelvisInputs } from './pelvis.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
-import { HIP_ABOVE_SEAT } from '../posture.js';
-import { facing, issueMovingTargets, seatOf, turningActions } from './standing.js';
+import { sitsOf } from './sitting.js';
+import { facing, issueMovingTargets, turningActions } from './standing.js';
 import { addStance, footprintAt, issue, never, type Builder } from './steps.js';
 import { cycleOf, headingOf, pelvisInputs, planWalks, rootOf, type Draft } from './walks.js';
 import {
@@ -55,6 +55,7 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
     windows: [],
     behind: [],
     kneels: [],
+    sits: [],
   };
   const at = input.points[pointKey(placement.at)];
   const f0 = input.floor(at[0], at[2]);
@@ -65,8 +66,7 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
 
   const turning = turningActions(input);
   issueMovingTargets(b, input, turning);
-  b.seat = seatOf(b, input);
-  const d: Draft = { input, b, turning, origin, walks: [], heading: [], planned: [] };
+  const d: Draft = { input, b, turning, sits: sitsOf(b, input), origin, walks: [], heading: [], planned: [] };
   d.heading.push({
     t0: -Infinity,
     fn: facing(
@@ -93,8 +93,6 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
       const kind = a.clip === 'kneel' ? 'kneel' : a.clip === 'crouch-inspect' ? 'crouch' : 'acting';
       b.windows.push({ t0: a.start, t1: a.end ?? input.horizon, kind });
     }
-  const sat = b.seat?.placed;
-  if (sat) b.windows.push({ t0: sat.t0, t1: Math.min(sat.t1, input.horizon), kind: 'seated', ...(sat.t0 > 0 || sat.t1 < input.horizon ? { reason: 'authored-step' as const } : {}) });
   b.windows.sort((x, y) => x.t0 - y.t0 || x.t1 - y.t1);
 
   // grids: heading (unwrapped), upper-body cycle phase, pelvis per drawer
@@ -121,7 +119,6 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   for (const w of DRAWERS) pushOff[w] = { toeOff: raisePushOff(b, input.drawers[w], headingAt, rootAtT).map(r6), heelStrike: b.heelStrike.map(r6) };
   placeFeet(b, input.drawers, pushOff);
   const pelvisIn: PelvisInputs = { ...pelvisInputs(d), heading: (t: number) => heading[Math.round(t / GRID_DT)] };
-  if (sat) pelvisIn.seat = { ...sat, hipY: b.seat!.y + HIP_ABOVE_SEAT * body.height };
   for (const w of DRAWERS) {
     const ctx: FootContext = { stances: b.stances, foot: input.drawers[w].foot, pitch: pushOff[w] };
     const res = buildPelvis(pelvisIn, input.drawers[w], ctx);
@@ -141,6 +138,7 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
     drawers: input.drawers,
     origin: round3(origin),
     walks: d.planned,
+    ...(b.sits.length ? { sits: b.sits } : {}),
     stances: b.stances,
     heading: { t0: 0, dt: GRID_DT, v: heading },
     cycle: { t0: 0, dt: GRID_DT, v: cycle },
@@ -207,7 +205,7 @@ export function sampleAt(plan: CharacterPlan, t: number, drawer: Drawer): PlanSa
   const g = (v: number[]) => gridAt(pc.t0, pc.dt, v, t);
   const ctx: FootContext = { stances: plan.stances, foot: plan.drawers[drawer].foot, pitch: plan.pushOff[drawer] };
   const feet = { L: footPoseAt(ctx, 'L', t), R: footPoseAt(ctx, 'R', t) };
-  const seated = [feet.L, feet.R].every((f) => f.stance !== null && plan.stances[f.stance].kind === 'seated');
+  const seat = (plan.sits && seatAt(plan.sits, t)?.weight) ?? 0;
   return {
     t,
     root: r.position,
@@ -217,14 +215,12 @@ export function sampleAt(plan: CharacterPlan, t: number, drawer: Drawer): PlanSa
     cyclePhase: r.cyclePhase,
     pelvis: { offset: [g(pc.x), g(pc.y), g(pc.z)], yaw: g(pc.yaw), list: g(pc.list) },
     feet,
-    ...(seated ? { seated: true as const } : {}),
+    ...(seat > 0 ? { seat, lean: SIT_LEAN * 4 * seat * (1 - seat) } : {}),
+    ...(seat === 1 ? { seated: true as const } : {}),
   };
 }
 
-/**
- * Heel strikes of every step (walking, turn, balance, kneel), with scuffs for short turn steps. Audio uses these. The
- * footprints that a sit starting or ending inside the shot jumps to are no steps.
- */
+/** Heel strikes of every step (walking, turn, balance, kneel, sit), with scuffs for short turn steps. Audio uses these. */
 export function footstepEvents(plan: CharacterPlan): FootstepEvent[] {
   const out: FootstepEvent[] = [];
   const prevOf = new Map<number, number>();
@@ -232,7 +228,7 @@ export function footstepEvents(plan: CharacterPlan): FootstepEvent[] {
     if (s.next !== null) prevOf.set(s.next, i);
   });
   plan.stances.forEach((s, i) => {
-    if (s.hs < 0 || s.hs > plan.horizon || s.kind === 'stand' || s.kind === 'seated') return;
+    if (s.hs < 0 || s.hs > plan.horizon) return;
     const prev = prevOf.get(i);
     const moved = prev === undefined ? Infinity : Math.hypot(s.footprint.origin[0] - plan.stances[prev].footprint.origin[0], s.footprint.origin[2] - plan.stances[prev].footprint.origin[2]);
     const scuff = s.kind === 'turn' && moved < PLAN_WALK.scuffBelow;

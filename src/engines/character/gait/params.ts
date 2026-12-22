@@ -277,6 +277,16 @@ export function actionWeight(a: { start: number; end?: number }, t: number): num
   return inW * outW;
 }
 
+/**
+ * Sitting down and getting up take this long each (s), the two blends of a `sit` action; a short sit takes less, down to
+ * SIT_BLEND_FAST. Over ACTION_BLEND the hips would have to fall faster than a falling body (0.33 m down to an office
+ * chair: 11.9 m/s² at most); so it is 3.0 m/s², and 5.3 m/s² at the fastest.
+ */
+export const SIT_BLEND = 2 * ACTION_BLEND;
+export const SIT_BLEND_FAST = 1.5 * ACTION_BLEND;
+/** Halfway down and halfway up the trunk leans this far forward over the feet (rad, the reach lean's units: posture.ts). */
+export const SIT_LEAN = 0.4;
+
 /** Clips that turn the root toward their target when standing (the runtime's `facing()`): every clip with a target except these. */
 export const NON_TURNING_CLIPS: readonly string[] = ['look', 'look-around', 'walk', 'sit'];
 

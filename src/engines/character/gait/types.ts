@@ -126,6 +126,8 @@ export interface PlanInput {
   initialHeading: number;
   /** seconds; the plan is defined on [0, horizon] and holds its last state beyond */
   horizon: number;
+  /** the shot's duration (s): a sit whose `end` is not before it lasts through the tail of the shot's transition too */
+  shotDuration?: number;
 }
 
 export interface Footprint {
@@ -147,9 +149,8 @@ export interface Stance {
   kind: 'walk' | 'start' | 'closing' | 'turn' | 'balance' | 'stand' | 'kneel' | 'crouch' | 'seated';
   contact: 'sole' | 'toes';
   /**
-   * Stepping foot of a turn / balance / kneel step only: carried by the swing into this stance and its landing (to FF).
-   * Also on the footprints that a sit starting or ending inside the shot jumps to ('authored-step': the pose is cut, no
-   * foot travels there).
+   * Stepping foot of a turn / balance / kneel / sit step only: carried by the swing into this stance and its landing (to
+   * FF).
    */
   reason?: ReasonCode;
   /** index of this side's next stance (the swing after `to` lands there), null when the foot never lifts again */
@@ -228,6 +229,27 @@ export interface PitchCurve {
   heelStrike: number[];
 }
 
+/**
+ * One sit (gait/sitting.ts). The hips leave the point over the root for the feet in front of the seat (`step`: the two
+ * steps there), go down onto the seat (`down`), up over the same feet (`up`) and back with the steps under the body
+ * (`home`): times in seconds, `horizon + 1` for what does not happen in the plan, −1 for what lies before it.
+ */
+export interface PlannedSit {
+  /** the start of the `sit` action */
+  start: number;
+  /** height of the hip centre on the seat (world) */
+  hipY: number;
+  step: [number, number];
+  down: [number, number];
+  up: [number, number];
+  home: [number, number];
+  /** the hips' place as [x, z] from the root (world axes): before the sit, over the feet, on the seat, afterwards */
+  from: [number, number];
+  front: [number, number];
+  seat: [number, number];
+  to: [number, number];
+}
+
 export interface PlannedWalk {
   start: number;
   tGo: number;
@@ -281,7 +303,11 @@ export interface PlanIssue {
     /** a kneel or crouch that begins before the character stands, or lasts into its next walk or a sit (value: seconds) */
     | 'acting-walk'
     /** the body moves back over its heels and no level floor behind it takes a balance step (value: metres) */
-    | 'no-balance';
+    | 'no-balance'
+    /** a sit that cannot be planned: no time to sit down and get up again, or no seat behind the character (value: the seconds or metres that are missing) */
+    | 'sit-room'
+    /** a sit that begins later, or ends earlier, than its action, because of a walk (value: seconds) */
+    | 'sit-shift';
   t: number;
   detail: string;
   value: number;
@@ -298,6 +324,8 @@ export interface CharacterPlan {
   /** standing root position before the first walk */
   origin: V3;
   walks: PlannedWalk[];
+  /** the sits, in time order; absent when the character never sits */
+  sits?: PlannedSit[];
   stances: Stance[];
   heading: HeadingCurve;
   /** upper-body walk-cycle phase (cycles; 1 cycle = 2 steps, a left heel strike at an integer) */
@@ -335,7 +363,14 @@ export interface PlanSample {
   /** offset: hip centre minus root, world; includes the acting offsets. yaw: relative to the root heading. */
   pelvis: { offset: V3; yaw: number; list: number };
   feet: Record<Side, FootPose>;
-  /** the character sits: the pelvis rests on the seat and both feet stand on the footprints in front of it */
+  /**
+   * how far the character sits: 0 (absent) standing, 1 on the seat, between them while it sits down or gets up. What the
+   * renderers do differently in a sitting body (its lean, the pelvis rotation of its clips) fades with it.
+   */
+  seat?: number;
+  /** forward lean of the trunk while it sits down or gets up (rad), added to the reach lean */
+  lean?: number;
+  /** the pelvis rests on the seat (`seat` is 1) */
   seated?: true;
 }
 

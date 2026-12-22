@@ -5,6 +5,10 @@
  * Regression: the plan had no seated stance (it kept the standing footprints under the seat) and the runtime drew the
  * seated layer's leg angles on the idle pelvis, whose roll swung both feet: 35.0 mm drift, 5.9 mm into the floor and
  * 5.3 mm above it in testbed-seated-posture S01, and no IK target at all to measure the feet against.
+ *
+ * Sitting down and getting up are planned motion (gait/sitting.ts), for every sit of a shot. Regression: a sit that began
+ * or ended inside a shot cut the pose, both feet 0.4 m at once (19 discontinuities, 6 unexplained lock losses, no issue),
+ * and only the first sit was planned.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,14 +16,14 @@ import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type CharacterPlacement } from '../src/core/schema.js';
 import { projectDir } from '../src/core/paths.js';
 import { FOOT_CONTACT_LIMITS, measureFootContact } from '../src/engines/character/contact-metrics.js';
-import { contactSchedule, footstepEvents, sampleAt, type CharacterPlan, type Side, type V3 } from '../src/engines/character/gait/index.js';
+import { contactSchedule, footstepEvents, planCharacter, sampleAt, type CharacterPlan, type Side, type V3 } from '../src/engines/character/gait/index.js';
 import { HIP_ABOVE_SEAT, seatedLegs } from '../src/engines/character/posture.js';
 import { actingEnvelope } from '../src/engines/character/runtime/acting-pelvis.js';
 import { shotLocomotion } from '../src/engines/render/host/render-shot.js';
 import { buildShot, type HarnessCharacter } from './helpers/character-harness.js';
 import { drawnFoot, lowestY } from './helpers/drawn-sole.js';
-import { synthetic } from './helpers/gait-fixtures.js';
-import { footSamplesOf } from './helpers/runtime-foot-samples.js';
+import { synthetic, syntheticInput } from './helpers/gait-fixtures.js';
+import { footSamplesOf, runRuntime } from './helpers/runtime-foot-samples.js';
 
 const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir('testbed-seated-posture'), 'project.json'), 'utf8')));
 const SIDES = ['L', 'R'] as const satisfies readonly Side[];
@@ -137,38 +141,129 @@ describe('seated characters: the plan', () => {
     expect(footstepEvents(p)).toEqual([]);
   });
 
-  it('a sit inside a shot: standing footprints outside it, seated ones inside, no footstep for either', () => {
-    const p = sit({ start: 1, end: 3 });
-    expect(kinds(p)).toEqual(['stand.L', 'stand.R', 'seated.L', 'seated.R', 'stand.L', 'stand.R']);
-    const y = (t: number) => sampleAt(p, t, 'procedural').pelvis.offset[1];
-    const seatedY = SEAT[1] + HIP_ABOVE_SEAT * H;
-    const standing = sit({ start: 5.9 });
-    const free = sampleAt(standing, 0.5, 'procedural').pelvis.offset[1];
-    // the smoothing of the reach drop does not reach across the pose cut
-    for (const t of [0, 0.5, 0.99, 3, 3.01, 4]) expect(y(t)).toBeCloseTo(free, 6);
-    for (const t of [1, 1.01, 2, 2.99]) expect(y(t)).toBeCloseTo(seatedY, 5);
-    expect(sampleAt(p, 0.99, 'procedural').seated).toBeUndefined();
-    expect(sampleAt(p, 1, 'procedural').seated).toBe(true);
-    expect(sampleAt(p, 3, 'procedural').seated).toBeUndefined();
-    expect(p.stances.slice(2).map((s) => s.reason)).toEqual(Array(4).fill('authored-step'));
-    expect(footstepEvents(p)).toEqual([]);
-    for (const s of p.stances) expect(s.hs <= s.ff && s.ff <= s.ho && s.ho <= s.to).toBe(true);
+  it('a sit inside a shot, on the floor point under the seat: two steps there, down, up, two steps back', () => {
+    const p = sit({ start: 1, end: 5 });
+    expect(p.issues).toEqual([]);
+    expect(kinds(p)).toEqual(['stand.L', 'stand.R', 'seated.L', 'seated.R', 'balance.L', 'balance.R']);
+    const [s] = p.sits!;
+    // one motion after the other, the hips with the feet, up at the end of the action
+    expect([s.step[0], s.step[1], s.down[0], s.down[1], s.up[0], s.up[1]]).toEqual([...[s.step[0], s.step[1], s.down[0], s.down[1], s.up[0], s.up[1]]].sort((a, b) => a - b));
+    expect(s.step[0]).toBeGreaterThan(1);
+    expect(s.down[1] - s.down[0]).toBeCloseTo(0.8, 9);
+    expect(s.up).toEqual([5 - 0.8, 5]);
+    // every footprint that a foot leaves is left by a swing, and every step makes a sound
+    for (const st of p.stances.slice(2)) {
+      expect(st.reason).toBe('authored-step');
+      expect(st.swing!.clearance).toBeGreaterThan(0.02);
+    }
+    for (const st of p.stances) {
+      expect(st.hs <= st.ff && st.ff <= st.ho && st.ho <= st.to).toBe(true);
+      if (st.next !== null) expect(p.stances[st.next].hs - st.to).toBeGreaterThan(0.25);
+    }
+    expect(footstepEvents(p)).toHaveLength(4);
+    // seated in between, standing over the root before and afterwards
+    const at = (t: number) => sampleAt(p, t, 'procedural');
+    const free = at(0.5).pelvis.offset[1];
+    expect(at(0.5).seat).toBeUndefined();
+    expect(at((s.down[1] + s.up[0]) / 2)).toMatchObject({ seat: 1, seated: true });
+    expect(at((s.down[1] + s.up[0]) / 2).pelvis.offset[1]).toBeCloseTo(SEAT[1] + HIP_ABOVE_SEAT * H, 5);
+    const half = at((s.down[0] + s.down[1]) / 2);
+    expect(half.seat).toBeCloseTo(0.5, 6);
+    expect(half.seated).toBeUndefined();
+    expect(half.lean).toBeGreaterThan(0.3);
+    const last = at(6);
+    expect(last.seat).toBeUndefined();
+    expect(last.pelvis.offset[1]).toBeCloseTo(free, 3);
+    expect(Math.hypot(last.pelvis.offset[0], last.pelvis.offset[2])).toBeLessThan(1e-6);
   });
 
-  it('a walk ends the sit: the character stands up at its seat and walks off', () => {
-    const p = sit({ rotationY: 0, more: [{ clip: 'walk', start: 2, path: [[0.4, 0, 2.6]] } as never] });
-    expect(kinds(p).slice(0, 4)).toEqual(['seated.L', 'seated.R', 'stand.L', 'stand.R']);
-    expect(p.stances[2].hs).toBe(2);
-    expect(
-      kinds(p)
-        .slice(4)
-        .filter((k) => k.startsWith('seated') || k.startsWith('stand')),
-    ).toEqual([]);
-    expect(footstepEvents(p).length).toBe(p.walks[0].steps);
-    expect(sampleAt(p, 5.5, 'procedural').seated).toBeUndefined();
+  it('in front of the seat no foot moves at all: only the pelvis goes down, back and up', () => {
+    const p = synthetic({ height: H, at: [SEAT[0], 0, SEAT[2] + 0.42], horizon: 6, actions: [{ clip: 'sit', start: 1, end: 4, target: SEAT } as never] });
+    expect(p.issues).toEqual([]);
+    expect(kinds(p)).toEqual(['stand.L', 'stand.R']);
+    const seated = sampleAt(p, 2.5, 'procedural');
+    expect(seated.seated).toBe(true);
+    expect([seated.root[0] + seated.pelvis.offset[0], seated.root[2] + seated.pelvis.offset[2]].map((v) => +v.toFixed(5))).toEqual([SEAT[0], SEAT[2]]);
   });
 
-  // the join of the seat (standing.ts stand) and the feet that answer an action (acting.ts): neither lane tested both in one shot
+  it('the hips never fall: under 0.6 g on the way down and up', () => {
+    for (const p of [sit({ start: 1, end: 5 }), sit({ end: 1.1 })]) {
+      const y = (t: number) => sampleAt(p, t, 'procedural').pelvis.offset[1];
+      const d = 0.02;
+      let most = 0;
+      for (let t = d; t < 6 - d; t += 0.01) most = Math.max(most, Math.abs(y(t + d) - 2 * y(t) + y(t - d)) / d ** 2);
+      expect(most).toBeGreaterThan(2);
+      expect(most).toBeLessThan(0.6 * 9.81);
+    }
+  });
+
+  it('a walk ends the sit: the character is up and has stepped back in time to walk off', () => {
+    const walk = (start: number) => sit({ rotationY: 0, more: [{ clip: 'walk', start, path: [[0.4, 0, 2.6]] } as never] });
+    const p = walk(3);
+    expect(kinds(p).slice(0, 4)).toEqual(['seated.L', 'seated.R', 'balance.L', 'balance.R']);
+    expect(p.walks[0].start).toBe(3);
+    expect(p.sits![0].up[1]).toBeLessThan(p.sits![0].home[0]);
+    expect(p.stances[3].ff).toBeLessThanOrEqual(3 + 1e-9);
+    expect(kinds(p).filter((k) => k.startsWith('seated') || k.startsWith('stand'))).toHaveLength(2);
+    expect(footstepEvents(p)).toHaveLength(p.walks[0].steps + 2);
+    expect(sampleAt(p, 5.5, 'procedural').seat).toBeUndefined();
+    // no time to get up and step back: said, and the character stands
+    const short = walk(1.2);
+    expect(short.issues.find((i) => i.code === 'sit-room')!.detail).toMatch(/too long before the walk at 1\.20s: start that at \d\.\d\ds or later/);
+    expect(short.sits).toBeUndefined();
+  });
+
+  it('every sit of a shot is planned; between two close ones the feet stay in front of the seat', () => {
+    const both = (from: number, end: number) => sit({ end: 1.5, more: [{ clip: 'sit', start: from, end, target: SEAT } as never] });
+    const close = both(2.5, 4);
+    expect(close.issues).toEqual([]);
+    expect(close.sits).toHaveLength(2);
+    expect(kinds(close)).toEqual(['seated.L', 'seated.R', 'balance.L', 'balance.R']);
+    for (const t of [0.5, 3.3]) expect(sampleAt(close, t, 'procedural').pelvis.offset[1]).toBeCloseTo(SEAT[1] + HIP_ABOVE_SEAT * H, 2);
+    const apart = sit({ end: 1, more: [{ clip: 'sit', start: 2.4, target: SEAT } as never] });
+    expect(kinds(apart)).toEqual(['seated.L', 'seated.R', 'balance.L', 'balance.R', 'seated.L', 'seated.R']);
+    expect(sampleAt(apart, 5.9, 'procedural').seated).toBe(true);
+    // two that touch are one, and one that lasts to the end of the shot stays through the tail
+    expect(both(1.5, 4).sits).toHaveLength(1);
+  });
+
+  it('a sit that ends with the shot does not get up in the tail after it', () => {
+    const p = (shotDuration?: number) =>
+      planCharacter({ ...syntheticInput({ height: H, at: [SEAT[0], 0, SEAT[2]], horizon: 6, actions: [{ clip: 'sit', start: 0, end: 5, target: SEAT } as never] }), shotDuration });
+    expect(sampleAt(p(5), 4.9, 'procedural').seated).toBe(true);
+    expect(sampleAt(p(5), 5.5, 'procedural').seated).toBe(true);
+    expect(sampleAt(p(8), 4.9, 'procedural').seated).toBeUndefined();
+  });
+
+  it('what cannot be planned is an issue that names the fix, never silence', () => {
+    const detail = (p: CharacterPlan) => p.issues.filter((i) => i.code === 'sit-room').map((i) => i.detail);
+    expect(detail(sit({ start: 1, end: 2 }))).toEqual([
+      expect.stringMatching(
+        /^sit at 1s: sitting down and getting up again take, with the steps to the seat, 2\.\d\d s: let it end at 3\.\d\ds or later; it needs no steps when the character stands 0\.4\d m in front of the seat, or leave its end out to stay seated$/,
+      ),
+    ]);
+    const place = (at: V3, rotationY = 0) => synthetic({ height: H, at, rotationY, horizon: 6, actions: [{ clip: 'sit', start: 1, target: SEAT } as never] });
+    for (const p of [place([SEAT[0], 0, SEAT[2] - 0.42]), place([SEAT[0], 0, SEAT[2] + 1]), place([SEAT[0] + 0.4, 0, SEAT[2]]), place([SEAT[0], 0, SEAT[2] + 0.42], Math.PI)]) {
+      expect(detail(p)).toEqual([
+        expect.stringMatching(
+          /^sit at 1s: the character stands \d\.\d\d m from the seat with its back \d+° off it; let it stand .* 0\.4\d m in front of the seat or on the floor point under it, and turn its back to the seat/,
+        ),
+      ]);
+      expect(p.sits).toBeUndefined();
+    }
+    const nowhere = synthetic({ height: H, at: [SEAT[0], 0, SEAT[2]], horizon: 6, actions: [{ clip: 'sit', start: 1 } as never] });
+    expect(detail(nowhere)).toEqual([expect.stringMatching(/has no seat: give its target the seat point/)]);
+    // over before the walk that it overlaps ends
+    const walked = synthetic({
+      height: H,
+      at: [SEAT[0], 0, SEAT[2] - 3],
+      horizon: 8,
+      actions: [{ clip: 'walk', start: 0, path: [[SEAT[0], 0, SEAT[2]]] } as never, { clip: 'sit', start: 1, end: 2, target: SEAT } as never],
+    });
+    expect(detail(walked)).toEqual([expect.stringMatching(/is over before the character stands: it walks until \d\.\d\ds/)]);
+  });
+
+  // the join of the seat (sitting.ts) and the feet that answer an action (acting.ts): neither lane tested both in one shot
   const acted = (actions: Array<{ clip: string; start: number; end?: number }>) => {
     const all = actions.map((a) => (a.clip === 'sit' ? { ...a, target: SEAT } : a)) as CharacterPlacement['actions'];
     const plan = synthetic({ height: H, at: [SEAT[0], 0, SEAT[2]], rotationY: 0.5, horizon: 8, actions: all, acting: actingEnvelope(all, 8, H, 0.3) });
@@ -196,11 +291,12 @@ describe('seated characters: the plan', () => {
 
   it('the feet answer an action before and after a sit as without one', () => {
     const recoil = { clip: 'recoil', start: 4, end: 6 };
-    expect(acted([{ clip: 'sit', start: 0, end: 2.5 }, recoil]).stances).toEqual(['seated.L@0.0', 'seated.R@0.0', 'stand.L@2.5', 'stand.R@2.5', ...acted([recoil]).stances.slice(2)]);
-    expect(acted([recoil]).stances.slice(2)).toHaveLength(2);
+    const steps = (r: ReturnType<typeof acted>) => r.stances.filter((s) => Number(s.split('@')[1]) >= 4);
+    expect(steps(acted([recoil]))).toHaveLength(2);
+    expect(steps(acted([{ clip: 'sit', start: 0, end: 2.5 }, recoil]))).toEqual(steps(acted([recoil])));
     expect(
       acted([
-        { clip: 'sit', start: 0, end: 2.5 },
+        { clip: 'sit', start: 0, end: 2 },
         { clip: 'kneel', start: 3.5, end: 6 },
       ]),
     ).toMatchObject({ stances: expect.arrayContaining(['kneel.R@3.9']), codes: [] });
@@ -208,20 +304,49 @@ describe('seated characters: the plan', () => {
       { clip: 'recoil', start: 0.5, end: 2 },
       { clip: 'sit', start: 4 },
     ]);
-    expect(before.stances.slice(-2)).toEqual(['seated.L@4.0', 'seated.R@4.0']);
     expect(before.stances.filter((s) => s.startsWith('balance'))).toHaveLength(2);
-    // a sit that cuts the recoil short begins at its own time
+    expect(before.stances.slice(-2)).toEqual(['seated.L@4.4', 'seated.R@4.9']);
+    // a sit that cuts the recoil short: the foot that is back steps to the seat first
     expect(
       acted([
         { clip: 'recoil', start: 0.5, end: 3 },
         { clip: 'sit', start: 2 },
       ]).stances.slice(-2),
-    ).toEqual(['seated.L@2.0', 'seated.R@2.0']);
-    // only the first sit is planned: in a later one the character stands, and keeps its balance
-    expect(acted([{ clip: 'sit', start: 0, end: 1 }, { clip: 'sit', start: 3 }, recoil]).stances.filter((s) => s.startsWith('balance'))).toHaveLength(2);
+    ).toEqual(['seated.R@2.4', 'seated.L@2.9']);
   });
 
   it('a seat the feet cannot reach the floor from is a reach issue', () => {
     expect(sit({ seat: [0.4, 1.05, 0.2] }).issues.map((i) => i.code)).toContain('reach');
+  });
+});
+
+describe('sitting down and getting up, as drawn', () => {
+  const SEAT: V3 = [0, 0.51, -20];
+  const FRONT: V3 = [0, 0, -19.58];
+  const UNDER: V3 = [0, 0, -20];
+  const sit = (start: number, end?: number) => ({ clip: 'sit', start, ...(end === undefined ? {} : { end }), target: SEAT });
+  const walk = (start: number, to: V3) => ({ clip: 'walk', start, path: [to] });
+  // (REVIEW: 394, 401, 399 and 404 mm at once, and a second sit that was never drawn)
+  const CASES: Array<[name: string, at: V3, actions: object[], until: number]> = [
+    ['sits, then stands', UNDER, [sit(0, 2)], 4],
+    ['stands, then sits', UNDER, [sit(1.5)], 5],
+    ['sits, then walks', UNDER, [sit(0, 2), walk(3.2, [0, 0, -17])], 7],
+    ['walks, then sits', [0, 0, -23], [walk(0, UNDER), sit(4)], 7],
+    ['walks to the front of the seat, sits, walks on', [0, 0, -22.6], [walk(0, FRONT), sit(4, 6), walk(6, [0, 0, -17])], 10],
+    ['sits twice', UNDER, [sit(0, 1.5), sit(2.5, 4)], 5.5],
+    ['sits down for a moment, reaching', FRONT, [sit(1, 2.4), { clip: 'reach', start: 0.8, end: 3, target: [0.2, 0.9, -19] }], 4],
+  ];
+  it.each(CASES)('%s: no jump, no lost lock, the feet within the limits', { timeout: 120_000 }, (_name, at, actions, until) => {
+    const { report, plans } = runRuntime([{ character: 'operator-ops11', placement: { cast: 'a', at, rotationY: 0, actions: actions as never } }], {
+      envId: 'station-exterior',
+      until,
+      freshEvery: 30,
+    });
+    expect(report.discontinuities).toEqual([]);
+    expect(report.lockLoss.unexplained).toEqual([]);
+    expect(report.unmeasured).toEqual([]);
+    expect(report.pass).toBe(true);
+    expect(plans.a.issues.filter((i) => i.code.startsWith('sit'))).toEqual([]);
+    expect(plans.a.sits).toHaveLength(actions.filter((a) => (a as { clip: string }).clip === 'sit').length);
   });
 });

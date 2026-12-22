@@ -9,10 +9,12 @@
  *            where legacy arrived inside it; a root-turning action aimed at a moving target; a walk whose steps the
  *            legs cannot reach without crouching (a pelvis drop above maxDropFrac), or that no number of steps fits; a
  *            heading further from a planted foot than the hip turns (hipTwistMax); a change of speed (`pace`) without
- *            room for its ramp; a kneel or crouch that overlaps a walk
+ *            room for its ramp; a kneel or crouch that overlaps a walk or a sit; a sit that cannot be planned: no time to
+ *            sit down and get up again, no seat, or a seat that is not behind the character
  *   warning  an arrival moved by more than one frame (no `end` given); a corner cut by more than 0.25 m; turn steps
  *            slower than the turn; a change of speed more than 0.25 m away from its path point; a recoil without floor
- *            for its balance step
+ *            for its balance step; a sit that begins later or ends earlier than authored because of a walk, by more than
+ *            one frame
  *   note     a cruise speed changed by more than 2 % to keep the authored arrival; `animation.contact` (ignored)
  *
  * A pinned production keeps legacy locomotion 1.0.0 and only the pinned rules apply: legacy keeps contact model 1 and has
@@ -135,11 +137,15 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             if (iss.value > CORNER_CUT) push('warning', `${cast}: ${iss.detail}`);
             break;
           case 'acting-walk':
+          case 'sit-room':
             push('error', `${cast}: ${iss.detail}`);
             break;
           case 'turn-slow':
           case 'no-balance':
             if (iss.t <= end) push('warning', `${cast}: ${iss.detail}`);
+            break;
+          case 'sit-shift':
+            if (iss.value > frame && iss.t <= end) push('warning', `${cast}: ${iss.detail}`);
             break;
           case 'reach':
             // the plan already tried other step counts, a lower cruise and the short templates; a speed outside the

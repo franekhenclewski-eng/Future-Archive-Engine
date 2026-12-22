@@ -9,19 +9,12 @@
  * pairs of turn steps (reason `turn-step`) with equal shares of the turn, at most maxTurnInPlace each and as many as keep
  * every planted leg within hipTwistMax, and the heading turns at an even rate with the steps, later than authored. A
  * turn that lags its authored heading by more than SLOW_TURN is reported (`turn-slow`).
- *
- * Sitting: a `sit` action puts both feet on footprints in front of the seat, where the seated legs of the procedural body
- * reach the floor (posture.ts seatedLegs; both drawers use the same footprints, as everywhere). The seat holds the body:
- * the heading does not turn and no foot steps until the sit ends. Sitting down and standing up are not animated: at a sit
- * that starts or ends inside the shot the pose is cut, and the footprints on both sides of the cut say so (reason
- * `authored-step`, no footstep).
  */
 import { smoothstep } from '../../../core/math.js';
-import { seatedLegs } from '../posture.js';
-import { DEG, GRID_DT, fwd, headingTo, smoother, unwrapNear, wrap } from './frame.js';
+import { DEG, GRID_DT, headingTo, smoother, unwrapNear, wrap } from './frame.js';
 import { CARRY, FOLLOW, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, evenTurn, headingAt, headingRate, openTurn, release, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, NON_TURNING_CLIPS, PLAN_WALK, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
-import { addStance, footprintAt, issue, liftStance, never, other, riseFrom, standPrint, type Builder, type Seat } from './steps.js';
+import { addStance, issue, liftStance, other, riseFrom, standPrint, type Builder } from './steps.js';
 import type { PlanInput, ResolvedTarget, RootTrack, Side, V3 } from './types.js';
 import { pointKey } from './types.js';
 
@@ -363,60 +356,12 @@ function reportLag(b: Builder, pieces: readonly HeadingPiece[], demand: (t: numb
     });
 }
 
-/** The seat of a placement: its first `sit` action with a target (one seated posture per shot), for the procedural body. */
-export function seatOf(b: Builder, input: PlanInput): Seat | undefined {
-  const a = [...input.placement.actions].sort((p, q) => p.start - q.start).find((x) => x.clip === 'sit' && x.target !== undefined);
-  const at = a && input.targets[pointKey(a.target)];
-  if (!a || !at) return undefined; // (an unresolved target is reported where it is resolved)
-  if (at.kind !== 'static') {
-    issue(b, { code: 'moving-target', t: a.start, detail: `sit at ${a.start}s targets ${String(a.target)}, which is not a fixed place: a seat does not move`, value: 0 });
-    return undefined;
-  }
-  const { leg, foot } = input.drawers.procedural;
-  return { t0: a.start, t1: a.end ?? Infinity, y: at.position[1], leg: { hipHeight: leg.hipHeight, thigh: leg.thigh, shin: leg.shin, ankleHeight: foot.ankle }, height: input.body.height };
-}
-
-/** Both feet on new footprints around `pos` from t on, without a step (the start of the plan, or a cut of the pose). */
-function placeStanding(b: Builder, pos: V3, yaw: number, t: number, kind: 'stand' | 'seated'): void {
-  for (const side of ['L', 'R'] as const) {
-    const footprint = footprintAt(b, side, pos, yaw);
-    const last = b.last[side];
-    if (t <= 0) Object.assign(b.stances[last], { footprint, kind });
-    else {
-      liftStance(b, last, t, t, 0);
-      addStance(b, { side, footprint, hs: t, ff: t, ho: never(b), to: never(b), kind, contact: 'sole', reason: 'authored-step' }, 0);
-    }
-  }
-}
-
-/**
- * Standing or sitting at `pos` over [t0, t1): standFree, except while the character sits (see the head of this file). The
- * character sits in the first stretch of standing that its sit action overlaps; the next walk ends the sit.
- */
-export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, demand: (t: number) => number): void {
-  const { seat } = b;
-  const from = Math.max(t0, seat?.t0 ?? 0);
-  const to = Math.min(t1, seat?.t1 ?? 0);
-  if (!seat || seat.placed || to <= from) return standFree(b, pieces, pos, t0, t1, open, demand);
-  standFree(b, pieces, pos, t0, from, false, demand);
-  const yaw = headingAt(pieces, from);
-  const f = fwd(yaw);
-  const { footForward } = seatedLegs(seat.leg, seat.y - pos[1], seat.height);
-  placeStanding(b, [pos[0] + f[0] * footForward, pos[1], pos[2] + f[2] * footForward], yaw, from, 'seated');
-  pieces.push({ t0: from, fn: () => yaw });
-  const stays = open && to === t1;
-  seat.placed = { t0: from, t1: stays ? never(b) : to };
-  if (stays) return;
-  placeStanding(b, pos, yaw, to, 'stand');
-  standFree(b, pieces, pos, to, t1, open, demand);
-}
-
 /**
  * Standing at `pos` over [t0, t1): the heading follows the authored one (`demand`) within the hip range and turns in
  * steps beyond it. `t1` is the start of the next walk (a turn that would not end before it is cut short: the walk's start
  * turn takes over), or the horizon with `open` true. Pushes the heading pieces.
  */
-function standFree(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, demand: (t: number) => number): void {
+export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t1: number, open: boolean, demand: (t: number) => number): void {
   if (t1 <= t0) return;
   let ref = followFrom(pieces, demand, t0);
   pieces.push({ t0, fn: ref });

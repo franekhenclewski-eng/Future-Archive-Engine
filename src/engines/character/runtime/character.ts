@@ -540,6 +540,9 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     // feet that a clip deliberately takes off their plant (0..1 per foot): the kneeling leg, a squat on the toes
     // (legacy published contact only; the plan schedules every foot)
     const freed = { L: 0, R: 0 };
+    // how far the character sits: the plan's weight, which fades while it sits down and gets up; legacy: a state, fully
+    // seated inside [start, end)
+    const sitW = sample ? (sample.seat ?? 0) : seated && t >= sitAction!.start && (sitAction!.end === undefined || t < sitAction!.end) ? 1 : 0;
 
     for (const a of actions) {
       const w = weightOf(a, t);
@@ -683,22 +686,24 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       }
       if (target && IK_CLIPS.has(a.clip)) {
         // lean in when the target is beyond comfortable reach
-        const d = Math.hypot(target.x - rootPos[0], target.z - rootPos[2]);
+        // (from where the plan has the hips when it seats them behind the root)
+        const [hx, hz] = sample ? [sample.pelvis.offset[0] * sitW, sample.pelvis.offset[2] * sitW] : [0, 0];
+        const d = Math.hypot(target.x - rootPos[0] - hx, target.z - rootPos[2] - hz);
         lean = Math.max(lean, w * reachLeanFactor(d, H) * REACH_LEAN.max); // posture.ts: shared with Blender and staging
       }
     }
     // locomotion: the walk cycle (legacy: walking, or stepping while turning in place; plan: the upper body only)
     if (walk) pose = C.blendPose(pose, walk.pose, stepping);
-    // sitting is a state, not a transition: fully seated inside [start, end) (sitting down / standing up are not
-    // animated; the validator says so when a sit starts or ends inside a shot)
-    const sitW = sample ? (sample.seated ? 1 : 0) : seated && t >= sitAction!.start && (sitAction!.end === undefined || t < sitAction!.end) ? 1 : 0;
     if (seated) pose = C.seatedLayer(pose, seated, sitW);
     else if (sitW) {
       // the seat holds the pelvis level: a clip's pelvis rotation (the idle's weight shift from foot to foot) belongs to
       // a body on its feet, and applyPlanPose would put it into the spine
       pose = C.clonePose(pose);
-      pose.r.pelvis = [0, 0, 0];
+      const [px, py, pz] = pose.r.pelvis;
+      pose.r.pelvis = [px * (1 - sitW), py * (1 - sitW), pz * (1 - sitW)];
     }
+    // (sitting down and getting up, the trunk leans over the feet)
+    lean += sample?.lean ?? 0;
     // where the feet are expected on the floor (published for the foot-contact measurement): the plan's schedule, or
     // the legacy clip phase
     rig.root.userData.contact = sample ? { L: sample.feet.L.phase !== 'swing', R: sample.feet.R.phase !== 'swing' } : legacyContact(legacy!, freed);

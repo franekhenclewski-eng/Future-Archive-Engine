@@ -16,7 +16,7 @@ import { THREE, build, buildShot, harnessPlans, rigState, stateHash, type Harnes
 const FPS = 30;
 const FRAMES = 90;
 
-function worldOf(rig: ReturnType<typeof build>['rig'], joint: 'wristR' | 'wristL' | 'head') {
+function worldOf(rig: ReturnType<typeof build>['rig'], joint: 'wristR' | 'wristL' | 'shoulderR' | 'head') {
   return rig.joints[joint].getWorldPosition(new THREE.Vector3());
 }
 
@@ -109,6 +109,80 @@ describe('targets on another character are read at the same time (RC-5), locomot
     }
     expect(history, 'mm between the sequential and a fresh evaluation').toBe(0);
     expect(order, 'mm between the two orders of the cast').toBe(0);
+  });
+
+  // regression: one of two that aim at each other was read standing upright, with its arm down
+  describe('characters that aim at each other', () => {
+    const facing = (clip: 'point' | 'reach', casts: string[], radius: number, from: (i: number) => number = () => 0.2): HarnessCharacter[] =>
+      casts.map((cast, i) => {
+        const u = (i * 2 * Math.PI) / casts.length;
+        return {
+          character: ['operator-hale', 'ilse-maren', 'operator-ops11'][i],
+          placement: {
+            cast,
+            at: [Math.sin(u) * radius, 0, Math.cos(u) * radius],
+            rotationY: u + Math.PI,
+            actions: [{ clip, start: from(i), end: 3.5, target: `@${casts[(i + 1) % casts.length]}.hand` }],
+          },
+        };
+      });
+    /** where the arm is, and where it should be for the target as it is drawn now */
+    const miss = (s: ReturnType<typeof buildShot>, chars: HarnessCharacter[], i: number) => {
+      const rig = s.rigs[i];
+      const target = s.ctx.anchor(chars[i].placement.actions[0].target as string);
+      const shoulder = worldOf(rig, 'shoulderR');
+      const dir = target.clone().sub(shoulder).normalize();
+      const wrist = worldOf(rig, 'wristR');
+      return {
+        degrees: (wrist.clone().sub(shoulder).angleTo(dir) * 180) / Math.PI,
+        mm: wrist.distanceTo(target.clone().addScaledVector(dir, -rig.hands.R.reach * 0.92)) * 1000,
+      };
+    };
+
+    it.each([
+      ['a pair 1.6 m apart', ['a', 'b'], 0.8],
+      ['a pair 2.5 m apart', ['a', 'b'], 1.25],
+      ['a circle of three', ['a', 'b', 'c'], 1.0],
+    ] as const)('%s: every pointing arm is on its target', (_name, casts, radius) => {
+      const chars = facing('point', [...casts], radius);
+      const s = buildShot(chars, { horizon: 4 });
+      for (const t of [1, 2, 3]) {
+        s.step(t);
+        for (const i of casts.keys()) expect(miss(s, chars, i).degrees, `${casts[i]} at ${t} s`).toBeLessThan(2);
+      }
+    });
+
+    it('two hands that reach for each other meet', () => {
+      for (const radius of [0.5, 0.6]) {
+        const chars = facing('reach', ['a', 'b'], radius);
+        const s = buildShot(chars, { horizon: 4 });
+        for (const t of [1, 2, 3]) {
+          s.step(t);
+          for (const i of [0, 1]) expect(miss(s, chars, i).mm, `${2 * radius} m apart, ${'ab'[i]} at ${t} s`).toBeLessThan(60);
+        }
+      }
+    });
+
+    it('depend on the time alone, and nobody jumps when the other one begins or stops to aim back', { timeout: 60_000 }, () => {
+      for (const clip of ['point', 'reach'] as const) {
+        const chars = facing(clip, ['a', 'b', 'c'], 0.7, (i) => 0.2 + 0.7 * i);
+        chars[1].placement.actions[0].end = 2.5;
+        const opts = { horizon: 4, plans: harnessPlans(chars, { horizon: 4 }) };
+        const [seq, turned] = [buildShot(chars, opts), buildShot([...chars].reverse(), opts)];
+        let last: ReturnType<typeof state> | null = null;
+        let before: THREE.Vector3[] = [];
+        for (let f = 0; f <= 3.6 * 120; f++) {
+          const now = state(seq, f / 120);
+          const at = [...'abc'].map((c) => worldOf(now[c], 'wristR'));
+          if (last) at.forEach((p, i) => expect(p.distanceTo(before[i]) * 1000, `${clip}: ${'abc'[i]} at ${(f / 120).toFixed(3)} s`).toBeLessThan(45));
+          [last, before] = [now, at];
+          if (f % 48 === 30) {
+            expect(apart(now, state(turned, f / 120))).toBe(0);
+            expect(apart(now, state(buildShot(chars, opts), f / 120))).toBe(0);
+          }
+        }
+      }
+    });
   });
 
   it('a pointing arm aims at the hand as it is drawn in this frame', () => {
