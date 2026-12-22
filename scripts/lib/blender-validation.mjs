@@ -106,8 +106,8 @@ export const POC_COUNT = 25;
 /**
  * The vitest files with Blender- or artefact-gated tests (step V1), the number of gated tests in each, what those
  * need, and whether the test starts Blender itself (`runs`) or reads artefacts Blender made in this run (`reads`).
- * Every test file that skips without Blender is here and in the `blender` gate of verify-steps.mjs
- * (tests/blender-validation.test.ts finds them by their skip conditions).
+ * Every test file that looks for a Blender is here and in the `blender` gate of verify-steps.mjs
+ * (tests/blender-validation.test.ts finds them by their use of `findBlender`).
  */
 export const GATED_FILES = Object.freeze([
   { file: 'tests/cycles-blender5.test.ts', gated: 3, blender: 'runs', needs: 'Blender (role production); two tests also the MakeHuman assets', after: ['env'] },
