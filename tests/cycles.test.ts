@@ -540,9 +540,18 @@ describe('backend QC checks', () => {
 });
 
 describe('staging: reach', () => {
+  /** The testbed with the operator of S03 on his feet at the desk, as he was staged until he got his stool. */
+  const standingPress = (): ProductionSpec => {
+    const s = clone(loadTestbed());
+    const op = s.shots[2].characters.find((c) => c.cast === 'operator')!;
+    op.at = [0.8, 0, -4.45];
+    op.actions = op.actions.filter((a) => a.clip !== 'sit');
+    op.actions.find((a) => a.clip === 'press')!.target = [0.8, 0.815, -4.83];
+    return s;
+  };
+
   it('a standing press on a 0.79 m desk is out of reach with the measured rig, as the Cycles adapter reported', () => {
-    const spec = loadTestbed();
-    const issues = reachIssues(spec);
+    const issues = reachIssues(standingPress());
     // S03: the adapter measured the target 0.74 m from the shoulder against a 0.74 m reach and drew the fingertip
     // 75 mm short; the validator must not call that reachable
     expect(issues).toHaveLength(1);
@@ -551,13 +560,18 @@ describe('staging: reach', () => {
   });
 
   it('a target at standing height is within reach; moving the operator back is reported', () => {
-    const s = clone(loadTestbed());
+    const s = standingPress();
     const op = s.shots[2].characters.find((c) => c.cast === 'operator')!;
     const press = op.actions.find((a) => a.clip === 'press')!;
     press.target = [0.8, 1.15, -4.85];
     expect(reachIssues(s)).toEqual([]);
     op.at = [0.8, 0, -3.9];
     expect(reachIssues(s)).toHaveLength(1);
+  });
+
+  it('the seated operator of the testbed reaches the key', () => {
+    expect(loadTestbed().shots[2].characters.some((c) => c.actions.some((a) => a.clip === 'sit'))).toBe(true);
+    expect(reachIssues(loadTestbed())).toEqual([]);
   });
 
   it('uses the neutral-pose reference measurements per identity', () => {
