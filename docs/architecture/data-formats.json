@@ -1,0 +1,549 @@
+{
+  "$comment": "Registry of FAE's data formats (Stage III Part VI (global stage 4), X18; docs/architecture/CROSS_STAGE_WEAKNESSES.md W6). formats: every fae.<area>[.<name>]/<n> id that src/**/*.{ts,py} names, with the file that holds it as a code literal (owner, and its constant if any), the files that write it and the files that read it. kind: document (a file or a printed report carrying the id), key (a tag inside a content key or fingerprint), contract (the version of an input the engine accepts), prose (named in comments only). An id written in Python needs a TypeScript reader that names it, or uncheckedByReader with the reason. conventions: the other ways FAE versions a format. tests/data-formats.test.ts checks this file against the source tree.",
+  "formats": [
+    {
+      "id": "fae.architecture-map/1",
+      "kind": "document",
+      "owner": "src/cli/architecture-map.ts",
+      "constant": "MAP_SCHEMA",
+      "writers": [
+        "src/cli/architecture-map.ts"
+      ],
+      "readers": [
+        "src/cli/architecture-map.ts"
+      ],
+      "what": "The generated architecture map (docs/architecture/architecture-map.json): units, imports between them, engines and their activation, the production closure and the data formats; --check compares the committed copy."
+    },
+    {
+      "id": "fae.catalogue/1",
+      "kind": "document",
+      "owner": "src/pipeline/catalogue.ts",
+      "constant": "CATALOGUE_SCHEMA",
+      "writers": [
+        "src/pipeline/catalogue.ts"
+      ],
+      "readers": [
+        "src/pipeline/catalogue.ts"
+      ],
+      "what": "A project's catalogue of film versions, their states and outputs."
+    },
+    {
+      "id": "fae.character-detail.body-export/1",
+      "kind": "document",
+      "owner": "src/engines/character-detail/blender/body_export.py",
+      "constant": "SCHEMA",
+      "writers": [
+        "src/engines/character-detail/blender/body_export.py"
+      ],
+      "readers": [
+        "src/engines/character-detail/hair/torso.ts"
+      ],
+      "what": "The upper body exported from a generated body in Blender: the hair torso collider."
+    },
+    {
+      "id": "fae.character-detail.cache/1",
+      "kind": "key",
+      "owner": "src/engines/character-detail/cache.ts",
+      "constant": "DETAIL_CACHE_SCHEMA",
+      "writers": [
+        "src/engines/character-detail/cache.ts"
+      ],
+      "readers": [],
+      "what": "The tag of a character-detail evaluation cache key."
+    },
+    {
+      "id": "fae.character-detail.head-export/1",
+      "kind": "document",
+      "owner": "src/engines/character-detail/blender/head_export.py",
+      "constant": "SCHEMA",
+      "writers": [
+        "src/engines/character-detail/blender/head_export.py"
+      ],
+      "readers": [
+        "src/engines/character-detail/head-export.ts",
+        "src/engines/character-detail/visibility.ts"
+      ],
+      "what": "Head, eye, teeth, tongue and hair geometry exported from a generated body in Blender (output/_detail/head/<name>.json)."
+    },
+    {
+      "id": "fae.character-detail.identity/1",
+      "kind": "key",
+      "owner": "src/engines/character-detail/identity.ts",
+      "constant": "IDENTITY_SCHEMA",
+      "writers": [
+        "src/engines/character-detail/identity.ts"
+      ],
+      "readers": [],
+      "what": "The tag of a character-detail identity hash."
+    },
+    {
+      "id": "fae.character-detail.scalp-fixture/1",
+      "kind": "document",
+      "owner": "src/engines/character-detail/hair/scalp.ts",
+      "constant": "SCALP_FIXTURE_SCHEMA",
+      "writers": [
+        "src/engines/character-detail/hair/scalp.ts"
+      ],
+      "readers": [
+        "src/engines/character-detail/hair/scalp.ts"
+      ],
+      "what": "A committed scalp fixture, reduced from a real head export."
+    },
+    {
+      "id": "fae.character-detail.timeline/1",
+      "kind": "key",
+      "owner": "src/engines/character-detail/timeline.ts",
+      "constant": "TIMELINE_SCHEMA",
+      "writers": [
+        "src/engines/character-detail/timeline.ts"
+      ],
+      "readers": [],
+      "what": "The tag of a timeline sequence content key."
+    },
+    {
+      "id": "fae.character-detail.torso-surface/1",
+      "kind": "document",
+      "owner": "src/engines/character-detail/hair/torso.ts",
+      "constant": "TORSO_SURFACE_SCHEMA",
+      "writers": [
+        "src/engines/character-detail/hair/torso.ts"
+      ],
+      "readers": [
+        "src/engines/character-detail/hair/torso.ts"
+      ],
+      "what": "A stored torso surface (radii rounded to 0.1 mm)."
+    },
+    {
+      "id": "fae.character-detail.visibility-groundtruth/1",
+      "kind": "document",
+      "owner": "src/engines/character-detail/visibility.ts",
+      "constant": null,
+      "writers": [
+        "src/engines/character-detail/visibility.ts"
+      ],
+      "readers": [],
+      "what": "Blender ray-cast visibility ground truth per state and view."
+    },
+    {
+      "id": "fae.character-detail.visibility-proxies/1",
+      "kind": "document",
+      "owner": "src/engines/character-detail/visibility.ts",
+      "constant": null,
+      "writers": [
+        "src/engines/character-detail/visibility.ts"
+      ],
+      "readers": [],
+      "what": "Head visibility proxies measured on head exports."
+    },
+    {
+      "id": "fae.character.dependencies/1",
+      "kind": "document",
+      "owner": "src/pipeline/character-plan.ts",
+      "constant": "CHARACTER_DEPENDENCIES_SCHEMA",
+      "writers": [
+        "src/pipeline/character-plan.ts"
+      ],
+      "readers": [],
+      "what": "The dependency record of a production's characters, part of the character plan."
+    },
+    {
+      "id": "fae.character.plan/1",
+      "kind": "document",
+      "owner": "src/pipeline/character-plan.ts",
+      "constant": "CHARACTER_PLAN_SCHEMA",
+      "writers": [
+        "src/pipeline/character-plan.ts",
+        "src/pipeline/character-qc.ts"
+      ],
+      "readers": [
+        "src/pipeline/character-qc.ts"
+      ],
+      "what": "The visibility, level-of-detail and dependency plan of a production's characters (a validation record). With FAE_CHARACTER_DETAIL=validation, QC records a run's plans under `detail` of runs/<runId>/characters.json (character-qc.ts), and `character.ts plan` prints them."
+    },
+    {
+      "id": "fae.character.preparation/1",
+      "kind": "document",
+      "owner": "src/pipeline/character-production.ts",
+      "constant": "CHARACTER_PREPARATION_SCHEMA",
+      "writers": [
+        "src/pipeline/character-production.ts"
+      ],
+      "readers": [],
+      "what": "The record of a run's character preparation: each cast member resolved into a character production contract. The render stage writes it to runs/<runId>/characters.json (evidence); in validation mode QC rewrites that file with the plans under `detail`."
+    },
+    {
+      "id": "fae.character.production/1",
+      "kind": "document",
+      "owner": "src/engines/character/production-contract.ts",
+      "constant": "CHARACTER_PRODUCTION_SCHEMA",
+      "writers": [
+        "src/engines/character/production-contract.ts"
+      ],
+      "readers": [],
+      "what": "The character production contract of a drawn character (also a tag of its content key)."
+    },
+    {
+      "id": "fae.continuity.facts/1",
+      "kind": "document",
+      "owner": "src/pipeline/continuity.ts",
+      "constant": "CONTINUITY_FACTS_SCHEMA",
+      "writers": [
+        "src/pipeline/continuity.ts"
+      ],
+      "readers": [],
+      "what": "Per shot, the value of every attribute a cut has to carry (continuityFacts)."
+    },
+    {
+      "id": "fae.continuity/1",
+      "kind": "document",
+      "owner": "src/pipeline/continuity.ts",
+      "constant": "CONTINUITY_SCHEMA",
+      "writers": [
+        "src/cli/continuity.ts"
+      ],
+      "readers": [
+        "src/pipeline/character-qc.ts"
+      ],
+      "what": "output/<id>/qc/continuity.json, written by `npx tsx src/cli/continuity.ts <id> --resolve`; a run's QC check `continuity` merges its set hashes and poses only when its schema, specHash and runtime bundle equal the run's."
+    },
+    {
+      "id": "fae.deformation.c10-measure/1",
+      "kind": "document",
+      "owner": "src/engines/deformation/blender/rig_tool.py",
+      "constant": null,
+      "writers": [
+        "src/engines/deformation/blender/rig_tool.py"
+      ],
+      "readers": [],
+      "what": "c10-blender.json: Blender's C10 re-measure of a deformation run.",
+      "uncheckedByReader": "src/cli/deformation.ts (`measure`) writes the file through Blender and reads its measures back in the same command; it does not name or check the schema."
+    },
+    {
+      "id": "fae.deformation.motion-track/2",
+      "kind": "document",
+      "owner": "src/cli/deformation.ts",
+      "constant": null,
+      "writers": [
+        "src/cli/deformation.ts"
+      ],
+      "readers": [],
+      "what": "The per-body report of deforming a motion track (src/cli/deformation.ts)."
+    },
+    {
+      "id": "fae.deformation.output/1",
+      "kind": "document",
+      "owner": "src/engines/deformation/contracts.ts",
+      "constant": "DEFORMATION_OUTPUT_SCHEMA",
+      "writers": [
+        "src/engines/deformation/run.ts"
+      ],
+      "readers": [
+        "src/engines/deformation/contracts.ts",
+        "src/engines/deformation/run.ts"
+      ],
+      "what": "The renderer-independent deformation output: corrected positions per pose, diagnostics, fingerprint."
+    },
+    {
+      "id": "fae.deformation.pose-space/1",
+      "kind": "document",
+      "owner": "src/engines/deformation/correctives/pose-space.ts",
+      "constant": "POSE_SPACE_SCHEMA",
+      "writers": [
+        "src/engines/deformation/correctives/pose-space.ts"
+      ],
+      "readers": [
+        "src/engines/deformation/correctives/pose-space.ts"
+      ],
+      "what": "A trained pose-space corrective model."
+    },
+    {
+      "id": "fae.deformation.rig-export/1",
+      "kind": "document",
+      "owner": "src/engines/deformation/blender/rig_tool.py",
+      "constant": null,
+      "writers": [
+        "src/engines/deformation/blender/rig_tool.py"
+      ],
+      "readers": [
+        "src/engines/deformation/rig-export.ts"
+      ],
+      "what": "rig.json + rig.bin: bones, parents, rest matrices, skin weights, bind positions, faces and posed bone matrices of a generated body.",
+      "note": "readRigExport (src/engines/deformation/rig-export.ts) stamps RIG_EXPORT_SCHEMA on what it returns and does not compare the file's schema field with it (an X18 finding)."
+    },
+    {
+      "id": "fae.deformation/1",
+      "kind": "key",
+      "owner": "src/engines/deformation/contracts.ts",
+      "constant": "DEFORMATION_CONTRACT",
+      "writers": [
+        "src/engines/deformation/fingerprint.ts"
+      ],
+      "readers": [],
+      "what": "The deformation contract tag in a deformation fingerprint."
+    },
+    {
+      "id": "fae.delivery/1",
+      "kind": "document",
+      "owner": "src/pipeline/deliver.ts",
+      "constant": "DELIVERY_PACKAGE_SCHEMA",
+      "writers": [
+        "src/pipeline/deliver.ts"
+      ],
+      "readers": [
+        "src/pipeline/deliver.ts",
+        "src/cli/commands/deliver.ts"
+      ],
+      "what": "The manifest of a delivery package of one approved version."
+    },
+    {
+      "id": "fae.frames/2",
+      "kind": "document",
+      "owner": "src/lib/media/frames.ts",
+      "constant": "FRAME_SCHEMA",
+      "writers": [
+        "src/lib/media/frames.ts"
+      ],
+      "readers": [
+        "src/lib/media/frames.ts"
+      ],
+      "what": "frames.json: the manifest of a shot's kept frames: the render key and, per frame, its SHA-256, size and run (ADR-037)."
+    },
+    {
+      "id": "fae.jobs/1",
+      "kind": "document",
+      "owner": "src/pipeline/stages/render.ts",
+      "constant": null,
+      "writers": [
+        "src/pipeline/stages/render.ts"
+      ],
+      "readers": [],
+      "what": "runs/<runId>/jobs.json: the render stage's jobs of a run (evidence only)."
+    },
+    {
+      "id": "fae.motion.track/1",
+      "kind": "document",
+      "owner": "src/engines/motion/track.ts",
+      "constant": "MOTION_TRACK_SCHEMA",
+      "writers": [
+        "src/engines/motion/scenario.ts",
+        "src/cli/motion.ts"
+      ],
+      "readers": [],
+      "what": "Per-frame bone matrices, contacts, attachments and stage records of a motion scenario (output/_motion/<variant>/track.json)."
+    },
+    {
+      "id": "fae.output/1",
+      "kind": "document",
+      "owner": "src/pipeline/catalogue.ts",
+      "constant": "OUTPUT_MANIFEST_SCHEMA",
+      "writers": [
+        "src/pipeline/catalogue.ts"
+      ],
+      "readers": [],
+      "what": "The manifest.json of one catalogued output version: project, title and every file with its sha256 and size."
+    },
+    {
+      "id": "fae.physics.benchmarks/1",
+      "kind": "document",
+      "owner": "src/cli/physics.ts",
+      "constant": null,
+      "writers": [
+        "src/cli/physics.ts"
+      ],
+      "readers": [],
+      "what": "Physics benchmark report (`--write`)."
+    },
+    {
+      "id": "fae.physics.character-run/1",
+      "kind": "document",
+      "owner": "src/engines/physics/character-run.ts",
+      "constant": null,
+      "writers": [
+        "src/engines/physics/character-run.ts"
+      ],
+      "readers": [],
+      "what": "The report of one character physics run: proxies, balance and two ragdoll simulations with their QC."
+    },
+    {
+      "id": "fae.physics.character-runs/1",
+      "kind": "document",
+      "owner": "src/cli/physics.ts",
+      "constant": null,
+      "writers": [
+        "src/cli/physics.ts"
+      ],
+      "readers": [],
+      "what": "Character physics runs report (`--write`)."
+    },
+    {
+      "id": "fae.physics.dressed-poses/1",
+      "kind": "document",
+      "owner": "src/engines/physics/blender/export_dressed.py",
+      "constant": null,
+      "writers": [
+        "src/engines/physics/blender/export_dressed.py",
+        "src/engines/physics/garment/synthetic.ts"
+      ],
+      "readers": [
+        "src/engines/physics/garment/dressed.ts"
+      ],
+      "what": "A dressed character exported from Blender per pose (synthetic.ts writes test bodies of the same format)."
+    },
+    {
+      "id": "fae.physics.foot-anchoring/1",
+      "kind": "document",
+      "owner": "src/cli/physics.ts",
+      "constant": null,
+      "writers": [
+        "src/cli/physics.ts"
+      ],
+      "readers": [],
+      "what": "Foot anchoring report (`--write`)."
+    },
+    {
+      "id": "fae.physics.garment-benchmarks/1",
+      "kind": "document",
+      "owner": "src/cli/physics.ts",
+      "constant": null,
+      "writers": [
+        "src/cli/physics.ts"
+      ],
+      "readers": [],
+      "what": "Garment benchmark report (`--write`)."
+    },
+    {
+      "id": "fae.physics.garment-regressions/1",
+      "kind": "document",
+      "owner": "src/cli/physics.ts",
+      "constant": null,
+      "writers": [
+        "src/cli/physics.ts"
+      ],
+      "readers": [],
+      "what": "Garment regression report (`--write`)."
+    },
+    {
+      "id": "fae.physics.garment-result/1",
+      "kind": "document",
+      "owner": "src/engines/physics/garment/contracts.ts",
+      "constant": "GARMENT_RESULT_SCHEMA",
+      "writers": [
+        "src/engines/physics/garment/run.ts"
+      ],
+      "readers": [
+        "src/engines/physics/garment/run.ts"
+      ],
+      "what": "A cached garment result."
+    },
+    {
+      "id": "fae.physics.garment/1",
+      "kind": "contract",
+      "owner": "src/engines/physics/garment/contracts.ts",
+      "constant": "GARMENT_CONTRACT",
+      "writers": [],
+      "readers": [
+        "src/engines/physics/garment/contracts.ts"
+      ],
+      "what": "The version of the garment specs the physics engine accepts (also a tag of a garment fingerprint)."
+    },
+    {
+      "id": "fae.physics.world/1",
+      "kind": "prose",
+      "owner": null,
+      "constant": null,
+      "writers": [],
+      "readers": [],
+      "what": "The physics world contract as three comments name it.",
+      "note": "No code writes this id: the world spec's schema field holds PHYSICS_CONTRACT ('1.0.0', SemVer, src/engines/physics/contracts.ts). Named only in comments of foot-contact.ts, garment/contracts.ts and garment/equipment.ts (an X18 finding)."
+    },
+    {
+      "id": "fae.preflight/1",
+      "kind": "document",
+      "owner": "src/pipeline/preflight.ts",
+      "constant": null,
+      "writers": [
+        "src/pipeline/preflight.ts"
+      ],
+      "readers": [],
+      "what": "The report of one preflight (output/<id>/runs/<runId>/preflight.json, `fae preflight --json`)."
+    },
+    {
+      "id": "fae.production.plan/1",
+      "kind": "document",
+      "owner": "src/pipeline/production-plan.ts",
+      "constant": "PRODUCTION_PLAN_SCHEMA",
+      "writers": [
+        "src/pipeline/production-plan.ts"
+      ],
+      "readers": [],
+      "what": "A spec's scenes, sequences and, per shot, each item the shot defines with its value and source (ADR-047)."
+    },
+    {
+      "id": "fae.render-config/1",
+      "kind": "document",
+      "owner": "src/pipeline/render-config.ts",
+      "constant": "RENDER_CONFIG_SCHEMA",
+      "writers": [
+        "src/pipeline/render-config.ts"
+      ],
+      "readers": [],
+      "what": "runs/<runId>/render-config.json: every setting of a run with where its value came from (ADR-042)."
+    },
+    {
+      "id": "fae.render-report/1",
+      "kind": "document",
+      "owner": "src/pipeline/journal.ts",
+      "constant": "RENDER_REPORT_SCHEMA",
+      "writers": [
+        "src/pipeline/journal.ts"
+      ],
+      "readers": [],
+      "what": "runs/<runId>/render-report.json (ADR-043)."
+    },
+    {
+      "id": "fae.visual-evidence/1",
+      "kind": "document",
+      "owner": "src/pipeline/visual-evidence.ts",
+      "constant": "VISUAL_EVIDENCE_SCHEMA",
+      "writers": [
+        "src/pipeline/visual-evidence.ts"
+      ],
+      "readers": [
+        "src/pipeline/visual-evidence.ts"
+      ],
+      "what": "A visual-evidence register: entries and the reasons for kinds of evidence it has none of."
+    }
+  ],
+  "conventions": [
+    {
+      "name": "run state schema",
+      "file": "src/pipeline/state.ts",
+      "match": "schema?: 2;",
+      "what": "state.json of a production: a numeric schema field."
+    },
+    {
+      "name": "spec schemaVersion",
+      "file": "src/core/schema.ts",
+      "match": "schemaVersion: z.literal(SCHEMA_VERSION)",
+      "what": "project.json: an integer schemaVersion (SCHEMA_VERSION)."
+    },
+    {
+      "name": "scene contractVersion",
+      "file": "src/core/scene-contract.ts",
+      "match": "contractVersion: z.literal(SCENE_CONTRACT_VERSION)",
+      "what": "The scene contract both renderers read: a SemVer contractVersion (SCENE_CONTRACT_VERSION)."
+    },
+    {
+      "name": "character library schema",
+      "file": "src/engines/character/identity.ts",
+      "match": "schema: 2,",
+      "what": "The exported character library: a numeric schema field, checked by src/engines/cycles/blender/builder.py."
+    },
+    {
+      "name": "character library schema (Blender reader)",
+      "file": "src/engines/cycles/blender/builder.py",
+      "match": "data.get('schema') == 2",
+      "what": "The Blender builder refuses a character library of another schema."
+    }
+  ]
+}

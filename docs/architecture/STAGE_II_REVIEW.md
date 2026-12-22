@@ -88,7 +88,8 @@ line), *read* (file and line), *judgement*. Register rows (W…) are in
   `grep -hoE "from '\.\./[^']+'" src/engines/character/system/*.ts | sort -u` *, then the same for the five files)*
   → W10 (the system leans on the internal Stage 1 rig's data files).
 - Judgement: the TypeScript contract is clear but very wide (155 names, one version for two systems); the cheapest
-  improvement is the surface fixture of X18, not a split.
+  improvement is the surface fixture of X18, not a split. (X18 added it since: `tests/engine-surface.test.ts`, merged
+  `6194be8`; W7 FIXED.)
 
 ## Data flow and orchestration
 
@@ -100,7 +101,8 @@ line), *read* (file and line), *judgement*. Register rows (W…) are in
   preparation (`ensureGeneratedBodies`), and X2's unified preparation (`src/pipeline/character-production.ts`) is not
   called by any run yet. *(measured, M2: not reached)* → W32.
 - Judgement: orchestration of internal Stage 2 outside a production is a set of commands, which suits validation work;
-  inside a production it needs the one preparation step X17 wires.
+  inside a production it needs the one preparation step X17 wires. (X17 wired it since, merged `a9322ab`: one
+  `prepareCharacters` call per run, recorded as `characters.json`; W32 FIXED.)
 
 ## Resource and asset management
 
@@ -170,6 +172,9 @@ open defects CF14, CF15.
   architecture question; nothing was generated for this review.
 - The appearance runner's cost: not measured again.
 - The correctness of the anthropometric tables: a domain question settled by internal Stage 2's calibration tests.
-- Pending: X17 (one preparation per run, the production reuse rule, the strict keys of W19) changes "Integration with
-  internal Stage 1" and "Data flow and orchestration"; X18 (boundary repair, surface fixture, Python table) changes
-  "Public contracts and dependency boundaries"; completed by X20 on the final state.
+- Completed after `a776401` (X20, re-checked at `7beda4a`): X17 (merged `a9322ab`) wired one preparation per run
+  (W32 FIXED), which changes "Integration with internal Stage 1" and "Data flow and orchestration"; the production
+  reuse rule (W12) and the strict keys (W19) were outside its plan and stay open with their owners. X18 (merged
+  `6194be8`) made the boundary repair (W3 FIXED), the surface fixture (W7 FIXED) and the Python table (W11 PARTIAL),
+  which changes "Public contracts and dependency boundaries". The rows above keep their `a776401` measurements; the
+  register carries each row's current status.

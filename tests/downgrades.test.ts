@@ -96,6 +96,23 @@ describe('downgradesOf', () => {
     expect(kinds(downgradesOf(config({ audio: 'none' }), { narration: { provider: 'none', override: false, tiers: [], production: false }, finalProviders }))).toEqual(['audio-none']);
   });
 
+  // Regression (scenario H, 2026-12-21): a final run of a kokoro spec with no narration line reported the blocking
+  // downgrade "narration-scratch: kokoro → kokoro (no voice) (the narration fell back to a scratch voice)", although no
+  // voice was made at all. A film with no narration has no narration downgrade; QC's narration check reports it.
+  it('a film with no narration line has no narration downgrade: it made no voice, scratch or other', () => {
+    const kokoro = twoShotSpec({}, { voice: { ...twoShotSpec().voice, provider: 'kokoro', voice: 'af_heart' } });
+    const finalProviders = ['kokoro', 'file'];
+    const list = downgradesOf(config({}, kokoro), { narration: { provider: 'kokoro', override: false, tiers: [], production: false }, finalProviders });
+    expect(list).toEqual([]);
+    // so the downgrades check passes at final; the film stays blocked by the narration check alone ("film has no narration")
+    const check = downgradesCheck('final', list);
+    expect(check.status).toBe('pass');
+    expect(check.blocksProduction).toBeFalsy();
+    // nor with the provider overridden for the run: --narration flite over a spec with no line speaks nothing either
+    const flite = { provider: 'flite', override: true, tiers: [], production: false };
+    expect(kinds(downgradesOf(config({ quality: 'draft', narration: 'flite' }, kokoro), { narration: flite, finalProviders }))).toEqual(['quality-tier']);
+  });
+
   it('a film without sound, with the reason given', () => {
     expect(downgradesOf(config({ audio: 'none' }), { audioReason: 'requested with --audio none' })).toEqual([
       { kind: 'audio-none', requested: 'mix', used: 'none', reason: 'requested with --audio none' },

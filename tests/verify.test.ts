@@ -13,6 +13,7 @@ import {
   GIT_DELETED_FILES_ARGS,
   GIT_STATUS_ARGS,
   GIT_TREE_FILES_ARGS,
+  GRAPHIFY_LEDGER,
   GRAPHIFY_NOT_CHECKED,
   READ_BY_STEPS,
   RENDER_NOT_RUN,
@@ -29,6 +30,7 @@ import {
   gatedSkips,
   gitDiffNamesArgs,
   githubRepo,
+  graphifyLedgerClause,
   localVerdict,
   markdownSummary,
   nodeSatisfies,
@@ -61,7 +63,7 @@ import { copyListedFiles, endRunning, fingerprints, removeScratch, run as runCom
 
 const ROOT = path.join(import.meta.dirname, '..');
 /** The files scripts/verify.mjs loads: what a scratch copy of it needs. */
-const VERIFY_SCRIPTS = ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs', 'scripts/lib/audit-signatures.mjs'];
+const VERIFY_SCRIPTS = ['scripts/verify.mjs', 'scripts/lib/verify-steps.mjs', 'scripts/lib/verify-run.mjs', 'scripts/lib/audit-signatures.mjs', 'scripts/lib/graphify-ledger.mjs'];
 const tracked = () => execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
 const tiers = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/tiers.json'), 'utf8')) as { heavy: Record<string, string> };
 
@@ -248,6 +250,38 @@ describe('npm run verify: the local verdict', () => {
   it('the Graphify verdict is never a pass', () => {
     expect(GRAPHIFY_NOT_CHECKED).toBe('not checked by this script (agent step)');
     expect(GRAPHIFY_NOT_CHECKED).not.toMatch(/\bpass/);
+  });
+
+  it('P3 and the Graphify verdict name what the ledger records for the commit, from its text alone, never a pass', () => {
+    const ledger = fs.readFileSync(path.join(ROOT, GRAPHIFY_LEDGER), 'utf8');
+    const open = String.raw`open claims \d+ \(high-risk \d+, severity unknown \d+\)`;
+    // a recorded review: review 3 of pull request 18 looked only at what changed since review 2, so it is partial
+    expect(graphifyLedgerClause(ledger, '1e26298aa271e3bfd2815c38f28ed3f4a30e53a6')).toMatch(
+      new RegExp(String.raw`^ledger: review of \x601e26298\x60 recorded \(pull request 18, review 3; coverage partial; 2 findings\); ${open}$`),
+    );
+    // negative control: a commit with no review recorded is named as such, never as reviewed
+    expect(graphifyLedgerClause(ledger, '0000000')).toMatch(new RegExp(String.raw`^ledger: no review of \x600000000\x60 recorded; ${open}$`));
+    expect(graphifyLedgerClause('', 'abcdef0')).toBe('ledger: no review of `abcdef0` recorded; open claims 0 (high-risk 0, severity unknown 0)');
+    // a ledger that cannot be read, or a value the parser refuses, says so instead of ending verify
+    expect(graphifyLedgerClause(null, '0000000')).toBe(`ledger: ${GRAPHIFY_LEDGER} could not be read`);
+    expect(graphifyLedgerClause(ledger, 'HEAD')).toMatch(/^ledger: not read \(.*not a SHA/);
+    for (const c of [graphifyLedgerClause(ledger, '1e26298'), graphifyLedgerClause(ledger, '0000000'), graphifyLedgerClause(null, '0000000')]) {
+      expect(c).not.toMatch(/\bpass|complete\b/i);
+      const md = markdownSummary({
+        tier: 'preflight',
+        head: { short: '1e26298', branch: null },
+        startedAt: '2026-12-20 18:00:00',
+        durationMs: 1000,
+        machine: { cpus: 4, load1Start: 0, load1End: 0 },
+        tools: {},
+        steps: [{ id: 'P3', title: 'Graphify review for the HEAD commit (agent step)', required: false, status: 'not-run', reason: `agent step; ${c}`, durationMs: 0 }],
+        tests: null,
+        verdicts: { local: { line: 'pass' }, ci: { line: 'not checked' }, graphify: { line: `${GRAPHIFY_NOT_CHECKED} — read the review; ${c}` } },
+        warnings: [],
+        reportPath: 'output/verify/x.json',
+      });
+      expect(md).not.toMatch(/Graphify[^\n]*\bpass/);
+    }
   });
 });
 
@@ -1604,6 +1638,8 @@ describe('npm run verify: the script in a scratch repository (--preflight)', () 
       const quiet = verify();
       expect(quiet.status, String(quiet.stderr)).toBe(0);
       expect(e1(String(quiet.stdout))).toMatch(/\| pass \| yes \|.*HEAD and git status --porcelain unchanged \(0 entries\)/);
+      // the Graphify line names what the ledger records, here that it could not be read: never a pass
+      expect(String(quiet.stdout)).toMatch(/\*\*Graphify for HEAD:\*\* .*; ledger: docs\/reviews\/GRAPHIFY_LEDGER\.md could not be read/);
 
       // a commit meanwhile: the tree is clean at both ends, but the steps ran on two commits
       const before = git('rev-parse', '--short=7', 'HEAD').trim();

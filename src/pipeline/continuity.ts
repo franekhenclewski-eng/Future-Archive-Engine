@@ -37,7 +37,8 @@
  *            `warn`: a review item is for a person and moves no verdict (a warning would need the owner's agreement, as
  *            it would add one to films that pass today).
  *
- * Production QC does not run the check yet: the hook belongs to the run wiring (CONTINUITY.md, "Path to production").
+ * Production QC runs the check over the run's shot states with the models the render stage passed to the runtime
+ * (src/pipeline/character-qc.ts `runContinuity`; CONTINUITY.md, "In production QC").
  */
 import type { ProductionSpec, ShotSpec } from '../core/schema.js';
 import { sampleTrack } from '../core/math.js';

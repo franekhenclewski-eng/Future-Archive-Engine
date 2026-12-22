@@ -247,7 +247,10 @@ The two Parts' pile numbers are not comparable one to one:
   - A Jolt world uses about 19.4 MB of the fixed 128 MB heap, whatever the scene.
   - Loading the module adds about 385 MB of RSS (Rapier: 22 MB).
 - **Recovery.** The Jolt adapter refuses 4 of 4 kinds of corrupt snapshot with an error. The Rapier adapter refuses 1
-  of 4; the other three end in a `TypeError`. In every case the next fresh run was identical on both engines.
+  of 4; the other three end in a `TypeError`. In every case the next fresh run was identical on both engines. Since
+  the follow-up of P18-2 the Rapier adapter also refuses another world's snapshot (`does not belong to`): 2 of 4; a
+  cut snapshot and flipped solver bytes still end in a `TypeError`. Each adapter also refuses the other solver's
+  snapshot (`not a jolt snapshot`, `not a rapier snapshot`).
 - **Integration.** At `63486f1`, the adapter was 1123 lines (931 of code) against Rapier's 556 (506). Jolt refuses 5
   of the 15 FAE scenarios (c2, e1, e2, f1, f2).
 
@@ -296,7 +299,7 @@ the Part I record and is left as it is. The adapter uses the binding's name.
 
 | candidate | Part I verdict | after Part VI |
 | --- | --- | --- |
-| Rapier 0.21 | Adopt | Unchanged: the default solver of every path. The comparison found limits of its default path. They are recorded, not changed: speeds silently capped at 400 m/s, a CCD flag with no measured effect, P02 reading its engine-reported penetration, and `restore()` without snapshot validation ([ADR-034](adr/ADR-034-jolt-adoption.md), Consequences). |
+| Rapier 0.21 | Adopt | Unchanged: the default solver of every path. The comparison found limits of its default path. They are recorded; only the last is partly changed: speeds silently capped at 400 m/s, a CCD flag with no measured effect, P02 reading its engine-reported penetration, and `restore()` without snapshot validation ([ADR-034](adr/ADR-034-jolt-adoption.md), Consequences; since the follow-up of P18-2 it refuses another world's or another solver's snapshot, but not cut or corrupted solver bytes). |
 | Jolt 1.1.2 | Evaluate further; second adapter candidate | **Adopted through an isolated adapter** (Section 6.4, outcome 1): an optional, opt-in second rigid-body solver, chosen by name. It is not a production solver; production use needs the conditions of [ADR-034](adr/ADR-034-jolt-adoption.md#changing-a-default) and the owner's approval. |
 | MuJoCo 4.1, Blender cloth | Evaluate further | unchanged; not re-tested in Part VI |
 | PyBullet, cannon-es, ammo.js, PhysX, Chaos, Havok | Reject or defer | unchanged; not re-tested in Part VI |

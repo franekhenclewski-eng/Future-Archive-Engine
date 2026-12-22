@@ -1,12 +1,15 @@
 /**
- * Kept Three.js frames through a shot render (src/pipeline/shot-render.ts, renderShotFrames; ADR-037): an aborted shot
- * resumes from its recorded frames and encodes to the same intermediate as an uninterrupted render, the overlap canary
- * (both branches), the determinism canary of a selected-frame re-render, failed-frame records, the retention refusal of
- * `--frames a-b`, the resume-capability gate, stale frames, and how the Cycles render reads Blender's progress lines.
+ * Kept Three.js frames through a shot render (ADR-037): `renderOneShot` of src/pipeline/shot-render.ts with the
+ * Three.js backend, and `renderShotFrames` of src/engines/render/host/render-shot.ts, which that backend calls
+ * (src/pipeline/render-backends/threejs.ts). Covered: an aborted shot resumes from its recorded frames and encodes to
+ * the same intermediate as an uninterrupted render, a streamed shot (`--frames none`) encodes with the arguments of the
+ * encode from kept frames and gives the same intermediate, the overlap canary (both branches), the determinism canary of a
+ * selected-frame re-render, failed-frame records, the retention refusal of `--frames a-b`, the resume-capability gate,
+ * stale frames, and how the Cycles render reads Blender's progress lines.
  *
  * A stand-in session draws the frames (tests/frame-helpers.ts), so everything but the last case runs without a browser
- * (ffmpeg is needed for the encodes). The last case drives a real RuntimeSession and needs Chromium (skipped without it,
- * as in CI until it has a Chromium job).
+ * (ffmpeg is needed for the encodes). The last case drives a real RuntimeSession and needs Chromium: skipped without it
+ * (static-and-unit has none); CI's integration-render job runs it with Chromium and fails on a skip.
  */
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -14,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadRenderConfig } from '../src/core/config.js';
 import { Logger } from '../src/core/logger.js';
 import { outDir } from '../src/core/paths.js';
 import { parseProductionSpec } from '../src/core/schema.js';
@@ -21,8 +25,7 @@ import { buildTimeline } from '../src/core/timeline.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import { renderShotFrames, type RuntimeSession } from '../src/engines/render/host/index.js';
 import { blenderLine } from '../src/engines/cycles/render-shot.js';
-import { deterministicX264, x264Capabilities } from '../src/lib/media/encode-frames.js';
-import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
+import { deterministicIntermediateArgs } from '../src/lib/media/encode-frames.js';
 import { ffmpegPipe } from '../src/lib/media/ffmpeg.js';
 import { FRAME_RESUME_CAPABLE, FrameFailedError, frameName, prepareFrames, readManifest, type FrameSetSpec } from '../src/lib/media/frames.js';
 import { PermanentError } from '../src/pipeline/cache.js';
@@ -30,8 +33,14 @@ import { openJournal } from '../src/pipeline/journal.js';
 import { renderOneShot, serialSlot, threeFramesDir, type FramePolicy } from '../src/pipeline/shot-render.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import type { ShotBackend } from '../src/pipeline/backends.js';
-import { fakeSession, framePng, HAS_CHROMIUM, withText } from './frame-helpers.js';
+import { fakeSession, framePng, HAS_CHROMIUM, withHeapPattern, withText } from './frame-helpers.js';
 import { withOwnSession } from './runtime-test-session.js';
+
+// renderShot's streamed encode: the arguments it starts ffmpeg with (the real ffmpegPipe runs)
+vi.mock('../src/lib/media/ffmpeg.js', async (importOriginal) => {
+  const o = await importOriginal<typeof import('../src/lib/media/ffmpeg.js')>();
+  return { ...o, ffmpegPipe: vi.fn(o.ffmpegPipe) };
+});
 
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-hide_banner', '-version']).status === 0;
 const ID = 'testbed-cinematic-reference';
@@ -102,7 +111,7 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect(ref.frameSet).toMatchObject({ mode: 'png', count: TOTAL, reused: 0, rendered: TOTAL });
     expect(ref.frameSet!.encoder?.version).toMatch(/^ffmpeg version/);
     const refSha = ref.sha256;
-    // the deterministic streamed encode of the same frames (renderShot's pipe, deterministicX264) is the same file
+    // the deterministic streamed encode of the same frames (renderShot's pipe, deterministicIntermediateArgs) is the same file
     const streamed = path.join(tmp, 'streamed.mp4');
     const enc = ffmpegPipe([
       '-f',
@@ -113,7 +122,7 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
       'png',
       '-i',
       '-',
-      ...deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities()),
+      ...(await deterministicIntermediateArgs()),
       '-r',
       String(spec.format.fps),
       '-an',
@@ -137,12 +146,16 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect(m.failed).toEqual({});
     expect(fs.existsSync(path.join(outDir(ID).shots, 'draft', `${SHOT}.mp4`))).toBe(false);
 
+    // a frame file no record names (a writer killed before its record reached the disk): the resume deletes it
+    fs.writeFileSync(path.join(dir, frameName(N)), framePng(draft.width, draft.height, N));
+
     // resumed by another run on a resume-capable tier: the canary re-renders frame N−1, then N … TOTAL−1
     const second = fakeSession(draft.width, draft.height);
     const ctxB = context({ frames: 'png' });
     const st = await renderOneShot(ctxB, SHOT, second.session, threejs, () => undefined, aux(quietLog(), { capable: capableDraft }));
     expect(second.stats.rendered).toEqual([N - 1, ...Array.from({ length: TOTAL - N }, (_, i) => N + i)]);
-    expect(st.frameSet).toMatchObject({ reused: N, rendered: TOTAL - N });
+    // X19 O3: the frames it deleted are in the state, for the render report
+    expect(st.frameSet).toMatchObject({ reused: N, rendered: TOTAL - N, discarded: 1 });
     expect(st.sha256).toBe(refSha);
     expect(events(ID, ctxB.runId)).toEqual([]);
     // released after verification: the manifest keeps the release, the runs that wrote the frames, no frame files
@@ -159,9 +172,11 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     const log = quietLog();
     const info = vi.spyOn(log, 'info');
     const second = fakeSession(draft.width, draft.height);
+    const kept = fs.readdirSync(threeFramesDir(outDir(ID).frames, 'draft', SHOT)).filter((f) => /^f\d+\.png$/.test(f)).length;
+    expect(kept).toBeGreaterThan(0);
     const st = await renderOneShot(context({ frames: 'png' }), SHOT, second.session, threejs, () => undefined, aux(log, { capable: noSeekDraft }));
     expect(second.stats.rendered).toEqual(Array.from({ length: TOTAL }, (_, f) => f));
-    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL });
+    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL, discarded: kept });
     expect(info.mock.calls.some(([msg]) => /Three\.js draft is not resume-capable yet .*rendering S03 again from frame 0/.test(msg))).toBe(true);
   }, 120_000);
 
@@ -183,15 +198,52 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect((third as Error).message).toBe('frame S03/f0003 failed 3 times (last: Target page, context or browser has been closed)');
   }, 120_000);
 
-  it('--frames none (the default) streams as before: no frame folder, no frame record', async () => {
+  it('--frames none streams as before: no frame folder, no frame record', async () => {
     const s = fakeSession(draft.width, draft.height);
-    const ctx = context({});
+    const ctx = context({ frames: 'none' });
     const st = await renderOneShot(ctx, SHOT, s.session, threejs, () => undefined, aux(quietLog()));
     expect(st.frameSet).toBeUndefined();
     expect(fs.existsSync(outDir(ID).frames)).toBe(false);
     expect(st.frames).toBe(TOTAL);
     // the run state stays a version-1 state: no kept-frame record in it
     expect(ctx.state.schema).toBeUndefined();
+  }, 120_000);
+
+  // WP11 item 2 (ADR-037, activation, second attempt): config/render.json keeps the frames of every tier, so a render
+  // without --frames takes the path of --frames png, and its intermediate is the streamed one byte for byte.
+  it('without --frames the tier keeps its frames (config/render.json frames.persist) and gives the intermediate of --frames none', async () => {
+    expect(loadRenderConfig().frames.persist.draft).toBe('png');
+    const ctx = context({});
+    const configured = await renderOneShot(ctx, SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog()));
+    expect(configured.frameSet?.mode).toBe('png');
+    expect(configured.frameSet?.count).toBe(TOTAL);
+    // the frames were released once the shot verified (retain: until-shot-verified); the manifest keeps the release
+    const dir = threeFramesDir(outDir(ID).frames, 'draft', SHOT);
+    expect(readManifest(dir)?.released?.frames).toBe(TOTAL);
+    expect(fs.readdirSync(dir).filter((f) => f.endsWith('.png'))).toEqual([]);
+    const streamed = await renderOneShot(context({ frames: 'none' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog()));
+    expect(streamed.frameSet).toBeUndefined();
+    expect(configured.sha256).toBe(streamed.sha256);
+  }, 120_000);
+
+  // WP11 item 2 (ADR-037, activation of frames.persist): renderShot streamed with INTERMEDIATE_ARGS as they are, while the
+  // encode from kept frames passed them through deterministicX264, so on an AVX-512 CPU the same frames gave two
+  // intermediates (x264's AVX-512 macroblock tree reads memory it never wrote: the streamed bytes depended on the heap).
+  // Both paths now take deterministicIntermediateArgs. The command check fails on the old code on every CPU; the byte
+  // check, with the streamed encoder's memory filled with another byte (MALLOC_PERTURB_), on an AVX-512 CPU.
+  it('--frames none streams with the arguments of the encode from kept frames: the same frames, the same intermediate', async () => {
+    const kept = await renderOneShot(context({ frames: 'png' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog()));
+    expect(kept.frameSet?.mode).toBe('png');
+    const pipe = vi.mocked(ffmpegPipe);
+    pipe.mockClear();
+    const streamed = await withHeapPattern(170, () => renderOneShot(context({ frames: 'none' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog())));
+    expect(streamed.frameSet).toBeUndefined();
+    const fps = String(spec.format.fps);
+    const x264 = await deterministicIntermediateArgs();
+    expect(x264).toContain('-x264-params');
+    const commands = pipe.mock.calls.map(([args]) => args).filter((args) => args.includes('image2pipe'));
+    expect(commands.map((args) => args.slice(0, -1))).toEqual([['-f', 'image2pipe', '-framerate', fps, '-c:v', 'png', '-i', '-', ...x264, '-r', fps, '-an']]);
+    expect(streamed.sha256).toBe(kept.sha256);
   }, 120_000);
 
   it('discards kept frames of another configuration and logs which recorded input changed', async () => {
@@ -204,7 +256,8 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     const warn = vi.spyOn(log, 'warn');
     const again = fakeSession(draft.width, draft.height);
     const st = await renderOneShot(context({ frames: 'png' }), SHOT, again.session, threejs, () => undefined, aux(log, keep, 'shot-key-2'));
-    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL });
+    // a key change the plan cannot check (here the shot key) is counted as discarded frames (X19 O3)
+    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL, discarded: TOTAL });
     const call = warn.mock.calls.find(([msg]) => msg === 'frames discarded: the render configuration changed');
     expect(call?.[1]?.changes).toBe('shotKey shot-key-1 → shot-key-2');
     // the same configuration again: every frame is reused, only the encode runs

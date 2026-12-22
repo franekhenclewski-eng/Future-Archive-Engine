@@ -22,6 +22,13 @@ render, approved project, ARCHIVE 001–003 or character-generation workflow use
 technical failure: the generator's own output is unchanged and still fails it; the engine's corrected positions are new
 data measured against it ([C10_DIAGNOSIS.md](../deformation/C10_DIAGNOSIS.md)).
 
+**How it is switched** ([ADR-048](../production/adr/ADR-048-engine-activation.md)). The manifest's `activation` is
+`run-mode`: the mode is the `--mode` flag of `npm run deformation -- run`, else `FAE_DEFORMATION`, else `disabled`
+(`resolveRunMode` in `src/core/run-mode.ts`; an unknown mode is an error, never a fallback). Its `production: false` is
+the value `PRODUCTION_STAGES_USE_DEFORMATION` reads, so `production-opt-in` stays refused until a production stage
+consumes the engine; [FEATURE_FLAGS.md](../deformation/FEATURE_FLAGS.md) is what opens it. `npm run fae -- engines`
+prints the switch, the state now, whether a production consumes the engine and that document.
+
 ## Public interface (`src/engines/deformation/index.ts`)
 
 | Export | Meaning |

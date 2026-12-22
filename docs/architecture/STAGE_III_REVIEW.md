@@ -3,7 +3,8 @@
 Brief §17.1, Stage III (global stage 4). Scope ([README.md](README.md), "Stages"): the physics engine (Parts I and II),
 deformation (Part III), motion (Part IV), character detail (Part V), all four validation only, and Part VI's production
 modules in `src/pipeline` and `src/lib/media`. Reviewed at `a776401`, while Part VI is still running: rows that depend
-on a Part VI package not yet integrated say "pending" and name it; X20 completes them on the final state. Labels:
+on a Part VI package not yet integrated say "pending" and name it; X20 completes them on the final state (at `7beda4a`
+for X16, X17, X18 and the group GC; the rows keep their `a776401` measurements). Labels:
 *measured* (M1–M14 of [README.md](README.md), or the command in the line), *read* (file and line), *judgement*. Register
 rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md).
 
@@ -22,6 +23,8 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
 - Part VI is not an engine: it adds production modules to `src/pipeline` and `src/lib/media` with decision records
   ADR-035–040, 043–045 and 047–049 in `docs/production/adr/`; ADR-041 and ADR-042 (group GC) and ADR-046 (X16) are not
   written at `a776401`, and ADR-034 (the Jolt evaluation) is reserved in the register of `docs/README.md`. *(read)*
+  All four are written since (ADR-041 and ADR-042 with WP10 and WP9, ADR-046 with X16, ADR-034 with the Jolt
+  evaluation; [FAE_ARCHITECTURE.md](FAE_ARCHITECTURE.md), "Architectural changes implemented").
 - Judgement: the split by Part is clean, each engine has one subject; the cost is that each engine re-built small
   infrastructure (run modes, fingerprints, stores), part of which X7 and X8 have since merged (W1, W5).
 
@@ -94,7 +97,7 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   *(measured, M13; `tests/engine-contracts.test.ts`)*
 - The boundary is tested per engine by three different word greps (`tests/physics-garment-pipeline.test.ts`,
   `tests/deformation-engine.test.ts`, `tests/character-detail-boundary.test.ts`), not by one closure test. *(read)* →
-  W4; pending X18 (a closure guard with a negative control).
+  W4; the closure guard with its negative controls came with X18 (merged `6194be8`), W4 PARTIAL (the move is DF3).
 - Physics: one solver (Rapier, the deterministic build `@dimforge/rapier3d-deterministic-compat` 0.21.0) behind an
   adapter. *(read: `package.json`; `docs/physics/ARCHITECTURE.md`)*
 - Judgement: the simulation and evaluation code is fenced off from production by data (manifest activation) and by
@@ -104,14 +107,15 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
 
 - A production draws characters through the internal Stage 1 runtime (Three.js) or, behind a switch, the Cycles adapter;
   no Stage III engine is called by either. *(measured, M2, M8)*
-- The render stage dispatches on the backend name (19 places in orchestration). *(measured, M13)* → W31; pending X16
-  (render-backend interface, ADR-046).
+- The render stage dispatches on the backend name (19 places in orchestration). *(measured, M13)* → W31; FIXED since
+  by X16 (render-backend interface, ADR-046, merged `c59ebb8`).
 - Unified character preparation (X2, `src/pipeline/character-production.ts`, contract `fae.character.production/1`,
-  ADR-045) exists and no run calls it. *(measured, M2)* → W32; pending X17.
+  ADR-045) exists and no run calls it. *(measured, M2)* → W32; FIXED since by X17 (merged `a9322ab`).
 - Cycles-specific open findings (the researcher's belt changes its vertex count; the operator's lean and hand jumps in
   S03) affect only runs with the Cycles backend on. *(read: `docs/production/CHARACTER_CARRYOVER.md`, §13)* → CF7–CF11.
 - Judgement: the renderer seam is the least finished part of Stage III's production integration; X16 and X17 are
-  the right next steps and both are planned.
+  the right next steps and both are planned. (Both merged since, `c59ebb8` and `a9322ab`; what a third backend still
+  needs outside the registry is listed in ADR-046.)
 
 ## Production orchestration and delivery
 
@@ -133,7 +137,8 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   temporary build-cache file can remain). *(read: X1 record)* → W28.
 - Delivery compares the QC report's absolute film path with the recorded relative one (`src/pipeline/deliver.ts`:151,
   `src/engines/qc/report.ts`:28). *(read)* → W27; pending WP9 and WP10 (render-configuration snapshot, delivery
-  transports, retrieval verification, a CI delivery job; group GC).
+  transports, retrieval verification, a CI delivery job; group GC). Both merged since (`95670ca`, `e6789af`) without
+  changing this comparison (re-read at `7beda4a`: `src/pipeline/deliver.ts`:229); W27 stays STILL_OPEN.
 - New content keys written in Part VI do not use the strict canonical encoding ADR-049 prescribes. *(read)* → W19.
 - Judgement: the lifecycle, the lock, the journal and frame persistence are the most carefully tested part of the
   code base (12 test files each for the journal and the directory lock); orchestration is complete for one backend and
@@ -148,9 +153,9 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   render stage; the production path does not compare a body's generator sources (STILL_OPEN since X9). *(read:
   `src/pipeline/generated-bodies.ts`:63-76)* → W12, W23, W24.
 - The production preflight imports the experimental appearance runner for one function. *(read:
-  `src/pipeline/preflight.ts`:52)* → W3; pending X18.
+  `src/pipeline/preflight.ts`:52)* → W3; FIXED since by X18 (merged `6194be8`).
 - The preflight's brief coverage still says the character contract does not exist (`src/pipeline/preflight.ts`:118-124).
-  *(read)* → W25; pending X17.
+  *(read)* → W25; FIXED since by X17 (merged `a9322ab`).
 - Judgement: integration with internal Stage 1 is direct and tested; integration with internal Stage 2 is the weakest
   seam of the system, and it is where the high-severity rows of the register are (W12, W20, W23).
 
@@ -160,8 +165,9 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   engine's results recorded in the run's artefact record and a spec field for the project's opt-in; evidence on testbed
   copies and QC checks; then the manifest switch with a version bump; ARCHIVE stays refused. None of the four has
   started it. *(read: `docs/production/adr/ADR-048-engine-activation.md`)*
-- Before activation, three preconditions are open: results recorded in the artefact index (W14, DF5), a declared and
-  tested Python boundary (W11, X18), and the motion source (W13, DF1). *(judgement, from the register)*
+- Before activation, two preconditions are open: results recorded in the artefact index (W14, DF5) and the motion
+  source (W13, DF1). A third, a declared and tested Python boundary, is met since X18 (`e28a458`, merged `6194be8`):
+  W11 is PARTIAL, its shared Python package deferred (DF10). *(judgement, from the register)*
 - Size: the four Stage III engines are 41,366 TypeScript lines, 38 % of the 108,019 lines of `src`. *(measured, M1)*
 - Documentation: 40 Markdown files in the four engines' document folders besides their decision records.
   *(measured: `ls docs/physics docs/deformation docs/motion docs/character-detail | grep -c '\.md$'`)*
@@ -191,7 +197,9 @@ W31, W32, W33; open defects CF1–CF12, CF14.
 - Physical accuracy of the solvers and of the skinning methods: measured by each engine's own benchmarks and decision
   records, not an architecture question.
 - The Three.js character over a whole shot: no probe exists (CF13); X19's runs.
-- The Jolt evaluation (ADR-034): not written at `a776401`.
-- Pending, completed by X20 on the final state: the render-backend interface (X16), run wiring and the character
-  preparation (X17), the architecture guards and the preflight boundary repair (X18), the scenario evidence (X19), the
-  render-configuration snapshot and delivery transports (WP9, WP10).
+- The Jolt evaluation (ADR-034): not written at `a776401`; merged since (`c66c438`), an opt-in solver adapter with
+  Rapier as the default, not reviewed here.
+- Completed after `a776401` (X20, re-checked at `7beda4a`): the render-backend interface (X16, `c59ebb8`), run wiring
+  and the character preparation (X17, `a9322ab`), the architecture guards and the preflight boundary repair (X18,
+  `6194be8`), the render-configuration snapshot and delivery transports (WP9 `95670ca`, WP10 `e6789af`). Pending: the
+  scenario evidence (X19), completed by X20 on the final state.

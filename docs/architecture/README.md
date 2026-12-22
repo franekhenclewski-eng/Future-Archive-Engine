@@ -10,6 +10,10 @@ was measured there with the commands at the end of this page.
 | [STAGE_II_REVIEW.md](STAGE_II_REVIEW.md) | Internal Stage 2: the universal character system (specification, generation, appearance, artefact record) |
 | [STAGE_III_REVIEW.md](STAGE_III_REVIEW.md) | Stage III Parts I–VI: physics, deformation, motion, character detail (validation only) and the Part VI production modules |
 | [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md) | the register: weaknesses W1–W33 with class, severity, evidence, decision, fix and test; the fifteen classes of §17.2 mapped to rows; deferred items DF1–DF10; open findings handed over by the Part VI packages |
+| [FAE_ARCHITECTURE.md](FAE_ARCHITECTURE.md) | brief §17.6: the unified overview of the three stages as one system, in the brief's twelve sections, with the generated map's diagram |
+| [architecture-map.json](architecture-map.json) | the generated map: units of `src` and their stages, imports between them, engines and their activation, what a production loads, the browser bundle, the data formats. Regenerate with `npx tsx src/cli/architecture-map.ts --write`; `tests/architecture-map.test.ts` fails when it is out of date |
+| [data-formats.json](data-formats.json) | the data-format registry: every `fae.<area>[.<name>]/<n>` id with its owner, writers and readers, and the other version conventions; held to the code by `tests/data-formats.test.ts` |
+| [CROSS_STAGE_ACCEPTANCE.md](CROSS_STAGE_ACCEPTANCE.md) | brief §17.7: one row per criterion of A–E with its evidence (E1–E8), command, head, output and verdict |
 
 ## How this folder relates to the other architecture documents
 
@@ -20,9 +24,11 @@ was measured there with the commands at the end of this page.
 - [../engine-evaluation/ARCHITECTURE_AUDIT.md](../engine-evaluation/ARCHITECTURE_AUDIT.md) is the **Part 3 audit** of
   2026-12-06, measured on 29 k lines and 48 test files. It stays as history; [STAGE_I_REVIEW.md](STAGE_I_REVIEW.md)
   re-checks its seven findings at the head.
-- The unified architecture overview of brief §17.6 (with a generated map) and the cross-stage acceptance record of
-  §17.7 are written last in Part VI, on the final repository state; they will be linked from this page then. Rows of
-  the reviews that depend on Part VI packages still running are marked "pending" with the package that completes them.
+- The unified architecture overview of brief §17.6 ([FAE_ARCHITECTURE.md](FAE_ARCHITECTURE.md), with its generated
+  map) and the cross-stage acceptance record of §17.7 ([CROSS_STAGE_ACCEPTANCE.md](CROSS_STAGE_ACCEPTANCE.md)) are
+  written last in Part VI (X20) and completed on the final repository state: each names the head it describes. Rows of
+  the reviews that depended on Part VI packages were completed by X20 for X16, X17 and X18 at `7beda4a`; rows still
+  marked "pending" name the package that completes them.
 
 ## Stages
 
@@ -65,6 +71,16 @@ that cites one says so, and it is never the only evidence of a FIXED row (each o
 | X11 | `809c719` |
 | the A1 integration | `809c719` (X1, Q1, X8, X5, X6, X11) |
 | the A2 integration | `a66d7da`, review fix `ae673a2` (X9, X10, X4, X3, X7, X2) |
+| X5 | `809c719` (in the A1 integration) |
+| X12 | `ef43873` |
+| X13 | `7c44451` |
+| X15 | `3ab4cfd` |
+| X16 | `c59ebb8` |
+| X17 | `a9322ab` |
+| X18 | `6194be8` |
+| WP9 | `95670ca` |
+| WP10 | `e6789af` |
+| the Jolt evaluation | `c66c438` |
 | the integration note of `a776401` | `a776401` (main merged after pull request 7; the note holds the full check and the `--only V1,V6` Blender validation run at that commit) |
 
 Register rows use the six verdict words only where a test or a run is reported (PASS, PARTIAL, FAIL, NOT TESTED,
@@ -231,7 +247,8 @@ sed -n '/^export const ENV_VARS/,/^};/p' src/core/config.ts | grep -oE "^\s+FAE_
 
 Output: 15 registered; 27 read. Not registered: `FAE_BUILD_CACHE`, `FAE_CHARACTER_DETAIL`, `FAE_CHAR_ITER`,
 `FAE_CYCLES_SPEC_MATERIALS`, `FAE_DEFORMATION`, `FAE_GARMENT_PHYSICS`, `FAE_GEN_EXPERIMENT`, `FAE_MAKEHUMAN_DIR`,
-`FAE_MOTION`, `FAE_PARITY_PASSES`, `FAE_PHYSICS_CACHE`, `FAE_POSE_FILE` (12).
+`FAE_MOTION`, `FAE_PARITY_PASSES`, `FAE_PHYSICS_CACHE`, `FAE_POSE_FILE` (12). Since X18 (`6194be8`) the rule is a
+test, `tests/env-registry.test.ts`: a read that is neither registered nor in one of its tables (with the reason) fails.
 
 **M8 — activation and compatibility:** `npm run -s fae -- engines`. Output: twelve engines, "compatibility: OK", exit
 0; activation `always` for story, render, character, audio, editing, qc; `render-config` for cycles (now off);

@@ -59,8 +59,9 @@ export function interruptionEnd(why: string, cancel: CancelRequest | undefined):
 }
 
 /**
- * Until the returned function is called, SIGINT or SIGTERM first runs the synchronous exit hooks (core/exit-hooks.ts:
- * the frame writers flush their manifests), then calls `interrupted` (which records the run, synchronously), then ends
+ * Until the returned function is called, SIGINT or SIGTERM first runs the synchronous exit hooks with the reason
+ * (core/exit-hooks.ts: the frame writers flush their manifests, the render stage records its jobs' end in the run
+ * journal), then calls `interrupted` (which records the run, synchronously), then ends
  * the process (exit code 130 or 143); any other exit of the process runs the hooks and calls `interrupted` too. It runs
  * before any other handler of the signal (Playwright's, a Blender run's); process.exit still runs their exit handlers,
  * which stop Chromium and Blender. A failure of a hook or of `interrupted` is reported on stderr and never thrown: an
@@ -69,7 +70,7 @@ export function interruptionEnd(why: string, cancel: CancelRequest | undefined):
 export function onInterruption(interrupted: (reason: string, signal?: NodeJS.Signals) => void): () => void {
   const record = (reason: string, signal?: NodeJS.Signals) => {
     try {
-      runSyncExitHooks();
+      runSyncExitHooks(reason);
     } catch {
       // runSyncExitHooks reports each failing hook itself and never throws
     }

@@ -114,9 +114,12 @@ All of it is in `src/pipeline/lifecycle.ts` unless named otherwise.
   `fae cancel` refuses (`CommandNotAllowedError`, phase `in-production`), writes no request and signals no process;
   `fae resume` is refused as for any run in progress; `fae status` prints `run: (not known)` with the lock's path.
 - **Signal path.** `onInterruption` (`src/pipeline/run-signals.ts`) first runs the synchronous exit hooks
-  (`runSyncExitHooks`, through which a frame writer flushes its manifest), then records the run synchronously
+  (`runSyncExitHooks(reason)`, through which a frame writer flushes its manifest and the render stage records how its
+  jobs ended in `jobs.json`, `events.jsonl` and `progress.json`: ADR-036), then records the run synchronously
   (`recordRunEndSync`, under the record lock or through the run-end journal) as `cancelled` when the run's cancel request
-  exists (`interruptionEnd`), else `interrupted`, then exits (130 or 143). The runner installs it before it reports its
+  exists (`interruptionEnd`), else `interrupted`, with the stage in flight `failed` (detail: the reason) as an abort
+  that reaches the stage records it, and writes the heartbeat once more (`status` the run's end, `stage: null`), then
+  exits (130 or 143). Before X19 O2 the journal and the stage kept saying `running` after `fae cancel`. The runner installs it before it reports its
   start (`onStart`, where the queue links its job to the run), so a signal at any moment after the run is recorded is
   recorded too. Once the handler has recorded the end, the runner changes it no more.
 - **Heartbeat.** The run merges `{runId, pid, host, heartbeatAt, status, stage, stages}` into

@@ -85,6 +85,8 @@ Each folder has a README that lists its documents.
 | [deformation/](deformation/README.md) | Stage III Parts III–V: deformation engine, ADR-015–028 |
 | [motion/](motion/README.md) | Stage III Part IV: motion engine, interaction and grasp |
 | [character-detail/](character-detail/README.md) | Stage III Part V: face, eyes, mouth, hair, ADR-029–033, carryover register |
+| [production/](production/README.md) | Stage III Part VI (global stage 4): production integration, its records and [ADR-035–049](production/adr/README.md) (see [Production integration](#production-integration-stage-iii-part-vi)) |
+| [architecture/](architecture/README.md) | the architecture reviews of the internal stages, the cross-stage weaknesses and acceptance, the generated architecture map |
 | [engine-evaluation/](engine-evaluation/README.md) | internal Stage 1 (global stages 1 and 2): rendering engine evaluation, internal Stage 1 review and decisions, Part 4 decisions |
 | [resources/](resources/RESOURCE_REGISTRY.md) | the global resource registry, cross-stage dependencies, technology audit |
 | [security/](security/PUBLIC_REPOSITORY_SECURITY.md) | public-repository audit, safeguards, owner actions |
@@ -93,9 +95,25 @@ Shared generation architecture (internal Stage 2 Part III):
 [UNIVERSAL_GENERATION_ARCHITECTURE.md](UNIVERSAL_GENERATION_ARCHITECTURE.md),
 [GENERATION_INTEGRITY_ADAPTATION.md](GENERATION_INTEGRITY_ADAPTATION.md).
 
-Stage III Part VI (production integration) keeps its documents in docs/production/ and its ADRs in
-docs/production/adr/ (ADR-035 to ADR-049, linked in the register below). That folder has no index yet; the docs test
-exempts it from the reachability rule until Part VI's final work package writes one.
+## Production integration (Stage III Part VI)
+
+Stage III Part VI (global stage 4) keeps its documents in [production/](production/README.md) and its decision
+records in [production/adr/](production/adr/README.md) (ADR-035 to ADR-049, also in the register below).
+
+| Document | What it is for |
+|---|---|
+| [production/README.md](production/README.md) | the index of Part VI: its documents, decision records, images and open owner decisions |
+| [production/CHARACTER_PIPELINE.md](production/CHARACTER_PIPELINE.md) | the character production contract and the unified character preparation (X2, ADR-045) |
+| [production/SCENES_AND_SHOTS.md](production/SCENES_AND_SHOTS.md) | the production plan: derived scenes, explicit shots (X5, ADR-047) |
+| [production/CONTINUITY.md](production/CONTINUITY.md) | continuity across shots: invariants and listed changes (X12) |
+| [production/VISUAL_QC.md](production/VISUAL_QC.md) | visual QC coverage, camera continuity, transparency and the evidence register (X6) |
+| [production/RENDERERS.md](production/RENDERERS.md) | the renderer record: Three.js and Cycles on Blender 5.0.1 (X14) |
+| [production/RENDERER_COMPARISON.md](production/RENDERER_COMPARISON.md) | the renderer comparison suite (X3) |
+| [production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md) | Blender-dependent validation at the head: C10 and the gated tests (X4) |
+| [production/CHARACTER_CARRYOVER.md](production/CHARACTER_CARRYOVER.md) | the Part V carryover items measured again at the Part VI head (X10) |
+| [production/SCENARIO_H.md](production/SCENARIO_H.md) | scenario H: a film retrieved and played by the person it is delivered to (ADR-041) |
+| [production/SCENARIOS.md](production/SCENARIOS.md) | scenarios A–F: the evidence runs R0–R4 on scratch copies of seven testbeds, with verdicts, numbers, six sheets and handovers (X19) |
+| [production/evidence/part6-visual-evidence.json](production/evidence/part6-visual-evidence.json) | the visual evidence register of Part VI: every committed sheet with its finding and verdict, agent inspection only (X6 format, X19 entries); `npx tsx src/cli/visual-evidence.ts check docs/production/evidence/part6-visual-evidence.json` checks it |
 
 ## Decisions
 
@@ -140,7 +158,7 @@ prefix (for example "S1-D1" or "internal Stage 1 decision D1"); a bare D or O nu
 | S2-D1 … S2-D8 | internal Stage 2 owner decisions, carried out as recommended | [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md#decisions) |
 | S2P3-O1 … S2P3-O4 | internal Stage 2 Part III owner questions | [character-system/STAGE2_PART3_ROADMAP.md](character-system/STAGE2_PART3_ROADMAP.md) |
 | S2-O5 | skinning across renderers (internal Stage 2 Part IV) | [character-system/SKINNING_STRATEGY_O5.md](character-system/SKINNING_STRATEGY_O5.md) |
-| P6-O1 … P6-O3 | Stage III Part VI owner decisions (planned) | docs/engine-evaluation/PART6_DECISIONS.md (not written yet) |
+| P6-O1 … P6-O3 | Stage III Part VI owner decisions, open (owner): GPL encoders and HEVC; derived files, tags and a committed catalogue for the protected productions; the default frame retention at final quality | [engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md); [production/README.md](production/README.md#open-owner-decisions) |
 | Security O1 … O8 | public-repository owner actions | [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md#owner-actions) |
 
 Numbered work items and criteria keep their own documents: S3-1 … S3-9 in
@@ -168,9 +186,22 @@ Superseded limitation lists, kept as history: [character-system/KNOWN_LIMITATION
 - Reviews and audits: [engine-evaluation/STAGE1_REVIEW.md](engine-evaluation/STAGE1_REVIEW.md),
   [engine-evaluation/ARCHITECTURE_AUDIT.md](engine-evaluation/ARCHITECTURE_AUDIT.md) (the code base after Parts 1–3,
   measured on 2026-12-06), [physics/STAGE2_HANDOVER_RECONCILIATION.md](physics/STAGE2_HANDOVER_RECONCILIATION.md).
+- Architecture across the stages ([architecture/README.md](architecture/README.md)):
+  [architecture/FAE_ARCHITECTURE.md](architecture/FAE_ARCHITECTURE.md) (the architecture of FAE as a whole, with the
+  generated diagram), [architecture/CROSS_STAGE_WEAKNESSES.md](architecture/CROSS_STAGE_WEAKNESSES.md) (weaknesses,
+  deferred and carried findings, with status),
+  [architecture/CROSS_STAGE_ACCEPTANCE.md](architecture/CROSS_STAGE_ACCEPTANCE.md) (the cross-stage acceptance
+  record), and two files the tests hold to the code:
+  [architecture/architecture-map.json](architecture/architecture-map.json) (generated by
+  `npx tsx src/cli/architecture-map.ts --write`, checked by `tests/architecture-map.test.ts`) and
+  [architecture/data-formats.json](architecture/data-formats.json) (every `fae.*` data format, checked by
+  `tests/data-formats.test.ts`).
 - Graphify review findings: [reviews/GRAPHIFY_LEDGER.md](reviews/GRAPHIFY_LEDGER.md), every finding of the automated
   pull request reviewer with its classification, evidence and thread, the claims it raises again and again, and the
-  findings still open. Read it before triaging a new review.
+  findings still open; each review's coverage and its findings' severity; and its "Metrics" section, generated from
+  the file (claims by lifecycle state, open and high-risk claims, verified fixes, coverage). Read it before triaging a
+  new review: `npm run graphify -- status` prints the open claims and what is recorded for HEAD
+  ([DEVELOPMENT.md](DEVELOPMENT.md), "Graphify").
 - Acceptance checklists: [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md),
   [physics/PART2_ACCEPTANCE_CHECKLIST.md](physics/PART2_ACCEPTANCE_CHECKLIST.md),
   [deformation/PART3_ACCEPTANCE_CHECKLIST.md](deformation/PART3_ACCEPTANCE_CHECKLIST.md).

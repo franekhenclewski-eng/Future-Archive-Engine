@@ -10,6 +10,9 @@ The runner is `scripts/blender-validation.mjs`; the list of what it validates is
 `scripts/lib/blender-validation.mjs`; its pure rules (classification, exit code, the C10 rows, the list naming only
 tracked files) are tested in `tests/blender-validation.test.ts` without Blender.
 
+What the two renderers draw on the same Blender 5.0.1, what they cost and how they compare is the renderer record,
+[RENDERERS.md](RENDERERS.md) (X14); this page is about the tests and measures that need Blender.
+
 ## Inventory: what needs Blender
 
 | Step | What | Blender | Needs |
@@ -39,6 +42,13 @@ dressed e2e-03 export by the pattern `output/_characters/e2e-03-senior-petite/*/
 pattern in its title when nothing matches, and derives the hair material it checks from the appearance request
 (`fae_<hair item>`) instead of a hard-coded hair item. `tests/blender-validation.test.ts` fails if a gated test names
 an `output/_characters` directory by hash again.
+
+Three Blender test files added by later Part VI packages are not in the runner's list (`GATED_FILES` in
+`scripts/lib/blender-validation.mjs`), so this runner does not run them: `tests/cycles-abort-blender.test.ts` (X1),
+`tests/character-production-blender.test.ts` (X2) and both Blender cases of `tests/character-sequence-blender.test.ts`
+(X10). Each skips where what it needs is missing, as in CI: the Cycles abort test needs Blender, the MakeHuman assets
+and ffmpeg; the character-production tests Blender and the assets; the no-assets character-sequence case Blender
+only, and its heavy case Blender, the assets and Chromium.
 
 ## How to run
 
@@ -122,6 +132,13 @@ male_casualsuit02, shoes01, shoes02, shoes06), so no e2e character can be dresse
 Blender. X4 may not change `src/engines/character/**`. The fix (bound `delete_verts` by the base mesh `B`, not by the
 body) and its regression test were made outside this package and are not in its base; until they are integrated,
 dressing fails in Blender at this package's head.
+
+*Update (2026-12-20, WP11):* the fix is integrated: commit 7079ba7 bounds `delete_verts` by the base mesh, with its
+regression test `tests/appearance-delete-verts.test.ts`. At the integration head `a776401` (after 7079ba7),
+`blender-validation --only V1,V6` passed: 21 checks, 0 fail (56 not selected); the three e2e characters dress again
+(the integration note of `a776401`, register row CF14 of
+[../architecture/CROSS_STAGE_WEAKNESSES.md](../architecture/CROSS_STAGE_WEAKNESSES.md)). V3, V4 and V5 were not run
+again after the fix (NOT TESTED there); the tables of this record are still those of the X4 runs.
 
 **Run with the fix applied, uncommitted** (`20261218T144543Z-9c6fa14`, its report marks the tree dirty and names the
 changed file; evidence for the items above, not a result at head; with `--reuse`: the e2e-03 body came from the
@@ -208,4 +225,5 @@ The three experimental and opt-in stacks score in Blender what the default score
   measures repeated what was stored: every rebuilt rig had the stored geometry hash, every Blender re-measure equalled
   `result.json`, and the mirror tallies equal the committed benchmark; a second run was not made.
 - **Dressed characters at head.** Until the appearance-stage defect above is fixed, V1's two dressed-character files
-  and V6 cannot run at head; their results here come from a run with the fix applied and are marked as such.
+  and V6 cannot run at head; their results here come from a run with the fix applied and are marked as such. (The fix
+  is integrated since, commit 7079ba7; V1 and V6 passed at `a776401`, see the update above.)

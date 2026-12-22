@@ -11,10 +11,10 @@ Three separate states — never mix them up when reporting:
 2. **Production readiness**: `blocked` when any check FAILs or a *blocking* WARN remains (scratch or placeholder
    narration, narration not verified by ASR, a close/reaction shot with no visible face, dead air in the mix, a
    shot-QC **hard failure** such as a blank or frozen frame). Otherwise `ready-for-review`. Shot-QC anomalies and
-   artistic findings never block; they are listed for you to review (docs/SHOT_QC.md, decision D2).
+   artistic findings never block; they are listed for you to review (docs/SHOT_QC.md, S1-D2).
    A shot may declare an intended effect in `shot.qc.intentional[]` (effect, reason, `checks`, optional `at` and
    `region`): matching findings become `intentional`, still listed and still for review. Hard failures are never
-   reclassified. Declare only what the shot really intends — never to silence a real problem (decision D6).
+   reclassified. Declare only what the shot really intends — never to silence a real problem (S1-D6).
 3. **Approval**: only a human records it (`npm run fae -- approve <id> film`). It is refused when QC failed or
    the file changed since QC. Never approve a film or a script yourself, and never describe `ready-for-review`
    as accepted.
@@ -24,7 +24,21 @@ A film is never "ready" unless the latest run's QC is not `fail` **and** you loo
 ## Run
 
 QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `report.json`,
-`contact-sheet.jpg` — one frame from the middle of each shot, `thumbnail.jpg`, `waveform.png`).
+`contact-sheet.jpg` — one frame from the middle of each shot, `thumbnail.jpg`, `waveform.png`). The `register` stage
+then copies them into the film's catalogue version (`output/<id>/outputs/v<NNNN>-<quality>/qc-report.json`, …) with
+`render-config.json`, the settings the run used (production-manager skill). The version's (and every delivery
+package's) `qc-report.json` and `qc-report.md` name the film by its file name in that folder and the previews by theirs,
+never by a local path, and hold no local directory elsewhere (a check's detail or data); `qc/report.json` keeps the
+absolute paths.
+
+Before a run, `npm run fae -- preflight <id>` lists what the run would refuse or warn about; its `resume.frames` and
+`resume.stale` items say which kept frames each shot would reuse and which it would discard because an input changed.
+A check of the code, not of a film: `npm run verify -- --quick` (inner loop) or `npm run verify` (end of a stage, in
+the background); its local, CI and Graphify verdicts are separate, and it never checks Graphify. CI has no Blender, so
+the Blender tests skip there: `npx tsx scripts/blender-validation.mjs` makes the artefacts they read and runs the six
+gated files and the C10 measures (docs/production/BLENDER_VALIDATION.md); `tests/cycles-abort-blender.test.ts`,
+`tests/character-production-blender.test.ts` and `tests/character-sequence-blender.test.ts` are not in it and run under
+vitest where Blender and the MakeHuman assets are installed.
 
 ## The checks and what to do when they fail
 
@@ -42,7 +56,7 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 | `av-measured` | measured offset between flash onset and impact onset ≤ 3 frames | align keys |
 | `safe-area` | every caption/graphic box inside x 72–930, y 200–1490; captions never overlap | wording, overlay text length |
 | `logs` | no `error` records in the run log, including runtime errors from the render workers (browser console errors are logged per worker) | read `output/<id>/logs/<runId>.jsonl` |
-| `narration` | which TTS provider produced the VO; WARN if not production grade | expected with Flite — report it |
+| `narration` | which TTS provider produced the VO; WARN if not production grade; WARN "film has no narration" (blocking) when the spec has no narration line | expected with Flite — report it; a film with no narration is reported as having none, never as a scratch voice |
 | `narration-lines` | after ASR on each line's window of the mix: every line classified ok / unclear / missing / truncated / duplicated / misassigned; any structural verdict FAILs | a line cut by the next line or the shot end (`at`, duration), a cue sheet that assigns the take to the wrong line, a missing take file |
 | `caption-sync` | each caption cue starts and ends within ±0.12 s of its narration line | caption timing in the composer / cue sheet; never move captions by hand in the MP4 |
 | `exposure` | per shot, 3 samples outside flashes and fades: FAIL if effectively black (mean < 6 and p99 < 40); WARN dark / crushed / blown / flat / unreadable (low-key but subject does not read) / clipped (insert detail lost); `low-key` accepted only with a readable subject (thresholds `imageQc`, `lightingQc` in style.ts) | lighting preset, `lighting.exposure`, `lighting.intent` when the darkness is meant, a practical in frame; preview with `fae exposure` |
@@ -50,9 +64,28 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 | `framing` | runtime projection of every character at 25/50/75 % against its framing intent (`characters[n].framing`: required — the default —, optional, offscreen): a close or reaction shot with no visible face, or a required character never in frame, is a **blocking** WARN; required but rarely visible, an offscreen character in view, a head always behind set dressing WARN. `fae framing <id>` runs the same check before rendering | camera target/position, character placement (`Stage` tables for drafts) |
 | `story` | the story critique (causality, tension, ending, narration ↔ picture); errors FAIL | see story-architect |
 | `audio-dead-air` | no stretch below −55 dBFS longer than 1 s, except the climax breath (**blocking**) | missing ambience bed, a cue cut too early |
+| `downgrades` | what the run used that is not what was asked for (`render-config.json`): PASS when nothing, or only the tier (a draft is a draft); otherwise WARN naming each, **blocking** at final for `backend-fallback`, `narration-scratch` and `audio-none` (`DOWNGRADES_BLOCKING_AT_FINAL`) | the cause the WARN names: switch Cycles on or accept Three.js, a production voice, a soundtrack; `frames-none` (non-blocking) only follows `--frames none`, since `config/render.json` keeps Three.js frames at every tier |
+| `faststart`, `colour`, `metadata` | the file as its preset and the spec declare it (moov before mdat; colour tags; metadata tags): never blocking, PASS when the file matches, WARN on a mismatch or when the check was not run (nothing to compare with, or not asked for) | the detail names what differs (`validateVideo` in `src/engines/qc/video.ts`): the encode preset or the spec's delivery block |
+| `character-contract` | the run's character preparation (`runs/<runId>/characters.json`): PASS listing each contract, its state and every substitution; FAIL when the record holds a refusal | the cast member's identity or body request (character-animation skill) |
+| `continuity` | identity and environment invariants across the shots of the run, from the spec, the run's shot states and `qc/continuity.json` when it was resolved for this spec and runtime bundle; FAIL only on a violated invariant; `sets` and `state` (a cast member's root moved more than 5 cm or turned more than 5° across a cut) are review items (docs/production/CONTINUITY.md) | one identity per cast member over the run; `npx tsx src/cli/continuity.ts <id> --resolve` writes `continuity.json` |
+| `character-detail-plan` | only with `FAE_CHARACTER_DETAIL=validation` (refused for the ARCHIVE films): the visibility and level-of-detail plan of every cast member per shot; PASS with the numbers (gate G-B3 is reported, not a verdict); FAIL when a plan cannot be computed | the planner's reason in the detail |
+
+None of the three character checks is ever WARN (`src/pipeline/character-qc.ts`), so they add no warning to a film
+that passes today.
 
 Cached shots are verified before reuse (frame count, size, checksum); a corrupted intermediate is re-rendered
 automatically and logged as `cached shot is unusable`.
+
+**Report-only measures** (docs/production/VISUAL_QC.md): camera continuity (position, orientation and field-of-view
+jumps per drawn frame, limits `cameraQc` in style.ts; recorded in `continuity.json` by `continuity.ts --resolve`) and
+alpha statistics (unexpected transparency in kept frames) measure and give no verdict; production QC does not call them.
+The coverage map (`src/engines/qc/coverage.ts`) lists, per item of the brief's frame and temporal validation lists,
+the detectors that check it and where a person looks for the rest.
+Record what a person saw in an image in a visual evidence register:
+`npx tsx src/cli/visual-evidence.ts add <register.json> --kind <kind> --file <image> --project <id> --finding "…"
+--verdict acceptable|defect|needs-owner-review`, and `… check <register.json>` re-checks every entry's file and hash.
+A Cycles shot's character determinism and steps over a sequence of frames are probed by
+`npx tsx src/cli/character-sequence.ts <project> <shot>…` (Blender; validation only).
 
 ## Cross-renderer parity (cinematic identities)
 
@@ -66,7 +99,16 @@ material pairs measure rendering only; a fourth pair **pose** (Cycles with Blend
 reports how far the two animation systems differ — diagnostic, not a pass/fail criterion. `--own-pose` restores the
 old behaviour. Limits are `PARITY_LIMITS` in `src/engines/qc/parity.ts` (recorded in every report). Never widen a
 limit to make a run pass — find which pair fails and why (sheets and `report.json` under
-`output/<id>/parity/<run>/`). A parity PASS is technical evidence, not creative approval.
+`output/<id>/parity/<run>/`); a test keeps the limits frozen. A parity PASS is technical evidence, not creative
+approval. A finished run appends one `parity` line to `docs/benchmarks/history.jsonl` (`--no-history` to skip). The
+known gaps and their causes on Blender 5.0.1 are in docs/production/RENDERERS.md §4.1.
+
+**After any renderer change,** run `npx tsx src/cli/renderer-compare.ts --quick`: one entry point over parity,
+lookref, the reference-library check and the baseline, summarised against the eighteen renderer properties
+(`RENDERER_PROPERTIES` in `src/pipeline/renderer-comparison.ts`; docs/production/RENDERER_COMPARISON.md). `--full`
+covers every shot and adds `cycles-temporal` and `colorcheck`; `--reuse=<run dir>` reads earlier runs instead of
+rendering them again; it writes its own `renderer-compare` history line unless `--no-history` (which also keeps the
+tools it runs from writing theirs). It decides no verdict of its own: it reads what the tools wrote.
 
 **Silhouettes from mattes.** Each renderer also draws an object-ID matte: the character white, opaque set black
 (occluders), see-through set surfaces not drawn. The IoU is measured on the mattes (`method: 'matte'`). The

@@ -13,9 +13,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
-import { outDir, projectDir } from '../src/core/paths.js';
+import { outDir, paths, projectDir } from '../src/core/paths.js';
 import { parseArgs } from '../src/cli/args.js';
-import { checkCatalogues, command as catalogueCommand, underRunLock, valueOpt } from '../src/cli/commands/catalogue.js';
+import { checkCatalogues, command as catalogueCommand, underRunLock, valueOpt, verificationLines, versionDetail } from '../src/cli/commands/catalogue.js';
 import {
   CATALOGUE_SCHEMA,
   CATALOGUE_STATUSES,
@@ -36,6 +36,7 @@ import {
   findOrphans,
   listCatalogues,
   localCatalogue,
+  outputRootOf,
   parseCatalogue,
   parseVersion,
   pinned,
@@ -980,6 +981,70 @@ describe('pruning', () => {
 });
 
 describe('verifyVersion', () => {
+  // Regression (X19 O5, scenario evidence): two output directories on one projects tree (R1 in out/, its repeat R1b in
+  // out-repeat/): verify from either found the other's versions "not present" and wrote their `present` flags false,
+  // although each entry records the output directory it was registered in (`outputRoot`). Output directories inside the
+  // checkout are recorded relative to it; this checkout is the scratch root here.
+  it("looks for a version's files in the output directory it was registered in, and falls back to this run's", async () => {
+    const checkout = paths.root;
+    paths.root = root;
+    try {
+      const out = path.join(root, 'out');
+      const repeat = path.join(root, 'out-repeat');
+      vi.stubEnv('FAE_OUTPUT_DIR', out);
+      const v1 = await register();
+      vi.stubEnv('FAE_OUTPUT_DIR', repeat);
+      const v2 = await register();
+      expect([v1.entry.outputRoot, v2.entry.outputRoot]).toEqual(['out', 'out-repeat']);
+      for (const [here, other, otherRoot] of [
+        [repeat, 1, 'out'],
+        [out, 2, 'out-repeat'],
+      ] as const) {
+        vi.stubEnv('FAE_OUTPUT_DIR', here);
+        const r = await verifyVersion(ID, undefined, { decode: 'none' });
+        expect(r.presentChanged, here).toEqual([]);
+        for (const v of r.versions) {
+          expect(
+            v.outputs.map((o) => o.status),
+            `v${v.version} from ${here}`,
+          ).toEqual(v.outputs.map(() => 'ok'));
+          expect(v.present).toBe(true);
+          expect(v.root).toBe(v.version === other ? otherRoot : undefined);
+        }
+        expect(verificationLines(r).find((l) => l.includes(`v000${other}`))).toContain(`(in ${otherRoot}, where it was registered)`);
+      }
+      expect(cat().entries.flatMap((e) => e.outputs.map((o) => o.present))).not.toContain(false);
+      // a recorded directory that is not here: this run's output directory, as before
+      fs.rmSync(repeat, { recursive: true, force: true });
+      const r = await verifyVersion(ID, 2, { decode: 'none' });
+      expect(r.versions[0].root).toBeUndefined();
+      expect(new Set(r.versions[0].outputs.map((o) => o.status))).toEqual(new Set(['missing']));
+    } finally {
+      paths.root = checkout;
+    }
+  }, 60_000);
+
+  // Regression (review of X19 O5): "inside the checkout" was tested on the recorded name only, so a link in the checkout
+  // to a directory outside it was honoured, and verify read (and flipped `present` for) files outside the checkout
+  it('never honours a recorded output directory that is a link in the checkout to a directory outside it', () => {
+    const checkout = paths.root;
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-outside-'));
+    fs.mkdirSync(path.join(outside, 'sub'));
+    paths.root = path.join(root, 'checkout');
+    try {
+      fs.mkdirSync(path.join(paths.root, 'out'), { recursive: true });
+      fs.symlinkSync(outside, path.join(paths.root, 'away'));
+      fs.symlinkSync(path.join(paths.root, 'out'), path.join(paths.root, 'here'));
+      expect(outputRootOf({ outputRoot: 'out' })).toBe(path.join(paths.root, 'out'));
+      expect(outputRootOf({ outputRoot: 'here' }), 'a link to a directory of the checkout').toBe(path.join(paths.root, 'here'));
+      expect(outputRootOf({ outputRoot: 'away' })).toBe(paths.output);
+      expect(outputRootOf({ outputRoot: 'away/sub' })).toBe(paths.output);
+    } finally {
+      paths.root = checkout;
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it('verifies a version made by a run: hashes, read-only files, the film, preview and poster decoded, the manifest', async () => {
     const v = await register({ quality: 'final', qcDir: writeQc() }, {});
     await updateRecord(ID, (r) => void r.history.push(historyOf(v.entry)));
@@ -1332,6 +1397,16 @@ describe('deliveries', () => {
 describe('fae catalogue', () => {
   const run = (...argv: string[]) => catalogueCommand.run(parseArgs(['catalogue', ...argv]));
   const printed = (log: { mock: { calls: unknown[][] } }) => log.mock.calls.flat().join('\n');
+
+  // Regression (scenario H, 2026-12-21): `catalogue show` printed "narration kokoro (scratch)" for a final film of a spec
+  // with no narration line, although no voice was made
+  it('shows a version with no narration line as having none, never as a scratch voice', async () => {
+    await register({ quality: 'final', narration: { provider: 'kokoro', tiers: [], production: false } });
+    await register({ quality: 'draft', narration: { provider: 'flite', tiers: ['scratch'], production: false } });
+    const audio = (v: number) => versionDetail(versionOf(cat(), v)!).find((l) => l.startsWith('audio:'));
+    expect(audio(1)).toBe('audio:     mix, -14.2 LUFS   narration none: the spec has no narration line (voice provider "kokoro" made no voice)');
+    expect(audio(2)).toBe('audio:     mix, -14.2 LUFS   narration flite (not production narration)');
+  });
 
   it('lists and shows versions, as text and as JSON', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);

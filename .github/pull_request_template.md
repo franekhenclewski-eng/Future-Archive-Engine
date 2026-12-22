@@ -19,6 +19,9 @@ Skipped is not passed: name every step or test that did not run, and why.
   <result, or "not dispatched">
 - Graphify review for this SHA: <completed, findings triaged (each fixed with a regression test, or why it is not
   actionable) | pending | missing>. Never "passed" while it is pending or missing.
+- Graphify ledger: <`npm run graphify -- check` result (exit 0 only counts with the git rules run); the review's
+  Coverage line as recorded (complete, partial or unknown; a partial review is not a complete one); the findings'
+  derived states from `npm run graphify -- status`; or "no review to record">
 
 ## Content rules
 

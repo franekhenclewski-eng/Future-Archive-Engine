@@ -24,7 +24,10 @@ and writes nothing. `runDeformation()` itself takes no mode: it writes whenever 
 
 All are SHA-256 (`node:crypto`) in hex, cut to 24 characters, except the run fingerprint, which is cut to 16. Objects
 are serialised with `stableJson` (`src/core/generation/artifact.ts`): object keys sorted at every level, keys whose
-value is `undefined` left out, everything else written by `JSON.stringify`. Arrays of numbers are hashed by
+value is `undefined` left out, everything else written by `JSON.stringify`. Since Stage III Part VI (global stage 4)
+that function is a one-line call to the lenient encoding of the one canonical hashing module, `src/core/canonical.ts`
+([ADR-049](../production/adr/ADR-049-canonical-hashing.md)), which writes NaN and ±Infinity as `null`, as
+`JSON.stringify` did; no stored fingerprint changed. Arrays of numbers are hashed by
 `hashNumbers`: the values as a `Float64Array`, SHA-256 of its bytes, so any change of any value, down to the last bit,
 changes the hash. Integer arrays are hashed the same way as an `Int32Array` (`hashInts`).
 
@@ -93,7 +96,7 @@ a file round trip, and a model that cannot be evaluated is refused".
 | --- | --- |
 | the rest of the rig export: the reference body, Blender's DQS and LBS positions, the C10 numbers, `rigWorld`, the geometry hashes | none for the store: the deformation does not read them |
 | the corrective's default option values | covered only by the corrective's version (above) |
-| the manifest's `contract` field (`1.1.0`) | changing it alone changes no fingerprint; the data contract `fae.deformation/1` is hashed instead |
+| the manifest's `contract` field (its value and history: "manifest `contract`" in the version table below) | changing it alone changes no fingerprint; the data contract `fae.deformation/1` is hashed instead |
 | the source code | a code change that bumps none of the versions in the configuration fingerprint changes no fingerprint |
 | per-corrective timings (`ms`) and diagnostics | none: they are outputs |
 

@@ -32,7 +32,8 @@ The options `--version`, `--transport` and `--target` of `fae deliver`, and `--d
 ## T-claude-file (an agent session; executable today)
 
 1. The scratch copy above.
-2. A draft with scratch narration (labelled as such everywhere):
+2. A draft with the flite provider (scratch). This testbed has no narration lines, so the draft has no voice and every
+   report says the film has no narration; a spec with narration lines would be labelled scratch:
    ```bash
    npm run fae -- produce testbed-temporal-reference --quality draft --narration flite
    npm run fae -- catalogue verify testbed-temporal-reference v1
@@ -45,13 +46,18 @@ The options `--version`, `--transport` and `--target` of `fae deliver`, and `--d
    It builds (or reuses) the package `delivery/v0001-<time>-<hex>/`, stages the preview, the poster, the film and
    `manifest.json` in `outbox/v0001-claude-file-<hex>/` with their SHA-256 and sizes, records the delivery as
    `staged`, and prints its id.
-4. The agent sends the preview, then the poster, then the film, with its session file tool (SendUserFile), and records
-   each tool result verbatim:
+4. The agent sends the staged files with its session file tool (SendUserFile), in the order the CLI prints them: the
+   preview, then the poster, then the film, then `manifest.json`. It records each tool result verbatim:
    ```bash
    npm run fae -- catalogue receipt testbed-temporal-reference v1 --delivery=<id> --sent-sha256=<the file's sha256> --evidence="<the tool's result>"
    ```
    That records `sent` (the send was observed, not the retrieval). A refusal of the film for its size:
    `--state=failed --evidence="<the error and the limit>"`; the preview still goes; the film is never split.
+   `manifest.json` goes last because it is not media. It lists each file of the package with its SHA-256 and size, so
+   the person can check a downloaded copy against it (`fae catalogue verify-file <file> --manifest=manifest.json`, or
+   `shasum -a 256 <file>`; ADR-040). Its receipt is recorded like the others (its SHA-256 is one of the delivery's
+   files). The pass conditions above do not depend on it: a run that sent the three media files and not the manifest
+   says so in its results.
 5. The person opens each card in the Claude app and plays the film. The agent asks for what cannot be guessed: the
    duration the player shows, and what the poster shows. If they download it to a computer, they also run
    `shasum -a 256 <file>` and give the hash.
@@ -62,9 +68,13 @@ The options `--version`, `--transport` and `--target` of `fae deliver`, and `--d
 
 The final tier, on the same scratch copy:
 
-- **F1. Narration.** On the scratch copy only, set `voice.provider` to `kokoro` (free, cached models), then
-  `npm run fae -- validate testbed-temporal-reference`. This testbed has no narration lines, so its films have no voice
-  at all (QC: "film has no narration"); F1 only matters for a spec with narration.
+- **F1. Narration.** On the scratch copy only, set `voice.provider` to `kokoro` (free, cached models) **and**
+  `voice.voice` to `af_heart` (the series narrator of `config/series.json`; `npm run fae -- voices` lists the others),
+  then `npm run fae -- validate testbed-temporal-reference`. A voice belongs to its provider: the testbed's `slt` is a
+  flite voice, and with the provider alone the validator stops with `ERROR unknown Kokoro voice "slt"` (Kokoro would
+  refuse it at synthesis, after the render). This testbed has no narration lines, so its films have no voice at all:
+  the report says the film has no narration (QC `narration`: "film has no narration", which blocks production
+  readiness), never that it fell back to a scratch voice. F1 only changes the voice of a spec with narration.
 - **F2. Script approval as a test fixture.**
   `FAE_OPERATOR=claude-agent npm run fae -- approve testbed-temporal-reference script --note "technical test fixture on a scratch copy; not an owner approval"`.
   It is written only to the scratch `production.json`, never committed, and every report says it is a test fixture,
@@ -78,8 +88,10 @@ The final tier, on the same scratch copy:
 ## T-local (the person's Mac)
 
 1. On the Mac, `FAE_OUTPUT_DIR` and `FAE_PROJECTS_DIR` on a copy of the testbed, as above.
-2. `npm run fae -- produce testbed-temporal-reference --quality draft --narration kokoro` (Homebrew's ffmpeg is usually
-   built without flite; `fae preflight` reports it). Scenario H on the Mac also needs F1–F3 above.
+2. F1 above on the copy, then `npm run fae -- produce testbed-temporal-reference --quality draft --narration kokoro`
+   (Homebrew's ffmpeg is usually built without flite; `fae preflight` reports it). `--narration` switches the provider
+   only and keeps the spec's `voice.voice`; for a spec with narration lines and a voice that is not a Kokoro voice, the
+   preflight stops the run before the render (`audio.narration`). Scenario H on the Mac also needs F2–F3 above.
 3. `npm run fae -- deliver testbed-temporal-reference --transport=local`: the package where it is, recorded `staged`.
 4. Automated, on the Mac:
    ```bash
@@ -117,8 +129,8 @@ match, and the transport is reported **BLOCKED (public repository)**, never PASS
 6. The person, logged in to GitHub: Actions → the run → Artifacts → download → unzip → play, then
    `fae catalogue confirm …`. Only when the film was uploaded.
 
-The CI job makes a draft with scratch narration (the runner has no speech models), so it proves the transport, not
-scenario H. Artifacts are kept 7 days.
+The CI job makes a draft with the flite provider (scratch; the runner has no speech models; this testbed has no
+narration lines, so its draft has no voice), so it proves the transport, not scenario H. Artifacts are kept 7 days.
 
 ## T-claude-artifact (candidate)
 
@@ -129,15 +141,27 @@ the viewer plays it). Not needed for scenario H.
 
 ## Results
 
-As of 2026-12-18 (WP10). The ids are those of the scratch catalogue; the scratch copy is not kept.
+As of 2026-12-21. The ids are those of the scratch catalogue; the scratch copy is not kept.
 
 | Transport | Tier | Steps run | Result |
 |---|---|---|---|
-| `outbox` → `claude-file` | draft (rehearsal) | 1–4: v1 (draft, flite) verified 12/12; staged as `outbox:2026-12-18T19:43:45.283Z:d95f32`; preview, poster and film sent, recorded `sent` with a SHA-256 match. 5–6 not done | rehearsal only; never PASS |
-| `outbox` → `claude-file` | final | F1–F3, then F4 steps 1–4: v2 (final, `delivery-h264@1.0.0`, 1080×1920, 5.4 s, 2,259,547 B) verified 12/12, its package re-hashed and decoded in full (162 frames); staged as `outbox:2026-12-18T19:53:29.617Z:091635`; preview, poster and film sent, recorded `sent` with a SHA-256 match. F5: no size refusal. Steps 5–6 (the person plays it and confirms) not done | **not PASS yet**: sent, retrieval not confirmed |
+| `outbox` → `claude-file` | draft (rehearsal) | 1–3: v1 (draft, flite; the testbed has no narration lines) verified 13/13; staged as `outbox:2026-12-21T03:14:20.903Z:0a90b9`, not sent | rehearsal only; never PASS |
+| `outbox` → `claude-file` | final | F1 (provider `kokoro` and voice `af_heart`), F2 (a test fixture by `claude-agent`, not an owner approval), F3, then F4 steps 1–4: v2 (final, `delivery-h264@1.0.0`, 1080×1920, 5.4 s, 162 frames, film 2,259,547 B) verified 13/13 (film, poster and preview validated; manifest ok); its package re-hashed and decoded in full by `deliver --verify` (162 frames); staged as `outbox:2026-12-21T03:23:46.895Z:981998`; the preview, the poster and the film sent and recorded `sent` with a SHA-256 match (receipts at 03:42Z); `manifest.json` staged, not sent. F5: no size refusal. Step 5: the owner played the film in the Claude app; the player showed 5 seconds, and the owner said the poster matches (they confirmed it rather than describing it). The two files were sent again on request, the same files with the same SHA-256. Step 6: `catalogue confirm … --by=owner` recorded `user-confirmed` at 04:31:33Z, and `catalogue verify` gave 13/13 again | **PASS** |
 | `local` | – | – | NOT TESTED (no Mac attached) |
-| `github-artifact` | draft | not dispatched: the workflow must be on the default branch, and WP10 pushes nothing | NOT RUN; the film BLOCKED (public repository) |
+| `github-artifact` | draft | not dispatched yet: the workflow must be on the default branch for a dispatch | NOT RUN; the film BLOCKED (public repository) |
 | `outbox` → `claude-artifact` | – | – | NOT TESTED |
 
-Scenario H becomes PASS for `claude-file` once the person confirms the final film (step 6 with
-`--delivery=outbox:2026-12-18T19:53:29.617Z:091635`, on the same scratch catalogue; a new container needs F1–F4 again).
+The v2 film has no narration (the testbed has no narration lines), so its production readiness is blocked by QC's
+`narration` check ("film has no narration"). The 2026-12-21 run also reported a `narration-scratch` downgrade ("kokoro →
+kokoro (no voice)") and called Kokoro a scratch voice in the package's limitations; both were wrong for a film with no
+narration and are fixed (CHANGELOG, Part VI). That changes the report, not the film or its delivery.
+
+Earlier, on 2026-12-18 (WP10), on another scratch catalogue: a draft rehearsal (`outbox:2026-12-18T19:43:45.283Z:d95f32`)
+and a final v2 (`outbox:2026-12-18T19:53:29.617Z:091635`) were each verified 12/12, and the preview, the poster and the
+film were sent with a SHA-256 match. Steps 5–6 were never done, and that container is gone.
+
+Scenario H is **PASS for `claude-file`** since 2026-12-21: the final v2 delivery `outbox:2026-12-21T03:23:46.895Z:981998`
+is `user-confirmed`, its sending-side checks passed, and it is a final-tier film with the delivery preset. This passes
+the transport, not the film: the testbed's figure is a procedural stand-in, the film has no narration, and its
+readiness stays blocked. `local` and `claude-artifact` stay NOT TESTED and `github-artifact` is not run yet; each is
+reported on its own.

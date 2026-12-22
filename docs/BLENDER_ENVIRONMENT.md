@@ -102,6 +102,13 @@ distinguishable by eye.
 **ARCHIVE 001–003** have no Cycles shots and none of their characters has a cinematic build, so they render
 entirely in Three.js: the pin change cannot change their frames. Their specs and deliveries did not change.
 
+**The renderer record on 5.0.1 (Stage III Part VI, global stage 4)** is
+[production/RENDERERS.md](production/RENDERERS.md): Cycles 5.0.1 costs the same per frame as 4.5.17 within about 8 %
+(§5.2), the scene-build cache works as before (§5.3), the twelve reference scenes still match the library (§4.2), and
+three head-luminance parity gaps of `testbed-hybrid-control` grew because 5.0.1 draws the helmet heads darker (§4.1):
+classified as a difference of the production Blender version, its cause inside Blender not identified, and re-recorded
+with that cause; no limit moved.
+
 ## Body generator under both versions
 
 The generator's output is deterministic within a version (`--repeat` rebuilds every benchmark body and compares

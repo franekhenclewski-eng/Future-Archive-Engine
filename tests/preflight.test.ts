@@ -21,12 +21,15 @@ import { PermanentError } from '../src/pipeline/cache.js';
 import { openJournal } from '../src/pipeline/journal.js';
 import type { RunContext } from '../src/pipeline/run-context.js';
 import {
+  BRIEF_COVERAGE,
+  DETAIL_PLAN_MODE,
   FFMPEG_PIN,
   MAKEHUMAN_INPUTS,
   PREFLIGHT_CHECKS,
   STOP_POINTS,
   VALIDATION_ONLY_ENGINES,
   defaultProbes,
+  detailModeEnvName,
   ffmpegNeeds,
   fpsLevelOk,
   lastStage,
@@ -43,6 +46,9 @@ import { preflightDetail, preflightStage } from '../src/pipeline/stages/prefligh
 import { inspectGeneratedBody, refusingGates, type GeneratedBodyInspection } from '../src/pipeline/generated-bodies.js';
 import type { GenerationReport } from '../src/pipeline/body-generation.js';
 import type { KeptFrameSet } from '../src/pipeline/resources.js';
+import { inspectCharacters, type CharacterPreparationOptions } from '../src/pipeline/character-production.js';
+import { detailModeEnv } from '../src/pipeline/character-plan.js';
+import { DETAIL_PLAN_MODE as QC_DETAIL_PLAN_MODE } from '../src/pipeline/character-qc.js';
 import type { FrameInspection } from '../src/lib/media/frames.js';
 import { clone, loadArchive001 } from './helpers.js';
 
@@ -92,6 +98,7 @@ function probes(over: Partial<PreflightProbes> = {}): PreflightProbes {
     generatedBody: (m) => ({ cast: m.id, spec: m.body, ref: {} as GeneratedBodyInspection['ref'], state: 'ready', refused: [], c10Fails: false }),
     makehumanAssets: () => ({ dir: '/makehuman', missing: [] }),
     identityReady: () => true,
+    characters: (spec, o) => inspectCharacters(spec, o),
     productionFlags: async () => ({ PRODUCTION_RENDERERS_DRAW_APPEARANCE: false }),
     narration: async () => ({ available: true }),
     asr: () => ({ cached: true, downloads: false }),
@@ -151,7 +158,9 @@ describe('preflight report', () => {
       'characters.bodies',
       'renderer.blender',
       'characters.identities',
+      'characters.contract',
       'characters.flags',
+      'characters.detail',
       'audio.narration',
       'audio.asr',
       'audio.fonts',
@@ -172,7 +181,8 @@ describe('preflight report', () => {
       expect(['spec', 'policy', 'tools', 'renderer', 'characters', 'audio', 'disk', 'memory', 'output', 'resume', 'protection']).toContain(c.area);
       expect(c.detail.length).toBeGreaterThan(0);
     }
-    expect(r.plan).toMatchObject({ frames: 'none', audio: 'mix', narration: 'kokoro', shots: loadArchive001().shots.map((s) => s.id) });
+    // config/render.json keeps the frames of every tier (ADR-037, activation 2026-12-21)
+    expect(r.plan).toMatchObject({ frames: 'png', audio: 'mix', narration: 'kokoro', shots: loadArchive001().shots.map((s) => s.id) });
     expect(Object.keys(r.plan.backends)).toHaveLength(loadArchive001().shots.length);
     expect(r.disk.free).toBe(500_000 * MB);
     expect(r.disk.items.map((i) => i.item)).toContain('film');
@@ -324,6 +334,25 @@ describe('narration', () => {
     expect(one(final, 'audio.narration').remedy).not.toContain('flite');
   });
 
+  // Regression (scenario H, 2026-12-21, F1): a run switched to Kokoro keeps the spec's voice (`--narration kokoro` changes
+  // the provider only), so a flite spec's voice "slt" reached Kokoro, which refuses it in the audio stage, after the
+  // render. Preflight now refuses it before the first frame; the validator already refuses it in a spec that names Kokoro.
+  it('a run switched to Kokoro with a voice that is not a Kokoro voice: an error before the render', async () => {
+    const flite = clone(loadArchive001());
+    flite.voice = { ...flite.voice, provider: 'flite', voice: 'slt' };
+    const narration = vi.fn(async () => ({ available: true }));
+    const c = one(await run(flite, { ...draft, narration: 'kokoro' }, { narration }), 'audio.narration');
+    expect(c).toMatchObject({ severity: 'error', subject: 'kokoro' });
+    expect(c.detail).toBe('voice "slt" (the spec\'s voice.voice, a flite voice) is not a Kokoro voice: --narration kokoro keeps it, and the audio stage would fail after the render');
+    expect(c.remedy).toContain('voice.voice to a Kokoro voice');
+    expect(narration).not.toHaveBeenCalled();
+    // the spec's own voice, a Kokoro voice, or a spec with no narration line (Kokoro speaks nothing): no such error
+    expect(one(await run(flite, draft), 'audio.narration').severity).toBe('info');
+    expect(one(await run({ ...flite, voice: { ...flite.voice, voice: 'af_heart' } }, { ...draft, narration: 'kokoro' }), 'audio.narration').severity).toBe('info');
+    const silent = { ...flite, shots: flite.shots.map((s) => ({ ...s, narration: [] })) };
+    expect(one(await run(silent, { ...draft, narration: 'kokoro' }), 'audio.narration').severity).toBe('info');
+  });
+
   it('CI: render --shot S01 at draft, offline without Kokoro: narration is not needed (info), and not probed', async () => {
     const narration = vi.fn(async () => ({ available: false }));
     const asr = vi.fn(() => ({ cached: false, downloads: false }));
@@ -343,7 +372,8 @@ describe('narration', () => {
     expect(one(r, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'info' });
     expect(one(r, 'tools.ffmpeg.caps').detail).toMatch(/^all needed: libx264, mp4 \(not needed by this run: atempo, ebur128, aac, /);
     expect(r.plan.shots).toEqual(['S01']);
-    expect(r.disk.items.map((i) => `${i.item}:${i.subject ?? ''}`)).toEqual(['intermediates:S01']);
+    // the draft tier keeps the shot's frames until it verifies (config/render.json frames.persist.draft)
+    expect(r.disk.items.map((i) => `${i.item}:${i.subject ?? ''}`)).toEqual(['frames:S01', 'intermediates:S01']);
     // the ARCHIVE notice is the only warning
     expect(r.checks.filter((c) => c.severity !== 'info').map((c) => c.id)).toEqual(['protection.archive']);
   });
@@ -621,8 +651,11 @@ describe('renderers and characters', () => {
     const r = await run(hybrid(), draft, { backends }, cyclesOn);
     expect(one(r, 'renderer.backends')).toMatchObject({ severity: 'info', detail: 'three.js: S01; cycles: S02, S03' });
     expect(one(r, 'renderer.blender')).toMatchObject({ severity: 'info', subject: 'production' });
-    // Cycles keeps its frames: the disk plan counts them
-    expect(r.disk.items.filter((i) => i.item === 'frames').map((i) => i.subject)).toEqual(['S02', 'S03']);
+    // Cycles keeps its frames, and the draft tier keeps the Three.js shot's (config/render.json): the disk plan counts them
+    expect(r.disk.items.filter((i) => i.item === 'frames').map((i) => i.subject)).toEqual(['S01', 'S02', 'S03']);
+    // with --frames none the Three.js shot streams; the Cycles shots keep theirs all the same
+    const streamed = await run(hybrid(), { ...draft, frames: 'none' }, { backends }, cyclesOn);
+    expect(streamed.disk.items.filter((i) => i.item === 'frames').map((i) => i.subject)).toEqual(['S02', 'S03']);
   });
 
   it('a backend plan that fails (gpu without a GPU) is an error', async () => {
@@ -702,12 +735,113 @@ describe('renderers and characters', () => {
   });
 });
 
+describe('the character production contract (characters.contract) and the character-detail switch (characters.detail)', () => {
+  it('one finding per cast member from inspectCharacters: info with its state and every substitution listed', async () => {
+    const spec = loadArchive001();
+    const r = await run(spec, draft);
+    const found = find(r, 'characters.contract');
+    expect(found.map((c) => c.subject)).toEqual(spec.cast.map((m) => m.id));
+    for (const c of found) {
+      expect(c.severity, c.subject).toBe('info');
+      expect(c.detail, c.subject).toMatch(/^ready; \d+ shot\(s\) of this run by the backend plan; /);
+    }
+    // identity models off (the default): a cinematic cast member is drawn procedurally by Three.js, listed, not a warning
+    const inspected = inspectCharacters(spec, { quality: 'draft', backends: { shots: Object.fromEntries(spec.shots.map((s) => [s.id, { backend: 'threejs' as const }])) }, env: {} });
+    for (const c of inspected.contracts) {
+      const finding = found.find((f) => f.subject === c.identity.cast)!;
+      expect((finding.data as { substitutions: unknown[] }).substitutions).toEqual(c.substitutions);
+      if (c.substitutions.length) expect(finding.detail).toContain(`substitution: ${c.substitutions[0].kind} in `);
+      else expect(finding.detail).toContain('no substitution');
+    }
+  });
+
+  it('is given the backend plan of renderer.backends (with each fallback), the shots of the run and the env', async () => {
+    const seen: CharacterPreparationOptions[] = [];
+    const backends: PreflightProbes['backends'] = async (spec) => ({
+      shots: Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S01' ? { backend: 'threejs' as const } : { backend: 'threejs' as const, fallback: 'no usable Blender ≥ 4.2.0' }])),
+    });
+    const characters: PreflightProbes['characters'] = (spec, o) => (seen.push(o), inspectCharacters(spec, o));
+    const r = await run(loadSpec('testbed-hybrid-control'), renderS01, { backends, characters }, { FAE_CYCLES: '1' });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ quality: 'draft', only: ['S01'], env: { FAE_CYCLES: '1' } });
+    expect(seen[0].backends!.shots.S02).toEqual({ backend: 'threejs', fallback: 'no usable Blender ≥ 4.2.0' });
+    // a fallback is the warning of renderer.backends; the contract lists it as a substitution (only in the shots of the run)
+    expect(find(r, 'characters.contract').every((c) => c.severity === 'info')).toBe(true);
+    const all = await run(loadSpec('testbed-hybrid-control'), draft, { backends }, { FAE_CYCLES: '1' });
+    expect(find(all, 'characters.contract').some((c) => c.detail.includes('backend-fallback in S02'))).toBe(true);
+    // a plan that failed is not passed on: the contract derives the shots that ask for Cycles itself
+    seen.length = 0;
+    await run(loadSpec('testbed-hybrid-control'), draft, {
+      backends: async (spec) => ({ shots: Object.fromEntries(spec.shots.map((s) => [s.id, { backend: 'threejs' as const }])), error: 'no GPU' }),
+      characters,
+    });
+    expect(seen[0].backends).toBeUndefined();
+  });
+
+  it('a refused cast member is an error naming the field, the reason and the remedy; the run is blocked', async () => {
+    const spec = clone(loadArchive001());
+    spec.cast[0] = { ...spec.cast[0], body: 'config/characters/e2e/e2e-01-standard.json' };
+    const r = await run(spec, draft);
+    const refused = find(r, 'characters.contract').filter((c) => c.severity === 'error');
+    expect(refused.map((c) => c.subject)).toEqual([spec.cast[0].id]);
+    expect(refused[0].detail).toContain('cast[].body: ');
+    expect(refused[0].detail).toContain('is a protected production');
+    expect(refused[0].remedy).toContain('remove cast[].body');
+    expect(r.blocking).toBe(true);
+  });
+
+  it('a probe that throws is a warning (never a pass); a run that stops before the render does not inspect', async () => {
+    expect(one(await run(loadArchive001(), draft, { characters: boom }), 'characters.contract')).toMatchObject({ severity: 'warn', detail: 'the check could not run: probe exploded' });
+    let asked = 0;
+    const r = await run(loadArchive001(), { quality: 'draft', stopAfter: 'preflight' }, { characters: (spec, o) => (asked++, inspectCharacters(spec, o)) });
+    expect(asked).toBe(0);
+    expect(one(r, 'characters.contract').severity).toBe('info');
+  });
+
+  it('characters.detail: off is info; validation is info for a testbed and an error for a protected production; other modes are info', async () => {
+    expect(detailModeEnvName()).toBe(detailModeEnv());
+    expect(DETAIL_PLAN_MODE).toBe(QC_DETAIL_PLAN_MODE);
+    const name = detailModeEnvName();
+    expect(one(await run(loadArchive001()), 'characters.detail')).toMatchObject({
+      severity: 'info',
+      detail: `${name} is not set: no character plan is computed (the character-detail engine is not loaded)`,
+    });
+    expect(one(await run(loadArchive001(), draft, {}, { [name]: ' disabled ' }), 'characters.detail').severity).toBe('info');
+    const testbed = one(await run(loadSpec('testbed-hybrid-control'), draft, {}, { [name]: 'validation' }), 'characters.detail');
+    expect(testbed).toMatchObject({ severity: 'info' });
+    expect(testbed.detail).toContain('character-detail-plan');
+    expect(one(await run(loadSpec('testbed-hybrid-control'), draft, {}, { [name]: 'preview' }), 'characters.detail').detail).toContain('no production stage computes a plan in this mode');
+    const refused = await run(loadArchive001(), draft, {}, { [name]: ' validation ' });
+    expect(one(refused, 'characters.detail')).toMatchObject({ severity: 'error', subject: ARCHIVE, remedy: `unset ${name} (or set it to disabled) for this production` });
+    expect(refused.blocking).toBe(true);
+    // in any other mode no stage of a run loads the engine, so nothing would fail: not an error, even for ARCHIVE
+    // (ADR-038: errors only for what would fail anyway)
+    for (const value of ['preview', 'production-opt-in', 'not-a-mode']) {
+      const r = await run(loadArchive001(), draft, {}, { [name]: value });
+      expect(one(r, 'characters.detail'), value).toMatchObject({ severity: 'info', detail: `${name}=${value}: no production stage computes a plan in this mode (QC computes it for validation only)` });
+      expect(r.blocking, value).toBe(false);
+    }
+    // a run that stops before QC never computes the plan: not needed
+    expect(one(await run(loadArchive001(), renderS01, {}, { [name]: 'validation' }), 'characters.detail').severity).toBe('info');
+  });
+
+  it("the brief's character configurations are checked by the contract, not left open", () => {
+    const item = BRIEF_COVERAGE.find((c) => c.item === 'character configurations')!;
+    expect(item.checks).toEqual(['characters.bodies', 'characters.identities', 'characters.contract', 'characters.detail']);
+    expect(item.note).not.toContain('does not exist yet');
+    for (const c of item.checks) expect(PREFLIGHT_CHECKS).toContain(c);
+  });
+});
+
 describe('disk, memory, output', () => {
   it('disk short of the benchmarked files: an error with the breakdown', async () => {
     const r = await run(loadArchive001(), draft, { freeBytes: () => 10 * MB });
     const c = one(r, 'disk.space');
     expect(c.severity).toBe('error');
-    expect(c.detail).toMatch(/^10 MB free < \d+ MB that the run writes by measured and benchmarked sizes alone \(intermediates \d+ MB \(benchmark\), audio \d+ MB \(bound\), film \d+ MB \(bound\)\)$/);
+    // the kept frames of the draft tier are a bound: they are in the breakdown, not in what the run writes at least
+    expect(c.detail).toMatch(
+      /^10 MB free < \d+ MB that the run writes by measured and benchmarked sizes alone \(frames \d+ MB \(bound\), intermediates \d+ MB \(benchmark\), audio \d+ MB \(bound\), film \d+ MB \(bound\)\)$/,
+    );
     expect(c.remedy).toContain('FAE_OUTPUT_DIR');
   });
 
@@ -815,7 +949,8 @@ describe('spec, policy and protection', () => {
     expect(one(unknown, 'policy.options')).toMatchObject({ severity: 'warn' });
     expect(one(unknown, 'policy.options').detail).toMatch(/^--shot S99: not a shot of this film \(S01, S02, .*\): nothing is rendered for it$/);
     expect(unknown.plan.shots).toEqual(['S01']);
-    expect(one(await run(loadArchive001(), renderS01), 'policy.options')).toMatchObject({ severity: 'info', detail: 'frames none, audio mix, shots S01' });
+    expect(one(await run(loadArchive001(), renderS01), 'policy.options')).toMatchObject({ severity: 'info', detail: 'frames png, audio mix, shots S01' });
+    expect(one(await run(loadArchive001(), { ...renderS01, frames: 'none' }), 'policy.options')).toMatchObject({ severity: 'info', detail: 'frames none, audio mix, shots S01' });
     // the last stage is where every run ends: `--stop-after film-approval` is honoured, no warning
     expect(one(await run(loadArchive001(), { ...draft, stopAfter: 'film-approval' }), 'policy.options')).toMatchObject({ severity: 'info' });
   });

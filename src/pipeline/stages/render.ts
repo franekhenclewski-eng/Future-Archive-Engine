@@ -17,14 +17,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { outDir } from '../../core/paths.js';
+import { headAndTail, outDir } from '../../core/paths.js';
+import { registerSyncExitHook } from '../../core/exit-hooks.js';
 import { RuntimeSession } from '../../engines/render/host/index.js';
 import { WORKER_MEMORY_MB, type QualityName, type QualityProfile } from '../../engines/render/index.js';
 import type { Logger } from '../../core/logger.js';
 import type { ProductionSpec } from '../../core/schema.js';
 import { planBackends, type BackendPlan } from '../backends.js';
-import { prepareIdentityModels, shotModels } from '../identity-models.js';
-import { ensureGeneratedBodies } from '../generated-bodies.js';
+import { shotModels } from '../identity-models.js';
+import { prepareCharacters, type CharacterPreparation, type CharacterPreparationOptions } from '../character-production.js';
 import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualShotKey } from '../cache.js';
 import { saveState, shotFile, type ShotState } from '../state.js';
 import { assertFrameOptionsAvailable, frameModeFor, framePolicy, renderOneShot, type SerialSlot } from '../shot-render.js';
@@ -36,7 +37,7 @@ import { loadRenderConfig } from '../../core/config.js';
 import { needs, type FrameInspectionSummary, type InspectFrames, type RenderStats, type RunContext } from '../run-context.js';
 import type { HistoryEntry } from '../production.js';
 import { PROGRESS_INTERVAL_MS, appendEvent, writeProgress, writeRunFile, type JournalRun } from '../journal.js';
-import { cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, type Job, type JobGraph } from '../jobs.js';
+import { cachedCandidates, isTerminalJobState, jobCounts, planJobs, runShots, transitionJob, type Job, type JobGraph } from '../jobs.js';
 import { SessionPool, runJobs, type DiskAdmission, type ExecutorContext, type FailurePolicy, type GraphResult, type SchedulerEvent } from '../scheduler.js';
 
 /**
@@ -65,6 +66,11 @@ export interface RenderStageDeps {
   inspect?: InspectFrames;
   /** the render backends the stage plans with (handed to `planBackends`) and looks a plan's names up in (default RENDER_BACKENDS) */
   backends: readonly RenderBackend[];
+  /**
+   * every cast member of the run through the character production contract (src/pipeline/character-production.ts):
+   * refusals first, then the generated bodies and the shared identity models; called once per stage
+   */
+  prepareCharacters: (spec: ProductionSpec, opts: CharacterPreparationOptions) => Promise<CharacterPreparation>;
 }
 
 const DEFAULT_DEPS: RenderStageDeps = {
@@ -84,6 +90,7 @@ const DEFAULT_DEPS: RenderStageDeps = {
     }
   },
   backends: RENDER_BACKENDS,
+  prepareCharacters,
 };
 
 /** What the planner saw of a shot's kept frames (jobs.json `frames`, the render report). */
@@ -191,12 +198,22 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const backends = await deps.planBackends(spec, opts.quality, log, deps.backends);
   ctx.backends = backends;
   const backendOfShot = (id: string) => backendOf(backends.shots[id].backend, deps.backends);
-  // generated bodies (cast[].body) before any Blender build needs them; a body the gates refused stops the run
-  if (spec.cast.some((m) => m.body)) await ensureGeneratedBodies(spec, log);
-  // shared cinematic models for the shots of a backend that draws them (Three.js; feature flag; off = procedural
-  // characters, unchanged keys)
-  const needModels = spec.shots.some((s) => (!opts.only || opts.only.includes(s.id)) && backendOfShot(s.id).models);
-  const { models } = needModels ? await prepareIdentityModels(spec, log) : { models: {} };
+  // the characters of the run, in one call (ADR-045): what the validator's cast checks and the rig check refuse stops
+  // the run first; then, with the same functions in the same order as before, the generated bodies (cast[].body)
+  // before any Blender build needs them (a body the gates refused stops the run) and the shared cinematic models for
+  // the shots of a backend that draws them (Three.js; feature flag; off = procedural characters, unchanged keys). Its
+  // error is the stage's, unchanged; its record is the run's characters.json (evidence)
+  const prep = await deps.prepareCharacters(spec, { quality: opts.quality, backends, only: opts.only, log, drawsModels: (id) => backendOfShot(id).models });
+  ctx.characters = prep;
+  // a journal that cannot be written is said once per stage (here, or by the job journal below)
+  let journalWarned = false;
+  try {
+    writeRunFile(ctx, 'characters.json', prep.record);
+  } catch (e) {
+    journalWarned = true;
+    log.warn('could not write the run journal (it is evidence only; the render goes on)', { file: 'characters.json', error: (e as Error).message.slice(0, 300) });
+  }
+  const models = prep.models;
   const modelsOf = (id: string) => (backendOfShot(id).models ? shotModels(spec, id, models) : undefined);
   // what the shot's backend adds to its key (Three.js: its models, if any; Cycles: its salt)
   const keyOf = (id: string) => visualShotKey(spec, id, runtimeHash, opts.quality, backendOfShot(id).keySalt(backends.shots[id], { models: modelsOf(id) }));
@@ -268,10 +285,16 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   renderStats.limitedBy = plan.limitedBy;
   const frameCount = (id: string) => timeline.shots.find((s) => s.id === id)!.renderFrames;
   const totalFrames = pending.reduce((n, id) => n + frameCount(id), 0);
-  log.info('rendering shots', { pending, workers, quality: opts.quality, totalFrames });
+  // the frames the plan found kept by an earlier run: done before this run renders anything, and never reported through
+  // onFrame (a backend reports the frames it renders), so they are counted here
+  const reusedOf = new Map(pending.map((id) => [id, Math.min(frameCount(id), jobOf.get(id)?.progress?.reused ?? 0)]));
+  const reusedFrames = [...reusedOf.values()].reduce((a, b) => a + b, 0);
+  log.info('rendering shots', { pending, workers, quality: opts.quality, totalFrames, ...(reusedFrames ? { reusedFrames } : {}) });
 
   const t0 = Date.now();
-  let framesDone = 0;
+  // frames of the run done (kept or rendered), and those rendered by this run (the ETA's rate)
+  let framesDone = reusedFrames;
+  let framesRendered = 0;
   // the frames of each shot counted in framesDone: a retry renders a failed attempt's frames again (Three.js), or keeps
   // the frames its failed attempt recorded and reports only the ones it renders (a Cycles resume); each frame counts
   // once, so framesDone ends at totalFrames and never passes it
@@ -281,7 +304,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const pool = new SessionPool((slot) => deps.openSession(quality, workerLog(slot)));
   const run: JournalRun = { projectId: ctx.projectId, runId: ctx.runId, journal: ctx.journal };
   const slots = { chromium: workers, blender: 1, ffmpeg: 1 };
-  const journal = renderJournal(ctx, run, graph, { t0, slots, pool, planned, reserveMB: cfg.frames.reserveMB });
+  const journal = renderJournal(ctx, run, graph, { t0, slots, pool, planned, reserveMB: cfg.frames.reserveMB, warned: journalWarned });
 
   const renderFrames = async (job: Readonly<Job>, x: ExecutorContext) => {
     const id = job.shot!;
@@ -302,12 +325,15 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       const onFrame = (f: number, total: number) => {
         if (!seen.has(f)) {
           seen.add(f);
-          framesDone++;
+          framesRendered++;
+          // a shot whose kept frames the backend discarded after all (an input the plan cannot check) renders them:
+          // they were counted already
+          if (reusedOf.get(id)! + seen.size <= frameCount(id)) framesDone++;
         }
         x.progress(++done, total);
         if (f % 30 === 29 || f === total - 1) {
           const el = (Date.now() - t0) / 1000;
-          const eta = (el / framesDone) * (totalFrames - framesDone);
+          const eta = (el / framesRendered) * (totalFrames - framesDone);
           wlog.info(`${id} ${f + 1}/${total}`, { overall: `${framesDone}/${totalFrames}`, etaSec: Math.round(eta) });
         }
       };
@@ -321,7 +347,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
         backends: deps.backends,
       });
     } catch (e) {
-      wlog.warn('shot render attempt failed', { shot: id, attempt: x.attempt, error: (e as Error).message.slice(0, 500) });
+      wlog.warn('shot render attempt failed', { shot: id, attempt: x.attempt, error: headAndTail((e as Error).message, 500) });
       await pool.discard(slot);
       throw e;
     } finally {
@@ -342,6 +368,9 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   };
 
   let result: GraphResult;
+  // a signal (or an exit) while the jobs run ends the process before the scheduler sees the abort: the journal records
+  // how its jobs ended all the same (run-signals.ts runs this hook before it records the run)
+  const unhook = registerSyncExitHook((why) => journal.abandoned(cancelRequested(run), why));
   try {
     journal.planned();
     result = await runJobs(
@@ -350,6 +379,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       { slots, memory: deps.memory, disk, rss: deps.rss, signal: ctx.signal, isCancel: () => cancelRequested(run), failurePolicy: FAILURE_POLICY, onEvent: journal.onEvent },
     );
   } finally {
+    unhook();
     await pool.closeAll();
   }
   for (const e of [...pool.closeErrors, ...result.listenerErrors]) log.warn('render stage: a browser session or the run journal reported an error', { error: e.message.slice(0, 300) });
@@ -371,10 +401,11 @@ function renderJournal(
   ctx: RunContext,
   run: JournalRun,
   graph: JobGraph,
-  o: { t0: number; slots: Record<string, number>; pool: SessionPool<RuntimeSession>; planned: Record<string, PlannedFrames>; reserveMB: number },
+  o: { t0: number; slots: Record<string, number>; pool: SessionPool<RuntimeSession>; planned: Record<string, PlannedFrames>; reserveMB: number; warned?: boolean },
 ) {
   const log = ctx.log;
-  let warned = false;
+  // already said by the stage (characters.json): not again
+  let warned = o.warned ?? false;
   let peakRssMB: number | undefined;
   const attemptStart = new Map<string, number>();
   const safe = (what: string, write: () => void) => {
@@ -386,28 +417,32 @@ function renderJournal(
       log.warn('could not write the run journal (it is evidence only; the render goes on)', { file: what, error: (e as Error).message.slice(0, 300) });
     }
   };
-  const writeJobs = () =>
+  const writeJobs = (g: JobGraph = graph) =>
     safe('jobs.json', () =>
       writeRunFile(run, 'jobs.json', {
         schema: 'fae.jobs/1',
-        runId: graph.runId,
+        runId: g.runId,
         stage: 'render',
         failurePolicy: FAILURE_POLICY,
         slots: o.slots,
-        order: graph.order,
-        jobs: graph.jobs,
+        order: g.order,
+        jobs: g.jobs,
         // ADR-043: the kept frames the plan found, the disk reserve the admission kept, the stage's peak resident memory
         frames: o.planned,
         disk: { reserveMB: o.reserveMB },
         ...(peakRssMB !== undefined ? { peakRssMB } : {}),
       }),
     );
-  const progress = (force: boolean) =>
+  // the stage's own clock, not the journal's: the run's heartbeat writes progress.json every 2 s, and on the shared
+  // clock no frame would ever be written between two heartbeats
+  let lastWrite = 0;
+  const progress = (force: boolean, g: JobGraph = graph) =>
     safe('progress.json', () => {
-      if (!force && Date.now() - run.journal.lastProgressAt < PROGRESS_INTERVAL_MS) return;
+      if (!force && Date.now() - lastWrite < PROGRESS_INTERVAL_MS) return;
       // another writer's fields (the run's heartbeat) are kept; the render stage's own are replaced
       const { at: _at, ...kept } = readJson(path.join(run.journal.dir, 'progress.json'));
-      writeProgress(run, { ...kept, ...renderProgress(ctx, graph, o.t0, attemptStart) }, { force: true });
+      writeProgress(run, { ...kept, ...renderProgress(ctx, g, o.t0, attemptStart) }, { force: true });
+      lastWrite = Date.now();
     });
   const needsChromiumLater = () =>
     graph.order.some((id) => {
@@ -441,7 +476,7 @@ function renderJournal(
           event: e.event,
           attempt: j.attempts,
           ...(e.grant?.chromium !== undefined ? { slot: e.grant.chromium } : {}),
-          ...(failedAttempt && j.error ? { error: j.error.message.slice(0, 500) } : {}),
+          ...(failedAttempt && j.error ? { error: headAndTail(j.error.message, 500) } : {}),
           ...(isTerminalJobState(e.to) && j.reason ? { reason: j.reason } : {}),
         }),
       );
@@ -454,6 +489,31 @@ function renderJournal(
       peakRssMB = peak;
       writeJobs();
       progress(true);
+    },
+    /**
+     * The process ends while the jobs run (a signal, or an exit: a synchronous exit hook, so nothing awaited runs):
+     * record every job that has not ended as the scheduler would have, had the abort reached it (cancelled with a cancel
+     * request, else interrupted; a blocked job cancelled), in events.jsonl, jobs.json and progress.json. On a copy of
+     * the graph: should the process go on (a stubbed exit), the scheduler still owns the live one.
+     */
+    abandoned(cancel: boolean, why = 'the process ended') {
+      const g = structuredClone(graph);
+      const to = cancel ? 'cancelled' : 'interrupted';
+      const note = `the run was ${to}: ${why}`;
+      const at = new Date().toISOString();
+      for (const id of g.order) {
+        const j = g.jobs[id];
+        if (isTerminalJobState(j.state)) continue;
+        const from = j.state;
+        const blocked = from === 'blocked';
+        const event = blocked ? 'settled' : 'aborted';
+        transitionJob(j, blocked ? 'cancelled' : to, event);
+        j.reason = blocked ? (j.reason ?? 'blocked') : from === 'running' ? note : from === 'retry-wait' || (from === 'ready' && j.attempts > 0) ? `not retried: ${note}` : `not started: ${note}`;
+        if (j.startedAt !== undefined) j.finishedAt = at;
+        safe('events.jsonl', () => appendEvent(run, { type: 'job', job: id, from, to: j.state, event, attempt: j.attempts, reason: j.reason }));
+      }
+      writeJobs(g);
+      progress(true, g);
     },
   };
 }

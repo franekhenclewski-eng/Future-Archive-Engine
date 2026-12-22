@@ -64,7 +64,7 @@ renders nothing and changes no film's output.
   | `renderer.blender` | `findBlender` per role | bodies to generate and no `generation` Blender (warn: Cycles shots or identity models without Blender fall back) |
   | `characters.identities` | the identity models when cinematic identities are on | never (warn: a procedural stand-in) |
   | `characters.flags` | the character engine's `PRODUCTION_RENDERERS_DRAW_APPEARANCE` flag; the validation-only engines' `PRODUCTION_STAGES_USE_*` flags are not read (a production run does not load those engines) | never (info) |
-  | `audio.narration` | the provider: Kokoro's model cached or downloadable; a recording for every line, or a take Whisper can align | the audio stage could not make the narration |
+  | `audio.narration` | the provider: Kokoro's model cached or downloadable; a recording for every line, or a take Whisper can align; with `--narration kokoro`, a spec voice (`voice.voice`) that Kokoro has | the audio stage could not make the narration (for example `--narration kokoro` on a spec with narration lines whose voice is a flite voice) |
   | `audio.asr` | the Whisper model for QC | never (warn only when it is not cached and downloads are off) |
   | `audio.fonts` | the fonts and their licence files (from `runtime`) | no font, or a font without its licence |
   | `output.writable` | write, fsync, rename and remove a probe file in the output directory | the directory takes no file |

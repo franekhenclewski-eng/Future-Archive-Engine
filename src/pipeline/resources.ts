@@ -38,7 +38,9 @@ export interface DiskFigure {
  * Upper bounds used when no measurement exists (bytes; 1 MB = 10^6 bytes). Each was checked against the files ARCHIVE
  * 001–003 left on this machine:
  * - frames: an 8-bit RGBA frame, compressed by PNG to at most 60 % (Three.js frames measured 0.50 MB at 360x640 and up
- *   to 1.10 MB at 540x960, a grainy 1080x1920 frame 3.55 MB; Cycles draft frames 213 kB at 324x576);
+ *   to 1.10 MB at 540x960, a grainy 1080x1920 frame 3.55 MB; Cycles draft frames 213 kB at 324x576; the kept frame
+ *   sets of the WP11 activation, 102 frames of ARCHIVE 001 S07, 002 S01 and 003 S01 at each tier, averaged at most
+ *   0.50 MB at draft, 1.09 MB at preview, 2.38 MB at high and 4.11 MB at final, 83 to 90 % of this bound);
  * - intermediates: a shot MP4 (CRF 12, tune grain) at 1080x1920, scaled by the square root of the pixel count of the
  *   render size. Linear scaling is no bound: at CRF 12 with film grain a small frame costs more bits per pixel. Per
  *   shot, the worst measured were 2.4 MB/s at draft (linear scaling of 16 MB/s gives 1.8), 5.8 MB/s at preview

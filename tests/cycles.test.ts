@@ -10,7 +10,7 @@ import { PY_DIR, chooseDevice, cyclesBlockers, cyclesSourceFiles, parseBlenderVe
 import { backendChecks, backendIssues, cyclesCandidates, planBackends } from '../src/pipeline/backends.js';
 import { BODY, BODY_SOURCE, measuredBody, reachIssues } from '../src/pipeline/staging.js';
 import { MEASUREMENTS_FILE, loadMeasurements, staleMeasurements } from '../src/pipeline/reference-measurements.js';
-import { characters, identityHash } from '../src/engines/character/index.js';
+import { castCharacter, characters, identityHash } from '../src/engines/character/index.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
 import { diskSummary, estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
 import { projectDir } from '../src/core/paths.js';
@@ -504,6 +504,24 @@ describe('backend QC checks', () => {
 
   it('a film without Cycles gets only the backend summary', () => {
     expect(backendChecks(loadArchive001(), {}).map((c) => [c.id, c.status])).toEqual([['render-backends', 'pass']]);
+  });
+
+  it('a cast member with a generated body is checked against the definition drawn (castCharacter), not the library one', () => {
+    const gen = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir('testbed-generated-body'), 'project.json'), 'utf8')));
+    const of = (pick: (cast: string) => string) => (shot: string) => Object.fromEntries(gen.shots.find((s) => s.id === shot)!.characters.map((c) => [c.cast, pick(c.cast)]));
+    const drawn = of((cast) => identityHash(castCharacter(gen, cast)!));
+    const library = of((cast) => identityHash(characters[gen.cast.find((m) => m.id === cast)!.character]));
+    const record = (ids: (shot: string) => Record<string, string>) =>
+      Object.fromEntries(gen.shots.map((s) => [s.id, { backend: 'cycles' as const, cycles: { identities: ids(s.id), contactMaxMm: null, warnings: [] } }]));
+    const identity = (ids: (shot: string) => Record<string, string>) => backendChecks(gen, record(ids)).find((c) => c.id === 'cycles-identity')!;
+    // the builder writes the hash of the definition it built: the generated body's for operator and security
+    expect(identity(drawn).status, identity(drawn).detail).toBe('pass');
+    // a library-body asset drawn for a member whose spec asks for a generated body is the drift
+    const drift = identity(library);
+    expect(drift.status).toBe('fail');
+    expect(drift.detail).toMatch(/S02 operator/);
+    expect(drift.detail).toMatch(/S03 security/);
+    expect(drift.detail).not.toMatch(/S01/);
   });
 });
 

@@ -762,8 +762,13 @@ const chromiumGated = (): string[] =>
     .map((f) => `tests/${f}`)
     .sort();
 
-/** Chromium-gated files that need more than CI has: Blender and its assets (they run in the Blender lane, locally) */
-const CHROMIUM_CI_EXCLUDED = ['tests/character-sequence-blender.test.ts'];
+/**
+ * Chromium-gated files that need more than CI has, and run locally only (docs/TESTING.md): Blender and its assets
+ * (character-sequence-blender, in the Blender lane), or more time than integration-render has room for
+ * (scenario-g-recovery: three draft film runs, two of them interrupted and resumed, and two renders of one shot; 10 to
+ * 13 minutes locally, and the job's 75 minutes are sized for its present runs)
+ */
+const CHROMIUM_CI_EXCLUDED = ['tests/character-sequence-blender.test.ts', 'tests/scenario-g-recovery.test.ts'];
 
 describe('CI workflow: delivery, concurrency, validation and the Chromium-gated tests (WP10)', () => {
   it('the delivery input is a boolean that defaults to false, and reaches nothing but if: conditions', () => {

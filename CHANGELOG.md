@@ -8,6 +8,468 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Part VI documentation package (work package 11)
+
+Stage III Part VI (global stage 4): the packages on the integration branch that had no entry here yet (WP1, X14, X17,
+X18, X19 and the draft of X20), and the documentation package itself.
+
+- **X14, X17, X18, X19 and the draft of X20 are now included.** The "Not included" bullet of "Stage III Part VI: what
+  stays off, and what this release does not include yet" below is history for them, and its "Off by default" bullet
+  no longer holds for the continuity check and the character production contract, which X17 wires into every run.
+  Still to come: the final X20 record (E1–E8 at the final head), the activation of frame persistence and version
+  0.17.0; `package.json` stays 0.16.0.
+
+- **Pipeline seams (WP1, [ADR-044](docs/production/adr/ADR-044-pipeline-seams.md); merged to `main` before this
+  release without an entry here).** The runner is an orchestrator: its stages are modules in `src/pipeline/stages/`
+  (prepare, preflight, render, audio, compose, qc, register) that share one `RunContext`
+  (`src/pipeline/run-context.ts`, with `STAGES`: validate, script-approval, preflight, runtime, framing, render, audio,
+  captions, compose, qc, register, film-approval). The CLI commands are modules in `src/cli/commands/`, discovered by
+  `src/cli/main.ts`, with their shared helpers in `src/cli/command.ts`. `production.json` and the catalogue are written
+  atomically through `updateRecords`/`updateRecordsSync` under one record lock per production (since the internal
+  review below, the directory `.fae-record-lock-<uid>` in the production's own directory; WP1 had put it in the system
+  temporary directory). Directory locks record the owner's boot (`bootId`) and role (`cli` or `queue`), so a lock from
+  before a reboot counts as ended. Fix: after a permanent shot failure the render workers start no new shot, and the
+  stage settles only after every render in flight.
+- **Renderer record on Blender 5.0.1 (X14):** [docs/production/RENDERERS.md](docs/production/RENDERERS.md) closes the
+  renderer evaluation (the production backend, each backend's role, what must match and what may differ, costs, the
+  effects worth their cost, limits), with six contact sheets in `docs/production/renderers/`;
+  `tests/renderers-record.test.ts` holds it to the comparison suite's properties, `config/parity-known.json`, the
+  benchmark history and the sheets. Fixed: a one-shot `cycles-sampling` or `cycles-temporal` run and `colorcheck`
+  without a frame exited 1 at the sheet, because ffmpeg's `vstack` refuses one input; `stackArgs`
+  (`src/lib/media/ffmpeg.ts`) copies a single image (test `tests/image-stack.test.ts`). Parity: three
+  `headLuminanceRatio` gaps of `testbed-hybrid-control` are re-recorded on 5.0.1 with their cause (S02 total 2.5, S02
+  renderer 2.398, S01 renderer 1.617; run `20261218-214709`); the limits are unchanged.
+- **Integration of X14 with the guards (three test-only commits `e8921f4`, `0c79846`, `34b97f8`):** in
+  `tests/architecture-production.test.ts` a run module must be loaded by a value import, and only a module of types in
+  a role folder (today `src/pipeline/transports/types.ts`) may be reached through type imports alone; a stale
+  `TEST_DATA_READS` row says whether the file stopped reading the fixture or no production loads it any more.
+- **Run wiring (X17).** The render stage prepares the cast once per run (`prepareCharacters`) and writes the record to
+  `runs/<runId>/characters.json`; QC takes the models from that preparation and never prepares again. Preflight adds
+  `characters.contract` and `characters.detail` (an error for ARCHIVE 001–003 with `FAE_CHARACTER_DETAIL=validation`).
+  QC adds `character-contract` and `continuity` to every run and `character-detail-plan` with
+  `FAE_CHARACTER_DETAIL=validation` (`src/pipeline/character-qc.ts`); each is `pass` or `fail`, never `warn`. The
+  upstream engines of the character contract are derived from the manifests' `activation`. `src/cli/character.ts`
+  gains `contract <project>` and `plan <project> [--shot S] [--run=<runId>]`. `cameraContinuity` and `alphaStats`
+  stay report-only.
+- **Architecture guards (X18):** `tests/architecture-production.test.ts` (what a production loads: validation-only
+  engines only through their manifests, every `src/pipeline` module classified as run, command or harness, the Python
+  edges between engines), `tests/engine-surface.test.ts` with `tests/fixtures/engine-surface.json` (an engine's public
+  exports change only with its contract version), `tests/data-formats.test.ts` with
+  `docs/architecture/data-formats.json` (every `fae.*/<n>` format id with its owner, writers and readers) and
+  `tests/env-registry.test.ts` (every `FAE_*` name the code reads is registered or listed with its reason). Boundary
+  repair: `makehumanRoot` moved to `src/pipeline/makehuman.ts`, so preflight no longer loads `appearance.ts`.
+- **Architecture overview, draft (X20):** `npx tsx src/cli/architecture-map.ts --write` generates
+  `docs/architecture/architecture-map.json` (`fae.architecture-map/1`) and the dependency diagram of
+  [docs/architecture/FAE_ARCHITECTURE.md](docs/architecture/FAE_ARCHITECTURE.md); `--check` and
+  `tests/architecture-map.test.ts` fail when a committed copy is out of date.
+  [docs/architecture/CROSS_STAGE_ACCEPTANCE.md](docs/architecture/CROSS_STAGE_ACCEPTANCE.md) lists E1–E8 and the
+  acceptance rows with their commands; every result is still "pending: final head".
+- **Renderer record re-baselined at a92e2de (X20).** Two fingerprints that
+  [RENDERERS.md](docs/production/RENDERERS.md) §10.2 compares had moved since X14: the runtime bundle to
+  `aea9bf3649d1a0ef` (the vite 8.4.4 / rolldown 1.5.0 update; the bundle's source did not change) and
+  `cyclesSourceHash` to `7890af2b41cff3ef` (`f903f9d`); the Cycles asset pins stayed `9121b649cfd1be7c`. So M1–M5 ran
+  again: `renderer-compare.ts --quick` without `--reuse`, run `20261221-035706`, 191 min, load 9.13 → 3.91. Exit code
+  0; every property of §3 has the status of X14's suite run; both parity runs are *acceptable* with all ten gaps
+  *known* (four S02 values moved in the third decimal); the reference check matches 12 of 12 scenes. The value moves
+  trace to identity models and Blender scene builds made afresh, which are not byte-identical from build to build, not
+  to the code. M5's frames cost more on a loaded 2.10 GHz host (Cycles sums +38 % and +42 %) with byte-identical
+  contracts and pixel-identical Cycles frames for S01, S04 and S05, so M5's 5.0.1 cost table stays. RENDERERS.md §3,
+  §4.1 (an X20 column), §4.2, §5, §9, §10.1 and §10.2, [PERFORMANCE.md](docs/PERFORMANCE.md),
+  [RENDER_BASELINE.md](docs/RENDER_BASELINE.md), [REFERENCE_SCENES.md](docs/REFERENCE_SCENES.md) and
+  [SCENARIOS.md](docs/production/SCENARIOS.md) §11 and §15 record it; `docs/benchmarks/history.jsonl` gains the five
+  history lines of the suite and its steps; `tests/renderers-record.test.ts` checks the X20 column against them and the
+  §10.2 *Value* column against the suite run that §3 cites. Sheet descriptions are agent inspection, not the owner's
+  acceptance.
+- **Scenario evidence A–F (X19):** [docs/production/SCENARIOS.md](docs/production/SCENARIOS.md) records scenario runs
+  R0–R4 on scratch copies of seven testbeds (preview, draft and high tiers; no ARCHIVE film and no final-tier film),
+  with six contact sheets in `docs/production/scenarios/` and the Part VI visual evidence register
+  `docs/production/evidence/part6-visual-evidence.json` (V001–V013: every image with its run, what it shows and its
+  defects; every verdict is agent inspection, none is the owner's acceptance). The only narrated film,
+  `testbed-production-film`, uses Kokoro-82M, a synthetic voice; the other films are silent, and no recorded narration
+  was used. The findings that stay open are in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+- **Run journal: progress.json shows the frames of a render again (X19, `990d8c8`).** Scenario run R2 found
+  `runs/<runId>/progress.json` at 0 frames for a whole Cycles render while the frames came in, so `fae status` showed
+  no render progress. The run's heartbeat writes progress.json every 2 s, forced, and that reset the journal's shared
+  2-s clock that the render stage's frame writes were throttled on. The render stage now keeps its own clock (still at
+  most one frame write every 2 s, and every job transition). Display only: no decision reads progress.json. New case
+  in `tests/render-stage.test.ts`.
+- **Cycles: full-shot renders of a set with export notes no longer stop at frame 0 (X19, `f903f9d`).**
+  `render_contract.py` reused the frame-count name `n` in the loops that log the set's export notes, so on a set with
+  notes (the lab interior) every full-shot Cycles render failed at frame 0 with "TypeError: 'str' object cannot be
+  interpreted as an integer"; the loops use `note`. `tests/cycles-contract-scope.test.ts` checks with Python's `ast`
+  module that a name bound to the contract's frame count has one binding in its scope (skipped without python3). The
+  change moves `cyclesSourceHash` to `7890af2b41cff3ef`, so cached Cycles shots render again; the cycles engine is
+  0.8.3.
+- **QC `cycles-identity` compares a Cycles-built identity with the definition the cast member is drawn as (X19,
+  `37c6aac`).** The check compared with the library character, so a cast member with a generated body
+  (drawn from `castCharacter`) failed QC on every Cycles shot although the build was right; it now uses
+  `castCharacter(spec, c.cast)`, generated bodies pass, and the drift message names the expected hash. Case in
+  `tests/cycles.test.ts`; this fixes X17's F3.
+- **What X19 measured, in the shared documents.** The Cycles draft row of `config/render-benchmarks.json` (read by
+  `fae estimate`) is X19's Blender 5.0.1 figure from run R2: 7.86 s/frame frame-weighted (S03 8.64, S02 6.93) and a
+  scene build of 254.2 s, on a shared machine, not an isolated benchmark; its source text keeps the Blender 4.5.17
+  figure (4.71 s/frame, 2026-12-04). [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) adds the findings that stay
+  open (the emergency rig's key above the ceiling in Cycles, the Cycles tablet carry angle, suit and body
+  interpenetration at high) and no longer lists `cycles-identity` for a mixed generated-body cast member.
+  [docs/TESTING.md](docs/TESTING.md) lists the new test file and cases;
+  [GENERATED_BODIES_IN_PRODUCTION.md](docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md) says that in R2g only
+  the operator's body fails C10 (security passes 24 of 24); [RENDERERS.md](docs/production/RENDERERS.md) §10.2 notes
+  the fingerprints that moved since M1–M5 (not a re-baseline; M1–M5 are due again at the final head).
+- **The engine-surface fixture and the architecture map record the audio contract 1.1.0 from pull request 18
+  (`a45e465`).** That commit raised the audio engine's contract to 1.1.0 and exported `VoiceRecordings` and
+  `voiceRecordings`, but `tests/fixtures/engine-surface.json` and `docs/architecture/architecture-map.json` still had
+  the audio contract 1.0.0, so `tests/engine-surface.test.ts` and `tests/architecture-map.test.ts` failed. The
+  fixture's audio entry now has contract 1.1.0 with the two names, and the regenerated map changes only the audio
+  contract.
+- **`fae clean <id> outbox` reclaims a confirmed outbox delivery (`63ce59e`).** A staging directory
+  `v<NNNN>-<target>-<6 hex>` belongs to the send whose `location.path` names it, and goes once that send, or the
+  latest send of the version to the same target, is `automated` or `user-confirmed`; one that no send records stays.
+  Before, no staging of WP10's transport matched a send, and none was reclaimed. Tests in `tests/clean.test.ts` and
+  `tests/transports.test.ts`.
+- **X19 follow-up fixes.** Defects the scenario evidence of X19 found (the open items of
+  [docs/production/SCENARIOS.md](docs/production/SCENARIOS.md)), each fixed at its cause with a regression test that
+  fails on the code before it:
+  - **A generated body that did not exist is no longer logged as generated "because: forced".** The production run
+    forces a generation when `body.blend` is missing, which it is for a body never generated; `generateBody` now logs
+    `because: no earlier result` when there is no earlier result, and the caller's reason (`no body.blend beside it`)
+    when there is one without `body.blend`. Log wording only. New case in `tests/body-generation-reuse.test.ts`.
+  - **A failed render attempt's error keeps its end, where a Blender failure has its exception.** The attempt's log
+    line (`shot render attempt failed`), its `events.jsonl` entry, the failed-frame record in `frames.json`, the
+    render report's shot error, and in `production.json` the failed stage's `detail` and the run's transition reason
+    kept the first 500 characters; a Blender failure message ends with its exception after
+    the traceback (X19's R2g: 764 characters, the `TypeError` 229 from the end), so none of them had it. They now keep
+    the start and the end within the same 500 characters, cut between words and joined by ` … ` (`headAndTail` in
+    `src/core/paths.ts`, beside `outputTail`; a path is not cut in two, unless its own name holds whitespace or a
+    delimiter). A word is cut inside only when it holds no path and its edge is more than half a part's room away, so a
+    message with no whitespace (a long token, JSON) keeps its start and its end too (a token with a `/` in it, such as
+    base64 or a URL, only since the X19 follow-up review fixes below). The longer records keep their first characters as before (`jobs.json` 2000, the run's `error` in `production.json` 1000). New cases in
+    `tests/local-paths.test.ts`, `tests/frames.test.ts`, `tests/render-stage.test.ts`, `tests/render-report.test.ts`
+    and `tests/run-status.test.ts`.
+  - **The render report counts the frames a backend discarded, and the progress line counts the frames a resume
+    keeps.** After a kill of the runner an orphaned Blender wrote one more frame that no record names; the resume
+    deleted it (`cycles resume … discarded 1`) but the report said `framesDiscarded 0`, because it took the plan's
+    count, which sees recorded frames only. Both backends now return the frame files they deleted when they prepared a
+    shot's frames (`ShotFrameSet.discarded`: unrecorded, damaged, of other inputs, or kept frames a tier that cannot
+    resume renders again), and the report uses that count for a shot rendered in the run (the plan's for any other).
+    The progress line's `overall` left out the frames a resume kept from an earlier run, so a resumed render ended
+    short of its total by the kept frames and its ETA counted the kept frames as still to do; they now count as done from the
+    start, and the ETA's rate is the frames this run rendered. Cycles engine 0.8.4 (the result's `frameSet.discarded`;
+    contract, pixels and cache key unchanged). New cases in `tests/render-report.test.ts`,
+    `tests/render-stage.test.ts`, `tests/cycles-frames.test.ts` and `tests/shot-render-frames.test.ts`. Scenario G's
+    kill case (`tests/scenario-g-recovery.test.ts`, case 2) expected `framesDiscarded 0` for the frame files its resume
+    deletes; it now expects their number. The full check at the integration head caught it: the case got 1 there.
+  - **A run that `fae cancel` ends says `cancelled` in its journal too.** `fae cancel` writes the cancel request and
+    sends SIGTERM; the signal handler recorded the run `cancelled` in `production.json` and ended the process before the
+    scheduler saw any abort, so `jobs.json` kept the render job `running`, `events.jsonl` ended at `ready → running`,
+    `progress.json` still said `status: running` with the render stage running, and `production.json`'s stages map kept
+    the stage `running`. While its jobs run, the render stage now holds a synchronous exit hook (run by the handler
+    before it records the run, and given its reason) that records every unfinished job as the abort would have
+    (`cancelled` with a cancel request, else `interrupted`) in the three files; the handler marks the stage in flight
+    `failed` with the reason, as an abort that reaches the stage does, and writes the heartbeat once more (`status` the
+    run's end, `stage: null`). New cases in `tests/render-stage.test.ts`, `tests/run-lifecycle.test.ts` and
+    `tests/run-status.test.ts`.
+  - **A catalogue version's and a delivery package's QC report hold no local path.** They were copies of
+    `qc/report.json` and `report.md` as QC wrote them: the film's and the previews' absolute local paths three times in
+    the JSON and the film's once in the Markdown, and the GitHub artifact transport uploads `qc-report.json` even from a
+    public repository. `writePackagedQcReport` (`src/pipeline/deliver.ts`) now writes them into the version directory
+    (and batch 1's package of the last film) naming the film by its file name there and each preview by its file name,
+    with `withoutLocalPaths` over every other text of the report (the check details, and paths in the checks' data such
+    as the continuity check's resolution file) and over the Markdown; `qc/report.json` keeps the absolute paths (the
+    delivery of the last film checks the film it names). Versions registered before keep their reports. New cases in
+    `tests/deliver-version.test.ts` and `tests/deliver.test.ts`.
+  - **`fae catalogue verify` looks for a version's files where it was registered.** With two output directories on
+    one projects tree (X19's R1 in `out/`, its repeat in `out-repeat/`), verify from either found the other's versions
+    not present and wrote their `present` flags false, although each entry records its `outputRoot`. It now resolves
+    each version in its recorded output directory when that is a directory inside the checkout (`outputRootOf`), else
+    in this run's as before (no `outputRoot`, `$FAE_OUTPUT_DIR`, a directory that is not there), and says so (`(in
+    <root>, where it was registered)`). A cached re-run that registers a new version of byte-identical files is the
+    catalogue's design (ADR-040: versions are runs' results, not distinct byte strings), now noted there with X19's
+    case. New case in `tests/catalogue.test.ts`.
+  - **A Blender ends with the runner that started it, also after `kill -9`.** A SIGKILL runs no exit handler, so the
+    Cycles Blender of X19's killed run lived on, re-parented to pid 1, for 7–10 s and wrote one frame no record names.
+    On Linux `runBlender` now starts Blender through util-linux `setpriv --pdeathsig KILL`, which sets the parent-death
+    signal and then executes Blender in its place, so the kernel kills it with the process that started it; without
+    `setpriv` Blender is started directly, as before. Measured with the production Blender (5.0.1) on a draft
+    contract: after a `kill -9` of the process running `render_contract.py`, Blender lived 1346 ms and drew one more
+    frame before, at most 5 ms and none after (two runs); the frames both drew have the same pictures. Cycles engine
+    0.8.5 (contract, Blender-side sources and cache key unchanged). New case in `tests/cycles-abort.test.ts`.
+- **Scenario H follow-up fixes.** What the 2026-12-21 run of
+  [docs/production/SCENARIO_H.md](docs/production/SCENARIO_H.md) found. Each code fix has a regression test that fails
+  on the code before it:
+  - **A film with no narration says it has none.** A spec with no narration line, produced at final with Kokoro, was
+    given a blocking `narration-scratch` downgrade ("kokoro → kokoro (no voice) (the narration fell back to a scratch
+    voice)"). Its package's limitations, README and the catalogue's version line also called Kokoro a scratch voice.
+    No voice was made at all. `whyNoNarration` and `narrationSummary` (`src/pipeline/production.ts`) now name a film
+    with no narration line, or one made with `--audio none`. `downgradesOf` gives such a film no `narration-scratch`.
+    The limitations say "The film has no narration: …". The README, `fae catalogue show` and the audio stage's log
+    say the same. Decision: a film with no narration is **not** production-ready. Its one blocker is QC's `narration`
+    check ("film has no narration", a blocking WARN since Narration v2): the series is a narrated documentary, and
+    narration is a readiness gate (docs/AUDIO.md). Flite is still never narration-ready, and Kokoro is still labelled
+    synthetic. No engine version changes: the QC engine is unchanged, and the pipeline has no manifest. New cases in
+    `tests/downgrades.test.ts`, `tests/deliver.test.ts` (unit and package), `tests/catalogue.test.ts` and
+    `tests/compose-stage.test.ts` (the audio stage's log).
+  - **`--narration kokoro` with another provider's voice stops before the render.** `--narration` overrides the
+    provider only (`prepare.ts` keeps the spec's `voice.voice`). A spec with narration lines and a flite voice such as
+    `slt` would pass the preflight and then fail in the audio stage, after the render: Kokoro refuses a voice it does
+    not have. The preflight's `audio.narration` is now an error naming the voice and the remedy. A spec with no
+    narration line, or a Kokoro voice, is not affected. New case in `tests/preflight.test.ts`.
+  - **Runbook.** F1 sets `voice.voice` to `af_heart` as well as `voice.provider` to `kokoro`. A voice belongs to its
+    provider. The validator's `unknown Kokoro voice "slt"` is right and early: the spec format has no default voice,
+    and the composer writes provider and voice together. This is not a code change. Step 4 sends `manifest.json`
+    last, after the film, as the CLI's next steps already say (ADR-041 stages it). It is not media: it lets the person
+    check a downloaded copy (`fae catalogue verify-file … --manifest=`), and the pass conditions do not depend on it.
+    The CLI and ADR-041 agree, so no code changes. T-local applies F1 before `--narration kokoro`. The results table
+    is updated for the 2026-12-21 run: the final v2 was sent and recorded `sent`.
+  - **Scenario H is PASS for `claude-file`.** The owner played the final v2 in the Claude app (5 seconds; the poster
+    matches), and `fae catalogue confirm --by=owner` recorded the delivery `user-confirmed`. The film is a testbed
+    with a stand-in figure and no narration: this passes the transport, not a film. `local` and `claude-artifact`
+    stay NOT TESTED; `github-artifact` is not run yet.
+- **X19 follow-up review fixes.** A read-only review of the X19 follow-up fixes (at `a92e2de`) found these. Each code
+  fix has a regression test that fails on the code before it:
+  - **A long token with a `/` in it keeps its start and its end.** `headAndTail` left out whole any long word with a
+    `/` or `\` in it, taking it for a path: a 688-character base64 token kept only ` … `, `Error: invalid payload
+    <token>` lost its end, and a long URL kept only the text before it. A word now holds a path only where
+    `withoutLocalPaths` could find one: a separator at its start, or after `:`, `=`, `file://`, a drive letter or a
+    colour code, but not the `//` after a URL's scheme, any scheme (`https://`, also one that ends in a digit, such
+    as `s3://`). Such a word is still left out whole. New case in `tests/local-paths.test.ts`.
+  - **A cut never splits a character.** A cut inside a long word could fall between the two halves of a surrogate pair
+    (an emoji), and each half alone is written as U+FFFD in a UTF-8 log line or record. The cut now moves by one. New
+    case in `tests/local-paths.test.ts`.
+  - **A path whose own name holds whitespace or a delimiter can be cut there.** `headAndTail` cuts at a quote, a
+    bracket, `=`, `;`, `,` or `|` as it does at whitespace. This is now documented, not changed: text for a committed
+    record is relocated (`withoutLocalPaths`) before it is cut, as the runner does for `production.json`.
+  - **The signal handler keeps the end of a long reason in the stage's detail.** When `fae cancel --reason` (not
+    capped) gave a reason longer than 500 characters, the failed stage's `detail` in `production.json` kept its first
+    500 characters and lost `: interrupted by SIGTERM`. It now uses `headAndTail`, as a stage that fails does. New case
+    in `tests/run-status.test.ts`.
+  - **A packaged QC report relocates its data's keys, and names the film only by its whole path.**
+    `writePackagedQcReport` relocated the values of a check's data but not its keys, and replaced the film's path as a
+    substring, so `<film>.partial` was named as if it were the packaged film. Keys are now relocated too, and the
+    film's path is replaced only where it is whole (`replacePath` in `src/core/paths.ts`, with the boundaries of
+    `withoutLocalPaths`). No QC check keys its data by a path today. New case in `tests/deliver.test.ts`.
+  - **`fae catalogue verify` does not follow a link out of the checkout.** `outputRootOf` tested "inside the checkout"
+    on the recorded name only, so a link in the checkout to a directory outside it was honoured, and verify read (and
+    set `present` for) files there. It now compares the real paths too (ADR-040). New case in
+    `tests/catalogue.test.ts`.
+  - **W27** names `deliverLastFilm` for the comparison of the QC report's path, not a line number that had moved.
+- **Engine versions** (the bumps the WP2–WP10 section left to this package; contracts unchanged): story 2.6.0, render
+  2.6.0, editing 1.3.0, qc 2.5.0, cycles 0.8.2, cycles 0.8.3 for X19's adapter fix (`f903f9d`), and cycles 0.8.4 and
+  0.8.5 for the X19 follow-up fixes O3 and O1. Each engine's
+  changelog in `docs/engines/<id>.md` says what its version covers; `npm run fae -- engines` prints them.
+- **Documentation (WP11).** The skills follow the run as it is now: the stages with preflight and register,
+  `render-config.json` and its downgrades, `characters.json`, the catalogue and its versions, `fae cancel`,
+  `fae resume`, `fae clean`, delivery by version with its retrieval states, the new QC and preflight checks, the
+  production plan, continuity (what fails and what is only listed for review), `renderer-compare --quick` (parity,
+  lookref, the reference-library check and the baseline; `--full` adds `cycles-temporal` and `colorcheck`), which
+  Blender tests `scripts/blender-validation.mjs` runs and which it does not, and the `new-production@1.2.0` defaults
+  (options A–H). The quality-control and character-animation skills name decisions by their qualified ids (S1-D2,
+  S1-D6, S2-D7). The environment variables the code reads are registered in `ENV_VARS` (`FAE_BUILD_CACHE`,
+  `FAE_PHYSICS_CACHE`, `FAE_MAKEHUMAN_DIR` and the run modes `FAE_DEFORMATION`, `FAE_MOTION`, `FAE_CHARACTER_DETAIL`,
+  `FAE_GARMENT_PHYSICS`), and `tests/env-example.test.ts` checks that `.env.example` has one entry for each.
+  `docs/production/` has an index ([README.md](docs/production/README.md)) and a decision-record register
+  ([adr/README.md](docs/production/adr/README.md)), so `tests/docs.test.ts` no longer exempts the folder from its
+  reachability check (`REACHABILITY_EXEMPT` is empty). The deformation, physics and motion documents say how ADR-048
+  switches their engines; `docs/deformation/CACHE.md` says that `stableJson` is now the lenient encoding of
+  `src/core/canonical.ts` (ADR-049); `docs/character-system/DETERMINISM_AND_RECOVERY.md` names the current body
+  provider `mh-skeletal@1.5.0`. The benchmark, rendering, performance, render-baseline, temporal-quality,
+  reference-scene and Blender-environment documents point to the 5.0.1 figures of `docs/production/RENDERERS.md` and
+  keep their 4.5.17 tables as history. The header of `tests/shot-render-frames.test.ts` names the functions it covers
+  and the CI job that runs its Chromium case.
+- **Scenario G, the WP11 gate of kept frames (`tests/scenario-g-recovery.test.ts`,
+  [ADR-037](docs/production/adr/ADR-037-frame-persistence.md)).** On scratch copies of `testbed-temporal-reference` at
+  draft with `--frames png` (under `output/_scratch/scenario-g-*`, as the design sets), a run aborted in process once
+  frame 37 of S02 is drawn (the records before it are flushed first, so the 37th reaches the disk only by the flush on
+  the abort), and a `fae produce` process killed with SIGKILL while S02 renders, are reconciled as `interrupted`; their
+  resume keeps S01 cached, reuses the recorded frames of S02 (37 after the abort; at least k − 8 of the k files the kill
+  left) once the overlap canary matched, and makes a film whose framemd5 equals an uninterrupted run's. A lens edit of
+  S02 discards its kept frames and logs the KeyDiff. It needs Chromium and ffmpeg's flite filter and takes 10 to 13
+  minutes, so it is in the heavy tier and runs locally only, not in CI (`CHROMIUM_CI_EXCLUDED` in
+  `tests/ci-workflow.test.ts`). Four local runs passed (581 to 783 s); in the last two the kill lost one record (38
+  files, 37 recorded and reused). No production code changed.
+- **Activation of kept frames (WP11 items 1 and 2, [ADR-037](docs/production/adr/ADR-037-frame-persistence.md),
+  amendment 2026-12-20): no tier is switched on.** `frames.persist` in `config/render.json` stays `none` for draft,
+  preview, high and final, and brief §8.1 stays PARTIAL for all four Three.js tiers. On scratch copies of ARCHIVE 001
+  S07 (draft, preview, final) and ARCHIVE 002 S01 (final), the intermediate of a `--frames png` render never equalled
+  the streamed one (draft `84db4ef5…` against `a1afe9a8…`, preview `498ee675…` against `f83ea8c9…`, final
+  `52002cc9…` against `b85187e6…` and `492c18ba…` against `7a691623…`), though each was reproducible. The frames are
+  the same: piped through the streamed command, the kept PNGs give the streamed sha256 exactly. The difference is the
+  encoder's: on an AVX-512 CPU the encode from kept frames turns x264's AVX-512 code off and the streamed encode does
+  not. Overhead: draft +2.7 %, preview +0.1 % (three interleaved runs each), final +20.6 % and +21.7 % (one run each,
+  confounded by load and a frame-copy watcher). ARCHIVE 003 and the high tier were not run. The gates pass at
+  `23ec377`: `encode-equivalence` 15 of 15, `frame-seek-determinism` 2 of 2 (draft and final),
+  `scenario-g-recovery` 4 of 4, `qc-verdict-stability` 2 of 2, `render-stage-parity` 1 of 1. The shot keys are
+  unchanged (the key gate's output equals its reference). Documentation only:
+  [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (kept frames), [CONFIGURATION.md](docs/CONFIGURATION.md) and
+  [PART6_DECISIONS.md](docs/engine-evaluation/PART6_DECISIONS.md) (P6-O3) say so, and so do the comments of
+  `config/render.json` (`$comment`, which the parsed configuration drops) and of `RenderConfig.frames`; ADR-037's
+  amendment lists the eight intermediates' full sha256 values.
+- **The streamed Three.js encode uses the arguments of the encode from kept frames (render 2.6.1,
+  [ADR-037](docs/production/adr/ADR-037-frame-persistence.md), amendment 2026-12-21).** The first way forward of the
+  activation record above: `deterministicIntermediateArgs` (`src/lib/media/encode-frames.ts`) gives the x264
+  arguments of both Three.js encodes (`INTERMEDIATE_ARGS` with x264's threaded lookahead off and, on an AVX-512 CPU,
+  its AVX-512 code off); `renderShot` streams with it and `encodeShotFromFrames` uses it by default. Cycles, its grade
+  stage and `colorcheck` keep their arguments. The bytes of a streamed Three.js intermediate change on an AVX-512 CPU
+  (before, they depended on what x264's memory held); the frames and the shot keys do not, so cached intermediates
+  stay. Regression test: `tests/shot-render-frames.test.ts` ("--frames none streams with the arguments of the encode
+  from kept frames"), which fails on the old `renderShot`. `tests/ffmpeg-pipe.test.ts` encodes its reference with the
+  same arguments (with the old reference it failed under two of three heap fills). The activation check had not been
+  run again on this code when this was written, and `frames.persist` stayed `none`; the next bullet records the second
+  attempt, which switched every tier on.
+- **Kept frames are on at every tier (WP11 item 2, second attempt,
+  [ADR-037](docs/production/adr/ADR-037-frame-persistence.md), amendment 2026-12-21).** `frames.persist` in
+  `config/render.json` is `png` for draft, preview, high and final, and brief §8.1 (frames → encode as the default) is
+  PASS for all four Three.js tiers: a Three.js shot keeps its frames as PNG files, is encoded from them, and they are
+  released once it verified (`retain: until-shot-verified`, unchanged). `--frames none` streams for one run and is
+  recorded as the `frames-none` downgrade. Measured at `a52000f` (render 2.6.1) on scratch copies, 38 runs: at every
+  tier the `--frames png` intermediate of ARCHIVE 001 S07, 002 S01 and 003 S01 has the sha256 of the streamed one (draft
+  `84db4ef5…`, `1463ad23…`, `6d2c51f6…`; preview `498ee675…`, `5e1f64f9…`, `6e55855a…`; high `bb7226b1…`, `5d11161e…`,
+  `02e07cdb…`; final `52002cc9…`, `492c18ba…`, `65a3e497…`; the full values are in the amendment). Overhead on ARCHIVE
+  001: draft +3.7 % and preview −3.9 % (median of three interleaved runs per mode, within the 5 % rule), final +4.8 %
+  (two pairs), high +12.0 % (one pair at unequal load; ARCHIVE 002 and 003 +3.5 % and +3.3 %); the design sets no limit
+  for high and final. Kept sets per 102-frame shot: 28 to 51 MB at draft, 61 to 111 MB at preview, 128 to 243 MB at
+  high, 218 to 420 MB at final, 83 to 90 % of the disk admission bound at most; the bound and `reserveMB` (2048) are
+  unchanged, and every Three.js job is now admitted against the disk. After the flip, renders without `--frames` at
+  draft and preview kept their frames and gave `84db4ef5…` and `498ee675…`. The schema defaults in `src/core/config.ts`
+  stay `none`, so a configuration without the `frames` block still streams. Preview and high are not resume-capable
+  (`FRAME_RESUME_CAPABLE`, unchanged): an interrupted shot there renders again from frame 0; draft and final resume from
+  the last recorded frame. Shot keys are unchanged (the key gate's output equals its reference); the run record's
+  `renderConfig.hash` changes with the setting. Tests pin the shipped setting and its effects:
+  `tests/pipeline-seams.test.ts`, `tests/estimate-disk.test.ts`, `tests/shot-render-frames.test.ts`,
+  `tests/render-stage.test.ts`, `tests/preflight.test.ts`, `tests/register-stage.test.ts`. With this the activation of
+  frame persistence is no longer among what is still to come (the first bullet of this section), and these earlier
+  statements that frame persistence stays off describe the state before this change and no longer hold: the first
+  activation bullet above ("no tier is switched on"), the end of the render 2.6.1 bullet above, "Frame persistence
+  stays off by default" in "Kept frames: the encode no longer depends on x264's uninitialized memory", "off by default"
+  and "`none` on every quality tier" in the "Kept frames (WP4)" bullet of "Stage III Part VI: production orchestration
+  (work packages 2 to 10)", and the "Off by default" bullet of "Stage III Part VI: what stays off, and what this release
+  does not include yet" below. Documentation: [CONFIGURATION.md](docs/CONFIGURATION.md),
+  [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), [PART6_DECISIONS.md](docs/engine-evaluation/PART6_DECISIONS.md) and
+  the production README (P6-O3: the retention stays the recommended `until-shot-verified` until the owner decides),
+  ADR-043 and ADR-044 (dated notes), the asset strategy, the render engine document, the roadmap, the README and the
+  production-manager and quality-control skills.
+
+### Graphify findings: lifecycle states, recurrence, coverage, verification and metrics
+
+- `docs/reviews/GRAPHIFY_LEDGER.md` stays the only record of Graphify's findings; nothing in it was rewritten or
+  renumbered. `scripts/lib/graphify-ledger.mjs` (pure, no dependency) reads it, and `npm run graphify` (`status`,
+  `check`, `report`, `match`, `next-id`, `coverage`, `verify`; `scripts/graphify.mjs`) prints what it derives:
+  - each finding's lifecycle state (DETECTED, TRIAGED, IN_PROGRESS, FIXED, VERIFIED, REOPENED, ACCEPTED_RISK,
+    FALSE_POSITIVE), from its classification and its `Later:` notes; only IN_PROGRESS, VERIFIED and ACCEPTED_RISK are
+    written, as a `State:` note (ledger rule 8). VERIFIED needs a regression test that exists and the commit it fails
+    at, which `npm run graphify -- verify <id>` finds by running the test in a temporary worktree, or a later complete
+    review of the same pull request; never a statement. Findings of pull requests 1 to 17 with a fix in the history
+    and a quoted test found at HEAD stay VERIFIED without a note, frozen at the baseline `2183879`;
+  - repeats as `DUPLICATE of`, `RECURRING of` (holds again after its fix: reopened) or `SIMILAR to` (rule 9), and
+    claims, a finding with its repeats, counted once; from pull request 18 on, a new finding that matches an earlier
+    one by file and symbol or claim words must be linked;
+  - each review's `Coverage:` line (status, scope, files inspected and not, complete yes, no or unknown; a partial or
+    unfinished review is never complete) and `Severity:` line (rule 10), now recorded for every review;
+  - the "Metrics" section of the ledger, a generated block that `tests/graphify-ledger.test.ts` and
+    `npm run graphify -- report --check` compare with the file: findings, claims and rows by state, open and
+    high-risk claims, verified fixes by kind of evidence, coverage. Counts are read there, no longer typed by hand.
+- The "Recurring claims" table has a new last column, Relation (`same claim` or `separate defects`): a one-time change
+  of the table's shape. P15-4's Evidence has a Correction with its test title as renamed in `dfce8ea`.
+- The format test moved into the library and `tests/graphify-ledger.test.ts` now checks every rule with a negative
+  control, and the history from the baseline: every later ledger version is append-only, and no finding becomes
+  VERIFIED without a note. "Open" is now defined by state (rule 7); on this ledger it lists the same findings as
+  before.
+- `npm run verify`: P3's reason and the Graphify verdict line add what the ledger records for HEAD (a recorded review
+  with its coverage, or "no review of `<sha>` recorded", and the open claims). The verdict stays "not checked by this
+  script (agent step)" and is never a pass.
+- R10 of pull request 7 (a run cancelled during its render was recorded as failed) is fixed in `e591ed3`, with the
+  review fixes of `2e5c6f9`, which this history holds: its row gets ``Later: FIXED_LATER in `e591ed3` ``, its two tests
+  (`tests/cancel.test.ts`, `tests/run-status.test.ts`) pass at `59f5ab3`, and it leaves "Open". It reads FIXED, not
+  VERIFIED: no run of its tests before the fix is recorded (both files came with the fix).
+- Pull request 18 is the first to use the procedure. Its three Coverage lines were re-read against Graphify's check runs
+  (gh GET); `npm run graphify -- match` finds no earlier claim for P18-1 to P18-7. `npm run graphify -- verify` ran
+  each row's regression test before its fix and at `b31b640`: P18-1 to P18-6 failed before and passed after, so they
+  read VERIFIED by a `State:` note that names the commit the test fails at. P18-7 stays FIXED: its defect is in the
+  test file's own helper, so HEAD's copy of the test passes before the fix too.
+- After three reviews of the extension: a `State:` note applies only from the states rule 8 allows, and `check`
+  reports one that does not; while a finding is REOPENED or IN_PROGRESS only a `Later: FIXED_LATER in` note closes it,
+  and a re-check that holds after a fix note or a VERIFIED note reopens it; a classification the ledger does not know
+  reads DETECTED. Rule A is a named set (`RULE_A_BASELINE`, which a test derives again from `2183879`) and never covers
+  a superseded or reopened finding; a claim whose recurrence is fixed reads FIXED, not VERIFIED by an older test.
+  `check` also checks the commit of every note, a finding linked to one other as both the same defect and a look-alike,
+  a recurrence at the commit of its note, a Severity entry against the row's own `(P<n>` and `(cleanup)`, a repeated
+  Severity entry, Graphify's own "incomplete" flag, and rows under no recorded review; the global count names the
+  reviews it leaves out. A quoted title start names a test only with 20 characters or more and one test.
+  `graphify verify` refuses a working tree with uncommitted changes, reads a failure that never reached the code as
+  inconclusive, prints the test names and a suggested Evidence line, and `--recheck` runs a VERIFIED row's noted tests
+  again; `graphify coverage` reads a cancelled or timed-out run as failed and a running one as pending; `match` reads
+  every file a row names and prints each row's relation; "Metrics" adds the rows linked by each relation.
+- Merged with reviews 4 and 5 of pull request 18 (`98971f4`, `d273efd`): each gets its Coverage line (incremental,
+  every changed file inspected, complete no, and Graphify's own coverage flag incomplete) and its Severity line (P18-8
+  P3, P18-9 P3, P18-10 P2; P18-11 P2, P18-12 P2, P18-13 P3), and `check` asked for links that the rows now carry:
+  P18-12 SIMILAR to P18-11, and P18-13 SIMILAR to both (the same function, another cause or claim).
+- Merged with review 6 of pull request 18 (`0a66ef9`): its Coverage line (unfinished, incremental since `d273efd`, 14 of
+  14 changed files inspected, complete no, and Graphify's own coverage flag incomplete) and its Severity line (P18-14 to
+  P18-17 P2, as the check run's "4 P2 bugs" counts the four findings; its summary review called P18-17 a preexisting
+  nit), and `check` asked for a link that the row now carries: P18-15 SIMILAR to P18-11, P18-12 and P18-13 (the same
+  function, another claim). P18-14 to P18-16 read FALSE_POSITIVE and P18-17 FIXED (`94ea894`).
+- `npm run graphify -- verify` ran on every finding of pull request 18 that read FIXED, at the merge `05fcf8f`: the
+  regression tests of P18-9, P18-10, P18-11 and P18-17 failed at the commit before their fix, with the failure each
+  finding names, and passed at `05fcf8f`, so those rows read VERIFIED by a `State:` note. P18-7 stays FIXED (HEAD's
+  copy of its test file does not load before the fix, and the defect was in that file's own helper), and so do P18-12
+  and P18-13, which name their tests without the file (P18-13's passes on the old code too); each row says why.
+- After the review of that merge:
+  - a note about another defect no longer counts as a fix of the row it is appended to. P18-2's "Later, at `8c71a93`"
+    note named the Rapier follow-up's commits `d8a10d8` and `8c71a93` after "fixed in", so the library read them as
+    fixes of the Jolt defect, and a repeat at a commit with `19711bb` but before those two read as a DUPLICATE, not
+    RECURRING (rules 7 and 9). The new Evidence form `Correction: not a fix of this finding: <commit>` takes them out;
+    `check` reports one that names a commit the row never names as a fix. P18-2's fixes read `19711bb` only;
+  - Graphify's "N preexisting" counts some of the bugs, not findings beside them (review 2 of pull request 4 lists two
+    P2 findings under "2 P2 bugs · 1 preexisting"). The Coverage line now reads "1 of them preexisting", and the lines
+    of `ded77a4` and `8f3155d`, which said "not counted", are read again so; review 6's intro says why P18-17 is one of
+    its four P2 rows;
+  - review 7 of pull request 18 (`12505af`, the merged head: no findings, 4 of 4 changed files, coverage incomplete) is
+    recorded with its Coverage line;
+  - P18-12, P18-13 and P18-15 got their SIMILAR links at the merges `3cb4bce` and `05fcf8f` without the note rule 6 asks
+    for; each Evidence now has a Correction that says so, rule 6 names every form of an appended note, and the history
+    test checks that appended text starts with one, for every ledger version from the baseline and each version a merge
+    brought in (those three appends are the only exceptions it lets through);
+  - the recurrence guard has a test for a match of score 2 (same file and symbol, or same file and claim words): a
+    guard that asked for a score of 3 fails it.
+
+### Rapier restore refuses a snapshot of another world (follow-up of P18-2)
+
+- The review of the P18-2 fix found, by a probe, that the Rapier adapter's `restore` (the default solver) checked
+  nothing of the spec: a mid-run snapshot of `a4-stack` resumed without an error into a spec with the id `other`, into
+  one with gravity [0, -1.62, 0] and into one with a larger box, and each run ended in the state of the unchanged world
+  (Rapier's snapshot carries gravity, bodies and colliders) under the changed spec's fingerprint. The `SolverAdapter`
+  contract (`src/engines/physics/solver.ts`) needs a snapshot of the same spec. FAE's header of a Rapier snapshot now
+  records the world id, the body, joint, cloth and soft-body counts and the hash of the whole parsed spec, and `restore`
+  refuses a mismatch before Rapier is loaded, with a message in the Jolt adapter's form ("rapier snapshot of … does not
+  belong to … (spec …)"). The hash is `specHash` of `src/engines/physics/fingerprint.ts` (the canonical JSON of the
+  input fingerprint), now shared by both adapters; the Jolt adapter's own copy is gone, with the same value. Snapshots
+  live in memory only (`simulate`'s checkpoints; `simulateCached` takes neither checkpoints nor a resume), so no stored
+  snapshot has the older header, and no version changes. Rapier's own snapshot bytes and every state hash are unchanged:
+  the 15 benchmark scenarios and the windowed-joint foot world, each resumed from checkpoints at steps 1, n/4, n/2, 3n/4
+  and n-1, give the same uninterrupted and resumed state hashes and the same Rapier bytes as before. One world resumes
+  inexactly, before and after: `e2-cloth-drape` resumed at step 360, 540 or 719 of its 720 steps (steps 1 and 180
+  resume exactly) ends in another state than its uninterrupted run. It is not addressed here and is an open item
+  in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Physics). A cut snapshot or flipped solver bytes still end
+  in a `TypeError` ([ADR-034](docs/physics/adr/ADR-034-jolt-adoption.md), Consequences). Test:
+  `tests/physics-sim.test.ts` "restore refuses a snapshot of another world (another id; the same id with other gravity
+  or a changed body shape)" (on the old code the restore resolved instead of rejecting); the order (refused before the
+  module is loaded) is checked by `tests/physics-rapier-load.test.ts` "refuses a snapshot of another solver or another
+  world before it loads the module" (the module is mocked; the test fails when `loadRapier()` runs before the check).
+- A resume now needs the whole spec unchanged, on Rapier as on Jolt since P18-2: the hash covers every field of the
+  parsed spec, so a spec that differs only in `time.durationS`, `time.sampleHz` or `record` is another world too. The
+  old Rapier `restore` accepted "extend the run": `a4-stack` (5 s) checkpointed at step 120 and resumed as a 5.5 s spec
+  ended in 244d22f0542f260a07b4e50b, the state of a fresh 5.5 s run; it is now refused (`does not belong to`), as the
+  `SolverAdapter` contract asks. No caller resumes into a changed spec.
+- Review of this change: the Rapier header's world record had the form the Jolt adapter checks, so the Jolt `restore`
+  passed a Rapier snapshot of the same spec and ended in a `TypeError` ("Cannot read properties of undefined (reading
+  'map')") where it used to refuse with its own message; a Jolt snapshot given to the Rapier `restore` was refused with
+  a message that named the same world and hash on both sides. No caller mixes the two solvers. Both headers now name the
+  adapter that wrote them (`solver`: `rapier` or `jolt`), and each `restore` refuses any other before it checks the
+  world, also a header with no solver (an older one, or not FAE's): "not a jolt snapshot (a rapier snapshot of
+  a4-stack)", "not a rapier snapshot (no solver in its header)" (`snapshotOrigin`, `src/engines/physics/solver.ts`). The
+  Jolt header gains the field too; snapshots live in memory only, so none has the older header. Test:
+  `tests/physics-jolt.test.ts` "refuses a snapshot of the other solver, or with no solver in its header, with a message
+  that names it" (on the previous head the Jolt restore of a Rapier snapshot ended in that `TypeError`).
+
 ### Graphify review 6 of pull request 18 (0a66ef9)
 
 - P18-17, STILL_OPEN (pre-existing since `a4f8fb8`; `main` has it), fixed in `94ea894`: with recordings of their own
@@ -220,11 +682,16 @@ numbered section means it is not tagged; tags and releases are the owner's.
   stage's `existsSync` would find it and the preflight's listing would not (read from the code, not run here). One
   helper, `voiceRecordings()` (audio engine 2.0.1, contract 1.1.0, additive), now names a line's recording and the
   takes for both: the extension in any letter case, the line id exactly (a `s01-0.wav` was then no line's recording on
-  any file system; see P18-10). Tests: `tests/preflight.test.ts` "a line recorded with an upper-case extension
-  (S01-0.WAV) is that line’s recording, as in the audio stage" and `tests/voice.test.ts` "uses a line recorded with an
-  upper-case extension, and the preflight agrees on every name". `NARRATION_VERSION` is unchanged (accepted edge case):
-  a line cut from a take and cached by the old code, for a project that also has such a file, would be reused until the
-  files in `voice/` change; that needs a cache made in the same container, and no project has a `voice/` folder.
+  any file system; see P18-10). With two extensions for one line, the `VOICE_FILE_EXT` order now wins over letter case
+  (`S01-1.flac` and `S01-1.WAV`: the audio stage uses `S01-1.WAV`, where the old lookup used `S01-1.flac`), and a
+  lower-case line id (`s01-0.wav`) was still refused by both the audio stage ("No recorded voice for line S01-0") and
+  the preflight ("no recording for 1 of 1 line(s) (S01-0)"), as before this fix (both checked with a probe on Linux);
+  P18-10 (`229c526`, above) later made it that line's recording. Tests: `tests/preflight.test.ts` "a line
+  recorded with an upper-case extension (S01-0.WAV) is that line’s recording, as in the audio stage" and
+  `tests/voice.test.ts` "uses a line recorded with an upper-case extension, and the preflight agrees on every name".
+  `NARRATION_VERSION` is unchanged (accepted edge case): a line cut from a take and cached by the old code, for a
+  project that also has such a file, would be reused until the files in `voice/` change; that needs a cache made in the
+  same container, and no project has a `voice/` folder.
 - P18-2, STILL_OPEN (fixed): the Jolt adapter restored a snapshot of a changed world with the same id and body and joint
   counts (other gravity, a resized body). The snapshot header now carries a hash of the whole parsed spec and `restore`
   refuses another one. The Rapier adapter's `restore` checks no spec at all; it is unchanged here (reported). Test:
@@ -655,8 +1122,9 @@ them) are left to work package 11. `package.json` stays 0.16.0.
   `fae deliver --verify <dir>` also decodes the media of a version package. `scripts/fetch-delivery-artifact.sh` fetches
   and checks a CI artifact. CI: a manual `delivery` job (`workflow_dispatch` with `delivery=true`; the film is uploaded
   only from a private repository, `FAE_REPOSITORY_PRIVATE`), and the `integration-render` job now runs eight Chromium
-  test files and fails on a skip. Scenario H (`docs/production/SCENARIO_H.md`) is not PASS: the final film was sent
-  through `outbox` to `claude-file` and awaits the person's confirmation; `local` and `claude-artifact` are NOT TESTED,
+  test files and fails on a skip. Scenario H (`docs/production/SCENARIO_H.md`) was not PASS then: the final film was sent
+  through `outbox` to `claude-file` and awaited the person's confirmation (it is PASS for `claude-file` since
+  2026-12-21, see "Scenario H follow-up fixes"); `local` and `claude-artifact` are NOT TESTED,
   and `github-artifact` was not run (the film is BLOCKED on a public repository).
 
 ### Stage III Part VI: packages X1 to X13, X15, X16 and the Q1 rehearsal

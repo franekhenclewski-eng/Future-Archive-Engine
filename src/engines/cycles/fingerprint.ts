@@ -1,6 +1,7 @@
 /**
- * What a Cycles frame depends on, as hashes: the cache keys of production renders (resume.ts frameKey, the shot cache
- * salt in pipeline/backends.ts) and the frame reuse of `lookref --reuse-cycles` are built from these.
+ * What a Cycles frame depends on, as hashes: the cache keys of production renders (the frame key `frameKey` of the
+ * frames library, src/lib/media/frames.ts, which resume.ts re-exports; the shot cache salt `cyclesSalt` in
+ * pipeline/render-backends/cycles.ts) and the frame reuse of `lookref --reuse-cycles` are built from these.
  *
  * A Cycles frame is a function of
  *   1. the scene contract (scene.json): camera, lens, lights, exposure, fog, look, characters and their actions,

@@ -14,7 +14,7 @@ import type { TimelineShot } from '../src/core/timeline.js';
 import { encodeGraded } from '../src/engines/cycles/grade-stage.js';
 import { renderShot, type RuntimeSession } from '../src/engines/render/host/index.js';
 import { QUALITY } from '../src/engines/render/index.js';
-import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
+import { deterministicIntermediateArgs } from '../src/lib/media/encode-frames.js';
 import { ffmpeg, ffmpegPipe, run } from '../src/lib/media/ffmpeg.js';
 import { pngToLuma } from '../src/pipeline/exposure.js';
 import { loadSpec } from '../src/pipeline/production.js';
@@ -160,7 +160,9 @@ describe.skipIf(!POSIX)('the host frame loop (renderShot)', () => {
     const s = shot(12, (f) => pngs[f]!);
     expect((await s.result).frames).toBe(12);
     const reference = path.join(dir, 'reference.mp4');
-    await ffmpeg(['-framerate', fps, '-i', path.join(frames, 'f%04d.png'), ...INTERMEDIATE_ARGS, '-r', fps, '-an', reference]);
+    // the arguments renderShot encodes with (since render 2.6.1): with x264's defaults on an AVX-512 CPU the pictures of
+    // the reference would depend on what x264's memory held (ADR-037), so a heap fill could tell the two apart
+    await ffmpeg(['-framerate', fps, '-i', path.join(frames, 'f%04d.png'), ...(await deterministicIntermediateArgs()), '-r', fps, '-an', reference]);
     const framemd5 = async (file: string) => (await ffmpeg(['-v', 'error', '-i', file, '-map', '0:v', '-f', 'framemd5', '-'])).stdout.split('\n').filter((l) => l && !l.startsWith('#'));
     const piped = await framemd5(s.outFile);
     expect(piped).toHaveLength(12);

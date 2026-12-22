@@ -17,7 +17,7 @@ import { characterSystem as cs } from '../engines/character/index.js';
 import { loadBlenderEnv, runBlender } from '../engines/cycles/index.js';
 import { paths } from '../core/paths.js';
 import type { Logger } from '../core/logger.js';
-import { makehumanRoot } from './appearance.js';
+import { makehumanRoot } from './makehuman.js';
 
 const SCRIPT = 'src/engines/character/generation/blender/exchange_test.py';
 const PROBE = 'src/engines/character/runtime/exchange-probe.ts';

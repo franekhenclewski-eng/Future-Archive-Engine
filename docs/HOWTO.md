@@ -24,7 +24,7 @@ Then:
 4. `npm run fae -- produce archive-004-salt-flat --quality preview`, then `produce` at final quality in the
    background.
 5. Read `output/<id>/qc/report.md` and look at the contact sheet. A person watches the film and approves it with
-   `approve <id> film`.
+   `approve <id> film` (see [Find, check and approve a version](#find-check-and-approve-a-version)).
 
 ## Next-generation film (ARCHIVE 004+) with the shared characters and the hybrid backend
 
@@ -136,6 +136,15 @@ nothing elsewhere. Without the salt (a new container), an earlier entry is judge
 
 One run per project at a time: a second run fails at once and names the run that holds `output/<id>/.run.lock`.
 
+Within a container, two commands do this for you:
+- `npm run fae -- resume <id>` starts a new run with the options the latest interrupted, failed or cancelled run was
+  started with (never `--force`); every shot that is still valid is reused.
+- `npm run fae -- cancel <id> [--reason "…"]` stops the run in progress. It ends `cancelled` and is never resumed on
+  its own; `fae resume` may resume it. `--force` also sends SIGTERM once the request is 30 s old.
+
+`npm run fae -- retire <id> [--note "…"]` makes `produce`, `render` and `resume` refuse a production until
+`retire <id> --undo`; its records and files stay as they are.
+
 ## Check what a run cost
 
 `npm run fae -- status <id>` prints:
@@ -144,6 +153,130 @@ One run per project at a time: a second run fails at once and names the run that
 - the engine version.
 
 `output/<id>/timing.json` has the per-shot breakdown.
+
+## Try a change on a scratch copy of a testbed
+
+A run writes the project's records (`production.json`, `catalogue.json`) next to its spec, and those of
+`projects/` and `testbeds/` are tracked. To try something without touching a tracked record, run a copy in a scratch
+tree with its own output directory:
+
+```bash
+mkdir -p /tmp/fae-scratch/projects
+cp -r testbeds/testbed-temporal-reference /tmp/fae-scratch/projects/
+export FAE_PROJECTS_DIR=/tmp/fae-scratch/projects FAE_OUTPUT_DIR=/tmp/fae-scratch/output
+npm run fae -- produce testbed-temporal-reference --quality draft --narration flite
+```
+
+- With `FAE_PROJECTS_DIR` set, every spec and record is read and written in `$FAE_PROJECTS_DIR/<id>`, never in
+  `projects/` or `testbeds/`. It is refused without `FAE_OUTPUT_DIR`.
+- An output directory belongs to the projects tree that first used it (`output/<id>/.origin`). A run of the same id
+  from another tree is refused and names both trees: give each tree its own `FAE_OUTPUT_DIR`.
+- `--narration flite` is a scratch voice: the film is a test, never production narration.
+- Unset both variables (or open a new shell) before working on the tracked projects again.
+
+## See what a film will render
+
+```bash
+npx tsx src/cli/production-plan.ts <id> [--quality draft|preview|high|final] [--shot S01,S02] [--json]
+```
+
+It prints the scenes and sequences derived from the shot list and, per shot, every value the shot defines and where
+it comes from (the spec, the look, a default). It reads only, so it works on every project, ARCHIVE 001–003
+included. The quality defaults to `final`, as `produce` does. `--json` prints the whole plan. How scenes and shots
+are derived: [production/SCENES_AND_SHOTS.md](production/SCENES_AND_SHOTS.md).
+
+Before a run, `npm run fae -- preflight <id> [--quality q]` makes the checks the run makes before its first frame
+(tools, renderers, characters, narration, disk, memory, output, protection) and renders nothing; exit 1 on an error.
+
+## Find, check and approve a version
+
+Every run that reaches `register` adds its film to the output catalogue as a new, read-only version directory,
+`output/<id>/outputs/v<NNNN>-<quality>/`: the film (a hard link), its captions, preview and poster, the QC report and
+its images, the render report and configuration, the film's validation and `manifest.json`
+([production/adr/ADR-040-output-catalogue.md](production/adr/ADR-040-output-catalogue.md)). The catalogue itself is
+`projects/<id>/catalogue.json`, or the untracked `output/<id>/catalogue.local.json` for ARCHIVE 001–003.
+
+```bash
+npm run fae -- catalogue show <id>              # the versions: quality, status, QC verdict, film size and hash
+npm run fae -- catalogue show <id> v3           # one version: its outputs, hashes and history
+npm run fae -- catalogue verify <id> v3         # re-hash and decode its files (--decode=strict is the default)
+npm run fae -- approve <id> film --version=3    # a person approves version 3 after watching it
+```
+
+- `approve <id> film` without `--version` approves the newest final-quality version in review. A version must be in
+  review (an approved one stays as it is), final quality, neither failed nor blocked by QC, not sent back by a creative
+  review, with a passing validation of its film, and its film must be on disk with the registered SHA-256: a version
+  whose directory is gone (a new container) cannot be approved.
+- `catalogue verify` exits 1 on a changed, writable or invalid file. It never rewrites a hash.
+- Write `--version=3` with `=`: `--version 3` is refused with that hint, as is every valued option of `catalogue` and
+  `deliver`.
+
+## Deliver a version and confirm it arrived
+
+```bash
+npm run fae -- deliver <id> [--version=<n>]     # build the package only
+npm run fae -- deliver <id> --version=3 --transport=outbox --target=claude-file   # and stage it for a file card
+```
+
+- The package is a new directory `delivery/v<NNNN>-<time>-<6 hex>/` (never rewritten; a delivery that changes
+  nothing reuses the matching package). Without `--version`: the approved version, else the newest in review.
+- Transports ([production/adr/ADR-041-delivery-transports.md](production/adr/ADR-041-delivery-transports.md)):
+  `local` (a folder on this machine; refused on a cloud container and in CI), `outbox` with `--target=claude-file`
+  (the preview, the poster, the film and `manifest.json` for an agent session to send as file cards) or
+  `--target=claude-artifact` (the preview and the poster only, never the film; NOT TESTED), and `github-artifact`
+  (CI only).
+- The command prints `staged for <transport>…; retrieval not verified` and the delivery id. Nothing says the film
+  arrived until it is recorded:
+
+```bash
+npm run fae -- catalogue receipt <id> v3 --delivery=<delivery id> --sent-sha256=<sha of the sent film>   # sent
+npm run fae -- catalogue confirm <id> v3 --delivery=<delivery id> --note "played it to the end on a phone"
+```
+
+`receipt` records what the sending side saw: `sent` by default (the SHA-256 must be one of the delivery's files),
+`--state=automated` for a retrieval a program checked (refused unless `--manifest-verified` and `--decode-ok` are
+recorded), or `--state=failed` with the reason (`--evidence=…` or `--note`). Only `confirm` records `user-confirmed`: a
+person retrieved and played it (`--by <who>`, default the operator; `--sha256=<their copy's>` records whether the copy
+matches). `catalogue verify-file <file> --manifest=<manifest.json>` (or `--sha256=<sha>`) checks a retrieved copy.
+The end-to-end procedure and its evidence are [production/SCENARIO_H.md](production/SCENARIO_H.md).
+
+**A CI delivery.** Run the workflow by hand with `delivery` set and a testbed id: it makes a draft with scratch
+narration, packages and verifies it, and uploads it. Retrieve and check it with
+`scripts/fetch-delivery-artifact.sh <run id> <new empty dir>` (needs `gh` signed in). On this public repository the
+artifacts hold the delivery record, `manifest.json` and the QC report, no film: the film is BLOCKED (public repository)
+until the owner decides on public film artifacts, and the script ends `result=BLOCKED`.
+
+## Free disk space
+
+```bash
+npm run fae -- clean <id>                       # a dry run: what each category would free
+npm run fae -- clean <id> frames shots          # kept frames once their shot verified, stale shot files
+npm run fae -- clean <id> versions [--yes]      # unpinned versions beyond the newest 5 per tier other than final
+npm run fae -- clean <id> outbox                # outbox staging whose send was confirmed or checked
+npm run fae -- frames <id> [--fast]             # what is kept per shot (read-only)
+```
+
+- `register` already prunes those versions after each run; `clean versions` does it on demand. Finals and pinned
+  versions (approved, or delivered at least once) are never pruned. An orphan version directory needs `--yes`.
+- `clean` takes the project's run lock, so it fails while a run is in progress, naming the run. The temporary files of
+  writers that have ended are always removed.
+- `outbox` removes a staging directory once its send, or the latest send of that version to the same target, is
+  `automated` or `user-confirmed`: run it after `catalogue confirm`. A directory no send records stays.
+- Write `frames` as a word (or `--frames=all`): a bare `--frames` is refused.
+- `clean` does not look into `delivery/`: packages stay until removed by hand.
+
+## Run the Blender validation
+
+```bash
+scripts/setup-blender.sh                                 # the pinned Blender builds (once per container)
+npx tsx scripts/blender-validation.mjs --only V4         # one step and what it needs
+npx tsx scripts/blender-validation.mjs                   # everything: about 36 min on 4 vCPU
+```
+
+It needs the MakeHuman assets (`scripts/fetch-makehuman.sh`) and runs one Blender process at a time, never a
+production or anything on ARCHIVE 001–003. The report is `output/_blender-validation/<run>/report.json`; exit 0 when
+every item passed, 1 when one failed, 2 when one did not run (a skip is never a pass). Run it with `tsx`, not
+`node`. Items, options and the last result: [production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md).
 
 ## Retitle a film, or keep its id after a retitle
 

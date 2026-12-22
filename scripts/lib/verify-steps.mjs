@@ -6,6 +6,7 @@
  * applied to everything a report records. docs/TESTING.md is the inventory these steps implement.
  */
 import { isOwnLine, parseVerdict } from './audit-signatures.mjs';
+import { graphifyLedgerLine } from './graphify-ledger.mjs';
 
 /** Test tiers: `full` (every file; npm test, npm run check, CI) and `quick` (leaves out the heavy files of tests/tiers.json). */
 export const TEST_TIERS = Object.freeze(['full', 'quick']);
@@ -111,6 +112,28 @@ export const RENDER_NOT_RUN =
 
 /** What the Graphify verdict says: this script cannot read a review; the agent does, with the review tool. */
 export const GRAPHIFY_NOT_CHECKED = 'not checked by this script (agent step)';
+
+/** The Graphify review ledger, the record of every review and finding (scripts/graphify.mjs reads the same file). */
+export const GRAPHIFY_LEDGER = 'docs/reviews/GRAPHIFY_LEDGER.md';
+
+/**
+ * What the Graphify review ledger records for commit `sha`, as one clause for P3's reason and the Graphify verdict line:
+ * whether a review of that commit is recorded and how complete its coverage was, with the open claims
+ * (scripts/lib/graphify-ledger.mjs, `graphifyLedgerLine`). It reads the ledger text only: no git, no network. It is
+ * what the ledger says, never a verdict: a recorded review is not a pass, and a review that is not recorded is named as
+ * such. `ledgerText` null (the file could not be read) or a text the parser refuses gives a clause that says so.
+ * @param {string | null} ledgerText
+ * @param {string} sha
+ * @returns {string}
+ */
+export function graphifyLedgerClause(ledgerText, sha) {
+  if (ledgerText === null) return `ledger: ${GRAPHIFY_LEDGER} could not be read`;
+  try {
+    return graphifyLedgerLine(ledgerText, sha);
+  } catch (e) {
+    return `ledger: not read (${e instanceof Error ? e.message : String(e)})`;
+  }
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Arguments

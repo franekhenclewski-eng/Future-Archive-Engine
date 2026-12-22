@@ -30,6 +30,14 @@ breaks C10 checks in `overhead` ([ADR-027](adr/ADR-027-joint-volume-and-support.
 cannot run on are refused with the reason ([MORPHOLOGY.md](MORPHOLOGY.md) §5). The motion engine of Part IV is
 documented in [../motion/README.md](../motion/README.md).
 
+**Since Stage III Part VI (global stage 4).** The numbers above are kept as they were recorded. Package X4 measured
+C10 in Blender (5.0.1, the authoritative measure) on all sixteen bodies with the default stack: 326 → 378 of 384, the
+three e2e bodies 71 of 72 as before; and the stacks measured only in the mirror until then (`skin-contact` 3.0.0,
+S4n1, S4n2, `skin-contact` 2.1.0) on the three e2e bodies. Those rows are in `benchmarks/c10.json` (`blender`),
+written by `npx tsx scripts/blender-validation.mjs --write-c10`
+([../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md)). The engine stays validation-only: how
+it would be switched on for productions is [ADR-048](../production/adr/ADR-048-engine-activation.md).
+
 ## Documents
 
 | document | what it holds |
@@ -58,7 +66,10 @@ Measured data are in `docs/deformation/benchmarks/` (`c10.json`, `c10-diagnosis.
 `motion-track-part5.json`, `motion-track-h1.json`). Each, except `c10.json`, was written by the command
 named in the document that quotes it, in one container (4 vCPU); none was edited by hand (`pose-space-e2e-01.json` was written to a
 scratch path and copied unchanged); `c10.json` was put together from the results of `measure` and `run` outside the
-CLI. Of the Part IV files, `c10-part4.json` was put together by a session script from the mirror (its `note` says how),
+CLI (its three rows of corrective stack 1.0.0; since Stage III Part VI (global stage 4) the Blender rows are written
+by `scripts/blender-validation.mjs --write-c10`,
+[../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md)).
+Of the Part IV files, `c10-part4.json` was put together by a session script from the mirror (its `note` says how),
 `joint-volume-part4.json` is the `joints` output with per-pose finger patches dropped for size, and `feet-part4.json`
 was written by `npm run physics -- feet` ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)); `motion-track-part4.json` was put
 together by a session script from per-body runs of the motion engine's reference track (its `note` says how;

@@ -160,3 +160,12 @@ proposal would be, separately and only with approval:
 2. only then, a UE5 or Omniverse prototype on one reference scene, judged by the same parity and benchmark tools.
 
 ARCHIVE 001–003 stay on their current backend and configuration in every case.
+
+## 7. Decision records
+
+The owner's decisions on the questions this evaluation and its follow-ups left open are recorded on their own pages:
+
+- [STAGE1_DECISIONS.md](STAGE1_DECISIONS.md): internal Stage 1 (global stages 1 and 2): criterion J and decisions D1–D6.
+- [PART4_DECISIONS.md](PART4_DECISIONS.md): Part 4 options A–F, the defaults for new productions.
+- [PART6_DECISIONS.md](PART6_DECISIONS.md): Stage III Part VI (global stage 4) decisions P6-O1 to P6-O3, open (owner)
+  on 2026-12-20.

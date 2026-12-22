@@ -68,6 +68,12 @@ One configuration, the default stack with its default options, was run on every 
 Mirror numbers, not the gate: the authoritative Blender measurement exists for the three e2e bodies only (all three
 24/24 after correction, [C10_DIAGNOSIS.md](C10_DIAGNOSIS.md)).
 
+> Since Stage III Part VI (global stage 4), package X4: Blender's measure covers all sixteen bodies with the default
+> stack of Part IV (326 → 378 of 384), in `c10.json` (`blender`), written by
+> `npx tsx scripts/blender-validation.mjs --write-c10`
+> ([../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md)). The table below is the Part III
+> record and is unchanged.
+
 | body | C10 checks passing, before → after (of 24) | still failing after | largest correction (mm) | mean corrective time per pose (ms) |
 | --- | --- | --- | --- | --- |
 | e2e-03-senior-petite | 18 → 24 | — | 14.63 | 2,992 |
@@ -189,6 +195,8 @@ would need a joint mapping into the MakeHuman names; the motion engine validates
 - Sixteen bodies, all from one generator, one mesh and one rig. "General-purpose" here means across the generator's
   parameter model, not across meshes.
 - The twelve rebuilt bodies were measured with the mirror only; Blender's authoritative C10 covers the three e2e bodies.
+  (Part III. Since Stage III Part VI (global stage 4), Blender has measured all sixteen with the default stack:
+  [../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md).)
 - No per-body tuning was done or needed for the 382/384 result; whether it holds outside the ranges above is NOT
   VERIFIED.
 - No wrinkle, fold or normal-map detail (geometry or shader); normals are not corrected (§1).

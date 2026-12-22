@@ -636,10 +636,10 @@ def main():
         lap(f"character:{c['cast']}")
     set_objs = import_set(os.path.join(os.path.dirname(contract_file), contract['environment']['setFile']))
     notes = contract['environment'].get('exportNotes') or {}
-    for n in notes.get('skipped', []):
-        warn(f'set export left out: {n}')
-    for n in notes.get('substituted', []):
-        warn(f'set export substituted: {n}')
+    for note in notes.get('skipped', []):  # not `n`: that is the frame count the frame loop below reads
+        warn(f'set export left out: {note}')
+    for note in notes.get('substituted', []):
+        warn(f'set export substituted: {note}')
     lap('set')
     apply_lights(samples)
     apply_world(samples)

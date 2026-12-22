@@ -15,17 +15,24 @@ ARCHIVE 001–003 are unchanged by every decision below. No existing production'
 | J | internal Stage 1 accepted | `STAGE1_J` (`gate.ts`); [../ACCEPTANCE_GATE.md](../ACCEPTANCE_GATE.md) | — |
 | D1 | Part 4 A–F become defaults for **new** productions, each on its own, versioned | `src/core/production-defaults.ts`, `fae new --defaults=` | new productions only |
 | D2 | Production QC blocks only on genuine hard errors | `SHOT_QC_BLOCKING`, `shotQcCheck` (`src/pipeline/shot-qc.ts`) | on |
-| D3 | Optional, versioned brightness limit before bloom; tested on S02; no global SSAA/TAA | `look.bloomClamp: "glint-clamp@1.0.0"` | off; new productions: option G (`new-production@1.1.0`) |
+| D3 | Optional, versioned brightness limit before bloom; tested on S02; no global SSAA/TAA | `look.bloomClamp: "glint-clamp@1.0.0"` | off; new productions: option G (since `new-production@1.1.0`) |
 | D4 | In-scattering per shot (strength, or Cycles), with comparison and documented validation | `shot.look.inscatter` | off |
 | D5 | Install Blender 5.0; keep 4.5 until 5.0 passes; version-controlled environment | `config/blender.json`, `scripts/setup-blender.sh` | roles |
 | D6 | `qc.intentional` declarations: effect, where, which checks; never hide real problems | `shot.qc.intentional`, `applyDeclarations` | — |
 
 ## D1. New-production defaults
 
-`fae new <id> --topic …` applies profile `new-production@1.1.0` (1.0.0 was A–F; 1.1.0 adds G). Each option is applied on its own and records its
-version in `spec.defaults`. The values are **written into project.json**: the spec stays the single source of
-truth, and a later change of this file cannot change an existing production. `--defaults=A,F` picks options and
-`--defaults=none` applies none. An explicit value in the spec always wins.
+`fae new <id> --topic …` applied profile `new-production@1.1.0` when this record was written (1.0.0 was A–F; 1.1.0
+adds G). Each option is applied on its own and records its version in `spec.defaults`. The values are **written
+into project.json**: the spec stays the single source of truth, and a later change of this file cannot change an
+existing production. `--defaults=A,F` picks options and `--defaults=none` applies none. An explicit value in the
+spec always wins.
+
+**Note (2026-12-20).** `fae new` now applies `new-production@1.2.0`, options A–H. Version 1.2.0 adds option H, the
+film's embedded metadata (`delivery.metadata: "fae-tags@1.0.0"`,
+[ADR-042](../production/adr/ADR-042-quality-downgrades-metadata.md)), from Stage III Part VI (global stage 4); it is
+not one of the decisions recorded here. A spec written under 1.0.0 or 1.1.0 stays valid (`DEFAULTS_PROFILE` and
+`KNOWN_PROFILES` in `src/core/production-defaults.ts`). Options A–G are unchanged.
 
 | Option | Version | Writes | Condition |
 |---|---|---|---|
@@ -36,6 +43,7 @@ truth, and a later change of this file cannot change an existing production. `--
 | E in-scattering | 1.0.0 | nothing | rule: per shot only (D4) |
 | F physical falloff | 1.0.0 | `look.falloff: "physical@1.0.0"`, `look.probeCap: "unoccluded"` | productions with at least one Cycles shot; the probe cap only when every shot has a lighting rig |
 | G bloom input clamp | 1.0.0 | `look.bloomClamp: "glint-clamp@1.0.0"` | always; added 2026-12-06 after the owner accepted the halo change (D3) |
+| H embedded film metadata | 1.0.0 | `delivery.metadata: "fae-tags@1.0.0"` | always; added in `new-production@1.2.0` (note above; not a decision of this record) |
 
 Refused for the protected productions: `applyProductionDefaults` throws, and the validator rejects a `defaults`
 record in them. Tests: `tests/stage2-decisions.test.ts` (D1).
@@ -82,6 +90,9 @@ the large pulsing one. That is a visible change of the highlight's look.
 **Accepted (2026-12-06).** The owner accepted this look change for new productions. It is option G of
 `new-production@1.1.0`; a spec that sets `look.bloomClamp` keeps its own value. Existing productions, ARCHIVE 001–003
 included, are unchanged, and the clamp is still off unless a spec sets it.
+
+**Note (2026-12-20).** Option G is unchanged in `new-production@1.2.0`, the profile `fae new` applies now (see the
+note under D1).
 
 ## D4. Per-shot in-scattering
 

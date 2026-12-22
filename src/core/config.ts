@@ -76,7 +76,10 @@ export const RenderConfig = z.object({
    * Frame persistence (docs/production/adr/ADR-044-pipeline-seams.md): whether a Three.js shot keeps its frames as
    * PNG files before the encode (`png`) or pipes them straight into ffmpeg (`none`, the behaviour before Part VI), per
    * run quality; how long kept frames stay; and the disk reserve kept free while they are written. Cycles always keeps
-   * its frames. Every tier is `none` until the frame gates pass; a file without the block parses to these defaults.
+   * its frames. The committed config/render.json sets every tier to `png` (the WP11 activation check passed at draft,
+   * preview, high and final: docs/production/adr/ADR-037-frame-persistence.md, amendment 2026-12-21). The defaults
+   * here stay `none`: they apply only to a file without the block (or a tier it leaves out), which is a configuration
+   * written before Part VI, and such a file keeps streaming, as it did, instead of starting to keep frames on disk.
    */
   frames: z
     .object({
@@ -153,11 +156,21 @@ export const ENV_VARS = {
   FAE_BLENDER: 'Path to the blender binary for the Cycles backend (default: PATH, then /opt/blender-*).',
   FAE_CYCLES_DEVICE: 'auto | cpu | gpu — overrides config/render.json cycles.device for this session.',
   FAE_CINEMATIC_IDENTITIES: '1 = Three.js draws cinematic identities with the shared identity asset (config/render.json threejs.cinematicIdentities); needs Blender to build it once.',
-  FAE_TTS_APPROVED: 'Only for an external paid TTS provider after the user approved it. Never set it on your own.',
+  FAE_TTS_APPROVED:
+    'Reserved; no code reads it: external TTS providers are stubs that always refuse (src/engines/audio/tts/provider.ts). Kept for the approval of a paid provider once one is implemented. Never set it on your own.',
   FAE_PROJECTS_DIR:
     'A scratch projects tree: specs and records are read and written in $FAE_PROJECTS_DIR/<id> instead of projects/ and testbeds/ (no fallback to them). Needs FAE_OUTPUT_DIR; an output directory is bound to the tree that first used it (output/<id>/.origin).',
   FAE_FFMPEG: 'The ffmpeg binary to run (default: ffmpeg on PATH). Used as a separate process, never linked.',
   FAE_FFPROBE: 'The ffprobe binary to run (default: ffprobe on PATH).',
+  FAE_BUILD_CACHE:
+    'Scene-build cache of the Blender builder (builder.py; default <FAE_OUTPUT_DIR or output>/_cache/blender-build, set for every Blender run of runBlender). 0 or empty = every build fresh.',
+  FAE_PHYSICS_CACHE: 'off = always re-simulate; anything else (default) reuses output/_physics results whose fingerprint matches.',
+  FAE_MAKEHUMAN_DIR: 'The MakeHuman CC0 assets (default assets/cache/makehuman, fetched by scripts/fetch-makehuman.sh, not committed). In a git worktree, point it at the copy in the main checkout.',
+  FAE_DEFORMATION: 'disabled | preview | validation (default disabled): run mode of the deformation engine for this session; production-opt-in is refused from the environment (ADR-048).',
+  FAE_MOTION: 'disabled | preview | validation (default disabled): run mode of the motion engine for this session; production-opt-in is refused from the environment (ADR-048).',
+  FAE_CHARACTER_DETAIL:
+    'disabled | preview | validation (default disabled): run mode of the character-detail engine for this session; production-opt-in is refused from the environment (ADR-048). With validation, QC computes the character plan (check character-detail-plan); preflight refuses validation for ARCHIVE 001–003.',
+  FAE_GARMENT_PHYSICS: 'disabled | preview | validation (default disabled): run mode of the garment physics engine for this session; production-opt-in is refused from the environment (ADR-048).',
 } as const;
 
 /**

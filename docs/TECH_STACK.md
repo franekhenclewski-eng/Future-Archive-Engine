@@ -14,7 +14,7 @@ deterministic output, resumable across short-lived sessions.**
 | Video | ffmpeg 6.1 (libx264, libass, xfade, ebur128, blackdetect, signalstats) | Free, everywhere, scriptable; one tool for encode, compose, captions and QC | MoviePy (slow, Python) |
 | Captions | ASS via libass, laid out in TS with opentype.js measurement | Exact typography, safe-area layout known before render (QC checks the boxes) | Burned-in canvas text (no SRT side-output) |
 | Audio | Own DSP in TS (biquads, Freeverb, polyBLEP oscillators, limiter) → WAV → ffmpeg | Original, licence-free SFX and music; deterministic; no sample libraries to verify | Sample packs (licence verification), paid music APIs |
-| Narration | Adapter interface with voice tiers. **Kokoro-82M** (Apache-2.0) through `kokoro-js` / ONNX Runtime on CPU = production neural voice; `file` provider for recorded VO (takes aligned with local **Whisper base.en**, Apache-2.0 weights); **Flite** = scratch; `silent`. External providers are inert stubs that refuse to run without explicit approval | Free, offline after one download (~620 MB into `assets/cache/hf`, not committed), licences verifiable; no paid TTS without approval | Piper (voice licences vary per voice), Coqui XTTS (non-commercial licence) |
+| Narration | Adapter interface with voice tiers. **Kokoro-82M** (Apache-2.0) through `kokoro-js` / ONNX Runtime on CPU = production neural voice; `file` provider for recorded VO (takes aligned with local **Whisper base.en**, Apache-2.0 weights); **Flite** = scratch; `silent`. External providers are stubs that always refuse (`externalProvider` in `src/engines/audio/tts/provider.ts`), and no code reads `FAE_TTS_APPROVED`: a provider implemented later needs the owner's approval of provider and cost, `FAE_TTS_APPROVED=1` and a key in the environment | Free, offline after one download (~620 MB into `assets/cache/hf`, not committed), licences verifiable; no paid TTS without approval | Piper (voice licences vary per voice), Coqui XTTS (non-commercial licence) |
 | Story text | Rule-based composer (structures × worlds × stage tables) + critique; optional refinement through any OpenAI-compatible server on **loopback only** | Deterministic and free; a local model can be added without any paid API | Hosted LLM APIs (paid; a Claude Pro subscription does not include API access) |
 | Tests | Vitest 5 | Fast, TS-native | – |
 
@@ -120,6 +120,28 @@ or the lock, nothing at render or run time uses it, and it needs no other host t
 Sigstore TUF host from which npm already reads its keys). Free (Artistic-2.0). It goes when the project's npm is
 11.11.0 or later or the upstream cache is fixed (DEPENDENCIES.md says how to tell).
 
+## CI: the delivery job and the Chromium-gated tests
+
+There is one workflow, `.github/workflows/ci.yml`. It uses three actions, each pinned to a full commit SHA:
+`actions/checkout`, `actions/setup-node` and `actions/upload-artifact`. Stage III Part VI (global stage 4) added no
+workflow and no action; for the delivery and the Chromium-gated tests it added a job and a step to this workflow:
+
+- **`delivery`** (manual: `workflow_dispatch` with `delivery=true`, after `integration-render`). It makes a draft of a
+  testbed (never an archive) with scratch narration, packages it by catalogue version with the `github-artifact`
+  transport (`src/pipeline/transports/github-artifact.ts`), verifies the package and uploads it with
+  `actions/upload-artifact`, which the workflow already used for the draft still. The workflow passes the
+  repository's visibility as `FAE_REPOSITORY_PRIVATE`. Every run uploads the delivery record (`delivery.json`) and the
+  run's QC report. A private repository also uploads the whole package; a public one uploads the delivery record,
+  `manifest.json` and the QC report, never the film, and the film is recorded BLOCKED (public repository)
+  ([ADR-041](production/adr/ADR-041-delivery-transports.md)). `scripts/fetch-delivery-artifact.sh` retrieves a run's
+  artifacts with `gh api`, compares each zip with the digest GitHub gives and checks what it holds
+  ([production/SCENARIO_H.md](production/SCENARIO_H.md)). The job uses no secret and runs only when dispatched.
+- **The Chromium-gated test files** run in `integration-render`, where Chromium is installed, in four vitest runs:
+  `camera-rigs`, `encode-equivalence`, `frame-seek-determinism`, `runtime-session` and `shot-render-frames` in one run
+  at two workers, then `pipeline-run`, `render-stage-parity` and `continuity-runtime` each alone. Every run is made,
+  and a skipped test or a failure in any of them fails the step. `static-and-unit` has no Chromium, so they skip
+  there. CI has no Blender: `character-sequence-blender`, which needs both, runs in neither ([TESTING.md](TESTING.md)).
+
 ## Measured performance (4 vCPU cloud container, no GPU)
 
 Per-frame cost and per-feature breakdown: docs/RENDERING.md.
@@ -154,6 +176,14 @@ Per-frame cost and per-feature breakdown: docs/RENDERING.md.
 Ubuntu 24.04: `apt-get install -y ffmpeg` (6.1 ships libass, flite and rubberband). `scripts/setup.sh` checks
 for the required filters and fails loudly if one is missing. It also stops with an error when the runtime build
 fails, so "setup complete" is printed only with `dist/runtime` built.
+
+`setpriv` (util-linux, GPL-2.0-or-later; part of the Linux base system, nothing to install). On Linux `runBlender`
+(`src/engines/cycles/blender.ts`) starts Blender through `setpriv --pdeathsig KILL`. Reason: a `kill -9` of the runner
+runs no exit handler, and X19's run R2 found its Cycles Blender alive 7–10 s after one, writing a frame no record
+names; the kernel's parent-death signal is the one guard such a kill cannot skip, and `setpriv` sets it without a
+native addon or a change on the Blender side. It is a separate executable that executes Blender in its place, under
+owner decision P6-O1 (open) with ffmpeg and Blender ([engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md)).
+Without it Blender is started directly, as before.
 
 ## Experimental: Blender character PoC (not part of the production pipeline)
 

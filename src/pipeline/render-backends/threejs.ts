@@ -1,8 +1,9 @@
 /**
  * The Three.js backend (ADR-046): the default renderer, and the backend every shot falls back to. It draws a shot in
- * the run's browser session and either streams the frames into the encoder (`none`, every tier's default in
- * config/render.json) or keeps them (`png`: output/<id>/frames/<quality>/<shot>/, src/lib/media/frames.ts) and encodes
- * the shot from the validated set (ADR-037). Moved unchanged from src/pipeline/shot-render.ts.
+ * the run's browser session and either keeps the frames (`png`, every tier's setting in config/render.json since the
+ * WP11 activation, ADR-037 amendment 2026-12-21: output/<id>/frames/<quality>/<shot>/, src/lib/media/frames.ts) and
+ * encodes the shot from the validated set, or streams them into the encoder (`none`: `--frames none`, or a
+ * configuration file without the frames block) (ADR-037). Moved unchanged from src/pipeline/shot-render.ts.
  */
 import path from 'node:path';
 import { payloadHashOf, renderShot, renderShotFrames, type RendererFingerprint, type RenderShotResult } from '../../engines/render/host/index.js';
@@ -12,6 +13,7 @@ import { encodeShotFromFrames } from '../../lib/media/encode-frames.js';
 import {
   describeKeyDiff,
   describeSequence,
+  discardedFrames,
   frameRangeRefusal,
   FrameRangeError,
   frameResumeCapable,
@@ -116,6 +118,9 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
   let todo: number[];
   let resume = false;
   let previous: Awaited<ReturnType<typeof forgetFrames>> | undefined;
+  // frame files deleted before the render: unrecorded (an interrupted writer's), damaged, of other inputs, or kept frames
+  // a tier that cannot resume renders again
+  let discarded: number;
   if (req.frameRange) {
     const refusal = frameRangeRefusal(inspectFrames(dir, set), shotId, req.frameRange);
     if (refusal) throw new FrameRangeError(refusal);
@@ -123,17 +128,19 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
       throw new FrameRangeError(
         `a selected-frame re-render of ${shotId} needs a seek-deterministic tier: Three.js ${opts.quality} is not resume-capable yet (FRAME_RESUME_CAPABLE, tests/frame-seek-determinism.test.ts); re-render the shot`,
       );
-    prepareFrames(dir, set);
+    discarded = discardedFrames(prepareFrames(dir, set).discarded);
     todo = Array.from({ length: req.frameRange.last - req.frameRange.first + 1 }, (_, i) => req.frameRange!.first + i);
     previous = forgetFrames(dir, todo, set.key);
     wlog.info('frames: re-rendering selected frames', { shot: shotId, frames: `${req.frameRange.first}-${req.frameRange.last}` });
   } else {
     let prep = prepareFrames(dir, set);
+    discarded = discardedFrames(prep.discarded);
     if (prep.stale && prep.keyDiff) wlog.warn('frames discarded: the render configuration changed', { shot: shotId, discarded: prep.discarded.length, changes: describeKeyDiff(prep.keyDiff) });
     const partial = prep.reused.length > 0 && prep.missing.length > 0;
     if (partial && !capable) {
       wlog.info(`frames: Three.js ${opts.quality} is not resume-capable yet (FRAME_RESUME_CAPABLE): rendering ${shotId} again from frame 0`, { shot: shotId, kept: prep.reused.length });
       prep = prepareFrames(dir, set, { discard: true });
+      discarded += discardedFrames(prep.discarded);
     } else if (prep.reused.length) wlog.info('frames: resuming the shot from its kept frames', { shot: shotId, kept: prep.reused.length, toRender: prep.missing.length });
     todo = prep.missing;
     resume = partial && capable;
@@ -166,6 +173,8 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
     count: set.total,
     reused: f.reused,
     rendered: f.rendered.length,
+    // an overlap canary that did not match discarded the kept frames it was to resume from (renderShotFrames)
+    discarded: discarded + (f.canary && !f.canary.match ? set.total - todo.length : 0),
     encoder: await encoderInfo(),
   };
   if (policy.retain === 'until-shot-verified') {

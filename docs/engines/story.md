@@ -9,7 +9,7 @@ quality. It never approves anything.
 |---|---|
 | `generateStory({id, topic, archiveNumber?, seed?, structure?, world?, title?})` | topic → `{spec, candidates, …}` (structures × worlds × stage tables → composer → critique → scoring) |
 | `generateProject(...)` | legacy single-template generator (`--legacy`) |
-| `validateSpec(spec)` | spec → `Issue[]` (errors block a production, warnings are reported) |
+| `validateSpec(spec, { quality? })` | spec (and the run's quality, when there is a run) → `Issue[]` (errors block a production, warnings are reported) |
 | `critiqueSpec(spec)` | spec → `Critique` (scores and findings; also run inside `validate`) |
 | `renderScript(spec)` | spec → `script.md` text (what the user approves) |
 | `composeStory`, `speakable`, `STRUCTURES`, `WORLDS`, `rankStructures`, `pickWorld` | building blocks used by look-dev tools |
@@ -33,10 +33,22 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
 
 ## Tests
 
-`tests/story-engine.test.ts`, `tests/generator.test.ts`, `tests/validate.test.ts`.
+`tests/story-engine.test.ts`, `tests/generator.test.ts`, `tests/validate.test.ts`, `tests/downgrades.test.ts` (the
+upscale rule), `tests/validate-delivery-outputs.test.ts` (the delivery options).
 
 ## Changelog
 
+- 2.6.0 — Stage III Part VI (global stage 4). Contract unchanged (`validateSpec` takes an optional second argument).
+  - WP9 (ADR-042): `validateSpec(spec, { quality })`. A film `format` larger than the final tier renders
+    (`QUALITY.final`, 1080x1920), which compose would scale up, is a warning below final or without a quality
+    (`fae validate`) and an error for a final run (`formatUpscaleIssues`; such a run records the `upscale` downgrade).
+    The run's render configuration (`src/pipeline/render-config.ts`) passes its quality.
+  - WP9: the delivery options (`deliveryIssues`). `delivery.metadata` and `delivery.outputs` are refused in the
+    protected productions (ARCHIVE 001–003), as `delivery.color` already was (that rule moved here); an output named
+    twice is refused; `hevc@1.0.0` is refused pending owner decision P6-O1 (open); `delivery.poster.at` must be inside
+    the film.
+  - Fix (code scanning): the local LLM adapter no longer follows a redirect (`redirect: 'manual'`); a 3xx answer
+    throws `local LLM refused redirect <status>` (`tests/story-engine.test.ts`).
 - 2.5.0 — the validator refuses a film `format` the pipeline cannot deliver (Stage III Part VI, global stage 4; audit
   PP-D5), as errors: a `width`:`height` other than the aspect every `QUALITY` tier renders (9:16; compose would stretch
   the picture), a width or height that is not positive or is odd (the delivery encode is `yuv420p`, 4:2:0, and libx264

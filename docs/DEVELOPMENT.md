@@ -155,13 +155,39 @@ CI keeps a read-only token, so there is no tagging workflow.
 - **Adapter alternative:** keep the old export as a thin adapter over the new one for one release and mark it
   `@deprecated`. This lets dependants move one at a time.
 
+## Registries a change keeps in step
+
+A change that adds one of the things below updates the matching registry or file in the same commit. Each rule but
+the first is held by a test that compares the source tree with what is committed; the failing test names the file
+and, where it can, the entry to write.
+
+- **A new content or cache key:** hash it with `hashOf('stable-strict', v)` from `src/core/canonical.ts`
+  ([ADR-049](production/adr/ADR-049-canonical-hashing.md)). The other encodings exist for the keys already recorded
+  with them.
+- **An engine's public exports:** an added name needs a minor `contract` bump in the engine's `manifest.ts`, a
+  removed name a major one. Then update `tests/fixtures/engine-surface.json` with the entry that
+  `tests/engine-surface.test.ts` prints.
+- **A data format** (an id `fae.<area>[.<name>]/<n>` named in code or a comment under `src/`): a row in
+  `docs/architecture/data-formats.json` with its owner, constant, writers and readers (`tests/data-formats.test.ts`).
+- **A `FAE_*` environment variable:** one a user sets goes into `ENV_VARS` in `src/core/config.ts`, `.env.example`
+  and [CONFIGURATION.md](CONFIGURATION.md); one FAE sets for a child process goes into `SET_BY_FAE` in
+  `tests/env-registry.test.ts`, with the file that sets it.
+- **A module in `src/pipeline`:** classify it as `run`, `command` or `harness` in the roles table of
+  `tests/architecture-production.test.ts` (`FOLDER_ROLES`, `RUN`, `COMMAND`, `HARNESS`). An unclassified module
+  fails.
+- **A new folder under `src/`:** give it a unit and its stage in `UNITS` in `src/cli/architecture-map.ts`.
+- **Imports between units, a manifest, an engine's activation or `data-formats.json`:** regenerate the architecture
+  map with `npx tsx src/cli/architecture-map.ts --write`. It writes `docs/architecture/architecture-map.json` and the
+  diagram in [architecture/FAE_ARCHITECTURE.md](architecture/FAE_ARCHITECTURE.md); `tests/architecture-map.test.ts`
+  fails while either copy is out of date.
+
 ## Upgrading, replacing, disabling or rolling back one engine
 
 | Action | How |
 |---|---|
 | Upgrade | Change the engine's code only, bump `version`, run its tests and a draft. |
 | Replace | Write the new implementation behind the same `index.ts` exports, with the same contract version. Keep the old one in git history. The cache keys pick up the change: renders through the bundle hash, narration through `NARRATION_VERSION`. |
-| Disable | Optional engines only (`required: false`): add the id to `config/engines.json` → `disabled`. `models` disabled = no downloads; TTS and ASR that need an uncached model report why. |
+| Disable | By the switch the engine's manifest names in `activation` ([ADR-048](production/adr/ADR-048-engine-activation.md); `npm run fae -- engines` prints each engine's switch and its state now). `always` (story, render, character, audio, editing, qc; `required: true`): cannot be switched off. `engines-config` (`models` only): add it to `config/engines.json` → `disabled`; then no model is downloaded (as with `FAE_OFFLINE=1`), cached models are still used, and TTS and ASR that need an uncached model report why. `render-config` (`cycles`): `config/render.json` `backends.cycles.enabled`, or `FAE_CYCLES=1` for a session. `run-mode` (physics for garment physics, deformation, motion, character-detail): off unless a mode is asked for, with the command's `--mode` or the engine's variable (`FAE_GARMENT_PHYSICS`, `FAE_DEFORMATION`, `FAE_MOTION`, `FAE_CHARACTER_DETAIL`); unset means `disabled`. `resolveRunMode` (`src/core/run-mode.ts`) refuses every mode but `disabled` for ARCHIVE 001–003, and `production-opt-in` from the environment, without a project's opt-in, or while no production stage consumes the engine (`production: false` for all four). The compatibility check refuses any other id in `disabled`: a required engine, an unknown id, or an engine with another switch, for which the message names that switch. |
 | Roll back | `git checkout <good-commit> -- src/engines/<id> docs/engines/<id>.md`, then `npm run check` and `npm run fae -- engines`. If the contract no longer matches its dependants, the registry says which, and you roll those back too or keep an adapter. |
 
 Narration providers are the main replaceable part. Each is a `TtsProvider` (`src/engines/audio/tts/types.ts`)
@@ -181,3 +207,42 @@ never depend on a stale index.
 
 Graphify reviews exist only for pull requests. While pull requests are disabled (owner action O1), a commit has
 no review: report it as missing, never as passed.
+
+### Graphify findings: the ledger and `npm run graphify`
+
+Every Graphify finding is a row of [reviews/GRAPHIFY_LEDGER.md](reviews/GRAPHIFY_LEDGER.md), the only record of
+them. `npm run graphify` (`scripts/graphify.mjs`, on the parser `scripts/lib/graphify-ledger.mjs`, which
+`tests/graphify-ledger.test.ts` tests) derives from it each finding's lifecycle state (DETECTED, TRIAGED, IN_PROGRESS,
+FIXED, VERIFIED, REOPENED, ACCEPTED_RISK, FALSE_POSITIVE), the claims (a finding together with its repeats, counted
+once), each review's coverage and the "Metrics" block. It stores nothing of its own, and only its `coverage` command
+reads GitHub (`gh api` GET requests, locally; never in tests or CI). The ledger's rules 6 to 10 give the notes it reads.
+
+- **Before work** (with the preflight, and before you change a file): `npm run graphify -- status` lists the open
+  claims with their severity, the accepted risks, the fixes not yet verified, the latest review recorded for each pull
+  request with its coverage, and whether a review of HEAD is recorded ("no review of `<sha>` recorded" when not).
+  `npm run graphify -- match --file <path>` lists the open and fixed claims that name a file, so that a change does
+  not reopen a fixed defect unseen.
+- **After a Graphify review:**
+  1. `npm run graphify -- next-id <pr>` numbers the findings (`P<pr>-<n>`, in the order of Graphify's list).
+  2. Record the review section with its `Coverage:` line (`npm run graphify -- coverage <sha> --pr <n>` prints it from
+     the check run) and its `Severity:` line.
+  3. For each finding, `npm run graphify -- match --file <path> --symbol <name> --claim "<words>" --pr <n>` lists the
+     earlier findings it may repeat; then reproduce it at the reviewed SHA (rules 3 and 4) and classify it, linked as
+     `DUPLICATE of`, `RECURRING of` (a defect that holds again after its fix reached the reviewed commit) or
+     `SIMILAR to` (a look-alike with another cause), or with no link.
+  4. While a fix is under way, append `State: IN_PROGRESS at <commit> (pull request <n>)`.
+  5. Once fixed ("fixed in" the commit, as before), commit, then `npm run graphify -- verify <id>` runs the finding's
+     regression test in a temporary worktree of a commit without the fix (with HEAD's copy of the test) and at HEAD,
+     and prints the `State: VERIFIED` note to append only when vitest reports that the test failed there and passed at
+     HEAD. It refuses a working tree with an uncommitted change to a tracked file, since the run at HEAD reads the
+     working tree, and a failure that never reached the code (a missing export at the old commit) is inconclusive.
+     Read the failure it prints: whether the fix removes the cause is your judgment, written in Evidence. Without such
+     a run the finding stays FIXED: a statement that it was fixed never makes it VERIFIED. `check` reads a note's form
+     and commits, not the run; `npm run graphify -- verify <id> --recheck` runs the noted tests again.
+  6. When the owner declines a fix, append `State: ACCEPTED_RISK at <commit> (<link to the owner's decision>)`.
+  7. `npm run graphify -- report --write` writes "Metrics" again, then `npm run graphify -- check` must report no
+     problem (exit 0; exit 3 means the git rules could not run, so the check is not complete), then `npm run check`.
+- A review that is missing, pending, unfinished or partial is reported as such, never as passed or complete: its
+  Coverage line says what it inspected, and no review covers more than the changed files of its pull request.
+  `npm run verify` names what the ledger records for HEAD in P3 and in its Graphify verdict, which stays "not checked
+  by this script".

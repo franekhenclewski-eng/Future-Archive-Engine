@@ -189,6 +189,41 @@ describe('run status', () => {
     expect(fake.calls).not.toContain('captions');
   });
 
+  // Regression (review of X19 O6): the failed stage's detail and the run's transition reason in production.json kept the
+  // first 500 characters of the error, so a Blender failure lost its exception there (the run's error keeps 1000).
+  it("keeps the start and the end of a long stage error in the stage's detail and the run's reason", async () => {
+    fakePipeline({ evidence: true });
+    const script = '/srv/build/future-archive-engine/.claude/worktrees/part6-x19/src/engines/cycles/blender/render_contract.py';
+    const message = [
+      'blender failed for S01 (exit 1): Blender 5.0.1 (hash a3db93c5b259 built 2025-12-16 01:30:59)',
+      'Traceback (most recent call last):',
+      `  File "${script}", line 702, in <module>`,
+      '    main()',
+      `  File "${script}", line 669, in main`,
+      '    for f in (only if only is not None else range(n)):',
+      '                                            ^^^^^^^^',
+      "TypeError: 'str' object cannot be interpreted as an integer",
+      `Error: script failed, file: '${script}', exiting.`,
+      'Blender quit',
+    ].join(' | ');
+    expect(message.length).toBeGreaterThan(600);
+    expect(message.slice(0, 500)).not.toContain('TypeError');
+    fake.stages.render = async () => {
+      throw new Error(message);
+    };
+    expect((await runPipeline(ID, { quality: 'draft', log: quiet() })).status).toBe('failed');
+    const e = lastEntry();
+    expect(e.error).toBe(message);
+    const kept = { detail: e.stages.render!.detail!, reason: e.transitions!.at(-1)!.reason };
+    expect(e.transitions!.at(-1)).toMatchObject({ from: 'running', to: 'failed' });
+    for (const [k, text] of Object.entries(kept)) {
+      expect(text.length, k).toBeLessThanOrEqual(500);
+      expect(text.startsWith('blender failed for S01 (exit 1)'), k).toBe(true);
+      expect(text, k).toContain("TypeError: 'str' object cannot be interpreted as an integer");
+      expect(text.endsWith('Blender quit'), k).toBe(true);
+    }
+  });
+
   it('records a run ended by a full disk as interrupted (resumable), any other error as failed', async () => {
     fakePipeline({
       evidence: true,
@@ -250,17 +285,47 @@ describe('run status', () => {
     expect(lastEntry().status).toBe(request ? 'cancelled' : 'interrupted');
   });
 
+  // Regression (review of the X19 follow-up repair): the signal handler kept the first 500 characters of the reason in
+  // the stage's detail, so a cancel with a long --reason (not capped) lost why the run ended (': interrupted by SIGTERM')
+  it("keeps the start and the end of a long cancel reason in the stage's detail (signal handler)", async () => {
+    vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let reached = false;
+    fake.stages.validate = async () => {
+      reached = true;
+      await held;
+    };
+    const run = runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet(), cancelPollMs: 60_000 });
+    await until(() => reached);
+    const long = `wrong take: ${'the light in shot four is wrong '.repeat(30)}`.trim();
+    expect(long.length).toBeGreaterThan(600);
+    writeRequest(lastEntry().runId, { by: 'tester', at: '2026-12-15T10:00:00.000Z', reason: long });
+    (process.listeners('SIGTERM')[0] as (s: NodeJS.Signals) => void)('SIGTERM');
+    const last = lastEntry();
+    expect(last.error).toBe(`cancelled by tester (${long}): interrupted by SIGTERM`);
+    const detail = last.stages.validate!.detail!;
+    expect(last.stages.validate!.status).toBe('failed');
+    expect(detail.length).toBeLessThanOrEqual(500);
+    expect(detail.startsWith('cancelled by tester (wrong take:')).toBe(true);
+    expect(detail.endsWith('): interrupted by SIGTERM')).toBe(true);
+    release();
+    expect((await run).status).toBe('cancelled');
+  });
+
   it('runs the synchronous exit hooks before recording the run and ending the process (signal handler)', () => {
     const order: string[] = [];
     vi.spyOn(process, 'exit').mockImplementation(((code: number) => void order.push(`exit ${code}`)) as never);
     registerSyncExitHook(() => order.push('frames flushed'));
+    // the render stage's hook records its jobs' end with the reason the run ends (X19 O2)
+    registerSyncExitHook((why) => order.push(`jobs ended: ${why}`));
     const off = onInterruption((reason) => order.push(`recorded: ${reason}`));
     try {
       (process.listeners('SIGINT')[0] as (s: NodeJS.Signals) => void)('SIGINT');
     } finally {
       off();
     }
-    expect(order).toEqual(['frames flushed', 'recorded: interrupted by SIGINT', 'exit 130']);
+    expect(order).toEqual(['frames flushed', 'jobs ended: interrupted by SIGINT', 'recorded: interrupted by SIGINT', 'exit 130']);
   });
 
   it('refuses to run a retired production, and records the resume link on the run it resumes', async () => {

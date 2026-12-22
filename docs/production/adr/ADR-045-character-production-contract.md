@@ -3,6 +3,13 @@
 **Status.** Accepted (draft). Stage III Part VI (global stage 4). New modules only, not wired into a run: no shot key,
 frame or run record changes. Description: [../CHARACTER_PIPELINE.md](../CHARACTER_PIPELINE.md).
 
+*Amendment (2026-12-20, WP11):* since X17 (commit 319fdb8, merged in a9322ab) the preparation is wired into every run:
+the render stage (`src/pipeline/stages/render.ts`) calls `prepareCharacters` once per run and writes its record to the
+run's `characters.json`, preflight inspects the cast through the contract (`characters.contract`), and QC reports the
+record (`character-contract`, `src/pipeline/character-qc.ts`); `tests/render-stage.test.ts` and
+`tests/qc-stage-characters.test.ts` cover the wiring. The status line above describes the code when this record was
+written; the Consequences below describe the wiring.
+
 ## Problem
 
 The brief asks for a production-level, modular contract per character (§3.1), one preparation path that fails clearly
@@ -51,19 +58,23 @@ that tell configurations apart (§3.3). The pieces exist but were never joined p
 - **The key follows the shot key.** The contract key hashes the drawn definition only, the same definition
   `visualShotKey` hashes, so a contract key changes exactly when a shot key's character part changes. An appearance is
   not in it, since it is never drawn.
-- **Upstream engines are named, not loaded.** `UPSTREAM_ENGINES` is a static table of the four validation-only
-  engines (version and contract from their manifests through the engine registry, the flag's name, `consumed: false`,
-  the limitation ids). The test, not production code, imports the four flag constants and holds `consumed` equal to
-  them.
+- **Upstream engines are named, not loaded.** `UPSTREAM_ENGINES` lists the validation-only engines (version and
+  contract from their manifests through the engine registry, the flag's name, `consumed`, the limitation ids). It was a
+  static table; with the run wiring (Stage III Part VI, global stage 4) it is derived from the manifests' `activation`
+  (every `run-mode` engine; the flag's name from its run-mode variable, `consumed` from `activation.production`), and a
+  test holds it equal to the table it replaced. The test, not production code, imports the four flag constants and
+  holds `consumed` equal to them.
 - **Level of detail is stated.** `visibility` says `lod: none`; the planner's plan is filled in later, in validation
   mode, and no renderer consumes it in Part VI.
 
 ## Consequences
 
 - One place to read what a run draws for each cast member, and one error with every reason a spec cannot be drawn.
-- The run wiring later replaces the render stage's two calls by one `prepareCharacters` call and writes the record per
-  run; until then nothing in a production changes (the bundle and shot-key gates hold the runtime bundle and every
-  shot key of the projects and testbeds equal before and after this change).
+- The run wiring (Stage III Part VI, global stage 4) replaced the render stage's two calls by one `prepareCharacters`
+  call and writes the record per run (`runs/<runId>/characters.json`); nothing drawn in a production changed with
+  either change (the bundle and shot-key gates hold the runtime bundle and every shot key of the projects and testbeds
+  equal before and after each). Preflight inspects the cast through the contract and QC reports the record
+  (`character-contract`).
 - A new section or a changed meaning is a new schema version (`fae.character.production/2`); a reference that changes
   version changes the record, not the schema.
 - A bone a Blender module starts to address must be added to `PRODUCTION_RIG_BONES` in the same change, or the rig test

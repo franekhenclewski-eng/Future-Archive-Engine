@@ -6,6 +6,10 @@ ends `interrupted` instead of retrying, then `failed`), the temporary files of e
 new preflight checks, a new `fae clean` command and a new evidence file per run (`render-report.json`). The behaviour
 changes are listed under "Behaviour changes".
 
+*Amendment (2026-12-21, WP11):* kept frames are on at every tier since 2026-12-21 (`frames.persist` `png`, ADR-037,
+amendment 2026-12-21), so every Three.js shot job is now admitted against the free disk at the frame bound plus
+`reserveMB`, and a shot's frames are released once its encode is verified (`until-shot-verified`).
+
 ## Problem
 
 Frame persistence (docs/production/adr/ADR-037-frame-persistence.md) keeps PNG frames on disk, and a final film keeps a
@@ -136,8 +140,9 @@ one send, `v<NNNN>-<target>-<6 hex>/` (`fae deliver --transport=outbox`, ADR-041
 
 Every run writes `runs/<runId>/render-report.json` (`fae.render-report/1`), built from the run's journal, before
 register (so register can copy it into the version directory) and again when the run ends. It holds, per shot: backend,
-fallback, cached, frames rendered, reused and discarded, kept or streamed, ms per frame, peak RSS, attempts, state and
-error; per stage: seconds; the render stage: seconds, workers, what limited them, frames per second, peak RSS, jobs per
+fallback, cached, frames rendered, reused and discarded (for a shot rendered in the run, the frame files its backend
+deleted when it prepared them; else the plan's count), kept or streamed, ms per frame, peak RSS, attempts, state and
+error (at most 500 characters: its start and its end); per stage: seconds; the render stage: seconds, workers, what limited them, frames per second, peak RSS, jobs per
 kind (count, done, failed, retries), memory waits; the encode: frames, bytes, seconds, MB/s; the preflight verdicts; the
 downgrades; CPU seconds (Node and reaped children), peak RSS (run, per stage, Node VmHWM), samples; free disk at start,
 lowest and end, and the peak used; determinism flags; and its own limitations. A report that cannot be written is a
@@ -178,6 +183,11 @@ every ARCHIVE output, verdict and default.
 - `fae clean` refuses while a run holds the lock. `fae deliver` takes no run lock: an outbox staging directory it is
   writing stays, because its send is not recorded yet (or not confirmed). Every writer under `output/<id>/` taking the
   run lock is still to do (see Differences from the plan).
+  *Amendment (2026-12-20, WP11):* since WP10 (commit 91945a8, merged in e6789af) `fae deliver` takes the project's
+  run lock at once and is refused while a run is in progress (`src/pipeline/deliver.ts`); `catalogue verify` and
+  `catalogue backfill` (but not its `--dry-run`) take it too (`underRunLock` in `src/cli/commands/catalogue.ts`), and
+  the preview and poster are derived in the `register` stage of a run, which holds the lock. The sentences above
+  describe the code when this record was written.
 - Tests: `tests/scheduler.test.ts` (admission and sampling), `tests/render-stage.test.ts` (the stage's disk check, the
   kept-frame plan, the job and stage peaks), `tests/disk-full.test.ts` (ENOSPC in a fake executor, in a stage, in an
   atomic write, and from ffmpeg's message: never retried, run `interrupted`), `tests/clean.test.ts` (the five

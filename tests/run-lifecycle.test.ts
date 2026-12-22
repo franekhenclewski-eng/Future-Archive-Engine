@@ -15,6 +15,7 @@ import { command as statusCommand } from '../src/cli/commands/status.js';
 import { Logger } from '../src/core/logger.js';
 import { outDir, paths, projectDir } from '../src/core/paths.js';
 import { DIR_LOCK_FILE, bootId, processStart, type DirLockOwner } from '../src/pipeline/dir-lock.js';
+import { cancelRequestFile, writeCancelRequest } from '../src/pipeline/lifecycle.js';
 import { filmStates, loadRecord, markInterruptedRuns, recordLockDir, recordedHost, runEndFile, type HistoryEntry, type ProductionRecord } from '../src/pipeline/production.js';
 import { runPipeline } from '../src/pipeline/runner.js';
 
@@ -339,6 +340,31 @@ describe('production run lifecycle', () => {
     release();
     await run;
     expect(listeners()).toEqual(before);
+  });
+
+  // Regression (X19 O2, scenario evidence): `fae cancel` (a cancel request, then SIGTERM) ended a run recorded cancelled
+  // in production.json, while its journal's progress.json still said `status: running` with its stage running, and
+  // production.json's stages map kept that stage running. The signal handler now ends the stage in flight and writes the
+  // heartbeat once more.
+  it('records the stage in flight and the heartbeat of a run that `fae cancel` ends (a cancel request, then SIGTERM)', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    let release!: () => void;
+    gate.hold = new Promise<void>((r) => (release = r));
+    const reached = new Promise<void>((r) => (gate.reached = r));
+    const run = runPipeline(ID, { quality: 'draft', stopAfter: 'validate', log: quiet() });
+    await reached; // in the validate stage
+    const { runId } = lastEntry();
+    const progressFile = path.join(path.dirname(cancelRequestFile(ID, runId)), 'progress.json');
+    expect(JSON.parse(fs.readFileSync(progressFile, 'utf8'))).toMatchObject({ status: 'running', stage: 'validate', stages: { validate: 'running' } });
+    writeCancelRequest(ID, runId, { by: 'operator', at: new Date().toISOString(), reason: 'wrong take' });
+    (process.listeners('SIGTERM')[0] as (s: NodeJS.Signals) => void)('SIGTERM');
+    expect(exit).toHaveBeenCalledWith(143);
+    const reason = 'cancelled by operator (wrong take): interrupted by SIGTERM';
+    expect(lastEntry()).toMatchObject({ status: 'cancelled', error: reason, stages: { validate: { status: 'failed', detail: reason } } });
+    expect(JSON.parse(fs.readFileSync(progressFile, 'utf8'))).toMatchObject({ runId, status: 'cancelled', stage: null, stages: { validate: 'failed' } });
+    gate.hold = undefined;
+    release();
+    await run;
   });
 
   // Regression (internal review of the run lifecycle, LC-7; automated review of pull request 7, an earlier round): the

@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { outDir, projectDir } from '../src/core/paths.js';
+import { summarize, writeReport } from '../src/engines/qc/report.js';
 import { approveFilm } from '../src/cli/commands/approve.js';
 import { catalogueFile, filmOf, resolveStoredPath, storedPath, versionDirOf } from '../src/pipeline/catalogue.js';
 import { DELIVERY_PACKAGE_SCHEMA, TransportUnavailableError, deliver, deliverVersion, packageVersion, verifyDelivery, versionPackageName } from '../src/pipeline/deliver.js';
@@ -161,6 +162,48 @@ describe('deliver by version: the package', () => {
     // the new package is what the inputs make: the next delivery reuses it
     expect((await deliverVersion(ID, { version: 1 })).package).toMatchObject({ reused: true, dir: second.package.dir });
   }, 60_000);
+
+  // Regression (X19 O4, scenario evidence): the version directory and its delivery package held qc/report.json and
+  // report.md as QC wrote them, with the film's and the previews' absolute local paths (3 in the JSON, 1 in the Markdown);
+  // the GitHub artifact transport uploads qc-report.json, also from a public repository.
+  it("holds a QC report that names the film as the package does and no local directory (the version's and the package's)", async () => {
+    root = scratch('fae-dv-');
+    // the report as the QC stage writes it in qc/ (summarize + writeReport): the film and the previews by absolute paths
+    const qcDir = path.join(outDir(ID).base, 'qc-of-the-run');
+    fs.mkdirSync(qcDir, { recursive: true });
+    const film = path.join(outDir(ID).final, `${ID}.high.mp4`);
+    const previews = { contactSheet: path.join(qcDir, 'contact-sheet.jpg'), thumbnail: path.join(qcDir, 'thumbnail.jpg'), waveform: path.join(qcDir, 'waveform.png') };
+    for (const p of Object.values(previews)) fs.writeFileSync(p, 'a preview');
+    // the continuity check's data names the resolution file it merged by its absolute path (character-qc.ts
+    // runContinuity: resolution.file is <qc>/continuity.json)
+    const resolution = { merged: true, file: path.join(qcDir, 'continuity.json'), shots: 2 };
+    const checks = [
+      { id: 'captions', title: 'Captions', status: 'pass' as const, detail: `read ${film.replace(/\.mp4$/, '.srt')}` },
+      { id: 'continuity', title: 'Continuity', status: 'pass' as const, detail: 'resolution: 2 shot(s) of continuity.json merged', data: { resolution, films: [film] } },
+    ];
+    writeReport(summarize(f.fx.spec, film, checks, previews), qcDir);
+    expect(readJson(path.join(qcDir, 'report.json')).checks[1].data.resolution.file).toBe(resolution.file);
+    expect(readJson(path.join(qcDir, 'report.json')).file).toBe(film);
+    await register(f, 'high', { qcDir });
+    const r = await deliverVersion(ID, { version: 1 });
+    const name = `${ID}-v0001-high.mp4`;
+    for (const dir of [resolveStoredPath(versionDirOf(entry(1))!), r.package.dir]) {
+      const json = fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8');
+      const md = fs.readFileSync(path.join(dir, 'qc-report.md'), 'utf8');
+      for (const text of [json, md]) expect(text, dir).not.toContain(root);
+      const rep = JSON.parse(json);
+      expect(rep.file).toBe(name);
+      expect(fs.existsSync(path.join(dir, name))).toBe(true);
+      expect(rep.previews).toEqual({ contactSheet: 'contact-sheet.jpg', thumbnail: 'thumbnail.jpg', waveform: 'waveform.png' });
+      expect(rep.checks[0].detail).toBe(`read $FAE_OUTPUT_DIR/${ID}/final/${ID}.high.srt`);
+      // Regression (review of X19 O4): a check's data kept its local paths (the continuity resolution file)
+      expect(rep.checks[1].data).toEqual({ resolution: { ...resolution, file: `$FAE_OUTPUT_DIR/${ID}/qc-of-the-run/continuity.json` }, films: [name] });
+      expect(md).toContain(`- File: \`${name}\``);
+    }
+    // the version records the report it holds; the package verifies
+    expect(entry(1).qc.reportSha256).toBe(fileSha256(path.join(r.package.dir, 'qc-report.json')));
+    expect(verifyDelivery(r.package.dir).problems).toEqual([]);
+  });
 
   it('names every package anew: the version, the time and a random suffix', () => {
     const at = new Date('2026-12-18T19:04:05.678Z');

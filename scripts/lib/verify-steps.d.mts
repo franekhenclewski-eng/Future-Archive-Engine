@@ -99,6 +99,8 @@ export declare function stepsForTier(tier: string): TierStep[];
 export declare const DOCS_FAST_CHECK: readonly string[];
 export declare const RENDER_NOT_RUN: string;
 export declare const GRAPHIFY_NOT_CHECKED: string;
+export declare const GRAPHIFY_LEDGER: string;
+export declare function graphifyLedgerClause(ledgerText: string | null, sha: string): string;
 export declare const USAGE: string;
 export declare function parseArgs(argv: string[], env?: Record<string, string | undefined>): { tier: Tier; workers: number | undefined; fetch: boolean; withRender: boolean; help: boolean };
 

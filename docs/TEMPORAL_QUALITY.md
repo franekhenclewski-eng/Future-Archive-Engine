@@ -86,6 +86,16 @@ Shot QC on the same lossless S01 frames ([SHOT_QC.md](SHOT_QC.md#calibration-and
 (reference), 0.78 (4d), 1.02 (16d-anim), 0.93 (32d-prod), all under the limit. 16r gave 4.93, with fireflies and
 grain also flagged.
 
+**Blender 5.0.1 (Stage III Part VI, global stage 4).** M8 (`cycles-temporal`, run `20261220-085701`) measured S01
+again on 5.0.1, frames 24–29 at 270×480 against the 128-sample reference with an animated seed. For 4d / 8d / 16d /
+32d: temporal error 5.55 / 4.63 / 3.90 / 3.25, static flicker 1.05 / 0.95 / 0.82 / 0.72 (reference 0.59), PSNR 32.9 /
+35.4 / 37.7 / 39.7 dB; 16r (raw) temporal error 9.79 and static flicker 5.66; 16d-anim flickers more on still pixels
+than 16d (1.33 against 0.82). Frame time 5.7 / 8.0 / 15.4 / 26.9 s, the production sampling 24.1 s, the reference
+108.6 s. Each denoised setting is 0.7–1.2 dB further from its reference than on 4.5.17 and a little less stable (the
+still-pixel mask also differs: 29 % of the frame against 35 %); the recommendation below is unchanged (the denoiser and
+the fixed seed stay). S02 and S03 were not measured again on 5.0.1. The figures and the sheet are in
+[production/RENDERERS.md](production/RENDERERS.md) §6.2; the table above stays as measured on 4.5.17.
+
 ### What the sequences show
 
 1. **The denoiser is required.** 16 samples raw are 10–19 dB below 16 denoised. Their temporal error is 1.5–6×

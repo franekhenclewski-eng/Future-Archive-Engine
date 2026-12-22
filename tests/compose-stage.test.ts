@@ -230,3 +230,35 @@ describe('--audio none', () => {
     expect(ctx.log.records.some((r) => r.level === 'warn' && /no soundtrack \(--audio none\)/.test(r.msg))).toBe(true);
   });
 });
+
+describe('noteNarration', () => {
+  /** What noteNarration reads of a run: its decision, its soundtrack's voices, the entry it records in and its log. */
+  const narrationRun = (sound: Pick<NonNullable<RunContext['sound']>, 'voiceTiers' | 'narrationIsProduction' | 'lines'>) =>
+    ({
+      opts: { quality: 'draft' } as RunOptions,
+      decision: { allowed: true, provider: 'flite', override: true, warnings: [], scriptApproved: false },
+      sound: { mixFile: '', stems: {}, cues: [], loudness: { integrated: -14, truePeak: -1, appliedGainDb: 0 }, ...sound },
+      entry: { runId: 'run-narration', startedAt: new Date().toISOString(), status: 'running', quality: 'draft', stages: {} } as HistoryEntry,
+      log: new Recorder(),
+    }) as unknown as RunContext & { log: Recorder };
+
+  // Regression (review of 34f0d8e): a spec with no narration line, produced with --narration flite, made no voice at
+  // all, and the audio stage warned that its narration was a scratch/placeholder voice
+  it('says a film with no narration line has none, never that its narration is a scratch voice', () => {
+    const ctx = narrationRun({ voiceTiers: [], narrationIsProduction: false, lines: [] });
+    noteNarration(ctx);
+    expect(ctx.entry.narration).toEqual({ provider: 'flite', override: true, tiers: [], production: false });
+    const warns = ctx.log.records.filter((r) => r.level === 'warn').map((r) => r.msg);
+    expect(warns).toEqual([expect.stringMatching(/^the film has no narration: the spec has no narration line \(voice provider "flite" made no voice\)/)]);
+    expect(ctx.log.records.some((r) => /NOT production audio|scratch/.test(r.msg))).toBe(false);
+  });
+
+  it('still says a scratch voice is not production audio when the film has narration lines', () => {
+    const line = { lineId: 'L1', provider: 'flite', tier: 'scratch', production: false } as NonNullable<RunContext['sound']>['lines'][number];
+    const ctx = narrationRun({ voiceTiers: ['scratch'], narrationIsProduction: false, lines: [line] });
+    noteNarration(ctx);
+    expect(ctx.entry.narration).toEqual({ provider: 'flite', override: true, tiers: ['scratch'], production: false });
+    const warns = ctx.log.records.filter((r) => r.level === 'warn').map((r) => r.msg);
+    expect(warns).toEqual([expect.stringMatching(/^narration is NOT production audio \(scratch\/placeholder voice\)/)]);
+  });
+});

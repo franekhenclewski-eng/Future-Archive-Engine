@@ -15,6 +15,7 @@ import { paths } from '../core/paths.js';
 import { artifactKey, type ArtifactRecord } from '../core/generation/artifact.js';
 import { recordInIndexFile } from './artifact-index.js';
 import { withDirLock } from './dir-lock.js';
+import { makehumanRoot } from './makehuman.js';
 import type { Logger } from '../core/logger.js';
 
 type AppearanceCheck = cs.appearance.AppearanceCheck;
@@ -24,7 +25,8 @@ type AppearanceSpec = cs.appearance.AppearanceSpec;
 type ImportFinding = cs.assetImport.ImportFinding;
 const { crossCheck, isContainedPath, validateMhclo, validateMhmat, validateObj } = cs.assetImport;
 
-export const makehumanRoot = () => process.env.FAE_MAKEHUMAN_DIR ?? path.join(paths.root, 'assets', 'cache', 'makehuman');
+// makehumanRoot lives in makehuman.ts, so a production names the directory without loading this runner
+export { makehumanRoot };
 const SCRIPT = 'src/engines/character/generation/blender/appearance_gen.py';
 
 const sha256 = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');

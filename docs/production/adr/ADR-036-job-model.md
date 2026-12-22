@@ -5,6 +5,15 @@ job graph on an in-process scheduler. With kept frames off (every quality tier t
 the same files under the same keys as before; the gate is a parity test on real renders (see "Evidence"). The behaviour
 changes are listed under "Behaviour changes".
 
+*Amendment (2026-12-21, WP11):* kept frames are on at every tier since 2026-12-21 (ADR-037, amendment 2026-12-21). The
+shots and their keys are unchanged. Switching the tiers on does not change an intermediate given render 2.6.1, which
+gives both Three.js encodes the same x264 arguments: the encode from kept frames gave the streamed intermediate's sha256
+on one shot of each of ARCHIVE 001, 002 and 003 at every tier, measured on one machine (AVX-512, x264 164 r3108).
+Render 2.6.1 itself changed the bytes of streamed Three.js intermediates on an AVX-512 CPU (and wherever x264's threaded
+lookahead decided otherwise; ADR-037, "Decision, per backend"), so those are no longer the files "as before" above
+describes. The stage now also writes each Three.js shot's frames (released once the shot verified) and its
+`frames.json`, and admits every Three.js job against the disk (ADR-043).
+
 ## Problem
 
 Before this change the render stage was a set of workers (`runShotWorkers`) taking shots from a queue, with a promise
@@ -120,7 +129,12 @@ chain that let one Cycles render run at a time. That left five problems:
     measured on the frames rendered in this run. Written at every transition and at most every 2 s while frames come in.
     Fields another writer put there (the run's heartbeat) are kept.
 
-  A journal write that fails is logged once; the render goes on.
+  A journal write that fails is logged once; the render goes on. A signal (`fae cancel`'s SIGTERM, Ctrl-C) ends the
+  process before the scheduler sees an abort: while its jobs run, the render stage holds a synchronous exit hook
+  (`core/exit-hooks.ts`, run by the signal handler before it records the run) that records every job not yet ended as
+  the abort would have (`cancelled` with a cancel request, else `interrupted`; a blocked job `cancelled`, the reason
+  `the run was cancelled: interrupted by SIGTERM` and its `not started:` / `not retried:` forms) in all three files
+  (since X19 O2; before, they kept the job `running` while `production.json` said `cancelled`).
 - `runShotWorkers` stays, as a thin adapter over `runJobs` for a plain list of shots: its tests keep the contract of the
   render-worker fix (`docs/production/adr/ADR-044-pipeline-seams.md`). The render stage does not use it.
 
@@ -161,6 +175,10 @@ worker count, the log lines and `ShotState`.
   (`tests/cycles-stop.test.ts`). A Blender process already running is not stopped by an abort (`runBlender` takes no
   signal): the stage waits for it to finish, as it did before. A Three.js render stops at its next frame: the shot render
   reads the signal before every frame, and its browser is closed.
+  *Amendment (2026-12-20, WP11):* since cycles 0.8.2 (Part VI X1: commit 43a027c, merged in a8f0e70) a running
+  Blender is stopped by the abort: `runBlender` takes the job's signal, sends SIGTERM, then SIGKILL after 3 s
+  (`src/engines/cycles/blender.ts`); the frames it finished are kept and the attempt ends with the abort
+  (`tests/cycles-abort.test.ts`).
 - The shot render receives a shallow copy of the run context with the job's signal; it must not assign run-context
   fields (it assigns none).
 - `fail-fast` is available to callers of `runJobs`, but no run option selects it for the render stage yet.

@@ -191,7 +191,8 @@ describe('Cycles kept frames with a stand-in Blender', () => {
     blender();
     const r = await render(c, { runId: 'run-2' });
     expect(calls()).toEqual([range(5, TOTAL - 1)]);
-    expect(r).toMatchObject({ resumedFrames: 5, frameSet: { count: TOTAL, reused: 5, rendered: TOTAL - 5 }, nondeterministic: [] });
+    // the torn frame was unrecorded: the resume deleted it, and says so (X19 O3: the render report counts it)
+    expect(r).toMatchObject({ resumedFrames: 5, frameSet: { count: TOTAL, reused: 5, rendered: TOTAL - 5, discarded: 1 }, nondeterministic: [] });
     expect(fs.statSync(c.outFile).size).toBeGreaterThan(0);
     const after = readManifest(c.framesDir)!;
     expect(Object.keys(after.frames)).toHaveLength(TOTAL);

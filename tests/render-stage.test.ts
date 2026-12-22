@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Logger, type LogLevel, type LogRecord } from '../src/core/logger.js';
+import { runSyncExitHooks } from '../src/core/exit-hooks.js';
 import { outDir, paths } from '../src/core/paths.js';
 import type { ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
@@ -17,16 +18,17 @@ import { QUALITY } from '../src/engines/render/index.js';
 import type { RuntimeSession } from '../src/engines/render/host/index.js';
 import type { ShotBackend } from '../src/pipeline/backends.js';
 import { PermanentError, visualShotKey } from '../src/pipeline/cache.js';
-import { openJournal } from '../src/pipeline/journal.js';
+import { openJournal, writeProgress } from '../src/pipeline/journal.js';
 import { BLENDER_MEMORY_MB, type Job, type JobGraph } from '../src/pipeline/jobs.js';
 import { loadSpec, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
 import { loadState, shotFile } from '../src/pipeline/state.js';
 import { plannedFrames, renderProgress, renderStage, type PlannedFrames, type RenderStageDeps } from '../src/pipeline/stages/render.js';
 import { DiskAdmissionError } from '../src/pipeline/scheduler.js';
-import type { KeptFrameSet } from '../src/pipeline/resources.js';
+import { frameBytesBound, type KeptFrameSet } from '../src/pipeline/resources.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { closeFrames, frameName, prepareFrames, recordFrame } from '../src/lib/media/frames.js';
+import { CHARACTER_PREPARATION_SCHEMA, CharacterPreparationError, prepareCharacters, type CharacterPreparationOptions } from '../src/pipeline/character-production.js';
 
 const ID = 'testbed-temporal-reference';
 const RUNTIME = 'runtime-under-test';
@@ -403,7 +405,9 @@ describe('render stage on the job graph', () => {
     expect(w.started).toEqual(['S03#1', 'S01#1', 'S02#1']);
     const j = journalOf(ctx).jobs;
     expect(j.jobs['render-frames:S03']).toMatchObject({ slots: { chromium: 1, blender: 1, memMB: BLENDER_MEMORY_MB }, retry: { attempts: 2, backoffMs: 0 } });
-    expect(j.jobs['render-frames:S01'].slots).toEqual({ chromium: 1 });
+    // the Three.js shot keeps its frames at draft (config/render.json frames.persist): it carries their bytes, not a Blender slot
+    const s01 = ctx.timeline.shots.find((t) => t.id === 'S01')!.renderFrames;
+    expect(j.jobs['render-frames:S01'].slots).toEqual({ chromium: 1, diskBytes: s01 * frameBytesBound(QUALITY.draft.width, QUALITY.draft.height) });
     // a Cycles shot's key carries its backend salt, as before
     expect(loadState(ID).shots.draft.S02.key).toBe(visualShotKey(ctx.spec, 'S02', RUNTIME, 'draft', (CYCLES as Extract<ShotBackend, { backend: 'cycles' }>).salt));
   });
@@ -461,6 +465,42 @@ describe('render stage on the job graph', () => {
     await renderStage(ctx, w.deps);
     expect(w.started).toEqual(['S03#1', 'S02#1', 'S03#2', 'S01#1']);
     expect(overallOf(log)).toEqual(['30/162', '70/162', '94/162', '114/162', '126/162', '156/162', '162/162']);
+  });
+
+  // X19 O6: the attempt's log line and its events.jsonl entry kept the first 500 characters of the error; a Blender
+  // failure ends with its exception, after the traceback, so neither had it.
+  it("keeps a failed attempt's error start and end (the exception) in its log line and events.jsonl, within 500 characters", async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    const blender = `blender failed for S03 (exit 1): Traceback (most recent call last): | ${'  File "/srv/fae/src/engines/cycles/blender/render_contract.py", line 669, in main | '.repeat(6)}TypeError: 'str' object cannot be interpreted as an integer | Blender quit`;
+    const w = world({ fail: (shot, attempt) => (shot === 'S03' && attempt === 1 ? new Error(blender) : undefined) });
+    await renderStage(ctx, w.deps);
+    const logged = log.records.find((r) => r.msg === 'shot render attempt failed')!.data!.error as string;
+    const event = journalOf(ctx).events.find((e) => e.job === 'render-frames:S03' && e.to === 'retry-wait')!.error as string;
+    for (const [where, kept] of [
+      ['log line', logged],
+      ['events.jsonl', event],
+    ] as const) {
+      expect(kept.length, where).toBeLessThanOrEqual(500);
+      expect(kept.startsWith('blender failed for S03 (exit 1)'), where).toBe(true);
+      expect(kept, `${where}: the exception line is lost`).toContain("TypeError: 'str' object cannot be interpreted as an integer");
+    }
+  });
+
+  // X19 O3: a resume renders only the frames an earlier run did not keep, and a backend reports only the frames it
+  // renders, so the progress log ended short of its total (142/162 here) and its ETA counted the kept frames as to do.
+  it('counts the frames the plan keeps from an earlier run as done: the progress log of a resume reaches its total', async () => {
+    const { ctx, log } = scratchRun({ workers: 1 });
+    // S03 kept 20 of its 72 frames from an earlier run; its render reports frames 20 … 71
+    const inspect: RenderStageDeps['inspect'] = ({ shot, total }) => (shot === 'S03' ? { total, reusable: 20, missing: range(20, total), failed: [], stale: false } : null);
+    const w = world({ frames: (shot, _attempt, total) => (shot === 'S03' ? range(20, total) : range(0, total)) });
+    await renderStage(ctx, { ...w.deps, inspect });
+    expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1']);
+    expect(overallOf(log)).toEqual(['30/162', '60/162', '72/162', '102/162', '126/162', '156/162', '162/162']);
+    expect(log.records.find((r) => r.msg === 'rendering shots')?.data).toMatchObject({ totalFrames: 162, reusedFrames: 20 });
+    // the ETA of the first line: the time of 10 rendered frames per frame, for the 132 frames left
+    const first = log.records.find((r) => r.data?.overall === '30/162')!;
+    expect(first.data!.etaSec as number).toBeGreaterThanOrEqual(0);
+    expect(journalOf(ctx).progress.frames).toMatchObject({ total: 162, reused: 20 });
   });
 
   // The same review found that a browser session whose close failed after a failed attempt replaced the attempt's error
@@ -603,6 +643,40 @@ describe('render stage on the job graph', () => {
     expect(j.jobs['render-frames:S01']).toMatchObject({ state: 'cancelled', attempts: 0, reason: 'not started: the run was cancelled: cancel requested' });
   });
 
+  // Regression (X19 O2, scenario evidence): `fae cancel` writes the cancel request and sends SIGTERM; the run's signal
+  // handler records the run cancelled and ends the process before the scheduler sees any abort, so jobs.json kept its
+  // job running, events.jsonl ended at `ready → running` and progress.json counted a running job while production.json
+  // said cancelled. The handler runs the synchronous exit hooks first (run-signals.ts): the render stage's records how
+  // its jobs ended.
+  it.each([
+    ['cancelled', true],
+    ['interrupted', false],
+  ] as const)('records its jobs %s in the journal when the process ends while they run (a signal: the exit hooks)', async (state, cancel) => {
+    const ac = new AbortController();
+    const { ctx } = scratchRun({ workers: 1 }, ac.signal);
+    const w = world({ hold: () => true });
+    const run = renderStage(ctx, w.deps);
+    await until(() => w.held.size === 1 && jobState(ctx, 'S03') === 'running', 'a shot in flight');
+    if (cancel) fs.writeFileSync(path.join(ctx.journal.dir, 'cancel.request'), JSON.stringify({ by: 'operator', at: new Date().toISOString() }));
+    runSyncExitHooks('interrupted by SIGTERM');
+    const j = journalOf(ctx);
+    const note = `the run was ${state}: interrupted by SIGTERM`;
+    expect(j.jobs.jobs['render-frames:S03']).toMatchObject({ state, attempts: 1, reason: note });
+    expect(j.jobs.jobs['render-frames:S03'].finishedAt).toBeDefined();
+    expect(j.jobs.jobs['render-frames:S01']).toMatchObject({ state, attempts: 0, reason: `not started: ${note}` });
+    expect(j.events.filter((e) => e.type === 'job' && e.event === 'aborted').map((e) => [e.job, e.from, e.to])).toEqual([
+      ['render-frames:S03', 'running', state],
+      ['render-frames:S02', 'ready', state],
+      ['render-frames:S01', 'ready', state],
+    ]);
+    expect(j.progress.jobs).toMatchObject({ [state]: 3, running: 0 });
+    expect(j.progress.shots.S03).toMatchObject({ state });
+    // a process that goes on (a stubbed exit) still has its graph: the scheduler settles it as before
+    ac.abort(new Error('SIGTERM'));
+    await failureOf(run);
+    expect(journalOf(ctx).jobs.jobs['render-frames:S03'].state).toBe(state);
+  });
+
   it('starts no render on a browser that finished opening after the abort', async () => {
     const ac = new AbortController();
     const { ctx } = scratchRun({ workers: 1 }, ac.signal);
@@ -640,6 +714,96 @@ describe('render stage on the job graph', () => {
     expect(p.heartbeat).toEqual({ everyMs: 5000 });
     expect(p.stage).toBe('render');
     expect(p.at).not.toBe('2026-12-17T00:00:00.000Z');
+  });
+
+  it("writes frame progress while the run's heartbeat writes progress.json every 2 s", async () => {
+    // the runner's heartbeat writes progress.json (forced) every 2 s; it must not starve the stage's own writes
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { ctx } = scratchRun({ workers: 1, only: ['S01'] });
+      const w = world();
+      const renderShot = w.deps.renderShot!;
+      const seen: number[] = [];
+      const heartbeat = () => {
+        const { at: _at, ...current } = journalOf(ctx).progress;
+        writeProgress(ctx, { ...current, heartbeatAt: new Date().toISOString() }, { force: true });
+      };
+      await renderStage(ctx, {
+        ...w.deps,
+        renderShot: (c, id, session, plan, onFrame, aux) =>
+          renderShot(
+            c,
+            id,
+            session,
+            plan,
+            (f, total) => {
+              // a frame every 2.5 s, and a heartbeat in between
+              vi.setSystemTime(Date.now() + 2_500);
+              heartbeat();
+              onFrame(f, total);
+              seen.push(journalOf(ctx).progress.shots.S01.done);
+            },
+            aux,
+          ),
+      });
+      expect(seen).toHaveLength(36);
+      expect(seen.slice(0, 3)).toEqual([1, 2, 3]);
+      expect(seen.at(-1)).toBe(36);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('prepares the characters in one call, with the plan, the shots of the run and the registry; records it in the run', async () => {
+    const { ctx } = scratchRun({ workers: 1, only: ['S01', 'S02'] });
+    const calls: CharacterPreparationOptions[] = [];
+    const w = world({ backends: (spec) => Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S02' ? CYCLES : ({ backend: 'threejs' } as ShotBackend)])) });
+    await renderStage(ctx, { ...w.deps, prepareCharacters: (spec, o) => (calls.push(o), prepareCharacters(spec, o)) });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ quality: 'draft', only: ['S01', 'S02'], backends: ctx.backends });
+    // the registry decides which backend draws the shared identity models (Three.js does, Cycles builds its own)
+    expect([calls[0].drawsModels!('S01'), calls[0].drawsModels!('S02')]).toEqual([true, false]);
+    expect(ctx.characters?.record).toMatchObject({ schema: CHARACTER_PREPARATION_SCHEMA, project: ID, quality: 'draft', backends: 'plan', shots: ['S01', 'S02'], refusals: [] });
+    const recorded = JSON.parse(fs.readFileSync(path.join(ctx.journal.dir, 'characters.json'), 'utf8'));
+    expect(recorded).toEqual(JSON.parse(JSON.stringify(ctx.characters!.record)));
+    // one contract per cast member; each names the shots of the run that draw it, and by what
+    const usedBy = Object.fromEntries(ctx.characters!.contracts.map((c) => [c.identity.cast, c.usedBy.map((u) => `${u.shot}:${u.backend}:${u.representation}`)]));
+    expect(usedBy).toEqual({ researcher: ['S01:threejs:procedural'], operator: [], security: ['S02:cycles:cinematic-build'] });
+  });
+
+  it('draws and keys each shot with the models the preparation returned, and only a Three.js shot of their cast', async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const seen: Record<string, { key: string; models?: Record<string, string> }> = {};
+    const prepared = { researcher: 'researcher-model-under-test', security: 'security-model-under-test' };
+    const w = world({ backends: (spec) => Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S02' ? CYCLES : ({ backend: 'threejs' } as ShotBackend)])) });
+    await renderStage(ctx, {
+      ...w.deps,
+      prepareCharacters: async (spec, o) => ({ ...(await prepareCharacters(spec, o)), models: prepared }),
+      renderShot: (c, id, s, p, f, aux) => ((seen[id] = { key: aux.key, models: aux.models }), w.deps.renderShot!(c, id, s, p, f, aux)),
+    });
+    // S01 casts the researcher (Three.js); S02 casts security but Cycles builds its own; S03 casts no one
+    expect(seen.S01.models).toEqual({ researcher: prepared.researcher });
+    expect(seen.S02.models).toBeUndefined();
+    expect(seen.S03.models).toBeUndefined();
+    expect(seen.S01.key).toBe(visualShotKey(ctx.spec, 'S01', RUNTIME, 'draft', { models: { researcher: prepared.researcher } }));
+    expect(seen.S01.key).not.toBe(visualShotKey(ctx.spec, 'S01', RUNTIME, 'draft'));
+    expect(seen.S03.key).toBe(visualShotKey(ctx.spec, 'S03', RUNTIME, 'draft'));
+  });
+
+  it("stops with the preparation's error, unchanged, before any browser opens or any shot renders", async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const refusal = new CharacterPreparationError(ID, [{ cast: 'researcher', field: 'cast[].body', reason: 'refused under test', remedy: 'remove it' }]);
+    const failure = new Error('no Blender to generate a body with');
+    for (const err of [refusal, failure]) {
+      const w = world();
+      let calls = 0;
+      const e = await failureOf(renderStage(ctx, { ...w.deps, prepareCharacters: async () => (calls++, Promise.reject(err)) }));
+      expect(e).toBe(err);
+      expect(e instanceof PermanentError).toBe(err === refusal);
+      expect(calls).toBe(1);
+      expect(w.sessions).toEqual([]);
+      expect(w.started).toEqual([]);
+    }
   });
 
   it('renders on when the run journal cannot be written, and says so once', async () => {
@@ -736,7 +900,7 @@ describe('render stage: disk admission, kept frames and memory (ADR-043)', () =>
   });
 
   it('a Three.js shot that streams its frames writes nothing kept: no disk check, as before', async () => {
-    const { ctx } = scratchRun({ workers: 1 });
+    const { ctx } = scratchRun({ workers: 1, frames: 'none' });
     const w = world();
     let checked = 0;
     await renderStage(ctx, { ...w.deps, freeBytes: () => (checked++, 1) });
@@ -744,6 +908,18 @@ describe('render stage: disk admission, kept frames and memory (ADR-043)', () =>
     expect(w.started).toHaveLength(3);
     const j = journalOf(ctx).jobs;
     for (const job of Object.values(j.jobs)) expect(job.slots.diskBytes).toBeUndefined();
+  });
+
+  it('without --frames a Three.js shot keeps its frames (config/render.json frames.persist): every job is admitted against the disk', async () => {
+    expect(loadRenderConfig().frames.persist.draft).toBe('png');
+    const { ctx } = scratchRun({ workers: 1 });
+    const w = world();
+    let checked = 0;
+    await renderStage(ctx, { ...w.deps, freeBytes: () => (checked++, 1e12) });
+    expect(checked).toBeGreaterThanOrEqual(3);
+    expect(w.started).toHaveLength(3);
+    const j = journalOf(ctx).jobs;
+    for (const job of Object.values(j.jobs)) expect(job.slots.diskBytes, job.id).toBe(job.progress!.total * frameBytesBound(QUALITY.draft.width, QUALITY.draft.height));
   });
 
   it('records what the plan found of the kept frames: a stale set is discarded (with the input that changed), a set this run does not use is left', async () => {
@@ -756,7 +932,7 @@ describe('render stage: disk admission, kept frames and memory (ADR-043)', () =>
     expect(log.records.find((r) => r.msg === 'kept frames the render discards')?.data).toMatchObject({ shot: 'S01', discard: 5 });
 
     // a streaming run does not use them (nor discard them)
-    const run2 = scratchRun({ workers: 1 });
+    const run2 = scratchRun({ workers: 1, frames: 'none' });
     keptSet(run2.ctx, 'S02', { fps: '30' }, 4);
     await renderStage(run2.ctx, { ...world().deps });
     expect((journalOf(run2.ctx).jobs as unknown as { frames: Record<string, PlannedFrames> }).frames).toEqual({ S02: { kept: 4, reusable: 0, discard: 0, reason: 'not used by this run' } });

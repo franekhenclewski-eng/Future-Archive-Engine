@@ -59,11 +59,20 @@ PNG hashes.
 | preview | 540×960   | 2 | 1024 | no  | yes | yes |
 | draft   | 360×640   | 0 | 512  | no  | no  | yes |
 
+Under SwiftShader (this machine has no GPU) `preview`'s MSAA 2 is drawn as 4: SwiftShader offers only 4×
+multisampling for the half-float render target, and MSAA 2 and 4 gave identical frames in the Stage III Part VI
+(global stage 4) measurement ([production/RENDERERS.md](production/RENDERERS.md) §6.1). On a GPU they would differ.
+
 ## Measured cost (SwiftShader, final 1080×1920)
 
 `npx tsx src/cli/bench-render.ts final` renders ARCHIVE 001 S01, S02, S04 and S08 at 1.0 s, 1.2 s and 1.4 s with
 each feature toggled. The figure is the median ms per frame; the first frame of each shot (shader compile) is
-excluded.
+excluded. Other specs and settings: `--project <id>` and `--shots S01,S02` choose what is rendered, and
+`--variants` (default: all) a comma list of the variants: `base`, `envMap`, `ao`, `dof`, `all`, and the knob variants
+`samples=<n>`, `shadowMapSize=<n>` and `textureSize=<n>`, each changing that knob alone from the base, for each value of
+`KNOB_VALUES` other than the tier's own (`benchVariants` in `src/pipeline/renderer-comparison.ts`). The base is always
+rendered; each variant's stills are compared with the base stills (PSNR, ΔE), and the report goes to
+`output/_bench/render/<run>/` with the reproducibility metadata ([BENCHMARKING.md](BENCHMARKING.md)).
 
 | variant | ms/frame | × base |
 |---|---|---|
@@ -72,6 +81,11 @@ excluded.
 | + ambient occlusion | 2348 | 1.80 |
 | + depth of field | 1718 | 1.32 |
 | all three (final profile) | 3066 | 2.35 |
+
+The table is the measurement on ARCHIVE 001. Stage III Part VI (global stage 4) measured the same effects on the
+heavier cinematic reference scenes (M11, final and preview, with each effect's visual contribution and the shadow-map,
+texture-size and MSAA knobs): reflections +10 %, ambient occlusion +32 %, depth of field +5 %, all three +42 % at
+final, and kept every tier as it is ([production/RENDERERS.md](production/RENDERERS.md) §6.1).
 
 **What this means for a film.** A 40 s film is 1200 frames: about 26 min of pure frame time at base cost and
 about 61 min with everything on. The film runner renders shots in parallel workers, and the wall-clock time is

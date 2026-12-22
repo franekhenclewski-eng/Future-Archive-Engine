@@ -27,7 +27,9 @@ Reference: docs/CAMERA.md (rigs, lens model) and docs/VISUAL_BIBLE.md §5.
 
 - Subject in the upper-middle third; eyes/screens around y ≈ 0.35–0.45 of frame height.
 - Keep the bottom ~22% (caption zone) free of key information.
-- Use anchors and targets instead of raw numbers when possible: `"target": "@unit7.core"`, `"@lead.head"`.
+- Use anchors and targets instead of raw numbers when possible: `"target": "@unit7.core"`, `"@lead.head"`. For any
+  other prop give coordinates: the validator accepts an `@<prop>` target that the runtime resolves only for the `unit7`
+  and note props.
 - Leave 0.3–0.5 m of headroom on mediums; avoid cutting at joints.
 
 ## Camera profiles and composition presets (look library)
@@ -40,10 +42,30 @@ close-up, extreme close-up, over-the-shoulder, detail and moving shots inside th
 
 ## Checking
 
+Before rendering, `npx tsx src/cli/production-plan.ts <id> [--shot S01,S02]` prints the plan per shot (read-only,
+ARCHIVE films included): the derived scenes and sequences, and per shot every value with its source, among them the lens
+against the grammar for the shot size and whether a fixed camera end point is below the local floor (end points on a
+runtime target or outside the set's walkable area are named untested) (`src/pipeline/production-plan.ts`,
+docs/production/SCENES_AND_SHOTS.md).
+
 Render stills at two times per shot (start and end of the move):
 `npx tsx src/cli/lookdev.ts <id> preview S06:0.2 S06:4.0`. Look for: target drifting out of frame, camera inside
 geometry (walls are at x = ±5, z = −7 and +7 in the lab), horizon tilt you did not intend, foreground objects
 blocking the subject.
+
+**Camera continuity (report-only).** `npx tsx src/cli/continuity.ts <id> --resolve` samples the camera of every drawn
+frame and records position, orientation and field-of-view jumps inside a shot in `output/<id>/qc/continuity.json`;
+the limits are `cameraQc` in `src/core/style.ts` (floors per second, raised by `camera.handheld` and `post.shake`, and
+a step ratio against the neighbouring steps). Every finding asks for a person (a whip pan or a `step` easing can be
+meant); production QC does not judge it (docs/production/VISUAL_QC.md §4). The same command lists a camera profile
+that changes between adjacent shots, with both values and not marked for review (docs/production/CONTINUITY.md).
+
+**Rig matrix.** `tests/camera-rigs.test.ts` films one draft still per rig type (static, dolly, orbit, track, crane,
+pov) and requires each to be non-blank with its subject's head and chest in frame; a rig type added to the schema
+fails it until the matrix films it too. It needs Chromium.
+
+What each renderer is for and how the two differ (motion blur exists only in Cycles; depth of field and noise differ):
+docs/production/RENDERERS.md §2–§4.
 
 ## Gotchas
 

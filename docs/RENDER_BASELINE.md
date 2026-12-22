@@ -133,6 +133,26 @@ lighting in both backends.
   the same as between the two runs before Part 1 (`064256` and `070614`: up to 0.005 mean, 7 maximum), which is
   Cycles' multi-threaded run-to-run noise.
 
+## Blender 5.0.1, Stage III Part VI (global stage 4)
+
+M5: `npx tsx src/cli/baseline.ts testbed-reference-suite --frames 3`, run `20261218-234035` (commit 4497c4a, load
+4.21 → 4.49), on Blender 5.0.1, against the warm 4.5.17 run `20261205-104958` above, both with warm identity models.
+Cycles at the preview profile: the sum of the five first frames (frame 30) 201.8 → 185.3 s, of the next frames
+186.2 → 189.0 s; Blender peak memory +1 to +4 %. Single shots move both ways by more than the sums do (S01 slower, S04
+faster), so Cycles 5.0.1 costs the same per frame as 4.5.17. The Three.js next frame is 15–24 % faster, on a faster host
+(2.30 against 2.10 GHz); Three.js does not involve Blender. The Cycles scene build of S02 and S03 fell from 46–49 s to
+16–26 s because of the scene-build cache ([PERFORMANCE.md](PERFORMANCE.md)), not because of Blender. The per-shot table
+and its reading are in [production/RENDERERS.md](production/RENDERERS.md) §5.2; the tables above stay as measured on
+4.5.17.
+
+X20 ran M5 again at a92e2de (run `20261221-065716`, 2026-12-21, the last step of the suite run `20261221-035706`; load
+3.75 → 3.91 over the step after three hours of the suite beside other work, on a host reported at 2.10 GHz). The frames
+cost more in all but one case (S01's Cycles next frame, 47.06 → 42.25 s): the Cycles first-frame sum 185.3 → 264.0 s
+(+42 %), the next-frame sum 189.0 → 260.3 s (+38 %), the Three.js next frames +37 to +62 %. The five scene contracts are byte-identical to M5's and the Cycles frames of S01, S04 and S05
+pixel-identical (S02 and S03, which draw rebuilt identity models, at 67–74 dB), so the rise is the machine, not the
+code. Blender's peak memory is within 1 % of M5's. The M5 figures above stay the 5.0.1 cost record; a quiet re-run was
+not done (NOT TESTED).
+
 ## Limitations of this baseline
 
 - One frame per shot at preview quality: no motion, no final-quality features (AO, Cycles `final` profile).

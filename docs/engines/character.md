@@ -13,9 +13,39 @@ gear), the walk solver, and the in-browser rig and clips.
 
 `./runtime/*` (rig, outfits, clips) is imported only by the render runtime bundle.
 
-`./system/*` is the internal Stage 2 universal character system: specification schema, proportions, building blocks,
-layered fingerprints, props and holds, character gate. Pure TypeScript, no renderer imports, used by
-`src/cli/character.ts` only; no production reads it yet. See [../character-system/README.md](../character-system/README.md).
+`./system/*` is the internal Stage 2 (global stage 3) universal character system: specification schema, proportions,
+building blocks, layered fingerprints, props and holds, character gate. Pure TypeScript, no renderer imports (the
+runtime's `appearance-view.ts`, `appearance-materials.ts` and `grasp-view.ts` import types from it only). See
+[../character-system/README.md](../character-system/README.md). Who imports it (checked 2026-12-20):
+
+- **The production run**, through this engine's `cast.ts` and `look-approval.ts`: `castCharacter`, `castBodyIssues`
+  and `generatedBodyRef` resolve a generated body (`cast[].body`) with `parseCharacterSpec`, `resolve`, `bodyRequest`
+  and `BODY_PROVIDERS`; `castAppearanceIssues` and `lookApprovalKey` check an appearance (`cast[].appearance`) with
+  `appearanceIssues` and `fingerprints`. Their callers on the run path are the story validator
+  (`src/engines/story/validate.ts`, every spec), `src/pipeline/character-production.ts` (the render stage's
+  `prepareCharacters`), `src/pipeline/generated-bodies.ts`, and the `castCharacter` callers (`preflight.ts`,
+  `cache.ts`, `render-config.ts`, `production-plan.ts`, `continuity.ts`, `character-qc.ts`, `identity-models.ts` in
+  `src/pipeline`, and `src/engines/cycles/contract.ts`). `src/pipeline/body-generation.ts` (a `run` module, reached
+  through `generated-bodies.ts`) imports the system directly: `generateBody` builds the body request with
+  `parseCharacterSpec`, `resolve`, `bodyRequest` and `BODY_PROVIDERS`, and `judge` checks the generated body with the
+  system's C1, C4 and C10 checks.
+- **Loaded only behind a gate:** character-detail (`coverage.ts`, `regions.ts`, `identity.ts`,
+  `hair/representations.ts`). The QC stage's character plan (`src/pipeline/character-plan.ts`, one declared, gated
+  `import()`, called through `characterChecks` and `runDetailPlan` of `src/pipeline/character-qc.ts`) loads it when
+  `FAE_CHARACTER_DETAIL=validation`, for any project: the engine's own gate then refuses ARCHIVE 001–003. With the
+  variable unset or any other value, QC does not load it.
+- **Engines a production does not load:** motion (`grasp.ts`, `interaction.ts`, `scenario.ts`, `fingerprint.ts`) and
+  `src/engines/physics/skeleton.ts`. `src/pipeline/engines.ts` imports only their manifests.
+- **Commands and validation harnesses:** `src/cli/character.ts`, `src/cli/deformation.ts`, `src/cli/detail.ts`, and
+  the `harness` modules of `src/pipeline` (`appearance`, `appearance-compare`, `character-e2e`, `exchange`,
+  `grasp-render`, `storyboard-test`, `visual-benchmark`, `visual-quality`; roles in
+  `tests/architecture-production.test.ts`).
+
+So every production run loads the system, and its run path above calls it only for a cast member that names
+`cast[].body` or `cast[].appearance`; with `FAE_CHARACTER_DETAIL=validation` the QC stage also loads it through
+character-detail. None of the three committed films names a body or an appearance: they are protected productions,
+and the validator refuses a body or an appearance for them. An approved appearance is still refused, because the
+production renderers do not draw generated clothing and hair (`PRODUCTION_RENDERERS_DRAW_APPEARANCE` is false).
 
 ## Dependencies
 
