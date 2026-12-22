@@ -325,7 +325,8 @@ def not_in_picture():
                 cs[0].objects.unlink(o)
         return back
 
-    ways = {'hide_render': attr('hide_render', True), 'visible_camera': attr('visible_camera', False), 'scale': attr('scale', (0, 0, 0)), 'materials': materials, 'collections': collections}
+    ways = {'hide_render': attr('hide_render', True), 'visible_camera': attr('visible_camera', False), 'holdout': attr('is_holdout', True),
+            'shadow_catcher': attr('is_shadow_catcher', True), 'scale': attr('scale', (0, 0, 0)), 'materials': materials, 'collections': collections}
     for what, hide in ways.items():
         show = hide()
         assert counts() == gone, f'{what}: {counts()}'

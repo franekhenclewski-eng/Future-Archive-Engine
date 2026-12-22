@@ -301,7 +301,7 @@ docs/character-visual/07-production-integration.md.
   `restLeg`, `cyclesFootContact` on synthetic perfect and sliding feet, the character plan's root track, the schema refusing a 1.x `track`, rounding.
 - `tests/cycles-locomotion-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/legs_selftest.py` on two body proportions (researcher, security: rest identity, exact IK, toe bend,
-  out-of-reach miss, measurement, the vertices the probe follows, also of boots that are drawn beside their legs, and five
+  out-of-reach miss, measurement, the vertices the probe follows, also of boots that are drawn beside their legs, and seven
   ways to hide the boots, after which nothing is measured), and four bake-only runs of `render_contract.py`
   (`tests/blender/drawn_probe.py` follows the evaluated boots and the head): a walk with a 90° corner, a walk with a
   look (the head against its target and against the Three.js controller), a character that sits down and gets up again and

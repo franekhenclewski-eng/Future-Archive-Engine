@@ -89,6 +89,7 @@ describe.runIf(numpy)('a boot that is not in the picture has no vertices in Blen
       'hidden in the render': { hide_render: true },
       'not seen by the camera': { visible_camera: false },
       'a holdout': { is_holdout: true },
+      'a shadow catcher': { is_shadow_catcher: true },
       'scaled to nothing': { scale: 0 },
       'in no collection of the view layer': { name: 'spare' },
       'in a collection that is not rendered': { collection: { hide_render: true } },
@@ -145,7 +146,7 @@ for what, c in given.items():
     faces = c.get('faces', [[0, 1, 2, 3], [2, 3, 4, 5]])
     me = NS(vertices=[None] * 7, loops=Items(NS(vertex_index=v) for f in faces for v in f), polygons=Items(NS(loop_total=len(f), material_index=i) for i, f in enumerate(faces)))
     ev = NS(data=me, material_slots=[NS(material=material(m)) for m in c.get('materials', ['paint', 'paint'])])
-    o = NS(name=c.get('name', 'boot'), hide_render=c.get('hide_render', False), visible_camera=c.get('visible_camera', True), is_holdout=c.get('is_holdout', False),
+    o = NS(name=c.get('name', 'boot'), hide_render=c.get('hide_render', False), visible_camera=c.get('visible_camera', True), is_holdout=c.get('is_holdout', False), is_shadow_catcher=c.get('is_shadow_catcher', False),
            matrix_world=NS(determinant=lambda k=c.get('scale', 1): k ** 3), evaluated_get=lambda dg, ev=ev: ev)
     def layer(children=(), objects=(), hide_render=False, exclude=False, holdout=False, indirect_only=False):
         return NS(exclude=exclude, holdout=holdout, indirect_only=indirect_only, children=list(children), collection=NS(hide_render=hide_render, objects=[NS(name=n) for n in objects]))

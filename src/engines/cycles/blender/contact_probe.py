@@ -11,9 +11,9 @@ the current frame of a keyed rig (render_contract.bake_foot_contact). Per foot:
 
 "Drawn" is what Cycles puts into the picture (`in_picture`). A region that is not drawn is null and its group empty:
 nothing stands in for it, and the metrics report the foot as not measured. This is the sampling of the Three.js runtime
-(src/engines/render/runtime/feet.ts; the sole rule is chooseVertices in src/engines/character/gait/sole.ts). It is a module of its own, not
-part of legs.py, because it measures the picture and does not shape it: the identity assets, whose version follows
-legs.py (IDENTITY_SOURCES), stay valid when it changes.
+(src/engines/render/runtime/feet.ts; the sole rule is chooseVertices in src/engines/character/gait/sole.ts). It is a
+module of its own, not part of legs.py, because it measures the picture and does not shape it: the identity assets, whose
+version follows legs.py (IDENTITY_SOURCES), stay valid when it changes.
 """
 import math
 
@@ -147,7 +147,7 @@ def in_picture(o, dg, shown):
     """Which evaluated vertices of a mesh Cycles draws now, None when none: the object is rendered and seen by the camera
     (`shown`: _camera_objects), not scaled to nothing, and the vertex belongs to a face whose material paints. (Whether the
     boot is inside the frame and in front of everything else is the shot's matter: its feet are measured all the same.)"""
-    if o.hide_render or not o.visible_camera or o.is_holdout or o.name not in shown or abs(o.matrix_world.determinant()) < 1e-12:
+    if o.hide_render or not o.visible_camera or o.is_holdout or o.is_shadow_catcher or o.name not in shown or abs(o.matrix_world.determinant()) < 1e-12:
         return None
     ev = o.evaluated_get(dg)
     me = ev.data
