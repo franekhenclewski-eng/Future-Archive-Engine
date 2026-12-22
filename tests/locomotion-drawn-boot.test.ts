@@ -223,8 +223,8 @@ describe('a swinging foot leaves the floor', () => {
 
 describe('the drawn knee of a kneel rests on the floor', () => {
   /** lowest vertex of the kneeling leg over the floor (mm): in the whole action, and the range while the pose holds */
-  const knee = (character: string, target?: V3, o: Parameters<typeof buildShot>[1] = {}) => {
-    const s = buildShot([{ character, placement: { cast: 'c', at: [0, 0, 0], actions: [{ clip: 'kneel', start: 0.5, end: 4, ...(target ? { target } : {}) }] } }], { horizon: 5, ...o });
+  const knee = (character: string, target?: V3, o: Parameters<typeof buildShot>[1] = {}, end = 4) => {
+    const s = buildShot([{ character, placement: { cast: 'c', at: [0, 0, 0], actions: [{ clip: 'kneel', start: 0.5, end, ...(target ? { target } : {}) }] } }], { horizon: 5, ...o });
     const out = { lowest: Infinity, hold: [Infinity, -Infinity], issues: s.ctx.payload.locomotion!.plans.c.issues.map((i) => i.code) };
     for (let f = 0; f <= 4.5 * 30; f++) {
       s.step(f / 30);
@@ -253,6 +253,12 @@ describe('the drawn knee of a kneel rests on the floor', () => {
   ] as Array<[string, V3]>)('while the body turns to a target %s', { timeout: 60_000 }, (_, target) => {
     for (const id of ['ana-petrov', 'kaito-reyes']) rests(knee(id, target));
     rests(knee('operator-hale', target, { models: { c: skinnedModel() }, measurements: { c: SKINNED_LEG } }));
+  });
+
+  // 0.8 s is the shortest kneel that the validator accepts (`kneel-room`); in a shorter one the body was down before the
+  // rear foot had stepped back, and the knee went 7 to 26 mm into the floor
+  it('in the shortest kneel, towards a target at the side', { timeout: 60_000 }, () => {
+    for (const x of [-1.5, 1.5]) for (const end of [1.3, 1.32, 1.4]) expect(knee('mira-solberg', [x, 0.1, 0.3], {}, end).lowest, `x ${x}, end ${end}`).toBeGreaterThan(-1); // prettier-ignore
   });
 
   // regression: a share of the body's height for every identity; the knee guard went 14 to 20 mm into the floor
