@@ -161,6 +161,8 @@ export const LocomotionFrame = z.object({
   cyclePhase: z.number(),
   speed: z.number().min(0),
   walking: z.boolean(),
+  /** the character sits: its pelvis rests on the seat, its feet are on the seated footprints (absent: it does not) */
+  seated: z.literal(true).optional(),
 });
 export type LocomotionFrame = z.infer<typeof LocomotionFrame>;
 

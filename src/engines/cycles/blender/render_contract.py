@@ -13,8 +13,9 @@ This script rebuilds that scene in Blender:
   camera   position, orientation, lens and focus keyed per frame
   people   builder.build(identity) — the MakeHuman body + sealed-suit costume — posed on the contract's locomotion
            plan (2.0.0, drawer 'identity'): pelvis, both legs, feet and toes exactly where the plan puts them
-           (legs.py), the upper body from locomotion.walk_upper() while walking and from the acting library (idle,
-           look, point, press, reach, type, sit) while standing
+           (legs.py), seated ones included; the upper body from locomotion.walk_upper() while walking and from the
+           acting library's idle while standing or sitting, with the actions of the head and the hands (look, point,
+           press, reach, type) over either
 
 and writes FRAMES_DIR/f0000.png … plus REPORT.json (device, timings, identity hashes, contact errors, warnings, and
 `footContact`: per cast member and frame, the feet as the metrics read them, from the keyed animation).
@@ -38,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import acting  # noqa: E402
 import anim_compat  # noqa: E402
+import contact_probe  # noqa: E402
 import grip  # noqa: E402
 import builder  # noqa: E402
 import hardware  # noqa: E402
@@ -298,53 +300,69 @@ def clear_temp(prefix):
         bpy.data.objects.remove(o)
 
 
-def act(rig, c, t, contact_log):
-    """Pose the upper body of a standing character at time t from its actions (acting library): no pelvis shift and
-    no leg pose (the legs stand on the plan's footprints, legs.py), except while seated (the seated legs). Constraints
-    are baked by the caller. Returns True while the character sits."""
-    look_yaw = look_pitch = 0.0
-    arm = None  # (kind, side, goal, weight)
+# an action's weight eases in over this much time after its start and out over it before its end (s): ACTION_BLEND of
+# src/engines/character/gait/params.ts, the envelope of both renderers (tests/cycles-locomotion-contract.test.ts)
+ACTION_BLEND = 0.4
+
+
+def action_weight(a, t):
+    """Weight of an action at time t (params.ts actionWeight): an action without an end holds until the shot ends."""
+    if t < a['start']:
+        return 0.0
+    w = acting.ease((t - a['start']) / ACTION_BLEND)
+    end = a.get('end')
+    return w if end is None else w * (1.0 - acting.ease((t - (end - ACTION_BLEND)) / ACTION_BLEND))
+
+
+def intent(rig, c, t):
+    """What the character's actions ask of its head and hands at time t: (gaze, scan, arm). gaze: (yaw, pitch, weight),
+    the turn of the head towards its targets, each times its weight (degrees, in the rig's frame); scan: the yaw of
+    `look-around`; arm: (kind, action, target, weight) of the acting hand, or None."""
+    yaw = pitch = scan = 0.0
+    held = 0.0  # weight of the targets
+    arm = None
+    looking = False
     for a in c['actions']:
-        end = a.get('end') or a['start'] + 3.0
-        w = acting.window(t, a['start'], end, 0.35)
+        w = action_weight(a, t)
         if w <= 0:
             continue
         tgt = zup(a['target']) if a.get('target') else None
         kind = a['type']
+        looking = looking or kind in ('look', 'look-around')
         if kind == 'look' and tgt is not None:
             y, p = look_angles(rig, tgt)
-            look_yaw += y * w
-            look_pitch += p * w
+            yaw += y * w
+            pitch += p * w
+            held = min(1.0, held + w)
         elif kind == 'look-around':
-            look_yaw += 35 * math.sin(2 * math.pi * (t - a['start']) / 3.2) * w
+            scan += 35 * math.sin(2 * math.pi * (t - a['start']) / 3.2) * w
         elif kind in ('point', 'press', 'reach', 'type') and tgt is not None:
             arm = (kind, a, tgt, w)
-    looking = any(a['type'] in ('look', 'look-around') and acting.window(t, a['start'], a.get('end') or a['start'] + 3.0, 0.35) > 0
-                  for a in c['actions'])
     if arm is not None and arm[0] in ('press', 'type', 'reach') and not looking:
         # the eyes follow the hand to the key, as the Three.js rig's gaze does (character.ts want(target))
         y, p = look_angles(rig, arm[2] + Vector((0, 0, 0.1)))
-        look_yaw += y * arm[3]
-        look_pitch += p * arm[3]
-    acting.idle2(rig, t, look_yaw=look_yaw, look_pitch=look_pitch, contrapposto=False)
+        yaw += y * arm[3]
+        pitch += p * arm[3]
+        held = arm[3]
+    return (yaw, pitch, held), scan, arm
+
+
+def stand(rig, c, t, gaze, scan):
+    """The upper body of a standing or seated character at time t (acting library): no pelvis shift and no leg pose
+    (the legs are the plan's, legs.py)."""
+    acting.idle2(rig, t, look_yaw=gaze[0] + scan, look_pitch=gaze[1], contrapposto=False)
     if c.get('_grip'):
         pose.apply_grip(rig, c['_grip'])  # the holding hand keeps exactly its solved grip
     if c.get('_arm'):
         pose.apply_grip(rig, c['_arm'])  # reading grip: the arm keeps its solved posture
-    seated = c.get('_seated')
-    sitting = False
-    if seated is not None:
-        # a state, not a transition (as in Three.js): seated inside [start, end); the caller keys the root every frame
-        seat_legs, seat, a = seated
-        sitting = t >= a['start'] and (a.get('end') is None or t < a['end'])
-        if sitting:
-            acting.sit(rig, seat_legs, (seat.x, seat.y), c['_floor_z'])
-    if arm is None:
-        return sitting
+
+
+def use_hand(rig, c, t, arm, sitting, contact_log):
+    """Put the acting hand on its target over the posed upper body, standing, seated or walking alike (as the arm IK of
+    the Three.js rig follows every pose layer). The constraints it adds are baked by the caller."""
     kind, a, tgt, w = arm
     # reach lean, as the Three.js rig does (posture.ts reachLean): towards a target beyond comfortable reach
-    base = c['_stand_loc'] if seated is not None else rig.location
-    lean = w * acting.reach_lean(math.hypot(tgt.x - base.x, tgt.y - base.y), c['height'])
+    lean = w * acting.reach_lean(math.hypot(tgt.x - rig.location.x, tgt.y - rig.location.y), c['height'])
     acting.lean_torso(rig, lean, seated=sitting)
     s = side_of(rig, tgt)
     if c.get('_grip') and s == 'L':
@@ -354,13 +372,13 @@ def act(rig, c, t, contact_log):
         ext = acting.point_at(rig, s, tgt, w)
         if w > 0.99:
             POINT_LOG.append((acting.pointing_error_deg(rig, s, tgt), ext))
-        return sitting
+        return
     goal = tgt.copy()
     pressed = False
     if kind in ('press', 'type'):
         # hover 3 cm above the key, dip 3 mm below its top for 0.14 s per press
-        presses = [a['start'] + 0.5] if kind == 'press' else [a['start'] + 0.45 + 0.42 * i for i in range(12)]
-        end = a.get('end') or a['start'] + 3.0
+        end = a['end'] if a.get('end') is not None else math.inf
+        presses = [a['start'] + 0.5] if kind == 'press' else [a['start'] + 0.45 + 0.42 * i for i in range(2 + int((t - a['start']) / 0.42))]
         dip = 0.0
         for i, tp in enumerate(p for p in presses if p < end - 0.2):
             if tp - 0.1 <= t <= tp + 0.24:
@@ -391,14 +409,12 @@ def act(rig, c, t, contact_log):
     if w > 0.99:
         err = acting.contact(rig, s, tgt_e, goal, iters=16)
         contact_log.append(err)
-    return sitting
 
 
 # the upper body is the walk's (locomotion.walk_upper) at full weight from this speed (m/s), the idle's at 0
 WALK_UPPER_FULL = 0.35
 # the head leads a turn by the heading change over this much time (s)
 TURN_LOOKAHEAD = 0.7
-UPPER_ACTIONS = ('look', 'look-around', 'point', 'press', 'reach', 'type')
 
 
 def _smooth(x):
@@ -406,9 +422,10 @@ def _smooth(x):
     return x * x * (3 - 2 * x)
 
 
-def build_character(c, fps, n_frames, contact_log):
+def build_character(c, fps, contact_log):
     """Build one cast member and key its animation from the contract's locomotion plan. Returns the rig, its motion
-    metrics and the leg state the foot-contact bake reads (measured geometry, rest chain, misses, seated frames)."""
+    metrics and the leg state the foot-contact bake reads (measured geometry, rest chain, misses). A seated character is
+    drawn like a standing one: the plan rests its pelvis on the seat and puts both feet on the floor in front of it."""
     rec = {'height': c['height'], 'identityHash': c['identityHash'], 'cinematic': c['cinematic']}
     try:
         if c['cinematic'].get('generated'):
@@ -450,17 +467,6 @@ def build_character(c, fps, n_frames, contact_log):
         _board, c['_grip'], gaps = acting.hold_tablet(rig, 'L')
         print(f"FAE_GRIP {c['cast']} " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
         c['_grip_gaps'] = gaps
-    floor_z = zup(f0['root']).z
-    sits = [a for a in c['actions'] if a['type'] == 'sit' and a.get('target')]
-    if sits:
-        a = sits[0]
-        seat = zup(a['target'])
-        seat_legs = acting.seated_legs(*acting.leg_chain(rig, floor_z), seat.z - floor_z, c['height'])
-        if seat_legs['problem']:
-            warn(f"{c['cast']}: {seat_legs['problem']}")
-        c['_seated'], c['_floor_z'] = (seat_legs, seat, a), floor_z
-        print(f"FAE_SIT {c['cast']} seat={seat.z - floor_z:.3f} hipY={seat_legs['hipY']:.3f} pitch={math.degrees(seat_legs['thighPitch']):.1f} "
-              f"tilt={math.degrees(seat_legs['shinTilt']):.1f} foot={seat_legs['footForward']:.3f}", flush=True)
     # the walk's upper body needs the speed relative to the cruise, the acceleration and the turn ahead
     cruise = max([e['speed'] for e in frames] + [0.0])
     times = [e['f'] / fps for e in frames]
@@ -471,10 +477,6 @@ def build_character(c, fps, n_frames, contact_log):
 
     step = max(1, round(loco['samplesPerFrame']))
     ahead = max(1, round(TURN_LOOKAHEAD * fps * step))
-    overlap = sorted({a['type'] for a in c['actions'] if a['type'] in UPPER_ACTIONS
-                      for e in frames if e['speed'] >= WALK_UPPER_FULL / 2 and a['start'] <= e['f'] / fps < (a.get('end') or a['start'] + 3.0)})
-    if overlap:
-        warn(f"{c['cast']}: {', '.join(overlap)} while walking not performed (the walk's upper body is drawn; the action plays while standing)")
     prev_q, prev_h, misses, seated_frames = {}, None, {}, []
     rig.animation_data_create()
     for i, e in enumerate(frames):
@@ -482,12 +484,12 @@ def build_character(c, fps, n_frames, contact_log):
         bf = e['f'] + 1
         prev_h = legs.place(rig, rest, e['root'], e['heading'], e['pelvis'], prev_h)
         bpy.context.view_layer.update()
-        c['_stand_loc'] = rig.location.copy()
+        sitting = bool(e.get('seated'))
         w = _smooth(e['speed'] / WALK_UPPER_FULL) if cruise > 0 else 0.0
-        sitting = False
+        gaze, scan, arm = intent(rig, c, t)
         idle_pose = None
         if w < 1.0:
-            sitting = act(rig, c, t, contact_log)
+            stand(rig, c, t, gaze, scan)
             if w > 0.0:
                 idle_pose = legs.pose_locals(rig)
         if w > 0.0:
@@ -496,15 +498,16 @@ def build_character(c, fps, n_frames, contact_log):
             turn = heading[min(len(frames) - 1, i + ahead)] - heading[i]
             locomotion.walk_upper(rig, t, e['cyclePhase'], e['speed'] / max(cruise, 1e-6), accel=accel, turn=turn,
                                   pelvis_yaw=e['pelvis']['yaw'], pelvis_list=e['pelvis']['list'], prop_arm='L' if carry else None,
-                                  prop_grip=c.get('_grip'), prop_pose=c.get('_arm'))
+                                  prop_grip=c.get('_grip'), prop_pose=c.get('_arm'), gaze=gaze)
             if idle_pose is not None:
                 legs.apply_locals(rig, idle_pose, legs.pose_locals(rig), w)
+        if arm is not None:
+            use_hand(rig, c, t, arm, sitting, contact_log)
         if sitting:
             seated_frames.append(e['f'])
-        else:
-            for s in 'LR':
-                ft = e['feet'][s]
-                misses[(e['f'], s)] = legs.solve_leg(rig, rest, s, ft['ankleTarget'], ft['sole']['quat'], ft['toe'])
+        for s in 'LR':
+            ft = e['feet'][s]
+            misses[(e['f'], s)] = legs.solve_leg(rig, rest, s, ft['ankleTarget'], ft['sole']['quat'], ft['toe'])
         rig.keyframe_insert('location', frame=bf)
         rig.keyframe_insert('rotation_euler', frame=bf)
         legs.key_pose(rig, bf, prev_q)
@@ -517,7 +520,7 @@ def build_character(c, fps, n_frames, contact_log):
     metrics = {'legs': {'maxMissMm': round(worst * 1000, 2), 'seatedFrames': len(seated_frames), 'footSource': geo['foot'].get('source')}}
     if worst > 0.0005:
         warn(f"{c['cast']}: an ankle target is {worst * 1000:.1f} mm beyond the leg's reach")
-    return rig, metrics, {'measured': measured, 'rest': rest, 'misses': misses, 'seated': set(seated_frames)}
+    return rig, metrics, {'measured': measured, 'rest': rest, 'misses': misses}
 
 
 # ---------------------------------------------------------------- render
@@ -673,7 +676,7 @@ def main():
             raise SystemExit('FAE_PARITY_PASSES needs exactly one frame to render')
     rigs, build_cache, leg_state = {}, {}, {}
     for c in contract['characters']:
-        rig, metrics, leg_state[c['cast']] = build_character(c, contract['fps'], n, contact_log)
+        rig, metrics, leg_state[c['cast']] = build_character(c, contract['fps'], contact_log)
         build_cache[c['cast']] = dict(builder.LAST)
         identities[c['cast']] = rig['fae_identity_hash']
         motion[c['cast']] = metrics
@@ -772,14 +775,13 @@ def write_report(report_file, report):
 
 def bake_foot_contact(contract, rigs, leg_state):
     """Every frame of the shot (whatever frames this run renders): set the frame, so the keyed animation is what is
-    read, and sample each cast member's feet (legs.ContactProbe). Seated frames are left out (the seated legs are
-    not on the plan's feet). Returns {cast: [sample]}."""
+    read, and sample each cast member's feet (contact_probe.ContactProbe). Returns {cast: [sample]}."""
     sc = bpy.context.scene
     fps = contract['fps']
     probes, by_frame = {}, {}
     for c in contract['characters']:
         st = leg_state[c['cast']]
-        probes[c['cast']] = legs.ContactProbe(rigs[c['cast']], st['measured'], st['rest'])
+        probes[c['cast']] = contact_probe.ContactProbe(rigs[c['cast']], st['measured'], st['rest'])
         by_frame[c['cast']] = {e['f']: e for e in c['locomotion']['frames']}
     out = {c['cast']: [] for c in contract['characters']}
     for f in range(contract['frames']):
@@ -789,7 +791,7 @@ def bake_foot_contact(contract, rigs, leg_state):
             cast = c['cast']
             e = by_frame[cast].get(f)
             st = leg_state[cast]
-            if e is None or f in st['seated']:
+            if e is None:
                 continue
             feet = probes[cast].sample(dg)
             for s in 'LR':

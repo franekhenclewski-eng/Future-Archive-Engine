@@ -9,12 +9,8 @@ import { characters } from '../src/engines/character/index.js';
 import { props } from '../src/engines/render/library/catalog.js';
 import { SUPPORTED_ACTIONS } from '../src/engines/cycles/index.js';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 
-// Golden values shared with the Blender acting library (acting.seated_legs, checked by
-// poc/character-visual/blender/tests.py test_seated_legs): the two implementations must agree.
+// Golden values of the seated geometry (first checked on a built rig in Blender).
 const CHAIN = { hipHeight: 0.9764, thigh: 0.4171, shin: 0.4475, ankleHeight: 0.1107 };
 const GOLDEN = [
   { seat: 0.51, hipY: 0.5959, thighPitch: 0.0906, shinTilt: 0, footForward: 0.4154, problem: false },
@@ -23,39 +19,8 @@ const GOLDEN = [
   { seat: 0.8, hipY: 0.8859, thighPitch: 0.6, shinTilt: 0, footForward: 0.3442, problem: true },
 ];
 
-// acting.py imports Blender's bpy and mathutils and two modules that build geometry; seated_legs needs none of them
-const python = spawnSync('python3', ['--version']).status === 0 ? 'python3' : undefined;
-const ACTING_DIR = path.join(import.meta.dirname, '../src/engines/cycles/blender');
-
-/** acting.seated_legs (the Blender side) for each seat height: its result, or the error it raised. */
-function blenderSeatedLegs(seats: number[]): Array<{ hipY: number; thighPitch: number; shinTilt: number; footForward: number; problem: string | null } | { raised: string }> {
-  const stubs = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-posture-acting-'));
-  try {
-    for (const m of ['bpy', 'costume', 'pose']) fs.writeFileSync(path.join(stubs, `${m}.py`), '');
-    fs.writeFileSync(path.join(stubs, 'mathutils.py'), 'Matrix = Quaternion = Vector = object\n');
-    const script = [
-      'import json, sys',
-      `sys.path[:0] = ${JSON.stringify([stubs, ACTING_DIR])}`,
-      'import acting',
-      'out = []',
-      'for seat in json.loads(sys.argv[1]):',
-      '    try:',
-      `        out.append(acting.seated_legs(${[CHAIN.hipHeight, CHAIN.thigh, CHAIN.shin, CHAIN.ankleHeight].join(', ')}, seat, 1.79))`,
-      '    except Exception as e:',
-      '        out.append({"raised": f"{type(e).__name__}: {e}"})',
-      'print(json.dumps(out))',
-    ].join('\n');
-    // -B: -I ignores PYTHONDONTWRITEBYTECODE, and the import would leave acting's bytecode in the source tree
-    const r = spawnSync(python!, ['-I', '-B', '-c', script, JSON.stringify(seats)], { encoding: 'utf8' });
-    expect(r.status, r.stderr).toBe(0);
-    return JSON.parse(r.stdout.trim().split('\n').at(-1)!);
-  } finally {
-    fs.rmSync(stubs, { recursive: true, force: true });
-  }
-}
-
 describe('seated posture geometry', () => {
-  it('matches the golden values shared with the Blender acting library', () => {
+  it('matches the golden values', () => {
     for (const g of GOLDEN) {
       const r = seatedLegs(CHAIN, g.seat, 1.79);
       expect(r.hipY).toBeCloseTo(g.hipY, 4);
@@ -89,18 +54,6 @@ describe('seated posture geometry', () => {
       expect(r.problem).toMatch(/too low/);
       for (const v of [r.shinTilt, r.kneeFlex, r.footForward]) expect(Number.isFinite(v)).toBe(true);
     }
-  });
-
-  it.skipIf(!python)('acting.seated_legs (Blender) gives the same angles and the same kind of problem, a seat far below the floor included', () => {
-    const seats = [0.51, 0.65, 0.2, 0.8, 0.02, -0.6, -1, -5];
-    const py = blenderSeatedLegs(seats);
-    seats.forEach((seat, i) => {
-      const ts = seatedLegs(CHAIN, seat, 1.79);
-      const b = py[i];
-      if ('raised' in b) throw new Error(`acting.seated_legs raised for seat ${seat}: ${b.raised}`);
-      for (const k of ['hipY', 'thighPitch', 'shinTilt', 'footForward'] as const) expect(b[k], `${k} at seat ${seat}`).toBeCloseTo(ts[k], 9);
-      expect(b.problem?.match(/too high|too low/)?.[0] ?? null, `problem at seat ${seat}`).toBe(ts.problem?.match(/too high|too low/)?.[0] ?? null);
-    });
   });
 
   it('places the seated shoulder on the seated hip', () => {

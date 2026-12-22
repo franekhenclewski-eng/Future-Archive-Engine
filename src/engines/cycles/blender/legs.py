@@ -19,10 +19,7 @@ measure(rig) records the same geometry from the built rig in the rest pose: the 
 frame foot (ankle height, heel pivot, MTP joint, ball, tip, half width and the sagittal envelopes of the foot and toe
 segments), from the evaluated meshes the rig wears. identity_asset.py writes it into the identity's measurements;
 the plan's identity drawer reads it from src/engines/character/measurements.json, so the plan's foot is this foot.
-
-ContactProbe reads, at the current frame, what the metrics (src/engines/character/contact-metrics.ts) measure: the
-bone-attached reference points (heel = heel pivot on the foot bone, ball and tip on the MTP toe bone), the joints and
-the lowest evaluated mesh vertex per foot region.
+The feet as they are drawn in a frame are read by contact_probe.py.
 
 Coordinates here are armature space unless named world: Z up, the rig faces -Y, its left is +X.
 This module must not import parity.py or pose_source.py (the production cache key follows render_contract.py's
@@ -459,90 +456,3 @@ def geometry_mismatch(measured, contract_geo, limit=0.002):
         if k in foot and math.hypot(m[k][0] - foot[k][0], m[k][1] - foot[k][1]) > limit:
             out.append(('foot-geometry-mismatch', k, m[k], foot[k]))
     return out
-
-
-# ---------------------------------------------------------------- contact probe
-
-class ContactProbe:
-    """Reads one character's feet at the current (evaluated) frame: the samples of contact-metrics.ts, world y-up."""
-
-    def __init__(self, rig, measured, rest):
-        self.rig = rig
-        self.rest = rest
-        f = measured['foot']
-        self.points = {}
-        split = (f['heelPivot'][0] + f['mtp'][0]) / 2
-        for s in SIDES:
-            self.points[s] = {
-                'heel': rest.to_arm(s, f['heelPivot'][0], f['heelPivot'][1]),
-                'ball': rest.to_arm(s, f['ball'][0], f['ball'][1]),
-                'tip': rest.to_arm(s, f['tip'][0], f['tip'][1]),
-            }
-        # the foot regions of every evaluated vertex, from the rest pose
-        keep = rig.data.pose_position
-        rig.data.pose_position = 'REST'
-        bpy.context.view_layer.update()
-        dg = bpy.context.evaluated_depsgraph_get()
-        self.meshes = {s: [] for s in SIDES}
-        try:
-            for s, items in foot_meshes(rig).items():
-                o0 = rest.side[s]['origin']
-                for o, wf, wt in items:
-                    P = _arm_coords(rig, o, dg)
-                    z = -(P[:, 1] - o0.y)  # forward
-                    on = (wf + wt) >= MESH_WEIGHT
-                    main = (wf + wt) >= FOOT_WEIGHT
-                    toe = main & (wt > wf)
-                    heel = main & ~toe & (z < split)
-                    ball = main & ~toe & (z >= split)
-                    self.meshes[s].append((o, np.nonzero(on)[0], {'heel': np.nonzero(heel)[0], 'ball': np.nonzero(ball)[0], 'toe': np.nonzero(toe)[0]}))
-        finally:
-            rig.data.pose_position = keep
-            bpy.context.view_layer.update()
-
-    def sample(self, dg):
-        """Per side: reference points, ankle, joints, lowest vertex per region and overall (world y-up lists)."""
-        rig = self.rig
-        ev = rig.evaluated_get(dg)
-        mw = rig.matrix_world.copy()
-        pb = ev.pose.bones
-        out = {}
-        for s in SIDES:
-            foot = pb[f'foot.{s}']
-            toe = pb[f'{MTP_TOE}.{s}']
-            r = self.rest.side[s]
-            fm = mw @ foot.matrix @ r['foot'].inverted()
-            tm = mw @ toe.matrix @ rig.data.bones[f'{MTP_TOE}.{s}'].matrix_local.inverted()
-            pts = self.points[s]
-            low = {'heel': None, 'ball': None, 'toe': None}
-            mesh_min = None
-            for o, on, regions in self.meshes[s]:
-                me = o.evaluated_get(dg).data
-                W = _coords(me)
-                m = np.array(o.matrix_world)
-                W = W @ m[:3, :3].T + m[:3, 3]
-                if len(on):
-                    k = on[int(np.argmin(W[on, 2]))]
-                    if mesh_min is None or W[k, 2] < mesh_min[2]:
-                        mesh_min = W[k].copy()
-                for name, ix in regions.items():
-                    if len(ix):
-                        k = ix[int(np.argmin(W[ix, 2]))]
-                        if low[name] is None or W[k, 2] < low[name][2]:
-                            low[name] = W[k].copy()
-            yu = lambda v: [round(float(v[0]), 6), round(float(v[2]), 6), round(float(-v[1]), 6)]  # noqa: E731
-            out[s] = {
-                'heel': yu(fm @ pts['heel']),
-                'ball': yu(tm @ pts['ball']),
-                'tip': yu(tm @ pts['tip']),
-                'ankle': yu(mw @ foot.head),
-                'regionMin': {k: yu(v if v is not None else mw @ foot.head) for k, v in low.items()},
-                'meshMin': yu(mesh_min if mesh_min is not None else mw @ foot.head),
-                'joints': {
-                    'hip': yu(mw @ pb[f'upperleg01.{s}'].head),
-                    'knee': yu(mw @ pb[f'lowerleg01.{s}'].head),
-                    'ankle': yu(mw @ foot.head),
-                    'toe': yu(mw @ toe.head),
-                },
-            }
-        return out

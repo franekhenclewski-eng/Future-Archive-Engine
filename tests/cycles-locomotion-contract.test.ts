@@ -20,6 +20,7 @@ import { paths } from '../src/core/paths.js';
 import { castCharacter, characters, contactSchedule, planShot, sampleAt, type ShotPlans } from '../src/engines/character/index.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { PLAN_WALK } from '../src/engines/character/gait/index.js';
+import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
 import { plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, dir, id, 'project.json'), 'utf8')));
@@ -101,6 +102,30 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
     expect(Math.abs(h[h.length - 1] - h[0])).toBeGreaterThan(1.2); // faces +x from +z: about 90°
     // unwrapped: no jump of more than a few degrees between frames
     expect(Math.max(...h.slice(1).map((v, i) => Math.abs(v - h[i])))).toBeLessThan(0.2);
+  });
+
+  it('marks the frames of a seated character, with its pelvis on the seat and planned feet on the floor', () => {
+    const spec = load('testbeds', 'testbed-seated-posture');
+    const shotIndex = spec.shots.findIndex((s) => s.id === 'S01');
+    const shot = spec.shots[shotIndex];
+    const frames = framesOf(spec, shotIndex);
+    const [c] = resolveCharacters(spec, shot, frames);
+    const seat = c.actions.find((a) => a.type === 'sit')!.target![1];
+    expect(c.locomotion.frames.every((e) => e.seated)).toBe(true);
+    for (const e of c.locomotion.frames) {
+      expect(e.pelvis.offset[0]).toBe(0);
+      expect(e.root[1] + e.pelvis.offset[1]).toBeGreaterThan(seat);
+      for (const side of ['L', 'R'] as const) expect(e.feet[side].contact).toEqual(expect.arrayContaining(['heel', 'ball']));
+    }
+    // a standing character has no such field
+    const { spec: lab, shotIndex: i } = labShot([{ clip: 'idle', start: 0 }]);
+    const [stands] = resolveCharacters(lab, lab.shots[i], 4);
+    expect(stands.locomotion.frames.some((e) => 'seated' in e)).toBe(false);
+  });
+
+  it('Blender eases actions in and out by the time of the Three.js rig', () => {
+    const py = fs.readFileSync(path.join(PY_DIR, 'render_contract.py'), 'utf8');
+    expect(Number(/^ACTION_BLEND = ([\d.]+)$/m.exec(py)?.[1])).toBe(ACTION_BLEND);
   });
 
   it('keeps the heading unwrapped across ±π (a walk facing -z that turns past it), on whole frames and subframes', () => {

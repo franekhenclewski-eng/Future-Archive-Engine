@@ -22,10 +22,13 @@ import pose
 ARM_SWING = 17.0  # degrees at the cruise speed
 
 
-def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_list=0.0, prop_arm=None, prop_grip=None, prop_pose=None):
+def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_list=0.0, prop_arm=None, prop_grip=None, prop_pose=None,
+               gaze=(0.0, 0.0, 0.0)):
     """Pose the upper body of a walking character at time t (s). phase: the plan's cycle phase; vn: speed / cruise
     speed (0..1); accel: m/s^2; turn: heading change ahead (rad, > 0 = to the left); pelvis_yaw / pelvis_list: the
-    plan's (rad). Resets the pose first (constraints included); the legs are posed afterwards by legs.solve_leg."""
+    plan's (rad); gaze: what the head looks at, (yaw, pitch, weight) with both angles times the weight, in degrees in
+    the rig's frame (render_contract.intent). Resets the pose first (constraints included); the legs are posed
+    afterwards by legs.solve_leg."""
     pose.reset(rig)
     vn = max(0.0, min(1.5, vn))
     gp = 2.0 * phase  # steps: a left heel strike at even values, a right one at odd values
@@ -44,11 +47,16 @@ def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_li
     pose.rot(rig, 'spine02', (1, 0, 0), lean_fwd * 0.4 - 0.7 * breath)
     pose.rot(rig, 'clavicle.L', (0, 1, 0), 0.5 * breath)
     pose.rot(rig, 'clavicle.R', (0, 1, 0), -0.5 * breath)
-    # head: leads the turn and keeps facing the travel direction against the chest counter-rotation
-    look_yaw = math.degrees(turn) * 0.45 + 0.6 * yaw
+    # head: leads the turn and keeps facing the travel direction against the chest counter-rotation; a target takes it
+    # over by the weight of its action, in world space: the rig's frame carries the pelvis yaw, the chest its counterpart
+    gaze_yaw, gaze_pitch, held = gaze
+    free = 1.0 - held
+    look_yaw = math.degrees(turn) * 0.45 * free + 0.6 * yaw
     pose.rot(rig, 'neck01', (0, 0, 1), look_yaw * 0.5)
     pose.rot(rig, 'head', (0, 0, 1), look_yaw * 0.5)
-    pose.rot(rig, 'neck01', (1, 0, 0), -2.5 - lean_fwd * 0.5)
+    pose.rot(rig, 'neck01', (1, 0, 0), (-2.5 - lean_fwd * 0.5) * free - lean_fwd * held)
+    if held > 0:
+        pose.look(rig, gaze_yaw + held * yaw, gaze_pitch)
     # arms: the left arm forward at a right heel strike, back at a left one
     amp = ARM_SWING * (0.25 + 0.75 * vn)
     for f in 'LR':
