@@ -49,10 +49,12 @@ an `output/_characters` directory by hash again.
 
 The four files from `tests/cycles-abort-blender.test.ts` to `tests/appearance-delete-verts.test.ts` joined the runner's
 list (`GATED_FILES` in `scripts/lib/blender-validation.mjs`) on 2026-12-22; the runs below were made with the other six
-files and their 12 gated tests. A test file that skips without Blender must be in this list and in the `blender` gate of
+files and their 12 gated tests. A test file that looks for a Blender must be in this list and in the `blender` gate of
 `verify` step F7 (`GATES` in `scripts/lib/verify-steps.mjs`), which refuses a local pass when the code such a test
-exercises changed and the test was skipped: `tests/blender-validation.test.ts` finds these files by their skip
-conditions and fails when one is missing from either.
+exercises changed and the test was skipped: `tests/blender-validation.test.ts` finds these files by their code, which
+uses `findBlender` or a name a module of `tests/` makes of it, whatever their skip condition looks like, and fails when
+one is missing from either. The one file that uses it and needs no Blender, `tests/character-e2e.test.ts`, is named
+there with the reason.
 
 ## How to run
 

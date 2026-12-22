@@ -114,8 +114,8 @@ For F7 a Blender-gated test file counts as Blender code too, and so does the cod
 render configuration, the scene contract, the character library, the body, dressing and character stages of the
 pipeline, the character-sequence command, and the testbeds and bodies the tests use): a branch that changes one while a
 test is skipped gets no pass, since the test never ran on it. `tests/blender-validation.test.ts` finds the test files
-that skip without Blender by their skip conditions and fails when one is missing from the gate, from the runner's list
-below or from the skip hints.
+that look for a Blender by their use of `findBlender`, however the skip is written, and fails when one is missing from
+the gate, from the runner's list below or from the skip hints.
 
 Blender-dependent validation is a runner of its own, not a verify step: `npx tsx scripts/blender-validation.mjs`
 ([production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). It makes the artefacts that gated tests read,
@@ -155,18 +155,17 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
   sessions: 204 s in one CI run, more than its old 300 s limit in another.
 - **Sizing rule.** It covers the limits set with this schedule: each is at least 1.5x the test's time on a runner 3.0x
   as slow as the fastest CI runner seen, in its own schedule, and at least 1.5x the slowest time CI measured for it
-  while it passed. Limits: `pipeline-run` 900 s, `render-stage-parity` 1800 s (an estimated 610–880 s alone on the
-  slowest runner class seen, about 1150 s on a 3.0x runner), the two Chromium tests of `encode-equivalence` 360 s, the
-  resume test 900 s. The job has 75 minutes: about 52 for the slowest case that passes, and room for one heavy test to
-  run to its limit and still be reported. On the 3.0x runner, in minutes: setup 1.7 + the one-browser run at 2 workers
-  14.3 + `pipeline-run` 8.2 + `render-stage-parity` 19.1 + `continuity-runtime` at most 6 + the draft still and shot
-  render 2.6 = about 52; with parity running to its 1800 s limit, about 63; with both heavy files at their limits,
-  about 70, still under 75. Since 2026-12-22 `frame-seek-determinism` draws four tiers instead of two (203–349 s for
-  draft and final in five CI runs of that day). By the tiers' pixel counts, preview and high add an estimated 2.5 to 4.5
-  minutes to that file, and at most 9 on the 3.0x runner: about 61 minutes there, about 72 with parity running to its
-  limit. With both heavy files at their limits the job would pass its 75 minutes. The first CI run with four tiers
-  replaces this estimate. Parity alone above about 1200 s on any runner calls for a look at its cost before its limit is
-  raised again.
+  while it passed. Limits: `pipeline-run` 900 s, `render-stage-parity` 1800 s (377 to 616 s in nine CI runs of
+  2026-12-20 to 22), the two Chromium tests of `encode-equivalence` 360 s, the resume test 900 s.
+  The job has 90 minutes, sized from the same nine runs. On the 3.0x runner, in minutes: setup 1.7 + the
+  one-browser run at 2 workers 25.8 + `pipeline-run` 8.7 + `render-stage-parity` 18.9 + `continuity-runtime` about
+  12 (an estimate: 560 s for its first test) + the draft still and shot render 2.7 = about 70; with parity running to
+  its 1800 s limit, about 81; with both heavy files at their limits, about 87, still under 90. `frame-seek-determinism` draws four tiers since 2026-12-22: 401
+  and 372 s in the first two CI runs, 175 and 164 s of it for preview and high, which took the one-browser run from
+  341-353 to 515-558 s on runners of that class. The whole job took 24 and 27 minutes. The first test of
+  `continuity-runtime` has 600 s: it took 214 to 261 s in CI, too close to its old 300 s; its other two take 9 to 22 s
+  and keep 300 s. Parity alone above about
+  1200 s on any runner calls for a look at its cost before its limit is raised again.
 - **General rules.** A vitest timeout fails a test but does not stop it: its async work goes on. On the session the
   continuity tests once shared, the timed-out test went on loading its shots into the page the next test sampled. So no
   Chromium test shares a runtime session with another test. Every Chromium test that renders opens its sessions through
@@ -256,7 +255,7 @@ What some of these files check:
 | `verify.test.ts` | the quick tier (`tests/tiers.json`) and the step table, verdict rules and parsers of `npm run verify` |
 | `graphify-ledger.test.ts` | the Graphify ledger ([reviews/GRAPHIFY_LEDGER.md](reviews/GRAPHIFY_LEDGER.md)) through `scripts/lib/graphify-ledger.mjs` and `npm run graphify`: the real file has no problem (with the git rules: every fix commit is in the history, every `fails at` commit lacks the fix) and its "Metrics" block is the generated one; on synthetic ledgers, with a negative control for each rule: the row format, the lifecycle states and `State:` notes (VERIFIED only with a test that fails before the fix, or a later complete review of the same pull request), DUPLICATE, RECURRING and SIMILAR links, claims counted once, Coverage and Severity lines (a partial review is never complete), the recurrence guard from pull request 18 on, the check-run and summary-review readers of `coverage`, `verify`'s conclusive outcome; from the baseline `2183879` on, every ledger version is append-only against HEAD and no finding becomes VERIFIED by the frozen historical rule; the CLI's exit codes and an output that does not depend on the locale. The git-history tests skip on a shallow clone (CI checks out all of it) |
 | `setup-script.test.ts` | `scripts/setup.sh` run as it is with stubs for ffmpeg, npm and npx first on PATH (nothing is installed, built or fetched): libx264 is found in an encoder list longer than a pipe holds, a missing encoder or filter still stops it, and a failed runtime build stops it with an error instead of "setup complete" |
-| `floating-promises.test.ts` | no promise is dropped in `src`, `tests` or a root configuration file: a statement whose value is a promise is awaited, returned, given a `.catch` or marked `void` (TypeScript's own checker, no linter; a control file proves both directions) |
+| `floating-promises.test.ts` | no statement in `src`, `tests` or a root configuration file drops a promise, also in a branch of `?:`, `&&`, `||`, `??` or a comma, in a union or array type and in a `for` header: it is awaited, returned, given a handler or marked `void` (TypeScript's own checker, no linter; a control file proves both directions). A promise that is stored or given to a function (`forEach(async ...)`) is not followed |
 | `cli-engines.test.ts` | the `fae engines` line of an engine says DISABLED only when `config/engines.json` can switch it |
 | `version.test.ts` | the `package.json` version equals the newest numbered CHANGELOG section; lockfile root and Node range agree |
 | `cli-args.test.ts` | option parsing (`--quality draft` is an option, not a shot) |

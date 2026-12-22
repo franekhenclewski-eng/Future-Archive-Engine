@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import * as B from '../scripts/lib/blender-validation.mjs';
 import { GATES, SKIP_HINTS, endGuard, vitestAudit } from '../scripts/lib/verify-steps.mjs';
@@ -15,6 +16,52 @@ import { c10Checks } from '../src/engines/character/system/generation.js';
 import { DEFAULT_CORRECTIVES } from '../src/engines/deformation/index.js';
 
 const tracked = new Set(spawnSync('git', ['ls-files'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean));
+
+/** The names the code under `node` uses (comments and strings are not code). */
+function namesIn(node: ts.Node, out = new Set<string>()): Set<string> {
+  if (ts.isIdentifier(node)) out.add(node.text);
+  ts.forEachChild(node, (n) => void namesIn(n, out));
+  return out;
+}
+
+const parsed = (file: string, text: string): ts.SourceFile => ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+/** Whether one of the names stands anywhere in the text: only such a file has to be parsed. */
+const mentions = (text: string, names: Set<string>): boolean => [...names].some((n) => text.includes(n));
+
+/**
+ * `findBlender`, and every name that the top-level code of `file` or of a module of tests/ it imports makes of it (an
+ * exported HAS_BLENDER). `within`: the modules this call is nested in, against an import cycle.
+ */
+function blenderNames(file: string, read: (file: string) => string, within: readonly string[] = []): Set<string> {
+  const names = new Set(['findBlender']);
+  if (within.includes(file)) return names;
+  const text = read(file);
+  for (const [, module] of text.matchAll(/\b(?:from|import\()\s*['"](\.[^'"]*)['"]/g)) {
+    const from = path.posix.join(path.posix.dirname(file), module).replace(/\.js$/, '.ts');
+    if (from.startsWith('tests/')) for (const n of blenderNames(from, read, [...within, file])) names.add(n);
+  }
+  if (!mentions(text, names)) return names;
+  const { statements } = parsed(file, text);
+  // what the top-level code declares, each with the code it is made of
+  const made = statements.flatMap((s): { name: ts.Node; of: ts.Node }[] => {
+    if (ts.isVariableStatement(s)) return s.declarationList.declarations.map((d) => ({ name: d.name, of: d }));
+    if (ts.isFunctionDeclaration(s) && s.name) return [{ name: s.name, of: s }];
+    const listed = ts.isImportDeclaration(s) ? s.importClause?.namedBindings : ts.isExportDeclaration(s) ? s.exportClause : undefined;
+    return listed && 'elements' in listed ? listed.elements.map((e) => ({ name: e.name, of: e })) : [];
+  });
+  for (let before = 0; before < names.size;) {
+    before = names.size;
+    for (const m of made) if ([...namesIn(m.of)].some((n) => names.has(n))) namesIn(m.name, names);
+  }
+  return names;
+}
+
+/** Whether the code of a test file uses `findBlender`, or a name made of it. */
+function looksForBlender(file: string, read: (file: string) => string): boolean {
+  const names = blenderNames(file, read);
+  const text = read(file);
+  return mentions(text, names) && [...namesIn(parsed(file, text))].some((n) => names.has(n));
+}
 
 describe('the list of what is validated', () => {
   const items = B.plan();
@@ -53,27 +100,52 @@ describe('the list of what is validated', () => {
   });
 
   // Four files added after the lists were made were in neither: this runner did not run them, and `verify` passed a branch
-  // that changed the code they test while they were skipped (F7).
-  it('every test file that skips without Blender is run here, gates a local verify pass, and says how to enable it', () => {
-    /** Whether a test source has a skipIf/runIf on a Blender it looks for (a name findBlender gives, or one made of it). */
-    const skipsWithoutBlender = (source: string): boolean => {
-      const names = new Set<string>();
-      for (const [, name, value] of source.matchAll(/^\s*(?:const|let) (\w+)[^=\n]*= ([^;]*);/gm))
-        if (value.includes('findBlender(') || [...names].some((n) => new RegExp(`\\b${n}\\b`).test(value))) names.add(name);
-      return [...source.matchAll(/\.(?:skipIf|runIf)\(([^()]*)\)/g)].some(([, condition]) => [...names].some((n) => new RegExp(`\\b${n}\\b`).test(condition)));
-    };
-    const found = [...tracked].filter((f) => /^tests\/[^/]+\.test\.ts$/.test(f) && skipsWithoutBlender(fs.readFileSync(f, 'utf8'))).sort();
-    // controls: a condition made of the name counts, a Blender that is only looked for does not
-    const sample = `const blender = findBlender(cfg).install;\nconst ready = !!blender && assets;\n`;
-    expect(skipsWithoutBlender(`${sample}describe.skipIf(!ready)('x', () => {});`)).toBe(true);
-    expect(skipsWithoutBlender(`${sample}describe.skipIf(!HAS_FFMPEG)('Blender', () => {});`)).toBe(false);
+  // that changed the code they test while they were skipped (F7). A test finds its Blender with findBlender, whatever its
+  // skip condition looks like, so a file whose code uses it must be listed.
+  it('every test file that looks for a Blender is run here, gates a local verify pass, and says how to enable it', () => {
+    // a file that looks for a Blender and needs none, with the reason
+    const noBlender = { 'tests/character-e2e.test.ts': 'gives findBlender two paths that are no Blender' };
+    const read = (f: string): string => (tracked.has(f) ? fs.readFileSync(f, 'utf8') : '');
+    const found = [...tracked].filter((f) => /^tests\/[^/]+\.test\.ts$/.test(f) && looksForBlender(f, read)).sort();
+    for (const f of Object.keys(noBlender)) expect(found, f).toContain(f);
+    const gated = found.filter((f) => !(f in noBlender));
     expect(
       B.GATED_FILES.filter((g) => g.blender === 'runs')
         .map((g) => g.file)
         .sort(),
-    ).toEqual(found);
-    expect([...GATES.find((g) => g.id === 'blender')!.tests].sort()).toEqual(found);
-    for (const f of found) expect(SKIP_HINTS[f as keyof typeof SKIP_HINTS], f).toMatch(/needs Blender/);
+    ).toEqual(gated);
+    expect([...GATES.find((g) => g.id === 'blender')!.tests].sort()).toEqual(gated);
+    for (const f of gated) expect(SKIP_HINTS[f as keyof typeof SKIP_HINTS], f).toMatch(/needs Blender/);
+  });
+
+  it('sees a test look for a Blender in every form of the look-up and of the skip', () => {
+    const helpers = `import { findBlender, profileFor } from '../src/engines/cycles/index.js';
+export const DRAFT = profileFor(cfg, 'draft');
+const { install } = findBlender(cfg);
+export const HAS_BLENDER = !!install;
+export function blenderIt(name: string) { return it.skipIf(!HAS_BLENDER)(name, () => {}); }`;
+    const looks = (test: string): boolean =>
+      looksForBlender('tests/x.test.ts', (f) => ({ 'tests/x.test.ts': test, 'tests/helpers.ts': helpers, 'tests/more.ts': `export { HAS_BLENDER as READY } from './helpers.js';` })[f] ?? '');
+    const plain = `const blender = findBlender(cfg).install;\n`;
+    for (const test of [
+      `${plain}describe.skipIf(!blender)('x', () => {});`,
+      `${plain}describe.skipIf(\n  !(blender && assets),\n)('x', () => {});`,
+      `${plain}describe.skipIf(!blender || !fs.existsSync(SKEL))('x', () => {});`,
+      `${plain}it('x', (ctx) => { if (!blender) return ctx.skip(); });`,
+      `${plain}it('x', { skip: !blender }, () => {});`,
+      `const { install: blender } = findBlender(cfg);\ndescribe.skipIf(!blender)('x', () => {});`,
+      `describe.runIf(cycles.findBlender(cfg).install)('x', () => {});`,
+      `import { HAS_BLENDER } from './helpers.js';\ndescribe.skipIf(!HAS_BLENDER)('x', () => {});`,
+      `import * as H from './helpers.js';\nH.blenderIt('x');`,
+      `import { READY as ok } from './more.js';\ndescribe.skipIf(!ok)('x', () => {});`,
+      `const { HAS_BLENDER: ok } = await import('./helpers.js');\ndescribe.skipIf(!ok)('x', () => {});`,
+    ])
+      expect(looks(test), test).toBe(true);
+    for (const test of [
+      `// findBlender(cfg) decides whether the others skip\nimport { DRAFT } from './helpers.js';\ndescribe.skipIf(!DRAFT)('Blender', () => {});`,
+      `expect(gate).toMatch('findBlender(cfg)');`,
+    ])
+      expect(looks(test), test).toBe(false);
   });
 
   it('the documented C10 result belongs to the default stack the engine runs today', () => {

@@ -50,12 +50,19 @@ numbered section means it is not tagged; tags and releases are the owner's.
   with them; `src/cli/detail.ts` used `spawnSync`.
 - **The Blender gates cover every Blender test** (BL-4). Four gated files were neither in the Blender validation nor in
   `verify` step F7, so a branch could change the code they test, skip them and pass. Both lists now hold them, F7
-  watches the pipeline stages they run, and a test finds the gated files by their skip conditions.
+  watches the pipeline stages they run, and a test finds the gated files by their use of `findBlender`, however the
+  skip is written.
 - **No CI job uploads a film to the public repository** (OD-6). The manual `draft-film` job uploads its QC report only,
   and a workflow rule refuses an upload of anything but reports, logs and stills named as files outside a private
   repository.
+- **CI's `integration-render` job has 90 minutes** instead of 75 (KF-2): with the seek gate at four quality tiers, a
+  runner three times as slow as the fastest seen would have reached the old limit when one heavy test ran to its own.
+  The first test of `tests/continuity-runtime.test.ts` has 600 s instead of 300: it took up to 261 s in CI. The measured
+  times are in `docs/TESTING.md`, "Sizing rule".
 - **An unhandled promise fails a test** (DF7): `tests/floating-promises.test.ts` uses TypeScript's own checker. It
-  found one, in `character e2e-failures`, whose failure ended as an unhandled rejection.
+  found one, in `character e2e-failures`, whose failure ended as an unhandled rejection. It reads every value a statement
+  leaves unused (branches of `?:`, `&&`, `||`, `??`, unions, arrays), and a `.catch` or `.then` counts only with a
+  handler.
 - **`fae engines` prints DISABLED only for an engine `config/engines.json` can switch**, and the activation report names
   the variable whose value it refuses (W2).
 - **The visual QC map names the character checks** (RQ-4): `character-contract` and `continuity` for missing assets,
