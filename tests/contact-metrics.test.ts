@@ -683,6 +683,8 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     expect(r.warnings).toMatchObject([{ code: 'foot-geometry-mismatch', cast: 'c', side: 'L', frame: 0, frames: 31 }]);
     expect(r.warnings[0].valueMm).toBeCloseTo(10, 6);
     expect(r.pass).toBe(true);
+    // regression: the shot record lost it, so nobody saw it outside the report file
+    expect(summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'x.json' })).toMatchObject({ pass: true, warnings: r.warnings });
     expect(measure(samples(30, (_s, _t, f) => ({ ...f, ankle: shift(f.ankle, [0, 0, 0.0019]) }))).warnings).toEqual([]);
   });
 

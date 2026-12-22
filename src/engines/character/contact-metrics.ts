@@ -196,6 +196,8 @@ export interface FootContactSummary {
   freshMismatchMm: number;
   /** present when something could not be measured (the shot then does not pass) */
   unmeasured?: string[];
+  /** present when a drawn foot does not have the geometry its plan was made for (no pass criterion) */
+  warnings?: ContactWarning[];
   report: string;
 }
 
@@ -881,6 +883,7 @@ export function summarize(r: ContactReport, meta: { backend: 'threejs' | 'cycles
     unexplainedLockLoss: r.lockLoss.unexplained.length,
     freshMismatchMm: r.freshMismatchMm,
     ...(r.unmeasured.length ? { unmeasured: r.unmeasured } : {}),
+    ...(r.warnings.length ? { warnings: r.warnings } : {}),
     report: meta.report,
   };
 }

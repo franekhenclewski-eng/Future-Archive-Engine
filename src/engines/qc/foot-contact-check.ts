@@ -119,5 +119,7 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
   }
   if (bad.length) return again(bad);
   const worst = VALUES.slice(0, 4).map((v) => `${v.name} ${show(Math.max(...shots.map((s) => v.of(s.footContact!))), v.unit)}`);
-  return result('pass', `${shots.length} shot(s) with characters measured; worst: ${worst.join(', ')}; no pop, no unexplained lost contact`);
+  // a finding of the measurement that does not gate (contact-metrics.ts ContactWarning) is still said
+  const noted = shots.flatMap((s) => (s.footContact!.warnings ?? []).map((w) => `${s.id} ${w.cast}.${w.side} ${w.code} ${show(w.valueMm, ' mm')} in ${w.frames} frame(s)`));
+  return result('pass', `${shots.length} shot(s) with characters measured; worst: ${worst.join(', ')}; no pop, no unexplained lost contact${noted.length ? `; noted: ${noted.join(', ')}` : ''}`);
 }

@@ -44,6 +44,14 @@ describe('foot-contact: a production on the locomotion plan', () => {
     }
   });
 
+  it('a foot drawn with another geometry than its plan passes, and the detail names it', () => {
+    const warnings = [{ code: 'foot-geometry-mismatch' as const, cast: 'lead', side: 'L' as const, frame: 3, t: 0.1, valueMm: 10, frames: 31 }];
+    const r = footContactCheck(free, withFirst(onLimit({ warnings })));
+    expect(r.status).toBe('pass');
+    expect(r.detail).toContain(`; noted: ${first} lead.L foot-geometry-mismatch 10.0 mm in 31 frame(s)`);
+    expect(footContactCheck(free, states(free, onLimit())).detail).not.toContain('noted');
+  });
+
   it("the limits are the owner's: drift 5, penetration 2, lift 3, IK 5 mm, no pop, no unexplained loss", () => {
     expect(FOOT_CONTACT_LIMITS).toEqual({ driftMm: 5, penetrationMm: 2, liftMm: 3, ikErrorMm: 5, discontinuities: 0, unexplainedLockLoss: 0 });
   });
