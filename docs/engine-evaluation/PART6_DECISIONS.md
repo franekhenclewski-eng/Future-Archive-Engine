@@ -103,6 +103,28 @@ the answers as security owner actions O5 (public artifacts) and O8 (what should 
   [../production/SCENARIO_H.md](../production/SCENARIO_H.md)).
 - The older `draft-film` job still uploads its scratch-narration draft film until O5 is decided.
 
+## Dependency updates of pull requests 11 to 14
+
+**Who decided, and when.** On 2026-12-22 the owner instructed the working session to leave nothing of this stage
+unresolved and gave it full autonomy for that. The session took this decision under that instruction; the owner did
+not judge the single updates.
+
+**Decision.** The four Dependabot updates are not taken, and the pull requests are closed without merging (11 on
+2026-12-20, the others on 2026-12-22). The reasons are the measurements in
+[../DEPENDENCIES.md](../DEPENDENCIES.md#upgrades-deliberately-not-taken-as-of-this-release):
+
+- `playwright` stays at 1.63.0, the version of the Chromium build that cloud sessions have (pull request 11);
+- `typescript` stays at 5.9.3: 7.0.2 fails the typecheck (pull request 12);
+- `opentype.js` stays at 1.3.4: with 2.0.2 the fonts do not load and the caption layout changes (pull request 13);
+- `@types/node` stays at the Node 22 types: the 26 types accept calls that Node 22 does not have (pull request 14).
+
+**What it means for the review findings.** The findings on these pull requests (P11-1, P12-1, P12-2, P13-1, P13-2,
+P14-1 and P14-2 in [../reviews/GRAPHIFY_LEDGER.md](../reviews/GRAPHIFY_LEDGER.md)) are true of the closed heads and
+never reached `main`. They are not fixed; they are settled by not taking the updates.
+
+**When to look again.** A later major version is adopted in a change of its own, with the check that the row of
+DEPENDENCIES.md asks for.
+
 ## Not an owner decision
 
 Scenario H's final-tier run needs an approved script. The agent records that approval only on a scratch copy of the
