@@ -31,7 +31,7 @@ const onLimit = (over: Partial<FootContactSummary> = {}): FootContactSummary => 
   report: 'output/x/qc/foot-contact/S01.json',
   ...over,
 });
-const states = (spec: ProductionSpec, f: FootContactSummary): FootContactStates => Object.fromEntries(withCharacters(spec).map((id) => [id, { footContact: f }]));
+const states = (spec: ProductionSpec, f: FootContactSummary): FootContactStates => Object.fromEntries(withCharacters(spec).map((id) => [id, { footContact: f, backend: f.backend }]));
 const first = withCharacters(free)[0];
 const withFirst = (f: FootContactSummary | undefined): FootContactStates => ({ ...states(free, onLimit()), [first]: { footContact: f } });
 
@@ -64,14 +64,19 @@ describe('foot-contact: a production on the locomotion plan', () => {
       { pass: false, unmeasured: ['operator.R: no drawn vertices of the toe in frames 3–9 (7 frames)'] },
       /threejs: not measured: operator\.R: no drawn vertices of the toe in frames 3–9/,
     ],
-    ['a record of earlier metrics, which looked at less', { version: '2.1.0' }, /measured with foot-contact metrics 2\.1\.0, these limits need \d+\.\d+\.\d+/],
+    ['something the record could not measure', { unmeasured: ['lead: no sample of frames 0-3'] }, /not measured: lead: no sample of frames 0-3/],
+    // regression: the value was printed with one decimal, as "5.0 mm (limit 5 mm)"
+    ['a value just over its limit, told from the limit', { maxMm: { ...mm, drift: 5.04, penetration: 2.0004 } }, /drift 5\.04 mm \(limit 5 mm\), ground penetration 2\.0004 mm \(limit 2 mm\)/],
+    // regression: a reused shot kept the record of older metrics, which passed what the current ones fail
+    ['a record of other contact metrics', { version: '2.0.0' }, new RegExp(`measured with contact metrics 2\\.0\\.0, this engine judges by ${CONTACT_METRICS_VERSION.replaceAll('.', '\\.')}`)],
+    ['a record of another backend than the one that drew the shot', { backend: 'cycles' }, /cycles: measured on cycles, drawn by threejs/],
     ['legacy motion in a production that is not pinned', { locomotion: '1.0.0' }, /drawn with locomotion 1\.0\.0, this production uses 2\.0\.0/],
   ];
   it.each(over)('fails and blocks on %s, whatever the record says of itself', (_name, part, message) => {
     const r = footContactCheck(free, withFirst(onLimit(part)));
     expect(r.status).toBe('fail');
     expect(r.detail).toMatch(message);
-    expect(r.detail).toContain(`Render again: ${first}`);
+    expect(r.detail).toContain(`Render again: ${first} (--force=${first})`);
     expect(productionBlockers([r])).toHaveLength(1);
   });
 
@@ -93,6 +98,15 @@ describe('foot-contact: a production on the locomotion plan', () => {
     const r = footContactCheck(free, withFirst(undefined));
     expect(r.data!.shots).toEqual(Object.fromEntries(withCharacters(free).map((id) => [id, id === first ? null : onLimit()])));
   });
+
+  it('names the shots that the next run measures without rendering: a Three.js shot without a current record (H7)', () => {
+    // regression: a shot whose measurement failed was cached without a record, and only a forced render could close the gap
+    const [a, b] = withCharacters(free);
+    const detail = (part: FootContactStates) => footContactCheck(free, { ...states(free, onLimit()), ...part }).detail;
+    expect(detail({ [a]: {}, [b]: { footContact: onLimit({ version: '2.0.0' }) } })).toMatch(new RegExp(`The next run measures ${a}, ${b} again without rendering$`));
+    // Cycles measures only what it draws, and a value over a limit needs new pictures
+    expect(detail({ [a]: { backend: 'cycles' }, [b]: { footContact: onLimit({ pass: false }) } })).toMatch(new RegExp(`Render again: ${a}, ${b} \\(--force=${a},${b}\\)$`));
+  });
 });
 
 describe('foot-contact: a production pinned to legacy locomotion', () => {
@@ -111,6 +125,16 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
     const old = footContactCheck(pinned, states(pinned, { ...slides, version: '2.1.0', unmeasured: ['a', 'b'] }));
     expect(old.detail).toContain(`(metrics 2.1.0, now ${CONTACT_METRICS_VERSION}; not measured: a and 1 more) stance drift`);
     expect(productionBlockers([old])).toEqual([]);
+  });
+
+  // regression: a pinned production drawn with the plan was a warning only
+  it('fails and blocks when a shot was not drawn with legacy locomotion', () => {
+    const [id] = withCharacters(pinned);
+    const r = footContactCheck(pinned, { ...states(pinned, slides), [id]: { footContact: onLimit() } });
+    expect(r.status).toBe('fail');
+    expect(r.detail).toContain(`${id} drawn with locomotion 2.0.0, this production is pinned to 1.0.0`);
+    expect(r.detail).toContain(`(--force=${id})`);
+    expect(productionBlockers([r])).toHaveLength(1);
   });
 
   it('says so when a shot was not measured, and still never passes', () => {

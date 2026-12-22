@@ -21,7 +21,7 @@ import { openJournal } from '../src/pipeline/journal.js';
 import { loadSpec, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RunContext } from '../src/pipeline/run-context.js';
 import { loadState, saveState, type ShotState } from '../src/pipeline/state.js';
-import type { FootContactSummary } from '../src/engines/character/index.js';
+import { CONTACT_METRICS_VERSION, type FootContactSummary } from '../src/engines/character/index.js';
 import { qcStage } from '../src/pipeline/stages/qc.js';
 
 vi.mock('../src/engines/qc/index.js', async (importOriginal) => {
@@ -55,7 +55,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 /** A foot-contact measurement within every limit, as a render records it. */
 const FEET: FootContactSummary = {
-  version: '2.0.0',
+  version: CONTACT_METRICS_VERSION,
   backend: 'threejs',
   locomotion: '2.0.0',
   pass: true,
