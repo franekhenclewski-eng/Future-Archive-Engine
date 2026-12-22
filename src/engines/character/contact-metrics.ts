@@ -21,8 +21,8 @@
  * frames outside it or not sampled, a schedule of another locomotion model, values that are not finite, a foot without
  * drawn vertices, a foot outside the set's floor, no IK data on a planned body, a planned body whose schedule has no plan
  * or whose record has no sole, a reference that does not cover the samples) is listed in `unmeasured` and fails. So is a leg
- * that is not the measured one (KNEE_DEG, LEG_MM): the pops of a knee are found against the bones and the direction that
- * the knee itself shows, and those of a leg that is wrong in every frame say nothing.
+ * that is not the measured one or does not hang from the hip of the plan (KNEE_DEG, LEG_MM): the pops of a knee are found
+ * against the bones and the direction that the knee itself shows, and those of a leg that is wrong in every frame say nothing.
  *
  * Pure (no three, no file access). Motion QC calls the primitives with its own thresholds.
  */
@@ -46,8 +46,9 @@ export const FOOT_GEOMETRY_MM = 2;
 /**
  * How far a drawn leg may be from the measured leg of its body: the direction of the knee from its foot, on either side of
  * the range between the sole (where Three.js aims it) and the measured rest direction (which Blender keeps) in degrees, and
- * the length of the thigh and the shin (mm, the limit of the IK error). A healthy knee stays within 1 degree of its own of
- * the two and a healthy bone within 0.1 mm, in walks, turns, kneels, crouches, sits and recoils of every measured body.
+ * the length of the thigh and the shin and the place of the hip (mm, the limit of the IK error). A healthy knee stays within
+ * 1 degree of its own of the two and a healthy bone and hip within 0.1 mm, in walks, turns, kneels, crouches, sits and
+ * recoils of every measured body.
  */
 export const KNEE_DEG = 5;
 export const LEG_MM = 5;
@@ -722,6 +723,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       const geometry: Array<{ frame: number; t: number; v: number }> = [];
       const knees: Array<{ frame: number; out: number; range: [number, number] }> = [];
       const bones: Array<{ frame: number; mm: number; name: string }> = [];
+      const hips: Array<{ frame: number; mm: number }> = [];
       for (const s of frames) {
         const f = s.feet[side];
         const row: FrameRow = { cast, side, frame: s.frame, t: s.t, phase: f.plan.phase ?? 'none', driftMm: 0, dragMm: 0, liftMm: 0, penetrationMm: 0, ikErrorMm: null };
@@ -776,6 +778,10 @@ export function measureFootContact(input: MeasureInput): ContactReport {
             ['shin', (d3(f.joints.knee, f.joints.ankle) - leg.shin) * 1000],
           ] as const)
             if (Math.abs(mm) > LEG_MM) bones.push({ frame: s.frame, mm, name });
+        if (want) {
+          const mm = d3(f.joints.hip, want.joints.hip) * 1000;
+          if (mm > LEG_MM) hips.push({ frame: s.frame, mm });
+        }
         const missMm = Math.abs(f.miss ?? 0) * 1000;
         const at = windowAt(ws, s.t);
         if (schedule && !at) uncovered.push(s.frame);
@@ -884,6 +890,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
         const { mm } = own.reduce((a, b) => (Math.abs(b.mm) > Math.abs(a.mm) ? b : a));
         unmeasured.push(`${cast}.${side}: not the ${name} of the measured leg (${mm > 0 ? '+' : '−'}${Math.abs(mm).toFixed(1)} mm) in frames ${frameList(own.map((b) => b.frame))}`);
       }
+      if (hips.length) unmeasured.push(`${cast}.${side}: not the hip of the plan (${Math.max(...hips.map((h) => h.mm)).toFixed(1)} mm off) in frames ${frameList(hips.map((h) => h.frame))}`);
       if (noPlan.length) unmeasured.push(`${cast}.${side}: no IK target or planned point in frames ${frameList(noPlan)}`);
       if (ws.some((x) => x.w.active.length) && !drift.some((v) => v.cast === cast && v.side === side)) unmeasured.push(`${cast}.${side}: no sampled frame in contact`);
       if (geometry.length) {

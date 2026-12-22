@@ -296,7 +296,7 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
   it('takes a knee that turns with its foot, while the body turns over it, for smooth, and finds its pop', () => {
     // as both renderers draw a leg (legs.py, runtime/legs.ts): the knee points along the sole, `out` degrees outwards; the
     // toe joint of a built body is about 15 mm beside the axis of its foot, so the line from the ankle to it turns at heel-off
-    const knees = (actions: unknown[], out: number, pop = 0, longer = 0) => {
+    const knees = (actions: unknown[], out: number, pop = 0, longer = 0, beside = 0) => {
       const { spec, shotIndex } = labShot(actions);
       const plans = planShot(spec, shotIndex);
       const { cast } = spec.shots[shotIndex].characters[0];
@@ -308,7 +308,7 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
         const s = plannedSample(plan, f / fps, f, 'identity', 'cycles');
         const { feet } = sampleAt(plan, f / fps, 'identity');
         const leg = (side: 'L' | 'R') => {
-          const { joints: j } = s.feet[side];
+          const j = { ...s.feet[side].joints, hip: add3(s.feet[side].joints.hip, [beside, 0, 0]) };
           const { quat } = feet[side].sole;
           const along = qRotate(quat, [0, 0, 1]);
           const aside = qRotate(quat, [side === 'L' ? 0.015 : -0.015, 0, 0]);
@@ -357,6 +357,11 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
     expect(long.pops).toEqual([]);
     expect(long.unmeasured.join()).toMatch(/L: not the shin of the measured leg \(\+\d+\.\d mm\)/);
     expect(long.pass).toBe(false);
+    // and so was the body over them: a pelvis 30 mm beside its plan, on legs that are whole and feet that stand right
+    const aside = knees(corner, 0, 0, 0, 0.03);
+    expect(aside.pops).toEqual([]);
+    expect(aside.unmeasured).toEqual(['L', 'R'].map((s) => expect.stringMatching(new RegExp(`\\.${s}: not the hip of the plan \\(30\\.0 mm off\\)`))));
+    expect(aside.pass).toBe(false);
   });
 
   /**
