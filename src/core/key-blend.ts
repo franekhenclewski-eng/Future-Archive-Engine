@@ -9,6 +9,10 @@
  *   t = f + u, 0 ≤ u < 1:  key(f − 1) · (1 − u)³/6 + key(f) · (3u³ − 6u² + 4)/6
  *                        + key(f + 1) · (−3u³ + 3u² + 3u + 1)/6 + key(f + 2) · u³/6
  *
+ * `spacing` stretches the same kernel over that many frames per knot (default 1): a jump between two keys then takes at
+ * most 2/3 of itself per frame with 1, 1/3 with 2, 2/9 with 3, and the blend at a whole frame reads 3, 7 or 11 keys. It is the
+ * mean of the splines whose knots are every `spacing`-th key, one per phase, so all that follows holds for it too.
+ *
  * What a caller can rely on:
  *  - no state and no lag: the result is a function of the keys and of t alone (the kernel is symmetric), so the order in
  *    which frames are asked for and a cold start do not change a bit of it;
@@ -49,30 +53,35 @@ export interface KeyWeight {
 
 /**
  * The keys that decide the blend at time t (in frames), in the order of their frames, each frame once; the weights are
- * above 0 and sum to 1. Three keys at a whole frame, four between frames, fewer at the ends of the track.
+ * above 0 and sum to 1. With the default spacing three keys at a whole frame, four between frames, fewer at the ends of
+ * the track.
  */
-export function keySupport(range: KeyRange, t: number): KeyWeight[] {
+export function keySupport(range: KeyRange, t: number, spacing = 1): KeyWeight[] {
   const { first, last } = range;
   if (!Number.isInteger(first) || !Number.isInteger(last) || last < first) throw new Error(`key blend: the track needs whole frames first ≤ last, got ${first}..${last}`);
   if (!Number.isFinite(t)) throw new Error(`key blend: the time must be a finite number of frames, got ${t}`);
-  const f = Math.floor(t),
-    u = t - f,
-    r = 1 - u;
-  const weights = [(r * r * r) / 6, (3 * u * u * u - 6 * u * u + 4) / 6, (-3 * u * u * u + 3 * u * u + 3 * u + 1) / 6, (u * u * u) / 6];
+  if (!Number.isInteger(spacing) || spacing < 1) throw new Error(`key blend: the spacing must be a whole number of frames from 1, got ${spacing}`);
+  const used: KeyWeight[] = [];
+  for (let phase = 0; phase < spacing; phase++) {
+    const f = Math.floor((t - phase) / spacing),
+      u = (t - phase) / spacing - f,
+      r = 1 - u;
+    const weights = [(r * r * r) / 6, (3 * u * u * u - 6 * u * u + 4) / 6, (-3 * u * u * u + 3 * u * u + 3 * u + 1) / 6, (u * u * u) / 6];
+    weights.forEach((weight, i) => weight > 0 && used.push({ frame: phase + spacing * (f - 1 + i), weight: weight / spacing }));
+  }
   const out: KeyWeight[] = [];
-  weights.forEach((weight, i) => {
-    if (!(weight > 0)) return;
-    const frame = Math.min(last, Math.max(first, f - 1 + i));
+  for (const k of used.sort((a, b) => a.frame - b.frame)) {
+    const frame = Math.min(last, Math.max(first, k.frame));
     const before = out.at(-1);
-    if (before?.frame === frame) before.weight += weight;
-    else out.push({ frame, weight });
-  });
+    if (before?.frame === frame) before.weight += k.weight;
+    else out.push({ frame, weight: k.weight });
+  }
   return out;
 }
 
 /** The blend at time t (in frames, whole or not), in a new array of the kind of the keys. */
-export function blendKeys<K extends KeyArray>(track: KeyTrack<K>, t: number): K {
-  const support = keySupport(track, t);
+export function blendKeys<K extends KeyArray>(track: KeyTrack<K>, t: number, spacing = 1): K {
+  const support = keySupport(track, t, spacing);
   // Worked out as differences from the key of the frame that t lies in: equal keys then give exactly that key, which a
   // weighted sum would only give to rounding.
   const own = Math.min(track.last, Math.max(track.first, Math.floor(t)));

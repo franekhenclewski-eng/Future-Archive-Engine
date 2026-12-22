@@ -70,6 +70,43 @@ describe('key blend: the kernel', () => {
   });
 });
 
+describe('key blend: the spacing', () => {
+  /** the cubic B-spline by its definition, a sum over the distance to each key: shares no code with keySupport */
+  const kernel = (x: number) => {
+    const d = Math.abs(x);
+    return d >= 2 ? 0 : d >= 1 ? (2 - d) ** 3 / 6 : 2 / 3 - d * d + (d * d * d) / 2;
+  };
+
+  it('stretches the kernel: the weight of a key is that of its distance over the spacing', () => {
+    for (const spacing of [1, 2, 3])
+      for (const t of TIMES) {
+        const support = keySupport({ first: -20, last: 40 }, t, spacing);
+        expect(support.map((k) => k.frame)).toEqual([...support.map((k) => k.frame)].sort((a, b) => a - b));
+        expect(support.reduce((s, k) => s + k.weight, 0)).toBeCloseTo(1, 14);
+        for (let f = -20; f <= 40; f++) expect(support.find((k) => k.frame === f)?.weight ?? 0).toBeCloseTo(kernel((f - t) / spacing) / spacing, 14);
+        if (Number.isInteger(t)) expect(support).toHaveLength(4 * spacing - 1);
+      }
+  });
+
+  it('is 1 unless it is given, to the bit', () => {
+    const track = keyTrack(noise(11));
+    for (const t of TIMES) expect(bytes(blendKeys(track, t, 1))).toBe(bytes(blendKeys(track, t)));
+  });
+
+  it('spreads a jump over more frames, keeps equal keys to the bit and holds the ends', () => {
+    const jump = keyTrack(Array.from({ length: 20 }, (_, f) => Float64Array.of(f < 10 ? 0 : 1, 0.1)));
+    const largest = (spacing: number) => {
+      const at = Array.from({ length: 20 }, (_, f) => blendKeys(jump, f, spacing));
+      expect(at.every((k) => k[1] === 0.1)).toBe(true);
+      expect([at[0][0], at[19][0]]).toEqual([0, 1]);
+      return Math.max(...at.slice(1).map((k, f) => k[0] - at[f][0]));
+    };
+    expect(largest(1)).toBeCloseTo(2 / 3, 14);
+    expect(largest(2)).toBeCloseTo(1 / 3, 14);
+    expect(largest(3)).toBeCloseTo(2 / 9, 14);
+  });
+});
+
 describe('key blend: equal neighbours', () => {
   it('returns the key bit for bit, at whole frames and between them', () => {
     // the values are ones that 1/6 a + 2/3 a + 1/6 a misses, so a plain weighted sum fails here
@@ -190,5 +227,6 @@ describe('key blend: refusals', () => {
     expect(() => keySupport({ first: 3, last: 2 }, 2)).toThrow(/first ≤ last/);
     expect(() => keySupport({ first: 0.5, last: 2.5 }, 1)).toThrow(/whole frames/);
     for (const t of [NaN, Infinity, -Infinity]) expect(() => keySupport({ first: 0, last: 2 }, t)).toThrow(/finite/);
+    for (const spacing of [0, 1.5, -1, NaN]) expect(() => keySupport({ first: 0, last: 2 }, 1, spacing)).toThrow(/spacing/);
   });
 });
