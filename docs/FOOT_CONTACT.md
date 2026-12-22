@@ -63,7 +63,8 @@ Two of these layers move planted feet:
 - **Layers that move the pelvis and flex the hips** swing the legs. The full reach lean moves the feet 138.6 mm (the
   foot also lifts). Recoil moves them 341 mm and startle 160 mm.
 
-Contact model 2 (`src/engines/character/runtime/contact.ts`) works in four steps:
+Contact model 2 (`runtime/contact.ts` of the character engine, removed by locomotion 2.0.0, whose legs are
+`src/engines/character/runtime/legs.ts`) worked in four steps:
 
 1. **Base stance.** Idle, locomotion and seat are the layers whose job is to put the feet on the floor. The base
    stance is built from them alone.
@@ -240,7 +241,7 @@ Reading the height table:
 The stance lock finds the start of the current stepping segment by bisection, which assumed one stepping segment
 per shot. With a walk followed by a turn, the turn's lock was solved from the walk's start: the turning foot was
 planted 0.68 m away and the leg kicked up (drift 677 / 698 mm). `steppingSegmentStart`
-(`src/engines/character/runtime/contact.ts`) now scans back on a global frame grid to the last non-stepping time and
+(`runtime/contact.ts` of the character engine, since removed by locomotion 2.0.0) now scans back on a global frame grid to the last non-stepping time and
 bisects only inside that gap; results are cached per time. Now 9.1 / 1.7 mm. Gaps shorter than one frame still form
 one segment (the clip cannot show them). Tests: `tests/foot-contact.test.ts` ("model 3: stepping segments").
 

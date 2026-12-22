@@ -31,12 +31,12 @@ simulated ragdoll whose proxy feet sink into and creep over the ground. The two 
 
 | | render-side foot contact | physics foot anchoring (this document) |
 | --- | --- | --- |
-| what moves the foot | the character controller (animation layers, IK) | the solver (Part I pose-holding ragdoll, Rapier) |
+| what moves the foot | the locomotion plan (feet placed in contact space) and the leg solver | the solver (Part I pose-holding ragdoll, Rapier) |
 | defect | planted feet slide when a layer moves the pelvis or the hips | proxy feet sink about 5 mm (P02) and creep 2–3 mm/s (P10) |
-| remedy | pin the ankle to its plant (`src/engines/character/runtime/contact.ts`) | ground anchors: spherical joints that exist while a foot is planted (`src/engines/physics/foot-contact.ts`) |
-| expected contact comes from | the controller's own schedule (stance phase) | the animation's foot track, classified into six states |
-| measured by | `src/cli/foot-contact.ts` (drift, slide, jitter; 10 mm `DRIFT_LIMIT`) | P02, P10 (Part I, unchanged) and F01–F03 |
-| switched on by | `animation.contact` in the spec | running the physics engine (`npm run physics -- feet`) |
+| remedy | locomotion 2.0.0: the legs reach the planned foot (`src/engines/character/runtime/legs.ts`; before it, contact models 2 and 3 pinned the ankle to its plant) | ground anchors: spherical joints that exist while a foot is planted (`src/engines/physics/foot-contact.ts`) |
+| expected contact comes from | the contact windows of the locomotion plan (`contactSchedule`) | the animation's foot track, classified into six states |
+| measured by | `src/cli/foot-contact.ts` and every rendered shot (drift, penetration, lift, IK error, discontinuities, lock loss; `FOOT_CONTACT_LIMITS`) | P02, P10 (Part I, unchanged) and F01–F03 |
+| switched on by | the default (locomotion 2.0.0) for every production not pinned to legacy locomotion (`src/core/locomotion-pin.ts`) | running the physics engine (`npm run physics -- feet`) |
 | reaches a render | yes | no |
 
 ## Why the feet sank and crept
