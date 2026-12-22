@@ -617,3 +617,10 @@ expected on other machines too, but that was not measured. High and final overhe
 No whole film was rendered with kept frames for this amendment. The seek-determinism gate at preview and high was not
 run. Scenario G and the QC-verdict-stability gate were not run again on render 2.6.1; the encode-equivalence,
 render-stage-parity, shot-render-frames and frame-seek-determinism gates passed at `a52000f` (36 of 36 tests).
+
+**A comparison with CI changes the browser too** (recorded 2026-12-22). The frames of this ADR were drawn by Chromium
+158.0.8127.36, the build a cloud session's image holds in the place of Playwright 1.63.0's own revision 1243; CI
+downloads that revision, 153.0.8010.12 ([DEPENDENCIES.md](../../DEPENDENCIES.md), "Upgrades deliberately not taken"). A byte difference
+between frames of this machine and frames of CI can therefore come from the browser as well as from the CPU, and a
+record of such a comparison names both. A frame set never mixes them: its key holds the Chromium version and the WebGL
+renderer.
