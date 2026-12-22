@@ -16,6 +16,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+/** the next `encodes.fail` encodes fail as ffmpeg does on a full disk (the real encode otherwise) */
+const encodes = vi.hoisted(() => ({ fail: 0 }));
+vi.mock('../src/lib/media/encode-frames.js', async (original) => {
+  const real = await original<typeof import('../src/lib/media/encode-frames.js')>();
+  return {
+    ...real,
+    encodeShotFromFrames: async (...a: Parameters<typeof real.encodeShotFromFrames>) => {
+      if (encodes.fail > 0) {
+        encodes.fail--;
+        throw new Error('ffmpeg exited with code 1');
+      }
+      return real.encodeShotFromFrames(...a);
+    },
+  };
+});
+
 import { Logger } from '../src/core/logger.js';
 import { outDir } from '../src/core/paths.js';
 import { parseProductionSpec } from '../src/core/schema.js';
@@ -290,6 +307,29 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect(next.stats.rendered).toEqual([4, 5, 6]);
     expect(st2.frameSet!.nondeterministic).toBeUndefined();
     expect(st2.sha256).toBe(st.sha256);
+  }, 120_000);
+
+  it('the encode fails after that whole-shot render: the retry still records which frame drew differently', async () => {
+    const keep = { retain: 'always' as const, capable: capableDraft };
+    await renderOneShot(context({ frames: 'png' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog(), keep));
+    const picture = (f: number) => framePng(draft.width, draft.height, f === 5 ? 1000 : f);
+    const ctx = context({ frameRange: { first: 4, last: 6 }, only: [SHOT] });
+    encodes.fail = 1;
+    const e = await renderOneShot(ctx, SHOT, fakeSession(draft.width, draft.height, picture).session, threejs, () => undefined, aux(quietLog(), keep)).catch((x: unknown) => x);
+    expect((e as Error).message).toBe('ffmpeg exited with code 1');
+    const event = expect.objectContaining({ type: 'frames.nondeterministic', shot: SHOT, frames: [5], rerendered: true });
+    expect(events(ID, ctx.runId)).toEqual([event]);
+    // the retry of the same run: every frame of the whole-shot render is kept, so it draws none and only encodes
+    const again = fakeSession(draft.width, draft.height, picture);
+    const st = await renderOneShot({ ...ctx }, SHOT, again.session, threejs, () => undefined, aux(quietLog(), keep));
+    expect(again.stats.rendered).toEqual([]);
+    expect(st.frameSet).toMatchObject({ reused: TOTAL, rendered: 0, nondeterministic: [5] });
+    expect(events(ID, ctx.runId)).toEqual([event]);
+    // and only once: the next range render of the run is spliced into the finished shot again
+    const next = fakeSession(draft.width, draft.height, picture);
+    const st2 = await renderOneShot({ ...ctx }, SHOT, next.session, threejs, () => undefined, aux(quietLog(), keep));
+    expect(next.stats.rendered).toEqual([4, 5, 6]);
+    expect(st2.frameSet!.nondeterministic).toBeUndefined();
   }, 120_000);
 
   it('a re-rendered frame that differs from its record by metadata only is not nondeterministic', async () => {

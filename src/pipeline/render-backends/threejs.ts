@@ -27,6 +27,7 @@ import { hashJson } from '../production.js';
 import { RENDER_RETRY } from '../jobs.js';
 import type { RunContext } from '../run-context.js';
 import type { ShotFrameSet } from '../state.js';
+import { openNondeterminism } from './open-nondeterminism.js';
 import type { BackendCapabilities, BackendRenderOutput, RenderBackend, ShotPlan, ShotRenderRequest } from './types.js';
 
 /** A Three.js shot's plan: nothing but the name, and why it is not the backend the shot asked for (when it is not). */
@@ -90,17 +91,6 @@ export function threeFrameSet(a: {
 }
 
 /**
- * Whole-shot renders of nondeterministic shots (M4) that have not finished, by run state, then shot: the selected frames
- * that drew differently. When an attempt ends in the middle of one, the folder is incomplete outside the selected range;
- * the next attempt goes on with the whole shot, as the range can no longer be spliced into anything.
- */
-const wholeShot = new WeakMap<object, Map<string, number[]>>();
-const wholeShotOf = (ctx: RunContext): Map<string, number[]> => {
-  const run = ctx.state ?? ctx;
-  return wholeShot.get(run) ?? wholeShot.set(run, new Map()).get(run)!;
-};
-
-/**
  * A Three.js shot with kept frames: prepare the folder (frames of an earlier attempt with the same key are kept), render
  * what is missing (a partial set resumes only on a resume-capable tier, after the overlap canary; elsewhere it is
  * rendered again from frame 0), validate, encode, verify, then release the frames per `frames.retain`.
@@ -132,7 +122,7 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<BackendRenderOut
   // a tier that cannot resume renders again
   let discarded: number;
   const slot = `${opts.quality}/${shotId}`;
-  const unfinished = wholeShotOf(ctx).get(slot);
+  const unfinished = openNondeterminism(ctx).get(slot);
   if (req.frameRange && !unfinished) {
     const refusal = frameRangeRefusal(inspectFrames(dir, set), shotId, req.frameRange);
     if (refusal) throw new FrameRangeError(refusal);
@@ -176,12 +166,11 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<BackendRenderOut
     shotKey: req.key,
     // recorded before the frames go: an attempt that ends in the whole-shot render leaves its event and its reason
     onNondeterministic: (frames) => {
-      wholeShotOf(ctx).set(slot, frames);
+      openNondeterminism(ctx).set(slot, frames);
       req.event({ type: 'frames.nondeterministic', shot: shotId, backend: 'threejs', frames, rerendered: true });
     },
   });
   if (f.canary && !f.canary.match) req.event({ type: 'frames.seek-nondeterministic', shot: shotId, quality: opts.quality, ...f.canary });
-  wholeShotOf(ctx).delete(slot);
   const nondeterministic = unfinished ?? f.nondeterministic;
   const v = validateSequence(dir, set);
   if (!v.ok) throw new Error(`frames of ${shotId} cannot be encoded: ${describeSequence(v)}`);
@@ -202,6 +191,8 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<BackendRenderOut
     const bytes = releaseFrames(dir, set.key, policy.retain);
     wlog.info('frames released: the shot verified (retain: until-shot-verified)', { shot: shotId, bytes });
   }
+  // the shot is whole: its file is verified and the record of this render names the frames that drew differently
+  openNondeterminism(ctx).delete(slot);
   return {
     result: {
       file: req.outFile,
@@ -274,7 +265,9 @@ export const threejsBackend: RenderBackend<ThreeShotPlan> = Object.freeze<Render
     }
     return renderThreeKept(req);
   },
-  measureFeet: ({ ctx, shot, timing, session, key, runTag, models, log }) =>
-    measureFeet({ session, spec: ctx.spec, shot, quality: ctx.quality, models, frames: timing.renderFrames, owner: { quality: ctx.opts.quality, key, runId: runTag }, log, signal: ctx.signal }),
+  measureFeet: async ({ ctx, shot, timing, session, key, runTag, models, log }) => {
+    if (!session) throw new Error('the feet of a Three.js shot are measured in a browser session');
+    return measureFeet({ session, spec: ctx.spec, shot, quality: ctx.quality, models, frames: timing.renderFrames, owner: { quality: ctx.opts.quality, key, runId: runTag }, log, signal: ctx.signal });
+  },
   checks: () => [],
 });
