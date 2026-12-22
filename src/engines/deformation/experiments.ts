@@ -6,7 +6,7 @@
  */
 import { prng as seededRandom, qMul as mulQ } from '../../core/math.js';
 import { measureC10Pose, c10Topology, type C10PoseMeasure, type C10Topology } from './c10-mirror.js';
-import { DEFAULT_CORRECTIVES, deformationConfig, deformPose, prepareBody, skinPose, type DeformationBody, type PreparedBody } from './deform.js';
+import { DEFAULT_CORRECTIVES, correctiveSpecFromArg, deformationConfig, deformPose, prepareBody, skinPose, type DeformationBody, type PreparedBody } from './deform.js';
 import { basisRotation, localBases, poseFromBases, quatExp, quatLog, restBases } from './fk.js';
 import { hashNumbers } from './fingerprint.js';
 import { mat4FromQuat, mul4, type Quat } from './math.js';
@@ -762,14 +762,15 @@ export function perfScaling(id: string, ex: RigExport, log: Log, repeats = 3, po
 }
 
 /**
- * The stacks the joint benchmark compares: the default, the default without its joint-volume stage, and with joint-volume
- * on every joint in that place (its own defaults, and gain 0.9).
+ * The stacks the joint benchmark compares: no corrective, the default of engine 0.5.0, the default, the default without its
+ * joint-volume stage, and with joint-volume on every joint in that place (its own defaults, and gain 0.9).
  */
 export function jointBenchStacks(): Array<{ name: string; correctives: CorrectiveSpec[] }> {
   const joint = (stage: CorrectiveSpec[]): CorrectiveSpec[] => DEFAULT_CORRECTIVES.flatMap((c) => (c.id === JOINT_VOLUME_ID ? stage : [structuredClone(c)]));
   const every = (options: Record<string, unknown>): CorrectiveSpec => ({ id: JOINT_VOLUME_ID, version: JOINT_VOLUME11_VERSION, enabled: true, options });
   return [
     { name: 'dqs', correctives: [] },
+    { name: 'dqs+default-0.5.0', correctives: ['tension-relax@2.0.0', 'skin-contact@2.0.0'].map(correctiveSpecFromArg) },
     { name: 'dqs+default', correctives: structuredClone(DEFAULT_CORRECTIVES) },
     { name: 'dqs+default-no-joint', correctives: joint([]) },
     { name: 'dqs+every-joint', correctives: joint([every({})]) },
