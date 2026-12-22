@@ -509,7 +509,9 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       if (sample.speed > 0) {
         // C1 walk weight (the legacy clamp(speed / 0.5) has a kink): the clip drives the upper body only
         stepping = smoother(sample.speed / 0.5);
-        walk = { pose: C.walkClip(sample.cyclePhase, sample.speed, t, seed), phase: sample.cyclePhase };
+        // (its arm and chest sines pass zero at phase 0 and peak a quarter cycle later; the plan's phase is 0 at a left
+        // heel strike, where the arm opposite the landing foot is furthest ahead and the chest turned against the pelvis)
+        walk = { pose: C.walkClip(sample.cyclePhase + 0.25, sample.speed, t, seed), phase: sample.cyclePhase };
       }
     } else {
       legacy = legacyAt!(t);
