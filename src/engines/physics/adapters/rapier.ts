@@ -9,6 +9,8 @@
  * - cloth stiffness: stretch/shear moduli (N/m) and areal density become spring natural frequencies
  *   f = √(k / m) / 2π per particle; frequencies above twice the step rate are capped there and reported, and
  *   shear springs are floored at half the stretch frequency (lattice stability; reported);
+ * - worlds with cloth or soft bodies: every RENEW_STEPS steps the contact state is taken anew from the world's own
+ *   snapshot, because a snapshot does not carry all of it (below); such a world can be saved only at those steps;
  * - spherical joints take no cone limit; reduced-coordinate joints take no motor in this binding (both reported).
  */
 import type * as RapierNS from '@dimforge/rapier3d-deterministic-compat';
@@ -28,6 +30,16 @@ type R = typeof RapierNS;
 export const RAPIER_PACKAGE = '@dimforge/rapier3d-deterministic-compat';
 /** pinned in package.json; recorded in every fingerprint */
 export const RAPIER_VERSION = '0.21.0';
+
+/**
+ * Rapier 0.21.0 keeps state of the contacts of cloth and soft bodies in its narrow phase that a snapshot leaves out: a
+ * restored world is equal in every byte of its next snapshot, and its next step already differs from that of the world
+ * it was taken from. So a run with such bodies replaces its narrow phase by that of its own snapshot every this many
+ * steps (the warm-up counts), and a snapshot is taken only right after that: the run that goes on and the run that is
+ * restored then have the same contact state. Rigid worlds resume bit for bit without it and are left alone.
+ */
+export const RENEW_STEPS = 10;
+const deformable = (spec: PhysicsWorldSpec): boolean => spec.cloths.length + spec.softBodies.length > 0;
 
 let loading: Promise<R> | undefined;
 /** Loads and initialises Rapier once per process; a failed load is not cached, so a later call retries. */
@@ -439,6 +451,11 @@ function instance(R: R, spec: PhysicsWorldSpec, b: Built, stepIndex0: number, wi
         });
       }
       stepIndex++;
+      if (deformable(spec) && stepIndex % RENEW_STEPS === 0) {
+        const fresh = R.World.restoreSnapshot(world.takeSnapshot());
+        [world.narrowPhase, fresh.narrowPhase] = [fresh.narrowPhase, world.narrowPhase];
+        fresh.free(); // with the narrow phase it now holds
+      }
     },
     bodies() {
       const out: Record<string, BodySample> = {};
@@ -530,6 +547,10 @@ function instance(R: R, spec: PhysicsWorldSpec, b: Built, stepIndex0: number, wi
       return out;
     },
     snapshot() {
+      if (deformable(spec) && stepIndex % RENEW_STEPS !== 0)
+        throw new Error(
+          `rapier: ${spec.id} has cloth or soft bodies and can be saved only every ${RENEW_STEPS} steps, the warm-up counted (this is step ${stepIndex}): a run resumed from here would not end in the same state`,
+        );
       const bytes = world.takeSnapshot();
       const m: Meta = { solver: 'rapier', stepIndex, spec: worldOf(spec), ...(windowed.length ? { windowed: windowed.map((w) => w.handle) } : {}) };
       const meta = new TextEncoder().encode(JSON.stringify(m));
@@ -557,6 +578,7 @@ export const rapierAdapter: SolverAdapter = {
       frictionCombine: 'average',
       restitutionCombine: 'max',
       sleeping: false,
+      ...(deformable(spec) ? { contactRenewalSteps: RENEW_STEPS } : {}),
     };
   },
   async create(spec) {
