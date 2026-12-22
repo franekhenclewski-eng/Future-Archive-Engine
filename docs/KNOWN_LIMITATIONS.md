@@ -30,7 +30,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
     production directory (a network share) need different host names.
   - `updateRecords` must not be nested: its mutator is synchronous and holds the lock for one synchronous step.
   - `retitle --rename` refuses a production whose catalogue has versions (their recorded paths name the old id), and one
-    with a run in progress: rename before the first film is registered.
+    with a run in progress: rename before the first film is registered. A run with another `FAE_OUTPUT_DIR` is told by
+    its entry in `production.json` and its process, so one on another machine that shares the project directory, or in
+    another PID namespace, is not refused.
 - **Versions (ADR-040).**
   - A version directory is made read-only (`chmod a-w`), which does not stop root, and cloud containers run as root.
     `catalogue verify` reports a writable file; it cannot prevent the change.

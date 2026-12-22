@@ -323,10 +323,11 @@ output/<id>/
   in that directory, so it is told by its `running` entry in `production.json` and its process (`runsInProgress`). A run
   on another machine that shares the project directory, or in another PID namespace, cannot be told that way and is not
   refused. A step that fails (a write, a move across file systems) is undone with those before it. A process killed in
-  between undoes nothing, but the files are written before anything is moved, so running the command again finishes it;
-  only a kill between the last two steps, the moves of `output/<id>` and of `projects/<id>`, leaves the output directory
-  under the new name alone, and the command then refuses, naming it: move it back by hand first. (Until 2026-12-22 the
-  rename moved a production with versions too, and its catalogue was then refused on read.)
+  between undoes nothing, but the files are written before anything is moved, so running the command again finishes it,
+  also between the last two steps, the moves of `output/<id>` and of `projects/<id>`: an output directory already under
+  the new name counts as moved when its `state.json` names the old id, and is refused as another production's otherwise.
+  The state of a renamed production is read under its new id (`loadState`). (Until 2026-12-22 the rename moved a
+  production with versions too, and its catalogue was then refused on read.)
 - The register stage compares the film with the validated one only through the run journal (above). Carrying the
   SHA-256 in the run context belongs to the compose stage's package.
 

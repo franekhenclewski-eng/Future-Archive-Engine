@@ -10,16 +10,26 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ### Part VI close-out: records, versions and clean-up
 
-- **`fae retitle --rename` can no longer leave a production half renamed.** It wrote `production.json` outside the
-  record lock and left a catalogue with paths under the old id. It now takes the run lock and the record lock, and
-  refuses, with nothing moved, a production that has catalogue versions or a run in progress.
+- **`fae retitle --rename` moves a production whole or not at all.** It wrote `production.json` outside the record lock
+  and left a catalogue with paths under the old id. It now takes the run lock and the record lock, and refuses, with
+  nothing moved, a production that has catalogue versions or a run in progress, also a run started with another
+  `FAE_OUTPUT_DIR`. A step that fails (a full disk, a move to another file system) is undone with those before it. After
+  a kill, which undoes nothing, the same command finishes the rename. The next run of a renamed production keeps its
+  working state in `output/<new id>`: `state.json` still named the old id, and was written to that directory again.
+- **Ctrl-C ends a run in order, also while it is busy.** `npm run fae` (and `physics`, `deformation`, `motion`, `detail`)
+  started the `tsx` command, which kills its child about 60 ms after a signal the child has not confirmed: a runner that
+  was hashing a film ended with nothing recorded, and the next command had to find that out. The scripts now start
+  `node --import tsx`.
 - **A version directory holds everything a run records.** `characters.json`, the run's character record, is copied into
   it, and the ProRes editing master (`delivery.outputs: master-prores@1.0.0`) is linked, checked and recorded as the
   output `master`; before, the next compose replaced the only copy. A master that does not match its film is recorded
   as missing, and the film is registered all the same.
-- **The QC report names its film as records do** (W27). It held the absolute path of the run, and `fae deliver` of a
-  production without catalogue versions compared it, so a production moved with its output directory could not be
-  delivered. Reports made before still work.
+  The run's records in it name no local directory: the reason a shot fell back from Cycles listed the Blenders tried,
+  which can be in a home directory, and it went into the version, its delivery package and the committed catalogue.
+- **The QC report names its film as records do, and no local directory anywhere** (W27). It held the absolute path of the
+  run, and `fae deliver` of a production without catalogue versions compared it, so a production moved with its output
+  directory could not be delivered; what a check said of a file (the continuity resolution, for one) still named the old
+  place in the package made after the move. Reports made before still work.
 - **`fae clean <id> frames` frees the Cycles frames of a shot that no longer asks for Cycles.** They were kept for good
   as a recovery point no render uses; `fae frames` and the preflight name them as stale. What the shot asks for
   decides: a session without Cycles, or a shot that fell back to Three.js, loses nothing.
@@ -28,7 +38,8 @@ numbered section means it is not tagged; tags and releases are the owner's.
   `fae clean <id> outbox --yes`.
 - **An approved final of ARCHIVE 001–003 is recorded in git** (P6-O2). Approving one also writes its catalogue entry to
   `projects/<id>/catalogue.json`; every other version of theirs stays in the untracked local catalogue. `fae catalogue`
-  reads both. No ARCHIVE film was approved here.
+  reads both, and where they differ it keeps what either records: every delivery, with the receipt or confirmation that
+  is further. No ARCHIVE film was approved here.
 - Cleanup: the directory lock tests "another boot" in one place (Graphify C14); no behaviour change.
 - **A lock goes with a renamed directory in every variant** (Graphify P23-1): `withDirLock` took `movedTo` and ignored
   it, so a run that renamed the directory it locked would have left the lock there. No command used it that way.

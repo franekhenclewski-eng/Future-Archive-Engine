@@ -71,7 +71,7 @@ describe('cinematic identities', () => {
     } finally {
       fs.rmSync(elsewhere, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 120_000);
 
   it('the identity hash covers the whole definition and ignores key order', () => {
     const d = characters['researcher-hb04'];

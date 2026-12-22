@@ -85,7 +85,10 @@ vi.mock('../src/pipeline/dir-lock.js', async (importOriginal) => {
 });
 
 const ID = 'testbed-temporal-reference';
-const SPEC = path.join(import.meta.dirname, '..', 'testbeds', ID, 'project.json');
+const REPO = path.join(import.meta.dirname, '..');
+/** Node itself: the `tsx` command kills a child that has not confirmed a signal within 60 ms, as on a loaded machine. */
+const TSX = ['--import', 'tsx'];
+const SPEC = path.join(REPO, 'testbeds', ID, 'project.json');
 const quiet = () => new Logger('run-lifecycle', { quiet: true });
 const recordFile = () => path.join(projectDir(ID), 'production.json');
 const lockFile = () => path.join(outDir(ID).base, DIR_LOCK_FILE);
@@ -407,7 +410,7 @@ describe('production run lifecycle', () => {
     try {
       const script = path.join(dir, 'child.mts');
       // the signal handler's own module: it loads no pipeline module, so the child starts quickly
-      const signals = pathToFileURL(path.join(import.meta.dirname, '..', 'src', 'pipeline', 'run-signals.ts')).href;
+      const signals = pathToFileURL(path.join(REPO, 'src', 'pipeline', 'run-signals.ts')).href;
       fs.writeFileSync(
         script,
         [
@@ -423,12 +426,11 @@ describe('production run lifecycle', () => {
           `setInterval(() => undefined, 1000);`,
         ].join('\n'),
       );
-      const tsx = path.join(import.meta.dirname, '..', 'node_modules', '.bin', 'tsx');
       const results = await Promise.all(
         (['SIGINT', 'SIGTERM'] as const).map(async (sig) => {
           const out = path.join(dir, `${sig}.txt`);
           const cleaned = path.join(dir, `${sig}.cleaned`);
-          const child = spawn(tsx, [script, out, cleaned], { stdio: ['ignore', 'pipe', 'inherit'] });
+          const child = spawn(process.execPath, [...TSX, script, out, cleaned], { cwd: REPO, stdio: ['ignore', 'pipe', 'inherit'] });
           const code = new Promise<number | null>((resolve) => child.on('exit', resolve));
           // ready to be signalled, or ended before (it could not start)
           const ready = await Promise.race([new Promise<boolean>((resolve) => child.stdout.on('data', (d: Buffer) => d.toString().includes('ready') && resolve(true))), code.then(() => false)]);
@@ -447,12 +449,49 @@ describe('production run lifecycle', () => {
     }
   });
 
+  // Regression: the npm scripts started the `tsx` command, which kills its child 60 ms after a signal the child has not
+  // confirmed. Ctrl-C while the runner hashed a film ended it before it could record the run or stop its children.
+  it('lets a busy process record its end when Ctrl-C stops an npm script', { timeout: 60_000 }, async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-npm-signal-'));
+    try {
+      const busy = path.join(dir, 'busy.mts');
+      fs.writeFileSync(
+        busy,
+        [
+          `import fs from 'node:fs';`,
+          `process.on('SIGINT', () => { fs.writeFileSync(process.argv[2], 'recorded'); process.exit(130); });`,
+          `console.log('ready');`,
+          `const t = Date.now();`,
+          `while (Date.now() - t < 1000);`,
+          `setInterval(() => undefined, 1000);`,
+        ].join('\n'),
+      );
+      const scripts = Object.entries(JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).scripts as Record<string, string>).filter(([, command]) =>
+        / src\/cli\/\S+\.ts$/.test(command),
+      );
+      expect(scripts.map(([name]) => name)).toEqual(['fae', 'physics', 'deformation', 'motion', 'detail']);
+      for (const [name, command] of scripts) {
+        const out = path.join(dir, name);
+        const env = { ...process.env, PATH: `${path.join(REPO, 'node_modules', '.bin')}${path.delimiter}${process.env.PATH}` };
+        // its own process group, all of which a terminal's Ctrl-C reaches
+        const child = spawn('sh', ['-c', `${command.replace(/src\/cli\/\S+$/, busy)} ${out}`], { cwd: REPO, env, detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+        const ended = new Promise((resolve) => child.on('exit', resolve));
+        await Promise.race([new Promise((resolve) => child.stdout.on('data', resolve)), ended]);
+        process.kill(-child.pid!, 'SIGINT');
+        await ended;
+        expect(fs.existsSync(out), `${name}: ${command}`).toBe(true);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('still runs the exit handlers that stop child processes when recording the interrupted run fails', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-run-signal-'));
     try {
       const script = path.join(dir, 'child.mts');
       // the signal handler's own module: it loads no pipeline module, so the child starts quickly
-      const signals = pathToFileURL(path.join(import.meta.dirname, '..', 'src', 'pipeline', 'run-signals.ts')).href;
+      const signals = pathToFileURL(path.join(REPO, 'src', 'pipeline', 'run-signals.ts')).href;
       fs.writeFileSync(
         script,
         [
@@ -468,14 +507,14 @@ describe('production run lifecycle', () => {
           `if (how === 'exit') setTimeout(() => process.exit(3), 10); else setInterval(() => undefined, 1000);`,
         ].join('\n'),
       );
-      const tsx = path.join(import.meta.dirname, '..', 'node_modules', '.bin', 'tsx');
       const results = await Promise.all(
         (['SIGTERM', 'exit'] as const).map(async (how) => {
           const cleaned = path.join(dir, `${how}.cleaned`);
-          const child = spawn(tsx, [script, how, cleaned], { stdio: ['ignore', 'pipe', 'pipe'] });
+          const child = spawn(process.execPath, [...TSX, script, how, cleaned], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
           let stderr = '';
           child.stderr.on('data', (d: Buffer) => (stderr += d.toString()));
-          const code = new Promise<number | null>((resolve) => child.on('exit', resolve));
+          // close, not exit: only then has all of stderr been read
+          const code = new Promise<number | null>((resolve) => child.on('close', resolve));
           const ready = await Promise.race([new Promise<boolean>((resolve) => child.stdout.on('data', (d: Buffer) => d.toString().includes('ready') && resolve(true))), code.then(() => false)]);
           if (ready && how === 'SIGTERM') child.kill(how);
           return { how, code: await code, cleaned: fs.existsSync(cleaned), stderr };

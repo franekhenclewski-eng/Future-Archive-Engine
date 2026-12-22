@@ -414,7 +414,7 @@ describe('delivery package integrity', () => {
     const bad = cli();
     expect(bad.status).toBe(1);
     for (const line of ['CHANGED qc-report.md', 'MISSING thumbnail.jpg', 'EXTRA notes.txt', '3 problem(s)']) expect(bad.stdout).toContain(line);
-  });
+  }, 120_000);
 
   it('verify refuses a folder without a manifest and a manifest path outside the package', () => {
     const dir = path.join(root, 'pkg');

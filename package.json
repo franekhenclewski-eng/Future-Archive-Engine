@@ -8,7 +8,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "fae": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 tsx src/cli/main.ts",
+    "fae": "NODE_USE_ENV_PROXY=1 NODE_NO_WARNINGS=1 node --import tsx src/cli/main.ts",
     "build:runtime": "vite build --config vite.runtime.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "FAE_TEST_TIER=full vitest run",
@@ -22,10 +22,10 @@
     "deps:report": "node scripts/deps-report.mjs",
     "verify": "node scripts/verify.mjs",
     "graphify": "node scripts/graphify.mjs",
-    "physics": "NODE_NO_WARNINGS=1 tsx src/cli/physics.ts",
-    "deformation": "NODE_NO_WARNINGS=1 tsx src/cli/deformation.ts",
-    "motion": "NODE_NO_WARNINGS=1 tsx src/cli/motion.ts",
-    "detail": "NODE_NO_WARNINGS=1 tsx src/cli/detail.ts"
+    "physics": "NODE_NO_WARNINGS=1 node --import tsx src/cli/physics.ts",
+    "deformation": "NODE_NO_WARNINGS=1 node --import tsx src/cli/deformation.ts",
+    "motion": "NODE_NO_WARNINGS=1 node --import tsx src/cli/motion.ts",
+    "detail": "NODE_NO_WARNINGS=1 node --import tsx src/cli/detail.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",

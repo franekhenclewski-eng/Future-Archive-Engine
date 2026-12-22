@@ -8,6 +8,7 @@ import { emptyCatalogue, entryShapeProblems, type CatalogueEntry } from '../src/
 import { DIR_LOCK_FILE, DirLockTimeoutError, tryDirLockSync } from '../src/pipeline/dir-lock.js';
 import { retitleMoveNote, retitleProject, retitleRaw } from '../src/pipeline/identity.js';
 import { updateRecordsSync } from '../src/pipeline/production.js';
+import { loadState, saveState } from '../src/pipeline/state.js';
 import { loadSeriesConfig } from '../src/core/config.js';
 import { parseProductionSpec } from '../src/core/schema.js';
 import { clone, loadArchive001 } from './helpers.js';
@@ -212,9 +213,11 @@ describe('project identity', () => {
       expect([named('project.json').id, named('production.json').project, named('catalogue.json').project]).toEqual([NEW, NEW, NEW]);
     }));
 
-  it('retitle --rename that is stopped while it writes, and can undo nothing, is finished by running it again', () => {
-    for (const written of [1, 2, 3, 4])
+  it('retitle --rename that is stopped while it writes or moves, and can undo nothing, is finished by running it again', () => {
+    for (const written of [1, 2, 3, 4, 5])
       withProduction(({ projects, output, rename }) => {
+        // the last run's working state names the production its output directory belongs to
+        fs.writeFileSync(path.join(output, OLD, 'state.json'), JSON.stringify({ project: OLD, shots: {}, stages: {} }));
         fs.writeFileSync(path.join(projects, OLD, 'catalogue.json'), JSON.stringify(emptyCatalogue(OLD)));
         const { renameSync } = fs;
         let n = 0;
@@ -227,9 +230,10 @@ describe('project identity', () => {
         } finally {
           spy.mockRestore();
         }
-        expect([fs.readdirSync(projects), fs.readdirSync(output)]).toEqual([[OLD], [OLD]]);
+        // stopped between the two moves (5), the output directory has moved and projects/<id> has not
+        expect([fs.readdirSync(projects), fs.readdirSync(output)]).toEqual([[OLD], [written === 5 ? NEW : OLD]]);
         // project.json is written last: until then the whole command is done again, after it only the moves are left
-        expect(JSON.parse(fs.readFileSync(path.join(projects, OLD, 'project.json'), 'utf8')).id).toBe(written === 4 ? NEW : OLD);
+        expect(JSON.parse(fs.readFileSync(path.join(projects, OLD, 'project.json'), 'utf8')).id).toBe(written >= 4 ? NEW : OLD);
         rename();
         expect([fs.readdirSync(projects), fs.readdirSync(output)], `${written} written`).toEqual([[NEW], [NEW]]);
         for (const [f, key] of [
@@ -241,6 +245,30 @@ describe('project identity', () => {
         expect(fs.readFileSync(path.join(projects, NEW, 'script.md'), 'utf8')).toContain('SIGNAL LOST');
       });
   });
+
+  it('retitle --rename refuses an output directory of the new id that another production, or nothing it can read, left there', () => {
+    for (const state of [undefined, '{', JSON.stringify({ project: 'archive-009-another', shots: {}, stages: {} })])
+      withProduction(({ root, output, rename }) => {
+        fs.renameSync(path.join(output, OLD), path.join(output, NEW));
+        if (state) fs.writeFileSync(path.join(output, NEW, 'state.json'), state);
+        const before = tree(root);
+        expect(rename).toThrow(/^cannot rename: .*already exists$/);
+        expect(tree(root)).toEqual(before);
+      });
+  });
+
+  // Regression: state.json kept the old id, so the next run of a renamed production wrote its state to output/<old id>
+  it("a renamed production's working state is read, and written, under its new id", () =>
+    withProduction(({ output, rename }) => {
+      vi.stubEnv('FAE_OUTPUT_DIR', output);
+      fs.writeFileSync(path.join(output, OLD, 'state.json'), JSON.stringify({ project: OLD, shots: {}, stages: { audio: { status: 'done', at: '2026-01-01T00:00:00.000Z' } } }));
+      rename();
+      const state = loadState(NEW);
+      expect([state.project, Object.keys(state.stages)]).toEqual([NEW, ['audio']]);
+      saveState(state);
+      expect(fs.readdirSync(output)).toEqual([NEW]);
+      expect(JSON.parse(fs.readFileSync(path.join(output, NEW, 'state.json'), 'utf8')).project).toBe(NEW);
+    }));
 
   // Regression (review of REC-5): the catalogue was read as that of the directory's name only, so a directory not named
   // after its spec's id was refused as another project's

@@ -75,6 +75,15 @@ export interface RetitleResult {
 }
 
 /** The catalogue files a production may have: beside its record, and in its output directory (a protected production). */
+/** The production that the last run in an output directory was of (its state.json); undefined when nothing tells. */
+function ranFor(outputDir: string): unknown {
+  try {
+    return (JSON.parse(fs.readFileSync(path.join(outputDir, 'state.json'), 'utf8')) as { project?: unknown }).project;
+  } catch {
+    return undefined;
+  }
+}
+
 const cataloguesOf = (dir: string, outputDir: string) => [path.join(dir, 'catalogue.json'), path.join(outputDir, 'catalogue.local.json')].filter((f) => fs.existsSync(f));
 
 /**
@@ -106,16 +115,19 @@ function allOrNothing<T>(steps: (done: (undo: () => void) => void) => T): T {
  *  - once the catalogue has a version that names another id than `id`: entries are immutable, and their ids, paths and
  *    version directories (and the deliveries made of them) name it.
  * A step that fails is undone with those before it. A process killed in between undoes nothing, but the files are written
- * before anything is moved, project.json last of them, so running the command again finishes it (only between the two
- * moves it leaves output/<id>, which the command then refuses by name). A catalogue may name the directory, the spec it
+ * before anything is moved, project.json last of them, so running the command again finishes it. Killed between the two
+ * moves it leaves output/<id> beside projects/<oldId>: that directory is taken as already moved when its state names
+ * `oldId`, and is refused as another production's otherwise. A catalogue may name the directory, the spec it
  * holds (`specId`: a directory need not be named after its spec) or, after such a kill, `id`.
  * Returns what was moved.
  */
 function renameProduction(oldId: string, specId: string, id: string, spec: ReadonlyArray<[name: string, text: string]>, projectsRoot: string, outputRoot: string): string[] {
   const [dir, target] = [oldId, id].map((x) => path.join(projectsRoot, x));
   const [outOld, outNew] = [oldId, id].map((x) => path.join(outputRoot, x));
-  for (const f of [target, outNew]) if (fs.existsSync(f)) throw new Error(`cannot rename: ${f} already exists`);
   const hasOutput = fs.existsSync(outOld);
+  const outputMoved = !hasOutput && ranFor(outNew) === oldId;
+  for (const f of outputMoved ? [target] : [target, outNew]) if (fs.existsSync(f)) throw new Error(`cannot rename: ${f} already exists`);
+  const outputDir = outputMoved ? outNew : outOld;
   const recordFile = path.join(dir, 'production.json');
   const read = (f: string) => fs.readFileSync(f, 'utf8');
   const readCatalogueFile = (f: string) => {
@@ -136,7 +148,7 @@ function renameProduction(oldId: string, specId: string, id: string, spec: Reado
         throw new Error(
           `cannot rename ${oldId}: a run is in progress in another output directory (${elsewhere.runId}, pid ${elsewhere.runner!.pid} on ${elsewhere.runner!.host}, since ${elsewhere.runner!.since}): wait for it to end, or cancel it with the FAE_OUTPUT_DIR it was started with (fae cancel ${oldId})`,
         );
-      const catalogues = cataloguesOf(dir, outOld).map((f) => ({ f, catalogue: readCatalogueFile(f) }));
+      const catalogues = cataloguesOf(dir, outputDir).map((f) => ({ f, catalogue: readCatalogueFile(f) }));
       for (const { f, catalogue } of catalogues)
         if (catalogue.entries.length && catalogue.project !== id)
           throw new Error(
@@ -161,8 +173,8 @@ function renameProduction(oldId: string, specId: string, id: string, spec: Reado
         return [move(dir, target), ...output];
       });
     });
-  if (!hasOutput) return rename(); // no output directory here: no run holds a lock in it
-  const r = tryDirLockSync(outOld, rename, { role: 'cli', movedTo: outNew });
+  if (!hasOutput && !outputMoved) return rename(); // no output directory here: no run holds a lock in it
+  const r = tryDirLockSync(outputDir, rename, { role: 'cli', movedTo: outNew });
   if (!r.taken)
     throw new Error(
       `cannot rename ${oldId}: a run is in progress (${r.holder ? `pid ${r.holder.pid} on ${r.holder.host}, since ${r.holder.since}` : 'an unreadable run lock'}): wait for it to end, or cancel it (fae cancel ${oldId})`,

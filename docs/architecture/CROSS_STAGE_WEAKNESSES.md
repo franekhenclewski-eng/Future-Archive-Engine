@@ -414,7 +414,9 @@ maintenance or clarity only.
 - **Status:** FIXED on 2026-12-22 (`7eeffe6`). It was handed to WP9 / WP10, which merged (`95670ca`, `e6789af`) without
   it, and the X19 follow-up O4 (`cf16d83`) had changed only the copies a catalogue version and a delivery package hold.
   `summarize` (`src/engines/qc/report.ts`) now names the film as records do (`recordedPath`), delivery reads that path
-  back in the checkout it runs in, and an older report's absolute path still reads as it is. Regression test:
+  back in the checkout it runs in, and an older report's absolute path still reads as it is. Since `790a9e4` no text of
+  the report names a local directory (`withoutLocalPathsIn`): the package of a moved production still named the old
+  checkout in the continuity data and in a check's detail, which its README and manifest quote. Regression test:
   `tests/deliver.test.ts` "delivers a film whose checkout and output directory moved after its run", which fails on the
   code before.
 

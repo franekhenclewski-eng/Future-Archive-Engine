@@ -71,7 +71,8 @@ checks a production run adds (computed outside this engine): `tests/character-qc
     `src/pipeline/character-qc.ts`; each is `pass` or `fail`, never `warn`; the engine's own checks and contract
     unchanged.
   - Close-out (W27): `summarize` names the film as records do (`QcReport.file`: relative to the checkout, or
-    `$FAE_OUTPUT_DIR/…`), not by its absolute path. No check, verdict or threshold changes.
+    `$FAE_OUTPUT_DIR/…`), not by its absolute path, and no other text of the report (a check's detail and data, the
+    previews) names a local directory. No check, verdict or threshold changes.
 - 2.4.1 — the `format` check's title names the spec's own format, `Delivery format (H.264/AAC, <width>x<height>,
   <fps> fps, <aspect>)`, instead of the fixed "1080x1920, 30 fps, 9:16" (Stage III Part VI, global stage 4;
   audit PP-D5); a film of another format used to pass under that title. With the default format the title is unchanged,
