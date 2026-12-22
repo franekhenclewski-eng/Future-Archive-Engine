@@ -17,6 +17,7 @@ import {
   cadence,
   contactSchedule,
   footOutline,
+  footPointsOf,
   footPoseAt,
   footstepEvents,
   lowestAt,
@@ -554,6 +555,58 @@ describe('floor heights and levels', () => {
     // a hole in the floor under a swing
     const hole: FloorSampler = (_x, q) => (q > 1.4 && q < 1.46 ? { y: null, level: 'none', single: true } : { y: 0, level: 'floor', single: true });
     expect(codesAt(over(hole))).toEqual(['off-floor', 'off-floor']);
+  });
+
+  /** Deepest place of the heel, ball and tip lines (across the whole sole, every 2 mm, at 480 Hz) under the floor (m). */
+  const deepestLine = (plan: CharacterPlan, floor: FloorSampler) => {
+    let worst = 0;
+    for (const d of DRAWERS)
+      for (let k = 0; k <= plan.horizon * 480; k++)
+        for (const foot of Object.values(sampleAt(plan, k / 480, d).feet)) {
+          const g = plan.drawers[d].foot;
+          const p = footPointsOf(foot, g);
+          // the foot never rolls, so its left axis is horizontal: forward (heel to tip) turned by 90 degrees
+          const [fx, fz] = [p.tip[0] - p.heel[0], p.tip[2] - p.heel[2]];
+          const n = Math.hypot(fx, fz);
+          for (const [x, y, z] of [p.heel, p.ball, p.tip])
+            for (let l = -g.halfWidth; l <= g.halfWidth; l += 0.002) worst = Math.max(worst, (floor(x + (fz / n) * l, z - (fx / n) * l).y ?? -Infinity) - y);
+        }
+    return worst;
+  };
+
+  it('a foot that passes the corner of a plinth clears it, or the walk is refused (biotech-lab)', () => {
+    // regression: a swing was checked at 48 instants with points 20 mm apart along and 47 mm apart across the sole, so
+    // these walks past the tank plinth had no issue and a foot up to 5.8 mm in its corner
+    const lab = floorSampler('biotech-lab');
+    const past = (height: number, at: V3, to: V3) => synthetic({ height, gait: 0.95, at, actions: [{ clip: 'walk', start: 0, speed: 1.1, path: [to] }], horizon: 5, floor: lab });
+    const over = past(1.7, [4.06, 0, -5.017], [5.693, 0, -6.651]);
+    expect(codesAt(over)).toEqual([]);
+    expect(over.stances.some((s) => s.swing && s.swing.floorMax === 0.12)).toBe(true);
+    expect(deepestLine(over, lab)).toBeLessThan(1e-3);
+    expect(codesAt(past(1.75, [3.89, 0, -4.847], [5.693, 0, -6.651]))).toEqual(['uneven-floor']);
+  });
+
+  it('a post beside the path is seen whatever its place under the foot (30 mm wide, 50 mm high)', () => {
+    // regression: a post between the rows of outline points or between two instants was missed: up to 46.6 mm in the foot
+    const post =
+      (x: number, z: number): FloorSampler =>
+      (p, q) =>
+        p > x && p < x + 0.03 && q > z && q < z + 0.03 ? { y: 0.05, level: 'post', single: true } : { y: 0, level: 'floor', single: true };
+    const by = (floor: FloorSampler) => synthetic({ actions: [{ clip: 'walk', start: 0.4, speed: 1.2, path: [[0, 0, 3]] }], floor, horizon: 4.9 });
+    let refused = 0;
+    let raised = 0;
+    for (const x of [0.056, 0.07, 0.09])
+      for (const z of [0.78, 0.79, 0.9, 1.05, 1.2]) {
+        const floor = post(x, z);
+        const plan = by(floor);
+        if (codesAt(plan).includes('uneven-floor')) refused++;
+        else {
+          expect(deepestLine(plan, floor), `post at ${x}, ${z}`).toBeLessThan(1e-3);
+          if (plan.stances.some((s) => s.swing && s.swing.floorMax === 0.05)) raised++;
+        }
+      }
+    expect(refused).toBeGreaterThan(0);
+    expect(raised).toBeGreaterThan(0);
   });
 
   it('two named levels at one height are one floor, not stairs (the control centre landing and tier C, ARCHIVE 003 S01)', () => {
