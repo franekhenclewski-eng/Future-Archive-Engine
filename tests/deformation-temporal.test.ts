@@ -214,14 +214,14 @@ describe('H1: the default correctives are continuous in the pose', () => {
     }).toEqual({ contact: 'e877c82bc8e624660d6fbddf', tension: '8924c9bc0c8610f67e056523' });
   });
 
-  it('the default stack and its blend over time give the recorded bits, every stage at work (determinism pin)', () => {
-    // As above, for the whole default configuration of engine 0.6.0: a forearm in contact with the trunk, and the hip,
-    // shoulder and thumb of the fixture bent so that each stage has something to correct. Recorded
+  it('the default stack and the opt-in blend over time give the recorded bits, every stage at work (determinism pin)', () => {
+    // As above, for the whole default stack of engine 0.6.0, for a pose and blended over time: a forearm in contact with
+    // the trunk, and the hip, shoulder and thumb of the fixture bent so that each stage has something to correct. Recorded
     // on x86-64 with Node 22; another CPU architecture has not been measured. The solvers use only the operations IEEE 754
     // rounds exactly plus Math functions that an engine may round differently, so a mismatch elsewhere is possible.
     const body = prepareBody(withStackParts(neckForearmBody('torso')));
     const at = (t: number): Float64Array => bendStackParts(forearmAt(8 * Math.sin((Math.PI * t) / 8), 6 * t), 15 * t);
-    const config = deformationConfig({});
+    const config = deformationConfig({ temporal: 'key-blend' });
     const pose = deformPose(body, config, { name: 'f5', boneMatrices: at(5) });
     expect(pose.correctives.map((c) => c.movedVertices > 0)).toEqual([true, true, true, true]);
     const track = trackDeformer(body, config, { first: 0, last: 8, bonesAt: at });

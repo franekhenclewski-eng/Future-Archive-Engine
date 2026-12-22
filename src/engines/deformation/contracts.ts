@@ -37,7 +37,9 @@ export type CorrectiveSpec = z.infer<typeof CorrectiveSpecSchema>;
 
 /**
  * How the correction behaves in time on a track (temporal-blend.ts): 'per-pose' solves it afresh at every instant,
- * 'key-blend' solves it at whole frames and blends those. A single pose (`deformPose`) is the same under both.
+ * 'key-blend' (opt-in) solves it at whole frames and blends those. A single pose (`deformPose`) is the same under both.
+ * The blend is not the default: on a whole motion track it did not meet the rule written for it (docs/deformation/TEMPORAL.md
+ * §11.2).
  */
 export const TEMPORAL_MODES = ['per-pose', 'key-blend'] as const;
 
@@ -48,7 +50,7 @@ export const DeformationConfigSchema = z.object({
   hybridByPart: z.record(z.string(), z.number().min(0).max(1)).default({}),
   hybridDefault: z.number().min(0).max(1).default(1),
   correctives: z.array(CorrectiveSpecSchema).default([]),
-  temporal: z.enum(TEMPORAL_MODES).default('key-blend'),
+  temporal: z.enum(TEMPORAL_MODES).default('per-pose'),
   quality: z.enum(['preview', 'validation']).default('validation'),
 });
 export type DeformationConfig = z.infer<typeof DeformationConfigSchema>;

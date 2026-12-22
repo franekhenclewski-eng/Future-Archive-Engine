@@ -3,7 +3,7 @@
  *
  * The correctives solve one pose at a time. On animation the contact solve amplifies the motion of the skin
  * (docs/deformation/TEMPORAL.md §9.1), so a correction solved afresh at every instant changes faster than the skin and
- * reads as jumps. Here the correctives run at whole film frames only, and the corrections found there are the keys of a
+ * reads as jumps. With `temporal: 'key-blend'` the correctives run at whole film frames only, and the corrections found there are the keys of a
  * cubic B-spline in time (src/core/key-blend.ts). The skin is still posed at the time asked for; only the correction is
  * blended:
  *
@@ -21,6 +21,9 @@
  * the armature's space and is blended there: for a limb that turns by θ a frame the kernel is symmetric, so only θ²/6 of
  * its length is lost (0.1 % at 4° a frame). The blend does not pass through its keys, so what the contact solve reached
  * at a frame has to be measured again on the result (TEMPORAL.md §11).
+ *
+ * Opt-in, not the default: when the skin stops or starts between two frames the blend still reads the moving frame beside
+ * it, so the correction creeps on by a few hundredths of a millimetre while the skin stands still (§11.2).
  */
 import { blendKeys, keySupport, type KeyRange, type KeyWeight } from '../../core/key-blend.js';
 import { stableJson } from '../../core/generation/artifact.js';

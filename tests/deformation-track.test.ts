@@ -1,6 +1,6 @@
 /**
- * The correction of a moving body (temporal-blend.ts; docs/deformation/TEMPORAL.md §11): the default configuration blends
- * the corrections of whole frames over time. The fixture brings a forearm against the trunk, slides it along itself and
+ * The correction of a moving body (temporal-blend.ts; docs/deformation/TEMPORAL.md §11): the opt-in blend over time of the
+ * corrections of whole frames. It is not the default (§11.2). The fixture brings a forearm against the trunk, slides it along itself and
  * takes it away again: deep sliding contact, on which a correction solved for every pose changes much faster than the
  * skin moves (the cause of H1 on the motion tracks, §9.1). The numbers beside the limits were measured on this fixture.
  */
@@ -24,7 +24,7 @@ import { meshTopology } from '../src/engines/deformation/topology.js';
 import { forearmAt, forearmIn, headForearmBody, neckForearmBody, withStackParts } from './deformation-head-fixture.js';
 
 const body = prepareBody(withStackParts(neckForearmBody('torso')));
-const config = deformationConfig({});
+const config = deformationConfig({ temporal: 'key-blend' });
 /** the default of engine 0.5.0, solved for every pose */
 const before = deformationConfig({
   temporal: 'per-pose',
@@ -56,10 +56,11 @@ const run = (c: DeformationConfig): TrackReport =>
   );
 const same = (a: Float64Array, b: Float64Array): boolean => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
 
-describe('H1: the default correction of a moving body', () => {
-  it('is blended over time by default; a configuration can still ask for every pose on its own', () => {
+describe('H1: the correction of a moving body, blended over time', () => {
+  it('is opt-in: by default every pose is solved on its own, because no blend met the rule of TEMPORAL.md §11.1', () => {
+    expect(deformationConfig({}).temporal).toBe('per-pose');
     expect(config.temporal).toBe('key-blend');
-    expect(before.temporal).toBe('per-pose');
+    expect(config.correctives).toEqual(deformationConfig({}).correctives);
   });
 
   it('passes the H1 criterion where the default of engine 0.5.0 fails it', () => {
@@ -70,7 +71,7 @@ describe('H1: the default correction of a moving body', () => {
     // the two worst frame steps of the old default: it changes 22 and 28 times faster than the skin, the blend 0.75 and 0.62
     for (const f of [10, 15]) {
       expect(step(before, f).failed, `0.5.0, step ${f}`).toEqual(expect.arrayContaining(['subStepRatio', 'relativeGain']));
-      expect(step(config, f), `default, step ${f}`).toMatchObject({ pass: true, failed: [] });
+      expect(step(config, f), `blended, step ${f}`).toMatchObject({ pass: true, failed: [] });
     }
   }, 120_000);
 
@@ -86,7 +87,7 @@ describe('H1: the default correction of a moving body', () => {
   }, 120_000);
 });
 
-describe('the blend of the default configuration', () => {
+describe('the blend over time', () => {
   it('gives a held pose its own correction, bit for bit, at any time', () => {
     const held = forearmAt(PRESSED, 0);
     const alone = deformPose(body, config, { name: 'held', boneMatrices: held });

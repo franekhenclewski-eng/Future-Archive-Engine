@@ -422,15 +422,16 @@ export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
  *
  * 1. `tension-relax` 2.0.0 at the hips and lower spine (its own default) and at the shoulder;
  * 2. `tension-relax` 2.0.0 at the base of the thumb, where the skinning alone presses the skin of the hand into itself.
- *    Three iterations: the usual ten draw the thumb so far that a new pair appears on one of the sixteen bodies;
+ *    Three iterations: with the usual 120 one of the sixteen bodies fails its `walk` pairs (403, limit 401);
  * 3. `joint-volume` 1.1.0 at the shoulder, on skin that stage 1 has evened out: without stage 1 any gain folds a face on
  *    one of the bodies. The gain is the largest in steps of 0.05 with which no C10 check that passed before fails;
  * 4. `skin-contact` 2.1.0.
  *
  * No stage moves a vertex of the head (neck, head, jaw, eyes, face).
  *
- * On a track the correction is blended over time (`temporal`, temporal-blend.ts): on its own the contact stage moves deep
- * sliding contact up to about 35 times faster than the skin (docs/deformation/TEMPORAL.md §9.1, §11).
+ * On a track the stack is solved for every pose on its own, and the contact stage then moves deep sliding contact up to
+ * about 35 times faster than the skin (docs/deformation/TEMPORAL.md §9.1). `temporal: 'key-blend'` (temporal-blend.ts) is
+ * the opt-in remedy; it is not the default because it missed the rule of §11.1.
  */
 export const DEFAULT_CORRECTIVES: CorrectiveSpec[] = [
   { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: { bones: [...DEFAULT_TENSION_RELAX2.bones, 'clavicle', 'shoulder01', 'upperarm01'] } },
