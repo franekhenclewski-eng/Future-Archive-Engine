@@ -43,7 +43,7 @@ maintenance or clarity only.
 | W15 | Small vector helpers redefined per file | low | II, III | DEFERRED | DF6 |
 | W16 | `fae` has two dispatch mechanisms; engine tools have their own entry points | low | I, III | DEFERRED | DF8 |
 | W17 | The render and character engines depend on each other | low | I | DEFERRED | DF2 |
-| W18 | The stop stages of a run are listed twice | low | III | STILL_OPEN | WP11's clean-up |
+| W18 | The stop stages of a run are listed twice | low | III | FIXED | Part VI clean-up (`6bf30c5`) |
 | W19 | New content keys do not use the strict canonical encoding ADR-049 prescribes | low | II, III | STILL_OPEN | character engine owner (character keys); X5 owner (scene and plan keys) |
 | W20 | An appearance result is reused whatever its generator script says | high | II | NEEDS_REPRODUCTION | appearance runner owner |
 | W21 | The MakeHuman asset files a body is built from are not in the body's key | medium | II | NEEDS_REPRODUCTION | body generation owner |
@@ -318,6 +318,8 @@ maintenance or clarity only.
 - **Status:** STILL_OPEN (measured at `7beda4a`: `git grep -n STOPS_BY_RENDER src/pipeline` finds the copy at
   `src/pipeline/stages/prepare.ts`:21 and its one use at :28). X17 merged (`a9322ab`) without it: it was outside
   X17's plan. Owner: WP11's clean-up.
+- **Later: FIXED** in `6bf30c5` (Part VI clean-up): `prepare.ts` asks `canStopAfter` of `lifecycle.ts`, and the copy is
+  gone. `tests/pipeline-shot-selection.test.ts` covers the refusal of `--shot` with no stop.
 
 ### W19 — New content keys do not use the strict canonical encoding (handed over by the A1 and A2 integrations)
 

@@ -8,6 +8,14 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Part VI clean-up: code nothing calls
+
+- The stages a run can stop after are listed once: `prepare.ts` uses `canStopAfter` of `lifecycle.ts` (W18 in
+  `docs/architecture/CROSS_STAGE_WEAKNESSES.md`). `--shot` without a stop is refused as before.
+- Removed, because nothing in the code, tests, scripts, docs, CI or configuration used them: `tryUpdateRecordsSync`,
+  `isScriptApproved`, `timelineOf`, the version-1 `FrameManifest` type, `knownFingerprints`, `linearToSrgb`,
+  `lookArtifactKey`, `scaleDeviation`, `smoothScalar` and `wallRotY`. No behaviour changes.
+
 ### Part VI documentation package (work package 11)
 
 Stage III Part VI (global stage 4): the packages on the integration branch that had no entry here yet (WP1, X14, X17,

@@ -344,9 +344,9 @@ The register is the list; at this draft, by status *(read: [CROSS_STAGE_WEAKNESS
   DF10).
 - **Open at the head, with an owner:** generated-body reuse on the production path and the caches after it (W12, W23),
   keys that depend on where the output directory is (W24), the story validator's `@prop` targets (W26), the QC report's
-  absolute film path (W27), the stop stages listed twice (W18), non-strict new content keys (W19). Documents that
-  contradict the code (W30) were open at this draft; the register marks W30, and the environment registry (W8), FIXED
-  since 2026-12-20, after the WP11 merge (`2392be8`).
+  absolute film path (W27), non-strict new content keys (W19). The stop stages listed twice (W18) were fixed by the
+  Part VI clean-up (`6bf30c5`). Documents that contradict the code (W30) were open at this draft; the register marks
+  W30, and the environment registry (W8), FIXED since 2026-12-20, after the WP11 merge (`2392be8`).
 - **Not yet reproduced** (each row says what would settle it): W20, W21, W22, W28, W29, W33.
 - **Open findings that are defects, not architecture** (CF1–CF16), among them the H1 temporal instability of the
   default deformation stack (CF1) and C5's garment checks (CF2), both isolated from production.
