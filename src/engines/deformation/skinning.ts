@@ -51,7 +51,11 @@ export function deformMatrices(rig: SkinRig, pose: ArrayLike<number>): Float64Ar
   return out;
 }
 
-/** A vertex whose used weights sum to this or less has no meaningful influence: it stays where it is. */
+/**
+ * A vertex whose used weights sum to this or less has no meaningful influence: it stays where it is. The weights of a skin
+ * sum to about one (the smallest sum in the sixteen rig exports is 0.954), so a sum this small is a remainder of painting
+ * or rounding, and scaling it up to one would hand the vertex to whichever bone left it.
+ */
 const MIN_TOTAL_WEIGHT = 1e-4;
 
 /** The used influences of one vertex: `count` entries of `bone` and `weight`, the weights scaled to sum to one. */
@@ -59,7 +63,7 @@ interface Influences {
   count: number;
   bone: Int32Array;
   weight: Float64Array;
-  /** the entry with the largest weight (the first of equals) */
+  /** the entry with the largest weight (of equals, the bone with the lowest index) */
   dominant: number;
 }
 
@@ -82,7 +86,8 @@ function readInfluences(w: SkinWeights, v: number, boneCount: number, into: Infl
     if (bone >= boneCount) throw new Error(`skinning: vertex ${v} refers to bone ${bone} of ${boneCount}`);
     into.bone[n] = bone;
     into.weight[n] = weight;
-    if (weight > into.weight[into.dominant]) into.dominant = n;
+    const best = into.weight[into.dominant];
+    if (weight > best || (weight === best && bone < into.bone[into.dominant])) into.dominant = n;
     total += weight;
     n++;
   }
@@ -193,8 +198,8 @@ export function boneDualQuaternions(rig: SkinRig, pose: ArrayLike<number>): Bone
  * q̂ and −q̂ are the same motion but blend differently, so each influence takes the sign that makes the dot product of
  * its q₀ with a pivot's non-negative ([K] section 4.1, algorithm 2). The proof of the paper's lemma 5 holds for any
  * pivot: if signs exist that suit every pair, these are such signs. The pivot here is the influence with the largest
- * weight, not the first slot, so the order of the slots does not matter, and where no signs suit every pair the bone
- * that matters most decides. |b₀| cannot vanish either: b₀ · q₀(pivot) is at least the pivot's weight.
+ * weight (of equals, the bone with the lowest index), not the first slot, so the order of the slots does not matter, and
+ * where no signs suit every pair the bone that matters most decides. |b₀| cannot vanish either: b₀ · q₀(pivot) is at least the pivot's weight.
  */
 function blendRigid(bones: BoneDualQuaternions, inf: Influences, out: Float64Array): void {
   const { rigid } = bones;

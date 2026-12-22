@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { paths } from '../src/core/paths.js';
-import { mat4FromQuat, mul4, nearestRotationQuat, rotation3FromQuat, type Quat } from '../src/engines/deformation/math.js';
+import { invert4, mat4, mat4FromQuat, mul4, nearestRotationQuat, rotation3FromQuat, type Quat } from '../src/engines/deformation/math.js';
 import { readRigExport } from '../src/engines/deformation/rig-export.js';
 import { boneDualQuaternions, deformMatrices, skin, skinDualQuaternion, skinLinear, vertexRotations, type SkinRig, type SkinWeights } from '../src/engines/deformation/skinning.js';
 import {
@@ -40,6 +40,29 @@ const frobenius = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
   for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10]) s += (a[i] - b[i]) ** 2;
   return Math.sqrt(s);
 };
+
+describe('invert4', () => {
+  it('undoes an affine matrix from both sides: rigid, scaled, sheared, mirrored', () => {
+    const r = random(7);
+    for (let i = 0; i < 2000; i++) {
+      let m = randomRigid(r, 5);
+      if (i % 3 > 0) m = mul4(m, randomStretch(r));
+      if (i % 4 === 3) m = mul4(m, affine([-1, 0, 0, 0, 1, 0, 0, 0, 1]));
+      const inv = invert4(m);
+      expect(maxDifference(mul4(m, inv), mat4())).toBeLessThan(1e-13);
+      expect(maxDifference(mul4(inv, m), mat4())).toBeLessThan(1e-13);
+      expect([...inv.subarray(12)]).toEqual([0, 0, 0, 1]);
+    }
+  });
+
+  it('refuses a matrix without an inverse and one that is not affine', () => {
+    expect(() => invert4(affine([1, 2, 3, 2, 4, 6, 0, 0, 1]))).toThrow(/singular/);
+    expect(() => invert4(affine([1, 0, 0, 0, Number.NaN, 0, 0, 0, 1]))).toThrow(/singular/);
+    const projective = mat4();
+    projective[14] = 0.5;
+    expect(() => invert4(projective)).toThrow(/last row/);
+  });
+});
 
 describe('nearestRotationQuat', () => {
   it('returns the rotation itself for a rotation matrix, at every angle', () => {
@@ -464,6 +487,25 @@ describe('5. ignored slots', () => {
       8,
     );
     expect(maxDifference(skinDualQuaternion(x, backward, bones), skinDualQuaternion(x, forward, bones))).toBeLessThan(1e-11);
+  });
+
+  it('the order of the slots does not matter for equal largest weights either', () => {
+    const r = random(31);
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    for (let i = 0; i < 300; i++) {
+      const rig = rigOf([translation([0, 0, 0]), translation([0.2, 0, 0]), translation([0, 0.2, 0])]);
+      const bones = boneDualQuaternions(rig, flat([randomRigid(r), randomRigid(r), randomRigid(r)]));
+      const p = randomPoints(r, 1);
+      const [first, ...others] = orders.map((o) => skinDualQuaternion(p, weightsOf([o.map((b): [number, number] => [b, 1 / 3])]), bones));
+      for (const x of others) expect(maxDifference(x, first)).toBeLessThan(1e-12);
+    }
   });
 
   it('refuses weights that do not fit the rig or the positions', () => {

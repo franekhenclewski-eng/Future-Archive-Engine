@@ -157,7 +157,7 @@ maintenance or clarity only.
   conventions as rows of their own) and `tests/data-formats.test.ts` (an id no row registers fails with where it is
   named; an id a Python file writes needs a TypeScript reader that names it, or a reason). The stale line: X20 —
   `docs/deformation/CACHE.md` no longer repeats the contract value in its "Also not hashed" table and points to the
-  version table, which says `1.4.0` as the manifest does. The three conventions stay: one naming scheme is not worth a
+  version table, which said `1.4.0` as the manifest did then and is kept equal to it (`2.0.0` since skinning 2.0.0). The three conventions stay: one naming scheme is not worth a
   migration of stored formats (plan-cross-stage §6); the registry is the overview that was missing.
 
 ### W7 — An engine's `contract` version is not tied to its public surface
