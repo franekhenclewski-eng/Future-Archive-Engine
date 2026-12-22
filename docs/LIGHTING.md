@@ -116,8 +116,8 @@ Mean luminance of the display-referred frame, raw (view transform only: no bloom
 
 The per-light results of six scenes are in [REFERENCE_SCENES.md](REFERENCE_SCENES.md). In summary:
 
-- Rig lights agree within 0.6–1.7× in 12 of 13 raw solo measurements. The exception is a key through smoke (S05,
-  0.33), which the Cycles volume absorbs.
+- Rig lights agree within 0.6–1.7× in 12 of 13 raw solo measurements. The exception (S05's key, 0.33) was the light
+  above the ceiling of [Rigs and rooms](#rigs-and-rooms), not the smoke: with `emergency@1.1.0` it is 1.09.
 - Ambient ranges from 0.19 (closed lab) to 1.39 (exterior) between the renderers: it is the set-dependent term.
 - **The largest cause of the look-mode gap was not lighting but bloom.** Raw solos agreed while the finished frames did
   not (S01 set region 0.27). Three.js UnrealBloom added about 9 × strength × the whole pixel above the threshold. With

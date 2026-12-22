@@ -48,15 +48,19 @@ renderer ratio moves towards 1 without the medium, the medium is the cause. Runs
 
 **Findings.**
 
-- **S08: the steam is the whole gap.** Without the medium the renderers agree within 0.76–1.09. With it Cycles is
-  2.2× brighter: its volume scatters the two strong rims towards the camera (anisotropy 0.7, forward glow), while
-  Three.js has no in-scattering. Its additive shaft cones have a constant brightness: they do not scale with the
-  light's intensity (`runtime/look.ts shaft`: colour × strength × 0.05).
+- **S08: the steam is the whole gap** (measured with one of the two rims behind the set's west wall in Cycles; with
+  both inside the room see [REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)). Without
+  the medium the renderers agree within 0.76–1.09. With it Cycles is 2.2× brighter: its volume scatters the two
+  strong rims towards the camera (anisotropy 0.7, forward glow), while Three.js has no in-scattering. Its additive
+  shaft cones have a constant brightness: they do not scale with the light's intensity (`runtime/look.ts shaft`: colour × strength × 0.05).
 - **S05: the smoke is not the cause** (the Part 2 hypothesis is refuted). The emergency key is 0.31 of Three.js
   with and without smoke. The fog domain does not shadow light (`visible_shadow` off in `apply_fog`), so the medium
   cannot absorb the key on its way to the figure. What remains is a property of that key: a saturated red light
   (linear colour 1, 0.06, 0.03). It is not isolated further here. The likely candidates are how each view transform
-  handles a near-monochromatic red, and the Rec.709 luminance weight of red (0.21).
+  handles a near-monochromatic red, and the Rec.709 luminance weight of red (0.21). *Settled on 2026-12-22, and it was
+  neither:* the key stood above the set's ceiling, which casts a shadow in Cycles only. Under the ceiling
+  (`emergency@1.1.0`) the key alone is 0.98 of Three.js on the figure, in the same smoke
+  ([LIGHTING.md](LIGHTING.md#rigs-and-rooms)).
 - Classification: S08 is a **renderer** difference (in-scattering exists only in Cycles). The shaft model is a
   **Three.js approximation defect** (brightness independent of the light). S05 is not atmospheric.
 

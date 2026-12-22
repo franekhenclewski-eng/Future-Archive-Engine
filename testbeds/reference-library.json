@@ -188,13 +188,13 @@
     },
     {
       "id": "volumetric-corridor",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S04",
       "covers": ["corridor", "dark", "deep-atmosphere"],
       "renderers": ["threejs", "cycles"],
       "kind": "lookref",
-      "configHash": "f53eb8deb72d5e5e",
+      "configHash": "885325b8dfb38546",
       "limitations": ["Three.js shafts are cones unless the in-scattering pass is opted in (docs/ATMOSPHERE.md)."],
       "history": [
         {
@@ -206,48 +206,53 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-22",
+          "change": "The look moved to 1.2.0: its rig stands inside the room, so Cycles no longer loses the light behind a ceiling, a wall or a door (docs/LIGHTING.md, Rigs and rooms)."
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261222-140809",
         "quality": "preview",
-        "commit": "8c31f03",
-        "image": "docs/reference-scenes/reference-library.jpg",
+        "commit": "57eaec7",
+        "image": "docs/reference-scenes/rigs-in-room.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.004,
-              "lab": [3.63, 0.51, 1.38]
+              "luminance": 0.0033,
+              "lab": [2.95, 0.42, 1.03]
             },
             "figure": {
-              "luminance": 0.0128,
-              "lab": [11.13, 1.15, 3.9]
+              "luminance": 0.0117,
+              "lab": [10.37, 1.12, 3.84]
             },
             "set": {
-              "luminance": 0.0032,
-              "lab": [2.93, 0.43, 1.1]
+              "luminance": 0.0025,
+              "lab": [2.28, 0.33, 0.74]
             },
             "reflective": {
-              "luminance": 0.0019,
-              "lab": [1.7, 0.24, 0.35]
+              "luminance": 0.0015,
+              "lab": [1.37, 0.18, 0.18]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0033,
-              "lab": [2.99, 0.28, -0.14]
+              "luminance": 0.0045,
+              "lab": [4.03, 0.38, 0.43]
             },
             "figure": {
-              "luminance": 0.0055,
-              "lab": [4.93, 0.84, 1.03]
+              "luminance": 0.0116,
+              "lab": [10.26, 1.19, 2.92]
             },
             "set": {
-              "luminance": 0.0031,
-              "lab": [2.82, 0.23, -0.24]
+              "luminance": 0.0038,
+              "lab": [3.46, 0.29, 0.17]
             },
             "reflective": {
-              "luminance": 0.0041,
-              "lab": [3.75, 0.16, -0.99]
+              "luminance": 0.0044,
+              "lab": [3.98, 0.16, -0.9]
             }
           }
         }
@@ -255,14 +260,14 @@
     },
     {
       "id": "emergency-smoke",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S05",
       "covers": ["smoke-steam", "high-contrast"],
       "renderers": ["threejs", "cycles"],
       "kind": "lookref",
-      "configHash": "5dfc9dd56928153e",
-      "limitations": ["Three.js is about twice as bright as Cycles on this shot from the lighting, not the smoke (docs/ATMOSPHERE.md)."],
+      "configHash": "5fb9cc7910269778",
+      "limitations": ["The amber rim alone is 1.65 times as bright in Cycles as in Three.js (frame); the red key agrees since 2.0.0."],
       "history": [
         {
           "version": "1.0.0",
@@ -273,48 +278,53 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-22",
+          "change": "The look moved to 1.2.0: its rig stands inside the room, so Cycles no longer loses the light behind a ceiling, a wall or a door (docs/LIGHTING.md, Rigs and rooms)."
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261222-142708",
         "quality": "preview",
-        "commit": "8c31f03",
-        "image": "docs/reference-scenes/reference-library.jpg",
+        "commit": "57eaec7",
+        "image": "docs/reference-scenes/rigs-in-room.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0462,
-              "lab": [25.62, 8.54, 5.32]
+              "luminance": 0.0475,
+              "lab": [26, 8.67, 5.49]
             },
             "figure": {
-              "luminance": 0.0557,
-              "lab": [28.3, 9.88, 6.19]
+              "luminance": 0.0579,
+              "lab": [28.89, 10, 6.38]
             },
             "set": {
-              "luminance": 0.035,
-              "lab": [21.94, 6.5, 4.03]
+              "luminance": 0.0351,
+              "lab": [21.98, 6.62, 4.13]
             },
             "reflective": {
-              "luminance": 0.0232,
-              "lab": [17.07, 5.98, 3.27]
+              "luminance": 0.0272,
+              "lab": [18.89, 8.66, 4.86]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.022,
-              "lab": [16.5, 1.68, 2.7]
+              "luminance": 0.0426,
+              "lab": [24.53, 12.17, 8.66]
             },
             "figure": {
-              "luminance": 0.0208,
-              "lab": [15.92, 0.51, 1.26]
+              "luminance": 0.0464,
+              "lab": [25.68, 13.08, 8.63]
             },
             "set": {
-              "luminance": 0.0234,
-              "lab": [17.16, 2.93, 4.37]
+              "luminance": 0.0382,
+              "lab": [23.08, 10.96, 8.72]
             },
             "reflective": {
-              "luminance": 0.0204,
-              "lab": [15.71, 2.88, 4.22]
+              "luminance": 0.0352,
+              "lab": [22.01, 12.65, 9.76]
             }
           }
         }
@@ -440,14 +450,16 @@
     },
     {
       "id": "rim-steam-metal",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S08",
       "covers": ["rim", "smoke-steam", "metal", "deep-atmosphere"],
       "renderers": ["threejs", "cycles"],
       "kind": "lookref",
-      "configHash": "7252e3b3a8237faf",
-      "limitations": ["Steam veil: Three.js has no in-scattering unless opted in; with it the veil is too strong under authored falloff (docs/ATMOSPHERE.md)."],
+      "configHash": "931201f3cfb3eacd",
+      "limitations": [
+        "Steam veil: Three.js has no in-scattering unless opted in; with it the veil is too strong under authored falloff; since 2.0.0 both lamps glow in the steam at the top of the Cycles frame, so it is 3.2 times as bright as the Three.js frame (docs/ATMOSPHERE.md)."
+      ],
       "history": [
         {
           "version": "1.0.0",
@@ -458,48 +470,53 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-22",
+          "change": "The look moved to 1.2.0: its rig stands inside the room, so Cycles no longer loses the light behind a ceiling, a wall or a door (docs/LIGHTING.md, Rigs and rooms)."
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261222-140809",
         "quality": "preview",
-        "commit": "8c31f03",
-        "image": "docs/reference-scenes/reference-library.jpg",
+        "commit": "57eaec7",
+        "image": "docs/reference-scenes/rigs-in-room.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0178,
-              "lab": [14.29, 0.26, -2.47]
+              "luminance": 0.0177,
+              "lab": [14.21, 0.26, -2.73]
             },
             "figure": {
-              "luminance": 0.0192,
-              "lab": [15.04, 0.37, -2.59]
+              "luminance": 0.0182,
+              "lab": [14.51, 0.37, -2.67]
             },
             "set": {
-              "luminance": 0.0172,
-              "lab": [13.97, 0.22, -2.42]
+              "luminance": 0.0174,
+              "lab": [14.08, 0.21, -2.76]
             },
             "reflective": {
-              "luminance": 0.021,
-              "lab": [16.02, -0.07, -3.43]
+              "luminance": 0.0199,
+              "lab": [15.43, -0.15, -3.73]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0383,
-              "lab": [23.1, 0.33, -3.01]
+              "luminance": 0.0569,
+              "lab": [28.62, 0.38, -3.64]
             },
             "figure": {
-              "luminance": 0.0314,
-              "lab": [20.58, 0.28, -3.52]
+              "luminance": 0.0463,
+              "lab": [25.67, 0.31, -4.24]
             },
             "set": {
-              "luminance": 0.0411,
-              "lab": [24.04, 0.34, -2.84]
+              "luminance": 0.0612,
+              "lab": [29.73, 0.41, -3.45]
             },
             "reflective": {
-              "luminance": 0.0273,
-              "lab": [18.92, 0.12, -3.93]
+              "luminance": 0.0354,
+              "lab": [22.1, -0.02, -4.41]
             }
           }
         }
@@ -641,13 +658,13 @@
     },
     {
       "id": "industrial",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S11",
       "covers": ["industrial", "dark"],
       "renderers": ["threejs", "cycles"],
       "kind": "lookref",
-      "configHash": "e3f37a951279640d",
+      "configHash": "aa4100e81ac84c5f",
       "limitations": ["No industrial set exists: the corridor plant room with the industrial-dust look stands in for one."],
       "history": [
         {
@@ -659,48 +676,53 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-22",
+          "change": "The look moved to 1.2.0: its rig stands inside the room, so Cycles no longer loses the light behind a ceiling, a wall or a door (docs/LIGHTING.md, Rigs and rooms)."
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261222-142708",
         "quality": "preview",
-        "commit": "8c31f03",
-        "image": "docs/reference-scenes/reference-library.jpg",
+        "commit": "57eaec7",
+        "image": "docs/reference-scenes/rigs-in-room.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0422,
-              "lab": [24.39, 3.52, 8.44]
+              "luminance": 0.0371,
+              "lab": [22.69, 2.71, 6.83]
             },
             "figure": {
-              "luminance": 0.1101,
-              "lab": [39.59, 4.4, 7.58]
+              "luminance": 0.1134,
+              "lab": [40.15, 4.62, 8.16]
             },
             "set": {
-              "luminance": 0.0377,
-              "lab": [22.9, 3.46, 8.71]
+              "luminance": 0.032,
+              "lab": [20.85, 2.48, 6.78]
             },
             "reflective": {
-              "luminance": 0.1188,
-              "lab": [41.03, 4.86, 14.21]
+              "luminance": 0.1161,
+              "lab": [40.59, 4.65, 13.73]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0237,
-              "lab": [17.31, 0.44, 2.58]
+              "luminance": 0.031,
+              "lab": [20.45, 2.56, 6.57]
             },
             "figure": {
-              "luminance": 0.0521,
-              "lab": [27.32, -0.11, -1.19]
+              "luminance": 0.0823,
+              "lab": [34.46, 4.34, 8.01]
             },
             "set": {
-              "luminance": 0.0218,
-              "lab": [16.4, 0.51, 3.09]
+              "luminance": 0.0276,
+              "lab": [19.07, 2.35, 6.47]
             },
             "reflective": {
-              "luminance": 0.07,
-              "lab": [31.81, 3.02, 10.17]
+              "luminance": 0.0905,
+              "lab": [36.08, 5.41, 15.16]
             }
           }
         }

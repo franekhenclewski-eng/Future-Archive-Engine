@@ -269,7 +269,7 @@
       "id": "S04",
       "beat": "resolution",
       "duration": 1.3,
-      "description": "Lighting matrix, emergency rig (emergency@1.0.0): the same staging as every other shot of this testbed.",
+      "description": "Lighting matrix, emergency rig (emergency@1.1.0): the same staging as every other shot of this testbed.",
       "environment": {
         "template": "lab-interior",
         "params": {
@@ -334,7 +334,7 @@
         "duration": 0
       },
       "look": {
-        "lighting": "emergency@1.0.0",
+        "lighting": "emergency@1.1.0",
         "atmosphere": "clear@1.0.0",
         "grade": "cinematic-neutral@1.1.0"
       }

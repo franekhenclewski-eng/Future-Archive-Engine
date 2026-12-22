@@ -193,7 +193,9 @@ colour difference of S03's reflective region (ΔE 8.14 → 8.28). S04's figure (
 5.0.1 run of 2026-12-06 (`20261206-210449`, commit 8c31f03) and this one agree to the second decimal in every cell:
 twelve days of Stage III Part V and Part VI code did not move a reference scene. The reference check of this run against
 the library (M4) reports *matches* for all twelve scenes. The per-scene causes of the large ratios (S08 steam, S12 night
-exterior, S05 emergency light) are in [../REFERENCE_SCENES.md](../REFERENCE_SCENES.md) and unchanged.
+exterior, S05 emergency light) are in [../REFERENCE_SCENES.md](../REFERENCE_SCENES.md) and unchanged. (Since 2026-12-22
+S04, S05, S08 and S11 use looks whose rigs stand inside the room; their ratios are in that page's "Rigs inside the
+rooms", and the rows above are those of the older looks.)
 
 **X20 at a92e2de.** The lookref run of M13 (X20) (`20261221-054044`) gives every cell of the table above again, to the
 second decimal, and the reflective-region ΔE of every scene to the second decimal (S03 8.28); of its 3,959 report

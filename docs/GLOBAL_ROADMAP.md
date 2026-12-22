@@ -214,7 +214,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   ([ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md)). *Proposed* in addition for the global scope: a perceptual
   regression check on golden stills per set in CI (listed as open in [ROADMAP.md](ROADMAP.md)); every
   Three.js–Cycles difference closed, or accepted by the owner, per scene.
-- **Main risks.** Measured Three.js–Cycles differences (S05 key, S08 dense media, S10 sky dome, S12 fill;
+- **Main risks.** Measured Three.js–Cycles differences (S08 dense media, S10 sky dome, S12 fill;
   [ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md) A). CPU-only rendering at about 3 s per frame at final quality
   ([ROADMAP.md](ROADMAP.md)). Each Three.js upgrade can change shading and needs a look-dev comparison
   ([DEPENDENCIES.md](DEPENDENCIES.md)).
