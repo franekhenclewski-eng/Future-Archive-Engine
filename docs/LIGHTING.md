@@ -66,7 +66,10 @@ their 1.1.0 keeps every light below 2.9 m and inside the walls:
 | `backlight-rim` | both rims | 2.85 → 2.20 m | 1.30 → 0.74 m |
 
 The rims of `backlight-rim` stood inside the corridor, but 2.2 m to the side of a figure seen from 30° off: S08, a
-figure 1.4 m from a wall, lost one of them in Cycles. They now stand 1.5 instead of 2.6 m from the subject.
+figure 1.4 m from a wall, lost one of them in Cycles. They now stand 1.5 instead of 2.6 m from the subject. In a
+picture as tight as S08's that brings them from just outside the frame (1.04 of its half width) to inside it (0.75).
+The lamps themselves are never drawn, but in a dense medium Cycles shows a glow around each
+([REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)).
 
 Illuminance at the aim point, colour, lit circle and apparent source size stay. Two keys come in flatter (`emergency`
 60° instead of 70° up, `industrial` 50° instead of 58°), the other directions stay. The nearer light falls off faster,
