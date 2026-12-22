@@ -36,7 +36,6 @@ from acting import (  # noqa: E402  shared acting library (src/engines/cycles/bl
     press_hand,
     point_hand,
     ease,
-    window,
     idle2,
     bake_key,
 )
@@ -49,6 +48,11 @@ import sets  # noqa: E402
 
 OUT = os.path.abspath(os.path.join(HERE, '..', '..', '..', 'output', 'poc-character', 'blender'))
 FPS = 24
+
+
+def window(t, a, b, ramp):
+    """0 before a, eases to 1 over `ramp`, holds, eases back to 0 ending at b."""
+    return ease((t - a) / ramp) * (1 - ease((t - (b - ramp)) / ramp))
 
 
 def character(name, ident):

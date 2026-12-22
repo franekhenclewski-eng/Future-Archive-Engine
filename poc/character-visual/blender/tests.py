@@ -595,7 +595,10 @@ def test_press_reaches_low_key():
     c = {'cast': 'operator', 'height': 1.79, 'actions': [{'type': 'press', 'start': 0.4, 'target': three}]}
     head0 = (rig.matrix_world @ rig.pose.bones['head'].tail).copy()
     log = []
-    rc.act(rig, c, 0.9, log)  # the press moment (start + 0.5 s), full weight
+    t = 0.9  # the press moment (start + 0.5 s), full weight
+    gaze, scan, arm = rc.intent(rig, c, t)
+    rc.stand(rig, c, t, gaze, scan)
+    rc.use_hand(rig, c, t, arm, False, log)
     bpy.context.view_layer.update()
     ev = rig.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
     head1 = rig.matrix_world @ ev['head'].tail
