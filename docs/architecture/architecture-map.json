@@ -761,6 +761,13 @@
     },
     {
       "from": "engines/qc",
+      "to": "engines/character",
+      "kinds": [
+        "value"
+      ]
+    },
+    {
+      "from": "engines/qc",
       "to": "engines/editing",
       "kinds": [
         "type"
@@ -1385,10 +1392,11 @@
       "stages": [
         "I"
       ],
-      "contract": "1.3.0",
+      "contract": "1.4.0",
       "required": true,
       "dependsOn": {
         "audio": "^1.0.0",
+        "character": "^1.7.0",
         "editing": "^1.0.0",
         "models": "^1.0.0",
         "story": "^1.0.0"

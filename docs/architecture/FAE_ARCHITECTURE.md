@@ -171,6 +171,7 @@ flowchart LR
   engines_motion --> engines_physics
   engines_physics --> engines_character
   engines_qc --> engines_audio
+  engines_qc --> engines_character
   engines_qc -. type .-> engines_editing
   engines_qc -. type .-> engines_story
   engines_qc --> integrations_models

@@ -17,6 +17,7 @@ import type { RenderBackendName, RenderConfig } from '../../core/config.js';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import type { RendererSupport } from '../../core/look/manifest.js';
+import type { FootContactSummary } from '../../engines/character/index.js';
 import type { QualityName } from '../../engines/render/index.js';
 import type { RenderShotResult, RuntimeSession } from '../../engines/render/host/index.js';
 import type { CheckResult } from '../../engines/qc/index.js';
@@ -78,6 +79,8 @@ export interface BackendShotRecord {
   backend?: RenderBackendName;
   fallback?: string;
   cycles?: { identities: Record<string, string>; contactMaxMm?: number | null; warnings: string[] };
+  /** the shot's foot-contact measurement (docs/FOOT_CONTACT.md); the film check is the QC engine's `foot-contact` */
+  footContact?: FootContactSummary;
 }
 
 /**

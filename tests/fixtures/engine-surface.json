@@ -1989,7 +1989,7 @@
       }
     },
     "qc": {
-      "contract": "1.3.0",
+      "contract": "1.4.0",
       "entries": {
         "src/engines/qc/index.ts": [
           "AAC_AUDIO",
@@ -2020,6 +2020,7 @@
           "Finding",
           "FindingClass",
           "FlickerIndex",
+          "FootContactStates",
           "FramingIssue",
           "ImageLike",
           "KnownParityGap",
@@ -2082,6 +2083,8 @@
           "fidelity",
           "fireflies",
           "flickerIndex",
+          "footContactCheck",
+          "footContactIssues",
           "framingIssues",
           "gradeNoiseFloor",
           "grain",

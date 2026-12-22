@@ -8,6 +8,9 @@
  * (`downgrades`: pass when the tier is the only one; docs/production/adr/ADR-042-quality-downgrades-metadata.md), and
  * the film's opted-in `fae_*` tags are expected as the compose stage embedded them.
  *
+ * `foot-contact` reads what the render measured of every shot with characters (ShotState.footContact): over a limit of
+ * docs/FOOT_CONTACT.md, or not measured, is a fail.
+ *
  * The run's characters (src/pipeline/character-qc.ts): `character-contract` (the render stage's preparation record),
  * `continuity` (one identity per cast member over the run, with the models the render stage passed to the runtime) and,
  * only with FAE_CHARACTER_DETAIL=validation, `character-detail-plan` (the plan is added to the run's characters.json).
@@ -16,7 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { critiqueSpec } from '../../engines/story/index.js';
-import { runChecks, makePreviews, summarize, writeReport, type QcReport } from '../../engines/qc/index.js';
+import { footContactCheck, runChecks, makePreviews, summarize, writeReport, type QcReport } from '../../engines/qc/index.js';
 import { backendChecks } from '../backends.js';
 import { runShotQc, shotQcCheck } from '../shot-qc.js';
 import { needs, type RunContext } from '../run-context.js';
@@ -55,6 +58,8 @@ export async function qcStage(ctx: RunContext): Promise<QcReport> {
   });
   const shotErrors = spec.shots.filter((s) => (qShots[s.id]?.errors ?? 0) > 0).map((s) => s.id);
   checks.push(...backendChecks(spec, qShots));
+  // the feet of every shot with characters, whichever backend drew it (a reused shot's state keeps its measurement)
+  checks.push(footContactCheck(spec, qShots));
   // the run's characters: the render stage's preparation record, continuity across the shots with the models the render
   // stage passed to the runtime (never prepared again here), and in validation mode the character plan
   const characters = needs(ctx.characters, 'the character preparation');

@@ -86,7 +86,11 @@ export interface ShotQcContext {
 
 /** What these detectors cannot judge from pixels alone; every report lists these for a person to check. */
 export const NOT_AUTOMATED: ReadonlyArray<{ check: string; why: string; where: string }> = [
-  { check: 'intersections', why: 'penetration is a 3D property; only the contacts the runtime measures are checked', where: 'foot contact, grip and reach checks (production QC); look at the sheet' },
+  {
+    check: 'intersections',
+    why: 'penetration is a 3D property; intersections other than foot/floor (production QC: foot-contact) are not measured',
+    where: 'grip and reach checks; look at the sheet',
+  },
   { check: 'missing shadows', why: 'needs a shadow plate (frame without the character) to know a shadow should be there', where: 'parity shadow-plate renders; look at the sheet' },
   { check: 'reflections', why: 'whether a reflection is correct depends on the scene, not the image', where: 'renderer comparison (lookref reflective region); look at the sheet' },
   { check: 'materials', why: 'a material looks wrong only against its intended reference', where: 'material parity testbed; look at the sheet' },

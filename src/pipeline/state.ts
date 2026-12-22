@@ -8,6 +8,7 @@ import path from 'node:path';
 import { outDir } from '../core/paths.js';
 import { writeFileAtomic } from '../core/atomic-write.js';
 import type { RenderBackendName } from '../core/config.js';
+import type { FootContactSummary } from '../engines/character/index.js';
 import type { RenderShotResult } from '../engines/render/host/index.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
 
@@ -64,6 +65,11 @@ export interface ShotState {
     contactMaxMm: number | null;
     warnings: string[];
   };
+  /**
+   * how the feet of the shot's characters held on the ground, measured on the drawn body by the backend that drew the
+   * shot (docs/FOOT_CONTACT.md); absent: not measured, or a shot without characters
+   */
+  footContact?: FootContactSummary;
   /** set when the spec asked for another backend and the shot was drawn by Three.js instead */
   fallback?: string;
   /** the kept frames the shot was encoded from (absent: streamed) */

@@ -74,7 +74,7 @@ shot does not have, so every report lists them and the sheet is for a person to 
 
 | Item | Why not automated | Where it is measured instead |
 |---|---|---|
-| intersections | penetration is a 3D property | foot contact, grip fit and reach checks (runtime contact data, production QC) |
+| intersections other than foot/floor | penetration is a 3D property | grip fit and reach checks; feet against the floor are the production QC check `foot-contact` ([FOOT_CONTACT.md](FOOT_CONTACT.md)) |
 | missing shadows | needs a frame without the character | parity shadow-plate renders |
 | reflections (correctness) | depends on the scene | lookref's reflective region against Cycles |
 | materials | needs the intended reference | the material parity testbed |
