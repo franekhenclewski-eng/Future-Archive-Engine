@@ -48,7 +48,7 @@ How colour travels from a material or a light to the delivered file, in both ren
    pixel. Blender's Glare adds strength × the excess over the threshold. In the reference suite this was the largest
    cause of the look-mode gap (S01 set region Cycles/Three.js 0.27 → 0.77 with the `excess` model). ARCHIVE keeps
    UnrealBloom (its approved look); `tests/look.test.ts` pins the constant to the installed three source.
-7. **Post tracks (fixed in Cycles backend 0.9.0).** The Cycles post stage applies `post.flash`, `post.glitch` and
+7. **Post tracks (fixed in Cycles backend 0.10.0).** The Cycles post stage applies `post.flash`, `post.glitch` and
    `post.fade` frame by frame from the shot's tracks, at the times the Three.js runtime samples them and by the same
    math (`postControls`, `tests/cycles-post-tracks.test.ts`). A legacy shot with such a track takes them over a grade
    that changes nothing else (`NO_GRADE`); a shot without one is encoded as before. One difference stays: a flash also

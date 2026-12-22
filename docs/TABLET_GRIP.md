@@ -178,6 +178,10 @@ Operator, `tests/blender/acting_selftest.py` (`carry_upright`, `read_contact`; b
 `tests/cycles-acting-blender.test.ts`. The researcher's carry (`testbed-hybrid-control` S02) closes to 0 to 0.4 mm with
 the thumb 0.5 mm from the face.
 
+Rendered: `npx tsx src/cli/lookdev-cycles.ts testbed-tablet-grip preview S01:1 S02:1 S03:1` (Blender 5.0.1, 2026-12-22);
+sheet: [tablet-grip-p6.jpg](reference-scenes/tablet-grip-p6.jpg) (`read` above, `carry` below; Cycles, its panels
+brightened, beside the Three.js identity model).
+
 - In a walk the carried board swings with the arm, by 3 to 13° from plumb (the arm swings at its reduced share, as the
   contract asks): the 5° are for the hanging arm.
 - The top edge of the carried board lies in the crease of the knuckles, as the contract says, and is up to 5.0 mm inside
