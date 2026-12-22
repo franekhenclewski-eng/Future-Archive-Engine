@@ -13,7 +13,7 @@ export const manifest: EngineManifest = {
   inputs: ['fae.deformation.rig-export/1 (bones and rest matrices of a generated body)', 'interaction objects and grasp plans (character engine)'],
   outputs: ['fae.motion.track/1 (per-frame bone matrices, contacts, attachments, stage records)', 'output/_motion/<scenario>/…'],
   dependsOn: {
-    character: '^1.7.0',
+    character: '^2.0.0',
     physics: '^1.0.0',
     deformation: '^2.0.0',
   },

@@ -105,7 +105,7 @@
       }
     },
     "character": {
-      "contract": "1.7.0",
+      "contract": "2.0.0",
       "entries": {
         "src/engines/character/index.ts": [
           "AppearanceLightSpec",
@@ -130,10 +130,8 @@
           "Digit",
           "DigitContact",
           "FOOT_CONTACT_LIMITS",
-          "FootContactResult",
           "FootContactSample",
           "FootContactSummary",
-          "FootSample",
           "GEAR",
           "GENERATED_HEIGHT_TOLERANCE",
           "GeneratedBodyRef",
@@ -211,7 +209,6 @@
           "lookApprovalKey",
           "manifest",
           "measureContact",
-          "measureFootContact",
           "nearestFace",
           "penetrationOf",
           "planInputs",

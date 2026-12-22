@@ -12,7 +12,7 @@ export const manifest: EngineManifest = {
   inputs: ['ProductionSpec shot', 'quality profile'],
   outputs: ['output/<id>/shots/<shot>.mp4 (intermediate)', 'stills PNG', 'runtime inspection data (framing)'],
   dependsOn: {
-    character: '^1.0.0',
+    character: '^2.0.0',
   },
   required: true,
   config: [],

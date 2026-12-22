@@ -15,7 +15,7 @@ export const manifest: EngineManifest = {
   inputs: ['PhysicsWorldSpec (JSON)', 'generated body report and skeleton (character engine)', 'fae.physics.dressed-poses/1 (dressed character export)'],
   outputs: ['output/_physics/<id>/<fingerprint>/result.json', 'qc.json', 'diagnostics (SVG)', 'output/_physics/garment/<character>/<pose>.<fingerprint>.json'],
   dependsOn: {
-    character: '^1.5.0',
+    character: '^2.0.0',
   },
   required: false,
   config: ['FAE_PHYSICS_CACHE (off = always re-simulate)', 'FAE_GARMENT_PHYSICS (disabled | preview | validation; default disabled)'],

@@ -14,7 +14,7 @@ export const manifest: EngineManifest = {
   outputs: ['intermediate shot MP4 (same format as the Three.js backend)', 'scene.json contract, set.glb, render report'],
   dependsOn: {
     render: '^1.1.0',
-    character: '^1.1.0',
+    character: '^2.0.0',
   },
   required: false,
   config: ['config/render.json', 'FAE_CYCLES', 'FAE_BLENDER', 'FAE_CYCLES_DEVICE', 'FAE_CINEMATIC_IDENTITIES'],

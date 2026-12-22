@@ -13,7 +13,7 @@ export const manifest: EngineManifest = {
   outputs: ['projects/<id>/project.json (draft spec)', 'validation issues', 'critique and scores', 'script text'],
   dependsOn: {
     render: '^1.0.0',
-    character: '^1.0.0',
+    character: '^2.0.0',
     audio: '^1.0.0',
   },
   required: true,

@@ -13,7 +13,7 @@ export const manifest: EngineManifest = {
   outputs: ['output/<id>/qc/report.json + report.md', 'preview frames and contact sheet'],
   dependsOn: {
     audio: '^1.0.0',
-    character: '^1.7.0',
+    character: '^2.0.0',
     editing: '^1.0.0',
     story: '^1.0.0',
     models: '^1.0.0',

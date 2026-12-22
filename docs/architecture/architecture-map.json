@@ -1182,7 +1182,7 @@
       "required": true,
       "dependsOn": {
         "audio": "^1.0.0",
-        "character": "^1.0.0",
+        "character": "^2.0.0",
         "render": "^1.0.0"
       },
       "activation": {
@@ -1203,7 +1203,7 @@
       "contract": "1.6.0",
       "required": true,
       "dependsOn": {
-        "character": "^1.0.0"
+        "character": "^2.0.0"
       },
       "activation": {
         "switch": "always",
@@ -1221,7 +1221,7 @@
         "I",
         "II"
       ],
-      "contract": "1.7.0",
+      "contract": "2.0.0",
       "required": true,
       "dependsOn": {
         "render": "^1.0.0"
@@ -1252,7 +1252,7 @@
       "contract": "1.2.0",
       "required": false,
       "dependsOn": {
-        "character": "^1.1.0",
+        "character": "^2.0.0",
         "render": "^1.1.0"
       },
       "activation": {
@@ -1273,7 +1273,7 @@
       "contract": "1.1.0",
       "required": false,
       "dependsOn": {
-        "character": "^1.5.0"
+        "character": "^2.0.0"
       },
       "activation": {
         "switch": "run-mode",
@@ -1311,7 +1311,7 @@
       "contract": "1.0.0",
       "required": false,
       "dependsOn": {
-        "character": "^1.7.0",
+        "character": "^2.0.0",
         "deformation": "^2.0.0",
         "physics": "^1.0.0"
       },
@@ -1333,7 +1333,7 @@
       "contract": "2.2.0",
       "required": false,
       "dependsOn": {
-        "character": "^1.5.0",
+        "character": "^2.0.0",
         "deformation": "^2.0.0",
         "motion": "^1.0.0",
         "physics": "^1.0.0"
@@ -1356,7 +1356,7 @@
       "contract": "1.1.0",
       "required": true,
       "dependsOn": {
-        "character": "^1.0.0",
+        "character": "^2.0.0",
         "models": "^1.0.0",
         "render": "^1.0.0"
       },
@@ -1399,7 +1399,7 @@
       "required": true,
       "dependsOn": {
         "audio": "^1.0.0",
-        "character": "^1.7.0",
+        "character": "^2.0.0",
         "editing": "^1.0.0",
         "models": "^1.0.0",
         "story": "^1.0.0"
