@@ -234,9 +234,13 @@ def sole_samples():
             highest = max(highest, *(abs(p[1] - floor) for p in pts))
             P = [local(p) for p in pts]
             for i in range(0, len(P), 2):
-                assert (P[i].x - P[i + 1].x) * inner > 0.02, f'{s} {k}: medial and lateral are not {i}, {i + 1}'
+                width = (P[i].x - P[i + 1].x) * inner  # the heel is round: its two vertices are the ones at the pivot
+                assert width > (0.001 if k == 'heel' else 0.05), f'{s} {k}: medial and lateral ({i}, {i + 1}) are {width * 1000:.1f} mm apart'
             if len(P) == 4:
                 assert min(-P[2].y, -P[3].y) > max(-P[0].y, -P[1].y), f'{s} {k}: the rear pair is not first'
+        pivot = local(smp[s]['heel'])
+        away = max(math.hypot(p.y - pivot.y, p.z - pivot.z) for p in map(local, sole['heel']))
+        assert away < 0.005, f'{s} heel: {away * 1000:.1f} mm from the heel-strike pivot'
         longest = max(longest, -local(sole['toe'][2]).y + local(sole['heel'][0]).y)
         assert smp[s]['edges'] == {'medial': sole['toe'][0], 'lateral': sole['toe'][1]}, s
     # every followed vertex lies under the boot (its tread is flat to a millimetre)

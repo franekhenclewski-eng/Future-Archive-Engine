@@ -24,6 +24,7 @@ import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contrac
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { paths } from '../src/core/paths.js';
+import { actionWeight } from '../src/engines/character/gait/params.js';
 import { characters, type ShotPlans } from '../src/engines/character/index.js';
 import { build, THREE } from './helpers/character-harness.js';
 
@@ -183,21 +184,17 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     const apart: number[] = [];
     b.drawn.operator.head.forEach((h, f) => {
       const t = f / b.fps;
-      const { root, heading, walking } = frames[f];
-      // the head's turn while the look holds at full weight; before it starts and after it ends the head faces ahead
-      if (t >= look.start + 0.4 && t <= look.end - 0.4) {
-        const want = (Math.atan2(target[0] - root[0], target[2] - root[2]) - heading) * deg;
-        expect(walking).toBe(true);
-        expect(Math.abs(h.yaw - want), `frame ${f}: ${h.yaw.toFixed(1)} for ${want.toFixed(1)} degrees`).toBeLessThanOrEqual(3);
-        apart.push(h.yaw - threeYaw[f]);
-      } else if (t >= 0.8 && t <= look.start) expect(Math.abs(h.yaw), `frame ${f}`).toBeLessThanOrEqual(3);
+      const { root, heading, speed } = frames[f];
+      if (speed < 0.35) return expect(actionWeight(look, t)).toBe(0); // the idle before and after the walk sways the head by itself
+      const want = (Math.atan2(target[0] - root[0], target[2] - root[2]) - heading) * deg;
+      const weight = actionWeight(look, t);
+      // the head turns to its target by the weight of the action: before it, on the way there, held, on the way back and after it
+      expect(Math.abs(h.yaw - weight * want), `frame ${f}: ${h.yaw.toFixed(1)} for ${(weight * want).toFixed(1)} degrees`).toBeLessThanOrEqual(3);
+      if (weight === 1) apart.push(h.yaw - threeYaw[f]);
     });
     expect(apart.length).toBeGreaterThan(20);
     // the head of the Three.js rig keeps the swing of the chest, up to 3.4 degrees around the target, in step with the walk
     expect(Math.sqrt(apart.reduce((m, a) => m + a * a, 0) / apart.length), `degrees from the Three.js head: ${apart.map((a) => a.toFixed(1)).join(' ')}`).toBeLessThanOrEqual(3);
-    // no pop on the way there and back
-    const steps = b.drawn.operator.head.slice(1).map((h, i) => Math.abs(h.yaw - b.drawn.operator.head[i].yaw));
-    expect(Math.max(...steps)).toBeLessThan((60 / 0.4 / b.fps) * 1.6);
   }, 960_000);
 
   it('a seated character sits on the seat with its soles on the floor, in every frame', () => {
