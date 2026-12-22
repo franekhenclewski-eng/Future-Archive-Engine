@@ -156,14 +156,36 @@ The change sits in the head, survives without bounce light, and is largest on th
 sheet below (S02 frame 30, head crop ×3: Cycles 4.5.17, Cycles 5.0.1, the signed luminance difference ×20 with red
 where 5.0.1 is darker and green where it is brighter, and Three.js): on 5.0.1 the small bright points seen in the
 visor merge into a softer, dimmer band and the top of the glossy helmet dome is darker; the suit below the neck ring
-differs only by sampling noise (red and green speckle of both signs). Which change of Blender 5.0 does this is not
-identified (it would need a Blender-side probe of the helmet materials, which this package does not own); the
-classification is: a difference of the production Blender version, not of Part VI code, so the gaps are re-recorded
-with that cause and nothing is fixed. The Three.js side of every head gap is the cause recorded before (unoccluded
-hemisphere and probe ambient; the `noambient` experiment of M1 brings S01's renderer head ratio to 1.003; S02's falls to
-0.304, so the walking figure's head is lit almost only by that ambient in Three.js).
+differs only by sampling noise (red and green speckle of both signs). The classification at the time: a difference of
+the production Blender version, not of Part VI code, so the gaps were re-recorded with that cause. The Three.js side of
+every head gap is the cause recorded before (unoccluded hemisphere and probe ambient; the `noambient` experiment of M1
+brings S01's renderer head ratio to 1.003; S02's falls to 0.304, so the walking figure's head is lit almost only by that
+ambient in Three.js).
 
 ![S02 head: Cycles 4.5.17, Cycles 5.0.1, their difference, Three.js](renderers/s02-head-4517-501.jpg)
+
+**The cause: the noise pattern of 16 samples** (2026-12-22, S02 frame 30, preview profile, both Blenders on one scene
+contract; mean linear light over the pixels of the visor, the helmet shell and the whole head). The visor's light is a
+few small bright reflections, which 16 samples hit or miss and the denoiser then spreads or removes:
+
+| | Visor | Shell | Head |
+|---|---|---|---|
+| converged (2048 samples, no denoiser), 5.0.1 / 4.5.17 | 1.031 | 0.998 | 1.007 (display values 0.999) |
+| preview, each version's own default pattern, same seed | 1.246 | 0.946 | 1.071 |
+| preview, both on blue noise, 3 seeds | 1.009 to 1.020 | 0.993 to 1.011 | 0.995 to 1.020 |
+| preview, both on Sobol, 3 seeds | 1.013 to 1.058 | 0.983 to 1.003 | 0.984 to 1.018 |
+| 4.5.17 against itself, 6 seeds, largest over smallest | 2.38 | 1.05 | 1.26 |
+| 5.0.1 against itself, 6 seeds, largest over smallest | 1.41 | 1.09 | 1.06 |
+
+Both versions converge to the same picture, and they agree at 16 samples too once they draw the same noise pattern. Their
+default differs: of all scene, light, camera and view-layer settings the adapter leaves alone, `cycles.sampling_pattern` is
+the only one that affects this frame (`AUTOMATIC`, which is blue noise at 16 samples, in 4.5.17; `TABULATED_SOBOL` in
+5.0.1). At 256 samples the visor's gap is 1.10; a plain material in place of the visor's takes it to 1.001, a plain shell
+leaves it at 1.10, and the shell itself agrees within 1.5 %, so no material of ours is wrong. The head ratio of a single
+preview frame is therefore uncertain by about a quarter on 4.5.17, whichever way it falls: the 0.868 above was one seed.
+`render_contract.configure` now names the pattern (`TABULATED_SOBOL`, what production already draws on 5.0.1, so no pixel
+changes there), and a change of Blender cannot change it again (`tests/cycles-blender5.test.ts`). For a comparison of
+heads between versions or renderers, use the `final` profile or several seeds.
 
 ### 4.2 Reference scenes, Blender 4.5.17 and 5.0.1
 
@@ -423,7 +445,7 @@ What cannot be done here, or is not done by either backend (the full list is
 - **What Cycles does not get from the contract:** the S10 exterior sky dome is not exported; the sets' additive haze
   cones, glow sprites and particles are Three.js only; no image-based lighting from an HDRI and no light linking in the
   contract (neither backend uses them). The per-frame post tracks (`post.flash`, `post.glitch`, `post.fade`) are
-  applied to Cycles frames by the shared post stage since backend 0.9.0.
+  applied to Cycles frames by the shared post stage since backend 0.10.0.
 - **Hair is not compared.** Production characters wear catalogue hair cards; the hair system is not used by any
   production workflow, and no hair appears in a parity pair.
 - **The Blender 5.0.1 visor change is classified, not explained to a line of Blender code** (§4.1).

@@ -7,6 +7,7 @@
  * not run. Now every script reads F-curves only through anim_compat.py, and this file runs, when Blender is
  * installed:
  *   - tests/blender/anim_compat.py: the helper on slotted and empty actions and without is_action_layered (no assets);
+ *   - render_contract.configure: the sampling pattern is the adapter's, not the default of the Blender (no assets);
  *   - the PoC tests that walk a character with the PoC's own planner (poc/character-visual/blender/locomotion_v1.py,
  *     which reads F-curves) and run the parity passes (poc/character-visual/blender/tests.py; needs the MakeHuman
  *     assets);
@@ -71,6 +72,20 @@ describe.skipIf(!blender)('cycles adapter on the production Blender', () => {
     for (const t of ['keyed_object_curves_are_live', 'scene_exposure_curve', 'only_the_assigned_slot', 'empty_and_missing', 'without_the_layered_flag'])
       expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
     expect(out).toContain('FAE_ANIM_COMPAT OK 5/5');
+    expect(status).toBe(0);
+  }, 120_000);
+
+  it('names the sampling pattern, whose default differs between Blender 4.5 and 5.0', () => {
+    const contract = { width: 108, height: 192, fps: 30, frames: 1, seed: 1, samples: [{ frame: 0, exposure: 1 }] };
+    const lines = [
+      `import json, sys; sys.dont_write_bytecode = True; sys.path.insert(0, ${JSON.stringify(PY_DIR)})`,
+      'import bpy, render_contract as rc; cy = bpy.context.scene.cycles',
+      "cy.sampling_pattern = 'BLUE_NOISE'  # what 4.5 draws 16 samples with",
+      `rc.configure(json.loads(${JSON.stringify(JSON.stringify(contract))}), json.loads(${JSON.stringify(JSON.stringify(profileFor(cfg, 'preview').spec))}))`,
+      "print('FAE_PATTERN', cy.sampling_pattern)",
+    ];
+    const { status, out } = run(['--python-expr', lines.join('\n')], 110_000);
+    expect(out, out.slice(-3000)).toContain('FAE_PATTERN TABULATED_SOBOL');
     expect(status).toBe(0);
   }, 120_000);
 

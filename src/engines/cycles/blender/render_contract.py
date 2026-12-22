@@ -556,6 +556,9 @@ def configure(contract, profile):
     sc.frame_start, sc.frame_end = 1, contract['frames']
     cy = sc.cycles
     cy.samples = profile['samples']
+    # by name, as its default differs between the Blenders the adapter accepts (4.5 draws few samples as blue noise, 5.0 as
+    # Sobol): at 16 samples that moved the light of a helmet's visor by a quarter (docs/production/RENDERERS.md §4.1)
+    cy.sampling_pattern = 'TABULATED_SOBOL'
     cy.use_adaptive_sampling = profile['adaptiveThreshold'] > 0
     if profile['adaptiveThreshold'] > 0:
         cy.adaptive_threshold = profile['adaptiveThreshold']
