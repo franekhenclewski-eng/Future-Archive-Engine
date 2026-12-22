@@ -147,6 +147,8 @@ const RUNNERS = {
   flight: [0.2, 0.41],
   /** share of the distance the pelvis covers in a stance that lies ahead of it at landing */
   ahead: [0.252, 0.354],
+  /** largest flexion of the knee of a planted leg, degrees */
+  stanceKnee: 59.9,
 } as const;
 
 describe.each(BODIES)('the run of %s', (id) => {
@@ -156,6 +158,7 @@ describe.each(BODIES)('the run of %s', (id) => {
     (metres) => {
       const b = body(id);
       const g = go(b, 'run', { x: 0, y: -metres, heading: 0 });
+      const axes = jointAxes(b.skel);
       const drift = pivotDrift(b, g);
       expect(drift.mm, drift.at).toBeLessThanOrEqual(1);
       expect(sink(b, g)).toBeLessThan(5);
@@ -190,10 +193,13 @@ describe.each(BODIES)('the run of %s', (id) => {
         const flight = (s.land - Math.max(s.lift, steps[s.index - 1].lift, ...steps.filter((q) => q.index > s.index && q.lift < s.land).map((q) => q.lift))) / (s.land - from);
         expect(flight).toBeGreaterThanOrEqual(RUNNERS.flight[0]);
         expect(flight).toBeLessThanOrEqual(RUNNERS.flight[1]);
-        // how far ahead of the hips the foot is planted (the point under its ankle), against what the hips cover until
-        // it lifts again
         const off = steps.find((q) => q.index > s.index && q.side === s.side);
         if (!off || off.pace < 1) continue;
+        const planted = g.world.filter((_, f) => f >= s.land * FPS && f <= off.lift * FPS);
+        const flexions = planted.map((w) => measureJoint(b.skel, w, axes.get(`shin.${s.side}`)!).flex);
+        expect(Math.max(...flexions), `stance knee after step ${s.index}`).toBeLessThanOrEqual(RUNNERS.stanceKnee);
+        // how far ahead of the hips the foot is planted (the point under its ankle), against what the hips cover until
+        // it lifts again
         const landing = along(s.land);
         const ahead = (landing - s.to.y) / (landing - along(off.lift));
         expect(ahead, `step ${s.index}`).toBeGreaterThanOrEqual(RUNNERS.ahead[0]);

@@ -38,7 +38,7 @@ const { TURN_PAIR_GAPS, swingTime, turnSwingTime } = gaitParams;
  */
 export const GAITS: Record<gaitParams.GaitKind, GaitParams> = {
   ...gaitParams.GAITS,
-  run: { ...gaitParams.GAITS.run, stepRatio: 0.92, doubleSupport: -0.35, toeOff: 50, heelStrike: 20, bob: 0.1 },
+  run: { ...gaitParams.GAITS.run, stepRatio: 0.92, doubleSupport: -0.35, toeOff: 50, heelStrike: 20, bob: 0.085 },
 };
 /** The share of its stance a run covers before the pelvis is over the foot (the same runners: 0.25–0.35, median 0.31). */
 export const RUN_LANDING_AHEAD = 0.31;

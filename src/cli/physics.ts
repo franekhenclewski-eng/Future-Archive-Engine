@@ -478,7 +478,7 @@ async function feet(): Promise<number> {
       const checks = footChecks(w.world, run, walk.feet, walk.tracks);
       const partDriftM = partDrift(walk.part, run.result.samples);
       console.log(`   ${run.label.padEnd(9)} ${checks.map((k) => `${k.id} ${k.status} ${k.measured}`).join(' | ')} | part on the belt drifts ${(partDriftM * 1000).toFixed(3)} mm`);
-      if (i === 1 && (checks.some((k) => k.status === 'fail') || partDriftM > 0.001)) failed++;
+      if (i === 1 && (checks.some((k) => k.status === 'fail') || run.p02.status === 'fail' || partDriftM > 0.001)) failed++;
       return { ...row, checks, partDriftM };
     });
     out.push({

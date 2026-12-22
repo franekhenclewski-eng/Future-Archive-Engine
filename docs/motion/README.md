@@ -122,9 +122,10 @@ are taken over 1/30 s, one frame of a track. Each bound is the most extreme valu
 
 | Measure | 31 runners at 2.5 m/s: min / median / max | Bound in the test | e2e-01 | e2e-02 | e2e-03 |
 |---|---|---|---|---|---|
-| hip joint, largest height change in 1/30 s | 27.1 / 35.6 / 42.4 mm | ≤ 42.4 mm | 31.1 | 31.8 | 27.7 |
-| knee flexion, largest change in 1/30 s | 18.2° / 21.8° / 25.0° | ≤ 25.0° | 16.9° | 16.8° | 18.3° |
-| pelvis height range within a step, share of the stature | 4.02 % / 5.17 % / 6.82 % (68–124 mm) | 4.02–6.82 % | 90–97 mm | 98–102 mm | 75–80 mm |
+| hip joint, largest height change in 1/30 s | 27.1 / 35.6 / 42.4 mm | ≤ 42.4 mm | 27.2 | 27.8 | 24.1 |
+| knee flexion, largest change in 1/30 s | 18.2° / 21.8° / 25.0° | ≤ 25.0° | 16.2° | 16.0° | 17.6° |
+| knee of the planted leg, largest flexion | 30.3° / 43.1° / 59.9° | ≤ 59.9° | 58.4° | 58.2° | 57.9° |
+| pelvis height range within a step, share of the stature | 4.02 % / 5.17 % / 6.82 % (68–124 mm) | 4.02–6.82 % | 76–82 mm | 82–86 mm | 63–68 mm |
 | steps per minute | 144 / 161 / 184 | 144–184 | 165 | 157 | 178 |
 | share of the time in flight | 0.20 / 0.27 / 0.41 | 0.20–0.41 | 0.35 | 0.35 | 0.35 |
 | share of the stance ahead of the pelvis at landing | 0.252 / 0.309 / 0.354 | 0.252–0.354 | 0.28 | 0.27 | 0.28 |
@@ -134,10 +135,10 @@ The paper's own table 4 gives a stride of 1.86 ± 0.11 m at 80.8 ± 4.6 strides 
 cadence agrees with. The bodies run at 2.18, 2.26 and 2.04 m/s (Froude 0.6). The runners are 1.63–1.87 m tall; the
 range is scaled by stature because e2e-02 (1.93 m) and e2e-03 (1.53 m) lie outside that.
 
-**Not met, and not a bound of the test:** the stance knee bends to 63–64° at full pace, where the runners' largest stance flexion is
-30–60° (median 43°). A track's ankle may dorsiflex 20° (`JOINT_LIMITS`; the runners reach 18–29°) and a leg may reach
-98.5 % of its length, so the hips have to stay lower than a runner's and the knee takes up the difference. The run is a
-validation gait and is used by no scenario.
+**Near the edge of the range:** the planted knee bends 58°, more than most of the runners' (95 % of their legs stay under
+53°). A track's ankle may dorsiflex 20° (`JOINT_LIMITS`; the runners reach 18–29°), so the heel rises early and the knee
+takes up the difference. The hips sink 0.085 of a leg length into each stance: with 0.1 the knee reached 63°, and with
+0.08 the pelvis of e2e-03 moves less than any runner's. The run is a validation gait and is used by no scenario.
 
 ### The walk on the ragdoll
 
@@ -459,9 +460,9 @@ strategy, a raised approach arc, a bend at the place (all 1.1.0), or a cup raise
 
 ## Limits (not claimed)
 
-- **Little reference data.** Gaits are procedural. The run stays inside ranges observed on 31 runners, except for its
-  stance knee (63–64° against 30–60°, [The run](#the-run)). Motion QC was compared with one captured person walking and
-  running; the thresholds for reach, touch, objects and sole depth could not be judged and stay provisional.
+- **Little reference data.** Gaits are procedural. The run stays inside ranges observed on 31 runners, its planted
+  knee near the upper end (58° of at most 60°, [The run](#the-run)). Motion QC was compared with one captured person
+  walking and running; the thresholds for reach, touch, objects and sole depth could not be judged and stay provisional.
 - **No dynamics.** Balance is a static support-polygon check. Grip forces are a friction estimate, not a
   simulation. Nothing in the reference scenario is `physically-simulated`.
 - **Primitives.** Pick, place and carry are implemented end to end. Pass, push, pull, support, door, drawer, button
