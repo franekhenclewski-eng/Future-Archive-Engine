@@ -238,7 +238,7 @@ garment QC check stops passing. Four values differ from the run with the stack o
 | C5 value (limit 0.02) | engine 0.5.0 | engine 0.6.0 |
 | --- | --- | --- |
 | e2e-02 `sit`, inner layer through outer layer | 0.0231 (fails) | 0.0242 (fails) |
-| e2e-01 (field) `overhead` poke-through | 0.0066 | 0.0132 |
+| e2e-01-helmet `overhead` poke-through | 0.0066 | 0.0132 |
 | e2e-03 `walk` poke-through | 0 | 0.0056 |
 | e2e-02 `overhead`, inner layer through outer layer | 0.0018 | 0.0024 |
 
