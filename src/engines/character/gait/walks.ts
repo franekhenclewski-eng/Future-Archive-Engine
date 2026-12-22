@@ -11,7 +11,6 @@
  * targets over the last FACING_LEAD seconds, both only as fast as the planted feet allow (hipTwistMax): the start blend
  * is lengthened, and the part of the final turn that the two closing steps cannot take is left to turn steps after them.
  */
-import { standActing } from './acting.js';
 import { DEG, clamp, headingTo, smoother, wrap } from './frame.js';
 import type { FootContext } from './foot.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
@@ -19,6 +18,7 @@ import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params
 import { bodyTurn, cleanPolyline, cornerStops, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
 import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile } from './profile.js';
+import { reportUnplanned, standSitting, type Sit } from './sitting.js';
 import { FACING_LEAD, facing, meanFootYaw, turnInPlace, turnIntoWalk, turningActions } from './standing.js';
 import { fitSteps, issue, restore, scheduleWalk, snapshot, standsBehind, type Builder, type WalkPhase } from './steps.js';
 import { pointKey, type Drawer, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
@@ -46,6 +46,7 @@ export interface Draft {
   input: PlanInput;
   b: Builder;
   turning: ReturnType<typeof turningActions>;
+  sits: Sit[];
   origin: V3;
   walks: WalkState[];
   heading: HeadingPiece[];
@@ -91,6 +92,7 @@ export function pelvisInputs(d: Draft): PelvisInputs {
     cycle: (t) => cycleOf(d, t),
     acting: d.input.acting,
     kneels: d.b.kneels,
+    sits: d.b.sits,
   };
 }
 
@@ -515,7 +517,7 @@ export function planWalks(d: Draft, repair: boolean): void {
       const start = i === 0 ? Math.max(w.start, cursor) : cursor;
       const points = pts.map((p) => [p[0], pos[1], p[2]] as V3);
       points[0] = pos;
-      standActing(b, d.heading, input, pos, cursor, start, false, demand);
+      standSitting(b, d.heading, input, d.sits, pos, cursor, start, false, demand);
       const legPace = pace.filter((p) => p.at > from && p.at < first).map((p) => ({ at: p.at - from, speed: p.speed }));
       planLeg(d, { points, walkStart: w.start, legacyLength, authoredSpeed: speedAt(from), pace: legPace, arrival, last: i === legs.length - 1, start, next }, repair);
       const ws = d.walks[d.walks.length - 1];
@@ -524,5 +526,6 @@ export function planWalks(d: Draft, repair: boolean): void {
       demand = ws.demand;
     });
   }
-  standActing(b, d.heading, input, pos, cursor, input.horizon, true, demand);
+  standSitting(b, d.heading, input, d.sits, pos, cursor, input.horizon, true, demand);
+  reportUnplanned(b, d.sits, cursor);
 }
