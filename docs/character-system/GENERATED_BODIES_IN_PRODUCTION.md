@@ -61,6 +61,7 @@ keys and identity assets as before (`tests/cast-body.test.ts`).
      not matter here. Any other body, and one whose generation did not finish, is generated again in the same directory.
      The log and preflight (`characters.bodies`) say why. `inspectGeneratedBody` applies the rule without starting
      Blender, so without a usable Blender a run stops instead of using a body made from something else.
+   - Aborting the run stops the Blender that generates. A stopped generation leaves no result to reuse.
    - It **refuses a body that fails C1 or C4**.
    - It reports a C10 failure but does not refuse it, because C10 is judged relative to the base asset
      (DEFORMATION.md).

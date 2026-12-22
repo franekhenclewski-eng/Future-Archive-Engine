@@ -94,8 +94,11 @@ export function inspectGeneratedBody(member: { id: string; body: string }): Gene
   };
 }
 
-/** Every generated body of the cast, generated when a run may not use what is on disk. */
-export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger): Promise<GeneratedBodyRef[]> {
+/**
+ * Every generated body of the cast, generated when a run may not use what is on disk. `signal` stops the generation in
+ * flight; the abort reason is thrown, and what it had written is not reused.
+ */
+export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger, signal?: AbortSignal): Promise<GeneratedBodyRef[]> {
   const out: GeneratedBodyRef[] = [];
   for (const m of spec.cast) {
     if (!m.body) continue;
@@ -106,7 +109,7 @@ export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger):
       log?.info('generating body for cast member', { cast: m.id, spec: m.body, request: ref.requestHash, because: found.because });
       const json = JSON.parse(fs.readFileSync(path.resolve(paths.root, m.body), 'utf8'));
       // a result of the same request without body.blend (made before the builder needed it) is regenerated
-      report = await generateBody(json, { specFile: m.body, outDir: ref.dir, views: false, force: fs.existsSync(ref.blend) ? false : 'no body.blend beside it', log });
+      report = await generateBody(json, { specFile: m.body, outDir: ref.dir, views: false, force: fs.existsSync(ref.blend) ? false : 'no body.blend beside it', log, signal });
       if (!fs.existsSync(ref.blend)) throw new Error(`cast "${m.id}": generation of ${m.body} wrote no body.blend in ${ref.dir}`);
     }
     const refused = refusingGates(report);

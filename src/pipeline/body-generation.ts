@@ -161,6 +161,8 @@ export async function generateBody(
     force?: boolean | string;
     log?: Logger;
     env?: NodeJS.ProcessEnv;
+    /** stops the Blender that generates: the abort reason is thrown, and nothing is left to reuse */
+    signal?: AbortSignal;
     provider?: string;
     index?: string;
   } = {},
@@ -200,10 +202,12 @@ export async function generateBody(
     const run = await runBlender(install.path, script, [reqFile, dir], {
       env: cs.providerEnv(provider, opts.env),
       timeoutMs: 30 * 60_000,
+      signal: opts.signal,
       onLine: (l) => {
         if (l.startsWith('FAE_')) opts.log?.info(l);
       },
     });
+    if (run.aborted) opts.signal!.throwIfAborted();
     const err = run.lines.find((l) => l.startsWith('FAE_GEN_ERROR'));
     if (run.code !== 0 || !fs.existsSync(resultFile)) throw new Error(`body generation failed (exit ${run.code}): ${err ?? run.lines.slice(-8).join(' | ')}`);
   }

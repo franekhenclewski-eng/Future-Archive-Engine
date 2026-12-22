@@ -1,11 +1,11 @@
 /**
  * Which generated body a production uses, and what the drawn character says of it (src/pipeline/generated-bodies.ts,
  * src/pipeline/body-generation.ts, src/engines/character/cast.ts): docs/architecture/CROSS_STAGE_WEAKNESSES.md W12 and
- * W21–W24.
+ * W21–W24, and the abort of what runs before a shot (W28).
  *
  * Before: a production used any body whose body.blend and report.json existed, whatever it was made from; a changed
- * MakeHuman file or MPFB add-on reused the old body everywhere; a body generated again moved no key downstream of it; and
- * the keys depended on where the output directory was.
+ * MakeHuman file or MPFB add-on reused the old body everywhere; a body generated again moved no key downstream of it; the
+ * keys depended on where the output directory was; and an abort waited for the Blender that generated.
  *
  * Nothing here runs Blender: a stand-in executable answers its scripts (tests/helpers/generated-body.ts).
  */
@@ -21,7 +21,9 @@ import { Logger, readLog } from '../src/core/logger.js';
 import { paths } from '../src/core/paths.js';
 import { generateBody } from '../src/pipeline/body-generation.js';
 import { ensureGeneratedBodies, inspectGeneratedBody } from '../src/pipeline/generated-bodies.js';
+import { prepareCharacters } from '../src/pipeline/character-production.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
+import { alive } from './cycles-stand-in.js';
 import { standInGenerator, type StandInGenerator } from './helpers/generated-body.js';
 
 const OPERATOR = 'config/characters/testbed/testbed-operator-athletic.json';
@@ -166,6 +168,53 @@ describe('what the drawn character says of its body', () => {
   });
 });
 
+describe('an abort stops what runs before the shots (W28)', () => {
+  /** Prepares the characters as the render stage does, and aborts once the stand-in has written the files of `script`. */
+  async function abortOnceWritten(script: string, written: () => boolean, env: Record<string, string> = {}) {
+    blender.pause(true);
+    const stop = new AbortController();
+    const reason = new Error('cancelled by the test');
+    let ended = false;
+    const outcome = prepareCharacters(spec, { signal: stop.signal, log: new Logger('test', { quiet: true }), env: { ...process.env, ...env } })
+      .then(
+        () => 'finished',
+        (e: unknown) => e,
+      )
+      .finally(() => (ended = true));
+    while (!ended && !(blender.runs().at(-1)?.script === script && written())) await new Promise((r) => setTimeout(r, 25));
+    const at = Date.now();
+    stop.abort(reason);
+    // a run the signal does not reach waits for its Blender: let that one end after 10 s
+    const release = setTimeout(() => blender.pause(false), 10_000);
+    const got = await outcome;
+    clearTimeout(release);
+    blender.pause(false);
+    return { got, reason, ms: Date.now() - at, pid: blender.runs().at(-1)!.pid };
+  }
+
+  it('a body generation: Blender is gone, the abort reason is thrown, and what it had written is not used', async () => {
+    const r = await abortOnceWritten('body_gen.py', () => fs.existsSync(file('body.blend')));
+    expect(r.got).toBe(r.reason);
+    expect(r.ms).toBeLessThan(10_000);
+    expect(alive(r.pid)).toBe(false);
+    expect(fs.existsSync(file('source.key'))).toBe(false);
+    expect(state()).toBe('to-generate');
+    await ensureGeneratedBodies(spec);
+    expect([state(), blender.runs().length]).toEqual(['ready', 2]);
+  }, 30_000);
+
+  it('an identity model build: no half-built asset is left, and the run ends instead of drawing the character procedurally', async () => {
+    await ensureGeneratedBodies(spec);
+    const root = path.join(tmp, 'out', '_assets', 'identities');
+    const partial = () => fs.existsSync(root) && fs.readdirSync(root).some((d) => fs.existsSync(path.join(root, d, 'measurements.json')));
+    const r = await abortOnceWritten('identity_asset.py', partial, { FAE_CINEMATIC_IDENTITIES: '1' });
+    expect(r.got).toBe(r.reason);
+    expect(r.ms).toBeLessThan(10_000);
+    expect(alive(r.pid)).toBe(false);
+    expect(fs.readdirSync(root)).toEqual([]);
+  }, 30_000);
+});
+
 /**
  * builder.py without Blender: its modules and bpy are stand-ins, so only what the Python itself does runs. Skipped
  * without a python3.
@@ -201,5 +250,29 @@ except FileNotFoundError as e:
     expect(looked(recorded)).toBe(`/checkout/${recorded}`);
     expect(looked('assets/body.blend', { FAE_OUTPUT_DIR: '/elsewhere/out' })).toBe('/checkout/assets/body.blend');
     expect(looked('/abs/body.blend', { FAE_OUTPUT_DIR: '/elsewhere/out' })).toBe('/abs/body.blend');
+  });
+
+  it('a build stopped while it writes to the cache leaves a file the next write removes; one being written now stays (W28)', () => {
+    const cache = path.join(tmp, 'build-cache');
+    // Blender writes <name>@ and renames it; this one is stopped (SIGTERM, as an abort stops it) in between
+    const save = (after: string) => `
+import signal
+def write(path, *a, **k):
+    open(path + '@', 'w').write('half')
+    ${after}
+    os.replace(path + '@', path)
+builder.bpy.data.libraries.write = write
+builder.bpy.context.view_layer.objects.active = None
+rig, suit = MagicMock(), MagicMock()
+rig.name, suit.name, rig.select_get.return_value, suit.select_get.return_value = 'rig', 'suit', False, False
+builder._save(os.path.join(sys.argv[2], sys.argv[3] + '.blend'), rig, suit, [], [])
+`;
+    expect(python(save('os.kill(os.getpid(), signal.SIGTERM)'), [cache, 'stopped']).signal).toBe('SIGTERM');
+    expect(fs.readdirSync(cache).length, 'the stopped write left its file').toBeGreaterThan(0);
+    const mine = `tmp-${process.pid}-live.blend`;
+    fs.writeFileSync(path.join(cache, mine), 'another build is writing this');
+    fs.writeFileSync(path.join(cache, 'an-earlier-build.blend'), 'kept');
+    python(save('pass'), [cache, 'whole']);
+    expect(fs.readdirSync(cache).sort()).toEqual(['an-earlier-build.blend', mine, 'whole.blend', 'whole.blend.json'].sort());
   });
 });

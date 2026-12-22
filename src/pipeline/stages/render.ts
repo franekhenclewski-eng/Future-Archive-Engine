@@ -203,7 +203,7 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   // before any Blender build needs them (a body the gates refused stops the run) and the shared cinematic models for
   // the shots of a backend that draws them (Three.js; feature flag; off = procedural characters, unchanged keys). Its
   // error is the stage's, unchanged; its record is the run's characters.json (evidence)
-  const prep = await deps.prepareCharacters(spec, { quality: opts.quality, backends, only: opts.only, log, drawsModels: (id) => backendOfShot(id).models });
+  const prep = await deps.prepareCharacters(spec, { quality: opts.quality, backends, only: opts.only, log, drawsModels: (id) => backendOfShot(id).models, signal: ctx.signal });
   ctx.characters = prep;
   // a journal that cannot be written is said once per stage (here, or by the job journal below)
   let journalWarned = false;

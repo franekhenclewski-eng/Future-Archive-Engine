@@ -132,7 +132,8 @@ appended on later builds.
 name, the identity record and the bytes of the builder sources (`builder.py`, `costume.py`, `mh.py`, `pose.py`,
 `materials.py`) and of the pinned MakeHuman asset files. A change of any of them is a new key, so a stale build is
 never appended. A file that cannot be read is rebuilt and overwritten, never trusted (status `unreadable`). Files are
-written to a temporary name and renamed, so an interrupted write leaves no partial file.
+written to a temporary name and renamed, so an interrupted write leaves no partial file under a key. The temporary name
+carries the process id; what a stopped Blender left of one is removed by the next build that writes to the cache.
 
 **Where.** `FAE_BUILD_CACHE`: a directory, or `0` / empty to turn the cache off. The Node side sets it to
 `output/_cache/blender-build/` unless the environment sets it (`cycles/blender.ts`), so it lives and dies with

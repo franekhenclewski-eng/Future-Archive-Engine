@@ -3,7 +3,8 @@
  * threejs.cinematicIdentities / FAE_CINEMATIC_IDENTITIES=1), building missing identity assets with Blender.
  *
  * Off, or without a usable Blender, every character stays procedural (the previous behaviour) and the reason is
- * logged; a run never fails for want of a model.
+ * logged; a run never fails for want of a model. An aborted run (`signal`) is not such a want: the abort reason is
+ * thrown.
  */
 import type { ProductionSpec } from '../core/schema.js';
 import type { Logger } from '../core/logger.js';
@@ -24,7 +25,7 @@ export function cinematicCast(spec: ProductionSpec): string[] {
   return spec.cast.filter((m) => characters[m.character]?.cinematic).map((m) => m.id);
 }
 
-export async function prepareIdentityModels(spec: ProductionSpec, log: Logger, env: NodeJS.ProcessEnv = process.env): Promise<IdentityModels> {
+export async function prepareIdentityModels(spec: ProductionSpec, log: Logger, env: NodeJS.ProcessEnv = process.env, signal?: AbortSignal): Promise<IdentityModels> {
   const out: IdentityModels = { models: {}, skipped: {} };
   const cast = cinematicCast(spec);
   if (!cast.length) return out;
@@ -35,7 +36,11 @@ export async function prepareIdentityModels(spec: ProductionSpec, log: Logger, e
   const found = findBlender(loadRenderConfig(), env);
   // generated bodies (cast[].body) first: the identity asset of such a cast member is built from its body.blend
   let bodiesError = '';
-  if (spec.cast.some((m) => m.body)) await ensureGeneratedBodies(spec, log).catch((e: Error) => (bodiesError = e.message.slice(0, 300)));
+  if (spec.cast.some((m) => m.body))
+    await ensureGeneratedBodies(spec, log, signal).catch((e: Error) => {
+      signal?.throwIfAborted();
+      bodiesError = e.message.slice(0, 300);
+    });
   for (const c of cast) {
     if (bodiesError && spec.cast.find((m) => m.id === c)?.body) {
       out.skipped[c] = `generated body not available: ${bodiesError}`;
@@ -52,8 +57,9 @@ export async function prepareIdentityModels(spec: ProductionSpec, log: Logger, e
       continue;
     }
     try {
-      out.models[c] = (await ensureIdentityAsset(def, found.install.path, log)).name;
+      out.models[c] = (await ensureIdentityAsset(def, found.install.path, log, signal)).name;
     } catch (e) {
+      signal?.throwIfAborted();
       out.skipped[c] = `identity model build failed: ${(e as Error).message.slice(0, 300)}`;
     }
   }

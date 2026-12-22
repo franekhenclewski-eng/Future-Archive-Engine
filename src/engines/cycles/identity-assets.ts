@@ -69,8 +69,11 @@ export function identityAssetReady(a: IdentityAsset): boolean {
   return fs.existsSync(a.glb) && fs.existsSync(a.measurements);
 }
 
-/** Build the asset with Blender unless it exists. Written to a temporary directory and renamed when complete. */
-export async function ensureIdentityAsset(def: CharacterDef, blender: string, log?: Logger): Promise<IdentityAsset> {
+/**
+ * Build the asset with Blender unless it exists. Written to a temporary directory and renamed when complete. `signal`
+ * stops the Blender that builds it: the temporary directory is removed and the abort reason is thrown.
+ */
+export async function ensureIdentityAsset(def: CharacterDef, blender: string, log?: Logger, signal?: AbortSignal): Promise<IdentityAsset> {
   if (!def.cinematic) throw new Error(`${def.id} has no cinematic identity`);
   const a = identityAsset(def);
   if (identityAssetReady(a)) return a;
@@ -88,9 +91,11 @@ export async function ensureIdentityAsset(def: CharacterDef, blender: string, lo
   }
   const run = await runBlender(blender, path.join(PY_DIR, 'identity_asset.py'), args, {
     onLine: (l) => /^(Traceback|Error)/.test(l) && log?.warn('blender', { line: l.slice(0, 300) }),
+    signal,
   });
   if (run.code !== 0 || !fs.existsSync(path.join(tmp, 'model.glb'))) {
     fs.rmSync(tmp, { recursive: true, force: true });
+    if (run.aborted) signal!.throwIfAborted();
     throw new Error(`identity asset ${def.id}: blender exit ${run.code}: ${outputTail(run.lines.slice(-10).join(' | '), 1200, ' | ')}`);
   }
   fs.rmSync(a.dir, { recursive: true, force: true });
