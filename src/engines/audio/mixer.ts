@@ -13,7 +13,7 @@ import type { Logger } from '../../core/logger.js';
 import { hashString, prng } from '../../core/math.js';
 import { mix as MIX } from '../../core/style.js';
 import { environments } from '../render/index.js';
-import { characters, footstepTimes } from '../character/index.js';
+import { shotFootsteps } from './footsteps.js';
 import { SR, StereoBuffer, dbToGain, readWav, writeWav } from './buffer.js';
 import { limit, reverb } from './dsp.js';
 import { SFX, renderSfx } from './sfx.js';
@@ -97,9 +97,9 @@ export async function buildSoundtrack(spec: ProductionSpec, timeline: Timeline, 
     if (shot.audio.footsteps) {
       const surface = environments[shot.environment.template].footstepSurface;
       const id = SFX[`footstep-${surface}`] ? `footstep-${surface}` : 'footstep-concrete';
+      const steps = shotFootsteps(spec, i, ts.duration + ts.handle);
       for (const ch of shot.characters) {
-        const def = characters[spec.cast.find((m) => m.id === ch.cast)!.character];
-        const times = footstepTimes(shot.environment.template, ch, ts.duration + ts.handle, spec.format.fps, def.gait);
+        const times = steps[ch.cast];
         const r = prng(hashString(shot.id + ch.cast));
         times.forEach((t, k) => {
           const b = renderSfx(id, undefined, spec.seed + i * 1000 + k + hashString(ch.cast));
