@@ -91,7 +91,7 @@ export function harnessPlans(chars: HarnessCharacter[], o: HarnessOpts = {}): Re
       else if (a.target.startsWith('@') && castIds.has(a.target.slice(1).split('.')[0])) targets[key] = { kind: 'cast', cast: a.target.slice(1).split('.')[0] };
       else targets[key] = { kind: 'static', position: place(a.target) };
     }
-    const procedural = proceduralGeometry({ height: def.height, frame: def.frame, build: def.build, outfitBase: def.outfit.base });
+    const procedural = proceduralGeometry({ height: def.height, frame: def.frame, build: def.build, outfitBase: def.outfit.base, kneePads: def.outfit.gear?.includes('knee-pads') });
     const identity = identityGeometry(procedural, o.measurements?.[placement.cast] ?? null);
     const times = placement.actions.flatMap((a) => [a.start, a.end ?? a.start]);
     const horizon = o.horizon ?? Math.max(0, ...times) + 6;
