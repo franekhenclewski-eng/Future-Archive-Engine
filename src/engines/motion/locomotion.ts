@@ -21,94 +21,26 @@ import type { FootSole } from './balance.js';
 
 const G = 9.81;
 
-export type GaitKind = 'walk' | 'run';
-
-export interface GaitParams {
-  kind: GaitKind;
-  /** Froude number of the speed */
-  froude: number;
-  /** step length (heel strike to the other foot's heel strike) as a share of the leg length */
-  stepRatio: number;
-  /** share of a step both feet are on the ground (walk) or neither (run: negative) */
-  doubleSupport: number;
-  /** swing clearance of the foot, share of the leg length */
-  clearance: number;
-  /** heel-off and heel-strike pitch, degrees */
-  toeOff: number;
-  heelStrike: number;
-  /** pelvis bob (vertical, peak to peak) and sway (lateral), share of the leg length */
-  bob: number;
-  sway: number;
-  /** pelvis rotation about the vertical and list (drop on the swing side), degrees */
-  pelvisRotation: number;
-  pelvisList: number;
-  /** arm swing at the shoulder (flexion, ±), elbow flexion range, degrees */
-  armSwing: number;
-  elbow: [number, number];
-  /** largest heading change per walking step and per turn-in-place step, degrees */
-  maxTurnWalking: number;
-  maxTurnInPlace: number;
-}
-
-export const GAITS: Record<GaitKind, GaitParams> = {
-  walk: {
-    kind: 'walk',
-    froude: 0.2,
-    stepRatio: 0.72,
-    doubleSupport: 0.22,
-    clearance: 0.035,
-    toeOff: 22,
-    heelStrike: 14,
-    bob: 0.03,
-    sway: 0.028,
-    pelvisRotation: 5,
-    pelvisList: 3,
-    armSwing: 14,
-    elbow: [10, 30],
-    maxTurnWalking: 20,
-    maxTurnInPlace: 50,
-  },
-  run: {
-    kind: 'run',
-    froude: 0.6,
-    stepRatio: 1.25,
-    doubleSupport: -0.25,
-    clearance: 0.1,
-    toeOff: 30,
-    heelStrike: 8,
-    bob: 0.06,
-    sway: 0.015,
-    pelvisRotation: 8,
-    pelvisList: 3,
-    armSwing: 30,
-    elbow: [70, 95],
-    maxTurnWalking: 12,
-    maxTurnInPlace: 50,
-  },
-};
-
-/** The numeric gait parameters blended between a walk (pace 0) and `gait` (pace 1). */
-export function blendGait(gait: GaitParams, pace: number): GaitParams {
-  const w = GAITS.walk;
-  if (pace >= 1 || gait === w) return gait;
-  const k = clamp(pace, 0, 1);
-  const mix = (a: number, b: number): number => a + (b - a) * k;
-  return {
-    ...gait,
-    froude: mix(w.froude, gait.froude),
-    stepRatio: mix(w.stepRatio, gait.stepRatio),
-    doubleSupport: mix(w.doubleSupport, gait.doubleSupport),
-    clearance: mix(w.clearance, gait.clearance),
-    toeOff: mix(w.toeOff, gait.toeOff),
-    heelStrike: mix(w.heelStrike, gait.heelStrike),
-    bob: mix(w.bob, gait.bob),
-    sway: mix(w.sway, gait.sway),
-    pelvisRotation: mix(w.pelvisRotation, gait.pelvisRotation),
-    pelvisList: mix(w.pelvisList, gait.pelvisList),
-    armSwing: mix(w.armSwing, gait.armSwing),
-    elbow: [mix(w.elbow[0], gait.elbow[0]), mix(w.elbow[1], gait.elbow[1])],
-  };
-}
+// The gait parameters, the locomotion planning constants and the swing / turn timing live in the character engine's
+// locomotion plan (character/gait/params.ts, ADR-050), moved there unchanged in value; motion re-exports them.
+import { GAITS, TURN_PAIR_GAPS, blendGait, swingTime, turnSwingTime, type GaitParams } from '../character/gait/params.js';
+export {
+  GAITS,
+  blendGait,
+  swingTime,
+  turnSwingTime,
+  turnPairTime,
+  MAX_STANCE_DORSIFLEXION,
+  LEG_REACH,
+  SWING_REACH_SOFTNESS,
+  PELVIS_DROP_WINDOW,
+  ROLL_WINDOW,
+  TOE_RELEASE,
+  EXTRA_ROLL_ITERATIONS,
+  type GaitKind,
+  type GaitParams,
+} from '../character/gait/params.js';
+import { MAX_STANCE_DORSIFLEXION, LEG_REACH, SWING_REACH_SOFTNESS, PELVIS_DROP_WINDOW, ROLL_WINDOW, TOE_RELEASE, EXTRA_ROLL_ITERATIONS } from '../character/gait/params.js';
 
 /** Pace of the plan at time t, linear between the middles of consecutive steps' swings (continuous in t). */
 export function paceAt(plan: FootstepPlan, t: number): number {
@@ -167,7 +99,7 @@ export function planFootsteps(sp: StanceParams, start: Record<Side, FootPlacemen
   const speed = Math.sqrt(gait.froude * G * L);
   const stepLength = gait.stepRatio * L;
   const stepTime = stepLength / speed;
-  const swing = stepTime * (1 - gait.doubleSupport);
+  const swing = swingTime(L, gait);
   const ds = stepTime * gait.doubleSupport;
   const half = sp.stanceHalfWidth;
   const feet = { L: { ...start.L }, R: { ...start.R } };
@@ -180,10 +112,7 @@ export function planFootsteps(sp: StanceParams, start: Record<Side, FootPlacemen
     feet[side] = to;
     t += sw + gap;
   };
-  const turnSwing = (() => {
-    const gw = blendGait(gait, 0);
-    return ((gw.stepRatio * L) / Math.sqrt(gw.froude * G * L)) * (1 - gw.doubleSupport) * 0.9;
-  })();
+  const turnSwing = turnSwingTime(L, gait);
   const turnInPlace = (target: number) => {
     let h = heading();
     const total = wrapAngle(target - h);
@@ -195,8 +124,8 @@ export function planFootsteps(sp: StanceParams, start: Record<Side, FootPlacemen
       // the foot on the side of the turn opens first, the other closes
       const first: Side = total > 0 ? 'L' : 'R';
       const second: Side = first === 'L' ? 'R' : 'L';
-      push(first, placementAt(c, h, first, half), 'turn', turnSwing, 0.08, 0);
-      push(second, placementAt(c, h, second, half), 'turn', turnSwing, 0.12, 0);
+      push(first, placementAt(c, h, first, half), 'turn', turnSwing, TURN_PAIR_GAPS[0], 0);
+      push(second, placementAt(c, h, second, half), 'turn', turnSwing, TURN_PAIR_GAPS[1], 0);
     }
   };
   const gx = goal.x,
@@ -292,21 +221,6 @@ export function rollAxis(x: Xform, line: V3, heading: number): V3 {
   const a = qRotate(x.q, line);
   return dot(a, leftOf(heading)) < 0 ? scale(a, -1) : a;
 }
-
-/** Largest ankle dorsiflexion (degrees) a planted foot keeps flat; beyond it the heel rises about the ball. */
-export const MAX_STANCE_DORSIFLEXION = 15;
-/** a leg reaches at most this fraction of its hip → knee → ankle length, so the knee keeps a little bend */
-export const LEG_REACH = 0.985;
-/** a swinging foot beyond reach is pulled in with an exponential ease over the last this fraction of leg length */
-export const SWING_REACH_SOFTNESS = 0.015;
-/** the pelvis drop for reach is planned over ±this many seconds (running maximum, then a Hann average) */
-export const PELVIS_DROP_WINDOW = 0.1;
-/** the heel-off and heel-strike rolls take this long: at most `max` seconds, at most `ofStep` of the step time */
-export const ROLL_WINDOW = { max: 0.18, ofStep: 0.35 } as const;
-/** the toes leave the ground over this share of the swing, from flat back to the foot's own rest bend */
-export const TOE_RELEASE = 0.5;
-/** rolls onto the ball beyond the schedule when a planted ankle would pass its stance dorsiflexion */
-export const EXTRA_ROLL_ITERATIONS = 4;
 
 const apply = (x: Xform, p: V3): V3 => {
   const [w, qx, qy, qz] = x.q;

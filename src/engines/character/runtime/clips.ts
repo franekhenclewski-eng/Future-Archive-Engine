@@ -6,7 +6,7 @@
  * Wrist twist: palm up = L +π/2 / R −π/2, palm down = L −π/2 / R +π/2 (neutral: palms face the body).
  */
 import { clamp, fbm1, smoothstep } from '../../../core/math.js';
-import { GRIPS, blendHand, type HandPose } from './hand.js';
+import { GRIPS, blendHand, type HandPose } from './hand-poses.js';
 
 export type JointName =
   'pelvis' | 'spine' | 'chest' | 'neck' | 'head' | 'shoulderL' | 'shoulderR' | 'elbowL' | 'elbowR' | 'wristL' | 'wristR' | 'hipL' | 'hipR' | 'kneeL' | 'kneeR' | 'ankleL' | 'ankleR' | 'toeL' | 'toeR';

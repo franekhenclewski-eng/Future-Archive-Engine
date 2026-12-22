@@ -9,6 +9,7 @@ import type { BuildContext } from '../../render/runtime/context.js';
 import { labelTexture } from '../../render/runtime/textures.js';
 import { PROFILES, hipsProfile, limb, shell, torsoProfile } from './body.js';
 import type { JointName } from './clips.js';
+import { BOOT, bootWidth } from '../body-geometry.js';
 
 export interface Tailor {
   ctx: BuildContext;
@@ -246,22 +247,24 @@ export function shoe(T: Tailor, side: 'L' | 'R', ankleH: number) {
   const sole = T.mat('sole', '#0e0e0e', 'rubber');
   const an = J[`ankle${side}`];
   const toe = J[`toe${side}`];
-  const w = 0.05 * H * (o.base === 'lab-coat' || o.base === 'civilian' ? 0.92 : 1.05);
-  const heel = new THREE.Mesh(new THREE.CapsuleGeometry(w * 0.5, 0.075 * H, 6, 12), leather);
+  // dimensions: character/body-geometry.ts BOOT (the locomotion planner's foot geometry reads the same numbers)
+  const B = BOOT;
+  const w = bootWidth(H, o.base);
+  const heel = new THREE.Mesh(new THREE.CapsuleGeometry(w * B.heel.radius, B.heel.length * H, 6, 12), leather);
   heel.rotation.x = Math.PI / 2;
-  heel.scale.set(1, 1, 0.62);
-  heel.position.set(0, -ankleH * 0.55, 0.035 * H);
+  heel.scale.set(1, 1, B.heel.squash);
+  heel.position.set(0, ankleH * B.heel.yOfAnkle, B.heel.z * H);
   an.add(heel);
-  box(an, [w * 1.02, 0.013 * H, 0.125 * H], [0, -ankleH + 0.0065 * H, 0.03 * H], sole);
-  const shaftH = tall ? 0.085 * H : 0.035 * H;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * H, 0.033 * H, shaftH, 16), leather);
-  shaft.position.y = -ankleH * 0.3 + shaftH / 2;
+  box(an, [w * B.sole.wScale, B.sole.h * H, B.sole.d * H], [0, -ankleH + B.sole.y * H, B.sole.z * H], sole);
+  const shaftH = tall ? B.shaft.tall * H : B.shaft.short * H;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(B.shaft.rTop * H, B.shaft.rBottom * H, shaftH, 16), leather);
+  shaft.position.y = ankleH * B.shaft.yOfAnkle + shaftH / 2;
   an.add(shaft);
-  const tb = new THREE.Mesh(new THREE.SphereGeometry(w * 0.52, 14, 10), leather);
-  tb.scale.set(1, 0.62, 1.15);
-  tb.position.set(0, 0.012 * H, 0.012 * H);
+  const tb = new THREE.Mesh(new THREE.SphereGeometry(w * B.toeCap.radius, 14, 10), leather);
+  tb.scale.set(...B.toeCap.scale);
+  tb.position.set(0, B.toeCap.y * H, B.toeCap.z * H);
   toe.add(tb);
-  box(toe, [w * 1.02, 0.012 * H, 0.045 * H], [0, -0.004 * H, 0.012 * H], sole);
+  box(toe, [w * B.toeSole.wScale, B.toeSole.h * H, B.toeSole.d * H], [0, B.toeSole.y * H, B.toeSole.z * H], sole);
   if (o.base === 'biosuit') ring(T, J[`knee${side}`], 0.032 * H, 0.008 * H, -T.shin + 0.08 * H, T.mat('accent', o.accent, 'plastic'), 0.9); // taped overboot
   if (tall && o.base !== 'biosuit') ring(T, an, 0.032 * H, 0.0035 * H, shaftH - ankleH * 0.3, T.mat('bootcuff', darker(o.boots, 1.6), 'leather'), 0.95);
 }

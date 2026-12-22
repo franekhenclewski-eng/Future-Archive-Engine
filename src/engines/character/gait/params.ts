@@ -1,0 +1,268 @@
+/**
+ * Gait parameters of the locomotion plan.
+ *
+ * The first part is moved unchanged in value from the motion engine (src/engines/motion/locomotion.ts, Stage III
+ * Part IV, which re-exports it): the calibrated walk and run (Froude number v²/(g·L), step ratio, double support,
+ * clearance, roll pitches; Alexander 1989, "Optimization and gaits in the locomotion of vertebrates", Physiol. Rev. 69),
+ * the locomotion planning constants and the swing and turn timing of `planFootsteps`. Motion's numbers do not move.
+ *
+ * The second part is new for the plan (ADR-050): `PLAN_WALK` (the walk with a 30° walking turn and the speed, step and
+ * cadence model of the plan), the step length / double support / cadence of a speed, the speed band and the action
+ * blend shared with the runtime.
+ */
+import { smoothstep } from '../../../core/math.js';
+
+const G = 9.81;
+/** motion's clamp (math.ts): kept so the moved `blendGait` is bit-identical */
+const clampM = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
+
+export type GaitKind = 'walk' | 'run';
+
+export interface GaitParams {
+  kind: GaitKind;
+  /** Froude number of the speed */
+  froude: number;
+  /** step length (heel strike to the other foot's heel strike) as a share of the leg length */
+  stepRatio: number;
+  /** share of a step both feet are on the ground (walk) or neither (run: negative) */
+  doubleSupport: number;
+  /** swing clearance of the foot, share of the leg length */
+  clearance: number;
+  /** heel-off and heel-strike pitch, degrees */
+  toeOff: number;
+  heelStrike: number;
+  /** pelvis bob (vertical, peak to peak) and sway (lateral), share of the leg length */
+  bob: number;
+  sway: number;
+  /** pelvis rotation about the vertical and list (drop on the swing side), degrees */
+  pelvisRotation: number;
+  pelvisList: number;
+  /** arm swing at the shoulder (flexion, ±), elbow flexion range, degrees */
+  armSwing: number;
+  elbow: [number, number];
+  /** largest heading change per walking step and per turn-in-place step, degrees */
+  maxTurnWalking: number;
+  maxTurnInPlace: number;
+}
+
+export const GAITS: Record<GaitKind, GaitParams> = {
+  walk: {
+    kind: 'walk',
+    froude: 0.2,
+    stepRatio: 0.72,
+    doubleSupport: 0.22,
+    clearance: 0.035,
+    toeOff: 22,
+    heelStrike: 14,
+    bob: 0.03,
+    sway: 0.028,
+    pelvisRotation: 5,
+    pelvisList: 3,
+    armSwing: 14,
+    elbow: [10, 30],
+    maxTurnWalking: 20,
+    maxTurnInPlace: 50,
+  },
+  run: {
+    kind: 'run',
+    froude: 0.6,
+    stepRatio: 1.25,
+    doubleSupport: -0.25,
+    clearance: 0.1,
+    toeOff: 30,
+    heelStrike: 8,
+    bob: 0.06,
+    sway: 0.015,
+    pelvisRotation: 8,
+    pelvisList: 3,
+    armSwing: 30,
+    elbow: [70, 95],
+    maxTurnWalking: 12,
+    maxTurnInPlace: 50,
+  },
+};
+
+/** The numeric gait parameters blended between a walk (pace 0) and `gait` (pace 1). */
+export function blendGait(gait: GaitParams, pace: number): GaitParams {
+  const w = GAITS.walk;
+  if (pace >= 1 || gait === w) return gait;
+  const k = clampM(pace, 0, 1);
+  const mix = (a: number, b: number): number => a + (b - a) * k;
+  return {
+    ...gait,
+    froude: mix(w.froude, gait.froude),
+    stepRatio: mix(w.stepRatio, gait.stepRatio),
+    doubleSupport: mix(w.doubleSupport, gait.doubleSupport),
+    clearance: mix(w.clearance, gait.clearance),
+    toeOff: mix(w.toeOff, gait.toeOff),
+    heelStrike: mix(w.heelStrike, gait.heelStrike),
+    bob: mix(w.bob, gait.bob),
+    sway: mix(w.sway, gait.sway),
+    pelvisRotation: mix(w.pelvisRotation, gait.pelvisRotation),
+    pelvisList: mix(w.pelvisList, gait.pelvisList),
+    armSwing: mix(w.armSwing, gait.armSwing),
+    elbow: [mix(w.elbow[0], gait.elbow[0]), mix(w.elbow[1], gait.elbow[1])],
+  };
+}
+
+/** Largest ankle dorsiflexion (degrees) a planted foot keeps flat; beyond it the heel rises about the ball. */
+export const MAX_STANCE_DORSIFLEXION = 15;
+/** a leg reaches at most this fraction of its hip → knee → ankle length, so the knee keeps a little bend */
+export const LEG_REACH = 0.985;
+/** a swinging foot beyond reach is pulled in with an exponential ease over the last this fraction of leg length */
+export const SWING_REACH_SOFTNESS = 0.015;
+/** the pelvis drop for reach is planned over ±this many seconds (running maximum, then a Hann average) */
+export const PELVIS_DROP_WINDOW = 0.1;
+/** the heel-off and heel-strike rolls take this long: at most `max` seconds, at most `ofStep` of the step time */
+export const ROLL_WINDOW = { max: 0.18, ofStep: 0.35 } as const;
+/** the toes leave the ground over this share of the swing, from flat back to the foot's own rest bend */
+export const TOE_RELEASE = 0.5;
+/** rolls onto the ball beyond the schedule when a planted ankle would pass its stance dorsiflexion */
+export const EXTRA_ROLL_ITERATIONS = 4;
+
+/** Swing time of a step of `gait` for leg length L (s): step time × (1 − double support), as `planFootsteps`. */
+export function swingTime(L: number, gait: GaitParams): number {
+  const speed = Math.sqrt(gait.froude * G * L);
+  const stepLength = gait.stepRatio * L;
+  const stepTime = stepLength / speed;
+  return stepTime * (1 - gait.doubleSupport);
+}
+
+/** Swing of one turn-in-place step (s): a walking step's swing at pace 0, shortened by 10 %, as `planFootsteps`. */
+export function turnSwingTime(L: number, gait: GaitParams): number {
+  const gw = blendGait(gait, 0);
+  return ((gw.stepRatio * L) / Math.sqrt(gw.froude * G * L)) * (1 - gw.doubleSupport) * 0.9;
+}
+
+/** Gaps after the first and the second step of a turn-in-place pair (s), as `planFootsteps`. */
+export const TURN_PAIR_GAPS: readonly [number, number] = [0.08, 0.12];
+
+/** A turn-in-place pair: the side of the turn opens, the other closes (s). */
+export function turnPairTime(L: number, gait: GaitParams): number {
+  const s = turnSwingTime(L, gait);
+  return s + TURN_PAIR_GAPS[0] + s + TURN_PAIR_GAPS[1];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the plan's walk (locomotion 2.0.0)
+
+export interface PlanWalkParams extends GaitParams {
+  /** step ratio grows with speed: stepRatio · (Fr / froude)^stepExponent */
+  stepExponent: number;
+  /** double support shrinks with speed: clamp(doubleSupport · (Fr / froude)^dsExponent, dsMin, dsMax) */
+  dsExponent: number;
+  dsMin: number;
+  dsMax: number;
+  /** fraction of stance at which the root passes over the footprint origin */
+  footUnderHip: number;
+  /** raised-cosine ramp time of a cruise speed v (s): clamp(rampScale · √v, rampMin, rampMax) */
+  rampScale: number;
+  rampMin: number;
+  rampMax: number;
+  /** first part of the acceleration ramp, both feet planted (s) */
+  weightShift: number;
+  /** the lowest cadence of a walk (steps/s), unless its cruise cadence is lower */
+  minCadence: number;
+  /** shortest first step, share of the leg length */
+  firstStepMin: number;
+  /** corners sharper than this (degrees) stop the walk (not supported: the validator refuses them) */
+  cornerStopAbove: number;
+  /** hip twist kept without stepping (degrees) and the knee of its soft limit */
+  standTwistMax: number;
+  standTwistKnee: number;
+  /** toe dorsiflexion limit (degrees, procedural; identities measure theirs) */
+  toeLimit: number;
+  /** largest pelvis drop for reach inside the speed band, share of the height */
+  maxDropFrac: number;
+  /** cruise bounds of the arrival solve (× the authored speed) */
+  arrivalScale: [number, number];
+  /** slowest walk and the band's absolute top (m/s); the top of a character is also reach-limited */
+  minSpeed: number;
+  maxSpeed: number;
+  /** largest Froude number of the band */
+  maxFroude: number;
+  /** a turn step of a foot moving less than this is a scuff (m) */
+  scuffBelow: number;
+}
+
+export const PLAN_WALK: PlanWalkParams = {
+  ...GAITS.walk,
+  maxTurnWalking: 30,
+  stepExponent: 0.3,
+  dsExponent: -0.15,
+  dsMin: 0.15,
+  dsMax: 0.4,
+  footUnderHip: 0.35,
+  rampScale: 0.7,
+  rampMin: 0.5,
+  rampMax: 0.9,
+  weightShift: 0.15,
+  minCadence: 1.6,
+  firstStepMin: 0.15,
+  cornerStopAbove: 90,
+  standTwistMax: 20,
+  standTwistKnee: 5,
+  toeLimit: 55,
+  maxDropFrac: 0.04,
+  arrivalScale: [0.85, 1.15],
+  minSpeed: 0.3,
+  maxSpeed: 1.8,
+  maxFroude: 0.35,
+  scuffBelow: 0.15,
+};
+
+/** Froude number of speed v for leg length L. */
+export function froude(v: number, L: number): number {
+  return (v * v) / (G * L);
+}
+
+/** Step length (m) at speed v (m/s) for leg length L: the calibrated ratio at the gait's Froude number, Alexander's power law around it. */
+export function stepLength(v: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
+  if (v <= 0) return 0;
+  return gait.stepRatio * Math.pow(froude(v, L) / gait.froude, gait.stepExponent) * L;
+}
+
+/** Share of a step both feet are down at speed v. */
+export function doubleSupport(v: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
+  const fr = Math.max(froude(v, L), 1e-6);
+  const ds = gait.doubleSupport * Math.pow(fr / gait.froude, gait.dsExponent);
+  return Math.min(gait.dsMax, Math.max(gait.dsMin, ds));
+}
+
+/** Cadence (steps/s) at speed v. */
+export function cadence(v: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
+  if (v <= 0) return 0;
+  return v / stepLength(v, L, gait);
+}
+
+/** Raised-cosine ramp time (s) of a cruise speed v. */
+export function rampTime(v: number, gait: PlanWalkParams = PLAN_WALK): number {
+  return Math.min(gait.rampMax, Math.max(gait.rampMin, gait.rampScale * Math.sqrt(Math.max(v, 0))));
+}
+
+/** Absolute speed band (m/s): [minSpeed, min(maxSpeed, the Froude limit)]. The reach limit of a character is `speedBand` in plan.ts. */
+export function froudeSpeedLimit(L: number, gait: PlanWalkParams = PLAN_WALK): number {
+  return Math.min(gait.maxSpeed, Math.sqrt(gait.maxFroude * G * L));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// actions (shared with the runtime controller, runtime/acting-pelvis.ts)
+
+/** Blend in and out of an action (s). */
+export const ACTION_BLEND = 0.4;
+
+/** Weight of an action at time t: smoothstep in over ACTION_BLEND after its start, out over ACTION_BLEND before its end. */
+export function actionWeight(a: { start: number; end?: number }, t: number): number {
+  if (t < a.start) return 0;
+  const inW = smoothstep(a.start, a.start + ACTION_BLEND, t);
+  const outW = a.end !== undefined ? 1 - smoothstep(a.end - ACTION_BLEND, a.end, t) : 1;
+  return inW * outW;
+}
+
+/** Clips that turn the root toward their target when standing (the runtime's `facing()`): every clip with a target except these. */
+export const NON_TURNING_CLIPS: readonly string[] = ['look', 'look-around', 'walk', 'sit'];
+
+/** Time a root-turning action takes to face its target (s): `turn` 1.1, the others 0.8 (the runtime's `facing()`). */
+export function turnTimeOf(clip: string): number {
+  return clip === 'turn' ? 1.1 : 0.8;
+}

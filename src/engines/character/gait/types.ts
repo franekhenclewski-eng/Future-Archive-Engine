@@ -1,0 +1,316 @@
+/**
+ * Contract types of the contact-space locomotion plan (locomotion 2.0.0, docs/production/adr/ADR-050-locomotion-plan.md).
+ *
+ * One pure plan per character and shot is the single source of truth for root motion, footprints, contact windows,
+ * foot poses and the pelvis; the Three.js legs, the Blender legs, audio footsteps, the camera track, continuity and
+ * QC all read it. Conventions (frozen):
+ *  - world: spec world, y up, metres. Heading h faces (sin h, 0, cos h); left is (cos h, 0, −sin h);
+ *  - time: shot-local seconds, continuous. The plan has no fps input (purity by type);
+ *  - sole frame: origin = the ankle joint projected onto the sole plane at rest; +z forward, +y up, +x left.
+ *    Pitch θ > 0 = toes up, θ < 0 = heel up; toe bend β ≥ 0 = toe segment dorsiflexed (toes up relative to the foot);
+ *  - quaternions are [x, y, z, w] in the spec world; angles are radians and unwrapped.
+ *
+ * A plan is plain JSON: `JSON.parse(JSON.stringify(plan))` samples identically (tested).
+ */
+import type { CharacterPlacement } from '../../../core/schema.js';
+
+export const LOCOMOTION_VERSION = '2.0.0';
+export const LEGACY_LOCOMOTION_VERSION = '1.0.0';
+export type LocomotionVersion = typeof LOCOMOTION_VERSION | typeof LEGACY_LOCOMOTION_VERSION;
+
+export type Side = 'L' | 'R';
+export type Drawer = 'procedural' | 'identity';
+export type V3 = [number, number, number];
+export type Quat = [number, number, number, number];
+
+/**
+ * Register §5 closed list of reason codes. The plan emits 'turn-step', 'authored-step' and 'kneel-transition' (the
+ * solvers emit 'out-of-reach'); 'settle' and 'start-step' exist for the legacy schedule only.
+ */
+export type ReasonCode = 'out-of-reach' | 'turn-step' | 'authored-step' | 'settle' | 'kneel-transition' | 'start-step';
+export const REASON_CODES: readonly ReasonCode[] = ['out-of-reach', 'turn-step', 'authored-step', 'settle', 'kneel-transition', 'start-step'];
+export type ContactPoint = 'heel' | 'ball' | 'tip';
+export type FootPhase = 'HS' | 'FF' | 'HO' | 'swing' | 'stand';
+
+export interface GaitBody {
+  height: number;
+  /** hip joint height at rest (m): the leg length of the gait's Froude scaling */
+  legLength: number;
+  hipHalfWidth: number;
+  /** half the lateral distance between the footprints' origins */
+  stanceHalfWidth: number;
+  /** the character's gait factor (CharacterDef.gait): walk speed = (action.speed ?? 1) · gait */
+  gait: number;
+}
+
+export interface LegGeometry {
+  /** hip joint height above the sole plane at rest (m) */
+  hipHeight: number;
+  hipHalfWidth: number;
+  thigh: number;
+  shin: number;
+}
+
+/** Sole frame of the rest foot, metres; points are [z, y] pairs (x = 0). */
+export interface FootGeometry {
+  /** ankle joint height above the sole plane */
+  ankle: number;
+  /** the register's heel point: the lowest envelope point at pitch θ_HS (foot segment) */
+  heelPivot: [number, number];
+  /** toe (MTP) joint */
+  mtp: [number, number];
+  /** sole under the MTP (toe segment) */
+  ball: [number, number];
+  /** front-most sole point (toe segment) */
+  tip: [number, number];
+  halfWidth: number;
+  /** largest toe dorsiflexion (rad) */
+  toeLimit: number;
+  /** sagittal outline of the drawn foot: the foot segment (behind the MTP) and the toe segment */
+  envelope: { foot: Array<[number, number]>; toe: Array<[number, number]> };
+  source: 'procedural' | 'measured' | 'estimated' | 'procedural-fallback';
+}
+
+export interface DrawerGeometry {
+  leg: LegGeometry;
+  foot: FootGeometry;
+}
+
+/** The floor under (x, z): height (null outside the set), the level's name, and false on stairs (a range of heights). */
+export interface FloorSample {
+  y: number | null;
+  level: string;
+  single: boolean;
+}
+export type FloorSampler = (x: number, z: number) => FloorSample;
+
+export type ResolvedTarget = { kind: 'static'; position: V3 } | { kind: 'cast'; cast: string } | { kind: 'moving'; ref: string };
+
+/** Pass-1 root track of another cast member (x, z) on a fixed grid anchored at t0. */
+export interface RootTrack {
+  cast: string;
+  t0: number;
+  dt: number;
+  xz: Array<[number, number]>;
+}
+
+/**
+ * The acting pelvis envelope: the weighted idle and acting clip pelvis offsets (runtime/acting-pelvis.ts), metres in
+ * the character's heading frame, on a fixed grid. drop: down; back: backwards; side: to the left; bob: up.
+ */
+export interface PelvisEnvelope {
+  t0: number;
+  dt: number;
+  drop: number[];
+  back: number[];
+  side: number[];
+  bob: number[];
+}
+
+export interface PlanInput {
+  envId: string;
+  placement: CharacterPlacement;
+  castDef: { id: string; height: number; gait: number };
+  body: GaitBody;
+  drawers: Record<Drawer, DrawerGeometry>;
+  floor: FloorSampler;
+  /** every `at` / `path` ref of the placement, keyed by `pointKey(ref)`, resolved to a world position */
+  points: Record<string, V3>;
+  /** every action target, keyed by `pointKey(ref)` */
+  targets: Record<string, ResolvedTarget>;
+  others: Record<string, RootTrack>;
+  acting: PelvisEnvelope;
+  /** the heading the character has at t = 0 before any facing turn (the path heading for a walk starting at 0) */
+  initialHeading: number;
+  /** seconds; the plan is defined on [0, horizon] and holds its last state beyond */
+  horizon: number;
+}
+
+export interface Footprint {
+  side: Side;
+  /** sole-frame origin on the floor */
+  origin: V3;
+  yaw: number;
+  level: string;
+}
+
+export interface Stance {
+  side: Side;
+  footprint: Footprint;
+  /** heel strike, foot flat, heel off, toe off (s). A stance that never lifts has ho = to = horizon + 1. */
+  hs: number;
+  ff: number;
+  ho: number;
+  to: number;
+  kind: 'walk' | 'start' | 'closing' | 'turn' | 'balance' | 'stand' | 'kneel' | 'crouch' | 'seated';
+  contact: 'sole' | 'toes';
+  /** stepping foot of a turn / balance / kneel step only: carried by the swing into this stance and its landing (to FF) */
+  reason?: ReasonCode;
+  /** index of this side's next stance (the swing after `to` lands there), null when the foot never lifts again */
+  next: number | null;
+  /** swing into this stance: clearance (m) and the highest floor under the swing (m) */
+  swing?: { clearance: number; floorMax: number };
+  /**
+   * heel raised about the MTP line while planted (crouch or kneel on the toes): pitch (rad, > 0 = heel up) reached at
+   * t1, held to t2, released by t3. The toe segment stays planted.
+   */
+  raise?: { t0: number; t1: number; t2: number; t3: number; pitch: number };
+}
+
+export interface ContactWindow {
+  side: Side;
+  t0: number;
+  t1: number;
+  stance: number | null;
+  kind: 'HS-FF' | 'FF-HO' | 'HO-TO' | 'stand' | 'swing';
+  /** every listed point must hold (the 'all' rule) */
+  active: ContactPoint[];
+  footprint: Footprint | null;
+  reason?: ReasonCode;
+}
+
+export interface ContactSchedule {
+  cast: string;
+  version: string;
+  windows: ContactWindow[];
+}
+
+/** Values on a fixed grid anchored at t0 (C1 cubic Hermite interpolation, Catmull-Rom tangents). */
+export interface GridCurve {
+  t0: number;
+  dt: number;
+  v: number[];
+}
+
+/** One piece of a planned walk path (arc length s0 … s0 + length). */
+export type PlannedPathPiece =
+  { kind: 'line'; s0: number; length: number; from: V3; to: V3 } | { kind: 'arc'; s0: number; length: number; center: [number, number]; radius: number; a0: number; sweep: number; y: number };
+
+export type HeadingCurve = GridCurve;
+
+/** Hip centre (midpoint of the hip joints) minus the root, world axes, with the pelvis yaw (relative to the root heading) and list. */
+export interface PelvisCurve {
+  t0: number;
+  dt: number;
+  x: number[];
+  y: number[];
+  z: number[];
+  yaw: number[];
+  list: number[];
+}
+
+/** Per stance index: the push-off pitch at toe off and the heel-strike pitch at landing (rad, both ≥ 0). */
+export interface PitchCurve {
+  toeOff: number[];
+  heelStrike: number[];
+}
+
+export interface PlannedWalk {
+  start: number;
+  tGo: number;
+  tArrive: number;
+  arrivalTarget: number;
+  arrivalShift: number;
+  cruise: number;
+  cruiseRatio: number;
+  /** duration of the start turn steps (s) */
+  startTurn: number;
+  path: PlannedPathPiece[];
+  cornerCutMax: number;
+  /** speed profile: raised-cosine ramps (s), the peak speed reached (m/s; < cruise on a walk too short to cruise), total length (m) */
+  accel: number;
+  decel: number;
+  peak: number;
+  length: number;
+  /** authored (legacy) polyline length and speed */
+  legacyLength: number;
+  speed: number;
+  /** root height on the walk's level */
+  y: number;
+  /** first lift, cadence scale of the step fit, number of footprints */
+  tLift: number;
+  cadenceScale: number;
+  steps: number;
+}
+
+export interface PlanIssue {
+  code: 'arrival-shift' | 'arrival-past-shot-end' | 'corner-cut' | 'speed-band' | 'reach' | 'stairs' | 'off-floor' | 'turn-slow' | 'moving-target';
+  t: number;
+  detail: string;
+  value: number;
+}
+
+export interface CharacterPlan {
+  version: string;
+  cast: string;
+  envId: string;
+  horizon: number;
+  body: GaitBody;
+  /** the geometry the plan was built with; sampleAt reads it (no mismatch possible) */
+  drawers: Record<Drawer, DrawerGeometry>;
+  /** standing root position before the first walk */
+  origin: V3;
+  walks: PlannedWalk[];
+  stances: Stance[];
+  heading: HeadingCurve;
+  /** upper-body walk-cycle phase (cycles; 1 cycle = 2 steps, a left heel strike at an integer) */
+  cycle: GridCurve;
+  /** includes the acting envelope (§1.4.9) */
+  pelvis: Record<Drawer, PelvisCurve>;
+  pushOff: Record<Drawer, PitchCurve>;
+  windows: Array<{ t0: number; t1: number; kind: 'walk' | 'stand' | 'turn' | 'kneel' | 'crouch' | 'seated' | 'acting'; reason?: ReasonCode }>;
+  issues: PlanIssue[];
+}
+
+export interface FootPose {
+  sole: { origin: V3; quat: Quat };
+  /** toe bend β (rad) */
+  toe: number;
+  /** world position of the ankle joint */
+  ankleTarget: V3;
+  phase: FootPhase;
+  stance: number | null;
+  contact: ContactPoint[];
+  reason?: ReasonCode;
+  /** where the active points are planned (their footprint positions) */
+  planned: Partial<Record<ContactPoint, V3>>;
+}
+
+export interface PlanSample {
+  t: number;
+  root: V3;
+  heading: number;
+  walking: boolean;
+  speed: number;
+  cyclePhase: number;
+  /** offset: hip centre minus root, world; includes the acting offsets. yaw: relative to the root heading. */
+  pelvis: { offset: V3; yaw: number; list: number };
+  feet: Record<Side, FootPose>;
+}
+
+export interface RootState {
+  position: V3;
+  heading: number;
+  walking: boolean;
+  speed: number;
+  cyclePhase: number;
+}
+
+export interface FootstepEvent {
+  t: number;
+  side: Side;
+  kind: 'heel-strike' | 'scuff';
+  stance: number;
+  reason?: ReasonCode;
+}
+
+export interface ReachReport {
+  maxDropFrac: number;
+  maxPushOff: number;
+  minMargin: number;
+}
+
+/** The key of a point ref in PlanInput.points / targets. */
+export function pointKey(ref: unknown): string {
+  return typeof ref === 'string' ? ref : JSON.stringify(ref);
+}

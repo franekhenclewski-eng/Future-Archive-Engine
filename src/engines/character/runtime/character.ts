@@ -27,26 +27,13 @@ import { REACH_LEAN, reachLeanFactor, seatedLegs } from '../posture.js';
 import { buildHair, buildHead, type Face } from './body.js';
 import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
 import * as C from './clips.js';
+import { PROPORTIONS, girth, hipShare } from '../body-geometry.js';
 import { JOINTS, type JointName, type Pose } from './clips.js';
 
 const BLEND = 0.4;
 
-/** Proportions as fractions of height H (docs/VISUAL_BIBLE.md §7). */
-export const PROPORTIONS = {
-  pelvis: 0.555,
-  spine: 0.02,
-  chest: 0.13,
-  neck: 0.135,
-  head: 0.035,
-  shoulderY: 0.113,
-  upperArm: 0.182,
-  forearm: 0.15,
-  hipY: -0.02,
-  hipX: 0.052,
-  thigh: 0.245,
-  shin: 0.245,
-  ankle: 0.045,
-};
+/** Proportions as fractions of height H (docs/VISUAL_BIBLE.md §7): character/body-geometry.ts, shared with the planner. */
+export { PROPORTIONS };
 
 interface Held {
   kind: string;
@@ -102,7 +89,7 @@ function makeTailorMat(ctx: BuildContext, def: CharacterDef) {
 
 function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacement['holding'], grip: TabletGrip = 'read'): Rig {
   const H = def.height;
-  const g = 1 + def.build * 0.18;
+  const g = girth(def.build);
   const P = PROPORTIONS;
   const J = {} as Record<JointName, THREE.Group>;
   const mk = (name: JointName, parent: THREE.Object3D, pos: [number, number, number]) => {
@@ -121,7 +108,7 @@ function buildRig(ctx: BuildContext, def: CharacterDef, holding: CharacterPlacem
   const neck = mk('neck', chest, [0, P.neck, 0]);
   const head = mk('head', neck, [0, P.head, 0]);
   const shoulderX = (0.1 + 0.022 * def.frame) * Math.sqrt(g);
-  const hipX = P.hipX * (1 + 0.12 * (1 - def.frame)) * Math.sqrt(g);
+  const hipX = hipShare(def.frame, def.build);
   for (const side of ['L', 'R'] as const) {
     const sx = side === 'L' ? 1 : -1;
     const sh = mk(`shoulder${side}`, chest, [sx * shoulderX, P.shoulderY, -0.005]);

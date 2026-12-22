@@ -187,7 +187,7 @@ describe('character plan: coverage each renderer draws', () => {
   });
 
   it("the plan's chest point is the runtime's: the pelvis, spine and chest shares of the builder's proportions", () => {
-    const src = fs.readFileSync(path.join(here, '../src/engines/character/runtime/character.ts'), 'utf8');
+    const src = fs.readFileSync(path.join(here, '../src/engines/character/body-geometry.ts'), 'utf8');
     const block = /export const PROPORTIONS = \{([\s\S]*?)\n\};/.exec(src)?.[1] ?? '';
     const share = (k: string) => Number(new RegExp(`\\n\\s*${k}: ([0-9.]+),`).exec(block)?.[1]);
     expect(share('pelvis') + share('spine') + share('chest')).toBeCloseTo(CHEST_HEIGHT_SHARE, 12);
