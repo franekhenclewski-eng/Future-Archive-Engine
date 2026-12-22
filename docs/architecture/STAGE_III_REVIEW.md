@@ -134,12 +134,13 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   (`src/pipeline/run-signals.ts`:47-54). *(read)* → W18 (the stop stages listed twice).
 - Failures that must not be retried are one class, `PermanentError`, tested in five places. *(measured, M5)*
 - Blender process control: residual gaps after X1 (no abort signal into scene builds; `kill -9` orphans Blender; a
-  temporary build-cache file can remain). *(read: X1 record)* → W28.
+  temporary build-cache file can remain). *(read: X1 record)* → W28; FIXED since by X19 O1 and the Part VI close-out.
 - Delivery compares the QC report's absolute film path with the recorded relative one (`src/pipeline/deliver.ts`:151,
   `src/engines/qc/report.ts`:28). *(read)* → W27; pending WP9 and WP10 (render-configuration snapshot, delivery
   transports, retrieval verification, a CI delivery job; group GC). Both merged since (`95670ca`, `e6789af`) without
   changing this comparison (re-read at `7beda4a`: `src/pipeline/deliver.ts`:229); W27 stays STILL_OPEN.
-- New content keys written in Part VI do not use the strict canonical encoding ADR-049 prescribes. *(read)* → W19.
+- New content keys written in Part VI do not use the strict canonical encoding ADR-049 prescribes. *(read)* → W19; FIXED
+  since by the Part VI close-out.
 - Judgement: the lifecycle, the lock, the journal and frame persistence are the most carefully tested part of the
   code base (12 test files each for the journal and the directory lock); orchestration is complete for one backend and
   one host, and its remaining gaps are named above with their packages.
@@ -151,7 +152,7 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   *(read; measured, M8)* → W2 (fixed).
 - Internal Stage 2 (global stage 3): generated bodies enter a production through the cast and are prepared inside the
   render stage; the production path does not compare a body's generator sources (STILL_OPEN since X9). *(read:
-  `src/pipeline/generated-bodies.ts`:63-76)* → W12, W23, W24.
+  `src/pipeline/generated-bodies.ts`:63-76)* → W12, W23, W24; FIXED since by the Part VI close-out.
 - The production preflight imports the experimental appearance runner for one function. *(read:
   `src/pipeline/preflight.ts`:52)* → W3; FIXED since by X18 (merged `6194be8`).
 - The preflight's brief coverage still says the character contract does not exist (`src/pipeline/preflight.ts`:118-124).
