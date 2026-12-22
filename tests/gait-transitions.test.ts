@@ -516,6 +516,19 @@ describe('a body that moves off its feet', () => {
     expectClean(plan);
   });
 
+  // regression: a foot that lifted in the instant it had landed was given a push-off of no time: its heel jumped 85 mm
+  it('a walk that begins while the balance step still lands lifts that foot without a jump', () => {
+    for (let start = 1.1; start < 1.25; start += 0.01) {
+      const plan = synthetic(acted([{ clip: 'recoil', start, end: 3.3 }, { clip: 'walk', start: 1.35, speed: 1, path: [[0.6, 0, 2.5]] } as SyntheticOpts['actions'][number]]));
+      for (const d of DRAWERS)
+        for (const s of plan.stances)
+          for (const t of [s.ho, s.to]) {
+            const [a, b] = [t - 1e-6, t + 1e-6].map((x) => sampleAt(plan, x, d).feet[s.side].ankleTarget);
+            expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 1000, `recoil at ${start.toFixed(2)}, ${s.kind}.${s.side} ${t.toFixed(3)}s`).toBeLessThan(0.1);
+          }
+    }
+  });
+
   it('a walk out of a recoil begins with the foot that stands behind', () => {
     for (const side of [1, -1]) {
       const plan = synthetic(acted([{ clip: 'recoil', start: 0.5, end: 2.2 }, { clip: 'walk', start: 2.1, speed: 1, path: [[0.8 * side, 0, 2.5]] } as SyntheticOpts['actions'][number]]));

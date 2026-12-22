@@ -125,12 +125,15 @@ export function addStance(b: Builder, st: Omit<Stance, 'next'>, heelStrike: numb
   return i;
 }
 
-/** Lift a standing stance: heel off at `ho`, toe off at `to`, push-off pitch θ_TO. */
+/** The heel takes at least this long to rise into the push-off (s). */
+const PUSH_OFF_MIN = 0.05;
+
+/** Lift a standing stance: heel off at `ho`, toe off at `to`, push-off pitch θ_TO (0, lifted flat, when it has only just landed). */
 export function liftStance(b: Builder, i: number, ho: number, to: number, toeOff: number): void {
   const st = b.stances[i];
   st.ho = Math.max(ho, st.ff);
   st.to = Math.max(to, st.ho);
-  b.toeOff[i] = toeOff;
+  b.toeOff[i] = st.contact === 'sole' && st.to - st.ho < PUSH_OFF_MIN ? 0 : toeOff;
 }
 
 export interface WalkGeometry {
