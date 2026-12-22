@@ -64,13 +64,24 @@ Images are not stored in git beyond small sheets in `docs/reference-scenes/` (do
 reference is the run directory under `output/` that the measurements came from (rebuilt with `lookref` on any
 machine), the measurements themselves in the registry, and a committed sheet.
 
-### Four scenes at 2.0.0 (2026-12-22)
+### Newest references (2026-12-22)
 
-`volumetric-corridor`, `emergency-smoke`, `rim-steam-metal` and `industrial` moved to the 1.2.0 looks, whose rigs stand
-inside the room ([REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)). Their references
-come from the runs `20261222-140809` and `20261222-142708` of `testbed-cinematic-reference` (preview, Blender 5.0.1,
-code of 57eaec7 with the four restaged looks) and the sheet
-[rigs-in-room.jpg](reference-scenes/rigs-in-room.jpg). The other eight stay at 1.1.0.
+| Entries | Run | Quality | Commit | Why |
+|---|---|---|---|---|
+| volumetric-corridor 3.0.0, rim-steam-metal 2.1.0 | `20261222-232030` | preview, Cycles `review` | 2f350fe | set service-corridor 1.1.0 (paint level with the floor); the stance locomotion 2.0.0 plans |
+| emergency-smoke 3.0.0, industrial 3.0.0 | `20261222-233728` | preview, Cycles `review` | 9c8feb8 | sets biotech-lab and service-corridor 1.1.0 (paint level with the floor, a stool clear of the desk); the stance |
+| night-exterior 2.0.0 | `20261222-210815` | preview, Cycles `review` | 03d1df1 | set research-platform 1.1.0 (deck lines level with the floor); the stance |
+
+All runs are of `testbed-cinematic-reference`, with Blender 5.0.1. Against the references before them `check` reported: industrial
+within every limit; volumetric-corridor by 0.0001 of luminance in its nearly black reflective region (Three.js); rim-steam-metal by
+the luminance of the figure in Cycles (0.0463 to 0.0417); emergency-smoke by the luminance of the figure (0.0464 to 0.0492) and of
+the reflective region (0.0352 to 0.0330) in Cycles; night-exterior by its figure (ΔE at most 2.02 in Cycles). The figure stands in the
+stance that locomotion 2.0.0 plans, so it moved with its shadow and its reflection; in the sets only the edges of the painted lines
+differ. The pairs of S04, S05, S08 and S11 were looked at: figure, set and light read as before.
+
+Before that, volumetric-corridor, emergency-smoke, rim-steam-metal and industrial moved to the 1.2.0 looks, whose rigs stand inside
+the room ([REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)): version 2.0.0, runs `20261222-140809` and
+`20261222-142708`, sheet [rigs-in-room.jpg](reference-scenes/rigs-in-room.jpg).
 
 ### First references (Part 4, library 1.0.0)
 
@@ -79,18 +90,7 @@ code of 57eaec7 with the four restaged looks) and the sheet
 | lookref (12 scenes) | `output/testbed-cinematic-reference/lookref/20261206-131419` | preview, Cycles `review` | 3fb460f | [reference-library.jpg](reference-scenes/reference-library.jpg) |
 | temporal (3 scenes) | `output/_bench/temporal/20261206-120502` | Cycles, 1/4 size, 6 frames, 128-sample reference | 79cacbb | [temporal-reference.jpg](reference-scenes/temporal-reference.jpg) |
 
-Newer references, recorded with `record` (the reason and the date are in each entry's `history`):
-
-| Entries | Run | Quality | Commit | Why |
-|---|---|---|---|---|
-| volumetric-corridor, emergency-smoke 2.0.0 | `20261222-202958` | preview, Cycles `review` | 03d1df1 | sets service-corridor and biotech-lab 1.1.0: paint level with the floor, a stool clear of the desk |
-| industrial, night-exterior 2.0.0 | `20261222-210815` | preview, Cycles `review` | 03d1df1 | sets service-corridor and research-platform 1.1.0: paint level with the floor |
-
-Against the 1.1.0 references `check` reported volumetric-corridor, emergency-smoke and night-exterior as changed (figure ΔE at most 2.02
-in Cycles, figure luminance 5 to 8 %); industrial matched. Frame against frame the figure moved, with its shadow and its reflection: it
-stands in the stance that locomotion 2.0.0 plans. A run of 2026-12-21 without locomotion 2.0.0 still matched all four. In the sets only the
-edges of the painted lines differ; the 8 % that emergency-smoke reports for its set in Cycles is the edge of the figure inside the set's mask.
-The sheet below still shows the Part 4 run.
+The sheet shows the Part 4 run:
 
 ![S01–S12, Three.js | Cycles per scene](reference-scenes/reference-library.jpg)
 
