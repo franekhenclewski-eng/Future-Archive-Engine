@@ -42,7 +42,7 @@ def obj(name):
 
 @test
 def keyed_object_curves_are_live():
-    """What locomotion.animate does: key an object, then set LINEAR on every F-curve it has."""
+    """What render_contract.py does with a character: key an object, then set LINEAR on every F-curve it has."""
     fresh()
     o = obj('Walker')
     o.location = (0, 0, 0)

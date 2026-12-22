@@ -7,8 +7,10 @@
  */
 import path from 'node:path';
 import { cyclesEnabled, loadRenderConfig, type RenderConfig } from '../../core/config.js';
+import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { RenderProfileSpec } from '../../core/scene-contract.js';
-import { castCharacter, identityHash } from '../../engines/character/index.js';
+import { castCharacter, identityHash, type MeasuredLeg } from '../../engines/character/index.js';
+import { loadMeasurements, type MeasurementsFile } from '../reference-measurements.js';
 import {
   chooseDevice,
   cyclesAssetPinsHash,
@@ -38,6 +40,34 @@ export interface CyclesShotPlan extends ShotPlan {
 }
 
 const DEVICES = ['auto', 'cpu', 'gpu'] as const;
+
+/**
+ * The measured legs and feet the shot's locomotion plan is built for (identity drawer), by character id: the committed
+ * reference measurements of each cast member's identity, when they were taken for the current identity and carry the
+ * rest-pose foot (`foot`, `restLeg`). A generated body (cast[].body) is a different build: it gets none, so the plan
+ * uses the procedural foot and Blender reports the geometry mismatch it measures on the built rig.
+ */
+export function identityLegs(spec: ProductionSpec, shot: ShotSpec, file: MeasurementsFile = loadMeasurements()): Record<string, MeasuredLeg> {
+  const out: Record<string, MeasuredLeg> = {};
+  const defs = shot.characters.map((c) => castCharacter(spec, c.cast)).filter((d) => d?.cinematic);
+  // the plan keys measurements by character id: an id that is drawn as a generated body anywhere in the shot gets none
+  const generated = new Set(defs.filter((d) => d!.cinematic!.generated).map((d) => d!.id));
+  for (const def of defs) {
+    if (!def || generated.has(def.id)) continue;
+    const m = file.characters[def.id];
+    if (!m || m.identityHash !== identityHash(def) || !m.metres.foot || !m.metres.restLeg) continue;
+    const { foot, restLeg } = m.metres;
+    out[def.id] = {
+      hipHeight: restLeg.hipHeight,
+      hipHalfWidth: restLeg.hipHalfWidth,
+      thigh: restLeg.thigh,
+      shin: restLeg.shin,
+      ankleHeight: foot.ankleSole,
+      foot: { ankle: foot.ankleSole, heelPivot: foot.heelPivot, mtp: foot.mtp, ball: foot.ball, tip: foot.tip, halfWidth: foot.halfWidth, toeLimit: foot.toeLimit, envelope: foot.envelope },
+    };
+  }
+  return out;
+}
 
 /** Contact error (fingertip to target, while fully reached) that QC accepts / still tolerates. */
 export const CONTACT_PASS_MM = 10;
@@ -161,6 +191,7 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
         signal: ctx.signal,
         ...(frameRange ? { frameRange } : {}),
         verify: req.verify,
+        measurements: identityLegs(ctx.spec, req.shot),
       }),
     );
     const rep = c.report;

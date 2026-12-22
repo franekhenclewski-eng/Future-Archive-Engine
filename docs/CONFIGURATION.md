@@ -160,6 +160,9 @@ or a CI step, or a person sets them by hand for one diagnostic.
   the Blender process it starts (the pose file of the compared frame, the comparison passes, the spec materials).
 - `FAE_CHAR_ITER`: set by hand to rebuild costume iteration 1 for side-by-side sheets (default 2;
   docs/character-visual/06-iteration-2.md).
+- `FAE_CYCLES_BAKE_ONLY=1`: set by `tests/cycles-locomotion-blender.test.ts`, or by hand for a foot-contact
+  measurement: `render_contract.py` builds and keys the characters and measures their drawn feet
+  (`report.footContact`) without importing the set or rendering (docs/engines/cycles.md).
 - `FAE_GEN_EXPERIMENT`: set by hand for a scratch body-generation experiment
   (docs/character-system/C10_DEFORMATION_IMPROVEMENTS.md).
 - `FAE_REPOSITORY_PRIVATE`: set by the CI delivery job from the repository's visibility; the `github-artifact`

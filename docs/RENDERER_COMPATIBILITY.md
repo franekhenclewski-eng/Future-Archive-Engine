@@ -25,6 +25,7 @@ properties of the renderers (documented, not bugs). Each component's manifest ca
 | PBR materials | `MeshPhysicalMaterial` + procedural maps | Principled BSDF from the exported GLB | sheen and anisotropy approximate in Cycles |
 | Characters | procedural or shared identity GLB | Blender character builder | Part 1 parity (silhouette IoU 0.945 / 0.964 on S02 / S03) |
 | Tablet grip | `read` unless the spec says `carry` | `carry` unless the spec says `read` | none when the spec names a grip ([TABLET_GRIP.md](TABLET_GRIP.md)) |
-| Foot contact models 2 and 3 | controller (IK) | Cycles' own acting has its own foot lock; parity renders draw the Three.js pose | [FOOT_CONTACT.md](FOOT_CONTACT.md) |
+| Locomotion (2.0.0: walks, starts, stops, turns, idle stance) | the plan, drawn by the runtime legs | the same plan from the scene contract, drawn by `legs.py`: pelvis on the plan, both legs by analytic two-bone IK onto the ankle targets, the feet on the plan's sole orientation, the toes bent about the measured MTP line; the evaluated feet are measured with the shared metrics (`footContact` in the report) | none in the plan; each renderer draws its own body (Cycles: the measured identity foot, P0 limits measured on the evaluated rig and mesh: [engines/cycles.md](engines/cycles.md#locomotion)). A production pinned to legacy locomotion (ARCHIVE 001–003) is refused by Cycles |
+| Foot contact models 2 and 3 (legacy locomotion only) | controller (IK) | not drawn: Cycles draws locomotion 2.0.0 only; parity renders draw the Three.js pose | [FOOT_CONTACT.md](FOOT_CONTACT.md) |
 
 Measured per-scene values are in [REFERENCE_SCENES.md](REFERENCE_SCENES.md).

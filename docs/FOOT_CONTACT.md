@@ -251,9 +251,11 @@ one segment (the clip cannot show them). Tests: `tests/foot-contact.test.ts` ("m
 
 - **Three.js:** model 3 is implemented here (controller + IK).
 - **Cycles via parity:** the shared pose draws whatever Three.js produces, so model 3 shows identically.
-- **Cycles production acting:** `acting.py` and `locomotion.py` plan their own footsteps, with their own lock
-  (`test_walk_footlock_and_knees`). They do not read `animation.contact`. A production that renders on Cycles gets
-  that footstep model, whatever the spec says.
+- **Cycles production acting:** until scene contract 2.0.0, `acting.py` and `locomotion.py` planned their own
+  footsteps, with their own lock. Since 2.0.0 Cycles draws locomotion 2 only: the shared contact-space plan, with
+  both legs solved onto it by `legs.py` and the drawn feet measured against the P0 limits on every frame
+  ([engines/cycles.md](engines/cycles.md#locomotion)); a production pinned to legacy locomotion (models 1–3) stays on
+  Three.js.
 
 ### Recommendation (for the owner's decision)
 
@@ -275,8 +277,9 @@ choice is the owner's; nothing changes until a spec sets `animation.contact: 3`.
 - **Model 3 changes staging of kneels** (root motion): a production that turns it on should check kneel framing.
 - Models 1 and 2 keep their walking (157 mm), turning (111 mm) and kneel/crouch slides: they are the legacy
   behaviour of every existing film; model 3 is the fix, opt-in.
-- **Cycles' own acting** (`acting.py`, `locomotion.py`) has its own foot lock (`test_walk_footlock_and_knees`) and is
-  not measured by this tool. Through the parity shared pose, Cycles draws whatever Three.js produces.
+- **Cycles' own acting** no longer has its own foot lock: since scene contract 2.0.0 it draws the shared locomotion
+  plan and measures its drawn feet itself (`report.footContact`, [engines/cycles.md](engines/cycles.md#locomotion)).
+  Through the parity shared pose, Cycles draws whatever Three.js produces.
 
 ## Status after Part 4
 

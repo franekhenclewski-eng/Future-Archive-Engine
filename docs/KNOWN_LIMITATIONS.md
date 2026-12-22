@@ -160,8 +160,13 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   ends about 0.27 m further forward than in models 1 and 2. Kneel and crouch keep the clip's foot heights in every
   model; the joint measure cannot rule out the boot mesh dipping below the floor (no floor clamp yet)
   ([FOOT_CONTACT.md](FOOT_CONTACT.md)).
-- Cycles production acting (`acting.py`, `locomotion.py`) is a separate animation implementation with its own foot
-  lock; only parity renders draw the Three.js pose.
+- Cycles production acting (`acting.py`, `locomotion.walk_upper`) draws the upper body with its own acting library;
+  the root, pelvis and legs follow the shared locomotion plan (scene contract 2.0.0, `legs.py`). A production pinned
+  to legacy locomotion is not rendered by Cycles. Only parity renders draw the whole Three.js pose.
+- Locomotion 2.0.0 heel-off: the plan pitches the foot about the MTP joint, 53–58 mm above the sole plane, so in
+  Cycles the evaluated sole at the toe bend scrubs 2.7–15.4 mm backwards while within 2 mm of the floor (the
+  bone-attached contact points and every P0 metric stay within limits; the toe segment stays planted). The fix is a
+  sole-level bend line in the plan ([engines/cycles.md](engines/cycles.md#locomotion)).
 - Tablet grips: in Three.js, explicit grips are fitted to the drawn hand (Part 3): all fingers touch, nothing
   penetrates, the carry thumb is on the front face. The legacy Three.js grip (no `grip`, ARCHIVE 001–003) is unchanged
   and lets fingers into the board by up to 6 mm. The Cycles `read` grip leaves the little finger 18.6 mm and the palm

@@ -14,6 +14,27 @@ import { characters, identityHash, type CharacterDef } from '../engines/characte
 
 export const MEASUREMENTS_FILE = 'src/engines/character/measurements.json';
 
+const SolePoint = z.tuple([z.number(), z.number()]);
+
+/**
+ * The locomotion plan's foot of an identity (identity_asset.py → legs.measure, rest pose): sole frame (origin = the
+ * ankle projected onto the sole plane; [forward, up] pairs), metres. The plan's identity drawer uses it (gait/body.ts).
+ */
+export const MeasuredFoot = z.object({
+  ankleSole: z.number().positive(),
+  heelPivot: SolePoint,
+  mtp: SolePoint,
+  /** the toe bone whose head is the MTP joint line and whose frame carries the ball and tip */
+  mtpBone: z.string(),
+  ball: SolePoint,
+  tip: SolePoint,
+  halfWidth: z.number().positive(),
+  toeBones: z.array(z.string()),
+  toeLimit: z.number().positive(),
+  envelope: z.object({ foot: z.array(SolePoint).min(1).max(24), toe: z.array(SolePoint).min(1).max(24) }),
+});
+export type MeasuredFoot = z.infer<typeof MeasuredFoot>;
+
 export const ReferenceMeasurements = z.object({
   height: z.number().positive(),
   bodyMeshHeight: z.number().positive(),
@@ -32,6 +53,10 @@ export const ReferenceMeasurements = z.object({
   kneeHeight: z.number().positive(),
   ankleHeight: z.number().positive(),
   eyeHeight: z.number().positive().nullable(),
+  /** the rest-pose foot of the locomotion plan (scene contract 2.0.0); absent in records measured before it */
+  foot: MeasuredFoot.optional(),
+  /** the rest-pose leg the Cycles adapter solves on: joint distances, hip height above the sole plane (metres) */
+  restLeg: z.object({ hipHeight: z.number().positive(), hipHalfWidth: z.number().positive(), thigh: z.number().positive(), shin: z.number().positive() }).optional(),
 });
 export type ReferenceMeasurements = z.infer<typeof ReferenceMeasurements>;
 

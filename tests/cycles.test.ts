@@ -138,6 +138,7 @@ describe('cycles: which shots it may draw', () => {
     const spec = loadArchive001(); // legacy cast: no cinematic build
     const shot = spec.shots.find((s) => s.characters.length)!;
     expect(cyclesBlockers(spec, shot).join(' ')).toMatch(/no cinematic build/);
+    expect(cyclesBlockers(spec, shot).join(' ')).toMatch(/pinned to legacy locomotion; Cycles draws locomotion 2 only/);
     const tb = loadTestbed();
     const s = clone(tb.shots[1]);
     s.characters[0].holding = 'flashlight';
@@ -146,7 +147,8 @@ describe('cycles: which shots it may draw', () => {
     const b = cyclesBlockers(tb, s).join(' | ');
     expect(b).toMatch(/kneel/);
     expect(b).toMatch(/flashlight/);
-    expect(b).toMatch(/more than one walk/);
+    // locomotion 2.0.0: the shared plan chains any number of walks (one planned walk per shot was the 1.x limit)
+    expect(b).not.toMatch(/more than one walk/);
   });
 
   it('the validator warns about a requested shot the backend cannot draw', () => {
@@ -182,7 +184,7 @@ describe('cycles: shot cache key', () => {
   });
   it('keys production renders on the static import closure of render_contract.py, not on parity-only code', () => {
     const files = cyclesSourceFiles();
-    for (const f of ['render_contract.py', 'builder.py', 'acting.py', 'locomotion.py', 'materials.py', 'identities.json']) expect(files).toContain(f);
+    for (const f of ['render_contract.py', 'builder.py', 'acting.py', 'locomotion.py', 'legs.py', 'materials.py', 'identities.json']) expect(files).toContain(f);
     // parity-only modules are loaded by name (importlib) and only with FAE_PARITY_PASSES
     expect(files).not.toContain('parity.py');
     expect(files).not.toContain('pose_source.py');
@@ -205,7 +207,7 @@ describe('cycles: shot cache key', () => {
 });
 
 describe('cycles: scene contract characters', () => {
-  it('resolves anchors, identity and a per-frame track from the shared locomotion solver', () => {
+  it('resolves anchors, identity and the per-frame locomotion plan', () => {
     const spec = loadTestbed();
     const timeline = buildTimeline(spec);
     const shot = spec.shots.find((s) => s.id === 'S02')!;
@@ -213,11 +215,12 @@ describe('cycles: scene contract characters', () => {
     const [c] = resolveCharacters(spec, shot, frames);
     expect(c.characterId).toBe('researcher-hb04');
     expect(c.identityHash).toMatch(/^[0-9a-f]{16}$/);
-    expect(c.track).toHaveLength(frames);
-    expect(c.track[0].position[2]).toBeCloseTo(5.3, 1);
-    const last = c.track[frames - 1];
-    expect(last.position[2]).toBeLessThan(4); // walked from z 5.3 towards the first waypoint [2, 0.7, 3.4]
-    expect(c.track.some((t) => t.walking)).toBe(true);
+    const lf = c.locomotion.frames;
+    expect(lf).toHaveLength(frames);
+    expect(lf[0].root[2]).toBeCloseTo(5.3, 1);
+    const last = lf[frames - 1];
+    expect(last.root[2]).toBeLessThan(4); // walked from z 5.3 towards the first waypoint [2, 0.7, 3.4]
+    expect(lf.some((t) => t.walking)).toBe(true);
     const s3 = spec.shots.find((s) => s.id === 'S03')!;
     const sec = resolveCharacters(spec, s3, 10).find((x) => x.cast === 'security')!;
     expect(sec.actions.find((a) => a.type === 'point')!.target).toEqual([0, 2.42, -9.8]); // mainDisplay anchor

@@ -100,6 +100,11 @@ const SET_BY_FAE: EnvTables['setByFae'] = {
   FAE_PARITY_PASSES: { setBy: 'src/cli/parity.ts', why: 'the parity tool asks render_contract.py for its comparison passes' },
   FAE_CYCLES_SPEC_MATERIALS: { setBy: 'src/cli/parity.ts', why: 'the parity tool asks render_contract.py for the spec materials' },
   FAE_CHAR_ITER: { setBy: null, doc: 'docs/character-visual/06-iteration-2.md', why: 'set by hand to rebuild costume iteration 1 for side-by-side sheets' },
+  FAE_CYCLES_BAKE_ONLY: {
+    setBy: null,
+    doc: 'docs/engines/cycles.md',
+    why: 'set by the Blender locomotion test and by hand for a foot-contact measurement: render_contract.py builds, keys and measures the feet without the set or a render',
+  },
   FAE_GEN_EXPERIMENT: {
     setBy: null,
     doc: 'docs/character-system/C10_DEFORMATION_IMPROVEMENTS.md',

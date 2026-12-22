@@ -38,7 +38,7 @@ contract is in it (the tests check that the library's colours, names and descrip
 |---|---|---|
 | `identity` | cast id, library character id, `identityHash` of the drawn definition, `character@<engine version>` | `src/engines/character/characters.ts`, `src/engines/character/cast.ts` (`castCharacter`) |
 | `body` | Three.js: the procedural library body. Cinematic: `none` (Three.js only), `makehuman-macro` (library build) or `generated` with the spec path, request hash, generator (`mh-skeletal@1.5.0`), state on disk (`ready`, `to-generate`, `unreadable`: the spec or the generator's report cannot be read; the request only when the spec can be), geometry hash and artefact id when the report exists | `src/pipeline/generated-bodies.ts` (`inspectGeneratedBody`), the body's `report.json` |
-| `rig` | Three.js: the procedural runtime rig. Cinematic: the skeleton source (`makehuman:default.mhskel`) and its hash, the requirement (70 bones, hash of the list) and the check: `pass`, `fail`, `not-checked` (skeleton not installed) or `not-needed` (no Blender build for this member in this run) | [Rig compatibility](#rig-compatibility) |
+| `rig` | Three.js: the procedural runtime rig. Cinematic: the skeleton source (`makehuman:default.mhskel`) and its hash, the requirement (72 bones, hash of the list) and the check: `pass`, `fail`, `not-checked` (skeleton not installed) or `not-needed` (no Blender build for this member in this run) | [Rig compatibility](#rig-compatibility) |
 | `animation` | the clips the run's shots give the member, the Cycles blockers per shot, the motion engine reference | `src/engines/cycles/contract.ts` (`cyclesBlockers`) |
 | `deformation` | `renderer-native` skinning, no correctives; the deformation engine reference | `src/engines/deformation/` (validation only) |
 | `appearance` | the costume per renderer (`library-outfit:<base>`; `<system>@<version>:<preset>`), the appearance file, its look approval key and approval state (`n/a`, `none`, `stale`, `approved`, `unreadable`), whether it is drawn (never, while `PRODUCTION_RENDERERS_DRAW_APPEARANCE` is `false`) | `src/engines/character/look-approval.ts`, `config/characters/look-approvals.json` |
@@ -120,15 +120,16 @@ A substitution is never silent: it is in the member's contract and in the record
 
 ## Rig compatibility
 
-`PRODUCTION_RIG_BONES` lists the 70 bones that the Blender modules of a production run address by name: the scripts
+`PRODUCTION_RIG_BONES` lists the 72 bones that the Blender modules of a production run address by name: the scripts
 of a Cycles shot (`src/engines/cycles/blender/render_contract.py`) and of an identity model (`identity_asset.py`) and
 every module they import (`cyclesSourceFiles`, the closure the shot cache key follows), among them `acting.py`,
-`locomotion.py`, `pose.py`, `grip.py`, `costume.py` and `secondary.py`. The parity-only modules render_contract.py loads
-by name (`parity.py`, `pose_source.py`) are not read. The bones: the spine, neck and head, the clavicles, shoulders,
-arms, wrists, metacarpals and the fifteen finger bones of each hand, the legs and feet.
+`legs.py`, `locomotion.py`, `pose.py`, `grip.py`, `costume.py` and `secondary.py`. The parity-only modules
+render_contract.py loads by name (`parity.py`, `pose_source.py`) are not read. The bones: the spine, neck and head, the
+clavicles, shoulders, arms, wrists, metacarpals and the fifteen finger bones of each hand, the legs and feet, and the
+toe bone whose head is the MTP joint the locomotion plan bends the toes about (`toe3-1`, `legs.py`).
 `tests/character-production-rig.test.ts` extracts every bone literal from those modules (the side placeholders
 expanded; `costume.py`'s zone prefix tables are prefixes, not bones; `identity_asset.py`'s eye lookups are behind a
-membership test) and holds the list equal to it, and checks that the list is a subset of the MakeHuman default skeleton
+membership test; `render_contract.py`'s `'root'` and `'pelvis'` are keys of the contract's locomotion frames) and holds the list equal to it, and checks that the list is a subset of the MakeHuman default skeleton
 (`tests/fixtures/motion/makehuman-rig.json`, 163 bones). Before this check, a skeleton without one of these bones failed inside Blender with a `ValueError`.
 
 The check runs for a cinematic cast member only when a Blender build uses the skeleton in this run: a generated body, a

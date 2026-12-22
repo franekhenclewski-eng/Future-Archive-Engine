@@ -237,8 +237,19 @@ export interface ContractShot {
     characterId: string;
     height: number;
     cinematic?: { system: string };
-    track: ReadonlyArray<{ frame: number; position: readonly number[]; heading: number }>;
+    /** scene contract 1.x: the root track */
+    track?: ReadonlyArray<{ frame: number; position: readonly number[]; heading: number }>;
+    /** scene contract 2.0.0: the locomotion plan's samples (`samplesPerFrame` per frame; the root of each frame is read) */
+    locomotion?: { samplesPerFrame: number; frames: ReadonlyArray<{ f: number; root: readonly number[]; heading: number }> };
   }>;
+}
+
+/** A contract character's root per frame: the 1.x track, or the whole-frame samples of the 2.0.0 locomotion block. */
+export function contractRootTrack(ch: ContractShot['characters'][number]): Array<{ frame: number; position: readonly number[]; heading: number }> {
+  if (ch.track) return [...ch.track];
+  const loco = ch.locomotion;
+  if (!loco) return [];
+  return loco.frames.filter((e) => Number.isInteger(e.f)).map((e) => ({ frame: e.f, position: e.root, heading: e.heading }));
 }
 
 /** One framing sample of a shot (`ShotState.framing`, from `FAE.inspect`): the shape QC reads. */
@@ -649,8 +660,9 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     const cov = castCoverage(def, 'cycles');
     const rig = opts.rig ?? referenceRig();
     const n = contract.frames;
-    if (contract.samples.length !== n || ch.track.length !== n)
-      throw new Error(`character plan: ${contract.shot}: ${contract.samples.length} camera samples and ${ch.track.length} track samples for ${n} frames`);
+    const track = contractRootTrack(ch);
+    if (contract.samples.length !== n || track.length !== n)
+      throw new Error(`character plan: ${contract.shot}: ${contract.samples.length} camera samples and ${track.length} track samples for ${n} frames`);
     const boneNames = proxyBones(cov.items, cov.hair.style);
     const cameras: DetailCamera[] = [];
     const bones: Array<Record<string, RigidFrame>> = [];
@@ -658,7 +670,7 @@ function makePlanner(E: DetailEngine, mode: 'preview' | 'validation'): Character
     let maxRoll = 0;
     for (let f = 0; f < n; f++) {
       const s = contract.samples[f];
-      const t = ch.track[f];
+      const t = track[f];
       if (s.frame !== f || t.frame !== f) throw new Error(`character plan: ${contract.shot}: samples out of order at frame ${f}`);
       const pos = toDetail(s.camera.position);
       const forward = toDetail(qRotate(s.camera.quaternion, [0, 0, -1]));

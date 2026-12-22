@@ -128,17 +128,22 @@ export interface MeasuredLeg {
   shin: number;
   ankleHeight: number;
   hipHalfWidth: number;
+  /** the identity's own foot (identity asset, rest pose, sole frame): used as it is, 'measured' */
+  foot?: Omit<FootGeometry, 'source'>;
 }
 
 /**
- * The identity drawer: measured leg (identity asset), foot estimated from the procedural boot scaled to the measured
- * ankle height. Without a measurement it is the procedural geometry, marked 'procedural-fallback'.
+ * The identity drawer: measured leg (identity asset); its measured foot when the record has one, else the procedural
+ * boot scaled to the measured ankle height ('estimated'). Without a measurement it is the procedural geometry, marked
+ * 'procedural-fallback'.
  */
 export function identityGeometry(procedural: DrawerGeometry, measured: MeasuredLeg | null): DrawerGeometry {
   if (!measured) return { leg: { ...procedural.leg }, foot: { ...procedural.foot, source: 'procedural-fallback' } };
   return {
     leg: { hipHeight: measured.hipHeight, hipHalfWidth: measured.hipHalfWidth, thigh: measured.thigh, shin: measured.shin },
-    foot: scaleFoot(procedural.foot, measured.ankleHeight, 'estimated'),
+    foot: measured.foot
+      ? { ...measured.foot, envelope: { foot: [...measured.foot.envelope.foot], toe: [...measured.foot.envelope.toe] }, source: 'measured' }
+      : scaleFoot(procedural.foot, measured.ankleHeight, 'estimated'),
   };
 }
 

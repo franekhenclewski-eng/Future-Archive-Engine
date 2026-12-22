@@ -15,7 +15,7 @@
 import { z } from 'zod';
 import { Vec3 } from './schema.js';
 
-export const SCENE_CONTRACT_VERSION = '1.5.0';
+export const SCENE_CONTRACT_VERSION = '2.0.0';
 
 /** Costume systems the cinematic (Blender) character builder implements. */
 export const CINEMATIC_SYSTEMS = ['sealed-suit'] as const;
@@ -130,14 +130,65 @@ export const FrameSample = z.object({
 });
 export type FrameSample = z.infer<typeof FrameSample>;
 
-export const CharacterTrackSample = z.object({
-  frame: z.number().int().min(0),
-  position: Vec3,
-  /** Radians; facing (sin h, 0, cos h). */
+const SolePoint = z.tuple([z.number(), z.number()]);
+
+/**
+ * One sample of a character's locomotion plan (src/engines/character/gait sampleAt(plan, f / fps, 'identity')), in the
+ * runtime's coordinates. Since 2.0.0 it replaces the root `track`: Blender draws the plan, it plans nothing.
+ */
+export const LocomotionFrame = z.object({
+  /** frame (fractional for a motion-blur subframe) */
+  f: z.number().min(0),
+  root: Vec3,
+  /** radians, unwrapped (continuous); facing (sin h, 0, cos h) */
   heading: z.number(),
-  walking: z.boolean(),
+  /** hip centre minus root (world, includes the acting offsets); yaw relative to the heading; list about forward */
+  pelvis: z.object({ offset: Vec3, yaw: z.number(), list: z.number() }),
+  feet: z.record(
+    z.enum(['L', 'R']),
+    z.object({
+      /** sole frame: origin = the ankle projected onto the sole plane; quaternion [x, y, z, w] */
+      sole: z.object({ origin: Vec3, quat: Quat }),
+      /** toe angle relative to the foot (rad, > 0 = toes up) */
+      toe: z.number(),
+      ankleTarget: Vec3,
+      phase: z.enum(['HS', 'FF', 'HO', 'swing', 'stand']),
+      contact: z.array(z.enum(['heel', 'ball', 'tip'])),
+      reason: z.enum(['out-of-reach', 'turn-step', 'authored-step', 'settle', 'kneel-transition', 'start-step']).optional(),
+    }),
+  ),
+  /** upper-body walk cycle (cycles; 1 cycle = 2 steps, a left heel strike at an integer) */
+  cyclePhase: z.number(),
   speed: z.number().min(0),
+  walking: z.boolean(),
 });
+export type LocomotionFrame = z.infer<typeof LocomotionFrame>;
+
+/** The drawer geometry the plan was built for (gait/types.ts DrawerGeometry): what Blender's rig must match. */
+export const LocomotionGeometry = z.object({
+  leg: z.object({ hipHeight: z.number().positive(), hipHalfWidth: z.number().positive(), thigh: z.number().positive(), shin: z.number().positive() }),
+  foot: z.object({
+    ankle: z.number().positive(),
+    heelPivot: SolePoint,
+    mtp: SolePoint,
+    ball: SolePoint,
+    tip: SolePoint,
+    halfWidth: z.number().positive(),
+    toeLimit: z.number().positive(),
+    envelope: z.object({ foot: z.array(SolePoint), toe: z.array(SolePoint) }),
+    source: z.enum(['procedural', 'measured', 'estimated', 'procedural-fallback']),
+  }),
+});
+
+export const ContractLocomotion = z.object({
+  version: z.literal('2.0.0'),
+  drawer: z.literal('identity'),
+  /** plan samples per frame: 1, or more when the shot has motion blur (keys on subframes) */
+  samplesPerFrame: z.number().int().min(1).max(16),
+  frames: z.array(LocomotionFrame),
+  geometry: LocomotionGeometry,
+});
+export type ContractLocomotion = z.infer<typeof ContractLocomotion>;
 
 export const ResolvedAction = z.object({
   type: z.string(),
@@ -162,7 +213,8 @@ export const ContractCharacter = z.object({
   /** Since 1.3.0: tablet grip named by the spec (character/interaction.ts); absent = the adapter's legacy grip (carry). */
   grip: z.enum(['read', 'carry']).optional(),
   actions: z.array(ResolvedAction),
-  track: z.array(CharacterTrackSample),
+  /** Since 2.0.0: the locomotion plan, sampled per frame (replaces the 1.x root `track`). */
+  locomotion: ContractLocomotion,
 });
 export type ContractCharacter = z.infer<typeof ContractCharacter>;
 

@@ -165,9 +165,13 @@ def window(t, a, b, ramp):
     return ease((t - a) / ramp) * (1 - ease((t - (b - ramp)) / ramp))
 
 
-def idle2(rig, t, look_yaw=0.0, look_pitch=0.0, weight='R'):
+def idle2(rig, t, look_yaw=0.0, look_pitch=0.0, weight='R', contrapposto=True):
     """Iteration 2 idle: deeper, irregular breathing, a slow weight shift with a posture correction, small
-    asynchronous head and hand movements. Two incommensurate periods keep it from looping visibly."""
+    asynchronous head and hand movements. Two incommensurate periods keep it from looping visibly.
+
+    contrapposto=False (scene contract 2.0.0): no weight shift. The pelvis and both legs are the locomotion plan's
+    (legs.py), which already carries the standing sway; a pelvis tilt and a free-leg bend here would move the feet
+    off their footprints."""
     pose.reset(rig)
     br = math.sin(2 * math.pi * t / 3.9) + 0.25 * math.sin(2 * math.pi * t / 1.7 + 0.6)
     shift = 0.75 + 0.25 * math.sin(2 * math.pi * t / 6.3)
@@ -175,7 +179,8 @@ def idle2(rig, t, look_yaw=0.0, look_pitch=0.0, weight='R'):
         k = 1 if s == 'L' else -1
         pose.arms_down(rig, s, out=0.12 + 0.01 * br, back=0.06, flex=14 + 4 * math.sin(t * 0.8 + (s == 'L') * 1.3), palm=0)
         pose.relax_hand(rig, s, curl=0.85 + 0.12 * math.sin(t * 1.1 + k), thumb=0.55 + 0.1 * math.sin(t * 0.7 + k))
-    pose.contrapposto(rig, weight, shift)
+    if contrapposto:
+        pose.contrapposto(rig, weight, shift)
     pose.rot(rig, 'spine02', (1, 0, 0), -1.4 * br)
     pose.rot(rig, 'spine03', (1, 0, 0), -0.8 * br)
     pose.rot(rig, 'clavicle.L', (0, 1, 0), 1.0 * br)
