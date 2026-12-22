@@ -8,11 +8,15 @@
  * nothing). The version must be in review, final quality, not blocked by QC, not sent back by a creative review,
  * validated, and its film on disk with the registered SHA-256. The version becomes approved, the version approved
  * before it superseded, and `approvals.film` in production.json stays the single slot that binds the approved film's
- * hash. A production whose films were made before the catalogue (it has no versions) is approved as before: its last
+ * hash. A film with characters whose QC ran before the foot-contact check existed is refused like one from before the
+ * production-readiness checks (a pinned production excepted). A production whose films were made before the catalogue (it has no versions) is approved as before: its last
  * film.
  */
 import fs from 'node:fs';
+import { compareSemVer } from '../../core/engine.js';
+import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { outDir, resolveRecordedPath } from '../../core/paths.js';
+import type { ProductionSpec } from '../../core/schema.js';
 import { validateSpec } from '../../engines/story/index.js';
 import { approveVersion, checkedChange, filmOf, parseVersion, readCatalogue, resolveStoredPath, versionOf, versionTag, type CatalogueEntry, type CatalogueFile } from '../../pipeline/catalogue.js';
 import { tryDirLockSync } from '../../pipeline/dir-lock.js';
@@ -81,13 +85,24 @@ export interface FilmApproval {
   already: boolean;
 }
 
+/** The QC engine version that brought the foot-contact check: the verdict of an earlier one says nothing about the feet. */
+const FEET_JUDGED_SINCE = '2.6.0';
+
+/** Refuse a film with characters that no foot-contact check judged. A production pinned to legacy locomotion is only warned about by that check. */
+function assertFeetJudged(film: string, spec: ProductionSpec, qcVersion: string | undefined): void {
+  if (locomotionModeFor(spec.id) === 'legacy' || !spec.shots.some((s) => s.characters.length > 0)) return;
+  if (qcVersion && /^\d+\.\d+\.\d+$/.test(qcVersion) && compareSemVer(qcVersion, FEET_JUDGED_SINCE) >= 0) return;
+  throw new Error(`${film} was judged by ${qcVersion ? `QC ${qcVersion}` : 'an unrecorded version of QC'}, before the foot-contact check (QC ${FEET_JUDGED_SINCE}): produce it again`);
+}
+
 /** The checks of a version's film that the catalogue and the record answer (the bytes on disk are checked by the caller). */
-function assertApprovable(e: CatalogueEntry, record: ProductionRecord): void {
+function assertApprovable(e: CatalogueEntry, record: ProductionRecord, spec: ProductionSpec): void {
   const v = versionTag(e.version);
   if (e.quality !== 'final') throw new Error(`${v} is a ${e.quality} render: only a final-quality film can be approved`);
   if (e.qc.status === 'fail') throw new Error(`${v} failed QC: it cannot be approved`);
   if (e.qc.production.state !== 'ready-for-review' && e.qc.production.state !== 'blocked') throw new Error(`${v} was produced before production-readiness checks existed: produce it again`);
   if (e.qc.production.state === 'blocked') throw new Error(`${v} is BLOCKED from production readiness: it cannot be approved:\n  ${e.qc.production.blockers.join('\n  ')}`);
+  assertFeetJudged(v, spec, /^qc@(.+)$/.exec(e.qc.qcEngine)?.[1]);
   const film = filmOf(e);
   if (!film) throw new Error(`${v} has no film`);
   const review = [...(record.reviews ?? [])].reverse().find((r) => r.hash === film.sha256);
@@ -104,11 +119,11 @@ function assertApprovable(e: CatalogueEntry, record: ProductionRecord): void {
  * review; without catalogue versions, the last film a run made. Returns what was approved.
  */
 export function approveFilm(id: string, o: { by: string; note?: string; version?: number }): FilmApproval {
-  loadSpec(id);
+  const spec = loadSpec(id);
   return guarded(id, 'approve film', (record, catalogue) => {
     if (!catalogue?.entries.length) {
       if (o.version !== undefined) throw new Error(`${id} has no catalogue versions (a run registers the first; older films: fae catalogue backfill ${id})`);
-      return approveLastFilm(id, record, o);
+      return approveLastFilm(spec, record, o);
     }
     const newest = (status: CatalogueEntry['status']) =>
       catalogue.entries.filter((e) => e.quality === 'final' && e.status === status).reduce<CatalogueEntry | undefined>((a, b) => (!a || b.version > a.version ? b : a), undefined);
@@ -123,7 +138,7 @@ export function approveFilm(id: string, o: { by: string; note?: string; version?
     const film = filmOf(target);
     if (!film) throw new Error(`${versionTag(target.version)} has no film`);
     // a version approved already keeps its approval: nothing is checked again, nothing changes
-    if (target.status !== 'approved') assertApprovable(target, record);
+    if (target.status !== 'approved') assertApprovable(target, record, spec);
     const a = approval(film.sha256, o);
     return updateRecordsSync(id, (rec, cat) =>
       checkedChange(cat, () => {
@@ -142,13 +157,14 @@ export function approveFilm(id: string, o: { by: string; note?: string; version?
 }
 
 /** The approval of a production without catalogue versions: its last film, with the checks it always had. */
-function approveLastFilm(id: string, rec: ProductionRecord, o: { by: string; note?: string }): FilmApproval {
+function approveLastFilm(spec: ProductionSpec, rec: ProductionRecord, o: { by: string; note?: string }): FilmApproval {
   const last = [...rec.history].reverse().find((h) => h.output);
   if (!last?.output) throw new Error('no produced film to approve');
   if (last.qc === 'fail') throw new Error('the last film failed QC — it cannot be approved');
   if (last.quality !== 'final') throw new Error(`the last film is a ${last.quality} render — only a final-quality film can be approved`);
   if (!last.production) throw new Error('the last film was produced before production-readiness checks existed — produce it again');
   if (last.production.state === 'blocked') throw new Error(`the last film is BLOCKED from production readiness — it cannot be approved:\n  ${last.production.blockers.join('\n  ')}`);
+  assertFeetJudged('the last film', spec, last.engine?.engines?.qc);
   const output = last.output;
   const review = [...(rec.reviews ?? [])].reverse().find((r) => r.hash === output.sha256);
   if (review?.state === 'changes-requested') throw new Error(`the creative review of this film requested changes (${review.by}: ${review.note ?? 'no note'}) — produce a new version first`);
@@ -156,7 +172,7 @@ function approveLastFilm(id: string, rec: ProductionRecord, o: { by: string; not
   const file = output.path ? resolveStoredPath(output.path) : resolveRecordedPath(output.file);
   if (!fs.existsSync(file) || fileSha256(file) !== output.sha256) throw new Error(`film file missing or changed since QC: ${output.file}`);
   const a = approval(output.sha256, o);
-  updateRecordsSync(id, (r) => {
+  updateRecordsSync(spec.id, (r) => {
     r.approvals.film = a;
   });
   return { sha256: output.sha256, file: output.file, approval: a, superseded: [], already: false };

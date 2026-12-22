@@ -102,7 +102,7 @@ async function register(quality: QualityName, o: Partial<RegisterInput> = {}, va
         color: 'legacy',
         metadataTags: false,
       },
-      qc: { status: 'pass', production: { state: 'ready-for-review', blockers: [] }, qcEngine: 'qc@1.0.0' },
+      qc: { status: 'pass', production: { state: 'ready-for-review', blockers: [] }, qcEngine: 'qc@2.6.0' },
       film: { file, sha256: fileSha256(file), validation, facts },
       ...o,
     },
@@ -197,7 +197,7 @@ describe('approve film: the version', () => {
       expect(snapshot()).toEqual(before);
     };
     await register('draft'); // v1
-    await register('final', { qc: { status: 'fail', production: { state: 'blocked', blockers: ['FAIL Loudness'] }, qcEngine: 'qc@1.0.0' } }); // v2: qc-failed
+    await register('final', { qc: { status: 'fail', production: { state: 'blocked', blockers: ['FAIL Loudness'] }, qcEngine: 'qc@2.6.0' } }); // v2: qc-failed
     before = snapshot();
     refused(1, /v0001 is a draft render: only a final-quality film can be approved/);
     refused(2, /version 2 is qc-failed \(only a version in review or approved can be approved\)/, CommandNotAllowedError);
@@ -205,7 +205,7 @@ describe('approve film: the version', () => {
     refused(undefined, /no final-quality version awaits approval \(versions: v0001 draft review, v0002 final qc-failed\); name one with --version=<n>, or produce a final film/);
     refused(9, /has no version 9 \(versions: v0001 draft review, v0002 final qc-failed\)/, CommandNotAllowedError);
     await register('preview'); // v3
-    await register('final', { qc: { status: 'warn', production: { state: 'blocked', blockers: ['WARN Narration source (voice tier)', 'script not approved by the user'] }, qcEngine: 'qc@1.0.0' } }); // v4
+    await register('final', { qc: { status: 'warn', production: { state: 'blocked', blockers: ['WARN Narration source (voice tier)', 'script not approved by the user'] }, qcEngine: 'qc@2.6.0' } }); // v4
     before = snapshot();
     expect(statuses()).toEqual({ 1: 'review', 2: 'superseded', 3: 'review', 4: 'review' });
     refused(3, /v0003 is a preview render/);
@@ -328,6 +328,7 @@ describe('approve film: a production without catalogue versions', () => {
             status: 'awaiting-approval',
             qc: 'pass',
             production: { state: 'ready-for-review', blockers: [] },
+            engine: { engine: '0.16.0', git: 'abc1234', dirty: false, runtime: 'runtimehash', node: 'v22', engines: { qc: '2.6.0' } },
             output: { file: `$FAE_OUTPUT_DIR/${ID}/final/${ID}.mp4`, sha256: fileSha256(film()), bytes: fs.statSync(film()).size, duration: 2, ...output },
             ...o,
           }),
@@ -368,6 +369,54 @@ describe('approve film: a production without catalogue versions', () => {
     fs.appendFileSync(film(), 'x');
     expect(() => approveFilm(ID, by)).toThrow(/film file missing or changed since QC/);
     expect(loadRecord(ID).approvals.film).toBeUndefined();
+  });
+});
+
+// regression: a final whose QC ran before the foot-contact check existed kept its readiness and was approved, although
+// nobody had measured its feet
+describe('approve film: QC from before the foot-contact check', () => {
+  const judged = (qcEngine: string) => ({ qc: { status: 'pass' as const, production: { state: 'ready-for-review' as const, blockers: [] }, qcEngine } });
+
+  it('refuses a version with characters that no foot-contact check judged', async () => {
+    await register('final', judged('qc@2.5.0'));
+    expect(() => approveFilm(ID, by)).toThrow('v0001 was judged by QC 2.5.0, before the foot-contact check (QC 2.6.0): produce it again');
+    await register('final', judged('unknown'));
+    expect(() => approveFilm(ID, by)).toThrow(/v0002 was judged by an unrecorded version of QC/);
+    expect(loadRecord(ID).approvals.film).toBeUndefined();
+    await register('final', judged('qc@2.10.0'));
+    expect(approveFilm(ID, by)).toMatchObject({ version: 3, already: false });
+  });
+
+  it('refuses the last film of a production without catalogue versions in the same way', async () => {
+    const film = path.join(outDir(ID).final, `${ID}.mp4`);
+    fs.mkdirSync(path.dirname(film), { recursive: true });
+    fs.copyFileSync(fx.film, film);
+    const engine = { engine: '0.16.0', git: 'abc1234', dirty: false, runtime: 'runtimehash', node: 'v22', engines: { qc: '2.5.0' } };
+    const output = { file: `$FAE_OUTPUT_DIR/${ID}/final/${ID}.mp4`, sha256: fileSha256(film), bytes: 1, duration: 2 };
+    await updateRecord(ID, (r) => void r.history.push(runOf('old', 'final', { qc: 'pass', production: { state: 'ready-for-review', blockers: [] }, engine, output })));
+    expect(() => approveFilm(ID, by)).toThrow('the last film was judged by QC 2.5.0, before the foot-contact check (QC 2.6.0): produce it again');
+  });
+
+  it('does not ask it of a production pinned to legacy locomotion, which the check only warns about', async () => {
+    const pinned = 'archive-001-the-last-signal';
+    fs.mkdirSync(path.join(root, 'projects', pinned), { recursive: true });
+    fs.copyFileSync(path.join(REPO, 'projects', pinned, 'project.json'), path.join(root, 'projects', pinned, 'project.json'));
+    const film = path.join(outDir(pinned).final, `${pinned}.mp4`);
+    fs.mkdirSync(path.dirname(film), { recursive: true });
+    fs.copyFileSync(fx.film, film);
+    const engine = { engine: '0.16.0', git: 'abc1234', dirty: false, runtime: 'runtimehash', node: 'v22', engines: { qc: '2.5.0' } };
+    const output = { file: `$FAE_OUTPUT_DIR/${pinned}/final/${pinned}.mp4`, sha256: fileSha256(film), bytes: 1, duration: 2 };
+    await updateRecord(pinned, (r) => void r.history.push(runOf('old', 'final', { qc: 'warn', production: { state: 'ready-for-review', blockers: [] }, engine, output })));
+    expect(approveFilm(pinned, by)).toMatchObject({ sha256: fileSha256(film), already: false });
+  });
+
+  it('does not ask it of a film without characters', async () => {
+    const file = path.join(root, 'projects', ID, 'project.json');
+    const spec = JSON.parse(fs.readFileSync(file, 'utf8')) as { shots: Array<{ characters?: unknown[] }> };
+    for (const s of spec.shots) s.characters = [];
+    fs.writeFileSync(file, JSON.stringify(spec));
+    await register('final', judged('qc@2.5.0'));
+    expect(approveFilm(ID, by)).toMatchObject({ version: 1 });
   });
 });
 
