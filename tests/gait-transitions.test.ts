@@ -9,7 +9,7 @@ import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js'
 import { measureFootContact } from '../src/engines/character/contact-metrics.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { makeProfile, sAt, vAt } from '../src/engines/character/gait/profile.js';
-import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, stepLength, type CharacterPlan, type Drawer } from '../src/engines/character/gait/index.js';
+import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, stepLength, type CharacterPlan, type Drawer, type V3 } from '../src/engines/character/gait/index.js';
 import { planShot } from '../src/engines/character/locomotion-shot.js';
 import { planSample, planSamples, synthetic, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
@@ -232,5 +232,89 @@ describe('changing the walking speed', () => {
       expect(plansOf(parseProductionSpec(same)).map((p) => JSON.stringify(p))).toEqual(plansOf(parseProductionSpec(raw)).map((p) => JSON.stringify(p)));
     }
     expect(walks).toBeGreaterThanOrEqual(9);
+  });
+});
+
+/** The largest change of the root's turning rate (°/s) from one frame at 30 fps to the next, and the largest rate, over [t0, t1]. */
+function turning(plan: CharacterPlan, t0 = 0, t1 = plan.horizon) {
+  const h = (k: number) => rootAt(plan, t0 + k * GRID_DT).heading / DEG;
+  const n = Math.floor((t1 - t0) / GRID_DT);
+  const rate = Array.from({ length: n }, (_, k) => (h(k + 1) - h(k)) / GRID_DT);
+  const frame = Math.round(1 / 30 / GRID_DT);
+  return { change: Math.max(...rate.slice(frame).map((r, k) => Math.abs(r - rate[k]))), rate: Math.max(...rate.map(Math.abs)) };
+}
+/** The owner's brief asks for no visible jump: a turning rate changes by at most this much in one frame at 30 fps (°/s). */
+const RATE_STEP = 20;
+
+describe('changing direction', () => {
+  // regression: a corner is an arc of constant radius and the heading was its tangent, so the turning rate went from 0 to
+  // 55°/s within one frame, in 001 S03 and 003 S01
+  it.each([
+    ['archive-003-the-third-signature', 'S01'],
+    ['archive-001-the-last-signal', 'S03'],
+  ])('%s %s: the turning rate has no step at the ends of a corner', (id, shot) => {
+    const spec = parseProductionSpec(SPECS.find((s) => s.id === id)!);
+    const i = spec.shots.findIndex((s) => s.id === shot);
+    const plans = Object.values(planShot(spec, i, { pins: [] }).plans);
+    expect(plans).toHaveLength(2);
+    for (const p of plans) {
+      expect(p.walks[0].path.some((x) => x.kind === 'arc')).toBe(true);
+      const r = turning(p);
+      expect(r.rate).toBeGreaterThan(50); // it is the same turn
+      expect(r.change).toBeLessThan(RATE_STEP);
+    }
+  });
+
+  const corner = (deg: number, speed: number, legs: [number, number] = [2.5, 2.5]): SyntheticOpts => ({
+    actions: [
+      {
+        clip: 'walk',
+        start: 0.5,
+        speed,
+        path: [
+          [0, 0, legs[0]],
+          [legs[1] * Math.sin(deg * DEG), 0, legs[0] + legs[1] * Math.cos(deg * DEG)],
+        ],
+      },
+    ],
+    horizon: 14,
+  });
+  it.each<[string, SyntheticOpts]>([
+    ['20° at 0.8 m/s', corner(20, 0.8)],
+    ['62° at 1.0 m/s', corner(62, 1)],
+    ['90° at 1.0 m/s', corner(90, 1)],
+    ['90° at the band top', corner(90, 1.4, [3, 3])],
+    ['80° between short segments', corner(80, 0.9, [1.2, 1.2])],
+    [
+      'left and right in one walk',
+      {
+        actions: [
+          {
+            clip: 'walk',
+            start: 0.5,
+            speed: 1,
+            path: [
+              [0, 0, 2],
+              [1.5, 0, 3.5],
+              [1.5, 0, 6],
+            ],
+          },
+        ],
+        horizon: 14,
+      },
+    ],
+  ])('a corner of %s: the body eases into the turn and out of it, the hips and the feet hold', (_name, opts) => {
+    const plan = synthetic(opts);
+    const [w] = plan.walks;
+    // (a 90° corner is cut by more than 0.25 m, which the validator warns about)
+    expect(plan.issues.filter((i) => !['arrival-shift', 'corner-cut'].includes(i.code))).toEqual([]);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP);
+    // it still ends on the path's last direction, and faces along the path away from the corners
+    const [a, b] = opts.actions[0].path!.slice(-2) as V3[];
+    expect(rootAt(plan, w.tArrive + 0.5).heading).toBeCloseTo(Math.atan2(b[0] - a[0], b[2] - a[2]), 6);
+    expect(rootAt(plan, w.tGo + 0.3).heading).toBeCloseTo(0, 6);
+    for (const s of plan.stances)
+      for (let t = Math.max(0, s.hs); t <= Math.min(s.to, plan.horizon); t += 1 / 60) expect(Math.abs(rootAt(plan, t).heading - s.footprint.yaw) / DEG).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax);
+    expectClean(plan);
   });
 });

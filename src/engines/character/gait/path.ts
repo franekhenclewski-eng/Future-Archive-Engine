@@ -7,7 +7,7 @@
  * (`vCap`). Corners above 90° are corner stops (walks.ts splits the walk there). A walk with several speeds has a
  * radius per corner, for the faster of the speeds on its two sides.
  */
-import { DEG, headingTo, wrap } from './frame.js';
+import { DEG, headingTo, unwrapNear, wrap } from './frame.js';
 import { PLAN_WALK, type PlanWalkParams } from './params.js';
 import type { PlannedPathPiece, V3 } from './types.js';
 
@@ -110,6 +110,32 @@ export function filletPath(points: readonly V3[], radius: number | ((i: number) 
   }
   line(pts[pts.length - 1]);
   return { pieces, length: s, cornerCutMax, vCap, at: [...at, s] };
+}
+
+/** The ramp max(0, x) averaged over a Hann window of half-width w: its slope rises from 0 to 1 over [−w, w], smoothly. */
+function easedRamp(x: number, w: number): number {
+  if (x <= -w) return 0;
+  if (x >= w) return x;
+  const u = x / w;
+  return w * ((1 + u) ** 2 / 4 - (1 + Math.cos(Math.PI * u)) / (2 * Math.PI ** 2));
+}
+
+/**
+ * The heading of a body that walks the path, unwrapped, from the one nearest to `ref` at s = 0: the path tangent, but eased
+ * into and out of every arc over ±`ease(s)` m around its ends (less where the path starts or ends nearer). The tangent
+ * itself turns at a constant rate on an arc, so its rate would step at both ends of it.
+ */
+export function bodyTurn(pieces: readonly PlannedPathPiece[], ref: number, ease: (s: number) => number): (s: number) => number {
+  const h0 = unwrapNear(pathAt(pieces, 0).heading, ref);
+  const last = pieces[pieces.length - 1];
+  const end = last.s0 + last.length;
+  const arcs = pieces.flatMap((pc) => {
+    if (pc.kind === 'line' || pc.length <= 0) return [];
+    const s1 = pc.s0 + pc.length;
+    const w = ease(pc.s0 + pc.length / 2);
+    return [{ s0: pc.s0, s1, rate: pc.sweep / pc.length, in: Math.min(w, pc.s0), out: Math.min(w, end - s1) }];
+  });
+  return (s) => arcs.reduce((h, a) => h + a.rate * (easedRamp(s - a.s0, a.in) - easedRamp(s - a.s1, a.out)), h0);
 }
 
 /** Root position and travel heading at arc length s (clamped to the path). */

@@ -43,6 +43,13 @@ const rampLength = (r: Pick<SpeedRamp, 'T' | 'from' | 'to'>): number => ((r.from
 /** The speed at the end of the last ramp: what the stop ramp starts from. */
 export const lastSpeed = (p: SpeedProfile): number => p.ramps?.[p.ramps.length - 1]?.to ?? p.vp;
 
+/** The speed level of the path length `s`: on a ramp the faster of its two. */
+export function levelAt(p: SpeedProfile, s: number): number {
+  let v = p.vp;
+  for (const r of p.ramps ?? []) if (r.s <= s) v = s < r.s + rampLength(r) ? Math.max(r.from, r.to) : r.to;
+  return v;
+}
+
 /** The mean speed between the start ramp and the stop ramp (the cruise of a walk with one speed). */
 export function meanCruise(p: SpeedProfile, cruise: number): number {
   if (!p.ramps?.length) return cruise;

@@ -7,7 +7,7 @@
  * three-step template with longer ramps. The repair moves the arrival, which is published (arrivalShift). A leg that
  * cannot be repaired keeps its least bad solution and is a `reach` issue, which the validator turns into an error.
  *
- * The heading of a walk is the path tangent. It is blended in from the heading at the start, and turns toward facing
+ * The heading of a walk is the path tangent, eased into and out of the arcs (path.ts bodyTurn). It is blended in from the heading at the start, and turns toward facing
  * targets over the last FACING_LEAD seconds, both only as fast as the planted feet allow (hipTwistMax): the start blend
  * is lengthened, and the part of the final turn that the two closing steps cannot take is left to turn steps after them.
  */
@@ -15,9 +15,9 @@ import { DEG, clamp, headingTo, smoother, unwrapNear, wrap } from './frame.js';
 import type { FootContext } from './foot.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
 import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params.js';
-import { cleanPolyline, cornerAngles, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
+import { bodyTurn, cleanPolyline, cornerAngles, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
 import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
-import { makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile } from './profile.js';
+import { levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile } from './profile.js';
 import { FACING_LEAD, facing, meanFootYaw, stand, turnInPlace, turningActions } from './standing.js';
 import { fitSteps, issue, restore, scheduleWalk, snapshot, type Builder, type WalkPhase } from './steps.js';
 import { pointKey, type Drawer, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
@@ -101,27 +101,6 @@ function dropOver(d: Draft, t0: number, t1: number, stride: number): number {
     drop = Math.max(drop, reachDrop(inp, g, feet, t0, t1, stride));
   }
   return drop / d.input.body.height;
-}
-
-/** Unwrapped travel heading along a path (the sum of the arcs' sweeps), from `h0` at s = 0. */
-function tangentAlong(pieces: readonly PlannedPathPiece[], ref: number): (s: number) => number {
-  const starts: number[] = [];
-  let h = unwrapNear(pathAt(pieces, 0).heading, ref);
-  for (const pc of pieces) {
-    starts.push(h);
-    if (pc.kind === 'arc') h += pc.sweep;
-  }
-  return (s: number) => {
-    let i = pieces.length - 1;
-    for (let k = 0; k < pieces.length; k++)
-      if (s <= pieces[k].s0 + pieces[k].length) {
-        i = k;
-        break;
-      }
-    const pc = pieces[i];
-    if (pc.kind === 'line') return starts[i];
-    return starts[i] + (pc.sweep * Math.min(Math.max(s - pc.s0, 0), pc.length)) / pc.length;
-  };
 }
 
 /** Split a polyline at corner stops (turns sharper than cornerStopAbove). */
@@ -342,6 +321,8 @@ function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
 const MAX_BLEND = 2.5;
 const BLEND_STEP = 1.15;
 const CLOSING_TURN = 2 * PLAN_WALK.maxTurnWalking * DEG;
+/** The body eases into and out of a corner over this long before and after each end of its arc (s). */
+const TURN_EASE = 0.2;
 /** The closing feet are flat about this long after the root rests (s). */
 const CLOSING_TIME = 0.2;
 
@@ -391,7 +372,7 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
   const { tGo, tRest } = profile;
   const hGo = headingOf(d, tGo);
   const rate = headingRate(d.heading, tGo);
-  const tan = tangentAlong(path.pieces, hGo);
+  const tan = bodyTurn(path.pieces, hGo, (s) => TURN_EASE * levelAt(profile, s));
   const off0 = hGo - tan(0);
   const gate = tRest - FACING_LEAD;
   const base = (t: number) => {
