@@ -41,6 +41,7 @@ import {
   pinned,
   pruneVersionBytes,
   readCatalogue,
+  registeredHere,
   resolveStoredPath,
   storedPath,
   versionDirOf,
@@ -411,7 +412,8 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
     const cat = readCatalogue(id);
     const keepN = o.keep ?? DRAFT_HISTORY_KEEP;
     for (const q of VERSION_QUALITIES) {
-      const held = (cat?.entries ?? []).filter((e) => e.quality === q && versionDirOf(e) && e.outputs.some((x) => x.present)).sort((a, b) => b.version - a.version);
+      // those registered in another output directory are not under this one (pruneVersionBytes leaves them alone too)
+      const held = (cat?.entries ?? []).filter((e) => e.quality === q && versionDirOf(e) && registeredHere(e) && e.outputs.some((x) => x.present)).sort((a, b) => b.version - a.version);
       held.forEach((e, n) => {
         const dir = versionDirOf(e)!;
         const p = resolveStoredPath(dir);

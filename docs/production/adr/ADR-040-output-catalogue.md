@@ -284,7 +284,11 @@ output/<id>/
   a directory inside the checkout, so neither output directory marks the other's versions not present (X19 O5; before,
   it looked in this run's output directory only and flipped their `present` flags). A root recorded as
   `$FAE_OUTPUT_DIR` names whichever directory the variable names now: such versions are still looked for in this run's.
-  `fae deliver`, `fae approve` and the pruning resolve a version in this run's output directory.
+  `fae approve` and `fae deliver` look for a version in the same place as `verify`; the package of a delivery is made
+  in this run's output directory. The pruning and `fae clean` handle only the versions registered in this run's output
+  directory: they neither count nor change those of another one, which prunes its own. (Before the fix of P19-3, in the
+  Graphify ledger, these four resolved every version in this run's directory: `approve` and `deliver` refused a version
+  that `verify` had just found, and the pruning marked another directory's drafts not present while their files stayed.)
 - The extra disk of a version is the preview, the poster and the copied reports; the film costs nothing while the
   working copy or another version links it, and its full size afterwards. Finals accumulate until a person removes them.
 - The version directories live in `output/`, which does not survive the container. The catalogue then lists versions
