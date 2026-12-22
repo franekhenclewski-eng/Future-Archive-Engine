@@ -144,7 +144,11 @@ export interface Stance {
   to: number;
   kind: 'walk' | 'start' | 'closing' | 'turn' | 'balance' | 'stand' | 'kneel' | 'crouch' | 'seated';
   contact: 'sole' | 'toes';
-  /** stepping foot of a turn / balance / kneel step only: carried by the swing into this stance and its landing (to FF) */
+  /**
+   * Stepping foot of a turn / balance / kneel step only: carried by the swing into this stance and its landing (to FF).
+   * Also on the footprints that a sit starting or ending inside the shot jumps to ('authored-step': the pose is cut, no
+   * foot travels there).
+   */
   reason?: ReasonCode;
   /** index of this side's next stance (the swing after `to` lands there), null when the foot never lifts again */
   next: number | null;
@@ -305,6 +309,8 @@ export interface PlanSample {
   /** offset: hip centre minus root, world; includes the acting offsets. yaw: relative to the root heading. */
   pelvis: { offset: V3; yaw: number; list: number };
   feet: Record<Side, FootPose>;
+  /** the character sits: the pelvis rests on the seat and both feet stand on the footprints in front of it */
+  seated?: true;
 }
 
 export interface RootState {

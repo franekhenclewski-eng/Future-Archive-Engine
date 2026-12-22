@@ -10,6 +10,7 @@
  */
 import { DEG, clamp, leftOf, unwrapNear, wrap } from './frame.js';
 import { PLAN_WALK, ROLL_WINDOW, cadence } from './params.js';
+import type { LegChain } from '../posture.js';
 import { pathAt } from './path.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import type { CharacterPlan, FloorSampler, PlanIssue, PlannedPathPiece, Side, Stance, V3 } from './types.js';
@@ -24,6 +25,19 @@ export const CLOSING_LEAD = 0;
 export const other = (s: Side): Side => (s === 'L' ? 'R' : 'L');
 export const sideSign = (s: Side): number => (s === 'L' ? 1 : -1);
 
+/** The seat of a sitting character (standing.ts seatOf, stand). */
+export interface Seat {
+  /** the sit action: seated inside [t0, t1) */
+  t0: number;
+  t1: number;
+  /** world height of the sitting surface, and the body whose legs are placed on it */
+  y: number;
+  leg: LegChain;
+  height: number;
+  /** when the character sits (set once its footprints are placed): it sits in one stretch of standing only */
+  placed?: { t0: number; t1: number };
+}
+
 /** Mutable state while a plan is built. */
 export interface Builder {
   horizon: number;
@@ -36,6 +50,7 @@ export interface Builder {
   last: Record<Side, number>;
   issues: PlanIssue[];
   windows: CharacterPlan['windows'];
+  seat?: Seat;
 }
 
 /** A copy of the builder's state, to undo a trial walk with `restore`. */

@@ -7,6 +7,9 @@
  * height over that bound is dilated (running maximum over ±PELVIS_DROP_WINDOW) and Hann-averaged over the same window
  * (≥ the excess everywhere), then subtracted: the pelvis drops just enough, smoothly. The acting envelope is part of
  * the contract pelvis, so no consumer adds the clip pelvis offsets again.
+ *
+ * Sitting, the pelvis rests on the seat: level, over the root, the hip centre at its seated height (posture.ts
+ * HIP_ABOVE_SEAT), without gait, acting or reach drop. A seat from which a leg cannot reach its footprint is unreachable.
  */
 import { DEG, GRID_DT, dist3, fwd, gridCount, leftOf, originAboutPivot, pitchPoint, r6, smoother, worldOf } from './frame.js';
 import { footPoseAt, type FootContext } from './foot.js';
@@ -31,6 +34,8 @@ export interface PelvisInputs {
   speed: (t: number) => number;
   cycle: (t: number) => CycleState | null;
   acting: PelvisEnvelope;
+  /** seated inside [t0, t1): world height of the hip centre */
+  seat?: { t0: number; t1: number; hipY: number };
 }
 
 export interface PelvisResult {
@@ -98,6 +103,8 @@ export function raisePushOff(b: Builder, geo: DrawerGeometry, headingAt: (t: num
 }
 
 interface HipState {
+  /** the pelvis rests on the seat: `want` is where it is, whatever the legs reach */
+  seated: boolean;
   /** horizontal pelvis offset (world), pelvis yaw and list */
   ox: number;
   oz: number;
@@ -118,18 +125,20 @@ function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t
   const h0 = Math.min(geo.leg.hipHeight, geo.foot.ankle + Math.sqrt(Math.max(0, reach * reach - lateral * lateral))) - 0.003;
   const root = inp.root(t);
   const w = smoother(inp.speed(t) / 0.5);
+  // (a grid instant may be a rounding error before the time it stands for)
+  const seated = !!inp.seat && t >= inp.seat.t0 - 1e-9 && t < inp.seat.t1 - 1e-9;
   const cy = inp.cycle(t);
   const bob = cy ? ((-PLAN_WALK.bob * inp.L) / 2) * w * Math.cos(2 * Math.PI * (cy.phi + cy.ds / 2)) : 0;
   const sway = cy ? ((PLAN_WALK.sway * inp.L) / 2) * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
   const yaw = cy ? (PLAN_WALK.pelvisRotation / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiRightHS)) : 0;
   const list = cy ? (PLAN_WALK.pelvisList / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
-  const back = envAt(inp.acting, 'back', t);
-  const side = envAt(inp.acting, 'side', t) + sway;
+  const back = seated ? 0 : envAt(inp.acting, 'back', t);
+  const side = seated ? 0 : envAt(inp.acting, 'side', t) + sway;
   const F = fwd(h);
   const Lv = leftOf(h);
   const ox = -F[0] * back + Lv[0] * side;
   const oz = -F[2] * back + Lv[2] * side;
-  const want = h0 + bob - envAt(inp.acting, 'drop', t) + envAt(inp.acting, 'bob', t);
+  const want = seated ? inp.seat!.hipY - root[1] : h0 + bob - envAt(inp.acting, 'drop', t) + envAt(inp.acting, 'bob', t);
   const ankles: Record<Side, V3> = { L: footPoseAt(feet, 'L', t).ankleTarget, R: footPoseAt(feet, 'R', t).ankleTarget };
   const hips = hipJoints([root[0] + ox, 0, root[2] + oz], h, yaw, list, geo.leg.hipHalfWidth);
   let reachable = Infinity;
@@ -140,7 +149,8 @@ function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t
     if (horiz >= reach) beyond = true;
     reachable = Math.min(reachable, a[1] - root[1] + (horiz >= reach ? 0 : Math.sqrt(reach * reach - horiz * horiz)) - hips[s][1]);
   }
-  return { ox, oz, yaw, list, want, reachable, beyond, ankles };
+  if (seated && want > reachable) beyond = true;
+  return { seated, ox, oz, yaw, list, want, reachable, beyond, ankles };
 }
 
 /**
@@ -167,23 +177,31 @@ export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCo
   const excess: number[] = [];
   const ankles: Array<Record<Side, V3>> = [];
   const unreachable: number[] = [];
+  const sits: boolean[] = [];
   for (let i = 0; i < n; i++) {
     const t = i * GRID_DT;
     const s = hipStateAt(inp, geo, feet, t, inp.heading(t));
+    sits.push(s.seated);
     if (s.beyond) unreachable.push(t);
     x.push(s.ox);
     z.push(s.oz);
     yaw.push(s.yaw);
     list.push(s.list);
     target.push(s.want);
-    excess.push(Math.max(0, s.want - s.reachable));
+    excess.push(s.seated ? 0 : Math.max(0, s.want - s.reachable));
     ankles.push(s.ankles);
   }
-  // dilation, then a Hann average over the same window: ≥ the excess everywhere, C1 in time
+  // the first and the last grid instant of the posture (sitting or not) that each instant belongs to
+  const first: number[] = [];
+  const last: number[] = [];
+  for (let i = 0; i < n; i++) first[i] = i > 0 && sits[i] === sits[i - 1] ? first[i - 1] : i;
+  for (let i = n - 1; i >= 0; i--) last[i] = i < n - 1 && sits[i] === sits[i + 1] ? last[i + 1] : i;
+  // dilation, then a Hann average over the same window: ≥ the excess everywhere, C1 in time; inside one posture (a sit
+  // that starts or ends in the shot cuts the pose)
   const W = Math.round(PELVIS_DROP_WINDOW / GRID_DT);
   const dil = excess.map((_, i) => {
     let m = 0;
-    for (let k = Math.max(0, i - W); k <= Math.min(n - 1, i + W); k++) m = Math.max(m, excess[k]);
+    for (let k = Math.max(first[i], i - W); k <= Math.min(last[i], i + W); k++) m = Math.max(m, excess[k]);
     return m;
   });
   const hann: number[] = [];
@@ -192,7 +210,7 @@ export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCo
   let maxDrop = 0;
   for (let i = 0; i < n; i++) {
     let s = 0;
-    for (let k = -W; k <= W; k++) s += hann[k + W] * dil[Math.min(n - 1, Math.max(0, i + k))];
+    for (let k = -W; k <= W; k++) s += hann[k + W] * dil[Math.min(last[i], Math.max(first[i], i + k))];
     const drop = s / hs;
     maxDrop = Math.max(maxDrop, drop);
     y.push(target[i] - drop);
