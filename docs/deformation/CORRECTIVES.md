@@ -1,6 +1,6 @@
-# Corrective stack (Stage III Parts III–IV)
+# Corrective stack (Stage III Parts III–VI)
 
-Stage III Parts III–IV are work inside global stage 4.
+Stage III Parts III–VI are work inside global stage 4.
 
 The deformation engine deforms a body in two steps: skinning, then a stack of correctives applied in order. This
 document describes the three correctives the code implements, as the code implements them: what each one corrects,
@@ -12,9 +12,15 @@ stored C10 runs, from [benchmarks/c10.json](benchmarks/c10.json). Results are in
 [MORPHOLOGY.md](MORPHOLOGY.md), [POSE_SPACE.md](POSE_SPACE.md), [TEMPORAL.md](TEMPORAL.md) and
 [PART2_INTEGRATION.md](PART2_INTEGRATION.md).
 
-**Part IV.** The validation default stack is now `tension-relax` 2.0.0 then `skin-contact` 2.0.0: the same purposes
-without the yes-or-no decisions that made 1.0.0 jump between neighbouring poses
-([TEMPORAL.md §8](TEMPORAL.md)). A fourth corrective, `joint-volume` 1.0.0, is opt-in. The sections on the 1.0.0
+**Part VI (engine 0.6.0).** The default stack has four stages and never moves the head
+([ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md); section "The default stack of engine 0.6.0" below). On a
+track every pose is solved on its own; blending the corrections of whole frames over time is opt-in
+([TEMPORAL.md §11](TEMPORAL.md)).
+
+**Part IV.** The default stack until engine 0.5.0 was `tension-relax` 2.0.0 then `skin-contact` 2.0.0: the same
+purposes as 1.0.0 without the yes-or-no decisions that made 1.0.0 jump between neighbouring poses
+([TEMPORAL.md §8](TEMPORAL.md)). Unless a paragraph says otherwise, "the default stack" in the sections on Part III and
+Part IV means the one of its time. The sections on the 1.0.0
 correctives below describe 1.0.0, which stays selectable by version; the 2.0.0 versions and `joint-volume` are
 described in "Part IV correctives" near the end, and in full in their source headers.
 
@@ -43,21 +49,23 @@ anything described here.
 positions for the first) and returns new positions.
 
 ```
-bind ──skinning──▶ skinned ──tension-relax──▶ ──skin-contact──▶ deformed        (the default stack)
+bind ─skinning─▶ skinned ─tension-relax─▶ ─tension-relax─▶ ─joint-volume─▶ ─skin-contact─▶ deformed
+                          hips, shoulders    thumb             shoulder        contacts
 ```
 
 | id | version | in `DEFAULT_CORRECTIVES` | file | what it corrects |
 | --- | --- | --- | --- | --- |
-| `tension-relax` | 2.0.0 | yes, first | `correctives/tension-relax2.ts` | over-stretched and crushed skin at the hip and lower spine; no yes-or-no decision. *Corrected in the final review:* not exactly continuous: where an edge reaches its limit the divisor of its end vertices' edge average changes, a jump that does not shrink with the step, 1.49 µm (e2e-02 frame 28) and 7.66 µm (e2e-03 frame 25), recorded, not fixed ([TEMPORAL.md](TEMPORAL.md) §9.1) |
-| `skin-contact` | 2.0.0 | yes, second | `correctives/contact2.ts` | skin pushed through skin between body parts; pairs inside one hand ignored; no yes-or-no decision, but not continuous on deep sliding contact ([TEMPORAL.md](TEMPORAL.md) §8.9). *Corrected in the final review* ([TEMPORAL.md](TEMPORAL.md) §9.1): continuous at the probed resolution (no jump: at the two steepest points the change shrinks with the interval down to 2e-6 and 6e-8 of a frame), but with a high gain on deep sliding contact, up to about 35× the skin's own motion (35.6 and 34.9 at the two steepest points), which reads as jumps at the frame rate; H1 stays FAIL for animation. No head rule: it can move head vertices (below, "What does not hold") |
-| `skin-contact` | 2.1.0 | no (EXPERIMENTAL, opt-in by version only) | `correctives/contact2.ts` | 2.0.0 with head vertices pinned (they never test and never move; head triangles stay partners); same options; 2.0.0's bits wherever 2.0.0 moves no head vertex ([TEMPORAL.md](TEMPORAL.md) §10.13) |
+| `tension-relax` | 2.0.0 | yes, first and second | `correctives/tension-relax2.ts` | over-stretched and crushed skin at the hip and lower spine and, in the default stack since 0.6.0, at the shoulder and the thumb; no yes-or-no decision. *Corrected in the final review:* not exactly continuous: where an edge reaches its limit the divisor of its end vertices' edge average changes, a jump that does not shrink with the step, 1.49 µm (e2e-02 frame 28) and 7.66 µm (e2e-03 frame 25), recorded, not fixed ([TEMPORAL.md](TEMPORAL.md) §9.1) |
+| `skin-contact` | 2.0.0 | no (the default until engine 0.5.0) | `correctives/contact2.ts` | skin pushed through skin between body parts; pairs inside one hand ignored; no yes-or-no decision, but not continuous on deep sliding contact ([TEMPORAL.md](TEMPORAL.md) §8.9). *Corrected in the final review* ([TEMPORAL.md](TEMPORAL.md) §9.1): continuous at the probed resolution (no jump: at the two steepest points the change shrinks with the interval down to 2e-6 and 6e-8 of a frame), but with a high gain on deep sliding contact, up to about 35× the skin's own motion (35.6 and 34.9 at the two steepest points), which reads as jumps at the frame rate; H1 stays FAIL for animation. No head rule: it can move head vertices (below, "What does not hold") |
+| `skin-contact` | 2.1.0 | yes, fourth | `correctives/contact2.ts` | 2.0.0 with head vertices pinned (they never test and never move; head triangles stay partners); same options; 2.0.0's bits wherever 2.0.0 moves no head vertex ([TEMPORAL.md](TEMPORAL.md) §10.13) |
 | `tension-relax` | 1.0.0 | no (selectable) | `correctives/tension-relax.ts` | as 2.0.0, with a guard that switches (Part III default) |
 | `skin-contact` | 1.0.0 | no (selectable) | `correctives/contact.ts` | as 2.0.0, also inside one part (finger against finger), with accept/reject steps (Part III default) |
 | `skin-contact` | 3.0.0 | no (experimental) | `correctives/contact3.ts` | volumetric contact without iteration: continuous, but corrects far less ([TEMPORAL.md](TEMPORAL.md) §9.2) |
 | `skin-contact` | 4.0.0 | no (experimental) | `correctives/contact4.ts` | depth behind the partner segment's skinned surface, fixed three passes; no self-contact within a segment ([TEMPORAL.md](TEMPORAL.md) §10) |
 | `skin-contact` | 4.1.0 | no (EXPERIMENTAL, never default) | `correctives/contact4.ts` | 4.0.0 with the partner normal smoothed over `normalSweeps` rings (default 1; 0 is 4.0.0 bit for bit). With `tension-relax` 3.0.0 it passes the H1 criterion at every probed step, but leaves more pairs than 2.0.0 on every track and adds `sit` folds in C10 ([TEMPORAL.md](TEMPORAL.md) §10.11–10.12) |
 | `tension-relax` | 3.0.0 | no (experimental) | `correctives/tension-relax3.ts` | as 2.0.0, with a continuous projection count (no µm jump where an edge reaches its limit; [TEMPORAL.md](TEMPORAL.md) §10.2) |
-| `joint-volume` | 1.0.0 | no (opt-in) | `correctives/joint-volume.ts` | volume lost about a bent joint: shoulder, elbow, wrist, fingers, knee |
+| `joint-volume` | 1.1.0 | yes, third, at the shoulder | `correctives/joint-volume.ts` | volume lost about a bent joint: shoulder, elbow, wrist, fingers, knee; its weights fade to zero at the head |
+| `joint-volume` | 1.0.0 | no (opt-in) | `correctives/joint-volume.ts` | the same without the fade: it moves neck skin when an arm is raised |
 | `pose-space` | 1.0.0 | no | `correctives/pose-space.ts` | a smooth approximation of the two solvers (1.0.0), interpolated from training poses |
 
 A configuration names a corrective by id and version; `CORRECTIVE_VERSIONS` in `deform.ts` registers every version
@@ -144,13 +152,13 @@ positions from the skinned ones, and `outOfRange`, the out-of-range reports of e
 
 | flags | stack |
 | --- | --- |
-| none, or `--correctives default` | `tension-relax`, `skin-contact` |
+| none, or `--correctives default` | the four stages of `DEFAULT_CORRECTIVES` |
 | `--correctives none` | none: plain skinning |
-| `--correctives <id,id>` | the named correctives in the given order, taken from the default stack only; `pose-space` cannot be named here |
+| `--correctives <id,id>` | the named correctives in the given order. `id@version` takes that version with its own defaults; `id` alone takes the first stage of that name in the default stack, options included (`tension-relax` is the one at hips and shoulders) |
 | `--psd <model.json>` | appends `pose-space` with `model` set to the file's base name. Without `--correctives` (or with `default`) the list is empty before the append, so `--psd` alone runs `pose-space` alone. `--correctives tension-relax,skin-contact --psd <model.json>` runs all three (see the `pose-space` limitations on what that adds) |
 
-Options cannot be set on the command line, apart from `model`, which `--psd` sets. A caller sets them through
-`deformationConfig({ correctives: [{ id, version, options }] })`.
+`--options <json>` merges options into the stage of that id and refuses an id the stack has more than once. A caller
+sets any stack through `deformationConfig({ correctives: [{ id, version, options }] })`.
 
 ## `tension-relax` 1.0.0
 
@@ -603,9 +611,9 @@ Laplacian coordinate (its offset from that mean in the bind pose), turned with t
 `bones` may move: by default `spine05`, `pelvis`, `upperleg01` and `root`, both sides, that is the hip and the lower
 spine. No other joint (shoulder, elbow, wrist, fingers, knee, ankle, neck) gets a joint correction; there the skin is
 as skinning leaves it, apart from what `skin-contact` changes. The skinning benchmark measures a skin-patch volume
-around seven joint types (`jointPatches()`, `experiments.ts`); that is a measure, not a correction. Since Part IV the
-opt-in `joint-volume` corrective restores lost volume at the shoulder, elbow, wrist, fingers and knee; it is not in the
-default stack ("Part IV correctives").
+around seven joint types (`jointPatches()`, `experiments.ts`); that is a measure, not a correction. Since engine 0.6.0 the
+default stack also relaxes the shoulder and the thumb and restores part of the volume a raised shoulder loses
+(`joint-volume`); that corrective can do the same at the elbow, wrist, fingers and knee, where it is opt-in.
 
 **Space constraint: `skin-contact`.** It keeps skin out of skin: between body parts (an upper arm against the ribcage,
 a thigh against the belly, a hand against a thigh) and, in 1.0.0, because `ignoreWithin` is empty by default, inside
@@ -634,9 +642,58 @@ of `tension-relax` as their baseline. The stack as a whole therefore has no guar
 `tension-relax` has no fold or intersection guard, and what it changes becomes the input `skin-contact` is held to.
 The next section spells this out.
 
+## The default stack of engine 0.6.0
+
+`DEFAULT_CORRECTIVES` (`deform.ts`), in this order. Decision and alternatives:
+[ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md).
+
+| stage | corrective | options | what it is for |
+| --- | --- | --- | --- |
+| 1 | `tension-relax` 2.0.0 | `bones`: `spine05`, `pelvis`, `upperleg01`, `root` (its defaults) and `clavicle`, `shoulder01`, `upperarm01` | crushed and over-stretched skin at the hip and, new, at the raised shoulder. It also smooths the skin stage 3 pushes outwards: without it any gain of stage 3 folds a face at the shoulder of bench-07 |
+| 2 | `tension-relax` 2.0.0 | `bones`: `finger1-1`, `finger1-2`, `metacarpal1`; `iterations` 3 | the web of the thumb, where e2e-03's C10 `P0` failed in Blender by one finger pair. A stage of its own because three smoothing steps are enough there: with the 120 of stage 1, ctrl-hands-feet-large fails its `walk` pairs (403, limit 401); with 3 it has 399 |
+| 3 | `joint-volume` 1.1.0 | `joints`: `shoulder`; `gain` 0.4 | part of the volume a raised shoulder loses |
+| 4 | `skin-contact` 2.1.0 | none | skin pushed through skin; last, so that nothing after it can put a contact back |
+
+A body without the skin a stage works on is refused before any pose, as before ([MORPHOLOGY.md](MORPHOLOGY.md) §5): a
+test mesh that is not a whole body has to name its stack.
+
+**C10 in the mirror**, 16 bodies × 6 poses × 4 checks, against the default of engine 0.5.0, both on skinning 2.0.0
+(`benchmarks/joint-volume-part6.json`, stacks `dqs+default-0.5.0` and `dqs+default`):
+
+| | engine 0.5.0 | engine 0.6.0 |
+| --- | --- | --- |
+| checks passed | 379 of 384 | 381 of 384 |
+| new pairs, all poses | 28 068 | 27 704 |
+| folded faces, all poses | 704 | 538 |
+| `P0` pairs, e2e-03 | 560 | 544 |
+| largest movement of a head vertex | 1.85 mm (bench-05 `reach`) | 0 |
+| volume change of the raised shoulder, best to worst body | −27.9 to −42.6 % | −13.7 to −24.5 % |
+
+Every check that passed still passes; bench-02 `P0` (368 → 360) and bench-06 `P0` (390 → 382) pass now. Three checks
+fail in both: bench-02 `walk` smallest edge (0.1836), bench-05 `reach` folds (1) and bench-06 `reach` folds (2 → 1; the
+reference has none). The largest correction is 31.4 mm (a torso vertex, bench-01 `overhead`).
+
+**C10 in Blender** (5.0.1, the authoritative measure; `benchmarks/c10-part6.json`): the three e2e bodies pass 72 of 72
+checks, one more than with the stack of 0.5.0 (71): e2e-03 `P0` has 544 new pairs, limit 559. The mirror
+gives the same verdicts and 34 of the 36 counts; the other two are the pairs of `sit` on e2e-01 (262, Blender 261) and
+e2e-02 (278, Blender 274). The other thirteen bodies were not measured in Blender with this stack.
+
+**The gain of stage 3** is the largest, in steps of 0.05, that loses no check: 0.45 brings bench-06's `overhead` largest
+edge ratio to 4.5383, over its limit of 4.5370. **`joint-volume` 1.0.0 in the same place** passes one check more
+(bench-05 `reach` folds, 382 of 384), but only because it moves neck skin that belongs to the head: up to 3.5 mm on
+every body. 1.1.0 fades the weights to zero over the four mesh rings before the head part, so nothing of the head moves
+and the neck has no step.
+
+**Looked at**, old stack beside new, flat-shaded: the hand of e2e-03 in `P0` and the raised shoulder of e2e-01 and
+e2e-03 in `overhead`. The raised shoulder is a little fuller, a small change to the eye. The deep crease between it and
+the neck stays, and from behind the top of the shoulder has a small ridge that the old stack does not have. At the thumb
+of e2e-03 a crumpled face on the back of the hand is gone, and at the base of the thumb a small slit shows back faces
+that it did not show before. Counted, the folded faces of that pose fall from 22 to 18, all of them at the two thumbs:
+three fewer along each thumb, one more at each base.
+
 ## Part IV correctives
 
-### `tension-relax` 2.0.0 and `skin-contact` 2.0.0 (default)
+### `tension-relax` 2.0.0 and `skin-contact` 2.0.0 (the default until engine 0.5.0)
 
 Same purposes, masks and pair definition as 1.0.0. What changed, and why, is in [TEMPORAL.md §8.1](TEMPORAL.md); the
 algorithms step by step are in the source headers of `src/engines/deformation/correctives/tension-relax2.ts` and
@@ -659,15 +716,15 @@ corners, not by its dominant bone as 1.0.0 and C10 do; that difference is the li
 interpenetration of the generator's mesh therefore stays as skinning gives it. Reason and evidence:
 [TEMPORAL.md §8.5](TEMPORAL.md).
 
-**Head (Round G).** 2.0.0 has no head rule (see "What does not hold"). `skin-contact` 2.1.0, EXPERIMENTAL and selected
-by version only, is the same code with head vertices pinned: they never test (no need) and their spread is set to 0
+**Head (Round G).** 2.0.0 has no head rule (see "What does not hold"). `skin-contact` 2.1.0, in the default stack since
+engine 0.6.0, is the same code with head vertices pinned: they never test (no need) and their spread is set to 0
 after the ring spread, so they do not move and have mobility 0 in the projection; head triangles still act as
 partners. Same options and defaults. Where 2.0.0 gives no head vertex a need or a spread, 2.1.0 performs the same
 operations in the same order and returns the same bits ([TEMPORAL.md §10.13](TEMPORAL.md)). The bench-05 `reach` pose
-with the new fold at `neck01` above is also the one C10 pose where 2.0.0 moves head vertices; whether 2.1.0 removes
-that fold was not measured.
+with the new fold at `neck01` above is also the one C10 pose where 2.0.0 moves head vertices; 2.1.0 does not remove
+that fold (measured in Part VI: 1 with either).
 
-### `joint-volume` 1.0.0 (opt-in, not in the default stack)
+### `joint-volume` 1.0.0, and 1.1.0 (at the shoulder in the default stack)
 
 Restores the patch volume a bent joint loses under skinning, joint by joint in the order shoulder, elbow, wrist,
 fingers, knee (`JOINT_REGIONS`, `DEFAULT_JOINT_VOLUME`). Per joint and side: the volume of the joint's faces about the
@@ -688,7 +745,8 @@ of every joint (`docs/deformation/benchmarks/joint-volume-part4.json`, 16 bodies
 
 - Gain 0.6 halves the shoulder loss on every body and fixes one check (bench-05 `reach` folded faces), but breaks three
   in the `overhead` pose (bench-02 `edgeMin`, bench-06 `edgeMax`, bench-07 folded faces): net −2. Gain 0.9 breaks ten
-  more. **So it is not in the default stack**, and enabling it by default is an owner decision.
+  more. So it was not in the default stack of Part IV. Behind a relaxed shoulder a gain of 0.4 loses no check, and with
+  the head kept still (1.1.0) it is the third stage of the default stack since engine 0.6.0 (above).
 - In `loss` mode elbow gains (bent elbows bulge under DQS) are left alone: `both` mode removed them but compressed
   skin that C10 then failed (edge compression), measured during development.
 - Wrist (+4.4 to +5.0 %) and knee (−3.2 to +3.9 %) changes are within or near the deadband and barely touched.
@@ -707,9 +765,9 @@ Each line holds for one corrective, measured against that corrective's own input
 | `tension-relax` | only vertices with a mask above 0 move, and only those whose dominant bone is in `bones`; no mask region's smallest or largest edge ratio widens, so neither does the whole mesh's | the first part always; the edge-ratio part when `guardViolations` is 0 (reported per pose) |
 | `skin-contact` | the number of contact pairs never rises; no triangle or polygon ends folded that was not folded; no body part's edge-ratio range widens, so neither does the whole mesh's; a compressed or stretched edge gets at most `compressedShrink` / `stretchedGrow` worse | always. The polygon test needs face rotations, which the registry always gives |
 | `pose-space` | nothing beyond the interpolation itself: no guard | none |
-| every corrective | the same body, configuration, pose (and model) give the same positions in one build: no randomness, fixed iteration order | tested for `skin-contact` alone and for the default stack on the `sit` pose (`tests/deformation-c10.test.ts`, skipped without a rig export); not tested across machines |
+| every corrective | the same body, configuration, pose (and model) give the same positions in one build: no randomness, fixed iteration order | tested for `skin-contact` alone and for the default stack on the `sit` pose (`tests/deformation-c10.test.ts`, skipped without a rig export). The bits of the default stack and of its blend over time are pinned on a small body where every stage works (`tests/deformation-temporal.test.ts`), so CI checks them on a second machine; another CPU architecture is not measured |
 | `tension-relax`, `skin-contact` | no change in the bind pose: no strain and no new contact pair | test "a pose with no correctives is plain skinning, and the bind pose needs no correction" (synthetic rig) |
-| `tension-relax` (any version), `skin-contact` 2.1.0, 3.0.0, 4.0.0, 4.1.0 | no head vertex moves (`tension-relax`: only because of its `bones` option, hip and lower spine by default; 2.1.0: head vertices get no need and their spread is set to 0, so they are not moved and have mobility 0 in the projection; 3.0.0: head vertices do not test; 4.x: head vertices are not mobile, the head is a fixed partner) | always; tested with a forearm pressed into the head (`tests/deformation-head-boundary.test.ts`: `skin-contact` 2.1.0 alone and after `tension-relax` 2.0.0, 3.0.0, 4.0.0 and 4.1.0 alone, and 4.x after `tension-relax` 3.0.0), a test that fails when the 2.1.0, 3.0.0 or 4.x rule is removed; for 2.1.0 each half of the pin (spread set to 0, no test) is deleted in turn and each deletion fails one test on a connected neck fixture. `tension-relax` is not tested: a `bones` option with head bones would move the head. Not the default stack: see "What does not hold" |
+| the default stack; `tension-relax` (any version), `joint-volume` 1.1.0, `skin-contact` 2.1.0, 3.0.0, 4.0.0, 4.1.0 | no head vertex moves (`tension-relax`: only because of its `bones` option, hip and lower spine by default; 2.1.0: head vertices get no need and their spread is set to 0, so they are not moved and have mobility 0 in the projection; 3.0.0: head vertices do not test; 4.x: head vertices are not mobile, the head is a fixed partner) | always; tested with a forearm pressed into the head (`tests/deformation-head-boundary.test.ts`: `skin-contact` 2.1.0 alone and after `tension-relax` 2.0.0, 3.0.0, 4.0.0 and 4.1.0 alone, and 4.x after `tension-relax` 3.0.0), a test that fails when the 2.1.0, 3.0.0 or 4.x rule is removed; for 2.1.0 each half of the pin (spread set to 0, no test) is deleted in turn and each deletion fails one test on a connected neck fixture. A `bones` option of `tension-relax` with head bones would move the head; the default's have none. The default stack as a whole is tested on the same fixtures, and on e2e-03's six C10 poses where its export exists |
 
 ### What does not hold
 
@@ -728,12 +786,13 @@ Each line holds for one corrective, measured against that corrective's own input
   property of any corrective.
 - **It is not physics.** No material, mass, volume preservation, force, dynamics or time (section "Practical soft
   tissue vs physical simulation"; [ADR-022](adr/ADR-022-anatomy-and-soft-tissue.md)). Every pose is computed on its own
-  from its own skinned positions; no state passes from one pose to the next.
+  from its own skinned positions; no state passes from one pose to the next. The opt-in blend of the
+  results of neighbouring frames ([TEMPORAL.md §11](TEMPORAL.md)) has no state either.
 - **It is not continuous in the pose.** `skin-contact` accepts or rejects steps, tries λ in steps of one half, holds
   vertices and splits clusters; `tension-relax`'s guard halves the mask by yes-or-no decisions. Two nearby poses can
   therefore get corrections that differ by a jump, however close the poses are. `pose-space` is smooth in its features (apart from
   a 180° driver rotation) but has no guard. Measured continuity: [TEMPORAL.md](TEMPORAL.md).
-- **`skin-contact` 2.0.0 (the default) and 1.0.0 have no head rule, so the default stack can move the head.** In each
+- **`skin-contact` 2.0.0 and 1.0.0 have no head rule, so the default stack could move the head until engine 0.5.0.** In each
   iteration 2.0.0 gives a need to every vertex of both triangles of every new intersecting pair (not intersecting in
   the bind pose, not inside one hand), whatever their body part, spreads it 3 rings and moves every vertex whose spread
   need is above 0; the projection then moves only those same vertices again (a vertex with spread 0 has mobility 0 and
@@ -745,10 +804,9 @@ Each line holds for one corrective, measured against that corrective's own input
   every frame ([TEMPORAL.md](TEMPORAL.md) §10.13). 1.0.0 rejected every step on that fixture, so it moved nothing
   there; it has no rule either. **Part V is unaffected**: the `character-detail` engine never consumes corrected
   positions (it reads bone frames and Blender-exported head geometry; an architecture test enforces its imports), so
-  this affects only the deformation engine's own validation output. The opt-in `skin-contact` 2.1.0 is 2.0.0 with the
+  this affected only the deformation engine's own validation output. `skin-contact` 2.1.0 is 2.0.0 with the
   head pinned (bit-identical to 2.0.0 on 95 of the 96 C10 poses; on the one that differs, the pose above, non-head
-  vertices differ too, by up to 1.9247 mm). Making
-  2.1.0 the default is an owner decision, not made: it would change the default's output wherever 2.0.0 moves the head.
+  vertices differ too, by up to 1.9247 mm). It is the default's since engine 0.6.0.
 - **It does not finish the job.** `skin-contact` may stop with pairs left (`stop` other than `'resolved'`,
   `pairsAfter` above 0); ADR-022 records finger-on-finger pairs left in every pose. `tension-relax` acts only at the
   bones in `bones`. `pose-space` acts only on its regions' vertices.
@@ -852,7 +910,7 @@ How to add a corrective or change one:
 
 ## Not verified
 
-- Repeatability across machines: not tested for any corrective ([CACHE.md](CACHE.md)).
+- Repeatability on another CPU architecture: not tested for any corrective ([CACHE.md](CACHE.md)).
 - `run --psd` on a real rig export with a model written by `psd`: the file round trip is tested on a synthetic rig
   only, and no `run --psd` was run for this document.
 - The statements on what each guard implies (sections "Guards" and "What the stack guarantees and what it does not")

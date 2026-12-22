@@ -124,16 +124,18 @@ configurations.
 | flag | values | effect |
 | --- | --- | --- |
 | `--skinning` | `linear`, `dual-quaternion`, `hybrid`; default `dual-quaternion` | the skinning mode; any other value is an error ("--skinning: one of …") |
-| `--correctives` | `default` (or absent) | the default stack `DEFAULT_CORRECTIVES` (`deform.ts`): `tension-relax` 1.0.0, then `skin-contact` 1.0.0, both with no option overrides |
+| `--correctives` | `default` (or absent) | the default stack `DEFAULT_CORRECTIVES` (`deform.ts`), four stages ([CORRECTIVES.md](CORRECTIVES.md), "The default stack of engine 0.6.0") |
 | | `none` | no correctives: plain skinning (test "a pose with no correctives is plain skinning, and the bind pose needs no correction") |
-| | `<id>,<id>,…` | those correctives in the given order, each looked up in the default stack; an id outside it, `pose-space` included, is an error ("--correctives: unknown corrective …") |
+| | `<id>,<id>,…` | those correctives in the given order; `<id>@<version>` names a registered version, `<id>` alone takes the first stage of that name in the default stack, options included |
+| `--options` | JSON, `{"<id>": {…}}` | merged into the stage of that id; an id the stack has more than once is an error |
+| `--temporal` | `per-pose` (default), `key-blend` | `track`, `bisect`, `substep`, `gain`, `h1`: corrections solved at every instant, or solved at whole frames and blended over time ([TEMPORAL.md](TEMPORAL.md) §11) |
 | `--psd <model.json>` | a trained pose-space model | appends `pose-space` at `POSE_SPACE_VERSION` (1.0.0) with the option `model` = the file's base name; `run`, `temporal` and `jumps` read the file and pass it to the engine under that name |
 | `--no-cache` | (`run` only) | compute every pose even if a stored run matches; the result is still written ([CACHE.md](CACHE.md)) |
 
-- The default stack is used only when no list is given (deform.ts:182). `--psd` makes a list, so `--psd <model.json>`
+- The default stack is used only when no list is given (`deformationConfig`). `--psd` makes a list, so `--psd <model.json>`
   alone runs the pose-space corrective without the solver correctives. The stack plus the pose-space corrective is
   `--correctives tension-relax,skin-contact --psd <model.json>`.
-- The CLI cannot set corrective options or the hybrid weights. With `--skinning hybrid` the weights keep the schema
+- The CLI cannot set the hybrid weights. With `--skinning hybrid` the weights keep the schema
   defaults: `hybridByPart` empty and `hybridDefault` 1, which is full DQS weight on every vertex (`contracts.ts`,
   `skinHybrid()` in `skinning.ts`).
 - `part2` does not load a pose-space model. With `--psd` the corrective stops with `pose-space model "<name>" is not

@@ -226,6 +226,26 @@ as well. The pass recorded in Part IV was one of the few passing cases, and the 
 on. The e2e-02 `sit` check fails in every such run, 8 for each version (0.0237 to 0.0254 with 1.0.0, 0.0231 to 0.0254
 with 2.0.0).
 
+### Default stack of engine 0.6.0 (Part VI, global stage 4)
+
+The gate with the new default stack ([ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md)), the same five dressed
+exports and the same rules. The gate judges single poses, so the blend over time plays no part. Record:
+`docs/deformation/benchmarks/part2-gate-part6.json`.
+
+C5 stays at **89 of 91** with the same two failures. Nothing that passed fails; G07 and G13 pass in 35 of 35 poses; no
+garment QC check stops passing. Four values differ from the run with the stack of engine 0.5.0:
+
+| C5 value (limit 0.02) | engine 0.5.0 | engine 0.6.0 |
+| --- | --- | --- |
+| e2e-02 `sit`, inner layer through outer layer | 0.0231 (fails) | 0.0242 (fails) |
+| e2e-01 (field) `overhead` poke-through | 0.0066 | 0.0132 |
+| e2e-03 `walk` poke-through | 0 | 0.0056 |
+| e2e-02 `overhead`, inner layer through outer layer | 0.0018 | 0.0024 |
+
+All four are higher and none was traced. A fuller shoulder under a garment fitted to the uncorrected skin would explain the
+two `overhead` values. e2e-03 `reach` collar is unchanged (0.0225,
+fails).
+
 ### Foot anchoring re-run (I5)
 
 Part III did not re-run the foot anchoring, arguing only that the correction on the feet is 0.00 mm. Part IV re-ran it

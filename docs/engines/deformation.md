@@ -1,18 +1,23 @@
-# Deformation engine (Stage III Parts III–V, opt-in)
+# Deformation engine (Stage III Parts III–VI, opt-in)
 
-**Purpose.** FAE's own character deformation layer for generated bodies: linear and dual
-quaternion skinning on CPU, a hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned
-corrective stack (tension relaxation, skin contact, and experimental pose-space correctives interpolated by RBF) with
-per-corrective diagnostics, out-of-range detection, deformation fingerprints, a result store and the deformation
-output contract. Part IV removed the yes-or-no decisions from the default correctives (`tension-relax` 2.0.0,
-`skin-contact` 2.0.0; on the motion engine's tracks the correction changes far faster than the skin, H1 FAIL for
-animation, [TEMPORAL.md §8.9](../deformation/TEMPORAL.md); Part V measured the cause, §9.1), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on. Part V measured
-the cause (the default `skin-contact` is continuous, but its iterated pair search amplifies the skin's motion up to 35×),
-added an experimental volumetric `skin-contact` 3.0.0 without iteration (not the default: C10 337 of 384) and pure
-temporal probes, and set the boundary that keeps corrected positions out of the `character-detail` engine's input
-(it reads none; the default `skin-contact` 2.0.0 can move head vertices, the opt-in 2.1.0 pins them,
-[TEMPORAL.md §10.13](../deformation/TEMPORAL.md)) ([TEMPORAL.md §9](../deformation/TEMPORAL.md), [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)). Full
-documentation: [docs/deformation/README.md](../deformation/README.md).
+**Purpose.** FAE's own character deformation layer for generated bodies: linear and dual quaternion skinning on CPU, a
+hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned corrective stack (tension
+relaxation, joint volume, skin contact, and experimental pose-space correctives interpolated by RBF), an opt-in blend of
+the corrections over time on a track, per-corrective diagnostics, out-of-range detection, deformation fingerprints, a
+result store and the deformation output contract. Part VI (0.6.0) made a new default of it: hips, shoulder, thumb and
+contacts, never moving the head; a blend of the corrections over time is opt-in, because it missed the rule set for it
+([ADR-051](../deformation/adr/ADR-051-default-stack-and-opt-in-blend.md), [TEMPORAL.md
+§11](../deformation/TEMPORAL.md)). What follows is the history before it. Part IV removed the yes-or-no decisions from
+the default correctives (`tension-relax` 2.0.0, `skin-contact` 2.0.0; on the motion engine's tracks the correction
+changes far faster than the skin, H1 FAIL for animation, [TEMPORAL.md §8.9](../deformation/TEMPORAL.md); Part V measured
+the cause, §9.1), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on.
+Part V measured the cause (the default `skin-contact` is continuous, but its iterated pair search amplifies the skin's
+motion up to 35×), added an experimental volumetric `skin-contact` 3.0.0 without iteration (not the default: C10 337 of
+384) and pure temporal probes, and set the boundary that keeps corrected positions out of the `character-detail`
+engine's input (it reads none; `skin-contact` 2.0.0 can move head vertices, 2.1.0 pins them, [TEMPORAL.md
+§10.13](../deformation/TEMPORAL.md)) ([TEMPORAL.md §9](../deformation/TEMPORAL.md),
+[ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)). Full documentation:
+[docs/deformation/README.md](../deformation/README.md).
 
 **Status.** Opt-in. No production stage calls it; it is registered in `src/pipeline/engines.ts` with `required: false`.
 Its run modes default to `disabled`; `production-opt-in` is refused on every path while
@@ -43,15 +48,17 @@ prints the switch, the state now, whether a production consumes the engine and t
 | `meshTopology`, `partOfBone`, `selfIntersectingPairs`, `trianglesIntersect` | mesh topology, body parts, exact triangle intersection |
 | `localBases`, `poseFromBases`, `restBases`, `basisRotation`, `quatLog`, `quatExp`, `setBasisRotation` | forward kinematics in Blender's convention (`fk.ts`) |
 | `fitRbf`, `evalRbf`, `rbfActivations`, `nearestCenterDistance`, `cholesky` | Gaussian RBF (`rbf.ts`) |
-| `tensionRelax2`, `DEFAULT_TENSION_RELAX2`, `neighbourhoodLimits` | corrective `tension-relax` 2.0.0 (default): fixed neighbourhood limits and a mask-weighted projection, no guard rounds |
-| `resolveContacts2`, `DEFAULT_CONTACT2`, `trianglePenetrationDepth`, `CONTACT2_VERSION`, `CONTACT21_VERSION` | corrective `skin-contact` 2.0.0 (default): one guard, Gauss-Seidel projection, post-guard; hands ignored; no head rule. `skin-contact` 2.1.0 (experimental, by version only): the same code with head vertices pinned |
+| `tensionRelax2`, `DEFAULT_TENSION_RELAX2`, `neighbourhoodLimits` | corrective `tension-relax` 2.0.0 (default, stages 1 and 2): fixed neighbourhood limits and a mask-weighted projection, no guard rounds |
+| `resolveContacts2`, `DEFAULT_CONTACT2`, `trianglePenetrationDepth`, `CONTACT2_VERSION`, `CONTACT21_VERSION` | corrective `skin-contact` 2.0.0 (the default until 0.5.0): one guard, Gauss-Seidel projection, post-guard; hands ignored; no head rule. `skin-contact` 2.1.0 (default, stage 4): the same code with head vertices pinned |
 | `resolveContacts3`, `prepareContact3`, `DEFAULT_CONTACT3`, `CONTACT3_SEGMENTS`, `CONTACT3_VERSION` and types | corrective `skin-contact` 3.0.0, experimental, selected by version only: volumetric segment profiles, a fixed two passes, no find–push iteration |
 | `resolveContacts4`, `prepareContact4`, `surfaceField`, `closestPointOnTriangle`, `contact4Segment`, `DEFAULT_CONTACT4`, `CONTACT4_VERSION`, `DEFAULT_CONTACT41`, `CONTACT41_VERSION`, `CONTACT41_MAX_NORMAL_SWEEPS`, `contact4NormalSweeps` and types | correctives `skin-contact` 4.0.0 and 4.1.0, experimental, selected by version only: depth behind the partner segment's skinned surface, a fixed three passes; 4.1.0 adds `normalSweeps` (smoothed partner normals; 0 gives 4.0.0's bits) ([TEMPORAL.md](../deformation/TEMPORAL.md) §10) |
 | `tensionRelax3`, `DEFAULT_TENSION_RELAX3`, `TENSION_RELAX3_VERSION`, `tensionRelaxCore` | corrective `tension-relax` 3.0.0, experimental: 2.0.0 with a continuous projection count; the shared core 2.0.0 also runs through |
 | `correctiveSpecFromArg` | `id` or `id@version` from a command line to a corrective spec; unknown ids and versions refused |
 | `correctionAt`, `deformTrack`, `bisectStep`, `subStepPath`, `correctionGain`, `vertexDistance`, `maxVertexDelta`, `regionCorrection`, `partMask`, `summariseSteps`, `TEMPORAL_PROBE_VERSION`, `H1_CRITERION`, `h1Step`, `h1StepVerdict` | temporal probes (`temporal-probe.ts`): pure functions of the poses they are given, no state |
 | `tensionRelax`, `DEFAULT_TENSION_RELAX`, `resolveContacts`, `DEFAULT_CONTACT` | the 1.0.0 correctives, kept selectable by version for comparison ([TEMPORAL.md](../deformation/TEMPORAL.md)) |
-| `jointVolume`, `DEFAULT_JOINT_VOLUME`, `JOINT_REGIONS`, `volumeAbout`, `jointPatchData`, `vertexNormals` | corrective `joint-volume` 1.0.0, opt-in: restores the volume lost about a joint centre (shoulder, elbow, wrist, fingers, knee) |
+| `jointVolume`, `DEFAULT_JOINT_VOLUME`, `JOINT_REGIONS`, `volumeAbout`, `jointPatchData`, `fadeFromHead`, `vertexNormals` | corrective `joint-volume` 1.1.0 (default, stage 3, at the shoulder) and 1.0.0 (opt-in): restores the volume lost about a joint centre (shoulder, elbow, wrist, fingers, knee) |
+| `trackDeformer`, `blendFrames`, `TEMPORAL_MODES`, `TEMPORAL_BLEND_VERSION` and types | a body along a track: skin posed at the time asked for, corrections solved per instant (default) or solved at whole frames and blended (`temporal-blend.ts` on `src/core/key-blend.ts`); `fingerprintAt` covers every pose used |
+| `contactDepth`, `windingAt` | how deep the skin lies inside itself (`contact-depth.ts`) |
 | `bodySupport`, `unsupportedReason`, `bodyMeasures`, `hierarchyProblems`, `MEASURED_BODY_RANGE`, `assertSupported` | support checks (`support.ts`): rig identity, hierarchy and the measured body range; an unsupported body is refused, never silently corrected |
 | `trainPoseSpace`, `evaluatePoseSpace`, `poseFeatures` | corrective `pose-space` 1.0.0 (experimental) |
 | `poseSpaceModelToJson`, `poseSpaceModelFromJson` | the model file: plain arrays out, a checked model back (wrong schema, version, shape or a plain `JSON.stringify` file is refused) |
@@ -75,15 +82,14 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
 - `FAE_DEFORMATION`: `disabled` (default), `preview` or `validation`. A `--mode` flag wins. Production use cannot be
   set from the environment ([FEATURE_FLAGS.md](../deformation/FEATURE_FLAGS.md)).
 - Config (`DeformationConfigSchema`): `skinning` (`dual-quaternion` default, `linear`, `hybrid`), `hybridDefault` and
-  `hybridByPart`, `correctives` (id, version, enabled, options; default `tension-relax` then `skin-contact`),
-  `quality`. Unknown correctives, versions and options are refused, and so is an option value of another kind than
+  `hybridByPart`, `correctives` (id, version, enabled, options; default: the four stages of `DEFAULT_CORRECTIVES`),
+  `temporal` (`per-pose` default, `key-blend`), `quality`. Unknown correctives, versions and options are refused, and so is an option value of another kind than
   the corrective's default (a string for a number, a non-finite number); ranges are not checked.
 - Results: `output/_deformation/<character>/runs/<mode>-<fingerprint>/` (`deformation.json`, `positions.bin`,
   `positions.json`), `latest-run.txt`; rig exports in `output/_deformation/<character>/rig/`
   ([CACHE.md](../deformation/CACHE.md)).
 - Commands: `npm run deformation -- export | run | measure | bench | temporal | jumps | perf | psd | part2 | diagnose |
-  joints` (`src/cli/deformation.ts`). `--correctives` accepts any registered corrective id, so `joint-volume` can be
-  added to a run.
+  joints | track | bisect | substep | gain | h1` (`src/cli/deformation.ts`).
 
 ## Tests
 
@@ -104,7 +110,8 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   no NaN, unused slots, opposite signs, half turns; less than 50 ms of processor time for a whole body. One of the 32 compares every stored
   rig export with Blender's positions (LBS within 0.001 mm, DQS within 0.05 mm and within 0.003 mm of what Blender's own
   two results differ by); it is SKIPPED where no rig export exists (CI).
-- `tests/deformation-temporal.test.ts` (6): the default stack ids, versions and options; on a pressed-sheet fixture
+- `tests/deformation-temporal.test.ts` (7): the default stack ids, versions and options, and a pin of its bits and of the
+  opt-in blend over time on a small body where every stage works; on a pressed-sheet fixture
   the largest per-step change of `skin-contact` 2.0.0 falls as the sampling gets finer while 1.0.0 keeps a jump, and
   the same for `tension-relax` on a hinge fixture; v2 correctives are bit-for-bit repeatable and pinned to recorded
   hashes; `skin-contact` 2.1.0's pinned code path gives 2.0.0's recorded hash and sweep on the pressed sheets.
@@ -113,27 +120,38 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   3.0.0 — registration (not in the default stack), continuity under halving steps, bounded gain, no hidden state;
   4.1.0's defaults, its refusals of bad `normalSweeps` values, its output with `normalSweeps` 0 pinned to 4.0.0's bits;
   `tension-relax` 2.0.0's output pinned to the bits before the `tensionRelaxCore` refactor; the H1 criterion helpers.
-- `tests/deformation-head-boundary.test.ts` (11; fixtures in `tests/deformation-head-fixture.ts`: a forearm tube
+- `tests/deformation-track.test.ts` (12): the opt-in blend over time on a forearm that slides along the trunk (H1 fails for
+  0.5.0's default and passes; the change falls to at most 0.7 of it, with fewer pairs and less depth), a held pose bit
+  for bit, any order and a cold start bit for bit, the ends, the fingerprint, and the contact depth measure.
+- `tests/deformation-head-boundary.test.ts` (12; fixtures in `tests/deformation-head-fixture.ts`: a forearm tube
   pressed into a head tube, and a connected neck tube with torso and head rings): `skin-contact` 2.1.0, 3.0.0, 4.0.0 and 4.1.0, alone and after `tension-relax` (2.0.0 for 2.1.0,
-  3.0.0 for 4.x), move no head vertex while the forearm is within reach; the default `skin-contact` 2.0.0 does move
-  head vertices there (pinned as a known limitation, and shown to fail the 2.1.0 assertion); 2.1.0 is registered by
-  version only, still pushes the forearm, and gives 2.0.0's bits on the thigh fixture alone and in the default stack;
+  3.0.0 for 4.x), move no head vertex while the forearm is within reach, nor does the default stack; `skin-contact` 2.0.0 does move
+  head vertices there (shown to fail the 2.1.0 assertion); 2.1.0 still pushes the forearm, and gives 2.0.0's bits on the thigh fixture alone and after `tension-relax`;
   on the connected neck it keeps the head at 0 where 2.0.0 moves it by spread alone, and lets no need spread from the
   head into the torso (one test per half of the pin, each failing when that half is deleted).
-- `tests/deformation-joint-volume.test.ts` (7): registration (not in the default stack), patches and refusals, no
+- `tests/deformation-joint-volume.test.ts` (9): its place in the default stack, 1.1.0's fade at the head (and a neck that
+  1.0.0 moves and 1.1.0 does not), patches and refusals, no
   change at bind pose or under rigid motion, collapse restored toward the target, `loss` leaves gains alone, no
   jump at the deadband, the per-vertex offset bound.
 - `tests/deformation-support.test.ts` (7): renamed, missing and extra bones, an invalid hierarchy, proportions
   outside the measured range, and a run refused rather than reported as corrected.
 - `tests/deformation-broadphase.test.ts`: the grid broad phase of `selfIntersectingPairs` returns exactly the
   brute-force pairs, with and without a vertex filter.
-- `tests/deformation-c10.test.ts` (3): on the real rig export of one named body, bench-01-athletic-tall, DQS within
+- `tests/deformation-c10.test.ts` (4): on the real rig export of one named body, bench-01-athletic-tall, DQS within
   0.01 mm of Blender (per body in [ADR-016](../deformation/adr/ADR-016-skinning.md)), the C10 mirror against Blender's
-  measures, and the corrected `sit` pose passing C10 with the production rule. SKIPPED where that rig export does not
-  exist in `output/_deformation/` (CI).
+  measures, and the corrected `sit` pose passing C10 with the production rule; on e2e-03-senior-petite, the default stack against
+  0.5.0's (fewer pairs in the hand, a smaller loss at the raised shoulder, no head vertex moved, no check lost). SKIPPED
+  where those rig exports do not exist in `output/_deformation/` (CI).
 
 ## Changelog
 
+- 0.6.0, contract 2.1.0 (additive) — Stage III Part VI, [ADR-051](../deformation/adr/ADR-051-default-stack-and-opt-in-blend.md):
+  a new default stack (`tension-relax` 2.0.0 at hips and shoulders and again at the thumb, `joint-volume` 1.1.0 at the
+  shoulder, `skin-contact` 2.1.0) that never moves the head; `joint-volume` 1.1.0, whose weights fade to zero at the head;
+  `config.temporal` and `trackDeformer`: on a track the corrections are solved per pose (default) or, opt-in, at whole
+  frames and blended over time;
+  track probes with contact depth and folded faces of the output. The default of 0.5.0 stays selectable:
+  `--correctives tension-relax@2.0.0,skin-contact@2.0.0`.
 - 0.5.0, contract 2.0.0 — Stage III Part VI: the skinning functions (`skinLinear`, `boneDualQuaternions`,
   `skinDualQuaternion`, `vertexRotations` and the rotation helpers behind them) written again from the published method,
   independent of any other implementation; `SKINNING_VERSION` 2.0.0. The bone's rotation is the one nearest to its deform

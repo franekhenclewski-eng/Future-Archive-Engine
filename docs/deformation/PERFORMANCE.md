@@ -202,6 +202,17 @@ instead of 300 ms.
 - `joint-volume` (opt-in) takes 26–41 ms per pose (median of 3, e2e-01/-02/-03 × `P0`, `sit`, `overhead`, timed
   inside the stack with a session script; not stored in a benchmark file).
 
+## Part VI: the default stack of engine 0.6.0
+
+Four stages instead of two ([CORRECTIVES.md](CORRECTIVES.md), "The default stack of engine 0.6.0"). Both stacks were timed
+in one run of `joints` over 16 bodies × 6 poses while other jobs kept the machine at a load of about 25 on 4 vCPU, so only
+the comparison means anything, not the seconds: on average 3.52 s per pose before (engine 0.5.0) and 3.63 s now, and the
+order turns round in the median (3.19 and 3.14 s), so the difference is within the noise. In the runs of the three e2e
+bodies the contact solve takes 71 to 94 % of the corrective time.
+
+The opt-in blend over time (`--temporal key-blend`) solves every whole frame of a track once, as `per-pose` does. A frame
+asked for on its own needs five solves (its own, two on each side), or up to six between two frames.
+
 ## Not measured
 
 - Multi-threaded or GPU execution: the engine is single-threaded TypeScript; nothing was parallelised.

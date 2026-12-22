@@ -34,7 +34,7 @@ resolved by anything described here.
 | `DEFORMATION_OUTPUT_SCHEMA` | `fae.deformation.output/1` | `contracts.ts` | the `schema` field of `deformation.json`; a stored file with another value is not reused |
 | `RIG_EXPORT_SCHEMA` | `fae.deformation.rig-export/1` | `rig-export.ts`, `rig_tool.py` | the `schema` field of `rig.json` |
 | measure schema | `fae.deformation.c10-measure/1` | `rig_tool.py` (`measure`) | the `schema` field of `c10-blender.json` |
-| engine manifest | version 0.5.0, contract 2.0.0 (history: [CACHE.md](CACHE.md), "Versions") | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.5.0` |
+| engine manifest | version 0.6.0, contract 2.1.0 (history: [CACHE.md](CACHE.md), "Versions") | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.6.0` |
 
 `readRigExport()` sets `schema` to `RIG_EXPORT_SCHEMA` on what it returns. It does not compare the file's own
 `schema` field with it.
@@ -90,7 +90,7 @@ One file per run. `runDeformation()` builds it with `outputOf()` and validates i
 | field | value |
 | --- | --- |
 | `schema` | `fae.deformation.output/1` |
-| `engine` | `<manifest id>@<manifest version>`, today `deformation@0.5.0` |
+| `engine` | `<manifest id>@<manifest version>`, today `deformation@0.6.0` |
 | `frame` | `DEFORMATION_FRAME` (above) |
 | `vertexIdentity` | `vertexCount`, `topologyHash`, `bindHash`, `order: 'blender-generator'` |
 | `skinning` | `mode` (`linear`, `dual-quaternion` or `hybrid`), `weightSet` (the literal `all`), `maxInfluences` (the weight stride: the most influences any vertex has) |

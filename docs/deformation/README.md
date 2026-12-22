@@ -45,6 +45,14 @@ turns on differences of a micrometre ([ADR-016](adr/ADR-016-skinning.md), amendm
 [PART2_INTEGRATION.md](PART2_INTEGRATION.md), "Skinning 2.0.0"). Four H1 steps measured again keep their verdicts
 (ADR-016). Every other figure in these documents was measured with skinning 1.0.0.
 
+**A new default stack; a blend over time, opt-in (Part VI, engine 0.6.0).** The default stack now corrects the hip, the
+shoulder, the thumb and contacts, and never moves the head ([CORRECTIVES.md](CORRECTIVES.md), "The default stack of
+engine 0.6.0"; [ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md)). C10: 72 of 72 in Blender on the three e2e bodies,
+381 of 384 in the mirror on sixteen, no check lost. The raised shoulder loses 13.7 to 24.5 % of its volume instead of 27.9 to
+42.6 %. **H1 stays FAIL:** a blend of the corrections over time was built and measured on whole motion tracks, missed the
+rule committed before the runs, and is opt-in ([TEMPORAL.md](TEMPORAL.md) §11). Statements in the other documents about
+"the default stack" that name no version mean the stack of their part.
+
 ## Documents
 
 | document | what it holds |
@@ -52,17 +60,17 @@ turns on differences of a micrometre ([ADR-016](adr/ADR-016-skinning.md), amendm
 | [AUDIT.md](AUDIT.md) | audit before code: rig, weights, how each renderer skins, how C10 is measured, what Part II reads, conventions, findings left unchanged |
 | [C10_DIAGNOSIS.md](C10_DIAGNOSIS.md) | every C10 failure traced to a cause, the result in Blender and in the mirror, what the result is and is not |
 | [SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) | LBS, DQS, hybrid and per-part hybrid against Blender, with and without correctives; renders of corrected bodies |
-| [CORRECTIVES.md](CORRECTIVES.md) | the corrective stack: `tension-relax`, `skin-contact` (1.0.0 and 2.0.0), `joint-volume`, `pose-space`; guards, diagnostics, determinism, limitations, authoring |
+| [CORRECTIVES.md](CORRECTIVES.md) | the corrective stack: `tension-relax`, `skin-contact` (1.0.0 and 2.0.0), `joint-volume`, `pose-space`; the default stack of engine 0.6.0; guards, diagnostics, determinism, limitations, authoring |
 | [POSE_SPACE.md](POSE_SPACE.md) | the pose-space (RBF) experiment: training grid, results on poses it did not see, why it is not selected |
 | [MORPHOLOGY.md](MORPHOLOGY.md) | skin surface (geometry vs shader), the sixteen bodies, per-body results, supported range, what is detected, limitations |
-| [TEMPORAL.md](TEMPORAL.md) | frame-to-frame continuity of the corrections on interpolated and random sequences, sub-step jump probes, repeatability; Part III (H1 fails), the Part IV fix (§8), Part V's cause and `skin-contact` 3.0.0 (§9), Round A's H1 criterion, `skin-contact` 4.0.0 and `tension-relax` 3.0.0 (§10), Rounds C, F and G (§10.11–10.13: 4.1.0, 2.1.0, the head) |
+| [TEMPORAL.md](TEMPORAL.md) | frame-to-frame continuity of the corrections on interpolated and random sequences, sub-step jump probes, repeatability; Part III (H1 fails), the Part IV fix (§8), Part V's cause and `skin-contact` 3.0.0 (§9), Round A's H1 criterion, `skin-contact` 4.0.0 and `tension-relax` 3.0.0 (§10), Rounds C, F and G (§10.11–10.13: 4.1.0, 2.1.0, the head); Part VI's rule and result for the blend over time (§11) |
 | [PART2_INTEGRATION.md](PART2_INTEGRATION.md) | the Part II regression gate with the corrected body: C5, G04–G13, the two remaining C5 failures one by one |
 | [PERFORMANCE.md](PERFORMANCE.md) | timing and memory per stage, per corrective and per mesh density |
 | [CACHE.md](CACHE.md) | fingerprints, the result store, when a stored run is reused, determinism and its limits |
 | [OUTPUT_CONTRACT.md](OUTPUT_CONTRACT.md) | `fae.deformation.output/1`, the rig export, and the renderer interoperability investigation |
 | [FEATURE_FLAGS.md](FEATURE_FLAGS.md) | run modes (`disabled` default, `preview`, `validation`, refused `production-opt-in`), flags, refusals, isolation |
 | [PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md) | the brief's acceptance groups A–L, each PASS, PARTIAL, FAIL, NOT VERIFIED or DEFERRED with evidence |
-| [adr/README.md](adr/README.md) | decision records ADR-015 to ADR-027 |
+| [adr/README.md](adr/README.md) | decision records ADR-015 to ADR-028 and ADR-051 |
 | [../engines/deformation.md](../engines/deformation.md) | engine page: public interface, dependencies, configuration, tests, versioning and rollback |
 
 Measured data are in `docs/deformation/benchmarks/` (`c10.json`, `c10-diagnosis.json`, `skinning.json`,
@@ -70,7 +78,8 @@ Measured data are in `docs/deformation/benchmarks/` (`c10.json`, `c10-diagnosis.
 `pose-space.json`, `pose-space-e2e-01.json`, `performance.json`; Part IV: `temporal-part4.json`,
 `temporal-jumps-part4.json`, `temporal-jumps-sub64-part4.json`, `c10-part4.json`, `part2-gate-part4.json`,
 `performance-part4.json`, `joint-volume-part4.json`, `feet-part4.json`, `motion-track-part4.json`; Part V:
-`motion-track-part5.json`, `motion-track-h1.json`). Each, except `c10.json`, was written by the command
+`motion-track-part5.json`, `motion-track-h1.json`; Part VI: `joint-volume-part6.json`, `c10-part6.json`,
+`part2-gate-part6.json`, `motion-track-part6.json`). Each, except `c10.json`, was written by the command
 named in the document that quotes it, in one container (4 vCPU); none was edited by hand (`pose-space-e2e-01.json` was written to a
 scratch path and copied unchanged); `c10.json` was put together from the results of `measure` and `run` outside the
 CLI (its three rows of corrective stack 1.0.0; since Stage III Part VI (global stage 4) the Blender rows are written
@@ -83,7 +92,9 @@ together by a session script from per-body runs of the motion engine's reference
 [TEMPORAL.md](TEMPORAL.md) §8.9). The contact sheet `corrected-bodies.jpg` illustrates the correction on five
 poses ([SKINNING_BENCHMARK.md](SKINNING_BENCHMARK.md) "Renders"); `corrected-bodies-part4.jpg` compares before, 1.0.0 and
 2.0.0 on six poses, and `motion-track-part4.jpg` shows the correction and its change per frame on six walking
-frames of e2e-02 (TEMPORAL §8.9, "Visual check").
+frames of e2e-02 (TEMPORAL §8.9, "Visual check"). Of the Part VI files, `c10-part6.json` (the
+results of `run` and `measure`), `joint-volume-part6.json` (the `joints` output, compacted) and `motion-track-part6.json`
+(the judged frames of the three tracks) were put together by session scripts; their `note` says how.
 
 ## Commands
 

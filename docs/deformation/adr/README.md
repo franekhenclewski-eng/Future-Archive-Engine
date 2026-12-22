@@ -1,10 +1,11 @@
 # Deformation decision records
 
-Stage III Part III (global stage 4; ADR-015 to ADR-025) and Part IV (ADR-026, ADR-027). Numbering continues the physics
-records ([../../physics/adr/README.md](../../physics/adr/README.md)). Each record states the problem, the alternatives,
-the decision, the reasons, the evidence, the limitations and the consequences. "Accepted" is an engineering decision for
-the opt-in deformation engine; it is not the owner's acceptance of internal Stage 2 (global stage 3), C10 or any gate,
-and no record changes production skinning.
+Stage III (global stage 4): Part III (ADR-015 to ADR-025), Part IV (ADR-026, ADR-027), Part V (ADR-028) and Part VI
+(ADR-051; the numbers between belong to other engines and to production). Numbering continues the physics records
+([../../physics/adr/README.md](../../physics/adr/README.md)). Each record states the problem, the alternatives, the
+decision, the reasons, the evidence, the limitations and the consequences. "Accepted" is an engineering decision for the
+opt-in deformation engine; it is not the owner's acceptance of internal Stage 2 (global stage 3), C10 or any gate, and
+no record changes production skinning.
 
 | record | decision | status |
 | --- | --- | --- |
@@ -22,6 +23,7 @@ and no record changes production skinning.
 | [ADR-026](ADR-026-continuous-correctives.md) | continuous correctives (`tension-relax`, `skin-contact` 2.0.0) instead of a temporal filter, warm start or lower strength | accepted (validation default stack; engine disabled by default) |
 | [ADR-027](ADR-027-joint-volume-and-support.md) | `joint-volume` opt-in, not default (C10 regressions in `overhead`); bodies and rigs the correctives cannot run on are refused | accepted (opt-in) |
 | [ADR-028](ADR-028-volumetric-contact-and-safe-boundary.md) | H1's cause measured; volumetric `skin-contact` 3.0.0 kept experimental (continuous, but corrects far less); Part V reads no corrected positions. Amendment (Round A): a written H1 criterion, surface `skin-contact` 4.0.0 and `tension-relax` 3.0.0, opt-in; no measured stack passes H1. Round F: experimental `skin-contact` 4.1.0. Round G: the default `skin-contact` 2.0.0 can move head vertices (1.85 mm on one of 96 C10 poses); opt-in 2.1.0 pins the head; making it the default is an owner decision | accepted (experimental correctives; boundary tested; H1 FAIL) |
+| [ADR-051](ADR-051-default-stack-and-opt-in-blend.md) | a default stack for hip, shoulder, thumb and contacts that never moves the head; a blend of the corrections over time stays opt-in, because it missed its rule (H1 stays FAIL) | accepted (engine only, disabled by default) |
 
 The brief's list (§17) maps to these records: skinning and DQS evaluation (ADR-016), corrective architecture (ADR-015,
 ADR-017), PSD (ADR-018), anatomical deformation and muscle/soft tissue (ADR-022), morphology (ADR-024), geometry

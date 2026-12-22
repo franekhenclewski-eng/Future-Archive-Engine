@@ -1,6 +1,6 @@
 # Temporal stability of the corrections (Stage III Part III; Part IV fix in §8)
 
-Stage III Parts III and IV are work inside global stage 4.
+Stage III Parts III to VI are work inside global stage 4.
 
 Does the deformation engine's correction change smoothly when the pose changes smoothly, and is it repeatable? The
 brief (§8) asks for foundations only: no unexpected corrective activation jumps, no discontinuous interpolation, no
@@ -37,6 +37,12 @@ default stack; the default is unchanged. **Round G (§10.13)** measured that the
 vertices on one of 96 C10 poses (1.85 mm, neck against upper torso) and added the opt-in `skin-contact` 2.1.0, 2.0.0
 with the head pinned (bit-identical to 2.0.0 on 95 of 96 C10 poses; on the one pose where 2.0.0 moves the head,
 non-head vertices also differ, by up to 1.9247 mm); making it the default is an owner decision.
+
+**Part VI (§11).** Engine 0.6.0 has a new default stack with `skin-contact` 2.1.0 as its contact stage, still solved for
+every pose. The correctives were also evaluated at whole frames only and blended over time. Four variants of that blend
+were judged by a rule committed before any whole track was run, and none passes it: the best lowers the largest change per
+frame by about a third, but it adds contact pairs on two of three bodies and moves the correction where the skin stands
+still. It is opt-in (`--temporal key-blend`). H1 stays **FAIL**.
 
 - Commands:
   - `npm run deformation -- temporal e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite --write docs/deformation/benchmarks/temporal.json`;
@@ -1540,6 +1546,12 @@ Data: `benchmarks/motion-track-h1.json` under `roundG`. Test counts after Round 
 20, `tests/deformation-contact3.test.ts` 9, `tests/deformation-head-boundary.test.ts` 9 (11 after the follow-up), `tests/deformation-temporal.test.ts` 6.
 Engine manifest version 0.4.0 (unchanged), contract 1.4.0.
 
+**Changed in Part VI.** `skin-contact` 2.1.0 is the contact stage of the default stack since engine 0.6.0
+([ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md)). The engineering work of the stage's close-out made that
+change, under the general instruction to leave no item of the stage open. The owner was not asked about this default on
+its own, so the record does not count as the owner's decision; the engine stays disabled by default and refused for
+productions, and switching it on remains the owner's.
+
 ## 11. Part VI: the correction as a function of time (H1)
 
 Sections 8 to 10 changed the correctives. None of them asked what the correction is *between* two frames. The default
@@ -1596,3 +1608,129 @@ becomes the default. If none does, the best one stays opt-in and the default is 
 
 Candidates 2 and 3 come from the triage; its third variant (the shoulder and thumb stages) is part of the stack of every
 candidate. Candidate 4 was found on the windows above.
+
+### 11.2 Result: no candidate passes
+
+All four candidates were run on the whole e2e-03 track, and all four fail there, so none can become the default. The best
+of them, the blend of the envelope, was run on the other two bodies as well, as a record; it fails there too. Data:
+`benchmarks/motion-track-part6.json` (every frame).
+
+**e2e-03** (434 frames)
+
+| | largest change, mm | 90 / 99 % | pairs | outside the hands | depth, mm | mean depth | folds | steps above 3b | clauses missed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| yardstick (0.5.0, per pose) | 17.48 (f25) | 1.55 / 8.99 | 50.59 | 0.857 | 1.71 | 0.020 | 17.34 | 0 | — |
+| 1. plain blend | 8.76 (f25) | 1.60 / 6.78 | 44.72 | 1.594 | 6.82 | 0.053 | 14.75 | 8 | 2 pairs outside hands; 3 depth max; 3 depth mean; 3b of H1 |
+| 2. second solve, half | 9.91 (f25) | 1.62 / 7.26 | 44.46 | 1.336 | 4.34 | 0.022 | 14.77 | 8 | 2 pairs outside hands; 3 depth max; 3 depth mean; 3b of H1 |
+| 3. second solve above 2 mm | 11.50 (f407) | 1.61 / 7.97 | 44.64 | 1.516 | 3.45 | 0.023 | 14.77 | 8 | 2 pairs outside hands; 3 depth max; 3 depth mean; 3b of H1 |
+| 4. blend of the envelope | 11.65 (f24) | 1.68 / 6.78 | 43.82 | 0.878 | 1.47 | 0.014 | 14.69 | 17 | 2 pairs outside hands; 3b of H1 |
+| default of 0.6.0, per pose | 17.48 (f25) | 1.88 / 8.99 | 43.96 | 0.857 | 1.71 | 0.020 | 14.75 | 0 | — |
+
+**e2e-02** (466 frames)
+
+| | largest change, mm | 90 / 99 % | pairs | outside the hands | depth, mm | mean depth | folds | steps above 3b | clauses missed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| yardstick (0.5.0, per pose) | 25.85 (f28) | 5.33 / 18.54 | 163.52 | 12.281 | 4.09 | 0.050 | 28.25 | 2 | — |
+| 4. blend of the envelope | 18.69 (f29) | 3.85 / 13.79 | 167.53 | 12.401 | 4.10 | 0.029 | 26.69 | 20 | 2 pairs; 2 pairs outside hands; 3 depth max; 3b of H1 |
+| default of 0.6.0, per pose | 25.85 (f28) | 5.33 / 18.54 | 167.15 | 12.281 | 4.09 | 0.050 | 26.95 | 2 | — |
+
+**e2e-01** (446 frames)
+
+| | largest change, mm | 90 / 99 % | pairs | outside the hands | depth, mm | mean depth | folds | steps above 3b | clauses missed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| yardstick (0.5.0, per pose) | 12.96 (f27) | 2.53 / 8.36 | 130.00 | 3.325 | 4.56 | 0.059 | 18.52 | 0 | — |
+| 4. blend of the envelope | 8.88 (f28) | 2.13 / 6.32 | 115.93 | 2.937 | 4.38 | 0.047 | 17.76 | 20 | 3b of H1 |
+| default of 0.6.0, per pose | 12.96 (f27) | 2.83 / 8.36 | 116.63 | 3.316 | 4.56 | 0.059 | 17.80 | 0 | — |
+
+"Pairs" are new intersecting pairs a frame on the corrected skin, "depth" is the largest contact depth of the track and
+"mean depth" the mean of each frame's largest, "folds" are folded faces a frame, "steps above 3b" counts the frame steps on
+which the correction changes more than the skin moves. No candidate moves a head vertex. The last row of each table is the
+new stack without a blend; it is not a candidate of §11.1 and is here for comparison.
+
+**What the envelope does.** The largest change per frame falls by about a third on every body (12.96 → 8.88 mm, 25.85 →
+18.69 mm and 17.48 → 11.65 mm on e2e-01, e2e-02 and e2e-03), the 99th percentile by a quarter, and the mean of each
+frame's largest contact depth by 21 to 42 %. The 90th percentile falls on e2e-01 and e2e-02 and rises on e2e-03 (1.55 →
+1.68 mm).
+
+**Why it misses the rule.**
+
+- *3b*, on every body: 20, 20 and 17 steps (e2e-01, e2e-02, e2e-03; the yardstick has 0, 2 and 0). On 18, 18 and 16 of them
+  the skin stands still, at the two ends of a held pose, while the blend still reads the moving frame next to it: up to
+  0.10, 0.15 and 0.06 mm. On the other five the skin moves and the correction moves more, most on e2e-02 frame 119
+  (4.11 mm against 1.19 mm) and e2e-01 frame 187 (1.07 mm against 0.28 mm).
+- *Pairs outside the hands* on e2e-03: 381 over the 434 frames against 372. In the walk to the table the blend removes more
+  than a third of them (158 → 99, folds of the skin at the base of the spine). In the crease of the right elbow it adds more
+  than that (203 → 274 over `stop-at-surface`, `place-transfer` and `recover`): on frames next to a contact it applies part of
+  that contact's correction, and there it presses forearm and upper arm into each other where the frame's own correction
+  leaves nothing (frames 397 and 399: 0 pairs per pose, 9 and 8 blended).
+- *Pairs* on e2e-02: 167.53 a frame against 163.52, and outside the hands 12.40 against 12.28. Most of the first is the new
+  stack, not the blend: solved per pose it has 167.15 (§11.3). The largest depth there is 4.098 mm against 4.093 mm.
+
+3b is not special to the envelope. Any blend that reads a neighbouring frame moves at the edge of a held pose: candidates 1
+to 3 do so on 8 steps of e2e-03. Those three also let contacts back in (6.82, 4.34 and 3.45 mm deep against 1.71 mm), and
+the second solve wins back only part of it.
+
+### 11.3 What this means for the default
+
+By the rule, the default is solved for every pose as before, and the envelope blend stays opt-in: `config.temporal`
+`'key-blend'`, `--temporal key-blend`.
+
+What the blend was built for is still open. On the default of engine 0.6.0, solved per pose, the largest change per
+frame is the one of 0.5.0, because the contact solver behind it is the same apart from the head: 12.96, 25.85 and 17.48
+mm on e2e-01, e2e-02 and e2e-03. The other stages move more vertices, so the 90th percentile rises on two of them (2.53
+→ 2.83 mm on e2e-01, 1.55 → 1.88 mm on e2e-03). Contact depth is that of 0.5.0, and so are the pairs outside the hands
+(e2e-01: 1479 over the track instead of 1483). Inside the hands there is less overlap on e2e-01 (126.7 → 113.3 pairs a
+frame) and e2e-03 (49.7 → 43.1), and more on e2e-02 (151.2 → 154.9), most of it in the one held grip (264 pairs instead
+of 257).
+
+### 11.4 The H1 criterion on engine 0.6.0
+
+| step | corrections | bisection | share | path / net | sub-step ratio | relative gain | local gain | verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| e2e-03 f25 | per pose (default) | jump (6.42 µm) | 0.1177 | 1.158 | 0.8098 | 1.9682 | 19.929 | FAIL: continuity, relativeGain |
+| e2e-03 f26 | per pose (default) | continuous (0.16 µm) | 0.1198 | 1.348 | 0.7084 | 2.0964 | 40.555 | FAIL: relativeGain |
+| e2e-03 f44 | per pose (default) | continuous (0.03 µm) | 0.0888 | 1.055 | 0.401 | 0.6594 | 9.858 | PASS |
+| e2e-02 f26 | per pose (default) | continuous (0.40 µm) | 0.1295 | 2.104 | 3.4203 | 10.8605 | 145.682 | FAIL: subStepRatio, relativeGain |
+| e2e-02 f27 | per pose (default) | continuous (0.25 µm) | 0.1022 | 3.773 | 2.5165 | 4.4169 | 84.926 | FAIL: pathOverNet, subStepRatio, relativeGain |
+| e2e-02 f28 | per pose (default) | continuous (0.58 µm) | 0.1005 | 1.904 | 1.4245 | 7.3767 | 100.864 | FAIL: subStepRatio, relativeGain |
+| e2e-02 f29 | per pose (default) | jump (1.42 µm) | 0.101 | 1.162 | 0.6648 | 2.6251 | 53.222 | FAIL: continuity, relativeGain |
+| e2e-01 f26 | per pose (default) | jump (2.11 µm) | 0.09 | 1.882 | 0.5811 | 1.4233 | 12.258 | FAIL: continuity, relativeGain |
+| e2e-01 f27 | per pose (default) | continuous (0.14 µm) | 0.094 | 1.631 | 0.4961 | 0.8654 | 19.105 | PASS |
+| e2e-01 f409 | per pose (default) | continuous (2.97 µm) | 0.7219 | 1.005 | 6.0096 | 33.2396 | 57.765 | FAIL: share, subStepRatio, relativeGain |
+| e2e-03 f24 | key-blend (opt-in) | continuous (0.01 µm) | 0.0702 | 1 | 0.1968 | 0.197 | 0.709 | PASS |
+| e2e-03 f25 | key-blend (opt-in) | continuous (0.00 µm) | 0.1563 | 1 | 0.0756 | 0.0804 | 0 | PASS |
+| e2e-03 f26 | key-blend (opt-in) | continuous (0.00 µm) | 0.1656 | 1 | 0.0572 | 0.0609 | 0 | PASS |
+| e2e-03 f27 | key-blend (opt-in) | continuous (0.01 µm) | 0.0702 | 1 | 0.0854 | 0.0856 | 1.409 | PASS |
+| e2e-02 f26 | key-blend (opt-in) | continuous (0.01 µm) | 0.0692 | 1 | 0.3331 | 0.3333 | 1.721 | PASS |
+| e2e-02 f27 | key-blend (opt-in) | continuous (0.01 µm) | 0.0688 | 1.001 | 0.13 | 0.13 | 0.252 | PASS |
+| e2e-02 f28 | key-blend (opt-in) | continuous (0.01 µm) | 0.0716 | 1 | 0.1158 | 0.1158 | 0.345 | PASS |
+| e2e-02 f29 | key-blend (opt-in) | continuous (0.01 µm) | 0.0692 | 1 | 0.1555 | 0.1556 | 4.952 | PASS |
+| e2e-02 f30 | key-blend (opt-in) | continuous (0.01 µm) | 0.0678 | 1.001 | 0.1423 | 0.1423 | 4.978 | PASS |
+| e2e-01 f25 | key-blend (opt-in) | continuous (0.00 µm) | 0.0693 | 1 | 0.1568 | 0.157 | 0 | PASS |
+| e2e-01 f28 | key-blend (opt-in) | continuous (0.01 µm) | 0.0696 | 1 | 0.0699 | 0.0699 | 0 | PASS |
+| e2e-01 f409 | key-blend (opt-in) | continuous (0.00 µm) | 0.1019 | 1 | 0.1875 | 0.1937 | 0 | PASS |
+
+Probed were each stack's two worst steps of every track, their neighbours on some, and the points of §9. The default
+fails 8 of these 10 steps. Seven of them are in §10.6 and fail the same clauses there; the eighth, e2e-02 frame 26, was
+not probed then, and the stack of 0.5.0 gives the same numbers at it to the last digit. The jumps at e2e-03 frame 25,
+e2e-01 frame 26 and e2e-02 frame 29 are micrometre jumps of the kind §9.1 traces to `tension-relax` 2.0.0. The relative
+gain at e2e-01 frame 409 is 33.2 where §10.6 has 20.1. The new stages are not the reason: the stack of 0.5.0 gives 33.1
+today. On the same track the bisection now ends at another instant of the step (0.0291 instead of 0.0303 of a frame), at
+the same vertex.
+
+The opt-in blend passes the sub-frame part at all 12 steps probed, its own two worst steps of each track among them.
+That is what §11.1 expected of any smooth function of time, and it is why the frame-level clauses were added: the blend
+does not pass H1 as a whole, because of 3b.
+
+### 11.5 Status after Part VI
+
+| criterion | before | engine 0.6.0 |
+| --- | --- | --- |
+| H1 | FAIL for every default stack | **FAIL** for the default (§11.4). The opt-in blend passes the sub-frame part at every probed step and misses clause 3b, so it is FAIL as well |
+| H2 | PASS for the probed steps | unchanged: the failing steps have the causes named in §9.1 and §10.6, the micrometre jump of `tension-relax` 2.0.0 among them (e2e-03 f25: 6.4 µm) |
+| H3 | PASS (one machine) | PASS; the bits of the default stack and of the blend are pinned in a test that CI repeats (`tests/deformation-temporal.test.ts`) |
+
+**A next step, not tried here.** Both misses are about holds and releases. A blend that gives a frame its own correction
+where the skin does not move, and that never keeps a correction longer than its contact, would have to be written, given its
+own rule before it is measured, and run on these three tracks. The other way is a contact stage that needs no blend; §10.12
+names the best one so far (`skin-contact` 4.1.0, smooth and less effective).
