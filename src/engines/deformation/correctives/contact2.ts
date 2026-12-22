@@ -49,8 +49,8 @@
  * (`pairsBefore`, `pairsAfter`, `newFolds`). It is a visual approximation of soft-tissue contact, not a simulation.
  *
  * 2.0.0 has no head rule: it pushes both triangles of every new intersecting pair, so a limb pressed into the head
- * moves head vertices (docs/deformation/TEMPORAL.md §10.13). Version 2.1.0 (opt-in, selected by version only; the
- * default stack keeps 2.0.0) is this code with the head pinned as in 3.0.0 and 4.x: a vertex whose dominant bone's body
+ * moves head vertices (docs/deformation/TEMPORAL.md §10.13). Version 2.1.0 (in the
+ * default stack since engine 0.6.0, ADR-051) is this code with the head pinned as in 3.0.0 and 4.x: a vertex whose dominant bone's body
  * part is `head` (neck, head, jaw, eyes, face bones; `partOfBone`) never tests, so it gets no need, and never moves
  * (its spread is 0 after the ring spread, so it is not a moving vertex and has mobility 0 in the projection); head
  * triangles still act as partners, so the other side of a head pair is pushed out. Wherever 2.0.0 gives no head vertex

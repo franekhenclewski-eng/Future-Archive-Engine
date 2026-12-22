@@ -35,6 +35,12 @@ export const CorrectiveSpecSchema = z.object({
 });
 export type CorrectiveSpec = z.infer<typeof CorrectiveSpecSchema>;
 
+/**
+ * How the correction behaves in time on a track (temporal-blend.ts): 'per-pose' solves it afresh at every instant,
+ * 'key-blend' solves it at whole frames and blends those. A single pose (`deformPose`) is the same under both.
+ */
+export const TEMPORAL_MODES = ['per-pose', 'key-blend'] as const;
+
 export const DeformationConfigSchema = z.object({
   /** skinning the correctives were made for and run on; 'dual-quaternion' is within 0.023 mm of Blender's "preserve volume" */
   skinning: z.enum(SKINNING_MODES).default('dual-quaternion'),
@@ -42,6 +48,7 @@ export const DeformationConfigSchema = z.object({
   hybridByPart: z.record(z.string(), z.number().min(0).max(1)).default({}),
   hybridDefault: z.number().min(0).max(1).default(1),
   correctives: z.array(CorrectiveSpecSchema).default([]),
+  temporal: z.enum(TEMPORAL_MODES).default('key-blend'),
   quality: z.enum(['preview', 'validation']).default('validation'),
 });
 export type DeformationConfig = z.infer<typeof DeformationConfigSchema>;

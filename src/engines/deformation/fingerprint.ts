@@ -8,9 +8,13 @@
  *   hybrid weights, quality profile, the engine contract and version;
  * - pose: the posed bone matrices.
  *
+ * On a track whose corrections are blended over time, the poses of the frames blended belong to it too: temporal-blend.ts
+ * adds them and the mode; `config.temporal` is not in `configFingerprint`, because a single pose is the same under both.
+ *
  * Names, labels for display, the character id, appearance (garments, hair, colours), output paths and the run mode are
  * not inputs and never invalidate a result. Numbers are hashed as float64 bit patterns, so equal fingerprints mean bit-equal
- * inputs. Cross-machine reproducibility of the *outputs* is not claimed: it has not been tested (docs/deformation/CACHE.md).
+ * inputs. The default stack's output bits are pinned on a small body (tests/deformation-temporal.test.ts), which CI checks on
+ * a second machine; another CPU architecture has not been tested (docs/deformation/CACHE.md).
  */
 import { stableJson } from '../../core/generation/artifact.js';
 import { sha256Hex } from '../../core/canonical.js';

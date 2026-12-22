@@ -12,6 +12,7 @@ export {
   CorrectiveSpecSchema,
   DeformationConfigSchema,
   DeformationOutputSchema,
+  TEMPORAL_MODES,
   type CorrectiveSpec,
   type CorrectiveDiagnostics,
   type DeformationConfig,
@@ -126,6 +127,9 @@ export {
 export { bodyFromExport, modelFingerprints, runDeformation, runFingerprint, type DeformationRun } from './run.js';
 /** Benchmarks and measurements run by the CLI (src/cli/deformation.ts); not used by any production path. */
 export { benchSkinning, interpolatePose, jointBench, jointBenchStacks, jumpProbe, perfScaling, psdExperiment, seededRandom, subdivideBody, temporalSequence, trainingGrid } from './experiments.js';
+/** The correction as a function of time: what a consumer that deforms a moving body calls (Part VI, ADR-051). */
+export { TEMPORAL_BLEND_VERSION, blendFrames, trackDeformer, type PoseTrack, type TrackDeformation, type TrackDeformer } from './temporal-blend.js';
+export { contactDepth, windingAt, type ContactDepth } from './contact-depth.js';
 /** Temporal probes (Part V, H1): track continuity, bisection, sub-step path and gain; read-only measurements. */
 export {
   TEMPORAL_PROBE_VERSION,
@@ -141,12 +145,14 @@ export {
   regionCorrection,
   subStepPath,
   summariseSteps,
+  trackCorrectionAt,
   vertexDistance,
   type BisectReport,
   type BisectRow,
   type CorrectionSample,
   type GainReport,
   type H1StepVerdict,
+  type OutputContactFrame,
   type PairFrame,
   type ProbeFrame,
   type SubStepReport,
@@ -172,6 +178,8 @@ export {
   JOINT_REGIONS,
   JOINT_VOLUME_ID,
   JOINT_VOLUME_VERSION,
+  JOINT_VOLUME11_VERSION,
+  fadeFromHead,
   jointPatchData,
   jointVolume,
   vertexNormals,

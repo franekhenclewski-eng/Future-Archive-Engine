@@ -146,3 +146,56 @@ export function neckForearmBody(at: 'torso' | 'head'): DeformationBody {
     labels,
   };
 }
+
+/** Joints of the default corrective stack, and the radius of the ring of skin `withStackParts` puts there. */
+const STACK_PARTS = [
+  ['spine05', 0.14],
+  ['upperarm01.R', 0.05],
+  ['finger1-1.R', 0.01],
+] as const;
+
+/**
+ * The same body with a ring of skin on every joint the default corrective stack works at and the body lacks (pelvis,
+ * right shoulder, right thumb), each far from the head and the left forearm: the stack refuses a body on which one of its
+ * correctives would do nothing. A ring is a short tube through the joint, half on the bone and half on its parent, so
+ * turning the bone (`bendStackParts`) bends it.
+ */
+export function withStackParts(body: DeformationBody): DeformationBody {
+  const bind = Array.from(body.bind);
+  const faces = body.faces.map((f) => [...f]);
+  const labels = [...body.labels];
+  const index = Array.from(body.weights.index);
+  for (const [bone, r] of STACK_PARTS) {
+    if (labels.includes(bone)) continue;
+    const b = bi(bone);
+    const n = tube(bind, faces, [rig.rest[b * 16 + 3], rig.rest[b * 16 + 7], rig.rest[b * 16 + 11]], [0, 0, 1], r, r, 4, 16);
+    for (let i = 0; i < n; i++) {
+      labels.push(bone);
+      index.push(i < n / 2 ? b : rig.parents[b]);
+    }
+  }
+  return { ...body, weights: { stride: 1, index: Int32Array.from(index), value: new Float64Array(index.length).fill(1) }, bind: Float64Array.from(bind), faces, labels };
+}
+
+/** Turns the bones of `withStackParts`' rings by `deg` about their own heads (world x axis), in place. */
+export function bendStackParts(M: Float64Array, deg: number): Float64Array {
+  const c = Math.cos((deg * Math.PI) / 180),
+    s = Math.sin((deg * Math.PI) / 180);
+  for (const [bone] of STACK_PARTS) {
+    const o = bi(bone) * 16;
+    for (let k = 0; k < 3; k++) {
+      const y = M[o + 4 + k],
+        z = M[o + 8 + k];
+      M[o + 4 + k] = c * y - s * z;
+      M[o + 8 + k] = s * y + c * z;
+    }
+  }
+  return M;
+}
+
+/** The forearm overlapping the trunk by `pressMm` (negative: apart), moved along its own axis by `slideMm`. */
+export function forearmAt(pressMm: number, slideMm: number): Float64Array {
+  const M = forearmIn(pressMm);
+  M[bi('lowerarm01.L') * 16 + 7] += slideMm / 1000;
+  return M;
+}

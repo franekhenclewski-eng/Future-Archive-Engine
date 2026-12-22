@@ -177,9 +177,9 @@ describe('tension-relax 3.0.0: a continuous projection count', () => {
 });
 
 describe('skin-contact 4.0.0', () => {
-  it('is registered as an explicit version only; the default stack keeps 2.0.0', () => {
+  it('is registered as an explicit version only, never in the default stack', () => {
     expect(Object.keys(CORRECTIVE_VERSIONS['skin-contact']).sort()).toEqual(['1.0.0', '2.0.0', '2.1.0', '3.0.0', '4.0.0', '4.1.0']);
-    expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
+    expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).not.toContain('skin-contact@4.0.0');
     expect(correctiveSpecFromArg('skin-contact@4.0.0')).toEqual({ id: 'skin-contact', version: '4.0.0', enabled: true, options: {} });
     expect(DEFAULT_CONTACT4.fixedSegments).toEqual(['hand.L', 'hand.R']);
     const bad = deformationConfig({ correctives: [{ id: 'skin-contact', version: '4.0.0', options: { direction: 'sideways' } }] });
@@ -265,10 +265,10 @@ describe('skin-contact 4.1.0 (experimental: smoothed partner normals)', () => {
     return h.digest('hex').slice(0, 24);
   };
 
-  it('is registered as an explicit version only: 4.0.0 plus normalSweeps (default 1); the default stack keeps 2.0.0', () => {
+  it('is registered as an explicit version only, never in the default stack: 4.0.0 plus normalSweeps (default 1)', () => {
     expect(CONTACT41_VERSION).toBe('4.1.0');
     expect(correctiveSpecFromArg('skin-contact@4.1.0')).toEqual({ id: 'skin-contact', version: '4.1.0', enabled: true, options: {} });
-    expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).toEqual(['tension-relax@2.0.0', 'skin-contact@2.0.0']);
+    expect(deformationConfig({}).correctives.map((c) => `${c.id}@${c.version}`)).not.toContain('skin-contact@4.1.0');
     expect(DEFAULT_CONTACT41).toEqual({ ...DEFAULT_CONTACT4, normalSweeps: 1 });
     expect('normalSweeps' in DEFAULT_CONTACT4).toBe(false);
   });

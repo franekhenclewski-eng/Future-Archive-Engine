@@ -9,13 +9,16 @@
  * - the engine's dual quaternion skinning reproduces Blender's deformed positions;
  * - the TypeScript C10 mirror reproduces Blender's C10 measures of the same mesh;
  * - with the default correctives, the C10 checks of the sit pose (the hardest one) pass with the production rule.
+ *
+ * The last describe needs the export of e2e-03-senior-petite as well: the body whose hand failed C10 in Blender, and one
+ * whose raised shoulder collapses (ADR-051).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { paths } from '../src/core/paths.js';
 import { c10Checks, type GeneratedDeformation } from '../src/engines/character/system/generation.js';
-import { bodyFromExport, c10Topology, deformPose, deformationConfig, measureC10Pose, prepareBody, readRigExport, skinPose, type RigExport } from '../src/engines/deformation/index.js';
+import { bodyFromExport, c10Topology, deformPose, deformationConfig, jointBench, measureC10Pose, prepareBody, readRigExport, skinPose, type RigExport } from '../src/engines/deformation/index.js';
 
 const base = path.join(paths.output, '_deformation');
 const BODY = 'bench-01-athletic-tall';
@@ -76,4 +79,40 @@ describe.skipIf(!exported)('deformation engine on a real rig export', () => {
     expect(sit).toHaveLength(4);
     expect(sit.filter((c) => !c.pass).map((c) => c.id)).toEqual([]);
   });
+});
+
+const HAND_BODY = 'e2e-03-senior-petite';
+describe.skipIf(!fs.existsSync(path.join(base, HAND_BODY, 'rig', 'rig.json')))('the default stack against that of engine 0.5.0 on a real body (mirror)', () => {
+  it('fewer pairs in the hand, a smaller loss at the raised shoulder, an unmoved head, and no C10 check lost', () => {
+    const ex = readRigExport(path.join(base, HAND_BODY, 'rig'));
+    const stack = (correctives: Array<{ id: string; version: string }>) => deformationConfig({ correctives }).correctives;
+    const { rows } = jointBench(HAND_BODY, ex, () => undefined, [
+      {
+        name: 'engine 0.5.0',
+        correctives: stack([
+          { id: 'tension-relax', version: '2.0.0' },
+          { id: 'skin-contact', version: '2.0.0' },
+        ]),
+      },
+      { name: 'default', correctives: deformationConfig({}).correctives },
+    ]) as { rows: Array<{ c10Fails: string[]; poses: Record<string, { newIntersections: number; joints: Record<string, number> }> }> };
+    const [before, now] = rows;
+    expect(now.c10Fails).toEqual([]);
+    // 560 → 544; Blender counts one more than the mirror here and allows 559
+    expect(before.poses.P0.newIntersections).toBe(560);
+    expect(now.poses.P0.newIntersections).toBeLessThanOrEqual(552);
+    // −42.6 % of the volume about the raised shoulder with the old stack
+    const loss = (r: typeof now): number => Math.min(r.poses.overhead.joints['shoulder.L'], r.poses.overhead.joints['shoulder.R']);
+    expect(loss(before)).toBeLessThan(-0.4);
+    expect(loss(now)).toBeGreaterThan(-0.3);
+    const prepared = prepareBody(bodyFromExport(ex));
+    for (const [name, pose] of Object.entries(ex.generated.poses)) {
+      const skinned = skinPose(prepared, deformationConfig({ correctives: [] }), pose.boneMatrices).skinned;
+      const { positions } = deformPose(prepared, deformationConfig({}), { name, boneMatrices: pose.boneMatrices });
+      expect(
+        prepared.parts.every((part, v) => part !== 'head' || [0, 1, 2].every((k) => positions[3 * v + k] === skinned[3 * v + k])),
+        name,
+      ).toBe(true);
+    }
+  }, 300_000);
 });

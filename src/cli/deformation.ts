@@ -14,7 +14,7 @@
  *   npm run deformation -- psd <id> [--write docs/deformation/benchmarks/pose-space.json]
  *   npm run deformation -- part2 <dressed.json>… [--correctives default|none] [--write docs/deformation/benchmarks/part2-gate.json]
  *   npm run deformation -- diagnose <id>… [--run <run dir>] [--write <file>]
- *   npm run deformation -- track <id>… [--correctives …] [--options <json>] [--every 1] [--limit N] [--pairs] [--output-pairs] [--watch v,v…] [--write <file>]
+ *   npm run deformation -- track <id>… [--correctives …] [--options <json>] [--temporal per-pose|key-blend] [--every 1] [--limit N] [--pairs] [--output-pairs] [--output-contact] [--watch v,v…] [--write <file>]
  *   npm run deformation -- bisect <id>:<frame>… [--t0 0] [--t1 1] [--halvings 24] [--correctives …] [--options <json>] [--write <file>]
  *   npm run deformation -- substep <id>:<frame>… [--t0 0] [--t1 1] [--k 16] [--correctives …] [--options <json>] [--write <file>]
  *   npm run deformation -- gain <id>:<frame>:<t>… [--delta 1e-3] [--correctives …] [--options <json>] [--write <file>]
@@ -54,11 +54,16 @@
  *          export with the root at identity (the correctives are geometric, so a rigid placement changes nothing):
  *          per-step correction change against the skin's motion, per-region maxima (head = the Part V safe boundary),
  *          trajectories of --watch vertices and, with --pairs, the history of intersecting pairs on the skinned input.
+ *          --output-pairs and --output-contact measure the corrected skin itself: new pairs, contact depth, folded faces.
  * bisect   halves one frame step of that track (frame f = poses f−1 → f) where the correction changes most:
  *          continuous (shrinks with the interval) or jump.
  * substep  splits one frame step into k sub-steps: per-sub-step maxima and the correction's path against its net change.
  * gain     finite-difference gain of the correction at time t within a frame step.
  *
+ * h1       the H1 criterion (docs/deformation/TEMPORAL.md §10.1) at the named frame steps.
+ *
+ * --temporal says how the correction behaves in time on a track (track, bisect, substep, gain, h1): key-blend (default)
+ * solves it at whole frames and blends those, per-pose solves it at every instant.
  * --correctives takes ids or id@version (e.g. tension-relax,skin-contact@3.0.0); --options is a JSON object
  * {"<id>": {…options}} merged into the named correctives' options.
  */
@@ -76,7 +81,6 @@ import {
   benchSkinning,
   bisectStep,
   h1Step,
-  correctionAt,
   correctionGain,
   correctiveSpecFromArg,
   deformTrack,
@@ -104,8 +108,13 @@ import {
   temporalSequence,
   type C10PoseDiagnosis,
   type CorrectionSample,
+  TEMPORAL_MODES,
+  trackCorrectionAt,
+  trackDeformer,
+  type PoseTrack,
   type ProbeFrame,
   type C10PoseMeasure,
+  type DeformationConfig,
   type DeformationConfigInput,
   type PoseSpaceModel,
   type RigExport,
@@ -126,6 +135,7 @@ const valued = new Set([
   '--skinning',
   '--correctives',
   '--options',
+  '--temporal',
   '--psd',
   '--run',
   '--write',
@@ -184,6 +194,12 @@ function configFromArgs(): DeformationConfigInput {
   if (!(SKINNING_MODES as readonly string[]).includes(skinning)) throw new Error(`--skinning: one of ${SKINNING_MODES.join(', ')}`);
   const c = flag('--correctives') ?? 'default';
   const input: DeformationConfigInput = { skinning };
+  const temporal = flag('--temporal');
+  if (temporal !== undefined) {
+    const mode = TEMPORAL_MODES.find((m) => m === temporal);
+    if (!mode) throw new Error(`--temporal: one of ${TEMPORAL_MODES.join(', ')}`);
+    input.temporal = mode;
+  }
   if (c === 'none') input.correctives = [];
   else if (c !== 'default') input.correctives = c.split(',').map((arg) => correctiveSpecFromArg(arg));
   const extra = flag('--options');
@@ -191,8 +207,9 @@ function configFromArgs(): DeformationConfigInput {
     const parsed = JSON.parse(extra) as Record<string, Record<string, unknown>>;
     const list = input.correctives ?? deformationConfig({}).correctives.map((s) => ({ ...s, options: { ...s.options } }));
     for (const [id, o] of Object.entries(parsed)) {
-      const spec = list.find((s) => s.id === id);
+      const [spec, second] = list.filter((s) => s.id === id);
       if (!spec) throw new Error(`--options: corrective ${id} is not in the stack`);
+      if (second) throw new Error(`--options: the stack has more than one ${id}; name the stack with --correctives`);
       spec.options = { ...spec.options, ...o };
     }
     input.correctives = list;
@@ -456,25 +473,33 @@ function diagnoseCmd(): unknown[] {
 }
 
 /** The motion engine's reference cup track on a body's own rig export, root at identity, as probe frames. */
-function motionFrames(id: string): { ex: RigExport; frames: ProbeFrame[]; trackHash: string; stagesOk: boolean; failedRequired: string[] } {
+function motionFrames(id: string): { ex: RigExport; frames: ProbeFrame[]; track: PoseTrack; trackHash: string; stagesOk: boolean; failedRequired: string[] } {
   const ex = loadExport(id);
   const G = ex.generated;
   let ground = Infinity;
   for (let i = 2; i < G.bind.length; i += 3) ground = Math.min(ground, G.bind[i]);
   const skel = buildSkeleton({ bones: G.rig.bones, parents: G.rig.parents, rest: G.rig.rest }, MAKEHUMAN_MAPPING);
   const r = cupScenario(skel, ground, referenceCupSpec());
-  const track = r.recovered;
+  const recovered = r.recovered;
   const stageAt = (f: number): string => {
     let s = '';
-    for (const st of track.stages) if (st.frames && f >= st.frames[0] && f <= st.frames[1]) s = st.name;
+    for (const st of recovered.stages) if (st.frames && f >= st.frames[0] && f <= st.frames[1]) s = st.name;
     return s;
   };
-  const frames = track.frames.map((p, f) => ({
+  const frames = recovered.frames.map((p, f) => ({
     name: `f${f}`,
+    t: f,
     stage: stageAt(f),
     boneMatrices: poseMatrices(skel, { ...p, root: { q: [1, 0, 0, 0], t: [0, 0, 0] } } as MotionPose),
   }));
-  return { ex, frames, trackHash: trackHash(track), stagesOk: r.verdict.ok, failedRequired: r.verdict.failedRequired };
+  const last = frames.length - 1;
+  // between two frames the poses are interpolated bone by bone, as the probes of sections 9 and 10 always did
+  const bonesAt = (t: number): ArrayLike<number> => {
+    const f = Math.min(Math.max(Math.floor(t), 0), last),
+      u = Math.min(Math.max(t, 0), last) - f;
+    return u === 0 ? frames[f].boneMatrices : interpolatePose(G.rig, frames[f].boneMatrices, frames[f + 1].boneMatrices, u);
+  };
+  return { ex, frames, track: { first: 0, last, bonesAt }, trackHash: trackHash(recovered), stagesOk: r.verdict.ok, failedRequired: r.verdict.failedRequired };
 }
 
 /** t ∈ [0, 1] within frame step f (poses f−1 → f) of a body's motion track. */
@@ -482,10 +507,14 @@ function stepEvaluator(id: string, frame: number): { at: (t: number) => Correcti
   const m = motionFrames(id);
   if (!(frame >= 1 && frame < m.frames.length)) throw new Error(`${id}: frame must be in 1..${m.frames.length - 1}, got ${frame}`);
   const prepared = prepareBody(bodyFromExport(m.ex));
+  const deformer = trackDeformer(prepared, deformationConfig(configFromArgs()), m.track, modelsFromArgs());
+  return { at: (t) => trackCorrectionAt(deformer, frame - 1 + t), trackHash: m.trackHash };
+}
+
+/** What a probe record says of the configuration it was made with. */
+function configRecord(): { correctives: string[]; temporal: DeformationConfig['temporal'] } {
   const config = deformationConfig(configFromArgs());
-  const A = m.frames[frame - 1].boneMatrices,
-    B = m.frames[frame].boneMatrices;
-  return { at: (t) => correctionAt(prepared, config, interpolatePose(m.ex.generated.rig, A, B, t), modelsFromArgs()), trackHash: m.trackHash };
+  return { correctives: config.correctives.map((c) => `${c.id}@${c.version}`), temporal: config.temporal };
 }
 
 function trackCmd(): unknown[] {
@@ -503,22 +532,27 @@ function trackCmd(): unknown[] {
       legs: partMask(prepared, ['leg.L', 'leg.R']),
       feet: partMask(prepared, ['foot.L', 'foot.R']),
     };
-    console.log(`${id}: ${frames.length} frames (track ${m.trackHash}), ${config.correctives.map((c) => `${c.id}@${c.version}`).join(' + ') || 'no correctives'}`);
+    console.log(`${id}: ${frames.length} frames (track ${m.trackHash}), ${config.correctives.map((c) => `${c.id}@${c.version}`).join(' + ') || 'no correctives'}, ${config.temporal}`);
     const r = deformTrack(prepared, config, frames, {
       watch,
       regions,
       pairs: has('--pairs'),
       outputPairs: has('--output-pairs'),
+      outputContact: has('--output-contact'),
+      track: m.track,
       models: modelsFromArgs(),
       onStep: (s) => {
         if (s.changeMm > 2) console.log(`  f${s.frame} ${s.stage}: change ${s.changeMm} mm at v${s.vertex} (own motion ${s.vertexMotionMm} mm, skin ${s.skinMotionMm} mm)`);
       },
     });
-    console.log(`  ${JSON.stringify(r.summary)}  regions ${JSON.stringify(r.regions)}  ${r.msPerFrame} ms/frame${r.outputPairsMean ? `  output pairs ${JSON.stringify(r.outputPairsMean)}` : ''}`);
+    console.log(
+      `  ${JSON.stringify(r.summary)}  regions ${JSON.stringify(r.regions)}  ${r.msPerFrame} ms/frame${r.outputPairsMean ? `  output pairs ${JSON.stringify(r.outputPairsMean)}` : ''}${r.outputContactSummary ? `  output contact ${JSON.stringify(r.outputContactSummary)}` : ''}`,
+    );
     return {
       schema: 'fae.deformation.motion-track/2',
       body: id,
       correctives: config.correctives.map((c) => ({ id: c.id, version: c.version, options: c.options })),
+      temporal: config.temporal,
       trackHash: m.trackHash,
       stagesOk: m.stagesOk,
       failedRequired: m.failedRequired,
@@ -588,7 +622,7 @@ async function main(): Promise<void> {
         const e = stepEvaluator(id, Number(f));
         const r = bisectStep(e.at, Number(flag('--t0') ?? 0), Number(flag('--t1') ?? 1), Number(flag('--halvings') ?? 24), 1e-3, (row) => console.log(`  ${JSON.stringify(row)}`));
         console.log(`${spec}: ${r.verdict}, final [${r.final.t0}, ${r.final.t1}]`);
-        return { body: id, frame: Number(f), trackHash: e.trackHash, correctives: deformationConfig(configFromArgs()).correctives.map((c) => `${c.id}@${c.version}`), ...r };
+        return { body: id, frame: Number(f), trackHash: e.trackHash, ...configRecord(), ...r };
       }),
     );
   if (cmd === 'substep')
@@ -599,7 +633,7 @@ async function main(): Promise<void> {
         const e = stepEvaluator(id, Number(f));
         const r = subStepPath(e.at, Number(flag('--t0') ?? 0), Number(flag('--t1') ?? 1), Number(flag('--k') ?? 16));
         console.log(`${spec}: ${JSON.stringify(r)}`);
-        return { body: id, frame: Number(f), trackHash: e.trackHash, correctives: deformationConfig(configFromArgs()).correctives.map((c) => `${c.id}@${c.version}`), ...r };
+        return { body: id, frame: Number(f), trackHash: e.trackHash, ...configRecord(), ...r };
       }),
     );
   if (cmd === 'gain')
@@ -610,7 +644,7 @@ async function main(): Promise<void> {
         const e = stepEvaluator(id, Number(f));
         const r = correctionGain(e.at, Number(t), Number(flag('--delta') ?? 1e-3));
         console.log(`${spec}: ${JSON.stringify(r)}`);
-        return { body: id, frame: Number(f), trackHash: e.trackHash, correctives: deformationConfig(configFromArgs()).correctives.map((c) => `${c.id}@${c.version}`), ...r };
+        return { body: id, frame: Number(f), trackHash: e.trackHash, ...configRecord(), ...r };
       }),
     );
   if (cmd === 'h1')
@@ -630,7 +664,7 @@ async function main(): Promise<void> {
           body: id,
           frame: Number(f),
           trackHash: e.trackHash,
-          correctives: deformationConfig(configFromArgs()).correctives.map((c) => `${c.id}@${c.version}`),
+          ...configRecord(),
           options,
           criterion: H1_CRITERION,
           ...r,

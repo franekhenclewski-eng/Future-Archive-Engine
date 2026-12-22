@@ -561,7 +561,7 @@
       }
     },
     "deformation": {
-      "contract": "2.0.0",
+      "contract": "2.1.0",
       "entries": {
         "src/engines/deformation/index.ts": [
           "BODY_PARTS",
@@ -601,6 +601,7 @@
           "Contact4Options",
           "Contact4Prepared",
           "Contact4Result",
+          "ContactDepth",
           "ContactKind",
           "ContactOptions",
           "ContactResult",
@@ -640,6 +641,7 @@
           "H1StepVerdict",
           "H1_CRITERION",
           "JOINT_REGIONS",
+          "JOINT_VOLUME11_VERSION",
           "JOINT_VOLUME_ID",
           "JOINT_VOLUME_VERSION",
           "JointPatchData",
@@ -650,6 +652,7 @@
           "MEASURED_BODY_RANGE",
           "MEASURED_RANGE_SLACK",
           "MeshTopology",
+          "OutputContactFrame",
           "POSE_SPACE_ID",
           "POSE_SPACE_SCHEMA",
           "POSE_SPACE_VERSION",
@@ -660,6 +663,7 @@
           "PoseSpaceRegion",
           "PoseSpaceRegionSpec",
           "PoseSpaceTrainOptions",
+          "PoseTrack",
           "PreparedBody",
           "ProbeFrame",
           "RIG_EXPORT_SCHEMA",
@@ -674,6 +678,8 @@
           "SkinningMode",
           "SubStepReport",
           "SurfaceField",
+          "TEMPORAL_BLEND_VERSION",
+          "TEMPORAL_MODES",
           "TEMPORAL_PROBE_VERSION",
           "TENSION_RELAX2_VERSION",
           "TENSION_RELAX3_VERSION",
@@ -684,6 +690,8 @@
           "TensionRelax3Options",
           "TensionRelaxOptions",
           "TensionRelaxResult",
+          "TrackDeformation",
+          "TrackDeformer",
           "TrackOptions",
           "TrackReport",
           "TrackStep",
@@ -693,6 +701,7 @@
           "basisRotation",
           "benchSkinning",
           "bisectStep",
+          "blendFrames",
           "bodyFromExport",
           "bodyIdentity",
           "bodyMeasures",
@@ -704,6 +713,7 @@
           "configFingerprint",
           "contact4NormalSweeps",
           "contact4Segment",
+          "contactDepth",
           "contactKind",
           "correctionAt",
           "correctionGain",
@@ -716,6 +726,7 @@
           "evalRbf",
           "evaluatePoseSpace",
           "faceRotations",
+          "fadeFromHead",
           "fitRbf",
           "h1Step",
           "h1StepVerdict",
@@ -783,6 +794,8 @@
           "tensionRelax3",
           "tensionRelaxCore",
           "topologyHash",
+          "trackCorrectionAt",
+          "trackDeformer",
           "trainPoseSpace",
           "trainingGrid",
           "trianglePenetrationDepth",
@@ -792,7 +805,8 @@
           "vertexNormals",
           "vertexRotations",
           "vertexStrain",
-          "volumeAbout"
+          "volumeAbout",
+          "windingAt"
         ]
       }
     },
