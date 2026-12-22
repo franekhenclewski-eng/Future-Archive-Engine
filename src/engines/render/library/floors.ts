@@ -122,18 +122,15 @@ export const FLOORS: Record<string, SetFloor> = {
   'station-exterior': { area: [{ disc: [0, -20, 15] }] },
 };
 
+/** The planner asks this for every point of every foot: plain reads and squares, no destructuring and no hypot. */
 export function inShape(s: Shape, x: number, z: number): boolean {
   if ('box' in s) {
-    const [x0, z0, x1, z1] = s.box;
-    return x >= x0 && x <= x1 && z >= z0 && z <= z1;
+    const b = s.box;
+    return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
   }
-  if ('ring' in s) {
-    const [cx, cz, inner, outer] = s.ring;
-    const r = Math.hypot(x - cx, z - cz);
-    return r >= inner && r <= outer;
-  }
-  const [cx, cz, r] = s.disc;
-  return Math.hypot(x - cx, z - cz) <= r;
+  const c = 'ring' in s ? s.ring : s.disc;
+  const r2 = (x - c[0]) * (x - c[0]) + (z - c[1]) * (z - c[1]);
+  return c.length === 4 ? r2 >= c[2] * c[2] && r2 <= c[3] * c[3] : r2 <= c[2] * c[2];
 }
 
 export interface FloorHere {
