@@ -121,8 +121,8 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<BackendRenderOut
   // frame files deleted before the render: unrecorded (an interrupted writer's), damaged, of other inputs, or kept frames
   // a tier that cannot resume renders again
   let discarded: number;
-  const slot = `${opts.quality}/${shotId}`;
-  const unfinished = openNondeterminism(ctx).get(slot);
+  const open = openNondeterminism(req);
+  const unfinished = open.frames();
   if (req.frameRange && !unfinished) {
     const refusal = frameRangeRefusal(inspectFrames(dir, set), shotId, req.frameRange);
     if (refusal) throw new FrameRangeError(refusal);
@@ -166,7 +166,7 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<BackendRenderOut
     shotKey: req.key,
     // recorded before the frames go: an attempt that ends in the whole-shot render leaves its event and its reason
     onNondeterministic: (frames) => {
-      openNondeterminism(ctx).set(slot, frames);
+      open.found(frames);
       req.event({ type: 'frames.nondeterministic', shot: shotId, backend: 'threejs', frames, rerendered: true });
     },
   });
@@ -192,7 +192,7 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<BackendRenderOut
     wlog.info('frames released: the shot verified (retain: until-shot-verified)', { shot: shotId, bytes });
   }
   // the shot is whole: its file is verified and the record of this render names the frames that drew differently
-  openNondeterminism(ctx).delete(slot);
+  open.finished();
   return {
     result: {
       file: req.outFile,
@@ -246,7 +246,9 @@ export const threejsBackend: RenderBackend<ThreeShotPlan> = Object.freeze<Render
   keySalt: (_plan: ThreeShotPlan, extra: { models?: Record<string, string> }) => (extra.models ? { models: extra.models } : undefined),
   async render(req: ShotRenderRequest) {
     const { ctx } = req;
-    if (req.frames === 'none') {
+    // a shot that a render with kept frames left unfinished after a frame drew differently is finished with kept frames:
+    // the record of a streamed shot has no place for them
+    if (req.frames === 'none' && !openNondeterminism(req).frames()) {
       const r = await renderShot({
         session: req.session,
         spec: ctx.spec,

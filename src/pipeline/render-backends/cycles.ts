@@ -162,10 +162,9 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
   async render(req: ShotRenderRequest, plan: CyclesShotPlan) {
     const { ctx, shotId, frameRange } = req;
     const { opts } = ctx;
-    // frames an earlier attempt of this run found to draw differently, before it failed (the encode, a full disk)
-    const slot = `${opts.quality}/${shotId}`;
-    const open = openNondeterminism(ctx);
-    const earlier = open.get(slot) ?? [];
+    // frames an earlier render found to draw differently, before it failed (the encode, a full disk)
+    const open = openNondeterminism(req);
+    const earlier = open.frames() ?? [];
     const c = await req.blender(() =>
       renderShotCycles({
         session: req.session,
@@ -184,10 +183,7 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
         signal: ctx.signal,
         ...(frameRange ? { frameRange } : {}),
         onNondeterministic: (frames) => {
-          open.set(
-            slot,
-            [...new Set([...earlier, ...frames])].sort((a, b) => a - b),
-          );
+          open.found([...new Set([...earlier, ...frames])].sort((a, b) => a - b));
           req.event({ type: 'frames.nondeterministic', shot: shotId, backend: 'cycles', frames });
         },
         verify: req.verify,
@@ -206,7 +202,7 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
       contactMaxMm: rep.contactMaxMm ?? null,
       warnings: rep.warnings,
     };
-    const nondeterministic = open.get(slot) ?? [];
+    const nondeterministic = open.frames() ?? [];
     const frameSet: ShotFrameSet = {
       mode: 'png',
       key: c.frameSet.key,
@@ -218,7 +214,7 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
       ...(nondeterministic.length ? { nondeterministic } : {}),
       encoder: await encoderInfo(),
     };
-    open.delete(slot);
+    open.finished();
     // what QC decides on: without the summary the film fails `foot-contact` (no measurement), whatever the feet did
     return { result: c, frameSet, record: { cycles, ...(c.footContact ? { footContact: c.footContact } : {}) } };
   },

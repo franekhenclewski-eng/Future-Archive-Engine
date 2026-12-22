@@ -30,6 +30,7 @@ import { PermanentError, availableMemoryMB, planWorkers, verifyShotFile, visualS
 import { saveState, shotFile, type ShotState } from '../state.js';
 import { assertFrameOptionsAvailable, feetToMeasure, frameModeFor, framePolicy, measureFinishedShot, renderOneShot, type SerialSlot } from '../shot-render.js';
 import { RENDER_BACKENDS, backendOf, fallbackBackend } from '../render-backends/index.js';
+import { unfinishedDifference } from '../render-backends/open-nondeterminism.js';
 import type { RenderBackend } from '../render-backends/types.js';
 import { diskCheck, freeBytes, keptFrameInspector, renderJobDiskBytes, shortFact, treeRssMB, type KeptFrameSet } from '../resources.js';
 import { loadBenchmarks, type RenderBenchmarks } from '../estimate.js';
@@ -229,7 +230,11 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
   const verified: Record<string, string | null> = {};
   for (const id of cachedCandidates(source)) {
     const frames = timeline.shots.find((t) => t.id === id)!.renderFrames;
-    const problem = await deps.verifyShot(shotFile(dirs.shots, opts.quality, id), { frames, width: quality.width, height: quality.height, sha256: qShots[id]!.sha256 });
+    // a later render of it, which ended unfinished, found frames that draw differently: the older file would hide that
+    const differs = unfinishedDifference(state, opts.quality, id, keys[id]);
+    const problem = differs
+      ? `frame(s) ${differs.join(', ')} drew differently in a render that did not finish`
+      : await deps.verifyShot(shotFile(dirs.shots, opts.quality, id), { frames, width: quality.width, height: quality.height, sha256: qShots[id]!.sha256 });
     verified[id] = problem;
     if (problem) log.warn('cached shot is unusable — re-rendering', { shot: id, problem });
     else log.info('shot up to date (cached, verified)', { shot: id });

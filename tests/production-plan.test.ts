@@ -320,7 +320,8 @@ describe('every number from its single source', () => {
     // renderShotCycles keeps its frames in <work folder>/frames
     const shotRender = fs.readFileSync(path.join(REPO, 'src/pipeline/render-backends/cycles.ts'), 'utf8');
     const cyclesRender = fs.readFileSync(path.join(REPO, 'src/engines/cycles/render-shot.ts'), 'utf8');
-    expect(shotRender).toContain("workDir: path.join(dirs.base, 'cycles', opts.quality, shotId),");
+    expect(shotRender).toContain("shotId: string) => path.join(ctx.dirs.base, 'cycles', ctx.opts.quality, shotId);");
+    expect(shotRender).toContain('workDir: cyclesWorkDir(ctx, shotId),');
     expect(cyclesRender).toContain("const framesDir = path.join(opts.workDir, 'frames');");
     const p = plan(read(HYBRID), 'preview', true);
     expect(p.shots[1].output.value.frames.value).toBe(path.posix.join('cycles', 'preview', 'S02', 'frames'));

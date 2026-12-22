@@ -476,6 +476,17 @@ describe('render stage on the job graph', () => {
       expect(ctx.renderStats.cached).toEqual([]);
       expect(log.records.find((r) => r.msg === 'cached shot is unusable — re-rendering')?.data).toEqual({ shot: 'S02', problem: 'sha256 differs from the record' });
     }
+    // the file verifies, but a render after it found frames that draw differently and did not finish: rendered again
+    {
+      const { ctx, log } = scratchRun({ workers: 1 });
+      record(ctx);
+      ctx.state.unfinishedDifferences = { 'draft/S02': { key: ctx.state.shots.draft.S02.key, frames: [5, 7] }, 'draft/S01': { key: 'an older key', frames: [1] } };
+      const w = world();
+      await renderStage(ctx, w.deps);
+      expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1']);
+      expect(w.verified).toEqual([]);
+      expect(log.records.find((r) => r.msg === 'cached shot is unusable — re-rendering')?.data).toEqual({ shot: 'S02', problem: 'frame(s) 5, 7 drew differently in a render that did not finish' });
+    }
     // forced: rendered without looking at the file
     {
       const { ctx } = scratchRun({ workers: 1, force: ['S02'] });

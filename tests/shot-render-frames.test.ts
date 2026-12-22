@@ -45,6 +45,8 @@ import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
 import { ffmpegPipe } from '../src/lib/media/ffmpeg.js';
 import { FRAME_RESUME_CAPABLE, FrameFailedError, frameName, prepareFrames, readManifest, type FrameSetSpec } from '../src/lib/media/frames.js';
 import { PermanentError } from '../src/pipeline/cache.js';
+import { loadState } from '../src/pipeline/state.js';
+import { unfinishedDifference } from '../src/pipeline/render-backends/open-nondeterminism.js';
 import { openJournal } from '../src/pipeline/journal.js';
 import { renderOneShot, serialSlot, threeFramesDir, type FramePolicy } from '../src/pipeline/shot-render.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
@@ -331,6 +333,31 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
     expect(next.stats.rendered).toEqual([4, 5, 6]);
     expect(st2.frameSet!.nondeterministic).toBeUndefined();
   }, 120_000);
+
+  it.each(['png', 'none'] as const)(
+    'the run ends there, unfinished: the next run (--frames %s) reads from the state that the frame drew differently, and finishes the shot with it',
+    async (frames) => {
+      const keep = { retain: 'always' as const, capable: capableDraft };
+      await renderOneShot(context({ frames: 'png' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog(), keep));
+      const picture = (f: number) => framePng(draft.width, draft.height, f === 5 ? 1000 : f);
+      encodes.fail = 1;
+      const failed = context({ frameRange: { first: 4, last: 6 }, only: [SHOT] });
+      await expect(renderOneShot(failed, SHOT, fakeSession(draft.width, draft.height, picture).session, threejs, () => undefined, aux(quietLog(), keep))).rejects.toThrow(/ffmpeg exited/);
+      // another process: it has what the state file has
+      const state = loadState(ID);
+      expect(unfinishedDifference(state, 'draft', SHOT, 'shot-key-1')).toEqual([5]);
+      // it says nothing about the shot with another key (the spec changed) or of another quality
+      expect(unfinishedDifference(state, 'draft', SHOT, 'shot-key-2')).toBeUndefined();
+      expect(unfinishedDifference(state, 'preview', SHOT, 'shot-key-1')).toBeUndefined();
+      const next = fakeSession(draft.width, draft.height, picture);
+      const st = await renderOneShot({ ...context({ frames }), state }, SHOT, next.session, threejs, () => undefined, aux(quietLog(), keep));
+      expect(next.stats.rendered).toEqual([]);
+      expect(st.frameSet).toMatchObject({ reused: TOTAL, rendered: 0, nondeterministic: [5] });
+      // the shot is finished: its record names the frame, and nothing is open any more
+      expect(unfinishedDifference(state, 'draft', SHOT, 'shot-key-1')).toBeUndefined();
+    },
+    120_000,
+  );
 
   it('a re-rendered frame that differs from its record by metadata only is not nondeterministic', async () => {
     const keep = { retain: 'always' as const, capable: capableDraft };

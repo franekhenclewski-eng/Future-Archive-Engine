@@ -296,6 +296,7 @@ describe('Cycles kept frames with a stand-in Blender', () => {
   it.skipIf(!HAS_FFMPEG)('the encode of that re-render fails: the retry of the run still records the frame whose picture changed, once', async () => {
     const dir = path.join(tmp, `case-${++cases}`);
     const events: Record<string, unknown>[] = [];
+    vi.stubEnv('FAE_OUTPUT_DIR', path.join(dir, 'output'));
     const state = { project: spec.id, shots: {}, stages: {} };
     // the attempts of one run share its state, and each has a copy of its context (stages/render.ts)
     const attempt = (runTag: string, o: { frameRange?: { first: number; last: number }; encodeFails?: boolean } = {}) =>
@@ -308,6 +309,7 @@ describe('Cycles kept frames with a stand-in Blender', () => {
           session: {} as RuntimeSession,
           outFile: path.join(dir, 'shots', 'draft', 'S01.mp4'),
           runTag,
+          key: 'shot-key',
           log: quietLog(),
           onFrame: () => undefined,
           blender: (f: () => Promise<unknown>) => f(),

@@ -87,6 +87,11 @@ export interface PipelineState {
   schema?: 2;
   project: string;
   shots: Record<string, Record<string, ShotState>>; // quality → shot → state
+  /**
+   * `<quality>/<shot>` → the frames that a render of the shot (of this shot key) found to draw differently before it ended
+   * unfinished (render-backends/open-nondeterminism.ts)
+   */
+  unfinishedDifferences?: Record<string, { key: string; frames: number[] }>;
   stages: Record<string, { status: string; key?: string; at: string; detail?: string }>;
 }
 
