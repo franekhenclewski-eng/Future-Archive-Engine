@@ -1308,7 +1308,7 @@
       "contract": "1.0.0",
       "required": false,
       "dependsOn": {
-        "character": "^1.5.0",
+        "character": "^1.7.0",
         "deformation": "^1.0.0",
         "physics": "^1.0.0"
       },
