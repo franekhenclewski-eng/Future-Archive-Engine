@@ -38,6 +38,24 @@ export interface Builder {
   windows: CharacterPlan['windows'];
 }
 
+/** A copy of the builder's state, to undo a trial walk with `restore`. */
+export type Snapshot = Pick<Builder, 'stances' | 'toeOff' | 'heelStrike' | 'last' | 'issues' | 'windows'>;
+
+export function snapshot(b: Snapshot): Snapshot {
+  return {
+    stances: b.stances.map((s) => ({ ...s, footprint: { ...s.footprint }, ...(s.swing ? { swing: { ...s.swing } } : {}) })),
+    toeOff: [...b.toeOff],
+    heelStrike: [...b.heelStrike],
+    last: { ...b.last },
+    issues: [...b.issues],
+    windows: [...b.windows],
+  };
+}
+
+export function restore(b: Builder, s: Snapshot): void {
+  Object.assign(b, snapshot(s));
+}
+
 /** Lift time that means "never" (a stance that holds to the end of the plan). */
 export const never = (b: Builder): number => b.horizon + 1;
 
@@ -79,7 +97,6 @@ export function liftStance(b: Builder, i: number, ho: number, to: number, toeOff
 export interface WalkGeometry {
   pieces: PlannedPathPiece[];
   profile: SpeedProfile;
-  cruise: number;
   ds: number;
   firstSide: Side;
   /** root heading (unwrapped) at time t: footprint yaws follow it */
@@ -101,10 +118,21 @@ export interface WalkPhase {
 /** Seconds of phase integrated past the rest. */
 const PHASE_TAIL = 1.5;
 
+/** The phase of a walk before its steps are fitted (κ = 1), and the cadence scale each number of steps needs. */
+export interface StepFit {
+  tLift: number;
+  dt: number;
+  /** ∫ cadence on a fixed grid from tLift */
+  phi1: number[];
+  /** the number of steps nearest to κ = 1 (at least 2: the closing pair) */
+  natural: number;
+  kappa: (steps: number) => number;
+}
+
 /** Phase integration of a walk on a 1 ms grid (deterministic, no fps). */
-export function integratePhase(geom: WalkGeometry, L: number, tLift: number): { t0: number; dt: number; phi1: number[] } {
-  const p = geom.profile;
-  const cmin = Math.min(PLAN_WALK.minCadence, cadence(geom.cruise, L));
+export function fitSteps(p: SpeedProfile, cruise: number, ds: number, L: number): StepFit {
+  const tLift = Math.min(p.tGo + PLAN_WALK.weightShift, p.tGo + (p.tRest - p.tGo) / 3);
+  const cmin = Math.min(PLAN_WALK.minCadence, cadence(cruise, L));
   const dt = 1e-3;
   // past the rest the cadence floor carries the closing step (CLOSING_LEAD < 0)
   const n = Math.max(2, Math.ceil((p.tRest + PHASE_TAIL - tLift) / dt) + 1);
@@ -115,29 +143,27 @@ export function integratePhase(geom: WalkGeometry, L: number, tLift: number): { 
     phi1.push(phi1[i - 1] + ((prev + cur) / 2) * dt);
     prev = cur;
   }
-  return { t0: tLift, dt, phi1 };
+  const xr = Math.min((p.tRest - tLift) / dt, n - 1);
+  const ir = Math.min(Math.floor(xr), n - 2);
+  const rest = phi1[ir] + (phi1[ir + 1] - phi1[ir]) * (xr - ir);
+  return { tLift, dt, phi1, natural: Math.max(2, Math.round(rest + ds - CLOSING_LEAD)), kappa: (steps) => (steps - ds + CLOSING_LEAD) / rest };
 }
 
-/** Footprints and stances of one walk; the standing feet at its start are b.last. */
-export function scheduleWalk(b: Builder, geom: WalkGeometry): WalkPhase {
+/** Footprints and stances of one walk of `steps` footprints; the standing feet at its start are b.last. */
+export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps: number): WalkPhase {
   const p = geom.profile;
   const L = b.L;
-  const tLift = Math.min(p.tGo + PLAN_WALK.weightShift, p.tGo + (p.tRest - p.tGo) / 3);
-  const grid = integratePhase(geom, L, tLift);
-  const n = grid.phi1.length;
-  const span = (n - 1) * grid.dt;
-  const endPhi1 = grid.phi1[n - 1];
-  const xr = Math.min((p.tRest - tLift) / grid.dt, n - 1);
-  const ir = Math.min(Math.floor(xr), n - 2);
-  const restPhi1 = grid.phi1[ir] + (grid.phi1[ir + 1] - grid.phi1[ir]) * (xr - ir);
-  const steps = Math.max(2, Math.round(restPhi1 + geom.ds - CLOSING_LEAD));
-  const kappa = (steps - geom.ds + CLOSING_LEAD) / restPhi1;
+  const { tLift, dt, phi1 } = fit;
+  const n = phi1.length;
+  const span = (n - 1) * dt;
+  const endPhi1 = phi1[n - 1];
+  const kappa = fit.kappa(steps);
   const phi = (t: number): number => {
     if (t <= tLift) return 0;
-    const x = (t - tLift) / grid.dt;
+    const x = (t - tLift) / dt;
     if (x >= n - 1) return kappa * endPhi1;
     const i = Math.floor(x);
-    return kappa * (grid.phi1[i] + (grid.phi1[i + 1] - grid.phi1[i]) * (x - i));
+    return kappa * (phi1[i] + (phi1[i + 1] - phi1[i]) * (x - i));
   };
   const tOf = (ph: number): number => {
     const target = ph / kappa;
@@ -147,11 +173,11 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry): WalkPhase {
     let hi = n - 1;
     while (hi - lo > 1) {
       const m = (lo + hi) >> 1;
-      if (grid.phi1[m] <= target) lo = m;
+      if (phi1[m] <= target) lo = m;
       else hi = m;
     }
-    const f = (target - grid.phi1[lo]) / (grid.phi1[hi] - grid.phi1[lo]);
-    return tLift + (lo + f) * grid.dt;
+    const f = (target - phi1[lo]) / (phi1[hi] - phi1[lo]);
+    return tLift + (lo + f) * dt;
   };
   const ds = geom.ds;
   const s1 = geom.firstSide;

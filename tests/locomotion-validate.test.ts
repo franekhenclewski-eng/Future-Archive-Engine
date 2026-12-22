@@ -73,6 +73,13 @@ describe('locomotion validation: unpinned productions are planned', () => {
     }
   });
 
+  it('refuses a walk whose footprints the legs cannot reach without crouching (K8: accepted before)', () => {
+    // a recoil during the walk holds the pelvis behind the feet (validateSpec refuses it by its own rule as well)
+    const spec = film((s) => researcher(s, 'S02').actions.push({ clip: 'recoil', start: 0 }));
+    const S02 = locomotionIssues(spec).filter((i) => i.shot === 'S02' && i.severity === 'error' && /pelvis/.test(i.message));
+    expect(S02.map((i) => i.message)).toEqual([expect.stringMatching(/^researcher: walk at 0s needs a pelvis drop of \d+\.\d % of the height to reach its footprints \(limit 4 %\)$/)]);
+  });
+
   it('refuses a walk that would arrive after the shot ends where legacy arrived inside it', () => {
     const spec = film((s) => (shot(s, 'S02').duration = 2.2)); // legacy arrival 2.15 s ≤ 2.2 s < planned 2.37 s
     expect(errors(spec).map((i) => i.message)).toContain('researcher: walk arrives at 2.37s, after the shot ends (2.20s); legacy locomotion arrived at 2.15s');

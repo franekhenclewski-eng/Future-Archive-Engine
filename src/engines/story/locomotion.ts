@@ -6,9 +6,10 @@
  *   error    a walk speed outside the character's walking band; a walk on stairs or a slope (no stair gait exists);
  *            a foot that cannot be placed: a footprint or a swing over no floor, a level edge under a sole or in the
  *            way of a swing; a walk `end` the plan cannot meet; a walk that arrives after the shot ends
- *            where legacy arrived inside it; a root-turning action aimed at a moving target
+ *            where legacy arrived inside it; a root-turning action aimed at a moving target; a walk whose steps the
+ *            legs cannot reach without crouching (a pelvis drop above maxDropFrac), or that no number of steps fits
  *   warning  an arrival moved by more than one frame (no `end` given); a corner cut by more than 0.25 m; turn steps
- *            slower than the turn; a foot beyond leg reach
+ *            slower than the turn
  *   note     a cruise speed changed by more than 2 % to keep the authored arrival; `animation.contact` (ignored)
  *
  * A pinned production keeps legacy locomotion 1.0.0 and only the pinned rule applies: legacy keeps contact model 1.
@@ -80,12 +81,15 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
       if (!plan) continue;
       const band = bandOf(input);
       const authored = input.placement.actions.filter((a) => a.clip === 'walk' && a.path?.length);
+      let outside = false;
       for (const w of plan.walks)
-        if (w.speed < band.min - EPS || w.speed > band.max + EPS)
+        if (w.speed < band.min - EPS || w.speed > band.max + EPS) {
+          outside = true;
           push(
             'error',
             `${cast} walks at ${w.speed.toFixed(2)} m/s (walk at ${authored.find((a) => Math.abs(a.start - w.start) < EPS)?.start ?? w.start}s): outside the walking band ${band.min.toFixed(2)}–${band.max.toFixed(2)} m/s of this character (there is no run gait)`,
           );
+        }
       for (const iss of plan.issues)
         switch (iss.code) {
           case 'stairs':
@@ -105,7 +109,9 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             push('warning', `${cast}: ${iss.detail}`);
             break;
           case 'reach':
-            push('warning', `${cast}: ${iss.detail}`);
+            // the plan already tried other step counts, a lower cruise and the short templates; a speed outside the
+            // band explains itself
+            if (!outside) push('error', `${cast}: ${iss.detail}`);
             break;
           default:
             break; // speed-band (above, against the reach-limited band), arrival-shift (below, per walk)

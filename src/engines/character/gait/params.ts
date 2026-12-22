@@ -170,6 +170,10 @@ export interface PlanWalkParams extends GaitParams {
   /** hip twist kept without stepping (degrees) and the knee of its soft limit */
   standTwistMax: number;
   standTwistKnee: number;
+  /** cadence scale κ allowed to fit an integer number of steps into a walk */
+  cadenceScale: [number, number];
+  /** walks shorter than this (m) may be repaired with a template: two or three steps and longer ramps */
+  templateBelow: number;
   /** toe dorsiflexion limit (degrees, procedural; identities measure theirs) */
   toeLimit: number;
   /** the highest a swing may lift the foot to clear a raised floor, share of the leg length */
@@ -204,6 +208,8 @@ export const PLAN_WALK: PlanWalkParams = {
   cornerStopAbove: 90,
   standTwistMax: 20,
   standTwistKnee: 5,
+  cadenceScale: [0.85, 1.15],
+  templateBelow: 1.0,
   toeLimit: 55,
   maxClearance: 0.2,
   maxDropFrac: 0.04,

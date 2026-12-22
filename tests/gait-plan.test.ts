@@ -308,6 +308,57 @@ describe('speeds and the speed band', () => {
   });
 });
 
+describe('the reach and cadence rules of every walk (K8, K9, F7)', () => {
+  // regression: the band was measured on one 7 m walk, so band-legal walks dropped the pelvis by up to 7.5 % of the
+  // height and were stepped at up to 1.32 × the cadence of their speed, without an issue
+  const reachDrop = (p: CharacterPlan) => Math.max(...DRAWERS.map((d) => p.reach[d].maxDropFrac));
+  const walk = (height: number, speed: number, path: V3[]) => synthetic({ height, actions: [{ clip: 'walk', start: 0.5, speed, path }], horizon: 12 });
+  const corner62: V3[] = [
+    [0, 0, 2.5],
+    [2.5 * Math.sin(62 * DEG), 0, 2.5 + 2.5 * Math.cos(62 * DEG)],
+  ];
+  it.each<[string, number, number, V3[]]>([
+    ['corner 62° at the band top, H 1.5 (was 7.49 % H)', 1.5, 1.44, corner62],
+    ['2 m at the band top, H 1.5 (was 5.95 %)', 1.5, 1.44, [[0, 0, 2]]],
+    ['1.6 m at the band top, H 1.62 (was 7.91 %)', 1.62, 1.72, [[0, 0, 1.6]]],
+    ['3 m at the band top, H 1.75 (was 4.17 %)', 1.75, 1.42, [[0, 0, 3]]],
+    ['0.7 m at 1.0 m/s (was 4.27 %, κ 0.805)', 1.75, 1.0, [[0, 0, 0.7]]],
+    ['0.9 m at 1.0 m/s (was κ 1.187)', 1.75, 1.0, [[0, 0, 0.9]]],
+    ['0.2 m at 0.5 m/s (was κ 1.319)', 1.75, 0.5, [[0, 0, 0.2]]],
+  ])('%s: the plan repairs it', (_name, height, speed, path) => {
+    const plan = walk(height, speed, path);
+    const [w] = plan.walks;
+    expect(plan.issues.map((i) => i.code).filter((c) => c !== 'arrival-shift')).toEqual([]);
+    expect(w.cadenceScale).toBeGreaterThanOrEqual(PLAN_WALK.cadenceScale[0] - 1e-9);
+    expect(w.cadenceScale).toBeLessThanOrEqual(PLAN_WALK.cadenceScale[1] + 1e-9);
+    expect(reachDrop(plan)).toBeLessThanOrEqual(PLAN_WALK.maxDropFrac + 1e-9);
+    expect(w.reachDrop).toBeCloseTo(reachDrop(plan), 4);
+    // the authored speed stays inside its range; what the repair costs is the published arrival
+    expect(w.cruiseRatio).toBeGreaterThanOrEqual(PLAN_WALK.arrivalScale[0] - 1e-9);
+    if (Math.abs(w.arrivalShift) > 1e-3) expect(plan.issues.map((i) => i.code)).toContain('arrival-shift');
+    // a walk under 1 m takes a template: the closing pair, or one step before it
+    if (w.length < PLAN_WALK.templateBelow) expect([2, 3]).toContain(w.steps);
+    expectClean(plan);
+  });
+
+  it('a walk that needs no repair keeps its cruise, steps and arrival', () => {
+    const [w] = straight(4, 1.0, 0.5).walks;
+    expect([w.steps, w.arrivalShift]).toEqual([8, 0]);
+    expect(w.tArrive).toBeCloseTo(4.75, 9);
+  });
+
+  it('a walk that cannot be repaired is a reach issue with its drop, never silent', () => {
+    // a pelvis held 0.3 m behind the feet while walking (what a recoil does): no step count or cruise fixes it
+    const n = 12 * 240 + 1;
+    const acting = { t0: 0, dt: GRID_DT, drop: Array(n).fill(0), back: Array(n).fill(0.3), side: Array(n).fill(0), bob: Array(n).fill(0) };
+    const plan = synthetic({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 4]] }], horizon: 12, acting });
+    const reach = plan.issues.filter((i) => i.code === 'reach');
+    expect(reach).toHaveLength(1);
+    expect(reach[0].detail).toMatch(/^walk at 0\.5s needs a pelvis drop of \d+\.\d % of the height to reach its footprints \(limit 4 %\)$/);
+    expect(reach[0].value).toBeGreaterThan(PLAN_WALK.maxDropFrac);
+  });
+});
+
 describe('floor heights and levels', () => {
   it('on a raised floor the footprints sit at its height and the metrics hold against it', () => {
     const floor = () => ({ y: 0.4, level: 'platform', single: true });

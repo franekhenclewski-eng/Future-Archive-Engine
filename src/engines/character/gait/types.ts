@@ -231,6 +231,8 @@ export interface PlannedWalk {
   tLift: number;
   cadenceScale: number;
   steps: number;
+  /** largest pelvis drop for leg reach during this walk, both drawers (share of the height; limit maxDropFrac) */
+  reachDrop?: number;
 }
 
 export interface PlanIssue {

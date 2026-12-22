@@ -8,9 +8,10 @@
  * (≥ the excess everywhere), then subtracted: the pelvis drops just enough, smoothly. The acting envelope is part of
  * the contract pelvis, so no consumer adds the clip pelvis offsets again.
  */
-import { DEG, GRID_DT, fwd, gridCount, leftOf, r6, smoother } from './frame.js';
+import { DEG, GRID_DT, dist3, fwd, gridCount, leftOf, originAboutPivot, pitchPoint, r6, smoother, worldOf } from './frame.js';
 import { footPoseAt, type FootContext } from './foot.js';
 import { LEG_REACH, PELVIS_DROP_WINDOW, PLAN_WALK } from './params.js';
+import type { Builder } from './steps.js';
 import type { DrawerGeometry, PelvisCurve, PelvisEnvelope, Side, V3 } from './types.js';
 
 /** Walk-cycle state at t: phase in steps, double support, and the phases of a right heel strike and a left mid-stance. */
@@ -62,6 +63,40 @@ export function hipJoints(centre: V3, heading: number, yaw: number, list: number
   };
 }
 
+/**
+ * Push-off per drawer: at toe off the hip (at its standing height, no reach drop) must still reach the ankle of the
+ * trailing foot; the heel rises about the MTP line as far as needed, from the gait's toeOff up to the foot's toeLimit.
+ * The pelvis drop takes the rest.
+ */
+export function raisePushOff(b: Builder, geo: DrawerGeometry, headingAt: (t: number) => number, rootAtT: (t: number) => V3): number[] {
+  const reach = buildReach(geo.leg) * 0.999;
+  const lateral = Math.abs(geo.leg.hipHalfWidth - b.hw);
+  const h0 = Math.min(geo.leg.hipHeight, geo.foot.ankle + Math.sqrt(Math.max(0, reach * reach - lateral * lateral))) - 0.003;
+  return b.toeOff.map((base, i) => {
+    const st = b.stances[i];
+    if (base <= 0 || st.next === null || st.kind === 'turn') return base;
+    const root = rootAtT(st.to);
+    const hips = hipJoints([root[0], root[1] + h0, root[2]], headingAt(st.to), 0, 0, geo.leg.hipHalfWidth);
+    const hip = hips[st.side];
+    const ankleAt = (theta: number): V3 => {
+      const [oz, oy] = originAboutPivot(geo.foot.mtp, -theta);
+      const [az, ay] = pitchPoint(0, geo.foot.ankle, -theta);
+      return worldOf(st.footprint.origin, st.footprint.yaw, oz + az, oy + ay);
+    };
+    const fits = (theta: number) => dist3(hip, ankleAt(theta)) <= reach;
+    if (fits(base)) return base;
+    if (!fits(geo.foot.toeLimit)) return geo.foot.toeLimit;
+    let lo = base;
+    let hi = geo.foot.toeLimit;
+    for (let k = 0; k < 30; k++) {
+      const m = (lo + hi) / 2;
+      if (fits(m)) hi = m;
+      else lo = m;
+    }
+    return hi;
+  });
+}
+
 interface HipState {
   /** horizontal pelvis offset (world), pelvis yaw and list */
   ox: number;
@@ -106,6 +141,19 @@ function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t
     reachable = Math.min(reachable, a[1] - root[1] + (horiz >= reach ? 0 : Math.sqrt(reach * reach - horiz * horiz)) - hips[s][1]);
   }
   return { ox, oz, yaw, list, want, reachable, beyond, ankles };
+}
+
+/**
+ * Largest pelvis drop for leg reach over [t0, t1] (m), every `stride`-th grid instant: the largest height that the legs
+ * cannot give. The smoothed drop of the curve has the same maximum (its window is inside the dilation).
+ */
+export function reachDrop(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t0: number, t1: number, stride = 1): number {
+  let drop = 0;
+  for (let i = Math.max(0, Math.floor(t0 / GRID_DT)); i * GRID_DT <= t1; i += stride) {
+    const s = hipStateAt(inp, geo, feet, i * GRID_DT, inp.heading(i * GRID_DT));
+    drop = Math.max(drop, s.want - s.reachable);
+  }
+  return drop;
 }
 
 export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext): PelvisResult {
