@@ -8,6 +8,13 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### CI: a package mirror that hangs no longer fails the run
+
+- The run of `main` after pull request 22 failed without testing anything: `apt-get` hung for the six minutes its step
+  has. The four jobs that need ffmpeg now install it with `scripts/ci-packages.sh`, which downloads in up to three
+  attempts of at most 100 s each (the normal run takes 16 to 48 s in all) and then installs from the downloaded files.
+  It also prints what it waits for. The Chromium download has a limit of its own.
+
 ### Queue and run options: leftovers of the deep review of pull request 7
 
 - **`fae queue run` names the jobs it cannot settle.** A job recorded running by a queue runner of another PID namespace

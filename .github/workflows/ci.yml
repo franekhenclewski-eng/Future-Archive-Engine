@@ -63,9 +63,9 @@ jobs:
         # before `npm ci`, so a lock that breaks a rule fails before any install script runs (it needs no node_modules)
         run: node scripts/deps-report.mjs --check
       - name: System packages
-        # a hung package mirror fails fast instead of holding the job to its timeout
+        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
         timeout-minutes: 6
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Typecheck
         run: npm run typecheck
@@ -99,11 +99,13 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
-        # a hung package mirror fails fast instead of holding the job to its timeout
+        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
         timeout-minutes: 6
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
       - name: Chromium for Playwright
+        # normally under 20 s: a download that hangs must not hold the job to its own limit
+        timeout-minutes: 6
         run: npx playwright install --with-deps chromium
       - name: Validate every project and testbed
         # the spec files, not the directories: a testbed without a project.json (testbed-character-storyboard) is no production
@@ -159,11 +161,14 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
-        # a hung package mirror fails fast instead of holding the job to its timeout
+        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
         timeout-minutes: 6
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - name: Chromium for Playwright
+        # normally under 20 s: a download that hangs must not hold the job to its own limit
+        timeout-minutes: 6
+        run: npx playwright install --with-deps chromium
       - name: Validate the project id
         # the id is used in paths and the artifact name: only an existing project with a plain id is accepted
         env:
@@ -210,11 +215,14 @@ jobs:
           node-version: 22
           cache: npm
       - name: System packages
-        # a hung package mirror fails fast instead of holding the job to its timeout
+        # a hung package mirror costs one attempt; if every attempt hangs, the step fails before its own limit
         timeout-minutes: 6
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        run: scripts/ci-packages.sh ffmpeg
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - name: Chromium for Playwright
+        # normally under 20 s: a download that hangs must not hold the job to its own limit
+        timeout-minutes: 6
+        run: npx playwright install --with-deps chromium
       - name: Validate the testbed id
         # a delivery is made of a testbed only (never an archive): a plain id with a testbeds/<id>/project.json
         env:

@@ -41,8 +41,8 @@ src/cli/           `fae` (main.ts, command.ts, commands/) and the tools (look-de
                    architecture map); the only area allowed to import anything
 assets/fonts/      bundled fonts + licence files     assets/cache/  downloaded models (git-ignored)
 scripts/           setup.sh, setup-blender.sh, setup-mpfb.sh, fetch-makehuman.sh, fetch-resources.sh,
-                   fetch-delivery-artifact.sh, verify.mjs, deps-report.mjs, audit-signatures.mjs, graphify.mjs,
-                   resources-report.mjs, blender-validation.mjs, character-closeups.py, physics-audit/, lib/
+                   fetch-delivery-artifact.sh, ci-packages.sh, verify.mjs, deps-report.mjs, audit-signatures.mjs,
+                   graphify.mjs, resources-report.mjs, blender-validation.mjs, character-closeups.py, physics-audit/, lib/
 tests/             vitest: unit, architecture, docs, contracts; blender/ (Blender-side probes), fixtures/, helpers/
 poc/               look-dev labs and Blender-side tests, not production code (poc/README.md)
 .claude/skills/    one skill per production role (eight)
