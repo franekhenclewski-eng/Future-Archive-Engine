@@ -231,7 +231,7 @@ export const STAGES: Record<string, Stage> = {
     wide: { from: { pos: [9, 7, 16], target: [-2, 1, -4], lens: 18 }, to: { pos: [8, 8.5, 14], target: [-2, 0.8, -4], lens: 18 } },
     entrance: {
       path: [
-        [-6, 0, -6.4],
+        [-6, 0, -6.1], // clear of the painted line at z = −6.5
         [-3, 0, 0],
         [-0.8, 0, 5.2],
       ],

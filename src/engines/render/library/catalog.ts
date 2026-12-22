@@ -252,10 +252,10 @@ export const environments: Record<string, EnvironmentEntry> = {
       'Long service corridor of a research facility: two-tone paint, pipes, cable tray and duct overhead, bulkhead lamps, ' +
       'a floor-grating section lit from below, a side plant room with pumps and gauges, a heavy pressure door at the far end.',
     anchors: {
-      center: [0, 0, -9],
+      center: [0, 0.031, -9], // on the grating
       start: [0, 0, 2.5],
       mid: [0, 0, -6],
-      grating: [0, 0, -9.8],
+      grating: [0, 0.031, -9.8],
       far: [0, 0, -18],
       endDoor: [0, 0, -21.6],
       sideDoor: [1.3, 0, -6.4],

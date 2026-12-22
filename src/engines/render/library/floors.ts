@@ -1,16 +1,19 @@
 /**
  * Walkable floor of each set: where a character can stand and at what height (shared contract of the set builders
- * and the validator, src/engines/story/ground.ts). A set without an entry has one flat floor at y = 0 everywhere.
+ * and the validator, src/engines/story/ground.ts). Every set has an entry; one without would be a flat floor at y = 0
+ * everywhere.
  *
  *   area    the footprint a character can stand on (union of shapes), including the approach behind each door
- *           (characters enter from off screen); outside it there is a wall, the sea or nothing. Omitted = unbounded
- *           (exteriors)
+ *           (characters enter from off screen); outside it there is a wall, the sea, open terrain or nothing, and a foot
+ *           there cannot be measured. Omitted = unbounded
  *   levels  raised surfaces at their own height; where several overlap the highest wins (a tier on a tier)
  *   stairs  footprints where any height between `from` and `to` is a step (a walk changes level here)
  *
- * The values are the builders' own (cited per set); a builder that changes a raised surface changes it here.
+ * The heights are those the pictures show, a few millimetres of paint included, because the foot-contact limits are
+ * millimetres (docs/FOOT_CONTACT.md): the values are the builders' own (cited per set), and tests/floor-parity.test.ts
+ * casts rays on every built set and compares. A builder that changes a raised surface changes it here.
  */
-export type Shape = { box: [number, number, number, number] } | { disc: [number, number, number] };
+export type Shape = { box: [x0: number, z0: number, x1: number, z1: number] } | { disc: [cx: number, cz: number, r: number] } | { ring: [cx: number, cz: number, inner: number, outer: number] };
 
 export interface Level {
   name: string;
@@ -48,6 +51,8 @@ const controlFloor = (): SetFloor => {
     area: [{ box: [-8, -10, 8, 6] }, { box: [1.2, 6, 2.8, 10] }],
     levels: [
       ...tiers.map(({ z, y }, i) => ({ name: `tier ${'BC'[i]}`, y, shape: { box: [-8, z - CONTROL_TIER_LEAD, 8, 6] } as Shape })),
+      // the metal edge along the front of each tier: 6 cm deep, 2 cm above it
+      ...tiers.map(({ z, y }, i) => ({ name: `edge of tier ${'BC'[i]}`, y: y + 0.02, shape: { box: [-8, z - CONTROL_TIER_LEAD, 8, z - CONTROL_TIER_LEAD + 0.06] } as Shape })),
       { name: 'entrance landing', y: top, shape: { box: [1.2, 6, 2.8, 10] } },
     ],
     // steps at both aisles (x = ±7.2, 0.9 wide), two risers in front of each tier edge
@@ -57,30 +62,68 @@ const controlFloor = (): SetFloor => {
   };
 };
 
+/** platform.ts: centre x, z, width and depth of the walkway markings and of the deployment zone's frame. */
+const PLATFORM_LINES: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, -6.5, 22, 0.12],
+  [0, 7.6, 22, 0.12],
+  [-0.5, 0.5, 0.12, 14],
+  [0, 6.6, 4, 0.15],
+  [0, 9.8, 4, 0.15],
+  [-2, 8.2, 0.15, 3.2],
+  [2, 8.2, 0.15, 3.2],
+];
+
 export const FLOORS: Record<string, SetFloor> = {
   // lab.ts: room x ∈ [-5,5], z ∈ [-8,6], back-wall door at x = −2.4 (1.2 wide) with its approach; receiver platform
-  // (r 1.5, 0.12 high) at the `platform` anchor (0, 0, −2.6)
-  'lab-interior': { area: [{ box: [-5, -8, 5, 6] }, { box: [-3, -12, -1.8, -8] }], levels: [{ name: 'receiver platform', y: 0.12, shape: { disc: [0, -2.6, 1.5] } }] },
+  // (top r 1.45, foot r 1.5, 0.12 high) at the `platform` anchor (0, 0, −2.6)
+  'lab-interior': { area: [{ box: [-5, -8, 5, 6] }, { box: [-3, -12, -1.8, -8] }], levels: [{ name: 'receiver platform', y: 0.12, shape: { disc: [0, -2.6, 1.449] } }] },
   // biotech.ts: room x ∈ [-6,6], z ∈ [-9,5], south-wall door at x = −3 (1.2 wide) with its approach; tank plinth
   // 10 × 1.6 × 0.12 at (0, −6.8)
   'biotech-lab': { area: [{ box: [-6, -9, 6, 5] }, { box: [-3.6, 5, -2.4, 9] }], levels: [{ name: 'tank plinth', y: 0.12, shape: { box: [-5, -7.6, 5, -6] } }] },
   'control-center': controlFloor(),
-  // corridor.ts: corridor x ∈ [-1.6,1.6], z ∈ [-22,4]; plant room x ∈ [1.6,7], z ∈ [-11,-5]
-  'service-corridor': { area: [{ box: [-1.6, -22, 1.6, 4] }, { box: [1.6, -11, 7, -5] }] },
-  // observatory.ts: floor radius 7; observing platform r 2.2 at +0.6 around the pier, three steps (1.0 wide) south
+  // corridor.ts: corridor x ∈ [-1.6,1.6], z ∈ [-22,4]; plant room x ∈ [1.6,7], z ∈ [-11,-5]; the grating (3.0 × 2.2 at
+  // z = −9.8, frame included) has its bars' tops at 0.031, 45 mm apart, over a dark sheet (3.1 × 2.3) at 0.004
+  'service-corridor': {
+    area: [{ box: [-1.6, -22, 1.6, 4] }, { box: [1.6, -11, 7, -5] }],
+    levels: [
+      { name: 'edge of the grating', y: 0.004, shape: { box: [-1.55, -10.95, 1.55, -8.65] } },
+      { name: 'grating', y: 0.031, shape: { box: [-1.5, -10.93, 1.5, -8.67] } },
+    ],
+  },
+  // observatory.ts: floor radius 7 (72 sides), with the telescope pier in the middle; observing platform, a ring from
+  // r 1.2 to 2.2 (48 sides) at +0.6 around the pier: nothing to stand on inside it; three steps (1.0 wide) south
   observatory: {
-    area: [{ disc: [0, 0, 7] }],
-    levels: [{ name: 'observing platform', y: 0.6, shape: { disc: [0, 0, 2.2] } }],
+    area: [{ ring: [0, 0, 1.2, 6.99] }],
+    levels: [{ name: 'observing platform', y: 0.6, shape: { ring: [0, 0, 1.2, 2.195] } }],
     stairs: [{ name: 'platform steps', from: 0, to: 0.6, shape: { box: [-0.5, 1.85, 0.5, 2.75] } }],
   },
-  // platform.ts: main deck y = 0, x ∈ [-12,12], z ∈ [-14,10]; open sea 16 m below
-  'research-platform': { area: [{ box: [-12, -14, 12, 10] }] },
+  // platform.ts: main deck y = 0, x ∈ [-12,12], z ∈ [-14,10]; open sea 16 m below; painted lines (planes at +3 mm)
+  'research-platform': {
+    area: [{ box: [-12, -14, 12, 10] }],
+    levels: PLATFORM_LINES.map(([x, z, w, d]) => ({ name: 'painted line', y: 0.003, shape: { box: [x - w / 2, z - d / 2, x + w / 2, z + d / 2] } })),
+  },
+  // array.ts: a salt flat at y = 0 without an edge; the road (7 × 60 m) at +10 mm, its centre line (dashes of 0.15 × 2 m,
+  // 4 m apart) at +15 mm
+  'array-exterior': {
+    levels: [
+      { name: 'road', y: 0.01, shape: { box: [-3.5, -30, 3.5, 30] } },
+      ...Array.from({ length: 14 }, (_, i): Level => ({ name: 'road line', y: 0.015, shape: { box: [-0.075, 27 - 4 * i, 0.075, 29 - 4 * i] } })),
+    ],
+  },
+  // exterior.ts terrain(): level within 18 m of (0, −20), dunes beyond; a triangle of its 2 m grid that touches the dunes
+  // starts up to 2.8 m further in, so 15 m are level whatever the seed
+  'station-exterior': { area: [{ disc: [0, -20, 15] }] },
 };
 
 export function inShape(s: Shape, x: number, z: number): boolean {
   if ('box' in s) {
     const [x0, z0, x1, z1] = s.box;
     return x >= x0 && x <= x1 && z >= z0 && z <= z1;
+  }
+  if ('ring' in s) {
+    const [cx, cz, inner, outer] = s.ring;
+    const r = Math.hypot(x - cx, z - cz);
+    return r >= inner && r <= outer;
   }
   const [cx, cz, r] = s.disc;
   return Math.hypot(x - cx, z - cz) <= r;
