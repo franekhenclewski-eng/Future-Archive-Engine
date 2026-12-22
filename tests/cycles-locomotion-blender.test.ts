@@ -17,15 +17,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PY_DIR, findBlender, profileFor, resolveCharacters } from '../src/engines/cycles/index.js';
+import { PY_DIR, bakeContract, findBlender } from '../src/engines/cycles/index.js';
 import { cyclesFootContact } from '../src/engines/cycles/render-shot.js';
 import { loadRenderConfig } from '../src/core/config.js';
-import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
-import { buildTimeline } from '../src/core/timeline.js';
 import { paths } from '../src/core/paths.js';
 import { actionWeight } from '../src/engines/character/gait/params.js';
-import { characters, type ShotPlans } from '../src/engines/character/index.js';
+import { characters } from '../src/engines/character/index.js';
 import { build, THREE } from './helpers/character-harness.js';
 
 const cfg = loadRenderConfig();
@@ -73,34 +71,9 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   /** render_contract.py without a render, plus the evaluated soles and the head (tests/blender/drawn_probe.py). */
   function bake(spec: ProductionSpec, shotIndex: number) {
     const shot = spec.shots[shotIndex];
-    const { fps } = spec.format;
-    const frames = buildTimeline(spec).shots[shotIndex].renderFrames;
-    let plans: ShotPlans | undefined;
-    const cast = resolveCharacters(spec, shot, frames, { plans: (p) => (plans = p) });
+    const { contract, plans } = bakeContract(spec, shotIndex);
+    const { fps, frames, characters: cast } = contract;
     expect(cast.map((c) => c.locomotion.geometry.foot.source)).toEqual(cast.map(() => 'measured'));
-    const sample = {
-      camera: { position: [2, 1.6, 9.5], quaternion: [0, 0, 0, 1], fovDeg: 40, near: 0.05, far: 200, focus: 4, fStop: 8 },
-      lights: [],
-      exposure: 1,
-      background: [0, 0, 0],
-      fogDensity: 0,
-    };
-    const contract = SceneContract.parse({
-      contractVersion: SCENE_CONTRACT_VERSION,
-      project: spec.id,
-      shot: shot.id,
-      fps,
-      frames,
-      width: 108,
-      height: 192,
-      environment: { template: shot.environment.template, params: {}, setFile: 'set.glb', setSha256: 'none', setFrame: 0, space: 'interior' },
-      lighting: { preset: shot.lighting.preset },
-      samples: Array.from({ length: frames }, (_, frame) => ({ frame, ...sample })),
-      characters: cast,
-      profile: profileFor(cfg, 'draft'),
-      device: 'cpu',
-      seed: 1,
-    });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-cycles-legs-'));
     try {
       const at = (f: string) => path.join(dir, f);
@@ -117,7 +90,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
         footContact: Parameters<typeof cyclesFootContact>[0];
       };
       const drawn = JSON.parse(fs.readFileSync(at('report.json.drawn.json'), 'utf8')) as Record<string, Drawn>;
-      return { frames, fps, characters: cast, plans: plans!, report, drawn, contact: cyclesFootContact(report.footContact, plans!, shot.environment.template, fps, frames) };
+      return { frames, fps, characters: cast, plans, report, drawn, contact: cyclesFootContact(report.footContact, plans, shot.environment.template, fps, frames) };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -725,7 +725,7 @@ describe('renderers and characters', () => {
     expect(find(why, 'characters.bodies')[0]).toMatchObject({
       subject: 'operator',
       severity: 'info',
-      detail: 'will be generated in stage render (Blender role generation): made from other generator sources (key a, now b)',
+      detail: 'will be generated and measured in stage bodies (Blender role generation), then the spec is checked again on its measured foot: made from other generator sources (key a, now b)',
     });
     const r = await run(spec, draft, { generatedBody: toGenerate, makehumanAssets: missing });
     expect(find(r, 'characters.bodies').map((c) => [c.subject, c.severity])).toEqual([

@@ -259,6 +259,8 @@
           "SUPPORTED_ACTIONS",
           "SUPPORTED_HOLDING",
           "UnsupportedShotError",
+          "bakeContract",
+          "bakeShotFeet",
           "blenderForRole",
           "buildSceneContract",
           "chooseDevice",

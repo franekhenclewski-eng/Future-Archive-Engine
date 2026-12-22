@@ -444,6 +444,7 @@ describe('the measured foot of a generated body on the join with the locomotion 
   });
 
   it('two characters with one body are both measured, once', async () => {
+    otherAssets(); // the committed file has a record of this body for the operator
     const s: ProductionSpec = { ...spec, cast: spec.cast.map((m) => (m.id === 'researcher' ? { ...m, body: OPERATOR } : m)) };
     await ensureGeneratedBodies(s);
     await ensureGeneratedBodies(s);

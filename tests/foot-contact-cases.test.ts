@@ -4,11 +4,15 @@
  * error, and what could not be measured is printed and exported.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CASES, casesNamed, exported, main, refusals, specFor, table, type Row } from '../src/cli/foot-contact.js';
+import { CASES, casesNamed, exported, main, refusals, specFor, subjectsOf, table, type Row } from '../src/cli/foot-contact.js';
+import { loadSpec } from '../src/pipeline/production.js';
 import { floorAt } from '../src/engines/render/index.js';
 import { planShot, type ContactReport } from '../src/engines/character/index.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('foot-contact cases', () => {
   it.each(CASES.map((c) => [c.name, c] as const))('%s: accepted, and planned on the drawn floor', (_name, c) => {
@@ -41,6 +45,24 @@ describe('foot-contact cases', () => {
     expect(casesNamed('raised').map((c) => c.name).length).toBe(6);
   });
 
+  it('--backend cycles lists what Cycles does not draw, with the reason, and starts no Blender for it', async () => {
+    const said = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.stubEnv('FAE_BLENDER', '/no/blender');
+    expect(await main(['--backend', 'cycles', '--case', 'kneel, raised floor'])).toBe(0);
+    expect(said.mock.calls.join('\n')).toContain('kneel, raised floor +0.35 m: not drawn by Cycles: operator: actions not implemented in the Blender acting library: kneel');
+    await expect(main(['--backend', 'cycles', '--case', 'stand (idle)'])).rejects.toThrow(/no Blender for the production role.*\/no\/blender/);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await main(['--backend', 'eevee'])).toBe(2);
+  });
+
+  it('--project takes the shots with characters of a production on disk', () => {
+    const spec = loadSpec('testbed-seated-posture');
+    expect(subjectsOf(spec).map((s) => [s.name, s.shotIndex])).toEqual([0, 1, 2].map((i) => [`testbed-seated-posture S0${i + 1}`, i]));
+    expect(subjectsOf(spec, ['S03']).map((s) => s.shotIndex)).toEqual([2]);
+    expect(() => subjectsOf(spec, ['S01', 'S09'])).toThrow(/has no shot S09/);
+    for (const s of subjectsOf(spec)) expect(refusals(spec, spec.shots[s.shotIndex].id)).toEqual([]);
+  });
+
   it('prints and exports what was not measured', () => {
     const none = { max: 0, p50: 0, p99: 0, n: 0 };
     const report = {
@@ -50,13 +72,14 @@ describe('foot-contact cases', () => {
       penetration: none,
       lift: none,
       ikError: none,
+      drag: none,
       skate: none,
       tilt: none,
       discontinuities: [],
       lockLoss: { unexplained: [], explained: [] },
       freshMismatchMm: 0,
     } as unknown as ContactReport;
-    const rows: Row[] = [{ case: 'stand (idle)', locomotion: '2.0.0', report, samples: 90, subFrames: 0 }];
+    const rows: Row[] = [{ case: 'stand (idle)', backend: 'threejs', locomotion: '2.0.0', report, samples: 90, subFrames: 0 }];
     expect(table(rows).join('\n')).toMatch(/stand \(idle\).*FAIL\n {4}not measured: operator\.R: no drawn vertices of the toe/);
     expect(exported(rows).rows[0]).toMatchObject({ pass: false, unmeasured: report.unmeasured });
   });
