@@ -207,8 +207,11 @@ instead of 300 ms.
 Four stages instead of two ([CORRECTIVES.md](CORRECTIVES.md), "The default stack of engine 0.6.0"). Both stacks were timed
 in one run of `joints` over 16 bodies × 6 poses while other jobs kept the machine at a load of about 25 on 4 vCPU, so only
 the comparison means anything, not the seconds: on average 3.52 s per pose before (engine 0.5.0) and 3.63 s now, and the
-order turns round in the median (3.19 and 3.14 s), so the difference is within the noise. In the runs of the three e2e
-bodies the contact solve takes 71 to 94 % of the corrective time.
+order turns round in the median (3.19 and 3.14 s), so the difference is within the noise. Measured again in CPU time
+instead of clock time, the two stacks in turn on the three e2e bodies × 6 poses, least of five runs each (a session script,
+not stored in a benchmark file): 689 ms per pose before and 696 ms now on average, with a ratio per pose between 0.73 and
+1.15, median 1.04. That is no measurable cost either. In the runs of the three e2e bodies the contact solve takes 71 to
+94 % of the corrective time.
 
 The opt-in blend over time (`--temporal key-blend`) solves every whole frame of a track once, as `per-pose` does. A frame
 asked for on its own needs five solves (its own, two on each side), or up to six between two frames.

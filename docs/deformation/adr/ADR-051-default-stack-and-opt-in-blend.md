@@ -57,7 +57,8 @@ For the head: a hard cut of the weights at the head part (leaves a step in the n
 - **The stack** keeps every C10 check of the old one and wins three: the finger pair of e2e-03 `P0` in Blender (72 of 72 on
   the three e2e bodies), and `P0` pairs of bench-02 and bench-06 in the mirror (381 of 384 on sixteen bodies). The raised
   shoulder loses 13.7 to 24.5 % of its volume instead of 27.9 to 42.6 %. No stage moves the head, on any of the 96 C10 poses
-  or any frame of the three motion tracks. It costs 3 % more time a pose.
+  or any frame of the three motion tracks. What the two added stages cost in time is less than the noise of the
+  measurements ([PERFORMANCE.md](../PERFORMANCE.md), "Part VI").
 - **Joint volume at a lower gain, behind a relaxed shoulder:** at full gain it breaks `overhead` checks; at 0.4 it breaks
   none.
 - **No blend by default.** The rule asked for less change from frame to frame without more contact, and for a correction

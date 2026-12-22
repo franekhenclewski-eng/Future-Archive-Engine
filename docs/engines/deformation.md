@@ -93,7 +93,7 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
 
 ## Tests
 
-- `tests/deformation-engine.test.ts` (23): modes and isolation (no production code reaches the engine), LBS/DQS on
+- `tests/deformation-engine.test.ts` (25): modes and isolation (no production code reaches the engine), LBS/DQS on
   a two-bone rig, weight normalisation, vertex rotations, quaternion conversions, joint-patch volume, subdivision for
   the density benchmark, reproducible random temporal sequences, the jump probe (sub-steps, each corrective alone,
   refusals), forward kinematics, RBF, triangle intersection, the
@@ -104,10 +104,10 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   plain skinning without correctives and zero correction in the bind pose, and the pose-space model (reproduces its
   training correction, survives a file round trip bit-equal, bad files refused, model content in the fingerprint);
   synthetic geometry, no output needed.
-- `tests/deformation-skinning.test.ts` (32; helpers in `tests/deformation-skinning-fixture.ts`): what the header of
+- `tests/deformation-skinning.test.ts` (35; helpers in `tests/deformation-skinning-fixture.ts`): what the header of
   `skinning.ts` promises, item by item, on random rigs with rotation, scale, shear and float32 noise, against slow
   reference versions of the published formulas; the nearest rotation against an independent iteration; determinism,
-  no NaN, unused slots, opposite signs, half turns; less than 50 ms of processor time for a whole body. One of the 32 compares every stored
+  no NaN, unused slots, opposite signs, half turns; less than 50 ms of processor time for a whole body. One of the 35 compares every stored
   rig export with Blender's positions (LBS within 0.001 mm, DQS within 0.05 mm and within 0.003 mm of what Blender's own
   two results differ by); it is SKIPPED where no rig export exists (CI).
 - `tests/deformation-temporal.test.ts` (7): the default stack ids, versions and options, and a pin of its bits and of the
