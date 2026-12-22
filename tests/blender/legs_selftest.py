@@ -181,11 +181,12 @@ def measure():
     assert -0.09 < f['heelPivot'][0] < 0.0 and f['heelPivot'][1] < 0.03, f['heelPivot']
     assert 0.08 < f['mtp'][0] < 0.18 and 0.0 < f['mtp'][1] < 0.08, f['mtp']
     assert f['tip'][0] > f['ball'][0] >= f['mtp'][0] - 1e-6, (f['ball'], f['tip'])
-    assert abs(f['ball'][1]) < 0.01 and abs(f['tip'][1]) < 0.01, 'ball and tip are on the sole plane at rest'
+    assert 0 <= f['ball'][1] < 0.001 and 0 <= f['tip'][1] < 0.001, 'ball and tip rest on the sole plane (within 1 mm)'
     assert 0.03 < f['halfWidth'] < 0.09, f['halfWidth']
     assert len(f['envelope']['foot']) >= 2 and len(f['envelope']['toe']) >= 1
     assert 0.7 < leg['hipHeight'] < 1.1 and 0.3 < leg['thigh'] < 0.5 and 0.3 < leg['shin'] < 0.5, leg
-    # the bone-attached reference points sit on the rest sole: heel at its pivot height, ball and tip on the plane
+    # the bone-attached reference points sit on the rest sole at their measured heights: the toe region's lowest point
+    # can be a fraction of a millimetre above the sole plane (the lowest vertex of both feet, often the heel)
     place()
     probe = legs.ContactProbe(RIG, MEAS, REST)
     for s in 'LR':
@@ -194,11 +195,16 @@ def measure():
     bpy.context.view_layer.update()
     smp = probe.sample(bpy.context.evaluated_depsgraph_get())
     floor = world_y_up(RIG.matrix_world @ REST.side['L']['origin']).y
+    lows = {}
     for s in 'LR':
         for k in ('ball', 'tip'):
-            assert abs(smp[s][k][1] - floor) < 1e-4, f'{s} {k} {smp[s][k][1] - floor:.5f} m off the sole plane'
-        low = min(smp[s]['meshMin'][1], *(v[1] for v in smp[s]['regionMin'].values()))
-        assert abs(low - floor) < 1e-4, f'{s}: the lowest foot vertex is {1000 * (low - floor):.2f} mm off the sole plane'
+            off = smp[s][k][1] - floor - f[k][1]
+            assert abs(off) < 1e-4, f'{s} {k} {off:.5f} m off its measured height {f[k][1]:.5f} above the sole plane'
+        lows[s] = min(smp[s]['meshMin'][1], *(v[1] for v in smp[s]['regionMin'].values())) - floor
+        # the rest boots are not exactly symmetric (security-sec02's right sole rests 0.4 mm higher): the sole plane is
+        # the lower of the two, and neither foot sits more than 1 mm above it
+        assert -1e-4 < lows[s] < 0.001, f'{s}: the lowest foot vertex is {1000 * lows[s]:.2f} mm off the sole plane'
+    assert abs(min(lows.values())) < 1e-4, f'the lower foot is {1000 * min(lows.values()):.2f} mm off the sole plane'
     return (f"ankle {f['ankleSole']:.4f} heel {f['heelPivot']} mtp {f['mtp']} ball {f['ball']} tip {f['tip']} "
             f"half {f['halfWidth']:.4f} hip {leg['hipHeight']:.4f} thigh {leg['thigh']:.4f} shin {leg['shin']:.4f}")
 
