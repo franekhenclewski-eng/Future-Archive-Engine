@@ -197,14 +197,13 @@ export function dressedLayers(
 export function contactMarkers(d: DressedPoses, pose: string, contact: PoseContact, items?: Record<string, ArrayLike<number>>): DiagMarker[] {
   const out: DiagMarker[] = [];
   const B = d.body.positions[pose];
-  for (const [id, c] of Object.entries(contact.items)) {
+  for (const c of Object.values(contact.items)) {
     for (const v of c.pokeThrough.which) out.push({ point: [B[v * 3], B[v * 3 + 1], B[v * 3 + 2]], colour: DIAG_COLOURS.defect });
     for (const [inner, lp] of Object.entries(c.layerPoke)) {
       const P = items?.[inner] ?? d.items[inner]?.positions[pose];
       if (!P) continue;
       for (const v of lp.which) out.push({ point: [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], colour: DIAG_COLOURS.layerDefect });
     }
-    void id;
   }
   return out;
 }
@@ -229,6 +228,8 @@ export function sliceZ(positions: ArrayLike<number>, tris: ArrayLike<number>, at
   }
   return out;
 }
+
+const text = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 /**
  * Cross-sections of the layers at one height, as SVG: `panels` side by side (before, after) drawn in one frame.
@@ -264,16 +265,15 @@ export function sliceSvg(title: string, panels: Array<{ label: string; layers: D
   const out: string[] = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="monospace" font-size="11">`);
   out.push(`<rect width="${W}" height="${H}" fill="${palette.graphite}"/>`);
-  out.push(`<text x="6" y="14" fill="${palette.paperWhite}">${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')} — z = ${at.toFixed(3)} m, ${((x1 - x0) * 100).toFixed(1)} cm wide</text>`);
+  out.push(`<text x="6" y="14" fill="${palette.paperWhite}">${text(title)} — z = ${at.toFixed(3)} m, ${((x1 - x0) * 100).toFixed(1)} cm wide</text>`);
   segs.forEach((p, k) => {
     const ox = k * (pw + 12);
-    out.push(`<text x="${(ox + 6).toFixed(0)}" y="30" fill="${palette.concreteLight}">${panels[k].label}</text>`);
+    out.push(`<text x="${(ox + 6).toFixed(0)}" y="30" fill="${palette.concreteLight}">${text(panels[k].label)}</text>`);
     for (const { l, s } of p) {
       if (!s.length) continue;
-      const dpath = s
-        .map((g) => `M${(ox + (g[0] - x0) * scale).toFixed(1)} ${(36 + (g[1] - y0) * scale).toFixed(1)}L${(ox + (g[2] - x0) * scale).toFixed(1)} ${(36 + (g[3] - y0) * scale).toFixed(1)}`)
-        .join('');
-      out.push(`<path d="${dpath}" fill="none" stroke="${l.colour}" stroke-width="1.2"><title>${l.id}</title></path>`);
+      const px = (x: number, y: number) => `${(ox + (x - x0) * scale).toFixed(1)} ${(36 + (y1 - y) * scale).toFixed(1)}`;
+      const dpath = s.map((g) => `M${px(g[0], g[1])}L${px(g[2], g[3])}`).join('');
+      out.push(`<path d="${dpath}" fill="none" stroke="${l.colour}" stroke-width="1.2"><title>${text(l.id)}</title></path>`);
     }
   });
   out.push('</svg>');
