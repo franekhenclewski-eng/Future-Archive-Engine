@@ -239,8 +239,17 @@ export function planCharacter(input: PlanInput): CharacterPlan {
       const nextStart = walksIn.find((x) => x.start > w.start)?.start ?? input.horizon;
       const finalYaw = headingAt(Math.min(profile.tRest + 1.2, Math.max(profile.tRest, lastLeg ? nextStart : profile.tRest)));
       ws.phase = scheduleWalk(b, { pieces: path.pieces, profile, cruise, ds: ws.ds, firstSide: ws.firstSide, heading: headingAt, finalYaw });
-      const levels = new Set(b.stances.filter((s) => s.hs >= tGo && s.hs <= profile.tRest + 1e-9).map((s) => s.footprint.level));
-      if (levels.size > 1) issue(b, { code: 'stairs', t: w.start, detail: `walk at ${w.start}s crosses floor levels (${[...levels].join(', ')})`, value: 0 });
+      // a level change is a change of height: two named levels at one height (a landing level with a tier) are one floor
+      const prints = b.stances.filter((s) => s.hs >= tGo && s.hs <= profile.tRest + 1e-9).map((s) => s.footprint);
+      const heights = prints.map((f) => f.origin[1]);
+      const rise = heights.length ? Math.max(...heights) - Math.min(...heights) : 0;
+      if (rise > 1e-3)
+        issue(b, {
+          code: 'stairs',
+          t: w.start,
+          detail: `walk at ${w.start}s changes floor height by ${(rise * 1000).toFixed(0)} mm (${[...new Set(prints.map((f) => f.level))].join(', ')})`,
+          value: rise,
+        });
       planned.push({
         start,
         tGo,

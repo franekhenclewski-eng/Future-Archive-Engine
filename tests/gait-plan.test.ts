@@ -303,6 +303,15 @@ describe('floor heights and levels', () => {
     const none = () => ({ y: null, level: 'none', single: true });
     expect(synthetic({ actions: [], floor: none as never }).issues.map((i) => i.code)).toContain('off-floor');
   });
+
+  it('two named levels at one height are one floor, not stairs (the control centre landing and tier C, ARCHIVE 003 S01)', () => {
+    // regression: the first plan compared level names, so walking from the entrance landing onto tier C (both +0.7 m)
+    // was reported as stairs
+    const named = (_x: number, z: number) => (z < 1.5 ? { y: 0.7, level: 'entrance landing', single: true } : { y: 0.7, level: 'tier C', single: true });
+    const plan = synthetic({ at: [0, 0.7, 0], actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0.7, 3]] }], floor: named });
+    expect(plan.issues.map((i) => i.code)).not.toContain('stairs');
+    expectClean(plan, () => 0.7);
+  });
 });
 
 describe('bodies and drawers', () => {
