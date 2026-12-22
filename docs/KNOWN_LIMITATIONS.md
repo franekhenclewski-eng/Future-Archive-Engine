@@ -140,8 +140,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 - Particles are Three.js only; light shafts are additive, unshadowed cones in Three.js whose brightness in profiles
   1.0.0 does not depend on the light's intensity.
 - Three.js has no in-scattering: the fog colour is a constant. Dense media differ most between the renderers (S08
-  steam: Cycles 2.15×, 3.21× once both rims stand inside the room; 0.85× in clear air). The Cycles fog domain does not
-  shadow light (`visible_shadow` off), so a medium never absorbs light on its way to a surface in either renderer.
+  steam: Cycles 2.15×, 3.21× once both rims stand inside the room; 0.85× and 0.99× in clear air). A lamp inside the
+  picture glows in a dense medium in Cycles only. The Cycles fog domain does not shadow light (`visible_shadow` off), so a
+  medium never absorbs light on its way to a surface in either renderer.
 
 ## Camera
 

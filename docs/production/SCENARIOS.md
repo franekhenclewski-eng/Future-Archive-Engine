@@ -355,8 +355,8 @@ key gate (13 specifications, 608 shot keys, 416 lines) gives sha256
 ## 12. What the six sheets show (agent inspection)
 
 Registered in [evidence/part6-visual-evidence.json](evidence/part6-visual-evidence.json) with the findings and verdicts
-below; the register also holds the sheets of X10 (V007) and X14 (V008–V013), opened again for it. X4 committed no
-sheet.
+below; the register also holds the sheets of X10 (V007) and X14 (V008–V013), opened again for it, and the sheet of
+the light rigs moved inside the rooms on 2026-12-22 (V014). X4 committed no sheet.
 
 - **V001** [scenarios/r1-high-contact-cuts-dissolve.jpg](scenarios/r1-high-contact-cuts-dissolve.jpg) (contact sheet,
   R1 high): the five shots; the cuts S01→S02 and S03→S04 hold place, positions and costume; at S02→S03 the positions
@@ -379,7 +379,8 @@ sheet.
   V-shaped, generated heavy officer tallest and boxy). `needs-owner-review`.
 - **V006** [scenarios/r3-lighting-matrix-f20.jpg](scenarios/r3-lighting-matrix-f20.jpg) (lighting comparison, R3):
   laboratory, low-key and backlight-rim agree between the renderers; under the emergency rig the figure is red in
-  Three.js and grey in Cycles, and the key alone lights nothing red in Cycles. `defect`; fixed on 2026-12-22 (§10).
+  Three.js and grey in Cycles, and the key alone lights nothing red in Cycles. `defect`; fixed on 2026-12-22 (§10,
+  V014).
 
 ## 13. Limits that apply here (PLAN §4.3)
 

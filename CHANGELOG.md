@@ -89,7 +89,8 @@ numbered section means it is not tagged; tags and releases are the owner's.
   `low-key`, `warm-interior` and `backlight-rim` 1.1.0 give the same light on the subject from nearer; the looks that
   use them have a 1.2.0. Published versions are unchanged, so no film moves. On the reference scenes the figure's
   luminance, Cycles over Three.js, goes from 0.43 to 0.99 (S04), 0.37 to 0.80 (S05) and 0.47 to 0.73 (S11); S08 gets its
-  second outline back in Cycles, but its steam gap grows (1.64 to 2.54).
+  second outline back in Cycles, but its gap grows (1.64 to 2.54). All of it is the steam, which only Cycles lights: in
+  clear air the same shot is at 0.93.
 - **`fae validate` warns about a rig light outside the room** of its subject, with the distance and the side
   (`src/core/look/rooms.ts`).
 - **The reference check never passes a region the run did not measure** (W29): a missing region or renderer is "not
@@ -99,7 +100,8 @@ numbered section means it is not tagged; tags and releases are the owner's.
   differ; the Cycles frame and MP4 sizes are still those of 4.5.17.
 - **`bench-render` times three different frames of every shot**: shots shorter than 1.4 s timed the same frame twice.
 - **`character-sequence` refuses** an option without a value, an unknown option and a repeated one (CF12).
-- **A rig export is checked against its schema when it is read**; a broken file is refused with its path.
+- **A rig export is checked against its schema when it is read**; a broken file, or one that is cut off, is refused with
+  its path. The Blender side writes `rig.json` last and whole, so an export that stops leaves none.
 - Documentation: ambient occlusion (GTAO) is on at the high and final tiers, not at final only
   (`README.md`, `docs/COLOR_MANAGEMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/RENDERER_COMPATIBILITY.md`).
 
