@@ -607,7 +607,7 @@
       }
     },
     "deformation": {
-      "contract": "1.4.0",
+      "contract": "2.0.0",
       "entries": {
         "src/engines/deformation/index.ts": [
           "BODY_PARTS",

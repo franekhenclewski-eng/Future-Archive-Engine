@@ -20,7 +20,7 @@ import { characters, planShot, type CharacterDef, type FootContactSummary } from
 import { footContactSummary, measureShotFeet } from './foot-contact.js';
 import type { LightingExperiment, QualityProfile, RuntimeLocomotion, RuntimeShot } from '../runtime/context.js';
 import { ffmpegPipe } from '../../../lib/media/ffmpeg.js';
-import { INTERMEDIATE_ARGS } from '../../../lib/media/encoding.js';
+import { deterministicIntermediateArgs } from '../../../lib/media/encode-frames.js';
 import {
   closeFrames,
   discardedFrames,
@@ -378,7 +378,9 @@ export async function renderShot(opts: {
   const payload = buildPayload(spec, shot, quality, opts.models);
   const diagnostics = await loadShot(session, payload, shot.id, log, t0);
   const tmp = outFile + '.partial.mp4';
-  const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(spec.format.fps), '-c:v', 'png', '-i', '-', ...INTERMEDIATE_ARGS, '-r', String(spec.format.fps), '-an', tmp]);
+  // the arguments of the encode from kept frames too (ADR-037): the same frames give the same intermediate on both paths
+  const x264 = await deterministicIntermediateArgs();
+  const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(spec.format.fps), '-c:v', 'png', '-i', '-', ...x264, '-r', String(spec.format.fps), '-an', tmp]);
   const total = timing.renderFrames;
   const tr = Date.now();
   try {

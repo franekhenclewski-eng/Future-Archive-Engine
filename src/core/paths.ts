@@ -242,6 +242,25 @@ export function replacePath(text: string, file: string, as: string): string {
 }
 
 /**
+ * A JSON value with every text in it relocated (`relocate`; by default withoutLocalPaths), an object's keys too, as they
+ * can name files. For a record of plain values, before it is serialised: in JSON text a line break is written `\n`, and
+ * a path right after it is not found.
+ */
+export function withoutLocalPathsIn<T>(value: T, relocate?: (text: string) => string): T {
+  const places = localPlaces();
+  const text = relocate ?? ((t: string) => withoutLocalPaths(t, places));
+  const walk = (v: unknown): unknown =>
+    typeof v === 'string'
+      ? text(v)
+      : Array.isArray(v)
+        ? v.map(walk)
+        : v && Object.getPrototypeOf(v) === Object.prototype
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [text(k), walk(x)]))
+          : v;
+  return walk(value) as T;
+}
+
+/**
  * The end of a tool's output for an error message: at most `max` characters, starting after a separator (a line break,
  * or what the lines were joined with), never inside a line. A path cut in two is not recognised by withoutLocalPaths,
  * and its first part (a home directory's name, for one) would stay in a committed record. One line longer than `max`:

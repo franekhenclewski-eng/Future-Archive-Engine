@@ -6,7 +6,6 @@
 export type Rgb = [number, number, number];
 
 export const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-export const linearToSrgb = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 
 /** '#rrggbb' → linear RGB. */
 export function hexToLinear(hex: string): Rgb {

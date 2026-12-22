@@ -5,13 +5,16 @@
  * made-up detector of every kind is caught (negative control), so the map cannot rot silently.
  *
  * The film QC check ids and the shot-QC finding ids have no exported list: they are read from the modules that emit
- * them (the same files production QC runs), so renaming a check there fails this test.
+ * them (the same files production QC runs), so renaming a check there fails this test. The two character checks of
+ * production QC are exported constants and are imported.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CARRYOVER_COVERAGE, CARRYOVER_DIR, CARRYOVER_REGISTERS, NOT_AUTOMATED, VIDEO_CHECKS, VISUAL_QC_COVERAGE, type CoverageEntry, type Detector } from '../src/engines/qc/index.js';
+import { CHARACTER_CONTRACT_CHECK_ID } from '../src/pipeline/character-qc.js';
+import { CONTINUITY_CHECK_ID } from '../src/pipeline/continuity.js';
 import { PREFLIGHT_CHECKS } from '../src/pipeline/preflight.js';
 import { validateSequence } from '../src/lib/media/frames.js';
 
@@ -71,8 +74,11 @@ const RENDER_BACKEND_MODULES = fs
   .map((f) => `src/pipeline/render-backends/${f}`);
 const QC_SOURCES = ['src/engines/qc/checks.ts', 'src/engines/qc/foot-contact-check.ts', 'src/pipeline/backends.ts', ...RENDER_BACKEND_MODULES, 'src/pipeline/shot-qc.ts', 'src/pipeline/stages/qc.ts'];
 
+/** The character checks every production QC runs (src/pipeline/character-qc.ts `characterChecks`), by their constants. */
+const CHARACTER_QC_IDS = [CHARACTER_CONTRACT_CHECK_ID, CONTINUITY_CHECK_ID];
+
 function qcCheckIds(): Set<string> {
-  const ids = new Set<string>();
+  const ids = new Set<string>(CHARACTER_QC_IDS);
   for (const f of QC_SOURCES) {
     const src = read(f);
     for (const m of src.matchAll(/\b(?:ok|warn|fail|notApplicable)\(\s*'([a-z0-9-]+)'/g)) ids.add(m[1]);
@@ -157,6 +163,12 @@ describe('visual QC coverage map', () => {
       expect(k['shot-qc'].has(id), id).toBe(true);
     expect(k['shot-qc'].has('intersections')).toBe(false); // a NOT_AUTOMATED entry, not a finding
     expect([...k.frames].sort()).toEqual(expect.arrayContaining(['corrupt', 'extra', 'missing', 'stale']));
+  });
+
+  it('the character checks of production QC detect a missing asset or an identity change', () => {
+    const uses = (id: string) => VISUAL_QC_COVERAGE.filter((e) => e.detectors.some((d) => d.source === 'qc' && d.id === id)).map((e) => e.id);
+    expect(uses(CHARACTER_CONTRACT_CHECK_ID)).toEqual(['missing-assets', 'character-appearance']);
+    expect(uses(CONTINUITY_CHECK_ID)).toEqual(['character-appearance', 'identity-changes']);
   });
 
   it('every detector it names exists', async () => {

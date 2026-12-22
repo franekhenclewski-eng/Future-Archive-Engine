@@ -6,40 +6,43 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import type { SkinRig, SkinWeights } from './skinning.js';
 
 export const RIG_EXPORT_SCHEMA = 'fae.deformation.rig-export/1';
 
-interface ArraySpec {
-  name: string;
-  dtype: string;
-  shape: number[];
-  offset: number;
-}
+const count = z.number().int().min(0);
+const arraySpec = <T extends 'float64' | 'int32'>(dtype: T) => z.object({ dtype: z.literal(dtype), shape: z.array(count), offset: count });
+type ArraySpec = z.infer<ReturnType<typeof arraySpec<'float64' | 'int32'>>>;
 
-interface PoseSpec {
-  boneMatrices: ArraySpec;
-  dqs: ArraySpec;
-  lbs: ArraySpec;
-}
-
-interface BodySpec {
-  vertices: number;
-  maxInfluences: number;
-  bones: string[];
-  parents: number[];
-  rigWorld: number[][];
-  restMatrices: ArraySpec;
-  bind: ArraySpec;
-  weightIndex: ArraySpec;
-  weightValue: ArraySpec;
-  faces: number[][];
-  triangles: number;
-  poses: Record<string, PoseSpec>;
+/** The fields of one body of rig.json that the reader uses; body_gen's own C10 measures are passed through. */
+const BodySchema = z.object({
+  vertices: count,
+  maxInfluences: count,
+  bones: z.array(z.string()),
+  parents: z.array(z.number().int().min(-1)),
+  rigWorld: z.array(z.array(z.number()).length(4)).length(4),
+  restMatrices: arraySpec('float64'),
+  bind: arraySpec('float64'),
+  weightIndex: arraySpec('int32'),
+  weightValue: arraySpec('float64'),
+  faces: z.array(z.array(count).min(3)),
+  poses: z.record(z.string(), z.object({ boneMatrices: arraySpec('float64'), dqs: arraySpec('float64'), lbs: arraySpec('float64') })),
   /** body_gen `deformation()` on this body, as Blender measured it in the export run */
-  c10: Record<string, unknown>;
-  geometryHash: string | null;
-}
+  c10: z.record(z.string(), z.unknown()),
+  geometryHash: z.string().nullable(),
+});
+type BodySpec = z.infer<typeof BodySchema>;
+
+const RigExportSchema = z.object({
+  schema: z.literal(RIG_EXPORT_SCHEMA),
+  request: z.string(),
+  generatorVersion: z.string(),
+  blender: z.string(),
+  labels: z.array(z.string()),
+  geometryHashStored: z.string().nullish(),
+  bodies: z.object({ generated: BodySchema, reference: BodySchema }),
+});
 
 export interface ExportedPose {
   /** posed armature-space bone matrices, 16 per bone */
@@ -73,14 +76,33 @@ export interface RigExport {
   reference: ExportedBody;
 }
 
+const byteLength = (s: ArraySpec): number => s.shape.reduce((a, b) => a * b, 1) * (s.dtype === 'int32' ? 4 : 8);
+
 function view(raw: Buffer, s: ArraySpec): Float64Array | Int32Array {
-  const n = s.shape.reduce((a, b) => a * b, 1);
-  const bytes = raw.subarray(s.offset, s.offset + n * (s.dtype === 'int32' ? 4 : 8));
-  const copy = new Uint8Array(bytes.length);
-  copy.set(bytes);
-  if (s.dtype === 'float64') return new Float64Array(copy.buffer, 0, n);
-  if (s.dtype === 'int32') return new Int32Array(copy.buffer, 0, n);
-  throw new Error(`rig export: unsupported dtype ${s.dtype} for ${s.name}`);
+  const copy = Uint8Array.from(raw.subarray(s.offset, s.offset + byteLength(s)));
+  return s.dtype === 'int32' ? new Int32Array(copy.buffer) : new Float64Array(copy.buffer);
+}
+
+/** The arrays of a body that have another shape than its counts say, or lie outside a `rig.bin` of `size` bytes. */
+function arrayProblems(at: string, b: BodySpec, size: number): string[] {
+  const nb = b.bones.length;
+  const arrays: Array<[string, ArraySpec, number[]]> = [
+    ['restMatrices', b.restMatrices, [nb, 4, 4]],
+    ['bind', b.bind, [b.vertices, 3]],
+    ['weightIndex', b.weightIndex, [b.vertices, b.maxInfluences]],
+    ['weightValue', b.weightValue, [b.vertices, b.maxInfluences]],
+    ...Object.entries(b.poses).flatMap(([pose, p]): Array<[string, ArraySpec, number[]]> => [
+      [`poses.${pose}.boneMatrices`, p.boneMatrices, [nb, 4, 4]],
+      [`poses.${pose}.dqs`, p.dqs, [b.vertices, 3]],
+      [`poses.${pose}.lbs`, p.lbs, [b.vertices, 3]],
+    ]),
+  ];
+  const out: string[] = b.parents.length === nb ? [] : [`${at}.parents: ${b.parents.length} entries for ${nb} bones`];
+  for (const [name, s, shape] of arrays) {
+    if (s.shape.join() !== shape.join()) out.push(`${at}.${name}: shape [${s.shape.join(', ')}], expected [${shape.join(', ')}]`);
+    else if (s.offset + byteLength(s) > size) out.push(`${at}.${name}: bytes ${s.offset} to ${s.offset + byteLength(s)} are outside rig.bin (${size} bytes)`);
+  }
+  return out;
 }
 
 function isIdentity(m: number[][]): boolean {
@@ -108,18 +130,37 @@ function body(raw: Buffer, b: BodySpec): ExportedBody {
   };
 }
 
-/** Read `<dir>/rig.json` and `<dir>/rig.bin`. */
+/**
+ * Read `<dir>/rig.json` and `<dir>/rig.bin`. A file that is not JSON, not a rig export of this schema, lacks a field the
+ * reader uses, or names an array that is not in rig.bin is refused with its path and every problem; nothing is repaired.
+ */
 export function readRigExport(dir: string): RigExport {
-  const m = JSON.parse(readFileSync(join(dir, 'rig.json'), 'utf8'));
+  const file = join(dir, 'rig.json');
+  const refuse = (problems: string[]): never => {
+    throw new Error(`${file} is not a rig export (${RIG_EXPORT_SCHEMA}): ${problems.slice(0, 8).join('; ')}${problems.length > 8 ? ` (+${problems.length - 8} more)` : ''}`);
+  };
+  const text = readFileSync(file, 'utf8');
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    return refuse([`not JSON: ${(e as Error).message}`]);
+  }
+  const parsed = RigExportSchema.safeParse(json);
+  if (!parsed.success) return refuse(parsed.error.issues.map((i) => `${i.path.join('.') || 'the document'}: ${i.message}`));
+  const m = parsed.data;
   const raw = readFileSync(join(dir, 'rig.bin'));
+  const { generated, reference } = m.bodies;
+  const problems = [...arrayProblems('bodies.generated', generated, raw.length), ...arrayProblems('bodies.reference', reference, raw.length)];
+  if (problems.length) return refuse(problems);
   return {
-    schema: RIG_EXPORT_SCHEMA,
+    schema: m.schema,
     id: m.request,
     generatorVersion: m.generatorVersion,
     blender: m.blender,
     labels: m.labels,
     geometryHashStored: m.geometryHashStored ?? null,
-    generated: body(raw, m.bodies.generated),
-    reference: body(raw, m.bodies.reference),
+    generated: body(raw, generated),
+    reference: body(raw, reference),
   };
 }

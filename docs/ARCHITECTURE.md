@@ -41,8 +41,8 @@ src/cli/           `fae` (main.ts, command.ts, commands/) and the tools (look-de
                    architecture map); the only area allowed to import anything
 assets/fonts/      bundled fonts + licence files     assets/cache/  downloaded models (git-ignored)
 scripts/           setup.sh, setup-blender.sh, setup-mpfb.sh, fetch-makehuman.sh, fetch-resources.sh,
-                   fetch-delivery-artifact.sh, verify.mjs, deps-report.mjs, audit-signatures.mjs, graphify.mjs,
-                   resources-report.mjs, blender-validation.mjs, character-closeups.py, physics-audit/, lib/
+                   fetch-delivery-artifact.sh, ci-packages.sh, verify.mjs, deps-report.mjs, audit-signatures.mjs,
+                   graphify.mjs, resources-report.mjs, blender-validation.mjs, character-closeups.py, physics-audit/, lib/
 tests/             vitest: unit, architecture, docs, contracts; blender/ (Blender-side probes), fixtures/, helpers/
 poc/               look-dev labs and Blender-side tests, not production code (poc/README.md)
 .claude/skills/    one skill per production role (eight)
@@ -210,7 +210,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
     noise and shake from `post.shake`.
 - `host/` — Node side: `runtime-build.ts` (Vite build, rebuilt when the source hash changes; returns the hash of
   the *built* bundle, which is the render cache key), `render-shot.ts` (`RuntimeSession`:
-  one Chromium page reused across shots; frames piped into ffmpeg), `stills.ts` (look-dev).
+  one Chromium page reused across shots; `renderShotFrames` writes a shot's kept frames, the default at every tier, and
+  `renderShot` pipes them into ffmpeg for `--frames none`), `stills.ts` (look-dev).
 
 ### `src/engines/character`
 - `characters.ts` — the character library (proportions, colours, wardrobe, gait). Characters are referenced by
@@ -273,7 +274,7 @@ See [physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md).
 Stage III Parts III–IV, opt-in: no production stage calls it, its run modes default to `disabled`, and production use is
 refused ([deformation/FEATURE_FLAGS.md](deformation/FEATURE_FLAGS.md)). Production skinning is unchanged.
 
-- `skinning.ts` (LBS, Blender's preserve-volume DQS with its scale path, hybrid), `math.ts`, `fk.ts` (forward
+- `skinning.ts` (LBS, DQS in two phases: stretch, then rigid motion; hybrid), `math.ts`, `fk.ts` (forward
   kinematics in Blender's convention), `topology.ts`, `tri-intersect.ts` (exact triangle–triangle test).
 - `rig-export.ts` reads rig exports written by `blender/rig_tool.py export` (Blender, read-only on the character);
   `rig_tool.py measure` measures engine positions with the generator's unchanged C10 function.
@@ -418,7 +419,8 @@ runtime → framing → render → audio → captions → compose → qc → reg
   through one writer, `updateRecords` (`updateRecordsSync` on the signal path; ADR-044): it takes the record lock
   `.fae-record-lock-<uid>` in the production's own directory (`recordLockDir`, git-ignored), re-reads both files,
   applies a synchronous change and writes them atomically. The lock no longer lives under the temporary directory.
-  One write stays outside it: `fae retitle --rename` (`identity.ts`) rewrites the record's project id in place.
+  `fae retitle --rename` (`identity.ts`) moves and rewrites the record under the run lock and the record lock, and
+  refuses a production with catalogue versions or a run in progress.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
   - N parallel render workers (longest shot first), each shot a job of the scheduler (`scheduler.ts`, ADR-036): up to
@@ -507,7 +509,8 @@ runtime → framing → render → audio → captions → compose → qc → reg
 - `catalogue.ts`, `derive.ts` and `stages/register.ts` — the output catalogue (ADR-040): every film a run registers
   becomes an immutable version `output/<id>/outputs/v<NNNN>-<quality>/` with its preview and poster (`derive.ts`,
   each validated), its QC and run evidence and a manifest; the entries live in `projects/<id>/catalogue.json`
-  (`fae.catalogue/1`), or `output/<id>/catalogue.local.json` for the protected productions. `fae catalogue`
+  (`fae.catalogue/1`), or `output/<id>/catalogue.local.json` for the protected productions, whose approved finals are
+  committed as well. `fae catalogue`
   (`src/cli/commands/catalogue.ts`) lists, shows, verifies and records receipts and confirmations.
 - `render-config.ts` — the run's render configuration (`render-config@1.0.0`, ADR-042, WP9): every setting that
   decides what a run makes, resolved once with its source and written to `runs/<runId>/render-config.json`; its

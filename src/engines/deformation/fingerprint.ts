@@ -18,8 +18,11 @@ import { manifest } from './manifest.js';
 import { DEFORMATION_CONTRACT, type DeformationConfig } from './contracts.js';
 import type { SkinRig, SkinWeights } from './skinning.js';
 
-/** Version of the skinning algorithms in skinning.ts (Blender-compatible LBS and DQS with the scale path). */
-export const SKINNING_VERSION = '1.0.0';
+/**
+ * Version of the skinning algorithms in skinning.ts: LBS, and DQS in two phases (stretch, then rigid motion).
+ * 2.0.0: written again from the published method; positions differ from 1.0.0's by up to 0.023 mm (ADR-016).
+ */
+export const SKINNING_VERSION = '2.0.0';
 
 export const sha256 = (s: string | Uint8Array): string => sha256Hex(s);
 

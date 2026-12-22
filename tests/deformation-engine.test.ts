@@ -62,7 +62,7 @@ import {
   type SkinWeights,
 } from '../src/engines/deformation/index.js';
 import { jumpProbe, patchVolume, seededRandom, subdivideBody } from '../src/engines/deformation/experiments.js';
-import { mat4FromQuat, orthogonalizeKeepY, quatFromMat4Blender } from '../src/engines/deformation/math.js';
+import { mat4FromQuat, nearestRotationQuat } from '../src/engines/deformation/math.js';
 import { ENGINES } from '../src/pipeline/engines.js';
 
 const I4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -202,24 +202,26 @@ describe('deformation engine: skinning', () => {
     expect(rows(2)).toEqual([0, -1, 0, 1, 0, 0, 0, 0, 1]);
   });
 
-  it('the Blender quaternion conversion and Y-keeping orthogonalisation round-trip rotations', () => {
+  it('the quaternion conversion round-trips rotations, and a bone scaled along its axes keeps its rotation', () => {
     for (const v of [
       [0.3, -0.2, 0.9],
       [2.5, 0.1, -0.4],
       [0, 3.1, 0],
     ]) {
       const m = mat4FromQuat(quatExp(v));
-      const q = quatFromMat4Blender(m);
-      const back = mat4FromQuat(q);
+      const back = mat4FromQuat(nearestRotationQuat(m));
       for (let i = 0; i < 16; i++) expect(back[i]).toBeCloseTo(m[i], 12);
+      // columns scaled: a bone with a scale along its own axes still turns by its rotation, its Y axis (the bone's
+      // direction) included
+      const scaled = Float64Array.from(m, (x, i) => x * [1.01, 2, 0.5, 1][i % 4]);
+      const kept = mat4FromQuat(nearestRotationQuat(scaled));
+      for (let i = 0; i < 16; i++) expect(kept[i]).toBeCloseTo(m[i], 12);
+      // a block that is skewed as well still gives a rotation, close to the one it was made from
       const skew = Float64Array.from(m);
       skew[0] *= 1.01;
-      const o = orthogonalizeKeepY(skew);
-      // Y column direction kept
-      const y0 = [m[1], m[5], m[9]],
-        y1 = [o[1], o[5], o[9]];
-      const l = Math.hypot(...y1);
-      for (let k = 0; k < 3; k++) expect(y1[k] / l).toBeCloseTo(y0[k], 9);
+      const o = mat4FromQuat(nearestRotationQuat(skew));
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) expect(o[i * 4] * o[j * 4] + o[i * 4 + 1] * o[j * 4 + 1] + o[i * 4 + 2] * o[j * 4 + 2]).toBeCloseTo(i === j ? 1 : 0, 12);
+      for (let i = 0; i < 16; i++) expect(Math.abs(o[i] - m[i])).toBeLessThan(0.01);
     }
   });
 });

@@ -98,6 +98,9 @@ export function frameFolders(id: string, quality?: QualityName, o: { hash?: bool
         const stale = recorded ? Object.entries(now).flatMap(([fact, v]) => (facts[fact] !== undefined && facts[fact] !== v ? [{ fact, was: facts[fact], now: v }] : [])) : [];
         if (m && m.width && m.height && backend === 'threejs' && (m.width !== QUALITY[q].width || m.height !== QUALITY[q].height))
           stale.push({ fact: 'size', was: `${m.width}x${m.height}`, now: `${QUALITY[q].width}x${QUALITY[q].height}` });
+        // a Cycles folder of a shot that does not ask for Cycles: no render uses it (keptFrameSets, `fae clean` frees it)
+        const asked = s.render?.backend ?? loadRenderConfig().backends.default;
+        if (backend === 'cycles' && asked !== backend) stale.unshift({ fact: 'backend', was: backend, now: asked });
         if (!recorded) unchecked.unshift('every input (the frames were recorded before their inputs were)');
         out.push({ shot: s.id, quality: q, backend, dir, inspection, stale, unchecked });
       }
@@ -123,7 +126,12 @@ export function describeFolder(r: FrameFolderReport): string[] {
   if (i.corrupt.length) lines.push(`        damaged: ${labels(i.corrupt)} (deleted and rendered again by the next render)`);
   if (i.failed.length) lines.push(`        failed before: ${i.failed.map((f) => `${frameName(f).slice(0, -4)} ×${i.manifest!.failed[frameName(f)].attempts}`).join(', ')}`);
   if (i.unrecorded.length) lines.push(`        unrecorded files: ${i.unrecorded.length} (a render deletes them)`);
-  if (r.stale.length) lines.push(`        stale: ${r.stale.map((d) => `${d.fact} ${d.was.slice(0, 16)} → ${d.now.slice(0, 16)}`).join('; ')} (a render discards these frames)`);
+  if (r.stale.length) {
+    const unused = r.stale.some((d) => d.fact === 'backend');
+    lines.push(
+      `        stale: ${r.stale.map((d) => `${d.fact} ${d.was.slice(0, 16)} → ${d.now.slice(0, 16)}`).join('; ')} (${unused ? 'no render uses these frames; fae clean frees them' : 'a render discards these frames'})`,
+    );
+  }
   if (r.unchecked.length) lines.push(`        not re-checked: ${r.unchecked.join(', ')}`);
   return lines;
 }

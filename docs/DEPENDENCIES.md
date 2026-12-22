@@ -31,7 +31,7 @@ Policy:
 |---|---|---|---|
 | `typescript` | 5.9.3 | 7.1.2 | Hold. A new major (native compiler); adopt in a dedicated change with a full check. 7.0.2 (pull request 12, declined) fails the typecheck (`contact4.ts` TS7022); 7.1.2 typechecks, the full check was not run with it. |
 | `opentype.js` | 1.3.4 | 2.0.2 | Hold. A major release; caption layout depends on its metrics. Adopt only with a test that compares caption layout boxes before and after. 2.0.2 (pull request 13, declined): `loadSync` returns undefined (7 tests fail), font names moved, and the new kerning narrows Inter by up to 3.3 %. |
-| `playwright` | 1.63.0 | 1.66.1 | Hold. It must match the pre-installed Chromium. 1.66.0 (pull request 11) needs Chromium revision 1259 and 1.66.1 revision 1260; cloud sessions have 1243. `scripts/setup.sh` downloads a missing build (`npx playwright install chromium` ignores `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`; for 1.66.0, 15 s and about 720 MB in a cloud session, and the browser then launched), but a session that runs `npm ci` without it fails at the browser launch while the check stays green, and every render would move from Chromium 153 to 160 (161 with 1.66.1), which no render comparison has checked. |
+| `playwright` | 1.63.0 | 1.66.1 | Hold. It must match the pre-installed Chromium. 1.66.0 (pull request 11) needs Chromium revision 1259 and 1.66.1 revision 1260; cloud sessions have 1243. `scripts/setup.sh` downloads a missing build (`npx playwright install chromium` ignores `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`; for 1.66.0, 15 s and about 720 MB in a cloud session, and the browser then launched), but a session that runs `npm ci` without it fails at the browser launch while the check stays green, and every render would move to Chromium 160 (161 with 1.66.1), which no render comparison has checked: from 158.0.8127.36 in a cloud session, whose image holds that build in the place of revision 1243, and from 153.0.8010.12 in CI, which downloads Playwright 1.63.0's own revision 1243. |
 | `@types/node` | 22.x | 26.6.12 | Hold. The types follow the Node version we run (22). 26.6.12 (pull request 14, declined) typechecks but admits APIs Node 22 lacks (`URLPattern`: compiles, then a ReferenceError). |
 
 ## Upgrade procedure
@@ -355,9 +355,10 @@ never links them: each one runs as a separate executable, in its own process.
   overrides every role for one session. Details: [BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md).
 - Licence: GPL-3.0-or-later (registry entry `blender-cycles`).
 - Invocation: headless (`-b --factory-startup`) in its own process, through `runBlender` in
-  `src/engines/cycles/blender.ts`; `src/cli/detail.ts` starts it the same way to work on a saved `.blend`. On Linux
-  `runBlender` starts it through `setpriv --pdeathsig KILL` (util-linux, part of the base system), so Blender ends with
-  the process that started it; without `setpriv` it starts Blender directly.
+  `src/engines/cycles/blender.ts`, the one source file that starts Blender for work (`tests/cycles-abort.test.ts`). On
+  Linux `runBlender` starts it through `setpriv --pdeathsig KILL` (util-linux, part of the base system) and a shell line
+  that ends when the starting process is already gone, so Blender ends with the process that started it, whenever that
+  is killed; without `setpriv` it starts Blender directly.
 - CI has no Blender: the Blender-gated tests skip there ([TESTING.md](TESTING.md)).
 
 **Policy: open owner decision P6-O1.** Using GPL tools only as separate executables, as above, is the policy the

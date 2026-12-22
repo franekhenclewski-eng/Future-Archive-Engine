@@ -9,9 +9,10 @@ record, but it belongs to the physics engine and lives with its records:
 Each record states the problem, the alternatives, the decision and its consequences, and most add the reasons, the
 evidence and how the result differs from the plan. Every record here has the
 status **Accepted (draft)**: an engineering decision of the package that wrote it, drafted on the Part VI integration
-branch. It is not the owner's acceptance of a stage or a gate, and the three owner decisions of Part VI (P6-O1 to
-P6-O3, [../README.md](../README.md#open-owner-decisions)) stay open. A later change to a decision is recorded as a
-dated amendment in the record; the original text is not rewritten.
+branch. It is not the owner's acceptance of a stage or a gate. Of the three owner decisions of Part VI
+([../README.md](../README.md#open-owner-decisions)), P6-O1 and P6-O3 stay open; P6-O2 was taken on 2026-12-22 by the
+working session under the owner's instruction (ADR-040). A later change to a decision is recorded as a dated amendment
+in the record; the original text is not rewritten.
 
 | record | decision | package | status |
 | --- | --- | --- | --- |

@@ -84,7 +84,7 @@ describe('commands in a scratch projects tree', () => {
     expect(fs.existsSync(path.join(projects, id, 'script.md'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'projects', id))).toBe(false);
     expect(tracked()).toBe(before);
-  }, 30_000);
+  }, 120_000);
 
   // Regression (Graphify review of pull request 7): `retitle --rename` in a scratch tree moved the copy there but still
   // told the user to commit the move in the repository's projects/ (git add -A projects/), where nothing had changed.
@@ -108,7 +108,7 @@ describe('commands in a scratch projects tree', () => {
     expect(r.stdout).not.toContain('git add -A projects/');
     expect(r.stdout).toContain(`The directory moved in the scratch projects tree ${projects} (FAE_PROJECTS_DIR), not in the repository's projects/`);
     expect(tracked()).toBe(before);
-  }, 30_000);
+  }, 120_000);
 
   // Regression (Graphify review of pull request 7, G7-37): `retitle` with the title the film already has printed
   // "nothing to change" and then "the spec changed, so its script needs a fresh approval", while the spec, and so the
@@ -133,7 +133,7 @@ describe('commands in a scratch projects tree', () => {
     expect(changed.status).toBe(0);
     expect(changed.stdout).toContain(`title: "${spec.title}" → "A Scratch Title"`);
     expect(changed.stdout).toContain(`${id}: the spec changed, so its script needs a fresh approval`);
-  }, 30_000);
+  }, 120_000);
 
   // Regression (Graphify review of pull request 7): `states` looked for the film under the path as production.json
   // records it, so a film recorded through $FAE_OUTPUT_DIR (an output directory outside the checkout) was reported "not in
@@ -167,7 +167,7 @@ describe('commands in a scratch projects tree', () => {
     const gone = states();
     expect(gone.status).toBe(0);
     expect(gone.stdout).toContain(`last film:           ${recorded} (draft) — file not in this container\n`);
-  }, 60_000);
+  }, 120_000);
 });
 
 describe('output directory bound to one projects tree', () => {

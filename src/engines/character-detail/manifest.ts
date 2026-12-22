@@ -19,7 +19,7 @@ export const manifest: EngineManifest = {
   outputs: ['visibility, detail and LOD plans per shot', 'hair guide strands and approximate dynamics', 'validation reports under output/_detail/…'],
   dependsOn: {
     character: '^1.5.0',
-    deformation: '^1.2.0',
+    deformation: '^2.0.0',
     physics: '^1.0.0',
     motion: '^1.0.0',
   },

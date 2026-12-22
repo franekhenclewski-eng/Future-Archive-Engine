@@ -89,13 +89,14 @@ describe('skin-contact 2.1.0: 2.0.0 with the head pinned (experimental, opt-in)'
   });
 
   it('adding the experimental versions (2.1.0, 4.1.0) changes no existing configuration fingerprint', () => {
-    // values of f4f8f9c (engine 0.4.0, before Rounds F and G). The engine version is hashed into every configuration
-    // fingerprint, so it stays 0.4.0: the additions are new corrective versions with fingerprints of their own.
+    // The additions are new corrective versions with fingerprints of their own; the engine and skinning versions are
+    // hashed into every configuration fingerprint. Values of engine 0.5.0 with skinning 2.0.0. The code of engine 0.4.0
+    // gives the same three once its two version strings are set to these: nothing else in the configurations changed.
     expect({
       default: configFingerprint(deformationConfig({})),
       s40: configFingerprint(deformationConfig({ correctives: [{ id: 'skin-contact', version: '4.0.0' }] })),
       none: configFingerprint(deformationConfig({ correctives: [] })),
-    }).toEqual({ default: 'bf2700e3b33ebc3ed21bc8a5', s40: '483fd8143b8fa167b3dcf5b9', none: '1f7de092776f8d076b894192' });
+    }).toEqual({ default: 'df14c1dad8f38ac7153bb0b4', s40: 'dad55e0e890b3962dd6965c8', none: 'caa12cc1ef0a9ad42dd79e98' });
     expect(configFingerprint(contact('2.1.0'))).not.toBe(configFingerprint(contact('2.0.0')));
   });
 

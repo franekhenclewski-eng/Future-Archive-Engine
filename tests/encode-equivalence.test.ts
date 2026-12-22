@@ -1,13 +1,14 @@
 /**
  * Output neutrality of kept frames (ADR-037): a shot encoded from its frame files (encodeShotFromFrames, the image2
  * demuxer) is byte-identical to the same frames streamed into ffmpeg (renderShot's image2pipe) with the same encoder
- * arguments: the deterministic ones (deterministicX264 with x264Capabilities: x264's threaded lookahead off, and its
- * AVX-512 code off on an AVX-512 CPU). The threaded lookahead (x264's default) makes a streamed encode depend on how fast
- * frames arrive, and x264's AVX-512 macroblock tree on what the encoder's memory held, so the reference streamed encode
- * here is the deterministic one; the default arguments reading the same files are logged beside it, not asserted (short
- * sequences match, 75 real Cycles frames did not). The Cycles backend keeps its arguments as given: its encode is the one
- * it made before. Proven per ffmpeg build and CPU: each case logs encoderInfo() (version and -buildconf hash) and x264's
- * CPU capabilities next to its result.
+ * arguments: deterministicIntermediateArgs, which both paths use since render 2.6.1 (tests/shot-render-frames.test.ts
+ * checks renderShot's own command): deterministicX264 with x264Capabilities, x264's threaded lookahead off and, on an
+ * AVX-512 CPU, its AVX-512 code off. With x264's defaults a streamed encode depends on how fast frames arrive (the
+ * threaded lookahead) and, on an AVX-512 CPU, on what the encoder's memory held (the AVX-512 macroblock tree). The
+ * default arguments reading the same files are logged beside each result, not asserted (short sequences match, 75 real
+ * Cycles frames did not). The Cycles backend keeps its arguments as given: its encode is the one it made before. Proven
+ * per ffmpeg build and CPU: each case logs encoderInfo() (version and -buildconf hash) and x264's CPU capabilities next
+ * to its result.
  *
  * Synthetic frames always run (ffmpeg); real Three.js frames of a testbed shot at draft and preview need Chromium
  * (skipped without it, as in static-and-unit; they run in integration-render). Their browser session is the test's own
@@ -19,11 +20,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { deterministicX264, encodeFromFramesArgs, encodeShotFromFrames, parseX264Capabilities, partialFile, x264Capabilities } from '../src/lib/media/encode-frames.js';
+import { deterministicIntermediateArgs, deterministicX264, encodeFromFramesArgs, encodeShotFromFrames, parseX264Capabilities, partialFile, x264Capabilities } from '../src/lib/media/encode-frames.js';
 import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
 import { encoderInfo, ffmpeg, ffmpegPipe } from '../src/lib/media/ffmpeg.js';
 import { frameName } from '../src/lib/media/frames.js';
-import { framePng, HAS_CHROMIUM } from './frame-helpers.js';
+import { framePng, HAS_CHROMIUM, withHeapPattern } from './frame-helpers.js';
 import { withOwnSession } from './runtime-test-session.js';
 
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-hide_banner', '-version']).status === 0;
@@ -32,11 +33,12 @@ afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
 /**
- * The streamed path of renderShot (PNG bytes piped into ffmpeg, image2pipe) with deterministic x264 arguments, fed as
- * renderShot feeds it: ffmpegPipe's write, which rejects with ffmpeg's error once ffmpeg has exited.
+ * The streamed path of renderShot (PNG bytes piped into ffmpeg, image2pipe) with its arguments
+ * (deterministicIntermediateArgs), fed as renderShot feeds it: ffmpegPipe's write, which rejects with ffmpeg's error once
+ * ffmpeg has exited.
  */
 async function encodeStreamed(pngs: Buffer[], fps: number, out: string): Promise<void> {
-  const x264 = deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities());
+  const x264 = await deterministicIntermediateArgs();
   const enc = ffmpegPipe(['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', ...x264, '-r', String(fps), '-an', out]);
   for (const png of pngs) await enc.write(png);
   enc.stdin.end();
@@ -46,18 +48,6 @@ async function encodeStreamed(pngs: Buffer[], fps: number, out: string): Promise
 /** The default intermediate arguments (threaded lookahead on) reading the frame files: what Cycles did before Part VI. */
 async function encodeDefaultFromFiles(dir: string, count: number, fps: number, out: string, scale?: string): Promise<void> {
   await ffmpeg(['-framerate', String(fps), '-i', path.join(dir, 'f%04d.png'), '-frames:v', String(count), ...(scale ? ['-vf', scale] : []), ...INTERMEDIATE_ARGS, '-r', String(fps), '-an', out]);
-}
-
-/** Runs `f` with every ffmpeg it starts filling the memory it allocates with `pattern` (glibc's MALLOC_PERTURB_). */
-async function withHeapPattern<T>(pattern: number, f: () => Promise<T>): Promise<T> {
-  const before = process.env.MALLOC_PERTURB_;
-  process.env.MALLOC_PERTURB_ = String(pattern);
-  try {
-    return await f();
-  } finally {
-    if (before === undefined) delete process.env.MALLOC_PERTURB_;
-    else process.env.MALLOC_PERTURB_ = before;
-  }
 }
 
 function writeFrames(dir: string, pngs: Buffer[]): void {
@@ -111,6 +101,17 @@ describe('encode from frames: the per-run partial file and the arguments', () =>
     expect(encodeFromFramesArgs({ dir: '/f', fps: 30, count: 54, lookahead: 'as-given', x264Cpu: avx512 }, '/o.mp4').slice(8, -4)).toEqual([...INTERMEDIATE_ARGS]);
   });
 
+  it('one set of arguments for both Three.js encodes: INTERMEDIATE_ARGS made deterministic with x264’s capabilities', async () => {
+    const avx512 = ['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512'];
+    const asm = 'asm=MMX2,SSE2Fast,SSSE3,SSE4.2,AVX,FMA3,BMI2,AVX2';
+    expect(await deterministicIntermediateArgs(undefined, avx512)).toEqual([...INTERMEDIATE_ARGS, '-x264-params', `sync-lookahead=0:${asm}`]);
+    expect(await deterministicIntermediateArgs(undefined, [])).toEqual([...INTERMEDIATE_ARGS, '-x264-params', 'sync-lookahead=0']);
+    // without capabilities given: those x264 detects in the configured ffmpeg (one probe per binary)
+    expect(await deterministicIntermediateArgs()).toEqual(deterministicX264(INTERMEDIATE_ARGS, await x264Capabilities()));
+    // the encode from frames by default (renderShot streams with deterministicIntermediateArgs())
+    expect(encodeFromFramesArgs({ dir: '/f', fps: 30, count: 54, x264Cpu: avx512 }, '/o.mp4').slice(8, -4)).toEqual(await deterministicIntermediateArgs(undefined, avx512));
+  });
+
   it('reads x264’s CPU capabilities from its log line', () => {
     const log = '[libx264 @ 0x55d0c1a2b3c0] using cpu capabilities: MMX2 SSE2Fast SSSE3 SSE4.2 AVX FMA3 BMI2 AVX2 AVX512\n[libx264 @ 0x55d0c1a2b3c0] profile High, level 1.0';
     expect(parseX264Capabilities(log)).toEqual(['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512']);
@@ -159,6 +160,46 @@ describe.skipIf(process.platform === 'win32')('x264Capabilities: one probe per f
     expect(await x264Capabilities()).toEqual([]);
     standIn(bin, answers(AVX512.join(' ')));
     expect(await x264Capabilities()).toEqual([]);
+  });
+});
+
+// Review of part6-wp11a (6b7f185): encodeShotFromFrames chose its encoder arguments apart from encodeFromFramesArgs, so
+// the argument tests above no longer reached the command it runs, and a Cycles encode with x264's lookahead off passed
+// every test (short synthetic frames give the same bytes either way; 75 real Cycles frames did not, ADR-037). A
+// stand-in for ffmpeg (FAE_FFMPEG) records the command encodeShotFromFrames starts and writes the file it names.
+describe.skipIf(process.platform === 'win32')('encodeShotFromFrames: the ffmpeg command it runs', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('Cycles keeps INTERMEDIATE_ARGS as given; Three.js gets the arguments renderShot streams with', async () => {
+    const avx512 = ['MMX2', 'SSE2Fast', 'SSSE3', 'SSE4.2', 'AVX', 'FMA3', 'BMI2', 'AVX2', 'AVX512'];
+    const bin = path.join(tmp, 'ffmpeg-command-record');
+    const record = path.join(tmp, 'ffmpeg-command.args');
+    // every call's arguments (NUL-separated) replace the record, an .mp4 output is created empty, and x264's capability
+    // line answers the probe as on an AVX-512 CPU
+    const caps = `echo "[libx264 @ 0x1] using cpu capabilities: ${avx512.join(' ')}" >&2`;
+    fs.writeFileSync(bin, `#!/bin/sh\nprintf '%s\\0' "$@" > '${record}'\nfor a; do out=$a; done\ncase "$out" in *.mp4) : > "$out";; esac\n${caps}\n`, { mode: 0o755 });
+    vi.stubEnv('FAE_FFMPEG', bin);
+    const command = () => fs.readFileSync(record, 'utf8').split('\0').slice(0, -1);
+    const dir = path.join(tmp, 'command');
+    const outFile = path.join(tmp, 'command', 'S01.mp4');
+    const head = ['-hide_banner', '-nostdin', '-y', '-framerate', '30', '-start_number', '0', '-i', path.join(dir, 'f%04d.png'), '-frames:v', '54'];
+    const tail = (run: string) => ['-r', '30', '-an', partialFile(outFile, run)];
+    // as the Cycles backend calls it (src/engines/cycles/render-shot.ts): the arguments as given, nothing added
+    await encodeShotFromFrames({ dir, fps: 30, count: 54, scale: { width: 360, height: 640 }, outFile, runId: 'run-c', lookahead: 'as-given' });
+    expect(command()).toEqual([...head, '-vf', 'scale=360:640:flags=lanczos', ...INTERMEDIATE_ARGS, ...tail('run-c')]);
+    expect(command()).not.toContain('-x264-params');
+    // with capabilities given too: still as given
+    await encodeShotFromFrames({ dir, fps: 30, count: 54, outFile, runId: 'run-c2', lookahead: 'as-given', x264Cpu: avx512 });
+    expect(command()).toEqual([...head, ...INTERMEDIATE_ARGS, ...tail('run-c2')]);
+    // as the Three.js backend calls it (src/pipeline/render-backends/threejs.ts): deterministicIntermediateArgs, with the
+    // capabilities x264 detects in the configured ffmpeg (here AVX-512: its AVX-512 code off) or those given
+    await encodeShotFromFrames({ dir, fps: 30, count: 54, outFile, runId: 'run-t' });
+    expect(command()).toEqual([...head, ...(await deterministicIntermediateArgs()), ...tail('run-t')]);
+    expect(await deterministicIntermediateArgs()).toEqual(await deterministicIntermediateArgs(undefined, avx512));
+    expect(command()).toContain('sync-lookahead=0:asm=MMX2,SSE2Fast,SSSE3,SSE4.2,AVX,FMA3,BMI2,AVX2');
+    await encodeShotFromFrames({ dir, fps: 30, count: 54, outFile, runId: 'run-t2', x264Cpu: [] });
+    expect(command()).toEqual([...head, ...(await deterministicIntermediateArgs(undefined, [])), ...tail('run-t2')]);
+    expect(fs.existsSync(outFile)).toBe(true);
   });
 });
 

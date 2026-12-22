@@ -100,7 +100,7 @@ npm run fae -- approve <id> script    # manual approval, bound to the spec hash
 npm run fae -- preflight <id> [--quality q]      # the checks a run makes before its first frame; nothing renders
 npm run fae -- produce <id> --quality preview   # 540×960 fast pass (≈4× faster)
 npm run fae -- produce <id>                      # final quality; cached shots are reused
-npm run fae -- produce <id> --frames png         # keep the Three.js frames (none streams them); --audio none: no soundtrack, never approved
+npm run fae -- produce <id> --frames none        # stream the Three.js frames instead of keeping them (kept by default); --audio none: no soundtrack, never approved
 npm run fae -- render <id> --shot S05            # re-render one shot only
 npm run fae -- render <id> --shot S05 --frames 40-52   # render those kept frames of one shot again
 npm run fae -- stills <id> S07:1.5 S09:2.1       # look-dev frames
@@ -198,7 +198,7 @@ tests           vitest unit tests
 | Area | State |
 |---|---|
 | Spec schema, validator, timeline, script output | **Working** |
-| 3D engine | **Working.** 8 sets on a modular kit; GTAO, depth of field and environment reflections at final quality; stylised look |
+| 3D engine | **Working.** 8 sets on a modular kit; environment reflections at every tier, depth of field from preview up, GTAO at the high and final tiers; stylised look |
 | Characters and animation | **Working, stylised.** Procedural anatomy, articulated hands, outfits, helmets and visors, IK acting, restrained expressions. Faces still read as mannequins up close, so frontal face close-ups are avoided by rule (reactions are shot as a lost profile) |
 | Character generation (internal Stage 2) | **In development, not in films.** Bodies generated from a spec in Blender 5.0.1, deterministic, measured and judged on the built geometry (proportions C1, mesh integrity C4, deformation in poses C10), with fitted eyes, brows, lashes and teeth. A production can draw one under its costume (`cast[].body`); only a testbed does. Most bodies deform slightly worse than the base asset in poses (C10 fails, reported); no skin shading, hair or own clothing; appearance not yet reviewed |
 | Camera system (static, dolly, orbit, track, crane, POV; handheld; thin-lens DOF) | **Working** |

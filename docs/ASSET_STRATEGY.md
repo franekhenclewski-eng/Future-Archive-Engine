@@ -94,20 +94,22 @@ Stage III Part VI (global stage 4) gave every film a place and a record; the fil
   approved version has a delivery whose retrieval was verified: `automated` (a program checked the manifest and
   decoded the film) or `user-confirmed` (a person retrieved and played it). A `staged` or `sent` delivery is not a
   retrieval.
-- **Kept frames.** `config/render.json` `frames.persist` is `none` for every tier: Three.js frames are piped into the
-  encoder, not kept. When a tier keeps them (`png`, or `--frames png` for one run), `frames.retain` says how long:
+- **Kept frames.** `config/render.json` `frames.persist` is `png` for every tier since 2026-12-21 (ADR-037, amendment
+  2026-12-21): Three.js frames are written as PNG files under `output/<id>/frames/` (git-ignored) and the shot is
+  encoded from them; `--frames none` pipes them into the encoder for one run. `frames.retain` says how long they stay:
   `until-shot-verified` (the default) releases a shot's frames once its encode is verified; `until-delivered` and
   `always` keep more. The default retention for final quality is the owner's open decision P6-O3
   ([engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md)); the recommendation is
   `until-shot-verified` (≈ 1.8 GB peak per film, against ≈ 5–6 GB for `until-delivered`).
-- **ARCHIVE 001–003.** Their catalogue is the untracked `output/<id>/catalogue.local.json` until the owner answers
-  P6-O2, which also asks whether a derived preview and poster may be made for them (they would stay outside git) and
-  whether they may ever carry `fae_*` MP4 tags, which change a film's bytes. Their specs do not opt in to those tags.
+- **ARCHIVE 001–003.** Their catalogue is the untracked `output/<id>/catalogue.local.json`. When one of their finals is
+  approved, its entry (hashes and paths) is also written to `projects/<id>/catalogue.json`, to be committed; drafts and
+  finals in review never are. Their derived preview and poster are made and stay outside git, and their films never
+  carry `fae_*` MP4 tags, which change a film's bytes: the validator refuses the opt-in (P6-O2, decided 2026-12-22).
 - **The public repository carries no film.** Only the small JPEG sheets in `docs/` are committed. The CI `delivery`
   job uploads the delivery record, `manifest.json` and the QC report, no film, because a public repository's
   artifacts can be downloaded by anyone; the film is BLOCKED (public repository) until the owner decides (security
   owner actions O5 and O8, [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md)). The
-  `draft-film` job still uploads its scratch-narration draft film until O5 is decided.
+  `draft-film` job uploads its QC report only.
 - **Re-render.** The same spec and the same commit give the same frames (≈ 20–25 min at final quality on 4 vCPU).
   Each run's engine version (git commit, runtime bundle hash) is recorded in `production.json`, so the exact code
   that produced a film can always be checked out again. This is why heavy outputs are not committed.

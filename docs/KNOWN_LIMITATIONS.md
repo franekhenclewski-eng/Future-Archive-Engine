@@ -29,9 +29,10 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   - Locks tell machines apart by host name, and every cloud container is named `vm`: machines that share a
     production directory (a network share) need different host names.
   - `updateRecords` must not be nested: its mutator is synchronous and holds the lock for one synchronous step.
-  - `retitle --rename` writes `production.json` directly, outside the record lock, and does not touch the catalogue:
-    a production whose catalogue has versions keeps paths under the old id. Rename only a production without
-    versions, or fix its catalogue by hand.
+  - `retitle --rename` refuses a production whose catalogue has versions (their recorded paths name the old id), and one
+    with a run in progress: rename before the first film is registered. A run with another `FAE_OUTPUT_DIR` is told by
+    its entry in `production.json` and its process, so one on another machine that shares the project directory, or in
+    another PID namespace, is not refused.
 - **Versions (ADR-040).**
   - A version directory is made read-only (`chmod a-w`), which does not stop root, and cloud containers run as root.
     `catalogue verify` reports a writable file; it cannot prevent the change.
@@ -40,18 +41,20 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   - Two machines can register the same version number in copies of one catalogue. `catalogue check` reports the
     duplicate; renumbering one is done by hand.
   - Windows is not supported (hard links, POSIX locks and `/proc` are assumed).
-  - `characters.json`, the run's character record, is not copied into the version directory.
 - **Kept frames (ADR-037).**
-  - Three.js frames are not kept by default: `frames.persist` is `none` at every tier, so a Three.js shot interrupted
-    in a run without `--frames png` renders again from frame 0. Brief §8.1 (frames → encode as the default) is PARTIAL
-    for draft, preview, high and final. The WP11 activation check (the intermediate of a `--frames png` render equal
-    by sha256 to the streamed one, at the tier, on ARCHIVE 001, 002 and 003) failed at draft and preview on ARCHIVE
-    001 and at final on ARCHIVE 001 and 002: the frames are the same, but on an AVX-512 CPU the encode from kept frames
-    turns x264's AVX-512 code off and the streamed encode does not. High, ARCHIVE 003, and ARCHIVE 002 at draft and
-    preview were not run. The two ways forward (the streamed encode with the same arguments, or a check by frame
-    identity) are in ADR-037, amendment 2026-12-20.
-  - With kept frames, preview and high still cannot resume mid-shot (`FRAME_RESUME_CAPABLE`: the seek-determinism
-    gate ran at draft and final only).
+  - Three.js frames are kept by default since 2026-12-21: `frames.persist` is `png` at every tier. The WP11 activation
+    check, second attempt (render 2.6.1: both Three.js encodes use the same x264 arguments), gave the streamed
+    intermediate's sha256 at draft, preview, high and final on one shot each of ARCHIVE 001, 002 and 003 (ADR-037,
+    amendment 2026-12-21). That is one machine (AVX-512 CPU, ffmpeg 6.1.1-3ubuntu5, x264 164 r3108, SwiftShader);
+    byte identity of the two encodes holds per ffmpeg build and was not measured on another CPU or build.
+  - Kept frames cost disk while a shot renders: the activation's 102-frame sets took 28 to 51 MB at draft, 61 to 111 MB
+    at preview, 128 to 243 MB at high and 218 to 420 MB at final, freed once the shot verified (`retain:
+    until-shot-verified`). Each Three.js job is admitted against the free disk at the bound (about 508 MB for a
+    102-frame final shot) plus `reserveMB` (2048), one set per shot in flight, so a run on a nearly full disk can stop
+    as interrupted (disk) where a streamed run would have gone on. `--frames none` streams for one run.
+  - The overhead of keeping frames was measured with few runs under varying load: draft +3.7 % and preview -3.9 %
+    (ARCHIVE 001, median of three runs per mode), final -4.0 % to +6.2 % and high +3.3 % to +12.0 % (one or two runs
+    per mode per archive; the +12.0 % with the kept-frame run at higher load).
 - **Resources and clean-up (ADR-043).**
   - The peak memory figure of the render report is the sum of VmRSS over the process tree, an upper bound (shared
     pages count once per process). Child CPU time counts reaped child processes only.
@@ -62,16 +65,9 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   - ENOSPC is recognised by its error code and message, so a full `/dev/shm` counts as a full disk.
   - A temporary file named only by its writer's pid (no boot id) stays while any process has that pid, so one left
     from a previous boot stays while another process holds the same pid; a file with an unknown tag is never removed.
-  - A Cycles frame set of a shot later moved to Three.js is never stale (the kept-frame facts do not include the
-    backend choice); it stays until `fae clean <id> frames`.
-  - `clean` refuses a bare `--frames` (write `frames` or `--frames=all`) and never looks into `delivery/`.
+  - `clean` refuses a bare `--frames` (write `frames` or `--frames=all`). Finished packages in `delivery/` stay until
+    they are removed by hand.
 - **Encoding and metadata (ADR-039, ADR-042).**
-  - The ProRes editing master (`delivery.outputs: master-prores@1.0.0`) is a working copy beside the film,
-    `final/<film>.master.mov`, replaced by the next compose; the version directory names it among its limitations
-    but does not hold it.
-  - The run's preflight stage does not pass `delivery.outputs` to the preflight checks, so a run neither checks for
-    the `prores_ks` encoder nor counts the master in its disk estimate; a missing encoder ends as the
-    `master-skipped` downgrade.
   - The `fae_downgrades` tag is written at encode time, so it cannot include a `master-skipped` decided after it.
   - Sampling and denoising are set per quality tier only (the Three.js tiers, the Cycles profiles); no spec field
     overrides them, and the spec has no motion-blur value of its own. Motion blur exists only in Cycles: it is off in
@@ -83,12 +79,12 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   - The CI `delivery` job records its delivery in the runner's catalogue, which ends with the runner; a final-tier
     CI delivery would need the speech models on the runner (CI has none). T-github-artifact proves the transport
     only; on this public repository it carries no film: BLOCKED (public repository) until the owner decides.
-  - The `draft-film` CI job still uploads its draft film (scratch narration) as a public artifact for 7 days until
-    owner action O5 is decided ([security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md)).
-  - A crash between staging and the catalogue record leaves an outbox directory, and a crash while a package is built
-    leaves a `.v<NNNN>-….tmp-<pid>` directory under `delivery/`. Neither is reused or cleaned: remove them by hand.
-  - Batch 1's package (productions without catalogue versions) is still rewritten when delivered again, and its QC
-    comparison reads the absolute film path that the QC report records.
+  - The `draft-film` CI job uploads its QC report only, so a draft film made there cannot be watched: it ends with the
+    runner ([security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md), O5).
+  - A crash between staging and the catalogue record leaves an outbox directory that no send records:
+    `fae clean <id> outbox --yes` removes it (it asks because its files may have been sent by hand). What a crash leaves
+    of a package or an outbox still being built goes with the next run or `fae clean`.
+  - Batch 1's package (productions without catalogue versions) is still rewritten when delivered again.
   - Scenario H is PASS for one transport only, `claude-file` (a final-tier testbed film, `user-confirmed` on
     2026-12-21). `local` and `claude-artifact` are NOT TESTED, and `github-artifact` cannot carry the film from a
     public repository ([production/SCENARIO_H.md](production/SCENARIO_H.md)).
@@ -123,18 +119,18 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   Cycles exterior frames and is not done.
 - Production Cycles runs on Blender 5.0.1 since 2026-12-06; its volumetrics were checked only through the 12
   reference scenes ([BLENDER_ENVIRONMENT.md](BLENDER_ENVIRONMENT.md)). New 5.0 volume features are not used.
-- No bounce light in Three.js; GTAO only at final quality.
+- No bounce light in Three.js; GTAO only at the high and final tiers.
 - The sets' additive haze cones and glow sprites are Three.js only (the whole set-light gap of S04).
 - Looks 1.0.0 keep UnrealBloom in Three.js, several times stronger than the Cycles Glare; use 1.1.0 (`excess`).
-- Remaining scene-specific gaps: S05's saturated red key (Cycles 0.31×, not the smoke), steam in-scattering in front
-  of the figure (S08), bounce light in shadow (S09, S10) ([REFERENCE_SCENES.md](REFERENCE_SCENES.md),
-  [ATMOSPHERE.md](ATMOSPHERE.md)).
-- The emergency look rig places its key spot at y 4.169 m, above the lab's 3.6 m ceiling. Cycles treats the ceiling as
-  an occluder, so the key never reaches the figure; in Three.js the ceiling casts no shadow map and the key lights the
-  room (Cycles only). Part VI package X19, run R3 on `testbed-lighting-matrix` S04 with the key alone: Cycles over
-  Three.js figure 0.36, no red-dominant figure pixel in Cycles against 24,294 of 46,189 in Three.js
-  ([production/SCENARIOS.md](production/SCENARIOS.md) §10; evidence V006, `defect`). It is a probable cause of the S05
-  red-key gap above; that link is not tested. Owner: look rigs (`src/core/look/lighting.ts`).
+- Remaining scene-specific gaps: steam in-scattering in front of the figure (S08, 3.2× on the frame with both rims
+  inside the room), S05's amber rim (Cycles 1.65×), bounce light in shadow (S09, S10)
+  ([REFERENCE_SCENES.md](REFERENCE_SCENES.md), [ATMOSPHERE.md](ATMOSPHERE.md)).
+- Set walls, ceilings and doors cast shadows in Cycles only, so a rig light outside the room reaches the subject in
+  Three.js alone. The newest rigs stay inside the lowest and narrowest room (`tests/look-rooms.test.ts`) and
+  `fae validate` warns about a rig light outside the listed room of the subject, but it cannot tell when the subject or
+  the camera is an anchor, or for furniture and partitions inside a room ([LIGHTING.md](LIGHTING.md#rigs-and-rooms)).
+  The 1.0.0 rigs (`emergency`, `industrial`, `laboratory`, `high-contrast`, `low-key`, `warm-interior`,
+  `backlight-rim`) and the 1.1.0 looks that name them stay published as they were.
 - Rect lights cannot shadow in Three.js.
 
 ## Materials and atmosphere
@@ -144,7 +140,8 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 - Particles are Three.js only; light shafts are additive, unshadowed cones in Three.js whose brightness in profiles
   1.0.0 does not depend on the light's intensity.
 - Three.js has no in-scattering: the fog colour is a constant. Dense media differ most between the renderers (S08
-  steam: Cycles 2.15×, 0.85× in clear air). The Cycles fog domain does not shadow light (`visible_shadow` off), so a
+  steam: Cycles 2.15×, 3.21× once both rims stand inside the room; 0.85× and 0.99× in clear air). A lamp inside the
+  picture glows in a dense medium in Cycles only. The Cycles fog domain does not shadow light (`visible_shadow` off), so a
   medium never absorbs light on its way to a surface in either renderer.
 
 ## Camera
@@ -283,7 +280,9 @@ continuous: up to 25.9 mm per frame while walking, rough at 1/256 of a frame (H1
 [deformation/TEMPORAL.md](deformation/TEMPORAL.md) §8.9); finger-to-finger contacts are no
 longer corrected at all; C10 in the mirror 379 of 384 (one new fold on bench-05 `reach` at `neck01`) and in Blender 71 of 72 (e2e-03 `P0`
 fails by one finger pair; Part III passed all 72); C5 e2e-02 `sit`
-layer 2.42 % (still failing), e2e-03 `reach` now passes ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md));
+layer 2.42 % (still failing), e2e-03 `reach` now passes ([deformation/PART2_INTEGRATION.md](deformation/PART2_INTEGRATION.md);
+since skinning 2.0.0 in Part VI: 2.31 %, and `reach` fails again at 2.25 %, 89 of 91: it is one vertex from the limit and
+turns on a micrometre);
 `skin-contact` takes 0.54–0.72 s per pose; rigs with other bone names and invalid hierarchies are refused, and bodies
 outside the measured range are reported NOT VERIFIED ([deformation/MORPHOLOGY.md](deformation/MORPHOLOGY.md) §5); foot
 anchoring re-run, bit-identical. Still open: joint correction in the default stack (`joint-volume` is opt-in because it
@@ -483,18 +482,17 @@ path. The cross-stage list with owners is
 [architecture/CROSS_STAGE_WEAKNESSES.md](architecture/CROSS_STAGE_WEAKNESSES.md).
 
 - **Blender processes.** The Blender runs outside the shot render (generated-body and identity-asset builds) take no
-  abort signal. A `kill -9` of the runner runs no exit handler: X19's run R2 found its Cycles Blender alive 7–10 s
-  after the kill, re-parented to pid 1, and one frame it wrote that no record names (the resume discarded it). On
-  Linux `runBlender` now starts Blender through util-linux `setpriv --pdeathsig KILL`, so the kernel kills it
-  with the process that started it (with the production Blender on a draft contract: 1346 ms and one unrecorded frame
-  before, at most 5 ms and none after). Still open: without `setpriv` (another system) Blender is started as before;
-  a runner killed in the instant between Blender's start and `setpriv` setting the signal leaves the old orphan; and
-  `src/cli/detail.ts` starts Blender with `spawnSync`, not through `runBlender`. CI has no Blender and no GPU. The
-  Blender-dependent validation is PARTIAL at its last full run (66 pass, 3 fail, 8 not run;
+  abort signal. On Linux `runBlender`, the one place that starts Blender for work, starts it through util-linux
+  `setpriv --pdeathsig KILL` and a shell line that ends when the starting process is already gone, so the kernel kills it
+  with the process that started it, also when that dies in the instant of the start (with the production Blender on a
+  draft contract, killed later: 1346 ms and one unrecorded frame before, at most 5 ms and none after). Without `setpriv`
+  (another system) Blender is started directly, and after a `kill -9` of the runner it runs on until its next write to
+  the closed output pipe (X19 run R2: 7–10 s, one unrecorded frame that the resume discarded). CI has no Blender and no
+  GPU. The Blender-dependent validation is PARTIAL at its last full run (66 pass, 3 fail, 8 not run;
   [production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). The three failures were the dressing defect
-  fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Its gated test files
-  do not include the Cycles abort test, the character-production Blender test or either Blender case of the
-  character-sequence test.
+  fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Four gated files
+  (the Cycles abort, the character production, the character sequence and the shoe vertices) joined its list on
+  2026-12-22, after that run.
 - **Scenes and shots** ([production/SCENES_AND_SHOTS.md](production/SCENES_AND_SHOTS.md#limitations-stated)): no HDRI
   lighting and no per-object light linking; scenes are grouped by exact equality of the environment's params, and
   sequences only across cuts; the camera floor fact tests end points only. A character with a generated body, and the
@@ -515,9 +513,7 @@ path. The cross-stage list with owners is
   Cycles fails `continuity`.
 - **Report-only QC.** `cameraContinuity` (camera jumps) and `alphaStats` (the transparent share of kept RGBA frames)
   give no verdict until their activation gate is met; an `easeInExpo` dolly gives one rotation-jump finding.
-  Gate G-B3 is reported, not enforced. The visual-QC coverage test finds QC check ids by matching patterns in the
-  source of the QC modules (`QC_SOURCES` in `tests/visual-qc-coverage.test.ts`), so a check id built another way is
-  not seen.
+  Gate G-B3 is reported, not enforced.
 - **Characters in production.**
   - `ensureGeneratedBodies` reuses a body whose files exist; after a change, generate it again with
     `character generate <spec>` (W12). A geometry change needs a provider version bump, or downstream keys do not see
@@ -528,7 +524,7 @@ path. The cross-stage list with owners is
     operator's torso lean jumps, and the hand jumps about 12 cm when fingertip contact switches on
     ([production/CHARACTER_CARRYOVER.md](production/CHARACTER_CARRYOVER.md)).
   - `src/pipeline/character-plan.ts` reads the test fixture `tests/fixtures/motion/makehuman-rig.json` (declared in
-    `TEST_DATA_READS`); `readRigExport` does not check `rig.json` against a schema.
+    `TEST_DATA_READS`).
   - At high quality the procedural suit and the body pass through each other on the S01 walk of
     `testbed-temporal-reference` (X19 run R0, Three.js): jagged trouser patches above both boot tops and wisps at the
     knee and elbow rings ([production/SCENARIOS.md](production/SCENARIOS.md) §12; evidence V003, `defect`). Owner:
@@ -542,13 +538,13 @@ path. The cross-stage list with owners is
 - **Renderers** ([production/RENDERERS.md](production/RENDERERS.md)):
   - Blender 5.0.1 draws the helmet heads darker than 4.5.17 (classified, not explained; §4.1).
   - SwiftShader offers only 4× multisampling for the half-float target, so the preview tier's MSAA 2 is drawn as 4.
-  - `bench-render` times the same clamped frame twice on shots shorter than 1.4 s.
   - Every backend gets its scene from the Three.js runtime (one Chromium slot per job); a backend's `settings()` is not
     read by the configuration record; the preflight backend summary reports every shot not drawn by Three.js as Cycles.
   - The Cycles draft cost that `fae estimate` uses (`config/render-benchmarks.json`) is X19's shared-machine figure
     on Blender 5.0.1 (7.86 s per frame, build 254.2 s for two characters, 1-minute load 3.38 to 8.80), not an isolated
-    benchmark; the Cycles frame and MP4 sizes (the only fields the preflight's disk plan reads) and the Three.js costs
-    are still the 2026-12-04 figures (W33, NEEDS_REPRODUCTION).
+    benchmark. The Cycles frame and MP4 sizes (the only fields the preflight's disk plan reads) are still those of
+    Blender 4.5.17: the row records it (`blender.sizes`) and the estimate says so. The Three.js costs are the
+    2026-12-04 figures (W33).
 - **Story and data.**
   - The validator accepts `@<prop>` targets that the runtime resolves only for `unit7` and note props; use
     coordinates (W26).

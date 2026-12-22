@@ -3,7 +3,7 @@
  * never projects/). The five invariants: (1) kept frames go only once their shot's intermediate verifies for them, (2)
  * a pinned version is never removed, (3) unpinned drafts, previews and highs keep the newest per tier and finals are
  * never pruned, (4) a stale frame set is always removable, (5) every category reports its bytes and a dry run removes
- * nothing. Also: an orphan version directory goes only with --yes; the run lock is taken (a run in progress refuses);
+ * nothing. Also: an orphan version directory and an outbox staging no send records go only with --yes; the run lock is taken (a run in progress refuses);
  * the temporary-file sweep spares the files of a live writer and of the run in progress.
  */
 import crypto from 'node:crypto';
@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ORIGIN_FILE, outDir } from '../src/core/paths.js';
+import { ORIGIN_FILE, outDir, paths } from '../src/core/paths.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { QUALITY, QUALITY_VERSIONS, profileHash } from '../src/engines/render/index.js';
 import { payloadHashOf } from '../src/engines/render/host/index.js';
@@ -33,7 +33,7 @@ import {
   type RegisterDeps,
   type RegisterInput,
 } from '../src/pipeline/catalogue.js';
-import { DIR_LOCK_FILE, processStart } from '../src/pipeline/dir-lock.js';
+import { DIR_LOCK_FILE, bootId, processStart } from '../src/pipeline/dir-lock.js';
 import { DRAFT_HISTORY_KEEP } from '../src/pipeline/draft-history.js';
 import { fileSha256 } from '../src/pipeline/production.js';
 import { saveState, shotFile, type PipelineState } from '../src/pipeline/state.js';
@@ -174,13 +174,79 @@ describe('invariant 4: a stale frame set is always removable', () => {
     expect(Object.fromEntries(plan.remove.map((i) => [i.rel, i.reason]))).toEqual({
       [`frames/draft/${S1}`]: expect.stringContaining(`stale (seed 999 → ${spec.seed})`),
       [`frames/draft/${S2}`]: expect.stringContaining('frame files no manifest records'),
-      'frames/draft/S77': expect.stringContaining('stale (shot S77 → (not in the spec))'),
+      'frames/draft/S77': expect.stringContaining('stale (shot S77 → (not in the spec)): no render uses them'),
     });
     // with no intermediate anywhere: stale sets are no recovery point
     const r = await cleanProject(ID, { categories: all('frames') });
     expect(r.errors).toEqual([]);
     for (const d of [stale.dir, gone.dir, loose]) expect(fs.existsSync(d)).toBe(false);
     expect(r.freed.frames).toBe(r.removed.reduce((n, i) => n + i.bytes, 0));
+  });
+});
+
+describe('invariant 4: a Cycles set of a shot that no longer asks for Cycles', () => {
+  /** the project's spec with S1 asking for `backend` (undefined: it names none, so backends.default) */
+  const asking = (backend?: 'cycles' | 'threejs') => {
+    const s = structuredClone(spec);
+    if (backend) s.shots.find((x) => x.id === S1)!.render = { backend };
+    fs.writeFileSync(path.join(root, 'projects', ID, 'project.json'), JSON.stringify(s, null, 2));
+    return s;
+  };
+  /** a kept Cycles set of S1 (its recorded inputs do not matter here: none is recorded, so none can differ) */
+  function keptCycles(): string {
+    const dir = path.join(outDir(ID).base, 'cycles', 'draft', S1, 'frames');
+    const set: FrameSetSpec = {
+      key: 'cycles-key',
+      facts: {},
+      backend: 'cycles',
+      shot: S1,
+      quality: 'draft',
+      width: 324,
+      height: 576,
+      fps: spec.format.fps,
+      total: 1,
+      channels: 'rgba',
+      runId: 'run-1',
+    };
+    prepareFrames(dir, set);
+    const png = pngShape(324, 576, 'cycles');
+    fs.writeFileSync(path.join(dir, frameName(0)), png);
+    recordFrame(dir, 0, set.key, { sha256: sha(png), bytes: png.length, runId: 'run-1' });
+    closeFrames(dir);
+    return dir;
+  }
+
+  // Regression (RES-6): the kept-frame facts left out the backend, so such a set was a recovery point for good: no
+  // render used it and `fae clean <id> frames` kept it.
+  it('is stale and removed, whether the shot names Three.js or no backend', async () => {
+    for (const backend of ['threejs', undefined] as const) {
+      asking(backend);
+      const dir = keptCycles();
+      const r = await cleanProject(ID, { categories: all('frames') });
+      expect(r.removed.map((i) => [i.rel, i.action, i.reason])).toEqual([[`cycles/draft/${S1}/frames`, 'remove', `${S1} draft cycles: stale (backend cycles → threejs): no render uses them`]]);
+      expect(fs.existsSync(dir)).toBe(false);
+    }
+  });
+
+  it('stays while the shot asks for Cycles, also in a session without Cycles; and so does the Three.js set of its fallback', async () => {
+    const s = asking('cycles');
+    vi.stubEnv('FAE_CYCLES', '0');
+    keptCycles();
+    keptThreejs(S1, {
+      facts: {
+        payloadHash: payloadHashOf(
+          s,
+          s.shots.find((x) => x.id === S1)!,
+          draft,
+        ),
+      },
+    }); // drawn from this spec
+    const r = await cleanProject(ID, { categories: all('frames') });
+    expect(r.removed).toEqual([]);
+    expect(r.keep.map((i) => [i.rel, i.reason])).toEqual([
+      [`frames/draft/${S1}`, expect.stringContaining('they are its recovery point')],
+      [`cycles/draft/${S1}/frames`, expect.stringContaining('they are its recovery point')],
+    ]);
   });
 });
 
@@ -259,7 +325,7 @@ describe('temporary files', () => {
     return p;
   }
 
-  it('removes the temporary files of ended writers and spares a live writer, the run in progress, delivery/ and unknown owners', () => {
+  it('removes the temporary files of ended writers and spares a live writer, the run in progress, a published package and unknown owners', () => {
     const live = put(`state/.state.json.${process.pid}-0a0b0c0d.fae-tmp`);
     const dead = put(`state/.state.json.${gonePid}-0a0b0c0d.fae-tmp`);
     const mineFrame = put(`frames/draft/S01/.f00001.png.${RUN}.fae-tmp`);
@@ -269,7 +335,7 @@ describe('temporary files', () => {
     const streamed = put('shots/draft/S03.mp4.partial.mp4');
     const film = put(`final/${ID}.draft.partial.mp4`);
     const lookdev = put('lookdev/S01.mp4.partial.mp4'); // not a run's directory
-    const staged = put('delivery/v0001-local/.film.mp4.staged'); // fae deliver takes no run lock
+    const staged = put('delivery/v0001-local/.film.mp4.staged'); // a published package is never looked into
     const deliveryTemp = put(`delivery/v0001-local/.x.json.${gonePid}-0a0b0c0d.fae-tmp`);
     const unknown = put('state/.state.json.some-tag.fae-tmp');
     const myVersion = put(`outputs/v0003-draft.tmp-${RUN}/film.mp4`);
@@ -300,6 +366,35 @@ describe('temporary files', () => {
     // without a run in progress (fae clean), every run's temporary files belong to ended runs
     expect(tempTagEnded(RUN, file, undefined).ended).toBe(true);
     expect(tempTagEnded(RUN, file, RUN).ended).toBe(false);
+  });
+
+  // Regression (DEL-7): what a delivery stopped in the middle left (the package or the outbox it was staging, each with
+  // the film) was never found: delivery/ was not looked into, and the outbox category kept its directory for good.
+  it('removes the staging directories of ended deliveries, and spares a live one', async () => {
+    const boot = bootId();
+    const old = (p: string) => (fs.utimesSync(path.dirname(p), new Date(0), new Date(0)), p);
+    const package_ = '.v0001-20261218T190405Z-a1b2c3';
+    const ended = [
+      put(`delivery/${package_}.tmp-${gonePid}-${boot}-0a0b0c0d/film.mp4`),
+      put(`delivery/${package_}.tmp-${gonePid}/film.mp4`), // the pid alone, as before 2026-12-22
+      put(`outbox/v0001-claude-file-a1b2c3.tmp-${gonePid}-${boot}-0a0b0c0d/film.mp4`),
+      old(put(`outbox/v0001-claude-file-d4e5f6.tmp-${process.pid}-b0123456789abcdef-0a0b0c0d/film.mp4`)), // another boot's pid
+    ].map((p) => path.dirname(p));
+    const stay = [
+      put(`delivery/${package_}.tmp-${process.pid}-${boot}-0a0b0c0d/film.mp4`),
+      put(`outbox/v0002-claude-file-a1b2c3.tmp-${process.ppid}/film.mp4`),
+      put('delivery/v0001-20261218T190405Z-a1b2c3/film.mp4'), // published
+      put(`delivery/draft-run-1.tmp-${gonePid}/film.mp4`), // no staging name of FAE's
+    ].map((p) => path.dirname(p));
+    const rel = (ps: string[]) => ps.map((p) => path.relative(outDir(ID).base, p)).sort();
+    const r = await cleanProject(ID, { categories: all('outbox') });
+    expect(rel(r.removed.map((i) => i.path))).toEqual(rel(ended));
+    expect(new Set(r.removed.map((i) => i.category))).toEqual(new Set(['temp']));
+    expect(r.freed).toMatchObject({ temp: 40, outbox: 0 });
+    for (const p of ended) expect(fs.existsSync(p), p).toBe(false);
+    for (const p of stay) expect(fs.existsSync(p), p).toBe(true);
+    expect(rel(r.keep.map((i) => i.path))).toEqual(rel(stay.slice(0, 2)));
+    expect(r.keep.map((i) => i.reason)).toEqual(Array.from({ length: 2 }, () => expect.stringMatching(/^a delivery staged by pid \d+, which may still be at work$/)));
   });
 
   it('fae clean always sweeps them, whatever categories it is given', async () => {
@@ -404,6 +499,27 @@ describe('versions and outbox', () => {
     expect(fs.readdirSync(outDir(ID).outputs).sort()).toEqual([dirOf(1), dirOf(2), dirOf(5, 'final')].map((d) => path.basename(d)).sort());
   }, 120_000);
 
+  // Regression (Graphify review of 3c4d82f, pull request 19, the same cause here): a plan listed the drafts registered in
+  // another output directory at paths of this one, and applying it marked them not present
+  it('plans the versions of this output directory alone, not those registered in another one of the checkout', async () => {
+    const checkout = paths.root;
+    paths.root = root;
+    try {
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out-repeat'));
+      await register(); // v1
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+      await register(); // v2
+      await register(); // v3
+      const plan = await planClean(ID, { categories: all('versions'), keep: 1 });
+      expect([plan.remove.map((i) => i.version), plan.keep.map((i) => i.version)]).toEqual([[2], [3]]);
+      const r = await cleanProject(ID, { categories: all('versions'), keep: 1 });
+      expect([r.removed.map((i) => i.version), r.errors]).toEqual([[2], []]);
+      expect(versionOf(readCatalogue(ID), 1)!.outputs.every((o) => o.present)).toBe(true);
+    } finally {
+      paths.root = checkout;
+    }
+  }, 60_000);
+
   it('removes an orphan version directory only when confirmed (--yes), never adopting it', async () => {
     await register();
     const orphan = path.join(outDir(ID).outputs, 'v0042-draft');
@@ -414,7 +530,7 @@ describe('versions and outbox', () => {
     expect(r.unconfirmed[0].reason).toMatch(/a version directory without a catalogue entry.*removed only with confirmation/);
     expect(fs.existsSync(orphan)).toBe(true);
     expect(r.freed.versions).toBe(0);
-    expect(cleanLines(r, all('versions'))).toContain('  1 orphan version directory (1000 B): removed only with --yes');
+    expect(cleanLines(r, all('versions'))).toContain('  1 unrecorded directory (1000 B): removed only with --yes');
     const yes = await cleanProject(ID, { categories: all('versions'), yes: true });
     expect(yes.removed.map((i) => i.rel)).toEqual(['outputs/v0042-draft']);
     expect(fs.existsSync(orphan)).toBe(false);
@@ -422,7 +538,7 @@ describe('versions and outbox', () => {
     expect(fs.existsSync(dirOf(1))).toBe(true);
   }, 60_000);
 
-  it('outbox: removes the staging of a version the catalogue lacks, or whose latest send to that target is confirmed; keeps the rest', async () => {
+  it('outbox: removes the staging of a version the catalogue lacks, or whose latest send to that target is confirmed; one no send records only when confirmed (--yes); keeps the rest', async () => {
     await register(); // v1
     const send = (target: 'claude-file' | 'claude-artifact', createdAt: string) =>
       recordDelivery(ID, 1, { transport: 'outbox', target, createdAt, manifestSha256: 'm'.repeat(64), files: [], location: {} });
@@ -441,12 +557,19 @@ describe('versions and outbox', () => {
       fs.mkdirSync(path.join(box, n), { recursive: true });
       fs.writeFileSync(path.join(box, n, 'f'), Buffer.alloc(100));
     }
+    const removable = (p: Awaited<ReturnType<typeof planClean>>, confirm = false) =>
+      p.remove
+        .filter((i) => !!i.confirm === confirm)
+        .map((i) => i.rel)
+        .sort();
     let plan = await planClean(ID, { categories: all('outbox') });
-    expect(plan.remove.map((i) => i.rel)).toEqual(['outbox/v0009-claude-file']);
+    expect(removable(plan)).toEqual(['outbox/v0009-claude-file']);
     expect(Object.fromEntries(plan.keep.map((i) => [i.rel, i.reason]))).toEqual({
       'outbox/notes': expect.stringContaining('not an outbox staging directory'),
       // an earlier send to this target was confirmed; the latest one is not
       'outbox/v0001-claude-file': expect.stringContaining('the latest send of v0001 to claude-file is not-tested, not confirmed yet'),
+    });
+    expect(Object.fromEntries(plan.remove.filter((i) => i.confirm).map((i) => [i.rel, i.reason]))).toEqual({
       // a confirmed send to another target (or by another transport) is not this staging's
       'outbox/v0001-claude-artifact': expect.stringContaining('no outbox send of v0001 to claude-artifact is recorded'),
       'outbox/v0001-local': expect.stringContaining('no outbox send of v0001 to local is recorded'),
@@ -454,10 +577,11 @@ describe('versions and outbox', () => {
     // once the latest send to claude-file is confirmed as retrieved
     await confirm(second.id);
     plan = await planClean(ID, { categories: all('outbox') });
-    expect(plan.remove.map((i) => i.rel).sort()).toEqual(['outbox/v0001-claude-file', 'outbox/v0009-claude-file']);
+    expect(removable(plan)).toEqual(['outbox/v0001-claude-file', 'outbox/v0009-claude-file']);
     const r = await cleanProject(ID, { categories: all('outbox') });
     expect(r.removed.map((i) => i.rel).sort()).toEqual(['outbox/v0001-claude-file', 'outbox/v0009-claude-file']);
     expect(fs.readdirSync(box).sort()).toEqual(['notes', 'v0001-claude-artifact', 'v0001-local']);
+    expect(r.unconfirmed.map((i) => i.rel).sort()).toEqual(['outbox/v0001-claude-artifact', 'outbox/v0001-local']);
   }, 60_000);
 
   it('outbox: a staging named v<NNNN>-<target>-<6 hex> (fae deliver --transport=outbox, ADR-041) goes once its own send, or a later send to that target, is confirmed', async () => {
@@ -483,19 +607,27 @@ describe('versions and outbox', () => {
     }
     let plan = await planClean(ID, { categories: all('outbox') });
     // the confirmed send's own staging goes although a later send to the same target is not confirmed yet
-    expect(plan.remove.map((i) => i.rel)).toEqual(['outbox/v0001-claude-file-1b1b1b']);
+    expect(plan.remove.map((i) => [i.rel, !!i.confirm])).toEqual([
+      ['outbox/v0001-claude-file-1b1b1b', false],
+      ['outbox/v0001-claude-file-3d3d3d', true], // no send's: only when confirmed (its files may have been sent)
+    ]);
+    expect(plan.remove[1].reason).toContain('no outbox send of v0001 is recorded with this directory');
     expect(Object.fromEntries(plan.keep.map((i) => [i.rel, i.reason]))).toEqual({
       'outbox/v0001-claude-file-0a0a0a': expect.stringContaining(`its send ${failed.id} of v0001 to claude-file is failed, and the latest send to claude-file is staged`),
       'outbox/v0001-claude-file-2c2c2c': expect.stringContaining(`its send ${second.id} of v0001 to claude-file is staged`),
-      'outbox/v0001-claude-file-3d3d3d': expect.stringContaining('no outbox send of v0001 is recorded with this directory'),
     });
-    // once the latest send is confirmed, the failed send's staging is superseded as well; the unrecorded one stays
+    // once the latest send is confirmed, the failed send's staging is superseded as well; the unrecorded one stays,
+    // until it is confirmed (DEL-7: it stayed for good before, whatever was asked)
     await confirm(second.id);
     const r = await cleanProject(ID, { categories: all('outbox') });
     expect(r.removed.map((i) => i.rel).sort()).toEqual(['outbox/v0001-claude-file-0a0a0a', 'outbox/v0001-claude-file-1b1b1b', 'outbox/v0001-claude-file-2c2c2c']);
     expect(fs.readdirSync(box)).toEqual(['v0001-claude-file-3d3d3d']);
+    expect(cleanLines(r, all('outbox'))).toContain('  1 unrecorded directory (100 B): removed only with --yes');
     plan = await planClean(ID, { categories: all('outbox') });
-    expect(plan.keep.map((i) => i.rel)).toEqual(['outbox/v0001-claude-file-3d3d3d']);
+    expect(plan.keep).toEqual([]);
+    const yes = await cleanProject(ID, { categories: all('outbox'), yes: true });
+    expect(yes.removed.map((i) => i.rel)).toEqual(['outbox/v0001-claude-file-3d3d3d']);
+    expect(fs.readdirSync(box)).toEqual([]);
   }, 60_000);
 
   it('without a catalogue no version directory is an orphan: nothing goes, even with --yes (a pinned one cannot be told apart)', async () => {

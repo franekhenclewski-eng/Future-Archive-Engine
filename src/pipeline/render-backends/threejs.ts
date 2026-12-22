@@ -1,8 +1,9 @@
 /**
  * The Three.js backend (ADR-046): the default renderer, and the backend every shot falls back to. It draws a shot in
- * the run's browser session and either streams the frames into the encoder (`none`, every tier's default in
- * config/render.json) or keeps them (`png`: output/<id>/frames/<quality>/<shot>/, src/lib/media/frames.ts) and encodes
- * the shot from the validated set (ADR-037). Moved unchanged from src/pipeline/shot-render.ts.
+ * the run's browser session and either keeps the frames (`png`, every tier's setting in config/render.json since the
+ * WP11 activation, ADR-037 amendment 2026-12-21: output/<id>/frames/<quality>/<shot>/, src/lib/media/frames.ts) and
+ * encodes the shot from the validated set, or streams them into the encoder (`none`: `--frames none`, or a
+ * configuration file without the frames block) (ADR-037). Moved unchanged from src/pipeline/shot-render.ts.
  */
 import path from 'node:path';
 import { measureFeet, payloadHashOf, renderShot, renderShotFrames, type RendererFingerprint } from '../../engines/render/host/index.js';

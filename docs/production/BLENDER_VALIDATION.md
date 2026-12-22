@@ -19,18 +19,22 @@ What the two renderers draw on the same Blender 5.0.1, what they cost and how th
 | --- | --- | --- | --- |
 | V2 `env` | Blender per role equals the pin; MakeHuman assets; `fae hardware` | runs (version probe) | Blender 5.0.1, MakeHuman assets |
 | artefacts | `generate` the 16 bodies of the C10 regression; `dress` the e2e runs e2e-01-field, e2e-02, e2e-03; their dressed exports (`physics dressed`); the 16 rig exports (`deformation export`) | runs | V2 |
-| V1 | the vitest files with Blender- or artefact-gated tests, 12 gated tests, **0 skipped** | runs or reads | the artefacts above |
+| V1 | the vitest files with Blender- or artefact-gated tests, 18 gated tests, **0 skipped** | runs or reads | the artefacts above |
 | V3 | the 25 PoC adapter tests, `poc/character-visual/blender/tests.py`: `RESULT 25/25` | runs | MakeHuman assets at the repository path |
 | V4 | C10 with the default corrective stack on the 16 bodies: the TypeScript mirror (`deformation run --mode validation`) and the authoritative Blender measure (`deformation measure`) | runs | the rig exports |
 | V5 | C10 in Blender of the stacks measured so far only in the mirror, on the three e2e bodies | runs | the rig exports |
 | V6 | the Part V detail tools on the dressed e2e-03: `detail head-export`, `detail check`, `detail views` | runs | the dressed e2e-03 |
 
-The six gated vitest files (step V1) and what each gated test needs:
+The ten gated vitest files (step V1) and what each gated test needs:
 
 | File | Gated tests | Blender | Needs |
 | --- | --- | --- | --- |
 | `tests/cycles-blender5.test.ts` | 3 | runs (production) | Blender; two tests also the MakeHuman assets |
 | `tests/face-corrections-blender.test.ts` | 1 | runs (generation) | Blender |
+| `tests/cycles-abort-blender.test.ts` | 1 | runs (production) | Blender, the MakeHuman assets, ffmpeg |
+| `tests/character-production-blender.test.ts` | 2 | runs (generation) | Blender, the MakeHuman assets |
+| `tests/character-sequence-blender.test.ts` | 2 | runs (production) | Blender; the heavy test also Chromium and the MakeHuman assets |
+| `tests/appearance-delete-verts.test.ts` | 1 | runs (generation) | Blender, the MakeHuman assets with the shoes06 item |
 | `tests/interaction.test.ts` | 1 | none | the MakeHuman skeleton |
 | `tests/deformation-c10.test.ts` | 3 | reads | the rig export of bench-01-athletic-tall |
 | `tests/physics-garment-regressions.test.ts` | 3 | reads | the dressed exports of e2e-01-field, e2e-02, e2e-03 |
@@ -43,12 +47,14 @@ pattern in its title when nothing matches, and derives the hair material it chec
 (`fae_<hair item>`) instead of a hard-coded hair item. `tests/blender-validation.test.ts` fails if a gated test names
 an `output/_characters` directory by hash again.
 
-Three Blender test files added by later Part VI packages are not in the runner's list (`GATED_FILES` in
-`scripts/lib/blender-validation.mjs`), so this runner does not run them: `tests/cycles-abort-blender.test.ts` (X1),
-`tests/character-production-blender.test.ts` (X2) and both Blender cases of `tests/character-sequence-blender.test.ts`
-(X10). Each skips where what it needs is missing, as in CI: the Cycles abort test needs Blender, the MakeHuman assets
-and ffmpeg; the character-production tests Blender and the assets; the no-assets character-sequence case Blender
-only, and its heavy case Blender, the assets and Chromium.
+The four files from `tests/cycles-abort-blender.test.ts` to `tests/appearance-delete-verts.test.ts` joined the runner's
+list (`GATED_FILES` in `scripts/lib/blender-validation.mjs`) on 2026-12-22; the runs below were made with the other six
+files and their 12 gated tests. A test file that looks for a Blender must be in this list and in the `blender` gate of
+`verify` step F7 (`GATES` in `scripts/lib/verify-steps.mjs`), which refuses a local pass when the code such a test
+exercises changed and the test was skipped: `tests/blender-validation.test.ts` finds these files by their code, which
+uses `findBlender` or a name a module of `tests/` makes of it, whatever their skip condition looks like, and fails when
+one is missing from either. The one file that uses it and needs no Blender, `tests/character-e2e.test.ts`, is named
+there with the reason.
 
 ## How to run
 

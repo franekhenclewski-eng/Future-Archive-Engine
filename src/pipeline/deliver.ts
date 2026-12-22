@@ -27,11 +27,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hashOf } from '../core/canonical.js';
-import { paths, outDir, projectDir, replacePath, resolveRecordedPath, withoutLocalPaths } from '../core/paths.js';
+import { paths, outDir, projectDir, replacePath, resolveRecordedPath, withoutLocalPaths, withoutLocalPathsIn } from '../core/paths.js';
 import type { ProductionSpec } from '../core/schema.js';
 import { renderScript } from '../engines/story/index.js';
 import {
   filmOf,
+  outputRootOf,
   readCatalogue,
   recordDelivery,
   resolveStoredPath,
@@ -54,6 +55,7 @@ import {
   markInterruptedRuns,
   narrationSummary,
   scriptHash,
+  tempTag,
   whyNoNarration,
   type FilmStates,
   type HistoryEntry,
@@ -119,18 +121,13 @@ export function writePackagedQcReport(qcDir: string, dir: string, film: string):
   if (!fs.existsSync(jsonFile)) return [];
   const report = JSON.parse(fs.readFileSync(jsonFile, 'utf8')) as { file?: unknown; previews?: unknown };
   const local = typeof report.file === 'string' && report.file ? report.file : undefined;
-  const relocated = (text: string) => withoutLocalPaths(local ? replacePath(text, local, film) : text);
-  /** every string of a parsed JSON value relocated, an object's keys too (a check's data may be keyed by a file) */
-  const relocatedAll = (v: unknown): unknown =>
-    typeof v === 'string'
-      ? relocated(v)
-      : Array.isArray(v)
-        ? v.map(relocatedAll)
-        : v && typeof v === 'object'
-          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [relocated(k), relocatedAll(x)]))
-          : v;
+  // the film as a text of the report may name it: by its absolute path (a report written before 2026-12-22), as
+  // withoutLocalPaths writes that, and as the report's own `file` does (recordedPath)
+  const absolute = local ? resolveRecordedPath(local) : '';
+  const names = local ? [absolute, withoutLocalPaths(absolute), local] : [];
+  const relocated = (text: string) => withoutLocalPaths(names.reduce((t, name) => replacePath(t, name, film), text));
   const packaged = {
-    ...(relocatedAll(report) as object),
+    ...withoutLocalPathsIn(report, relocated),
     ...(local !== undefined ? { file: film } : {}),
     ...(report.previews && typeof report.previews === 'object'
       ? { previews: Object.fromEntries(Object.entries(report.previews).map(([k, v]) => [k, typeof v === 'string' ? path.basename(v) : v])) }
@@ -283,8 +280,10 @@ function deliverLastFilm(projectId: string): DeliveryResult {
   const o = outDir(projectId);
   const qcJson = path.join(o.qc, 'report.json');
   if (!fs.existsSync(qcJson)) throw new Error('QC report missing: run produce (or the qc stage) first');
-  const qc = JSON.parse(fs.readFileSync(qcJson, 'utf8')) as { file: string; checks: QcCheck[]; status: string };
-  if (path.resolve(qc.file) !== film) throw new Error(`the QC report is for ${qc.file}, not for ${entry.output.file}: re-run QC for this film`);
+  // the report names its film as records do and no local directory; one written before 2026-12-22 has absolute paths,
+  // which must not go into the package either (its README, limitations and audio report quote the checks)
+  const qc = withoutLocalPathsIn(JSON.parse(fs.readFileSync(qcJson, 'utf8')) as { file: string; checks: QcCheck[]; status: string });
+  if (resolveRecordedPath(qc.file) !== film) throw new Error(`the QC report is for ${qc.file}, not for ${entry.output.file}: re-run QC for this film`);
 
   const spec = loadSpec(projectId);
   const hash = scriptHash(spec);
@@ -585,7 +584,8 @@ function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRe
       return [f, fs.existsSync(file) ? fs.readFileSync(file) : null];
     }),
   );
-  const timingFile = path.join(o.base, 'timing.json');
+  // the timing of the run that made the version is beside its version directories (<output>/<id>/outputs/<version>)
+  const timingFile = path.join(vdir, '..', '..', 'timing.json');
   const timing = fs.existsSync(timingFile) ? fs.readFileSync(timingFile) : null;
   const timingOfRun = timing && (JSON.parse(timing.toString('utf8')) as { runId?: string }).runId === entry.runId ? timing : null;
   // what the package is made of: a package built from the same inputs is the same package (and is reused)
@@ -659,7 +659,7 @@ function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRe
   const suffix = crypto.randomBytes(3).toString('hex');
   const name = versionPackageName(entry.version, at, suffix);
   const dir = path.join(deliveryDir, name);
-  const tmp = path.join(deliveryDir, `.${name}.tmp-${process.pid}`);
+  const tmp = path.join(deliveryDir, `.${name}.tmp-${tempTag()}`);
   fs.mkdirSync(tmp, { recursive: true });
   try {
     // the version's files, as registered: the film, its captions, the preview and the poster, the QC and run reports
@@ -835,9 +835,11 @@ export async function deliverVersion(id: string, o: VersionDeliveryOptions = {})
     }
     const film = filmOf(entry);
     const stored = versionDirOf(entry);
-    assertVersionCommandAllowed('deliver', entry, { present: !!film && !!stored && fs.existsSync(resolveStoredPath(film.path)) });
+    // the version is read where it was registered (as `fae catalogue verify` looks for it); its package is made here
+    const from = outputRootOf(entry);
+    assertVersionCommandAllowed('deliver', entry, { present: !!film && !!stored && fs.existsSync(resolveStoredPath(film.path, from)) });
     if (!stored) throw new Error(`${versionTag(entry.version)} of ${id} has no version directory (backfilled from production.json): it cannot be delivered by version`);
-    const vdir = resolveStoredPath(stored);
+    const vdir = resolveStoredPath(stored, from);
     // the version directory is the source of the package: it must still be what was registered
     const check = verifyDelivery(vdir);
     const registered = fs.existsSync(path.join(vdir, 'manifest.json')) && fileSha256(path.join(vdir, 'manifest.json')) === entry.manifestSha256;

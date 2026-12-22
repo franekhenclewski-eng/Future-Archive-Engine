@@ -194,7 +194,8 @@ Every run that reaches `register` adds its film to the output catalogue as a new
 `output/<id>/outputs/v<NNNN>-<quality>/`: the film (a hard link), its captions, preview and poster, the QC report and
 its images, the render report and configuration, the film's validation and `manifest.json`
 ([production/adr/ADR-040-output-catalogue.md](production/adr/ADR-040-output-catalogue.md)). The catalogue itself is
-`projects/<id>/catalogue.json`, or the untracked `output/<id>/catalogue.local.json` for ARCHIVE 001–003.
+`projects/<id>/catalogue.json`, or the untracked `output/<id>/catalogue.local.json` for ARCHIVE 001–003, whose approved
+finals are written to `projects/<id>/catalogue.json` as well: commit it after an approval.
 
 ```bash
 npm run fae -- catalogue show <id>              # the versions: quality, status, QC verdict, film size and hash
@@ -252,7 +253,7 @@ until the owner decides on public film artifacts, and the script ends `result=BL
 npm run fae -- clean <id>                       # a dry run: what each category would free
 npm run fae -- clean <id> frames shots          # kept frames once their shot verified, stale shot files
 npm run fae -- clean <id> versions [--yes]      # unpinned versions beyond the newest 5 per tier other than final
-npm run fae -- clean <id> outbox                # outbox staging whose send was confirmed or checked
+npm run fae -- clean <id> outbox [--yes]        # outbox staging whose send was confirmed or checked
 npm run fae -- frames <id> [--fast]             # what is kept per shot (read-only)
 ```
 
@@ -261,9 +262,10 @@ npm run fae -- frames <id> [--fast]             # what is kept per shot (read-on
 - `clean` takes the project's run lock, so it fails while a run is in progress, naming the run. The temporary files of
   writers that have ended are always removed.
 - `outbox` removes a staging directory once its send, or the latest send of that version to the same target, is
-  `automated` or `user-confirmed`: run it after `catalogue confirm`. A directory no send records stays.
+  `automated` or `user-confirmed`: run it after `catalogue confirm`. A directory no send records (a delivery stopped
+  half way) needs `--yes`.
 - Write `frames` as a word (or `--frames=all`): a bare `--frames` is refused.
-- `clean` does not look into `delivery/`: packages stay until removed by hand.
+- Packages in `delivery/` stay until removed by hand; only what a delivery that ended was still building goes.
 
 ## Run the Blender validation
 
@@ -287,7 +289,9 @@ validator warns that the id and the title disagree. This is your decision, not t
   was made from, or run `npm run fae -- retitle <id> --title "New Title"` (sets the title, concept title, end card
   and `workingTitle`).
 - **Rename everything:** `npm run fae -- retitle <id> --title "New Title" --rename` also renames the id, moves
-  `projects/<id>` and `output/<id>` and updates `production.json`. It refuses to overwrite an existing project.
+  `projects/<id>` and `output/<id>` and updates `production.json`. It refuses to overwrite an existing project, and
+  moves nothing while a run of the production is in progress or once its catalogue has a version (the versions, their
+  files and their deliveries name the old id: keep the id then).
   Commit the move with git. With `FAE_PROJECTS_DIR` set, the copy moves in that scratch tree instead, the command
   names it, and nothing in the repository's `projects/` needs committing. A `FAE_PROJECTS_DIR` that leads to the
   repository's `projects/` or `testbeds/` (through a link, for one) still gets the git step for that tree.

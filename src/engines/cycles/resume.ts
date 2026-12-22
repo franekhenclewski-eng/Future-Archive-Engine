@@ -22,14 +22,6 @@ import { flushManifest, prepareFrames as prepareFrameSet, readManifest, recordFr
 
 export { FRAME_MANIFEST, frameName, frameKey, glbContentHash, pngComplete, readManifest } from '../../lib/media/frames.js';
 
-/** A frame folder's manifest as these wrappers read it (the library's version-2 manifest has these fields and more). */
-export interface FrameManifest {
-  key: string;
-  width: number;
-  height: number;
-  frames: Record<string, { sha256: string; bytes: number }>;
-}
-
 /**
  * Prepare `dir` for a render of `total` frames with `key`: keep the valid frames of an earlier attempt with the same
  * key, delete everything else. Returns the frames still to render and the ones reused.

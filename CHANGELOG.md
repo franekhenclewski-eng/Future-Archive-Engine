@@ -34,6 +34,164 @@ to the renderers is in [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md#status).
 - Motion QC measures planted feet with the same primitives as the production check; its numbers do not change.
 - Engine versions: character 2.10.0 (contract 1.7.0), render 2.7.0 (1.5.0), story 2.7.0, qc 2.6.0 (1.4.0), motion 0.3.0.
 
+### Part VI close-out: records, versions and clean-up
+
+- **`fae retitle --rename` moves a production whole or not at all.** It wrote `production.json` outside the record lock
+  and left a catalogue with paths under the old id. It now takes the run lock and the record lock, and refuses, with
+  nothing moved, a production that has catalogue versions or a run in progress, also a run started with another
+  `FAE_OUTPUT_DIR`. A step that fails (a full disk, a move to another file system) is undone with those before it. After
+  a kill, which undoes nothing, the same command finishes the rename. The next run of a renamed production keeps its
+  working state in `output/<new id>`: `state.json` still named the old id, and was written to that directory again.
+- **Ctrl-C ends a run in order, also while it is busy.** `npm run fae` (and `physics`, `deformation`, `motion`, `detail`)
+  started the `tsx` command, which kills its child about 60 ms after a signal the child has not confirmed: a runner that
+  was hashing a film ended with nothing recorded, and the next command had to find that out. The scripts now start
+  `node --import tsx`.
+- **A version directory holds everything a run records.** `characters.json`, the run's character record, is copied into
+  it, and the ProRes editing master (`delivery.outputs: master-prores@1.0.0`) is linked, checked and recorded as the
+  output `master`; before, the next compose replaced the only copy. A master that does not match its film is recorded
+  as missing, and the film is registered all the same.
+  The run's records in it name no local directory: the reason a shot fell back from Cycles listed the Blenders tried,
+  which can be in a home directory, and it went into the version, its delivery package and the committed catalogue.
+- **The QC report names its film as records do, and no local directory anywhere** (W27). It held the absolute path of the
+  run, and `fae deliver` of a production without catalogue versions compared it, so a production moved with its output
+  directory could not be delivered; what a check said of a file (the continuity resolution, for one) still named the old
+  place in the package made after the move. Reports made before still work.
+- **`fae clean <id> frames` frees the Cycles frames of a shot that no longer asks for Cycles.** They were kept for good
+  as a recovery point no render uses; `fae frames` and the preflight name them as stale. What the shot asks for
+  decides: a session without Cycles, or a shot that fell back to Three.js, loses nothing.
+- **What a delivery that crashed leaves is cleaned.** A package or outbox directory still being built goes with the next
+  run or `fae clean`, once its writer has ended; an outbox directory no send records goes with
+  `fae clean <id> outbox --yes`.
+- **An approved final of ARCHIVE 001–003 is recorded in git** (P6-O2). Approving one also writes its catalogue entry to
+  `projects/<id>/catalogue.json`; every other version of theirs stays in the untracked local catalogue. `fae catalogue`
+  reads both, and where they differ it keeps what either records: every delivery, with the receipt or confirmation that
+  is further. No ARCHIVE film was approved here.
+- Cleanup: the directory lock tests "another boot" in one place (Graphify C14); no behaviour change.
+- **A lock goes with a renamed directory in every variant** (Graphify P23-1): `withDirLock` took `movedTo` and ignored
+  it, so a run that renamed the directory it locked would have left the lock there. No command used it that way.
+
+### Part VI close-out: media, CI and Blender processes
+
+- **An interrupted shot resumes at preview and high too** (KF-2). The seek-determinism gate now draws every quality tier
+  and passed at preview and high, so a shot interrupted at those tiers continues from its last kept frame instead of
+  rendering again from frame 0, and `render --shot S --frames a-b` works there.
+- **Preflight checks the outputs the spec asks for** (ENC-2). A production with `delivery.outputs:
+  master-prores@1.0.0` ran without a word about a missing `prores_ks` encoder or `mov` muxer, and its disk plan left the
+  master out. Preflight now reads the outputs from the spec: the missing encoder is a warning that names the
+  `master-skipped` downgrade the run will take, and the disk plan counts the master per frame (1.05 MB, above the
+  28.4 and 29.4 MB/s measured on a 1080x1920 30 fps testbed film; the flat 30 MB/s bound was wrong at another frame
+  rate).
+- **A Blender whose starter is killed while it starts ends too** (BL-2). `setpriv --pdeathsig` set after the parent had
+  already died never fired. The started shell now ends when its parent is not the process that asked for it.
+- **The character-detail commands start Blender through `runBlender`** (BL-3), as every other command does, so it ends
+  with them; `src/cli/detail.ts` used `spawnSync`.
+- **The Blender gates cover every Blender test** (BL-4). Four gated files were neither in the Blender validation nor in
+  `verify` step F7, so a branch could change the code they test, skip them and pass. Both lists now hold them, F7
+  watches the pipeline stages they run, and a test finds the gated files by their use of `findBlender`, however the
+  skip is written.
+- **No CI job uploads a film to the public repository** (OD-6). The manual `draft-film` job uploads its QC report only,
+  and a workflow rule refuses an upload of anything but reports, logs and stills named as files outside a private
+  repository.
+- **CI's `integration-render` job has 90 minutes** instead of 75 (KF-2): with the seek gate at four quality tiers, a
+  runner three times as slow as the fastest seen would have reached the old limit when one heavy test ran to its own.
+  The first test of `tests/continuity-runtime.test.ts` has 600 s instead of 300: it took up to 261 s in CI. The measured
+  times are in `docs/TESTING.md`, "Sizing rule".
+- **An unhandled promise fails a test** (DF7): `tests/floating-promises.test.ts` uses TypeScript's own checker. It
+  found one, in `character e2e-failures`, whose failure ended as an unhandled rejection. It reads every value a statement
+  leaves unused (branches of `?:`, `&&`, `||`, `??`, unions, arrays), and a `.catch` or `.then` counts only with a
+  handler.
+- **`fae engines` prints DISABLED only for an engine `config/engines.json` can switch**, and the activation report names
+  the variable whose value it refuses (W2).
+- **The visual QC map names the character checks** (RQ-4): `character-contract` and `continuity` for missing assets,
+  character appearance and identity changes.
+- `docs/DEPENDENCIES.md` and ADR-037 name the browser that draws in a cloud session (Chromium 158.0.8127.36) and in CI
+  (153.0.8010.12): a byte comparison of the two changes both the browser and the CPU.
+
+### Part VI close-out: looks, rigs and measurements
+
+- **Rig lights stay inside the room** (V006). Seven rigs of 1.0.0 placed a light above a ceiling or behind a wall or a
+  door of the library's sets. Cycles shadows it there, Three.js does not, so the emergency key lit the figure red in one
+  renderer and not at all in the other. New versions `emergency`, `industrial`, `laboratory`, `high-contrast`,
+  `low-key`, `warm-interior` and `backlight-rim` 1.1.0 give the same light on the subject from nearer; the looks that
+  use them have a 1.2.0. Published versions are unchanged, so no film moves. On the reference scenes the figure's
+  luminance, Cycles over Three.js, goes from 0.43 to 0.99 (S04), 0.37 to 0.80 (S05) and 0.47 to 0.73 (S11); S08 gets its
+  second outline back in Cycles, but its gap grows (1.64 to 2.54). All of it is the steam, which only Cycles lights: in
+  clear air the same shot is at 0.93.
+- **`fae validate` warns about a rig light outside the room** of its subject, with the distance and the side
+  (`src/core/look/rooms.ts`).
+- **The reference check never passes a region the run did not measure** (W29): a missing region or renderer is "not
+  measured" and fails the check, a run that holds no scene of the library is refused, and the comparison summary escapes
+  its cells.
+- **`fae estimate` compares the Blender a cost was measured on with the production one** (W33) and says so when they
+  differ; the Cycles frame and MP4 sizes are still those of 4.5.17.
+- **`bench-render` times three different frames of every shot**: shots shorter than 1.4 s timed the same frame twice.
+- **`character-sequence` refuses** an option without a value, an unknown option and a repeated one (CF12).
+- **A rig export is checked against its schema when it is read**; a broken file, or one that is cut off, is refused with
+  its path. The Blender side writes `rig.json` last and whole, so an export that stops leaves none.
+- Documentation: ambient occlusion (GTAO) is on at the high and final tiers, not at final only
+  (`README.md`, `docs/COLOR_MANAGEMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/RENDERER_COMPATIBILITY.md`).
+
+### Tests: the machine they run on no longer decides the result
+
+- **The general time limit of a test is 120 s** instead of 60 s. It guards against a hang; on a machine that also
+  rendered it stopped two tests that take a fraction of it alone.
+- **A test run started from a git hook leaves the repository alone.** Such a run gets `GIT_DIR`, and the `git init` of a
+  test in its temporary directory then wrote `core.worktree` into the configuration of this repository.
+  `vitest.config.ts` takes git's location variables out before the test workers start.
+
+### CI: a package mirror that hangs no longer fails the run
+
+- The run of `main` after pull request 22 failed without testing anything: `apt-get` hung for the six minutes its step
+  has. The four jobs that need ffmpeg now install it with `scripts/ci-packages.sh`, which downloads in up to three
+  attempts of at most 100 s each (the normal run takes 16 to 48 s in all) and then installs from the downloaded files.
+  It also prints what it waits for. The Chromium download has a limit of its own.
+
+### Deformation engine 0.5.0: skinning 2.0.0
+
+- **The skinning functions of the deformation engine are written again from the published method**, independent of any
+  other implementation (`src/engines/deformation/skinning.ts`, `math.ts`; Kavan et al. 2008, with the rotation of a bone
+  from its polar decomposition; the inverse of a bone matrix from the cross products of its rows). The engine is
+  validation only: no film, approval or production cache key changes.
+- Positions move by at most 0.023 mm. Against Blender's positions, 14 of the 16 rig exports are within 0.01 mm; the other
+  two are at 0.0121 and 0.0227 mm, where Blender's own linear and dual quaternion results differ by as much on vertices
+  with one influence (ADR-016, amendment, per body).
+- C10 in the mirror: no check changes (DQS alone 326, default stack 379 of 384). C5 in the Part II gate: 89 of 91 instead
+  of 90 of 91. The e2e-03 `reach` collar is one vertex from its limit and fails again; with the old code it failed as
+  well in 11 of 12 runs with the bones moved by up to 0.001 mm (docs/deformation/PART2_INTEGRATION.md).
+- Contract 2.0.0: the exported type `BoneDualQuaternions` has other fields; `motion` and `character-detail` depend on
+  `^2.0.0`. `quatFromMat4Blender` and `orthogonalizeKeepY` are gone; they were not exported from the engine's entry.
+- Tests: new `tests/deformation-skinning.test.ts` (35). The two press-apart tests of `tests/deformation-contact4.test.ts`
+  count triangle pairs deeper than 0.01 mm: on their mirror-symmetric fixture a part of the raw pairs only graze and
+  appear or vanish with the last bit of a position, with the old skinning too.
+
+### Queue and run options: leftovers of the deep review of pull request 7
+
+- **`fae queue run` names the jobs it cannot settle.** A job recorded running by a queue runner of another PID namespace
+  (a container restarted with its `output/`) can never be checked from here and stays running. `queue run` said "queue
+  empty"; it now names each such job, its runner, and how to settle it (`fae queue cancel`, then add it again).
+- **`--force=<shots>` refuses shots the spec does not have**, as `--shot` does. Before, a typo (`--force=s05`) forced
+  nothing and the run still ended `stopped`.
+- The 18 findings of that review were checked again at `3027035`: all are fixed. A project id that is a path now has a
+  regression test on `runPipeline` as well.
+
+### Graphify review of pull request 19 (3c4d82f), which arrived after the merge
+
+- **Versions registered in another output directory can be approved and delivered** (P19-3). `fae catalogue verify`
+  looked for a version in the output directory it was registered in, while `fae approve` and `fae deliver` looked only
+  in the current one and refused the same version as "not present". Both now use the recorded directory
+  (`outputRootOf`); a delivery package is still made in the current output directory.
+- **Pruning and `fae clean` leave the versions of another output directory alone** (same cause, found while fixing it).
+  They counted its drafts towards the ones to keep and marked them not present, although their files stayed on disk.
+- The other two findings are false positives (P19-1, P19-2; evidence in `docs/reviews/GRAPHIFY_LEDGER.md`).
+
+### Part VI clean-up: code nothing calls
+
+- The stages a run can stop after are listed once: `prepare.ts` uses `canStopAfter` of `lifecycle.ts` (W18 in
+  `docs/architecture/CROSS_STAGE_WEAKNESSES.md`). `--shot` without a stop is refused as before.
+- Removed, because nothing in the code, tests, scripts, docs, CI or configuration used them: `tryUpdateRecordsSync`,
+  `isScriptApproved`, `timelineOf`, the version-1 `FrameManifest` type, `knownFingerprints`, `linearToSrgb`,
+  `lookArtifactKey`, `scaleDeviation`, `smoothScalar` and `wallRotY`. No behaviour changes.
+
 ### Part VI documentation package (work package 11)
 
 Stage III Part VI (global stage 4): the packages on the integration branch that had no entry here yet (WP1, X14, X17,
@@ -329,6 +487,50 @@ X18, X19 and the draft of X20), and the documentation package itself.
   [PART6_DECISIONS.md](docs/engine-evaluation/PART6_DECISIONS.md) (P6-O3) say so, and so do the comments of
   `config/render.json` (`$comment`, which the parsed configuration drops) and of `RenderConfig.frames`; ADR-037's
   amendment lists the eight intermediates' full sha256 values.
+- **The streamed Three.js encode uses the arguments of the encode from kept frames (render 2.6.1,
+  [ADR-037](docs/production/adr/ADR-037-frame-persistence.md), amendment 2026-12-21).** The first way forward of the
+  activation record above: `deterministicIntermediateArgs` (`src/lib/media/encode-frames.ts`) gives the x264
+  arguments of both Three.js encodes (`INTERMEDIATE_ARGS` with x264's threaded lookahead off and, on an AVX-512 CPU,
+  its AVX-512 code off); `renderShot` streams with it and `encodeShotFromFrames` uses it by default. Cycles, its grade
+  stage and `colorcheck` keep their arguments. The bytes of a streamed Three.js intermediate change on an AVX-512 CPU
+  (before, they depended on what x264's memory held); the frames and the shot keys do not, so cached intermediates
+  stay. Regression test: `tests/shot-render-frames.test.ts` ("--frames none streams with the arguments of the encode
+  from kept frames"), which fails on the old `renderShot`. `tests/ffmpeg-pipe.test.ts` encodes its reference with the
+  same arguments (with the old reference it failed under two of three heap fills). The activation check had not been
+  run again on this code when this was written, and `frames.persist` stayed `none`; the next bullet records the second
+  attempt, which switched every tier on.
+- **Kept frames are on at every tier (WP11 item 2, second attempt,
+  [ADR-037](docs/production/adr/ADR-037-frame-persistence.md), amendment 2026-12-21).** `frames.persist` in
+  `config/render.json` is `png` for draft, preview, high and final, and brief §8.1 (frames → encode as the default) is
+  PASS for all four Three.js tiers: a Three.js shot keeps its frames as PNG files, is encoded from them, and they are
+  released once it verified (`retain: until-shot-verified`, unchanged). `--frames none` streams for one run and is
+  recorded as the `frames-none` downgrade. Measured at `a52000f` (render 2.6.1) on scratch copies, 38 runs: at every
+  tier the `--frames png` intermediate of ARCHIVE 001 S07, 002 S01 and 003 S01 has the sha256 of the streamed one (draft
+  `84db4ef5…`, `1463ad23…`, `6d2c51f6…`; preview `498ee675…`, `5e1f64f9…`, `6e55855a…`; high `bb7226b1…`, `5d11161e…`,
+  `02e07cdb…`; final `52002cc9…`, `492c18ba…`, `65a3e497…`; the full values are in the amendment). Overhead on ARCHIVE
+  001: draft +3.7 % and preview −3.9 % (median of three interleaved runs per mode, within the 5 % rule), final +4.8 %
+  (two pairs), high +12.0 % (one pair at unequal load; ARCHIVE 002 and 003 +3.5 % and +3.3 %); the design sets no limit
+  for high and final. Kept sets per 102-frame shot: 28 to 51 MB at draft, 61 to 111 MB at preview, 128 to 243 MB at
+  high, 218 to 420 MB at final, 83 to 90 % of the disk admission bound at most; the bound and `reserveMB` (2048) are
+  unchanged, and every Three.js job is now admitted against the disk. After the flip, renders without `--frames` at
+  draft and preview kept their frames and gave `84db4ef5…` and `498ee675…`. The schema defaults in `src/core/config.ts`
+  stay `none`, so a configuration without the `frames` block still streams. Preview and high are not resume-capable
+  (`FRAME_RESUME_CAPABLE`, unchanged): an interrupted shot there renders again from frame 0; draft and final resume from
+  the last recorded frame. Shot keys are unchanged (the key gate's output equals its reference); the run record's
+  `renderConfig.hash` changes with the setting. Tests pin the shipped setting and its effects:
+  `tests/pipeline-seams.test.ts`, `tests/estimate-disk.test.ts`, `tests/shot-render-frames.test.ts`,
+  `tests/render-stage.test.ts`, `tests/preflight.test.ts`, `tests/register-stage.test.ts`. With this the activation of
+  frame persistence is no longer among what is still to come (the first bullet of this section), and these earlier
+  statements that frame persistence stays off describe the state before this change and no longer hold: the first
+  activation bullet above ("no tier is switched on"), the end of the render 2.6.1 bullet above, "Frame persistence
+  stays off by default" in "Kept frames: the encode no longer depends on x264's uninitialized memory", "off by default"
+  and "`none` on every quality tier" in the "Kept frames (WP4)" bullet of "Stage III Part VI: production orchestration
+  (work packages 2 to 10)", and the "Off by default" bullet of "Stage III Part VI: what stays off, and what this release
+  does not include yet" below. Documentation: [CONFIGURATION.md](docs/CONFIGURATION.md),
+  [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), [PART6_DECISIONS.md](docs/engine-evaluation/PART6_DECISIONS.md) and
+  the production README (P6-O3: the retention stays the recommended `until-shot-verified` until the owner decides),
+  ADR-043 and ADR-044 (dated notes), the asset strategy, the render engine document, the roadmap, the README and the
+  production-manager and quality-control skills.
 
 ### Graphify findings: lifecycle states, recurrence, coverage, verification and metrics
 

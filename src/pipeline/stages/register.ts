@@ -11,12 +11,11 @@
  * its downgrades. `render-config.json` and `render-report.json` are mandatory in the version directory: the run
  * journal is lost with the container, so without them the version would carry a hash and nothing it is the hash of.
  * The film registered is the film the compose stage validated: its SHA-256 is carried in the run context (and kept in
- * the journal's validation.json). An editing master made beside the film is named in the version's limitations; the
- * version directory does not hold it yet (the catalogue has no input for it).
+ * the journal's validation.json). An editing master made beside the film is registered with it (ADR-042).
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { recordedPath } from '../../core/paths.js';
+import { recordedPath, withoutLocalPaths } from '../../core/paths.js';
 import { probe } from '../../lib/media/ffmpeg.js';
 import { PermanentError, type EngineVersion } from '../cache.js';
 import { registerVersion, storedPath, type CatalogueEntry, type RegisterInput } from '../catalogue.js';
@@ -48,7 +47,7 @@ function shotsOf(ctx: RunContext): CatalogueEntry['shots'] {
         id: s.id,
         environment: s.environment.template,
         backend: st.backend ?? 'threejs',
-        ...(st.fallback ? { fallback: st.fallback } : {}),
+        ...(st.fallback ? { fallback: withoutLocalPaths(st.fallback) } : {}), // it can name the Blenders tried
         frames: st.frames,
         key: st.key,
         intermediateSha256: st.sha256 ?? (fs.existsSync(file) ? fileSha256(file) : 'unknown'),
@@ -125,12 +124,6 @@ export async function registerStage(ctx: RunContext): Promise<NonNullable<Histor
   const loudness = report.checks.find((c) => c.id === 'loudness')?.data?.integrated;
   const cycles = Object.values(ctx.state.shots[opts.quality] ?? {}).find((s) => s.backend === 'cycles' && s.cycles?.blender);
   const downgrades = ctx.renderConfig ? noteDowngrades(ctx) : (entry.downgrades ?? []);
-  // the editing master beside the film (not in the version directory: the catalogue has no input for it yet)
-  const master = composed.master
-    ? [
-        `Editing master ${composed.master.preset} made beside the film (${storedPath(composed.master.file)}, sha256 ${composed.master.sha256}); it is not in the version directory, and the next compose of this film replaces or removes it.`,
-      ]
-    : [];
   const input: RegisterInput = {
     project: projectId,
     title: spec.title,
@@ -170,12 +163,13 @@ export async function registerStage(ctx: RunContext): Promise<NonNullable<Histor
         ...(spec.delivery?.color ? { color: spec.delivery.color } : {}),
       },
     },
+    ...(composed.master ? { master: { file: composed.master.file, sha256: composed.master.sha256, validation: composed.master.validation } } : {}),
     captions: finalFile.replace(/\.mp4$/, '.srt'),
     qcDir: dirs.qc,
     runDir: journalDir,
     posterAt: spec.delivery?.poster?.at,
     states,
-    limitations: [...limitationsOf(made, report.checks, states, true), ...master],
+    limitations: limitationsOf(made, report.checks, states, true),
     retention: { frames: shots.length && Object.values(ctx.state.shots[opts.quality] ?? {}).some((s) => s.frameSet?.mode === 'png') ? 'kept' : 'deleted' },
   };
   const v = await registerVersion(input);

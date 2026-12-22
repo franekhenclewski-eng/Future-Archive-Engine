@@ -112,13 +112,20 @@ const thisRunner = (): DirLockOwner => ((globalThis as unknown as Record<symbol,
  * (staleDirLock): another kernel boot, or in this PID namespace its pid gone or now a process started at another time
  * (a pid reused after a reboot or a wrap-around: `process.kill(pid, 0)` alone took such a job for running for ever).
  * This thread's own jobs are running. A job claimed by an older version (no runner recorded), or by a runner of
- * another host, is judged by its pid alone, as before.
+ * another host, is judged by its pid alone, as before. A runner of this host in another PID namespace (a container that
+ * was restarted, or one still running beside this one) cannot be checked: its job stays running, never run twice, and
+ * `queue run` names it (jobsOfOtherRunners).
  */
 function runnerEnded(j: QueueJob): boolean {
   const r = j.runner;
   if (!r || r.host !== os.hostname()) return !alive(j.pid);
   if (r.token === thisRunner().token) return false;
   return staleDirLock(r);
+}
+
+/** The jobs recorded running by a runner other than this thread: live elsewhere, or ended where it cannot be told from here. */
+export function jobsOfOtherRunners(): QueueJob[] {
+  return readQueue().filter((j) => j.status === 'running' && j.runner?.token !== thisRunner().token);
 }
 
 /** The history entry of a project's run, as production.json records it now (undefined: no such run, or no record). */

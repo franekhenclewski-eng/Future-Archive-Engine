@@ -1,6 +1,6 @@
 # Deformation engine (Stage III Parts III–V, opt-in)
 
-**Purpose.** FAE's own character deformation layer for generated bodies: Blender-compatible linear and dual
+**Purpose.** FAE's own character deformation layer for generated bodies: linear and dual
 quaternion skinning on CPU, a hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned
 corrective stack (tension relaxation, skin contact, and experimental pose-space correctives interpolated by RBF) with
 per-corrective diagnostics, out-of-range detection, deformation fingerprints, a result store and the deformation
@@ -98,6 +98,12 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   plain skinning without correctives and zero correction in the bind pose, and the pose-space model (reproduces its
   training correction, survives a file round trip bit-equal, bad files refused, model content in the fingerprint);
   synthetic geometry, no output needed.
+- `tests/deformation-skinning.test.ts` (32; helpers in `tests/deformation-skinning-fixture.ts`): what the header of
+  `skinning.ts` promises, item by item, on random rigs with rotation, scale, shear and float32 noise, against slow
+  reference versions of the published formulas; the nearest rotation against an independent iteration; determinism,
+  no NaN, unused slots, opposite signs, half turns; less than 50 ms of processor time for a whole body. One of the 32 compares every stored
+  rig export with Blender's positions (LBS within 0.001 mm, DQS within 0.05 mm and within 0.003 mm of what Blender's own
+  two results differ by); it is SKIPPED where no rig export exists (CI).
 - `tests/deformation-temporal.test.ts` (6): the default stack ids, versions and options; on a pressed-sheet fixture
   the largest per-step change of `skin-contact` 2.0.0 falls as the sampling gets finer while 1.0.0 keeps a jump, and
   the same for `tension-relax` on a hinge fixture; v2 correctives are bit-for-bit repeatable and pinned to recorded
@@ -121,12 +127,24 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   outside the measured range, and a run refused rather than reported as corrected.
 - `tests/deformation-broadphase.test.ts`: the grid broad phase of `selfIntersectingPairs` returns exactly the
   brute-force pairs, with and without a vertex filter.
-- `tests/deformation-c10.test.ts` (3): on a real rig export, DQS within 0.01 mm of Blender, the C10 mirror against
-  Blender's measures, and the corrected `sit` pose passing C10 with the production rule. SKIPPED where no rig export
-  exists in `output/_deformation/` (CI).
+- `tests/deformation-c10.test.ts` (3): on the real rig export of one named body, bench-01-athletic-tall, DQS within
+  0.01 mm of Blender (per body in [ADR-016](../deformation/adr/ADR-016-skinning.md)), the C10 mirror against Blender's
+  measures, and the corrected `sit` pose passing C10 with the production rule. SKIPPED where that rig export does not
+  exist in `output/_deformation/` (CI).
 
 ## Changelog
 
+- 0.5.0, contract 2.0.0 — Stage III Part VI: the skinning functions (`skinLinear`, `boneDualQuaternions`,
+  `skinDualQuaternion`, `vertexRotations` and the rotation helpers behind them) written again from the published method,
+  independent of any other implementation; `SKINNING_VERSION` 2.0.0. The bone's rotation is the one nearest to its deform
+  matrix, everything else in the matrix acts first, about the bone's own joint, and signs are taken against the influence
+  with the largest weight. A vertex with one influence lands where its bone's matrix puts it. DQS positions move by at
+  most 0.023 mm; the distance from Blender's is 0.0007 to 0.0078 mm on 14 of 16 rig exports, 0.0121 and 0.0227 mm on
+  the other two, almost all of it between Blender's own two results
+  ([ADR-016](../deformation/adr/ADR-016-skinning.md), amendment). No C10 check of the mirror changes; C5 in the Part II gate
+  is 89 of 91 ([PART2_INTEGRATION.md](../deformation/PART2_INTEGRATION.md)). Contract 2.0.0 because the exported type
+  `BoneDualQuaternions` has other fields (`count`, `rigid`, `stretch`); no other engine reads it, and `motion` and
+  `character-detail` now depend on `^2.0.0`. Every stored run gets a new fingerprint.
 - 0.4.0, contract 1.4.0 — Stage III Rounds F and G (additive; the engine version stays 0.4.0 because it is hashed into
   every configuration fingerprint, and no existing configuration changes: a test pins the default's fingerprint). Round G:
   experimental corrective `skin-contact` 2.1.0, by version only and never the default: 2.0.0 with head vertices

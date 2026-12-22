@@ -50,10 +50,22 @@ For the film's bytes in a version:
 |---|---|---|
 | any production | `projects/<id>/catalogue.json` (through `projectDir`, so `FAE_PROJECTS_DIR` applies) | committed |
 | a protected production (`PROTECTED_PRODUCTIONS`) | `output/<id>/catalogue.local.json`, the same schema | no |
+| its approved finals | `projects/<id>/catalogue.json` as well (`approvedFinals`) | committed |
 
-A run of a protected production therefore never adds a tracked file to its directory. Whether those productions get a
-committed catalogue is owner decision P6-O2; until it is taken the local file is used, and `fae catalogue` labels it
-`local`. A catalogue holds hashes and paths only, about 3–5 KB per version. Every stored path is relative to the output
+A run of a protected production therefore never adds a tracked file to its directory: its drafts, previews and finals in
+review stay in the local file, and `fae catalogue` labels it `local`. When one of its finals is approved, that entry is
+written to `projects/<id>/catalogue.json` too, in the same update (atomically, under the record lock, before the local
+file), so the approved version's hash is in git and outlives the container. The committed file holds nothing but finals
+that were approved, those a later approval superseded included, and changes only with them: an approval, or a delivery,
+receipt or confirmation of one. `readCatalogue` reads both files, and either can be the older one (an earlier commit
+checked out, a container that had less). A version both have is read with nothing lost that either records: the status,
+its history and the approval come from the file with the longer history; every delivery of either is there, each as the
+file that records its retrieval further has it (`failed` last; of two in one state, the later one), because a receipt or
+a confirmation changes a delivery in place. The rest is the local file's. Decided on 2026-12-22 as P6-O2 recommended
+([../../engine-evaluation/PART6_DECISIONS.md](../../engine-evaluation/PART6_DECISIONS.md)), together with its other two
+answers: a preview and a poster are derived for those films and stay outside git, and the films never carry `fae_*` MP4
+tags (the validator refuses the opt-in). No approval was made for this decision: no protected production has a committed
+catalogue yet. A catalogue holds hashes and paths only, about 3–5 KB per version. Every stored path is relative to the output
 directory with `/` separators (`storedPath`, `resolveStoredPath`, which refuses an absolute path, a backslash, a drive
 letter or `..`: a committed file may come from anywhere), and nothing in an entry names a local directory.
 
@@ -123,7 +135,7 @@ validation (ADR-039) and QC has run. The record lock is never held while files a
 1. **Under the lock** (milliseconds): the number is reserved and written at once. It is the highest of `nextVersion`,
    every entry's version plus one, every directory in `outputs/` plus one and every version `production.json` names plus
    one, so a number is never used twice, even after a directory, an entry or a whole catalogue was lost (the local
-   catalogue of a protected production goes with `output/`; its record stays). A run registers once, and only a run id
+   catalogue of a protected production goes with `output/`; its record and its approved finals stay). A run registers once, and only a run id
    that is a plain name (letters, digits, `.`, `_`, `-`, no `..`): the id names the temporary directory.
 2. **Without the lock**: the version is built in `outputs/v<NNNN>-<quality>.tmp-<runId>/`, every file made read-only,
    and the directory renamed to `outputs/v<NNNN>-<quality>/`. A directory of that name is never overwritten
@@ -144,14 +156,15 @@ The version directory is flat, and its `manifest.json` (schema `fae.output/1`) h
 | `<id>-v<NNNN>-<quality>.srt` | its captions (a copy), when there are any |
 | `<id>-v<NNNN>-preview.mp4` | the preview, half the film's size (`preview-h264@1.0.0`) |
 | `<id>-v<NNNN>-poster.png` | the poster, one full-size frame (`poster@1.0.0`) |
+| `<id>-v<NNNN>-master.mov` | the editing master (`master-prores@1.0.0`), when the run made one (ADR-042): a hard link, like the film |
 | `qc-report.json`, `qc-report.md` | the run's QC report as the version holds it: the film named by its file name here (`<id>-v<NNNN>-<quality>.mp4`), each preview by its file name, no local directory in any other text of the report (a check's detail or data, a key of its data included) or the Markdown, and another file named by the film's path with more after it (`<film>.partial`) left as it is (`writePackagedQcReport`, since X19 O4; before, copies with the film's absolute local path) |
 | `contact-sheet.jpg`, `thumbnail.jpg`, `waveform.png` | copies of the run's QC previews, those present |
-| `render-report.json`, `render-config.json` | copies from the run's journal, when present |
-| `validation.json` | the validations of the film, the preview and the poster |
+| `render-report.json`, `render-config.json`, `characters.json` | the records of the run's journal, when present, with no local directory in any text (the reason a shot fell back from Cycles names the Blenders tried, which can be in a home directory); `characters.json`: how the run's characters were prepared, ADR-045 |
+| `validation.json` | the validations of the film, the preview, the poster and the master |
 | `manifest.json` | the version, run, quality, spec hash, engine, encoder, downgrades, the four states, the limitations and every file with its SHA-256 and size |
 
-**The film is linked, everything else is copied.** The compose stage always writes a new file and renames it over the
-working copy, so the version keeps its inode when a later run replaces the working copy (measured: see "Evidence").
+**The film and its master are linked, everything else is copied.** The compose stage always writes a new file and renames
+it over the working copy, so the version keeps its inode when a later run replaces the working copy (measured: see "Evidence").
 A hard link shares its inode with every other link, so:
 
 - every file of a version is made read-only (`chmod a-w`); the mode belongs to the inode, so it also protects the
@@ -271,7 +284,7 @@ output/<id>/
   qc/                                   the last run's QC files
   outputs/v0007-final/                  an immutable version (flat, read-only, verifiable by verifyDelivery)
   outputs/v0007-final.tmp-<runId>/      a version being built (an orphan after a crash)
-  catalogue.local.json                  the catalogue of a protected production
+  catalogue.local.json                  the catalogue of a protected production (its approved finals are committed too)
   history/<quality>/<runId>/            the draft history: read, no longer written
 ```
 
@@ -286,7 +299,11 @@ output/<id>/
   a directory inside the checkout, so neither output directory marks the other's versions not present (X19 O5; before,
   it looked in this run's output directory only and flipped their `present` flags). A root recorded as
   `$FAE_OUTPUT_DIR` names whichever directory the variable names now: such versions are still looked for in this run's.
-  `fae deliver`, `fae approve` and the pruning resolve a version in this run's output directory.
+  `fae approve` and `fae deliver` look for a version in the same place as `verify`; the package of a delivery is made
+  in this run's output directory. The pruning and `fae clean` handle only the versions registered in this run's output
+  directory: they neither count nor change those of another one, which prunes its own. (Before the fix of P19-3, in the
+  Graphify ledger, these four resolved every version in this run's directory: `approve` and `deliver` refused a version
+  that `verify` had just found, and the pruning marked another directory's drafts not present while their files stayed.)
 - The extra disk of a version is the preview, the poster and the copied reports; the film costs nothing while the
   working copy or another version links it, and its full size afterwards. Finals accumulate until a person removes them.
 - The version directories live in `output/`, which does not survive the container. The catalogue then lists versions
@@ -300,10 +317,19 @@ output/<id>/
   that appeared between the two succeeds on POSIX; a non-empty one is refused. Only another process writing into
   `outputs/` by hand can create that case: version numbers are reserved under the lock.
 - Windows is not supported: hard links and the locks rely on POSIX behaviour.
-- `fae retitle --rename` (the identity commands) moves `projects/<id>/` and `output/<id>/` with the catalogue in them,
-  whose `project`, entry ids and output paths still name the old id: the catalogue of the new id is then refused on
-  read, and its paths no longer resolve. Renaming a production with versions is not supported until the identity
-  commands rewrite the catalogue or refuse the rename.
+- `fae retitle --rename` refuses a production whose catalogue has a version, and moves nothing: entries are immutable,
+  and their ids, their paths, the version directories and the deliveries made of them name the old id. Retitle it
+  without `--rename`: the id stays and the title changes. (A directory not named after its spec's id, such as a copy, can
+  still be moved to that id: its versions name it already.) A production without versions is renamed holding its run lock
+  and its record lock. A run in progress refuses the rename, also one started with another `FAE_OUTPUT_DIR`: its lock is
+  in that directory, so it is told by its `running` entry in `production.json` and its process (`runsInProgress`). A run
+  on another machine that shares the project directory, or in another PID namespace, cannot be told that way and is not
+  refused. A step that fails (a write, a move across file systems) is undone with those before it. A process killed in
+  between undoes nothing, but the files are written before anything is moved, so running the command again finishes it,
+  also between the last two steps, the moves of `output/<id>` and of `projects/<id>`: an output directory already under
+  the new name counts as moved when its `state.json` names the old id, and is refused as another production's otherwise.
+  The state of a renamed production is read under its new id (`loadState`). (Until 2026-12-22 the rename moved a
+  production with versions too, and its catalogue was then refused on read.)
 - The register stage compares the film with the validated one only through the run journal (above). Carrying the
   SHA-256 in the run context belongs to the compose stage's package.
 
@@ -311,8 +337,8 @@ output/<id>/
 
 - `tests/catalogue.test.ts`: the transition table; allocation under two processes; the publish that never
   overwrites; the link fallbacks; the crash gap and the orphan; immutable-field refusals that write nothing; pruning and
-  pinning; verification of changed, writable and missing files; the protected productions' local catalogue; the
-  invariants of every committed catalogue; backfill; deliveries, receipts and confirmations; the commands. Added by
+  pinning; verification of changed, writable and missing files; the protected productions' local catalogue, and their
+  approved finals committed on approval and by nothing else (2026-12-22); the invariants of every committed catalogue; backfill; deliveries, receipts and confirmations; the commands. Added by
   the package's review, each failing on the code before its fix: a run id that is not a plain name refused before
   anything is made or removed; versions appended out of order ending as in order; numbering after every version the
   record names when the catalogue was lost; a backfilled approval kept on its version when a later final run follows;

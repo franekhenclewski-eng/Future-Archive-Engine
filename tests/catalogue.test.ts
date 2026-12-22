@@ -25,6 +25,7 @@ import {
   OUTPUT_MANIFEST_SCHEMA,
   VERSION_TRANSITIONS,
   VersionExistsError,
+  approvedFinals,
   approveVersion,
   assertCatalogueChange,
   backfill,
@@ -62,6 +63,7 @@ import {
   type RegisterInput,
 } from '../src/pipeline/catalogue.js';
 import { DIR_LOCK_FILE, processStart } from '../src/pipeline/dir-lock.js';
+import { planClean } from '../src/pipeline/clean.js';
 import { DRAFT_HISTORY_KEEP } from '../src/pipeline/draft-history.js';
 import type { FilmFacts } from '../src/pipeline/derive.js';
 import { verifyDelivery } from '../src/pipeline/deliver.js';
@@ -640,16 +642,42 @@ describe('registerVersion', () => {
     expect(JSON.parse(fs.readFileSync(path.join(v.dir, 'manifest.json'), 'utf8')).missing).toEqual(v.entry.missing);
   }, 60_000);
 
-  it('includes the run’s render report and render configuration when the run has them', async () => {
+  it('includes the run’s render report, render configuration and character record when the run has them', async () => {
     const runDir = path.join(outDir(ID).runs, 'run-x');
     fs.mkdirSync(runDir, { recursive: true });
     const none = await register({ runDir });
-    expect(none.entry.outputs.some((o) => o.kind === 'render-report' || o.kind === 'render-config')).toBe(false);
+    const RUN_KINDS = ['characters', 'render-config', 'render-report'];
+    expect(none.entry.outputs.some((o) => RUN_KINDS.includes(o.kind))).toBe(false);
     fs.writeFileSync(path.join(runDir, 'render-report.json'), '{"shots":[]}');
     fs.writeFileSync(path.join(runDir, 'render-config.json'), '{"version":"1"}');
-    const both = await register({ runDir });
-    expect(both.entry.outputs.filter((o) => o.kind === 'render-report' || o.kind === 'render-config').map((o) => path.basename(o.path))).toEqual(['render-config.json', 'render-report.json']);
-    expect(verifyDelivery(both.dir).problems).toEqual([]);
+    // Regression (VER-5): the character record of the run stayed in runs/, which is lost with the container
+    fs.writeFileSync(path.join(runDir, 'characters.json'), '{"contracts":[]}');
+    const all = await register({ runDir });
+    expect(all.entry.outputs.filter((o) => RUN_KINDS.includes(o.kind)).map((o) => path.basename(o.path))).toEqual(['characters.json', 'render-config.json', 'render-report.json']);
+    expect(verifyDelivery(all.dir).problems).toEqual([]);
+  }, 60_000);
+
+  // Regression (review of VER-5): the run's records went into the version, and from it into a delivery package, as the
+  // run wrote them, with the home directory in the reason a shot fell back from Cycles ("tried: <home>/tools/blender")
+  it('holds no local directory in the run’s records either', async () => {
+    const home = path.join(root, 'home', 'someone');
+    vi.stubEnv('HOME', home);
+    const runDir = path.join(outDir(ID).runs, 'run-x');
+    fs.mkdirSync(runDir, { recursive: true });
+    const reason = (at: string) => `no usable Blender ≥ 4.2.0 (tried: ${at}/tools/blender (FAE_BLENDER): does not exist; /usr/bin/blender: 3.0.1)`;
+    const characters = (at: string, out: string) => ({
+      substitutions: [{ kind: 'backend-fallback', cast: 'mara', shots: ['S01'], requested: 'cycles', used: 'threejs', reason: reason(at) }],
+      models: { [`${out}/${ID}/models/mara.glb`]: ['first line\n' + at, 1, null, true] },
+    });
+    const report = (at: string) => ({ shots: [{ id: 'S01', fallback: reason(at) }] });
+    fs.writeFileSync(path.join(runDir, 'characters.json'), JSON.stringify(characters(home, path.join(root, 'output'))));
+    fs.writeFileSync(path.join(runDir, 'render-report.json'), JSON.stringify(report(home)));
+    const v = await register({ runDir });
+    for (const f of fs.readdirSync(v.dir).filter((n) => n.endsWith('.json'))) expect(fs.readFileSync(path.join(v.dir, f), 'utf8'), f).not.toContain(root);
+    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(v.dir, f), 'utf8'));
+    expect(read('characters.json')).toEqual(characters('~', '$FAE_OUTPUT_DIR')); // nothing else changed
+    expect(read('render-report.json')).toEqual(report('~'));
+    expect(verifyDelivery(v.dir).problems).toEqual([]);
   }, 60_000);
 });
 
@@ -696,24 +724,155 @@ describe('a protected production', () => {
     expect((await register()).entry.version).toBe(2);
   }, 60_000);
 
-  it('every protected production of the repository has no tracked catalogue.json', () => {
-    expect(PROTECTED_PRODUCTIONS.length).toBeGreaterThanOrEqual(3);
-    for (const id of PROTECTED_PRODUCTIONS) expect(fs.existsSync(path.join(REPO, 'projects', id, 'catalogue.json')), id).toBe(false);
-  });
+  /** what the project directory of the protected production holds in catalogue.json, byte for byte (undefined: no file) */
+  const committed = () => {
+    const f = path.join(projectDir(PROTECTED), 'catalogue.json');
+    return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : undefined;
+  };
+  const versionsOf = (c: CatalogueFile | undefined) => c?.entries.map((e) => `v${e.version} ${e.quality} ${e.status}`);
+  const approve = (version: number) => updateCatalogue(PROTECTED, (c) => void approveVersion(c, version, { by: 'desk', at: AT, hash: filmOf(versionOf(c, version)!)!.sha256 }));
+
+  // P6-O2 (c): its versions stay out of git, and an approved final is committed (before, nothing of the approval but
+  // production.json's hash outlived the container)
+  it('commits its approved finals when one is approved, and only them', async () => {
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    await register({ project: PROTECTED, quality: 'final' }); // v1
+    await register({ project: PROTECTED, quality: 'draft' }); // v2
+    expect(committed()).toBeUndefined(); // no run writes it
+    await approve(1);
+    expect(committed(), 'the approved final is committed').toBeDefined();
+    const first = parseCatalogue(committed()!, PROTECTED);
+    expect(versionsOf(first)).toEqual(['v1 final approved']);
+    expect(first.entries[0]).toEqual(versionOf(readCatalogue(PROTECTED)!, 1));
+    expect(first.entries[0].approval).toMatchObject({ by: 'desk', hash: filmOf(first.entries[0])!.sha256 });
+    expect(checkCatalogue(first)).toEqual([]);
+    // later versions and what is recorded about them change nothing there, until another final is approved
+    const bytes = committed();
+    await register({ project: PROTECTED, quality: 'draft' }); // v3
+    await register({ project: PROTECTED, quality: 'final', source: otherFilm }); // v4
+    await recordDelivery(PROTECTED, 3, { transport: 'local', manifestSha256: 'm'.repeat(64), files: [], location: {} });
+    expect(committed()).toBe(bytes);
+    await approve(4);
+    expect(versionsOf(parseCatalogue(committed()!, PROTECTED))).toEqual(['v1 final superseded', 'v4 final approved']);
+    // a delivery of an approved version is part of its entry
+    await recordDelivery(PROTECTED, 4, { transport: 'local', manifestSha256: 'm'.repeat(64), files: [], location: {} });
+    expect(parseCatalogue(committed()!, PROTECTED).entries[1].deliveries).toHaveLength(1);
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v2 draft superseded', 'v3 draft review', 'v4 final approved']);
+    // a new container: the approved finals are still known, a new version is numbered after them, and git sees no change
+    const kept = committed();
+    fs.rmSync(outDir(PROTECTED).base, { recursive: true, force: true });
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v4 final approved']);
+    expect((await register({ project: PROTECTED, quality: 'draft' })).entry.version).toBe(5);
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v4 final approved', 'v5 draft review']);
+    expect(committed()).toBe(kept);
+    // any other production commits its whole catalogue, as before
+    await register();
+    expect(versionsOf(parseCatalogue(fs.readFileSync(path.join(projectDir(ID), 'catalogue.json'), 'utf8'), ID))).toEqual(['v1 draft review']);
+  }, 60_000);
+
+  it('reads a version both files have from the one that records more of it', async () => {
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    await register({ project: PROTECTED, quality: 'final' }); // v1
+    await approve(1);
+    const local = fs.readFileSync(catalogueFile(PROTECTED), 'utf8');
+    const older = committed()!;
+    await register({ project: PROTECTED, quality: 'final', source: otherFilm }); // v2
+    await approve(2);
+    // the local catalogue of a container that had only v1, with what another one committed since
+    const newer = fs.readFileSync(catalogueFile(PROTECTED), 'utf8');
+    fs.writeFileSync(catalogueFile(PROTECTED), local);
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v2 final approved']);
+    expect(checkCatalogue(readCatalogue(PROTECTED)!)).toEqual([]);
+    // the other way round: an older commit is checked out
+    fs.writeFileSync(catalogueFile(PROTECTED), newer);
+    fs.writeFileSync(path.join(projectDir(PROTECTED), 'catalogue.json'), older);
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v2 final approved']);
+  }, 60_000);
+
+  // Regression (review of OD-4): a receipt or a confirmation changes a delivery in place, so the two files recorded
+  // equally much of the version, the committed one won, and the next write of any kind put it over the local one
+  it('keeps every delivery of a version both files have, each with the retrieval recorded further', async () => {
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    await register({ project: PROTECTED, quality: 'final' });
+    await approve(1);
+    const film = { path: 'film.mp4', sha256: 'f'.repeat(64), bytes: 1 };
+    const deliver = () => recordDelivery(PROTECTED, 1, { transport: 'outbox', target: 'claude-file', manifestSha256: 'm'.repeat(64), files: [film], location: {}, retrieval: { state: 'staged' } });
+    const files = [catalogueFile(PROTECTED), path.join(projectDir(PROTECTED), 'catalogue.json')];
+    /** both files as they are now, and one of them put back so: a commit checked out again, or a container that had less */
+    const saved = () => files.map((f) => fs.readFileSync(f, 'utf8'));
+    const putBack = (which: 'local' | 'committed', from: string[]) => fs.writeFileSync(files[which === 'local' ? 0 : 1], from[which === 'local' ? 0 : 1]);
+    const retrievals = (c = readCatalogue(PROTECTED)!) => c.entries[0].deliveries.map((d) => `${d.id} ${d.retrieval.state} ${d.retrieval.evidence ?? ''}`.trim());
+    const inLocalFile = () => retrievals(parseCatalogue(fs.readFileSync(files[0], 'utf8'), PROTECTED));
+
+    // a receipt here, and the commit as it was before it
+    const first = await deliver();
+    const staged = saved();
+    await recordReceipt(PROTECTED, 1, first.id, { sentSha256: film.sha256, evidence: 'sent', at: '2026-01-03T00:00:00.000Z' });
+    const sent = saved();
+    const receipt = `${first.id} sent film.mp4 (${'f'.repeat(12)}): sent`;
+    putBack('committed', staged);
+    expect(retrievals()).toEqual([receipt]);
+    await register({ project: PROTECTED, quality: 'draft' }); // any later write
+    expect(inLocalFile()).toEqual([receipt]);
+
+    // a second receipt leaves the state as it is: the later one counts, whichever file has it
+    await recordReceipt(PROTECTED, 1, first.id, { sentSha256: film.sha256, evidence: 'sent again', at: '2026-01-04T00:00:00.000Z' });
+    const twice = retrievals();
+    expect(twice[0]).toContain('sent again');
+    const again = saved();
+    for (const which of ['local', 'committed'] as const) {
+      putBack(which, sent);
+      expect(retrievals(), which).toEqual(twice);
+      putBack(which, again);
+    }
+
+    // a second delivery committed elsewhere, and a confirmation of the first one here: each file lacks one of the two
+    const second = await deliver();
+    const elsewhere = saved();
+    putBack('local', again);
+    putBack('committed', again);
+    await confirmRetrieval(PROTECTED, 1, first.id, { by: 'desk', note: 'played it' });
+    putBack('committed', elsewhere);
+    const states = () => retrievals().map((r) => r.split(' ').slice(0, 2));
+    expect(states()).toEqual([
+      [first.id, 'user-confirmed'],
+      [second.id, 'staged'],
+    ]);
+
+    // a failed retrieval stays failed, whatever the other file says
+    const confirmed = saved();
+    await recordReceipt(PROTECTED, 1, second.id, { state: 'failed', note: 'the file did not open' });
+    putBack('committed', confirmed);
+    expect(states().map(([, state]) => state)).toEqual(['user-confirmed', 'failed']);
+    expect(checkCatalogue(readCatalogue(PROTECTED)!)).toEqual([]);
+  }, 60_000);
+
+  it('fae clean: without the local catalogue no version directory is an orphan, although an approved final is committed', async () => {
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    fs.writeFileSync(path.join(projectDir(PROTECTED), 'project.json'), JSON.stringify({ ...fx.spec, id: PROTECTED }, null, 2));
+    await register({ project: PROTECTED, quality: 'final' }); // v1
+    await approve(1);
+    await register({ project: PROTECTED, quality: 'draft' }); // v2
+    fs.rmSync(catalogueFile(PROTECTED));
+    const plan = await planClean(PROTECTED, { categories: new Set(['versions']) });
+    expect(plan.remove).toEqual([]);
+    expect(plan.keep.find((i) => i.rel === 'outputs/v0002-draft')?.reason).toMatch(/has no catalogue \(no catalogue\.local\.json\), so a pinned version cannot be told from an orphan/);
+  }, 60_000);
 });
 
 describe('the committed catalogues', () => {
   it('every catalogue.json in projects/ and testbeds/ parses, holds its invariants and names no local path', () => {
     let productions = 0;
-    const found: string[] = [];
+    expect(PROTECTED_PRODUCTIONS.length).toBeGreaterThanOrEqual(3);
     for (const tree of ['projects', 'testbeds'])
       for (const id of fs.readdirSync(path.join(REPO, tree))) {
         if (!fs.existsSync(path.join(REPO, tree, id, 'project.json'))) continue;
         productions++;
         const file = path.join(REPO, tree, id, 'catalogue.json');
         if (!fs.existsSync(file)) continue;
-        found.push(`${tree}/${id}`);
         const c = parseCatalogue(fs.readFileSync(file, 'utf8'), id, file);
+        // a protected production commits nothing but its approved finals
+        if (localCatalogue(id)) expect(c, file).toEqual(approvedFinals(c));
         expect(checkCatalogue(c), file).toEqual([]);
         for (const e of c.entries) {
           for (const o of e.outputs) expect(() => resolveStoredPath(o.path), `${file} v${e.version} ${o.path}`).not.toThrow();
@@ -725,7 +884,6 @@ describe('the committed catalogues', () => {
         expect(JSON.stringify(c, null, 2) + '\n', file).toBe(fs.readFileSync(file, 'utf8'));
       }
     expect(productions).toBeGreaterThanOrEqual(3);
-    expect(found.filter((f) => (PROTECTED_PRODUCTIONS as readonly string[]).includes(f.split('/')[1]))).toEqual([]);
   });
 });
 
@@ -964,6 +1122,29 @@ describe('pruning', () => {
     expect((await pruneVersionBytes(ID, { keep: 1 })).sort()).toEqual([5, 6, 7, 8]); // a smaller budget: still never the pinned
     expect(fs.readdirSync(outDir(ID).outputs).sort()).toEqual([1, 2, 9].map((n) => versionDirName(n, 'draft')));
   }, 120_000);
+
+  // Regression (Graphify review of 3c4d82f, pull request 19, the same cause in the pruning): the drafts of another output
+  // directory on the same projects tree were counted and marked not present, while their files stayed on disk.
+  it('prunes the versions of this output directory alone: those registered in another keep their bytes and their flags', async () => {
+    const checkout = paths.root;
+    paths.root = root;
+    try {
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out-repeat'));
+      await register(); // v1
+      await register(); // v2
+      const there = outDir(ID).outputs;
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+      await register(); // v3
+      await register(); // v4
+      expect(await pruneVersionBytes(ID, { keep: 1 })).toEqual([3]);
+      const present = Object.fromEntries(cat().entries.map((e) => [e.version, e.outputs.every((o) => o.present)]));
+      expect(present).toEqual({ 1: true, 2: true, 3: false, 4: true });
+      expect(fs.readdirSync(there).sort()).toEqual([1, 2].map((n) => versionDirName(n, 'draft')));
+      expect(fs.readdirSync(outDir(ID).outputs)).toEqual([versionDirName(4, 'draft')]);
+    } finally {
+      paths.root = checkout;
+    }
+  }, 60_000);
 
   it('never prunes a final: finals are archived', async () => {
     for (let v = 1; v <= 7; v++) expect((await register({ quality: 'final' })).pruned).toEqual([]);

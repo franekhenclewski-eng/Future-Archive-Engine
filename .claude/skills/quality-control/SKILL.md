@@ -28,17 +28,15 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 then copies them into the film's catalogue version (`output/<id>/outputs/v<NNNN>-<quality>/qc-report.json`, …) with
 `render-config.json`, the settings the run used (production-manager skill). The version's (and every delivery
 package's) `qc-report.json` and `qc-report.md` name the film by its file name in that folder and the previews by theirs,
-never by a local path, and hold no local directory elsewhere (a check's detail or data); `qc/report.json` keeps the
-absolute paths.
+never by a local path, and hold no local directory elsewhere (a check's detail or data); `qc/report.json` names the film
+as records do (relative to the checkout, or `$FAE_OUTPUT_DIR/…`) and keeps the local paths of its previews.
 
 Before a run, `npm run fae -- preflight <id>` lists what the run would refuse or warn about; its `resume.frames` and
 `resume.stale` items say which kept frames each shot would reuse and which it would discard because an input changed.
 A check of the code, not of a film: `npm run verify -- --quick` (inner loop) or `npm run verify` (end of a stage, in
 the background); its local, CI and Graphify verdicts are separate, and it never checks Graphify. CI has no Blender, so
-the Blender tests skip there: `npx tsx scripts/blender-validation.mjs` makes the artefacts they read and runs the six
-gated files and the C10 measures (docs/production/BLENDER_VALIDATION.md); `tests/cycles-abort-blender.test.ts`,
-`tests/character-production-blender.test.ts` and `tests/character-sequence-blender.test.ts` are not in it and run under
-vitest where Blender and the MakeHuman assets are installed.
+the Blender tests skip there: `npx tsx scripts/blender-validation.mjs` makes the artefacts they read and runs every
+gated file and the C10 measures (docs/production/BLENDER_VALIDATION.md).
 
 ## The checks and what to do when they fail
 
@@ -64,7 +62,7 @@ vitest where Blender and the MakeHuman assets are installed.
 | `framing` | runtime projection of every character at 25/50/75 % against its framing intent (`characters[n].framing`: required — the default —, optional, offscreen): a close or reaction shot with no visible face, or a required character never in frame, is a **blocking** WARN; required but rarely visible, an offscreen character in view, a head always behind set dressing WARN. `fae framing <id>` runs the same check before rendering | camera target/position, character placement (`Stage` tables for drafts) |
 | `story` | the story critique (causality, tension, ending, narration ↔ picture); errors FAIL | see story-architect |
 | `audio-dead-air` | no stretch below −55 dBFS longer than 1 s, except the climax breath (**blocking**) | missing ambience bed, a cue cut too early |
-| `downgrades` | what the run used that is not what was asked for (`render-config.json`): PASS when nothing, or only the tier (a draft is a draft); otherwise WARN naming each, **blocking** at final for `backend-fallback`, `narration-scratch` and `audio-none` (`DOWNGRADES_BLOCKING_AT_FINAL`) | the cause the WARN names: switch Cycles on or accept Three.js, a production voice, a soundtrack |
+| `downgrades` | what the run used that is not what was asked for (`render-config.json`): PASS when nothing, or only the tier (a draft is a draft); otherwise WARN naming each, **blocking** at final for `backend-fallback`, `narration-scratch` and `audio-none` (`DOWNGRADES_BLOCKING_AT_FINAL`) | the cause the WARN names: switch Cycles on or accept Three.js, a production voice, a soundtrack; `frames-none` (non-blocking) only follows `--frames none`, since `config/render.json` keeps Three.js frames at every tier |
 | `faststart`, `colour`, `metadata` | the file as its preset and the spec declare it (moov before mdat; colour tags; metadata tags): never blocking, PASS when the file matches, WARN on a mismatch or when the check was not run (nothing to compare with, or not asked for) | the detail names what differs (`validateVideo` in `src/engines/qc/video.ts`): the encode preset or the spec's delivery block |
 | `foot-contact` | the feet of every shot with characters, from the measurement its renderer recorded: drift ≤ 5 mm, penetration ≤ 2 mm, lift ≤ 3 mm, IK error ≤ 5 mm, no discontinuity, no unexplained lock loss. FAIL (**blocking**) over a limit or when a shot has no measurement; WARN, not blocking, for ARCHIVE 001–003, which are pinned to legacy locomotion | render the named shots again; if a value is still over its limit, fix the cause in the plan or the renderer. Never change a limit, a step length or a speed to pass, and never report the ARCHIVE warning as a pass (docs/FOOT_CONTACT.md) |
 | `character-contract` | the run's character preparation (`runs/<runId>/characters.json`): PASS listing each contract, its state and every substitution; FAIL when the record holds a refusal | the cast member's identity or body request (character-animation skill) |

@@ -18,7 +18,19 @@ import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { outDir, resolveRecordedPath } from '../../core/paths.js';
 import type { ProductionSpec } from '../../core/schema.js';
 import { validateSpec } from '../../engines/story/index.js';
-import { approveVersion, checkedChange, filmOf, parseVersion, readCatalogue, resolveStoredPath, versionOf, versionTag, type CatalogueEntry, type CatalogueFile } from '../../pipeline/catalogue.js';
+import {
+  approveVersion,
+  checkedChange,
+  filmOf,
+  parseVersion,
+  readCatalogue,
+  outputRootOf,
+  resolveStoredPath,
+  versionOf,
+  versionTag,
+  type CatalogueEntry,
+  type CatalogueFile,
+} from '../../pipeline/catalogue.js';
 import { tryDirLockSync } from '../../pipeline/dir-lock.js';
 import { CommandNotAllowedError, assertCommandAllowed, assertVersionCommandAllowed, productionPhase } from '../../pipeline/lifecycle.js';
 import { fileSha256, loadRecord, loadSpec, markInterruptedRuns, scriptHash, updateRecordsSync, type Approval, type ProductionRecord } from '../../pipeline/production.js';
@@ -108,8 +120,9 @@ function assertApprovable(e: CatalogueEntry, record: ProductionRecord, spec: Pro
   const review = [...(record.reviews ?? [])].reverse().find((r) => r.hash === film.sha256);
   if (review?.state === 'changes-requested') throw new Error(`the creative review of this film requested changes (${review.by}: ${review.note ?? 'no note'}): produce a new version first`);
   if (film.validation?.ok !== true) throw new Error(`${v} has no passing validation of its film${film.validation ? ` (failed: ${film.validation.failed.join(', ')})` : ''}: it cannot be approved`);
-  // the bytes on disk are the registered film (hashed outside the record lock: a film is large)
-  const file = resolveStoredPath(film.path);
+  // the bytes on disk are the registered film, in the output directory the version was registered in (as `fae catalogue
+  // verify` looks for it), hashed outside the record lock: a film is large
+  const file = resolveStoredPath(film.path, outputRootOf(e));
   if (!fs.existsSync(file)) throw new Error(`the film of ${v} is not present (${film.path}: pruned, or made in another container): it cannot be approved`);
   if (fileSha256(file) !== film.sha256) throw new Error(`the film of ${v} changed since it was registered (${film.path}): it cannot be approved (fae catalogue verify ${e.project})`);
 }

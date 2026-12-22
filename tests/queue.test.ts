@@ -343,4 +343,32 @@ describe('queue lifecycle', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  // Regression (LC-10 of the deep review of pull request 7, checked again at 3027035): a runner of this host in another
+  // PID namespace (a container restarted with its output/) cannot be checked, so its job stays recorded running, and
+  // `queue run` said "queue empty": nothing told that the job was stuck, or how to settle it.
+  it('queue run names the jobs still recorded running by another runner, and how to settle them, instead of "queue empty"', async () => {
+    const stuck = await enqueue('p-a', 'draft');
+    await claimNext();
+    const jobs = readQueue();
+    const boot = bootId();
+    jobs[0].pid = 999_999;
+    jobs[0].runner = { pid: 999_999, host: os.hostname(), token: crypto.randomUUID(), since: '2026-12-01T00:00:00.000Z', pidNs: 'pid:[1]', ...(boot ? { boot } : {}) };
+    fs.writeFileSync(path.join(out, 'queue.json'), JSON.stringify(jobs));
+    const { command } = await import('../src/cli/commands/queue.js');
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')));
+    const run = () => command.run({ cmd: 'queue', positional: ['run'], flags: new Set(), options: new Map() });
+    await run();
+    expect(readQueue()).toMatchObject([{ id: stuck.id, status: 'running', attempts: 1 }]); // never taken from a runner that may be live
+    const said = lines.join('\n');
+    expect(said).not.toContain('queue empty');
+    expect(said).toContain(`${stuck.id} (p-a, draft): still recorded running by pid 999999 on ${os.hostname()} since 2026-12-01T00:00:00.000Z`);
+    expect(said).toContain(`fae queue cancel ${stuck.id}`);
+    // once it is cancelled, the queue is empty
+    await cancelJob(stuck.id, 'tester');
+    lines.length = 0;
+    await run();
+    expect(lines).toEqual(['queue empty']);
+  });
 });

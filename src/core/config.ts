@@ -76,9 +76,10 @@ export const RenderConfig = z.object({
    * Frame persistence (docs/production/adr/ADR-044-pipeline-seams.md): whether a Three.js shot keeps its frames as
    * PNG files before the encode (`png`) or pipes them straight into ffmpeg (`none`, the behaviour before Part VI), per
    * run quality; how long kept frames stay; and the disk reserve kept free while they are written. Cycles always keeps
-   * its frames. Every tier is `none`: the WP11 activation check passed at no tier
-   * (docs/production/adr/ADR-037-frame-persistence.md, amendment 2026-12-20); a file without the block parses to these
-   * defaults.
+   * its frames. The committed config/render.json sets every tier to `png` (the WP11 activation check passed at draft,
+   * preview, high and final: docs/production/adr/ADR-037-frame-persistence.md, amendment 2026-12-21). The defaults
+   * here stay `none`: they apply only to a file without the block (or a tier it leaves out), which is a configuration
+   * written before Part VI, and such a file keeps streaming, as it did, instead of starting to keep frames on disk.
    */
   frames: z
     .object({

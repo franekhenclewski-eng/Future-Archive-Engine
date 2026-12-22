@@ -1,9 +1,10 @@
 # Stage III Part VI (global stage 4) owner decisions: P6-O1 to P6-O3
 
 Three decisions of Stage III Part VI (global stage 4) belong to the owner, and one more question is the owner's to
-record in the security audit. **All of them are open (owner) on 2026-12-20.** Nothing in the repository records any of
-them as answered. Until each one is taken, the code keeps the behaviour named in its "until decided" line, and nothing
-that waits on it is switched on.
+record in the security audit. All of them were open on 2026-12-20. **P6-O2 was taken on 2026-12-22 as recommended**, by
+the working session under the owner's instruction of that day; the others are open (owner), and nothing in the
+repository records any of them as answered by the owner. Until an open one is taken, the code keeps the behaviour named
+in its "until decided" line, and nothing that waits on it is switched on.
 
 Each entry gives the question, the plan's recommendation, what the code does today (with the file that does it) and
 what waits on the answer. The recommendation is not a decision. When the owner decides, record the date and the answer
@@ -12,7 +13,7 @@ under the entry, then change the code in a separate, reviewed pull request.
 | id | question | recommendation | state |
 |---|---|---|---|
 | P6-O1 | GPL tools used only as separate executables; HEVC | confirm the policy; keep HEVC opt-in after confirmation | open (owner) |
-| P6-O2 | derived files, MP4 tags and a committed catalogue for ARCHIVE 001–003 | (a) yes, outside git; (b) no, sidecar only; (c) yes once a final is approved | open (owner) |
+| P6-O2 | derived files, MP4 tags and a committed catalogue for ARCHIVE 001–003 | (a) yes, outside git; (b) no, sidecar only; (c) yes once a final is approved | decided 2026-12-22 as recommended |
 | P6-O3 | default frame retention at final quality | `until-shot-verified` | open (owner) |
 | security O5, O8 | films in public CI artifacts; unreleased material in a public repository | no film in a public artifact until decided | open (owner) |
 
@@ -52,15 +53,18 @@ way.
 - (c) Until answered, the untracked `output/<id>/catalogue.local.json` is used. Then yes, once a final is approved, so
   that the approved version's hash is in git.
 
-**Until decided.**
-- Their versions are recorded in `output/<id>/catalogue.local.json`, which `fae catalogue show` marks "local
-  catalogue: kept out of git" (`localCatalogue` in `src/pipeline/catalogue.ts`;
-  [ADR-040](../production/adr/ADR-040-output-catalogue.md)). That file does not survive the container.
-- `fae catalogue backfill` refuses them ("is a protected production: its catalogue is not backfilled").
-- Their specs do not opt in to the `fae_*` tags.
+**Decision (2026-12-22): as recommended, all three.** Taken under the owner's instruction of 2026-12-22 to close every
+open item with full autonomy; the owner did not answer this question itself, and can still change the answer.
+- (a) `register` derives a preview and a poster for them as for any production; they stay in `output/`, outside git.
+- (b) No `fae_*` tags: the validator refuses the opt-in for them (`src/engines/story/validate.ts`).
+- (c) Their versions are recorded in the untracked `output/<id>/catalogue.local.json`. When a final is approved, its
+  entry is also written to `projects/<id>/catalogue.json`, to be committed; that file holds nothing but finals that were
+  approved (`approvedFinals` in `src/pipeline/catalogue.ts`;
+  [ADR-040](../production/adr/ADR-040-output-catalogue.md)). No run writes it.
+- `fae catalogue backfill` still refuses them ("is a protected production: its catalogue is not backfilled").
 
-**What waits on it.** Only what `register` derives and writes when the owner produces an ARCHIVE film. No ARCHIVE
-production is run by an agent.
+No approval was made for this decision, and no ARCHIVE production is run by an agent: none has a committed catalogue
+yet.
 
 ## P6-O3. Default frame retention at final quality
 
@@ -72,17 +76,21 @@ production is run by an agent.
 **Recommendation.** `until-shot-verified`.
 
 **Until decided.**
-- `config/render.json` sets `frames.persist` to `none` for every tier, so frames are piped into the encoder and not
-  kept.
+- `config/render.json` sets `frames.persist` to `png` for every tier since 2026-12-21 (the WP11 activation), so
+  Three.js frames are kept while a shot renders and encoded from files.
 - `frames.retain` is `until-shot-verified`, the schema's default (`src/core/config.ts`;
   [ADR-037](../production/adr/ADR-037-frame-persistence.md),
   [ADR-043](../production/adr/ADR-043-resources-retention.md)).
-- One run can keep its frames with `--frames png`.
+- One run can stream its frames instead with `--frames none` (recorded as a downgrade).
 
-**What waits on it.** The retention value used when frame persistence is activated for a tier. Work package 11 ran
-the frame gates and measured the activation, and switched no tier on: the intermediate of kept frames did not equal
-the streamed one (the frames are the same; the two encodes use different x264 arguments on an AVX-512 CPU). What would
-let a tier pass is in [ADR-037](../production/adr/ADR-037-frame-persistence.md), amendment 2026-12-20.
+**What waits on it.** The retention value of the activated tiers. Work package 11 ran the frame gates and measured
+the activation twice. The first attempt switched no tier on: the intermediate of kept frames did not equal the
+streamed one (the frames were the same; the two encodes used different x264 arguments on an AVX-512 CPU;
+[ADR-037](../production/adr/ADR-037-frame-persistence.md), amendment 2026-12-20). Render 2.6.1 gave the streamed
+encode the arguments of the encode from kept frames, and the second attempt passed at draft, preview, high and final on
+ARCHIVE 001, 002 and 003, so every tier keeps its frames since 2026-12-21 (ADR-037, amendment 2026-12-21) with the
+recommended retention, `until-shot-verified`, which stays in force until the owner decides. The measured kept sets
+were 218 to 420 MB per 102-frame shot at final.
 
 ## Owner action: films in public CI artifacts (security O5 and O8)
 
@@ -97,7 +105,30 @@ the answers as security owner actions O5 (public artifacts) and O8 (what should 
 - The film in the T-github-artifact test is therefore BLOCKED (public repository)
   ([ADR-041](../production/adr/ADR-041-delivery-transports.md),
   [../production/SCENARIO_H.md](../production/SCENARIO_H.md)).
-- The older `draft-film` job still uploads its scratch-narration draft film until O5 is decided.
+- The older `draft-film` job uploads its QC report only (since 2026-12-22; `tests/ci-workflow.test.ts` refuses an
+  upload of a film outside the private-repository step).
+
+## Dependency updates of pull requests 11 to 14
+
+**Who decided, and when.** On 2026-12-22 the owner instructed the working session to leave nothing of this stage
+unresolved and gave it full autonomy for that. The session took this decision under that instruction; the owner did
+not judge the single updates.
+
+**Decision.** The four Dependabot updates are not taken, and the pull requests are closed without merging (11 on
+2026-12-20, the others on 2026-12-22). The reasons are the measurements in
+[../DEPENDENCIES.md](../DEPENDENCIES.md#upgrades-deliberately-not-taken-as-of-this-release):
+
+- `playwright` stays at 1.63.0, the version of the Chromium build that cloud sessions have (pull request 11);
+- `typescript` stays at 5.9.3: 7.0.2 fails the typecheck (pull request 12);
+- `opentype.js` stays at 1.3.4: with 2.0.2 the fonts do not load and the caption layout changes (pull request 13);
+- `@types/node` stays at the Node 22 types: the 26 types accept calls that Node 22 does not have (pull request 14).
+
+**What it means for the review findings.** The findings on these pull requests (P11-1, P12-1, P12-2, P13-1, P13-2,
+P14-1 and P14-2 in [../reviews/GRAPHIFY_LEDGER.md](../reviews/GRAPHIFY_LEDGER.md)) are true of the closed heads and
+never reached `main`. They are not fixed; they are settled by not taking the updates.
+
+**When to look again.** A later major version is adopted in a change of its own, with the check that the row of
+DEPENDENCIES.md asks for.
 
 ## Not an owner decision
 

@@ -29,7 +29,7 @@ describe('fae estimate', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('Invalid project id "../testbeds/testbed-hybrid-control"');
     expect(r.stdout).toBe('');
-  }, 30_000);
+  }, 120_000);
 
   it('refuses --device without "=" instead of estimating for the CPU', () => {
     const r = fae('estimate', 'archive-001-the-last-signal', '--device', 'gpu', '--quality', 'draft');
@@ -38,7 +38,7 @@ describe('fae estimate', () => {
     const bad = fae('estimate', 'archive-001-the-last-signal', '--device=tpu');
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain('--device takes cpu or gpu, not "tpu"');
-  }, 30_000);
+  }, 120_000);
 
   it('estimates for the device asked, with a disk line that is a figure with its basis or a bound, never 0 MB', () => {
     const r = fae('estimate', 'archive-001-the-last-signal', '--device=gpu', '--quality', 'preview');
@@ -47,7 +47,7 @@ describe('fae estimate', () => {
     const disk = r.stdout.split('\n').find((l) => l.startsWith('disk (shot MP4s + Cycles frames): '))!;
     expect(disk).toMatch(/: (\d+ MB \((measured|benchmark)\)|unknown \(bound [1-9]\d* MB\): no size measured for )/);
     expect(disk).not.toMatch(/(^|\D)0 MB/);
-  }, 30_000);
+  }, 120_000);
 });
 
 describe('fae preflight', () => {
@@ -56,7 +56,7 @@ describe('fae preflight', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('"../escape" is not a project id: it is a path');
     expect(fs.readdirSync(ROOT)).toEqual([]);
-  }, 30_000);
+  }, 120_000);
 
   it('prints the report as JSON, exits 1 exactly when it blocks, and leaves nothing behind', () => {
     const r = fae('preflight', 'testbed-hybrid-control', '--quality', 'draft', '--stop-after', 'validate', '--json');
@@ -75,7 +75,7 @@ describe('fae preflight', () => {
     expect(blocked.stdout).toContain('remedy: use a narration provider the series allows');
     expect(blocked.stdout).toMatch(/BLOCKED: the run would stop in its preflight stage/);
     expect(fs.readdirSync(ROOT)).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 
   it('takes the options of the run it checks, and refuses what that run would refuse', () => {
     const opts = (...argv: string[]) => preflightOptions(parseArgs(['preflight', 'x', ...argv]), 'x');

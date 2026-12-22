@@ -135,7 +135,9 @@ parser both use.
   their threads, posted on 2026-12-18, use them. P16-n are the findings of pull request 16, numbered the same way; our
   comment on that pull request uses them. P17-n are the findings of pull request 17, numbered the same way; our
   comment on that pull request uses them. P18-n are the findings of pull request 18, numbered by this ledger in the
-  order of Graphify's reviews and of each review's list; our comment on that pull request uses them.
+  order of Graphify's reviews and of each review's list; our comment on that pull request uses them. P19-n are the
+  findings of pull request 19, numbered the same way; our comment on that pull request uses them. P23-n are the
+  findings of pull request 23, numbered the same way; our replies in their threads use them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
@@ -147,7 +149,8 @@ parser both use.
   quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`; those in
   review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull requests 11 to 14,
   as they read at `f13564f`; those of pull request 16, as they read at `274657e`; those of pull request 17, as they read
-  at `2c2bb85`; those of pull request 18, as they read at `beb086d` (review 4: at `229c526`). A probe test kept in a scratch copy, not committed, is named as such.
+  at `2c2bb85`; those of pull request 18, as they read at `beb086d` (review 4: at `229c526`);
+  those of pull request 19, as they read at `54055b8`. A probe test kept in a scratch copy, not committed, is named as such.
 - **Thread**: the inline review thread (`r…`), the pull request comment that classified a summary finding, the pull
   request description that recorded the outcome, or "summary only" when the finding was only in Graphify's summary
   and no reply answered it.
@@ -175,12 +178,13 @@ each `Later:` note in order, the latest deciding, and then each `State:` note th
 
 ## Scope
 
-- The reviews of pull requests 1 to 18: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
+- The reviews of pull requests 1 to 23: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
   `9aa19c5`) and reviews 1 to 7 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`, `0a66ef9`,
-  `12505af`);
+  `12505af`) and review 1 of PR #19 (`3c4d82f`), which arrived after its merge (see its section), and the reviews of
+  PR #20 to PR #23;
   "Metrics" below counts their findings and rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
@@ -200,29 +204,29 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 60; coverage complete 7, partial 25, unknown 28; status completed 44, unfinished 16 |
+| Reviews recorded | 66; coverage complete 11, partial 27, unknown 28; status completed 50, unfinished 16 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 242 = 226 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 205 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 159: 112 real defects, 41 false claims, 6 unconfirmed |
-| Decided claims that held | 112 of 153 (73 %) |
-| Claims by state | DETECTED 6, TRIAGED 10, FIXED 23, VERIFIED 79, FALSE_POSITIVE 41 |
-| Rows by state | DETECTED 6, TRIAGED 10, FIXED 27, VERIFIED 86, FALSE_POSITIVE 76 |
-| Open | 16 claims, 16 rows, 40 findings as Graphify counted them |
-| New in pull request 18 | 17 claims (17 rows) |
+| Findings as Graphify counted them | 250 = 234 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 213 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 166: 115 real defects, 45 false claims, 6 unconfirmed |
+| Decided claims that held | 115 of 160 (72 %) |
+| Claims by state | DETECTED 6, TRIAGED 2, FIXED 24, VERIFIED 81, ACCEPTED_RISK 8, FALSE_POSITIVE 45 |
+| Rows by state | DETECTED 6, TRIAGED 2, FIXED 28, VERIFIED 88, ACCEPTED_RISK 8, FALSE_POSITIVE 81 |
+| Open | 8 claims, 8 rows, 29 findings as Graphify counted them |
+| New in pull request 23 | 5 claims (5 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 79 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 10 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 14 claims, and 9 cleanup claims with no test that fails before the cleanup |
-| False positives | 41 claims (76 rows) |
-| Repeat rows, not counted again | 46 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 30, SIMILAR_DIFFERENT_CAUSE 3 |
+| Verified fixes | 81 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 12 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Fixed, not verified | 14 claims, and 10 cleanup claims with no test that fails before the cleanup |
+| False positives | 45 claims (81 rows) |
+| Repeat rows, not counted again | 47 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 5 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 928 of 5348 (17 %) in 34 reviews |
-| Outstanding high-risk (P0, P1) | open 2, accepted 0; open with unknown severity 7 |
-| Evidence of rows | test 114, test-missing 0, test-file 29, typecheck 4, probe 24, none 34 |
+| Files inspected, where a review gives both counts | 1096 of 5560 (20 %) in 40 reviews |
+| Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 7 |
+| Evidence of rows | test 120, test-missing 0, test-file 29, typecheck 4, probe 26, none 34 |
 
-- Open high-risk: P13-2, R8-P1-production-447.
-- Accepted risks: none.
+- Open high-risk: R8-P1-production-447.
+- Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
 - Fixed, not verified: P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
@@ -244,7 +248,7 @@ with it.
 | Claim (own words) | Where | Raised as | Classification | Why it does not hold | Pinning test | Relation |
 |---|---|---|---|---|---|---|
 | A background process that stays in the command's own process group and holds its output makes `run` wait for it (for ever with no limit; until the limit, then `timedOut`, with one) | `scripts/lib/verify-run.mjs`, `run` (`afterExit`) | R16-4, P15-1, P15-9 | FALSE_POSITIVE (P15-1 checked at `abe5aa0`; P15-9 also DUPLICATE of P15-1, checked at `dfce8ea`) | Such a process is part of the command: what it writes later is the command's output, and while it runs the command has not finished. With no limit `run` waits for it, as Node's `close` event does; with one, the limit ends the whole group and the result says `timedOut`. Only a process that left the group is not waited for (the one-second grace of `af42a6d`). | `tests/verify.test.ts` "a command that exits while a process of its own group holds the output waits for that process, and the limit ends it" | same claim |
-| A path next to a space is not redacted, because the `String.raw` boundary class is read as a backslash and an `s` | `src/core/paths.ts`, `BEFORE` / `AFTER` | G7-13, G7-21, G7-25, G7-26, G7-27, G7-31, G7-32, G7-38, G7-45, G7-46, R14-7, R14-3 (R14-6 reads `\x1b` the same wrong way) | FALSE_POSITIVE (each repeat also DUPLICATE of the earlier ones) | `String.raw` keeps a backslash and an `s`, which `new RegExp` reads as the whitespace class; the real function redacts paths before and after a space at each reviewed commit. | `tests/local-paths.test.ts` "writes the home directory as ~" and "writes the checkout as `.`, wherever it appears in a tool message" | same claim |
+| A path next to a space is not redacted, because the `String.raw` boundary class is read as a backslash and an `s` | `src/core/paths.ts`, `BEFORE` / `AFTER` / `PATH_START` | G7-13, G7-21, G7-25, G7-26, G7-27, G7-31, G7-32, G7-38, G7-45, G7-46, R14-7, R14-3, P19-2 (R14-6 reads `\x1b` the same wrong way) | FALSE_POSITIVE (each repeat also DUPLICATE of the earlier ones) | `String.raw` keeps a backslash and an `s`, which `new RegExp` reads as the whitespace class; the real function redacts paths before and after a space at each reviewed commit. | `tests/local-paths.test.ts` "writes the home directory as ~" and "writes the checkout as `.`, wherever it appears in a tool message" | same claim |
 | `redact` misses a path at a space, quote, full stop or JSON escape, because its boundary pattern is mis-escaped | `scripts/lib/verify-steps.mjs`, `redact` | G7-20, G7-33, G7-34, G7-36, G7-43, G7-44 | FALSE_POSITIVE as to the cause; G7-33 also had a real symptom in the JSON report (fixed in `99a6250`) | The pattern comes from a normal string literal whose doubled backslashes become one, so the classes mean what they should; the real `redact` redacts each example. | `tests/verify.test.ts` "redacts the repository and home paths, longest first, only at path boundaries" | same claim |
 | Two machines with the same host name (`vm`) take over each other's live run lock because their boot ids differ | `src/pipeline/dir-lock.ts`, `fromAnotherBoot` / `staleDirLock` | C-21, PR7-3, S11-1, R12-3, R13-1, R16-5 | FALSE_POSITIVE (PR7-3 also DUPLICATE of C-21, classified at `1ec0dc8`; R16-5 also DUPLICATE of C-21, checked at `162e088`) | The lock contract tells hosts apart by host name and requires machines that share a directory to have different ones; within it the boot rule only takes the lock of a machine that has booted since. | `tests/dir-lock-boot.test.ts` "counts an owner of this host name from another boot as ended, even with a live pid and start time" | same claim |
 | A browser close that fails in the render retry handler hides the render error and ends the retries | `src/pipeline/stages/render.ts`, `renderOne` | G7-17, R12-5 | FALSE_POSITIVE (R12-5 also DUPLICATE of G7-17) | `RuntimeSession.close()` catches the browser's rejection, so it never rejects. | `tests/runtime-session.test.ts` "resolves when the browser's close rejects (a browser that has crashed or is already closed)" | same claim |
@@ -267,6 +271,142 @@ with it.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" | same claim |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" | same claim |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" | separate defects |
+
+## Pull request 23
+
+Stage III Part VI (global stage 4), close-out batch 1: records and versions, media and Blender processes, light rigs that
+stay inside the room, the skinning functions of the deformation engine written again, and the CI package installs.
+
+### Review 2 of `94140eb`
+
+Reviewed SHA `94140eb6e9681612e38e5c065a960bf0748a4ab9`, requested in our comment 7958102160 on 2026-12-22 at 16:08 UTC
+and complete at 16:12 UTC. No inline review; summary review 6463440591, rewritten for this commit (its `commit_id` still
+names `e67657f`): "Nothing blocking", 5/5, "No confirmed bugs in the 4 changed files reviewed"; check run 157810366280
+("Graphify", success): 5/5, "Looks safe to merge", "No issues reported", high impact. Graphify looked for new problems
+only in what was pushed since `e67657f`: 4 of 4 changed files inspected, 73 changed files that were unchanged since then
+not reviewed again, 67 non-source files not reviewed, and 5 earlier findings not re-checked. So its "no issues" says
+nothing about the 73 files, and it did not confirm the answers to P23-1 to P23-5; those rest on our own evidence below.
+Tests were not run by Graphify and the changed code had no formal proof (it notes a behaviour change in one function). CI
+on this head passed in both runs. No findings.
+
+Coverage: status completed; scope incremental since `e67657f`; changed 4; inspected 4; not inspected 0; non-source 67; complete no; findings 0; re-checked unknown; not re-checked 5; re-raised none; source check run 157810366280, summary review 6463440591 (as posted for `94140eb`), Graphify coverage flag incomplete.
+
+### Review 1 of `e67657f`
+
+Reviewed SHA `e67657f18fc9b1807c59183a578ec02b52cf003c`, submitted on 2026-12-22 at 15:54 UTC and complete at 15:56 UTC.
+Summary review 6463440591 with four inline threads (review 6463458684); check run 157795527046 ("Graphify", success):
+3/5, "Review before merging", high impact. It inspected 76 of 76 changed source files; 67 files that are not source code
+were not reviewed, tests were not run and no changed code was formally proven. Graphify reported 5 findings (5 P2 bugs in
+the check run, one of them preexisting; four "Risk" and one "Nit" in the summary review). CI on this head failed for a
+reason of its own: `tests/stage-numbering.test.ts` refused the headers of two deformation tests, corrected in the commit
+that fixes P23-1. Test titles of this review are quoted as they read at `1b6d109`.
+
+Coverage: status completed; scope whole; changed 76; inspected 76; not inspected 0; non-source 67; complete yes; findings 5 (5 P2 bugs, 1 of them preexisting); re-checked unknown; not re-checked unknown; re-raised none; source check run 157795527046, summary review 6463440591, ledger prose (scope as the first review of the pull request, and re-raised), Graphify coverage flag complete.
+
+Severity: P23-1 P2, P23-2 P2, P23-3 P2, P23-4 P2, P23-5 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P23-1 | `src/pipeline/dir-lock.ts`:440, `withDirLock` | `withDirLock` takes the option `movedTo` and ignores it, so a run that renames the directory it locked leaves the lock in the new place | STILL_OPEN; SIMILAR to G7-19 State: VERIFIED at `cfa270f` (`tests/dir-lock.test.ts` "releases the lock where the run moved the directory, whichever variant takes it" fails at `e67657f`) | Reproduced: a run under `withDirLock` that renames its directory leaves `.run.lock` in the new one. No command was affected: the two callers that pass `movedTo` use the synchronous variants, which release it there. Every variant now releases through one function; fixed in `1b6d109`. `tests/dir-lock.test.ts` "releases the lock where the run moved the directory, whichever variant takes it" fails on the old code Later, at `cfa270f`: that test, run by `npm run graphify -- verify`, fails at `e67657f` (the lock file is still in the moved directory) and passes here | [r5019939724](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019939724) | yes |
+| P23-2 | `src/pipeline/dir-lock.ts`:201, `staleDirLock` | On a host with no kernel boot id and no readable process start time (macOS), a lock left before a reboot whose pid now belongs to another live process is waited for instead of taken over | STILL_OPEN; SIMILAR to C14, R13-1, R6 and C-9 State: ACCEPTED_RISK at `1b6d109` (a decision of record: `docs/production/adr/ADR-044-pipeline-seams.md`, "Lock owners and boots") | It holds, and it is the direction chosen on purpose: a boot time is read off the wall clock, so taking it as proof of a reboot let a clock step take a live lock (R12-2). R6, C-9 and R13-1 are about a PID namespace, a zombie and a shared host name. Waiting is safe, and the message names the file to remove. This pull request does not change the behaviour (on `main` the same condition was in `fromAnotherBoot`). `tests/dir-lock-boot.test.ts` "never takes a live holder for one of an earlier boot when only the boot time differs (no kernel boot id, a clock step)" pins it | [r5019940137](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019940137) | yes |
+| P23-3 | `src/core/look/index.ts`:128, `LOOK_PRESETS` | A look whose grade has no 1.1.0 (noir-contrast is named) never gets the rig with its lights inside the room | FALSE_POSITIVE | The premise is wrong: `bleach-bypass`, the grade of noir-contrast, has a 1.1.0. Listed at `e67657f`: each of the seven looks whose rig has a 1.1.0 has a 1.2.0 that uses it, noir-contrast@1.2.0 among them; the other looks use rigs that needed no 1.1.0. The 1.0.0 and 1.1.0 looks keep their rig on purpose, since a published version never changes. `tests/look-rooms.test.ts` "1.2.0 looks are their 1.1.0 with the 1.1.0 rig, and the newest look of every id uses the newest rig" fails if a look is left out | [r5019940157](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019940157) | yes |
+| P23-4 | `src/pipeline/renderer-comparison.ts`:642, `measure` | A reference scene that the run did not fully measure counts as a pass in a property row, while the step summary calls the scene incomplete | FALSE_POSITIVE | `compareToReference` gives a deviation for every region and metric of the reference that the run lacks, and `reference-library check` prints each of them. A probe at `e67657f` (kept in a scratch copy, not committed) with a scene whose face was not measured: the property on the face reads not-run, and only the one on the body, which was measured and is within its limits, reads pass; a property on a region that the reference does not have reads not-run. The step is incomplete because the scene is, so the two do not disagree | summary only | n/a |
+| P23-5 | `src/engines/cycles/blender.ts`:159, `blenderCommand` | A Blender given as a bare program name starts without the parent-death signal, so it can outlive a killed runner | FALSE_POSITIVE | No caller passes a bare name. Every path comes from `findBlender` or from a pinned install directory: `findBlender` refuses an explicit choice that is not an existing file, and joins each `PATH` directory with the name. A probe at `e67657f` (kept in a scratch copy, not committed): `FAE_BLENDER=blender` and `cycles.blender: blender` both give no Blender ("does not exist"), and one found on `PATH` comes back with its directory | [r5019940180](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019940180) | yes |
+
+## Pull request 22
+
+A comment in the deformation engine corrected, the decision on the dependency updates of pull requests 11 to 14 recorded
+(seven findings settled as an accepted risk), and the review of pull request 21 entered here. Merged at head
+`7248dfe2b928e66063738e2c9280ab41cafb2aee` (merge commit `338f63b06b8efc502fc01af9f8bcfaa656c82e03`) after its Graphify
+review and its CI had passed. The review was requested once, for that head (comment 7951019758).
+
+### Review 1 of `7248dfe`
+
+Reviewed SHA `7248dfe2b928e66063738e2c9280ab41cafb2aee`, submitted on 2026-12-22 at 12:36 UTC. Summary review
+6459961842, no inline review; check run 157648440756 ("Graphify", success): 5/5, "looks safe to merge", high impact. It
+inspected 2 of 2 changed source files and not the 2 documents; Graphify's review status marks its coverage complete. The
+comparison base was `89f88db`, the head of `main` at the time. Tests were not run by Graphify and the changed code had no
+formal proof. Its one advisory note is not counted as a finding: ten functions of the deformation engine with many
+callers or callees in the area that the change touches (`deformPose()`, `skinPose()`, `measureC10Pose()` and seven more),
+which the review itself calls "pre-existing, not introduced here". No findings.
+
+Coverage: status completed; scope whole; changed 2; inspected 2; not inspected 0; non-source 2; complete yes; findings 0; re-checked unknown; not re-checked unknown; re-raised none; source check run 157648440756, summary review 6459961842, ledger prose (scope as the first review of the pull request, and re-raised), Graphify coverage flag complete.
+
+## Pull request 21
+
+The tracked half of the clean-up after pull request 20: ten dead exports removed, one list of the stages a run can stop
+after (weakness W18), and three fixes left over from the deep review of pull request 7 (`fae queue run` names the jobs
+that other runners hold; `--force=<shots>` refuses a shot the spec does not have, and an empty list). Merged at head
+`6a4c08474b1fa0384759b2028c02a9183acae83a` (merge commit `89f88db`) after its Graphify review and its CI had passed. The
+review was requested once, for that head (comment 7946862967).
+
+### Review 1 of `6a4c084`
+
+Reviewed SHA `6a4c08474b1fa0384759b2028c02a9183acae83a`, submitted on 2026-12-22 at 10:32 UTC. Summary review
+6457942730, no inline review; check run 157561912091 ("Graphify", success): 5/5, "looks safe to merge", high impact,
+"the investigation completed and reported no issues". It inspected 14 of 14 changed source files and not the 6
+documents; Graphify's review status marks its coverage complete. The comparison base was `9d7e895`, the head of `main`
+at the time. Tests were not run by Graphify and the changed code had no formal proof. Its one advisory note is not
+counted as a finding: ten functions with many callers or callees in the area that the change touches (`validateSpec()`,
+`preflight()`, `renderStage()` and seven more), which the review itself calls "pre-existing, not introduced here". No
+findings.
+
+Coverage: status completed; scope whole; changed 14; inspected 14; not inspected 0; non-source 6; complete yes; findings 0; re-checked unknown; not re-checked unknown; re-raised none; source check run 157561912091, summary review 6457942730, ledger prose (scope as the first review of the pull request, and re-raised), Graphify coverage flag complete.
+
+## Pull request 20
+
+Follow-up to pull request 19: the fix of P19-3 with its regression tests, the records of review 1 of pull request 19,
+and the 80 % disk rule for the clean-up. Merged at head `30270354f2b0bf33d9889bc3907dd6bc299923bc` (merge commit
+`9d7e895`) after its Graphify review and its CI had passed. The review was requested twice, for `1c2cf91` (comment
+7943352378) and for the pushed head (comment 7944939682); it ran once, on the head.
+
+### Review 1 of `3027035`
+
+Reviewed SHA `30270354f2b0bf33d9889bc3907dd6bc299923bc`, submitted on 2026-12-22 at 09:56 UTC. Summary review
+6457373562, no inline review; check run 157541999646 ("Graphify", success): 5/5, "looks safe to merge", high impact,
+"the investigation completed and reported no issues". It inspected 8 of 8 changed source files and not the 5 documents;
+Graphify's review status marks its coverage complete. The comparison base was `23f4012`, the head of `main` at the
+time. Tests were not run by Graphify and the changed code had no formal proof. Two advisory notes are not counted as
+findings: the coupling of `deliverVersion()`, `planClean()` and `pruneVersionBytes()`, which the fix raised by the one
+helper they now share (`registeredHere`, `outputRootOf`), and a document said to name the changed symbol `held`
+(`docs/production/CHARACTER_PIPELINE.md`), where the word is the prefix of the interaction id `held:flashlight` and has
+nothing to do with the local variable of that name. No findings.
+
+Coverage: status completed; scope whole; changed 8; inspected 8; not inspected 0; non-source 5; complete yes; findings 0; re-checked unknown; not re-checked unknown; re-raised none; source check run 157541999646, summary review 6457373562, ledger prose (scope as the first review of the pull request, and re-raised), Graphify coverage flag complete.
+
+## Pull request 19
+
+Stage III Part VI (global stage 4), second intermediate pull request: the WP11 activation, the X19 and X20 evidence,
+scenarios G and H, and the Graphify error management extension. Merged at head
+`3c4d82f895549869d2187bb70520dfe810e01b41` (merge commit `23f4012`) before any Graphify review: at the merge the
+`graphify-labs` check suite on that head had stayed queued with no check run, and the review requests of 2026-12-22
+(comments 7940373635 and 7941248517) had no answer. The owner allowed that one merge without the review
+([comment 7941346088](https://github.com/franekhenclewski-eng/future-archive-engine/pull/19#issuecomment-7941346088));
+the permission does not extend to any later pull request. The review arrived about an hour and a half after that
+comment. It is partial, and one of its three findings is a real defect that `main` has since the merge; the fix is in
+pull request 20.
+
+### Review 1 of `3c4d82f`
+
+Reviewed SHA `3c4d82f895549869d2187bb70520dfe810e01b41`, submitted on 2026-12-22 at 09:04 UTC. Summary review
+6456548844, no inline review; check run 157506144583 ("Graphify", success): 3/5, "review before merging", high impact;
+formal verification 0 of 2 changed functions verified (2 vacuous). The review calls itself "Partly reviewed": it
+inspected 64 of 108 changed source files, 44 were not read (`src/pipeline/preflight.ts` and
+`src/engines/render/host/render-shot.ts` among them), the diffs of 2 were too long to show in full
+(`scripts/lib/graphify-ledger.mjs` and its test), and 108 files that are not source code were not reviewed. Tests were
+not run by Graphify, and its code graph was that of `23f4012`. The coupling hotspots that the check lists are
+pre-existing and not counted as findings. Graphify reported 3 findings (3 P2 bugs in the check run, "Risk" in the
+summary review). Test titles of this review are quoted as they read at `54055b8`.
+
+Coverage: status completed; scope whole; changed 108; inspected 64; not inspected 44; non-source 108; complete no; findings 3 (3 P2 bugs); re-checked unknown; not re-checked unknown; re-raised none; source check run 157506144583, summary review 6456548844, ledger prose (scope as the first review of the pull request, and re-raised).
+
+Severity: P19-1 P2, P19-2 P2, P19-3 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P19-1 | `scripts/lib/graphify-ledger.mjs`:846, `lifecycleProblems` | An `ACCEPTED_RISK` note that names a decision record is accepted without checking that the record is tracked when the caller leaves out `ctx.tracked` | FALSE_POSITIVE | Every caller that decides anything passes the tracked files: `ledgerProblems` builds `{ tracked: files, ...ctx }` from its required `files` argument, and `check` and `report` in `scripts/graphify.mjs` pass `tracked` from `git ls-files`; the comment on `ctx` says that every member is optional, for a pure call without git. A probe at `1c2cf91`, where the file is the same (kept in a scratch copy, not committed): this ledger with a note naming a docs file that does not exist gives one problem through `ledgerProblems` and through `lifecycleProblems` with `tracked`, none only when a caller leaves `tracked` out, which no caller outside the tests does. `tests/graphify-ledger.test.ts` "ACCEPTED_RISK names a decision on this repository or a tracked decision record" | summary only | n/a |
+| P19-2 | `src/core/paths.ts`:276, `PATH_START` | The path-start pattern never matches whitespace or a digit, because `String.raw` is read as keeping a backslash and a letter, so a path after a space is not seen as one | FALSE_POSITIVE; DUPLICATE of G7-13 | `new RegExp` reads the two characters backslash and `s` as the whitespace class, and backslash and `d` as the digit class (Graphify's own doubt: "the pattern was not run"). A probe at `1c2cf91`, where the file is the same: the pattern finds the path in "error at /srv/x/y" at index 9 and none in `s3://bucket/key`. With the pattern changed to what the finding describes (both backslashes doubled), two tests fail: `tests/local-paths.test.ts` "cuts a long word with no path in it, never one with a path: that is left out whole" and "a long token with a slash where no path starts (base64, a URL) keeps its start and its end" | summary only | n/a |
+| P19-3 | `src/pipeline/catalogue.ts`:555, `outputRootOf` | A version registered in another output directory is found by `fae catalogue verify` but cannot be approved or delivered, because those two look in the current output directory | STILL_OPEN State: VERIFIED at `a1762e2` (`tests/deliver-version.test.ts` "delivers a version registered in another output directory of the checkout: its files from there, the package in this one" fails at `1c2cf91`) | Real, and documented as a limit in ADR-040 since `12cf7e3`, which gave only `verify` the recorded directory. The same cause made the pruning and `fae clean` count the versions of another output directory and mark them not present while their files stayed on disk. All four now use the recorded directory: `approve` and `deliver` read the version there, and the pruning and `fae clean` handle only the versions registered in the current one; fixed in `54055b8`. Four regression tests fail on the old code: `tests/approve-version.test.ts` "finds the film in the output directory the version was registered in, and still checks its bytes there", `tests/deliver-version.test.ts` "delivers a version registered in another output directory of the checkout: its files from there, the package in this one", `tests/catalogue.test.ts` "prunes the versions of this output directory alone: those registered in another keep their bytes and their flags", `tests/clean.test.ts` "plans the versions of this output directory alone, not those registered in another one of the checkout" Later, at `a1762e2`: each of the four tests was run by `npm run graphify -- verify` at `1c2cf91`, where it fails for this cause ("deliver: the film of version 1 is not present"), and at `a1762e2`, where it passes | summary only | n/a |
 
 ## Pull request 18
 
@@ -619,7 +759,7 @@ Severity: P14-2 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P14-2 | `package.json`:37, `@types/node` 26.6.12 | The Node 26 types let the typecheck accept APIs that only Node 24 or later has, while the runtime is Node 22 (`engines` `>=22.12`), so such a call compiles and fails when it runs | STILL_OPEN | At `2ae3a84` the lock has `@types/node` 26.6.12, and `package.json` keeps `engines.node` at `>=22.12` (CI `node-version: 22`). Those types (installed in a scratch directory on 2026-12-20) declare `URLPattern` as a global (`web-globals/url.d.ts`), while `typeof URLPattern` is `undefined` on Node 22.23.5. The probe recorded under P14-1 (`new URLPattern(...)` compiles with 26.6.12 and throws `ReferenceError: URLPattern is not defined` on Node 22, and does not compile with the 22 types: TS2304) shows the defect. Not fixed: the update is declined. This is the runtime mismatch that review 1 did not report | [r4991754344](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4991754344) | no |
+| P14-2 | `package.json`:37, `@types/node` 26.6.12 | The Node 26 types let the typecheck accept APIs that only Node 24 or later has, while the runtime is Node 22 (`engines` `>=22.12`), so such a call compiles and fails when it runs | STILL_OPEN State: ACCEPTED_RISK at `89f88db` (the update is not taken: `docs/engine-evaluation/PART6_DECISIONS.md`, "Dependency updates of pull requests 11 to 14") | At `2ae3a84` the lock has `@types/node` 26.6.12, and `package.json` keeps `engines.node` at `>=22.12` (CI `node-version: 22`). Those types (installed in a scratch directory on 2026-12-20) declare `URLPattern` as a global (`web-globals/url.d.ts`), while `typeof URLPattern` is `undefined` on Node 22.23.5. The probe recorded under P14-1 (`new URLPattern(...)` compiles with 26.6.12 and throws `ReferenceError: URLPattern is not defined` on Node 22, and does not compile with the 22 types: TS2304) shows the defect. Not fixed: the update is declined. This is the runtime mismatch that review 1 did not report. Later, at `89f88db`: pull request 14 was closed without merging on 2026-12-22, and `main` keeps `@types/node` 22, so the defect is only in the closed head; the thread r4991754344 is answered and resolved (2026-12-22) | [r4991754344](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4991754344) | yes |
 
 ### Review 1 of `1490009`
 
@@ -633,7 +773,7 @@ Severity: P14-1 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P14-1 | `package.json`:37 (the `@types/node` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `@types/node` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `1490009` both `static-and-unit` jobs (155361695519, 155393528030) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the typecheck or the tests. Not fixed: the update is declined. With 26.6.12 the repository typechecks, but a probe that calls `new URLPattern(...)` compiles with those types and throws `ReferenceError: URLPattern is not defined` on Node 22; with the 22 types it does not compile (TS2304). See "Recurring claims". Raised again in review 2 at `2ae3a84` (thread r4991754348, our reply 4991843493): both `static-and-unit` jobs (156099553141, 156099569175) stop at the same check (job logs read on 2026-12-20), and the same command run on a checkout of `2ae3a84` exits 1 with the same message | [r4981653241](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4981653241), [r4991754348](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4991754348) | no |
+| P14-1 | `package.json`:37 (the `@types/node` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `@types/node` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN State: ACCEPTED_RISK at `89f88db` (the update is not taken: `docs/engine-evaluation/PART6_DECISIONS.md`, "Dependency updates of pull requests 11 to 14") | At `1490009` both `static-and-unit` jobs (155361695519, 155393528030) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the typecheck or the tests. Not fixed: the update is declined. With 26.6.12 the repository typechecks, but a probe that calls `new URLPattern(...)` compiles with those types and throws `ReferenceError: URLPattern is not defined` on Node 22; with the 22 types it does not compile (TS2304). See "Recurring claims". Raised again in review 2 at `2ae3a84` (thread r4991754348, our reply 4991843493): both `static-and-unit` jobs (156099553141, 156099569175) stop at the same check (job logs read on 2026-12-20), and the same command run on a checkout of `2ae3a84` exits 1 with the same message. Later, at `89f88db`: pull request 14 was closed without merging on 2026-12-22, and `main` keeps `@types/node` 22, so the defect is only in the closed head; the threads r4981653241 and r4991754348 are answered and resolved (2026-12-22) | [r4981653241](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4981653241), [r4991754348](https://github.com/franekhenclewski-eng/future-archive-engine/pull/14#discussion_r4991754348) | yes |
 
 ## Pull request 13
 
@@ -657,7 +797,7 @@ Severity: P13-2 P1.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P13-2 | `package.json`:32, `opentype.loadSync` (`src/engines/editing/text.ts`:15, `loadFont`) | With opentype.js 2, `loadSync` returns `undefined`, so the first font load of caption generation reads the names of `undefined` and throws, and subtitle generation fails | STILL_OPEN | At `7111574` the lock has `opentype.js` 2.0.2, and `src/engines/editing/text.ts` is the same as at `3b72502` (`loadFont` calls `opentype.loadSync`). With 2.0.2 (installed in a scratch directory on 2026-12-20), `loadSync` prints "DEPRECATED! migrate to: opentype.parse(...)" and returns `undefined` for a font of `assets/fonts`. The run recorded under P13-1 (with 2.0.2, 7 tests fail: 6 in `tests/editing.test.ts`, 1 in `tests/narration-qc.test.ts`) shows the failure. Not fixed: the update is declined. This is the font loading failure that review 1 did not report | [r4991755200](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4991755200) | no |
+| P13-2 | `package.json`:32, `opentype.loadSync` (`src/engines/editing/text.ts`:15, `loadFont`) | With opentype.js 2, `loadSync` returns `undefined`, so the first font load of caption generation reads the names of `undefined` and throws, and subtitle generation fails | STILL_OPEN State: ACCEPTED_RISK at `89f88db` (the update is not taken: `docs/engine-evaluation/PART6_DECISIONS.md`, "Dependency updates of pull requests 11 to 14") | At `7111574` the lock has `opentype.js` 2.0.2, and `src/engines/editing/text.ts` is the same as at `3b72502` (`loadFont` calls `opentype.loadSync`). With 2.0.2 (installed in a scratch directory on 2026-12-20), `loadSync` prints "DEPRECATED! migrate to: opentype.parse(...)" and returns `undefined` for a font of `assets/fonts`. The run recorded under P13-1 (with 2.0.2, 7 tests fail: 6 in `tests/editing.test.ts`, 1 in `tests/narration-qc.test.ts`) shows the failure. Not fixed: the update is declined. This is the font loading failure that review 1 did not report. Later, at `89f88db`: pull request 13 was closed without merging on 2026-12-22, and `main` keeps `opentype.js` 1.3.4, so the defect is only in the closed head; the thread r4991755200 is answered and resolved (2026-12-22) | [r4991755200](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4991755200) | yes |
 
 ### Review 1 of `3b72502`
 
@@ -671,7 +811,7 @@ Severity: P13-1 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P13-1 | `package.json`:32 (the `opentype.js` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `opentype.js` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `3b72502` both `static-and-unit` jobs (155360606346, 155360662299) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the tests. Not fixed: the update is declined. With 2.0.2 installed, `loadSync` returns undefined and 7 tests fail (6 in `tests/editing.test.ts`, 1 in `tests/narration-qc.test.ts`) while the typecheck passes; font names moved under `names.windows`; the new kerning narrows Inter text by up to 3.3 %. See "Recurring claims". Raised again in review 2 at `7111574` (thread r4991755203, our reply 4991843364): both `static-and-unit` jobs (156099534542, 156099548297) stop at the same check (job logs read on 2026-12-20), and the same command run on a checkout of `7111574` exits 1 with the same message | [r4981648972](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4981648972), [r4991755203](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4991755203) | no |
+| P13-1 | `package.json`:32 (the `opentype.js` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `opentype.js` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN State: ACCEPTED_RISK at `89f88db` (the update is not taken: `docs/engine-evaluation/PART6_DECISIONS.md`, "Dependency updates of pull requests 11 to 14") | At `3b72502` both `static-and-unit` jobs (155360606346, 155360662299) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the tests. Not fixed: the update is declined. With 2.0.2 installed, `loadSync` returns undefined and 7 tests fail (6 in `tests/editing.test.ts`, 1 in `tests/narration-qc.test.ts`) while the typecheck passes; font names moved under `names.windows`; the new kerning narrows Inter text by up to 3.3 %. See "Recurring claims". Raised again in review 2 at `7111574` (thread r4991755203, our reply 4991843364): both `static-and-unit` jobs (156099534542, 156099548297) stop at the same check (job logs read on 2026-12-20), and the same command run on a checkout of `7111574` exits 1 with the same message. Later, at `89f88db`: pull request 13 was closed without merging on 2026-12-22, and `main` keeps `opentype.js` 1.3.4, so the defect is only in the closed head; the threads r4981648972 and r4991755203 are answered and resolved (2026-12-22) | [r4981648972](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4981648972), [r4991755203](https://github.com/franekhenclewski-eng/future-archive-engine/pull/13#discussion_r4991755203) | yes |
 
 ## Pull request 12
 
@@ -694,7 +834,7 @@ Severity: P12-2 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P12-2 | `package.json`:43, `typescript` 7.0.2 (`src/engines/deformation/correctives/contact4.ts`:641) | With TypeScript 7.0.2 the typecheck fails: TS7022 in `contact4.ts`, so `npm run typecheck` exits with an error | STILL_OPEN | At `5fabd7e` the lock has `typescript` 7.0.2, and `contact4.ts` is the same as at `332ef59`. `tsc --noEmit -p tsconfig.json` with 7.0.2 (installed in a scratch directory and run on the tree of `5fabd7e` on 2026-12-20) exits 1: `contact4.ts`(641,22): TS7022, `q` implicitly has type `any`. CI never reaches the typecheck, because the dependency gate fails first (P12-1). Not fixed: the update is declined. This is the typecheck failure that review 1 did not report | [r4991756124](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4991756124) | no |
+| P12-2 | `package.json`:43, `typescript` 7.0.2 (`src/engines/deformation/correctives/contact4.ts`:641) | With TypeScript 7.0.2 the typecheck fails: TS7022 in `contact4.ts`, so `npm run typecheck` exits with an error | STILL_OPEN State: ACCEPTED_RISK at `89f88db` (the update is not taken: `docs/engine-evaluation/PART6_DECISIONS.md`, "Dependency updates of pull requests 11 to 14") | At `5fabd7e` the lock has `typescript` 7.0.2, and `contact4.ts` is the same as at `332ef59`. `tsc --noEmit -p tsconfig.json` with 7.0.2 (installed in a scratch directory and run on the tree of `5fabd7e` on 2026-12-20) exits 1: `contact4.ts`(641,22): TS7022, `q` implicitly has type `any`. CI never reaches the typecheck, because the dependency gate fails first (P12-1). Not fixed: the update is declined. This is the typecheck failure that review 1 did not report. Later, at `89f88db`: pull request 12 was closed without merging on 2026-12-22, and `main` keeps `typescript` 5.9.3, so the defect is only in the closed head; the thread r4991756124 is answered and resolved (2026-12-22) | [r4991756124](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4991756124) | yes |
 
 ### Review 1 of `332ef59`
 
@@ -708,7 +848,7 @@ Severity: P12-1 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P12-1 | `package.json`:43 (the `typescript` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `typescript` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `332ef59` both `static-and-unit` jobs (155360551232, 155360599677) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the typecheck. Not fixed: the update is declined. `tsc --noEmit -p tsconfig.json` with 7.0.2 fails (`contact4.ts`(641,22): TS7022, `q` implicitly has type `any`); 7.1.2 typechecks the same tree (the full check was not run with it). See "Recurring claims". Raised again in review 2 at `5fabd7e` (thread r4991756126, our reply 4991843261): both `static-and-unit` jobs (156099535901, 156099551161) stop at the same check (job logs read on 2026-12-20), and the same command run on a checkout of `5fabd7e` exits 1 with the same message | [r4981646447](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4981646447), [r4991756126](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4991756126) | no |
+| P12-1 | `package.json`:43 (the `typescript` row of the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old `typescript` version, so the dependency gate fails in CI before `npm ci` | STILL_OPEN State: ACCEPTED_RISK at `89f88db` (the update is not taken: `docs/engine-evaluation/PART6_DECISIONS.md`, "Dependency updates of pull requests 11 to 14") | At `332ef59` both `static-and-unit` jobs (155360551232, 155360599677) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), so CI never reached the typecheck. Not fixed: the update is declined. `tsc --noEmit -p tsconfig.json` with 7.0.2 fails (`contact4.ts`(641,22): TS7022, `q` implicitly has type `any`); 7.1.2 typechecks the same tree (the full check was not run with it). See "Recurring claims". Raised again in review 2 at `5fabd7e` (thread r4991756126, our reply 4991843261): both `static-and-unit` jobs (156099535901, 156099551161) stop at the same check (job logs read on 2026-12-20), and the same command run on a checkout of `5fabd7e` exits 1 with the same message. Later, at `89f88db`: pull request 12 was closed without merging on 2026-12-22, and `main` keeps `typescript` 5.9.3, so the defect is only in the closed head; the threads r4981646447 and r4991756126 are answered and resolved (2026-12-22) | [r4981646447](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4981646447), [r4991756126](https://github.com/franekhenclewski-eng/future-archive-engine/pull/12#discussion_r4991756126) | yes |
 
 ## Pull request 11
 
@@ -730,7 +870,7 @@ Severity: P11-1 P2, P11-2 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P11-1 | `package.json`:40, `chromium.launch` (playwright 1.66.0) | Playwright 1.66 looks for a Chromium build that cloud sessions do not have, so a render there fails when it launches the browser | STILL_OPEN | At `bb34f81` playwright-core 1.66.0 expects Chromium revision 1259 (160.0.8195.19, its `browsers.json`), while cloud sessions provide revision 1243 in `/opt/pw-browsers` with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` (both read on 2026-12-18). With 1.66 installed, `chromium.launch()` fails ("Executable doesn't exist" for `chromium_headless_shell-1259`) and `tests/runtime-session.test.ts` skips its real-Chromium case (4 passed and 1 skipped, against 5 passed with 1.63), so the check stays green. `scripts/setup.sh` does install a missing build, as Graphify's evidence notes: `npx playwright install chromium` ignores `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`, and with 1.66.0 in a cloud session on 2026-12-18 it downloaded revision 1259 in 15 s (about 720 MB on disk), after which `chromium.launch()` succeeded; the defect holds for a session that runs `npm ci` without the script. CI installs its own Chromium and is not affected. Not taken: `204af68` keeps playwright at 1.63.0, so the defect does not reach `main`; keeping the pin, or taking 1.66 with that download in every fresh session and a render comparison (Chromium 153 to 160, or 161 with 1.66.1), is the owner's decision | [r4981652623](https://github.com/franekhenclewski-eng/future-archive-engine/pull/11#discussion_r4981652623) | no |
+| P11-1 | `package.json`:40, `chromium.launch` (playwright 1.66.0) | Playwright 1.66 looks for a Chromium build that cloud sessions do not have, so a render there fails when it launches the browser | STILL_OPEN State: ACCEPTED_RISK at `89f88db` (the update is not taken: `docs/engine-evaluation/PART6_DECISIONS.md`, "Dependency updates of pull requests 11 to 14") | At `bb34f81` playwright-core 1.66.0 expects Chromium revision 1259 (160.0.8195.19, its `browsers.json`), while cloud sessions provide revision 1243 in `/opt/pw-browsers` with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` (both read on 2026-12-18). With 1.66 installed, `chromium.launch()` fails ("Executable doesn't exist" for `chromium_headless_shell-1259`) and `tests/runtime-session.test.ts` skips its real-Chromium case (4 passed and 1 skipped, against 5 passed with 1.63), so the check stays green. `scripts/setup.sh` does install a missing build, as Graphify's evidence notes: `npx playwright install chromium` ignores `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`, and with 1.66.0 in a cloud session on 2026-12-18 it downloaded revision 1259 in 15 s (about 720 MB on disk), after which `chromium.launch()` succeeded; the defect holds for a session that runs `npm ci` without the script. CI installs its own Chromium and is not affected. Not taken: `204af68` keeps playwright at 1.63.0, so the defect does not reach `main`; keeping the pin, or taking 1.66 with that download in every fresh session and a render comparison (Chromium 153 to 160, or 161 with 1.66.1), is the owner's decision. Later, at `89f88db`: pull request 11 was closed without merging on 2026-12-20, and `main` keeps `playwright` 1.63.0, so the defect is only in the closed head; the thread r4981652623 is answered and resolved (2026-12-22) | [r4981652623](https://github.com/franekhenclewski-eng/future-archive-engine/pull/11#discussion_r4981652623) | yes |
 | P11-2 | `package.json`:40 (the generated part of `docs/DEPENDENCIES.md`) | The update leaves the generated inventory at the old versions, so the dependency gate fails in CI before `npm ci` | STILL_OPEN | At `bb34f81` both `static-and-unit` jobs (155360445677, 155361717682) stop at `node scripts/deps-report.mjs --check` with "docs/DEPENDENCIES.md is out of date" (job logs read on 2026-12-18), while the lock rules pass there (`--check-lock`, 184 entries). Fixed in `f13564f` (`node scripts/deps-report.mjs --write` after prettier 3.10.3, tsx 4.23.16 and vite 8.4.4, with playwright at 1.63.0): the full gate passes with it (184 entries, inventory up to date). The gate's test `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" pins the failure. See "Recurring claims". Later, at `b4047b0`: our replies 4984651448 (the classification) and 4991657169 (the fix is on `main` in the merge `b4047b0` of pull request 16) are in the thread, and the thread is resolved (2026-12-20) | [r4981652630](https://github.com/franekhenclewski-eng/future-archive-engine/pull/11#discussion_r4981652630) | yes |
 
 ## Pull request 10
@@ -807,7 +947,7 @@ Severity: R14-1 P2, R14-4 P2, R14-2 P2, R14-8 unknown, R14-7 P2, R14-3 P2, R14-6
 | R14-6 | `src/core/paths.ts`:197, `BEFORE` / `AFTER` (colour codes) | Paths next to a colour code are not redacted, so local paths reach committed records when colours are on | FALSE_POSITIVE | `\x1b` has one backslash, which the RegExp reads as ESC; at 1ec0dc8 the real function redacts colour-coded paths, and copies with `\x1b` doubled do not (probe); pin added in `9235758`: `tests/local-paths.test.ts` "rewrites a directory next to a colour code (ESC): Playwright colours the lines of a call log". The `String.raw` misreading of "Recurring claims", first made about `\x1b` | [r4978184415](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4978184415) | yes |
 | R14-5 | `src/core/atomic-write.ts`:70, `writeFileAtomic` (cleanup after a failure) | A write whose tag is taken by another write removes that write's temporary file, so its rename fails | STILL_OPEN | fixed in `621581e` (changelog `6864d00`; latent: today's callers draw a random tag for each write); test `tests/atomic-write.test.ts` "never removes another write's temporary file when the same tag is taken, so that write still lands" | [r4978184428](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4978184428) | yes |
 | R14-9 | `src/pipeline/production.ts`:616, `recordRunEndSync` | The run-end journal is written without the record temp tag, so a temporary file left by a crash is never swept | FALSE_POSITIVE | The tag is not the cause: a tagged leftover stays too, because the sweep only runs for `production.json` and the catalogue (`production.ts`:557 and :563), never in a run directory (probe at 1ec0dc8); a crash leaves a temporary file beside every run-journal write by design; pins `tests/records-sync.test.ts` "falls back to interrupted.json while the lock stays held, and the next load applies it" and `tests/records.test.ts` "removes the temporary files of writers that ended, never those of a live one" | [comment 7848082508](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7848082508) | n/a |
-| C14 | `src/pipeline/dir-lock.ts`:125, `fromAnotherBoot` / `staleDirLock` | The same-host check is repeated in `fromAnotherBoot` and `staleDirLock` (cleanup) | STILL_OPEN (cleanup; not applied) | It holds and changes no behaviour: on `staleDirLock`'s path the second check is always true. Each check is needed by another caller: without either one a test fails (`tests/dir-lock-boot.test.ts` "never counts an owner of this boot with a live pid as ended; one without a boot id is checked as before", `tests/dir-lock.test.ts` "does not take over a holder on another host or a fresh unreadable lock: it fails after the longest wait, naming the lock"); only calling `bootsDiffer` directly in `staleDirLock` keeps 34 of 34 (probe at 1ec0dc8) | [comment 7848082508](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7848082508) | n/a |
+| C14 | `src/pipeline/dir-lock.ts`:125, `fromAnotherBoot` / `staleDirLock` | The same-host check is repeated in `fromAnotherBoot` and `staleDirLock` (cleanup) | STILL_OPEN (cleanup; not applied) Later: FIXED_LATER in `0bd03ce` | It holds and changes no behaviour: on `staleDirLock`'s path the second check is always true. Each check is needed by another caller: without either one a test fails (`tests/dir-lock-boot.test.ts` "never counts an owner of this boot with a live pid as ended; one without a boot id is checked as before", `tests/dir-lock.test.ts` "does not take over a holder on another host or a fresh unreadable lock: it fails after the longest wait, naming the lock"); only calling `bootsDiffer` directly in `staleDirLock` keeps 34 of 34 (probe at 1ec0dc8) Later, at `31253a2`: fixed in `0bd03ce`: `staleDirLock` calls `bootsDiffer` directly, `dirLockOwnerEnded` asks `staleDirLock` first, and `fromAnotherBoot` is gone. A cleanup with no change of behaviour, so no test fails before it; `tests/dir-lock.test.ts` and `tests/dir-lock-boot.test.ts` pass unchanged (37 of 37 at `31253a2`) | [comment 7848082508](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7848082508) | n/a |
 
 ### Review 13 of `2ee1cb5`
 
@@ -1335,13 +1475,12 @@ Severity: C-24 item 21 P2.
 ## Open
 
 Every finding above with no recorded classification, a STILL_OPEN with no fix, NEEDS_REPRODUCTION or an unresolved
-thread. Apart from the threads of P11-1, P12-1, P13-1 and P14-1, which have our replies (2026-12-18), the threads of the
-same findings raised again at the rebased heads of pull requests 12 to 14 and those of P12-2, P13-2 and P14-2, which
-have our replies (2026-12-20), all of which stay unresolved until the owner decides, no inline thread is unresolved.
+thread. No inline thread is unresolved. The findings of the declined updates of pull requests 11 to 14 (P11-1, P12-1,
+P12-2, P13-1, P13-2, P14-1 and P14-2) have left this list: the updates are not taken, the pull requests are closed
+without merging, and their threads have replies and are resolved (2026-12-22;
+[PART6_DECISIONS.md](../engine-evaluation/PART6_DECISIONS.md#dependency-updates-of-pull-requests-11-to-14)).
 P11-2 is fixed in `f13564f`, on `main` since the merge `b4047b0` of pull request 16; its thread has the reply and is
-resolved, so it has left this list (2026-12-20). P11-1 is not taken (playwright stays at 1.63.0) and waits for the
-owner, and P12-1, P13-1 and P14-1, and P12-2, P13-2 and P14-2, hold at their heads, whose updates are declined; each
-leaves this list once the owner decides and its thread is resolved. The seven threads of review 14, that of R15-1 of
+resolved, so it has left this list (2026-12-20). The seven threads of review 14, that of R15-1 of
 review 15 and the four of review 16 of PR #7 have replies and are resolved (checked read-only on 2026-12-18), so R15-1
 has left this list, and no finding of review 16 entered it. The rows of PR #6 and PR #7 classified later at `1ec0dc8` as
 FIXED_LATER (with a fix in this history) or FALSE_POSITIVE have left this list, and so have PR7-2, PR1-1 and C-24 item
@@ -1353,7 +1492,11 @@ C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of 
 P18-1 to P18-7, P18-9 to P18-12 and P18-17 are each fixed with a regression test, P18-13 is a corrected description
 with a test that pins the kept behaviour, P18-8, P18-14, P18-15 and P18-16 are false positives (P18-14 with a test
 that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18-14 have our replies and are resolved
-(2026-12-20); P18-11 to P18-13 and P18-15 to P18-17 have no inline thread.
+(2026-12-20); P18-11 to P18-13 and P18-15 to P18-17 have no inline thread. No finding of pull request 19 entered this
+list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
+C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
+this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
+positives.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
@@ -1365,11 +1508,3 @@ that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18
 | PR7-6 | 7 | `ded77a4` | NEEDS_REPRODUCTION; the text of 3 findings is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | PR7-7 | 7 | `e3ae177` | NEEDS_REPRODUCTION; the text of 5 findings is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | S11-8 | 7 | `81dd6bd` | NEEDS_REPRODUCTION; the text of 1 finding is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
-| C14 | 7 | `46cbd1e` | STILL_OPEN (cleanup) at HEAD, not applied: the repeated same-host check changes no behaviour | The cleanup (`staleDirLock` calling `bootsDiffer` directly) with the tests passing, or the owner's decision to keep both checks |
-| P11-1 | 11 | `bb34f81` | STILL_OPEN at the reviewed head; not taken (`204af68` keeps playwright at 1.63.0); the inline thread has our reply 4984651176 and stays unresolved | The owner's decision: keep the 1.63.0 pin (then a reply in the thread and the thread resolved, with pull request 11 closed or superseded), or take playwright 1.66 with the Chromium build `scripts/setup.sh` then downloads (revision 1259 for 1.66.0, 1260 for 1.66.1) and a render comparison |
-| P12-1 | 12 | `332ef59`, `5fabd7e` | STILL_OPEN at both reviewed heads; not fixed, the update is declined (7.0.2 fails the typecheck, P12-2); the inline threads have our replies 4984651698 and 4991843261 and stay unresolved | The owner's decision: pull request 12 closed, or TypeScript 7.1 taken in its own change with its regenerated inventory and the full check; then a reply in the thread and the thread resolved |
-| P13-1 | 13 | `3b72502`, `7111574` | STILL_OPEN at both reviewed heads; not fixed, the update is declined (font loading and caption layout, P13-2); the inline threads have our replies 4984651921 and 4991843364 and stay unresolved | The owner's decision: pull request 13 closed, or an opentype.js 2 migration with its regenerated inventory and the caption-layout test; then a reply in the thread and the thread resolved |
-| P14-1 | 14 | `1490009`, `2ae3a84` | STILL_OPEN at both reviewed heads; not fixed, the update is declined (Node 22 runtime, P14-2); the inline threads have our replies 4984652170 and 4991843493 and stay unresolved | The owner's decision: pull request 14 closed, or Node types that match the runtime taken with their regenerated inventory; then a reply in the thread and the thread resolved |
-| P12-2 | 12 | `5fabd7e` | STILL_OPEN at the reviewed head; not fixed, the update is declined; the inline thread has our reply 4991843213 and stays unresolved | The owner's decision on pull request 12, as for P12-1; then a reply in the thread and the thread resolved |
-| P13-2 | 13 | `7111574` | STILL_OPEN at the reviewed head; not fixed, the update is declined; the inline thread has our reply 4991843329 and stays unresolved | The owner's decision on pull request 13, as for P13-1; then a reply in the thread and the thread resolved |
-| P14-2 | 14 | `2ae3a84` | STILL_OPEN at the reviewed head; not fixed, the update is declined; the inline thread has our reply 4991843440 and stays unresolved | The owner's decision on pull request 14, as for P14-1; then a reply in the thread and the thread resolved |

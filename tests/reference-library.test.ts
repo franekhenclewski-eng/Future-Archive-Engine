@@ -1,4 +1,9 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { paths } from '../src/core/paths.js';
 import { compareToReference, libraryIssues, loadLibrary, loadTestbed, REFERENCE_CATEGORIES, shotConfigHash, type ReferenceLibrary } from '../src/pipeline/reference-library.js';
 
 describe('master reference library', () => {
@@ -39,4 +44,52 @@ describe('master reference library', () => {
     const dev = compareToReference(ref, { threejs: { frame: { luminance: 0.11, lab: [43, 1, -3] } } });
     expect(dev.filter((d) => !d.ok).map((d) => d.metric)).toEqual(['luminance', 'deltaE']);
   });
+
+  it('a region or a renderer the run did not measure is never a match', () => {
+    const at = { luminance: 0.1, lab: [40, 1, -3] as [number, number, number] };
+    const ref = { threejs: { frame: at, reflective: at }, cycles: { frame: at } };
+    const missing = (now: Parameters<typeof compareToReference>[1]) =>
+      compareToReference(ref, now)
+        .filter((d) => !d.ok)
+        .map((d) => [d.renderer, d.region, d.metric, d.now]);
+    expect(missing(ref)).toEqual([]);
+    expect(missing({ threejs: { frame: at }, cycles: { frame: at } })).toEqual([
+      ['threejs', 'reflective', 'luminance', null],
+      ['threejs', 'reflective', 'deltaE', null],
+    ]);
+    expect(missing({ threejs: ref.threejs }).map((d) => d[0])).toEqual(['cycles', 'cycles']);
+    expect(missing(undefined)).toHaveLength(6);
+    // a region the reference does not have is new information, not a deviation
+    expect(missing({ ...ref, cycles: { frame: at, set: at } })).toEqual([]);
+    expect(compareToReference(undefined, ref)).toEqual([]);
+  });
+
+  it('check prints what was not measured and exits 1; a run without a scene of the library is refused', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-reference-check-'));
+    try {
+      const e = lib.entries.find((x) => x.kind === 'lookref' && x.reference)!;
+      const m = structuredClone(e.reference!.metrics!);
+      const check = (project: string, metrics: unknown) => {
+        const dir = path.join(tmp, project, 'lookref', 'r');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ shots: { [e.shot]: { metrics } } }));
+        return spawnSync(path.join(paths.root, 'node_modules', '.bin', 'tsx'), [path.join(paths.root, 'src', 'cli', 'reference-library.ts'), 'check', dir], {
+          encoding: 'utf8',
+          timeout: 60_000,
+          env: { ...process.env, NODE_NO_WARNINGS: '1' },
+        });
+      };
+      const whole = check(e.testbed, { 'threejs-look': m.threejs, 'cycles-look': m.cycles });
+      expect([whole.status, whole.stdout], whole.stderr).toEqual([0, `${e.id.padEnd(22)} matches\n`]);
+      delete m.cycles!.reflective;
+      const partial = check(e.testbed, { 'threejs-look': m.threejs, 'cycles-look': m.cycles });
+      expect(partial.status).toBe(1);
+      expect(partial.stdout).toMatch(new RegExp(`^${e.id} +not measured\n   cycles reflective luminance: \\S+ → not measured \\(limit \\S+\\)\n   cycles reflective deltaE: 0 → not measured`));
+      const other = check('testbed-other', {});
+      expect(other.status).toBe(1);
+      expect(other.stderr).toMatch(/no reference scene of testbed-other is in/);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

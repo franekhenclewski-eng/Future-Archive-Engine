@@ -199,8 +199,8 @@ describe('engine activation (ADR-048)', () => {
     expect(now.models).toBe('off (config/engines.json "disabled")');
     expect(now.cycles).toBe('on (FAE_CYCLES=1)');
     expect(now.motion).toBe('validation (FAE_MOTION)');
-    expect(now.deformation).toBe("refused at run time: deformation: production use cannot be switched on from the environment; it needs the project's own opt-in");
-    expect(now.physics).toBe('refused at run time: physics: unknown mode "on" (disabled, preview, validation, production-opt-in)');
+    expect(now.deformation).toBe("refused at run time: FAE_DEFORMATION: production use cannot be switched on from the environment; it needs the project's own opt-in");
+    expect(now.physics).toBe('refused at run time: FAE_GARMENT_PHYSICS: unknown mode "on" (disabled, preview, validation, production-opt-in)');
     expect(activationReport({ env: {}, render: { backends: { cycles: { enabled: true } } } }).find((r) => r.id === 'cycles')!.state).toBe('on (config/render.json backends.cycles.enabled)');
     expect(() => activationReport({ env: {}, render: { backends: {} } })).toThrow('cycles: config/render.json has no boolean backends.cycles.enabled');
   });

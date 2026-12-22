@@ -1,7 +1,7 @@
 # Deformation engine documentation (Stage III Parts III–V)
 
 Stage III Part III (global stage 4) added an opt-in character deformation engine (`src/engines/deformation/`):
-Blender-compatible skinning on CPU, a versioned corrective stack with diagnostics, a TypeScript mirror of the C10
+linear and dual quaternion skinning on CPU, a versioned corrective stack with diagnostics, a TypeScript mirror of the C10
 measures, fingerprints, a result store and an output contract. Its primary target was C10, the generator's deformation
 gate.
 
@@ -37,6 +37,13 @@ S4n1, S4n2, `skin-contact` 2.1.0) on the three e2e bodies. Those rows are in `be
 written by `npx tsx scripts/blender-validation.mjs --write-c10`
 ([../production/BLENDER_VALIDATION.md](../production/BLENDER_VALIDATION.md)). The engine stays validation-only: how
 it would be switched on for productions is [ADR-048](../production/adr/ADR-048-engine-activation.md).
+
+**Skinning 2.0.0 (Part VI, engine 0.5.0).** The skinning functions are written again from the published method,
+independent of any other implementation. Positions move by at most 0.023 mm. In the mirror no C10 check changes (DQS alone
+326, default stack 379 of 384); the Part II gate is at C5 89 of 91, because e2e-03 `reach` collar is on its limit and
+turns on differences of a micrometre ([ADR-016](adr/ADR-016-skinning.md), amendment;
+[PART2_INTEGRATION.md](PART2_INTEGRATION.md), "Skinning 2.0.0"). Four H1 steps measured again keep their verdicts
+(ADR-016). Every other figure in these documents was measured with skinning 1.0.0.
 
 ## Documents
 
@@ -103,7 +110,7 @@ export their rigs again before any of these commands has input.
 The brief's six classes, plus "Measured and failing"; details and evidence in [PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md).
 
 - **Implemented and tested:** CPU skinning (LBS, DQS, hybrid), with DQS matching Blender's to
-  float32 rounding (≤ 0.001 mm; LBS and the hybrids are not compared with a Blender counterpart); the C10 mirror; `tension-relax` and
+  float32 rounding (≤ 0.001 mm on the three e2e bodies, with skinning 1.0.0; 2.0.0 per body in [ADR-016](adr/ADR-016-skinning.md); LBS and the hybrids are not compared with a Blender counterpart); the C10 mirror; `tension-relax` and
   `skin-contact` 1.0.0 with guards and diagnostics; run modes; fingerprints and result store; the output contract;
   the C10 diagnosis command; the Part II injection gate.
 - **Implemented but experimental:** the default corrective stack itself (opt-in, not used by production); the

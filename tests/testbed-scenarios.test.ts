@@ -148,7 +148,7 @@ describe('scenario testbed: testbed-lighting-matrix', () => {
   });
 
   it('changes only the lighting rig, through look.lighting, with one atmosphere and one grade', () => {
-    expect(spec.shots.map((s) => s.look?.lighting)).toEqual(['laboratory@1.0.0', 'low-key@1.0.0', 'backlight-rim@1.0.0', 'emergency@1.0.0']);
+    expect(spec.shots.map((s) => s.look?.lighting)).toEqual(['laboratory@1.0.0', 'low-key@1.0.0', 'backlight-rim@1.0.0', 'emergency@1.1.0']);
     for (const s of spec.shots) {
       const { lighting: _lighting, ...rest } = s.look!;
       expect(rest).toEqual({ atmosphere: 'clear@1.0.0', grade: 'cinematic-neutral@1.1.0' });

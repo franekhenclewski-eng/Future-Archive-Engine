@@ -694,6 +694,37 @@ describe('directory lock', () => {
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
+  // Regression (Graphify review of pull request 23): withDirLock took `movedTo` and ignored it, so the lock of a renamed
+  // directory stayed there, held by a live process, until that process ended
+  it('releases the lock where the run moved the directory, whichever variant takes it', async () => {
+    const base = tmp();
+    const move = (name: string) => {
+      const [from, to] = [path.join(base, name), path.join(base, `${name}-moved`)];
+      fs.mkdirSync(from);
+      return { from, to, run: () => fs.renameSync(from, to) };
+    };
+    const a = move('async');
+    await withDirLock(a.from, async () => a.run(), { movedTo: a.to });
+    const b = move('sync');
+    withDirLockSync(b.from, () => b.run(), { movedTo: b.to });
+    for (const { from, to } of [a, b]) {
+      expect(fs.existsSync(from)).toBe(false);
+      expect(fs.readdirSync(to)).toEqual([]);
+    }
+    // a lock another run holds where the directory went is not this run's to remove
+    const c = move('other');
+    const theirs = JSON.stringify(owner());
+    await withDirLock(
+      c.from,
+      async () => {
+        c.run();
+        fs.writeFileSync(path.join(c.to, DIR_LOCK_FILE), theirs);
+      },
+      { movedTo: c.to },
+    );
+    expect(fs.readFileSync(path.join(c.to, DIR_LOCK_FILE), 'utf8')).toBe(theirs);
+  });
+
   it('still runs, and releases, a lock it created when removing the copy it linked from fails', async () => {
     const dir = tmp();
     const rmSync = fs.rmSync;

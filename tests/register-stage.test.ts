@@ -19,7 +19,7 @@ import type { ProductionSpec } from '../src/core/schema.js';
 import { buildSubtitles } from '../src/engines/editing/index.js';
 import type { QcReport } from '../src/engines/qc/index.js';
 import { PermanentError } from '../src/pipeline/cache.js';
-import { catalogueFile, filmOf, readCatalogue, resolveStoredPath, versionDirOf } from '../src/pipeline/catalogue.js';
+import { catalogueFile, filmOf, readCatalogue, resolveStoredPath, verifyVersion, versionDirOf } from '../src/pipeline/catalogue.js';
 import { listDrafts } from '../src/pipeline/draft-history.js';
 import { REQUIRED_EVIDENCE } from '../src/pipeline/evidence.js';
 import { openJournal, writeRunFile } from '../src/pipeline/journal.js';
@@ -93,6 +93,7 @@ async function ready(o: { entry?: Partial<HistoryEntry>; qc?: Partial<QcReport>;
   // what the runner does around the stages: the resolved configuration, and the render report before register
   ctx.renderConfig = resolveRenderConfig(spec, ctx.opts, { render: loadRenderConfig(), env: {} });
   writeRunFile(ctx, 'render-report.json', { schema: 'test-render-report', runId });
+  writeRunFile(ctx, 'characters.json', { schema: 'test-characters', runId }); // the render stage writes it
   const report: QcReport = {
     project: ID,
     title: spec.title,
@@ -191,6 +192,7 @@ describe('register stage', () => {
         `${ID}-v0001-draft.srt`,
         `${ID}-v0001-poster.png`,
         `${ID}-v0001-preview.mp4`,
+        'characters.json',
         'manifest.json',
         'qc-report.json',
         'qc-report.md',
@@ -210,15 +212,31 @@ describe('register stage', () => {
     expect(manifest.limitations.length).toBeGreaterThan(0); // an unapproved draft says what it is not
 
     // how the film was made: the resolved configuration (its summary, its file) and the downgrades
+    // (frames: the draft tier keeps them, config/render.json frames.persist; ADR-037, activation 2026-12-21)
     const rc = ctx.renderConfig!;
-    expect(v1.renderConfig).toEqual({ version: rc.version, hash: rc.hash, width: 72, height: 128, fps: 30, aspect: '9:16', backends: { threejs: 2, cycles: 0 }, frames: 'none' });
+    expect(v1.renderConfig).toEqual({ version: rc.version, hash: rc.hash, width: 72, height: 128, fps: 30, aspect: '9:16', backends: { threejs: 2, cycles: 0 }, frames: 'png' });
     expect(manifest.renderConfig).toEqual(v1.renderConfig);
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'render-config.json'), 'utf8'))).toEqual(rc);
+    // and how its characters were made (VER-5: the run journal, where it was only, is lost with the container)
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'characters.json'), 'utf8'))).toEqual({ schema: 'test-characters', runId: ctx.runId });
+    expect(v1.outputs.find((x) => x.path.endsWith('/characters.json'))?.kind).toBe('characters');
     expect(v1.downgrades.map((d) => [d.kind, d.requested, d.used])).toEqual([['quality-tier', 'final', 'draft']]);
     expect(ctx.entry.downgrades).toEqual(v1.downgrades);
 
     expect(ctx.log.records.filter((r) => r.level === 'info').map((r) => r.msg)).toContain('registered as version 1 (review)');
     expect(ctx.log.records.filter((r) => r.level === 'warn')).toEqual([]);
+  }, 60_000);
+
+  // Regression (review of VER-5): the reason a shot fell back from Cycles names the Blenders tried, by their absolute
+  // paths, and the version's catalogue entry (projects/<id>/catalogue.json, committed) recorded it as it is
+  it('records why a shot fell back without a local directory', async () => {
+    vi.stubEnv('HOME', path.join(tmp, 'someone'));
+    const ctx = await ready();
+    const tried = (home: string) => `no usable Blender ≥ 4.2.0 (tried: ${home}/tools/blender (FAE_BLENDER): does not exist)`;
+    ctx.state.shots.draft!.S01.fallback = tried(path.join(tmp, 'someone'));
+    await registerStage(ctx);
+    expect(readCatalogue(ID)!.entries[0].shots.map((s) => s.fallback)).toEqual([tried('~'), undefined]);
+    expect(fs.readFileSync(catalogueFile(ID), 'utf8')).not.toContain(tmp);
   }, 60_000);
 
   it('does not register a film that changed after its validation', async () => {
@@ -273,21 +291,59 @@ describe('register stage', () => {
     expect(readCatalogue(ID)).toBeUndefined();
   }, 60_000);
 
-  it("names the editing master the compose stage made in the version's limitations: its path and SHA-256 (ADR-042)", async () => {
-    const ctx = await ready({ spec: twoShotSpec({}, { delivery: { outputs: ['master-prores@1.0.0'] } }) });
-    const master = ctx.composed!.master!;
-    expect(fs.existsSync(master.file)).toBe(true);
-    const output = await registerStage(ctx);
+  // Regression (ENC-1): the version only named the master in its limitations, with a path the next compose replaces.
+  it('puts the editing master the compose stage made into the version directory, where the next compose leaves it (ADR-042)', async () => {
+    const spec = twoShotSpec({}, { delivery: { outputs: ['master-prores@1.0.0'] } });
+    const ctx = await ready({ spec });
+    const made = ctx.composed!.master!;
+    const sha256 = fileSha256(made.file);
+    await registerStage(ctx);
     const v1 = readCatalogue(ID)!.entries[0];
-    expect(v1.version).toBe(output.version);
-    const manifest = JSON.parse(fs.readFileSync(path.join(resolveStoredPath(versionDirOf(v1)!), 'manifest.json'), 'utf8'));
-    const line = manifest.limitations.find((l: string) => l.startsWith('Editing master master-prores@1.0.0'));
-    expect(line).toBe(
-      `Editing master master-prores@1.0.0 made beside the film (${ID}/final/${ID}.draft.master.mov, sha256 ${fileSha256(master.file)}); it is not in the version directory, and the next compose of this film replaces or removes it.`,
-    );
-    // the master is not in the version directory (the catalogue has no input for it yet)
+    const name = `${ID}-v0001-master.mov`;
+    const out = v1.outputs.find((x) => x.kind === 'master')!;
+    expect(out).toMatchObject({
+      path: `${versionDirOf(v1)}/${name}`,
+      sha256,
+      linked: true,
+      container: 'mov',
+      codec: 'prores',
+      width: 72,
+      height: 128,
+      audio: true,
+      validation: { ok: true, failed: [] },
+    });
+    expect(out.frameCount).toBe(filmOf(v1)!.frameCount);
+    expect(v1.missing).toBeUndefined();
+    const file = resolveStoredPath(out.path);
+    expect(fs.statSync(file).ino).toBe(fs.statSync(made.file).ino); // the master costs its bytes once
+    const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'manifest.json'), 'utf8'));
+    expect(manifest.files).toContainEqual({ path: name, sha256, bytes: fs.statSync(file).size });
+    expect(manifest.limitations.join('\n')).not.toMatch(/master/i);
+    expect(JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'validation.json'), 'utf8')).master).toMatchObject({ composed: { ok: true }, copy: { file: name, ok: true } });
+    expect((await verifyVersion(ID, 1)).versions[0]).toMatchObject({ failures: [], validations: expect.arrayContaining([expect.objectContaining({ kind: 'master', ok: true })]) });
+
+    // the next run of the film makes no master and removes the one beside the film: version 1 keeps its own
+    const next = await ready();
+    expect(fs.existsSync(made.file)).toBe(false);
+    await registerStage(next);
+    expect(fileSha256(file)).toBe(sha256);
+    expect(readCatalogue(ID)!.entries[1].outputs.map((x) => x.kind)).not.toContain('master');
+  }, 90_000);
+
+  it('registers the film without a master that is no longer the validated one, and says so', async () => {
+    const ctx = await ready({ spec: twoShotSpec({}, { delivery: { outputs: ['master-prores@1.0.0'] } }) });
+    const { file } = ctx.composed!.master!;
+    fs.copyFileSync(file, `${file}.other`);
+    fs.appendFileSync(`${file}.other`, Buffer.from([0, 0, 0, 12, 0x66, 0x72, 0x65, 0x65, 1, 2, 3, 4]));
+    fs.renameSync(`${file}.other`, file);
+    expect((await registerStage(ctx)).version).toBe(1);
+    const v1 = readCatalogue(ID)!.entries[0];
     expect(v1.outputs.map((x) => x.kind)).not.toContain('master');
-  }, 60_000);
+    expect(v1.missing).toEqual([{ kind: 'master', reason: expect.stringMatching(/^it is not the validated master: /) }]);
+    expect(fs.readdirSync(resolveStoredPath(versionDirOf(v1)!)).filter((f) => f.endsWith('.mov'))).toEqual([]);
+    expect(ctx.log.records.filter((r) => r.level === 'warn').map((r) => r.msg)).toEqual([expect.stringMatching(/^registration: master: it is not the validated master/)]);
+    expect((await verifyVersion(ID, 1)).versions[0].failures).toEqual([]);
+  }, 90_000);
 
   it('writes render-config.json again when the journal lost it, and refuses a run without its render report', async () => {
     const ctx = await ready();

@@ -106,10 +106,28 @@ export const POC_COUNT = 25;
 /**
  * The vitest files with Blender- or artefact-gated tests (step V1), the number of gated tests in each, what those
  * need, and whether the test starts Blender itself (`runs`) or reads artefacts Blender made in this run (`reads`).
+ * Every test file that looks for a Blender is here and in the `blender` gate of verify-steps.mjs
+ * (tests/blender-validation.test.ts finds them by their use of `findBlender`).
  */
 export const GATED_FILES = Object.freeze([
   { file: 'tests/cycles-blender5.test.ts', gated: 3, blender: 'runs', needs: 'Blender (role production); two tests also the MakeHuman assets', after: ['env'] },
   { file: 'tests/face-corrections-blender.test.ts', gated: 1, blender: 'runs', needs: 'Blender (role generation)', after: ['env'] },
+  { file: 'tests/cycles-abort-blender.test.ts', gated: 1, blender: 'runs', needs: 'Blender (role production), the MakeHuman assets and ffmpeg', after: ['env'] },
+  { file: 'tests/character-production-blender.test.ts', gated: 2, blender: 'runs', needs: 'Blender (role generation) and the MakeHuman assets', after: ['env'] },
+  {
+    file: 'tests/character-sequence-blender.test.ts',
+    gated: 2,
+    blender: 'runs',
+    needs: 'Blender (role production); the heavy test also Chromium and the MakeHuman assets',
+    after: ['env'],
+  },
+  {
+    file: 'tests/appearance-delete-verts.test.ts',
+    gated: 1,
+    blender: 'runs',
+    needs: 'Blender (role generation) and the MakeHuman assets, the shoes06 item included (scripts/fetch-makehuman.sh --appearance)',
+    after: ['env'],
+  },
   { file: 'tests/interaction.test.ts', gated: 1, blender: 'none', needs: 'the MakeHuman skeleton (default.mhskel)', after: ['env'] },
   { file: 'tests/deformation-c10.test.ts', gated: 3, blender: 'reads', needs: 'a rig export under output/_deformation/<id>/rig (made in this run)', after: ['rig.bench-01-athletic-tall'] },
   {

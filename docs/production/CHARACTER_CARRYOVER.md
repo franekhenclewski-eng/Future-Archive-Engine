@@ -133,7 +133,9 @@ production (the stages under `src/pipeline/stages/` and the two renderers) can r
 
   The default run equals `docs/deformation/benchmarks/part2-gate-part4.json` (the default stack's reference) in every
   pose, check and QC verdict (0 differences); with no corrective every pose keeps the registry's fingerprint (35 of 35).
-  Times 40 s (load 6.54 → 6.55) and 22 s (5.15 → 5.25).
+  Times 40 s (load 6.54 → 6.55) and 22 s (5.15 → 5.25). *Since skinning 2.0.0* the default stack is at 89 of 91: e2e-02
+  `sit` 2.31 %, and e2e-03 `reach` fails at 2.25 %, as without correctives
+  ([PART2_INTEGRATION.md](../deformation/PART2_INTEGRATION.md), "Skinning 2.0.0").
 - **Root cause** (Part IV's, still true: the numbers are the same). The failing check is a layer-fit limit of the
   garment engine: the two-layer suit's fit leaves the inner layer crossing the outer one where the thigh folds against
   the trunk in `sit` (2.07 % with no corrective at all). `skin-contact` flattens the thigh and the belly where they meet

@@ -43,12 +43,12 @@ export type FrameChannels = 'rgb' | 'rgba';
  * quality tier. Cycles renders are seeded per frame from the scene contract, so a frame rendered alone is the frame a
  * whole render draws. A Three.js tier is switched on only once the seek-determinism gate
  * (tests/frame-seek-determinism.test.ts) has passed for it; on the other tiers a Three.js shot with an incomplete frame
- * set is rendered again from frame 0, as before frames were kept. draft and final: the gate passed on 2026-12-17 for two
- * testbed shots (Chromium 158.0.8127.36, SwiftShader; ADR-037). preview and high: not run yet. Every Three.js resume
- * also runs the overlap canary (renderShotFrames), which falls back to frame 0 on a mismatch.
+ * set is rendered again from frame 0, as before frames were kept. The gate passed for two testbed shots at draft and
+ * final on 2026-12-17 and at preview and high on 2026-12-22 (Chromium 158.0.8127.36, SwiftShader; ADR-037). Every
+ * Three.js resume also runs the overlap canary (renderShotFrames), which falls back to frame 0 on a mismatch.
  */
 export const FRAME_RESUME_CAPABLE: Readonly<Record<FrameBackend, Readonly<Record<string, boolean>>>> = Object.freeze({
-  threejs: Object.freeze({ draft: true, preview: false, high: false, final: true }),
+  threejs: Object.freeze({ draft: true, preview: true, high: true, final: true }),
   cycles: Object.freeze({ draft: true, preview: true, high: true, final: true }),
 });
 

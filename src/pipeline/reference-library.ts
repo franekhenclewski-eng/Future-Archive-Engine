@@ -153,21 +153,27 @@ export interface ReferenceDeviation {
   region: string;
   metric: 'luminance' | 'deltaE';
   reference: number;
-  now: number;
+  /** null: the run has no measurement of this region (never ok) */
+  now: number | null;
   limit: number;
   ok: boolean;
 }
 
-/** Compare measurements of a new run with an entry's recorded reference. */
+/**
+ * Compare measurements of a new run with an entry's recorded reference: every region of the reference gives a
+ * deviation per metric. A region or a renderer the run lacks was not measured, which is not a match.
+ */
 export function compareToReference(ref: ReferenceMetrics | undefined, now: ReferenceMetrics | undefined): ReferenceDeviation[] {
   const out: ReferenceDeviation[] = [];
   for (const renderer of ['threejs', 'cycles'] as const) {
-    const a = ref?.[renderer];
-    const b = now?.[renderer];
-    if (!a || !b) continue;
-    for (const [region, ra] of Object.entries(a)) {
-      const rb = b[region as keyof RendererReference];
-      if (!ra || !rb) continue;
+    for (const [region, ra] of Object.entries(ref?.[renderer] ?? {})) {
+      if (!ra) continue;
+      const rb = now?.[renderer]?.[region as keyof RendererReference];
+      if (!rb) {
+        out.push({ renderer, region, metric: 'luminance', reference: ra.luminance, now: null, limit: referenceQc.maxLuminanceDrift, ok: false });
+        out.push({ renderer, region, metric: 'deltaE', reference: 0, now: null, limit: referenceQc.maxDeltaE, ok: false });
+        continue;
+      }
       const rel = ra.luminance > 0 ? Math.abs(rb.luminance / ra.luminance - 1) : Math.abs(rb.luminance);
       out.push({ renderer, region, metric: 'luminance', reference: ra.luminance, now: rb.luminance, limit: referenceQc.maxLuminanceDrift, ok: rel <= referenceQc.maxLuminanceDrift });
       const dE = Math.hypot(ra.lab[0] - rb.lab[0], ra.lab[1] - rb.lab[1], ra.lab[2] - rb.lab[2]);
