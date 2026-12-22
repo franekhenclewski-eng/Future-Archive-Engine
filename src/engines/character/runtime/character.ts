@@ -494,6 +494,11 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   rig.root.userData.footGeometry = footGeometry;
   // the identity model's foot (what the foot-contact sampling measures on it, with userData.skinned)
   if (skinned) rig.root.userData.identityFoot = plan ? plan.drawers.identity.foot : footGeometry;
+  // the plan rolls the foot it was given: with any other foot than the model's own, the drawn boot hovers and slides
+  if (skinned && plan && plan.drawers.identity.foot.source !== 'measured')
+    throw new Error(
+      `${id}: the locomotion plan has no measured foot of the identity model that draws it (${plan.drawers.identity.foot.source}); measure the identity again (npm run fae -- characters measure)`,
+    );
 
   /** Pose the character at t. `reads`: its targets on other characters (plan mode, cast-stage.ts). */
   const poseAt = (t: number, reads: CastReads) => {

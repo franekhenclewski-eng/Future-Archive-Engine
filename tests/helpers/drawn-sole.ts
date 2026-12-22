@@ -36,12 +36,24 @@ function meshVertices(joint: THREE.Object3D, local = false): V3[] {
   return out;
 }
 
-/** The bone with most of a skinned vertex's weight. */
-function dominant(m: THREE.SkinnedMesh, i: number): string {
-  const { skinIndex, skinWeight } = m.geometry.attributes;
-  let best = 0;
-  for (let c = 1; c < 4; c++) if (skinWeight.getComponent(i, c) > skinWeight.getComponent(i, best)) best = c;
-  return m.skeleton.bones[skinIndex.getComponent(i, best)].name;
+const ofBones = new WeakMap<THREE.SkinnedMesh, Map<string, number[]>>();
+
+/** The vertices of a skin that belong to the bones `wanted` (the bone with most of their weight), in mesh order. */
+function verticesOf(m: THREE.SkinnedMesh, wanted: RegExp): number[] {
+  const known = ofBones.get(m) ?? new Map<string, number[]>();
+  ofBones.set(m, known);
+  let list = known.get(wanted.source);
+  if (!list) {
+    const { skinIndex, skinWeight } = m.geometry.attributes;
+    list = [];
+    for (let i = 0; i < skinIndex.count; i++) {
+      let best = 0;
+      for (let c = 1; c < 4; c++) if (skinWeight.getComponent(i, c) > skinWeight.getComponent(i, best)) best = c;
+      if (wanted.test(m.skeleton.bones[skinIndex.getComponent(i, best)].name)) list.push(i);
+    }
+    known.set(wanted.source, list);
+  }
+  return list;
 }
 
 /** World positions of the skinned vertices that belong to the bones `wanted`, or (`bind`) their positions in the bind pose. */
@@ -52,8 +64,7 @@ function skinnedVertices(model: THREE.Object3D, wanted: RegExp, bind = false): V
     const m = o as THREE.SkinnedMesh;
     if (!m.isSkinnedMesh) return;
     m.updateWorldMatrix(true, false);
-    for (let i = 0; i < m.geometry.attributes.position.count; i++) {
-      if (!wanted.test(dominant(m, i))) continue;
+    for (const i of verticesOf(m, wanted)) {
       if (bind) v.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.bindMatrix);
       else m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
       out.push([v.x, v.y, v.z]);
