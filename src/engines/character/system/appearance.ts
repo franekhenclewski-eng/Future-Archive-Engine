@@ -20,8 +20,10 @@ export const APPEARANCE_SCHEMA = '0.1.0';
 /**
  * 0.4.1: equipment parts carry a UV layer (box projection), so they can be textured (Part IV fix).
  * 0.5.0: the presentation pose is the P0 of generator 1.5.0, upper arms turned out 6° (decision D1).
+ * 0.5.1: an equipment part's shape, socket and size are in the geometry layer of the fingerprint (appearanceLayers);
+ * they were in neither layer. What is built is the same.
  */
-export const APPEARANCE_VERSION = '0.5.0';
+export const APPEARANCE_VERSION = '0.5.1';
 
 /** From the skin outwards. Hair is placed before headwear; a hat (shell) sits on the hair. */
 export const LAYERS = ['base', 'mid', 'outer', 'shell'] as const;
@@ -831,9 +833,10 @@ export function appearanceFingerprint(req: AppearanceRequest, r: Pick<Appearance
 }
 
 /**
- * The appearance fingerprint split in two layers (0.3.0): `geometry` (the body, the items, their fit) and `look` (material
- * presets, colours, wear, skin and eye textures). A colour or material change moves `look` only; the fitted geometry,
- * the body and the identity keep their fingerprints, so nothing downstream of the geometry needs re-validation.
+ * The appearance fingerprint split in two layers (0.3.0): `geometry` (the body, the items, their fit, and the shape,
+ * socket and size of the equipment) and `look` (material presets, colours, wear, skin and eye textures). A colour or
+ * material change moves `look` only; the fitted geometry, the body and the identity keep their fingerprints, so nothing
+ * downstream of the geometry needs re-validation.
  */
 export function appearanceLayers(req: AppearanceRequest, r: Pick<AppearanceResult, 'items'>): { geometry: string; look: string } {
   const geometry = hash16({
@@ -843,6 +846,8 @@ export function appearanceLayers(req: AppearanceRequest, r: Pick<AppearanceResul
     fitted: Object.fromEntries(Object.entries(r.items).map(([k, v]) => [k, v.geometryHash])),
     // the corrections move the head proxies and the hair's weights; present only with a profile (hash as before without)
     ...(req.corrections ? { corrections: req.corrections } : {}),
+    // what the build makes of a part; its materials are in `look`. Present only with equipment (hash as before without)
+    ...(req.equipment?.length ? { equipment: req.equipment.map((e) => ({ id: e.id, shape: e.shape, socket: e.socket, size: e.size })) } : {}),
   });
   const look = hash16({
     items: req.items.map((i) => ({ id: i.id, material: i.material, surface: i.surface.preset, tint: i.tint ?? null })),
