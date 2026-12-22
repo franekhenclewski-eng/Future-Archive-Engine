@@ -43,7 +43,8 @@ npx tsx src/cli/renderer-compare.ts --dry-run              # print the steps
 
 **Exit code.** 0: every step reported and every verdict passed. 1: parity's own verdict is not acceptable (a
 regression or a new failure of the total pair, or a comparison error), or the reference check found a CHANGED scene.
-2: incomplete: a step wrote no report, a report lacks a shot the step asked for, a tool exited non-zero or was ended
+2: incomplete: a step wrote no report, a report lacks a shot the step asked for, the lookref run lacks a region of a
+recorded reference (`not measured`), a tool exited non-zero or was ended
 by a signal although its report looks complete, or the suite itself failed (a `--reuse` directory that is not a run
 of a comparison tool, or a run of another testbed). A failure outranks incompleteness.
 
@@ -59,7 +60,8 @@ Each measure of a property reads one tool's report:
   limit and are reported (`measured`). Properties that concern particular scenes (volumetrics, transparency) take the
   shots whose reference-library entry covers the named category (`testbeds/reference-library.json`).
 - **reference check** results are `pass` per scene, or `changed` for each deviation in the property's regions and
-  metrics (limits: `referenceQc` in `src/core/style.ts`). A scene whose recorded reference has none of the property's
+  metrics (limits: `referenceQc` in `src/core/style.ts`), or `not-run` for a region of the reference that the run did
+  not measure. A scene whose recorded reference has none of the property's
   regions (a scene without a character has no figure or set region) checked nothing for it and is left out, not
   counted as a pass.
 - **cycles-temporal** and **colorcheck** values are reported (`measured`).
