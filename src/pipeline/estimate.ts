@@ -20,28 +20,32 @@ import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
 import { CONFIG_DIR, loadRenderConfig } from '../core/config.js';
 import { outDir } from '../core/paths.js';
-import { profileFor, renderSize, type RunQuality } from '../engines/cycles/index.js';
+import { blenderForRole, profileFor, renderSize, type RunQuality } from '../engines/cycles/index.js';
 import { cyclesCandidates } from './backends.js';
 import { cyclesFramesFigure, shotIntermediateFigure, sumFigures, type DiskFigure } from './resources.js';
 
-const Cost = z.object({
-  backend: z.enum(['threejs', 'cycles']),
-  quality: z.enum(['draft', 'preview', 'high', 'final']),
-  /** wall-clock seconds per rendered frame (render only, no encode) */
-  secondsPerFrame: z.number().positive(),
-  /** Cycles: fixed seconds per shot to build characters and import the set */
-  buildSeconds: z.number().nonnegative().default(0),
-  /** Cycles: render size and samples the cost was measured at (for theoretical scaling to other profiles) */
-  pixels: z.number().int().positive().optional(),
-  samples: z.number().int().positive().optional(),
-  /** characters in the measured shot (Cycles build cost scales with it) */
-  characters: z.number().int().nonnegative().optional(),
-  /** bytes per frame of Cycles PNG frames (work dir, deleted or kept per run) */
-  frameBytes: z.number().int().positive().optional(),
-  /** bytes per second of the intermediate shot MP4 */
-  mp4BytesPerSecond: z.number().int().positive().optional(),
-  source: z.string(),
-});
+const Cost = z
+  .object({
+    backend: z.enum(['threejs', 'cycles']),
+    quality: z.enum(['draft', 'preview', 'high', 'final']),
+    /** wall-clock seconds per rendered frame (render only, no encode) */
+    secondsPerFrame: z.number().positive(),
+    /** Cycles: fixed seconds per shot to build characters and import the set */
+    buildSeconds: z.number().nonnegative().default(0),
+    /** Cycles: render size and samples the cost was measured at (for theoretical scaling to other profiles) */
+    pixels: z.number().int().positive().optional(),
+    samples: z.number().int().positive().optional(),
+    /** characters in the measured shot (Cycles build cost scales with it) */
+    characters: z.number().int().nonnegative().optional(),
+    /** bytes per frame of Cycles PNG frames (work dir, deleted or kept per run) */
+    frameBytes: z.number().int().positive().optional(),
+    /** bytes per second of the intermediate shot MP4 */
+    mp4BytesPerSecond: z.number().int().positive().optional(),
+    /** Cycles: the Blender versions the times and the sizes above were measured on; compared with the production role */
+    blender: z.object({ times: z.string(), sizes: z.string() }).optional(),
+    source: z.string(),
+  })
+  .refine((c) => c.backend !== 'cycles' || c.blender, { message: 'a Cycles cost names the Blender versions it was measured on', path: ['blender'] });
 export const RenderBenchmarks = z.object({
   machine: z.string(),
   measuredAt: z.string(),
@@ -107,6 +111,12 @@ export function estimateFilm(
   const timeline = buildTimeline(spec);
   const { wanted } = cyclesCandidates(spec, opts.cyclesOn, cfg.backends.default);
   const assumptions = new Set<string>();
+  const production = blenderForRole('production').version;
+  /** Figures of a Cycles cost measured on another Blender than the production role are named as such. */
+  const checkBlender = (c: z.infer<typeof Cost>, used: 'times' | 'sizes') => {
+    const on = c.blender?.[used];
+    if (on && on !== production) assumptions.add(`Cycles ${c.quality} ${used} were measured on Blender ${on}; production runs on ${production}`);
+  };
   const shots: ShotEstimate[] = spec.shots.map((shot) => {
     const frames = timeline.shots.find((t) => t.id === shot.id)!.renderFrames;
     const backend = wanted.includes(shot.id) ? 'cycles' : 'threejs';
@@ -127,6 +137,7 @@ export function estimateFilm(
     );
     const gpu = (s: number) => (device === 'gpu' && backend === 'cycles' ? s / opts.bench.gpuAssumption.speedup : s);
     const gpuNote = device === 'gpu' && backend === 'cycles' ? ` ÷ ${opts.bench.gpuAssumption.speedup} (assumed GPU speed-up)` : '';
+    if (backend === 'cycles' && (exact?.frameBytes || exact?.mp4BytesPerSecond)) checkBlender(exact, 'sizes');
     if (device === 'gpu' && backend === 'cycles') assumptions.add(`GPU: ${opts.bench.gpuAssumption.speedup}× the CPU — ${opts.bench.gpuAssumption.basis}`);
     if (m && (m.backend ?? 'threejs') === backend && device === 'cpu')
       return {
@@ -140,6 +151,7 @@ export function estimateFilm(
         disk: diskFigure,
       };
     if (exact) {
+      checkBlender(exact, 'times');
       const chars = shot.characters.length;
       const build = backend === 'cycles' ? exact.buildSeconds * (exact.characters ? chars / Math.max(1, exact.characters) : 1) : 0;
       const s = gpu(frames * exact.secondsPerFrame) + build;
@@ -159,6 +171,7 @@ export function estimateFilm(
     // linear in both; denoising and fixed per-frame costs make this an over-estimate at low sizes)
     const ref = backend === 'cycles' ? opts.bench.costs.find((c) => c.backend === 'cycles' && c.pixels && c.samples) : undefined;
     if (ref) {
+      checkBlender(ref, 'times');
       const k = (pixels / ref.pixels!) * (profile.spec.samples / ref.samples!);
       assumptions.add('Cycles cost scales linearly with pixels × samples (theoretical, from the measured draft profile)');
       const s = gpu(frames * ref.secondsPerFrame * k) + ref.buildSeconds;
