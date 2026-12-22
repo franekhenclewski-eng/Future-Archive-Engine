@@ -24,7 +24,17 @@ and, on pass (a), the largest vertex step between adjacent frames (with the obje
 any bone's head or tail in the same frame, the step of the rig's origin (the root) and the largest step of the rigid
 helmet parts (objects named *Helmet*, bone-parented, no armature modifier). An object whose evaluated vertex count
 differs from the frame before has no vertex step there: the change is recorded (frame, object, both counts, its
-modifiers) in topologyChanges. The verdict is not taken here: the CLI
+modifiers) in topologyChanges.
+
+Carried or not (probe 2.0.0, CF11): the bone step is read at the bones' heads and tails, and a part beyond the last bone
+point (a sole, a knee guard) turns on a longer lever than any of them, so a large step alone does not say that a part
+left its bones. For every drawn vertex the probe therefore also computes the step its own bones would give it rigidly
+(carried_steps: the largest over the bones that carry it, from its rest position), and names per frame the largest step
+of a vertex that moved further than that (strayStep: 0 when every vertex was carried). The parts of a hinge that
+secondary.py swings are carried by a pendulum, not by bones alone: they are measured by the hinge's angle step against
+the bone (swingDeg) and its limit, the largest step a swing of secondary.MAX_DEG at secondary.FREQ_HZ makes in a frame.
+
+The verdict is not taken here: the CLI
 applies the pre-registered rule (docs/production/CHARACTER_CARRYOVER.md) to the numbers this writes. Nothing is
 smoothed and nothing is rendered; the adapter directory is only read (no __pycache__ is written there).
 """
@@ -44,8 +54,13 @@ sys.path.insert(0, os.path.join(REPO, 'src', 'engines', 'cycles', 'blender'))
 import render_contract as rc  # noqa: E402
 
 # 1.1.0: measures what a render draws (render-visible meshes, curves and text, at the render's subdivision levels);
-# 1.0.0 measured every mesh below the rig at the viewport's levels, including the render-hidden body
-PROBE_VERSION = '1.1.0'
+# 1.0.0 measured every mesh below the rig at the viewport's levels, including the render-hidden body. 2.0.0: the step the
+# own bones of a vertex give it (carried, stray), the swing of hinged parts, and the bone of the largest bone step
+PROBE_VERSION = '2.0.0'
+# a vertex is carried when its step is at most this many times the largest rigid step of its own bones: thickness, bevel
+# and subdivision follow the armature, so an evaluated vertex is an average of carried ones, not one of them
+CARRY_TOLERANCE = 1.02
+CARRY_FLOOR = 1e-5  # metres: float32 vertex positions a few metres from the origin
 
 
 def args():
@@ -126,6 +141,86 @@ def is_rigid_helmet(o):
     return 'Helmet' in o.name and o.parent_type == 'BONE' and not any(m.type == 'ARMATURE' for m in o.modifiers)
 
 
+def swing_limit_deg(fps):
+    """The largest angle a hinge of secondary.py turns in one frame: a swing of MAX_DEG at FREQ_HZ, at its fastest."""
+    return rc.secondary.MAX_DEG * 2 * np.pi * rc.secondary.FREQ_HZ / fps
+
+
+def hinge_of(o, rig):
+    """The swinging hinge above `o` (an animated empty between it and the rig, secondary.hinge_parts), or None."""
+    p = o.parent
+    while p is not None and p != rig:
+        if p.type == 'EMPTY' and p.animation_data and p.animation_data.action:
+            return p
+        p = p.parent
+    return None
+
+
+def bone_worlds(rig, deps):
+    """World matrix of every pose bone (n_bones x 4 x 4), and of the armature's rest pose."""
+    re = rig.evaluated_get(deps)
+    rm = np.array(re.matrix_world, dtype=np.float64)
+    return rm @ np.array([np.array(pb.matrix) for pb in re.pose.bones], dtype=np.float64)
+
+
+def carriers(rig, objs):
+    """What carries each drawn object, read once in the rest pose: [(bones, rest)] with bones an n x k array of bone
+    indices (the vertex groups with a weight; padded by repeating the first) and rest the n x 3 rest positions in the
+    world, for the parts its armature deforms and the parts parented to a bone. None for a swinging part, which has its
+    own limit (swingDeg); no bones (0 columns) for a part that no bone carries: any step of it counts as stray."""
+    index = {b.name: i for i, b in enumerate(rig.pose.bones)}
+    before = rig.data.pose_position
+    rig.data.pose_position = 'REST'
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    rest_bones = bone_worlds(rig, deps)
+    out = []
+    for o in objs:
+        oe = o.evaluated_get(deps)
+        me = oe.to_mesh(preserve_all_data_layers=True, depsgraph=deps)
+        co = np.empty(len(me.vertices) * 3, dtype=np.float32)
+        me.vertices.foreach_get('co', co)
+        m = np.array(oe.matrix_world, dtype=np.float64)
+        rest = co.astype(np.float64).reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+        bones = None if hinge_of(o, rig) else np.empty((len(rest), 0), dtype=np.int32)
+        if bones is not None:
+            if o.type == 'MESH' and any(x.type == 'ARMATURE' and x.object == rig for x in o.modifiers):
+                names = [index.get(g.name) for g in o.vertex_groups]
+                own = [[names[g.group] for g in v.groups if g.weight > 0 and names[g.group] is not None] for v in me.vertices]
+                k = max((len(x) for x in own), default=0)
+                if k and all(own):
+                    bones = np.array([x + [x[0]] * (k - len(x)) for x in own], dtype=np.int32)
+            elif o.parent == rig and o.parent_type == 'BONE':
+                bones = np.full((len(rest), 1), index[o.parent_bone], dtype=np.int32)
+        oe.to_mesh_clear()
+        out.append(None if bones is None else (bones, rest))
+    rig.data.pose_position = before
+    bpy.context.view_layer.update()
+    return out, np.linalg.inv(rest_bones)
+
+
+def carried_steps(carrier, prev, now):
+    """Per vertex, the largest step one of its own bones gives it as a rigid part of that bone. prev, now: the bones'
+    world matrices times their inverse rest matrices (n_bones x 4 x 4) at the two frames."""
+    bones, rest = carrier
+    delta = (now - prev)[:, :3, :]  # the step of a point fixed to the bone is linear in its rest position
+    best = np.zeros(len(rest))
+    for k in range(bones.shape[1]):
+        d = delta[bones[:, k]]
+        best = np.maximum(best, np.linalg.norm(np.einsum('nij,nj->ni', d[:, :, :3], rest) + d[:, :, 3], axis=1))
+    return best
+
+
+def hinge_turns(rig, objs, deps):
+    """Attitude of every swinging hinge in its bone's frame (rotation matrices by hinge name)."""
+    re = rig.evaluated_get(deps)
+    out = {}
+    for h in {h for h in (hinge_of(o, rig) for o in objs) if h is not None}:
+        bone = (re.matrix_world @ re.pose.bones[h.parent_bone].matrix).to_3x3().normalized()
+        out[h.name] = bone.transposed() @ h.evaluated_get(deps).matrix_world.to_3x3().normalized()
+    return out
+
+
 def evaluate(rig, objs, deps):
     """(digest of the frame, world positions per object as float64 n×3, bone head/tail points in the world, root)."""
     h = hashlib.sha256()
@@ -158,6 +253,11 @@ def frame_set(f):
     return bpy.context.evaluated_depsgraph_get()
 
 
+def new_stats():
+    lists = ('vertexStep', 'vertexAt', 'vertexCarried', 'strayStep', 'strayAt', 'strayCarried', 'swingDeg', 'boneStep', 'boneAt', 'rootStep', 'helmetStep', 'topologyChanges')
+    return {k: [] for k in lists}
+
+
 def pass_in_order(chars, frames, stats):
     """Digests of every character at `frames`, in that order; with `stats`, the steps between consecutive entries.
     Also what each character draws (object, evaluated vertex count, rigid helmet part) at the first frame."""
@@ -165,6 +265,7 @@ def pass_in_order(chars, frames, stats):
     digests = {cast: [] for cast, _ in chars}
     drawn = {}
     prev = {}
+    carry = {cast: carriers(rig, meshes[cast]) for cast, rig in chars} if stats is not None else {}
     for f in frames:
         deps = frame_set(f)
         for cast, rig in chars:
@@ -179,10 +280,14 @@ def pass_in_order(chars, frames, stats):
             if stats is None:
                 continue
             s = stats[cast]
+            carried, rest_inv = carry[cast]
+            skin = bone_worlds(rig, deps) @ rest_inv
+            hinges = hinge_turns(rig, objs, deps)
             if cast in prev:
-                pw, pb, pr = prev[cast]
-                step, at, helmet = 0.0, None, 0.0
-                for o, a, b in zip(objs, pw, world):
+                pw, pb, pr, pskin, ph = prev[cast]
+                step, at, helmet, own = 0.0, None, 0.0, None
+                stray, stray_at, stray_own = 0.0, None, None
+                for o, a, b, by in zip(objs, pw, world, carried):
                     if a.shape != b.shape:
                         # the evaluated mesh has another vertex count than in the frame before: no vertex step exists
                         # for it; recorded as found (frame, object, both counts), never skipped silently
@@ -192,16 +297,30 @@ def pass_in_order(chars, frames, stats):
                         continue
                     dv = np.linalg.norm(b - a, axis=1)
                     k = int(np.argmax(dv))
+                    rigid = carried_steps(by, pskin, skin) if by is not None and len(by[1]) == len(dv) else None
                     if dv[k] > step:
-                        step, at = float(dv[k]), [o.name, k]
+                        step, at, own = float(dv[k]), [o.name, k], None if rigid is None else float(rigid[k])
+                    if rigid is not None:
+                        off = np.where(dv > CARRY_TOLERANCE * rigid + CARRY_FLOOR, dv, 0.0)
+                        j = int(np.argmax(off))
+                        if off[j] > stray:
+                            stray, stray_at, stray_own = float(off[j]), [o.name, j], float(rigid[j])
                     if is_rigid_helmet(o):
                         helmet = max(helmet, float(dv[k]))
                 s['vertexStep'].append(step)
                 s['vertexAt'].append(at)
-                s['boneStep'].append(float(np.max(np.linalg.norm(bones - pb, axis=1))))
+                s['vertexCarried'].append(own)
+                s['strayStep'].append(stray)
+                s['strayAt'].append(stray_at)
+                s['strayCarried'].append(stray_own)
+                s['swingDeg'].append(max([float(np.degrees((ph[h].transposed() @ m).to_quaternion().angle)) for h, m in hinges.items()], default=0.0))
+                bs = np.linalg.norm(bones - pb, axis=1)
+                w = int(np.argmax(bs))
+                s['boneStep'].append(float(bs[w]))
+                s['boneAt'].append(f"{rig.pose.bones[w // 2].name} {'head' if w % 2 == 0 else 'tail'}")
                 s['rootStep'].append(float(np.linalg.norm(root - pr)))
                 s['helmetStep'].append(helmet)
-            prev[cast] = (world, bones, root)
+            prev[cast] = (world, bones, root, skin, hinges)
     return digests, drawn
 
 
@@ -217,7 +336,7 @@ def main():
     t0 = time.time()
     chars, cache_a, settings_a = build(contract)
     t_build = time.time() - t0
-    stats = {cast: {'vertexStep': [], 'vertexAt': [], 'boneStep': [], 'rootStep': [], 'helmetStep': [], 'topologyChanges': []} for cast, _ in chars}
+    stats = {cast: new_stats() for cast, _ in chars}
     t1 = time.time()
     a, drawn_a = pass_in_order(chars, frames, stats)
     casts = [cast for cast, _ in chars]
@@ -249,6 +368,7 @@ def main():
         'frames': frames,
         'seed': seed,
         'randomOrder': order,
+        'swingLimitDeg': swing_limit_deg(contract['fps']),
         'seconds': {'build': round(t_build, 1), 'inOrder': round(t_a, 1), 'randomOrder': round(t_b, 1), 'rebuild': round(t_build_c, 1), 'afterReset': round(t_c, 1)},
         'characters': [],
     }

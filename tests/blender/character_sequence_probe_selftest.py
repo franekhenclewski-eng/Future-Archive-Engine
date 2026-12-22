@@ -8,8 +8,11 @@ test; exit 1 on any failure.
 The synthetic character is built the way costume.py builds the cinematic identity's parts: a body mesh deformed by the
 armature and hidden from the render (the MakeHuman body under the suit), a suit deformed by the armature with a
 Subdivision Surface at viewport level 0 and render level 1, a hose (a bevelled curve) and a marking (text) rigidly
-parented to a bone, and a mesh that belongs to no character.
+parented to a bone, and a mesh that belongs to no character. For the steps, the bone turns between two frames, with a
+guard far beyond its tail (a longer lever than any bone point), a suit whose shape key pulls one corner away from the
+bone, and a pouch under a hinge that turns on its own (secondary.hinge_parts).
 """
+import math
 import os
 import sys
 import traceback
@@ -132,6 +135,69 @@ def the_digest_follows_the_curve_and_the_text():
     step = float(np.max(np.linalg.norm(w1[i] - w0[i], axis=1)))
     assert step > 0.01, step
     return f'hose step {step * 1000:.1f} mm'
+
+
+def turning(pull=0.0, swing=0.0):
+    """The character with its bone turning 10 degrees about X from frame 0 to frame 1; `pull`: metres that the suit's
+    shape key moves one corner by at frame 1; `swing`: degrees the pouch's hinge turns against the bone. The statistics
+    of the in-order pass over both frames."""
+    rig, objs = character()
+    guard = cube('Guard')
+    guard.parent, guard.parent_type, guard.parent_bone = rig, 'BONE', 'b'
+    guard.location = (0, 2, 0)  # three metres from the bone's head
+    hinge = bpy.data.objects.new('PouchHinge', None)
+    bpy.context.scene.collection.objects.link(hinge)
+    hinge.parent, hinge.parent_type, hinge.parent_bone = rig, 'BONE', 'b'
+    pouch = cube('Pouch')
+    pouch.parent = hinge
+    pouch.location = (0, 0, -0.1)
+    suit = objs['Suit']
+    suit.shape_key_add(name='Basis')
+    key = suit.shape_key_add(name='pull')
+    key.data[7].co = key.data[7].co + key.data[7].co.normalized() * pull
+    pb = rig.pose.bones['b']
+    pb.rotation_mode = 'XYZ'
+    for f, k in ((1, 0.0), (2, 1.0)):
+        pb.rotation_euler = (math.radians(10) * k, 0, 0)
+        pb.keyframe_insert('rotation_euler', frame=f)
+        hinge.delta_rotation_euler = (math.radians(swing) * k, 0, 0)
+        hinge.keyframe_insert('delta_rotation_euler', frame=f)
+        key.value = k
+        key.keyframe_insert('value', frame=f)
+    bpy.context.scene.frame_set(1)
+    probe.use_render_settings(probe.drawn_objects(rig))
+    stats = {'c': probe.new_stats()}
+    probe.pass_in_order([('c', rig)], [0, 1], stats)
+    return {k: v[0] if v else None for k, v in stats['c'].items()}
+
+
+@test
+def a_long_lever_is_carried():
+    s = turning()
+    # the guard moves three times as far as the bone's tail, exactly as its bone turns it: no vertex strays
+    assert s['vertexAt'][0] == 'Guard' and s['vertexStep'] > 2.5 * s['boneStep'], s
+    assert abs(s['vertexCarried'] - s['vertexStep']) < 1e-5, s
+    assert s['strayStep'] == 0 and s['strayAt'] is None, s
+    assert s['boneAt'] == 'b tail' and s['swingDeg'] < 1e-3, s
+    return f"guard {s['vertexStep'] * 1000:.1f} mm, bone {s['boneStep'] * 1000:.1f} mm"
+
+
+@test
+def a_stretched_vertex_strays():
+    s = turning(pull=0.6)
+    assert s['strayAt'][0] == 'Suit' and s['strayStep'] > 0.2 and s['strayCarried'] < 0.1, s
+    # the guard still makes the largest step of all: a rule that looked at that vertex alone would miss the suit
+    assert s['vertexAt'][0] == 'Guard' and s['vertexStep'] > s['strayStep'], s
+    return f"suit {s['strayStep'] * 1000:.1f} mm, its bone gives {s['strayCarried'] * 1000:.1f} mm"
+
+
+@test
+def a_swinging_part_is_measured_by_its_hinge():
+    s = turning(swing=4)
+    assert abs(s['swingDeg'] - 4) < 0.01 and s['strayStep'] == 0, s
+    limit = probe.swing_limit_deg(30)
+    assert 4.1 < limit < 4.3, limit  # 5 degrees at 4 Hz: 125.7 degrees per second
+    return f"{s['swingDeg']:.2f} deg of at most {limit:.2f}"
 
 
 print(f'FAE_PROBE_SELFTEST {"OK" if all(results) else "FAILED"} {sum(results)}/{len(results)}', flush=True)
