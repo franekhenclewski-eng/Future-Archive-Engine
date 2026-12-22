@@ -420,9 +420,10 @@ tooth, crown or gum crosses the skin in any jaw state. `appearance.json` reports
 - **The inner corner from the side.** The 65° side views show a dark or reddish band nasal of the iris, and side
   lookDown reads as a slit (close-ups above). The default's oversized eye hid the corner skin and lining. Filling the
   corner narrowed the visible eye below the provisional range, so the profile does not change it.
-- **Cached builds.** `APPEARANCE_VERSION` is unchanged (0.5.0), and `dressBody` reuses a build with the same request
-  hash, version and Blender. A default build made before the `axis_for` fix below keeps its old lookDown axis in
-  `appearance.json` `expressions` until it is rebuilt (`force`). Its geometry is unaffected.
+- **Cached builds.** The profile did not change `APPEARANCE_VERSION` (0.5.0 then), and until global stage 4 `dressBody`
+  reused a build with the same request hash, version and Blender: a default build made before the `axis_for` fix below
+  kept its old lookDown axis in `appearance.json` `expressions`. Its geometry was unaffected. A build is now also keyed by
+  the generator's sources (`source.key`, [CLOTHING_FIT_SYSTEM.md](CLOTHING_FIT_SYSTEM.md)), so such a build is made again.
 
 **Diagnostics fixes, applied to every build.** None changes geometry or fingerprints.
 
