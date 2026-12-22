@@ -210,13 +210,13 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Rows | 213 (5 of them hold 26 findings whose text is lost) |
 | Distinct claims | 166: 115 real defects, 45 false claims, 6 unconfirmed |
 | Decided claims that held | 115 of 160 (72 %) |
-| Claims by state | DETECTED 6, TRIAGED 2, FIXED 25, VERIFIED 80, ACCEPTED_RISK 8, FALSE_POSITIVE 45 |
-| Rows by state | DETECTED 6, TRIAGED 2, FIXED 29, VERIFIED 87, ACCEPTED_RISK 8, FALSE_POSITIVE 81 |
+| Claims by state | DETECTED 6, TRIAGED 2, FIXED 24, VERIFIED 81, ACCEPTED_RISK 8, FALSE_POSITIVE 45 |
+| Rows by state | DETECTED 6, TRIAGED 2, FIXED 28, VERIFIED 88, ACCEPTED_RISK 8, FALSE_POSITIVE 81 |
 | Open | 8 claims, 8 rows, 29 findings as Graphify counted them |
 | New in pull request 23 | 5 claims (5 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 80 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 11 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 15 claims, and 10 cleanup claims with no test that fails before the cleanup |
+| Verified fixes | 81 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 12 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Fixed, not verified | 14 claims, and 10 cleanup claims with no test that fails before the cleanup |
 | False positives | 45 claims (81 rows) |
 | Repeat rows, not counted again | 47 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 5 |
@@ -228,7 +228,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P23-1, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -293,7 +293,7 @@ Severity: P23-1 P2, P23-2 P2, P23-3 P2, P23-4 P2, P23-5 P2.
 
 | ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
 |---|---|---|---|---|---|---|
-| P23-1 | `src/pipeline/dir-lock.ts`:440, `withDirLock` | `withDirLock` takes the option `movedTo` and ignores it, so a run that renames the directory it locked leaves the lock in the new place | STILL_OPEN; SIMILAR to G7-19 | Reproduced: a run under `withDirLock` that renames its directory leaves `.run.lock` in the new one. No command was affected: the two callers that pass `movedTo` use the synchronous variants, which release it there. Every variant now releases through one function; fixed in `1b6d109`. `tests/dir-lock.test.ts` "releases the lock where the run moved the directory, whichever variant takes it" fails on the old code | [r5019939724](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019939724) | yes |
+| P23-1 | `src/pipeline/dir-lock.ts`:440, `withDirLock` | `withDirLock` takes the option `movedTo` and ignores it, so a run that renames the directory it locked leaves the lock in the new place | STILL_OPEN; SIMILAR to G7-19 State: VERIFIED at `cfa270f` (`tests/dir-lock.test.ts` "releases the lock where the run moved the directory, whichever variant takes it" fails at `e67657f`) | Reproduced: a run under `withDirLock` that renames its directory leaves `.run.lock` in the new one. No command was affected: the two callers that pass `movedTo` use the synchronous variants, which release it there. Every variant now releases through one function; fixed in `1b6d109`. `tests/dir-lock.test.ts` "releases the lock where the run moved the directory, whichever variant takes it" fails on the old code Later, at `cfa270f`: that test, run by `npm run graphify -- verify`, fails at `e67657f` (the lock file is still in the moved directory) and passes here | [r5019939724](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019939724) | yes |
 | P23-2 | `src/pipeline/dir-lock.ts`:201, `staleDirLock` | On a host with no kernel boot id and no readable process start time (macOS), a lock left before a reboot whose pid now belongs to another live process is waited for instead of taken over | STILL_OPEN; SIMILAR to C14, R13-1, R6 and C-9 State: ACCEPTED_RISK at `1b6d109` (a decision of record: `docs/production/adr/ADR-044-pipeline-seams.md`, "Lock owners and boots") | It holds, and it is the direction chosen on purpose: a boot time is read off the wall clock, so taking it as proof of a reboot let a clock step take a live lock (R12-2). R6, C-9 and R13-1 are about a PID namespace, a zombie and a shared host name. Waiting is safe, and the message names the file to remove. This pull request does not change the behaviour (on `main` the same condition was in `fromAnotherBoot`). `tests/dir-lock-boot.test.ts` "never takes a live holder for one of an earlier boot when only the boot time differs (no kernel boot id, a clock step)" pins it | [r5019940137](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019940137) | yes |
 | P23-3 | `src/core/look/index.ts`:128, `LOOK_PRESETS` | A look whose grade has no 1.1.0 (noir-contrast is named) never gets the rig with its lights inside the room | FALSE_POSITIVE | The premise is wrong: `bleach-bypass`, the grade of noir-contrast, has a 1.1.0. Listed at `e67657f`: each of the seven looks whose rig has a 1.1.0 has a 1.2.0 that uses it, noir-contrast@1.2.0 among them; the other looks use rigs that needed no 1.1.0. The 1.0.0 and 1.1.0 looks keep their rig on purpose, since a published version never changes. `tests/look-rooms.test.ts` "1.2.0 looks are their 1.1.0 with the 1.1.0 rig, and the newest look of every id uses the newest rig" fails if a look is left out | [r5019940157](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019940157) | yes |
 | P23-4 | `src/pipeline/renderer-comparison.ts`:642, `measure` | A reference scene that the run did not fully measure counts as a pass in a property row, while the step summary calls the scene incomplete | FALSE_POSITIVE | `compareToReference` gives a deviation for every region and metric of the reference that the run lacks, and `reference-library check` prints each of them. A probe at `e67657f` (kept in a scratch copy, not committed) with a scene whose face was not measured: the property on the face reads not-run, and only the one on the body, which was measured and is within its limits, reads pass; a property on a region that the reference does not have reads not-run. The step is incomplete because the scene is, so the two do not disagree | summary only | n/a |
