@@ -5,6 +5,7 @@
  * Sole frame: origin = the ankle joint projected onto the sole plane at rest; +z forward, +y up, +x left. A point of
  * the foot is an [z, y] pair. Pitch θ > 0 = toes up.
  */
+import { qMul } from '../../../core/math.js';
 import type { Quat, V3 } from './types.js';
 
 export const DEG = Math.PI / 180;
@@ -39,11 +40,13 @@ export function softMax(a: number, b: number, k: number): number {
   return (a + b + Math.sqrt((a - b) * (a - b) + k * k)) / 2;
 }
 
-/** Quaternion product a·b, quaternions as [x, y, z, w] (the plan's convention; core/math.ts qMul is [w, x, y, z]). */
-export function qMul(a: Quat, b: Quat): Quat {
-  const [ax, ay, az, aw] = a;
-  const [bx, by, bz, bw] = b;
-  return [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
+/**
+ * Quaternion product a·b for the plan's [x, y, z, w] quaternions: core/math.ts qMul (the one product, [w, x, y, z]) with
+ * the components reordered; the same terms in the same order, so the result is bit-identical to a direct xyzw product.
+ */
+export function qMulXyzw(a: Quat, b: Quat): Quat {
+  const [w, x, y, z] = qMul([a[3], a[0], a[1], a[2]], [b[3], b[0], b[1], b[2]]);
+  return [x, y, z, w];
 }
 
 /** Yaw quaternion (about +y). */
@@ -67,7 +70,7 @@ export function qRotate(q: Quat, v: V3): V3 {
 
 /** World orientation of a sole frame with yaw h and pitch θ. */
 export function soleQuat(h: number, theta: number): Quat {
-  return qMul(qYaw(h), qPitch(theta));
+  return qMulXyzw(qYaw(h), qPitch(theta));
 }
 
 /** A sagittal point (z, y) of a frame pitched by θ, in the yawed frame's (forward, up) coordinates. */

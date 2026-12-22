@@ -1,5 +1,5 @@
 /**
- * Contract types of the contact-space locomotion plan (locomotion 2.0.0, docs/production/adr/ADR-050-locomotion-plan.md).
+ * Contract types of the contact-space locomotion plan (locomotion 2.0.0).
  *
  * One pure plan per character and shot is the single source of truth for root motion, footprints, contact windows,
  * foot poses and the pelvis; the Three.js legs, the Blender legs, audio footsteps, the camera track, continuity and

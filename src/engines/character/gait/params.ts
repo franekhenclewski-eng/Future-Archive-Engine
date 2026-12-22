@@ -2,11 +2,11 @@
  * Gait parameters of the locomotion plan.
  *
  * The first part is moved unchanged in value from the motion engine (src/engines/motion/locomotion.ts, Stage III
- * Part IV, which re-exports it): the calibrated walk and run (Froude number v²/(g·L), step ratio, double support,
+ * Part IV, global stage 4, which re-exports it): the calibrated walk and run (Froude number v²/(g·L), step ratio, double support,
  * clearance, roll pitches; Alexander 1989, "Optimization and gaits in the locomotion of vertebrates", Physiol. Rev. 69),
  * the locomotion planning constants and the swing and turn timing of `planFootsteps`. Motion's numbers do not move.
  *
- * The second part is new for the plan (ADR-050): `PLAN_WALK` (the walk with a 30° walking turn and the speed, step and
+ * The second part is new for the plan (locomotion 2.0.0): `PLAN_WALK` (the walk with a 30° walking turn and the speed, step and
  * cadence model of the plan), the step length / double support / cadence of a speed, the speed band and the action
  * blend shared with the runtime.
  */

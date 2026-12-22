@@ -1,8 +1,7 @@
 /**
  * The acting pelvis envelope (no THREE): the pelvis offsets — drop, back, side and bob — that the idle and the action
  * clips give the runtime controller at time t, before the walk is blended in. The locomotion plan (character/gait)
- * takes them as its `acting` input, so the contract pelvis already contains them and no renderer adds them twice
- * (docs/production/adr/ADR-050-locomotion-plan.md §1.4.9).
+ * takes them as its `acting` input, so the contract pelvis already contains them and no renderer adds them twice.
  *
  * The clip layering is the controller's (runtime/character.ts onUpdate): idle, then every action in start order,
  * blended by its weight. The reach lean and the seated layer are not part of the envelope (the plan places the seated

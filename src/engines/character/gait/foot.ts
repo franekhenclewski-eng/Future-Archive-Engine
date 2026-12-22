@@ -11,7 +11,7 @@
  * lerp + clearance bump 16u²(1−u)², pitch and yaw lerp, toe released over the first half; a C1 soft-max correction
  * keeps every envelope point (foot and toe segments) at or above the floor, with zero width at both ends.
  */
-import { add3, originAboutPivot, pitchPoint, qMul, qPitch, qRotate, smoother, soleQuat, softMax, unwrapNear, worldOf, lerp } from './frame.js';
+import { add3, originAboutPivot, pitchPoint, qMulXyzw, qPitch, qRotate, smoother, soleQuat, softMax, unwrapNear, worldOf, lerp } from './frame.js';
 import { TOE_RELEASE } from './params.js';
 import type { ContactPoint, FootGeometry, FootPose, PitchCurve, Side, Stance, V3 } from './types.js';
 
@@ -134,7 +134,7 @@ export function footPointsOf(pose: Pick<FootPose, 'sole' | 'toe'>, g: FootGeomet
   const o = pose.sole.origin;
   const onFoot = (z: number, y: number): V3 => add3(o, qRotate(q, [0, y, z]));
   const mtp = onFoot(g.mtp[0], g.mtp[1]);
-  const qt = qMul(q, qPitch(pose.toe));
+  const qt = qMulXyzw(q, qPitch(pose.toe));
   const onToe = (z: number, y: number): V3 => add3(mtp, qRotate(qt, [0, y - g.mtp[1], z - g.mtp[0]]));
   let footLow = onFoot(g.envelope.foot[0][0], g.envelope.foot[0][1]);
   for (const p of g.envelope.foot) {
