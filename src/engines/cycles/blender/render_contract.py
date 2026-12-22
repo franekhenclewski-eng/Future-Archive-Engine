@@ -280,9 +280,14 @@ def apply_camera(samples):
 
 # ---------------------------------------------------------------- characters
 
+# a target less than this to the left of straight ahead is the right hand's, as in the Three.js rig: a character that
+# turned to its target has it at 0, and rounding chose the hand
+SIDE_AHEAD = 0.01
+
+
 def side_of(rig, target):
     local = rig.matrix_world.inverted() @ target
-    return 'L' if local.x > 0 else 'R'  # the rig faces -Y; its left is +X
+    return 'L' if local.x > SIDE_AHEAD else 'R'  # the rig faces -Y; its left is +X
 
 
 def look_angles(rig, target):
@@ -362,31 +367,31 @@ def use_hand(rig, c, t, arm, seat, contact_log):
     the Three.js rig follows every pose layer). The constraints it adds are baked by the caller."""
     kind, a, tgt, w = arm
     # reach lean, as the Three.js rig does (posture.ts reachLean): towards a target beyond comfortable reach
-    lean = w * acting.reach_lean(math.hypot(tgt.x - rig.location.x, tgt.y - rig.location.y), c['height'])
-    acting.lean_torso(rig, lean, seat)
-    s = side_of(rig, tgt)
+    lean = acting.reach_lean(math.hypot(tgt.x - rig.location.x, tgt.y - rig.location.y), c['height'])
+    # the hand nearer to the target when the action starts keeps it: chosen anew on every frame, it changed over in one
+    # frame when the character had turned to its target
+    s = a.setdefault('_hand', side_of(rig, tgt))
     if c.get('_grip') and s == 'L':
         s = 'R'  # the left hand holds the tablet: the free hand acts
     k = 1 if s == 'L' else -1
     if kind == 'point':
+        acting.lean_torso(rig, w * lean, seat)
         ext = acting.point_at(rig, s, tgt, w)
         if w > 0.99:
             POINT_LOG.append((acting.pointing_error_deg(rig, s, tgt), ext))
         return
     goal = tgt.copy()
-    pressed = False
+    dip = 0.0
     if kind in ('press', 'type'):
         # hover 3 cm above the key, dip 3 mm below its top for 0.14 s per press
         end = a['end'] if a.get('end') is not None else math.inf
         presses = [a['start'] + 0.5] if kind == 'press' else [a['start'] + 0.45 + 0.42 * i for i in range(2 + int((t - a['start']) / 0.42))]
-        dip = 0.0
         for i, tp in enumerate(p for p in presses if p < end - 0.2):
             if tp - 0.1 <= t <= tp + 0.24:
                 u = (t - (tp - 0.1)) / 0.34
                 dip = max(dip, math.sin(math.pi * min(1.0, u)))
                 if kind == 'type':
                     goal = tgt + Vector(((-0.02, 0.02, 0.0)[i % 3], (0.0, 0.015, -0.01)[i % 3], 0))
-        pressed = dip > 0.9
         goal = goal + Vector((0, 0, 0.03 * (1 - dip) - 0.003 * dip))
     # wrist start: 10 cm back towards the body and 10 cm up, in the character's frame (the rig faces -Y locally), so
     # it holds for any heading; contact() then moves it until the fingertip is on the goal
@@ -394,21 +399,24 @@ def use_hand(rig, c, t, arm, seat, contact_log):
     bones = rig.data.bones
     hand = (bones[f'finger2-3.{s}'].tail_local - bones[f'lowerarm02.{s}'].tail_local).length  # wrist → index tip, rest pose
     limit = acting.arm_length(rig, s) + hand
-    # a key low in front is out of reach from an upright torso: bend until the shoulder is within reach
-    acting.lean_to_reach(rig, s, goal, limit, seat)
-    reach = (goal - acting.shoulder_world(rig, s)).length
+    # a key low in front is out of reach from an upright torso: bend until the shoulder is within reach. The whole lean
+    # is found first and comes in with the action
+    lean, reach = acting.lean_to_reach(rig, s, goal, limit, lean, seat)
+    acting.lean_torso(rig, w * lean, seat)
     if reach > limit and f"{c['cast']}:{kind}" not in REACH_WARNED:
         REACH_WARNED.add(f"{c['cast']}:{kind}")
         warn(f"{c['cast']}: {kind} target is {reach:.2f} m from the shoulder, the arm reaches {limit:.2f} m — out of reach by {100 * (reach - limit):.0f} cm")
     tgt_e = acting.arm_ik(rig, s, wrist, (0.05 * k, 0.35, -0.5), 'TmpReach', pole_angle=acting.POLE_TOWARDS)
-    rig.pose.bones[f'lowerarm02.{s}'].constraints[-1].influence = w
     if kind == 'reach':
-        pose.relax_hand(rig, s, curl=0.35)
+        pose.relax_hand(rig, s, curl=0.35 * w, thumb=0.6 * w)
     else:
-        acting.press_hand(rig, s, 0.85 + 0.15 * pressed)
+        acting.press_hand(rig, s, w * (0.85 + 0.15 * dip))
+    # where the arm ends is solved on every frame of the action, and the arm goes there by the action's weight: a
+    # fingertip put on its goal only at full weight moved the hand in one frame
+    acting.contact(rig, s, tgt_e, goal, iters=16)
+    rig.pose.bones[f'lowerarm02.{s}'].constraints[-1].influence = w
     if w > 0.99:
-        err = acting.contact(rig, s, tgt_e, goal, iters=16)
-        contact_log.append(err)
+        contact_log.append((goal - acting.fingertip(rig, s)).length)
 
 
 # the upper body is the walk's (locomotion.walk_upper) at full weight from this speed (m/s), the idle's at 0
@@ -479,6 +487,12 @@ def build_character(c, fps, contact_log):
     ahead = max(1, round(TURN_LOOKAHEAD * fps * step))
     prev_q, prev_h, misses, seated_frames = {}, None, {}, []
     rig.animation_data_create()
+    # the keying reads bones only, and it updates the scene many times a frame: with what the character wears in it
+    # (320 000 vertices) the 90 frames of a press took over 20 minutes
+    below = set(rig.children_recursive)
+    worn = [o for o in bpy.data.objects if (o in below or o.find_armature() == rig) and not o.hide_viewport]
+    for o in worn:
+        o.hide_viewport = True
     for i, e in enumerate(frames):
         t = times[i]
         bf = e['f'] + 1
@@ -514,6 +528,8 @@ def build_character(c, fps, contact_log):
         rig.keyframe_insert('rotation_euler', frame=bf)
         legs.key_pose(rig, bf, prev_q)
         clear_temp('Tmp')
+    for o in worn:
+        o.hide_viewport = False
     for fc in anim_compat.animation_fcurves(rig):
         for kp in fc.keyframe_points:
             kp.interpolation = 'LINEAR'

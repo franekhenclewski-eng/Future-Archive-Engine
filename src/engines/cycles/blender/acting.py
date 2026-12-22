@@ -11,6 +11,7 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector  # noqa: F401
 
 import costume
+import legs
 import pose
 
 # On the MakeHuman arm chain an IK pole angle of -90 deg does not aim the elbow at the pole; 180 does (measured,
@@ -394,11 +395,11 @@ def pointing_error_deg(rig, s, target):
     return math.degrees(d.angle((target - a).normalized()))
 
 
-def aim_index(rig, s, target, max_dev=35.0, amount=1.0, iters=5):
+def aim_index(rig, s, target, max_dev=35.0, iters=5):
     """Bend the wrist so the extended index finger lies on the line from its knuckle to the target (the gesture
     reads as pointing *at* something, not an arm raised towards it). The hand first comes in line with the forearm
-    (amount 0: neutral wrist), then turns towards the target, never more than max_dev degrees off the forearm (a
-    wrist does not bend further). Returns the remaining error in degrees."""
+    and then turns towards the target, never more than max_dev degrees off the forearm (a wrist does not bend further).
+    Returns the remaining error in degrees."""
     for _ in range(iters):
         ev = _evaluated(rig)
         W = rig.matrix_world.to_3x3()
@@ -408,7 +409,6 @@ def aim_index(rig, s, target, max_dev=35.0, amount=1.0, iters=5):
         dev = fore.angle(want)
         if dev > math.radians(max_dev):
             want = fore.slerp(want, math.radians(max_dev) / dev)
-        want = fore.slerp(want, amount) if amount < 1.0 else want
         q = d.rotation_difference(want)
         if q.angle < math.radians(0.3):
             break
@@ -419,22 +419,22 @@ def aim_index(rig, s, target, max_dev=35.0, amount=1.0, iters=5):
 
 
 def point_at(rig, s, target, w):
-    """Point hand `s` at a world target with weight w (0..1): the wrist travels on an outward arc to POINT_REACH of
-    the arm's length along the shoulder-target line (extended, never locked straight), the hand makes the pointing
-    shape and, once mostly raised, the wrist bends so the index finger lies on the line to the target.
-    Returns the arm extension (shoulder-to-wrist over arm length)."""
+    """Point hand `s` at a world target with weight w (0..1): the wrist at POINT_REACH of the arm's length along the
+    shoulder-target line (extended, never locked straight), the hand in the pointing shape and the wrist bent so the
+    index finger lies on the line to the target. The gesture is always solved whole and every joint goes to it by its
+    weight, so the arm swings up from where it hung. (Solved for a wrist on its way at every weight, the elbow and the
+    turn of the forearm changed over in a single frame: the hand of testbed-hybrid-control S03 went 23 cm.)
+    Returns the arm extension of the whole gesture (shoulder-to-wrist over arm length)."""
     k = 1 if s == 'L' else -1
+    before = legs.pose_locals(rig)
     sh = shoulder_world(rig, s)
-    reach_pt = sh + (target - sh).normalized() * arm_length(rig, s) * POINT_REACH
-    bpy.context.view_layer.update()
-    rest_pt = rig.matrix_world @ rig.pose.bones[f'lowerarm02.{s}'].tail
-    side = rig.matrix_world.to_3x3() @ Vector((k, -0.35, 0)).normalized()
-    path = rest_pt.lerp(reach_pt, w) + side * 0.28 * math.sin(math.pi * w)
-    arm_ik(rig, s, path, (0.35 * k, 0.15, -0.45), 'TmpPoint')
-    point_hand(rig, s, w)
-    if w > 0.2:
-        aim_index(rig, s, target, amount=min(1.0, (w - 0.2) / 0.6))
-    return arm_extension(rig, s)
+    arm_ik(rig, s, sh + (target - sh).normalized() * arm_length(rig, s) * POINT_REACH, (0.35 * k, 0.15, -0.45), 'TmpPoint')
+    point_hand(rig, s)
+    aim_index(rig, s, target)
+    extension = arm_extension(rig, s)
+    if w < 1.0:
+        legs.apply_locals(rig, before, legs.pose_locals(rig), w)
+    return extension
 
 
 def arm_extension(rig, s):
@@ -455,6 +455,9 @@ def reach_lean(distance, height):
     return min(1.0, max(0.0, x)) * REACH_LEAN_MAX
 
 
+LEAN_BONES = ('spine03', 'spine01', 'spine05')
+
+
 def lean_torso(rig, lean, seat=0.0):
     """Pitch the torso forward by a lean, split as the Three.js rig does (character.ts): standing spine 0.6, chest 0.25,
     hip flexion 0.35 (the pelvis tips, the legs stay); seated spine 0.95, chest 0.25. `seat` is how much of the body the
@@ -468,15 +471,38 @@ def lean_torso(rig, lean, seat=0.0):
         pose.rot(rig, 'spine05', (1, 0, 0), deg * 0.35 * (1 - seat))
 
 
-def lean_to_reach(rig, s, goal, limit, seat=0.0, step_deg=2.0, max_deg=30.0, margin=0.93):
-    """Bend the torso forward (lean_torso, in steps) until the shoulder is within `margin` x `limit` (arm + hand) of
-    `goal`: a key low on a desk in front of a standing figure is out of the arm's reach from an upright torso
-    (testbed-hybrid-control S03: 75 mm short). Returns the extra lean in degrees (0 when already in reach)."""
-    applied = 0.0
-    while applied < max_deg:
+def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=30.0, margin=0.93):
+    """The forward lean (rad, as lean_torso takes it) that brings the shoulder within `margin` x `limit` (arm + hand) of
+    `goal`: `lean` itself when that is enough, otherwise the least more, up to `max_deg`. A key low on a desk in front
+    of a standing figure is out of the arm's reach from an upright torso (testbed-hybrid-control S03: 75 mm short).
+    Returns the lean and the shoulder's distance from the goal at it. The pose is left as it was: the caller gives the
+    lean its weight. (Bent here in steps of 2 degrees, at any weight of the action, the trunk took the whole lean in the
+    first frame of the reach.)"""
+    held = {bn: pose.pb(rig, bn).rotation_quaternion.copy() for bn in LEAN_BONES}
+
+    def distance(x):
+        for bn, q in held.items():
+            pose.pb(rig, bn).rotation_quaternion = q
+        lean_torso(rig, x, seat)
         bpy.context.view_layer.update()
-        if (goal - shoulder_world(rig, s)).length <= margin * limit:
-            break
-        lean_torso(rig, math.radians(step_deg), seat)
-        applied += step_deg
-    return applied
+        return (goal - shoulder_world(rig, s)).length
+
+    near = margin * limit
+    lo, hi = lean, lean + math.radians(max_deg)
+    d = distance(lo)
+    if d <= near:
+        hi = lo
+    else:
+        d = distance(hi)
+        if d <= near:
+            for _ in range(12):  # to 0.01 degrees
+                mid = (lo + hi) / 2
+                dm = distance(mid)
+                if dm > near:
+                    lo = mid
+                else:
+                    hi, d = mid, dm
+    for bn, q in held.items():
+        pose.pb(rig, bn).rotation_quaternion = q
+    bpy.context.view_layer.update()
+    return hi, d

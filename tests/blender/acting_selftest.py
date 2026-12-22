@@ -7,6 +7,9 @@ FAE_CYCLES_PY_DIR names another adapter to run it on. Prints PASS/FAIL <name> pe
 The character stands on a constant plan (or turns on the spot), so everything that moves is the acting. Every value is
 read from the keyed animation after the build, frame by frame, as a render reads it.
 
+  press_low_key     a key low in front (CF8, CF9): no bone jumps from one frame to the next, the fingertip meets the key
+  point_steady      an arm that comes up to point comes up over its frames, and points at the target
+  one_hand          a character that turns past straight ahead keeps the hand it started with
   belt_topology     the belt has one vertex count however the waist, the pelvis and the thighs bend it (CF7)
 """
 import math
@@ -20,12 +23,15 @@ from mathutils import Vector
 sys.dont_write_bytecode = True  # no __pycache__ in the adapter directory
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, os.environ.get('FAE_CYCLES_PY_DIR') or os.path.join(REPO, 'src/engines/cycles/blender'))
+import acting  # noqa: E402
 import builder  # noqa: E402
 import legs  # noqa: E402
 import pose  # noqa: E402
 import render_contract as rc  # noqa: E402
 
 IDENT, FPS = 'operator-ops11', 30
+# the largest way a bone end goes in one frame (m): the plan's limit for the keyed acting (CF8, CF9)
+STEP = 0.060
 results = []
 
 
@@ -70,6 +76,88 @@ def shot(seconds, actions=(), heading=lambda t: 0.0, **character):
     log = []
     rc.build_character(c, FPS, log)
     return len(frames), log
+
+
+def at(f):
+    bpy.context.scene.frame_set(f + 1)
+    bpy.context.view_layer.update()
+
+
+def ends():
+    return {b.name: RIG.matrix_world @ b.tail for b in RIG.pose.bones}
+
+
+def steps(n):
+    """The largest way of a bone end in one frame of the shot: (m, bone, frame)."""
+    worst, last = (0.0, '', 0), None
+    for f in range(n):
+        at(f)
+        now = ends()
+        for b in now if last else ():
+            worst = max(worst, ((now[b] - last[b]).length, b, f))
+        last = now
+    return worst
+
+
+def smooth(n):
+    d, bone, f = steps(n)
+    assert d < STEP, f'{bone} goes {1000 * d:.1f} mm into frame {f}, limit {1000 * STEP:.0f} mm'
+    return f'largest step {1000 * d:.1f} mm ({bone}, frame {f})'
+
+
+def target(x, y, z):
+    return [x, y, z], Vector((x, -z, y))
+
+
+@test
+def press_low_key():
+    # the key of testbed-hybrid-control S03: 38 cm in front, 81.5 cm high, straight ahead
+    raw, key = target(0.0, 0.815, 0.38)
+    n, log = shot(1.6, [{'type': 'press', 'start': 0.4, 'target': raw}])
+    msg = smooth(n)
+    at(round(0.9 * FPS) + 2)  # the middle of the press: the fingertip dips 3 mm below the key's top
+    tip = {s: (acting.fingertip(RIG, s) - (key - Vector((0, 0, 0.003)))).length for s in 'LR'}
+    assert min(tip.values()) < 0.005, f'the fingertip is {1000 * min(tip.values()):.1f} mm from the pressed key'
+    assert max(log) < 0.003, f'the fingertip misses its goal by {1000 * max(log):.1f} mm'
+    return f'{msg}, fingertip {1000 * min(tip.values()):.1f} mm from the pressed key'
+
+
+@test
+def point_steady():
+    # the hand goes from the thigh to an outstretched arm, over a metre in the 0.4 s an action takes to come in, so it
+    # is held to its own way: smoothstep's fastest frame goes 1.5 times the even share of it
+    raw, tgt = target(-1.4, 2.2, 4.0)
+    start = 0.3
+    n, _ = shot(1.6, [{'type': 'point', 'start': start, 'target': raw}])
+    way = {s: [] for s in 'LR'}
+    for f in range(n):
+        at(f)
+        for s in 'LR':
+            way[s].append(acting.fingertip(RIG, s))
+    way = {s: [(b - a).length for a, b in zip(p, p[1:])] for s, p in way.items()}
+    s = max(way, key=lambda k: sum(way[k]))
+    blend = round(rc.ACTION_BLEND * FPS)
+    first = round(start * FPS)
+    even = sum(way[s][first:first + blend]) / blend
+    worst = max(way[s])
+    msg = f'largest step {1000 * worst:.0f} mm (frame {way[s].index(worst) + 1}), {worst / even:.2f} times the even share of its way of {blend * even:.2f} m'
+    assert worst < 1.8 * even, f'the pointing hand jumps: {msg}, limit 1.8'
+    err = acting.pointing_error_deg(RIG, s, tgt)
+    assert err < 8, f'the finger points {err:.1f} degrees beside the target'
+    return f'{msg}, {err:.1f} degrees from the target'
+
+
+@test
+def one_hand():
+    raw, key = target(0.0, 1.0, 0.42)
+    n, _ = shot(2.4, [{'type': 'reach', 'start': 0.2, 'target': raw}], heading=lambda t: 0.12 * math.cos(math.pi * max(0.0, min(1.0, t - 1.0))))
+    near = []
+    for f in range(round(0.7 * FPS), n):
+        at(f)
+        d = {s: (acting.fingertip(RIG, s) - key).length for s in 'LR'}
+        near.append(min(d, key=d.get))
+    assert len(set(near)) == 1, f"the hand on the target changes: {''.join(near)}"
+    return smooth(n)
 
 
 @test
