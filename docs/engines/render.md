@@ -19,6 +19,7 @@ bundled with Vite and driven frame by frame in headless Chromium on SwiftShader.
 | `ensureRuntimeBuilt(log)` | builds `dist/runtime` if its sources changed → **bundle hash** (render cache key) |
 | `RuntimeSession`, `renderShot({...})` | spec + shot + quality → `output/<id>/shots/<q>/<shot>.mp4` (+ inspection samples for QC framing) |
 | `renderShotFrames({...})` | the frames to do of one shot → PNG files in its kept-frame folder, each recorded under the set's key (`src/lib/media/frames.ts`, ADR-037); the caller encodes them |
+| `measureShotFeet(src, payload, frames)`, `freshFrames(total)`, `FeetSource`, `ShotFootContact` | the foot contact of a loaded shot: `FAE.feet` samples of every frame, a fresh-load check of 12 frames, the sub-frames the discontinuity bisection asks for (batched) → the contact-metrics report of `src/engines/character/contact-metrics.ts` |
 | `payloadHashOf`, `canaryFrame`, `RendererFingerprint` | parts of the key of kept Three.js frames (the runtime payload's hash; the Chromium build and WebGL renderer) and the frame the overlap canary renders again |
 | `renderStills(spec, requests, quality, dir)` | look-dev PNGs |
 
@@ -59,7 +60,8 @@ end the process.
 
 ## Cache
 
-Shot key = visual fields of the shot + render frames + cast definitions + **bundle hash** + quality + seed.
+Shot key = visual fields of the shot + render frames + cast definitions + **bundle hash** + quality + seed + the
+shot's locomotion (`loco`: the version, and for a planned shot the hash of its plans; design D10).
 The bundle hash is taken from the built files, so edits that do not change the bundle (comments, Node-only core
 modules) do not re-render anything; narration/caption/sound edits never re-render.
 
@@ -69,9 +71,35 @@ modules) do not re-render anything; narration/caption/sound edits never re-rende
 `tests/encode.test.ts`, `tests/ffmpeg-pipe.test.ts` (an encoder that exits early fails the shot),
 `tests/shot-render-frames.test.ts` and `tests/frames.test.ts` (kept frames, resume, the canaries, failed frames),
 `tests/runtime-session.test.ts` (`RuntimeSession.open` closes the browser when a step after the launch fails).
+Locomotion and foot contact: `tests/locomotion-runtime.test.ts` and `tests/locomotion-determinism-runtime.test.ts`
+(the plan controller on the Node character harness: the six metrics against the owner limits, sequential against
+fresh evaluation over start and fps), `tests/locomotion-legacy-runtime.test.ts` (the frozen legacy controller of
+pinned productions), `tests/foot-contact-host.test.ts` (`measureShotFeet`, the batched bisection, the `footContact`
+record of `renderShotFrames`), `tests/character-purity.test.ts`.
 
 ## Changelog
 
+- 2.7.0 + contract 1.6.0 — locomotion 2.0.0 (design D1–D10, ADR-050).
+  - The runtime payload carries `locomotion: { version, mode, plans }` (`shotLocomotion`, from `planShot` of the
+    character engine, with the measured legs of identity models). In `plan` mode `runtime/character.ts` draws each
+    planned character from its plan (`sampleAt`): root, pelvis and both two-segment feet; `runtime/legs.ts` reaches
+    the planned ankle and ball analytically (hip–knee–ankle in the plane of the planned knee, with a soft reach
+    limit), so the planted foot stays where the plan put it. A production pinned to legacy locomotion
+    (`src/core/locomotion-pin.ts`) is drawn by `runtime/legacy-controller.ts`, the 1.0.0 controller frozen as it was
+    (its frames are unchanged). The planted-foot IK of contact models 2 and 3 (`runtime/contact.ts`) is removed; the
+    payload field `contact` is no longer read.
+  - The camera follows `rootAt` of the plan for a tracked character (`runtime/camera.ts`).
+  - `FAE.feet(frames)` v2 (`runtime/feet.ts`): heel, ball, toe tip and the sole frame of both feet, for the procedural
+    rig and for identity models (their foot and toe bones and lowest skinned vertices), with the planned contact
+    window, at any time including sub-frames.
+  - Every rendered shot with characters is measured: `renderShotFrames` writes
+    `output/<id>/qc/foot-contact/<shot>.json` and returns `footContact` (drift, penetration, lift, IK error,
+    discontinuities, unexplained lock loss, fresh-load mismatch; pass against `FOOT_CONTACT_LIMITS`); the Three.js
+    backend records it in the shot's state for the QC check.
+  - M4: when the overlap canary finds a nondeterministic shot, every frame of the shot is rendered again from a fresh
+    load (the event carries `rerendered: true`), so no film mixes frames of two runtime states.
+  - Shot keys gain `loco` (see Cache): every key of a shot of a planned production changes once; a pinned
+    production's keys change once by the constant `loco: { v: '1.0.0' }`.
 - 2.6.0 — Stage III Part VI (global stage 4). Contract unchanged (the new host exports are additive). The engine
   version is not part of any cache key.
   - WP4 (ADR-037): `renderShotFrames` renders a shot's frames into its kept-frame folder and records each one, so an
