@@ -209,13 +209,13 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Rows | 208 (5 of them hold 26 findings whose text is lost) |
 | Distinct claims | 161: 113 real defects, 42 false claims, 6 unconfirmed |
 | Decided claims that held | 113 of 155 (73 %) |
-| Claims by state | DETECTED 6, TRIAGED 3, FIXED 23, VERIFIED 80, ACCEPTED_RISK 7, FALSE_POSITIVE 42 |
-| Rows by state | DETECTED 6, TRIAGED 3, FIXED 27, VERIFIED 87, ACCEPTED_RISK 7, FALSE_POSITIVE 78 |
-| Open | 9 claims, 9 rows, 30 findings as Graphify counted them |
+| Claims by state | DETECTED 6, TRIAGED 2, FIXED 24, VERIFIED 80, ACCEPTED_RISK 7, FALSE_POSITIVE 42 |
+| Rows by state | DETECTED 6, TRIAGED 2, FIXED 28, VERIFIED 87, ACCEPTED_RISK 7, FALSE_POSITIVE 78 |
+| Open | 8 claims, 8 rows, 29 findings as Graphify counted them |
 | New in pull request 19 | 2 claims (3 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 80 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 11 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 14 claims, and 9 cleanup claims with no test that fails before the cleanup |
+| Fixed, not verified | 14 claims, and 10 cleanup claims with no test that fails before the cleanup |
 | False positives | 42 claims (78 rows) |
 | Repeat rows, not counted again | 47 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 3 |
@@ -905,7 +905,7 @@ Severity: R14-1 P2, R14-4 P2, R14-2 P2, R14-8 unknown, R14-7 P2, R14-3 P2, R14-6
 | R14-6 | `src/core/paths.ts`:197, `BEFORE` / `AFTER` (colour codes) | Paths next to a colour code are not redacted, so local paths reach committed records when colours are on | FALSE_POSITIVE | `\x1b` has one backslash, which the RegExp reads as ESC; at 1ec0dc8 the real function redacts colour-coded paths, and copies with `\x1b` doubled do not (probe); pin added in `9235758`: `tests/local-paths.test.ts` "rewrites a directory next to a colour code (ESC): Playwright colours the lines of a call log". The `String.raw` misreading of "Recurring claims", first made about `\x1b` | [r4978184415](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4978184415) | yes |
 | R14-5 | `src/core/atomic-write.ts`:70, `writeFileAtomic` (cleanup after a failure) | A write whose tag is taken by another write removes that write's temporary file, so its rename fails | STILL_OPEN | fixed in `621581e` (changelog `6864d00`; latent: today's callers draw a random tag for each write); test `tests/atomic-write.test.ts` "never removes another write's temporary file when the same tag is taken, so that write still lands" | [r4978184428](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#discussion_r4978184428) | yes |
 | R14-9 | `src/pipeline/production.ts`:616, `recordRunEndSync` | The run-end journal is written without the record temp tag, so a temporary file left by a crash is never swept | FALSE_POSITIVE | The tag is not the cause: a tagged leftover stays too, because the sweep only runs for `production.json` and the catalogue (`production.ts`:557 and :563), never in a run directory (probe at 1ec0dc8); a crash leaves a temporary file beside every run-journal write by design; pins `tests/records-sync.test.ts` "falls back to interrupted.json while the lock stays held, and the next load applies it" and `tests/records.test.ts` "removes the temporary files of writers that ended, never those of a live one" | [comment 7848082508](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7848082508) | n/a |
-| C14 | `src/pipeline/dir-lock.ts`:125, `fromAnotherBoot` / `staleDirLock` | The same-host check is repeated in `fromAnotherBoot` and `staleDirLock` (cleanup) | STILL_OPEN (cleanup; not applied) | It holds and changes no behaviour: on `staleDirLock`'s path the second check is always true. Each check is needed by another caller: without either one a test fails (`tests/dir-lock-boot.test.ts` "never counts an owner of this boot with a live pid as ended; one without a boot id is checked as before", `tests/dir-lock.test.ts` "does not take over a holder on another host or a fresh unreadable lock: it fails after the longest wait, naming the lock"); only calling `bootsDiffer` directly in `staleDirLock` keeps 34 of 34 (probe at 1ec0dc8) | [comment 7848082508](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7848082508) | n/a |
+| C14 | `src/pipeline/dir-lock.ts`:125, `fromAnotherBoot` / `staleDirLock` | The same-host check is repeated in `fromAnotherBoot` and `staleDirLock` (cleanup) | STILL_OPEN (cleanup; not applied) Later: FIXED_LATER in `0bd03ce` | It holds and changes no behaviour: on `staleDirLock`'s path the second check is always true. Each check is needed by another caller: without either one a test fails (`tests/dir-lock-boot.test.ts` "never counts an owner of this boot with a live pid as ended; one without a boot id is checked as before", `tests/dir-lock.test.ts` "does not take over a holder on another host or a fresh unreadable lock: it fails after the longest wait, naming the lock"); only calling `bootsDiffer` directly in `staleDirLock` keeps 34 of 34 (probe at 1ec0dc8) Later, at `31253a2`: fixed in `0bd03ce`: `staleDirLock` calls `bootsDiffer` directly, `dirLockOwnerEnded` asks `staleDirLock` first, and `fromAnotherBoot` is gone. A cleanup with no change of behaviour, so no test fails before it; `tests/dir-lock.test.ts` and `tests/dir-lock-boot.test.ts` pass unchanged (37 of 37 at `31253a2`) | [comment 7848082508](https://github.com/franekhenclewski-eng/future-archive-engine/pull/7#issuecomment-7848082508) | n/a |
 
 ### Review 13 of `2ee1cb5`
 
@@ -1452,6 +1452,7 @@ with a test that pins the kept behaviour, P18-8, P18-14, P18-15 and P18-16 are f
 that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18-14 have our replies and are resolved
 (2026-12-20); P18-11 to P18-13 and P18-15 to P18-17 have no inline thread. No finding of pull request 19 entered this
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
+C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22).
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
@@ -1463,4 +1464,3 @@ list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tes
 | PR7-6 | 7 | `ded77a4` | NEEDS_REPRODUCTION; the text of 3 findings is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | PR7-7 | 7 | `e3ae177` | NEEDS_REPRODUCTION; the text of 5 findings is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
 | S11-8 | 7 | `81dd6bd` | NEEDS_REPRODUCTION; the text of 1 finding is in no source reached (GitHub, Graphify's review status and recall, the session records; tried on 2026-12-18) | The finding text (Graphify review page, sign-in) or a later review that raises it |
-| C14 | 7 | `46cbd1e` | STILL_OPEN (cleanup) at HEAD, not applied: the repeated same-host check changes no behaviour | The cleanup (`staleDirLock` calling `bootsDiffer` directly) with the tests passing, or the owner's decision to keep both checks |

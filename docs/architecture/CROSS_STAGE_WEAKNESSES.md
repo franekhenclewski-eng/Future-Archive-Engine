@@ -52,13 +52,13 @@ maintenance or clarity only.
 | W24 | Character contract keys and shot keys depend on where the output directory is | low | I, II | STILL_OPEN | product decision (owner) |
 | W25 | The preflight's brief coverage says the character contract does not exist | low | III | FIXED | X17 (`319fdb8`) |
 | W26 | The story validator accepts `@prop` targets the runtime cannot resolve | medium | I | STILL_OPEN | story validator owner or runtime prop builders |
-| W27 | The QC report names the film by an absolute local path, and delivery compares that path | medium | I, III | STILL_OPEN | delivery owner (WP9 and WP10 merged without it) |
+| W27 | The QC report names the film by an absolute local path, and delivery compares that path | medium | I, III | FIXED | the Part VI close-out, lane records (`7eeffe6`) |
 | W28 | Blender process control residuals after X1 | medium | I, III | PARTIAL | X19 O1 (`dee8083`, the `kill -9` orphan); X16 (the other three) |
-| W29 | The reference check skips a region a run lacks; the renderer-compare summary does not escape table cells | low | I | NEEDS_REPRODUCTION | X14 / reference library owner |
+| W29 | The reference check skips a region a run lacks; the renderer-compare summary does not escape table cells | low | I | FIXED | the Part VI close-out, lane looks (`bd2e375`) |
 | W30 | Documents that contradict the code | low | I, II, III | FIXED | this package; WP11 (merged `2392be8`); the 2026-12-20 corrections |
 | W31 | No render-backend interface: orchestration dispatches by backend name | medium | I, III | FIXED | X16 (`c59ebb8`) |
 | W32 | Unified character preparation exists but no run calls it | medium | II, III | FIXED | X17 (`319fdb8`) |
-| W33 | Render cost and size estimates predate the production Blender and the build cache | low | I, III | NEEDS_REPRODUCTION | the next Cycles benchmark (X19's runs) |
+| W33 | Render cost and size estimates predate the production Blender and the build cache | low | I, III | PARTIAL | the Part VI close-out, lane looks (`71a906e`, the Blender of each figure); the next Cycles run (the frame and MP4 sizes) |
 
 ## Rows
 
@@ -88,10 +88,10 @@ maintenance or clarity only.
   switches an engine the wrong way is refused" fails with that branch removed).
 - **Remaining:** (1) the rule "a dependency on a disabled engine is refused whatever its `required`" was not added:
   it would refuse the one valid use of the file (models off, while audio and qc depend on models); a recorded
-  deviation of X7 awaiting the coordinator's acknowledgement. (2) Three nits of the X7 review, not changed: the
-  activation report labels a garment refusal "physics"; the `fae engines` summary line prints DISABLED for an engine
-  the file cannot switch; `resolveRunMode` accepts a definition whose modes omit `disabled`. (3) `docs/ARCHITECTURE.md`
-  still describes the old rule (W30).
+  deviation of X7 awaiting the coordinator's acknowledgement. (2) Of the three nits of the X7 review one is fixed: `fae
+  engines` prints DISABLED only for an engine the file can switch (`b7ff4f4`, `tests/cli-engines.test.ts`). Not
+  changed: the activation report labels a garment refusal "physics"; `resolveRunMode` accepts a definition whose modes
+  omit `disabled`. (3) `docs/ARCHITECTURE.md` described the old rule; corrected since (W30).
 
 ### W3 — The production preflight imports the experimental appearance runner
 
@@ -411,12 +411,12 @@ maintenance or clarity only.
   the QC report records `file` (`src/engines/qc/report.ts`:28) as the local absolute path; delivery compares
   `path.resolve(qc.file)` with the recorded film (`src/pipeline/deliver.ts`:151). A report made in one checkout does
   not match the same film in another (read, not run); the recorded film path is relative.
-- **Status:** STILL_OPEN; handed to WP9 / WP10 (their files, group GC), which merged (`95670ca`, `e6789af`) without
-  it. Re-read at `7beda4a`: the comparison is now `src/pipeline/deliver.ts`:229. Owner: the delivery owner, as a
-  follow-up. The X19 follow-up O4 (`cf16d83`) changed only the copies: the QC report a catalogue version and a
-  delivery package hold names the film by its file name there and no local directory (`writePackagedQcReport`), while
-  `qc/report.json` keeps the absolute path that delivery compares (`deliverLastFilm` in `src/pipeline/deliver.ts`), so
-  the row stays open.
+- **Status:** FIXED on 2026-12-22 (`7eeffe6`). It was handed to WP9 / WP10, which merged (`95670ca`, `e6789af`) without
+  it, and the X19 follow-up O4 (`cf16d83`) had changed only the copies a catalogue version and a delivery package hold.
+  `summarize` (`src/engines/qc/report.ts`) now names the film as records do (`recordedPath`), delivery reads that path
+  back in the checkout it runs in, and an older report's absolute path still reads as it is. Regression test:
+  `tests/deliver.test.ts` "delivers a film whose checkout and output directory moved after its run", which fails on the
+  code before.
 
 ### W28 — Blender process control residuals after X1 (handed over by X1)
 
@@ -431,9 +431,10 @@ maintenance or clarity only.
   with its runner ([KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md), "Blender processes"). The other three residuals
   were not reproduced.
 - **Status:** PARTIAL. The `kill -9` orphan is fixed by the X19 follow-up O1 (`dee8083`; its case in
-  `tests/cycles-abort.test.ts` fails on the code before it); the race and the starts it does not cover are in
-  KNOWN_LIMITATIONS.md. The other three remain NEEDS_REPRODUCTION, settled by a test that aborts a run while an
-  identity asset builds and one that sends SIGTERM during a build-cache write. Owner: X16 (the render-backend interface
+  `tests/cycles-abort.test.ts` fails on the code before it). Its race (a runner killed before the signal is set) and the
+  one start it did not cover (`src/cli/detail.ts`) are fixed by the close-out (`79b9aa7`, the same test file); a system
+  without `setpriv` stays in KNOWN_LIMITATIONS.md. The other three remain NEEDS_REPRODUCTION, settled by a test that
+  aborts a run while an identity asset builds and one that sends SIGTERM during a build-cache write. Owner: X16 (the render-backend interface
   carries the signal).
 
 ### W29 — Reference check and renderer-compare summary gaps (handed over by X3)
@@ -442,9 +443,12 @@ maintenance or clarity only.
 - **Evidence (read):** the reference-library check skips a region that the recorded reference has and a run lacks
   (`src/cli/reference-library.ts`, pre-existing), which is a pass without a measurement; the renderer-compare
   `summary.md` writes tool error text into table cells without escaping, so a `|` would split a row.
-- **Status:** NEEDS_REPRODUCTION (a fixture run without one region; an error text with a `|`). Owner: X14 or the
-  reference library's owner. The X3 review's third note is not a weakness: only parity's `total` pair decides parity's
-  exit, by its documented rule (CF16).
+- **Status:** FIXED (`bd2e375`). Reproduced: a run without the `frame` region gave 14 rows and no failure, a run without
+  any region printed "no reference" and exited 0, and a detail with a `|` and a line break split its row. A region or a
+  renderer the run lacks is now a deviation "not measured" (exit 1 of the check, "incomplete" in the suite, its
+  properties `not-run`), a run that holds no scene of the library is refused, and the summary escapes its cells. Tests:
+  `tests/reference-library.test.ts`, `tests/renderer-comparison.test.ts`. The X3 review's third note is not a weakness:
+  only parity's `total` pair decides parity's exit, by its documented rule (CF16).
 
 ### W30 — Documents that contradict the code
 
@@ -541,8 +545,11 @@ maintenance or clarity only.
   `machine` field that nothing compares.
 - **Judgement:** an estimate, not a gate on correctness; a wrong number makes the preflight's time and the admission's
   disk figures wrong in proportion.
-- **Status:** NEEDS_REPRODUCTION: settled by one Cycles draft benchmark on 5.0.1 with a warm and a cold build cache
-  (a heavy run; not done for this review, which renders nothing). Owner: the next Cycles benchmark, X19's runs.
+- **Status:** PARTIAL. The inconsistency is fixed (`71a906e`): every Cycles row names the Blender its times and its
+  sizes were measured on (`blender: { times, sizes }`, required), `estimate.ts` compares both with the production role
+  and adds "measured on Blender …; production runs on …" to the estimate's assumptions. The times are from 5.0.1 since
+  X19 (`b414d95`). Test: `tests/estimate-disk.test.ts`. Remaining: the frame and MP4 sizes are still the 4.5.17 figures,
+  marked as such. Owner: the next Cycles run (X19's run R2 again), which measures them.
 
 ## The fifteen classes of §17.2
 
@@ -560,7 +567,7 @@ maintenance or clarity only.
 | Weak error handling and recovery | W12, W20, W28 | the production run: lifecycle, directory lock, atomic records, exit hooks, frame resume (STAGE_III_REVIEW.md) |
 | Inconsistent diagnostics | W9, W25, W29, W30, W33 | logging: `console.*` is used in `src/cli` only (0 uses in core, lib, engines, pipeline and integrations; measured, M14), the JSON Lines logger is the one channel |
 | Performance bottlenecks caused by architecture | — | none found: the measured costs are per-frame render cost on a CPU without a GPU (`config/render-benchmarks.json`, docs/PERFORMANCE.md) and the test run (629 s at `a776401`, README.md), handled by the quick tier (`tests/tiers.json`); STAGE_I_REVIEW.md, "Performance and scalability" |
-| Missing infrastructure | W6, W7, W8, W11 | no type-aware linter (DF7) |
+| Missing infrastructure | W6, W7, W8, W11 | no type-aware linter; unhandled promises are found by a test on TypeScript's own checker (DF7) |
 | Technical debt that limits future development | W13, W16, W30 | |
 | Systems that technically work but are architecturally suboptimal | W4, W10, W13, W17 | |
 
@@ -570,6 +577,7 @@ The ids start with DF (deferred) so that they cannot be read as the decision ids
 internal Stage 2 decision records.
 
 Re-checked at `a776401`: none of them was done by a Part VI package, and none became necessary for a Part VI criterion.
+DF7 was done in the close-out of 2026-12-22.
 
 | # | Improvement (rows) | Reason it is not done in Part VI | Risk | Depends on | Remaining work |
 |---|---|---|---|---|---|
@@ -579,7 +587,7 @@ Re-checked at `a776401`: none of them was done by a Part VI package, and none be
 | DF4 | One verdict and severity vocabulary (W9) | the unions are in committed reports, benchmark JSON and public contracts; a rename breaks each, and nothing aggregates across engines yet | not doing it: a reader maps words by hand; doing it: format breaks in stored records | a consumer (a cross-engine report) | a mapping layer in core, not a rename |
 | DF5 | Stage III results in the shared artefact record; one result-store API for `_physics`, `_deformation`, `_motion`, `_detail` (W14) | no production consumer while the four engines are validation only; three stores are built in CLI files, so it is an API change in four engines | low now; it grows with the first activation | the first activation of a Stage III engine | the activation path of ADR-048 requires a run-mode engine's results to be recorded in the run's artefact record |
 | DF6 | Shared vector math (W15) | pinned digests (hair dynamics, motion tracks) depend on the order of float operations; a mathematically equal helper can still move a digest; the gain is small | not doing it: small; doing it: digest churn | none | new code uses `src/core/math.ts`; an existing helper is replaced only with its digest test |
-| DF7 | Type-aware linting (unhandled promises first) | a new dev dependency tree while the dependency gate is being hardened; a first run over 108 k lines needs triage | not doing it: promise misuse found by review only | a reason in `docs/TECH_STACK.md`; an MIT dev-only package set through the dependency gate | one rule at first, then more |
+| DF7 | Type-aware linting (unhandled promises first) | done without a linter on 2026-12-22 (`1a6d38f`): `tests/floating-promises.test.ts` asks TypeScript's own checker (already a dev dependency) for every statement whose value is a dropped promise in `src`, `tests` and the root configuration files. It found one, in `src/cli/character.ts` (`e2e-failures`), now handled | other type-aware rules are not checked | none | a linter only when a second rule is wanted, with its reason in `docs/TECH_STACK.md` |
 | DF8 | Finish the command-line seam: the 20 inline commands into `src/cli/commands`, the four engine CLIs behind `fae` (W16) | mechanical; no behaviour gained; better done when a command changes | low | none | one command per commit, `tests/cli-commands.test.ts` as the control |
 | DF9 | Scene contract 2.0 in physical units; engine-specific types out of `src/core/scene-contract.ts` | a contract major re-keys every Cycles shot for no consumer | low | a second consumer of the contract (X16's backends) | the contract, its adapters, a re-baseline of Cycles frames |
 | DF10 | A shared Python package for the Blender-side helpers (`mh.py`, the generator helpers) (W11) | moving `mh.py` changes `cyclesSourceHash`, re-keying every Cycles frame and the reference library's fingerprints | not doing it: the Python edges stay edges between engine folders, declared and tested since X18 (`e28a458`), with the cross-language cycle | a Cycles adapter version bump that re-keys anyway | the package, the edges declared in it, one re-baseline |
@@ -604,7 +612,7 @@ item. Classes are those of CLAUDE.md ("Graphify findings"). Rows CF1–CF13 are 
 | CF9 | Cycles S03: the operator's right hand jumps 12 cm when the fingertip contact switches on (w > 0.99, `src/engines/cycles/blender/render_contract.py`:394, read) | STILL_OPEN | CHARACTER_CARRYOVER.md §13 | only with Cycles | Cycles adapter (acting) |
 | CF10 | Cycles S03: `Pouch-1` fails the probe's step rule (the secondary swing anticipates CF8's jump) | STILL_OPEN | CHARACTER_CARRYOVER.md §13 | only with Cycles | follows CF8 |
 | CF11 | Cycles S02: `SoleL` / `KneeGuardL` four frames over the rigid-part factor | NEEDS_REPRODUCTION | CHARACTER_CARRYOVER.md §13 | only with Cycles | a measurement that separates skinning from the rule's reference lever |
-| CF12 | `character-sequence` CLI: a flag given without a value falls back to its default silently | STILL_OPEN (minor) | X10 review; reproduced by this package's own review on the `a776401` tree: `npx tsx src/cli/character-sequence.ts no-such-project S01 --quality` gets past the option check to the missing project file, while `--quality bogus` is refused (`--quality: one of draft, preview, high, final`) | none (validation CLI) | WP11 or the CLI's owner |
+| CF12 | `character-sequence` CLI: a flag given without a value falls back to its default silently | FIXED_LATER (`6762510`) | X10 review; reproduced by this package's own review on the `a776401` tree: `npx tsx src/cli/character-sequence.ts no-such-project S01 --quality` gets past the option check to the missing project file, while `--quality bogus` is refused (`--quality: one of draft, preview, high, final`). `parse` now refuses a valued option without a value, an unknown option and a repeated one, with the usage line; `tests/character-sequence-args.test.ts` | none (validation CLI) | — |
 | CF13 | The Three.js runtime's character is not measured over a whole shot (no probe like the Cycles one) | NEEDS_REPRODUCTION (not measured) | CHARACTER_CARRYOVER.md "What a Cycles shot draws" | — | X19's runs |
 | CF14 | C10 Blender validation: PARTIAL. At `a776401` (after `7079ba7`) `blender-validation --only V1,V6`: 21 checks pass, 0 fail (56 not selected); dressing works again (e2e-01-field 34/34, e2e-02 33/48, e2e-03 20/26 appearance checks); V3, V4, V5 not re-run | NEEDS_REPRODUCTION (V3–V5 since the fix) | `docs/production/BLENDER_VALIDATION.md`; the integration note of `a776401` | none | X4 owner (re-run V3–V5; update the document) |
 | CF15 | X4 review nits: the glTF import throws a TypeError on an appearance without hair; `report.json` `dirty` ignores untracked files; new `c10.json` rows lack regions and diagnostics | NEEDS_REPRODUCTION (read) | X4 review | none | X4 owner |

@@ -366,7 +366,8 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     branch since, and recorded in the CHANGELOG's work package 11 entry: X14 (the renderer record on Blender 5.0.1),
     X17 (one character preparation per run), X18 (architecture guards) and the X20 draft (architecture overview,
     generated map, cross-stage acceptance record). Frame persistence is on at every tier since 2026-12-21 (work package
-    11's activation, ADR-037); the other new opt-ins stay off by default; owner decisions P6-O1 to P6-O3 are open
+    11's activation, ADR-037); the other new opt-ins stay off by default; owner decisions P6-O1 and P6-O3 are open,
+    P6-O2 was taken on 2026-12-22 as recommended
     ([engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md)). Open: X19 (scenario evidence), X20
     at the final head, and the rest of work package 11 (version 0.17.0, close-out; its gates ran and frame persistence
     is activated).

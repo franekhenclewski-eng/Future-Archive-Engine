@@ -268,7 +268,7 @@
         "src/engines/deformation/rig-export.ts"
       ],
       "what": "rig.json + rig.bin: bones, parents, rest matrices, skin weights, bind positions, faces and posed bone matrices of a generated body.",
-      "note": "readRigExport (src/engines/deformation/rig-export.ts) stamps RIG_EXPORT_SCHEMA on what it returns and does not compare the file's schema field with it (an X18 finding)."
+      "note": "readRigExport (src/engines/deformation/rig-export.ts) refuses a file whose schema field is not RIG_EXPORT_SCHEMA or that lacks a field it uses (since 2026-12-22; before, it did not compare the field, an X18 finding)."
     },
     {
       "id": "fae.deformation/1",

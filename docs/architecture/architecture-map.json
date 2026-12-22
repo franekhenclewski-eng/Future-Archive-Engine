@@ -409,7 +409,8 @@
       "from": "core/look",
       "to": "core",
       "kinds": [
-        "value"
+        "value",
+        "type"
       ]
     },
     {

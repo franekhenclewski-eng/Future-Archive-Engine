@@ -8,6 +8,78 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Part VI close-out: records, versions and clean-up
+
+- **`fae retitle --rename` can no longer leave a production half renamed.** It wrote `production.json` outside the
+  record lock and left a catalogue with paths under the old id. It now takes the run lock and the record lock, and
+  refuses, with nothing moved, a production that has catalogue versions or a run in progress.
+- **A version directory holds everything a run records.** `characters.json`, the run's character record, is copied into
+  it, and the ProRes editing master (`delivery.outputs: master-prores@1.0.0`) is linked, checked and recorded as the
+  output `master`; before, the next compose replaced the only copy. A master that does not match its film is recorded
+  as missing, and the film is registered all the same.
+- **The QC report names its film as records do** (W27). It held the absolute path of the run, and `fae deliver` of a
+  production without catalogue versions compared it, so a production moved with its output directory could not be
+  delivered. Reports made before still work.
+- **`fae clean <id> frames` frees the Cycles frames of a shot that no longer asks for Cycles.** They were kept for good
+  as a recovery point no render uses; `fae frames` and the preflight name them as stale. What the shot asks for
+  decides: a session without Cycles, or a shot that fell back to Three.js, loses nothing.
+- **What a delivery that crashed leaves is cleaned.** A package or outbox directory still being built goes with the next
+  run or `fae clean`, once its writer has ended; an outbox directory no send records goes with
+  `fae clean <id> outbox --yes`.
+- **An approved final of ARCHIVE 001–003 is recorded in git** (P6-O2). Approving one also writes its catalogue entry to
+  `projects/<id>/catalogue.json`; every other version of theirs stays in the untracked local catalogue. `fae catalogue`
+  reads both. No ARCHIVE film was approved here.
+- Cleanup: the directory lock tests "another boot" in one place (Graphify C14); no behaviour change.
+
+### Part VI close-out: media, CI and Blender processes
+
+- **An interrupted shot resumes at preview and high too** (KF-2). The seek-determinism gate now draws every quality tier
+  and passed at preview and high, so a shot interrupted at those tiers continues from its last kept frame instead of
+  rendering again from frame 0, and `render --shot S --frames a-b` works there.
+- **Preflight checks the outputs the spec asks for** (ENC-2). A production with `delivery.outputs:
+  master-prores@1.0.0` ran without a word about a missing `prores_ks` encoder or `mov` muxer, and its disk plan left the
+  master out. Preflight now reads the outputs from the spec: the missing encoder is a warning that names the
+  `master-skipped` downgrade the run will take, and the disk plan counts the master per frame (1.05 MB, above the
+  28.4 and 29.4 MB/s measured on a 1080x1920 30 fps testbed film; the flat 30 MB/s bound was wrong at another frame
+  rate).
+- **A Blender whose starter is killed while it starts ends too** (BL-2). `setpriv --pdeathsig` set after the parent had
+  already died never fired. The started shell now ends when its parent is not the process that asked for it.
+- **The character-detail commands start Blender through `runBlender`** (BL-3), as every other command does, so it ends
+  with them; `src/cli/detail.ts` used `spawnSync`.
+- **The Blender gates cover every Blender test** (BL-4). Four gated files were neither in the Blender validation nor in
+  `verify` step F7, so a branch could change the code they test, skip them and pass. Both lists now hold them, F7
+  watches the pipeline stages they run, and a test finds the gated files by their skip conditions.
+- **No CI job uploads a film to the public repository** (OD-6). The manual `draft-film` job uploads its QC report only,
+  and a workflow rule refuses an upload of anything but reports, logs and stills named as files outside a private
+  repository.
+- **An unhandled promise fails a test** (DF7): `tests/floating-promises.test.ts` uses TypeScript's own checker. It
+  found one, in `character e2e-failures`, whose failure ended as an unhandled rejection.
+- **`fae engines` prints DISABLED only for an engine `config/engines.json` can switch** (W2).
+- `docs/DEPENDENCIES.md` and ADR-037 name the browser that draws in a cloud session (Chromium 158.0.8127.36) and in CI
+  (153.0.8010.12): a byte comparison of the two changes both the browser and the CPU.
+
+### Part VI close-out: looks, rigs and measurements
+
+- **Rig lights stay inside the room** (V006). Seven rigs of 1.0.0 placed a light above a ceiling or behind a wall or a
+  door of the library's sets. Cycles shadows it there, Three.js does not, so the emergency key lit the figure red in one
+  renderer and not at all in the other. New versions `emergency`, `industrial`, `laboratory`, `high-contrast`,
+  `low-key`, `warm-interior` and `backlight-rim` 1.1.0 give the same light on the subject from nearer; the looks that
+  use them have a 1.2.0. Published versions are unchanged, so no film moves. On the reference scenes the figure's
+  luminance, Cycles over Three.js, goes from 0.43 to 0.99 (S04), 0.37 to 0.80 (S05) and 0.47 to 0.73 (S11); S08 gets its
+  second outline back, and with it more steam light (1.64 to 2.54).
+- **`fae validate` warns about a rig light outside the room** of its subject, with the distance and the side
+  (`src/core/look/rooms.ts`).
+- **The reference check never passes a region the run did not measure** (W29): a missing region or renderer is "not
+  measured" and fails the check, a run that holds no scene of the library is refused, and the comparison summary escapes
+  its cells.
+- **`fae estimate` compares the Blender a cost was measured on with the production one** (W33) and says so when they
+  differ; the Cycles frame and MP4 sizes are still those of 4.5.17.
+- **`bench-render` times three different frames of every shot**: shots shorter than 1.4 s timed the same frame twice.
+- **`character-sequence` refuses** an option without a value, an unknown option and a repeated one (CF12).
+- **A rig export is checked against its schema when it is read**; a broken file is refused with its path.
+- Documentation: ambient occlusion (GTAO) is on at the high and final tiers, not at final only
+  (`docs/COLOR_MANAGEMENT.md`, `docs/KNOWN_LIMITATIONS.md`).
+
 ### CI: a package mirror that hangs no longer fails the run
 
 - The run of `main` after pull request 22 failed without testing anything: `apt-get` hung for the six minutes its step

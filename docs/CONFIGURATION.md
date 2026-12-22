@@ -79,10 +79,9 @@ high → high, final → production). See [engines/cycles.md](engines/cycles.md)
   leaves out, streams (`"none"`, the schema default and the behaviour before Part VI). `--frames png|none` overrides
   it for one run (`--frames none` streams, as before); `--frames a-b` (a frame range, `render --shot S` only) needs
   exactly one shot and always keeps frames. Cycles always keeps its frames.
-- Keeping frames is not the same as resuming from them: only draft and final are resume-capable for Three.js
-  (`FRAME_RESUME_CAPABLE`). At preview and high a shot interrupted part-way keeps its partial set, but the next run
-  renders it again from frame 0 (the log and preflight say so); at draft and final it continues from the last recorded
-  frame.
+- A shot interrupted part-way continues from its last recorded frame, at every tier since 2026-12-22
+  (`FRAME_RESUME_CAPABLE`, the tiers whose seek-determinism gate has passed; ADR-037). The last kept frame is drawn again
+  first; when it differs, the set is discarded and the shot renders from frame 0.
 - `retain` (`until-shot-verified`, `until-delivered` or `always`; committed: `until-shot-verified`).
   `until-shot-verified` deletes a Three.js shot's frames once its intermediate verified and keeps the manifest with
   the release; the other two keep them until `fae clean` removes them. Cycles frames are never released by a run. The
