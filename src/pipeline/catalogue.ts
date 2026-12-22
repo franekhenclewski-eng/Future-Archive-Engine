@@ -209,21 +209,40 @@ export function emptyCatalogue(id: string): CatalogueFile {
 /**
  * Production `id`'s catalogue, or undefined while it has none. A file that is not JSON, or of another schema or project,
  * is refused, naming the file. A protected production's is its local file and its committed approved finals: the local
- * one goes with the output directory, and a version both have is read from the one that records more of it (its history
- * and deliveries only grow), the committed one when they record the same.
+ * one goes with the output directory, and either can be the older one (an earlier commit checked out, another container),
+ * so a version both have is read with what either recorded of it (bothRecorded).
  */
 export function readCatalogue(id: string): CatalogueFile | undefined {
   const own = readCatalogueFile(catalogueFile(id), id);
   const committed = localCatalogue(id) ? readCatalogueFile(committedCatalogueFile(id), id) : undefined;
   if (!own || !committed) return own ?? committed;
   const same = (a: CatalogueEntry) => (b: CatalogueEntry) => a.version === b.version && a.runId === b.runId;
-  const recorded = (e: CatalogueEntry) => e.statusHistory.length + e.deliveries.length;
   const entries = own.entries.map((e) => {
     const c = committed.entries.find(same(e));
-    return c && recorded(c) >= recorded(e) ? c : e;
+    return c ? bothRecorded(e, c) : e;
   });
   entries.push(...committed.entries.filter((c) => !own.entries.some(same(c))));
   return { ...own, nextVersion: Math.max(own.nextVersion, committed.nextVersion), entries: entries.sort((a, b) => a.version - b.version) };
+}
+
+/**
+ * One version as two files record it (`own`: the local file, `committed`), with nothing either recorded lost: the
+ * status, its history and the approval of the file whose history is longer (it only grows; the committed one when they
+ * are equally long), and every delivery of either, each as the file whose retrieval is further has it: later in the
+ * order a retrieval moves in, `failed` last, and of two in one state the one recorded later. Everything else is the
+ * local file's (its outputs are `present`, or not, on this machine).
+ */
+function bothRecorded(own: CatalogueEntry, committed: CatalogueEntry): CatalogueEntry {
+  const { status, statusHistory, approval } = own.statusHistory.length > committed.statusHistory.length ? own : committed;
+  const rank = ({ retrieval: r }: CatalogueDelivery) => (r.state === 'failed' ? Infinity : RETRIEVAL_RANK[r.state]);
+  const at = ({ retrieval: r }: CatalogueDelivery) => (r.at ? Date.parse(r.at) : 0);
+  const further = (a: CatalogueDelivery, b: CatalogueDelivery) => (rank(a) !== rank(b) ? rank(a) > rank(b) : at(a) > at(b));
+  const deliveries = own.deliveries.map((d) => {
+    const c = committed.deliveries.find((x) => x.id === d.id);
+    return c && further(c, d) ? c : d;
+  });
+  deliveries.push(...committed.deliveries.filter((c) => !own.deliveries.some((d) => d.id === c.id)));
+  return { ...own, status, statusHistory, ...(approval ? { approval } : {}), deliveries };
 }
 
 function readCatalogueFile(f: string, id: string): CatalogueFile | undefined {

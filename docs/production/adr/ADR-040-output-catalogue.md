@@ -57,8 +57,11 @@ review stay in the local file, and `fae catalogue` labels it `local`. When one o
 written to `projects/<id>/catalogue.json` too, in the same update (atomically, under the record lock, before the local
 file), so the approved version's hash is in git and outlives the container. The committed file holds nothing but finals
 that were approved, those a later approval superseded included, and changes only with them: an approval, or a delivery,
-receipt or confirmation of one. `readCatalogue` reads both files; a version both have is read from the one that records
-more of it. Decided on 2026-12-22 as P6-O2 recommended
+receipt or confirmation of one. `readCatalogue` reads both files, and either can be the older one (an earlier commit
+checked out, a container that had less). A version both have is read with nothing lost that either records: the status,
+its history and the approval come from the file with the longer history; every delivery of either is there, each as the
+file that records its retrieval further has it (`failed` last; of two in one state, the later one), because a receipt or
+a confirmation changes a delivery in place. The rest is the local file's. Decided on 2026-12-22 as P6-O2 recommended
 ([../../engine-evaluation/PART6_DECISIONS.md](../../engine-evaluation/PART6_DECISIONS.md)), together with its other two
 answers: a preview and a poster are derived for those films and stay outside git, and the films never carry `fae_*` MP4
 tags (the validator refuses the opt-in). No approval was made for this decision: no protected production has a committed
