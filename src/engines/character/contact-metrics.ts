@@ -17,7 +17,7 @@
  *
  * Pure (no three, no file access). Motion QC calls the primitives with its own thresholds.
  */
-import { fwd } from './gait/frame.js';
+import { fwd, wrap } from './gait/frame.js';
 import { footOutline, footPointsOf } from './gait/foot.js';
 import { hipJoints } from './gait/pelvis.js';
 import { sampleAt } from './gait/plan.js';
@@ -275,6 +275,19 @@ export function kneeOf(hip: V3, ankle: V3, thigh: number, shin: number, heading:
   const a = (thigh * thigh - shin * shin + d * d) / (2 * d);
   const b = Math.sqrt(Math.max(0, thigh * thigh - a * a));
   return [hip[0] + u[0] * a + n[0] * b, hip[1] + u[1] * a + n[1] * b, hip[2] + u[2] * a + n[2] * b];
+}
+
+/** The horizontal direction of a knee from the heading (rad), the inverse of `kneeOf`; NaN for a straight or a level leg. */
+function kneeTurn(j: FootSampleSide['joints'], heading: number): number {
+  const v = sub(j.ankle, j.hip);
+  const d = Math.hypot(...v);
+  const u: V3 = [v[0] / d, v[1] / d, v[2] / d];
+  const w = sub(j.knee, j.hip);
+  const k = w[0] * u[0] + w[1] * u[1] + w[2] * u[2];
+  const n: V3 = [w[0] - k * u[0], w[1] - k * u[1], w[2] - k * u[2]];
+  if (Math.hypot(...n) < 0.005 || Math.abs(u[1]) < 0.1) return NaN;
+  const back = n[1] / u[1];
+  return wrap(Math.atan2(n[0] - back * u[0], n[2] - back * u[2]) - heading);
 }
 
 type Channel = { name: string; unit: 'mm' | 'deg'; side: boolean; get: (s: FootContactSample, side: Side) => V3 | number };
@@ -697,7 +710,10 @@ function discontinuitiesOf(
   const bones = {} as Record<Side, { thigh: number; shin: number }>;
   for (const d of ['L', 'R'] as const)
     bones[d] = { thigh: median(frames.map((s) => d3(s.feet[d].joints.hip, s.feet[d].joints.knee))), shin: median(frames.map((s) => d3(s.feet[d].joints.knee, s.feet[d].joints.ankle))) };
-  const allowedKnee = (s: FootContactSample, d: Side): V3 => kneeOf(s.feet[d].joints.hip, s.feet[d].joints.ankle, bones[d].thigh, bones[d].shin, s.heading);
+  // and the way it points from the heading is the body's own (about 10° outwards on a cinematic body)
+  const outwards = {} as Record<Side, number>;
+  for (const d of ['L', 'R'] as const) outwards[d] = median(frames.map((s) => kneeTurn(s.feet[d].joints, s.heading)).filter(Number.isFinite));
+  const allowedKnee = (s: FootContactSample, d: Side): V3 => kneeOf(s.feet[d].joints.hip, s.feet[d].joints.ankle, bones[d].thigh, bones[d].shin, s.heading + outwards[d]);
 
   for (const ch of CHANNELS) {
     for (const side of ch.side ? (['L', 'R'] as const) : ([null] as const)) {

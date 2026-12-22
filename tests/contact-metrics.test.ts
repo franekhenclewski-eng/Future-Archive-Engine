@@ -9,6 +9,7 @@ import {
   FOOT_CONTACT_LIMITS,
   distribution,
   driftFromEntry,
+  kneeOf,
   measureFootContact,
   penetrationOf,
   plannedError,
@@ -409,6 +410,27 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     // one frame off and back is caught as well
     const blip = measure(samples(40).map((s) => (s.frame === 21 ? { ...s, root: [0.05, 0, 0] } : s)));
     expect(blip.discontinuities.map((d) => d.channel)).toContain('root');
+  });
+
+  it('without resampling a knee that points outwards bends without a finding, and its pop is one', () => {
+    // a cinematic body: at rest its knees point about 10° outwards; the left leg swings, 0.25 m up and down in 0.4 s
+    const swinging = { ...standAll(), windows: [win('L', 0, 2, 'swing'), win('R', 0, 2, 'stand')] };
+    const outwards = (deg: number, pop = 0): FootContactSample[] =>
+      samples(40, (side, t, f) => {
+        const lift: V3 = [0, side === 'L' ? 0.125 * (1 - Math.cos((2 * Math.PI * t) / 0.4)) : 0, 0];
+        const m = moved(f, lift);
+        const yaw = ((side === 'L' ? 1 : -1) * (deg + (side === 'L' && t > 0.7 ? pop : 0)) * Math.PI) / 180;
+        return {
+          ...m,
+          ankleTarget: m.ankle,
+          joints: { ...m.joints, hip: f.joints.hip, knee: kneeOf(f.joints.hip, m.ankle, 0.43, 0.43, yaw), ankle: m.ankle },
+          plan: { ...f.plan, heel: m.heel, ball: m.ball, tip: m.tip },
+        };
+      });
+    const found = (s: FootContactSample[]) => measure(s, swinging).discontinuities.map((d) => `${d.channel} ${Math.round(d.t1 * FPS)}`);
+    expect(found(outwards(0))).toEqual([]);
+    expect(found(outwards(10))).toEqual([]);
+    expect(found(outwards(10, 3))).toEqual(['knee.L 22']);
   });
 
   it('with the plan as reference every position is compared with the planned step (K4)', () => {
