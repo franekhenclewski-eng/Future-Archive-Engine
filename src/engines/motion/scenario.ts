@@ -21,6 +21,7 @@ import { jointAxes } from './anatomy.js';
 import { footSoles, supportState, type FootSole } from './balance.js';
 import { crossfade } from './blend.js';
 import {
+  GRASP_POLES,
   ORIENTATION_TOLERANCE_DEG,
   backedOff,
   chooseGrasp,
@@ -51,7 +52,7 @@ import {
 } from './grasp.js';
 import { synthesizeLocomotion, planFootsteps, GAITS, type FootstepPlan, type LocomotionFrame, type PlantPhase } from './locomotion.js';
 import { MOTION_CUP, AXIALLY_SYMMETRIC, nearestTopPoint, restingOn, surfaceLocal, surfacePoint, surfaceSdf, surfaceTrack, supportCheck, uprightPose, type Surface } from './objects.js';
-import { add, clamp, DEG, dist, headingOf, lerp3, qConj, qMul, qRotate, qSlerp, scale, smootherstep, xApply, xInverse, xMul, type Q, type V3, type Xform } from './math.js';
+import { add, clamp, DEG, dist, headingOf, lerp3, normalize, qConj, qMul, qRotate, qSlerp, scale, smootherstep, xApply, xInverse, xMul, type Q, type V3, type Xform } from './math.js';
 import { MOTION_QC_THRESHOLDS, contactGapMm, motionQc, type MotionQcResult } from './qc.js';
 import { recoverTrack, type RecoveryResult } from './recovery.js';
 import { clonePose, jointBone, skeletonFingerprint, worldTransforms, type CanonicalJoint, type MotionPose, type Side, type Skeleton } from './skeleton.js';
@@ -59,22 +60,23 @@ import { footOffsets, footTransform, leftOf, neutralStance, stanceParams, type S
 import { characterSystem } from '../character/index.js';
 import { MOTION_TRACK_SCHEMA, stageVerdict, type Attachment, type ContactSpan, type FootPlant, type MotionTrack, type ObjectTrack, type StageRecord } from './track.js';
 
-export const MOTION_SCENARIO_VERSION = '1.1.0';
+export const MOTION_SCENARIO_VERSION = '1.2.0';
 /**
- * Generator id of a cup track whose grasp the 1.0.0 rules choose and whose open hand needs no change: such a track is
- * bit-identical to what generator 1.0.0 built, and keeps its id.
+ * Generator id of a cup track whose grasp the 1.0.0 rules choose and whose open hand needs no change. Up to 1.1.0 such
+ * a track was bit-identical to what generator 1.0.0 built and kept its id; 1.2.0 changes every walk (planted feet hold
+ * their pivot, the hips rise and fall more slowly, the toe tips stay above the floor), so both ids carry its number.
  */
-export const CUP_SCENARIO_GENERATOR = 'motion.scenario.cup@1.0.0';
+export const CUP_SCENARIO_GENERATOR = `motion.scenario.cup@${MOTION_SCENARIO_VERSION}`;
 /**
- * Generator id of a cup track that needed a 1.1.0 rule (interaction 1.1.0 grasp choice: a knee bend, the stricter
- * acceptance changing the grip; grasp 1.1.0: fingers of the open hand brought out of the table; a grip with a grasp
- * strategy the character engine added after its grasp engine 1.0.0, which motion-cup 1.1.0 lists; an approach arc
- * raised because the fingers would enter the table on the 1.0.0 one; a knee bend at the place). Every stage of 1.1.0
- * measures the digits as capsules (fingertips included) where 1.0.0 sampled their bone heads. On the e2e-01 tracks
- * (reference, moved, left) and on e2e-02 both read 0 mm on every stage, so their records are unchanged; elsewhere a
- * fingertip the heads missed now counts against the stage's 1 mm limit.
+ * Generator id of a cup track that needed a rule 1.0.0 did not have. Of 1.1.0: the interaction 1.1.0 grasp choice (a
+ * knee bend, the stricter acceptance changing the grip); grasp 1.1.0, fingers of the open hand brought out of the
+ * table; a grip with a grasp strategy the character engine added after its grasp engine 1.0.0, which motion-cup 1.1.0
+ * lists; an approach arc raised because the fingers would enter the table on the 1.0.0 one; a knee bend at the place.
+ * Of 1.2.0: the cup comes up at the end of the walk to a surface that is higher than the carry (`carryRaise`). Every
+ * stage since 1.1.0 measures the digits as capsules (fingertips included) where 1.0.0 sampled their bone heads, so a
+ * fingertip the heads missed counts against the stage's 1 mm limit.
  */
-export const CUP_SCENARIO_GENERATOR_1_1 = `motion.scenario.cup@${MOTION_SCENARIO_VERSION}`;
+export const CUP_SCENARIO_GENERATOR_1_1 = `${CUP_SCENARIO_GENERATOR}+adapted`;
 
 /** Durations of the scenario's stages, seconds (the walks take as long as their footstep plans). */
 export interface CupTiming {
@@ -129,6 +131,16 @@ export const CUP_SCENARIO_RATIOS = {
   liftHeight: 0.12,
   /** the cup hovers this far above its rest pose before it is lowered, metres */
   hover: 0.05,
+  /** 1.2.0: a cup that would walk into the surface it is carried to (one higher than the carry) is raised to `hover`
+   * above it while walking, within this many seconds, up before it is `hover` near */
+  carryRaise: 0.8,
+  /** the recovery's way points as shares of its time: hand off the object, back at the carry position, above the
+   * standing pose, down in it; from a raised cup (1.2.0) the way down is longer and takes the larger share */
+  recoverAt: [0.25, 0.5, 0.7, 0.85],
+  recoverRaisedAt: [0.2, 0.4, 0.55, 0.9],
+  /** 1.2.0: the elbow direction of the raised cup: out to the side, so the forearm stays level and the wrist keeps the
+   * cup upright at chest height (with the grip's own direction the forearm rises steeply and the wrist meets its limit) */
+  raisedElbow: GRASP_POLES[1],
   /** the place spot stays this far inside the target surface's edges, metres */
   placeMargin: 0.1,
   /** turns of the round cup about its axis tried when setting it down, radians (the carried yaw first) */
@@ -389,6 +401,10 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   let adductedFingers: Finger[] = [];
   // the approach arc raised to keep the fingers out of the table (1.1.0; set at the approach): mm of each arc
   let approachRaised: { lowArcMm: number; lowIntoSurfaceMm: number; arcMm: number } | null = null;
+  // how far the carried cup comes up for a surface higher than the carry, and how deep it would have come into it
+  // (1.2.0; set before the second walk), metres
+  let carryRaise = 0,
+    carryInto = 0;
   stage(
     'grasp-choice',
     true,
@@ -481,7 +497,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       notes: extended ? [...notes, ...extensionNotes()] : notes,
     };
   };
-  // what the 1.1.0 rules did, in the track's notes (absent from a track the 1.0.0 rules made)
+  // what the rules after 1.0.0 did, in the track's notes (absent from a track the 1.0.0 rules made)
   const extensionNotes = (): string[] => [
     `grasp choice ${choice.rules === '1.0.0' ? 'as in 1.0.0' : '1.1.0: the open hand must slide onto the grip clear of the table and the centre of mass must stay over the feet'}${bend && graspOk ? `; no standing grip was acceptable, so the knees bend (pelvis ${(bend.drop * 1000).toFixed(0)} mm lower, ${(bend.back * 1000).toFixed(0)} mm back, ankles at ${bend.ankleDeg.toFixed(1)}° within their limit) and straighten during the lift` : ''}`,
     ...(strategyVersion ? [`grasp strategy ${best!.hand.strategy} ${strategyVersion} of the character engine (added after its grasp engine 1.0.0, listed by ${cup.id} ${cup.version})`] : []),
@@ -496,6 +512,11 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     ...(approachRaised
       ? [
           `approach 1.1.0: on the ${approachRaised.lowArcMm.toFixed(0)} mm arc the fingers went ${approachRaised.lowIntoSurfaceMm.toFixed(1)} mm into the table, so the hand rises on a ${approachRaised.arcMm.toFixed(0)} mm arc`,
+        ]
+      : []),
+    ...(carryRaise > 0
+      ? [
+          `carry 1.2.0: at the height of the carry the cup would come ${(carryInto * 1000).toFixed(1)} mm into ${spec.placeOn.id} (${spec.placeOn.height.toFixed(2)} m high), so the hand comes up ${(carryRaise * 1000).toFixed(0)} mm at the end of the walk, the elbow out to the side`,
         ]
       : []),
   ];
@@ -535,6 +556,11 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   for (const [b, q] of preShape) atGrasp.local[b] = [...q] as Q;
   const closed = closeOnObject(skel, atGrasp, hand, grip.object.shape, cupStart);
   const closedL = localsOf(atGrasp, [...relaxed.keys()]);
+  // the elbow direction of the arm frames: the grip's, out to the side by `w` for a raised cup (1.2.0)
+  let elbowLocal: V3 = poleLocal;
+  const raiseElbow = (w: number) => {
+    elbowLocal = w > 0 ? lerp3(normalize(poleLocal), normalize(R.raisedElbow), w) : poleLocal;
+  };
   let maxWristErrDeg = 0,
     maxWristErrMm = 0,
     maxObstacleMm = 0;
@@ -554,7 +580,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     let out = p;
     if (wrist && wArm > 0) {
       const ik = clonePose(p);
-      const r = placeHand(skel, ik, hand, wrist, { heading, axesMap: axes, poleLocal, reachFraction: 99 });
+      const r = placeHand(skel, ik, hand, wrist, { heading, axesMap: axes, poleLocal: elbowLocal, reachFraction: 99 });
       if (wArm >= 1) {
         maxWristErrDeg = Math.max(maxWristErrDeg, r.orientationErrorDeg);
         maxWristErrMm = Math.max(maxWristErrMm, r.positionError * 1000);
@@ -758,7 +784,8 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const walk2 = synthesizeLocomotion(skel, sp, plan2, soles, { fps, floor, base: carryStand, holdArms: [side] });
   resetErr();
   f0 = frames.length;
-  let maxTilt = 0;
+  let maxTilt = 0,
+    minCarryClear = Infinity;
   const upOf = (x: Xform) => qRotate(x.q, [0, 1, 0]);
   // the carried hand rides with the chest (the shoulder bobs, sways and comes down with the pelvis, and a target fixed
   // to the ground point would make the arm chase it to its wrist limits) but keeps the cup upright, turning only with
@@ -766,23 +793,44 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const chestBone = jointBone(skel, 'spine');
   const carryInChest = xApply(xInverse(worldTransforms(skel, carryStand)[chestBone]), carryWrist!.t);
   const carryYawQ = qMul(qConj(rootFrame(0, 0, standPick.heading, 0).q), carryWrist!.q);
+  const carryAt = (lf: LocomotionFrame): Xform => ({ q: qMul(rootFrame(0, 0, lf.root.heading, 0).q, carryYawQ), t: xApply(worldTransforms(skel, lf.pose)[chestBone], carryInChest) });
+  // 1.2.0: a surface as high as the carry or higher stands in the cup's way, so the cup comes up before it gets there
+  const clearOfPlace = (cp: Xform): number => Math.min(...cylinderBase(cp, radius, halfH).map((q) => surfaceSdf(spec.placeOn, q, floor)));
+  const carried = walk2.map((lf) => xMul(carryAt(lf), offset));
+  const leastClear = Math.min(...carried.map(clearOfPlace));
+  if (leastClear <= 0) {
+    carryInto = -leastClear;
+    carryRaise = spec.placeOn.height + R.hover - (carried[carried.length - 1].t[2] - halfH);
+    extended = true;
+  }
+  const near = walk2.findIndex((_, i) => clearOfPlace(carried[i]) < R.hover);
+  const raiseFrom = carryRaise > 0 ? Math.max(0, walk2[near].t - R.carryRaise) : 0;
   for (const lf of walk2.slice(1)) {
-    const target: Xform = { q: qMul(rootFrame(0, 0, lf.root.heading, 0).q, carryYawQ), t: xApply(worldTransforms(skel, lf.pose)[chestBone], carryInChest) };
+    const target = carryAt(lf);
+    if (carryRaise > 0) {
+      const up = ramp(lf.t, raiseFrom, raiseFrom + R.carryRaise);
+      target.t[2] += carryRaise * up;
+      raiseElbow(up);
+    }
     const p = clonePose(lf.pose);
-    const r = placeHand(skel, p, hand, target, { heading: lf.root.heading, axesMap: axes, poleLocal, reachFraction: 99 });
+    const r = placeHand(skel, p, hand, target, { heading: lf.root.heading, axesMap: axes, poleLocal: elbowLocal, reachFraction: 99 });
     maxWristErrDeg = Math.max(maxWristErrDeg, r.orientationErrorDeg);
     maxWristErrMm = Math.max(maxWristErrMm, r.positionError * 1000);
     blendHand(p, closedL, closedL, 1);
     const cp = xMul(worldTransforms(skel, p)[hand.wrist], offset);
     maxTilt = Math.max(maxTilt, Math.acos(clamp(upOf(cp)[2], -1, 1)) / DEG);
+    minCarryClear = Math.min(minCarryClear, clearOfPlace(cp));
     push(p, { L: lf.feet.L.phase, R: lf.feet.R.phase }, cp);
   }
   {
-    const ok = maxWristErrDeg <= 5 && maxWristErrMm <= 2 && maxTilt <= 10;
+    // 1.2.0: the cup must not walk into the surface it is carried to (the transfer alone noticed it, one stage late)
+    const ok = maxWristErrDeg <= 5 && maxWristErrMm <= 2 && maxTilt <= 10 && minCarryClear > 0;
     stage('carry-walk', true, f0, frames.length - 1, ok ? 'done' : 'failed', `${plan2.steps.length} steps carrying the cup; max tilt ${maxTilt.toFixed(1)}°`, {
       ...errMeasures(),
       steps: plan2.steps.length,
       cupTiltMaxDeg: +maxTilt.toFixed(2),
+      cupClearanceMm: +(minCarryClear * 1000).toFixed(1),
+      ...(carryRaise > 0 ? { carryRaiseMm: +(carryRaise * 1000).toFixed(1) } : {}),
     });
   }
   const stand2 = clonePose(frames[frames.length - 1]);
@@ -811,7 +859,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
       let body: BodyReachParams | null = null;
       for (const w of [rw, hw]) {
         const trial = clonePose(start);
-        const r = placeHand(skel, trial, hand, w, { heading: standPlace.heading, anchors: anchors2, axesMap: axes, poleLocal });
+        const r = placeHand(skel, trial, hand, w, { heading: standPlace.heading, anchors: anchors2, axesMap: axes, poleLocal: elbowLocal });
         if (w === rw && r.body) body = { side, hinge: r.body.hinge, spine: r.body.spine };
         if (w === rw && bend) {
           body = { side, hinge: r.body?.hinge ?? 0, spine: r.body ? r.body.spine : { flex: 0, twist: 0, abd: 0 }, kneeBend: bend };
@@ -919,21 +967,24 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   // arm's wrist, then straight down to it; the arm blends into the standing pose only once the wrist is there, so the
   // blend never swings the hand forward into the surface
   const carryHere = xMul(rootFrame(standPlace.x, standPlace.y, standPlace.heading, floor), carryInRoot);
+  carryHere.t[2] += carryRaise;
   const neutralWrist = worldTransforms(skel, neutral2)[hand.wrist];
   const aboveNeutral: Xform = { q: qSlerp(carryHere.q, neutralWrist.q, 0.5), t: [neutralWrist.t[0], neutralWrist.t[1], Math.max(neutralWrist.t[2], carryHere.t[2])] };
   resetErr();
   f0 = frames.length;
   const nRe = n(T.recover);
+  const [off, backAt, above, down] = carryRaise > 0 ? R.recoverRaisedAt : R.recoverAt;
   for (let i = 0; i < nRe; i++) {
     const u = (i + 1) / nRe;
+    if (carryRaise > 0) raiseElbow(1 - ramp(u, off, above));
     const wrist =
-      u < 0.25
-        ? arcWrist(releasedWrist, upWrist, 0.01, u / 0.25)
-        : u < 0.5
-          ? arcWrist(upWrist, carryHere, 0.02, (u - 0.25) / 0.25)
-          : u < 0.7
-            ? lineWrist(carryHere, aboveNeutral, (u - 0.5) / 0.2)
-            : lineWrist(aboveNeutral, neutralWrist, Math.min(1, (u - 0.7) / 0.15));
+      u < off
+        ? arcWrist(releasedWrist, upWrist, 0.01, u / off)
+        : u < backAt
+          ? arcWrist(upWrist, carryHere, 0.02, (u - off) / (backAt - off))
+          : u < above
+            ? lineWrist(carryHere, aboveNeutral, (u - backAt) / (above - backAt))
+            : lineWrist(aboveNeutral, neutralWrist, Math.min(1, (u - above) / (down - above)));
     const ik = armFrame(neutral2, bodyPlace, 1 - ramp(u, 0.2, 0.6), anchors2, standPlace.heading, wrist, 1 - ramp(u, 0.8, 1), { a: openL, b: relaxed, w: ramp(u, 0.25, 0.9) }, obstaclesPlace);
     push(ik, planted, placed);
   }

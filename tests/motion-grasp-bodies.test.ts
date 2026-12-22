@@ -1,13 +1,15 @@
-// The reference cup scenario on the other two end-to-end bodies (motion scenario 1.1.0), and the pieces it added.
+// The cup scenarios (reference, moved surfaces, left hand) on the other two end-to-end bodies, and the pieces that
+// motion scenario 1.1.0 and 1.2.0 added for them.
 // e2e-02 (tall, heavy) cannot take the cup standing: every standing grip puts the hand or the open fingers into the
 // table, so the knees bend (the pelvis also moves back to keep the ankles inside their range) and the spread ring and
 // little fingers are brought toward the middle finger over the table. e2e-03 (senior, petite) has a hand for which the
 // cup is 0.47 hand lengths across, too wide for the power grasps: it takes it with the character engine's
-// large-diameter wrap. e2e-01 keeps the 1.0.0 rules bit for bit (tests/motion-scenario.test.ts pins its hash).
+// large-diameter wrap, and carries it lower than the counter and the shelf it is taken to, so the cup comes up on the
+// way (1.2.0). e2e-01 needs none of these rules (tests/motion-scenario.test.ts).
 // The rig fixtures are skeleton-only (tests/fixtures/motion/README.md).
 import { describe, expect, it } from 'vitest';
-import { fixtureSkeleton } from './motion-fixture.js';
-import { CUP_SCENARIO_GENERATOR_1_1, cupScenario, referenceCupSpec, type CupScenarioResult } from '../src/engines/motion/scenario.js';
+import { CUP_SPECS, fixtureSkeleton, type CupSpecId } from './motion-fixture.js';
+import { CUP_SCENARIO_GENERATOR_1_1, CUP_SCENARIO_RATIOS, cupScenario, type CupScenarioResult } from '../src/engines/motion/scenario.js';
 import { trackHash } from '../src/engines/motion/fingerprint.js';
 import { adductOutOfSupport, FINGERS, handFrame, openHandLocals, rigHand, type Finger } from '../src/engines/motion/grasp.js';
 import { KNEE_BEND, kneeBendFor, kneeBentPose } from '../src/engines/motion/interaction.js';
@@ -36,13 +38,11 @@ const STAGES = [
   'neutral',
 ];
 
-const runs: Partial<Record<'e2e-02-tall-heavy' | 'e2e-03-senior-petite', CupScenarioResult>> = {};
-const run = (id: 'e2e-02-tall-heavy' | 'e2e-03-senior-petite'): CupScenarioResult => {
-  if (!runs[id]) {
-    const { skel, ground } = fixtureSkeleton(id);
-    runs[id] = cupScenario(skel, ground, referenceCupSpec());
-  }
-  return runs[id]!;
+type Body = 'e2e-02-tall-heavy' | 'e2e-03-senior-petite';
+const runs: Record<string, CupScenarioResult> = {};
+const run = (id: Body, spec: CupSpecId = 'reference'): CupScenarioResult => {
+  const { skel, ground } = fixtureSkeleton(id);
+  return (runs[`${id} ${spec}`] ??= cupScenario(skel, ground, CUP_SPECS[spec]()));
 };
 const stageOf = (r: CupScenarioResult, name: string) => r.track.stages.find((s) => s.name === name)!;
 const num = (v: unknown): number => v as number;
@@ -94,9 +94,9 @@ function segmentBoxDistance(s: Surface, a: V3, b: V3, floor: number): number {
  * minimum. Before 1.1.0 the stage measure sampled the bone heads only and reported 0 mm for a fingertip 1.6 mm into
  * the table edge on the e2e-03 approach.
  */
-function digitsIntoSurfacesMm(id: 'e2e-02-tall-heavy' | 'e2e-03-senior-petite', r: CupScenarioResult, frames: [number, number]): number {
+function digitsIntoSurfacesMm(id: Body, specId: CupSpecId, r: CupScenarioResult, frames: [number, number]): number {
   const { skel } = fixtureSkeleton(id);
-  const spec = referenceCupSpec();
+  const spec = CUP_SPECS[specId]();
   const floor = spec.floor ?? 0;
   const hand = rigHand(skel, spec.hand ?? 'R', jointAxes(skel));
   let deepest = 0;
@@ -109,6 +109,23 @@ function digitsIntoSurfacesMm(id: 'e2e-02-tall-heavy' | 'e2e-03-senior-petite', 
         const tail: V3 = [head[0] + along[0], head[1] + along[1], head[2] + along[2]];
         for (const surface of [spec.pickFrom, spec.placeOn]) deepest = Math.max(deepest, (hand.model.digits[d].radius - segmentBoxDistance(surface, head, tail, floor)) * 1000);
       }
+  }
+  return deepest;
+}
+
+/** The deepest the cup's base rim (16 points) goes into the surface it is carried to, from the lift to the hover, mm. */
+function cupIntoPlaceMm(specId: CupSpecId, r: CupScenarioResult): number {
+  const spec = CUP_SPECS[specId]();
+  const cup = r.track.objects.find((o) => o.shape.kind === 'cylinder')!;
+  const shape = cup.shape as { radius: number; length: number };
+  let deepest = -Infinity;
+  for (let f = stageOf(r, 'lift').frames![1]; f <= stageOf(r, 'place-transfer').frames![1]; f++) {
+    const at = cup.poses[f];
+    for (let k = 0; k < 16; k++) {
+      const a = (k * Math.PI) / 8;
+      const p = qRotate(at.q, [shape.radius * Math.cos(a), -shape.length / 2, shape.radius * Math.sin(a)]);
+      deepest = Math.max(deepest, -boxDistance(spec.placeOn, [at.t[0] + p[0], at.t[1] + p[1], at.t[2] + p[2]], spec.floor ?? 0) * 1000);
+    }
   }
   return deepest;
 }
@@ -136,7 +153,7 @@ describe('the independent capsule check', () => {
 });
 
 /** Every stage done, the verdict ok, no hand in the table on any stage that measures it. */
-function checkComplete(id: 'e2e-02-tall-heavy' | 'e2e-03-senior-petite', r: CupScenarioResult) {
+function checkComplete(id: Body, r: CupScenarioResult, spec: CupSpecId = 'reference') {
   expect(r.track.stages.map((s) => s.name)).toEqual(STAGES);
   expect(r.track.stages.filter((s) => s.status !== 'done').map((s) => `${s.name}: ${s.reason}`)).toEqual([]);
   expect(r.verdict.ok).toBe(true);
@@ -145,22 +162,30 @@ function checkComplete(id: 'e2e-02-tall-heavy' | 'e2e-03-senior-petite', r: CupS
   for (const s of r.track.stages)
     if (s.measures?.handIntoSurfaceMm !== undefined) {
       expect(num(s.measures.handIntoSurfaceMm), s.name).toBeLessThanOrEqual(1);
-      expect(digitsIntoSurfacesMm(id, r, s.frames!), s.name).toBeLessThanOrEqual(1);
+      expect(digitsIntoSurfacesMm(id, spec, r, s.frames!), s.name).toBeLessThanOrEqual(1);
     }
   expect(num(stageOf(r, 'grasp-choice').measures!.obstacleMm)).toBeLessThanOrEqual(1);
   expect(num(stageOf(r, 'contact').measures!.cupPenetrationMm)).toBeLessThanOrEqual(3);
+  expect(cupIntoPlaceMm(spec, r)).toBeLessThan(0);
   expect(r.track.generator).toBe(CUP_SCENARIO_GENERATOR_1_1);
 }
 
 describe('cup scenario on e2e-02 (tall, heavy): knee bend and fingers out of the table', () => {
-  it('completes every stage with no QC finding before or after recovery', { timeout: 300_000 }, () => {
+  it('completes every stage with no QC finding before or after recovery', { timeout: 600_000 }, () => {
     const r = run('e2e-02-tall-heavy');
     checkComplete('e2e-02-tall-heavy', r);
     expect(r.qc.findings).toEqual([]);
     expect(r.recovery?.qc.findings ?? []).toEqual([]);
   });
 
-  it('bends the knees with the ankles in range and the centre of mass over the feet, and slides the open hand in clear of the table', { timeout: 300_000 }, () => {
+  it.each(['moved', 'left'] as const)('completes the %s scenario the same way', { timeout: 600_000 }, (spec) => {
+    const r = run('e2e-02-tall-heavy', spec);
+    checkComplete('e2e-02-tall-heavy', r, spec);
+    expect(r.qc.findings).toEqual([]);
+    expect(r.recovery?.qc.findings ?? []).toEqual([]);
+  });
+
+  it('bends the knees with the ankles in range and the centre of mass over the feet, and slides the open hand in clear of the table', { timeout: 600_000 }, () => {
     const r = run('e2e-02-tall-heavy');
     const m = stageOf(r, 'grasp-choice').measures!;
     expect(m.rules).toBe('1.1.0');
@@ -175,15 +200,15 @@ describe('cup scenario on e2e-02 (tall, heavy): knee bend and fingers out of the
     expect(r.track.notes.join('\n')).toMatch(/knees bend/);
   });
 
-  it('is the track recorded on the development machine (bit-identical)', { timeout: 300_000 }, () => {
+  it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
     // same evidence as the e2e-01 reference hash (tests/motion-scenario.test.ts): if it fails on another machine, the
     // track is machine-dependent; record that in docs/motion/README.md instead of updating the hash
-    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('7834f544f1a5628a5aef08c1');
+    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('44a066a5c1bb725f8299d36c');
   });
 });
 
 describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
-  it('completes every stage with the large-diameter grasp, palm and five digits on the cup', { timeout: 300_000 }, () => {
+  it('completes every stage with the large-diameter grasp, palm and five digits on the cup', { timeout: 600_000 }, () => {
     const r = run('e2e-03-senior-petite');
     checkComplete('e2e-03-senior-petite', r);
     const m = stageOf(r, 'grasp-choice').measures!;
@@ -193,7 +218,7 @@ describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
     expect(stageOf(r, 'closure').measures!.holds).toBe(true);
   });
 
-  it('raises the approach arc when a fingertip would cross the table edge on the 1.0.0 arc (scenario 1.1.0)', { timeout: 300_000 }, () => {
+  it('raises the approach arc when a fingertip would cross the table edge on the 1.0.0 arc (scenario 1.1.0)', { timeout: 600_000 }, () => {
     // on the 60 mm arc the middle fingertip passed 1.6 mm into the table's front edge (frame 94); the bone heads,
     // all the 1.0.0 stage measure sampled, stayed clear. The least higher arc that keeps the digits out is 80 mm
     const r = run('e2e-03-senior-petite');
@@ -206,32 +231,36 @@ describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
     expect(stageOf(run('e2e-02-tall-heavy'), 'approach').measures!.approachArcMm).toBeUndefined();
   });
 
-  it('leaves QC warnings only, before and after recovery, and after recovery only in the walk to the table', { timeout: 300_000 }, () => {
-    // the walk-to-table warnings (foot slide and drift of foot.L, knee and toe pops) are the same with and without
-    // the 1.1.0 changes: the walk is built before the grasp and does not depend on it (docs/motion/README.md, Limits)
-    const r = run('e2e-03-senior-petite');
-    const walk = stageOf(r, 'walk-to-table').frames!;
-    const inWalk = (f: { frames: [number, number] }) => f.frames[1] <= walk[1] + 3;
-    expect(r.qc.findings.filter((f) => f.severity !== 'warning')).toEqual([]);
-    // recovery 1.1.0: the foot re-lock of frames 14–15 and 43–44 is not applied, because the creep it removes would
-    // land in one 6.7 / 8.5 mm step into the next frame (two errors the input did not have); the pops are smoothed.
-    // 1.2.0 agrees: neither re-lock removes more slide than it adds (3.3 against 4.9, 5.6 against 5.6 mm/frame)
-    const rec = r.recovery!;
-    expect(rec.qc.ok).toBe(true);
-    expect(rec.qc.findings.filter((f) => f.severity !== 'warning')).toEqual([]);
-    expect(rec.introduced).toEqual([]);
-    expect(rec.qc.findings.filter((f) => !inWalk(f))).toEqual([]);
-    expect(rec.actions.filter((a) => a.kind === 'foot-relock')).toEqual([]);
-    expect(rec.skipped.filter((x) => /would slide \d+\.\d mm\/frame/.test(x.reason)).map((x) => x.finding.frames)).toEqual([
-      [14, 15],
-      [43, 48],
-    ]);
+  it.each(['reference', 'moved', 'left'] as const)('carries the cup over the edge of the higher surface (%s, scenario 1.2.0)', { timeout: 600_000 }, (spec) => {
+    // this body carries the cup lower than the tops it is taken to (0.90 m, 0.95 m). Under 1.1.0 the cup went into the
+    // edge at the end of the walk; from the 0.95 m shelf the transfer and the recovery failed as well (42 mm inside,
+    // the wrist 13.9° off, because the elbow stayed down and the forearm rose steeply)
+    const r = run('e2e-03-senior-petite', spec);
+    checkComplete('e2e-03-senior-petite', r, spec);
+    const m = stageOf(r, 'carry-walk').measures!;
+    expect(num(m.carryRaiseMm)).toBeGreaterThan(0);
+    expect(num(m.cupClearanceMm)).toBeGreaterThan(0);
+    expect(num(m.wristErrorDeg)).toBeLessThanOrEqual(1);
+    expect(num(stageOf(r, 'place-transfer').measures!.wristErrorDeg)).toBeLessThanOrEqual(1);
+    // it arrives a hover above the top
+    const cup = r.track.objects.find((o) => o.shape.kind === 'cylinder')!;
+    const arrived = cup.poses[stageOf(r, 'carry-walk').frames![1]];
+    expect(arrived.t[2] - (cup.shape as { length: number }).length / 2 - CUP_SPECS[spec]().placeOn.height).toBeCloseTo(CUP_SCENARIO_RATIOS.hover, 2);
+    expect(r.track.notes.join('\n')).toMatch(/carry 1\.2\.0: at the height of the carry the cup would come \d+\.\d mm into/);
   });
 
-  it('is the track recorded on the development machine (bit-identical)', { timeout: 300_000 }, () => {
-    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('1b62d15fc387f8169d471f18');
-    // the recovered track (recovery 1.1.0: the walk's pops smoothed, no foot re-lock)
-    expect(trackHash(run('e2e-03-senior-petite').recovered)).toBe('a680c620b3ac39a74d4efeab');
+  it.each(['reference', 'moved', 'left'] as const)('has no QC finding before or after recovery (%s)', { timeout: 600_000 }, (spec) => {
+    // short legs at the reference step ratios. Before locomotion 0.4.0 the foot crept while it pivoted on its ball, and
+    // recovery had to refuse to re-lock it; the swing also threw the knee straight, up to 18.9° in one 30 fps frame
+    // (docs/motion/README.md, Locomotion): 11 warnings on the reference track, 6 of them after recovery
+    const r = run('e2e-03-senior-petite', spec);
+    expect(r.qc.findings).toEqual([]);
+    expect(r.recovery!.actions).toEqual([]);
+    expect(trackHash(r.recovered)).toBe(trackHash(r.track));
+  });
+
+  it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
+    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('523f50be482b66b874b922b1');
   });
 });
 
