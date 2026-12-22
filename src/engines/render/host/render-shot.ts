@@ -299,7 +299,7 @@ export interface FeetReportOwner {
  * folder). Runs after every frame exists, on a page that is loaded again, so it can never alter the pictures.
  *
  * A measurement that fails twice never costs the shot its rendered file: the shot has no record then (undefined, logged
- * as an error), which QC reports as not measured, and the next run measures the finished shot again
+ * as a warning), which QC reports as not measured, and the next run measures the finished shot again
  * (pipeline/shot-render.ts). An abort rejects.
  */
 export async function measureFeet(opts: {

@@ -54,6 +54,7 @@
           "canaryFrame",
           "ensureRuntimeBuilt",
           "freshFrames",
+          "measureFeet",
           "measureShotFeet",
           "payloadHashOf",
           "renderShot",

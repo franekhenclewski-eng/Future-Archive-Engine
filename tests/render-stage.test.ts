@@ -112,6 +112,7 @@ const FEET: FootContactSummary = {
   discontinuities: 0,
   unexplainedLockLoss: 0,
   freshMismatchMm: 0,
+  report: 'qc/foot-contact/draft/S01.json',
 };
 
 const CYCLES: ShotBackend = {
