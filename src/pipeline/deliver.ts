@@ -55,6 +55,7 @@ import {
   markInterruptedRuns,
   narrationSummary,
   scriptHash,
+  tempTag,
   whyNoNarration,
   type FilmStates,
   type HistoryEntry,
@@ -663,7 +664,7 @@ function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRe
   const suffix = crypto.randomBytes(3).toString('hex');
   const name = versionPackageName(entry.version, at, suffix);
   const dir = path.join(deliveryDir, name);
-  const tmp = path.join(deliveryDir, `.${name}.tmp-${process.pid}`);
+  const tmp = path.join(deliveryDir, `.${name}.tmp-${tempTag()}`);
   fs.mkdirSync(tmp, { recursive: true });
   try {
     // the version's files, as registered: the film, its captions, the preview and the poster, the QC and run reports

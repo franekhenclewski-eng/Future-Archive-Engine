@@ -252,7 +252,7 @@ until the owner decides on public film artifacts, and the script ends `result=BL
 npm run fae -- clean <id>                       # a dry run: what each category would free
 npm run fae -- clean <id> frames shots          # kept frames once their shot verified, stale shot files
 npm run fae -- clean <id> versions [--yes]      # unpinned versions beyond the newest 5 per tier other than final
-npm run fae -- clean <id> outbox                # outbox staging whose send was confirmed or checked
+npm run fae -- clean <id> outbox [--yes]        # outbox staging whose send was confirmed or checked
 npm run fae -- frames <id> [--fast]             # what is kept per shot (read-only)
 ```
 
@@ -261,9 +261,10 @@ npm run fae -- frames <id> [--fast]             # what is kept per shot (read-on
 - `clean` takes the project's run lock, so it fails while a run is in progress, naming the run. The temporary files of
   writers that have ended are always removed.
 - `outbox` removes a staging directory once its send, or the latest send of that version to the same target, is
-  `automated` or `user-confirmed`: run it after `catalogue confirm`. A directory no send records stays.
+  `automated` or `user-confirmed`: run it after `catalogue confirm`. A directory no send records (a delivery stopped
+  half way) needs `--yes`.
 - Write `frames` as a word (or `--frames=all`): a bare `--frames` is refused.
-- `clean` does not look into `delivery/`: packages stay until removed by hand.
+- Packages in `delivery/` stay until removed by hand; only what a delivery that ended was still building goes.
 
 ## Run the Blender validation
 

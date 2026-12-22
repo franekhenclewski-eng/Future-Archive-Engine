@@ -12,11 +12,13 @@
  *   2. a pinned version (approved, or delivered at least once) is never removed;
  *   3. unpinned draft, preview and high versions keep the newest DRAFT_HISTORY_KEEP (5) per quality; finals are
  *      archived, never pruned (catalogue.ts pruneVersionBytes);
- *   4. a stale frame set (a recorded input differs from the project now, or the spec no longer has the shot) is always
- *      removable, and so are frame files no manifest records;
+ *   4. a stale frame set (a recorded input differs from the project now, the spec no longer has the shot, or the shot no
+ *      longer asks for the backend that drew the set) is always removable, and so are frame files no manifest records;
  *   5. every category says what it frees, in bytes, and a dry run removes nothing.
  * An orphan version directory (no catalogue entry) is removed only after confirmation (`yes`): it is never adopted. A
- * production without a catalogue has no orphans (a pinned version cannot be told from one): its directories stay.
+ * production without a catalogue has no orphans (a pinned version cannot be told from one): its directories stay. An
+ * outbox staging that no send records (a delivery stopped between the two) goes only after confirmation too: its files
+ * may have been sent.
  * Outbox staging goes once the latest send of its version to its target is confirmed as retrieved; a staging of one send
  * (`v<NNNN>-<target>-<6 hex>`, recorded as that send's location) also goes once its own send is confirmed.
  *
@@ -25,7 +27,7 @@
  * Holding it proves that no run of the project is alive, so the temporary files only runs write (named by their run, or
  * with no owner at all) belong to ended runs. Temporary files any process may write (`.<name>.<pid>-….fae-tmp`) are
  * removed only once their pid is gone (a record writer's name also carries its boot: of another boot, after ten
- * minutes).
+ * minutes), and so are the directories a delivery or an outbox is staged in (`.tmp-<pid>-<boot>-<hex>`).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -72,7 +74,7 @@ export interface CleanItem {
   action?: 'remove' | 'release' | 'prune';
   /** the version (versions, outbox) */
   version?: number;
-  /** removed only with confirmation (`yes`): an orphan version directory */
+  /** removed only with confirmation (`yes`): an orphan version directory, an outbox staging no send records */
   confirm?: boolean;
 }
 
@@ -191,15 +193,22 @@ function partialOwner(name: string): string | null | undefined {
 
 /** `v0007-final.tmp-<runId>` → the run id. */
 const VERSION_TEMP = /^v\d{4,}-[a-z]+\.tmp-(.+)$/;
+/**
+ * `delivery/.v0007-….tmp-<tag>` and `outbox/v0007-….tmp-<tag>` (deliver.ts, transports/outbox.ts), published by a rename
+ * → the writer's tag: `<pid>-<boot>-<hex>`, the pid alone before 2026-12-22.
+ */
+const STAGING_TEMP = /^\.?v\d{4,}-.+\.tmp-(.+)$/;
 
 /**
  * The temporary files and directories under output/<id>/ and whether their writer has ended (call it under the run
  * lock; `currentRun` is the run that holds it, whose own files are never removed):
  *   - `.<name>.<tag>.fae-tmp` (atomic writes, frames): by the tag's owner (tempTagEnded);
  *   - `*.partial.mp4` in shots/ and final/ (encodes): only runs write them, so any but the current run's has ended;
- *   - `outputs/v<NNNN>-<q>.tmp-<runId>/` (a registration that did not finish): any but the current run's.
- * Not looked into: delivery/ (`fae deliver` does not take the run lock, so its staging cannot be judged here), the
- * published version directories (immutable), and the run lock's own files (dir-lock.ts sweeps them).
+ *   - `outputs/v<NNNN>-<q>.tmp-<runId>/` (a registration that did not finish): any but the current run's;
+ *   - `delivery/.v<NNNN>-….tmp-<tag>/` and `outbox/v<NNNN>-….tmp-<tag>/` (a delivery that did not finish): by the tag's
+ *     owner.
+ * Not looked into: the published version directories and delivery packages (immutable), and the run lock's own files
+ * (dir-lock.ts sweeps them).
  */
 export function findTemps(id: string, o: { currentRun?: string } & TempOwnerProbes = {}): { removable: CleanItem[]; kept: CleanItem[] } {
   const base = outDir(id).base;
@@ -207,7 +216,8 @@ export function findTemps(id: string, o: { currentRun?: string } & TempOwnerProb
   const kept: CleanItem[] = [];
   const item = (p: string, ended: boolean, reason: string) =>
     (ended ? removable : kept).push({ category: 'temp', path: p, rel: relOf(base, p), bytes: bytesOf(p), reason, ...(ended ? { action: 'remove' as const } : {}) });
-  const { shots, final } = outDir(id);
+  const { shots, final, outbox } = outDir(id);
+  const delivery = path.join(base, 'delivery');
   const encodeDir = (dir: string) => dir === final || path.dirname(dir) === shots;
   const walk = (dir: string, top: boolean) => {
     let entries: fs.Dirent[];
@@ -218,7 +228,7 @@ export function findTemps(id: string, o: { currentRun?: string } & TempOwnerProb
     }
     for (const e of entries) {
       const p = path.join(dir, e.name);
-      if (top && (e.name === 'delivery' || e.name === DIR_LOCK_FILE || e.name.startsWith(`${DIR_LOCK_FILE}.`))) continue;
+      if (top && (e.name === DIR_LOCK_FILE || e.name.startsWith(`${DIR_LOCK_FILE}.`))) continue;
       if (e.isDirectory()) {
         if (path.basename(dir) === 'outputs' && path.dirname(dir) === base) {
           const m = VERSION_TEMP.exec(e.name);
@@ -228,6 +238,13 @@ export function findTemps(id: string, o: { currentRun?: string } & TempOwnerProb
           }
           continue; // a published version directory is immutable: nothing in it is a temporary file
         }
+        const staging = dir === delivery || dir === outbox ? STAGING_TEMP.exec(e.name) : null;
+        if (staging) {
+          const t = tempTagEnded(/^\d+$/.test(staging[1]) ? `${staging[1]}-0` : staging[1], p, o.currentRun, o);
+          item(p, t.ended, t.ended ? `a delivery staged by ${t.owner}, which has ended` : `a delivery staged by ${t.owner}, which may still be at work`);
+          continue;
+        }
+        if (dir === delivery) continue; // a published package is immutable too
         walk(p, false);
         continue;
       }
@@ -300,13 +317,16 @@ async function judgeFrames(
 ): Promise<{ remove: boolean; action: 'remove' | 'release'; reason: string; bytes: number }> {
   const i = set.inspection;
   const manifestBytes = bytesOf(path.join(set.dir, FRAME_MANIFEST));
-  if (set.stale.length)
+  if (set.stale.length) {
+    // a shot that is gone, or that another backend draws now, is not rendered over them: only this removes them
+    const unused = set.stale.some((d) => d.fact === 'shot' || d.fact === 'backend');
     return {
       remove: true,
       action: 'remove',
       bytes: i.bytes,
-      reason: `stale (${set.stale.map((d) => `${d.fact} ${shortFact(d.was)} → ${shortFact(d.now)}`).join('; ')}): the next render discards them`,
+      reason: `stale (${set.stale.map((d) => `${d.fact} ${shortFact(d.was)} → ${shortFact(d.now)}`).join('; ')}): ${unused ? 'no render uses them' : 'the next render discards them'}`,
     };
+  }
   if (!i.manifest) return { remove: true, action: 'remove', bytes: i.bytes, reason: 'frame files no manifest records: the next render deletes them' };
   if (i.released) return { remove: false, action: 'release', bytes: i.bytes, reason: `released already (${i.released.reason}, ${i.released.at}): only its record is left` };
   const st = states.shots[set.quality]?.[set.shot];
@@ -467,6 +487,7 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
       names = [];
     }
     for (const name of names) {
+      if (STAGING_TEMP.test(name)) continue; // not published yet: a temp file (category temp)
       const p = path.join(dirs.outbox, name);
       const it = { category: 'outbox' as const, path: p, rel: relOf(base, p), bytes: bytesOf(p) };
       const m = /^v(\d{4,})-/.exec(name);
@@ -487,15 +508,22 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
       }
       // `fae deliver --transport=outbox` stages every send in a directory of its own, v<NNNN>-<target>-<6 hex>, and
       // records it as the send's location.path (ADR-041): that send owns the directory. It goes once its own send, or
-      // the latest send of the version to the same target, is confirmed; a directory no send records stays.
+      // the latest send of the version to the same target, is confirmed. A directory no send records (the delivery was
+      // stopped before it was recorded) may have been sent by hand all the same: it goes only when confirmed.
       const stored = storedPathOf(p);
       const own = stored === undefined ? undefined : e.deliveries.find((d) => d.transport === 'outbox' && d.location.path === stored);
       if (own || OWN_STAGING.test(name)) {
         const latest = own && latestSend(e.deliveries.filter((d) => d.transport === 'outbox' && d.target === own.target));
         if (!own)
           add(
-            { ...it, version: v, reason: `${name}: no outbox send of ${versionTag(v)} is recorded with this directory (a send in progress, or a staging whose record was never written): it stays` },
-            false,
+            {
+              ...it,
+              action: 'remove',
+              confirm: true,
+              version: v,
+              reason: `${name}: no outbox send of ${versionTag(v)} is recorded with this directory (a delivery stopped before it was recorded; its files may have been sent): removed only with confirmation`,
+            },
+            true,
           );
         else if (CONFIRMED.has(own.retrieval.state))
           add(
@@ -527,7 +555,16 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
       // target, or by another transport, is not this one)
       const send = latestSend(e.deliveries.filter((d) => d.transport === 'outbox' && d.target === target));
       if (!send)
-        add({ ...it, version: v, reason: `${name}: no outbox send of ${versionTag(v)} to ${target || '(no target)'} is recorded (a send in progress, or one never recorded): it stays` }, false);
+        add(
+          {
+            ...it,
+            action: 'remove',
+            confirm: true,
+            version: v,
+            reason: `${name}: no outbox send of ${versionTag(v)} to ${target || '(no target)'} is recorded (a delivery stopped before it was recorded; its files may have been sent): removed only with confirmation`,
+          },
+          true,
+        );
       else if (CONFIRMED.has(send.retrieval.state))
         add({ ...it, action: 'remove', version: v, reason: `${name}: the latest send of ${versionTag(v)} to ${target} was retrieved (${send.retrieval.state}); the version keeps the bytes` }, true);
       else add({ ...it, version: v, reason: `${name}: the latest send of ${versionTag(v)} to ${target} is ${send.retrieval.state}, not confirmed yet` }, false);
@@ -536,7 +573,7 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
   return { project: id, remove, keep };
 }
 
-/** Apply a plan (under the same run lock it was made in). Orphans are removed only when `yes`. */
+/** Apply a plan (under the same run lock it was made in). What needs confirmation (`confirm`) is removed only when `yes`. */
 export async function applyClean(id: string, plan: CleanPlan, o: { yes?: boolean; keep?: number } = {}): Promise<Pick<CleanResult, 'removed' | 'unconfirmed' | 'errors'>> {
   const removed: CleanItem[] = [];
   const unconfirmed: CleanItem[] = [];

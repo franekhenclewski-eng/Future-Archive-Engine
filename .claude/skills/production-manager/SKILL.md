@@ -250,7 +250,8 @@ run of the project is in progress. Without a category it only shows what each wo
 their shot's intermediate verifies for them, and stale frame sets; `shots`: stale shot intermediates; `versions`: the
 bytes of old unpinned versions (5 kept per tier; an orphan version directory only with `--yes`); `outbox`: outbox
 staging of a version once its own send, or the latest send of that version to the same target, is `automated` or
-`user-confirmed`. Temporary files of writers that have ended are always removed.
+`user-confirmed` (one that no send records only with `--yes`). Temporary files of writers that have ended, and the
+stagings of deliveries that have, are always removed.
 
 Kept Three.js frames need room while a shot renders: up to about 420 MB for a 102-frame final shot (218 to 420 MB on
 ARCHIVE 001 to 003). Each Three.js render job is admitted against the free space of the output disk at the bound

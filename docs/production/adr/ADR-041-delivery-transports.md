@@ -157,14 +157,16 @@ BLOCKED (public repository)).
 - An outbox directory is not removed when its send is confirmed; `fae clean <id> outbox` (ADR-043) removes it. It
   matches a directory `v<NNNN>-<target>-<6 hex>` to the send whose `location.path` names it, and removes it once that
   send, or the latest send of the version to the same target, is `automated` or `user-confirmed`; a directory no send
-  records stays (integration of group GC: `tests/clean.test.ts`, and the end-to-end outbox test in
+  records goes only with `--yes` (integration of group GC: `tests/clean.test.ts`, and the end-to-end outbox test in
   `tests/transports.test.ts`).
 - A crash between staging and the catalogue record leaves an outbox directory, or a crash while a package is built
-  leaves its `.v<NNNN>-….tmp-<pid>` directory, with no record. Neither is ever reused or delivered; both stay until
-  removed by hand.
+  leaves its `.v<NNNN>-….tmp-<tag>` directory, with no record. Neither is ever reused or delivered. Since 2026-12-22 the
+  next run or `fae clean` removes the second once its writer has ended, and `fae clean <id> outbox --yes` the first
+  (ADR-043); before, both stayed until removed by hand.
 - Batch 1's package of the last film is still rewritten when delivered again (unchanged for productions without
-  versions). Its QC-report comparison reads the absolute film path the QC report records (the Q1 item); the version
-  path does not depend on it, since the version directory holds its own QC report.
+  versions). Its QC-report comparison read the absolute film path the QC report recorded (the Q1 item) until
+  2026-12-22: the report now names its film as records do, so a moved checkout delivers too. The version path does not
+  depend on it, since the version directory holds its own QC report.
 - `draft-film` still uploads draft films publicly until owner action O5 (finding 11) is decided; this ADR does not
   change that job's film upload.
 

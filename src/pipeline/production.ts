@@ -514,8 +514,11 @@ function assertPrivateDir(dir: string): void {
   }
 }
 
-/** The writer tag of this process's atomic record writes: pid, boot and a random part (see sweepRecordTemps). */
-const tempTag = () => `${process.pid}-${bootId()}-${crypto.randomBytes(4).toString('hex')}`;
+/**
+ * The writer tag of this process's atomic record writes (see sweepRecordTemps) and delivery stagings (clean.ts): pid,
+ * boot and a random part.
+ */
+export const tempTag = () => `${process.pid}-${bootId()}-${crypto.randomBytes(4).toString('hex')}`;
 const TEMP_TAG = /^(\d+)-([bt][0-9a-f]+)-[0-9a-f]+$/;
 /** a temporary file of a writer on another boot (or host) is left this long before it counts as abandoned */
 const FOREIGN_TEMP_AGE_MS = 10 * 60_000;
