@@ -160,14 +160,16 @@ describe('staging of seated characters', () => {
     expect(issues.map((i) => i.message).join('\n')).toMatch(/seat the character \(sit\)/);
   });
 
-  it('checks the seat height against the seat prop, the feet, the shot span and `at`', () => {
-    const msgs = (m: (s: ProductionSpec) => void) =>
-      reachIssues(seatedSpec(m))
-        .map((i) => i.message)
-        .join('\n');
+  const msgs = (m: (s: ProductionSpec) => void, pins: string[] = []) =>
+    reachIssues(seatedSpec(m), pins)
+      .map((i) => i.message)
+      .join('\n');
+
+  it('checks the seat height against the seat prop and the feet, of every sit', () => {
     expect(msgs((s) => (s.shots[1].characters[0].actions[0].target = [0, 0.56, 0.6]))).toMatch(/office-chair "chair" seat is at 0\.51 m/);
-    expect(msgs((s) => (s.shots[1].characters[0].actions[0].start = 0.5))).toMatch(/sitting down and standing up are not animated/);
-    expect(msgs((s) => (s.shots[1].characters[0].actions[0].target = [0.4, 0.51, 0.6]))).toMatch(/from `at`/);
+    const second = (more: object[]) => msgs((s) => ((s.shots[1].characters[0].actions[0].end = 0.8), s.shots[1].characters[0].actions.push(...(more as never[]))));
+    expect(second([{ clip: 'sit', start: 1.2, target: [0, 0.56, 0.6] }])).toMatch(/office-chair "chair" seat is at 0\.51 m/);
+    expect(second([{ clip: 'walk', start: 1, path: [[0, 0, 0.62]] }, { clip: 'sit', start: 1.2, target: [0, 0.56, 0.6] }])).toMatch(/office-chair "chair" seat is at 0\.51 m/); // prettier-ignore
     expect(
       msgs((s) => {
         s.shots[1].props = [];
@@ -175,6 +177,35 @@ describe('staging of seated characters', () => {
       }),
     ).toMatch(/too high/);
     expect(msgs((s) => (s.shots[1].characters[0].actions[0].target = undefined))).toMatch(/sit without a target/);
+  });
+
+  it('says that sitting down is not animated for a production pinned to legacy locomotion only', () => {
+    const changes: Array<[RegExp, (s: ProductionSpec) => void]> = [
+      [/sitting down and standing up are not animated/, (s) => (s.shots[1].characters[0].actions[0].start = 0.5)],
+      [/from `at`/, (s) => (s.shots[1].characters[0].actions[0].target = [0, 0.51, 0.2])],
+      [/2 sit actions — one seated posture per shot is drawn/, (s) => s.shots[1].characters[0].actions.push({ clip: 'sit', start: 1, target: [0, 0.51, 0.6] } as never)],
+      [/sit and walk in the same shot/, (s) => s.shots[1].characters[0].actions.push({ clip: 'walk', start: 1, path: [[0, 0, 2]] } as never)],
+    ];
+    for (const [text, change] of changes) {
+      expect(msgs(change, ['testbed-seated-posture'])).toMatch(text);
+      expect(msgs((s) => ((s.shots[1].props = []), change(s)))).toBe('');
+    }
+  });
+
+  it('measures the reach of a seated character from its seat, and of a standing one before and after it from its feet', () => {
+    // the keyboard is within reach from the stool, not standing (see above)
+    const at = (from: number, sit: object) =>
+      msgs((s) => {
+        const c = s.shots[0].characters[0];
+        const seat = c.actions.find((a) => a.clip === 'sit')!.target;
+        c.actions = [
+          { clip: 'sit', target: seat, ...sit },
+          { clip: 'type', start: from, end: from + 0.6, target: [-3.66, 0.6, -0.4] },
+        ] as never;
+      });
+    expect(at(1.2, { start: 0 })).toBe('');
+    expect(at(1.2, { start: 0, end: 1 })).toMatch(/seat the character \(sit\)/);
+    expect(at(0.2, { start: 1 })).toMatch(/seat the character \(sit\)/);
   });
 });
 

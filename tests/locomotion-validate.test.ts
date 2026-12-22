@@ -211,6 +211,25 @@ describe('locomotion validation: unpinned productions are planned', () => {
       );
     });
 
+    // regression: a sit that began or ended inside a shot cut the pose, and nothing said so
+    it('accepts a sit inside a shot, refuses one that cannot be planned and names the fix, and warns when a walk cuts it short', () => {
+      const seat = [0, 0.5, 0.5];
+      const under: [number, number, number] = [0, 0, 0.5];
+      expect(S05(lab(under, [{ clip: 'sit', start: 0.5, end: 4, target: seat }]))).toEqual([]);
+      expect(S05(lab(under, [{ clip: 'sit', start: 0.5, end: 1.5, target: seat }]))).toEqual([
+        expect.stringMatching(/^error: researcher: sit at 0\.5s: sitting down and getting up again take, .*: let it end at \d\.\d\ds or later; .* or leave its end out to stay seated$/),
+      ]);
+      expect(S05(lab([0, 0, 1.6], [{ clip: 'sit', start: 0.5, target: seat }]))).toEqual([
+        expect.stringMatching(/^error: researcher: sit at 0\.5s: the character stands 1\.10 m from the seat .* let it stand /),
+      ]);
+      const walk = { clip: 'walk', start: 2.2, speed: 1, path: [[0, 0, 2.5]] };
+      expect(S05(lab(under, [{ clip: 'sit', start: 0, end: 2.2, target: seat }, walk]))).toContainEqual(
+        expect.stringMatching(
+          /^warning: researcher: sit at 0s ends at 1\.\d\ds so that the character can step back from its seat and walk in time; let it stand 0\.\d\d m in front of the seat, or walk later$/,
+        ),
+      );
+    });
+
     it('warns when there is no floor for the balance step of a recoil', () => {
       // the receiver platform of the lab begins at z = -1.1
       expect(S05(lab([0, 0, -0.75], [{ clip: 'recoil', start: 1 }]))).toEqual([
