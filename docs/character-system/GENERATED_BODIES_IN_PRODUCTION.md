@@ -38,8 +38,17 @@ keys and identity assets as before (`tests/cast-body.test.ts`).
 2. **The drawn character**: `castCharacter(spec, castId)` returns the library definition with
    `cinematic.generated = { spec, requestHash, generator, blend }`. The definition is a copy; the library is never
    modified. The request hash is computed from the spec alone, so this step needs no Blender. Equal requests build
-   equal geometry, as checked by `character generate --repeat`. Every consumer that turns a cast member into a drawn
-   character uses this function:
+   equal geometry from the same generator sources and asset files, as checked by `character generate --repeat`.
+   - `generator` names the provider, its version and those two inputs: `mh-skeletal@1.5.0+<source key>.<asset key>`
+     ([BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md), "Versions"). An edit of `body_gen.py` or a
+     changed MakeHuman file therefore changes the identity hash, and with it the identity asset, the scene-build cache
+     and the shots of the cast member, without a new provider version. A cast member without `body` has no such record,
+     so none of its keys changes.
+   - `blend` is `output/_characters/<id>/<requestHash>/body.blend` wherever the output directory is. `builder.py`
+     (`run_path`) reads `output/…` in the run's output directory, which FAE passes to every Blender it starts as
+     `FAE_OUTPUT_DIR`. No key of the drawn character depends on that directory.
+
+   Every consumer that turns a cast member into a drawn character uses this function:
    - the Cycles contract (`resolveCharacters`, `cyclesBlockers`);
    - the shot cache key (`visualShotKey`);
    - the identity models.
@@ -47,22 +56,18 @@ keys and identity assets as before (`tests/cast-body.test.ts`).
    before identity models are built.
    - It generates any missing body into `output/_characters/<id>/<requestHash>/`, the same place `character
      generate` writes to, so a body reviewed there is the one the film uses.
-   - A body whose `body.blend` and `report.json` exist is used as it is. The generator-source check
-     (`source.key`, [BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md) step 3) applies only when this step
-     calls the generator, that is when one of the two files is missing. After an edit of `body_gen.py` or of a Cycles
-     module it imports, run `character generate <spec>` once: it sees the changed sources and generates the body
-     again in the same directory.
-   - That replaces `body.blend` only. The identity asset, the build cache and the cached shots of the cast member are
-     keyed by the request hash, not by the body, and an edit of `body_gen.py` alone changes none of their keys: what
-     they already hold from the old body is still used. A generator change that changes the geometry therefore takes a
-     new provider version (`BODY_PROVIDERS` and `GENERATOR_VERSION` in `body_gen.py`), which gives a new request hash.
+   - A body on disk is used by the generator's own rule ([BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md)
+     step 3): the same request, generator version, Blender, generator sources and asset files; the diagnostic views do
+     not matter here. Any other body, and one whose generation did not finish, is generated again in the same directory.
+     The log and preflight (`characters.bodies`) say why. `inspectGeneratedBody` applies the rule without starting
+     Blender, so without a usable Blender a run stops instead of using a body made from something else.
    - It **refuses a body that fails C1 or C4**.
    - It reports a C10 failure but does not refuse it, because C10 is judged relative to the base asset
      (DEFORMATION.md).
 4. **Blender**: `builder._fresh` sees `cinematic.generated`. It appends the rig and body from `body.blend` (written by
    `body_gen.py` in the bind pose), names them as `mh.build` would, checks that the body is skinned to the rig, and
    then dresses them. Both the build cache key and the identity hash include the record, and the record carries the
-   request hash.
+   request hash and the keys of the generator's sources and assets.
 5. **Identity assets**: an asset with a generated body is named `<character>-gen-<request8>-<identityHash>-<sourceHash>`.
    This keeps it apart from the library character's asset. The superseded-asset pruning now matches the base name
    exactly (`staleIdentityAssets`). Before, a prefix test would have taken `operator-ops11-gen-…` for a stale asset of

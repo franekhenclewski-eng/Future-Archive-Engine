@@ -7,16 +7,21 @@
  * A body that fails C1 or C4 is refused: a production never draws a body the gates rejected. C10 is reported, not
  * refused (it is relative to the unproportioned reference and documents base-asset limits; DEFORMATION.md).
  *
- * `inspectGeneratedBody` reads what exists (the report and body.blend) and generates nothing: the preflight checks use
- * it to say, before the render, whether a body will be generated or would be refused.
+ * A body on disk is used only by the generator's own reuse rule (bodyReuseRefusal: the request, the versions, and the
+ * keys of the generator's sources and assets written beside it): a body made from anything else is generated again.
+ *
+ * `inspectGeneratedBody` reads what exists (the result with its keys, the report and body.blend) and generates nothing:
+ * the preflight checks use it to say, before the render, whether a body will be generated, and why, or would be refused.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProductionSpec } from '../core/schema.js';
 import type { Logger } from '../core/logger.js';
+import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
-import { generatedBodyRef, type GeneratedBodyRef } from '../engines/character/index.js';
-import { generateBody, type GenerationReport } from './body-generation.js';
+import { characterSystem as cs, generatedBodyRef, type GeneratedBodyRef } from '../engines/character/index.js';
+import { blenderForRole, findBlender } from '../engines/cycles/index.js';
+import { bodyReuseRefusal, generateBody, readStoredBody, type GenerationReport } from './body-generation.js';
 
 /** What exists of one cast member's generated body, without generating anything. */
 export interface GeneratedBodyInspection {
@@ -24,9 +29,14 @@ export interface GeneratedBodyInspection {
   /** the character spec file (cast[].body) */
   spec: string;
   ref: GeneratedBodyRef;
-  /** `ready`: body.blend and its report exist; `to-generate`: either is missing (generated at the render stage) */
+  /**
+   * `ready`: body.blend and its report exist and the generator's reuse rule allows them; `to-generate`: either is
+   * missing, or they were made from something else (generated at the render stage)
+   */
   state: 'ready' | 'to-generate';
-  /** the report, when it exists */
+  /** why the body is generated (`to-generate`) */
+  because?: string;
+  /** the report, when it exists and is of the body a run would use */
   report?: GenerationReport;
   /** the gates of the existing report that refuse the body (C1, C4); empty when none fails or there is no report */
   refused: string[];
@@ -42,24 +52,49 @@ export function refusingGates(report: GenerationReport): string[] {
 }
 
 /**
- * The generated body of a cast member as it is on disk now: its request (directory and hash), whether body.blend and
- * the report exist, and what the report's gates say. Reads only; throws when the character spec cannot be read.
+ * The version of the Blender a generation would run with: an explicit choice (FAE_BLENDER, `cycles.blender`) as it
+ * answers, else the role's pin, the only version findBlender accepts without one. No Blender is started for the pin.
+ */
+function generationBlender(provider: cs.BodyProvider, env: NodeJS.ProcessEnv = process.env): string {
+  const cfg = loadRenderConfig();
+  const explicit = env.FAE_BLENDER || cfg.cycles.blender !== 'auto' ? findBlender(cfg, env, provider.blenderRole).install?.version : undefined;
+  return explicit ?? blenderForRole(provider.blenderRole).version;
+}
+
+/**
+ * The generated body of a cast member as it is on disk now: its request (directory and hash), whether a run would use
+ * it (the generator's reuse rule, body.blend and the report), and what the report's gates say. Reads only; throws when
+ * the character spec, or what the generator left, cannot be read.
  */
 export function inspectGeneratedBody(member: { id: string; body: string }): GeneratedBodyInspection {
   const ref = generatedBodyRef(member.body);
+  const provider = cs.BODY_PROVIDERS[cs.DEFAULT_PROVIDER]!;
+  const stored = readStoredBody(ref.dir);
+  const refusal = bodyReuseRefusal(stored, {
+    requestHash: ref.requestHash,
+    generatorVersion: provider.version,
+    blender: stored ? generationBlender(provider) : '',
+    views: false,
+    sourceKey: ref.sourceKey,
+    assetsKey: ref.assetsKey,
+  });
+  // the report of a body that is generated again says nothing about the body a run will use
   const reportFile = path.join(ref.dir, 'report.json');
-  const report: GenerationReport | undefined = fs.existsSync(reportFile) ? JSON.parse(fs.readFileSync(reportFile, 'utf8')) : undefined;
+  const report: GenerationReport | undefined = !refusal && fs.existsSync(reportFile) ? JSON.parse(fs.readFileSync(reportFile, 'utf8')) : undefined;
+  const because = refusal ?? (!fs.existsSync(ref.blend) ? 'no body.blend beside it' : !report ? 'no report.json beside it' : undefined);
   return {
     cast: member.id,
     spec: member.body,
     ref,
-    state: fs.existsSync(ref.blend) && report ? 'ready' : 'to-generate',
+    state: because === undefined ? 'ready' : 'to-generate',
+    ...(because !== undefined ? { because } : {}),
     ...(report ? { report } : {}),
     refused: report ? refusingGates(report) : [],
     c10Fails: !!report?.c10 && !report.c10.pass,
   };
 }
 
+/** Every generated body of the cast, generated when a run may not use what is on disk. */
 export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger): Promise<GeneratedBodyRef[]> {
   const out: GeneratedBodyRef[] = [];
   for (const m of spec.cast) {
@@ -68,7 +103,7 @@ export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger):
     const ref = found.ref;
     let report = found.report;
     if (found.state === 'to-generate' || !report) {
-      log?.info('generating body for cast member', { cast: m.id, spec: m.body, request: ref.requestHash });
+      log?.info('generating body for cast member', { cast: m.id, spec: m.body, request: ref.requestHash, because: found.because });
       const json = JSON.parse(fs.readFileSync(path.resolve(paths.root, m.body), 'utf8'));
       // a result of the same request without body.blend (made before the builder needed it) is regenerated
       report = await generateBody(json, { specFile: m.body, outDir: ref.dir, views: false, force: fs.existsSync(ref.blend) ? false : 'no body.blend beside it', log });

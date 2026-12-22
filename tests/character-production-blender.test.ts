@@ -19,6 +19,7 @@ import { findBlender } from '../src/engines/cycles/index.js';
 import { generatedBodyRef } from '../src/engines/character/index.js';
 import { makehumanRoot } from '../src/pipeline/appearance.js';
 import { CharacterPreparationError, prepareCharacters } from '../src/pipeline/character-production.js';
+import { writeGeneratedBody } from './helpers/generated-body.js';
 
 const blender = findBlender(loadRenderConfig(), process.env, 'generation').install;
 const assets = fs.existsSync(path.join(makehumanRoot(), 'base.obj'));
@@ -67,9 +68,8 @@ describe.skipIf(!blender || !assets)('character preparation with generated bodie
     expect(b.body.generated!.geometryHash).not.toBe(a1.body.generated!.geometryHash);
     expect(a2.body.generated!.requestHash).toBe(a1.body.generated!.requestHash);
     expect(b.body.generated!.requestHash).not.toBe(a1.body.generated!.requestHash);
-    // not compared: the contract keys of A1 and A2. Each run has its own output directory outside the checkout, and the
-    // drawn definition (castCharacter, hashed by visualShotKey too) names body.blend by its path there, so the keys
-    // differ exactly as the shot keys would (tests/character-production.test.ts holds key ⇔ shot key)
+    // each run has its own output directory, which no key follows
+    expect(a2.key).toBe(a1.key);
     expect(b.key).not.toBe(a1.key);
   }, 1_500_000);
 
@@ -78,10 +78,7 @@ describe.skipIf(!blender || !assets)('character preparation with generated bodie
     dirs.push(out);
     vi.stubEnv('FAE_OUTPUT_DIR', out);
     // B as the generator would leave a body that fails C4: its report and body.blend
-    const ref = generatedBodyRef(B.body);
-    fs.mkdirSync(ref.dir, { recursive: true });
-    fs.writeFileSync(path.join(ref.dir, 'report.json'), JSON.stringify({ c1: { pass: true, checks: [] }, c4: { pass: false, checks: [] }, result: { geometryHash: 'fixture' } }));
-    fs.writeFileSync(ref.blend, 'blend placeholder');
+    const ref = writeGeneratedBody(B.body, { c1: { pass: true, checks: [] }, c4: { pass: false, checks: [] }, result: { geometryHash: 'fixture' } });
     // A (cast before B) still has to be generated
     const spec: ProductionSpec = { ...base, cast: base.cast.map((m) => (m.id === A.cast ? { ...m, body: A.body } : m.id === B.cast ? { ...m, body: B.body } : m)) };
     const err = await prepareCharacters(spec, { env: {}, log: new Logger('test', { quiet: true }) }).then(

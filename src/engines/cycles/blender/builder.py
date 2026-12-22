@@ -17,7 +17,8 @@ build is fresh, exactly as before. A file that cannot be read is ignored and reb
 Generated bodies (record cinematic.generated, set by the pipeline from a production's cast[].body;
 docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md): instead of the MakeHuman macro build, the rig and body the
 internal Stage 2 (global stage 3) body generator saved (body.blend) are appended and dressed with the same costume.
-The record carries the generation request hash, so the cache key changes with the body.
+The record carries the generation request hash and the keys of the generator's sources and assets, so the cache key
+changes with the body. It names body.blend under output/, which is the run's output directory (run_path).
 """
 import hashlib
 import json
@@ -191,9 +192,21 @@ def build(ident, name=None, record=None):
     return rig, suit, parts
 
 
+def run_path(p):
+    """
+    The file a record names: absolute, or relative to the checkout, where `output/...` is the run's output directory
+    (FAE_OUTPUT_DIR, which FAE sets for every Blender it starts; output/ in the checkout without it). The record names
+    the same path wherever that directory is, so the keys made from the record do not depend on it.
+    """
+    out = os.environ.get('FAE_OUTPUT_DIR')
+    if out and p.startswith('output/'):
+        return os.path.join(out, p[len('output/'):])
+    return p if os.path.isabs(p) else os.path.join(mh.REPO, p)
+
+
 def generated_body(gen, name):
     """Append the generated rig and body (body.blend written by body_gen.py), named as mh.build names its objects."""
-    path = gen['blend'] if os.path.isabs(gen['blend']) else os.path.join(mh.REPO, gen['blend'])
+    path = run_path(gen['blend'])
     if not os.path.exists(path):
         raise FileNotFoundError(f"generated body {gen['spec']} (request {gen['requestHash']}) is not built: {path} is missing "
                                 f"(npx tsx src/cli/character.ts generate {gen['spec']})")

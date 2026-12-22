@@ -43,6 +43,7 @@ export * from './props.js';
 export * from './gate.js';
 export * from './assets.js';
 export * from './generation.js';
+export * from './generation-inputs.js';
 export * from './describe.js';
 // internal Stage 2 Part III (experimental, opt-in): appearance, safe asset import, object interaction
 export * as appearance from './appearance.js';

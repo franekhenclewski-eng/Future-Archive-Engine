@@ -51,6 +51,7 @@ import { detailModeEnv } from '../src/pipeline/character-plan.js';
 import { DETAIL_PLAN_MODE as QC_DETAIL_PLAN_MODE } from '../src/pipeline/character-qc.js';
 import type { FrameInspection } from '../src/lib/media/frames.js';
 import { clone, loadArchive001 } from './helpers.js';
+import { writeGeneratedBody } from './helpers/generated-body.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 const FIXTURES = path.join(REPO, 'tests', 'fixtures', 'ffmpeg-6.1.1');
@@ -559,10 +560,9 @@ describe('generated bodies on disk (inspectGeneratedBody)', () => {
       expect(before.report).toBeUndefined();
       expect(before.ref.dir.startsWith(dir)).toBe(true);
       expect(fs.readdirSync(dir)).toEqual([]);
-      // a report without body.blend: still to generate (the render stage regenerates it), its gates already read
-      fs.mkdirSync(before.ref.dir, { recursive: true });
+      // a finished generation without body.blend: still to generate (the render stage regenerates it), its gates already read
       const report = { c1: { pass: true, checks: [] }, c4: { pass: false, checks: [] }, c10: { pass: false, checks: [] } };
-      fs.writeFileSync(path.join(before.ref.dir, 'report.json'), JSON.stringify(report));
+      writeGeneratedBody(member.body, report, { blend: false });
       expect(inspectGeneratedBody(member)).toMatchObject({ state: 'to-generate', refused: ['C4'], c10Fails: true });
       fs.writeFileSync(before.ref.blend, 'blend');
       expect(inspectGeneratedBody(member)).toMatchObject({ state: 'ready', refused: ['C4'], c10Fails: true, report });
@@ -699,6 +699,14 @@ describe('renderers and characters', () => {
     });
     let asked = 0;
     const missing: PreflightProbes['makehumanAssets'] = () => (asked++, { dir: '/nowhere/makehuman', missing: ['base.obj', 'targets'] });
+    // what is generated again says why
+    const again: PreflightProbes['generatedBody'] = (m) => ({ ...(toGenerate(m) as GeneratedBodyInspection), because: 'made from other generator sources (key a, now b)' });
+    const why = await run(spec, draft, { generatedBody: again, makehumanAssets: () => ({ dir: '/assets', missing: [] }) });
+    expect(find(why, 'characters.bodies')[0]).toMatchObject({
+      subject: 'operator',
+      severity: 'info',
+      detail: 'will be generated in stage render (Blender role generation): made from other generator sources (key a, now b)',
+    });
     const r = await run(spec, draft, { generatedBody: toGenerate, makehumanAssets: missing });
     expect(find(r, 'characters.bodies').map((c) => [c.subject, c.severity])).toEqual([
       ['operator', 'error'],

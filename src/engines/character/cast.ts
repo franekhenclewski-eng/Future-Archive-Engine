@@ -3,9 +3,9 @@
  * one when the cast member names a character spec (`cast[].body`, docs/character-system/
  * GENERATED_BODIES_IN_PRODUCTION.md).
  *
- * The generated body is identified by its generation request hash, which is computed from the spec alone (equal
- * requests build equal geometry: `character generate --repeat`), so this stays pure: whether the body has actually
- * been built is the pipeline's concern (src/pipeline/generated-bodies.ts).
+ * The generated body is identified by its generation request hash, computed from the spec alone (equal requests build
+ * equal geometry: `character generate --repeat`), and by the keys of the generator's sources and assets as they are
+ * now. Whether that body has actually been built is the pipeline's concern (src/pipeline/generated-bodies.ts).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +17,7 @@ import * as cs from './system/index.js';
 /** Where a generated body is written (output/_characters/<id>/<requestHash>/, as `character generate` does). */
 export const generatedBodyDir = (id: string, requestHash: string) => path.join(paths.output, '_characters', id, requestHash);
 
+/** A cast member's generated body as it would be made now. */
 export interface GeneratedBodyRef {
   /** Repo-relative spec path as written in the production spec. */
   spec: string;
@@ -25,6 +26,9 @@ export interface GeneratedBodyRef {
   height: number;
   requestHash: string;
   generator: string;
+  /** what the body is built from besides its request: the keys of the generator's sources and of the assets they read (system/generation-inputs.ts) */
+  sourceKey: string;
+  assetsKey: string;
   dir: string;
   blend: string;
 }
@@ -36,18 +40,37 @@ export function generatedBodyRef(specPath: string, root = paths.root): Generated
   const req = cs.bodyRequest(spec, { skeletalForm: cs.resolve(spec).body.skeletalForm });
   const provider = cs.BODY_PROVIDERS[req.provider]!;
   const dir = generatedBodyDir(req.id, req.requestHash!);
-  return { spec: specPath, id: req.id, height: req.height, requestHash: req.requestHash!, generator: `${provider.id}@${provider.version}`, dir, blend: path.join(dir, 'body.blend') };
+  return {
+    spec: specPath,
+    id: req.id,
+    height: req.height,
+    requestHash: req.requestHash!,
+    generator: `${provider.id}@${provider.version}`,
+    sourceKey: cs.generatorSourceKey(path.join(paths.root, provider.script)),
+    assetsKey: cs.bodyAssetsKey(req),
+    dir,
+    blend: path.join(dir, 'body.blend'),
+  };
 }
 
-const rel = (p: string) => {
-  const r = path.relative(paths.root, p);
-  return r.startsWith('..') || path.isAbsolute(r) ? p : r;
-};
+/**
+ * `body.blend` as the drawn character names it: under `output/`, wherever FAE_OUTPUT_DIR puts that folder (builder.py
+ * run_path finds it there), so the identity and every key made from it do not depend on the output directory (W24).
+ */
+const recordedBlend = (ref: GeneratedBodyRef) => ['output', ...path.relative(paths.output, ref.blend).split(path.sep)].join('/');
 
-/** The definition with the cinematic body taken from `ref` (the library definition is never modified). */
+/**
+ * The definition with the cinematic body taken from `ref` (the library definition is never modified). The generator is
+ * named with what it ran on (`<provider>@<version>+<source key>.<assets key>`): a body generated again from other
+ * sources or assets has the same request and place, and this moves the identity hash, and with it the identity model,
+ * the Blender build cache, the Cycles frames and the shot (W23).
+ */
 export function withGeneratedBody(def: CharacterDef, ref: GeneratedBodyRef): CharacterDef {
   if (!def.cinematic) throw new Error(`${def.id} has no cinematic build: a generated body is used by the cinematic builder only`);
-  return { ...def, cinematic: { ...def.cinematic, generated: { spec: ref.spec, requestHash: ref.requestHash, generator: ref.generator, blend: rel(ref.blend) } } };
+  return {
+    ...def,
+    cinematic: { ...def.cinematic, generated: { spec: ref.spec, requestHash: ref.requestHash, generator: `${ref.generator}+${ref.sourceKey}.${ref.assetsKey}`, blend: recordedBlend(ref) } },
+  };
 }
 
 /** The character a cast member is drawn as (undefined for an unknown cast id or library character). */

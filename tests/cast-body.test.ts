@@ -28,7 +28,12 @@ describe('cast body: the drawn character', () => {
     const def = castCharacter(gen, 'operator')!;
     const ref = generatedBodyRef(OPERATOR_BODY);
     expect(def.id).toBe('operator-ops11');
-    expect(def.cinematic!.generated).toEqual({ spec: OPERATOR_BODY, requestHash: ref.requestHash, generator: ref.generator, blend: path.relative(path.resolve('.'), ref.blend) });
+    expect(def.cinematic!.generated).toEqual({
+      spec: OPERATOR_BODY,
+      requestHash: ref.requestHash,
+      generator: `mh-skeletal@1.5.0+${ref.sourceKey}.${ref.assetsKey}`,
+      blend: `output/_characters/testbed-operator-athletic/${ref.requestHash}/body.blend`,
+    });
     expect(identityHash(def)).not.toBe(identityHash(characters['operator-ops11']));
     // the library itself is untouched
     expect(characters['operator-ops11'].cinematic!.generated).toBeUndefined();

@@ -7,18 +7,17 @@
  * reference poses, geometry hash, GLB, views) → C1 / C4 / C10 judged here → report.json.
  *
  * Deterministic: equal requests give equal geometry hashes (checked by `character generate --repeat`). Cached: a
- * result is reused when its request hash, provider version and Blender version all match the current ones and the
+ * result is reused when its request hash, provider version and Blender version all match the current ones, the
  * provider's script and the Python modules it imports are the ones it was made with (`source.key` beside result.json,
- * generatorSourceKey); any change of the anatomy (spec body, generator) gives a new request hash and so a new build.
+ * generatorSourceKey), and so are the MakeHuman files and the add-on it read (`assets.key`, bodyAssetsKey); any change
+ * of the anatomy (spec body, generator) gives a new request hash and so a new build.
  * Clothing is not part of the request, so it never invalidates a body (docs/character-system/
- * BLENDER_GENERATION_PIPELINE.md "Versioning").
+ * BLENDER_GENERATION_PIPELINE.md "Versions").
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { characterSystem as cs, generatedBodyDir } from '../engines/character/index.js';
-import { PY_DIR, findBlender, runBlender } from '../engines/cycles/index.js';
+import { findBlender, runBlender } from '../engines/cycles/index.js';
 import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
 import type { ArtifactRecord } from '../core/generation/artifact.js';
@@ -78,59 +77,11 @@ export function judge(req: cs.BodyRequest, result: GenerationReport['result']) {
 /** Beside result.json: the key of the generator sources the result was made with (generatorSourceKey). */
 export const GENERATOR_SOURCE_KEY_FILE = 'source.key';
 
-/** A Python import statement at any depth: `from x import …` (group 1) or `import x, y as z` (group 2). */
-const PY_IMPORT = /^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+([\w., \t]+))/gm;
+/** Beside result.json: the key of the MakeHuman files and the add-on the result was made from (bodyAssetsKey). */
+export const BODY_ASSETS_KEY_FILE = 'assets.key';
 
-/**
- * The files a provider's Blender script runs: the script, every module it imports statically (`import x`,
- * `from x import …`, at any depth, followed transitively) that its own folder or one of `importDirs` holds, and every
- * .json beside a module found (data the modules read). This is the rule of the Cycles render key (cyclesSourceFiles),
- * over more than one folder: body_gen.py puts the Cycles adapter's folder on sys.path and imports `mh` and
- * `identity_asset` from it. Modules loaded by name at run time (importlib) are not followed; a module that two folders
- * hold is taken from both. Each file is named by the index of its folder (0 = the script's own, then `importDirs`) and
- * its name, so the list, and the key, are the same wherever the checkout is.
- */
-export function generatorSourceFiles(script: string, importDirs: readonly string[] = [PY_DIR]): Array<{ dir: number; name: string; file: string }> {
-  const dirs = [path.dirname(path.resolve(script)), ...importDirs.map((d) => path.resolve(d))];
-  const modules = dirs.map((d) => new Set(fs.readdirSync(d).filter((f) => f.endsWith('.py'))));
-  const found = new Map<string, { dir: number; name: string; file: string }>();
-  const add = (dir: number, name: string) => {
-    const file = path.join(dirs[dir]!, name);
-    if (found.has(file)) return false;
-    found.set(file, { dir, name, file });
-    return true;
-  };
-  add(0, path.basename(script));
-  const queue = [path.resolve(script)];
-  while (queue.length) {
-    const src = fs.readFileSync(queue.pop()!, 'utf8');
-    for (const m of src.matchAll(PY_IMPORT)) {
-      const names = m[1] ? [m[1]] : m[2]!.split(',').map((x) => x.trim().split(/\s+/)[0]!);
-      for (const n of names) {
-        const py = `${n.split('.')[0]}.py`;
-        modules.forEach((set, i) => {
-          if (set.has(py) && add(i, py)) queue.push(path.join(dirs[i]!, py));
-        });
-      }
-    }
-  }
-  const used = new Set([...found.values()].map((f) => f.dir));
-  for (const i of used) for (const f of fs.readdirSync(dirs[i]!).filter((x) => x.endsWith('.json'))) add(i, f);
-  return [...found.values()].sort((a, b) => a.dir - b.dir || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-}
-
-/**
- * Hash of the files a provider's script runs (generatorSourceFiles): their folder index, name and bytes. A changed
- * comment changes it, as it changes the Cycles render key: the rule is "the same bytes", not "the same geometry".
- */
-export function generatorSourceKey(script: string, importDirs?: readonly string[]): string {
-  const h = crypto.createHash('sha256');
-  for (const f of generatorSourceFiles(script, importDirs)) {
-    h.update(`${f.dir}/${f.name}\n`);
-    h.update(fs.readFileSync(f.file));
-  }
-  return h.digest('hex').slice(0, 16);
-}
+export const generatorSourceFiles = cs.generatorSourceFiles;
+export const generatorSourceKey = cs.generatorSourceKey;
 
 /** The fields of an earlier result.json the reuse decision reads. */
 export interface BodyResultFacts {
@@ -146,6 +97,8 @@ export interface StoredBody {
   result: BodyResultFacts;
   /** the source.key beside it (undefined when there is none) */
   sourceKey?: string;
+  /** the assets.key beside it (undefined when there is none) */
+  assetsKey?: string;
 }
 
 /** What an earlier result must have been made with to be reused now. */
@@ -159,13 +112,15 @@ export interface BodyReuseWant {
   views: boolean;
   /** generatorSourceKey of the provider's script now */
   sourceKey: string;
+  /** bodyAssetsKey of the request now; a stored key without one here (or the reverse) is a difference, never ignored */
+  assetsKey?: string;
 }
 
 /**
  * Why the earlier result in a body's directory may not be reused, or undefined when it may (pure: tests). It is reused
  * when its request hash, provider version and Blender version are the current ones, it has the views asked for, and
- * the key of the generator sources written beside it is the current one. A result without a key is never reused: it
- * was made before the key existed, or by a generation that did not finish.
+ * the keys of the generator sources and of the assets written beside it are the current ones. A result without a key is
+ * never reused: it was made before the key existed, or by a generation that did not finish.
  */
 export function bodyReuseRefusal(stored: StoredBody | undefined, want: BodyReuseWant): string | undefined {
   if (!stored) return 'no earlier result';
@@ -176,17 +131,23 @@ export function bodyReuseRefusal(stored: StoredBody | undefined, want: BodyReuse
   if (want.views && !Object.keys(prev.files?.views ?? {}).length) return 'made without the views asked for';
   if (stored.sourceKey === undefined) return `no ${GENERATOR_SOURCE_KEY_FILE} beside it (made before generator sources were keyed, or not finished)`;
   if (stored.sourceKey !== want.sourceKey) return `made from other generator sources (key ${stored.sourceKey}, now ${want.sourceKey})`;
+  if (stored.assetsKey !== want.assetsKey)
+    return stored.assetsKey === undefined
+      ? `no ${BODY_ASSETS_KEY_FILE} beside it (made before the assets a body is built from were keyed, or not finished)`
+      : `made from other asset files or another add-on version (key ${stored.assetsKey}, now ${want.assetsKey})`;
   return undefined;
 }
 
-/** The earlier result in `dir` and the source key beside it (undefined when there is no result). */
+/** The earlier result in `dir` and the keys beside it (undefined when there is no result). */
 export function readStoredBody(dir: string): StoredBody | undefined {
   const resultFile = path.join(dir, 'result.json');
   if (!fs.existsSync(resultFile)) return undefined;
-  const keyFile = path.join(dir, GENERATOR_SOURCE_KEY_FILE);
+  const key = (name: string) => (fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), 'utf8').trim() : undefined);
+  const [sourceKey, assetsKey] = [key(GENERATOR_SOURCE_KEY_FILE), key(BODY_ASSETS_KEY_FILE)];
   return {
     result: JSON.parse(fs.readFileSync(resultFile, 'utf8')) as BodyResultFacts,
-    ...(fs.existsSync(keyFile) ? { sourceKey: fs.readFileSync(keyFile, 'utf8').trim() } : {}),
+    ...(sourceKey !== undefined ? { sourceKey } : {}),
+    ...(assetsKey !== undefined ? { assetsKey } : {}),
   };
 }
 
@@ -215,27 +176,29 @@ export async function generateBody(
   fs.mkdirSync(dir, { recursive: true });
   const resultFile = path.join(dir, 'result.json');
   const keyFile = path.join(dir, GENERATOR_SOURCE_KEY_FILE);
+  const assetsKeyFile = path.join(dir, BODY_ASSETS_KEY_FILE);
   const script = path.join(paths.root, provider.script);
-  // computed before the run: a source edited while Blender runs is not in this key, so the next call generates again
+  // computed before the run: a source or an asset changed while Blender runs is not in these keys, so the next call
+  // generates again
   const sourceKey = generatorSourceKey(script);
+  const assetsKey = cs.bodyAssetsKey(req, { env: opts.env });
   let cached = false;
   // a forced generation with no earlier result is a first one, and is logged as such
   let refusal: string | undefined = !fs.existsSync(resultFile) ? 'no earlier result' : typeof opts.force === 'string' ? opts.force : 'forced';
   if (!opts.force) {
-    const want: BodyReuseWant = { requestHash: req.requestHash!, generatorVersion: provider.version, blender: install.version, views: opts.views ?? true, sourceKey };
+    const want: BodyReuseWant = { requestHash: req.requestHash!, generatorVersion: provider.version, blender: install.version, views: opts.views ?? true, sourceKey, assetsKey };
     refusal = bodyReuseRefusal(readStoredBody(dir), want);
     cached = refusal === undefined;
   }
   if (!cached) {
-    // the key goes first and comes back only with a complete result, so an unfinished generation leaves nothing to reuse
-    fs.rmSync(keyFile, { force: true });
-    fs.rmSync(resultFile, { force: true });
+    // the keys go first and come back only with a complete result, so an unfinished generation leaves nothing to reuse;
+    // the report goes too: it judges the earlier result
+    for (const f of [keyFile, assetsKeyFile, resultFile, path.join(dir, 'report.json')]) fs.rmSync(f, { force: true });
     const reqFile = path.join(dir, 'request.json');
     fs.writeFileSync(reqFile, JSON.stringify(req, null, 1));
-    opts.log?.info('generating body', { id: req.id, hash: req.requestHash, blender: install.version, sources: sourceKey, because: refusal });
-    const env = Object.fromEntries(Object.entries(provider.env ?? {}).map(([k, v]) => [k, opts.env?.[k] ?? process.env[k] ?? v.replace(/^~(?=\/)/, os.homedir())]));
+    opts.log?.info('generating body', { id: req.id, hash: req.requestHash, blender: install.version, sources: sourceKey, assets: assetsKey, because: refusal });
     const run = await runBlender(install.path, script, [reqFile, dir], {
-      env,
+      env: cs.providerEnv(provider, opts.env),
       timeoutMs: 30 * 60_000,
       onLine: (l) => {
         if (l.startsWith('FAE_')) opts.log?.info(l);
@@ -248,7 +211,10 @@ export async function generateBody(
   if (result.requestHash !== req.requestHash) throw new Error(`result.json in ${dir} belongs to request ${String(result.requestHash)}, not ${req.requestHash}`);
   if (result.generatorVersion !== provider.version)
     throw new Error(`result.json in ${dir} was made by generator ${String(result.generatorVersion)}, but provider ${provider.id} is ${provider.version} (the script and BODY_PROVIDERS disagree)`);
-  if (!cached) fs.writeFileSync(keyFile, sourceKey + '\n');
+  if (!cached) {
+    fs.writeFileSync(assetsKeyFile, assetsKey + '\n');
+    fs.writeFileSync(keyFile, sourceKey + '\n');
+  }
   const verdict = judge(req, result);
   const report: GenerationReport = {
     schema: '1.0.0',
