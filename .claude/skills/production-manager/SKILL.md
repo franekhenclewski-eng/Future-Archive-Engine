@@ -108,11 +108,8 @@ the render discards and `fae clean <id> frames` frees) and the protection of the
 Verification of a change (not of a film): `npm run verify -- --quick` in the inner loop; `npm run verify` (13–15 min,
 in the background) at the end of a stage. It reports three verdicts that are never merged: local, CI for HEAD, and
 Graphify, which it never checks (`scripts/verify.mjs`, docs/TESTING.md). CI has no Blender, so the Blender tests skip
-there. `npx tsx scripts/blender-validation.mjs` makes the artefacts they read and runs the six gated files
-(`GATED_FILES` in `scripts/lib/blender-validation.mjs`) and the C10 measures (docs/production/BLENDER_VALIDATION.md);
-`tests/cycles-abort-blender.test.ts`, `tests/character-production-blender.test.ts` and
-`tests/character-sequence-blender.test.ts` are not in it and run under vitest where Blender and the MakeHuman assets are
-installed.
+there. `npx tsx scripts/blender-validation.mjs` makes the artefacts they read and runs every gated file (`GATED_FILES`
+in `scripts/lib/blender-validation.mjs`) and the C10 measures (docs/production/BLENDER_VALIDATION.md).
 
 Characters in a run: the render stage prepares every cast member once through the character production contract
 (`prepareCharacters`, `src/pipeline/character-production.ts`, ADR-045) and records it in `runs/<runId>/characters.json`;
