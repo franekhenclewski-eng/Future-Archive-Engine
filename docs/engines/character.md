@@ -70,6 +70,11 @@ character changes are not in it.
 
 ## Changelog
 
+- 2.10.0 + contract 1.7.0 — Stage III Part VI (global stage 4), P0 locomotion (additive), for the Cycles drawer. The
+  entry exports `MeasuredLeg` and `footPointsOf` (the measured leg and foot a drawer gives the plan, and the plan's
+  foot reference points) and the foot-contact metrics of `contact-metrics.ts` (`measureContact`, `summarizeContact`,
+  `FOOT_CONTACT_LIMITS`, `CONTACT_METRICS_VERSION` and their types), so that `src/engines/cycles` and the Cycles
+  backend reach them through `index.ts`.
 - 2.8.1, Stage III Part VI (global stage 4) batch 1 (fixes; contract unchanged) —
   - glTF reader 1.0.1 (`GLTF_READER_VERSION`): values of the wrong JSON type are refused with an error finding that
     names the member, never coerced (a numeric or null `uri`, a string `extensionsRequired`, `"0"` or `[0]` as an

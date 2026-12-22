@@ -631,8 +631,7 @@
       "from": "engines/cycles",
       "to": "engines/character",
       "kinds": [
-        "value",
-        "type"
+        "value"
       ]
     },
     {
@@ -1212,7 +1211,7 @@
         "I",
         "II"
       ],
-      "contract": "1.6.0",
+      "contract": "1.7.0",
       "required": true,
       "dependsOn": {
         "render": "^1.0.0"

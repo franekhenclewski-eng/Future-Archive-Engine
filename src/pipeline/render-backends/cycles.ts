@@ -9,8 +9,7 @@ import path from 'node:path';
 import { cyclesEnabled, loadRenderConfig, type RenderConfig } from '../../core/config.js';
 import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { RenderProfileSpec } from '../../core/scene-contract.js';
-import { castCharacter, identityHash } from '../../engines/character/index.js';
-import type { MeasuredLeg } from '../../engines/character/gait/index.js';
+import { castCharacter, identityHash, type MeasuredLeg } from '../../engines/character/index.js';
 import { loadMeasurements, type MeasurementsFile } from '../reference-measurements.js';
 import {
   chooseDevice,

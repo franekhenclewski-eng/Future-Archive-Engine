@@ -19,8 +19,7 @@ import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { buildPayload, type RuntimeSession } from '../render/host/index.js';
 import { environments, resolveAnchor, resolveTarget, type QualityProfile } from '../render/index.js';
 import { grade } from '../../core/style.js';
-import { castCharacter, identityHash, planShot, sampleAt, type CharacterPlan, type ShotPlans } from '../character/index.js';
-import type { MeasuredLeg } from '../character/gait/index.js';
+import { castCharacter, identityHash, planShot, sampleAt, type CharacterPlan, type MeasuredLeg, type ShotPlans } from '../character/index.js';
 import { glbContentHash } from './resume.js';
 import { lookPost } from '../../core/look/index.js';
 

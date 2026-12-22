@@ -44,9 +44,19 @@ import {
 import type { RenderShotResult, RuntimeSession } from '../render/host/index.js';
 import type { QualityProfile } from '../render/index.js';
 import { buildSceneContract } from './contract.js';
-import { contactSchedule, floorSampler, sampleAt, type ShotPlans } from '../character/index.js';
-import { footPointsOf, type MeasuredLeg } from '../character/gait/index.js';
-import { measureFootContact, summarize, type ContactReport, type FootContactSample, type FootContactSummary } from '../character/contact-metrics.js';
+import {
+  contactSchedule,
+  floorSampler,
+  footPointsOf,
+  measureContact,
+  sampleAt,
+  summarizeContact,
+  type ContactReport,
+  type FootContactSample,
+  type FootContactSummary,
+  type MeasuredLeg,
+  type ShotPlans,
+} from '../character/index.js';
 import { PY_DIR, runBlender, type BlenderInstall } from './blender.js';
 import { profileFor, renderSize, type RunQuality } from './profiles.js';
 import { cyclesAdapterFacts } from './fingerprint.js';
@@ -112,7 +122,7 @@ export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plan
   }
   const schedules = Object.fromEntries(Object.entries(plans.plans).map(([c, p]) => [c, contactSchedule(p)]));
   const floor = floorSampler(envId);
-  return measureFootContact({ samples, schedules, floor: (x, z) => floor(x, z).y ?? 0, fps });
+  return measureContact({ samples, schedules, floor: (x, z) => floor(x, z).y ?? 0, fps });
 }
 
 /** The measured identity legs and feet the plan is built for, by character id (identity assets, pipeline). */
@@ -307,7 +317,7 @@ export async function renderShotCycles(opts: {
     const r = cyclesFootContact(report.footContact, built.plans, shot.environment.template, spec.format.fps);
     const file = path.join(opts.workDir, 'foot-contact.json');
     fs.writeFileSync(file, JSON.stringify(r));
-    footContact = summarize(r, { backend: 'cycles', locomotion: built.plans.version, report: file });
+    footContact = summarizeContact(r, { backend: 'cycles', locomotion: built.plans.version, report: file });
     const m = footContact.maxMm;
     const line = `drift ${m.drift.toFixed(1)} mm, penetration ${m.penetration.toFixed(1)} mm, lift ${m.lift.toFixed(1)} mm, IK ${m.ikError.toFixed(1)} mm, ${footContact.discontinuities} discontinuities, ${footContact.unexplainedLockLoss} unexplained lock losses`;
     if (!r.pass) report.warnings.push(`foot contact outside the P0 limits: ${line}`);
