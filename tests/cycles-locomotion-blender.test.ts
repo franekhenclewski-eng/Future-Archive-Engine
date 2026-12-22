@@ -9,7 +9,8 @@
  *   - render_contract.py in bake-only mode (FAE_CYCLES_BAKE_ONLY=1: build, key, read the evaluated feet; no render) on a
  *     walk with a 90° corner, a walk with a look at a target and a seated character, measured with the CORE metrics
  *     (cyclesFootContact → measureContact) and on the tread of the boots (drawn_probe.py): the P0 limits hold on the
- *     drawn rig and mesh, and the head turns to the target while the character walks.
+ *     drawn rig and mesh, and the head turns to the target while the character walks; so do a kneel, a crouch and a
+ *     recoil, whose drawn knees never go through the floor.
  * The contract side of the same path runs everywhere: tests/cycles-locomotion-contract.test.ts.
  */
 import { spawnSync } from 'node:child_process';
@@ -47,6 +48,7 @@ function run(args: string[], timeout: number, env: NodeJS.ProcessEnv = {}) {
 interface Drawn {
   sole: Record<'L' | 'R', Array<{ frames: [number, number]; mm05: number; mm2: number }>>;
   lowest: Record<'L' | 'R', number[]>;
+  knee: Record<'L' | 'R', number[]>;
   head: Array<{ yaw: number; pitch: number }>;
 }
 
@@ -220,5 +222,25 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       expect(b.report.motion[cast].legs.seatedFrames).toBe(b.frames);
       for (const side of ['L', 'R'] as const) expect(Math.max(...d.lowest[side].map(Math.abs)), `${cast}.${side}`).toBeLessThanOrEqual(2);
     }
+  }, 960_000);
+
+  it('a kneel, a crouch and a recoil keep the feet on their footprints and the drawn knees out of the floor', () => {
+    const { spec, shotIndex } = lab(8, {
+      cast: 'operator',
+      at: [1.6, 0, 1.0],
+      actions: [
+        { clip: 'kneel', start: 0.4, end: 2.8 },
+        { clip: 'crouch-inspect', start: 3.6, end: 5.4, target: [1.6, 0.1, 2.0] },
+        { clip: 'recoil', start: 6.4 },
+      ],
+    });
+    const b = bake(spec, shotIndex);
+    expectContact(b);
+    const { knee } = b.drawn.operator;
+    for (const side of ['L', 'R'] as const) expect(Math.min(...knee[side]), side).toBeGreaterThanOrEqual(-2);
+    // held, the kneel rests on the right knee: its guard is within a finger's breadth of the floor, the left one stands
+    const held = (d: number[]) => d.slice(Math.round(1.6 * b.fps), Math.round(2.4 * b.fps));
+    expect(Math.max(...held(knee.R)), 'right knee, mm above the floor').toBeLessThanOrEqual(12);
+    expect(Math.min(...held(knee.L)), 'left knee, mm above the floor').toBeGreaterThan(200);
   }, 960_000);
 });

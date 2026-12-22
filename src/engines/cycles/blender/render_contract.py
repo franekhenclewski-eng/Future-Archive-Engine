@@ -333,8 +333,9 @@ def intent(rig, c, t):
             continue
         tgt = zup(a['target']) if a.get('target') else None
         kind = a['type']
-        looking = looking or kind in ('look', 'look-around')
-        if kind == 'look' and tgt is not None:
+        looks = kind in ('look', 'kneel', 'crouch-inspect')
+        looking = looking or looks or kind == 'look-around'
+        if looks and tgt is not None:
             y, p = look_angles(rig, tgt)
             yaw += y * w
             pitch += p * w
@@ -358,6 +359,12 @@ def stand(rig, c, t, gaze, scan):
     acting.idle2(rig, t, look_yaw=gaze[0] + scan, look_pitch=gaze[1], contrapposto=False)
     if c.get('_grip') and not c.get('_arm'):
         acting.hang_arm(rig, 'L')  # what it carries keeps the arm plumb: the breath and the idle's elbow do not swing it
+    for a in c['actions']:
+        w = action_weight(a, t) if a['type'] in acting.POSTURES else 0.0
+        if w > 0:
+            before = legs.pose_locals(rig)
+            acting.posture(rig, a['type'], t - a['start'], t, gaze[0] + scan, gaze[1], gaze[2], carrying='_grip' in c)
+            legs.apply_locals(rig, before, legs.pose_locals(rig), w)
     if c.get('_grip'):
         pose.apply_grip(rig, c['_grip'])  # the holding hand keeps exactly its solved grip
     if c.get('_arm'):

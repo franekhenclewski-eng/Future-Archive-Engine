@@ -54,7 +54,7 @@ Python (Blender) modules in `src/engines/cycles/blender/`:
 | `builder.py` | build a character from its identity record (`identities.json`, generated from the library) |
 | `mh.py` | MakeHuman CC0 body + 163-bone rig, scaled to the identity's height before the rig is fitted |
 | `costume.py`, `materials.py` | sealed-suit costume system (presets, gloves, folds, helmets) and procedural materials |
-| `pose.py`, `acting.py` | bone helpers; acting library (idle, arm IK with fingertip contact, press, point, tablet carry); under contract 2 `idle2` leaves the pelvis and the legs to the plan |
+| `pose.py`, `acting.py` | bone helpers; acting library (idle, arm IK with fingertip contact, press, point, tablet carry, the upper body of a kneel, a crouch and a recoil); under contract 2 `idle2` leaves the pelvis and the legs to the plan |
 | `legs.py` | the locomotion plan on the rig: armature on the plan's pelvis (unwrapped heading), analytic two-bone IK of each leg onto its ankle target, the foot on the plan's sole orientation, the toes bent about the MTP line; LINEAR keys with quaternion hemisphere continuity; `measure` (the rig's rest foot and leg, for `measurements.json` and the ±2 mm cross-check) |
 | `contact_probe.py` | `ContactProbe`: the evaluated feet the foot-contact metrics read (bone points, lowest vertex per region, the followed vertices of the drawn tread by the rule of `render/runtime/feet.ts`); not an identity-asset source |
 | `locomotion.py` | `walk_upper`: the upper body of a walk (chest counter-rotation, lean, arm swing, the prop arm and grip, the head on its target), driven by the plan's cycle phase and speed |
@@ -298,11 +298,11 @@ docs/character-visual/07-production-integration.md.
   `restLeg`, `cyclesFootContact` on synthetic perfect and sliding feet, the character plan's root track, the schema refusing a 1.x `track`, rounding.
 - `tests/cycles-locomotion-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/legs_selftest.py` on two body proportions (researcher, security: rest identity, exact IK, toe bend,
-  out-of-reach miss, measurement, the vertices the probe follows), and four bake-only runs of `render_contract.py`
+  out-of-reach miss, measurement, the vertices the probe follows), and five bake-only runs of `render_contract.py`
   (`tests/blender/drawn_probe.py` follows the evaluated boots and the head): a walk with a 90° corner, a walk with a
   look (the head against its target and against the Three.js controller), a character that sits down and gets up again and
-  a seated shot. Each is measured with the foot-contact metrics against every P0 limit, and the tread that touches the
-  floor may not travel more than 5 mm.
+  a seated shot; and a fifth of a kneel, a crouch and a recoil, whose drawn knees are followed too. Each is measured with
+  the foot-contact metrics against every P0 limit, and the tread that touches the floor may not travel more than 5 mm.
 - `tests/cycles-acting-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/acting_selftest.py` keys short shots of the operator and reads them back frame by frame: a press on a
   low key and a reach during a turn in which no bone end goes 60 mm in a frame, an arm that comes up to point without a
@@ -324,6 +324,8 @@ docs/character-visual/07-production-integration.md.
   - **One vertex count for the belt**: its rim is bevelled by edge weight, not by the angle of the bent band.
   - **Tablet grips**: the fingers bend about their hinge, the carried board hangs plumb, and the board that is read from
     lies on the drawn palm with every finger under it ([TABLET_GRIP.md](../TABLET_GRIP.md)).
+  - **`kneel`, `crouch-inspect` and `recoil`** are drawn: the pelvis, the legs and the feet are the shared plan's, the
+    upper body has the numbers of the Three.js clips. A shot with one of them is no longer refused.
   - The post tracks of a shot (`post.flash`, `post.glitch`, `post.fade`) reach the Cycles frames
     ([COLOR_MANAGEMENT.md](../COLOR_MANAGEMENT.md)).
   - The sampling pattern is named instead of left to the Blender version ([RENDERERS.md §4.1](../production/RENDERERS.md)).

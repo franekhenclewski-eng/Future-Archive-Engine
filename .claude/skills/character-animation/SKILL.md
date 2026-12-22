@@ -25,8 +25,9 @@ also be drawn by the Cycles backend (MakeHuman CC0 body). Current: `researcher-h
 `security-sec02`. After changing any definition run `npm run fae -- characters export` (the test fails when
 `src/engines/cycles/blender/identities.json` drifts); `characters list` shows the identity hashes. The Blender
 acting library performs `idle`, `walk` (one per shot), `sit`, `look`, `look-around`, `point`, `press`, `reach`,
-`type` and carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes
-for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a cinematic identity from the same
+`type`, `kneel`, `crouch-inspect`, `recoil` and carries `tablet` only; anything else keeps the shot on Three.js
+(`fae validate` says why). Test scenes for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a
+cinematic identity from the same
 Blender-built skinned GLB (built on demand by the runner and look-dev; docs/character-visual/09-shared-identity-models.md);
 after a change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated
 `src/engines/character/measurements.json` (standing, seated and reach references per identity).
@@ -178,8 +179,8 @@ surface the character stands on (control centre tier B 0.35, tier C 0.7; observa
 | `look` | `target` | head/eyes layer, combines with other clips |
 | `stare` | `target` | frozen attention; use before a reveal |
 | `recoil` | `start` at the impact time | step back + arm raise; must not overlap an active walk (validator) |
-| `crouch-inspect` | target | knees bent, heels up, head down toward target; Three.js only |
-| `kneel` | optional target | right knee on the floor, left foot flat; Three.js only |
+| `crouch-inspect` | target | knees bent, heels up, head down toward target |
+| `kneel` | optional target | right knee on the floor, left foot flat |
 
 Clips blend over 0.4 s. `intensity` scales the pose amplitude. `holding: "flashlight"` adds a working
 spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with `look`.

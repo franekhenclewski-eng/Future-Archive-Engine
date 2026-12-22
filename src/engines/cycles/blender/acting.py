@@ -534,6 +534,21 @@ def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=30.0, margin=0.93
     return hi, d
 
 
+# ---------------------------------------------------------------- kneel, crouch-inspect, recoil: the upper body
+# The Three.js clips' own numbers (clips.ts kneelClip, crouchClip, recoilClip), in radians: pitch of the spine and the
+# chest, turn of the head without a target (pitch, yaw), per arm the shoulder (three.js Euler XYZ), the elbow and the
+# wrist's (pitch, turn), and the curl of the fingers. The pelvis, the legs and the feet are the locomotion plan's.
+POSTURES = {
+    'kneel': {'spine': (0.3, 0.1), 'head': (0.0, 0.0), 'curl': 0.9,
+              'L': ((-0.7, 0.0, 0.1), -1.1, (0.2, -0.4)), 'R': ((-0.8, 0.0, -0.05), -0.4, (0.1, 1.0))},
+    'crouch-inspect': {'spine': (0.4, 0.0), 'head': (0.0, 0.0), 'curl': 0.9,
+                       'L': ((-0.4, 0.0, 0.2), -1.2, (0.05, 0.0)), 'R': ((-0.95, 0.0, 0.1), -0.5, (0.1, 1.0))},
+    'recoil': {'spine': (-0.12, 0.0), 'head': (0.25, 0.45), 'curl': 0.15,
+               'L': ((-2.0, 0.0, -0.35), -1.9, (0.3, -0.9)), 'R': ((-2.1, 0.0, 0.35), -1.8, (0.3, 0.9))},
+}
+RECOIL_RISE = 0.35  # s: a recoil throws the arms up this fast
+
+
 def turn_palm(rig, s, towards):
     """Twist the forearm (half in each of its bones) until the palm faces the world direction `towards` as nearly as the
     forearm's axis allows (_palmar)."""
@@ -554,3 +569,62 @@ def turn_palm(rig, s, towards):
         pose.rot(rig, f'lowerarm01.{s}', axis, sign * ang * 0.5)
         pose.rot(rig, f'lowerarm02.{s}', axis, sign * ang * 0.5)
         pose._upd()
+
+
+def arm_by_angles(rig, s, shoulder, elbow, wrist):
+    """One arm from the joint angles of the Three.js rig, relative to the chest as it is posed: that rig's arm hangs along
+    -y with the palm towards the thigh, x to the left and z forward. The upper arm turns about itself (half in each of its
+    bones) until the elbow bends the way it bends at rest."""
+    def turn(angle, axis):
+        return Matrix.Rotation(angle, 3, axis)
+
+    rest = rig.data.bones
+    top = pose.pb(rig, 'spine01')
+    pose._upd()
+    chest = top.matrix.to_3x3() @ rest['spine01'].matrix_local.to_3x3().inverted()
+    arm = chest @ turn(math.radians(90), 'X') @ turn(shoulder[0], 'X') @ turn(shoulder[1], 'Y') @ turn(shoulder[2], 'Z')
+    fore = arm @ turn(elbow, 'X')
+    down = Vector((0, -1, 0))
+    upper, lower = arm @ down, fore @ down
+    for n in (f'upperarm01.{s}', f'upperarm02.{s}'):
+        pose.aim(rig, n, upper)
+    pose._upd()
+    end, next_ = rest[f'upperarm02.{s}'], rest[f'lowerarm01.{s}']
+    hinge = (end.tail_local - end.head_local).cross(next_.tail_local - next_.head_local)  # the rest elbow bends 45 degrees
+    hinge = pose.pb(rig, end.name).matrix.to_3x3() @ end.matrix_local.to_3x3().inverted() @ hinge
+    want = upper.cross(lower)
+    ang = math.degrees(math.atan2(hinge.cross(want).dot(upper), hinge.dot(want)))
+    for n in (f'upperarm01.{s}', f'upperarm02.{s}'):
+        pose.twist(rig, n, ang / 2)
+    for n in (f'lowerarm01.{s}', f'lowerarm02.{s}'):
+        pose.aim(rig, n, lower)
+    k = 1 if s == 'L' else -1
+    palm = fore @ turn(wrist[0], 'X') @ turn(wrist[1], 'Y') @ Vector((-k, 0, 0))
+    turn_palm(rig, s, rig.matrix_world.to_3x3() @ palm)
+
+
+def posture(rig, kind, u, t, yaw=0.0, pitch=0.0, held=0.0, carrying=False):
+    """The upper body of a kneel, a crouch or a recoil `u` seconds after it starts, at full weight (the caller blends it
+    over the idle). yaw, pitch, held: the turn of the head towards its targets as idle2 takes it, and their weight: they
+    count from the upright trunk, so the neck makes up for the bend. carrying: the left arm holds a board at the side."""
+    p = POSTURES[kind]
+    rise = ease(u / RECOIL_RISE) if kind == 'recoil' else 1.0
+    bend = [math.degrees(x) * rise for x in p['spine']]
+    idle2(rig, t, look_yaw=yaw + math.degrees(p['head'][1]) * rise * (1 - held),
+          look_pitch=pitch - sum(bend) * held + math.degrees(p['head'][0]) * rise * (1 - held), contrapposto=False)
+    pose.rot(rig, 'spine03', (1, 0, 0), bend[0])
+    pose.rot(rig, 'spine01', (1, 0, 0), bend[1])
+    # the arms are never quite still: they tremble in a recoil, and the reaching one wanders
+    shake = 0.02 * (math.sin(2 * math.pi * 3.1 * t) + math.sin(2 * math.pi * 4.7 * t + 1)) if kind == 'recoil' else 0.0
+    wander = 0.0 if kind == 'recoil' else 0.03 * (math.sin(0.9 * t) + math.sin(2.1 * t + 1))
+    for s in 'LR':
+        if carrying and s == 'L' and kind != 'recoil':
+            hang_arm(rig, s)
+            continue
+        (x, y, z), elbow, wrist = p[s]
+        if s == 'R':
+            x += wander
+        arm_by_angles(rig, s, (x * rise + (1 - rise) * 0.06, y, z * rise), elbow * rise - (1 - rise) * 0.22 + shake, [a * rise for a in wrist])
+        for n in _hand_bones(rig, s):
+            pose.pb(rig, n).rotation_quaternion = (1, 0, 0, 0)
+        pose.relax_hand(rig, s, curl=0.85 + (p['curl'] - 0.85) * rise, thumb=0.55)
