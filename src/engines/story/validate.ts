@@ -12,13 +12,14 @@ import { KOKORO_VOICES, SFX, MUSIC_CUES } from '../audio/index.js';
 import { loadSeriesConfig } from '../../core/config.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
-import { environments, props as propCatalog, POST_CONTROLS, QUALITY, type QualityName } from '../render/index.js';
+import { environments, props as propCatalog, resolveTarget, POST_CONTROLS, QUALITY, type QualityName } from '../render/index.js';
 import { castAppearanceIssues, castBodyIssues, characters } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
 import { soundPictureIssues } from './sound-picture.js';
 import { identityIssues } from './identity.js';
 import { groundIssues } from './ground.js';
+import { locomotionIssues } from './locomotion.js';
 import { lookIssues } from '../../core/look/index.js';
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
 import { defaultsIssues } from '../../core/production-defaults.js';
@@ -29,8 +30,6 @@ import { countWords, type Issue } from './text.js';
 export { countWords, type Issue } from './text.js';
 
 const BEAT_ORDER = ['hook', 'setup', 'development', 'escalation', 'climax', 'resolution'];
-const CAST_TARGET_SUFFIX = ['', '.head', '.eyes', '.hand', '.feet'];
-const PROP_TARGET_SUFFIX: Record<string, string[]> = { unit7: ['', '.core', '.plate'] };
 /** Local, free providers. Anything else is an external adapter that needs approval. */
 const VOICE_PROVIDERS = ['kokoro', 'file', 'flite', 'silent'];
 
@@ -169,10 +168,12 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
     const checkRef = (ref: PointRef | undefined, what: string) => {
       if (ref === undefined || Array.isArray(ref)) return;
       if (ref.startsWith('@')) {
-        const name = ref.slice(1);
-        const okCast = [...shotCast].some((c) => CAST_TARGET_SUFFIX.some((s) => name === c + s));
-        const okProp = shot.props.some((p) => (PROP_TARGET_SUFFIX[p.asset] ?? ['']).some((s) => name === p.id + s));
-        if (!okCast && !okProp) err(`${what} targets "${ref}" which is not in this shot`, S);
+        // the targets the runtime registers (render/library/catalog.ts resolveTarget, the shared contract)
+        try {
+          resolveTarget(shot.environment.template, ref, { props: shot.props, cast: shot.characters });
+        } catch (e) {
+          err(`${what} targets "${ref}" which is not in this shot: ${(e as Error).message}`, S);
+        }
       } else if (!env.anchors[ref] && !env.surfaces?.[ref]) err(`${what} uses unknown anchor "${ref}" (available: ${[...Object.keys(env.anchors), ...Object.keys(env.surfaces ?? {})].join(', ')})`, S);
     };
     shot.props.forEach((p) => checkRef(p.at, `prop ${p.id}`));
@@ -264,6 +265,9 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
   // ---------------------------------------------------------------- identity: id, archive number, title (identity.ts)
   issues.push(...identityIssues(spec, loadSeriesConfig()));
   issues.push(...groundIssues(spec));
+  // locomotion 2.0.0: every shot that is otherwise renderable is planned as rendering plans it (notes are for reports)
+  const blocked = new Set(issues.filter((i) => i.severity === 'error').map((i) => i.shot ?? '*'));
+  if (!blocked.has('*')) issues.push(...locomotionIssues(spec, { skip: blocked }).filter((i): i is Issue => i.severity !== 'note'));
 
   // ---------------------------------------------------------------- look library (src/core/look): references, ARCHIVE protection
   const looks = lookIssues(spec.id, spec.look, spec.shots);

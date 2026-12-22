@@ -1,0 +1,128 @@
+/**
+ * Locomotion rules of the validator (locomotion 2.0.0, docs/FOOT_CONTACT.md). For a production that is not pinned to
+ * legacy locomotion (src/core/locomotion-pin.ts) every shot is planned with `planShot`, the code rendering uses, and
+ * the plan's findings become issues:
+ *
+ *   error    a walk speed outside the character's walking band; a walk on stairs or a slope (no stair gait exists);
+ *            a footprint off the floor; a walk `end` the plan cannot meet; a walk that arrives after the shot ends
+ *            where legacy arrived inside it; a root-turning action aimed at a moving target
+ *   warning  an arrival moved by more than one frame (no `end` given); a corner cut by more than 0.25 m; turn steps
+ *            slower than the turn; a foot beyond leg reach
+ *   note     a cruise speed changed by more than 2 % to keep the authored arrival; `animation.contact` (ignored)
+ *
+ * A pinned production keeps legacy locomotion 1.0.0 and only the pinned rule applies: legacy keeps contact model 1.
+ * There is no run gait: a run speed is outside the walking band and refused.
+ */
+import type { ProductionSpec } from '../../core/schema.js';
+import { locomotionModeFor, LEGACY_LOCOMOTION_PRODUCTIONS } from '../../core/locomotion-pin.js';
+import { planInputs, planShotCharacters, speedBand, type CharacterPlan } from '../character/index.js';
+import type { Issue } from './text.js';
+
+export type LocomotionIssue = Omit<Issue, 'severity'> & { severity: Issue['severity'] | 'note' };
+
+export interface LocomotionIssueOptions {
+  /** the pinned productions (default: LEGACY_LOCOMOTION_PRODUCTIONS) */
+  pins?: readonly string[];
+  /** shots not to plan (they have errors that make them unrenderable) */
+  skip?: ReadonlySet<string>;
+}
+
+/** Arrival past the shot end, cruise changes and `end` feasibility are compared within this (s). */
+const EPS = 1e-6;
+/** A cruise speed change reported as a note above this share. */
+const CRUISE_NOTE = 0.02;
+/** A corner cut reported as a warning above this (m). */
+const CORNER_CUT = 0.25;
+
+const bands = new Map<string, { min: number; max: number }>();
+/** The walking band of a body (memoised: it plans a few test walks). */
+function bandOf(input: Parameters<typeof speedBand>[0]): { min: number; max: number } {
+  const key = JSON.stringify([input.body, input.drawers, input.castDef]);
+  let b = bands.get(key);
+  if (!b) bands.set(key, (b = speedBand(input)));
+  return b;
+}
+
+export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOptions = {}): LocomotionIssue[] {
+  const pins = opts.pins ?? LEGACY_LOCOMOTION_PRODUCTIONS;
+  const out: LocomotionIssue[] = [];
+  const pinned = locomotionModeFor(spec.id, pins) === 'legacy';
+  const contact = spec.animation?.contact;
+  if (contact !== undefined) {
+    if (pinned && contact !== 1) out.push({ severity: 'error', message: `animation.contact ${contact} in a production pinned to legacy locomotion 1.0.0 (legacy keeps contact model 1)` });
+    if (!pinned) out.push({ severity: 'note', message: `animation.contact ${contact} is ignored since locomotion 2.0.0 (the plan locks every foot)` });
+  }
+  if (pinned) return out;
+
+  const frame = 1 / spec.format.fps;
+  spec.shots.forEach((shot, i) => {
+    const S = shot.id;
+    if (opts.skip?.has(S) || !shot.characters.length) return;
+    const seen = new Set<string>();
+    const push = (severity: LocomotionIssue['severity'], message: string) => {
+      if (seen.has(message)) return;
+      seen.add(message);
+      out.push({ severity, shot: S, message });
+    };
+    let inputs: ReturnType<typeof planInputs>['inputs'];
+    let plans: Record<string, CharacterPlan>;
+    try {
+      inputs = planInputs(spec, i).inputs; // unresolvable `@` targets are reported by validateSpec's reference check
+      plans = planShotCharacters(inputs);
+    } catch (e) {
+      push('error', `locomotion cannot be planned: ${(e as Error).message}`);
+      return;
+    }
+    for (const input of inputs) {
+      const cast = input.placement.cast;
+      const plan = plans[cast];
+      if (!plan) continue;
+      const band = bandOf(input);
+      const authored = input.placement.actions.filter((a) => a.clip === 'walk' && a.path?.length);
+      for (const w of plan.walks)
+        if (w.speed < band.min - EPS || w.speed > band.max + EPS)
+          push(
+            'error',
+            `${cast} walks at ${w.speed.toFixed(2)} m/s (walk at ${authored.find((a) => Math.abs(a.start - w.start) < EPS)?.start ?? w.start}s): outside the walking band ${band.min.toFixed(2)}–${band.max.toFixed(2)} m/s of this character (there is no run gait)`,
+          );
+      for (const iss of plan.issues)
+        switch (iss.code) {
+          case 'stairs':
+            push('error', `${cast}: ${iss.detail}: stairs and slopes are not walkable (locomotion 2.0.0 has no stair gait)`);
+            break;
+          case 'off-floor':
+            push('error', `${cast}: ${iss.detail}`);
+            break;
+          case 'moving-target':
+            push('error', `${cast}: ${iss.detail}; aim it at a fixed point or use look`);
+            break;
+          case 'corner-cut':
+            if (iss.value > CORNER_CUT) push('warning', `${cast}: ${iss.detail} (more than ${CORNER_CUT} m from the authored path)`);
+            break;
+          case 'turn-slow':
+            push('warning', `${cast}: ${iss.detail}`);
+            break;
+          case 'reach':
+            push('warning', `${cast}: ${iss.detail}`);
+            break;
+          default:
+            break; // speed-band (above, against the reach-limited band), arrival-shift (below, per walk)
+        }
+      for (const w of plan.walks) {
+        if (Math.abs(w.arrivalShift) > frame) {
+          const a = authored.find((x) => x.end !== undefined && Math.abs(x.end - w.arrivalTarget) < EPS);
+          if (a) push('error', `${cast}: walk at ${a.start}s cannot end at ${a.end}s (${w.arrivalShift > 0 ? 'earliest' : 'latest'} feasible end ${w.tArrive.toFixed(2)}s at a walking speed)`);
+          else push('warning', `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, ${w.arrivalShift >= 0 ? '+' : ''}${w.arrivalShift.toFixed(2)}s from its authored ${w.arrivalTarget.toFixed(2)}s`);
+        }
+        if (w.arrivalTarget <= plan.horizon + EPS && w.tArrive > plan.horizon + EPS)
+          push('error', `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, after the shot ends (${plan.horizon.toFixed(2)}s); legacy locomotion arrived at ${w.arrivalTarget.toFixed(2)}s`);
+        if (Math.abs(w.cruiseRatio - 1) > CRUISE_NOTE)
+          push(
+            'note',
+            `${cast}: walk at ${w.start}s cruises at ${w.cruise.toFixed(2)} m/s, ${((w.cruiseRatio - 1) * 100).toFixed(1)} % from its authored ${w.speed.toFixed(2)} m/s, to keep its arrival`,
+          );
+      }
+    }
+  });
+  return out;
+}

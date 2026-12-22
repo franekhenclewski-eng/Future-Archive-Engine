@@ -31,6 +31,8 @@ const KINDS: Array<[kind: string, pattern: RegExp]> = [
   ['story-no-payoff', /^story: the ending does not call back to anything set up earlier/],
   ['few-sizes', /^only 1 distinct shot sizes/],
   ['jump-cut', /^consecutive shots S\d{2}\/S\d{2} share size, place and move/],
+  // locomotion 2.0.0 keeps an authored arrival only within the walking band (src/engines/story/locomotion.ts)
+  ['arrival-shift', /^[a-z]+: walk arrives at \d+\.\d{2}s, \+\d+\.\d{2}s from its authored /],
 ];
 const kindOf = (message: string) => KINDS.find(([, p]) => p.test(message))?.[0] ?? `unexpected: ${message}`;
 /** Warning kinds with their counts, sorted. */
@@ -48,7 +50,8 @@ describe('scenario testbed: testbed-production-film', () => {
   });
 
   it('carries exactly the expected warning kinds (no staging, reach, framing-grammar or narration warning)', () => {
-    expect(warningKinds(spec)).toEqual({ 'experimental-look': 5, 'id-pattern': 1, 'no-end-card': 1, 'story-no-end-card': 1 });
+    // S02's walk (1.75 m at 0.92 m/s, authored arrival 2.15 s) arrives at 2.37 s: its cruise is capped at 1.15 × its speed
+    expect(warningKinds(spec)).toEqual({ 'arrival-shift': 1, 'experimental-look': 5, 'id-pattern': 1, 'no-end-card': 1, 'story-no-end-card': 1 });
   });
 
   it('keeps its designed production facts: format, cast, voice, music, length', () => {

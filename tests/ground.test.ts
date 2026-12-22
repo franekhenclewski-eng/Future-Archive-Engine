@@ -54,20 +54,23 @@ describe('ground validation', () => {
     expect(groundIssues(withOperator([0, 0.7, 9]))[0].message).toMatch(/outside the set/);
   });
 
-  it('accepts a level change on the stairs and rejects one through a tier edge', () => {
-    // down the east aisle steps from tier B (+0.35, edge at z = −3.4) to the floor (foot of the steps z = −4.0)
-    expect(
-      groundIssues(
-        withOperator(
-          [7.2, 0.35, -3.0],
-          [
-            [7.2, 0.35, -3.4],
-            [7.2, 0, -4.0],
-            [7.2, 0, -4.6],
-          ],
-        ),
+  it('refuses a walk down the stairs (no stair gait, locomotion 2.0.0) and one through a tier edge; standing on a step is fine', () => {
+    // down the east aisle steps from tier B (+0.35, edge at z = −3.4) to the floor (foot of the steps z = −4.0): accepted
+    // before locomotion 2.0.0 (RC-15), refused now, since no locomotion keeps the feet on the treads
+    const down = groundIssues(
+      withOperator(
+        [7.2, 0.35, -3.0],
+        [
+          [7.2, 0.35, -3.4],
+          [7.2, 0, -4.0],
+          [7.2, 0, -4.6],
+        ],
       ),
-    ).toEqual([]);
+    );
+    expect(down.length).toBeGreaterThan(0);
+    for (const i of down) expect(i.message).toMatch(/^character operator (walks through a level change: )?crosses the steps to \+0\.35 at .*: stairs and slopes are not walkable/);
+    // placed on a step, not walking: the step's height range holds it, as before
+    expect(groundIssues(withOperator([7.2, 0.2, -3.7]))).toEqual([]);
     // the same walk interpolating the height over the whole distance sinks into the tier before the edge
     expect(groundIssues(withOperator([7.2, 0.35, -3.0], [[7.2, 0, -4.2]]))[0].message).toMatch(/walks through a level change: .*inside the tier B/);
     // straight off the tier edge in the middle of the room

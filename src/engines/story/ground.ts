@@ -5,18 +5,19 @@
  *   inside a surface  placed below the local floor (in a tier, inside a platform): error
  *   floating          placed above the local floor where no level or step is: error
  *   outside the set   no floor at all (beyond the walls, off the deck): error
- *   walk level change a walk segment that changes height anywhere but on stairs, or crosses a level edge at the
- *                     wrong height (the path's own height is interpolated between its points, as locomotion does):
- *                     error
+ *   walk level change a walk segment that changes height, or crosses a level edge at the wrong height (the path's
+ *                     own height is interpolated between its points, as locomotion does): error
+ *   walk on stairs    a walk point or segment sample on stairs or a slope: error (no stair gait exists)
  *
- * Seated characters stand on the floor under the seat (their `at`), so they are checked the same way. Points given
- * as `@cast…` targets are not positions of the character itself and are skipped. Tolerance: GROUND_TOLERANCE.
+ * Seated characters stand on the floor under the seat (their `at`), so they are checked the same way. A point given as
+ * a fixed `@` target (a prop's point, resolveTarget) is checked like an anchor; `@cast…` and moving targets are not
+ * positions of the character itself and are skipped. Tolerance: GROUND_TOLERANCE.
  *
  * Regression: the reference suite's S02 first placed the operator at y = 0 inside the control centre's +0.35 m tier
  * (docs/RENDER_BASELINE.md); nothing caught it.
  */
 import type { PointRef, ProductionSpec } from '../../core/schema.js';
-import { floorAt, resolveAnchor } from '../render/index.js';
+import { floorAt, resolveAnchor, resolveTarget } from '../render/index.js';
 import type { Issue } from './text.js';
 
 /** Height mismatch accepted between a character's feet and the floor under them (m). */
@@ -36,13 +37,24 @@ function check(envId: string, p: V3): string | null {
   return null;
 }
 
+/** Locomotion 2.0.0 has no stair gait: a walk may not touch stairs or a slope (a range of floor heights). */
+function stairs(envId: string, p: V3): string | null {
+  const f = floorAt(envId, p[0], p[2]);
+  if (!f.range || f.range[0] === f.range[1]) return null;
+  return `crosses the ${f.surface} at (${p.map((v) => v.toFixed(2)).join(', ')}): stairs and slopes are not walkable (locomotion has no stair gait)`;
+}
+
 export function groundIssues(spec: ProductionSpec): Issue[] {
   const out: Issue[] = [];
   for (const shot of spec.shots) {
     const envId = shot.environment.template;
     const pos = (ref: PointRef): V3 | null => {
-      if (typeof ref === 'string' && ref.startsWith('@')) return null;
       try {
+        if (typeof ref === 'string' && ref.startsWith('@')) {
+          // a fixed target (a prop's point) is a place like an anchor; another character or a moving target is not
+          const t = resolveTarget(envId, ref, { props: shot.props, cast: shot.characters });
+          return t.kind === 'static' ? (t.position as V3) : null;
+        }
         return resolveAnchor(envId, ref as V3 | string) as V3;
       } catch {
         return null; // unknown anchors are reported by the validator itself
@@ -68,14 +80,14 @@ export function groundIssues(spec: ProductionSpec): Issue[] {
             for (let k = 1; k < n; k++) {
               const u = k / n;
               const s: V3 = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u];
-              const m = check(envId, s);
+              const m = check(envId, s) ?? stairs(envId, s);
               if (m) {
                 report(`walks through a level change: ${m.replace(/^is |^floats |^stands /, '')}`);
                 break;
               }
             }
           }
-          if (i > 0 || !at) report(check(envId, pts[i]));
+          if (i > 0 || !at) report(check(envId, pts[i]) ?? (i > 0 ? stairs(envId, pts[i]) : null));
         }
       }
     }

@@ -1,0 +1,204 @@
+/**
+ * The validator's locomotion rules (src/engines/story/locomotion.ts, docs/FOOT_CONTACT.md) and the shared `@` target
+ * contract (render/library/catalog.ts resolveTarget). An unpinned spec is planned as rendering plans it; a pinned one
+ * (ARCHIVE 001–003) keeps legacy locomotion and validates as before.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
+import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
+import { validateSpec } from '../src/engines/story/validate.js';
+import { locomotionIssues } from '../src/engines/story/locomotion.js';
+import { resolveTarget } from '../src/engines/render/index.js';
+import { CAST_TARGET_PARTS, ENV_TARGETS, PROP_TARGETS } from '../src/engines/render/library/catalog.js';
+
+const raw = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
+const FILM = 'testbeds/testbed-production-film';
+/** testbed-production-film (unpinned), changed by `edit` */
+function film(edit: (s: any) => void = () => {}): ProductionSpec {
+  const s = raw(FILM);
+  edit(s);
+  return parseProductionSpec(s);
+}
+const shot = (s: any, id: string) => s.shots.find((x: any) => x.id === id);
+const researcher = (s: any, id: string) => shot(s, id).characters.find((c: any) => c.cast === 'researcher');
+const errors = (spec: ProductionSpec) => validateSpec(spec).filter((i) => i.severity === 'error');
+
+describe('locomotion validation: unpinned productions are planned', () => {
+  it('the production film validates with one locomotion warning: S02 arrives 0.22 s late (cruise capped at 1.15 × speed)', () => {
+    const spec = film();
+    expect(errors(spec)).toEqual([]);
+    const loco = locomotionIssues(spec);
+    expect(loco.filter((i) => i.severity !== 'note')).toEqual([{ severity: 'warning', shot: 'S02', message: 'researcher: walk arrives at 2.37s, +0.22s from its authored 2.15s' }]);
+    expect(loco.filter((i) => i.severity === 'note').map((i) => i.message)).toEqual(['researcher: walk at 0s cruises at 1.06 m/s, 15.0 % from its authored 0.92 m/s, to keep its arrival']);
+  });
+
+  it('refuses a walk down stairs (no stair gait; RC-15 accepted it before)', () => {
+    const spec = film((s) => {
+      const r = researcher(s, 'S02');
+      r.at = [7.2, 0.35, -3.0];
+      r.actions[0].path = [
+        [7.2, 0.35, -3.3],
+        [7.2, 0, -4.6],
+      ];
+    });
+    expect(errors(spec).some((i) => i.shot === 'S02' && /stairs and slopes are not walkable/.test(i.message))).toBe(true);
+    // the plan refuses it too (the validator only plans shots without earlier errors)
+    expect(locomotionIssues(spec).some((i) => i.severity === 'error' && i.shot === 'S02' && /stairs and slopes are not walkable/.test(i.message))).toBe(true);
+  });
+
+  it('refuses walk speeds outside the character band: 0.05 m/s (a shuffle) and 2.5 m/s (a run: there is no run gait)', () => {
+    for (const v of [0.05, 2.5]) {
+      const spec = film((s) => (researcher(s, 'S02').actions[0].speed = v / 0.92));
+      const e = errors(spec).filter((i) => i.shot === 'S02');
+      expect(e.map((i) => i.message)).toEqual([
+        expect.stringMatching(new RegExp(`^researcher walks at ${v.toFixed(2)} m/s \\(walk at 0s\\): outside the walking band 0\\.30–1\\.\\d\\d m/s of this character \\(there is no run gait\\)$`)),
+      ]);
+    }
+  });
+
+  it('refuses a walk that would arrive after the shot ends where legacy arrived inside it', () => {
+    const spec = film((s) => (shot(s, 'S02').duration = 2.2)); // legacy arrival 2.15 s ≤ 2.2 s < planned 2.37 s
+    expect(errors(spec).map((i) => i.message)).toContain('researcher: walk arrives at 2.37s, after the shot ends (2.20s); legacy locomotion arrived at 2.15s');
+    // a walk already cut mid-walk in legacy (arrival after the shot end there too) is not an error
+    expect(errors(film((s) => (shot(s, 'S02').duration = 2.0)))).toEqual([]);
+  });
+
+  it('refuses a walk `end` the plan cannot meet at a walking speed, naming the earliest feasible end', () => {
+    const spec = film((s) => (researcher(s, 'S02').actions[0].end = 1.5));
+    expect(errors(spec).map((i) => i.message)).toEqual(['researcher: walk at 0s cannot end at 1.5s (earliest feasible end 2.37s at a walking speed)']);
+    // a feasible end (after the earliest, 2.37 s) is met exactly: no issue at all
+    expect(locomotionIssues(film((s) => (researcher(s, 'S02').actions[0].end = 2.5))).filter((i) => i.severity !== 'note')).toEqual([]);
+  });
+
+  it('refuses a root-turning action aimed at a moving target; look may follow it', () => {
+    const spec = film((s) => {
+      const s5 = shot(s, 'S05');
+      s5.environment.template = 'research-platform';
+      s5.characters[0].at = [0, 0, 0];
+      s5.characters[0].actions = [{ clip: 'turn', start: 0.3, target: '@probe' }];
+    });
+    const S05 = locomotionIssues(spec).filter((i) => i.shot === 'S05');
+    expect(S05.filter((i) => i.severity === 'error').map((i) => i.message)).toEqual([
+      expect.stringMatching(/^researcher: turn at 0\.3s targets @probe, which moves: the root does not turn toward a moving target; aim it at a fixed point or use look$/),
+    ]);
+    const look = film((s) => {
+      const s5 = shot(s, 'S05');
+      s5.environment.template = 'research-platform';
+      s5.characters[0].at = [0, 0, 0];
+      s5.characters[0].actions = [{ clip: 'look', start: 0.3, target: '@probe' }];
+    });
+    expect(locomotionIssues(look).filter((i) => i.shot === 'S05' && i.severity === 'error')).toEqual([]);
+  });
+
+  it('animation.contact is a note in an unpinned production and an error (2 or 3) in a pinned one', () => {
+    const unpinned = film((s) => (s.animation = { contact: 3 }));
+    expect(errors(unpinned).filter((i) => /animation\.contact/.test(i.message))).toEqual([]);
+    expect(locomotionIssues(unpinned).filter((i) => /animation\.contact/.test(i.message))).toEqual([
+      { severity: 'note', message: 'animation.contact 3 is ignored since locomotion 2.0.0 (the plan locks every foot)' },
+    ]);
+    const a = raw('projects/archive-001-the-last-signal');
+    a.animation = { contact: 3 };
+    expect(errors(parseProductionSpec(a)).map((i) => i.message)).toEqual(['animation.contact 3 in a production pinned to legacy locomotion 1.0.0 (legacy keeps contact model 1)']);
+  });
+});
+
+describe('locomotion validation: the pinned productions', () => {
+  // Appendix B of the design: the cruise changes unpinning would make, and nothing else
+  const UNPINNED_NOTES: Record<string, string[]> = {
+    'archive-001-the-last-signal': [
+      'S03 lead: walk at 0s cruises at 1.04 m/s, 9.9 % from its authored 0.95 m/s, to keep its arrival',
+      'S03 tech: walk at 0.3s cruises at 1.23 m/s, 11.9 % from its authored 1.10 m/s, to keep its arrival',
+      'S06 lead: walk at 0s cruises at 0.88 m/s, 14.9 % from its authored 0.77 m/s, to keep its arrival',
+    ],
+    'archive-002-the-unsent-reply': [],
+    'archive-003-the-third-signature': [
+      'S01 lead: walk at 0s cruises at 1.14 m/s, 8.9 % from its authored 1.05 m/s, to keep its arrival',
+      'S01 tech: walk at 0.35s cruises at 1.08 m/s, 8.3 % from its authored 1.00 m/s, to keep its arrival',
+    ],
+  };
+
+  for (const id of PROTECTED_PRODUCTIONS)
+    it(`${id}: pinned, no locomotion rule runs; with pins [] it has no errors or warnings, only cruise notes`, () => {
+      const spec = parseProductionSpec(raw(path.join('projects', id)));
+      expect(locomotionIssues(spec)).toEqual([]);
+      expect(errors(spec)).toEqual([]);
+      const unpinned = locomotionIssues(spec, { pins: [] });
+      expect(unpinned.filter((i) => i.severity !== 'note')).toEqual([]);
+      expect(unpinned.map((i) => `${i.shot} ${i.message}`)).toEqual(UNPINNED_NOTES[id]);
+    });
+});
+
+describe('@ targets: one table for the validator, the plan and the runtime', () => {
+  const ctx = {
+    props: [
+      { id: 'unit7', asset: 'unit7', at: [1, 0, -2] as [number, number, number], rotationY: Math.PI / 2, scale: 2 },
+      { id: 'crate1', asset: 'crate', at: [2, 0, -6] as [number, number, number] },
+      { id: 'note1', asset: 'teleprinter-note', at: [0.5, 0.9, 0] as [number, number, number] },
+    ],
+    cast: [{ cast: 'lead', holding: 'tablet' }, { cast: 'tech' }],
+  };
+  const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 9));
+
+  it('prop targets: the root +1 m in the world, the core and plate in the prop frame (rotated and scaled)', () => {
+    const at = (ref: string) => {
+      const r = resolveTarget('lab-interior', ref, ctx);
+      if (r.kind !== 'static') throw new Error(r.kind);
+      return r.position;
+    };
+    close(at('@unit7'), [1, 1, -2]);
+    close(at('@unit7.core'), [1, 2.76, -2]);
+    close(at('@unit7.plate'), [2, 0.44, -2]); // local (0, 0.22, 0.5) × 2, turned 90° about y: +z → +x
+    close(at('@note1'), [0.5, 0.9, 0]);
+  });
+
+  it('environment targets: the eyepiece is fixed; the dish and the probe move', () => {
+    expect(resolveTarget('observatory', '@telescope.eyepiece', ctx)).toEqual({ kind: 'static', position: [0, 1.4, 1.2] });
+    expect(resolveTarget('array-exterior', '@array.dish', ctx)).toEqual({ kind: 'moving', ref: '@array.dish' });
+    expect(resolveTarget('research-platform', '@probe', ctx)).toEqual({ kind: 'moving', ref: '@probe' });
+  });
+
+  it('cast targets: every part the rig registers; .prop only while holding something', () => {
+    for (const part of ['', '.head', '.eyes', '.hand', '.handL', '.feet', '.prop']) expect(resolveTarget('lab-interior', `@lead${part}`, ctx)).toEqual({ kind: 'cast', cast: 'lead' });
+    expect(() => resolveTarget('lab-interior', '@tech.prop', ctx)).toThrow(/tech holds nothing/);
+    expect(() => resolveTarget('lab-interior', '@tech.knee', ctx)).toThrow(/a character target is @tech or @tech\./);
+  });
+
+  it('refuses what the runtime would not find: a prop without target points (@crate1), an unknown part, an absent id', () => {
+    expect(() => resolveTarget('lab-interior', '@crate1', ctx)).toThrow(/prop crate1 \(crate\) has no target points/);
+    expect(() => resolveTarget('lab-interior', '@unit7.lid', ctx)).toThrow(/has the targets @unit7, @unit7\.core, @unit7\.plate/);
+    expect(() => resolveTarget('lab-interior', '@ghost', ctx)).toThrow(/not in this shot/);
+    expect(() => resolveTarget('lab-interior', '@probe', ctx)).toThrow(/not in this shot/);
+  });
+
+  it('the validator refuses @crate1 (accepted before: every prop id passed the suffix table) and accepts @cast.handL', () => {
+    const spec = film((s) => {
+      const s3 = shot(s, 'S03');
+      s3.props.push({ id: 'crate1', asset: 'crate', at: [2, 0, -6] });
+      researcher(s, 'S03').actions[0].target = '@crate1';
+      shot(s, 'S03').characters.find((c: any) => c.cast === 'operator').actions[0].target = '@researcher.handL';
+    });
+    expect(errors(spec).map((i) => i.message)).toEqual([expect.stringMatching(/^researcher look targets "@crate1" which is not in this shot: .*prop crate1 \(crate\) has no target points$/)]);
+  });
+
+  it('agrees with the targets the runtime registers (source scan of ctx.targets.set)', () => {
+    const src = (f: string) => fs.readFileSync(f, 'utf8');
+    const envNames = new Set<string>();
+    for (const f of fs.readdirSync('src/engines/render/runtime/environments'))
+      for (const m of src(path.join('src/engines/render/runtime/environments', f)).matchAll(/ctx\.targets\.set\('([^']+)'/g)) envNames.add(m[1]);
+    expect([...envNames].sort()).toEqual(
+      Object.values(ENV_TARGETS)
+        .flatMap((t) => Object.keys(t))
+        .sort(),
+    );
+    const castParts = [...src('src/engines/character/runtime/character.ts').matchAll(/ctx\.targets\.set\(`\$\{id\}((?:\.\w+)?)`/g)].map((m) => m[1].slice(1));
+    castParts.push(...[...src('src/engines/character/runtime/character.ts').matchAll(/ctx\.targets\.set\(id,/g)].map(() => ''));
+    expect(castParts.sort()).toEqual([...CAST_TARGET_PARTS].sort());
+    const props = src('src/engines/render/runtime/props.ts');
+    const unit7 = [...props.matchAll(/ctx\.targets\.set\(`\$\{id\}((?:\.\w+)?)`/g)].map((m) => m[1].slice(1));
+    expect(unit7.sort()).toEqual(Object.keys(PROP_TARGETS.unit7).sort());
+    expect(props.match(/ctx\.targets\.set\(p\.id,/g)).toHaveLength(1); // the teleprinter note
+    expect(Object.keys(PROP_TARGETS).sort()).toEqual(['teleprinter-note', 'unit7']);
+  });
+});
