@@ -318,3 +318,78 @@ describe('changing direction', () => {
     expectClean(plan);
   });
 });
+
+/** The largest angle (°) between the root heading and a planted footprint. */
+function twist(plan: CharacterPlan): number {
+  let worst = 0;
+  for (const s of plan.stances)
+    for (let t = Math.max(0, s.hs); t <= Math.min(s.to, plan.horizon); t += GRID_DT) {
+      const a = rootAt(plan, t).heading - s.footprint.yaw;
+      worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) / DEG);
+    }
+  return worst;
+}
+
+describe('starting off the heading', () => {
+  const start = (deg: number, extra: Partial<SyntheticOpts['actions'][number]> = {}): SyntheticOpts => ({
+    rotationY: deg * DEG,
+    initialHeading: deg * DEG,
+    actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]], ...extra } as SyntheticOpts['actions'][number]],
+    horizon: 12,
+  });
+
+  // regression: the whole turn was stepped in place first, 0.96 s per 50°, so a walk 90° off its facing left 1.92 s late
+  it.each([75, 90, -90, 110])('%s° off: it leaves within 1.2 s, after one pair of turn steps, and its first steps finish the turn', (deg) => {
+    const plan = synthetic(start(deg));
+    const [w] = plan.walks;
+    expect(w.tGo - 0.5).toBeLessThanOrEqual(1.2);
+    expect(plan.stances.filter((s) => s.kind === 'turn')).toHaveLength(2);
+    const left = Math.abs(rootAt(plan, w.tGo).heading) / DEG;
+    expect(left).toBeGreaterThan(Math.abs(deg) - PLAN_WALK.maxTurnInPlace - 1);
+    expect(left).toBeLessThanOrEqual(PLAN_WALK.maxTurnStart + 1e-3);
+    // the first foot opens toward the turn, and no leg is twisted beyond its limit
+    expect(plan.stances.find((s) => s.kind === 'start')!.side).toBe(deg > 0 ? 'R' : 'L');
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP);
+    expect(rootAt(plan, w.tArrive).heading).toBeCloseTo(0, 4);
+    expect(plan.issues.map((i) => i.code).filter((c) => c !== 'arrival-shift')).toEqual([]);
+    expectClean(plan);
+  });
+
+  it('90° off: the turn does not stop between the turn steps and the walk', () => {
+    const plan = synthetic(start(90));
+    const [w] = plan.walks;
+    const rate = (t: number) => Math.abs(rootAt(plan, t + GRID_DT).heading - rootAt(plan, t).heading) / GRID_DT / DEG;
+    for (let t = w.tGo - 0.4; t <= w.tGo + 0.4; t += 0.02) expect(rate(t)).toBeGreaterThan(25);
+  });
+
+  it('a larger turn takes one more pair of turn steps per 50°, up to 180°', () => {
+    for (const [deg, pairs] of [
+      [60, 0],
+      [110, 1],
+      [150, 2],
+      [180, 3],
+    ] as const) {
+      const plan = synthetic(start(deg));
+      expect(plan.stances.filter((s) => s.kind === 'turn').length / 2, `${deg}°`).toBe(pairs);
+      expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+      expect(turning(plan).change).toBeLessThan(RATE_STEP);
+      expectClean(plan);
+    }
+  });
+
+  // regression: the last turn step did not push off into the walk (the pelvis dropped instead), so short walks right after
+  // a large turn were refused with `reach` at 4.1, 4.9 and 5.9 % of the height, against 2.4 to 3.3 % without the turn
+  it.each([
+    [1.56, 1.02, 1.16, 116],
+    [1.59, 1.2, 1.24, -92],
+    [1.65, 1.26, 1.35, -167],
+  ])('a walk of %s m tall at %s m/s over %s m after a turn of %s° reaches its footprints like one without the turn', (height, speed, len, deg) => {
+    const walk = (off: number) =>
+      synthetic({ height, rotationY: off * DEG, initialHeading: off * DEG, actions: [{ clip: 'walk', start: 0.3, speed, path: [[0, 0, len]] } as SyntheticOpts['actions'][number]], horizon: 14 });
+    const turned = walk(deg);
+    expect(turned.issues.map((i) => i.code)).not.toContain('reach');
+    expect(turned.walks[0].reachDrop!).toBeLessThanOrEqual(walk(0).walks[0].reachDrop! + 0.002);
+    expect(twist(turned)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+  });
+});

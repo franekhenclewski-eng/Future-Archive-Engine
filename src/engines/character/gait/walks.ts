@@ -13,12 +13,12 @@
  */
 import { DEG, clamp, headingTo, smoother, unwrapNear, wrap } from './frame.js';
 import type { FootContext } from './foot.js';
-import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
+import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
 import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params.js';
 import { bodyTurn, cleanPolyline, cornerAngles, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
 import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile } from './profile.js';
-import { FACING_LEAD, facing, meanFootYaw, stand, turnInPlace, turningActions } from './standing.js';
+import { FACING_LEAD, facing, meanFootYaw, stand, turnInPlace, turnIntoWalk, turningActions } from './standing.js';
 import { fitSteps, issue, restore, scheduleWalk, snapshot, type Builder, type WalkPhase } from './steps.js';
 import { pointKey, type Drawer, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
 
@@ -160,23 +160,25 @@ interface Leg {
   /** when the feet are free for this leg, and the start of the next authored walk */
   start: number;
   next: number;
+  /** the start turn in place ends turning: the start blend goes on with it */
+  turning?: boolean;
+}
+
+/** A leg laid into the draft: the solution it took, its largest pelvis drop for reach, and how far it breaks the rules. */
+interface Fit {
+  c: Candidate;
+  drop: number;
+  /** 0: the cadence scale and the reach hold; Infinity: no start blend is slow enough for the trailing foot */
+  cost: number;
 }
 
 /**
- * Plan one leg from standing at leg.points[0]. `stepped`: turn onto the path with turn steps also below maxTurnInPlace
- * (the start blend alone would twist the trailing leg too far).
+ * Lay the leg from tGo on into the draft: the first solution that holds, else the least bad one. With `giveUp` it stops at
+ * a solution whose start blend cannot be slow enough for the trailing foot (cost Infinity).
  */
-function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
+function fitLeg(d: Draft, leg: Leg, tGo: number, repair: boolean, giveUp: boolean): Fit {
   const { b } = d;
   const L = b.L;
-  const pos = leg.points[0];
-  const standing = snapshot(b);
-  const standingPieces = d.heading.length;
-  // the start turn: turn steps in place when the path starts more than maxTurnInPlace away from the feet
-  const feetYaw = meanFootYaw(b, headingOf(d, leg.start));
-  const hp = unwrapNear(headingTo(pos, leg.points[1]), feetYaw);
-  const turn = stepped || Math.abs(hp - feetYaw) > PLAN_WALK.maxTurnInPlace * DEG;
-  const tGo = turn ? turnInPlace(b, d.heading, pos, leg.start, hp) : leg.start;
   const vTop = froudeSpeedLimit(L);
   const v = clamp(leg.authoredSpeed, PLAN_WALK.minSpeed, vTop);
   // the speeds of the leg as multiples of its cruise, and the one it has at a corner (the faster of the two sides)
@@ -184,7 +186,7 @@ function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
   const ratioAfter = (i: number) => levels.reduce((r, l) => (l.at <= i ? l.ratio : r), 1);
   const ratioAt = (i: number) => Math.max(ratioAfter(i - 1), ratioAfter(i));
   const radius = (cruise: number) => stepLength(cruise, L) / (PLAN_WALK.maxTurnWalking * DEG);
-  const pathOf = (cruise: number) => filletPath(leg.points, levels.length ? (i) => radius(cruise * ratioAt(i)) : radius(cruise), pos[1], L, PLAN_WALK, ratioAt);
+  const pathOf = (cruise: number) => filletPath(leg.points, levels.length ? (i) => radius(cruise * ratioAt(i)) : radius(cruise), leg.points[0][1], L, PLAN_WALK, ratioAt);
   const levelsOf = (cruise: number, path: PathPlan): SpeedLevel[] => levels.map((l) => ({ s: path.at[l.at], v: cruise * l.ratio }));
   const build = (cruise: number, stretch: number) => {
     const path = pathOf(cruise);
@@ -211,41 +213,84 @@ function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
   };
   const [kMin, kMax] = PLAN_WALK.cadenceScale;
   let best: { c: Candidate; cost: number } | null = null;
-  let kept: Candidate | null = null;
-  let drop = 0;
   for (const c of solutions(first, Math.min(lo, first.cruise), L, build)) {
     if (!repair) {
       walkLeg(d, leg, c);
-      drop = dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1);
-      kept = c;
-      break;
+      return { c, drop: dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1), cost: 0 };
     }
     const kappaOut = Math.max(0, kMin - c.kappa, c.kappa - kMax);
     if (kappaOut > 1e-9 && best) continue;
-    if (!walkLeg(d, leg, c) && !stepped && !turn) {
-      // no start blend is slow enough for the trailing foot: turn steps first
-      undo();
-      restore(b, standing);
-      d.heading.length = standingPieces;
-      return planLeg(d, leg, repair, true);
-    }
+    if (!walkLeg(d, leg, c) && giveUp) return { c, drop: Infinity, cost: Infinity };
     const settle = d.walks[d.walks.length - 1].settle;
-    drop = dropOver(d, leg.start, settle, 4);
+    let drop = dropOver(d, leg.start, settle, 4);
     if (kappaOut <= 1e-9 && drop <= PLAN_WALK.maxDropFrac) drop = dropOver(d, leg.start, settle, 1);
     const cost = Math.max(0, drop - PLAN_WALK.maxDropFrac) / PLAN_WALK.maxDropFrac + 10 * kappaOut;
-    if (cost <= 1e-9) {
-      kept = c;
-      break;
-    }
+    if (cost <= 1e-9) return { c, drop, cost };
     if (!best || cost < best.cost) best = { c, cost };
     undo();
   }
-  if (!kept) {
-    kept = best!.c;
-    walkLeg(d, leg, kept);
-    drop = dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1);
+  const { c, cost } = best!;
+  walkLeg(d, leg, c);
+  return { c, drop: dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1), cost };
+}
+
+/** A start of a walk off its heading: pairs of turn steps in place, and whether the walk goes on with their turn (`open`). */
+interface Start {
+  pairs: number;
+  open: boolean;
+}
+
+/** The starts to try for a turn of `turn` rad, the quickest first: the walk's first steps take what the turn steps leave. */
+function startsOf(turn: number): Start[] {
+  const share = PLAN_WALK.maxTurnInPlace * DEG;
+  const most = PLAN_WALK.maxTurnStart * DEG;
+  const counts = [...new Set([most, most / 2, 0].map((rest) => Math.max(0, Math.ceil((turn - rest) / share - 1e-9))))];
+  return counts.flatMap((pairs) => (pairs > 0 && turn > pairs * share + 1e-9 ? [true, false] : [false]).map((open) => ({ pairs, open })));
+}
+
+/** Plan one leg from standing at leg.points[0]. */
+function planLeg(d: Draft, leg: Leg, repair: boolean): void {
+  const { b } = d;
+  const pos = leg.points[0];
+  const standing = snapshot(b);
+  const pieces = d.heading.length;
+  // the start turn: as few turn steps in place as the walk's first steps can finish, one pair more where they cannot
+  const feetYaw = meanFootYaw(b, headingOf(d, leg.start));
+  const off = wrap(headingTo(pos, leg.points[1]) - feetYaw);
+  const turnFirst = (s: Start): number | null => {
+    const to = feetYaw + Math.sign(off) * Math.min(Math.abs(off), s.pairs * PLAN_WALK.maxTurnInPlace * DEG);
+    leg.turning = s.open;
+    if (s.pairs === 0) return leg.start;
+    return s.open ? turnIntoWalk(b, d.heading, pos, leg.start, to, s.pairs) : turnInPlace(b, d.heading, pos, leg.start, to);
+  };
+  const starts = startsOf(Math.abs(off));
+  const tried: Array<{ start: Start; fit: Fit }> = [];
+  let tGo = leg.start;
+  let fit: Fit | null = null;
+  for (const s of starts) {
+    const go = turnFirst(s);
+    if (go === null) continue;
+    tGo = go;
+    const f = fitLeg(d, leg, tGo, repair, s !== starts[starts.length - 1]);
+    if (!repair || f.cost <= 1e-9) {
+      fit = f;
+      break;
+    }
+    tried.push({ start: s, fit: f });
+    restore(b, standing);
+    d.heading.length = pieces;
+    d.walks.pop();
   }
+  if (!fit) {
+    // no start holds: the least bad one
+    const least = tried.reduce((x, y) => (y.fit.cost < x.fit.cost ? y : x));
+    tGo = turnFirst(least.start)!;
+    fit = least.fit;
+    walkLeg(d, leg, fit.c);
+  }
+  const { drop, c: kept } = fit;
   const { path, profile, cruise } = kept;
+  const [kMin, kMax] = PLAN_WALK.cadenceScale;
   const shift = leg.last ? profile.tRest - leg.arrival : 0;
   if (profile.levelShift === null)
     issue(b, { code: 'pace-room', t: leg.walkStart, detail: `walk at ${leg.walkStart}s (${path.length.toFixed(2)} m) has no room for its changes of speed: they are left out`, value: path.length });
@@ -377,12 +422,16 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
   const gate = tRest - FACING_LEAD;
   const base = (t: number) => {
     const u = (t - tGo) / Math.max(blend, 1e-6);
-    return tan(sAt(profile, t)) + off0 * (1 - smoother(u)) + rate * tau * release((t - tGo) / tau);
+    const carried = leg.turning ? blend * follow(u) : tau * release((t - tGo) / tau);
+    return tan(sAt(profile, t)) + off0 * (1 - smoother(u)) + rate * carried;
   };
   const ds = supportOf(c, b.L);
   // the first swing foot: the side the path first turns toward, else the side of the start offset, else L
   const firstArc = path.pieces.find((p) => p.kind === 'arc');
-  const turnSign = firstArc && firstArc.kind === 'arc' ? Math.sign(firstArc.sweep) : Math.abs(off0) > DEG ? -Math.sign(off0) : 0;
+  const byArc = firstArc && firstArc.kind === 'arc' ? Math.sign(firstArc.sweep) : 0;
+  const byOffset = Math.abs(off0) > DEG ? -Math.sign(off0) : 0;
+  // (a start turn of more than one step opens toward it, whatever comes later)
+  const turnSign = Math.abs(off0) > PLAN_WALK.maxTurnWalking * DEG ? byOffset : byArc || byOffset;
   const ws: WalkState = {
     start: leg.start,
     profile,

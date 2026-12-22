@@ -12,7 +12,7 @@
  */
 import { smoothstep } from '../../../core/math.js';
 import { DEG, GRID_DT, headingTo, smoother, unwrapNear, wrap } from './frame.js';
-import { CARRY, FOLLOW, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, evenTurn, headingAt, headingRate, release, type HeadingPiece } from './heading.js';
+import { CARRY, FOLLOW, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, evenTurn, headingAt, headingRate, openTurn, release, type HeadingPiece } from './heading.js';
 import { NON_TURNING_CLIPS, PLAN_WALK, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
 import { addStance, footprintAt, issue, liftStance, other, type Builder } from './steps.js';
 import type { PlanInput, ResolvedTarget, RootTrack, Side, V3 } from './types.js';
@@ -188,9 +188,10 @@ function steppedTwist(b: Builder, ts: number, n: number, yaw: number, to: number
 /**
  * A turn in steps from ts to the heading `target(end)`: the fewest pairs that keep every planted leg within hipTwistMax,
  * at most `maxPairs` (then it turns as far as those take it). `back` instead when no step is needed by the time a turn
- * could end: the authored heading is inside the hip range then (its turn is over again, or it has hardly begun).
+ * could end: the authored heading is inside the hip range then (its turn is over again, or it has hardly begun). `open`:
+ * the heading goes on turning at the end (the walk that follows takes the rest of the turn).
  */
-function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, target: (t: number) => number, maxPairs: number): SteppedTurn | { back: number } {
+function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, target: (t: number) => number, maxPairs: number, open = false): SteppedTurn | { back: number } {
   const h0 = headingAt(pieces, ts);
   const r0 = headingRate(pieces, ts);
   const yaw = meanFootYaw(b, h0);
@@ -204,7 +205,8 @@ function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, targe
     for (const wait of TURN_WAITS)
       for (const tau of FOLLOW_TIMES) {
         const w = wait * P;
-        const fn = (t: number) => h0 + (to - h0) * evenTurn(t - ts - w, T - w) + r0 * tau * release((t - ts) / tau);
+        const turn = open ? openTurn : evenTurn;
+        const fn = (t: number) => h0 + (to - h0) * turn(t - ts - w, T - w) + r0 * tau * release((t - ts) / tau);
         if (steppedTwist(b, ts, n, yaw, to, fn) <= limit) return { pairs: n, yaw, to, end: ts + T, fn };
       }
     return null;
@@ -219,6 +221,7 @@ function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, targe
     if (turn) return turn;
     tries++;
   }
+  if (open) return { back: Infinity };
   // not enough time (the next walk starts) for the whole turn: as far as the pairs take it
   n = Math.min(n, top);
   if (n < 1) return { back: Infinity };
@@ -234,6 +237,12 @@ function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, targe
 export function turnInPlace(b: Builder, pieces: HeadingPiece[], pos: V3, ts: number, to: number): number {
   const turn = planTurn(b, pieces, ts, () => to, Infinity);
   return 'back' in turn ? ts : stepTurn(b, pieces, pos, ts, turn);
+}
+
+/** The same turn in `pairs` pairs, ending with the heading still turning, for a walk that goes on with it; null when the hips do not allow it. */
+export function turnIntoWalk(b: Builder, pieces: HeadingPiece[], pos: V3, ts: number, to: number, pairs: number): number | null {
+  const turn = planTurn(b, pieces, ts, () => to, pairs, true);
+  return 'back' in turn ? null : stepTurn(b, pieces, pos, ts, turn);
 }
 
 function stepTurn(b: Builder, pieces: HeadingPiece[], pos: V3, ts: number, turn: SteppedTurn): number {
