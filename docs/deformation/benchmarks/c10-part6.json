@@ -1,14 +1,2731 @@
 {
  "schema": "fae.deformation.c10/part6",
  "engine": "deformation@0.6.0",
- "note": "C10 measured in Blender 5.0.1 on the positions of the default stack of engine 0.6.0, three e2e bodies (deformation run --mode validation, then deformation measure; rows built with c10Row of scripts/lib/blender-validation.mjs). The rows of c10.json marked default are the default stack of engine 0.5.0. The TypeScript mirror of all sixteen bodies: joint-volume-part6.json.",
+ "note": "C10 measured in Blender 5.0.1 on the positions of the default stack of engine 0.6.0, sixteen bodies (deformation run --mode validation, then deformation measure; rows built with c10Row of scripts/lib/blender-validation.mjs). The three e2e rows are of 9882bb0, the others of cd2a9a1, between which nothing that solves a single pose changed. The bench, control and testbed bodies are the stored ones of generator 1.4.0, as in joint-volume-part6.json, which holds the TypeScript mirror of all sixteen. The rows of c10.json marked default are the default stack of engine 0.5.0, on bodies generated with 1.5.0; without correction and for the reference body both give the same values, but for 0.0001 in an edge ratio of P0 on bench-03 and bench-05. Blender's re-measure differs from the stored result.json of the twelve bodies of 1.4.0, in P0 only: generator 1.5.0 changed that pose after those results were written.",
  "blender": [
+  {
+   "id": "bench-01-athletic-tall",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-4d2448401a4ccd48",
+   "fingerprint": "4d2448401a4ccd48",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 22,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 18,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (400)",
+     "reference": 400,
+     "before": 400,
+     "after": 384,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1259,
+     "before": 0.2572,
+     "after": 0.2573,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.0255,
+     "before": 3.0944,
+     "after": 2.2843,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (267)",
+     "reference": 267,
+     "before": 267,
+     "after": 264,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1549,
+     "before": 0.2104,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.0175,
+     "before": 1.9496,
+     "after": 1.9496,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (267)",
+     "reference": 267,
+     "before": 267,
+     "after": 264,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2103,
+     "before": 0.2104,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.9951,
+     "before": 4.2896,
+     "after": 2.8523,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (11)",
+     "reference": 11,
+     "before": 13,
+     "after": 3,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (306)",
+     "reference": 306,
+     "before": 314,
+     "after": 272,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1549,
+     "before": 0.2104,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 7.4466,
+     "before": 8.1552,
+     "after": 4.1872,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (1)",
+     "reference": 1,
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (220)",
+     "reference": 220,
+     "before": 220,
+     "after": 220,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1549,
+     "before": 0.2104,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.842,
+     "before": 2.4501,
+     "after": 2.2075,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (8)",
+     "reference": 8,
+     "before": 8,
+     "after": 6,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (220)",
+     "reference": 220,
+     "before": 220,
+     "after": 220,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1549,
+     "before": 0.1886,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 5.1642,
+     "before": 5.1519,
+     "after": 5.1676,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "bench-02-petite-slim",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-d344d608139ad613",
+   "fingerprint": "d344d608139ad613",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 20,
+   "passAfter": 23,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 20,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (365)",
+     "reference": 365,
+     "before": 368,
+     "after": 360,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.3369,
+     "before": 0.3369,
+     "after": 0.3839,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.947,
+     "before": 2.947,
+     "after": 2.2257,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (295)",
+     "reference": 295,
+     "before": 333,
+     "after": 292,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2194,
+     "before": 0.2194,
+     "after": 0.2766,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 1.8296,
+     "before": 1.8423,
+     "after": 1.8423,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (295)",
+     "reference": 295,
+     "before": 295,
+     "after": 292,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2194,
+     "before": 0.1836,
+     "after": 0.1836,
+     "passBefore": false,
+     "passAfter": false
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 1.9706,
+     "before": 1.9498,
+     "after": 1.9498,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (11)",
+     "reference": 11,
+     "before": 11,
+     "after": 5,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (349)",
+     "reference": 349,
+     "before": 351,
+     "after": 332,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1406,
+     "before": 0.144,
+     "after": 0.2364,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.5939,
+     "before": 3.5942,
+     "after": 2.5872,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "reference": 0,
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (248)",
+     "reference": 248,
+     "before": 248,
+     "after": 248,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2371,
+     "before": 0.2296,
+     "after": 0.2766,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.5398,
+     "before": 2.5686,
+     "after": 2.5626,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (7)",
+     "reference": 7,
+     "before": 7,
+     "after": 5,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (248)",
+     "reference": 248,
+     "before": 248,
+     "after": 248,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2311,
+     "before": 0.2371,
+     "after": 0.2766,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.4506,
+     "before": 3.7526,
+     "after": 3.7738,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "bench-03-average-intermediate",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-2132d07ffc8df2fd",
+   "fingerprint": "2132d07ffc8df2fd",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 19,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 20,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (410)",
+     "reference": 410,
+     "before": 426,
+     "after": 372,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2869,
+     "before": 0.2871,
+     "after": 0.2871,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.0308,
+     "before": 3.0309,
+     "after": 2.3186,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (279)",
+     "reference": 279,
+     "before": 287,
+     "after": 266,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2084,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 1.9566,
+     "before": 1.9473,
+     "after": 1.9473,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (269)",
+     "reference": 269,
+     "before": 269,
+     "after": 266,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.0249,
+     "before": 2.0688,
+     "after": 1.9931,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (9)",
+     "reference": 9,
+     "before": 9,
+     "after": 3,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (355)",
+     "reference": 355,
+     "before": 363,
+     "after": 266,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1246,
+     "before": 0.1287,
+     "after": 0.1586,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.808,
+     "before": 4.9516,
+     "after": 2.7681,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "reference": 0,
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (229)",
+     "reference": 229,
+     "before": 233,
+     "after": 224,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.7104,
+     "before": 2.7552,
+     "after": 2.2753,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (8)",
+     "reference": 8,
+     "before": 8,
+     "after": 6,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (229)",
+     "reference": 229,
+     "before": 233,
+     "after": 224,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.3901,
+     "before": 4.4293,
+     "after": 4.4445,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "bench-04-heavy",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-1c3e970de35c114d",
+   "fingerprint": "1c3e970de35c114d",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 20,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (28)",
+     "reference": 28,
+     "before": 28,
+     "after": 24,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (534)",
+     "reference": 534,
+     "before": 544,
+     "after": 384,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.3088,
+     "before": 0.3089,
+     "after": 0.3089,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.2332,
+     "before": 3.2332,
+     "after": 2.4493,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (5)",
+     "reference": 5,
+     "before": 5,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (413)",
+     "reference": 413,
+     "before": 403,
+     "after": 278,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2081,
+     "before": 0.2081,
+     "after": 0.2609,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.1486,
+     "before": 2.0552,
+     "after": 2.0552,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (5)",
+     "reference": 5,
+     "before": 5,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (406)",
+     "reference": 406,
+     "before": 370,
+     "after": 278,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2081,
+     "before": 0.2081,
+     "after": 0.2609,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.9593,
+     "before": 4.6277,
+     "after": 4.3964,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (29)",
+     "reference": 29,
+     "before": 29,
+     "after": 13,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (529)",
+     "reference": 529,
+     "before": 527,
+     "after": 290,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1006,
+     "before": 0.062,
+     "after": 0.1127,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 6.727,
+     "before": 7.9868,
+     "after": 6.2657,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 2,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (298)",
+     "reference": 298,
+     "before": 296,
+     "after": 231,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2081,
+     "before": 0.2081,
+     "after": 0.2609,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.6955,
+     "before": 3.0872,
+     "after": 3.0649,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (9)",
+     "reference": 9,
+     "before": 9,
+     "after": 7,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (296)",
+     "reference": 296,
+     "before": 291,
+     "after": 229,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2081,
+     "before": 0.2055,
+     "after": 0.2609,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 7.1902,
+     "before": 6.0452,
+     "after": 6.0503,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "bench-05-muscular-female",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-ac95c5e4a0467197",
+   "fingerprint": "ac95c5e4a0467197",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 23,
+   "passAfter": 23,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 20,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (456)",
+     "reference": 456,
+     "before": 432,
+     "after": 372,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2035,
+     "before": 0.2132,
+     "after": 0.2693,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.0851,
+     "before": 3.0851,
+     "after": 2.2237,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (318)",
+     "reference": 318,
+     "before": 306,
+     "after": 271,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.147,
+     "before": 0.1751,
+     "after": 0.2397,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 1.8497,
+     "before": 1.8387,
+     "after": 1.8387,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (4)",
+     "reference": 4,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (320)",
+     "reference": 320,
+     "before": 318,
+     "after": 271,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2013,
+     "before": 0.205,
+     "after": 0.2397,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 1.989,
+     "before": 1.9938,
+     "after": 1.9938,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (11)",
+     "reference": 11,
+     "before": 13,
+     "after": 9,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (378)",
+     "reference": 378,
+     "before": 370,
+     "after": 324,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.147,
+     "before": 0.1751,
+     "after": 0.2397,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.9266,
+     "before": 4.0912,
+     "after": 2.7249,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "reference": 0,
+     "before": 0,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": false
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (255)",
+     "reference": 255,
+     "before": 249,
+     "after": 238,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.147,
+     "before": 0.1635,
+     "after": 0.2397,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.8091,
+     "before": 2.7526,
+     "after": 2.7536,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (9)",
+     "reference": 9,
+     "before": 9,
+     "after": 5,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (250)",
+     "reference": 250,
+     "before": 244,
+     "after": 229,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.0763,
+     "before": 0.0829,
+     "after": 0.2397,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.6013,
+     "before": 4.3828,
+     "after": 4.3976,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "bench-06-tall-lean-asymmetric",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-eda10dce88b5addd",
+   "fingerprint": "eda10dce88b5addd",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 21,
+   "passAfter": 23,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 20,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (388)",
+     "reference": 388,
+     "before": 390,
+     "after": 382,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.3536,
+     "before": 0.3536,
+     "after": 0.4076,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.9938,
+     "before": 2.9938,
+     "after": 2.3108,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (2)",
+     "reference": 2,
+     "before": 2,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (345)",
+     "reference": 345,
+     "before": 345,
+     "after": 342,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.223,
+     "before": 0.223,
+     "after": 0.2565,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.2137,
+     "before": 1.9802,
+     "after": 1.9802,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (2)",
+     "reference": 2,
+     "before": 2,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (345)",
+     "reference": 345,
+     "before": 345,
+     "after": 342,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.223,
+     "before": 0.223,
+     "after": 0.2565,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.4027,
+     "before": 3.5566,
+     "after": 2.7423,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (8)",
+     "reference": 8,
+     "before": 8,
+     "after": 5,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (357)",
+     "reference": 357,
+     "before": 363,
+     "after": 342,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2218,
+     "before": 0.2154,
+     "after": 0.2165,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 5.3568,
+     "before": 5.5702,
+     "after": 2.8495,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "reference": 0,
+     "before": 2,
+     "after": 1,
+     "passBefore": false,
+     "passAfter": false
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (293)",
+     "reference": 293,
+     "before": 293,
+     "after": 293,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2335,
+     "before": 0.2335,
+     "after": 0.2565,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.4521,
+     "before": 2.4268,
+     "after": 2.4308,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (7)",
+     "reference": 7,
+     "before": 7,
+     "after": 7,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (293)",
+     "reference": 293,
+     "before": 293,
+     "after": 293,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2335,
+     "before": 0.2335,
+     "after": 0.2565,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.9452,
+     "before": 4.515,
+     "after": 4.5361,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "bench-07-senior-small-head",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-c6bb40df1e731b9a",
+   "fingerprint": "c6bb40df1e731b9a",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 18,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 18,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (602)",
+     "reference": 602,
+     "before": 660,
+     "after": 560,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2953,
+     "before": 0.2951,
+     "after": 0.2953,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.8692,
+     "before": 2.8691,
+     "after": 2.0934,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (262)",
+     "reference": 262,
+     "before": 342,
+     "after": 257,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2009,
+     "before": 0.2009,
+     "after": 0.2592,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 1.7997,
+     "before": 1.7996,
+     "after": 1.7997,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (268)",
+     "reference": 268,
+     "before": 319,
+     "after": 257,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2009,
+     "before": 0.2009,
+     "after": 0.2592,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.0783,
+     "before": 2.0493,
+     "after": 2.0494,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (7)",
+     "reference": 7,
+     "before": 7,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (294)",
+     "reference": 294,
+     "before": 394,
+     "after": 265,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.0943,
+     "before": 0.1038,
+     "after": 0.11,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.9625,
+     "before": 4.3127,
+     "after": 2.4055,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "reference": 0,
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (219)",
+     "reference": 219,
+     "before": 259,
+     "after": 219,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2009,
+     "before": 0.2008,
+     "after": 0.2592,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.4462,
+     "before": 2.4365,
+     "after": 2.4374,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (9)",
+     "reference": 9,
+     "before": 9,
+     "after": 8,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (217)",
+     "reference": 217,
+     "before": 257,
+     "after": 217,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2009,
+     "before": 0.2008,
+     "after": 0.2592,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.6651,
+     "before": 3.7126,
+     "after": 3.7318,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-broad-strong",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-723bc49e105b1f4b",
+   "fingerprint": "723bc49e105b1f4b",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 19,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 20,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (410)",
+     "reference": 410,
+     "before": 436,
+     "after": 372,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2871,
+     "before": 0.2869,
+     "after": 0.2871,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.0309,
+     "before": 3.0308,
+     "after": 2.332,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (279)",
+     "reference": 279,
+     "before": 295,
+     "after": 266,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2084,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 1.9566,
+     "before": 1.9569,
+     "after": 1.9569,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (269)",
+     "reference": 269,
+     "before": 269,
+     "after": 266,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.0249,
+     "before": 2.0782,
+     "after": 2.0031,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (9)",
+     "reference": 9,
+     "before": 9,
+     "after": 3,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (355)",
+     "reference": 355,
+     "before": 371,
+     "after": 266,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1245,
+     "before": 0.1268,
+     "after": 0.1561,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.808,
+     "before": 4.9857,
+     "after": 2.7949,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "reference": 0,
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (229)",
+     "reference": 229,
+     "before": 237,
+     "after": 224,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.7104,
+     "before": 2.7976,
+     "after": 2.2803,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (8)",
+     "reference": 8,
+     "before": 8,
+     "after": 6,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (229)",
+     "reference": 229,
+     "before": 237,
+     "after": 224,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.3901,
+     "before": 4.4493,
+     "after": 4.4647,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "ctrl-face-long-narrow",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-d4b1fa51bd64db38",
+   "fingerprint": "d4b1fa51bd64db38",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 24,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 20,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (410)",
+     "reference": 410,
+     "before": 406,
+     "after": 372,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2871,
+     "before": 0.2871,
+     "after": 0.287,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.0309,
+     "before": 3.0309,
+     "after": 2.2926,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (279)",
+     "reference": 279,
+     "before": 269,
+     "after": 266,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 1.9566,
+     "before": 1.9287,
+     "after": 1.9287,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (269)",
+     "reference": 269,
+     "before": 269,
+     "after": 266,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.0249,
+     "before": 2.0506,
+     "after": 1.9736,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (9)",
+     "reference": 9,
+     "before": 9,
+     "after": 3,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (355)",
+     "reference": 355,
+     "before": 337,
+     "after": 266,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1245,
+     "before": 0.1331,
+     "after": 0.162,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.808,
+     "before": 4.885,
+     "after": 2.7182,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "reference": 0,
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (229)",
+     "reference": 229,
+     "before": 224,
+     "after": 224,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.7104,
+     "before": 2.6741,
+     "after": 2.2654,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (8)",
+     "reference": 8,
+     "before": 8,
+     "after": 6,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (229)",
+     "reference": 229,
+     "before": 224,
+     "after": 224,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2083,
+     "before": 0.2083,
+     "after": 0.2395,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.3902,
+     "before": 4.3908,
+     "after": 4.4055,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "ctrl-hands-feet-large",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-5487ed2bb3fa2b68",
+   "fingerprint": "5487ed2bb3fa2b68",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 19,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (26)",
+     "reference": 26,
+     "before": 26,
+     "after": 22,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (606)",
+     "reference": 606,
+     "before": 622,
+     "after": 560,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.3162,
+     "before": 0.3372,
+     "after": 0.3551,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.1433,
+     "before": 3.1433,
+     "after": 2.3186,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (411)",
+     "reference": 411,
+     "before": 419,
+     "after": 399,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1641,
+     "before": 0.1641,
+     "after": 0.1641,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 1.9733,
+     "before": 1.9731,
+     "after": 1.9733,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (401)",
+     "reference": 401,
+     "before": 401,
+     "after": 399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1641,
+     "before": 0.1641,
+     "after": 0.1641,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.0249,
+     "before": 2.0688,
+     "after": 1.9931,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (9)",
+     "reference": 9,
+     "before": 9,
+     "after": 3,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (487)",
+     "reference": 487,
+     "before": 495,
+     "after": 399,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1246,
+     "before": 0.1287,
+     "after": 0.1586,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.808,
+     "before": 4.9516,
+     "after": 2.7681,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "reference": 0,
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (356)",
+     "reference": 356,
+     "before": 360,
+     "after": 351,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.164,
+     "before": 0.1642,
+     "after": 0.1641,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.7104,
+     "before": 2.7552,
+     "after": 2.2753,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (8)",
+     "reference": 8,
+     "before": 8,
+     "after": 6,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (356)",
+     "reference": 356,
+     "before": 360,
+     "after": 351,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.164,
+     "before": 0.1642,
+     "after": 0.1641,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.3901,
+     "before": 4.4293,
+     "after": 4.4445,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
   {
    "id": "e2e-01-standard",
    "stack": "default",
    "blender": "5.0.1",
    "generator": "mh-skeletal@1.5.0",
    "commit": "9882bb0",
+   "run": "validation-c40528d225d4071e",
+   "fingerprint": "c40528d225d4071e",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 18,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 20,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (386)",
+     "reference": 386,
+     "before": 386,
+     "after": 368,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1463,
+     "before": 0.1766,
+     "after": 0.1755,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.0347,
+     "before": 3.0346,
+     "after": 2.4755,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (265)",
+     "reference": 265,
+     "before": 271,
+     "after": 260,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1988,
+     "before": 0.2099,
+     "after": 0.2198,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.0827,
+     "before": 2.0764,
+     "after": 2.0764,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (265)",
+     "reference": 265,
+     "before": 267,
+     "after": 260,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2099,
+     "before": 0.2099,
+     "after": 0.2393,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.68,
+     "before": 2.7383,
+     "after": 2.5093,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (9)",
+     "reference": 9,
+     "before": 11,
+     "after": 3,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (325)",
+     "reference": 325,
+     "before": 335,
+     "after": 261,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1786,
+     "before": 0.1765,
+     "after": 0.2071,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 5.7605,
+     "before": 5.9219,
+     "after": 3.3716,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (0)",
+     "reference": 0,
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (220)",
+     "reference": 220,
+     "before": 223,
+     "after": 218,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1988,
+     "before": 0.21,
+     "after": 0.2198,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.8427,
+     "before": 2.8907,
+     "after": 2.3526,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (8)",
+     "reference": 8,
+     "before": 8,
+     "after": 6,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (218)",
+     "reference": 218,
+     "before": 221,
+     "after": 218,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1988,
+     "before": 0.21,
+     "after": 0.2198,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 4.8729,
+     "before": 4.9197,
+     "after": 4.9371,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "e2e-01-standard-field",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.5.0",
+   "commit": "cd2a9a1",
    "run": "validation-c40528d225d4071e",
    "fingerprint": "c40528d225d4071e",
    "correctives": [
@@ -739,6 +3456,500 @@
      "reference": 3.5792,
      "before": 3.599,
      "after": 3.6218,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "testbed-operator-athletic",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-08f3e2801b1c089e",
+   "fingerprint": "08f3e2801b1c089e",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 23,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (22)",
+     "reference": 22,
+     "before": 22,
+     "after": 18,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (400)",
+     "reference": 400,
+     "before": 400,
+     "after": 384,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1196,
+     "before": 0.2573,
+     "after": 0.2573,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.0252,
+     "before": 3.0967,
+     "after": 2.296,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (267)",
+     "reference": 267,
+     "before": 267,
+     "after": 264,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.151,
+     "before": 0.2104,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.0272,
+     "before": 1.9582,
+     "after": 1.9582,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (3)",
+     "reference": 3,
+     "before": 3,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (267)",
+     "reference": 267,
+     "before": 267,
+     "after": 264,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2104,
+     "before": 0.2105,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.9913,
+     "before": 4.3033,
+     "after": 2.7978,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (11)",
+     "reference": 11,
+     "before": 11,
+     "after": 3,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (306)",
+     "reference": 306,
+     "before": 314,
+     "after": 272,
+     "passBefore": false,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.151,
+     "before": 0.2104,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 7.4835,
+     "before": 8.2194,
+     "after": 4.0901,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (1)",
+     "reference": 1,
+     "before": 0,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (220)",
+     "reference": 220,
+     "before": 220,
+     "after": 220,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.151,
+     "before": 0.2104,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.8464,
+     "before": 2.4856,
+     "after": 2.2325,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (8)",
+     "reference": 8,
+     "before": 8,
+     "after": 6,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (220)",
+     "reference": 220,
+     "before": 220,
+     "after": 220,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.151,
+     "before": 0.1919,
+     "after": 0.2399,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 5.183,
+     "before": 5.081,
+     "after": 5.096,
+     "passBefore": true,
+     "passAfter": true
+    }
+   ]
+  },
+  {
+   "id": "testbed-security-heavy",
+   "stack": "default",
+   "blender": "5.0.1",
+   "generator": "mh-skeletal@1.4.0",
+   "commit": "cd2a9a1",
+   "run": "validation-d757c77b4e856d80",
+   "fingerprint": "d757c77b4e856d80",
+   "correctives": [
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "tension-relax",
+     "version": "2.0.0"
+    },
+    {
+     "id": "joint-volume",
+     "version": "1.1.0"
+    },
+    {
+     "id": "skin-contact",
+     "version": "2.1.0"
+    }
+   ],
+   "passBefore": 24,
+   "passAfter": 24,
+   "checks": [
+    {
+     "id": "P0.foldedFaces",
+     "limit": "≤ reference (24)",
+     "reference": 24,
+     "before": 24,
+     "after": 20,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.newIntersections",
+     "limit": "≤ reference (516)",
+     "reference": 516,
+     "before": 486,
+     "after": 386,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.2593,
+     "before": 0.2594,
+     "after": 0.2595,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "P0.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.0182,
+     "before": 3.0315,
+     "after": 2.6243,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.foldedFaces",
+     "limit": "≤ reference (5)",
+     "reference": 5,
+     "before": 5,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.newIntersections",
+     "limit": "≤ reference (385)",
+     "reference": 385,
+     "before": 315,
+     "after": 274,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1901,
+     "before": 0.1901,
+     "after": 0.2401,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "stand.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 2.2081,
+     "before": 2.1969,
+     "after": 2.1969,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.foldedFaces",
+     "limit": "≤ reference (4)",
+     "reference": 4,
+     "before": 4,
+     "after": 1,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.newIntersections",
+     "limit": "≤ reference (360)",
+     "reference": 360,
+     "before": 309,
+     "after": 264,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1901,
+     "before": 0.1901,
+     "after": 0.2401,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "walk.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.9561,
+     "before": 4.426,
+     "after": 4.2047,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.foldedFaces",
+     "limit": "≤ reference (17)",
+     "reference": 17,
+     "before": 17,
+     "after": 13,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.newIntersections",
+     "limit": "≤ reference (467)",
+     "reference": 467,
+     "before": 418,
+     "after": 294,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1547,
+     "before": 0.1348,
+     "after": 0.1634,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "sit.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 8.6341,
+     "before": 9.8081,
+     "after": 6.0597,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.foldedFaces",
+     "limit": "≤ reference (1)",
+     "reference": 1,
+     "before": 1,
+     "after": 0,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.newIntersections",
+     "limit": "≤ reference (280)",
+     "reference": 280,
+     "before": 245,
+     "after": 226,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1901,
+     "before": 0.1901,
+     "after": 0.2401,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "reach.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 3.6946,
+     "before": 3.2553,
+     "after": 3.2377,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.foldedFaces",
+     "limit": "≤ reference (10)",
+     "reference": 10,
+     "before": 9,
+     "after": 6,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.newIntersections",
+     "limit": "≤ reference (279)",
+     "reference": 279,
+     "before": 244,
+     "after": 225,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMin",
+     "limit": "≥ reference × 0.85",
+     "reference": 0.1435,
+     "before": 0.1326,
+     "after": 0.2401,
+     "passBefore": true,
+     "passAfter": true
+    },
+    {
+     "id": "overhead.edgeMax",
+     "limit": "≤ reference × 1.15",
+     "reference": 6.804,
+     "before": 6.0552,
+     "after": 6.0623,
      "passBefore": true,
      "passAfter": true
     }

@@ -47,9 +47,9 @@ turns on differences of a micrometre ([ADR-016](adr/ADR-016-skinning.md), amendm
 
 **A new default stack; a blend over time, opt-in (Part VI, engine 0.6.0).** The default stack now corrects the hip, the
 shoulder, the thumb and contacts, and never moves the head ([CORRECTIVES.md](CORRECTIVES.md), "The default stack of
-engine 0.6.0"; [ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md)). C10: 72 of 72 in Blender on the three e2e bodies,
-381 of 384 in the mirror on sixteen, no check lost. The raised shoulder loses 13.7 to 24.5 % of its volume instead of 27.9 to
-42.6 %. **H1 stays FAIL:** a blend of the corrections over time was built and measured on whole motion tracks, missed the
+engine 0.6.0"; [ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md)). C10: 381 of 384
+in Blender and in the mirror on sixteen bodies, 72 of 72 on the three e2e bodies, no check lost. The raised shoulder loses 13.7
+to 24.5 % of its volume instead of 27.9 to 42.6 %. **H1 stays FAIL:** a blend of the corrections over time was built and measured on whole motion tracks, missed the
 rule committed before the runs, and is opt-in ([TEMPORAL.md](TEMPORAL.md) §11). Statements in the other documents about
 "the default stack" that name no version mean the stack of their part.
 

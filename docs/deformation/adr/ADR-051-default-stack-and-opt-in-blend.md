@@ -54,8 +54,8 @@ For the head: a hard cut of the weights at the head part (leaves a step in the n
 
 ## Reasons
 
-- **The stack** keeps every C10 check of the old one and wins three: the finger pair of e2e-03 `P0` in Blender (72 of 72 on
-  the three e2e bodies), and `P0` pairs of bench-02 and bench-06 in the mirror (381 of 384 on sixteen bodies). The raised
+- **The stack** keeps every C10 check of the old one and wins three, the `P0` pairs of e2e-03, bench-02 and bench-06: 381 of
+  384 on sixteen bodies in Blender (378 before; the three e2e bodies 72 of 72) and 381 in the mirror (379). The raised
   shoulder loses 13.7 to 24.5 % of its volume instead of 27.9 to 42.6 %. No stage moves the head, on any of the 96 C10 poses
   or any frame of the three motion tracks. What the two added stages cost in time is less than the noise of the
   measurements ([PERFORMANCE.md](../PERFORMANCE.md), "Part VI").
@@ -89,7 +89,8 @@ For the head: a hard cut of the weights at the head part (leaves a step in the n
 - C5 in the Part II gate is 89 of 91 as before, with the same two failures. The one at e2e-02 `sit` reads 2.42 % instead of
   2.31 %: two vertices whose side of the cloth is decided by rounding, not by the skin
   ([PART2_INTEGRATION.md](../PART2_INTEGRATION.md)).
-- Blender judged the three e2e bodies; the other thirteen were judged by the mirror only.
+- Three C10 checks still fail on three synthetic bench bodies, by one edge and two polygons
+  ([CORRECTIVES.md](../CORRECTIVES.md), "The default stack of engine 0.6.0").
 
 ## Consequences
 

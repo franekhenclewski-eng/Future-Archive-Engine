@@ -673,10 +673,27 @@ Every check that passed still passes; bench-02 `P0` (368 → 360) and bench-06 `
 fail in both: bench-02 `walk` smallest edge (0.1836), bench-05 `reach` folds (1) and bench-06 `reach` folds (2 → 1; the
 reference has none). The largest correction is 31.4 mm (a torso vertex, bench-01 `overhead`).
 
-**C10 in Blender** (5.0.1, the authoritative measure; `benchmarks/c10-part6.json`): the three e2e bodies pass 72 of 72
-checks, one more than with the stack of 0.5.0 (71): e2e-03 `P0` has 544 new pairs, limit 559. The mirror
-gives the same verdicts and 34 of the 36 counts; the other two are the pairs of `sit` on e2e-01 (262, Blender 261) and
-e2e-02 (278, Blender 274). The other thirteen bodies were not measured in Blender with this stack.
+**C10 in Blender** (5.0.1, the authoritative measure; `benchmarks/c10-part6.json`), the same 16 bodies: 381 of 384 checks,
+three more than with the stack of 0.5.0 (378, the `default` rows of `benchmarks/c10.json`). No check is lost. The three won are
+`P0` pairs: e2e-03 560 → 544 (limit 559), bench-02 368 → 360 (365), bench-06 390 → 382 (388). The three e2e bodies pass 72 of 72,
+one more than before. The mirror gives the same verdict for all 384 checks and 187 of the 192 counts of folds and pairs; the
+other five are the pairs of `sit` on five bodies, by 1 to 6 pairs, all under their limits (the closest is bench-06: 348,
+Blender 342, limit 357). The bench, control and testbed bodies are the stored ones of generator 1.4.0, which the mirror's
+record uses as well; the rows of 0.5.0 are of bodies generated again with 1.5.0. Both give the same values without
+correction and for the reference body, but for 0.0001 in an edge ratio of `P0` on two bodies. For the twelve bodies of 1.4.0
+`measure` reports that Blender's re-measure differs from their stored `result.json`: in `P0` only, whose arms generator 1.5.0
+turned out by 6 degrees after those results were written.
+
+**What still fails** is one edge and two polygons, on three synthetic bench bodies, in Blender and in the mirror alike:
+
+| check | where | value, limit | without correction |
+| --- | --- | --- | --- |
+| bench-02 `walk` smallest edge | one 6 mm edge of the left armpit (`upperarm02.L`, `spine01`) | 0.1836, at least 0.1865 | the same edge, the same value |
+| bench-05 `reach` folds | one polygon at the base of the neck (three corners `neck01`, one `spine01`), beside the head part that is held still | 1, none allowed | none: contact makes it, in 0.5.0 as well |
+| bench-06 `reach` folds | one polygon at the right collarbone (`clavicle.R`) | 1, none allowed | two folds, this one among them |
+
+They are accepted as named exceptions of the Part VI close-out: no film and no test bed uses these three bodies, the e2e and
+test-bed bodies pass every check, and a body made for a film is measured by C10 before it is used.
 
 **The gain of stage 3** is the largest, in steps of 0.05, that loses no check: 0.45 brings bench-06's `overhead` largest
 edge ratio to 4.5383, over its limit of 4.5370. **`joint-volume` 1.0.0 in the same place** passes one check more
