@@ -150,10 +150,10 @@ looks, whose rigs (1.1.0) stand inside the room. Cycles / Three.js luminance, be
 | S11 `industrial-dust` | the key: the plant room's 3.4 m ceiling | not measured → 0.68 | 0.56 → 0.84 | 0.47 → **0.73** | 15.8 → 5.7 |
 
 - S04, S05 and S11 were lighting defects, and most of their gap is closed.
-- **S08 has both outlines in Cycles now, and a larger gap.** Its gap was always the steam, which only Cycles lights.
-  With one lamp behind the wall a part of that light was missing; now both lamps glow at the top of the frame and the veil
-  over the figure is brighter. The Three.js answer to steam stays the opt-in in-scattering pass
-  ([ATMOSPHERE.md](ATMOSPHERE.md)).
+- **S08 has both outlines in Cycles now, and a larger gap.** Part 3 found its gap to be the steam, which only Cycles
+  lights (0.85 without it). Now both lamps glow at the top of the Cycles frame and the veil over the figure is
+  brighter. The most likely reason is that the second lamp reaches the steam as well; the scene was not measured again
+  in clear air. The Three.js answer to steam stays the opt-in in-scattering pass ([ATMOSPHERE.md](ATMOSPHERE.md)).
 - S04's frame is now brighter in Cycles than in Three.js (1.36), at a mean luminance of 0.003 to 0.005 (frame ΔE 1.3).
 - `testbed-lighting-matrix` S04, the same rig in the lab without smoke, the key alone: figure 0.36 → 0.89;
   red-dominant figure pixels in Cycles 61 → 34,720 of 46,189 (Three.js 25,983 → 30,012). Its look: figure 0.49 → 0.76,
