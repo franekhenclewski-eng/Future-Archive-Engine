@@ -42,22 +42,20 @@ export interface CyclesShotPlan extends ShotPlan {
 const DEVICES = ['auto', 'cpu', 'gpu'] as const;
 
 /**
- * The measured legs and feet the shot's locomotion plan is built for (identity drawer), by character id: the committed
+ * The measured legs and feet the shot's locomotion plan is built for (identity drawer), by cast id: the committed
  * reference measurements of each cast member's identity, when they were taken for the current identity and carry the
  * rest-pose foot (`foot`, `restLeg`). A generated body (cast[].body) is a different build: it gets none, so the plan
  * uses the procedural foot and Blender reports the geometry mismatch it measures on the built rig.
  */
 export function identityLegs(spec: ProductionSpec, shot: ShotSpec, file: MeasurementsFile = loadMeasurements()): Record<string, MeasuredLeg> {
   const out: Record<string, MeasuredLeg> = {};
-  const defs = shot.characters.map((c) => castCharacter(spec, c.cast)).filter((d) => d?.cinematic);
-  // the plan keys measurements by character id: an id that is drawn as a generated body anywhere in the shot gets none
-  const generated = new Set(defs.filter((d) => d!.cinematic!.generated).map((d) => d!.id));
-  for (const def of defs) {
-    if (!def || generated.has(def.id)) continue;
+  for (const { cast } of shot.characters) {
+    const def = castCharacter(spec, cast);
+    if (!def?.cinematic || def.cinematic.generated) continue;
     const m = file.characters[def.id];
     if (!m || m.identityHash !== identityHash(def) || !m.metres.foot || !m.metres.restLeg) continue;
     const { foot, restLeg } = m.metres;
-    out[def.id] = {
+    out[cast] = {
       hipHeight: restLeg.hipHeight,
       hipHalfWidth: restLeg.hipHalfWidth,
       thigh: restLeg.thigh,

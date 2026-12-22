@@ -238,14 +238,14 @@ export function modelLegs(name: string): NonNullable<PlanShotOptions['measuremen
 
 /**
  * The locomotion of a shot for the runtime (design §2.1): the plans of planShot (2.0.0), or legacy 1.0.0 for a pinned
- * production. A character drawn from its identity model plans its `identity` drawer with the legs of that model.
+ * production. A character drawn from its identity model plans its `identity` drawer with the legs of that model, by cast
+ * id: two members of the cast may be one character with two bodies.
  */
 export function shotLocomotion(spec: ProductionSpec, shotIndex: number, models?: Record<string, string>): RuntimeLocomotion {
   const measurements: NonNullable<PlanShotOptions['measurements']> = {};
   for (const [castId, name] of Object.entries(models ?? {})) {
-    const character = spec.cast.find((m) => m.id === castId)?.character;
     const legs = modelLegs(name);
-    if (character && legs) measurements[character] = legs;
+    if (legs) measurements[castId] = legs;
   }
   const p = planShot(spec, shotIndex, { measurements });
   return { version: p.version, mode: p.mode, plans: p.plans };

@@ -36,7 +36,7 @@ export interface ShotPlans {
 }
 
 export interface PlanShotOptions {
-  /** measured identity legs by character id (else the identity drawer is the procedural fallback) */
+  /** measured identity legs by cast id (else the identity drawer is the procedural fallback) */
   measurements?: Record<string, MeasuredLeg>;
   /** the pinned productions (default: LEGACY_LOCOMOTION_PRODUCTIONS) */
   pins?: readonly string[];
@@ -110,7 +110,7 @@ function inputsUntil(spec: ProductionSpec, shotIndex: number, opts: PlanShotOpti
         }
     }
     const procedural = proceduralGeometry({ height: def.height, frame: def.frame, build: def.build, outfitBase: def.outfit.base });
-    const identity = identityGeometry(procedural, opts.measurements?.[member!.character] ?? null);
+    const identity = identityGeometry(procedural, opts.measurements?.[c.cast] ?? null);
     const walk0 = placement.actions.filter((a) => a.clip === 'walk' && a.path?.length).sort((a, b) => a.start - b.start)[0];
     const at = points[pointKey(placement.at as V3 | string)];
     let initialHeading = placement.rotationY;
