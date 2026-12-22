@@ -170,6 +170,11 @@ export interface PlanWalkParams extends GaitParams {
   /** hip twist kept without stepping (degrees) and the knee of its soft limit */
   standTwistMax: number;
   standTwistKnee: number;
+  /**
+   * largest angle between the root heading and a planted foot, for each leg, at any time (degrees): inside the hip's
+   * axial range (about 45° outward and 35–40° inward). The heading waits for the feet rather than go beyond it.
+   */
+  hipTwistMax: number;
   /** cadence scale κ allowed to fit an integer number of steps into a walk */
   cadenceScale: [number, number];
   /** walks shorter than this (m) may be repaired with a template: two or three steps and longer ramps */
@@ -208,6 +213,7 @@ export const PLAN_WALK: PlanWalkParams = {
   cornerStopAbove: 90,
   standTwistMax: 20,
   standTwistKnee: 5,
+  hipTwistMax: 35,
   cadenceScale: [0.85, 1.15],
   templateBelow: 1.0,
   toeLimit: 55,

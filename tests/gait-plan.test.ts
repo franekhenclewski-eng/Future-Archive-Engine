@@ -9,6 +9,8 @@ import type { CharacterPlacement } from '../src/core/schema.js';
 import { characters } from '../src/engines/character/characters.js';
 import { measureFootContact, type ContactReport } from '../src/engines/character/contact-metrics.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
+import { hipTwist } from '../src/engines/character/gait/heading.js';
+import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
 import {
   GRID_DT,
   PLAN_WALK,
@@ -274,6 +276,134 @@ describe('corners and turns', () => {
     const pairs = plan.stances.filter((s) => s.kind === 'turn').length / 2;
     expect(pairs).toBe(Math.ceil(169 / PLAN_WALK.maxTurnInPlace));
     expect(Math.abs(wrapA(rootAt(plan, w.tGo).heading - 0))).toBeLessThan(1e-3);
+  });
+});
+
+describe('the hips and the feet in a turn (K10)', () => {
+  /** Largest angle (degrees) between the root heading and a planted footprint, for each leg on its own. */
+  const twist = (plan: CharacterPlan): number => {
+    let worst = 0;
+    for (let k = 0; k * GRID_DT <= plan.horizon; k++) {
+      const t = k * GRID_DT;
+      const h = rootAt(plan, t).heading;
+      for (const s of plan.stances) if (s.hs <= t && t <= s.to) worst = Math.max(worst, Math.abs(wrapA(h - s.footprint.yaw)) / DEG);
+    }
+    return worst;
+  };
+  const toward = (deg: number, z = 0): V3 => [3 * Math.sin(deg * DEG), 1.5, z + 3 * Math.cos(deg * DEG)];
+  const standing = (clip: 'stare' | 'turn', deg: number): SyntheticOpts => ({ actions: [{ clip, start: 0.5, target: toward(deg) }], horizon: 8 });
+  const starting = (deg: number): SyntheticOpts => ({ rotationY: deg * DEG, initialHeading: deg * DEG, actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]] }], horizon: 12 });
+  const ending = (deg: number): SyntheticOpts => ({
+    actions: [
+      { clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]] },
+      { clip: 'stare', start: 3, target: toward(deg, 3) },
+    ],
+    horizon: 10,
+  });
+  /** [case, plan input, the heading it must reach (degrees), or null when the action is over before a turn could end] */
+  const CASES: Array<[string, SyntheticOpts, number | null]> = [
+    ...[25, 50, 60, 90, 120, 150, 180].map((d): [string, SyntheticOpts, number] => [`stare ${d}°`, standing('stare', d), d]),
+    ...[60, 90, 180].map((d): [string, SyntheticOpts, number] => [`turn ${d}°`, standing('turn', d), d]),
+    ...[35, 45, 50, 60, 120, 169, 180].map((d): [string, SyntheticOpts, number] => [`start turn ${d}°`, starting(d), 0]),
+    ...[60, 90, 150, 180].map((d): [string, SyntheticOpts, number] => [`facing ${d}° at a walk's end`, ending(d), d]),
+    ['a stare that is over before a turn could end', { actions: [{ clip: 'stare', start: 0.5, end: 1.5, target: toward(120) }], horizon: 8 }, null],
+    [
+      'two targets on opposite sides',
+      {
+        actions: [
+          { clip: 'stare', start: 0.5, end: 2, target: toward(90) },
+          { clip: 'stare', start: 2.2, target: toward(-90) },
+        ],
+        horizon: 10,
+      },
+      -90,
+    ],
+    [
+      'a second target that starts during the turn to the first (its shorter side changes half way)',
+      {
+        actions: [
+          { clip: 'stare', start: 0.5, target: toward(150) },
+          { clip: 'stare', start: 0.9, target: toward(-60) },
+        ],
+        horizon: 10,
+      },
+      -60,
+    ],
+    [
+      'an action that fades out as a walk ends',
+      {
+        actions: [
+          { clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]] },
+          { clip: 'stare', start: 3, end: 4.4, target: toward(100, 3) },
+        ],
+        horizon: 10,
+      },
+      null,
+    ],
+    [
+      'a turn cut by a walk',
+      {
+        actions: [
+          { clip: 'turn', start: 0.2, end: 2.2, target: toward(90) },
+          { clip: 'walk', start: 2.2, speed: 1, path: [[3, 0, 0]] },
+        ],
+        horizon: 10,
+      },
+      90,
+    ],
+  ];
+
+  it.each(CASES)('%s: no planted leg is twisted more than hipTwistMax, the heading gets there and never jumps, the feet are clean', (_name, opts, to) => {
+    const plan = synthetic(opts);
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    expect(plan.issues.filter((i) => i.code === 'hip-twist')).toEqual([]);
+    if (to !== null) expect(Math.abs(wrapA(rootAt(plan, plan.horizon).heading - to * DEG)) / DEG).toBeLessThan(0.1);
+    // C1: the turn rate never changes by more than a legacy facing turn of 180° starts with (6·Δ/T² = 1700°/s²)
+    let rate = 0;
+    let change = 0;
+    for (let k = 1; k * GRID_DT < plan.horizon; k++) {
+      const next = wrapA(rootAt(plan, k * GRID_DT).heading - rootAt(plan, (k - 1) * GRID_DT).heading) / GRID_DT / DEG;
+      change = Math.max(change, Math.abs(next - rate));
+      rate = next;
+    }
+    expect(change).toBeLessThan(((6 * 180) / 0.8 ** 2) * GRID_DT * 1.5);
+    expectClean(plan);
+  });
+
+  it('the heading waits for the feet: at most a hip turn ahead of them, with as many pairs as the turn needs, and the delay is reported', () => {
+    for (const [deg, pairs] of [
+      [50, 1],
+      [90, 2],
+      [150, 3],
+      [180, 4],
+    ] as const) {
+      const plan = synthetic(standing('turn', deg));
+      expect(plan.stances.filter((s) => s.kind === 'turn').length / 2, `${deg}°`).toBe(pairs);
+    }
+    const slow = synthetic(standing('turn', 180)).issues.find((i) => i.code === 'turn-slow')!;
+    expect(slow.value).toBeGreaterThan(90);
+    expect(slow.detail).toMatch(/behind its authored turn/);
+    expect(synthetic(standing('turn', 50)).issues).toEqual([]);
+  });
+
+  it('a turn inside the hip range keeps the authored heading and the feet stand still', () => {
+    const plan = synthetic(standing('stare', 15));
+    expect(plan.stances.every((s) => s.kind === 'stand')).toBe(true);
+    for (let t = 0; t < 2; t += 0.05) {
+      const u = Math.min(1, Math.max(0, (t - 0.5) / 0.8));
+      const w = Math.min(1, Math.max(0, (t - 0.5) / ACTION_BLEND));
+      const smooth = (x: number) => x * x * (3 - 2 * x);
+      expect(Math.abs(rootAt(plan, t).heading / DEG - 15 * smooth(u) * smooth(w))).toBeLessThan(1e-3);
+    }
+  });
+
+  it('hipTwist measures each planted leg on its own, only while it is planted', () => {
+    const plan = synthetic(standing('turn', 50));
+    const [L0, L1] = plan.stances.filter((s) => s.side === 'L');
+    const from = (t0: number, t1: number, deg: number) => hipTwist([L0, L1], () => deg * DEG, t0, t1).angle / DEG;
+    expect(from(0, L0.to, 40)).toBeCloseTo(40, 6);
+    expect(from(L1.hs, 6, 40)).toBeCloseTo(L1.footprint.yaw / DEG - 40, 6);
+    expect(from(L0.to + GRID_DT, L1.hs - GRID_DT, 40)).toBe(0);
   });
 });
 

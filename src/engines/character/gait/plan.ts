@@ -6,13 +6,14 @@
 import { DEG, GRID_DT, gridAt, gridCount, r6, unwrapNear } from './frame.js';
 import { placeFeet } from './floor.js';
 import { footPoseAt, isStandKind, type FootContext } from './foot.js';
+import { HIP_TWIST_MAX, hipTwist } from './heading.js';
 import { cadence, froudeSpeedLimit, PLAN_WALK } from './params.js';
 import { pathAt } from './path.js';
 import { buildPelvis, raisePushOff } from './pelvis.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import { facing, issueMovingTargets, turningActions } from './standing.js';
 import { addStance, footprintAt, issue, never, type Builder } from './steps.js';
-import { cycleOf, headingOf, pelvisInputs, planWalks, rootOf, type Draft, type WalkState } from './walks.js';
+import { cycleOf, headingOf, pelvisInputs, planWalks, rootOf, type Draft } from './walks.js';
 import {
   LOCOMOTION_VERSION,
   pointKey,
@@ -27,42 +28,10 @@ import {
   type ReachReport,
   type RootState,
   type RootTrack,
-  type Side,
   type V3,
 } from './types.js';
 
 export const DRAWERS: readonly Drawer[] = ['procedural', 'identity'];
-
-/** Twist (rad) beyond which a standing turn is reported as slow: the turn steps lag the legacy turn time. */
-const SLOW_TURN_TWIST = (PLAN_WALK.standTwistMax + 15) * DEG;
-
-/** 'turn-slow' warning: while standing, the root heading runs ahead of the planted feet by more than SLOW_TURN_TWIST. */
-function slowTurns(b: Builder, walks: readonly WalkState[], headingAt: (t: number) => number): void {
-  const walking = (t: number) => walks.some((w) => t >= w.start && t <= Math.max(w.profile.tRest, w.settle));
-  let worst = 0;
-  let at = 0;
-  for (let k = 0; k * GRID_DT <= b.horizon; k += 4) {
-    const t = k * GRID_DT;
-    if (walking(t)) continue;
-    const planted = (side: Side) => {
-      let yaw: number | null = null;
-      for (const s of b.stances) if (s.side === side && s.hs <= t && t <= s.to) yaw = s.footprint.yaw;
-      return yaw;
-    };
-    const l = planted('L');
-    const r = planted('R');
-    if (l === null || r === null) continue;
-    const h = headingAt(t);
-    const mean = (unwrapNear(l, h) + unwrapNear(r, h)) / 2;
-    const twist = Math.abs(h - mean);
-    if (twist > worst) {
-      worst = twist;
-      at = t;
-    }
-  }
-  if (worst > SLOW_TURN_TWIST)
-    issue(b, { code: 'turn-slow', t: at, detail: `at ${at.toFixed(2)}s the root heading runs ${(worst / DEG).toFixed(0)}° ahead of the planted feet (turn steps lag the turn)`, value: worst / DEG });
-}
 
 /** The locomotion plan of one character. */
 export function planCharacter(input: PlanInput): CharacterPlan {
@@ -94,11 +63,27 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   const turning = turningActions(input);
   issueMovingTargets(b, input, turning);
   const d: Draft = { input, b, turning, origin, walks: [], heading: [], planned: [] };
-  d.heading.push({ t0: -Infinity, fn: (t) => facing(input, turning, h0, t, 0, rootOf(d, t)) });
+  d.heading.push({
+    t0: -Infinity,
+    fn: facing(
+      input,
+      turning,
+      () => h0,
+      0,
+      (t) => rootOf(d, t),
+    ),
+  });
   planWalks(d, repair);
   const headingAt = (t: number) => headingOf(d, t);
   const rootAtT = (t: number) => rootOf(d, t);
-  slowTurns(b, d.walks, headingAt);
+  const twist = hipTwist(b.stances, headingAt, 0, input.horizon);
+  if (twist.angle > HIP_TWIST_MAX + 1e-6)
+    issue(b, {
+      code: 'hip-twist',
+      t: twist.t,
+      detail: `at ${twist.t.toFixed(2)}s the root heading is ${(twist.angle / DEG).toFixed(0)}° from a planted foot (a hip turns at most ${PLAN_WALK.hipTwistMax}°)`,
+      value: twist.angle / DEG,
+    });
   for (const a of placement.actions)
     if (a.clip !== 'walk') {
       const kind = a.clip === 'kneel' ? 'kneel' : a.clip === 'crouch-inspect' ? 'crouch' : a.clip === 'sit' ? 'seated' : 'acting';

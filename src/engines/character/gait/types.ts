@@ -247,7 +247,9 @@ export interface PlanIssue {
     | 'turn-slow'
     | 'moving-target'
     /** the floor under the whole sole is not level, or a swing cannot clear what is under it: the foot cannot be placed */
-    | 'uneven-floor';
+    | 'uneven-floor'
+    /** a planted foot is twisted more than hipTwistMax away from the root heading */
+    | 'hip-twist';
   t: number;
   detail: string;
   value: number;

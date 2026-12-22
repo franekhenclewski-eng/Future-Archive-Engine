@@ -7,7 +7,8 @@
  *            a foot that cannot be placed: a footprint or a swing over no floor, a level edge under a sole or in the
  *            way of a swing; a walk `end` the plan cannot meet; a walk that arrives after the shot ends
  *            where legacy arrived inside it; a root-turning action aimed at a moving target; a walk whose steps the
- *            legs cannot reach without crouching (a pelvis drop above maxDropFrac), or that no number of steps fits
+ *            legs cannot reach without crouching (a pelvis drop above maxDropFrac), or that no number of steps fits; a
+ *            heading further from a planted foot than the hip turns (hipTwistMax)
  *   warning  an arrival moved by more than one frame (no `end` given); a corner cut by more than 0.25 m; turn steps
  *            slower than the turn
  *   note     a cruise speed changed by more than 2 % to keep the authored arrival; `animation.contact` (ignored)
@@ -97,6 +98,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             break;
           case 'off-floor':
           case 'uneven-floor':
+          case 'hip-twist':
             push('error', `${cast}: ${iss.detail}`);
             break;
           case 'moving-target':

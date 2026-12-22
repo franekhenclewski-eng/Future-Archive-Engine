@@ -6,14 +6,19 @@
  * a lower cruise, down to arrivalScale[0] of the authored speed; and for a walk shorter than templateBelow a two- or
  * three-step template with longer ramps. The repair moves the arrival, which is published (arrivalShift). A leg that
  * cannot be repaired keeps its least bad solution and is a `reach` issue, which the validator turns into an error.
+ *
+ * The heading of a walk is the path tangent. It is blended in from the heading at the start, and turns toward facing
+ * targets over the last FACING_LEAD seconds, both only as fast as the planted feet allow (hipTwistMax): the start blend
+ * is lengthened, and the part of the final turn that the two closing steps cannot take is left to turn steps after them.
  */
-import { DEG, clamp, headingTo, smoother, unwrapNear } from './frame.js';
+import { DEG, clamp, headingTo, smoother, unwrapNear, wrap } from './frame.js';
 import type { FootContext } from './foot.js';
+import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
 import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params.js';
 import { cleanPolyline, cornerAngles, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
 import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { makeProfile, sAt, solveArrival, vAt, type SpeedProfile } from './profile.js';
-import { FACING_LEAD, facing, meanFootYaw, pairDuration, standingTurns, turnPair, turningActions } from './standing.js';
+import { FACING_LEAD, facing, meanFootYaw, stand, turnInPlace, turningActions } from './standing.js';
 import { fitSteps, issue, restore, scheduleWalk, snapshot, type Builder, type WalkPhase } from './steps.js';
 import { pointKey, type Drawer, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
 
@@ -31,12 +36,8 @@ export interface WalkState {
   firstSide: Side;
   /** the closing feet are flat */
   settle: number;
-}
-
-/** The root heading from t0 until the next piece. */
-export interface HeadingPiece {
-  t0: number;
-  fn: (t: number) => number;
+  /** the authored heading after the walk (facing targets) */
+  demand: (t: number) => number;
 }
 
 /** A plan while it is built: the feet (b), the root (origin and walks) and the heading (pieces). */
@@ -61,14 +62,7 @@ export function rootOf(d: Draft, t: number): V3 {
   return p;
 }
 
-export function headingOf(d: Draft, t: number): number {
-  let f = d.heading[0].fn;
-  for (const p of d.heading) {
-    if (p.t0 > t) break;
-    f = p.fn;
-  }
-  return f(t);
-}
+export const headingOf = (d: Draft, t: number): number => headingAt(d.heading, t);
 
 export function speedOf(d: Draft, t: number): number {
   for (const w of d.walks) if (t > w.profile.tGo && t < w.profile.tRest) return vAt(w.profile, t);
@@ -184,26 +178,21 @@ interface Leg {
   next: number;
 }
 
-/** Plan one leg from standing at leg.points[0]; returns when its closing feet are flat. */
-function planLeg(d: Draft, leg: Leg, repair: boolean): number {
+/**
+ * Plan one leg from standing at leg.points[0]. `stepped`: turn onto the path with turn steps also below maxTurnInPlace
+ * (the start blend alone would twist the trailing leg too far).
+ */
+function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
   const { b } = d;
   const L = b.L;
   const pos = leg.points[0];
+  const standing = snapshot(b);
+  const standingPieces = d.heading.length;
   // the start turn: turn steps in place when the path starts more than maxTurnInPlace away from the feet
-  const hStart = headingOf(d, leg.start);
-  const feetYaw = meanFootYaw(b, hStart);
+  const feetYaw = meanFootYaw(b, headingOf(d, leg.start));
   const hp = unwrapNear(headingTo(pos, leg.points[1]), feetYaw);
-  const delta = hp - feetYaw;
-  let startTurn = 0;
-  if (Math.abs(delta) > PLAN_WALK.maxTurnInPlace * DEG) {
-    const nPairs = Math.ceil(Math.abs(delta) / (PLAN_WALK.maxTurnInPlace * DEG));
-    const dur = pairDuration(b);
-    for (let k = 1; k <= nPairs; k++) turnPair(b, pos, leg.start + (k - 1) * dur, feetYaw + (delta * k) / nPairs);
-    startTurn = nPairs * dur;
-    const hT = unwrapNear(hp, hStart);
-    d.heading.push({ t0: leg.start, fn: (t) => hStart + (hT - hStart) * smoother((t - leg.start) / startTurn) });
-  }
-  const tGo = leg.start + startTurn;
+  const turn = stepped || Math.abs(hp - feetYaw) > PLAN_WALK.maxTurnInPlace * DEG;
+  const tGo = turn ? turnInPlace(b, d.heading, pos, leg.start, hp) : leg.start;
   const vTop = froudeSpeedLimit(L);
   const v = clamp(leg.authoredSpeed, PLAN_WALK.minSpeed, vTop);
   const pathOf = (cruise: number) => filletPath(leg.points, stepLength(cruise, L) / (PLAN_WALK.maxTurnWalking * DEG), pos[1], L);
@@ -243,7 +232,13 @@ function planLeg(d: Draft, leg: Leg, repair: boolean): number {
     }
     const kappaOut = Math.max(0, kMin - c.kappa, c.kappa - kMax);
     if (kappaOut > 1e-9 && best) continue;
-    walkLeg(d, leg, c);
+    if (!walkLeg(d, leg, c) && !stepped && !turn) {
+      // no start blend is slow enough for the trailing foot: turn steps first
+      undo();
+      restore(b, standing);
+      d.heading.length = standingPieces;
+      return planLeg(d, leg, repair, true);
+    }
     const settle = d.walks[d.walks.length - 1].settle;
     drop = dropOver(d, leg.start, settle, 4);
     if (kappaOut <= 1e-9 && drop <= PLAN_WALK.maxDropFrac) drop = dropOver(d, leg.start, settle, 1);
@@ -304,7 +299,7 @@ function planLeg(d: Draft, leg: Leg, repair: boolean): number {
     arrivalShift: shift,
     cruise,
     cruiseRatio: cruise / leg.authoredSpeed,
-    startTurn,
+    startTurn: tGo - leg.start,
     path: path.pieces,
     cornerCutMax: path.cornerCutMax,
     accel: profile.Ta,
@@ -320,21 +315,68 @@ function planLeg(d: Draft, leg: Leg, repair: boolean): number {
     reachDrop: drop,
   });
   b.windows.push({ t0: leg.start, t1: profile.tRest, kind: 'walk' });
-  return ws.settle;
 }
 
-/** Add one solution of a leg to the draft: its root, heading, footprints and stances. */
-function walkLeg(d: Draft, leg: Leg, c: Candidate): void {
+/** Longest start blend (× the acceleration ramp), its step, and the walk-end turn the two closing steps can take (rad). */
+const MAX_BLEND = 2.5;
+const BLEND_STEP = 1.15;
+const CLOSING_TURN = 2 * PLAN_WALK.maxTurnWalking * DEG;
+/** The closing feet are flat about this long after the root rests (s). */
+const CLOSING_TIME = 0.2;
+
+/**
+ * Add one solution of a leg to the draft: its root, heading, footprints and stances. The start blend and the walk-end
+ * turn are slowed until every planted leg stays within hipTwistMax; false when the start blend cannot be slow enough.
+ */
+function walkLeg(d: Draft, leg: Leg, c: Candidate): boolean {
+  const { b } = d;
+  const { tGo, tRest, Ta } = c.profile;
+  const before = snapshot(b);
+  const pieces = d.heading.length;
+  const gate = tRest - FACING_LEAD;
+  const hGo = headingOf(d, tGo);
+  const near = twistFrom(b, hGo);
+  // a heading that still turns near the limit stops sooner
+  const carry = Math.abs(headingRate(d.heading, tGo)) * CARRY;
+  const tau = FOLLOW_TIMES.find((x) => near + carry * x <= HIP_TWIST_PLAN) ?? FOLLOW_TIMES[FOLLOW_TIMES.length - 1];
+  let blend = Ta;
+  let closing = CLOSING_TURN;
+  for (;;) {
+    layLeg(d, leg, c, blend, tau, closing);
+    const ws = d.walks[d.walks.length - 1];
+    // at the end also where the heading comes to rest if it does not go on turning
+    const rest = carriedTo((t) => headingOf(d, t), ws.settle);
+    const late = hipTwist(b.stances, (t) => headingOf(d, t), Math.max(tGo, gate), ws.settle).angle > HIP_TWIST_PLAN || twistFrom(b, rest) > HIP_TWIST_PLAN;
+    const early = hipTwist(b.stances, (t) => headingOf(d, t), tGo, Math.max(tGo, gate)).angle > HIP_TWIST_PLAN;
+    const slower = Math.min(blend * BLEND_STEP, Ta * MAX_BLEND, tRest - tGo);
+    if (late && closing > 10 * DEG) closing *= 0.8;
+    else if ((early || late) && slower > blend + 1e-6) blend = slower;
+    else return !early && !late;
+    restore(b, before);
+    d.heading.length = pieces;
+    d.walks.pop();
+  }
+}
+
+/** The larger angle (rad) between a heading and the two latest footprints. */
+function twistFrom(b: Builder, heading: number): number {
+  return Math.max(...(['L', 'R'] as const).map((s) => Math.abs(wrap(heading - b.stances[b.last[s]].footprint.yaw))));
+}
+
+/** One solution with a start blend of `blend` seconds, the start's rate fading over `tau`, and at most `closing` rad of facing turn in the closing steps. */
+function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, closing: number): void {
   const { b, input, turning } = d;
   const { profile, path } = c;
-  const { tGo } = profile;
-  // heading while walking: path tangent, blended in from the heading at t_go over the acceleration ramp, turning
-  // toward facing targets over the last FACING_LEAD seconds
+  const { tGo, tRest } = profile;
   const hGo = headingOf(d, tGo);
+  const rate = headingRate(d.heading, tGo);
   const tan = tangentAlong(path.pieces, hGo);
   const off0 = hGo - tan(0);
-  const gate = profile.tRest - FACING_LEAD;
-  const base = (t: number) => tan(sAt(profile, t)) + off0 * (1 - smoother((t - tGo) / Math.max(profile.Ta, 1e-6)));
+  const gate = tRest - FACING_LEAD;
+  const base = (t: number) => {
+    const u = (t - tGo) / Math.max(blend, 1e-6);
+    return tan(sAt(profile, t)) + off0 * (1 - smoother(u)) + rate * tau * release((t - tGo) / tau);
+  };
   const ds = doubleSupport(c.cruise, b.L);
   // the first swing foot: the side the path first turns toward, else the side of the start offset, else L
   const firstArc = path.pieces.find((p) => p.kind === 'arc');
@@ -348,27 +390,38 @@ function walkLeg(d: Draft, leg: Leg, c: Candidate): void {
     phase: undefined as unknown as WalkPhase,
     ds,
     firstSide: turnSign < 0 ? 'R' : 'L',
-    settle: profile.tRest,
+    settle: tRest,
+    demand: base,
   };
   d.walks.push(ws);
-  d.heading.push({ t0: tGo, fn: (t) => (t >= gate ? facing(input, turning, base(t), t, gate, rootOf(d, t)) : base(t)) });
-  const endBase = base(profile.tRest);
-  d.heading.push({ t0: profile.tRest, fn: (t) => facing(input, turning, endBase, t, gate, ws.to) });
-  const finalYaw = headingOf(d, Math.min(profile.tRest + 1.2, Math.max(profile.tRest, leg.last ? leg.next : profile.tRest)));
+  // the closing feet are for the heading at the end of the standing after them (at least until they are flat, at most 1.2 s)
+  const tFree = leg.last ? Math.min(tRest + 1.2, Math.max(tRest + CLOSING_TIME, leg.next)) : tRest;
+  let heading = base;
+  if (leg.last) {
+    // the facing turn of the last FACING_LEAD seconds, scaled to what the closing steps can take
+    const faced = facing(input, turning, base, gate, (t) => rootOf(d, t));
+    let most = 0;
+    for (let t = Math.max(gate, tGo); t <= tFree; t += 1 / 60) most = Math.max(most, Math.abs(faced(t) - base(t)));
+    const share = most > closing ? closing / most : 1;
+    heading = share === 1 ? faced : (t) => base(t) + (faced(t) - base(t)) * share;
+    ws.demand = faced;
+  }
+  d.heading.push({ t0: tGo, fn: heading });
+  const finalYaw = headingOf(d, tFree);
   const fit = fitSteps(profile, c.cruise, ds, b.L);
   ws.phase = scheduleWalk(b, { pieces: path.pieces, profile, ds, firstSide: ws.firstSide, heading: (t) => headingOf(d, t), finalYaw }, fit, c.steps);
   // the walk has settled once the closing feet are flat (they land after the root rests: CLOSING_LEAD < 0)
-  ws.settle = Math.max(profile.tRest, ...b.stances.slice(-2).map((s) => s.ff));
+  ws.settle = Math.max(tRest, ...b.stances.slice(-2).map((s) => s.ff));
 }
 
 /** All walks of the placement and the standing turns between and after them. */
 export function planWalks(d: Draft, repair: boolean): void {
   const { input, b } = d;
   const walksIn = input.placement.actions.filter((a) => a.clip === 'walk' && a.path?.length).sort((p, q) => p.start - q.start);
-  const headingAt = (t: number) => headingOf(d, t);
   const vTop = froudeSpeedLimit(b.L);
   let pos = d.origin;
   let cursor = 0;
+  let demand = d.heading[0].fn;
   for (const w of walksIn) {
     const speed = (w.speed ?? PLAN_DEFAULT_WALK_SPEED) * input.castDef.gait;
     if (speed < PLAN_WALK.minSpeed - 1e-9 || speed > vTop + 1e-9)
@@ -383,10 +436,13 @@ export function planWalks(d: Draft, repair: boolean): void {
       const start = i === 0 ? Math.max(w.start, cursor) : cursor;
       const points = pts.map((p) => [p[0], pos[1], p[2]] as V3);
       points[0] = pos;
-      standingTurns(b, pos, cursor, start, headingAt);
-      cursor = planLeg(d, { points, walkStart: w.start, legacyLength, authoredSpeed: speed, arrival, last: i === legs.length - 1, start, next }, repair);
-      pos = d.walks[d.walks.length - 1].to;
+      stand(b, d.heading, pos, cursor, start, false, demand);
+      planLeg(d, { points, walkStart: w.start, legacyLength, authoredSpeed: speed, arrival, last: i === legs.length - 1, start, next }, repair);
+      const ws = d.walks[d.walks.length - 1];
+      cursor = ws.settle;
+      pos = ws.to;
+      demand = ws.demand;
     });
   }
-  standingTurns(b, pos, cursor, input.horizon, headingAt);
+  stand(b, d.heading, pos, cursor, input.horizon, true, demand);
 }
