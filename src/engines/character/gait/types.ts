@@ -49,6 +49,8 @@ export interface LegGeometry {
   hipHalfWidth: number;
   thigh: number;
   shin: number;
+  /** the front of the bent knee from the knee joint (m), as drawn: a kneeling knee joint is this high over the floor */
+  knee?: number;
 }
 
 /** Sole frame of the rest foot, metres; points are [z, y] pairs (x = 0). */
@@ -150,11 +152,17 @@ export interface Stance {
   next: number | null;
   /** swing into this stance: clearance (m), raised as far as the floor under the swing needs, and the highest floor under it (m) */
   swing?: { clearance: number; floorMax: number };
-  /**
-   * heel raised about the MTP line while planted (crouch or kneel on the toes): pitch (rad, > 0 = heel up) reached at
-   * t1, held to t2, released by t3. The toe segment stays planted.
-   */
-  raise?: { t0: number; t1: number; t2: number; t3: number; pitch: number };
+  /** heel raised about the MTP line while planted (a crouch, or a kneel on the toes): foot.ts poses it, so both renderers draw it */
+  raise?: HeelRaise[];
+}
+
+/** The heel rises from t0 to `pitch` (rad, > 0 = heel up) at t1, holds it to t2 and is down at t3; the toe segment stays planted. */
+export interface HeelRaise {
+  t0: number;
+  t1: number;
+  t2: number;
+  t3: number;
+  pitch: number;
 }
 
 export interface ContactWindow {
@@ -265,7 +273,11 @@ export interface PlanIssue {
     | 'hip-twist'
     /** a change of speed (`pace`) had to move away from its path point (value: metres), or there is no room for it */
     | 'pace-shift'
-    | 'pace-room';
+    | 'pace-room'
+    /** a kneel or crouch that begins before the character stands, or lasts into its next walk (value: seconds) */
+    | 'acting-walk'
+    /** the body moves back over its heels and no level floor behind it takes a balance step (value: metres) */
+    | 'no-balance';
   t: number;
   detail: string;
   value: number;

@@ -10,6 +10,7 @@
  */
 import { DEG, GRID_DT, dist3, fwd, gridCount, leftOf, originAboutPivot, pitchPoint, r6, smoother, worldOf } from './frame.js';
 import { footPoseAt, type FootContext } from './foot.js';
+import { KNEE_CAP } from '../body-geometry.js';
 import { LEG_REACH, PELVIS_DROP_WINDOW, PLAN_WALK } from './params.js';
 import type { Builder } from './steps.js';
 import type { DrawerGeometry, PelvisCurve, PelvisEnvelope, Side, V3 } from './types.js';
@@ -31,6 +32,17 @@ export interface PelvisInputs {
   speed: (t: number) => number;
   cycle: (t: number) => CycleState | null;
   acting: PelvisEnvelope;
+  kneels?: Kneel[];
+}
+
+/** A kneel (acting.ts): while it holds, the pelvis is `back` behind the root and as high as the kneeling knee needs. */
+export interface Kneel {
+  /** the side whose knee is on the floor, and a time at which the pose is complete */
+  side: Side;
+  full: number;
+  back: number;
+  /** share of the pose at time t */
+  weight: (t: number) => number;
 }
 
 export interface PelvisResult {
@@ -43,13 +55,36 @@ export interface PelvisResult {
 /** Leg reach used to build the pelvis (a hair inside LEG_REACH so that interpolation between grid points stays inside). */
 export const buildReach = (leg: DrawerGeometry['leg']): number => LEG_REACH * (leg.thigh + leg.shin) * (1 - 2e-4);
 
-function envAt(e: PelvisEnvelope, ch: 'drop' | 'back' | 'side' | 'bob', t: number): number {
+export function envAt(e: PelvisEnvelope, ch: 'drop' | 'back' | 'side' | 'bob', t: number): number {
   const a = e[ch];
   if (!a.length) return 0;
   const x = Math.min(Math.max((t - e.t0) / e.dt, 0), a.length - 1);
   const i = Math.min(Math.floor(x), a.length - 2);
   if (i < 0) return a[0];
   return a[i] + (a[i + 1] - a[i]) * (x - i);
+}
+
+/** Hip-centre height of a character standing on footprints at ± `halfWidth`: the rest height, as far as the legs reach. */
+export function standingHeight(geo: DrawerGeometry, halfWidth: number, reach = buildReach(geo.leg)): number {
+  const lateral = Math.abs(geo.leg.hipHalfWidth - halfWidth);
+  return Math.min(geo.leg.hipHeight, geo.foot.ankle + Math.sqrt(Math.max(0, reach * reach - lateral * lateral))) - 0.003;
+}
+
+/** Height of the knee joint over the floor when the character kneels on it (m). */
+export const kneeHeight = (leg: DrawerGeometry['leg'], H: number): number => leg.knee ?? KNEE_CAP * H;
+
+/** The knee joint of a leg from `hip` to `ankle`, bent toward the foot's forward direction, as both renderers solve it (runtime/legs.ts, legs.py). */
+export function kneeOf(hip: V3, ankle: V3, footYaw: number, thigh: number, shin: number): V3 {
+  const D = dist3(hip, ankle);
+  const d = Math.min(Math.max(D, Math.abs(thigh - shin) + 1e-9), thigh + shin);
+  const w: V3 = [(ankle[0] - hip[0]) / D, (ankle[1] - hip[1]) / D, (ankle[2] - hip[2]) / D];
+  const f = fwd(footYaw);
+  const along = f[0] * w[0] + f[2] * w[2];
+  const n: V3 = [f[0] - along * w[0], -along * w[1], f[2] - along * w[2]];
+  const len = Math.hypot(...n);
+  const cos = Math.min(1, Math.max(-1, (thigh * thigh + d * d - shin * shin) / (2 * thigh * d)));
+  const sin = Math.sqrt(1 - cos * cos);
+  return [0, 1, 2].map((i) => hip[i] + thigh * (cos * w[i] + (sin * n[i]) / len)) as V3;
 }
 
 /** World positions of the two hip joints for a hip centre, heading, pelvis yaw and list. */
@@ -70,12 +105,11 @@ export function hipJoints(centre: V3, heading: number, yaw: number, list: number
  */
 export function raisePushOff(b: Builder, geo: DrawerGeometry, headingAt: (t: number) => number, rootAtT: (t: number) => V3): number[] {
   const reach = buildReach(geo.leg) * 0.999;
-  const lateral = Math.abs(geo.leg.hipHalfWidth - b.hw);
-  const h0 = Math.min(geo.leg.hipHeight, geo.foot.ankle + Math.sqrt(Math.max(0, reach * reach - lateral * lateral))) - 0.003;
+  const h0 = standingHeight(geo, b.hw, reach);
   return b.toeOff.map((base, i) => {
     const st = b.stances[i];
     // (from one turn step to the next the foot is lifted flat; the last one pushes off into the walk like any other)
-    if (base <= 0 || st.next === null || (st.kind === 'turn' && b.stances[st.next].kind === 'turn')) return base;
+    if (base <= 0 || st.next === null || st.contact === 'toes' || (st.kind === 'turn' && b.stances[st.next].kind === 'turn')) return base;
     const root = rootAtT(st.to);
     const hips = hipJoints([root[0], root[1] + h0, root[2]], headingAt(st.to), 0, 0, geo.leg.hipHalfWidth);
     const hip = hips[st.side];
@@ -113,10 +147,9 @@ interface HipState {
 }
 
 /** The hips at time t (heading h): where the gait and the acting want them and how high the legs let them be. */
-function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t: number, h: number): HipState {
+function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t: number, h: number, falls: readonly number[] = []): HipState {
   const reach = buildReach(geo.leg);
-  const lateral = Math.abs(geo.leg.hipHalfWidth - inp.stanceHalfWidth);
-  const h0 = Math.min(geo.leg.hipHeight, geo.foot.ankle + Math.sqrt(Math.max(0, reach * reach - lateral * lateral))) - 0.003;
+  const h0 = standingHeight(geo, inp.stanceHalfWidth);
   const root = inp.root(t);
   const w = smoother(inp.speed(t) / 0.5);
   const cy = inp.cycle(t);
@@ -124,13 +157,18 @@ function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t
   const sway = cy ? ((PLAN_WALK.sway * inp.L) / 2) * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
   const yaw = cy ? (PLAN_WALK.pelvisRotation / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiRightHS)) : 0;
   const list = cy ? (PLAN_WALK.pelvisList / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
-  const back = envAt(inp.acting, 'back', t);
+  let back = envAt(inp.acting, 'back', t);
+  let fall = 0;
+  inp.kneels?.forEach((k, i) => {
+    back += k.back * k.weight(t);
+    fall += (falls[i] ?? 0) * k.weight(t);
+  });
   const side = envAt(inp.acting, 'side', t) + sway;
   const F = fwd(h);
   const Lv = leftOf(h);
   const ox = -F[0] * back + Lv[0] * side;
   const oz = -F[2] * back + Lv[2] * side;
-  const want = h0 + bob - envAt(inp.acting, 'drop', t) + envAt(inp.acting, 'bob', t);
+  const want = h0 + bob - envAt(inp.acting, 'drop', t) + envAt(inp.acting, 'bob', t) - fall;
   const ankles: Record<Side, V3> = { L: footPoseAt(feet, 'L', t).ankleTarget, R: footPoseAt(feet, 'R', t).ankleTarget };
   const hips = hipJoints([root[0] + ox, 0, root[2] + oz], h, yaw, list, geo.leg.hipHalfWidth);
   let reachable = Infinity;
@@ -142,6 +180,28 @@ function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t
     reachable = Math.min(reachable, a[1] - root[1] + (horiz >= reach ? 0 : Math.sqrt(reach * reach - horiz * horiz)) - hips[s][1]);
   }
   return { ox, oz, yaw, list, want, reachable, beyond, ankles };
+}
+
+/** How much lower than its clip the pelvis of this drawer must be for its kneeling knee to rest on the floor (m; < 0: higher). */
+function kneelFall(k: Kneel, inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, H: number): number {
+  const heading = inp.heading(k.full);
+  const s = hipStateAt(inp, geo, feet, k.full, heading);
+  const root = inp.root(k.full);
+  const foot = footPoseAt(feet, k.side, k.full);
+  const footYaw = feet.stances[foot.stance!].footprint.yaw;
+  const over = (y: number): number => {
+    const hip = hipJoints([root[0] + s.ox, root[1] + y, root[2] + s.oz], heading, s.yaw, s.list, geo.leg.hipHalfWidth)[k.side];
+    return kneeOf(hip, foot.ankleTarget, footYaw, geo.leg.thigh, geo.leg.shin)[1] - root[1] - kneeHeight(geo.leg, H);
+  };
+  let hi = s.want + 0.2;
+  while (hi > 0.05 && over(hi - 0.01) > 0) hi -= 0.01;
+  let lo = hi - 0.01;
+  for (let i = 0; i < 30; i++) {
+    const m = (lo + hi) / 2;
+    if (over(m) > 0) hi = m;
+    else lo = m;
+  }
+  return s.want - hi;
 }
 
 /**
@@ -157,8 +217,9 @@ export function reachDrop(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCont
   return drop;
 }
 
-export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext): PelvisResult {
+export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, height: number): PelvisResult {
   const n = gridCount(inp.horizon);
+  const falls = inp.kneels?.map((k) => kneelFall(k, inp, geo, feet, height)) ?? [];
   const x: number[] = [];
   const y: number[] = [];
   const z: number[] = [];
@@ -170,7 +231,7 @@ export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCo
   const unreachable: number[] = [];
   for (let i = 0; i < n; i++) {
     const t = i * GRID_DT;
-    const s = hipStateAt(inp, geo, feet, t, inp.heading(t));
+    const s = hipStateAt(inp, geo, feet, t, inp.heading(t), falls);
     if (s.beyond) unreachable.push(t);
     x.push(s.ox);
     z.push(s.oz);

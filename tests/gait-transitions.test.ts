@@ -4,19 +4,26 @@
  * heading's rate have no steps, every planted foot is fixed, and the six contact metrics hold.
  */
 import fs from 'node:fs';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { measureFootContact } from '../src/engines/character/contact-metrics.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { makeProfile, sAt, vAt } from '../src/engines/character/gait/profile.js';
-import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, stepLength, type CharacterPlan, type Drawer, type V3 } from '../src/engines/character/gait/index.js';
+import { MAX_DORSIFLEXION, supportMargin } from '../src/engines/character/gait/acting.js';
+import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, sampleAt, stepLength, type CharacterPlan, type Drawer, type MeasuredLeg, type V3 } from '../src/engines/character/gait/index.js';
+import { hipJoints, kneeOf } from '../src/engines/character/gait/pelvis.js';
+import { characters } from '../src/engines/character/characters.js';
 import { planShot } from '../src/engines/character/locomotion-shot.js';
+import { referenceMeasurements } from '../src/engines/character/measurements.js';
+import { actingEnvelope } from '../src/engines/character/runtime/acting-pelvis.js';
+import { solveLeg } from '../src/engines/character/runtime/legs.js';
 import { planSample, planSamples, synthetic, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
 const DRAWERS: Drawer[] = ['procedural', 'identity'];
 
-/** The six owner metrics on the plan's own foot, both drawers. */
-function expectClean(plan: CharacterPlan) {
+/** The six owner metrics on the plan's own foot, both drawers; `mm`: how flat the drawn sole itself is. */
+function expectClean(plan: CharacterPlan, mm = 1e-3) {
   for (const d of DRAWERS) {
     const r = measureFootContact({
       samples: planSamples(plan, 60, d),
@@ -25,7 +32,7 @@ function expectClean(plan: CharacterPlan) {
       fps: 60,
       resample: (t) => [planSample(plan, t, -1, d)],
     });
-    expect({ drift: r.drift.max < 1e-3, lift: r.lift.max < 1e-3, penetration: r.penetration.max < 1e-3, ik: r.ikError.max < 1e-3 }, d).toEqual({
+    expect({ drift: r.drift.max < 1e-3, lift: r.lift.max < mm, penetration: r.penetration.max < mm, ik: r.ikError.max < 1e-3 }, d).toEqual({
       drift: true,
       lift: true,
       penetration: true,
@@ -391,5 +398,245 @@ describe('starting off the heading', () => {
     expect(turned.issues.map((i) => i.code)).not.toContain('reach');
     expect(turned.walks[0].reachDrop!).toBeLessThanOrEqual(walk(0).walks[0].reachDrop! + 0.002);
     expect(twist(turned)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+  });
+});
+
+/** The hip centre of a drawer at t, and the footprints of the feet on the floor. */
+function stanceAt(plan: CharacterPlan, t: number, d: Drawer) {
+  const s = sampleAt(plan, t, d);
+  const hips: V3 = [0, 1, 2].map((i) => s.root[i] + s.pelvis.offset[i]) as V3;
+  return { s, hips, prints: (['L', 'R'] as const).flatMap((k) => (s.feet[k].stance === null ? [] : [plan.stances[s.feet[k].stance!].footprint])) };
+}
+
+/** How far (m) the hip centre is inside the support of the planted feet at t (< 0: outside). */
+const margin = (plan: CharacterPlan, t: number, d: Drawer): number => {
+  const { hips, prints } = stanceAt(plan, t, d);
+  return supportMargin(prints, plan.drawers[d].foot, hips);
+};
+
+describe('a body that moves off its feet', () => {
+  const planOf = (id: string, shot: string) => {
+    const spec = parseProductionSpec(SPECS.find((s) => s.id === id)!);
+    const i = spec.shots.findIndex((s) => s.id === shot);
+    return { shot: spec.shots[i], plans: Object.values(planShot(spec, i, { pins: [] }).plans) };
+  };
+
+  // regression: a recoil carries the hips 0.2 of the height back while both feet stood still, 276 to 294 mm behind the heels
+  it.each([
+    ['archive-001-the-last-signal', 'S09'],
+    ['archive-002-the-unsent-reply', 'S08'],
+    ['archive-003-the-third-signature', 'S08'],
+  ])('%s %s: 0.35 s after each recoil the hips are over the feet again, and stay there', (id, shot) => {
+    const { shot: s, plans } = planOf(id, shot);
+    expect(plans).toHaveLength(2);
+    for (const p of plans) {
+      const recoil = s.characters.find((c) => c.cast === p.cast)!.actions.find((a) => a.clip === 'recoil')!;
+      for (const d of DRAWERS) for (let t = recoil.start + 0.35; t < s.duration; t += 1 / 60) expect(margin(p, t, d), `${p.cast} ${d} ${t.toFixed(2)}s`).toBeGreaterThan(0.015);
+      const steps = p.stances.filter((x) => x.kind === 'balance');
+      expect(steps.map((x) => [x.side, x.reason])).toEqual([['R', 'authored-step']]);
+      expect(steps[0].hs).toBeLessThan(recoil.start + 0.35);
+      expect(p.issues).toEqual([]);
+      expectClean(p);
+    }
+  });
+
+  it('a startle that stays over the heels takes no step (ARCHIVE 002 S07)', () => {
+    const { plans } = planOf('archive-002-the-unsent-reply', 'S07');
+    expect(plans.flatMap((p) => p.stances.map((s) => s.kind))).toEqual(plans.flatMap(() => ['stand', 'stand']));
+  });
+
+  const acted = (actions: SyntheticOpts['actions'], extra: Partial<SyntheticOpts> = {}): SyntheticOpts => {
+    const horizon = extra.horizon ?? 8;
+    return { actions, horizon, acting: actingEnvelope(actions, horizon, extra.height ?? 1.75, 0.3), ...extra };
+  };
+
+  it('the foot returns when the body comes forward again', () => {
+    const plan = synthetic(acted([{ clip: 'recoil', start: 1, end: 4 }]));
+    expect(plan.issues).toEqual([]);
+    const [out, back, ...more] = plan.stances.filter((s) => s.kind === 'balance');
+    expect(more).toEqual([]);
+    expect(out.footprint.origin[2]).toBeLessThan(-0.35);
+    expect(back.footprint.origin[2]).toBeCloseTo(0, 6);
+    expect(back.hs).toBeLessThan(4.5);
+    for (const t of [0.5, 1.35, 2, 3.5, 5]) expect(margin(plan, t, 'procedural'), `${t}s`).toBeGreaterThan(0.015);
+    expect(plan.stances.filter((s) => s.side === 'L')).toHaveLength(1); // the other foot never moves
+    expectClean(plan);
+  });
+
+  it.each([60, -96, 134])('a recoil with a turn of %s°: the turn steps keep one foot back under the hips', (deg) => {
+    const plan = synthetic(acted([{ clip: 'recoil', start: 0.6, target: [2 * Math.sin(deg * DEG), 1.5, 2 * Math.cos(deg * DEG)] }]));
+    expect(rootAt(plan, 7).heading / DEG).toBeCloseTo(deg, 3);
+    for (const d of DRAWERS) for (const t of [0.95, 7]) expect(margin(plan, t, d), `${d} ${t}s`).toBeGreaterThan(0.015);
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP);
+    expectClean(plan);
+  });
+
+  it('a walk out of a recoil begins with the foot that stands behind', () => {
+    for (const side of [1, -1]) {
+      const plan = synthetic(acted([{ clip: 'recoil', start: 0.5, end: 2.2 }, { clip: 'walk', start: 2.1, speed: 1, path: [[0.8 * side, 0, 2.5]] } as SyntheticOpts['actions'][number]]));
+      expect(plan.stances.find((s) => s.kind === 'start')!.side).toBe('R');
+      expect(plan.issues.map((i) => i.code).filter((c) => c !== 'arrival-shift')).toEqual([]);
+      expectClean(plan);
+    }
+  });
+
+  it('without floor behind the character it is reported, never silent, and the feet stay', () => {
+    const plan = synthetic(acted([{ clip: 'recoil', start: 1 }], { floor: (_x, z) => ({ y: z < -0.3 ? null : 0, level: 'floor', single: true }) }));
+    expect(plan.issues.map((i) => i.code)).toEqual(['no-balance']);
+    expect(plan.stances).toHaveLength(2);
+  });
+});
+
+/** The knee joint of a drawer's leg at t, as both renderers solve it, and the dorsiflexion of its ankle (°). */
+function legAt(plan: CharacterPlan, t: number, d: Drawer, side: 'L' | 'R') {
+  const { s, hips } = stanceAt(plan, t, d);
+  const g = plan.drawers[d];
+  const foot = s.feet[side];
+  const [x, y, z, w] = foot.sole.quat;
+  const f: V3 = [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)];
+  const yaw = Math.atan2(f[0], f[2]);
+  const knee = kneeOf(hipJoints(hips, s.heading, s.pelvis.yaw, s.pelvis.list, g.leg.hipHalfWidth)[side], foot.ankleTarget, yaw, g.leg.thigh, g.leg.shin);
+  const u = [0, 1, 2].map((i) => knee[i] - foot.ankleTarget[i]);
+  const pitch = Math.atan2(f[1], Math.hypot(f[0], f[2])) / DEG;
+  return { knee, pitch, bend: Math.atan2(u[0] * Math.sin(yaw) + u[2] * Math.cos(yaw), u[1]) / DEG + pitch, foot };
+}
+
+describe('kneeling and crouching', () => {
+  // the measured legs and feet of the identities (measurements.json), and the procedural body
+  const bodies = ['procedural', 'researcher-hb04', 'operator-ops11', 'security-sec02'];
+  const plan = (body: string, actions: SyntheticOpts['actions'], horizon = 6): CharacterPlan => {
+    const def = characters[body];
+    const height = def?.height ?? 1.75;
+    const m = def && referenceMeasurements(def)!;
+    const { ankleSole, ...foot } = m?.foot ?? { ankleSole: 0 };
+    const identity = m && ({ hipHeight: m.hipHeight, hipHalfWidth: m.hipHalfWidth, thigh: m.thigh, shin: m.shin, ankleHeight: ankleSole, foot: { ...foot, ankle: ankleSole } } as MeasuredLeg);
+    return synthetic({ actions, height, horizon, identity, acting: actingEnvelope(actions, horizon, height, 0.3) });
+  };
+  /** ball and tip of a measured foot stand up to 0.2 mm over its heel (measurements.json) */
+  const SOLE = 0.25;
+  const KNEEL: SyntheticOpts['actions'] = [{ clip: 'kneel', start: 0.5, end: 4 }];
+  const CROUCH: SyntheticOpts['actions'] = [{ clip: 'crouch-inspect', start: 0.5, end: 4 }];
+
+  // regression: both soles stayed flat and side by side, the knee joint 0.28 m over the floor and both ankles bent by 62°
+  it.each(bodies)('%s kneels: the rear foot steps back onto its toes, its knee rests on the floor, the front foot stays flat', (body) => {
+    const p = plan(body, KNEEL);
+    expect(p.issues).toEqual([]);
+    expect(p.stances.map((s) => `${s.kind} ${s.side}${s.contact === 'toes' ? ' toes' : ''}`)).toEqual(['stand L', 'stand R', 'kneel R toes', 'balance R']);
+    expect(p.stances[2].reason).toBe('kneel-transition');
+    for (const d of DRAWERS) {
+      const floorKnee = p.drawers[d].leg.knee!;
+      for (let t = 1; t <= 3.5; t += 0.05) {
+        const rear = legAt(p, t, d, 'R');
+        const front = legAt(p, t, d, 'L');
+        expect(Math.abs(rear.knee[1] - floorKnee), `${d} knee ${t.toFixed(2)}s`).toBeLessThan(0.005);
+        expect(rear.pitch).toBeLessThan(-45);
+        expect(rear.foot.toe / DEG).toBeCloseTo(-rear.pitch, 3);
+        expect(front.pitch).toBeCloseTo(0, 6);
+        expect(front.bend).toBeLessThan(MAX_DORSIFLEXION);
+      }
+      // on the way down and up the knee never goes through the floor
+      for (let t = 0; t <= 6; t += GRID_DT) expect(legAt(p, t, d, 'R').knee[1], `${d} ${t.toFixed(2)}s`).toBeGreaterThan(floorKnee - 0.002);
+    }
+    expectClean(p, SOLE);
+  });
+
+  it.each(bodies)('%s crouches: both heels rise so that no ankle bends beyond its limit, and come down again', (body) => {
+    const p = plan(body, CROUCH);
+    expect(p.issues).toEqual([]);
+    expect(p.stances).toHaveLength(2);
+    for (const d of DRAWERS)
+      for (const side of ['L', 'R'] as const) {
+        for (let t = 0; t <= 6; t += 1 / 60) expect(legAt(p, t, d, side).bend, `${d} ${side} ${t.toFixed(2)}s`).toBeLessThan(MAX_DORSIFLEXION + 1);
+        expect(legAt(p, 2, d, side).pitch).toBeLessThan(-10);
+        expect(legAt(p, 0.5, d, side).pitch).toBeCloseTo(0, 6);
+        expect(legAt(p, 4.01, d, side).pitch).toBeCloseTo(0, 6);
+      }
+    // the schedule lists the points that hold: the heel is off the floor on purpose while it is up
+    const raised = contactSchedule(p).windows.filter((w) => w.t0 <= 2 && w.t1 > 2);
+    expect(raised.map((w) => w.active)).toEqual([
+      ['ball', 'tip'],
+      ['ball', 'tip'],
+    ]);
+    expectClean(p, SOLE);
+  });
+
+  it('a kneel or crouch that overlaps a walk is reported', () => {
+    const walk = (start: number) => ({ clip: 'walk', start, speed: 1, path: [[0, 0, 2]] }) as SyntheticOpts['actions'][number];
+    for (const clip of ['kneel', 'crouch-inspect'] as const) {
+      expect(synthetic({ actions: [walk(0.5), { clip, start: 1.5, end: 6 }], horizon: 9 }).issues.map((i) => i.code)).toContain('acting-walk');
+      expect(synthetic({ actions: [{ clip, start: 0.5, end: 4 }, walk(3)], horizon: 9 }).issues.map((i) => i.code)).toContain('acting-walk');
+      expect(synthetic({ actions: [walk(0.5), { clip, start: 4, end: 6 }, walk(6.2)], horizon: 11 }).issues.map((i) => i.code)).not.toContain('acting-walk');
+    }
+  });
+
+  it('the plan bends the knee where the renderers bend it (runtime/legs.ts)', () => {
+    const p = plan(bodies[0], KNEEL);
+    const g = p.drawers.procedural;
+    for (const t of [0.3, 0.8, 0.95, 2, 3.8, 5])
+      for (const side of ['L', 'R'] as const) {
+        const { s, hips } = stanceAt(p, t, 'procedural');
+        const at = hipJoints(hips, s.heading, s.pelvis.yaw, s.pelvis.list, g.leg.hipHalfWidth)[side];
+        const j = { hip: new THREE.Object3D(), knee: new THREE.Object3D(), ankle: new THREE.Object3D(), toe: new THREE.Object3D() };
+        const root = new THREE.Object3D();
+        root.add(j.hip);
+        j.hip.add(j.knee);
+        j.knee.add(j.ankle);
+        j.ankle.add(j.toe);
+        j.hip.position.set(...at);
+        j.knee.position.set(0, -g.leg.thigh, 0);
+        j.ankle.position.set(0, -g.leg.shin, 0);
+        solveLeg(j, g.leg.thigh, g.leg.shin, { ankleTarget: s.feet[side].ankleTarget, quat: s.feet[side].sole.quat, toe: s.feet[side].toe });
+        const drawn = j.knee.getWorldPosition(new THREE.Vector3());
+        const { knee } = legAt(p, t, 'procedural', side);
+        expect(drawn.distanceTo(new THREE.Vector3(...knee)), `${side} ${t}s`).toBeLessThan(1e-6);
+      }
+  });
+});
+
+describe('one motion', () => {
+  it('walk, stop, kneel, rise, walk, recoil, turn: speed, heading, hips and feet are continuous from the first frame to the last', () => {
+    const actions = [
+      { clip: 'walk', start: 0.4, speed: 1, path: [[0, 0, 2]] },
+      { clip: 'kneel', start: 3.6, end: 6 },
+      { clip: 'walk', start: 6.2, speed: 1.1, path: [[1.6, 0, 3]] },
+      { clip: 'recoil', start: 10.5, end: 12.5 },
+      { clip: 'turn', start: 13.2, target: [1.6, 1.5, 0] },
+    ] as SyntheticOpts['actions'];
+    const horizon = 17;
+    const plan = synthetic({ actions, horizon, acting: actingEnvelope(actions, horizon, 1.75, 0.3) });
+    expect(plan.issues.map((i) => i.code).filter((c) => !['arrival-shift', 'turn-slow'].includes(c))).toEqual([]);
+    expect(new Set(plan.stances.map((s) => s.kind))).toEqual(new Set(['stand', 'start', 'walk', 'closing', 'kneel', 'balance', 'turn']));
+    // each walk leaves from rest and comes to rest on a raised cosine: no step in the root's speed anywhere
+    const root = (t: number) => rootAt(plan, t).position;
+    const speed = (t: number) => Math.hypot(root(t + GRID_DT)[0] - root(t)[0], root(t + GRID_DT)[2] - root(t)[2]) / GRID_DT;
+    let v = 0;
+    for (let t = 0; t < horizon - 0.01; t += GRID_DT) {
+      const next = speed(t);
+      expect(Math.abs(next - v), `root speed at ${t.toFixed(2)}s`).toBeLessThan(0.03);
+      v = next;
+    }
+    for (const w of plan.walks) expect(speed(w.tArrive + GRID_DT)).toBeLessThan(1e-3);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP);
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    // the hips and the ankles: no change of velocity between two grid instants that a joint could not make
+    for (const d of DRAWERS) {
+      const track = (t: number) => {
+        const { s, hips } = stanceAt(plan, t, d);
+        return [hips, s.feet.L.ankleTarget, s.feet.R.ankleTarget];
+      };
+      let a = track(0);
+      let b = track(GRID_DT);
+      for (let k = 2; k * GRID_DT < horizon; k++) {
+        const c = track(k * GRID_DT);
+        c.forEach((p, i) => {
+          const change = Math.hypot(...[0, 1, 2].map((x) => p[x] - 2 * b[i][x] + a[i][x])) / GRID_DT;
+          expect(change, `${d} ${['hips', 'left ankle', 'right ankle'][i]} at ${(k * GRID_DT).toFixed(2)}s`).toBeLessThan(i === 0 ? 0.2 : 1.2);
+        });
+        a = b;
+        b = c;
+      }
+    }
+    expectClean(plan);
   });
 });

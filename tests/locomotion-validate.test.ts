@@ -175,6 +175,50 @@ describe('locomotion validation: unpinned productions are planned', () => {
     });
   });
 
+  describe('actions that move the body off its feet', () => {
+    /** the researcher alone on the flat floor of the lab in S05 */
+    const lab = (at: [number, number, number], actions: unknown[]) =>
+      film((s) => {
+        const s5 = shot(s, 'S05');
+        s5.environment.template = 'lab-interior';
+        s5.duration = 8;
+        s5.characters = [{ ...s5.characters[0], at, rotationY: 0, holding: 'none', grip: undefined, actions }];
+      });
+    const S05 = (spec: ProductionSpec) => locomotionIssues(spec).flatMap((i) => (i.shot === 'S05' && i.severity !== 'note' ? [`${i.severity}: ${i.message}`] : []));
+
+    it('accepts a kneel, a crouch and a recoil of a standing character', () => {
+      expect(
+        S05(
+          lab(
+            [0, 0, 1.5],
+            [
+              { clip: 'kneel', start: 0.3, end: 2 },
+              { clip: 'crouch-inspect', start: 2.6, end: 4 },
+              { clip: 'recoil', start: 4.8 },
+            ],
+          ),
+        ),
+      ).toEqual([]);
+    });
+
+    it('refuses a kneel or a crouch that overlaps a walk (the legs would walk and kneel at once)', () => {
+      const walk = (start: number) => ({ clip: 'walk', start, speed: 1, path: [[0, 0, 2.5]] });
+      expect(S05(lab([0, 0, 0.5], [walk(0), { clip: 'kneel', start: 1, end: 4 }]))).toContainEqual(
+        expect.stringMatching(/^error: researcher: kneel at 1s overlaps a walk: the character stands from \d\.\d\ds on$/),
+      );
+      expect(S05(lab([0, 0, 0.5], [{ clip: 'crouch-inspect', start: 0.5, end: 4 }, walk(3)]))).toContainEqual(
+        'error: researcher: crouch-inspect at 0.5s overlaps a walk: it must end before the walk at 3.00s',
+      );
+    });
+
+    it('warns when there is no floor for the balance step of a recoil', () => {
+      // the receiver platform of the lab begins at z = -1.1
+      expect(S05(lab([0, 0, -0.75], [{ clip: 'recoil', start: 1 }]))).toEqual([
+        expect.stringMatching(/^warning: researcher: at 1\.00s the body moves 0\.\d\d m back over its heels and there is no level floor behind it for a balance step$/),
+      ]);
+    });
+  });
+
   it('refuses a root-turning action aimed at a moving target; look may follow it', () => {
     const spec = film((s) => {
       const s5 = shot(s, 'S05');

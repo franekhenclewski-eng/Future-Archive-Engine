@@ -12,6 +12,7 @@ import {
   proceduralGeometry,
   type CharacterPlan,
   type FloorSampler,
+  type MeasuredLeg,
   type PelvisEnvelope,
   type PlanInput,
   type ResolvedTarget,
@@ -34,7 +35,7 @@ export interface SyntheticOpts {
   initialHeading?: number;
   acting?: PelvisEnvelope;
   /** measured identity leg (else the identity drawer is the procedural fallback) */
-  identity?: { hipHeight: number; thigh: number; shin: number; ankleHeight: number; hipHalfWidth: number };
+  identity?: MeasuredLeg;
 }
 
 /** PlanInput for one synthetic character. */

@@ -11,15 +11,16 @@
  * targets over the last FACING_LEAD seconds, both only as fast as the planted feet allow (hipTwistMax): the start blend
  * is lengthened, and the part of the final turn that the two closing steps cannot take is left to turn steps after them.
  */
-import { DEG, clamp, headingTo, smoother, unwrapNear, wrap } from './frame.js';
+import { standActing } from './acting.js';
+import { DEG, clamp, headingTo, smoother, wrap } from './frame.js';
 import type { FootContext } from './foot.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
 import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params.js';
 import { bodyTurn, cleanPolyline, cornerAngles, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
 import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile } from './profile.js';
-import { FACING_LEAD, facing, meanFootYaw, stand, turnInPlace, turnIntoWalk, turningActions } from './standing.js';
-import { fitSteps, issue, restore, scheduleWalk, snapshot, type Builder, type WalkPhase } from './steps.js';
+import { FACING_LEAD, facing, meanFootYaw, turnInPlace, turnIntoWalk, turningActions } from './standing.js';
+import { fitSteps, issue, restore, scheduleWalk, snapshot, standsBehind, type Builder, type WalkPhase } from './steps.js';
 import { pointKey, type Drawer, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
 
 /** Authored walk speed when a walk has none (m/s): the legacy DEFAULT_WALK_SPEED (character/locomotion.ts). */
@@ -89,6 +90,7 @@ export function pelvisInputs(d: Draft): PelvisInputs {
     speed: (t) => speedOf(d, t),
     cycle: (t) => cycleOf(d, t),
     acting: d.input.acting,
+    kneels: d.b.kneels,
   };
 }
 
@@ -426,12 +428,14 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
     return tan(sAt(profile, t)) + off0 * (1 - smoother(u)) + rate * carried;
   };
   const ds = supportOf(c, b.L);
-  // the first swing foot: the side the path first turns toward, else the side of the start offset, else L
+  // the first swing foot: one that stands behind the other (a balance step), else the side the path first turns toward,
+  // else the side of the start offset, else L
   const firstArc = path.pieces.find((p) => p.kind === 'arc');
   const byArc = firstArc && firstArc.kind === 'arc' ? Math.sign(firstArc.sweep) : 0;
   const byOffset = Math.abs(off0) > DEG ? -Math.sign(off0) : 0;
+  const rear = standsBehind(b, 'L') ? 1 : standsBehind(b, 'R') ? -1 : 0;
   // (a start turn of more than one step opens toward it, whatever comes later)
-  const turnSign = Math.abs(off0) > PLAN_WALK.maxTurnWalking * DEG ? byOffset : byArc || byOffset;
+  const turnSign = rear || (Math.abs(off0) > PLAN_WALK.maxTurnWalking * DEG ? byOffset : byArc || byOffset);
   const ws: WalkState = {
     start: leg.start,
     profile,
@@ -507,7 +511,7 @@ export function planWalks(d: Draft, repair: boolean): void {
       const start = i === 0 ? Math.max(w.start, cursor) : cursor;
       const points = pts.map((p) => [p[0], pos[1], p[2]] as V3);
       points[0] = pos;
-      stand(b, d.heading, pos, cursor, start, false, demand);
+      standActing(b, d.heading, input, pos, cursor, start, false, demand);
       const legPace = pace.filter((p) => p.at > from && p.at < first).map((p) => ({ at: p.at - from, speed: p.speed }));
       planLeg(d, { points, walkStart: w.start, legacyLength, authoredSpeed: speedAt(from), pace: legPace, arrival, last: i === legs.length - 1, start, next }, repair);
       const ws = d.walks[d.walks.length - 1];
@@ -516,5 +520,5 @@ export function planWalks(d: Draft, repair: boolean): void {
       demand = ws.demand;
     });
   }
-  stand(b, d.heading, pos, cursor, input.horizon, true, demand);
+  standActing(b, d.heading, input, pos, cursor, input.horizon, true, demand);
 }

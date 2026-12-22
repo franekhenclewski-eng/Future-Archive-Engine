@@ -9,7 +9,7 @@ import type { BuildContext } from '../../render/runtime/context.js';
 import { labelTexture } from '../../render/runtime/textures.js';
 import { PROFILES, hipsProfile, limb, shell, torsoProfile } from './body.js';
 import type { JointName } from './clips.js';
-import { BOOT, bootWidth } from '../body-geometry.js';
+import { BOOT, KNEE_CAP, LEG_FIT, bootWidth } from '../body-geometry.js';
 
 export interface Tailor {
   ctx: BuildContext;
@@ -28,11 +28,11 @@ export interface Tailor {
 
 /** Looseness of garment layers over the body, per outfit base. */
 const FIT: Record<string, { torso: number; arm: number; leg: number; open: number }> = {
-  'expedition-parka': { torso: 1.11, arm: 1.2, leg: 1.08, open: 0 },
-  biosuit: { torso: 1.08, arm: 1.15, leg: 1.1, open: 0 },
-  'lab-coat': { torso: 1.0, arm: 1.12, leg: 1.06, open: 0.62 },
-  'tech-uniform': { torso: 1.06, arm: 1.12, leg: 1.1, open: 0 },
-  civilian: { torso: 1.02, arm: 1.14, leg: 1.02, open: 0.55 },
+  'expedition-parka': { torso: 1.11, arm: 1.2, leg: LEG_FIT['expedition-parka'], open: 0 },
+  biosuit: { torso: 1.08, arm: 1.15, leg: LEG_FIT.biosuit, open: 0 },
+  'lab-coat': { torso: 1.0, arm: 1.12, leg: LEG_FIT['lab-coat'], open: 0.62 },
+  'tech-uniform': { torso: 1.06, arm: 1.12, leg: LEG_FIT['tech-uniform'], open: 0 },
+  civilian: { torso: 1.02, arm: 1.14, leg: LEG_FIT.civilian, open: 0.55 },
 };
 
 const darker = (c: string, k = 0.62) => new THREE.Color(c).multiplyScalar(k).getStyle();
@@ -223,7 +223,7 @@ export function dress(T: Tailor) {
     const kn = J[`knee${side}`];
     const th = limb(PROFILES.thigh, T.thigh + 0.015 * H, H * g * fit.leg, legs, 0.95);
     hip.add(th);
-    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.04 * H * g * fit.leg, 14, 10), legs);
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(KNEE_CAP * H * g * fit.leg, 14, 10), legs);
     kn.add(kneeCap);
     const sh = limb(PROFILES.shin, T.shin * 0.86, H * g * fit.leg, legs, 0.95);
     kn.add(sh);
