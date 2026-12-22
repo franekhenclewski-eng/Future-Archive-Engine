@@ -45,13 +45,12 @@ checks a production run adds (computed outside this engine): `tests/character-qc
 ## Changelog
 
 - 2.6.0 + contract 1.4.0 — Stage III Part VI (global stage 4), P0 locomotion: the `foot-contact` check, called by the QC
-  stage on every film for both renderers. It fails and blocks a value over the owner's limits
-  (`FOOT_CONTACT_LIMITS`), a discontinuity, an unexplained lock loss, a difference between sequential and single-frame
-  renders, and a shot with characters that has no measurement; it warns without blocking for a production pinned to
-  legacy locomotion. A measurement made by another version of the metrics, for another renderer than the one that drew
-  the shot, or with something `unmeasured` fails as well, and so does a pinned production drawn with the plan. The
-  coverage map names it for contact discontinuities and for feet against the floor. New
-  dependency: character.
+  stage on every film for both renderers. It fails and blocks a value over the owner's limits (`FOOT_CONTACT_LIMITS`), a
+  discontinuity, an unexplained lock loss, a difference between sequential and single-frame renders, and a shot with
+  characters that has no measurement; it warns without blocking for a production pinned to legacy locomotion. A
+  measurement made by another version of the metrics, for another renderer than the one that drew the shot, or with
+  something `unmeasured` fails as well, and so does a pinned production drawn with the plan. The coverage map names it
+  for contact discontinuities and for feet against the floor. New dependency: character.
 - 2.5.0 — Stage III Part VI (global stage 4). Contract unchanged (the new exports are additive).
   - WP6 (ADR-039): one `validateVideo` of the film gives the facts the `format`, `duration`, `decode` and
     `av-container` checks read, and each keeps its own rule; the `shots` check reads each intermediate's frame count the
