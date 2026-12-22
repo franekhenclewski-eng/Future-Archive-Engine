@@ -21,7 +21,7 @@ import { castCharacter, characters, contactSchedule, planShot, sampleAt, type Sh
 import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { PLAN_WALK } from '../src/engines/character/gait/index.js';
 import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
-import { plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
+import { kneeOf, plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, dir, id, 'project.json'), 'utf8')));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -258,6 +258,46 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
     expect(r.discontinuities).toEqual([]);
     expect(r.pass).toBe(true);
     expect(Object.keys(contactSchedule(d.plans.plans[Object.keys(d.plans.plans)[0]]).windows).length).toBeGreaterThan(0);
+  });
+
+  it('takes a knee that turns with its foot, while the body turns over it, for smooth, and finds its pop', () => {
+    // as both renderers draw a leg (legs.py, runtime/legs.ts): the knee points where the foot points, `out` degrees outwards
+    const knees = (actions: unknown[], out: number, pop = 0) => {
+      const { spec, shotIndex } = labShot(actions);
+      const plans = planShot(spec, shotIndex);
+      const { cast } = spec.shots[shotIndex].characters[0];
+      const plan = plans.plans[cast];
+      const { thigh, shin } = plan.drawers.identity.leg;
+      const { fps } = spec.format;
+      const frames = framesOf(spec, shotIndex);
+      const drawn = Array.from({ length: frames }, (_, f): FootContactSample => {
+        const s = plannedSample(plan, f / fps, f, 'identity', 'cycles');
+        const leg = (side: 'L' | 'R') => {
+          const { joints: j } = s.feet[side];
+          const yaw = Math.atan2(j.toe[0] - j.ankle[0], j.toe[2] - j.ankle[2]);
+          const turned = ((side === 'L' ? 1 : -1) * (out + (f > 30 ? pop : 0)) * Math.PI) / 180;
+          return { ...s.feet[side], joints: { ...j, knee: kneeOf(j.hip, j.ankle, thigh, shin, yaw + turned) } };
+        };
+        return { ...s, feet: { L: leg('L'), R: leg('R') } };
+      });
+      return cyclesFootContact({ [cast]: drawn }, plans, spec.shots[shotIndex].environment.template, fps, frames).discontinuities.map(
+        (d) => `${d.channel} ${d.jump.toFixed(1)} mm at ${d.t1.toFixed(2)} s`,
+      );
+    };
+    const corner = [
+      {
+        clip: 'walk',
+        start: 0.3,
+        speed: 1.1,
+        path: [
+          [1.6, 0, 1.2],
+          [3.2, 0, 1.2],
+        ],
+      },
+    ];
+    const turn = [{ clip: 'turn', start: 0.3, target: [-2, 1.5, -3] }];
+    for (const actions of [corner, turn]) for (const out of [0, 10]) expect(knees(actions, out)).toEqual([]);
+    expect(knees(corner, 10, 5).length).toBeGreaterThan(0);
   });
 
   it('fails a foot that slides 1 mm per frame (drift, IK error and lock loss reported)', () => {
