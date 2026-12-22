@@ -28,7 +28,7 @@ import { QC_DECLARABLE_CHECKS } from '../core/schema.js';
 import { buildTimeline, type TimelineShot } from '../core/timeline.js';
 import { hashOf, sortedJson } from '../core/canonical.js';
 import { lensGrammar } from '../core/style.js';
-import { locomotionLabel, type LocomotionLabel } from '../core/locomotion-pin.js';
+import { locomotionLabel, locomotionVersionFor, type LocomotionLabel } from '../core/locomotion-pin.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
 import { outDir } from '../core/paths.js';
 import { LOOK_LIBRARY_VERSION, resolveLook, type ResolvedLook } from '../core/look/index.js';
@@ -363,17 +363,18 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
     const environment = { template, params: sortedCopy(shots[0].environment.params), version: env.version };
     // the configuration a scene is: its set, the visual fields of its shots with their place in the film (the runtime
     // seed follows it) and the frames each renders (a transition's handle is rendered), the cast they show and the
-    // production's visual settings (look, contact model, size and fps, seed). Not a render-cache key: visualShotKey
+    // production's visual settings (look, locomotion version, size and fps, seed; `animation.contact` draws nothing:
+    // locomotion 2.0.0 ignores it and a pinned production has model 1 only). Not a render-cache key: visualShotKey
     // stays that.
     const sceneKey = contentKey({
-      v: 2,
+      v: 3,
       environment,
       shots: shots.map((s) => {
         const t = timeline.shots.find((x) => x.id === s.id)!;
         return { visual: visualShot(s), index: t.index, renderFrames: t.renderFrames };
       }),
       cast: members,
-      production: { look: spec.look ?? null, animation: spec.animation ?? null, format: { width: spec.format.width, height: spec.format.height, fps: spec.format.fps }, seed: spec.seed },
+      production: { look: spec.look ?? null, locomotion: locomotionVersionFor(spec.id), format: { width: spec.format.width, height: spec.format.height, fps: spec.format.fps }, seed: spec.seed },
     });
     return {
       id: `${template}#${n}`,

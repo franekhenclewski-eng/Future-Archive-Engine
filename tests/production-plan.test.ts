@@ -207,6 +207,16 @@ describe('scene keys', () => {
     expect(k['lab-interior#1']).toBe(base['lab-interior#1']);
   });
 
+  it('a scene key follows the locomotion that draws the feet, not the ignored contact model', () => {
+    const raw = read(TEMPORAL);
+    const keys = (r: Raw) => plan(r).scenes.map((s) => s.sceneKey);
+    expect(keys({ ...structuredClone(raw), animation: { contact: 3 } })).toEqual(keys(raw));
+    const archive = read('projects/archive-001-the-last-signal/project.json');
+    const pinned = keys(archive);
+    const plan2 = keys({ ...structuredClone(archive), id: 'archive-copy-unpinned' });
+    pinned.forEach((k, i) => expect(plan2[i]).not.toBe(k));
+  });
+
   it('a scene key does not depend on the output folder (where a generated body file lies)', () => {
     const raw = read('testbeds/testbed-generated-body/project.json'); // operator and security have generated bodies
     const saved = process.env.FAE_OUTPUT_DIR;
