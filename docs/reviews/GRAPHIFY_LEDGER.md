@@ -204,7 +204,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 65; coverage complete 11, partial 26, unknown 28; status completed 49, unfinished 16 |
+| Reviews recorded | 66; coverage complete 11, partial 27, unknown 28; status completed 50, unfinished 16 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
 | Findings as Graphify counted them | 250 = 234 in rows + 16 repeats whose row is elsewhere in the same pull request |
 | Rows | 213 (5 of them hold 26 findings whose text is lost) |
@@ -221,7 +221,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Repeat rows, not counted again | 47 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 5 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1092 of 5556 (20 %) in 39 reviews |
+| Files inspected, where a review gives both counts | 1096 of 5560 (20 %) in 40 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 7 |
 | Evidence of rows | test 120, test-missing 0, test-file 29, typecheck 4, probe 26, none 34 |
 
@@ -276,6 +276,20 @@ with it.
 
 Stage III Part VI (global stage 4), close-out batch 1: records and versions, media and Blender processes, light rigs that
 stay inside the room, the skinning functions of the deformation engine written again, and the CI package installs.
+
+### Review 2 of `94140eb`
+
+Reviewed SHA `94140eb6e9681612e38e5c065a960bf0748a4ab9`, requested in our comment 7958102160 on 2026-12-22 at 16:08 UTC
+and complete at 16:12 UTC. No inline review; summary review 6463440591, rewritten for this commit (its `commit_id` still
+names `e67657f`): "Nothing blocking", 5/5, "No confirmed bugs in the 4 changed files reviewed"; check run 157810366280
+("Graphify", success): 5/5, "Looks safe to merge", "No issues reported", high impact. Graphify looked for new problems
+only in what was pushed since `e67657f`: 4 of 4 changed files inspected, 73 changed files that were unchanged since then
+not reviewed again, 67 non-source files not reviewed, and 5 earlier findings not re-checked. So its "no issues" says
+nothing about the 73 files, and it did not confirm the answers to P23-1 to P23-5; those rest on our own evidence below.
+Tests were not run by Graphify and the changed code had no formal proof (it notes a behaviour change in one function). CI
+on this head passed in both runs. No findings.
+
+Coverage: status completed; scope incremental since `e67657f`; changed 4; inspected 4; not inspected 0; non-source 67; complete no; findings 0; re-checked unknown; not re-checked 5; re-raised none; source check run 157810366280, summary review 6463440591 (as posted for `94140eb`), Graphify coverage flag incomplete.
 
 ### Review 1 of `e67657f`
 
