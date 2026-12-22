@@ -8,6 +8,30 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Locomotion 2.0.0 and the foot-contact check (P0 locomotion)
+
+Stage III Part VI (global stage 4), [ADR-050](docs/production/adr/ADR-050-locomotion-plan.md). Which parts are connected
+to the renderers is in [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md#status).
+
+- **One contact-space plan** (`src/engines/character/gait/`, `planShot`): root, footprints, contact windows, foot poses
+  and pelvis of a character in a shot, a pure function of the spec. The validator uses it for every production that is
+  not pinned: speeds outside the walking band, an `end` that cannot be met and a turn toward a moving target are errors;
+  a later arrival is a warning.
+- **ARCHIVE 001–003 are pinned to legacy locomotion 1.0.0** (`src/core/locomotion-pin.ts`) and keep its measured foot
+  sliding until the owner decides. Their frames do not change.
+- **New blocking QC check `foot-contact`:** a film fails when a foot is over the owner's limits (drift 5 mm, penetration
+  2 mm, lift 3 mm, IK error 5 mm, no discontinuity, no unexplained lock loss) or when a shot with characters was not
+  measured. For a pinned production it warns and does not block.
+- **Changed:** locomotion 2.0.0 ignores `animation.contact` (the validator says so; the Three.js controller reads it until
+  it draws the plan); new-production default B is version 2.0.0 and
+  writes nothing; the production plan reports `shots[].animation.locomotion` instead of the contact model; a character
+  contract's `collision.footContact` holds the locomotion label; `fae engines` lists the pin (`character/locomotion`).
+- **Fixed:** the validator accepted `@` names the runtime does not know (`@crate1`) and refused two it does
+  (`@<cast>.handL`, `@<cast>.prop`); a walk on stairs or a slope validated although no gait climbs them; the `point` and
+  `examine` clips depended on the frame rendered before.
+- Motion QC measures planted feet with the same primitives as the production check; its numbers do not change.
+- Engine versions: character 2.10.0 (contract 1.7.0), render 2.7.0 (1.5.0), story 2.7.0, qc 2.6.0 (1.4.0), motion 0.3.0.
+
 ### Part VI documentation package (work package 11)
 
 Stage III Part VI (global stage 4): the packages on the integration branch that had no entry here yet (WP1, X14, X17,

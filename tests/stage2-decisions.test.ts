@@ -42,7 +42,9 @@ describe('D1: new-production defaults', () => {
     });
     const r = applyProductionDefaults(s);
     expect(s.delivery?.color).toBe('bt709@1.0.0');
-    expect(s.animation?.contact).toBe(3);
+    // B: nothing is written, the locomotion plan holds the feet of every unpinned production
+    expect(s.animation).toBeUndefined();
+    expect(r.applied.find((a) => a.option === 'B')).toMatchObject({ version: '2.0.0', changes: [] });
     // D: the lab interiors get the measured table, the exterior shot does not
     const interior = s.shots.filter((x) => closedInteriors().includes(x.environment.template));
     expect(interior.length).toBeGreaterThan(0);
@@ -54,7 +56,7 @@ describe('D1: new-production defaults', () => {
     expect(s.look?.bloomClamp).toBe('glint-clamp@1.0.0');
     // H: the film's fae_* tags
     expect(s.delivery?.metadata).toBe('fae-tags@1.0.0');
-    expect(s.defaults).toEqual({ profile: DEFAULTS_PROFILE, options: { A: '1.0.0', B: '1.0.0', C: '1.0.0', D: '1.0.0', E: '1.0.0', F: '1.0.0', G: '1.0.0', H: '1.0.0' } });
+    expect(s.defaults).toEqual({ profile: DEFAULTS_PROFILE, options: { A: '1.0.0', B: '2.0.0', C: '1.0.0', D: '1.0.0', E: '1.0.0', F: '1.0.0', G: '1.0.0', H: '1.0.0' } });
     const parsed = parseProductionSpec(JSON.parse(JSON.stringify(s)));
     expect(validateSpec(parsed).filter((i) => i.severity === 'error' && /defaults|look|delivery/.test(i.message))).toEqual([]);
   });
@@ -66,7 +68,7 @@ describe('D1: new-production defaults', () => {
     const r = applyProductionDefaults(s, parseDefaultsSelection('a,b'));
     expect(s.delivery?.color).toBe('bt709@1.0.0');
     expect(s.animation?.contact).toBe(2);
-    expect(r.applied.find((a) => a.option === 'B')?.skipped).toMatch(/already sets/);
+    expect(r.applied.find((a) => a.option === 'B')?.skipped).toMatch(/rule only/);
     expect(Object.keys(s.defaults!.options)).toEqual(['A', 'B']);
     const none = fresh();
     applyProductionDefaults(none, parseDefaultsSelection('none'));
@@ -94,6 +96,17 @@ describe('D1: new-production defaults', () => {
     const i = defaultsIssues(s);
     expect(i.warnings.join()).toMatch(/without a grip/);
     expect(i.errors.join()).toMatch(/A: version 9\.9\.9/);
+  });
+
+  it('a spec that recorded option B 1.0.0 (animation.contact 3) stays valid; an unknown version of B does not', () => {
+    const s = fresh((x) => {
+      x.animation = { contact: 3 };
+      x.defaults = { profile: DEFAULTS_PROFILE, options: { B: '1.0.0' } };
+    });
+    expect(defaultsIssues(s).errors).toEqual([]);
+    expect(validateSpec(s).filter((i) => i.severity === 'error' && /defaults|contact/.test(i.message))).toEqual([]);
+    s.defaults = { profile: DEFAULTS_PROFILE, options: { B: '3.0.0' } };
+    expect(defaultsIssues(s).errors.join()).toMatch(/B: version 3\.0\.0 is unknown \(known: 1\.0\.0, 2\.0\.0\)/);
   });
 
   it('a spec written under profile 1.0.0 stays valid; G is not part of 1.0.0; explicit bloomClamp wins', () => {

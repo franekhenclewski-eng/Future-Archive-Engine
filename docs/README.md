@@ -32,7 +32,7 @@ same commit.
 | [COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md) | how colour travels from a material to the delivered file |
 | [RENDERER_COMPATIBILITY.md](RENDERER_COMPATIBILITY.md) | what each look component does in Three.js and in Cycles |
 | [AUDIO.md](AUDIO.md) | sounds, acoustics, music cues, narration providers and models |
-| [TABLET_GRIP.md](TABLET_GRIP.md), [FOOT_CONTACT.md](FOOT_CONTACT.md) | the tablet grip contract; foot slide measurement and contact models |
+| [TABLET_GRIP.md](TABLET_GRIP.md), [FOOT_CONTACT.md](FOOT_CONTACT.md) | the tablet grip contract; locomotion, foot-contact limits and metrics, the QC check, legacy contact models |
 
 ## Rendering, QC and performance
 
@@ -98,7 +98,7 @@ Shared generation architecture (internal Stage 2 Part III):
 ## Production integration (Stage III Part VI)
 
 Stage III Part VI (global stage 4) keeps its documents in [production/](production/README.md) and its decision
-records in [production/adr/](production/adr/README.md) (ADR-035 to ADR-049, also in the register below).
+records in [production/adr/](production/adr/README.md) (ADR-035 to ADR-050, also in the register below).
 
 | Document | What it is for |
 |---|---|
@@ -143,8 +143,9 @@ never renumber, reuse or move an accepted ADR. A reserved ADR is named in plain 
 | ADR-047 | Scenes are derived, shots are explicit: the production plan (Stage III Part VI, package X5) | [production/adr/ADR-047-derived-scenes-explicit-shots.md](production/adr/ADR-047-derived-scenes-explicit-shots.md) | written (accepted, draft) |
 | ADR-048 | Engine activation: one run-mode resolver, and every manifest says how its engine is switched (Stage III Part VI, package X7) | [production/adr/ADR-048-engine-activation.md](production/adr/ADR-048-engine-activation.md) | written (accepted, draft) |
 | ADR-049 | One canonical hashing module in core (Stage III Part VI, package X8) | [production/adr/ADR-049-canonical-hashing.md](production/adr/ADR-049-canonical-hashing.md) | written (accepted, draft) |
+| ADR-050 | Locomotion 2.0.0: one contact-space plan for every renderer (Stage III Part VI, P0 locomotion) | [production/adr/ADR-050-locomotion-plan.md](production/adr/ADR-050-locomotion-plan.md) | written (accepted, draft); the unpinning of ARCHIVE 001–003 is open for the owner |
 
-The next free number is ADR-050.
+The next free number is ADR-051.
 
 ### Decision series
 

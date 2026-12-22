@@ -6,6 +6,7 @@
 import { activationSummary, checkCompatibility, type CompatibilityProblem, type EngineManifest, type EngineSwitch } from '../core/engine.js';
 import { loadEnginesConfig, loadRenderConfig } from '../core/config.js';
 import { RUN_MODES, resolveRunMode } from '../core/run-mode.js';
+import { LEGACY_LOCOMOTION_PRODUCTIONS, LOCOMOTION_LEGACY_VERSION, LOCOMOTION_PLAN_VERSION } from '../core/locomotion-pin.js';
 import { manifest as story } from '../engines/story/manifest.js';
 import { manifest as render } from '../engines/render/manifest.js';
 import { manifest as character } from '../engines/character/manifest.js';
@@ -45,8 +46,11 @@ export function engineVersions(): Record<string, string> {
 /** One row of the activation report: an engine, or a feature inside one (`<engine>/<feature>`). */
 export interface ActivationRow {
   id: string;
-  /** the switch; `constant` for a feature switched by a constant in code */
-  switch: EngineSwitch | 'constant';
+  /**
+   * the switch; `constant` for a feature switched by a constant in code; `production-pin` for a behaviour every
+   * production has except the ones a list in code pins to its former version (ADR-048, sixth mechanism)
+   */
+  switch: EngineSwitch | 'constant' | 'production-pin';
   /** how it is switched, as a predicate ("it …") */
   how: string;
   /** its state for this configuration and environment */
@@ -118,6 +122,14 @@ export function activationReport(o: ActivationInputs = {}): ActivationRow[] {
         state: f.production ? 'on' : 'off',
         production: f.production,
         gate: f.opensWith,
+      });
+    if (m.id === character.id)
+      rows.push({
+        id: `${m.id}/locomotion`,
+        switch: 'production-pin',
+        how: `runs locomotion ${LOCOMOTION_PLAN_VERSION}; pinned to ${LOCOMOTION_LEGACY_VERSION}: ${LEGACY_LOCOMOTION_PRODUCTIONS.join(', ') || 'none'} (src/core/locomotion-pin.ts, narrowed by the owner only)`,
+        state: 'on',
+        production: true,
       });
   }
   return rows;

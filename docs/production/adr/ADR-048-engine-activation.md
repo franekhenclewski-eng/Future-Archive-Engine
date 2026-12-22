@@ -83,6 +83,13 @@ runs. The physics engine's run mode covers garment physics (Stage III Part II); 
 character proxies, benchmarks) are validation tools of the physics command line that no production stage calls, as
 before. The character-detail command line's read-only commands run without a mode, as `modes.ts` there documents.
 
+*Amendment (2026-12-22, locomotion 2.0.0, [ADR-050](ADR-050-locomotion-plan.md)): a sixth mechanism, the production pin
+list.* A code constant names the productions that keep an older behaviour of an engine; every other production uses the
+new one. Rules: one accessor module reads the list, no environment variable or configuration key can change it, and only
+an owner decision narrows or empties it. The first list is `LEGACY_LOCOMOTION_PRODUCTIONS`
+(`src/core/locomotion-pin.ts`). `activationReport` lists it as the row `character/locomotion`, switch `production-pin`.
+It is not an `activation` kind of a manifest: the character engine itself stays `always`.
+
 ## The activation path, and the gate document of each engine
 
 Every validation-only engine and feature reaches production the same way. Nothing on this path is taken in Part VI.

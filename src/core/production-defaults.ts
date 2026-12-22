@@ -42,6 +42,8 @@ export interface DefaultChange {
 export interface DefaultOption {
   id: DefaultOptionId;
   version: string;
+  /** versions published before this one: a spec that records one stays valid */
+  previous?: readonly string[];
   title: string;
   /** what the option does to a new spec (written into the spec) or, for a rule-only option, what it checks */
   effect: string;
@@ -79,14 +81,14 @@ export const DEFAULT_OPTIONS: Record<DefaultOptionId, DefaultOption> = {
   },
   B: {
     id: 'B',
-    version: '1.0.0',
-    title: 'Foot contact model 3',
-    effect: 'animation.contact = 3 (check kneel framing: model 3 kneels with root motion, docs/FOOT_CONTACT.md)',
-    source: 'PART4_DECISIONS.md §B',
-    apply(spec) {
-      if (spec.animation?.contact !== undefined) return { changes: [], skipped: `the spec already sets animation.contact ${spec.animation.contact}` };
-      spec.animation = { ...spec.animation, contact: 3 };
-      return { changes: [{ field: 'animation.contact', value: 3 }] };
+    // 1.0.0 wrote animation.contact = 3 (foot contact model 3), which every production but the pinned ones now ignores
+    version: '2.0.0',
+    previous: ['1.0.0'],
+    title: 'Feet planted by locomotion 2.0.0',
+    effect: 'no value is written: the locomotion plan holds the feet of every production that is not pinned to legacy (docs/FOOT_CONTACT.md), and QC checks them (foot-contact)',
+    source: 'PART4_DECISIONS.md §B; ADR-050 (docs/production/adr/ADR-050-locomotion-plan.md)',
+    apply() {
+      return { changes: [], skipped: 'rule only: locomotion 2.0.0 plants the feet, animation.contact is not used' };
     },
   },
   C: {
@@ -232,7 +234,7 @@ export function defaultsIssues(spec: ProductionSpec): { errors: string[]; warnin
     const o = DEFAULT_OPTIONS[id as DefaultOptionId];
     if (!o) errors.push(`defaults.options.${id}: unknown option`);
     else if (profileOptions && !profileOptions.includes(o.id)) errors.push(`defaults.options.${id}: not part of profile ${d.profile}`);
-    else if (o.version !== v) errors.push(`defaults.options.${id}: version ${v} is unknown (known: ${o.version})`);
+    else if (o.version !== v && !o.previous?.includes(v)) errors.push(`defaults.options.${id}: version ${v} is unknown (known: ${[...(o.previous ?? []), o.version].join(', ')})`);
   }
   if (d.options.C)
     for (const shot of spec.shots)

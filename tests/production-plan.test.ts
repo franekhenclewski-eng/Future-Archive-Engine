@@ -350,6 +350,18 @@ describe('every number from its single source', () => {
   });
 });
 
+describe('locomotion', () => {
+  it('names the locomotion that moves the characters: the plan, or legacy for a pinned production; animation.contact does not change it', () => {
+    const raw = read(TEMPORAL);
+    const animation = plan(raw).shots[0].animation.value;
+    expect(animation.locomotion).toMatchObject({ value: 'locomotion 2.0.0 (plan)', source: 'derived' });
+    expect(Object.keys(animation)).not.toContain('contact');
+    raw.animation = { contact: 3 };
+    expect(plan(raw).shots[0].animation.value.locomotion.value).toBe('locomotion 2.0.0 (plan)');
+    for (const s of plan(read(ARCHIVE_001)).shots) expect(s.animation.value.locomotion.value).toBe('legacy 1.0.0 (pinned)');
+  });
+});
+
 describe('camera facts', () => {
   it('lens grammar verdict and a camera end point below the local floor (report only)', () => {
     const raw = read(TEMPORAL);
@@ -385,6 +397,15 @@ describe('camera facts', () => {
     expect(dolly.value?.below).toBe(false);
     expect(dolly.value?.points.map((p) => p.at)).toEqual(['from.position']);
     expect(dolly.value?.untested).toEqual(['to.position: on a runtime target']);
+  });
+
+  it("an end point on a prop's fixed target is tested where the prop stands", () => {
+    const raw = read(TEMPORAL);
+    raw.shots[0].props = [{ id: 'unit', asset: 'unit7', at: [0, 0.12, -2.6] }];
+    raw.shots[0].camera = { size: 'medium', lens: 35, rig: { type: 'static', position: '@unit.core', target: [0, 1, 0] } };
+    const f = plan(raw).shots[0].camera.value.belowFloor;
+    expect(f.value?.untested).toEqual([]);
+    expect(f.value?.points).toEqual([expect.objectContaining({ at: 'position', surface: 'receiver platform', floor: 0.12 })]);
   });
 });
 

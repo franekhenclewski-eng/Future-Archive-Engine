@@ -69,7 +69,7 @@ const RENDER_BACKEND_MODULES = fs
   .readdirSync(path.join(REPO, 'src/pipeline/render-backends'))
   .filter((f) => f.endsWith('.ts'))
   .map((f) => `src/pipeline/render-backends/${f}`);
-const QC_SOURCES = ['src/engines/qc/checks.ts', 'src/pipeline/backends.ts', ...RENDER_BACKEND_MODULES, 'src/pipeline/shot-qc.ts', 'src/pipeline/stages/qc.ts'];
+const QC_SOURCES = ['src/engines/qc/checks.ts', 'src/engines/qc/foot-contact-check.ts', 'src/pipeline/backends.ts', ...RENDER_BACKEND_MODULES, 'src/pipeline/shot-qc.ts', 'src/pipeline/stages/qc.ts'];
 
 function qcCheckIds(): Set<string> {
   const ids = new Set<string>();

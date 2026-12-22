@@ -33,8 +33,10 @@ vice versa.
 ## Adding a prop
 
 Catalog entry (controls + documented `params`) + builder in `runtime/props.ts`. Register targets
-(`ctx.targets.set('<id>.part', object)`) for anything a camera or character should aim at, and add their suffixes
-to `PROP_TARGET_SUFFIX` in `src/engines/story/validate.ts`.
+(`ctx.targets.set('<id>.part', object)`) for anything a camera or character should aim at, and add each one to
+`PROP_TARGETS` in `src/engines/render/library/catalog.ts` (a set's own targets: `ENV_TARGETS`; a part that moves:
+`{ moving: true }`). `resolveTarget` there is the only resolver: the validator, the locomotion plan and the production plan
+refuse a target that is not in the table.
 
 ## Exporting to the Cycles backend
 

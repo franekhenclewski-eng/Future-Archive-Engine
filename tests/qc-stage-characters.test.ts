@@ -2,7 +2,8 @@
  * The QC stage's character checks as the stage wires them (src/pipeline/stages/qc.ts): the render stage's preparation
  * goes to characterChecks unchanged, with the run's shot states, QC directory, output base and runtime bundle; its checks
  * reach the report; ctx.continuity is what they were computed from; and in validation mode the plan is added to the run's
- * characters.json. What the checks compute is tested in tests/character-qc.test.ts. The film checks, previews, shot QC and
+ * characters.json. What the checks compute is tested in tests/character-qc.test.ts. The foot-contact check of the run's
+ * shot states is wired here too (what it computes: tests/foot-contact-check.test.ts). The film checks, previews, shot QC and
  * the report file are fakes (vi.mock), so no ffmpeg run or browser is needed; the spec is a scratch copy of a testbed.
  */
 import fs from 'node:fs';
@@ -19,7 +20,8 @@ import { prepareCharacters, type CharacterPreparation } from '../src/pipeline/ch
 import { openJournal } from '../src/pipeline/journal.js';
 import { loadSpec, type HistoryEntry } from '../src/pipeline/production.js';
 import type { RunContext } from '../src/pipeline/run-context.js';
-import type { ShotState } from '../src/pipeline/state.js';
+import { loadState, saveState, type ShotState } from '../src/pipeline/state.js';
+import type { FootContactSummary } from '../src/engines/character/index.js';
 import { qcStage } from '../src/pipeline/stages/qc.js';
 
 vi.mock('../src/engines/qc/index.js', async (importOriginal) => {
@@ -51,6 +53,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+/** A foot-contact measurement within every limit, as a render records it. */
+const FEET: FootContactSummary = {
+  version: '2.0.0',
+  backend: 'threejs',
+  locomotion: '2.0.0',
+  pass: true,
+  maxMm: { drift: 1, penetration: 0.5, lift: 0.5, ikError: 0.5 },
+  discontinuities: 0,
+  unexplainedLockLoss: 0,
+  freshMismatchMm: 0,
+  report: 'foot-contact.json',
+};
+
 let runs = 0;
 
 /** A run of a scratch copy of the testbed that has rendered (every shot by Three.js), composed and is at QC; `--audio none`. */
@@ -77,6 +92,7 @@ async function atQc(): Promise<RunContext> {
         errors: 0,
         renderedAt: '2026-12-20T00:00:00.000Z',
         backend: 'threejs',
+        footContact: FEET,
       } satisfies ShotState,
     ]),
   );
@@ -165,5 +181,51 @@ describe("the QC stage's character checks", () => {
     delete ctx.characters;
     await expect(qcStage(ctx)).rejects.toThrow('run context: the character preparation is not set (a stage ran out of order)');
     expect(vi.mocked(characterChecks)).not.toHaveBeenCalled();
+  });
+});
+
+describe("the QC stage's foot-contact check", () => {
+  const feet = () => reported().find((c) => c.id === 'foot-contact');
+
+  it('judges the measurement of every shot with characters and passes the film when all hold', async () => {
+    const ctx = await atQc();
+    const rep = await qcStage(ctx);
+    const measured = ctx.spec.shots.filter((s) => s.characters.length).map((s) => s.id);
+    expect(measured.length).toBeGreaterThan(0);
+    expect(feet()).toMatchObject({ status: 'pass', data: { shots: Object.fromEntries(measured.map((id) => [id, FEET])) } });
+    expect(rep.status).toBe('pass');
+  });
+
+  it('fails the film when a shot slides, and when a shot was not measured', async () => {
+    for (const footContact of [{ ...FEET, maxMm: { ...FEET.maxMm, drift: 5.2 } }, undefined]) {
+      const ctx = await atQc();
+      const id = ctx.spec.shots.find((s) => s.characters.length)!.id;
+      ctx.state.shots.draft[id].footContact = footContact;
+      const rep = await qcStage(ctx);
+      expect(feet()?.status).toBe('fail');
+      expect(feet()?.detail).toContain(id);
+      expect(rep.status).toBe('fail');
+    }
+  });
+
+  it('reads the measurement a reused shot kept in the state file, and fails a reused shot from before it existed', async () => {
+    const ctx = await atQc();
+    const id = ctx.spec.shots.find((s) => s.characters.length)!.id;
+    // the run that rendered the shot saved it; this run renders nothing and loads the state
+    const rendered = { ...FEET, maxMm: { ...FEET.maxMm, lift: 2.75 } };
+    ctx.state.shots.draft[id].footContact = rendered;
+    saveState({ project: ID, shots: ctx.state.shots, stages: {} });
+    ctx.state = loadState(ID);
+    await qcStage(ctx);
+    expect(feet()?.status).toBe('pass');
+    expect((feet()?.data?.shots as Record<string, unknown>)[id]).toEqual(rendered);
+
+    const old = loadState(ID);
+    delete old.shots.draft[id].footContact;
+    saveState(old);
+    ctx.state = loadState(ID);
+    await qcStage(ctx);
+    expect(feet()).toMatchObject({ status: 'fail' });
+    expect(feet()?.detail).toContain(`${id} no foot-contact measurement`);
   });
 });

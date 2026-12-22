@@ -154,14 +154,22 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 
 ## Characters and animation
 
-- Contact model 3 (`animation.contact: 3`) is opt-in and not used by any film. The walk lock leaves up to 9 mm in
-  the last frames of a stance where the leg runs out of reach (the heel rises); stops settle with one step over 0.5 s.
-  Kneel moves the body forward by the length of the kneeling leg's travel in the clip (root motion), so a kneel
-  ends about 0.27 m further forward than in models 1 and 2. Kneel and crouch keep the clip's foot heights in every
-  model; the joint measure cannot rule out the boot mesh dipping below the floor (no floor clamp yet)
-  ([FOOT_CONTACT.md](FOOT_CONTACT.md)).
+- **ARCHIVE 001–003 keep legacy locomotion 1.0.0 and its foot sliding** until the owner decides to unpin them: a
+  planted foot drifts 94–180 mm in their walks and 236–386 mm in their recoil shots; 001 S06 has one-frame ankle jumps
+  of up to 281 mm. QC warns about it on every run and does not block
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md#owner-question-unpin-archive-001003)).
+- Locomotion 2.0.0 is not connected to a renderer yet: both draw their former walk, neither records a foot
+  measurement, and QC fails every unpinned film with characters as "not measured"
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md#status)).
+- Locomotion 2.0.0 has no gait for stairs or slopes and no run; the validator refuses them. No action may turn the body
+  toward a target that moves (the observatory's dish, a probe); looking at it is allowed.
+- A recoil, a crouch or a kneel keeps both feet on their footprints: no plan has a balance step or a kneeling step.
+- A walk too short to absorb its acceleration arrives later than legacy, up to 0.27 s in the committed testbeds; the
+  validator reports it.
+- The feet of generated bodies are not measured on the built mesh; the plan uses the procedural foot for them.
 - Cycles production acting (`acting.py`, `locomotion.py`) is a separate animation implementation with its own foot
-  lock; only parity renders draw the Three.js pose.
+  lock; only parity renders draw the Three.js pose. In a shot with a walk it performs only the walk and warns about the
+  other actions.
 - Tablet grips: in Three.js, explicit grips are fitted to the drawn hand (Part 3): all fingers touch, nothing
   penetrates, the carry thumb is on the front face. The legacy Three.js grip (no `grip`, ARCHIVE 001–003) is unchanged
   and lets fingers into the board by up to 6 mm. The Cycles `read` grip leaves the little finger 18.6 mm and the palm

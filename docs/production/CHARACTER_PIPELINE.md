@@ -45,7 +45,7 @@ contract is in it (the tests check that the library's colours, names and descrip
 | `hair` | Three.js: the procedural style (under its headgear); Cycles: covered by the sealed-suit helmet; no dynamics; the character-detail engine reference | `src/engines/character-detail/` (validation only) |
 | `equipment` | headgear, gear ids, the cinematic helmet, the props held in the run's shots | the library outfit, the spec's `holding` |
 | `visibility` | `lod: none`, `plan: off`: neither production renderer has a level of detail | [Visibility and level of detail](#visibility-and-level-of-detail) |
-| `collision` | the foot contact model, the interactions (`tablet-grip:read@1.0.0`, `held:flashlight`, `kinematic:press`), the garment physics reference | `src/engines/character/interaction.ts` (`TABLET_GRIPS`) |
+| `collision` | the locomotion version the feet follow, the interactions (`tablet-grip:read@1.0.0`, `held:flashlight`, `kinematic:press`), the garment physics reference | `src/engines/character/interaction.ts` (`TABLET_GRIPS`) |
 | `renderers` | Three.js: `procedural` or `identity-model`, the identity asset name and whether it is built; Cycles: supported or the reason | `src/engines/cycles/identity-assets.ts` (`identityAsset`) |
 | `usedBy` | per shot of the run: backend, representation (`procedural`, `identity-model`, `cinematic-build`), the fallback reason | the backend plan |
 | `substitutions` | every stand-in, with what was requested, what is used and why | [Substitutions](#substitutions) |
