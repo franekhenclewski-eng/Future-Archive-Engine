@@ -51,12 +51,12 @@ line; *judgement* — an assessment, said so.
   `engines/character` and `engines/character/runtime`. The hash of the built bundle is part of every shot's render key;
   the hash of its sources only decides whether to rebuild it (see "Critical integration boundaries"). *(measured: map,
   `bundle` and `units[].bundle`; read: `src/pipeline/cache.ts`:30, `src/engines/render/host/runtime-build.ts`:6-9)*
-- **The production run** is internal Stage 1's design, ten stages, kept by Part VI and extended to thirteen:
-  `validate`, `script-approval`, `preflight`, `bodies`, `runtime`, `framing`, `render`, `audio`, `captions`,
-  `compose`, `qc`, `register`, `film-approval`; `preflight` (ADR-038) and `register` (ADR-040) are Part VI's, in the
-  list since the pipeline seams (ADR-044, `64738b0`); `bodies` runs only for a cast with a generated body. *(read:
-  `src/pipeline/run-context.ts`, `STAGES`; measured: `git show 64738b0 -- src/pipeline/runner.ts
-  src/pipeline/run-context.ts`)*
+- **The production run** is internal Stage 1's design, ten stages, kept by Part VI and extended to thirteen: `validate`,
+  `script-approval`, `preflight`, `bodies` (only for a cast with a generated body),
+  `runtime`, `framing`, `render`, `audio`, `captions`, `compose`, `qc`, `register`,
+  `film-approval`; `preflight` (ADR-038) and `register` (ADR-040) are Part VI's, in the list since the pipeline seams
+  (ADR-044, `64738b0`). *(read: `src/pipeline/run-context.ts`, `STAGES`; measured: `git show 64738b0 --
+  src/pipeline/runner.ts src/pipeline/run-context.ts`)*
 - *Judgement:* the strongest part of the system: one source of truth, deterministic frames, content-hash caching and
   QC before a human. Its two structural costs are the render ⇄ character pair (W17) and a story validator that accepts
   `@prop` targets the runtime cannot resolve (W26).
@@ -73,14 +73,14 @@ line; *judgement* — an assessment, said so.
 - **One manifest for two systems.** The internal Stage 2 system shares the `character` manifest and version with the
   internal Stage 1 runtime rig: the map gives the `character` engine both stages (`"stages": ["I", "II"]`). → W10, DF2.
   *(measured: map, `engines`)*
-- **Reach into a production.** A cast member with a generated body is prepared by the stage `bodies`, before anything
-  is drawn, and once more, ready then, by the render stage (`prepareCharacters`,
-  `src/pipeline/character-production.ts`, contract `fae.character.production/1`, recorded per run as
-  `characters.json`; X17). A body that is not built yet is generated then: `src/pipeline/generated-bodies.ts` calls
-  `src/pipeline/body-generation.ts`, which a production loads, and Blender runs the generator's Python
+- **Reach into a production.** A cast member with a generated body is prepared once per run by the render stage
+  (`prepareCharacters`, `src/pipeline/character-production.ts`, contract `fae.character.production/1`, recorded per
+  run as `characters.json`; X17), and before that by the stage `bodies`, which makes and measures it before anything
+  is drawn. A body that is not built yet is generated then: `src/pipeline/generated-bodies.ts`
+  calls `src/pipeline/body-generation.ts`, which a production loads, and Blender runs the generator's Python
   (`engines/character/generation`). Twelve modules of `src/pipeline` are not loaded by a production: the appearance
-  runner and eleven validation, comparison and benchmark harnesses, named in the map. Production appearance is a
-  feature of the `character` manifest, off (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`). *(measured: map,
+  runner and eleven validation, comparison and benchmark harnesses, named in the map. Production appearance is
+  a feature of the `character` manifest, off (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`). *(measured: map,
   `production.pipeline` and `engines[character].features`; read: `src/pipeline/stages/render.ts`)*
 - *Judgement:* a well-tested library whose weakest seam is reuse: when a generated body may be reused, and whether the
   caches after it notice a body generated again (W12, W20–W24).
@@ -269,8 +269,8 @@ What the map shows *(measured: map, `stageDependencies`)*:
 
 - **A production.** `fae produce <id>` (or the queue) opens a run under the directory lock and the lifecycle
   (ADR-035) and walks the stages: `validate` (the spec, and engine compatibility), `script-approval`,
-  `preflight` (refusals before any frame, ADR-038), `bodies` (generated bodies made and measured, then `validate` and
-  `preflight` again on their measured feet), `runtime` (the bundle, built and hashed), `framing`, `render` (one
+  `preflight` (refusals before any frame, ADR-038),
+  `bodies` (generated bodies made and measured, then `validate` and `preflight` again on their feet), `runtime` (the bundle, built and hashed), `framing`, `render` (one
   character preparation, the backend plan per shot through the registry, jobs and the scheduler, kept frames;
   ADR-036, 037, 046), `audio`, `captions`, `compose` (the film; encode and validation, ADR-039), `qc` (film and shot
   checks, the character checks of X17), `register` (an immutable catalogue version, ADR-040) and `film-approval`

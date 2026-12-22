@@ -322,20 +322,21 @@ docs/character-visual/07-production-integration.md.
   `idle2` no longer moves the pelvis or the free leg under contract 2. Several walks and a turn per shot are drawn; a
   production pinned to legacy locomotion is refused. Every frame's drawn feet are measured with the CORE metrics
   (`report.footContact`, `foot-contact.json`, a warning outside the P0 limits). The identity asset version is 4 (the
-  measurements carry each identity's rest foot and leg) and `PRODUCTION_RIG_BONES` includes `toe3-1.L/R`. The engine
-  manifest's version and its `dependsOn` on character ^2.0.0 are set by the character engine's change, not here. A
-  seated character stands on the planned footprints of its seat (`LocomotionFrame.seated`; `acting.py` no longer has a
-  seat) and is measured like any other. `look`, `point`, `press` and `reach` are drawn during a walk too, with the
-  envelope of the Three.js runtime. `contact_probe.py` measures the drawn feet, with the sole vertices that a stance
-  is followed by; a frame without a sample fails. The record of a shot keeps `footContact`. The tread of the boots
-  bends behind the toe line instead of on it (`costume.flex_sole`). Generated bodies are drawn on their own measured
-  leg and foot. `measurements.json` of an identity asset has `knee`, the outline that a kneel rests on. **Contract
-  1.2.0** (additive): `measureKeptCyclesFeet` measures the feet of a finished shot again from its report,
-  `footContactWarning` is the shot's warning in the words of QC (a value over its limit is never printed as the
-  limit). The name of an identity build (`identityAssetName`, `identitySourceHash`, `IDENTITY_SOURCES`) is the
-  character engine's and is exported here as before. Frames that Blender drew differently when they were drawn again
-  stay on record until the shot is finished, also when its encode fails. Rendered pixels of a shot with characters
-  change; the Blender-side sources (`cyclesSourceHash`) and the cache key change with them.
+  measurements carry each identity's rest foot and leg) and `PRODUCTION_RIG_BONES` includes `toe3-1.L/R`. The
+  engine manifest's version and its `dependsOn` on character ^2.0.0 are set by the character engine's change, not
+  here. A seated character stands on the planned footprints of its seat (`LocomotionFrame.seated`; `acting.py` no longer
+  has a seat) and is measured like any other. `look`, `point`, `press` and `reach` are drawn during a walk too, with the
+  envelope of the Three.js runtime. `contact_probe.py` measures the drawn feet, with the sole vertices that a stance is
+  followed by; a frame without a sample fails. The record of a shot keeps `footContact`. The tread of the boots bends
+  behind the toe line instead of on it (`costume.flex_sole`). Generated bodies are drawn on their own measured leg and
+  foot. `measurements.json` of an identity asset has `knee`, the outline that a kneel rests on.
+  **Contract 1.2.0** (additive): `measureKeptCyclesFeet` measures the feet of a finished shot again from its report, and
+  `footContactWarning` is the shot's warning in the words of QC (a value over its limit is never printed as the limit).
+  The name of an identity build (`identityAssetName`, `identitySourceHash`, `IDENTITY_SOURCES`) is the character engine's
+  and is exported here as before. Frames that Blender drew differently when they were drawn again stay on record until the
+  shot is finished, also when its encode fails. Rendered pixels of a shot
+  with characters change; the Blender-side sources (`cyclesSourceHash`) and the
+  cache key change with them.
 - 0.8.5 — X19 follow-up (O1). Contract unchanged. On Linux `runBlender` starts Blender through util-linux
   `setpriv --pdeathsig KILL`, so a Blender ends with the process that started it, also after `kill -9` of that process
   (the runner, the OOM killer), which runs no exit handler. X19 run R2 found such an orphan alive 7–10 s, re-parented to

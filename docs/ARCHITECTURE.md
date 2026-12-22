@@ -474,16 +474,15 @@ measured in it, `validate` and `preflight` run again on that foot.
   `result.json`, `generatorSourceKey`), checks `--repeat` determinism, and writes `report.json` with the C1, C4 and
   C10 verdicts.
 - `generated-bodies.ts` — in the stage `bodies` and before the identity models: generates each cast member's body that
-  is missing, refuses one that fails C1 or C4 and measures its legs and feet for the locomotion plan
-  ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
+  is missing, measures its legs and feet for the locomotion plan and refuses one that fails C1 or C4 ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
 - `run-context.ts` — the run's contracts: `STAGES`, its options, its result and the `RunContext` every stage module
   works on (each stage reads what earlier stages left there and adds its own: `characters` from the render stage,
   `continuity` from QC).
 - `stages/` — one module per stage group (ADR-044): `prepare.ts` (validate, script approval, runtime, framing),
-  `preflight.ts`, `bodies.ts` (generated bodies made and measured before anything is drawn), `render.ts`, `audio.ts`
-  (soundtrack and captions), `compose.ts` (encode and `validateVideo`), `qc.ts` and `register.ts`; `runner.ts` runs
-  them in order. The render stage plans one job per shot (`jobs.ts`), runs them on the scheduler and writes
-  `runs/<runId>/characters.json` (the character preparation).
+  `bodies.ts` (generated bodies made and measured before anything is drawn),
+  `preflight.ts`, `render.ts`, `audio.ts` (soundtrack and captions), `compose.ts` (encode and `validateVideo`),
+  `qc.ts` and `register.ts`; `runner.ts` runs them in order. The render stage plans one job per shot
+  (`jobs.ts`), runs them on the scheduler and writes `runs/<runId>/characters.json` (the character preparation).
 - `shot-render.ts` — one shot rendered once by the backend its plan names, then verified (frame count, size) and
   described as a `ShotState`; retries, sessions and the order of shots are the render stage's.
 - `render-backends/` — the render-backend interface (`types.ts`) and registry (`index.ts`) with `threejs.ts` (the
@@ -523,12 +522,12 @@ measured in it, `validate` and `preflight` run again on that foot.
 - `production-plan.ts` — the production plan (Part VI X5, ADR-047): scenes derived from the shots that share an
   environment, sequences, and for every shot each item it defines with its value and source; `npx tsx
   src/cli/production-plan.ts <id>` prints it.
-- `character-production.ts` — unified character preparation (Part VI X2, ADR-045): every cast member resolved into the
-  character production contract (`fae.character.production/1`, `src/engines/character/production-contract.ts`);
-  `inspectCharacters` only reads; `prepareCharacters` (one call in the render stage, and one in the stage `bodies` for
-  a cast with a generated body) refuses what the validator and the rig check refuse, and a cinematic body whose foot
-  was not measured on its current build, then generates missing bodies and prepares the identity models with the
-  existing functions.
+- `character-production.ts` — unified character preparation (Part VI X2, ADR-045): every cast member resolved into
+  the character production contract (`fae.character.production/1`, `src/engines/character/production-contract.ts`);
+  `inspectCharacters` only reads; `prepareCharacters` (one call in the render stage) refuses what the validator and
+  the rig check refuse, then generates missing bodies and prepares the identity models with the existing functions.
+  It also refuses a cinematic body whose foot was not measured on its current build. A cast with a generated body has
+  one more call, in the stage `bodies`.
 - `character-plan.ts` — the visibility, level-of-detail and dependency plan of a production's characters (Part VI
   X13), computed by the character-detail engine only with `FAE_CHARACTER_DETAIL=validation` (the one declared
   `import()`); a validation record, never handed to a renderer.

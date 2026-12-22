@@ -16,23 +16,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-
-/** the next `encodes.fail` encodes fail as ffmpeg does on a full disk (the real encode otherwise) */
-const encodes = vi.hoisted(() => ({ fail: 0 }));
-vi.mock('../src/lib/media/encode-frames.js', async (original) => {
-  const real = await original<typeof import('../src/lib/media/encode-frames.js')>();
-  return {
-    ...real,
-    encodeShotFromFrames: async (...a: Parameters<typeof real.encodeShotFromFrames>) => {
-      if (encodes.fail > 0) {
-        encodes.fail--;
-        throw new Error('ffmpeg exited with code 1');
-      }
-      return real.encodeShotFromFrames(...a);
-    },
-  };
-});
-
 import { Logger } from '../src/core/logger.js';
 import { outDir } from '../src/core/paths.js';
 import { parseProductionSpec } from '../src/core/schema.js';
@@ -45,8 +28,8 @@ import { INTERMEDIATE_ARGS } from '../src/lib/media/encoding.js';
 import { ffmpegPipe } from '../src/lib/media/ffmpeg.js';
 import { FRAME_RESUME_CAPABLE, FrameFailedError, frameName, prepareFrames, readManifest, type FrameSetSpec } from '../src/lib/media/frames.js';
 import { PermanentError } from '../src/pipeline/cache.js';
-import { loadState } from '../src/pipeline/state.js';
 import { unfinishedDifference } from '../src/pipeline/render-backends/open-nondeterminism.js';
+import { loadState } from '../src/pipeline/state.js';
 import { openJournal } from '../src/pipeline/journal.js';
 import { renderOneShot, serialSlot, threeFramesDir, type FramePolicy } from '../src/pipeline/shot-render.js';
 import type { RunContext, RunOptions } from '../src/pipeline/run-context.js';
@@ -74,6 +57,23 @@ const noSeekDraft: FramePolicy['capable'] = { threejs: { ...FRAME_RESUME_CAPABLE
 let n = 0;
 const runId = () => `2026-12-17T10-00-00-${String(++n).padStart(3, '0')}Z`;
 const quietLog = () => new Logger('test', { quiet: true });
+
+/** the next `encodes.fail` encodes fail as ffmpeg does on a full disk (the real encode otherwise) */
+const encodes = vi.hoisted(() => ({ fail: 0 }));
+vi.mock('../src/lib/media/encode-frames.js', async (original) => {
+  const real = await original<typeof import('../src/lib/media/encode-frames.js')>();
+  return {
+    ...real,
+    encodeShotFromFrames: async (...a: Parameters<typeof real.encodeShotFromFrames>) => {
+      if (encodes.fail > 0) {
+        encodes.fail--;
+        throw new Error('ffmpeg exited with code 1');
+      }
+      return real.encodeShotFromFrames(...a);
+    },
+  };
+});
+
 const events = (id: string, run: string) => {
   const f = path.join(outDir(id).runs, run, 'events.jsonl');
   return fs.existsSync(f)
