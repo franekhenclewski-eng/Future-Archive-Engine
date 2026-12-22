@@ -136,6 +136,15 @@ export class BuildContext {
     this.materials = new MaterialLibrary(payload.seed, payload.quality.textureSize, renderer);
   }
 
+  /**
+   * The sets as they were drawn for the productions pinned to legacy locomotion (src/core/locomotion-pin.ts), pixel for
+   * pixel: paint and the corridor's grating raised a few millimetres above the floor. Everything else has them flush
+   * with it, which is what the floor table says (library/floors.ts). Goes with the pin.
+   */
+  get pinnedSet(): boolean {
+    return this.payload.locomotion?.mode === 'legacy';
+  }
+
   get shot() {
     return this.payload.shot;
   }

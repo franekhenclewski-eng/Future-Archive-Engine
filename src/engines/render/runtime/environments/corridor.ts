@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import type { BuildContext } from '../context.js';
 import { palette } from '../../../../core/style.js';
 import { fbm1, prng } from '../../../../core/math.js';
-import { bbox, cylinder, mesh } from '../geometry.js';
+import { bbox, cylinder, mesh, patchOutline } from '../geometry.js';
 import { lightCone, particleField, setConeOpacity } from '../atmosphere.js';
 import { cableTray, ceilingRig, doorway, duct, grating, pipeRun, practicalLamp, room } from '../kit/architecture.js';
 import { crate, drawMonitors, gasCylinders, monitor, place, sign, toolCart, workbench } from '../kit/equipment.js';
@@ -21,6 +21,8 @@ const CZ: [number, number] = [-22, 4];
 const H = 3.0;
 const RX: [number, number] = [1.6, 7];
 const RZ: [number, number] = [-11, -5];
+/** The floor grating over its lit pit: centre z, and the outside of its frame (m). */
+const GRATING = { z: -9.8, width: 3.06, depth: 2.26 };
 
 const PRESETS: Record<string, Record<string, number>> = {
   normal: { power: 1, flicker: 0.05, emergency: 0.1, alarm: 0, steam: 0.15, door: 0.75, endDoor: 0, screens: 1, signal: 0.2, underfloor: 0.6 },
@@ -45,6 +47,8 @@ export function buildCorridor(ctx: BuildContext) {
   const lowerPaint = M.surface('paintLower');
   const upperPaint = M.surface('concreteWall', { key: 'corUpper', color: '#b0ad9f' });
   const floorMat = M.surface('darkConcrete', { key: 'corFloor', color: '#8a8c86' });
+  const lineMat = () => M.plain('corLine', { color: '#b38a2e', roughness: 0.6 });
+  const pinned = ctx.pinnedSet;
   room(ctx, {
     x: CX,
     z: CZ,
@@ -59,6 +63,15 @@ export function buildCorridor(ctx: BuildContext) {
       { wall: 'w', at: CZ[1] - -14, width: 1.0, height: 2.1 },
     ],
     floorTile: 3,
+    // the painted lines along both walls, and the opening that the grating lies in, level with the floor
+    ...(pinned
+      ? {}
+      : {
+          floorPatches: [
+            ...[-1.25, 1.25].map((x) => ({ material: lineMat(), outline: patchOutline(x, -9, 0.07, 26 - 2.6) })),
+            { material: null, outline: patchOutline(0, GRATING.z, GRATING.width, GRATING.depth) },
+          ],
+        }),
   });
   room(ctx, {
     x: RX,
@@ -69,17 +82,19 @@ export function buildCorridor(ctx: BuildContext) {
     wall: M.surface('concreteWall', { key: 'plantWall', color: '#8d8b82' }),
     openings: [{ wall: 'w', at: RZ[1] - -6.4, width: 1.1, height: 2.15 }],
   });
-  // painted floor lines
-  const lineMat = M.plain('corLine', { color: '#b38a2e', roughness: 0.6 });
-  for (const x of [-1.25, 1.25]) scene.add(mesh(new THREE.PlaneGeometry(0.07, 26 - 2.6), lineMat, [x, 0.002, -9 - 0.0], [-Math.PI / 2, 0, 0]));
-  // grating section with under-floor light
+  if (pinned) {
+    const paint = lineMat();
+    for (const x of [-1.25, 1.25]) scene.add(mesh(new THREE.PlaneGeometry(0.07, 26 - 2.6), paint, [x, 0.002, -9], [-Math.PI / 2, 0, 0]));
+  }
+  // grating section with under-floor light; the pinned film has it lying on the floor, 31 mm high
+  const sunk = pinned ? 0 : 0.031;
   const gratingMat = M.plain('grating', { color: '#3c3f3e', roughness: 0.5, metalness: 0.7 });
-  scene.add(mesh(new THREE.PlaneGeometry(3.1, 2.3), M.plain('pit', { color: '#050606', roughness: 1 }), [0, 0.004, -9.8], [-Math.PI / 2, 0, 0]));
-  grating(ctx, gratingMat, [0, 0.016, -9.8], [3.0, 2.2], 0.045);
+  scene.add(mesh(new THREE.PlaneGeometry(3.1, 2.3), M.plain('pit', { color: '#050606', roughness: 1 }), [0, 0.004 - sunk, GRATING.z], [-Math.PI / 2, 0, 0]));
+  grating(ctx, gratingMat, [0, 0.016 - sunk, GRATING.z], [3.0, 2.2], 0.045, { sides: !pinned });
   const underLight = new THREE.PointLight('#bfe0ff', 0, 4, 2);
-  underLight.position.set(0, -0.1, -9.8);
+  underLight.position.set(0, -0.1 - sunk, GRATING.z);
   scene.add(underLight);
-  const underGlow = mesh(new THREE.PlaneGeometry(2.8, 2.0), M.emissive('underGlow', '#9fc4e8', 0), [0, 0.003, -9.8], [-Math.PI / 2, 0, 0]);
+  const underGlow = mesh(new THREE.PlaneGeometry(2.8, 2.0), M.emissive('underGlow', '#9fc4e8', 0), [0, 0.003 - sunk, GRATING.z], [-Math.PI / 2, 0, 0]);
   scene.add(underGlow);
 
   // doors

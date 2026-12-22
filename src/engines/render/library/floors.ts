@@ -6,12 +6,16 @@
  *   area    the footprint a character can stand on (union of shapes), including the approach behind each door
  *           (characters enter from off screen); outside it there is a wall, the sea, open terrain or nothing, and a foot
  *           there cannot be measured. Omitted = unbounded
- *   levels  raised surfaces at their own height; where several overlap the highest wins (a tier on a tier)
+ *   levels  raised surfaces at their own height; where several overlap the highest wins (a tier on a tier), and of two
+ *           at one height the later; a surface at y = 0 has a name and no height (the corridor's grating)
  *   stairs  footprints where any height between `from` and `to` is a step (a walk changes level here)
  *
- * The heights are those the pictures show, a few millimetres of paint included, because the foot-contact limits are
- * millimetres (docs/FOOT_CONTACT.md): the values are the builders' own (cited per set), and tests/floor-parity.test.ts
- * casts rays on every built set and compares. A builder that changes a raised surface changes it here.
+ * The heights are those the pictures show, because the foot-contact limits are millimetres (docs/FOOT_CONTACT.md): the
+ * values are the builders' own (cited per set), and tests/floor-parity.test.ts casts rays on every built set and
+ * compares. A builder that changes a raised surface changes it here. Paint, a road and a grating in its opening are flush
+ * with the floor (runtime/geometry.ts levelFloor), so they are no levels. Only the productions pinned to legacy
+ * locomotion are drawn with paint 2 to 15 mm and the grating 31 mm above the floor, as their films were
+ * (BuildContext.pinnedSet); none of them has a character on it.
  */
 export type Shape = { box: [x0: number, z0: number, x1: number, z1: number] } | { disc: [cx: number, cz: number, r: number] } | { ring: [cx: number, cz: number, inner: number, outer: number] };
 
@@ -62,17 +66,6 @@ const controlFloor = (): SetFloor => {
   };
 };
 
-/** platform.ts: centre x, z, width and depth of the walkway markings and of the deployment zone's frame. */
-const PLATFORM_LINES: ReadonlyArray<readonly [number, number, number, number]> = [
-  [0, -6.5, 22, 0.12],
-  [0, 7.6, 22, 0.12],
-  [-0.5, 0.5, 0.12, 14],
-  [0, 6.6, 4, 0.15],
-  [0, 9.8, 4, 0.15],
-  [-2, 8.2, 0.15, 3.2],
-  [2, 8.2, 0.15, 3.2],
-];
-
 export const FLOORS: Record<string, SetFloor> = {
   // lab.ts: room x ∈ [-5,5], z ∈ [-8,6], back-wall door at x = −2.4 (1.2 wide) with its approach; receiver platform
   // (top r 1.45, foot r 1.5, 0.12 high) at the `platform` anchor (0, 0, −2.6), its slanted side in rings of 5 mm, each at
@@ -88,14 +81,11 @@ export const FLOORS: Record<string, SetFloor> = {
   // 10 × 1.6 × 0.12 at (0, −6.8)
   'biotech-lab': { area: [{ box: [-6, -9, 6, 5] }, { box: [-3.6, 5, -2.4, 9] }], levels: [{ name: 'tank plinth', y: 0.12, shape: { box: [-5, -7.6, 5, -6] } }] },
   'control-center': controlFloor(),
-  // corridor.ts: corridor x ∈ [-1.6,1.6], z ∈ [-22,4]; plant room x ∈ [1.6,7], z ∈ [-11,-5]; the grating (3.0 × 2.2 at
-  // z = −9.8, frame included) has its bars' tops at 0.031, 45 mm apart, over a dark sheet (3.1 × 2.3) at 0.004
+  // corridor.ts: corridor x ∈ [-1.6,1.6], z ∈ [-22,4]; plant room x ∈ [1.6,7], z ∈ [-11,-5]; the grating at z = −9.8 lies in an
+  // opening of the floor (3.06 × 2.26, its frame included), its bars' tops level with it and 45 mm apart
   'service-corridor': {
     area: [{ box: [-1.6, -22, 1.6, 4] }, { box: [1.6, -11, 7, -5] }],
-    levels: [
-      { name: 'edge of the grating', y: 0.004, shape: { box: [-1.55, -10.95, 1.55, -8.65] } },
-      { name: 'grating', y: 0.031, shape: { box: [-1.5, -10.93, 1.5, -8.67] } },
-    ],
+    levels: [{ name: 'grating', y: 0, shape: { box: [-1.53, -10.93, 1.53, -8.67] } }],
   },
   // observatory.ts: floor radius 7 (72 sides), with the telescope pier in the middle; observing platform, a ring from
   // r 1.2 to 2.2 (48 sides) at +0.6 around the pier: nothing to stand on inside it; three steps (1.0 wide) south
@@ -104,19 +94,11 @@ export const FLOORS: Record<string, SetFloor> = {
     levels: [{ name: 'observing platform', y: 0.6, shape: { ring: [0, 0, 1.2, 2.195] } }],
     stairs: [{ name: 'platform steps', from: 0, to: 0.6, shape: { box: [-0.5, 1.85, 0.5, 2.75] } }],
   },
-  // platform.ts: main deck y = 0, x ∈ [-12,12], z ∈ [-14,10]; open sea 16 m below; painted lines (planes at +3 mm)
-  'research-platform': {
-    area: [{ box: [-12, -14, 12, 10] }],
-    levels: PLATFORM_LINES.map(([x, z, w, d]) => ({ name: 'painted line', y: 0.003, shape: { box: [x - w / 2, z - d / 2, x + w / 2, z + d / 2] } })),
-  },
-  // array.ts: a salt flat at y = 0 without an edge; the road (7 × 60 m) at +10 mm, its centre line (dashes of 0.15 × 2 m,
-  // 4 m apart) at +15 mm
-  'array-exterior': {
-    levels: [
-      { name: 'road', y: 0.01, shape: { box: [-3.5, -30, 3.5, 30] } },
-      ...Array.from({ length: 14 }, (_, i): Level => ({ name: 'road line', y: 0.015, shape: { box: [-0.075, 27 - 4 * i, 0.075, 29 - 4 * i] } })),
-    ],
-  },
+  // platform.ts: main deck y = 0, x ∈ [-12,12], z ∈ [-14,10], its painted lines flush; open sea 16 m below. The film of rain
+  // water 4 mm over the deck is transparent and no surface to stand on: a sole goes through it
+  'research-platform': { area: [{ box: [-12, -14, 12, 10] }] },
+  // array.ts: a salt flat at y = 0 without an edge; the road, its centre line and the service track are level with it
+  'array-exterior': {},
   // exterior.ts terrain(): level within 18 m of (0, −20), dunes beyond; a triangle of its 2 m grid that touches the dunes
   // starts up to 2.8 m further in, so 15 m are level whatever the seed
   'station-exterior': { area: [{ disc: [0, -20, 15] }] },
@@ -148,7 +130,7 @@ export function floorAt(envId: string, x: number, z: number): FloorHere {
   if (f.area && !f.area.some((s) => inShape(s, x, z))) return { y: null, surface: 'outside the set', range: null };
   let y = 0;
   let surface = 'floor';
-  for (const l of f.levels ?? []) if (l.y > y && inShape(l.shape, x, z)) ((y = l.y), (surface = l.name));
+  for (const l of f.levels ?? []) if (l.y >= y && inShape(l.shape, x, z)) ((y = l.y), (surface = l.name));
   let lo = y;
   let hi = y;
   for (const s of f.stairs ?? [])

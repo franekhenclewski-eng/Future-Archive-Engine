@@ -1,6 +1,8 @@
 /**
  * The drawn ground of a set in Node: the set's own builder (src/engines/render/runtime/environments/) run with stand-in
  * materials that keep whether a surface is transparent, and rays cast straight down on its meshes. Nothing is rendered.
+ * What stands in the set is found the same way: a point is inside an object when it is between the lower and the upper
+ * surface of one closed mesh.
  */
 import * as THREE from 'three';
 import { BuildContext, type RuntimeShot } from '../../src/engines/render/runtime/context.js';
@@ -13,6 +15,8 @@ import { buildExterior } from '../../src/engines/render/runtime/environments/ext
 import { buildLab } from '../../src/engines/render/runtime/environments/lab.js';
 import { buildObservatory } from '../../src/engines/render/runtime/environments/observatory.js';
 import { buildPlatform } from '../../src/engines/render/runtime/environments/platform.js';
+import { propBuilders } from '../../src/engines/render/runtime/props.js';
+import type { Shot } from '../../src/core/schema.js';
 
 /** The builder of every set, as runtime/main.ts chooses it. */
 const BUILDERS: Record<string, (ctx: BuildContext) => unknown> = {
@@ -31,16 +35,19 @@ const noop: unknown = new Proxy(function () {}, { get: (_t, k) => (k === 'measur
 const g = globalThis as { document?: unknown };
 g.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => noop, style: {} }) };
 
-/** A surface under a point: its height (m), whether it is level there, and the material it is drawn with. */
+/** A surface under a point: its height (m), whether it is level there, whether it faces up, and what it is drawn with. */
 export interface DrawnHit {
   y: number;
   level: boolean;
+  up: boolean;
   material: string;
 }
 
 export interface DrawnSet {
   /** the opaque surfaces a vertical line through (x, z) crosses, from `from` down, the highest first */
   hits(x: number, z: number, from: number): DrawnHit[];
+  /** the material of an opaque object with the point inside it; null: the point is in the open */
+  inside(x: number, y: number, z: number): string | null;
 }
 
 /** The triangles of a set in the world, found by the square of the ground plan they reach into (CELL metres). */
@@ -49,6 +56,9 @@ class Triangles {
   /** nine coordinates per triangle */
   private readonly at: number[] = [];
   private readonly material: string[] = [];
+  /** the drawn mesh of each triangle (every instance is one) */
+  private readonly part: number[] = [];
+  private parts = 0;
   private readonly cells = new Map<string, number[]>();
   /** triangles that reach into more than LARGE squares (the ground outdoors): looked at for every ray */
   private readonly large: number[] = [];
@@ -79,6 +89,7 @@ class Triangles {
         const id = this.material.length;
         this.at.push(...t);
         this.material.push(material);
+        this.part.push(this.parts);
         const [i0, i1, j0, j1] = [x0, x1, z0, z1].map((c) => Math.floor(c / Triangles.CELL));
         if ((i1 - i0 + 1) * (j1 - j0 + 1) > Triangles.LARGE) this.large.push(id);
         else
@@ -90,43 +101,82 @@ class Triangles {
             }
       }
       m.identity();
+      this.parts++;
     }
   }
 
-  /** Where the vertical line through (x, z) crosses them, below `from`, the highest first. */
+  /** Where the vertical line through (x, z) crosses the triangles, in no order. */
+  private *crossings(x: number, z: number): Generator<{ id: number; y: number; up: number }> {
+    const { at } = this;
+    for (const ids of [this.large, this.cells.get(`${Math.floor(x / Triangles.CELL)},${Math.floor(z / Triangles.CELL)}`) ?? []])
+      for (const id of ids) {
+        const k = id * 9;
+        const [ax, az] = [at[k], at[k + 2]];
+        const [bx, bz] = [at[k + 3] - ax, at[k + 5] - az];
+        const [cx, cz] = [at[k + 6] - ax, at[k + 8] - az];
+        const area = bx * cz - cx * bz; // twice the area seen from above, negative when the triangle faces up
+        if (Math.abs(area) < 1e-12) continue;
+        const v = ((x - ax) * cz - cx * (z - az)) / area;
+        const w = (bx * (z - az) - (x - ax) * bz) / area;
+        if (v < 0 || w < 0 || v + w > 1) continue;
+        yield { id, y: at[k + 1] + v * (at[k + 4] - at[k + 1]) + w * (at[k + 7] - at[k + 1]), up: -area };
+      }
+  }
+
+  /** The surfaces under (x, z), below `from`, the highest first. */
   under(x: number, z: number, from: number): DrawnHit[] {
     const hits: DrawnHit[] = [];
-    for (const id of [...this.large, ...(this.cells.get(`${Math.floor(x / Triangles.CELL)},${Math.floor(z / Triangles.CELL)}`) ?? [])]) {
-      const [ax, ay, az, bx, by, bz, cx, cy, cz] = this.at.slice(id * 9, id * 9 + 9);
-      const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); // twice the area seen from above
-      if (Math.abs(area) < 1e-12) continue;
-      const v = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area;
-      const w = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
-      if (v < 0 || w < 0 || v + w > 1) continue;
-      const y = ay + v * (by - ay) + w * (cy - ay);
+    for (const { id, y, up } of this.crossings(x, z)) {
       if (y > from) continue;
-      const normal = new THREE.Vector3(bx - ax, by - ay, bz - az).cross(new THREE.Vector3(cx - ax, cy - ay, cz - az));
-      hits.push({ y, level: Math.abs(normal.y) / normal.length() > 0.999, material: this.material[id] });
+      const [a, b, c] = [0, 3, 6].map((k) => new THREE.Vector3().fromArray(this.at, id * 9 + k));
+      const normal = b.sub(a).cross(c.sub(a));
+      hits.push({ y, level: Math.abs(normal.y) / normal.length() > 0.999, up: up > 0, material: this.material[id] });
     }
     return hits.sort((a, b) => b.y - a.y);
   }
+
+  /** The material of a mesh with (x, y, z) between a surface that faces down below it and one that faces up over it. */
+  inside(x: number, y: number, z: number): string | null {
+    const layers = new Map<number, { over: number; below: number; material: string }>();
+    for (const { id, y: h, up } of this.crossings(x, z)) {
+      const n = this.part[id];
+      let l = layers.get(n);
+      if (!l) layers.set(n, (l = { over: 0, below: 0, material: this.material[id] }));
+      if (h > y) l.over += Math.sign(up);
+      else l.below -= Math.sign(up);
+    }
+    // a sheet has one of the two only, and a point over, under or beside a closed mesh has as many of each kind
+    for (const l of layers.values()) if (l.over > 0 && l.below > 0) return l.material;
+    return null;
+  }
 }
 
-/** Build set `envId` for `seed`; its opaque meshes answer the rays. */
-export async function drawnSet(envId: string, seed = 7001): Promise<DrawnSet> {
+/**
+ * Build set `envId` for `seed`; its opaque meshes answer the rays. `pinned`: as a production pinned to legacy is drawn;
+ * `props`: the props of a shot in it, placed as runtime/main.ts does.
+ */
+export async function drawnSet(envId: string, seed = 7001, { pinned = false, props = [] as Shot['props'] } = {}): Promise<DrawnSet> {
   const preset = Object.keys(environments[envId].lightingPresets)[0];
   const payload = {
     seed,
     fps: 30,
     quality: QUALITY.draft,
-    shot: { environment: { template: envId, params: {} }, lighting: { preset }, tracks: {}, characters: [], props: [], camera: {} },
+    shot: { environment: { template: envId, params: {} }, lighting: { preset }, tracks: {}, characters: [], props, camera: {} },
     cast: {},
+    locomotion: { mode: pinned ? 'legacy' : 'plan' },
   } as unknown as RuntimeShot;
   const renderer = new Proxy({}, { get: (_t, k) => (k === 'capabilities' ? { getMaxAnisotropy: () => 1, isWebGL2: true } : k === 'shadowMap' ? {} : () => undefined), set: () => true });
   const ctx = new BuildContext(payload, renderer as THREE.WebGLRenderer);
   const material = (name: string, o?: { transparent?: boolean }) => new THREE.MeshStandardMaterial({ name, side: THREE.DoubleSide, transparent: !!o?.transparent });
   (ctx as { materials: unknown }).materials = new Proxy({}, { get: () => material });
   await BUILDERS[envId](ctx);
+  for (const p of props) {
+    const prop = propBuilders[p.asset](ctx, p);
+    prop.position.copy(ctx.anchor(p.at));
+    prop.rotation.y = p.rotationY;
+    prop.scale.setScalar(p.scale);
+    ctx.scene.add(prop);
+  }
   ctx.scene.updateMatrixWorld(true);
   const drawn = new Triangles();
   ctx.scene.traverse((o) => {
@@ -134,5 +184,5 @@ export async function drawnSet(envId: string, seed = 7001): Promise<DrawnSet> {
     const materials = [mesh.material].flat();
     if (mesh.isMesh && !materials.every((x) => x.transparent)) drawn.add(mesh, materials[0].name);
   });
-  return { hits: (x, z, from) => drawn.under(x, z, from) };
+  return { hits: (x, z, from) => drawn.under(x, z, from), inside: (x, y, z) => drawn.inside(x, y, z) };
 }
