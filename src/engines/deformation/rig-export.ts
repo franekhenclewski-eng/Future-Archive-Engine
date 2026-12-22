@@ -131,15 +131,22 @@ function body(raw: Buffer, b: BodySpec): ExportedBody {
 }
 
 /**
- * Read `<dir>/rig.json` and `<dir>/rig.bin`. A file that is not a rig export of this schema, lacks a field the reader
- * uses, or names an array that is not in rig.bin is refused with its path and every problem; nothing is repaired.
+ * Read `<dir>/rig.json` and `<dir>/rig.bin`. A file that is not JSON, not a rig export of this schema, lacks a field the
+ * reader uses, or names an array that is not in rig.bin is refused with its path and every problem; nothing is repaired.
  */
 export function readRigExport(dir: string): RigExport {
   const file = join(dir, 'rig.json');
   const refuse = (problems: string[]): never => {
     throw new Error(`${file} is not a rig export (${RIG_EXPORT_SCHEMA}): ${problems.slice(0, 8).join('; ')}${problems.length > 8 ? ` (+${problems.length - 8} more)` : ''}`);
   };
-  const parsed = RigExportSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
+  const text = readFileSync(file, 'utf8');
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    return refuse([`not JSON: ${(e as Error).message}`]);
+  }
+  const parsed = RigExportSchema.safeParse(json);
   if (!parsed.success) return refuse(parsed.error.issues.map((i) => `${i.path.join('.') || 'the document'}: ${i.message}`));
   const m = parsed.data;
   const raw = readFileSync(join(dir, 'rig.bin'));

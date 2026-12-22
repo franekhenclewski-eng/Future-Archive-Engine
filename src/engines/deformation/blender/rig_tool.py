@@ -176,6 +176,19 @@ def measure(positions_path, out_path):
     print(f"MEASURE_OK {req.get('id')} t={out['seconds']}s", flush=True)
 
 
+def write_export(out_dir, blobs, manifest):
+    """rig.json comes last and whole: a stopped export leaves none, not half of one nor the earlier one beside a new rig.bin."""
+    json_path = os.path.join(out_dir, 'rig.json')
+    if os.path.exists(json_path):
+        os.remove(json_path)
+    with open(os.path.join(out_dir, 'rig.bin'), 'wb') as f:
+        for b in blobs:
+            f.write(b)
+    with open(json_path + '.tmp', 'w') as f:
+        json.dump(manifest, f)
+    os.replace(json_path + '.tmp', json_path)
+
+
 if mode == 'export':
     out_dir = argv[3]
     os.makedirs(out_dir, exist_ok=True)
@@ -186,11 +199,7 @@ if mode == 'export':
     manifest['labels'] = labels
     manifest['geometryHashStored'] = res.get('geometryHash')
     manifest['seconds'] = round(time.time() - t0, 1)
-    with open(os.path.join(out_dir, 'rig.bin'), 'wb') as f:
-        for b in blobs:
-            f.write(b)
-    with open(os.path.join(out_dir, 'rig.json'), 'w') as f:
-        json.dump(manifest, f)
+    write_export(out_dir, blobs, manifest)
     g = manifest['bodies']['generated']
     same = all(g['c10'][p] == res['deformation']['generated'][p] for p in res['deformation']['generated'])
     same_ref = all(manifest['bodies']['reference']['c10'][p] == res['deformation']['reference'][p] for p in res['deformation']['reference'])
