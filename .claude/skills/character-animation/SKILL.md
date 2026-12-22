@@ -112,7 +112,7 @@ presses [0.65, 0.815, -4.81] on the keyboard, with no reach warning and the pres
 0.42 m in front of it. From second 0 the shot opens on the seat; without an `end` it stays there. A sit that starts or
 ends inside the shot is drawn as a movement: it sits down from `start` on (0.8 s) and is up again at `end`, with both feet
 on their footprints. From in front of the seat it needs no step; from the point under the seat it takes two small steps
-out and two back (about 1.3 s each way). Its back must be to the seat. A shot may have several sits, and walks between
+out and two back (about 1 s each way). Its back must be to the seat. A shot may have several sits, and walks between
 them; an `error` of `fae validate` that begins with `sit at` names the time or the place that is missing. A production
 pinned to legacy locomotion still cuts between standing and sitting. Seat height comes from the target's y (the catalog's
 `seatHeight` on `stool` 0.65 m and `office-chair` 0.51 m). One shared solver (`seatedLegs`, TS and
