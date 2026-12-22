@@ -30,6 +30,8 @@ numbered section means it is not tagged; tags and releases are the owner's.
   `projects/<id>/catalogue.json`; every other version of theirs stays in the untracked local catalogue. `fae catalogue`
   reads both. No ARCHIVE film was approved here.
 - Cleanup: the directory lock tests "another boot" in one place (Graphify C14); no behaviour change.
+- **A lock goes with a renamed directory in every variant** (Graphify P23-1): `withDirLock` took `movedTo` and ignored
+  it, so a run that renamed the directory it locked would have left the lock there. No command used it that way.
 
 ### Part VI close-out: media, CI and Blender processes
 
@@ -69,7 +71,7 @@ numbered section means it is not tagged; tags and releases are the owner's.
   `low-key`, `warm-interior` and `backlight-rim` 1.1.0 give the same light on the subject from nearer; the looks that
   use them have a 1.2.0. Published versions are unchanged, so no film moves. On the reference scenes the figure's
   luminance, Cycles over Three.js, goes from 0.43 to 0.99 (S04), 0.37 to 0.80 (S05) and 0.47 to 0.73 (S11); S08 gets its
-  second outline back, and with it more steam light (1.64 to 2.54).
+  second outline back in Cycles, but its steam gap grows (1.64 to 2.54).
 - **`fae validate` warns about a rig light outside the room** of its subject, with the distance and the side
   (`src/core/look/rooms.ts`).
 - **The reference check never passes a region the run did not measure** (W29): a missing region or renderer is "not

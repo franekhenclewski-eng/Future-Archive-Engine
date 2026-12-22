@@ -120,8 +120,8 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 - No bounce light in Three.js; GTAO only at the high and final tiers.
 - The sets' additive haze cones and glow sprites are Three.js only (the whole set-light gap of S04).
 - Looks 1.0.0 keep UnrealBloom in Three.js, several times stronger than the Cycles Glare; use 1.1.0 (`excess`).
-- Remaining scene-specific gaps: steam in-scattering in front of the figure (S08, 3.2× on the frame since both rims
-  reach the steam), S05's amber rim (Cycles 1.65×), bounce light in shadow (S09, S10)
+- Remaining scene-specific gaps: steam in-scattering in front of the figure (S08, 3.2× on the frame with both rims
+  inside the room), S05's amber rim (Cycles 1.65×), bounce light in shadow (S09, S10)
   ([REFERENCE_SCENES.md](REFERENCE_SCENES.md), [ATMOSPHERE.md](ATMOSPHERE.md)).
 - Set walls, ceilings and doors cast shadows in Cycles only, so a rig light outside the room reaches the subject in
   Three.js alone. The newest rigs stay inside the lowest and narrowest room (`tests/look-rooms.test.ts`) and

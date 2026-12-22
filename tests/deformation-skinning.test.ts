@@ -1,6 +1,6 @@
 /**
- * The skinning functions (src/engines/deformation/skinning.ts and the rotation helpers of math.ts), Stage III, global
- * stage 4. The numbered describes hold what the header of skinning.ts promises, item by item, on random rigs with
+ * The skinning functions (src/engines/deformation/skinning.ts and the rotation helpers of math.ts), Stage III
+ * (global stage 4). The numbered describes hold what the header of skinning.ts promises, item by item, on random rigs with
  * rotation, scale, shear and float32 noise, against slow reference versions that evaluate the published formulas
  * literally (tests/deformation-skinning-fixture.ts). The last describe compares the engine with the positions Blender
  * computed for every stored rig export; it is SKIPPED where no rig export exists (CI).

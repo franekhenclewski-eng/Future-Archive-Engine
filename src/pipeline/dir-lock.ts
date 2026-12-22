@@ -397,6 +397,15 @@ export interface DirLockOptions {
   movedTo?: string;
 }
 
+/** Give the lock on `dir` back, where it is now (`movedTo`: the directory was renamed), if it is still this run's. */
+function release(dir: string, token: string, movedTo: string | undefined): void {
+  ours.delete(token);
+  for (const d of movedTo ? [dir, movedTo] : [dir]) {
+    const file = path.join(d, DIR_LOCK_FILE);
+    if (readOwner(file)?.token === token) fs.rmSync(file, { force: true });
+  }
+}
+
 /**
  * Run `run` while this process holds the lock on `dir` (which must exist), waiting for another holder to finish: every
  * `pollMs`, for at most `maxWaitMs`, then failing with the lock's holder named. `onWait` hears that the run waits for a
@@ -436,8 +445,7 @@ export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => 
     sweep(dir);
     return await run({ ...me });
   } finally {
-    ours.delete(me.token);
-    if (readOwner(file)?.token === me.token) fs.rmSync(file, { force: true });
+    release(dir, me.token, opts.movedTo);
   }
 }
 
@@ -465,8 +473,7 @@ export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, 
     sweep(dir);
     return { taken: true, value: run({ ...me }) };
   } finally {
-    ours.delete(me.token);
-    for (const f of [file, ...(opts.movedTo ? [path.join(opts.movedTo, DIR_LOCK_FILE)] : [])]) if (readOwner(f)?.token === me.token) fs.rmSync(f, { force: true });
+    release(dir, me.token, opts.movedTo);
   }
 }
 

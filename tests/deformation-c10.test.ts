@@ -1,6 +1,6 @@
 /**
- * Deformation engine on the real rig export of one generated body, bench-01-athletic-tall (Stage III Part III, global
- * stage 4). Needs output/_deformation/bench-01-athletic-tall/rig/ (`npm run deformation -- export <character dir>`,
+ * Deformation engine on the real rig export of one generated body, bench-01-athletic-tall (Stage III Part III,
+ * global stage 4). Needs output/_deformation/bench-01-athletic-tall/rig/ (`npm run deformation -- export <character dir>`,
  * Blender); every describe here is SKIPPED where that export does not exist (CI). The body is named, not "the first one
  * found", because the limits below are those of this body; tests/deformation-skinning.test.ts reads every export. The
  * authoritative C10 stays the Blender measurement (`npm run deformation -- measure`); these tests pin the TypeScript side
