@@ -21,6 +21,7 @@ import { castCharacter, characters, contactSchedule, planShot, sampleAt, type Sh
 import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { PLAN_WALK } from '../src/engines/character/gait/index.js';
 import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
+import { add3, qRotate } from '../src/engines/character/gait/frame.js';
 import { kneeOf, plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, dir, id, 'project.json'), 'utf8')));
@@ -261,7 +262,8 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
   });
 
   it('takes a knee that turns with its foot, while the body turns over it, for smooth, and finds its pop', () => {
-    // as both renderers draw a leg (legs.py, runtime/legs.ts): the knee points where the foot points, `out` degrees outwards
+    // as both renderers draw a leg (legs.py, runtime/legs.ts): the knee points along the sole, `out` degrees outwards; the
+    // toe joint of a built body is about 15 mm beside the axis of its foot, so the line from the ankle to it turns at heel-off
     const knees = (actions: unknown[], out: number, pop = 0) => {
       const { spec, shotIndex } = labShot(actions);
       const plans = planShot(spec, shotIndex);
@@ -272,11 +274,15 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
       const frames = framesOf(spec, shotIndex);
       const drawn = Array.from({ length: frames }, (_, f): FootContactSample => {
         const s = plannedSample(plan, f / fps, f, 'identity', 'cycles');
+        const { feet } = sampleAt(plan, f / fps, 'identity');
         const leg = (side: 'L' | 'R') => {
           const { joints: j } = s.feet[side];
-          const yaw = Math.atan2(j.toe[0] - j.ankle[0], j.toe[2] - j.ankle[2]);
+          const { quat } = feet[side].sole;
+          const along = qRotate(quat, [0, 0, 1]);
+          const aside = qRotate(quat, [side === 'L' ? 0.015 : -0.015, 0, 0]);
           const turned = ((side === 'L' ? 1 : -1) * (out + (f > 30 ? pop : 0)) * Math.PI) / 180;
-          return { ...s.feet[side], joints: { ...j, knee: kneeOf(j.hip, j.ankle, thigh, shin, yaw + turned) } };
+          const knee = kneeOf(j.hip, j.ankle, thigh, shin, Math.atan2(along[0], along[2]) + turned);
+          return { ...s.feet[side], joints: { ...j, knee, toe: add3(j.toe, aside) } };
         };
         return { ...s, feet: { L: leg('L'), R: leg('R') } };
       });
@@ -296,7 +302,12 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
       },
     ];
     const turn = [{ clip: 'turn', start: 0.3, target: [-2, 1.5, -3] }];
-    for (const actions of [corner, turn]) for (const out of [0, 10]) expect(knees(actions, out)).toEqual([]);
+    // a straight walk whose pelvis moves aside for an action
+    const point = [
+      { clip: 'walk', start: 0.3, speed: 1.25, path: [[1.6, 0, 3]] },
+      { clip: 'point', start: 1, end: 2.8, target: [4.2, 1.2, 4.5] },
+    ];
+    for (const actions of [corner, turn, point]) for (const out of [0, 10]) expect(knees(actions, out)).toEqual([]);
     expect(knees(corner, 10, 5).length).toBeGreaterThan(0);
   });
 

@@ -277,11 +277,15 @@ export function kneeOf(hip: V3, ankle: V3, thigh: number, shin: number, heading:
   return [hip[0] + u[0] * a + n[0] * b, hip[1] + u[1] * a + n[1] * b, hip[2] + u[2] * a + n[2] * b];
 }
 
-/** The yaw of a foot from its joints (rad). A knee points where its foot does, in both renderers (runtime/legs.ts, legs.py). */
-const footYaw = (j: FootSampleSide['joints']): number => Math.atan2(j.toe[0] - j.ankle[0], j.toe[2] - j.ankle[2]);
+/**
+ * The yaw of a foot along its sole (rad). A knee points where the sole does, in both renderers (runtime/legs.ts, legs.py).
+ * Not from ankle to toe joint: that line stands nearly upright at heel-off, and the toe joint is beside the foot's axis.
+ */
+const footYaw = (f: Pick<FootSampleSide, 'heel' | 'ball'>): number => Math.atan2(f.ball[0] - f.heel[0], f.ball[2] - f.heel[2]);
 
 /** The horizontal direction of a knee from that of its foot (rad), the inverse of `kneeOf`; NaN for a straight or a level leg. */
-function kneeTurn(j: FootSampleSide['joints']): number {
+function kneeTurn(f: FootSampleSide): number {
+  const j = f.joints;
   const v = sub(j.ankle, j.hip);
   const d = Math.hypot(...v);
   const u: V3 = [v[0] / d, v[1] / d, v[2] / d];
@@ -290,7 +294,7 @@ function kneeTurn(j: FootSampleSide['joints']): number {
   const n: V3 = [w[0] - k * u[0], w[1] - k * u[1], w[2] - k * u[2]];
   if (Math.hypot(...n) < 0.005 || Math.abs(u[1]) < 0.1) return NaN;
   const back = n[1] / u[1];
-  return wrap(Math.atan2(n[0] - back * u[0], n[2] - back * u[2]) - footYaw(j));
+  return wrap(Math.atan2(n[0] - back * u[0], n[2] - back * u[2]) - footYaw(f));
 }
 
 type Channel = { name: string; unit: 'mm' | 'deg'; side: boolean; get: (s: FootContactSample, side: Side) => V3 | number };
@@ -405,7 +409,7 @@ export function plannedSample(plan: CharacterPlan, t: number, frame: number, dra
     const f = s.feet[side];
     const p = footPointsOf(f, geo.foot);
     const joints = { hip: hips[side], knee: hips[side], ankle: f.ankleTarget, toe: p.mtp };
-    joints.knee = kneeOf(joints.hip, joints.ankle, geo.leg.thigh, geo.leg.shin, footYaw(joints));
+    joints.knee = kneeOf(joints.hip, joints.ankle, geo.leg.thigh, geo.leg.shin, footYaw(p));
     feet[side] = {
       heel: p.heel,
       ball: p.ball,
@@ -717,10 +721,10 @@ function discontinuitiesOf(
     bones[d] = { thigh: median(frames.map((s) => d3(s.feet[d].joints.hip, s.feet[d].joints.knee))), shin: median(frames.map((s) => d3(s.feet[d].joints.knee, s.feet[d].joints.ankle))) };
   // and the way it points from its foot is the body's own (about 10° outwards on a cinematic body)
   const outwards = {} as Record<Side, number>;
-  for (const d of ['L', 'R'] as const) outwards[d] = median(frames.map((s) => kneeTurn(s.feet[d].joints)).filter(Number.isFinite));
+  for (const d of ['L', 'R'] as const) outwards[d] = median(frames.map((s) => kneeTurn(s.feet[d])).filter(Number.isFinite));
   const allowedKnee = (s: FootContactSample, d: Side): V3 => {
     const j = s.feet[d].joints;
-    return kneeOf(j.hip, j.ankle, bones[d].thigh, bones[d].shin, footYaw(j) + outwards[d]);
+    return kneeOf(j.hip, j.ankle, bones[d].thigh, bones[d].shin, footYaw(s.feet[d]) + outwards[d]);
   };
 
   for (const ch of CHANNELS) {
