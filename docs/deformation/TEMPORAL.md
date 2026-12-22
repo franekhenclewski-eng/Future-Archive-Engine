@@ -1539,3 +1539,60 @@ Part V is unaffected because it reads no corrected positions.
 Data: `benchmarks/motion-track-h1.json` under `roundG`. Test counts after Round G: `tests/deformation-contact4.test.ts`
 20, `tests/deformation-contact3.test.ts` 9, `tests/deformation-head-boundary.test.ts` 9 (11 after the follow-up), `tests/deformation-temporal.test.ts` 6.
 Engine manifest version 0.4.0 (unchanged), contract 1.4.0.
+
+## 11. Part VI: the correction as a function of time (H1)
+
+Sections 8 to 10 changed the correctives. None of them asked what the correction is *between* two frames. The default
+contact corrective is continuous but steep (§9.1), and a solver evaluated afresh at every instant hands that steepness to
+the film. Here the correctives run at whole film frames only, and what they find there is blended over time with the
+cubic B-spline of `src/core/key-blend.ts` (weights 1/6, 2/3, 1/6 at a whole frame). The blend has no state and no lag, so
+frames can still be made in any order and alone.
+
+### 11.1 The rule (written and committed before any whole track was run)
+
+Any smooth function of time passes the sub-frame part of the H1 criterion (§10.1), so that criterion alone cannot tell a
+good blend from one that lets the limbs sink into each other. This rule adds the frame level.
+
+**Known when it was written:** windows of 13 to 15 frames on each body (e2e-01 f403–415, e2e-02 f18–32, e2e-03 f18–30),
+from the triage of this stage and from the development of the candidates below. They showed that the plain blend lets
+contacts back in on e2e-03 (3.92 → 12.00 pairs a frame). No candidate had been run on a whole track.
+
+**Input.** The motion engine's reference cup track on e2e-01, e2e-02 and e2e-03, root at the identity, every frame. The
+yardstick is the default stack of engine 0.5.0 solved for every pose on its own (`tension-relax` 2.0.0 +
+`skin-contact` 2.0.0), run again on the same tracks with the same code, not the numbers of §10.5 (older tracks).
+
+**A candidate passes on a body** iff all of:
+
+1. *change*: the largest change of any vertex's correction from one frame to the next, over the track, is smaller than
+   the yardstick's;
+2. *pairs*: the mean number of new intersecting triangle pairs on the corrected output is not above the yardstick's,
+   counted over all pairs and also without the pairs inside one hand (both have to hold);
+3. *depth*: the skin lies no deeper inside itself than with the yardstick (`contact-depth.ts`: distance out of the skin
+   that a vertex has sunk into, pairs inside one hand left out because no corrective acts on them): neither the largest
+   depth of the track nor the mean over the frames of each frame's largest depth is above the yardstick's;
+4. *folds*: the mean number of folded faces (the C10 measure) is not above the yardstick's, because a blend mixes the
+   shapes of neighbouring frames;
+5. *H1*: the criterion of §10.1, unchanged: `h1Step` passes at the candidate's two worst steps of the track and at the
+   2.0.0 points of §9 on that body (e2e-01 f409; e2e-02 f27, f28; e2e-03 f25, f26), and on every frame step the largest
+   change is at most the largest skin motion (3b);
+6. *head*: no vertex of the head part moves on any frame.
+
+The 90th percentile of the change, the largest correction and the largest ratio of change to skin motion are reported,
+not judged.
+
+**The poses.** A single pose has no neighbours in time, so C10 judges the stack without the blend: in the mirror (16
+bodies × 6 poses × 4 checks) no check that passes with the yardstick may fail, and in Blender the three e2e bodies must
+pass at least the checks they pass today (71 of 72), none of them lost.
+
+**Candidates, in this order.** Each uses the same stack of correctives; the first that passes on all three bodies
+becomes the default. If none does, the best one stays opt-in and the default is solved for every pose as before.
+
+1. the plain blend of the corrections;
+2. the same after one more contact solve on the blended skin, whose result is added to the keys at half strength;
+3. the same with that result added in full, but only where it is longer than 2 mm (all of it from 4 mm);
+4. the blend of the *envelope* of the keys: at each frame and vertex the longest of the corrections of the frame before,
+   the frame itself and the frame after. The plain blend gives a frame less than its own correction wherever its
+   neighbours need less; with the envelope all three keys of the blend reach at least as far as the frame's own.
+
+Candidates 2 and 3 come from the triage; its third variant (the shoulder and thumb stages) is part of the stack of every
+candidate. Candidate 4 was found on the windows above.
