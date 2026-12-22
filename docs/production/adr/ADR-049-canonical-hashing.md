@@ -81,6 +81,16 @@ data only: plain objects, arrays without holes or `undefined`, strings, finite n
 `stableJson` and `sortedJson` exist for the keys already recorded with them; `sortedJson` has no strict mode, because
 its keys are computed from schema-validated data and must keep their bytes.
 
+`tests/architecture-production.test.ts` holds this rule: `RECORDED_KEYS` lists the modules with keys in a lenient
+encoding, and a call of `hashJson`, `hash16` or `hashOf` with `sorted` or `stable` in any other module fails. The keys
+written between this decision and that guard were moved over: `sceneKey` and `planKey`
+(`src/pipeline/production-plan.ts`). The two encodings give the same bytes for finite JSON without integer-like keys, so
+no value changed.
+
+**A key of files is not a JSON key.** `generatorSourceKey` (`src/engines/character/system/generation-inputs.ts`), the hash
+of the skeleton file in `readRigSource` (`src/pipeline/character-production.ts`), `cyclesSourceHash` and the like hash
+the bytes of files, with their names, directly. No canonical encoding applies to them.
+
 **Kept apart on purpose** (they are not these encodings): `canon` in `src/lib/media/frames.ts` substitutes glTF buffer
 views by their hashes; `hashValue` in `src/engines/character-detail/timeline.ts` is a typed binary encoding; the Cycles
 fingerprint (`src/engines/cycles/fingerprint.ts`) hashes flat string records, and changing its text would re-key
