@@ -372,6 +372,30 @@ describe('starting off the heading', () => {
     for (let t = w.tGo - 0.4; t <= w.tGo + 0.4; t += 0.02) expect(rate(t)).toBeGreaterThan(25);
   });
 
+  // regression: the closing feet of a walk open toward the coming turn, so the hips are behind them when it begins and the
+  // first step would open a leg too far; the turn took two pairs of steps more
+  it.each([
+    [90, 0.5, 0.3],
+    [90, 1, 0.6],
+    [135, 0.5, 0],
+    [135, 1, 0],
+  ])('a turn to %d° right after a walk at %d m/s (%d s): the hips begin it, the feet follow', (deg, speed, after) => {
+    const target = (z: number) => [2 * Math.sin(deg * DEG), 1.5, z + 2 * Math.cos(deg * DEG)];
+    const steps = (p: CharacterPlan) => p.stances.filter((x) => x.kind === 'turn').length;
+    const still = synthetic({ actions: [{ clip: 'stare', start: 0.5, target: target(0) }] as SyntheticOpts['actions'], horizon: 12 });
+    const plan = synthetic({
+      actions: [
+        { clip: 'walk', start: 0.5, speed, path: [[0, 0, 1.2]] },
+        { clip: 'stare', start: 0.5 + 1.2 / speed + after, target: target(1.2) },
+      ] as SyntheticOpts['actions'],
+      horizon: 14,
+    });
+    expect(steps(plan)).toBeLessThanOrEqual(steps(still) + 2);
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    expectClean(plan);
+  });
+
   it('a larger turn takes one more pair of turn steps per 50°, up to 180°', () => {
     for (const [deg, pairs] of [
       [60, 0],
