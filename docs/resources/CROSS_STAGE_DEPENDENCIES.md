@@ -52,7 +52,7 @@ v0.1–v0.3, written before the nine-stage plan. One engine can serve more than 
 | --- | --- | --- |
 | `src/engines/render/` (Three.js runtime), `src/core/look/` (look library) | `src/engines/render/manifest.ts` | 1; the sets in `src/engines/render/runtime/environments/` and the catalogue `src/engines/render/library/catalog.ts` are the stage 5 baseline |
 | `src/engines/cycles/`, `src/pipeline/backends.ts` | `src/engines/cycles/manifest.ts` (opt-in) | 2 (second backend), rendering for 1 |
-| `src/engines/character/` | `src/engines/character/manifest.ts` | 3; its clips, IK, locomotion and foot contact (`src/engines/character/runtime/clips.ts`, `src/engines/character/runtime/ik.ts`, `src/engines/character/locomotion.ts`, `src/engines/character/foot-contact.ts`) are the stage 4 baseline |
+| `src/engines/character/` | `src/engines/character/manifest.ts` | 3; its clips, IK, locomotion and foot contact (`src/engines/character/runtime/clips.ts`, `src/engines/character/runtime/ik.ts`, `src/engines/character/gait/`, `src/engines/character/contact-metrics.ts`) are the stage 4 baseline |
 | `src/engines/physics/` | `src/engines/physics/manifest.ts` (opt-in; `FAE_GARMENT_PHYSICS` default disabled) | 4 |
 | `src/engines/audio/` | `src/engines/audio/manifest.ts` | 6 |
 | `src/engines/story/` | `src/engines/story/manifest.ts` | 7 (rule-based baseline) |

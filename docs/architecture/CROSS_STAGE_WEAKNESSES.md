@@ -37,23 +37,23 @@ maintenance or clarity only.
 | W9 | 23 verdict and severity unions | low | I, II, III | DEFERRED | DF4 |
 | W10 | The `character` engine is two systems under one manifest and one version | medium | I, II, III | DEFERRED | DF2 |
 | W11 | Engine boundaries stop at the Python files | medium | I, II, III | PARTIAL | X18 (declared and tested, `e28a458`); DF10 (shared package) |
-| W12 | Two rules for when a Blender-side result may be reused | high | I, II | PARTIAL | X9; production path open (body generation owner) |
-| W13 | Character motion in four generations, no path to one | medium | I, II, III | DEFERRED | DF1 |
+| W12 | Two rules for when a Blender-side result may be reused | high | I, II | FIXED | X9 (generator path); close-out (production path, `9dc75ae`; two runs at once, `f7c0719`) |
+| W13 | Character motion in four generations, no path to one | medium | I, II, III | PARTIAL | locomotion 2.0.0 (one plan for root, pelvis and legs, ADR-050); DF1 (upper body, IK, grasp) |
 | W14 | Stage III results are outside internal Stage 2's artefact record | low | II, III | DEFERRED | DF5 |
 | W15 | Small vector helpers redefined per file | low | II, III | DEFERRED | DF6 |
 | W16 | `fae` has two dispatch mechanisms; engine tools have their own entry points | low | I, III | DEFERRED | DF8 |
 | W17 | The render and character engines depend on each other | low | I | DEFERRED | DF2 |
 | W18 | The stop stages of a run are listed twice | low | III | FIXED | Part VI clean-up (`6bf30c5`) |
-| W19 | New content keys do not use the strict canonical encoding ADR-049 prescribes | low | II, III | STILL_OPEN | character engine owner (character keys); X5 owner (scene and plan keys) |
-| W20 | An appearance result is reused whatever its generator script says | high | II | NEEDS_REPRODUCTION | appearance runner owner |
-| W21 | The MakeHuman asset files a body is built from are not in the body's key | medium | II | NEEDS_REPRODUCTION | body generation owner |
-| W22 | The MPFB add-on version is recorded but not compared on reuse | low | II | NEEDS_REPRODUCTION | body generation owner |
-| W23 | Caches downstream of a body do not see a body generated again in place | high | I, II | STILL_OPEN | rule documented; body generation owner, with W12 |
-| W24 | Character contract keys and shot keys depend on where the output directory is | low | I, II | STILL_OPEN | product decision (owner) |
+| W19 | New content keys do not use the strict canonical encoding ADR-049 prescribes | low | II, III | FIXED | close-out (`35add86` and the character keys with it) |
+| W20 | An appearance result is reused whatever its generator script says | high | II | FIXED | close-out (`0d78889`) |
+| W21 | The MakeHuman asset files a body is built from are not in the body's key | medium | II | FIXED | close-out (`9dc75ae`) |
+| W22 | The MPFB add-on version is recorded but not compared on reuse | low | II | FIXED | close-out (`9dc75ae`) |
+| W23 | Caches downstream of a body do not see a body generated again in place | high | I, II | FIXED | close-out (`9dc75ae`) |
+| W24 | Character contract keys and shot keys depend on where the output directory is | low | I, II | FIXED | close-out (`9dc75ae`) |
 | W25 | The preflight's brief coverage says the character contract does not exist | low | III | FIXED | X17 (`319fdb8`) |
 | W26 | The story validator accepts `@prop` targets the runtime cannot resolve | medium | I | STILL_OPEN | story validator owner or runtime prop builders |
 | W27 | The QC report names the film by an absolute local path, and delivery compares that path | medium | I, III | FIXED | the Part VI close-out, lane records (`7eeffe6`) |
-| W28 | Blender process control residuals after X1 | medium | I, III | PARTIAL | X19 O1 (`dee8083`, the `kill -9` orphan); X16 (the other three) |
+| W28 | Blender process control residuals after X1 | medium | I, III | FIXED | X19 O1 (`dee8083`, the `kill -9` orphan); close-out (`045700f`, abort signal and build cache) |
 | W29 | The reference check skips a region a run lacks; the renderer-compare summary does not escape table cells | low | I | FIXED | the Part VI close-out, lane looks (`bd2e375`) |
 | W30 | Documents that contradict the code | low | I, II, III | FIXED | this package; WP11 (merged `2392be8`); the 2026-12-20 corrections |
 | W31 | No render-backend interface: orchestration dispatches by backend name | medium | I, III | FIXED | X16 (`c59ebb8`) |
@@ -245,18 +245,20 @@ maintenance or clarity only.
 - **Evidence (base):** Cycles frames are keyed by the hash of the adapter's Python sources; a generated body was reused
   when the request hash, the provider's hand-written version and the Blender version matched, so an edit of
   `body_gen.py` or of `mh.py` without a version bump reused the old body.
-- **Status:** PARTIAL. Fix on the generator path: X9 `5e8e092` (with `9d10ab0`, `7dea71c`), merged `bb5e975`: a
+- **Status:** FIXED. On the generator path by X9 `5e8e092` (with `9d10ab0`, `7dea71c`), merged `bb5e975`: a
   `source.key` (the provider script, the modules it imports and their data) beside `result.json`; reuse needs an
   equal key. Test: `tests/body-generation-reuse.test.ts` (11 of 15 fail on the extracted old rule, 13 of 15 on the
   base); reproduced with a real Blender generation before and after (X9 record).
-- **Remaining, STILL_OPEN (read, reproduced in the X9 record with real data; re-read at `7beda4a`):** the production
-  path. `ensureGeneratedBodies` (`src/pipeline/generated-bodies.ts`:63-76) calls the generator only when `body.blend`
-  or `report.json` is missing; a body whose two files exist is used whatever `source.key` says. X17 merged
-  (`a9322ab`) without it: it was outside X17's plan, which wired the preparation call and left the reuse rule as it
-  was. Owner: the body generation owner, as a follow-up; the fix is sketched in the X9 record (`inspectGeneratedBody` compares the stored key with
-  `generatorSourceKey`; X2's ready-body fixture then writes a `source.key`). Until then
-  `docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md` tells the operator to run `character generate <spec>`
-  after a generator edit. Related rows: W20–W23.
+- **The production path** was open until the close-out: `ensureGeneratedBodies` used any body whose `body.blend` and
+  `report.json` existed, whatever `source.key` said. `9dc75ae`: `inspectGeneratedBody` (`src/pipeline/generated-bodies.ts`)
+  applies the generator's own rule (`bodyReuseRefusal`) and generates nothing, so a body made from other sources, by
+  another Blender or by an unfinished generation is generated again, and the log and the preflight say why. Test:
+  `tests/generated-body-reuse.test.ts`, "a production uses a body only by the generator's own reuse rule (W12)" (on the
+  code before it: "used although the generator has other sources now: expected 'ready' to be 'to-generate'"). Two runs that
+  need the same body at once (two films that share a character, or a film and `character generate`) wrote into one
+  directory, and one of them failed; `f7c0719`: the decision and the generation hold the directory's lock, so one generates and the
+  other waits and uses it, and cancelling the one that waits ends the wait. Test: the same file, "two runs that need the
+  same body" (on the code before it: "body generation failed (exit 0): FAE_WRITTEN"). Related rows: W20–W23.
 
 ### W13 — Character motion in four generations, no path to one
 
@@ -268,9 +270,15 @@ maintenance or clarity only.
   `src/engines/character/runtime/ik.ts` and `src/engines/motion/ik.ts`; grasp in
   `src/engines/character/runtime/grip-fit.ts`, `src/engines/cycles/blender/grip.py`,
   `src/engines/character/system/grasp.ts`, `src/engines/motion/grasp.ts`; foot contact in
-  `src/engines/character/foot-contact.ts`, `src/engines/physics/foot-contact.ts`, `src/engines/motion/stance.ts`. The
-  Part 3 audit's finding 1 ("two animation systems") is open and wider.
-- **Status:** DEFERRED (DF1).
+  the character engine's `foot-contact.ts` (removed since), `src/engines/physics/foot-contact.ts`,
+  `src/engines/motion/stance.ts`. The Part 3 audit's finding 1 ("two animation systems") was open and wider.
+- **Closed by locomotion 2.0.0** ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)): the root, the footprints, the
+  pelvis and the legs have one source, the plan (`src/engines/character/gait/`), for both renderers, the footsteps, the
+  camera tracks, continuity, the validator and QC. The gait parameters exist once (`gait/params.ts`; the motion engine
+  re-exports them), and production QC and motion QC measure feet with the same primitives (`contact-metrics.ts`).
+- **Remaining:** the upper body has two acting libraries (`runtime/clips.ts`, `acting.py`), and IK and grasp still exist
+  per engine (DF1). The legacy walk goes when the locomotion extension has unpinned ARCHIVE 001–003.
+- **Status:** PARTIAL (DF1 for the rest).
 
 ### W14 — Stage III results are outside internal Stage 2's artefact record
 
@@ -328,13 +336,14 @@ maintenance or clarity only.
   `rigRequirementHash` use the lenient `hash16` (`src/engines/character/production-contract.ts`:112, :120; X2);
   `readRigSource` (`src/pipeline/character-production.ts`:118, X2) and `generatorSourceKey`
   (`src/pipeline/body-generation.ts`:126, X9) call `createHash` directly.
-- **Judgement:** no stored record depends on these keys yet, so the change is free now and costs a migration later.
-- **Status:** STILL_OPEN (measured at `7beda4a`: `git grep -nE "hashJson|hash16|createHash"` on the five files
-  finds the same calls, at `src/pipeline/production-plan.ts`:375 and :788, `src/engines/character/production-contract.ts`:112
-  and :121, `src/pipeline/character-production.ts`:134 and `src/pipeline/body-generation.ts`:127). X17 merged
-  (`a9322ab`) without it: it was outside X17's plan, and since X17 the run records `characterContractKey` in
-  `characters.json`, so the change is no longer free (the judgement above is now one run record out of date). Owners:
-  the character engine owner (contract keys), the X5 owner (scene and plan keys).
+- **Status:** FIXED. `35add86`: `sceneKey` and `planKey` use `hashOf('stable-strict', …)`; the character keys
+  (`characterContractKey`, `rigRequirementHash`) were moved with the locomotion join, whose files they are in. The two
+  encodings give the same bytes for finite JSON without integer-like keys, so no key of a tracked spec changed (measured: the
+  plan and scene keys of the 13 specs before and after); the earlier note that the change was no longer free was wrong.
+  `readRigSource` and `generatorSourceKey` hash the bytes of files, not JSON, so ADR-049's encoding does not apply to them
+  (stated there now). Test: `tests/architecture-production.test.ts` lists the modules whose recorded keys are lenient and
+  fails on any other module that uses a lenient encoding (on the code before it, it names
+  `src/pipeline/production-plan.ts`).
 
 ### W20 — An appearance result is reused whatever its generator script says (handed over by X9)
 
@@ -342,8 +351,9 @@ maintenance or clarity only.
 - **Evidence (read):** `reusableAppearance` (`src/pipeline/appearance.ts`:159-171) compares the request hash,
   `APPEARANCE_VERSION`, the Blender version and the asset-files key; `appearance_gen.py` and the modules it imports
   (`body_gen`, `vertex_labels`, `identity_asset`) are not an input.
-- **Status:** NEEDS_REPRODUCTION. Settled by a failing test as X9 wrote for bodies (same request and versions, an
-  edited generator script → reused today).
+- **Status:** FIXED in `0d78889`: the key of `appearance_gen.py` and the modules it imports (`generatorSourceKey`) is written
+  beside the result as `source.key` and compared. Test: `tests/appearance-cache.test.ts` (on the code before it: "reused
+  although the generator has other sources now: expected true to be false").
 
 ### W21 — The MakeHuman asset files a body is built from are not in the body's key (handed over by X9)
 
@@ -351,7 +361,11 @@ maintenance or clarity only.
 - **Evidence (read):** the body's reuse decision (W12) covers the request, the versions and the generator sources;
   the MakeHuman files `body_gen.py` reads are not part of it, while the Cycles key has its asset pins and the
   appearance key its asset-files key.
-- **Status:** NEEDS_REPRODUCTION (a test with an edited asset file under a temporary `FAE_MAKEHUMAN_DIR`).
+- **Status:** FIXED in `9dc75ae`: `assets.key` beside `result.json` holds the hash of the files the request reads
+  (`bodyAssetsKey`, `src/engines/character/system/generation-inputs.ts`), and reuse needs an equal key. A file that is not
+  installed counts with its pin, so a checkout without the assets has the same key. Test:
+  `tests/generated-body-reuse.test.ts`, "a MakeHuman file changed at the same path: generated again; a file the request does
+  not name: reused" (fails on the code before it).
 
 ### W22 — The MPFB add-on version is recorded but not compared on reuse (handed over by X9)
 
@@ -359,7 +373,9 @@ maintenance or clarity only.
 - **Evidence (read):** the comparison provider records `mpfbVersion` in its result; the add-on is installed outside the
   repository (`scripts/setup-mpfb.sh`) and its version is not part of the reuse decision. MPFB is a comparison
   provider, never a production one.
-- **Status:** NEEDS_REPRODUCTION.
+- **Status:** FIXED in `9dc75ae`: the version in the installed add-on's manifest is part of the same `assets.key`. Test:
+  `tests/generated-body-reuse.test.ts`, "another version of the MPFB add-on: the comparison provider generates again" (on
+  the code before it: "reused although another add-on version is installed").
 
 ### W23 — Caches downstream of a body do not see a body generated again in place (handed over by X9)
 
@@ -368,10 +384,12 @@ maintenance or clarity only.
   source key while both identity-asset names of `testbed-generated-body`, the generated records, `cyclesSourceHash`,
   the identity source hash and every `visualShotKey` stay the same: the identity assets, the Blender build cache and
   the shot caches are keyed by the request hash, not by the body's geometry.
-- **Status:** STILL_OPEN at the key level; that a render then uses a stale asset is NEEDS_REPRODUCTION (a render). The
-  rule in force is written in `docs/character-system/GENERATED_BODIES_IN_PRODUCTION.md` (X9 `8909f35`): a generator
-  change that changes geometry takes a new provider version, which gives a new request hash. X17 merged (`a9322ab`)
-  without it (outside its plan). Owner: the body generation owner, with W12.
+- **Status:** FIXED in `9dc75ae`. The drawn character names its generator with the keys of its sources and assets
+  (`mh-skeletal@1.5.0+<source key>.<assets key>`, `withGeneratedBody`), so the identity hash, and with it the identity
+  model, the Blender build cache, the Cycles frames, the contract key and the shot key, follow them. The shot keys of
+  `testbed-generated-body` S02 and S03 moved once; without the two keys every shot key is the one before. The rule that a
+  geometry change needs a new provider version is no longer needed. Test: `tests/generated-body-reuse.test.ts`, "a body made
+  from other assets moves the identity, the identity model and the shot (W23)" (fails on the code before it).
 
 ### W24 — Character contract keys and shot keys depend on where the output directory is (handed over by X2)
 
@@ -380,9 +398,11 @@ maintenance or clarity only.
   when the output directory is inside it, absolutely otherwise (`src/engines/character/cast.ts`:42-48); the identity
   hash, so `characterContractKey` and `visualShotKey`, includes that path. Two runs with `FAE_OUTPUT_DIR` in two
   places outside the checkout get different keys for the same body.
-- **Status:** STILL_OPEN, a product decision: making the keys location-independent changes the shot keys of runs with
-  `FAE_OUTPUT_DIR` outside the checkout only. X17 (`a9322ab`) and X13 (`7c44451`) merged without it; the decision is
-  the owner's.
+- **Status:** FIXED in `9dc75ae`: the drawn character names `body.blend` as `output/_characters/…` wherever `FAE_OUTPUT_DIR` puts
+  the output directory, and `builder.py` (`run_path`) finds it there. Keys do not depend on a location. Only runs with
+  `FAE_OUTPUT_DIR` outside the checkout got other keys by this part. Tests: `tests/generated-body-reuse.test.ts`, "nothing in
+  it, and no key made from it, depends on where the output directory is (W24)" and "finds the body a record names under
+  output/ in the run's output directory (W24)" (both fail on the code before it).
 
 ### W25 — The preflight's brief coverage says the character contract does not exist (handed over by X2)
 
@@ -430,14 +450,18 @@ maintenance or clarity only.
   None of the four was run: X1 read them from the code and left run R2's `kill -9` step to X19. X19's run R2
   reproduced the orphan (its Cycles Blender lived 7–10 s after the kill, re-parented to pid 1, and wrote one unrecorded
   frame); the X19 follow-up O1 starts Blender through `setpriv --pdeathsig KILL` in `runBlender`, so on Linux it ends
-  with its runner ([KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md), "Blender processes"). The other three residuals
-  were not reproduced.
-- **Status:** PARTIAL. The `kill -9` orphan is fixed by the X19 follow-up O1 (`dee8083`; its case in
-  `tests/cycles-abort.test.ts` fails on the code before it). Its race (a runner killed before the signal is set) and the
-  one start it did not cover (`src/cli/detail.ts`) are fixed by the close-out (`79b9aa7`, the same test file); a system
-  without `setpriv` stays in KNOWN_LIMITATIONS.md. The other three remain NEEDS_REPRODUCTION, settled by a test that
-  aborts a run while an identity asset builds and one that sends SIGTERM during a build-cache write. Owner: X16 (the render-backend interface
-  carries the signal).
+  with its runner ([KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md), "Blender processes").
+- **Status:** FIXED. The `kill -9` orphan by the X19 follow-up O1 (`dee8083`; its case in `tests/cycles-abort.test.ts`
+  fails on the code before it), its race (a runner killed before the signal is set) and the one start it did not cover
+  (`src/cli/detail.ts`) by the close-out (`79b9aa7`, the same test file); a system without `setpriv` stays in
+  KNOWN_LIMITATIONS.md. The others by the
+  close-out, `045700f`: the render stage hands the run's signal to the character preparation, which stops the Blender of a
+  body generation and of an identity model build and throws the abort reason; a build-cache file being written carries its
+  process id, and the next write removes those of ended processes. Tests: `tests/generated-body-reuse.test.ts`, "an abort
+  stops what runs before the shots (W28)" (both cases end 'finished' on the code before it) and "a build stopped while it
+  writes to the cache leaves a file the next write removes; one being written now stays (W28)". The `meshes: 0` state of
+  shots cached before X1 cannot be reused: `render_contract.py` changed after X1 (`f903f9d`), so their key
+  (`cyclesSourceHash`) is another one and they are rendered again *(read)*.
 
 ### W29 — Reference check and renderer-compare summary gaps (handed over by X3)
 
@@ -583,7 +607,7 @@ DF7 was done in the close-out of 2026-12-22.
 
 | # | Improvement (rows) | Reason it is not done in Part VI | Risk | Depends on | Remaining work |
 |---|---|---|---|---|---|
-| DF1 | One motion source for both renderers and for validation (W13) | it changes the pixels of Cycles production shots and the production motion path, which the brief puts behind the owner; the motion engine is validation only and H1 still fails for the default deformation stack (CF1) | not doing it: every animation fix is made up to four times, or diverges; doing it: visible changes to Cycles shots | owner approval; the parity pose path (`FAE_POSE_FILE`) promoted to a contract; a per-project opt-in | the contract, the opt-in, visual acceptance on testbeds, then the motion engine's activation gate (ADR-048) |
+| DF1 | One motion source for both renderers and for validation (W13); the root, pelvis and legs have one since locomotion 2.0.0 (ADR-050), the upper body, IK and grasp do not | the rest changes the acting of Cycles production shots and the production motion path; the motion engine is validation only and H1 still fails for the default deformation stack (CF1) | not doing it: every animation fix is made up to four times, or diverges; doing it: visible changes to Cycles shots | owner approval; the parity pose path (`FAE_POSE_FILE`) promoted to a contract; a per-project opt-in | the contract, the opt-in, visual acceptance on testbeds, then the motion engine's activation gate (ADR-048) |
 | DF2 | Split `src/engines/character` into the runtime rig and the character system (W10, W17) | about 54 files and their documentation paths move; `cupScenarioKey` hashes the shared version, so the split must be planned with the validation digests; no behaviour is gained now | not doing it: a rig fix re-keys Stage III tracks, the bundle rebuilds on internal Stage 2 edits, render and character stay mutually dependent; doing it: path churn and digest re-pins | a quiet tree after Part VI; the bundle gate | a re-export entry for one release; the digests re-pinned once, on purpose; decide whether the rig joins the render engine |
 | DF3 | Move the validation harnesses out of `src/pipeline`; Blender process management out of the Cycles engine into `src/lib` (W4) | path churn in documents (the docs test checks every named path), tests and CLIs; the guarantee itself comes from X18's closure test | low either way once the guard exists | X18 merged | one mechanical commit each, with a `harness` area that `pipeline` may not import |
 | DF4 | One verdict and severity vocabulary (W9) | the unions are in committed reports, benchmark JSON and public contracts; a rename breaks each, and nothing aggregates across engines yet | not doing it: a reader maps words by hand; doing it: format breaks in stored records | a consumer (a cross-engine report) | a mapping layer in core, not a rename |

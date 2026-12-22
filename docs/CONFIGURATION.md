@@ -140,7 +140,7 @@ tests/env-registry.test.ts and tests/env-example.test.ts keep the code, the regi
 
 | Variable | What it does |
 |---|---|
-| `FAE_OUTPUT_DIR` | where productions write output (default `./output`) |
+| `FAE_OUTPUT_DIR` | where productions write output (default `./output`); FAE passes it to every Blender it starts, and no key depends on it |
 | `FAE_PROJECTS_DIR` | a scratch projects tree, read and written instead of `projects/` and `testbeds/`; needs `FAE_OUTPUT_DIR` |
 | `FAE_LOG_LEVEL` | `debug`, `info` (default), `warn` or `error` |
 | `FAE_OFFLINE` | `1`: never download models; checks that need an uncached model are skipped with a warning |
@@ -171,8 +171,8 @@ or a CI step, or a person sets them by hand for one diagnostic.
   the Blender process it starts (the pose file of the compared frame, the comparison passes, the spec materials).
 - `FAE_CHAR_ITER`: set by hand to rebuild costume iteration 1 for side-by-side sheets (default 2;
   docs/character-visual/06-iteration-2.md).
-- `FAE_CYCLES_BAKE_ONLY=1`: set by `tests/cycles-locomotion-blender.test.ts`, or by hand for a foot-contact
-  measurement: `render_contract.py` builds and keys the characters and measures their drawn feet
+- `FAE_CYCLES_BAKE_ONLY=1`: set by the foot-contact tool for Blender (`src/engines/cycles/bake.ts`) and by
+  `tests/cycles-locomotion-blender.test.ts`: `render_contract.py` builds and keys the characters and measures their drawn feet
   (`report.footContact`) without importing the set or rendering (docs/engines/cycles.md).
 - `FAE_GEN_EXPERIMENT`: set by hand for a scratch body-generation experiment
   (docs/character-system/C10_DEFORMATION_IMPROVEMENTS.md).

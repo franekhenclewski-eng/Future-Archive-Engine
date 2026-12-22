@@ -190,8 +190,8 @@ gone or of another render, the shot stays unmeasured and has to be rendered agai
 words of QC's `foot-contact` check, when a P0 limit is exceeded (stance drift 5 mm,
 penetration 2 mm, unintended stance lift 3 mm, IK foot-contact error 5 mm, discontinuities 0, unexplained lock loss 0) or a
 swinging foot is dragged over the floor by more than 5 mm.
-`FAE_CYCLES_BAKE_ONLY=1` (tests and measurements) builds, keys and bakes the feet without importing the set or
-rendering.
+`FAE_CYCLES_BAKE_ONLY=1` (set by `bake.ts`, for `src/cli/foot-contact.ts --backend cycles`, and by the Blender locomotion
+test) builds, keys and bakes the feet without importing the set or rendering.
 
 **Measured (2026-12, Blender 5.0.1, bake-only).** Walks at 1.25 m/s with a `look` (all three identities) and with a `point`
 (operator), a 90° corner (researcher), the tablet carry of `testbed-tablet-grip` S04, the seated shots S01 and S02 of
@@ -332,8 +332,7 @@ docs/character-visual/07-production-integration.md.
   production pinned to legacy locomotion is refused. Every frame's drawn feet are measured with the CORE metrics
   (`report.footContact`, `foot-contact.json`, a warning outside the P0 limits). The identity asset version is 4 (the
   measurements carry each identity's rest foot and leg) and `PRODUCTION_RIG_BONES` includes `toe3-1.L/R`. The
-  engine manifest's version and its `dependsOn` on character ^2.0.0 are set by the character engine's change, not
-  here. A seated character stands on the planned footprints of its seat (`LocomotionFrame.seated`; `acting.py` no longer
+  engine depends on contract ^2.0.0 of the character engine. A seated character stands on the planned footprints of its seat (`LocomotionFrame.seated`; `acting.py` no longer
   has a seat) and is measured like any other. `look`, `point`, `press` and `reach` are drawn during a walk too, with the
   envelope of the Three.js runtime. `contact_probe.py` measures the drawn feet, with the sole vertices that a stance is
   followed by; a frame without a sample fails, and so does a boot that Cycles does not draw. The record of a shot keeps `footContact`. The tread of the boots bends
@@ -345,7 +344,12 @@ docs/character-visual/07-production-integration.md.
   and is exported here as before. Frames that Blender drew differently when they were drawn again stay on record until the
   shot is finished, also when its encode fails. Rendered pixels of a shot
   with characters change; the Blender-side sources (`cyclesSourceHash`) and the
-  cache key change with them.
+  cache key change with them. `bakeShotFeet` (`bake.ts`) measures the feet of a shot without a render, for the foot-contact
+  tool.
+  **Generated bodies** (Part VI close-out). `builder.py`: `output/…` in a record is the run's output directory (`run_path`,
+  `FAE_OUTPUT_DIR`, which `blenderEnv` sets for every Blender); a build-cache file being written carries its process id, and
+  the next write removes those of ended processes. `ensureIdentityAsset` takes the run's abort signal, builds in a directory
+  of its own, and leaves a complete asset that another run finished first in place.
 - 0.8.5 — X19 follow-up (O1). Contract unchanged. On Linux `runBlender` starts Blender through util-linux
   `setpriv --pdeathsig KILL`, so a Blender ends with the process that started it, also after `kill -9` of that process
   (the runner, the OOM killer), which runs no exit handler. X19 run R2 found such an orphan alive 7–10 s, re-parented to

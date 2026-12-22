@@ -10,9 +10,11 @@ and clips.
 |---|---|
 | `characters`, `CharacterDef`, `OUTFIT_BASES`, `HEADGEAR`, `GEAR` | the character library (part of every render cache key that shows the character) |
 | `planShot`, `planInputs`, `planShotCharacters`, `sampleAt`, `rootAt`, `contactSchedule`, `footstepEvents`, `speedBand` | locomotion 2.0.0: the contact-space plan of a shot and what is read from it ([../FOOT_CONTACT.md](../FOOT_CONTACT.md), [ADR-050](../production/adr/ADR-050-locomotion-plan.md)); `gaitParams` holds the gait parameters the motion engine shares |
-| `FOOT_CONTACT_LIMITS`, `measureContact`, `summarizeContact`, `FootContactSummary`, `driftFromEntry`, `skateSeries`, `penetrationOf`, `plannedError` | the foot-contact metrics (`contact-metrics.ts`) and the owner's limits; `measureFootContact` from this entry is the older joint measure of contact models 1–3 (`foot-contact.ts`) |
+| `FOOT_CONTACT_LIMITS`, `CONTACT_METRICS_VERSION`, `measureContact`, `summarizeContact`, `FootContactSummary`, `driftFromEntry`, `skateSeries`, `penetrationOf`, `plannedError` | the foot-contact metrics 2.4.0 (`contact-metrics.ts`), which compare the drawn boot with the plan, and the owner's limits |
+| `CONTACT_VALUES`, `contactValueText`, `footContactIssues` | the foot-contact values with their limits in words (`contact-text.ts`): one text for QC and for the warning of a shot |
 | `evaluateLocomotion`, `footstepTimes`, `legacyHeadingAt`, `legacyContactSchedule`, `STEP_LENGTH`, `DEFAULT_WALK_SPEED` | legacy locomotion 1.0.0: the walk solver the controller and the audio engine read, its heading and its contact windows |
-| `loadMeasurements`, `referenceMeasurements`, `legChainFor` | the measured bodies (`measurements.json`) and the leg chain of a definition |
+| `loadMeasurements`, `referenceMeasurements`, `legChainFor`, `bodyMeasurementsFile`, `cinematicFootSource` | the measured bodies (`measurements.json`, or the file of that name beside a generated body), the leg chain of a definition, and what the plan knows of a cinematic foot: `measured`, `estimated` or `procedural-fallback` |
+| `identityAssetName`, `identityAssetBase`, `identitySourceHash`, `IDENTITY_SOURCES` | the name of an identity build and what it is made from (`identity-build.ts`): the key of the identity assets of the Cycles engine and of the measurements |
 | `characterSystem` | internal Stage 2 (global stage 3) character system namespace (`system/index.ts`): spec schema, `resolve`, proportions, fingerprints, props, gate |
 
 `./runtime/*` (rig, outfits, clips) is imported only by the render runtime bundle.
@@ -70,28 +72,65 @@ character changes are not in it.
 
 ## Tests
 
-`tests/character.test.ts`. Locomotion 2.0.0: `tests/gait-plan.test.ts`, `tests/gait-purity.test.ts`,
-`tests/locomotion-determinism.test.ts`, `tests/locomotion-pin.test.ts`, `tests/contact-metrics.test.ts`. Legacy
-locomotion: `tests/locomotion-legacy-runtime.test.ts` (byte-exact), `tests/locomotion-legacy-schedule.test.ts`,
-`tests/foot-contact.test.ts` (contact models 1–3).
+`tests/character.test.ts`. Locomotion 2.0.0:
+
+- the plan: `tests/gait-plan.test.ts`, `tests/gait-purity.test.ts`, `tests/gait-transitions.test.ts` (corners, starts, speed
+  changes, balance steps, kneeling, crouching, one motion through all of them), `tests/locomotion-seated.test.ts` (sitting,
+  sitting down, getting up), `tests/locomotion-determinism.test.ts`, `tests/locomotion-validate.test.ts`,
+  `tests/locomotion-pin.test.ts`;
+- the drawing: `tests/locomotion-drawn-boot.test.ts` (vertices of the drawn boot and the drawn knee, on the procedural rig and
+  on a skinned model; helpers `drawn-sole.ts`, `skinned-rig.ts`), `tests/locomotion-runtime.test.ts`,
+  `tests/character-purity.test.ts` (a pose depends on its time only, also when characters aim at each other), and for Blender
+  `tests/cycles-locomotion-blender.test.ts`;
+- the measurement: `tests/contact-metrics.test.ts`, `tests/foot-contact-drawn.test.ts` (a correct walk passes; raised, sliding,
+  tilted, missing and hidden feet fail), `tests/foot-contact.test.ts` (the payload and the shot key);
+- the measured body: `tests/measured-foot.test.ts`, `tests/identity-knee.test.ts`, `tests/identity-sole.test.ts`.
+
+Legacy locomotion: `tests/locomotion-legacy-runtime.test.ts` (byte-exact), `tests/locomotion-legacy-schedule.test.ts`.
 
 ## Changelog
 
-- 2.10.0 + contract 1.7.0 — Stage III Part VI (global stage 4), P0 locomotion (additive). The entry exports the
-  foot-contact metrics, limits and summary (`contact-metrics.ts`), `legacyContactSchedule` (the stance windows of the
-  legacy walk clip; it explains no lost contact) and `legacyHeadingAt`, and the measured bodies (`measurements.ts`,
-  moved from `src/pipeline/reference-measurements.ts`, which re-exports it) with `legChainFor`, the leg chain of
-  staging. The plan reads the same measurements through its drawers (`identityGeometry`), not this function. The
-  production contract's `collision.footContact` holds the locomotion label. The entry also exports `MeasuredLeg` and
-  `footPointsOf` (the measured leg and foot a drawer gives the plan, and the plan's foot reference points), and the
-  measured bodies hold the rest-pose foot and leg (`MeasuredFoot`), for the Cycles drawer.
-- 2.9.0 + contract 1.6.0 — locomotion 2.0.0 ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)): `gait/`, the pure
-  contact-space plan of a character in a shot; `locomotion-shot.ts` (`planShot`), which builds its input from the spec;
-  `body-geometry.ts`, the proportions and boot dimensions without three; `gaitParams`, the gait parameters moved from
-  the motion engine with the same values. ARCHIVE 001–003 keep legacy 1.0.0 (`src/core/locomotion-pin.ts`) and stay
-  byte-identical. Fix: `point` and `examine` read the shoulder's and the eyes' world position from the frame rendered
-  before, so the arm depended on the render order (by 0.6 to 1 m at the wrist); they now read the pose of their own
-  frame (`tests/character-purity.test.ts`). No ARCHIVE film uses either clip.
+- 3.0.0 + contract 2.0.0 — Stage III Part VI (global stage 4), P0 locomotion ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)).
+  The versions 2.9.0 and 2.10.0 and the contracts 1.6.0 and 1.7.0 named steps of this work and were never released.
+  **Breaking:** `measureFootContact` and its types, the joint measurement of contact models 1–3 (`foot-contact.ts`), are gone;
+  `measureContact` of the entry is the measurement of the contact metrics. The planted-foot IK of contact models 2 and 3
+  (`runtime/contact.ts`) is gone from the runtime.
+  - **The plan** (`gait/`): the pure contact-space plan of a character in a shot. `planShot` (`locomotion-shot.ts`) builds its
+    input from the spec, reads the measured leg and foot itself (`measuredLegFor`) and keeps the last 64 plans by the hash of
+    their inputs. `gait/profile.ts` has the speed levels of a walk (`pace`); `gait/acting.ts` plans balance steps, kneels and
+    crouches; `gait/sitting.ts` plans every `sit` (`CharacterPlan.sits`; `PlanSample.seat`, the weight of the seat, and `lean`).
+    Issue codes: [../FOOT_CONTACT.md](../FOOT_CONTACT.md#what-the-validator-reports). `gaitParams` holds the gait parameters, moved
+    from the motion engine with the same values.
+  - **The body:** `body-geometry.ts` owns the proportions and boot dimensions and what `runtime/outfits.ts` draws around the
+    knee (`KNEE`: cap, folds, ribs, pad) and the leg looseness; `kneeOutline` and `kneelingKnee` turn it into `leg.knee`, the
+    height of the knee joint over the floor in a kneel on the toes. `MeasuredLeg.knee` and `ReferenceMeasurements.knee` hold
+    the outline of an identity.
+  - **The measured bodies** (`measurements.ts`, `measurements.json`, moved from `src/pipeline/reference-measurements.ts`): rest-pose
+    leg and foot of the characters and of the generated bodies that committed specs name (`generated`). `identity-build.ts` holds
+    the name of an identity build (it was the Cycles engine's); the record of the build that is drawn is preferred over
+    an older committed one, and a foot of another build is `estimated`. `staleMeasurements` reports a record without foot, leg,
+    sole or knee direction, and one taken on another build. `legChainFor` is the leg chain of staging.
+  - **The drawing:** `runtime/character.ts` draws a planned character from its plan and refuses an identity model without
+    its measured foot. `runtime/skinned.ts` (plan mode) takes the rest of the foot and toe bones from the bind matrices, turns
+    the toes about the plan's MTP line, draws thigh and shin as the bind pose has them and places the knee with the plan's
+    `kneeOf`. The arms swing against the legs. `runtime/cast-stage.ts` reads the targets on other characters from their rigs
+    posed at t and settles characters that aim at each other in six passes. Fix: `point` and `examine` read the shoulder's
+    and the eyes' world position from the frame rendered before (0.6 to 1 m off at the wrist). No ARCHIVE film uses either.
+  - **Contact metrics 2.4.0** (`contact-metrics.ts`): drift, lift and penetration of drawn vertices of the sole; the IK error of
+    the ankle and of every followed vertex in every frame, against the plan; the drag of a swinging foot
+    (`FootContactSummary.maxMm.drag`, `DRAG_CLEARANCE_MM`); the discontinuity channels `boot` and `toe-box`; a knee, thigh, shin or
+    hip that is not the measured one (`KNEE_DEG`, `LEG_MM`) is not measured. `FootGeometry.sole`, `LegGeometry.kneeOut` and, in the
+    measurements, `sole` and `kneeOut` carry what it compares with; `characterSystem.footSole` chooses the vertices.
+    `contact-text.ts` puts the values in words.
+  - **Legacy 1.0.0:** ARCHIVE 001–003 keep it (`src/core/locomotion-pin.ts`), byte for byte. `legacyContactSchedule` (the stance
+    windows of the legacy walk clip; it explains no lost contact) and `legacyHeadingAt` are what its measurement reads. The
+    production contract's `collision.footContact` holds the locomotion label.
+  - **Generated bodies** (Part VI close-out). `system/generation-inputs.ts`: the keys of what a generated body is made from
+    (`generatorSourceKey`, moved here from the pipeline, and `bodyAssetsKey`: the MakeHuman files a request reads, and the
+    version of the add-on its provider runs). `GeneratedBodyRef` carries both. `withGeneratedBody` records them in the
+    generator's name and names `body.blend` under `output/` wherever the output directory is: the identity hash follows what a
+    body is made from, not where it lies (W23, W24). A character without a generated body keeps its identity hash. Appearance
+    0.5.1: the shape, socket and size of an equipment part are in the geometry layer (C-24 item 16).
 - 2.8.1, Stage III Part VI (global stage 4) batch 1 (fixes; contract unchanged) —
   - glTF reader 1.0.1 (`GLTF_READER_VERSION`): values of the wrong JSON type are refused with an error finding that
     names the member, never coerced (a numeric or null `uri`, a string `extensionsRequired`, `"0"` or `[0]` as an
@@ -149,8 +188,7 @@ locomotion: `tests/locomotion-legacy-runtime.test.ts` (byte-exact), `tests/locom
 - 2.5.0 + contract 1.4.0 — foot contact model 2 (`runtime/contact.ts`, spec `animation.contact: 2`, opt-in):
   feet captured in the base stance (idle + locomotion + seat) and pinned with two-bone IK after actions and the
   reach lean; `solveTwoBone` and `rotateTo` moved to `runtime/ik.ts`; the controller publishes the expected contact
-  per foot; `measureFootContact` (`foot-contact.ts`) measures drift and slide during expected contact
-  (`src/cli/foot-contact.ts`). [../FOOT_CONTACT.md](../FOOT_CONTACT.md#history-contact-models-1-2-and-3).
+  per foot; `measureFootContact` measures drift and slide during expected contact. Both were removed by 3.0.0. [../FOOT_CONTACT.md](../FOOT_CONTACT.md#history-contact-models-1-2-and-3).
 - 2.4.0 + contract 1.3.0 — seated posture: `posture.ts` (`seatedLegs`, `seatedShoulder`, `HIP_ABOVE_SEAT`, exported from `index.ts`) and the `sit` action (target = seat point; a state for the whole span, transitions not animated); the runtime applies it as a layer after the action blend (`clips.seatedLayer`), a seated lean comes from the spine. `SkinnedIdentity`: the two-bone IK bent knees and elbows the wrong way (seated model knelt) — `solveTwoBone`, regression test. Document 09 §9.1, §9.4.
 - 2.3.0 + contract 1.2.0 — `SkinnedIdentity` (`runtime/skinned.ts`): the Three.js runtime can draw a cinematic identity from its shared Blender-built model (identity asset GLB, see docs/engines/cycles.md) instead of the procedural stand-in. The procedural rig still animates; its joint rotations are retargeted onto the model relative to the reference pose P0 (world-space deltas), legs are corrected by two-bone IK to the procedural ankles, arms by IK to the fingertip goal of a contact action, held props follow the model's wrist. Behind `threejs.cinematicIdentities` / `FAE_CINEMATIC_IDENTITIES=1`; off = unchanged.
 - 2.2.0 + contract 1.1.0 — optional `cinematic` build on a `CharacterDef` (body shape, costume system, preset, helmet) so one record drives both render backends; three sealed-suit identities (`researcher-hb04`, `operator-ops11`, `security-sec02`); `identityHash()` over the whole definition and `cinematicIdentities()` (exported for Python by `fae characters export`).

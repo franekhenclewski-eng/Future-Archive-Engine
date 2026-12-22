@@ -181,7 +181,7 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `canonical.ts` — the canonical JSON encodings and content hashes every stored hash depends on (ADR-049, Part VI X8;
   golden vectors in `tests/canonical.test.ts`).
 - `locomotion-pin.ts` — the productions that keep legacy locomotion 1.0.0 (ARCHIVE 001–003) and the one reader of that
-  list (ADR-050); only an owner decision changes it.
+  list (ADR-050); the locomotion extension empties it.
 - `atomic-write.ts` — atomic file writes (a temporary `.<name>.<tag>.fae-tmp` beside the target, then a rename).
 - `exit-hooks.ts` — synchronous exit hooks, run before a signal handler ends the process, given the reason it ends (a
   frame manifest's last records, the render jobs' end in the run journal).
@@ -218,7 +218,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   id from the cast; changing a definition invalidates exactly the shots they appear in.
 - `gait/` — locomotion 2.0.0 (ADR-050): the pure contact-space plan of one character in one shot (`planCharacter`,
   `sampleAt`, `contactSchedule`, `footstepEvents`, `speedBand`). It imports only itself, `core/math.ts` and the body
-  geometry (`tests/gait-purity.test.ts`). `params.ts` holds the gait parameters the motion engine shares.
+  geometry (`tests/gait-purity.test.ts`). `params.ts` holds the gait parameters the motion engine shares, `sitting.ts`
+  plans the sits, `acting.ts` what the feet do for a recoil, a kneel or a crouch.
 - `locomotion-shot.ts` — `planShot` resolves a spec into the plan's input in Node (floor, targets, body, acting, shot
   length) and plans every character; a production pinned in `src/core/locomotion-pin.ts` gets no plan. Consumers and
   limits: [FOOT_CONTACT.md](FOOT_CONTACT.md).
@@ -343,7 +344,9 @@ true-peak limiting, cue sheet). See [docs/AUDIO.md](AUDIO.md).
   - black and uniform frames, minus intentional flash/fade windows;
   - per-shot exposure (decoded luma samples; thresholds `imageQc` in style.ts);
   - scene integrity (runtime diagnostics);
-  - character framing (runtime projection + head occlusion ray test, recorded at render time).
+  - character framing (runtime projection + head occlusion ray test, recorded at render time);
+  - `frames-deterministic`, only when a selected-frame re-render drew a frame differently from its record: a warning that
+    names the shot and its frames (not counted below: a film without such a frame has no such line).
 - **Sound:**
   - loudness;
   - structural sync (cue sheet vs. timeline);
