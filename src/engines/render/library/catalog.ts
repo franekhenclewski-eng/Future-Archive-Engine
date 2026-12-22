@@ -563,41 +563,74 @@ export const CAST_TARGET_PARTS = ['', 'head', 'eyes', 'hand', 'handL', 'feet', '
 export type TargetResolution = { kind: 'static'; position: Vec3 } | { kind: 'cast'; cast: string } | { kind: 'moving'; ref: string };
 
 export interface TargetContext {
+  /** the props of the shot, in the order they are listed (and built) */
   props: ReadonlyArray<{ id: string; asset: string; at: Vec3 | string; rotationY?: number; scale?: number }>;
   /** the cast members placed in the shot, with what they hold */
   cast: ReadonlyArray<{ cast: string; holding?: string }>;
 }
 
+const targetName = (id: string, part: string) => (part ? `${id}.${part}` : id);
+
+/** The part of `id` that a target name asks for ('' for the id itself), or null when it names something else. */
+function partOf(name: string, id: string): string | null {
+  return name === id ? '' : name.startsWith(`${id}.`) ? name.slice(id.length + 1) : null;
+}
+
 /**
  * Resolve an `@` target of a shot (anchors and literal points resolve with `resolveAnchor`). Throws with the reason when
  * nothing in the shot or the set provides it — the runtime would throw "Unknown target" at that frame.
+ *
+ * Names are looked up as the runtime leaves them (render/runtime/main.ts): it registers the set's targets, then each
+ * prop's, then each character's, and a later one replaces an earlier one of the same name. So a character comes before a
+ * prop, a later prop before an earlier one, and the set last. A prop is placed when it is built, so its own `at` can only
+ * be a target of the set or of a prop listed before it: that is the context `{ props: <the props before it>, cast: [] }`.
  */
 export function resolveTarget(envId: string, ref: string, ctx: TargetContext): TargetResolution {
   if (!ref.startsWith('@')) return { kind: 'static', position: resolveAnchor(envId, ref) };
   const name = ref.slice(1);
+  const holds = (c: { holding?: string }) => (c.holding ?? 'none') !== 'none';
+  for (const c of [...ctx.cast].reverse()) if (CAST_TARGET_PARTS.some((part) => targetName(c.cast, part) === name && (part !== 'prop' || holds(c)))) return { kind: 'cast', cast: c.cast };
+  for (let i = ctx.props.length - 1; i >= 0; i--) {
+    const prop = ctx.props[i];
+    const part = partOf(name, prop.id);
+    const point = part === null ? undefined : PROP_TARGETS[prop.asset]?.[part];
+    if (point) return propTarget(envId, ref, ctx, i, point);
+  }
   const env = ENV_TARGETS[envId]?.[name];
   if (env) return 'moving' in env ? { kind: 'moving', ref } : { kind: 'static', position: env.at };
-  const dot = name.indexOf('.');
-  const [id, part] = dot < 0 ? [name, ''] : [name.slice(0, dot), name.slice(dot + 1)];
-  const member = ctx.cast.find((c) => c.cast === id);
+
+  // nothing of that name: say why, for a character or prop that is there
+  const member = ctx.cast.find((c) => partOf(name, c.cast) !== null);
   if (member) {
-    if (!(CAST_TARGET_PARTS as readonly string[]).includes(part)) throw new Error(`"${ref}": a character target is @${id} or @${id}.{${CAST_TARGET_PARTS.filter(Boolean).join(',')}}`);
-    if (part === 'prop' && (member.holding ?? 'none') === 'none') throw new Error(`"${ref}": ${id} holds nothing`);
-    return { kind: 'cast', cast: id };
+    const id = member.cast;
+    if (partOf(name, id) === 'prop') throw new Error(`"${ref}": ${id} holds nothing`);
+    throw new Error(`"${ref}": a character target is @${id} or @${id}.{${CAST_TARGET_PARTS.filter(Boolean).join(',')}}`);
   }
-  const prop = ctx.props.find((p) => p.id === id);
+  const prop = ctx.props.find((p) => partOf(name, p.id) !== null);
   if (prop) {
-    const t = PROP_TARGETS[prop.asset]?.[part];
-    if (!t) {
-      const parts = Object.keys(PROP_TARGETS[prop.asset] ?? {});
-      throw new Error(`"${ref}": prop ${id} (${prop.asset}) has ${parts.length ? `the targets ${parts.map((p) => (p ? `@${id}.${p}` : `@${id}`)).join(', ')}` : 'no target points'}`);
-    }
-    const at = resolveAnchor(envId, prop.at);
-    const s = prop.scale ?? 1;
-    const r = prop.rotationY ?? 0;
-    if (t.world) return { kind: 'static', position: [at[0] + t.world[0], at[1] + t.world[1], at[2] + t.world[2]] };
-    const [x, y, z] = t.local!;
-    return { kind: 'static', position: [at[0] + s * (x * Math.cos(r) + z * Math.sin(r)), at[1] + s * y, at[2] + s * (-x * Math.sin(r) + z * Math.cos(r))] };
+    const parts = Object.keys(PROP_TARGETS[prop.asset] ?? {});
+    throw new Error(`"${ref}": prop ${prop.id} (${prop.asset}) has ${parts.length ? `the targets ${parts.map((p) => `@${targetName(prop.id, p)}`).join(', ')}` : 'no target points'}`);
   }
   throw new Error(`"${ref}" is not in this shot (no cast member, prop or ${envId} target of that name)`);
+}
+
+/** The world position of a target point of prop `index`, wherever the prop itself is placed. */
+function propTarget(envId: string, ref: string, ctx: TargetContext, index: number, point: { local?: Vec3; world?: Vec3 }): TargetResolution {
+  const prop = ctx.props[index];
+  let at: Vec3;
+  if (typeof prop.at === 'string' && prop.at.startsWith('@')) {
+    let place: TargetResolution;
+    try {
+      place = resolveTarget(envId, prop.at, { props: ctx.props.slice(0, index), cast: [] });
+    } catch (e) {
+      throw new Error(`"${ref}": prop ${prop.id} cannot be placed at "${prop.at}", which is no target of the set or of a prop listed before it (${(e as Error).message})`);
+    }
+    if (place.kind !== 'static') return { kind: 'moving', ref }; // placed at a moving target: only the runtime knows where
+    at = place.position;
+  } else at = resolveAnchor(envId, prop.at);
+  const s = prop.scale ?? 1;
+  const r = prop.rotationY ?? 0;
+  if (point.world) return { kind: 'static', position: [at[0] + point.world[0], at[1] + point.world[1], at[2] + point.world[2]] };
+  const [x, y, z] = point.local!;
+  return { kind: 'static', position: [at[0] + s * (x * Math.cos(r) + z * Math.sin(r)), at[1] + s * y, at[2] + s * (-x * Math.sin(r) + z * Math.cos(r))] };
 }

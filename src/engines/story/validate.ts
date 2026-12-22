@@ -22,6 +22,7 @@ import { groundIssues } from './ground.js';
 import { locomotionIssues } from './locomotion.js';
 import { lookIssues } from '../../core/look/index.js';
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
+import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { defaultsIssues } from '../../core/production-defaults.js';
 import { frontalFaceIssues } from './faces.js';
 import { DELIVERY_FPS, DELIVERY_LEVEL, frameMacroblocks } from '../../lib/media/encoding.js';
@@ -176,7 +177,28 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
         }
       } else if (!env.anchors[ref] && !env.surfaces?.[ref]) err(`${what} uses unknown anchor "${ref}" (available: ${[...Object.keys(env.anchors), ...Object.keys(env.surfaces ?? {})].join(', ')})`, S);
     };
-    shot.props.forEach((p) => checkRef(p.at, `prop ${p.id}`));
+    shot.props.forEach((p, k) => {
+      if (typeof p.at !== 'string' || !p.at.startsWith('@')) return checkRef(p.at, `prop ${p.id}`);
+      // a prop is placed when it is built: after the set and the props before it, before the characters
+      try {
+        resolveTarget(shot.environment.template, p.at, { props: shot.props.slice(0, k), cast: [] });
+      } catch {
+        err(`prop ${p.id} is placed at "${p.at}", which is no target of the set or of a prop listed before it`, S);
+      }
+    });
+    // An id that is also a target of the set takes that target over (or, for a prop without target points, looks as if it
+    // did). Productions pinned to legacy locomotion keep the rules they were made with.
+    if (locomotionModeFor(spec.id) === 'plan') {
+      const inSet = (name: string) => {
+        try {
+          return !!resolveTarget(shot.environment.template, `@${name}`, { props: [], cast: [] });
+        } catch {
+          return false;
+        }
+      };
+      for (const [what, id] of [...shot.props.map((p) => ['prop', p.id]), ...shot.characters.map((c) => ['character', c.cast])])
+        if (inSet(id)) err(`${what} id "${id}" is also the target "@${id}" of the ${env.id} set: rename the ${what}`, S);
+    }
 
     for (const c of shot.characters) {
       if (!castIds.has(c.cast)) err(`character "${c.cast}" is not in the cast`, S);

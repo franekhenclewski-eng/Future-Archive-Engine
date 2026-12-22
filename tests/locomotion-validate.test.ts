@@ -204,6 +204,68 @@ describe('@ targets: one table for the validator, the plan and the runtime', () 
     expect(errors(spec).map((i) => i.message)).toEqual([expect.stringMatching(/^researcher look targets "@crate1" which is not in this shot: .*prop crate1 \(crate\) has no target points$/)]);
   });
 
+  it('the last registration of a name wins, as in the runtime: the set, then the props, then the characters (F8)', () => {
+    const at = (name: string, asset: string, id = name) => ({ props: [{ id, asset, at: [1, 0, 1] as [number, number, number] }], cast: [] });
+    // a prop that registers the name replaces the set's moving probe and its fixed eyepiece; a prop without targets does not
+    expect(resolveTarget('research-platform', '@probe', at('probe', 'unit7'))).toEqual({ kind: 'static', position: [1, 1, 1] });
+    expect(resolveTarget('observatory', '@telescope.eyepiece', at('telescope.eyepiece', 'teleprinter-note'))).toEqual({ kind: 'static', position: [1, 0, 1] });
+    expect(resolveTarget('research-platform', '@probe', at('probe', 'crate'))).toEqual({ kind: 'moving', ref: '@probe' });
+    expect(resolveTarget('observatory', '@telescope.eyepiece', at('telescope', 'unit7'))).toEqual({ kind: 'static', position: [0, 1.4, 1.2] });
+    // a character replaces both
+    expect(resolveTarget('research-platform', '@probe', { ...at('probe', 'unit7'), cast: [{ cast: 'probe' }] })).toEqual({ kind: 'cast', cast: 'probe' });
+    // the order the runtime builds in
+    const main = fs.readFileSync('src/engines/render/runtime/main.ts', 'utf8');
+    const order = ['env(ctx);', 'for (const p of shot.props)', 'ctx.anchor(p.at)', 'addCharacter(ctx, c)'].map((x) => main.indexOf(x));
+    expect(Math.min(...order)).toBeGreaterThan(0);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+  });
+
+  it('the validator refuses a prop or character named like a target of the set (F8: accepted before)', () => {
+    const spec = (id: string, asset: string) =>
+      film((s) => {
+        const s5 = shot(s, 'S05');
+        s5.environment.template = 'research-platform';
+        s5.characters = [];
+        s5.props = [{ id, asset, at: [0, 0, -6] }];
+      });
+    const S05 = (x: ProductionSpec) =>
+      errors(x)
+        .filter((i) => i.shot === 'S05' && /rename/.test(i.message))
+        .map((i) => i.message);
+    expect(S05(spec('probe', 'unit7'))).toEqual(['prop id "probe" is also the target "@probe" of the research-platform set: rename the prop']);
+    expect(S05(spec('probe', 'crate'))).toEqual(['prop id "probe" is also the target "@probe" of the research-platform set: rename the prop']);
+    expect(S05(spec('probe2', 'unit7'))).toEqual([]);
+  });
+
+  it('a prop placed at an @ target has its points there: the set, or a prop listed before it (F9)', () => {
+    const note = (at: string, props: any[] = [], cast: any[] = []) => ({ props: [...props, { id: 'note9', asset: 'teleprinter-note', at }], cast });
+    expect(resolveTarget('observatory', '@note9', note('@telescope.eyepiece'))).toEqual({ kind: 'static', position: [0, 1.4, 1.2] });
+    const u7 = { id: 'u7', asset: 'unit7', at: [1, 0, -2], rotationY: 0, scale: 2 };
+    expect(resolveTarget('lab-interior', '@note9', note('@u7.core', [u7]))).toEqual({ kind: 'static', position: [1, 2.76, -2] });
+    // at a moving target: only the runtime knows where
+    expect(resolveTarget('research-platform', '@note9', note('@probe'))).toEqual({ kind: 'moving', ref: '@note9' });
+    // what is not there yet when the prop is built: a character, the prop itself, a later prop
+    const refused = /prop note9 cannot be placed at "@\w+(\.\w+)?", which is no target of the set or of a prop listed before it/;
+    expect(() => resolveTarget('lab-interior', '@note9', note('@lead.hand', [], [{ cast: 'lead' }]))).toThrow(refused);
+    expect(() => resolveTarget('lab-interior', '@note9', note('@note9'))).toThrow(refused);
+    expect(() => resolveTarget('lab-interior', '@note9', { props: [...note('@u7').props, u7 as any], cast: [] })).toThrow(refused);
+  });
+
+  it('the validator accepts a look at a prop placed at an @ target, and refuses a prop placed at a character (F9)', () => {
+    const spec = (at: string) =>
+      film((s) => {
+        const s3 = shot(s, 'S03');
+        s3.props.push({ id: 'u9', asset: 'unit7', at: [0, 0, -6] }, { id: 'note9', asset: 'teleprinter-note', at });
+        researcher(s, 'S03').actions[0].target = '@note9';
+      });
+    const at = (ref: string) =>
+      errors(spec(ref))
+        .filter((i) => /note9/.test(i.message))
+        .map((i) => i.message);
+    expect(at('@u9.plate')).toEqual([]);
+    expect(at('@operator')).toContain('prop note9 is placed at "@operator", which is no target of the set or of a prop listed before it');
+  });
+
   it('agrees with the targets the runtime registers (source scan of ctx.targets.set)', () => {
     const src = (f: string) => fs.readFileSync(f, 'utf8');
     const envNames = new Set<string>();
