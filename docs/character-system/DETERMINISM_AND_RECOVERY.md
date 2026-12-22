@@ -54,7 +54,8 @@ A stage reuses its earlier result only when every input that could change it is 
 - **A run is interrupted.** A stage writes the keys of its result only when it has finished; a result without them, whole
   or cut short, is not reused. Running the command again redoes that stage and reuses the finished ones.
 - **Two runs need the same body or appearance.** One builds it while it holds the directory's lock; the other waits and
-  then uses what it left. The lock of a run that was killed is taken over by the next one.
+  then uses what it left. The lock of a run that was killed is taken over by the next one. An identity model has no
+  lock: two runs that need the same one may both build it, each in its own directory, and the one finished first stays.
 - **A stage fails.** The end-to-end run records the failure in that step and goes on with the steps that do not
   depend on it, so one report shows every problem. A stage whose input is missing fails with the reason.
 - **A change has to be undone.** `character.ts history --record` keeps each version of a spec. `character.ts

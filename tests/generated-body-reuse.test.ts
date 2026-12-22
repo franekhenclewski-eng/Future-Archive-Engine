@@ -14,8 +14,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { characterSystem as cs, castCharacter, generatedBodyRef, identityHash } from '../src/engines/character/index.js';
-import { identityAssetName } from '../src/engines/cycles/index.js';
+import { characterSystem as cs, castCharacter, characters, generatedBodyRef, identityHash } from '../src/engines/character/index.js';
+import { ensureIdentityAsset, identityAssetName } from '../src/engines/cycles/index.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { Logger, readLog } from '../src/core/logger.js';
 import { paths } from '../src/core/paths.js';
@@ -23,6 +23,7 @@ import { generateBody } from '../src/pipeline/body-generation.js';
 import { DIR_LOCK_FILE } from '../src/pipeline/dir-lock.js';
 import { ensureGeneratedBodies, inspectGeneratedBody } from '../src/pipeline/generated-bodies.js';
 import { prepareCharacters } from '../src/pipeline/character-production.js';
+import { prepareIdentityModels } from '../src/pipeline/identity-models.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
 import { alive } from './cycles-stand-in.js';
 import { standInGenerator, type StandInGenerator } from './helpers/generated-body.js';
@@ -65,14 +66,14 @@ describe('a production uses a body only by the generator’s own reuse rule (W12
   it('a body made from other generator sources is generated again, and says why', async () => {
     expect(inspectGeneratedBody(MEMBER)).toMatchObject({ state: 'to-generate' });
     await ensureGeneratedBodies(spec);
-    expect([state(), blender.runs().length]).toEqual(['ready', 1]);
+    expect([state(), blender.generations()]).toEqual(['ready', 1]);
     await ensureGeneratedBodies(spec);
-    expect(blender.runs()).toHaveLength(1); // unchanged: used as it is
+    expect(blender.generations()).toBe(1); // unchanged: used as it is
     fs.writeFileSync(file('source.key'), '0123456789abcdef\n');
     expect(state(), 'used although the generator has other sources now').toBe('to-generate');
     expect(inspectGeneratedBody(MEMBER)).toMatchObject({ because: expect.stringMatching(/other generator sources \(key 0123456789abcdef, now/), refused: [] });
     expect(await because((log) => ensureGeneratedBodies(spec, log))).toMatch(/other generator sources/);
-    expect([state(), blender.runs().length]).toEqual(['ready', 2]);
+    expect([state(), blender.generations()]).toEqual(['ready', 2]);
   });
 
   it('so is one whose generation did not finish, and the report of the earlier body is not read for it', async () => {
@@ -84,7 +85,7 @@ describe('a production uses a body only by the generator’s own reuse rule (W12
     expect(found).toMatchObject({ state: 'to-generate', because: 'no earlier result', refused: [] });
     expect(found.report).toBeUndefined();
     await ensureGeneratedBodies(spec);
-    expect([state(), blender.runs().length]).toEqual(['ready', 2]);
+    expect([state(), blender.generations()]).toEqual(['ready', 2]);
   });
 
   it('and one another Blender made; without a Blender to make it again the run stops, it does not use the old body', async () => {
@@ -119,18 +120,20 @@ describe('two runs that need the same body: two films that share a character, or
   ] as const)
     it(`${name}: one generates it, the other waits and uses it`, async () => {
       await prepare();
-      const before = blender.runs().length;
+      const before = blender.generations();
       blender.pause(true);
       const first = outcome(ensureGeneratedBodies(spec));
       // its Blender has written the result, and is still running
-      await until(() => blender.runs().length > before && fs.existsSync(file('result.json')));
+      await until(() => blender.generations() > before && fs.existsSync(file('result.json')));
       const { log, has } = logged();
       const second = outcome(ensureGeneratedBodies(spec, log));
       await until(() => has(/^waiting for another run/) || !fs.existsSync(file('result.json')));
       blender.pause(false);
       expect(await Promise.all([first, second])).toEqual(['ok', 'ok']);
-      expect([state(), blender.runs().length - before]).toEqual(['ready', 1]);
-      expect(fs.readdirSync(generatedBodyRef(OPERATOR).dir).sort()).toEqual(['assets.key', 'body.blend', 'report.json', 'request.json', 'result.json', 'source.key']);
+      expect([state(), blender.generations() - before]).toEqual(['ready', 1]);
+      const left = fs.readdirSync(generatedBodyRef(OPERATOR).dir);
+      expect(left).toEqual(expect.arrayContaining(['assets.key', 'body.blend', 'report.json', 'request.json', 'result.json', 'source.key']));
+      expect(left.filter((f) => /^\.|tmp|partial/.test(f))).toEqual([]); // no lock, nothing half written
       await log.close();
     }, 30_000);
 
@@ -147,7 +150,7 @@ describe('two runs that need the same body: two films that share a character, or
       () => 'finished',
       (e: unknown) => e,
     );
-    await until(() => has(/^waiting for another run/) || blender.runs().length > 0);
+    await until(() => has(/^waiting for another run/) || blender.generations() > 0);
     expect(blender.runs(), 'generated in a directory another process holds').toEqual([]);
     const at = Date.now();
     stop.abort(reason);
@@ -156,7 +159,7 @@ describe('two runs that need the same body: two films that share a character, or
     expect([blender.runs(), fs.readFileSync(lock, 'utf8')]).toEqual([[], other]);
     fs.rmSync(lock);
     await ensureGeneratedBodies(spec);
-    expect([state(), blender.runs().length]).toEqual(['ready', 1]);
+    expect([state(), blender.generations()]).toEqual(['ready', 1]);
     await log.close();
   }, 30_000);
 
@@ -167,7 +170,7 @@ describe('two runs that need the same body: two films that share a character, or
     fs.writeFileSync(file('result.json'), '{"requestHash": "');
     expect(inspectGeneratedBody(MEMBER)).toMatchObject({ state: 'to-generate', because: 'no earlier result' });
     await ensureGeneratedBodies(spec);
-    expect([state(), blender.runs().length]).toEqual(['ready', 2]);
+    expect([state(), blender.generations()]).toEqual(['ready', 2]);
   });
 
   it('a run that reads the report while another writes it again reads it whole', async () => {
@@ -180,6 +183,38 @@ describe('two runs that need the same body: two films that share a character, or
     expect(fs.readFileSync(file('report.json'), 'utf8')).not.toBe(report);
     expect(fs.readFileSync(opened, 'utf8')).toBe(report);
   });
+});
+
+describe('two runs that need the same identity model', () => {
+  const root = () => path.join(tmp, 'out', '_assets', 'identities');
+
+  it('both get it: neither draws the character procedurally because the other was building it', async () => {
+    const library: ProductionSpec = { ...testbed, cast: testbed.cast.filter((m) => m.id === 'operator').map(({ body: _body, ...m }) => m) };
+    const env = { ...process.env, FAE_CINEMATIC_IDENTITIES: '1' };
+    const prepare = () => prepareIdentityModels(library, new Logger('test', { quiet: true }), env);
+    blender.pause(true);
+    const runs = [prepare(), prepare()];
+    for (const t0 = Date.now(); blender.runs().length < 2 && Date.now() - t0 < 10_000;) await new Promise((r) => setTimeout(r, 5));
+    blender.pause(false);
+    const name = identityAssetName(characters['operator-ops11']!);
+    expect(await Promise.all(runs)).toEqual([0, 1].map(() => ({ models: { operator: name }, skipped: {} })));
+    expect(fs.readdirSync(root())).toEqual([name]);
+  }, 30_000);
+
+  it('the one finished first stays: a shot may be reading it', async () => {
+    const def = characters['operator-ops11']!;
+    blender.pause(true);
+    const slow = ensureIdentityAsset(def, blender.bin);
+    for (const t0 = Date.now(); !blender.runs().length && Date.now() - t0 < 10_000;) await new Promise((r) => setTimeout(r, 5));
+    // another process finishes the same asset meanwhile
+    const dir = path.join(root(), identityAssetName(def));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of ['model.glb', 'measurements.json']) fs.writeFileSync(path.join(dir, f), 'the other run');
+    blender.pause(false);
+    expect((await slow).dir).toBe(dir);
+    expect(fs.readFileSync(path.join(dir, 'model.glb'), 'utf8')).toBe('the other run');
+    expect(fs.readdirSync(root())).toEqual([path.basename(dir)]);
+  }, 30_000);
 });
 
 describe('the files a body is built from are part of its key (W21, W22)', () => {
@@ -286,12 +321,13 @@ describe('an abort stops what runs before the shots (W28)', () => {
     expect(fs.existsSync(file('source.key'))).toBe(false);
     expect(state()).toBe('to-generate');
     await ensureGeneratedBodies(spec);
-    expect([state(), blender.runs().length]).toEqual(['ready', 2]);
+    expect([state(), blender.generations()]).toEqual(['ready', 2]);
   }, 30_000);
 
   it('an identity model build: no half-built asset is left, and the run ends instead of drawing the character procedurally', async () => {
     await ensureGeneratedBodies(spec);
     const root = path.join(tmp, 'out', '_assets', 'identities');
+    fs.rmSync(root, { recursive: true, force: true });
     const partial = () => fs.existsSync(root) && fs.readdirSync(root).some((d) => fs.existsSync(path.join(root, d, 'measurements.json')));
     const r = await abortOnceWritten('identity_asset.py', partial, { FAE_CINEMATIC_IDENTITIES: '1' });
     expect(r.got).toBe(r.reason);
