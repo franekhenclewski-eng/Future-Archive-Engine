@@ -22,7 +22,7 @@ makes every one of them an explicit, versioned parameter instead of a side effec
 Rect lights never cast shadows (Three.js `RectAreaLight` has none), so a soft *shadowing* key is a spot with a large
 source radius. All ten rigs use the `cast-shadow` policy so that both renderers shadow the same lights.
 
-## Rigs (library 1.0.0, experimental)
+## Rigs (experimental)
 
 | Rig | Key | Other lights | Ambient (lux · K) | Set lights × |
 |---|---|---|---|---|
@@ -39,6 +39,33 @@ source radius. All ten rigs use the `cast-shadow` policy so that both renderers 
 
 Rigs are placed from the camera at the start of the shot around the look's `subject`, so a rig looks the same at
 any camera distance and for any staging. A shot that wants a different balance names a different rig or version.
+
+### Rigs and rooms
+
+A rig knows its subject and the camera, not the room. Cycles traces shadows against the whole set, so a shadow-casting
+rig light behind a wall or above the ceiling does not reach the subject; the Three.js walls and ceilings cast no
+shadow, so there it does. The same rig then gives two pictures.
+
+`src/core/look/rooms.ts` holds the closed rooms of the interior sets (`tests/look-rooms.test.ts` reads them from the
+builders), and `fae validate` warns about every rig light that stands outside the room of its subject, with the
+distance and the side. It says nothing where only the runtime can tell: an anchor as the subject or the camera, a set
+without a listed room.
+
+Five rigs of 1.0.0 put lights above a ceiling of the library (3.0 m corridor, 3.2 m biotech lab, 3.6 m lab, 4.5 m
+control centre). Their 1.1.0 stands below 2.9 m over the subject's floor:
+
+| Rig 1.1.0 | Light | Height over the subject's floor, 1.0.0 → 1.1.0 |
+|---|---|---|
+| `emergency` | key | 4.17 → 2.74 m |
+| `industrial` | key | 4.74 → 2.81 m |
+| `laboratory` | key; rim | 3.19 → 2.81 m; 3.07 → 2.78 m |
+| `high-contrast` | key | 3.36 → 2.78 m |
+| `warm-interior` | rim | 3.28 → 2.76 m |
+
+Illuminance at the aim point, colour, lit circle and apparent source size stay. Two keys come in flatter (`emergency`
+60° instead of 70° up, `industrial` 50° instead of 58°), the other directions stay. The nearer light falls off faster,
+so the head gains over the feet and the figure over the room. The looks that use these rigs have a 1.2.0 that points at the 1.1.0 rig. Older versions stay published unchanged for the
+specs that pin them. A wall is a matter of staging: a rig cannot know it, the validator can.
 
 ## Per-light diagnostics
 
