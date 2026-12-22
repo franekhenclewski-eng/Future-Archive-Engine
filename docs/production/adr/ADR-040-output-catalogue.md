@@ -317,8 +317,15 @@ output/<id>/
 - Windows is not supported: hard links and the locks rely on POSIX behaviour.
 - `fae retitle --rename` refuses a production whose catalogue has a version, and moves nothing: entries are immutable,
   and their ids, their paths, the version directories and the deliveries made of them name the old id. Retitle it
-  without `--rename`: the id stays and the title changes. A production without versions is renamed holding its run lock
-  (a run in progress refuses the rename) and its record lock, with the record written atomically. (Until 2026-12-22 the
+  without `--rename`: the id stays and the title changes. (A directory not named after its spec's id, such as a copy, can
+  still be moved to that id: its versions name it already.) A production without versions is renamed holding its run lock
+  and its record lock. A run in progress refuses the rename, also one started with another `FAE_OUTPUT_DIR`: its lock is
+  in that directory, so it is told by its `running` entry in `production.json` and its process (`runsInProgress`). A run
+  on another machine that shares the project directory, or in another PID namespace, cannot be told that way and is not
+  refused. A step that fails (a write, a move across file systems) is undone with those before it. A process killed in
+  between undoes nothing, but the files are written before anything is moved, so running the command again finishes it;
+  only a kill between the last two steps, the moves of `output/<id>` and of `projects/<id>`, leaves the output directory
+  under the new name alone, and the command then refuses, naming it: move it back by hand first. (Until 2026-12-22 the
   rename moved a production with versions too, and its catalogue was then refused on read.)
 - The register stage compares the film with the validated one only through the run journal (above). Carrying the
   SHA-256 in the run context belongs to the compose stage's package.
