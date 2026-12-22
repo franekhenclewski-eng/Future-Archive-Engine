@@ -354,7 +354,8 @@ reflections off. Final tier (1080×1920, base 4.22 s per frame) and preview tier
 
 Two caveats from the run itself: the cinematic reference shots are 1.2 s long, so of the three times `bench-render`
 renders (1.0, 1.2 and 1.4 s) the second and third are the same last frame of the shot (frame 35): the timed frames are
-that frame twice, and the stills compared are frames 30 and 35 of each shot. And the relative costs are smaller than
+that frame twice, and the stills compared are frames 30 and 35 of each shot (`bench-render` now takes three different
+frames of a shot of any length, `benchTimes`: a later run of these shots times frames 23 and 35). And the relative costs are smaller than
 on ARCHIVE 001 (reflections ×1.45, ambient occlusion ×1.80, depth of field ×1.32, all ×2.35 in
 [../RENDERING.md](../RENDERING.md)) because the base of these looks, with their light rigs, is three times heavier.
 

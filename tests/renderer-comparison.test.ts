@@ -18,6 +18,7 @@ import {
   RENDERER_PROPERTIES,
   SUITE_TOOLS,
   TOOL_SCRIPTS,
+  benchTimes,
   benchVariants,
   expectedShots,
   identifyRun,
@@ -533,6 +534,18 @@ describe('renderer-compare command (reused runs, nothing rendered)', () => {
     for (const s of referenceTestbedShots()) shots[s] = { metrics: {}, renderers: { look: { frame: region(1) } } };
     for (const e of refShots) {
       const m = e.reference!.metrics!;
+
+  it('times three different frames of a shot of any length, and refuses one that has fewer', () => {
+    // the frame a still is taken at (engines/render/host/stills.ts)
+    const framesOf = (n: number, fps: number) => benchTimes('S01', n, fps).map((t) => Math.min(Math.round(t * fps), n - 1));
+    // a shot of 1.4 s and one frame keeps the times of every earlier measurement
+    expect(benchTimes('S01', 43, 30)).toEqual([1, 1.2, 1.4]);
+    expect(framesOf(43, 30)).toEqual([30, 36, 42]);
+    // 1.2 s (the cinematic reference): 1.2 and 1.4 s were both its last frame
+    expect(framesOf(36, 30)).toEqual([11, 23, 35]);
+    for (const fps of [24, 25, 30, 60]) for (let n = 3; n <= 3 * fps; n++) expect(new Set(framesOf(n, fps)).size, `${n} frames at ${fps}`).toBe(3);
+    for (const n of [0, 1, 2]) expect(() => benchTimes('S01', n, 30)).toThrow(`S01 has ${n} frame(s); bench-render needs 3 different ones`);
+  });
       const metrics: Record<string, Record<string, { luminance: number; lab: number[] }>> = {};
       for (const [renderer, key] of [
         ['threejs', 'threejs-look'],

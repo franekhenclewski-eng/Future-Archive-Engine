@@ -872,3 +872,18 @@ export function benchVariants<T extends TierKnobs>(tier: T): Record<string, T> {
   for (const [k, values] of Object.entries(KNOB_VALUES) as Array<[keyof typeof KNOB_VALUES, readonly number[]]>) for (const v of values) if (v !== tier[k]) out[`${k}=${v}`] = { ...base, [k]: v };
   return out;
 }
+
+/** The times bench-render renders each shot at, in seconds; the first is left out of the timing (shader compile). */
+export const BENCH_TIMES: readonly number[] = Object.freeze([1, 1.2, 1.4]);
+
+/**
+ * The three times of a shot of `frames` rendered frames: BENCH_TIMES when the shot is long enough for them, else a
+ * third, two thirds and the end of it. Always three different frames: past its end a shot repeats its last frame, and
+ * timing that twice measures one frame, not two. A shot with fewer than three frames is refused.
+ */
+export function benchTimes(shot: string, frames: number, fps: number): number[] {
+  const last = frames - 1;
+  if (last < BENCH_TIMES.length - 1) throw new Error(`${shot} has ${frames} frame(s); bench-render needs ${BENCH_TIMES.length} different ones`);
+  if (Math.round(BENCH_TIMES[BENCH_TIMES.length - 1] * fps) <= last) return [...BENCH_TIMES];
+  return BENCH_TIMES.map((_, i) => Math.floor((last * (i + 1)) / BENCH_TIMES.length) / fps);
+}
