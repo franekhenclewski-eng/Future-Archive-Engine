@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import type { MeasuredLeg } from '../../src/engines/character/gait/index.js';
+import { identitySole } from '../../src/engines/cycles/identity-sole.js';
 
 type V = [number, number, number];
 type V2 = [number, number];
@@ -53,7 +54,7 @@ const TIP = 0.216;
 const TOP = 0.09;
 
 /** The measured leg, foot and knee of the model above, as the asset build records them (`measurements.json`). */
-export const SKINNED_LEG: MeasuredLeg = {
+const LEG: MeasuredLeg = {
   hipHeight: HIP[1],
   thigh: HIP[1] - KNEE_Y,
   shin: KNEE_Y - ANKLE,
@@ -84,10 +85,6 @@ export const SKINNED_LEG: MeasuredLeg = {
   },
   knee: KNEE_GUARD,
 };
-
-const { ankleHeight: _ankle, foot: { ankle: ankleSole, ...sole } = {} as never, knee, ...restLeg } = SKINNED_LEG;
-/** The same as `measurements` of the asset's measurements.json (identity_asset.py), as far as the plan reads it. */
-export const SKINNED_MEASUREMENTS = { hipHeight: 1, thigh: 0.44, ankleHeight: 0.1083, foot: { ...sole, ankleSole }, restLeg, knee };
 
 const deg = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler((x * Math.PI) / 180, (y * Math.PI) / 180, (z * Math.PI) / 180, 'YXZ'));
 
@@ -129,7 +126,7 @@ export function skinnedModel(): THREE.Group {
     const at = (x: number, y: number, z: number) => vertex([x, y, z], [[b, 1]]);
     for (let i = 0; i <= nz; i++) for (const x of [x0, x1]) at(x, 0, z0 + ((z1 - z0) * i) / nz);
     for (const x of [x0, x1]) for (const z of [z0, z1]) at(x, top, z);
-    for (let i = 0; i < nz; i++) index.push(first + 2 * i, first + 2 * i + 1, first + 2 * i + 2);
+    for (let i = 0; i < nz; i++) index.push(first + 2 * i, first + 2 * i + 1, first + 2 * i + 2, first + 2 * i + 1, first + 2 * i + 3, first + 2 * i + 2);
   };
   /** the bones that P0 turns against the bind pose, parents first: by this rotation in the model's frame */
   const tilt: Array<[THREE.Bone, THREE.Quaternion]> = [];
@@ -227,3 +224,15 @@ export function skinnedGlb(model: THREE.Group): Buffer {
   const u32 = (...v: number[]) => Buffer.from(Uint32Array.from(v).buffer);
   return Buffer.concat([u32(0x46546c67, 2, 28 + text.length + bytes, text.length, 0x4e4f534a), text, u32(bytes, 0x004e4942), ...parts]);
 }
+
+const read = identitySole('model.glb', skinnedGlb(skinnedModel()), { ...LEG.foot!, ankleSole: ANKLE });
+/** The measured leg with what is read from the finished model (identity-sole.ts). */
+export const SKINNED_LEG: MeasuredLeg = {
+  ...LEG,
+  foot: { ...LEG.foot!, sole: read.sole },
+  kneeOut: { L: (read.kneeOut.L * Math.PI) / 180, R: (read.kneeOut.R * Math.PI) / 180 },
+};
+
+const { ankleHeight: _ankle, foot: { ankle: ankleSole, ...foot } = {} as never, knee, kneeOut: _out, ...restLeg } = LEG;
+/** The same as `measurements` of the asset's measurements.json (identity_asset.py), as far as the plan reads it. */
+export const SKINNED_MEASUREMENTS = { hipHeight: 1, thigh: 0.44, ankleHeight: 0.1083, foot: { ...foot, ankleSole }, restLeg, knee, ...read };

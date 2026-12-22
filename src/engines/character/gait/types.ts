@@ -51,6 +51,26 @@ export interface LegGeometry {
   shin: number;
   /** height of the knee joint over the floor (m) when the drawn knee rests on it, in a kneel on the toes */
   knee: number;
+  /**
+   * How far the knee of the undeformed leg points outwards of its foot (rad). A renderer that keeps the rest direction of
+   * the knee (Blender, legs.py) draws it there, one that aims it along the sole (Three.js) at 0: a drawn knee outside of
+   * the two is wrong (contact-metrics.ts). Absent: the body was measured before this was.
+   */
+  kneeOut?: Record<Side, number>;
+}
+
+/**
+ * Sole vertices of one foot, chosen on the undeformed model by one rule (gait/sole.ts): the same vertices in every sample
+ * of a shot, each group ordered medial, lateral, the rear pair before the front pair. Which of them stand on the floor
+ * follows from the two-segment foot (gait/foot.ts).
+ */
+export interface SolePoints {
+  /** the two at the heel-strike pivot line of the foot segment: on the floor while the heel is active, also in the heel roll */
+  heel: V3[];
+  /** the four corners of the foot segment's sole: on the floor while the foot is flat (heel and ball active, after HS-FF) */
+  foot: V3[];
+  /** the four corners of the toe segment's sole: on the floor while the ball (or only the tip) is active, also in heel-off */
+  toe: V3[];
 }
 
 /** Sole frame of the rest foot, metres; points are [z, y] pairs (x = 0). */
@@ -70,6 +90,12 @@ export interface FootGeometry {
   toeLimit: number;
   /** sagittal outline of the drawn foot: the foot segment (behind the MTP) and the toe segment */
   envelope: { foot: Array<[number, number]>; toe: Array<[number, number]> };
+  /**
+   * Where the sampled sole vertices of the drawn boot lie in the sole frame ([x to the character's left, y up, z forward]):
+   * what the foot-contact metrics compare the picture of the boot with. Absent when the drawn boot is not known: a foot
+   * that was estimated, or measured before this was.
+   */
+  sole?: Record<Side, SolePoints>;
   source: 'procedural' | 'measured' | 'estimated' | 'procedural-fallback';
 }
 

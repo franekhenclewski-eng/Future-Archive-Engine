@@ -58,13 +58,14 @@ describe('every reader plans the same measured foot', () => {
     let drawn: ShotPlans | undefined;
     const [contract] = resolveCharacters(spec, shot, buildTimeline(spec).shots[i].renderFrames, { plans: (p) => (drawn = p) });
     const plan = drawn!.plans[cast];
-    expect(contract.locomotion.geometry.foot).toMatchObject({ source: 'measured', ankle: rec.foot!.ankleSole, mtp: rec.foot!.mtp });
+    expect(contract.locomotion.geometry.foot).toMatchObject({ source: 'measured', ankle: rec.foot!.ankleSole, mtp: rec.foot!.mtp, sole: rec.sole });
     expect(contract.locomotion.geometry.leg).toEqual({
       hipHeight: rec.restLeg!.hipHeight,
       hipHalfWidth: rec.restLeg!.hipHalfWidth,
       thigh: rec.restLeg!.thigh,
       shin: rec.restLeg!.shin,
       knee: expect.any(Number),
+      kneeOut: { L: expect.closeTo((rec.kneeOut!.L * Math.PI) / 180, 12), R: expect.closeTo((rec.kneeOut!.R * Math.PI) / 180, 12) },
     });
 
     // the validator's inputs, the shot key's and the sound's plan, the Three.js host with and without identity models

@@ -8,7 +8,7 @@
  */
 import { characterSystem } from '../character/index.js';
 
-type V = [number, number, number];
+export type V = [number, number, number];
 /** column-major 4 × 4 */
 type M = number[];
 
@@ -38,7 +38,7 @@ function local(n: any): M {
 }
 
 /** An accessor's elements as arrays of numbers (normalized integers as fractions). */
-function elements(g: any, bin: Uint8Array, index: number): number[][] {
+export function elements(g: any, bin: Uint8Array, index: number): number[][] {
   const a = g.accessors[index];
   const view = g.bufferViews[a.bufferView];
   const comps = { SCALAR: 1, VEC3: 3, VEC4: 4, MAT4: 16 }[a.type as string];
@@ -52,14 +52,19 @@ function elements(g: any, bin: Uint8Array, index: number): number[][] {
   return Array.from({ length: a.count }, (_, i) => Array.from({ length: comps }, (_c, c) => get(base + i * stride + c * size) / unitOf));
 }
 
+/** The document and the binary part of a model.glb. */
+export function readGlb(file: string, bytes: Uint8Array): { g: any; bin: Uint8Array } {
+  const { json, bin, findings } = characterSystem.gltfImport.parseGlb(file, bytes);
+  if (!json || !bin) throw new Error(`${file}: ${findings.find((f) => f.severity === 'error')?.message ?? 'no geometry'}`);
+  return { g: JSON.parse(json), bin };
+}
+
 /**
  * The outline of the bent knee, both sides together: [up along the shin, forward] of the knee joint (m), the points that
  * touch the floor first for some tilt of the shin.
  */
 export function identityKnee(file: string, bytes: Uint8Array): Array<[number, number]> {
-  const { json, bin, findings } = characterSystem.gltfImport.parseGlb(file, bytes);
-  if (!json || !bin) throw new Error(`${file}: ${findings.find((f) => f.severity === 'error')?.message ?? 'no geometry'}`);
-  const g = JSON.parse(json);
+  const { g, bin } = readGlb(file, bytes);
   const world: M[] = [];
   const parent: number[] = [];
   const place = (i: number, m: M, p: number) => {

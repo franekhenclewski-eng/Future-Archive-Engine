@@ -9,10 +9,11 @@ the current frame of a keyed rig (render_contract.bake_foot_contact). Per foot:
   sole, edges       a few vertices of the drawn tread, the same ones in every frame, so the metrics see the picture of the
                     boot and not only the skeleton under it
 
-A region that draws nothing is null and its group empty: nothing stands in for it, and the metrics report the foot as not
-measured. This is the sampling of the Three.js runtime (src/engines/render/runtime/feet.ts). It is a module of its own, not
-part of legs.py, because it measures the picture and does not shape it: the identity assets, whose version follows
-legs.py (IDENTITY_SOURCES), stay valid when it changes.
+"Drawn" is what Cycles puts into the picture (`in_picture`). A region that is not drawn is null and its group empty:
+nothing stands in for it, and the metrics report the foot as not measured. This is the sampling of the Three.js runtime
+(src/engines/render/runtime/feet.ts; the sole rule is chooseVertices in src/engines/character/gait/sole.ts). It is a
+module of its own, not part of legs.py, because it measures the picture and does not shape it: the identity assets, whose
+version follows legs.py (IDENTITY_SOURCES), stay valid when it changes.
 """
 import math
 
@@ -22,7 +23,7 @@ import numpy as np
 import legs
 from legs import SIDES
 
-# the constants of chooseVertices (feet.ts): height above the plane an undeformed foot rests on up to which a vertex of a
+# the constants of chooseVertices (gait/sole.ts): height above the plane an undeformed foot rests on up to which a vertex of a
 # segment belongs to its tread (m); the steepest resting plane looked for; share of a segment's weight from which a vertex
 # moves with that segment alone
 TREAD = 1e-3
@@ -32,7 +33,7 @@ RIGID = 0.98
 
 def _above_resting_plane(P, x, z):
     """Height of every vertex above the plane the undeformed foot rests on with its weight at (x, z): of the planes below
-    all vertices the one that is highest there (feet.ts restingPlane)."""
+    all vertices the one that is highest there (gait/sole.ts restingPlane)."""
     dx, dz = P[:, 0] - x, P[:, 2] - z
     under = lambda a, b: float((P[:, 1] - a * dx - b * dz).min())  # noqa: E731
 
@@ -55,7 +56,7 @@ def _above_resting_plane(P, x, z):
 def sole_vertices(P, WF, WT, side, heel_pivot, mtp):
     """The drawn sole vertices of one foot whose paths the metrics follow (SolePoints in contact-metrics.ts), as indices by
     group: the corners of the tread of the foot segment and of the toe segment, and the two tread vertices nearest to the
-    heel-strike pivot. The rule is that of chooseVertices in feet.ts: keep the two in step. Every group is ordered medial,
+    heel-strike pivot. The rule is that of chooseVertices in gait/sole.ts: keep the two in step. Every group is ordered medial,
     lateral, the rear pair before the front pair, and is there as a whole or not at all.
     P: undeformed positions (sole frame: x to the character's left, y up, z forward); WF, WT: foot and toe weights;
     heel_pivot, mtp: (z, y) of the measured foot."""
@@ -91,6 +92,75 @@ def sole_vertices(P, WF, WT, side, heel_pivot, mtp):
     toe = WT > WF
     foot, toes = rest[~toe[rest] & rigid[rest]], rest[toe[rest] & rigid[rest]]
     return {'heel': corners(foot, ('rear',), heel_pivot), 'foot': corners(foot, ('rear', 'front')), 'toe': corners(toes, ('rear', 'front'))}
+
+
+def _source(node, name):
+    """What feeds an input of a shader node: the node, else the value that is set, else None."""
+    i = node.inputs.get(name) if isinstance(name, str) else node.inputs[name]
+    if i is None:
+        return None
+    return i.links[0].from_node if i.is_linked and i.links else getattr(i, 'default_value', None)
+
+
+def _shader_paints(node):
+    if node is None or not hasattr(node, 'type'):
+        return True  # (nothing is linked: Cycles draws the surface black)
+    if node.type in ('BSDF_TRANSPARENT', 'HOLDOUT'):
+        return False
+    if node.type == 'BSDF_PRINCIPLED':
+        a = _source(node, 'Alpha')
+        return not isinstance(a, (int, float)) or a >= 1 / 255
+    if node.type == 'MIX_SHADER':
+        fac = _source(node, 0)
+        parts = [_source(node, 1), _source(node, 2)]
+        if isinstance(fac, (int, float)):
+            parts = parts[:1] if fac <= 0 else parts[1:] if fac >= 1 else parts
+        return any(_shader_paints(p) for p in parts)
+    return True
+
+
+def _paints(material):
+    """Whether a material puts anything into the picture: not when its surface is transparent (no material: grey)."""
+    if material is None or not getattr(material, 'use_nodes', True) or material.node_tree is None:
+        return True
+    out = next((n for n in material.node_tree.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output), None)
+    return out is None or _shader_paints(_source(out, 'Surface'))
+
+
+def _camera_objects(layer):
+    """Names of the objects that the collections of a view layer show to the camera."""
+    out = set()
+
+    def walk(lc):
+        if lc.exclude or lc.collection.hide_render:
+            return
+        if not (lc.holdout or lc.indirect_only):
+            out.update(o.name for o in lc.collection.objects)
+        for child in lc.children:
+            walk(child)
+
+    walk(layer.layer_collection)
+    return out
+
+
+def in_picture(o, dg, shown):
+    """Which evaluated vertices of a mesh Cycles draws now, None when none: the object is rendered and seen by the camera
+    (`shown`: _camera_objects), not scaled to nothing, and the vertex belongs to a face whose material paints. (Whether the
+    boot is inside the frame and in front of everything else is the shot's matter: its feet are measured all the same.)"""
+    if o.hide_render or not o.visible_camera or o.is_holdout or o.is_shadow_catcher or o.name not in shown or abs(o.matrix_world.determinant()) < 1e-12:
+        return None
+    ev = o.evaluated_get(dg)
+    me = ev.data
+    paint = np.array([_paints(slot.material) for slot in ev.material_slots] or [True])
+    sizes = np.empty(len(me.polygons), dtype=np.int32)
+    me.polygons.foreach_get('loop_total', sizes)
+    slots = np.empty(len(me.polygons), dtype=np.int32)
+    me.polygons.foreach_get('material_index', slots)
+    verts = np.empty(len(me.loops), dtype=np.int32)
+    me.loops.foreach_get('vertex_index', verts)
+    seen = np.zeros(len(me.vertices), dtype=bool)
+    seen[verts[np.repeat(paint[np.minimum(slots, len(paint) - 1)], sizes)]] = True
+    return seen if seen.any() else None
 
 
 class ContactProbe:
@@ -141,8 +211,11 @@ class ContactProbe:
 
     def sample(self, dg):
         """Per side: reference points, ankle, joints, lowest vertex per region and overall, the sole vertices and the two
-        edges of the sole at the ball line (world y-up lists; None: nothing is drawn there)."""
+        edges of the sole at the ball line (world y-up lists; None: nothing is drawn there, or a mesh of the region is not
+        in the picture: half a boot is no boot)."""
         rig = self.rig
+        shown = _camera_objects(bpy.context.view_layer)
+        seen = {}
         ev = rig.evaluated_get(dg)
         mw = rig.matrix_world.copy()
         pb = ev.pose.bones
@@ -156,13 +229,25 @@ class ContactProbe:
             pts = self.points[s]
             low = {'heel': None, 'ball': None, 'toe': None}
             mesh_min = None
-            drawn = []
+            gone = set()
+            drawn, masks = [], []
             for o, on, regions in self.meshes[s]:
                 me = o.evaluated_get(dg).data
                 W = legs._coords(me)
                 m = np.array(o.matrix_world)
                 W = W @ m[:3, :3].T + m[:3, 3]
                 drawn.append(W)
+                if o.name not in seen:
+                    seen[o.name] = in_picture(o, dg, shown)
+                vis = seen[o.name]
+                if vis is None:
+                    vis = np.zeros(len(W), dtype=bool)
+                masks.append(vis)
+                if len(on) and not vis[on].any():
+                    gone.add('mesh')
+                gone.update(name for name, ix in regions.items() if len(ix) and not vis[ix].any())
+                on = on[vis[on]]
+                regions = {name: ix[vis[ix]] for name, ix in regions.items()}
                 if len(on):
                     k = on[int(np.argmin(W[on, 2]))]
                     if mesh_min is None or W[k, 2] < mesh_min[2]:
@@ -173,14 +258,14 @@ class ContactProbe:
                         if low[name] is None or W[k, 2] < low[name][2]:
                             low[name] = W[k].copy()
             yu = lambda v: [round(float(v[0]), 6), round(float(v[2]), 6), round(float(-v[1]), 6)]  # noqa: E731
-            sole = {k: [yu(drawn[m][i]) for m, i in ix] for k, ix in self.sole[s].items()}
+            sole = {k: [yu(drawn[m][i]) for m, i in ix] if all(masks[m][i] for m, i in ix) else [] for k, ix in self.sole[s].items()}
             out[s] = {
                 'heel': yu(fm @ pts['heel']),
                 'ball': yu(tm @ pts['ball']),
                 'tip': yu(tm @ pts['tip']),
                 'ankle': yu(mw @ foot.head),
-                'regionMin': {k: yu(v) if v is not None else None for k, v in low.items()},
-                'meshMin': yu(mesh_min) if mesh_min is not None else None,
+                'regionMin': {k: yu(v) if v is not None and k not in gone else None for k, v in low.items()},
+                'meshMin': yu(mesh_min) if mesh_min is not None and 'mesh' not in gone else None,
                 'sole': sole,
                 'edges': {'medial': sole['toe'][0], 'lateral': sole['toe'][1]} if sole['toe'] else None,
                 'joints': {

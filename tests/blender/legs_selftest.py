@@ -12,7 +12,9 @@ Prints PASS/FAIL <name> per test; exit 1 on any failure.
   measure           the measured foot and leg are plausible and the probe's reference points sit on the rest sole
   sole_samples      the probe follows two heel, four foot and four toe vertices of the drawn sole, medial before lateral and
                     rear before front, all on the rest sole; a foot that draws nothing has no value anywhere
+  not_in_picture    a boot that Cycles does not draw (seven ways to hide it) has no value anywhere
 """
+import faulthandler
 import math
 import os
 import random
@@ -23,6 +25,7 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 sys.dont_write_bytecode = True  # no __pycache__ in the adapter directory
+faulthandler.dump_traceback_later(240, file=sys.__stderr__)  # a run that stands still says where, before its test ends it (280 s)
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, os.path.join(REPO, 'src/engines/cycles/blender'))
 import builder  # noqa: E402
@@ -246,6 +249,21 @@ def sole_samples():
     # every followed vertex lies under the boot (its tread is flat to a millimetre)
     assert highest < 0.0015, f'a followed vertex is {highest * 1000:.2f} mm off the rest sole'
     assert longest > 0.2, f'the followed vertices span {longest:.3f} m of the sole'
+    # boots drawn 60 mm beside the legs that carry them: their vertices are read where they are drawn
+    boots = {o.name: o for f in 'LR' for o, _on, _regions in probe.meshes[f]}.values()
+    keep = [o.location.copy() for o in boots]
+    for o in boots:
+        o.location.x += 0.06
+    bpy.context.view_layer.update()
+    beside = probe.sample(bpy.context.evaluated_depsgraph_get())
+    for o, at in zip(boots, keep):
+        o.location = at
+    bpy.context.view_layer.update()
+    for s in 'LR':
+        assert beside[s]['ankle'] == smp[s]['ankle'], f'{s}: the ankle moved'
+        for k, pts in smp[s]['sole'].items():
+            for p, q in zip(pts, beside[s]['sole'][k]):
+                assert abs(math.dist(p, q) - 0.06) < 1e-5, f'{s} {k}: {math.dist(p, q) * 1000:.2f} mm instead of 60'
     probe.meshes['L'] = []
     probe.sole['L'] = {k: [] for k in ('heel', 'foot', 'toe')}
     bare = probe.sample(bpy.context.evaluated_depsgraph_get())['L']
@@ -254,6 +272,72 @@ def sole_samples():
     return f'{highest * 1000:.2f} mm off the rest sole at most, {longest * 1000:.0f} mm from heel to tip'
 
 
-ok = all(results) and len(results) == 6
+@test
+def not_in_picture():
+    """A boot that Cycles does not draw is not measured (contact_probe.in_picture), whatever its vertices do."""
+    place()
+    probe = contact_probe.ContactProbe(RIG, MEAS, REST)
+    boots = sorted({o.name for s in 'LR' for o, _on, _regions in probe.meshes[s]})
+    objects = [bpy.data.objects[n] for n in boots]
+
+    def counts():
+        bpy.context.view_layer.update()
+        smp = probe.sample(bpy.context.evaluated_depsgraph_get())
+        return [(sum(v is not None for v in smp[s]['regionMin'].values()), smp[s]['meshMin'] is not None, [len(v) for v in smp[s]['sole'].values()], smp[s]['edges'] is not None) for s in 'LR']
+
+    drawn, gone = [(3, True, [2, 4, 4], True)] * 2, [(0, False, [0, 0, 0], False)] * 2
+    assert counts() == drawn, counts()
+    clear = bpy.data.materials.new('clear')
+    clear.use_nodes = True
+    nodes = clear.node_tree.nodes
+    out = next(n for n in nodes if n.type == 'OUTPUT_MATERIAL')
+    clear.node_tree.links.new(nodes.new('ShaderNodeBsdfTransparent').outputs[0], out.inputs['Surface'])
+
+    def attr(name, value):
+        def change():
+            keep = [tuple(v) if isinstance(v, Vector) else v for v in (getattr(o, name) for o in objects)]
+            for o in objects:
+                setattr(o, name, value)
+            return lambda: [setattr(o, name, k) for o, k in zip(objects, keep)]
+        return change
+
+    def materials():
+        keep = [(slot, slot.material) for o in objects for slot in o.material_slots]
+        assert keep, 'the boots have no material'
+        for slot, _ in keep:
+            slot.material = clear
+        return lambda: [setattr(slot, 'material', m) for slot, m in keep]
+
+    def collections():
+        cs = [c for c in bpy.data.collections if any(o.name in c.objects for o in objects)]
+        moved = [] if cs else objects
+        if moved:  # (in the scene's own collection, which cannot be hidden)
+            cs = [bpy.data.collections.new('boots')]
+            bpy.context.scene.collection.children.link(cs[0])
+            for o in moved:
+                cs[0].objects.link(o)
+                bpy.context.scene.collection.objects.unlink(o)
+        for c in cs:
+            c.hide_render = True
+
+        def back():
+            for c in cs:
+                c.hide_render = False
+            for o in moved:
+                bpy.context.scene.collection.objects.link(o)
+                cs[0].objects.unlink(o)
+        return back
+
+    ways = {'hide_render': attr('hide_render', True), 'visible_camera': attr('visible_camera', False), 'holdout': attr('is_holdout', True),
+            'shadow_catcher': attr('is_shadow_catcher', True), 'scale': attr('scale', (0, 0, 0)), 'materials': materials, 'collections': collections}
+    for what, hide in ways.items():
+        show = hide()
+        assert counts() == gone, f'{what}: {counts()}'
+        show()
+        assert counts() == drawn, f'after {what}: {counts()}'
+    return f'{len(ways)} ways of hiding {", ".join(boots)}: nothing is measured'
+
+
+ok = all(results) and len(results) == 7
 print(f'FAE_LEGS_SELFTEST {"OK" if ok else "FAILED"} {sum(results)}/{len(results)}', flush=True)
 sys.exit(0 if ok else 1)

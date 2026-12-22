@@ -149,7 +149,10 @@ record of its own, by character and body request: in the same file for the bodie
 `body.blend` for any other (measured once, before the first shot that draws it). The front of the bent knee is measured too: `identity-knee.ts`
 reads it from `model.glb` (the rigid guards on the shin bone, the trousers skinned to a kneeling leg), and
 `ensureIdentityAsset` adds it to the asset's `measurements.json` as `knee`, also for an asset built before, without Blender.
-It is not one of `IDENTITY_SOURCES`: a change of it changes no asset name. A record of another identity hash or one
+`identity-sole.ts` adds, in the same way, where the sole vertices that the foot-contact metrics follow lie on each boot
+(`sole`) and how far each knee points outwards of its foot (`kneeOut`): the plan carries them, so a drawn boot or knee of
+either renderer is compared with the measured body and never with itself. Neither file is one of `IDENTITY_SOURCES`: a
+change of them changes no asset name. A record of another identity hash or one
 without the foot gives no measurement: the plan uses the procedural foot (`estimated`), and Blender's ±2 mm cross-check of the built rig against the contract geometry warns
 `leg-geometry-mismatch` / `foot-geometry-mismatch`.
 
@@ -301,13 +304,17 @@ docs/character-visual/07-production-integration.md.
   `restLeg`, `cyclesFootContact` on synthetic perfect and sliding feet, the character plan's root track, the schema refusing a 1.x `track`, rounding.
 - `tests/cycles-locomotion-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/legs_selftest.py` on two body proportions (researcher, security: rest identity, exact IK, toe bend,
-  out-of-reach miss, measurement, the vertices the probe follows), and four bake-only runs of `render_contract.py`
+  out-of-reach miss, measurement, the vertices the probe follows, also of boots that are drawn beside their legs, and seven
+  ways to hide the boots, after which nothing is measured), and four bake-only runs of `render_contract.py`
   (`tests/blender/drawn_probe.py` follows the evaluated boots and the head): a walk with a 90° corner, a walk with a
   look (the head against its target and against the Three.js controller), a character that sits down and gets up again and
   a seated shot. Each is measured with the foot-contact metrics against every P0 limit, and the tread that touches the
   floor may not travel more than 5 mm.
-- `tests/sole-rule.test.ts` (python3 with numpy, no Blender; skipped without them): `chooseVertices` of the Three.js
-  runtime (`runtime/feet.ts`) and `sole_vertices` of `contact_probe.py` name the same vertices of a foot.
+- `tests/sole-rule.test.ts` (python3 with numpy, no Blender; skipped without them): `chooseVertices`
+  (`character/gait/sole.ts`, for the Three.js runtime and `identity-sole.ts`) and `sole_vertices` of `contact_probe.py`
+  name the same vertices of a foot, and `in_picture` of `contact_probe.py` gives no vertex of an object that Cycles does
+  not draw (hidden, unseen by the camera, in a hidden collection, scaled to nothing, transparent).
+- `tests/identity-sole.test.ts`: the soles and the knee directions read from a model, and the record of every measured body.
 
 ## Changelog
 
@@ -324,7 +331,7 @@ docs/character-visual/07-production-integration.md.
   here. A seated character stands on the planned footprints of its seat (`LocomotionFrame.seated`; `acting.py` no longer
   has a seat) and is measured like any other. `look`, `point`, `press` and `reach` are drawn during a walk too, with the
   envelope of the Three.js runtime. `contact_probe.py` measures the drawn feet, with the sole vertices that a stance is
-  followed by; a frame without a sample fails. The record of a shot keeps `footContact`. The tread of the boots bends
+  followed by; a frame without a sample fails, and so does a boot that Cycles does not draw. The record of a shot keeps `footContact`. The tread of the boots bends
   behind the toe line instead of on it (`costume.flex_sole`). Generated bodies are drawn on their own measured leg and
   foot. `measurements.json` of an identity asset has `knee`, the outline that a kneel rests on. Rendered pixels of a shot
   with characters change; the Blender-side sources (`cyclesSourceHash`) and the

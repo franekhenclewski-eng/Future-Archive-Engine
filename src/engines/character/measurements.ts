@@ -16,12 +16,15 @@ import { paths } from '../../core/paths.js';
 import { PROPORTIONS } from './body-geometry.js';
 import { characters, type CharacterDef } from './characters.js';
 import type { MeasuredLeg } from './gait/index.js';
+import { DEG } from './gait/frame.js';
 import { identityHash } from './identity.js';
 import type { LegChain } from './posture.js';
 
 export const MEASUREMENTS_FILE = 'src/engines/character/measurements.json';
 
 const SolePoint = z.tuple([z.number(), z.number()]);
+const Vertex = z.tuple([z.number(), z.number(), z.number()]);
+const BootSole = z.object({ heel: z.array(Vertex).length(2), foot: z.array(Vertex).length(4), toe: z.array(Vertex).length(4) });
 
 /**
  * The locomotion plan's foot of an identity (identity_asset.py → legs.measure, rest pose): sole frame (origin = the
@@ -69,6 +72,13 @@ export const ReferenceMeasurements = z.object({
    * cycles identity-knee.ts, read from the finished model): the locomotion plan kneels on it (gait/body.ts)
    */
   knee: z.array(SolePoint).min(1).max(24).optional(),
+  /**
+   * where the sampled sole vertices of each boot lie in the sole frame, [left, up, forward] (metres), and how far each knee
+   * points outwards of its foot at rest (degrees); cycles identity-sole.ts, read from the finished model. The foot-contact
+   * metrics judge the drawn boot and the drawn knee by them
+   */
+  sole: z.object({ L: BootSole, R: BootSole }).optional(),
+  kneeOut: z.object({ L: z.number(), R: z.number() }).optional(),
 });
 export type ReferenceMeasurements = z.infer<typeof ReferenceMeasurements>;
 
@@ -133,7 +143,7 @@ const current = (m: Measured | undefined, hash: string): Measured | null => (m &
  */
 export function measuredLegFor(def: CharacterDef, file?: MeasurementsFile): MeasuredLeg | null {
   if (!def.cinematic) return null;
-  const { foot, restLeg, knee } = measuredRecord(def, file)?.metres ?? {};
+  const { foot, restLeg, knee, sole, kneeOut } = measuredRecord(def, file)?.metres ?? {};
   if (!foot || !restLeg) return null;
   return {
     hipHeight: restLeg.hipHeight,
@@ -141,8 +151,19 @@ export function measuredLegFor(def: CharacterDef, file?: MeasurementsFile): Meas
     thigh: restLeg.thigh,
     shin: restLeg.shin,
     ankleHeight: foot.ankleSole,
-    foot: { ankle: foot.ankleSole, heelPivot: foot.heelPivot, mtp: foot.mtp, ball: foot.ball, tip: foot.tip, halfWidth: foot.halfWidth, toeLimit: foot.toeLimit, envelope: foot.envelope },
+    foot: {
+      ankle: foot.ankleSole,
+      heelPivot: foot.heelPivot,
+      mtp: foot.mtp,
+      ball: foot.ball,
+      tip: foot.tip,
+      halfWidth: foot.halfWidth,
+      toeLimit: foot.toeLimit,
+      envelope: foot.envelope,
+      ...(sole ? { sole } : {}),
+    },
     ...(knee ? { knee } : {}),
+    ...(kneeOut ? { kneeOut: { L: kneeOut.L * DEG, R: kneeOut.R * DEG } } : {}),
   };
 }
 
@@ -167,7 +188,7 @@ export function legChainFor(def: CharacterDef, file?: MeasurementsFile): LegChai
 /**
  * What is wrong with the measurements of `defs` (default: the library's cinematic characters; a character drawn with a
  * generated body is given as castCharacter resolves it): not measured, measured for an older definition, taken before
- * the plan's foot and legs were (`foot`, `restLeg`), or taken from another build than the current one. The builder is the
+ * the plan's foot, legs, soles and knees were (`foot`, `restLeg`, `knee`, `sole`, `kneeOut`), or taken from another build than the current one. The builder is the
  * cycles engine's, which this engine does not import, so the caller names the current build (cycles identityAssetName).
  */
 export function staleMeasurements(currentAsset: (def: CharacterDef) => string, file: MeasurementsFile = loadMeasurements(), defs: readonly CharacterDef[] = Object.values(characters)): string[] {
@@ -182,7 +203,7 @@ export function staleMeasurements(currentAsset: (def: CharacterDef) => string, f
       out.push(older ? `${name}: measured for identity ${older.identityHash}, now ${identityHash(d)}` : `${name}: not measured`);
       continue;
     }
-    const missing = (['foot', 'restLeg', 'knee'] as const).filter((k) => !m.metres[k]);
+    const missing = (['foot', 'restLeg', 'knee', 'sole', 'kneeOut'] as const).filter((k) => !m.metres[k]);
     if (missing.length) out.push(`${name}: measured without ${missing.join(' and ')}`);
     const asset = currentAsset(d);
     if (m.asset !== asset) out.push(`${name}: measured on ${m.asset}, the current build is ${asset}`);

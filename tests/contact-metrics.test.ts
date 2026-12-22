@@ -97,6 +97,8 @@ function win(side: Side, t0: number, t1: number, kind: ContactWindow['kind'], re
 const standAll = (t1 = 1): ContactSchedule => ({ cast: 'c', version: '2.0.0', windows: [win('L', 0, t1, 'stand'), win('R', 0, t1, 'stand')] });
 const measure = (s: FootContactSample[], sched = standAll(), extra: Partial<Parameters<typeof measureFootContact>[0]> = {}) =>
   measureFootContact({ samples: s, schedules: { c: sched }, floor: flat, fps: FPS, ...extra });
+/** The same for samples that are their own plan: a schedule made by hand has none to compare the drawn boots with. */
+const measureOwn = (s: FootContactSample[], sched = standAll(), extra: Partial<Parameters<typeof measureFootContact>[0]> = {}) => measure(s, sched, { reference: s, ...extra });
 const shift = (p: V3, d: V3): V3 => [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
 /** Move the whole drawn foot (plan unchanged). */
 function moved(f: FootSampleSide, d: V3): FootSampleSide {
@@ -153,7 +155,7 @@ describe('primitives', () => {
 
 describe('the six metrics', () => {
   it('a still stance passes with every metric at 0', () => {
-    const r = measure(samples(30));
+    const r = measureOwn(samples(30));
     expect([r.drift.max, r.penetration.max, r.lift.max, r.ikError.max]).toEqual([0, 0, 0, 0]);
     expect(r.discontinuities).toEqual([]);
     expect(r.lockLoss.unexplained).toEqual([]);
@@ -345,10 +347,10 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
   });
 
   it('summarize keeps the maxima, counts and the report path', () => {
-    const r = measure(samples(10));
+    const r = measureOwn(samples(10));
     const s = summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'qc/foot-contact/S01.json' });
     expect(s).toEqual({
-      version: '2.3.0',
+      version: '2.4.0',
       backend: 'cycles',
       locomotion: '2.0.0',
       pass: true,
@@ -378,7 +380,7 @@ describe('swing drag: a swinging foot on the floor', () => {
       const m = moved(f, d);
       return { ...m, ankleTarget: m.ankle, plan: { ...f.plan, ...(u > 0 && u < 1 ? { phase: 'swing', contact: [] } : { heel: m.heel, ball: m.ball, tip: m.tip }) } };
     });
-  const drag = (up: (u: number) => number, stride?: number) => measure(swung(up, stride), sched);
+  const drag = (up: (u: number) => number, stride?: number) => measureOwn(swung(up, stride), sched);
 
   // regression: metrics 2.2.0 passed this foot (docs/FOOT_CONTACT.md; a kneel dragged its toe 0.6 m along the floor)
   it('a foot that slides 300 mm to its next footprint fails, although no stance and no depth is wrong', () => {
@@ -451,13 +453,14 @@ describe('the drawn boot, not only the skeleton under it (H2)', () => {
     measure(
       samples(30, (side, t, f) => (side === 'L' ? { ...f, ...movedMesh(f, d(t)) } : f)),
       sched,
+      { reference: samples(30) },
     );
 
   it('a boot raised 30 mm over a planted skeleton is a 30 mm lift; 2.9 mm passes, 3.1 mm fails', () => {
     const up = boot(() => [0, 0.03, 0]);
     expect(up.lift.max).toBeCloseTo(30, 6);
     expect(up.lift.worst).toMatchObject({ side: 'L', point: 'heel (drawn heel:0)' });
-    expect(up.ikError.max).toBe(0);
+    expect(up.ikError.max).toBeCloseTo(30, 6);
     expect(up.lockLoss.unexplained.some((l) => l.kind === 'lift' && l.point === 'ball')).toBe(true);
     expect(up.pass).toBe(false);
     expect(boot(() => [0, 0.0029, 0]).pass).toBe(true);
@@ -468,7 +471,7 @@ describe('the drawn boot, not only the skeleton under it (H2)', () => {
     const r = boot((t) => [0.1 * t, 0, 0]);
     expect(r.drift.max).toBeCloseTo(100, 6);
     expect(r.lockLoss.unexplained.some((l) => l.kind === 'slide' && l.side === 'L')).toBe(true);
-    expect(r.ikError.max).toBe(0);
+    expect(r.ikError.max).toBeCloseTo(100, 6);
     expect(r.pass).toBe(false);
   });
 
@@ -505,7 +508,11 @@ describe('the drawn boot, not only the skeleton under it (H2)', () => {
 
   it('a foot without drawn vertices is not measured and does not pass, whatever its skeleton does', () => {
     const none: Partial<FootSampleSide> = { regionMin: { heel: null, ball: null, toe: null }, meshMin: null, sole: null, edges: null };
-    const one = measure(samples(30, (side, _t, f) => (side === 'R' ? { ...f, ...none } : f)));
+    const one = measure(
+      samples(30, (side, _t, f) => (side === 'R' ? { ...f, ...none } : f)),
+      standAll(),
+      { reference: samples(30) },
+    );
     expect(one.unmeasured).toEqual([
       'c.R: no drawn vertices of the heel in frames 0–30 (31 frames)',
       'c.R: no drawn vertices of the ball in frames 0–30 (31 frames)',
@@ -534,7 +541,7 @@ describe('the drawn boot, not only the skeleton under it (H2)', () => {
   it('every cast member needs a fresh evaluation, and the fresh boot is compared too', () => {
     const two = [...samples(10), ...samples(10, undefined, 'd')];
     const schedules = { c: standAll(), d: { ...standAll(), cast: 'd' } };
-    const of = (fresh: FootContactSample[]) => measureFootContact({ samples: two, fresh, schedules, floor: flat, fps: FPS });
+    const of = (fresh: FootContactSample[]) => measureFootContact({ samples: two, fresh, schedules, floor: flat, fps: FPS, reference: two });
     expect(of(two).pass).toBe(true);
     expect(of(samples(10)).unmeasured).toEqual(['d: no fresh evaluation of a sampled frame']);
     const moves = of([...samples(10, (side, _t, f) => (side === 'L' ? { ...f, ...movedMesh(f, [0.0004, 0, 0]) } : f)), ...samples(10, undefined, 'd')]);
@@ -669,7 +676,7 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
 
   it('what is not measured does not pass: no samples, no schedule, frames outside it, no IK data, values that are not finite (K6)', () => {
     const still = samples(30);
-    expect(measure(still).unmeasured).toEqual([]);
+    expect(measureOwn(still).unmeasured).toEqual([]);
     const cases: Array<[string, ReturnType<typeof measure>, RegExp]> = [
       ['no samples', measure([]), /no samples/],
       [
@@ -680,9 +687,16 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
       ['no schedule of the cast member', measureFootContact({ samples: still, schedules: {}, floor: flat, fps: FPS }), /^c: no contact schedule/],
       ['an empty schedule', measure(still, { cast: 'c', version: '2.0.0', windows: [] }), /c\.L: no stance window/],
       ['no window of one foot', measure(still, { cast: 'c', version: '2.0.0', windows: [win('L', 0, 1, 'stand')] }), /c\.R: no stance window/],
+      ['frames of another time', measureOwn(still.map((s) => ({ ...s, t: Math.max(0, s.t - 1 / FPS) }))), /^c: drawn at another time than that of the frame in frames 1–30 \(30 frames\)$/],
+      [
+        'other sole vertices than the plan follows',
+        measure(samples(30, (side, _t, f) => (side === 'L' ? { ...f, sole: { ...f.sole!, heel: f.sole!.heel.slice(0, 1) } } : f)), standAll(), { reference: still }), // prettier-ignore
+        /^c\.L: no drawn vertices of the sole of the measured boot in frames 0–30/,
+      ],
       ['frames past the schedule', measure(still, standAll(0.5)), /c\.L: frames outside the contact schedule: 16–30 \(15 frames\)/],
       ['a planned body without IK targets', measure(samples(30, (_s, _t, f) => ({ ...f, ankleTarget: null }))), /no IK target or planned point/],
       ['a frame that was not sampled', measure(still.filter((s) => s.frame !== 7)), /no samples of frames 7 /],
+      ['a schedule without the plan, and no planned samples', measure(still), /^c: the schedule carries no plan to compare the drawn boots with$/],
       ['a floor without a height', measureFootContact({ samples: still, schedules: { c: standAll() }, floor: () => NaN, fps: FPS }), /not finite/],
       ['a joint that is not finite', measure(samples(30, (side, _t, f) => (side === 'R' ? { ...f, joints: { ...f.joints, knee: [NaN, 0, 0] } } : f))), /c\.R: values that are not finite/],
     ];
@@ -705,14 +719,15 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     const swing = measure(
       samples(30, (side, t, f) => (side === 'R' && t > 0.3 && t < 0.7 ? { ...f, ankleTarget: null } : f)),
       swinging,
+      { reference: samples(30) },
     );
     expect(swing.unmeasured).toEqual(['c.R: no IK target or planned point in frames 10–20 (11 frames)']);
     expect(swing.pass).toBe(false);
 
     const still = samples(30);
-    expect(measure(still, standAll(), { frames: 31 }).unmeasured).toEqual([]);
-    expect(measure(still.slice(3), standAll(), { frames: 31 }).unmeasured).toEqual(['c: no samples of frames 0–2 (3 frames)']);
-    expect(measure(still.slice(0, -2), standAll(), { frames: 31 }).unmeasured).toEqual(['c: no samples of frames 29–30 (2 frames)']);
+    expect(measureOwn(still, standAll(), { frames: 31 }).unmeasured).toEqual([]);
+    expect(measureOwn(still.slice(3), standAll(), { frames: 31 }).unmeasured).toEqual(['c: no samples of frames 0–2 (3 frames)']);
+    expect(measureOwn(still.slice(0, -2), standAll(), { frames: 31 }).unmeasured).toEqual(['c: no samples of frames 29–30 (2 frames)']);
 
     const legacy = still.map((s) => ({ ...s, locomotion: '1.0.0' as const, feet: { L: { ...s.feet.L, ankleTarget: null }, R: { ...s.feet.R, ankleTarget: null } } }));
     const other = measure(legacy);
@@ -773,7 +788,10 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
       const input = { samples: drawn, schedules: { [plan.cast]: contactSchedule(plan) }, floor: flat, fps: FPS };
       const r = measureFootContact(input);
       expect(r.discontinuities, plan.cast).toEqual([]);
-      expect(r.unmeasured, plan.cast).toEqual([]);
+      // (the sole of a body that nobody measured is not known, which is said)
+      const { sole } = plan.drawers.identity.foot;
+      expect(r.unmeasured, plan.cast).toEqual(sole ? [] : [`${plan.cast}: the identity body was measured without its sole and knees (npm run fae -- characters measure)`]);
+      expect(r.ikError.max, plan.cast).toBeLessThan(1e-9);
       expect(r.discontinuityCheck, plan.cast).toEqual({ method: 'plan-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'heel', 'ball', 'tip', 'hip', 'knee', 'boot', 'toe-box'] });
       // a drawn boot 5 mm off its bone for a while, over a skeleton that stays on the plan
       const boot = (s: FootContactSample): FootContactSample => ({
@@ -795,11 +813,22 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     }
   });
 
-  it('an ankle off its target while the sole is on plan is a foot-geometry-mismatch warning, not a pass criterion (K5)', () => {
-    const r = measure(samples(30, (side, t, f) => (side === 'L' ? { ...f, ankle: shift(f.ankle, [0, 0, t < 0.5 ? 0.01 : 0.008]) } : f)));
+  it('an ankle off its target while the sole is on plan: a foot-geometry-mismatch warning, and over 5 mm an IK error (K5)', () => {
+    const ankle = (mm: number) =>
+      measure(
+        samples(30, (side, t, f) => (side === 'L' ? { ...f, ankle: shift(f.ankle, [0, 0, (t < 0.5 ? mm : mm - 1) / 1000]) } : f)),
+        standAll(),
+        { reference: samples(30) },
+      );
+    const r = ankle(4.9);
     expect(r.warnings).toMatchObject([{ code: 'foot-geometry-mismatch', cast: 'c', side: 'L', frame: 0, frames: 31 }]);
-    expect(r.warnings[0].valueMm).toBeCloseTo(10, 6);
+    expect(r.warnings[0].valueMm).toBeCloseTo(4.9, 6);
+    expect(r.ikError.max).toBeCloseTo(4.9, 6);
     expect(r.pass).toBe(true);
+    // regression: metrics 2.3.0 passed a sole that stands right under an ankle that is 10 mm off
+    const off = ankle(10);
+    expect(off.ikError).toMatchObject({ violations: 31, worst: { side: 'L', point: 'ankle' } });
+    expect(off.pass).toBe(false);
     // regression: the shot record lost it, so nobody saw it outside the report file
     expect(summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'x.json' })).toMatchObject({ pass: true, warnings: r.warnings });
     expect(measure(samples(30, (_s, _t, f) => ({ ...f, ankle: shift(f.ankle, [0, 0, 0.0019]) }))).warnings).toEqual([]);
@@ -814,7 +843,7 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     expect(flatFoot.pitch.max).toBeCloseTo(3, 6);
     expect(measure(samples(10, edges(0.0025))).tilt.max).toBeCloseTo(2.5, 6);
     // no drawn edges: nothing to measure, and the foot is reported as not measured
-    const none = measure(samples(10, (_s, _t, f) => ({ ...f, edges: null })));
+    const none = measureOwn(samples(10, (_s, _t, f) => ({ ...f, edges: null })));
     expect(none.tilt.n).toBe(0);
     expect(none.unmeasured).toEqual(['c.L: no drawn vertices of the ball in frames 0–10 (11 frames)', 'c.R: no drawn vertices of the ball in frames 0–10 (11 frames)']);
   });

@@ -7,12 +7,14 @@
  *   points on the undeformed (bind) model, carried by its own foot bone and toe bone.
  * - Drawn vertices: the lowest vertex of the heel, ball and toe regions, and a few sole vertices that are the same in
  *   every sample (`SolePoints`), so the metrics see the picture of the boot and not only the skeleton under it. They
- *   are chosen on the undeformed foot, once per rig. A region that draws nothing is null and its sole group empty:
- *   nothing stands in for it, and the metrics report the foot as not measured.
+ *   are chosen on the undeformed foot, once per rig. "Drawn" is what the renderer puts into the picture (`inPicture`). A
+ *   region that is not drawn is null and its sole group empty: nothing stands in for it, and the metrics report the foot
+ *   as not measured.
  * - Plan fields (phase, active points, planned positions): the plan sample of the frame (locomotion 2.0.0), or the
  *   legacy published contact (1.0.0: a planted foot is flat on heel and ball; no leg IK, so no target and no miss).
  */
 import * as THREE from 'three';
+import { chooseVertices, RIGID, type ChosenVertices, type RestVertex } from '../../character/gait/sole.js';
 import type { ContactPoint, FootGeometry, FootPose, Side, V3 } from '../../character/gait/types.js';
 import type { FootContactSample, FootSampleSide } from '../../character/contact-metrics.js';
 
@@ -36,110 +38,51 @@ interface RigLike {
 
 const v3 = (v: THREE.Vector3): V3 => [v.x, v.y, v.z];
 
-/** Height above the plane an undeformed foot rests on up to which a vertex of a segment belongs to its tread (m). */
-const TREAD = 1e-3;
-/** The steepest resting plane looked for (rise over run): a boot that is mounted more tilted than this has no tread. */
-const SLOPE = 0.35;
-/** Share of a segment's weight from which a skinned vertex moves with that segment alone. */
-const RIGID = 0.98;
-
 /** One vertex of a drawn mesh. */
 interface Vertex {
   mesh: THREE.Mesh;
   i: number;
 }
 
-/** A vertex of the undeformed foot. */
-interface RestVertex extends Vertex {
-  /** position in the sole frame: x to the character's left, y up from the sole plane, z forward from the ankle */
-  p: V3;
-  segment: 'foot' | 'toe';
-  /** it moves with its segment alone (not blended with a neighbour) */
-  rigid: boolean;
-}
+type RestPoint = RestVertex & Vertex;
+type DrawnFoot = ChosenVertices<Vertex>;
 
-/** The vertices of a foot that are sampled: whole regions for their lowest point, single sole vertices for their path. */
-interface DrawnFoot {
-  regions: Record<'heel' | 'ball' | 'toe', Vertex[]>;
-  /** each group ordered medial, lateral, the rear pair before the front pair */
-  sole: Record<'heel' | 'foot' | 'toe', Vertex[]>;
-}
+/** Whether a material puts anything into the picture (less than one step of 8 bits is nothing). */
+const paints = (m: THREE.Material | undefined): boolean => !!m && m.visible && m.colorWrite && !(m.transparent && m.opacity < 1 / 255) && !(m.alphaTest > 0 && m.opacity < m.alphaTest);
+
+/** The vertices of a mesh that the camera's picture has, by index; null: none of them. */
+type InPicture = Uint8Array | null;
+const used = new WeakMap<THREE.Mesh, { key: string; in: InPicture }>();
 
 /**
- * The plane an undeformed foot rests on when it is put down as a rigid body with its weight at (x, z): of the planes
- * below every vertex, the one that is highest there. Returned as the height of a point above it. An arched sole touches
- * it at the heel and the ball only; a boot that is built tilted or raised still lies on it with its whole tread.
+ * What the renderer draws of a mesh now: nothing when it or anything above it is hidden, when no layer of the camera has it,
+ * when it is scaled to nothing or when its material does not paint; else the vertices of the triangles in its draw range
+ * and, with a list of materials, in the groups whose material paints. (Whether the boot is inside the frame and in front of
+ * everything else is the shot's matter: its feet are measured all the same.)
  */
-function restingPlane(rest: readonly RestVertex[], x: number, z: number): (p: V3) => number {
-  const under = (a: number, b: number): number => rest.reduce((m, { p }) => Math.min(m, p[1] - a * (p[0] - x) - b * (p[2] - z)), Infinity);
-  /** the maximum of a concave function over the slopes */
-  const best = (f: (s: number) => number): number => {
-    let [lo, hi] = [-SLOPE, SLOPE];
-    for (let i = 0; i < 28; i++) {
-      const third = (hi - lo) / 3;
-      if (f(lo + third) < f(hi - third)) lo += third;
-      else hi -= third;
-    }
-    return (lo + hi) / 2;
-  };
-  const along = (a: number) => best((b) => under(a, b));
-  const a = best((s) => under(s, along(s)));
-  const b = along(a);
-  const y = under(a, b);
-  return (p) => p[1] - a * (p[0] - x) - b * (p[2] - z) - y;
-}
-
-/**
- * Choose what to sample on an undeformed foot: every vertex of its regions (for their lowest point), and the corners of
- * the tread of its two segments. The tread is found from the plane the foot rests on, not from the sole plane of the
- * plan, so a boot that is mounted raised, tilted or pitched is sampled at the same places as a correct one and the
- * metrics see where they are drawn.
- */
-export function chooseVertices(rest: readonly RestVertex[], g: Pick<FootGeometry, 'heelPivot' | 'mtp'>, side: Side): DrawnFoot {
-  const [pz, py] = g.heelPivot;
-  const split = (pz + g.mtp[0]) / 2;
-  const foot = rest.filter((v) => v.segment === 'foot');
-  const toe = rest.filter((v) => v.segment === 'toe');
-  const range = (list: readonly number[]): [number, number] => [list.reduce((m, x) => Math.min(m, x), Infinity), list.reduce((m, x) => Math.max(m, x), -Infinity)];
-  const [left, right] = range(rest.map((v) => v.p[0]));
-  const above = restingPlane(rest, (left + right) / 2, split);
-  // the left foot's medial side is −x (x points to the character's left)
-  const outward = { medial: side === 'L' ? -1 : 1, lateral: side === 'L' ? 1 : -1 };
-  /** The corners of a segment's tread: medial and lateral of each end; with `cost` the cheapest vertex of each half. */
-  const corners = (segment: readonly RestVertex[], ends: ReadonlyArray<'rear' | 'front'>, cost?: (v: RestVertex) => number): RestVertex[] => {
-    const own = segment.filter((v) => v.rigid);
-    const [x0, x1] = range(own.map((v) => v.p[0]));
-    const floor = range(own.map((v) => above(v.p)))[0];
-    const tread = own.filter((v) => above(v.p) <= floor + TREAD);
-    const [z0, z1] = range(tread.map((v) => v.p[2]));
-    const out: RestVertex[] = [];
-    for (const end of ends)
-      for (const edge of ['medial', 'lateral'] as const) {
-        const aside = (v: RestVertex) => (v.p[0] - (x0 + x1) / 2) * outward[edge];
-        const half = tread.filter((v) => aside(v) > 0);
-        // the corner: far out and far along, each in shares of the segment's size
-        const by = cost ?? ((v: RestVertex) => -aside(v) / (x1 - x0) - ((end === 'front' ? v.p[2] - z0 : z1 - v.p[2]) / (z1 - z0 || 1)) * 0.5);
-        if (half.length) out.push(half.reduce((a, b) => (by(b) < by(a) ? b : a)));
-      }
-    return out;
-  };
-  return {
-    regions: { heel: foot.filter((v) => v.p[2] < split), ball: foot.filter((v) => v.p[2] >= split), toe },
-    sole: {
-      heel: corners(foot, ['rear'], (v) => Math.hypot(v.p[2] - pz, v.p[1] - py)),
-      foot: corners(foot, ['rear', 'front']),
-      toe: corners(toe, ['rear', 'front']),
-    },
-  };
-}
-
-/** Whether a mesh is part of the picture: under `root`, with nothing hidden on the way. */
-function isDrawn(mesh: THREE.Object3D, root: THREE.Object3D): boolean {
-  for (let o: THREE.Object3D | null = mesh; o; o = o.parent) {
-    if (!o.visible) return false;
-    if (o === root) return true;
+function inPicture(mesh: THREE.Mesh, layers: THREE.Layers): InPicture {
+  if (!mesh.layers.test(layers) || Math.abs(mesh.matrixWorld.determinant()) < 1e-12) return null;
+  for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (!o.visible) return null;
+  const { index, attributes, drawRange, groups } = mesh.geometry;
+  const count = (index ?? attributes.position).count;
+  const range = [drawRange.start, Math.min(count, drawRange.start + drawRange.count)];
+  const { material } = mesh;
+  const parts = Array.isArray(material)
+    ? groups.filter((g) => paints(material[g.materialIndex ?? 0])).map((g) => [Math.max(range[0], g.start), Math.min(range[1], g.start + g.count)])
+    : paints(material)
+      ? [range]
+      : [];
+  const key = `${count};${index?.version};${parts.join(';')}`;
+  const known = used.get(mesh);
+  if (known?.key === key) return known.in;
+  const seen = new Uint8Array(attributes.position.count);
+  let any = false;
+  for (const [from, to] of parts) {
+    const whole = to - ((to - from) % 3); // (of the triangles that are there as a whole)
+    for (let k = from; k < whole; k++) ((seen[index ? index.getX(k) : k] = 1), (any = true));
   }
-  return false;
+  used.set(mesh, { key, in: any ? seen : null });
+  return any ? seen : null;
 }
 
 const _p = new THREE.Vector3();
@@ -147,17 +90,22 @@ const _p = new THREE.Vector3();
 const worldOf = (v: Vertex): V3 => v3(v.mesh.getVertexPosition(v.i, _p).applyMatrix4(v.mesh.matrixWorld));
 
 /** The vertex fields of a sample, from the meshes that are drawn now. */
-function drawnFields(foot: DrawnFoot, root: THREE.Object3D): Pick<FootSampleSide, 'regionMin' | 'meshMin' | 'sole' | 'edges'> {
-  const seen = new Map<THREE.Object3D, boolean>();
-  const drawn = (v: Vertex) => seen.get(v.mesh) ?? seen.set(v.mesh, isDrawn(v.mesh, root)).get(v.mesh)!;
+function drawnFields(foot: DrawnFoot, layers: THREE.Layers): Pick<FootSampleSide, 'regionMin' | 'meshMin' | 'sole' | 'edges'> {
+  const seen = new Map<THREE.Mesh, InPicture>();
+  const of = (mesh: THREE.Mesh) => (seen.has(mesh) ? seen.get(mesh)! : seen.set(mesh, inPicture(mesh, layers)).get(mesh)!);
+  const drawn = (v: Vertex) => !!of(v.mesh)?.[v.i];
+  /** the lowest vertex of a region; null when one of the meshes it is made of is not in the picture: half a boot is no boot */
   const lowest = (list: readonly Vertex[]): V3 | null => {
     let low: V3 | null = null;
+    const parts = new Map<THREE.Mesh, boolean>();
     for (const v of list) {
-      if (!drawn(v)) continue;
+      const shown = drawn(v);
+      if (!parts.get(v.mesh)) parts.set(v.mesh, shown);
+      if (!shown) continue;
       const w = worldOf(v);
       if (!low || w[1] < low[1]) low = w;
     }
-    return low;
+    return [...parts.values()].every(Boolean) ? low : null;
   };
   const regionMin = { heel: lowest(foot.regions.heel), ball: lowest(foot.regions.ball), toe: lowest(foot.regions.toe) };
   const lows = Object.values(regionMin).filter((p): p is V3 => !!p);
@@ -183,7 +131,7 @@ function drawnFeet(key: object, make: (side: Side) => DrawnFoot): Record<Side, D
 /** The procedural boot of one side, undeformed: the meshes on the ankle joint and on the toe joint. */
 function proceduralFoot(rig: RigLike, g: FootGeometry, side: Side): DrawnFoot {
   const [ankleJ, toeJ] = [rig.joints[`ankle${side}`], rig.joints[`toe${side}`]];
-  const rest: RestVertex[] = [];
+  const rest: RestPoint[] = [];
   const collect = (joint: THREE.Object3D, segment: RestVertex['segment'], origin: THREE.Vector3) => {
     const inv = joint.matrixWorld.clone().invert();
     const visit = (o: THREE.Object3D) => {
@@ -217,7 +165,7 @@ function planFields(pose: FootPose | null | undefined, legacyContact: boolean): 
 }
 
 /** Samples of the procedural rig (drawer `procedural`). */
-function proceduralSamples(rig: RigLike, u: Published, frame: number, t: number): FootContactSample {
+function proceduralSamples(rig: RigLike, u: Published, frame: number, t: number, layers: THREE.Layers): FootContactSample {
   const g = u.footGeometry;
   const drawn = drawnFeet(rig.root, (side) => proceduralFoot(rig, g, side));
   const feet = {} as FootContactSample['feet'];
@@ -234,7 +182,7 @@ function proceduralSamples(rig: RigLike, u: Published, frame: number, t: number)
       ankle: v3(ankle),
       ankleTarget: leg ? v3(leg.target) : null,
       miss: leg ? leg.miss : null,
-      ...drawnFields(drawn[side], rig.root),
+      ...drawnFields(drawn[side], layers),
       joints: {
         hip: v3(rig.joints[`hip${side}`].getWorldPosition(new THREE.Vector3())),
         knee: v3(rig.joints[`knee${side}`].getWorldPosition(new THREE.Vector3())),
@@ -274,7 +222,7 @@ function bindInverse(model: THREE.Object3D, bone: THREE.Object3D): THREE.Matrix4
 function identityFoot(idf: IdentityFeet, g: FootGeometry, side: Side, origin: THREE.Vector3): DrawnFoot {
   const foot = idf.bone(`foot.${side}`);
   const toes = new Set(TOES(side).map((n) => idf.bone(n)));
-  const rest: RestVertex[] = [];
+  const rest: RestPoint[] = [];
   idf.model.traverse((o) => {
     const mesh = o as THREE.SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
@@ -292,7 +240,7 @@ function identityFoot(idf: IdentityFeet, g: FootGeometry, side: Side, origin: TH
 }
 
 /** Samples of the skinned identity model (drawer `identity`); null when it lacks a leg bone (the character is then not measured). */
-function identitySamples(rig: RigLike, u: Published, idf: IdentityFeet, frame: number, t: number): FootContactSample | null {
+function identitySamples(rig: RigLike, u: Published, idf: IdentityFeet, frame: number, t: number, layers: THREE.Layers): FootContactSample | null {
   const g = u.identityFoot;
   if (!g) return null;
   const bones = {} as Record<Side, { foot: THREE.Object3D; toe: THREE.Object3D; hip: THREE.Object3D; knee: THREE.Object3D; footInv: THREE.Matrix4; toeInv: THREE.Matrix4; origin: THREE.Vector3 }>;
@@ -319,7 +267,7 @@ function identitySamples(rig: RigLike, u: Published, idf: IdentityFeet, frame: n
       ankle: at(b.foot),
       ankleTarget: leg ? v3(leg.target) : null,
       miss: leg ? leg.miss : null,
-      ...drawnFields(drawn[side], rig.root),
+      ...drawnFields(drawn[side], layers),
       joints: { hip: at(b.hip), knee: at(b.knee), ankle: at(b.foot), toe: at(b.toe) },
       plan: planFields(u.identityPlan?.[side], u.contact?.[side] ?? false),
     };
@@ -330,9 +278,10 @@ function identitySamples(rig: RigLike, u: Published, idf: IdentityFeet, frame: n
 
 /**
  * The samples of every character of the scene in its current (posed) state: the drawn body (the identity model when
- * the character has one, else the procedural rig). `geometry`: foot geometry by cast for a rig that publishes none.
+ * the character has one, else the procedural rig). `geometry`: foot geometry by cast for a rig that publishes none;
+ * `layers`: those of the shot's camera (default: a camera's own, layer 0).
  */
-export function footSamplesOf(rigs: RigLike[], frame: number, t: number, geometry: Record<string, FootGeometry> = {}): FootContactSample[] {
+export function footSamplesOf(rigs: RigLike[], frame: number, t: number, geometry: Record<string, FootGeometry> = {}, layers: THREE.Layers = new THREE.Layers()): FootContactSample[] {
   const out: FootContactSample[] = [];
   for (const rig of rigs) {
     rig.root.updateMatrixWorld(true);
@@ -342,7 +291,7 @@ export function footSamplesOf(rigs: RigLike[], frame: number, t: number, geometr
     u.locomotion ??= '1.0.0';
     u.footPlan ??= null;
     u.legs ??= null;
-    const s = u.skinned ? identitySamples(rig, u, u.skinned, frame, t) : proceduralSamples(rig, u, frame, t);
+    const s = u.skinned ? identitySamples(rig, u, u.skinned, frame, t, layers) : proceduralSamples(rig, u, frame, t, layers);
     if (s) out.push(s);
   }
   return out;

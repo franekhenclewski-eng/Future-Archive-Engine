@@ -47,7 +47,8 @@ checks a production run adds (computed outside this engine): `tests/character-qc
 - 2.6.0 + contract 1.4.0 — Stage III Part VI (global stage 4), P0 locomotion: the `foot-contact` check, called by the QC
   stage on every film for both renderers. It fails and blocks a value over the owner's limits (`FOOT_CONTACT_LIMITS`),
   a discontinuity (also of a boot or toe box that leaves its bone), an unexplained lock loss, a difference between
-  sequential and single-frame renders, a swinging foot that is dragged over the floor (5 mm, contact metrics 2.3.0), a
+  sequential and single-frame renders, a swinging foot that is dragged over the floor (5 mm), a boot, an ankle or a
+  leg that is not drawn where the plan has it on the measured body (contact metrics 2.4.0), a
   shot with characters that has no measurement, a measurement by other metrics (`CONTACT_METRICS_VERSION`) or for
   another renderer than the one that drew the shot, and anything the measurement could not see (the detail names it);
   it warns without blocking for a production pinned to legacy locomotion, and fails one that was drawn with the plan.

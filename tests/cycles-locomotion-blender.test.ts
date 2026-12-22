@@ -54,8 +54,8 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   for (const identity of ['researcher-hb04', 'security-sec02'])
     it(`solves both legs onto the plan exactly: ${identity}`, () => {
       const { status, out } = run(['--python', path.join(paths.root, 'tests', 'blender', 'legs_selftest.py'), '--', identity], 280_000);
-      for (const t of ['rest_identity', 'ik_exact', 'toe_bend', 'out_of_reach', 'measure', 'sole_samples']) expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
-      expect(out).toContain('FAE_LEGS_SELFTEST OK 6/6');
+      for (const t of ['rest_identity', 'ik_exact', 'toe_bend', 'out_of_reach', 'measure', 'sole_samples', 'not_in_picture']) expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
+      expect(out).toContain('FAE_LEGS_SELFTEST OK 7/7');
       expect(status).toBe(0);
     }, 300_000);
 

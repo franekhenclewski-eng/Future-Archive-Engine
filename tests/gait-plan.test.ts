@@ -32,7 +32,7 @@ import {
 } from '../src/engines/character/gait/index.js';
 import { floorSampler } from '../src/engines/character/locomotion-shot.js';
 import { evaluateLocomotion, legacyHeadingAt } from '../src/engines/character/locomotion.js';
-import { flatFloor, planSample, planSamples, straight, synthetic, syntheticInput, type SyntheticOpts } from './helpers/gait-fixtures.js';
+import { flatFloor, planSample, planSamples, straight, synthetic, syntheticInput, unmeasuredBody, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
 const DRAWERS: Drawer[] = ['procedural', 'identity'];
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -56,7 +56,8 @@ function expectClean(plan: CharacterPlan, floor?: (x: number, z: number) => numb
     expect(r.ikError.max, `${d} IK error`).toBeLessThan(1e-3);
     expect(r.discontinuities, `${d} discontinuities`).toEqual([]);
     expect(r.lockLoss.unexplained, `${d} unexplained lock loss`).toEqual([]);
-    expect(r.pass).toBe(true);
+    expect(r.unmeasured).toEqual(unmeasuredBody(plan, d));
+    expect(r.pass).toBe(!r.unmeasured.length);
   }
 }
 
@@ -132,7 +133,9 @@ describe('stance: footprints are fixed, the six metrics are zero on the plan', (
             const r = measureFootContact({ samples, schedules: { [plan.cast]: schedule }, floor: () => 0, fps });
             expect(r.discontinuityCheck.method).toBe(schedule.plan ? 'plan-steps' : 'frame-steps');
             expect(r.discontinuities, `${d} at ${fps} fps`).toEqual([]);
-            expect(r.pass).toBe(true);
+            // without its plan a schedule does not say where the boots have to be drawn, which is no pass
+            expect(r.unmeasured).toEqual(schedule.plan ? [] : ['c: the schedule carries no plan to compare the drawn boots with']);
+            expect(r.pass).toBe(schedule.plan !== undefined);
           }
           // a shot that starts and ends inside the motion (the first and last steps have neighbours on one side only)
           const cut = samples.filter((x) => x.t >= 2.1 && x.t <= 3.6);
