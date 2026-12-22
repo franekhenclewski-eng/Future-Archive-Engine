@@ -50,10 +50,19 @@ For the film's bytes in a version:
 |---|---|---|
 | any production | `projects/<id>/catalogue.json` (through `projectDir`, so `FAE_PROJECTS_DIR` applies) | committed |
 | a protected production (`PROTECTED_PRODUCTIONS`) | `output/<id>/catalogue.local.json`, the same schema | no |
+| its approved finals | `projects/<id>/catalogue.json` as well (`approvedFinals`) | committed |
 
-A run of a protected production therefore never adds a tracked file to its directory. Whether those productions get a
-committed catalogue is owner decision P6-O2; until it is taken the local file is used, and `fae catalogue` labels it
-`local`. A catalogue holds hashes and paths only, about 3–5 KB per version. Every stored path is relative to the output
+A run of a protected production therefore never adds a tracked file to its directory: its drafts, previews and finals in
+review stay in the local file, and `fae catalogue` labels it `local`. When one of its finals is approved, that entry is
+written to `projects/<id>/catalogue.json` too, in the same update (atomically, under the record lock, before the local
+file), so the approved version's hash is in git and outlives the container. The committed file holds nothing but finals
+that were approved, those a later approval superseded included, and changes only with them: an approval, or a delivery,
+receipt or confirmation of one. `readCatalogue` reads both files; a version both have is read from the one that records
+more of it. Decided on 2026-12-22 as P6-O2 recommended
+([../../engine-evaluation/PART6_DECISIONS.md](../../engine-evaluation/PART6_DECISIONS.md)), together with its other two
+answers: a preview and a poster are derived for those films and stay outside git, and the films never carry `fae_*` MP4
+tags (the validator refuses the opt-in). No approval was made for this decision: no protected production has a committed
+catalogue yet. A catalogue holds hashes and paths only, about 3–5 KB per version. Every stored path is relative to the output
 directory with `/` separators (`storedPath`, `resolveStoredPath`, which refuses an absolute path, a backslash, a drive
 letter or `..`: a committed file may come from anywhere), and nothing in an entry names a local directory.
 
@@ -123,7 +132,7 @@ validation (ADR-039) and QC has run. The record lock is never held while files a
 1. **Under the lock** (milliseconds): the number is reserved and written at once. It is the highest of `nextVersion`,
    every entry's version plus one, every directory in `outputs/` plus one and every version `production.json` names plus
    one, so a number is never used twice, even after a directory, an entry or a whole catalogue was lost (the local
-   catalogue of a protected production goes with `output/`; its record stays). A run registers once, and only a run id
+   catalogue of a protected production goes with `output/`; its record and its approved finals stay). A run registers once, and only a run id
    that is a plain name (letters, digits, `.`, `_`, `-`, no `..`): the id names the temporary directory.
 2. **Without the lock**: the version is built in `outputs/v<NNNN>-<quality>.tmp-<runId>/`, every file made read-only,
    and the directory renamed to `outputs/v<NNNN>-<quality>/`. A directory of that name is never overwritten
@@ -270,7 +279,7 @@ output/<id>/
   qc/                                   the last run's QC files
   outputs/v0007-final/                  an immutable version (flat, read-only, verifiable by verifyDelivery)
   outputs/v0007-final.tmp-<runId>/      a version being built (an orphan after a crash)
-  catalogue.local.json                  the catalogue of a protected production
+  catalogue.local.json                  the catalogue of a protected production (its approved finals are committed too)
   history/<quality>/<runId>/            the draft history: read, no longer written
 ```
 
@@ -315,8 +324,8 @@ output/<id>/
 
 - `tests/catalogue.test.ts`: the transition table; allocation under two processes; the publish that never
   overwrites; the link fallbacks; the crash gap and the orphan; immutable-field refusals that write nothing; pruning and
-  pinning; verification of changed, writable and missing files; the protected productions' local catalogue; the
-  invariants of every committed catalogue; backfill; deliveries, receipts and confirmations; the commands. Added by
+  pinning; verification of changed, writable and missing files; the protected productions' local catalogue, and their
+  approved finals committed on approval and by nothing else (2026-12-22); the invariants of every committed catalogue; backfill; deliveries, receipts and confirmations; the commands. Added by
   the package's review, each failing on the code before its fix: a run id that is not a plain name refused before
   anything is made or removed; versions appended out of order ending as in order; numbering after every version the
   record names when the catalogue was lost; a backfilled approval kept on its version when a later final run follows;

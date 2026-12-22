@@ -35,7 +35,7 @@ editing master is `<film>.master.mov` beside the film, and `<id>-v<NNNN>-master.
 `output/<id>/outputs/v<NNNN>-<quality>/` (the film and its master hard-linked; captions, preview, poster, the QC files,
 `render-report.json`, `render-config.json`, `characters.json` and `manifest.json` copied; all read-only), and its entry to
 `projects/<id>/catalogue.json` (committed). The protected ARCHIVE films use `output/<id>/catalogue.local.json` instead,
-untracked. Per quality other than final, the 5 newest versions keep their files (`DRAFT_HISTORY_KEEP`); an older one is
+untracked; only their approved finals also go to `projects/<id>/catalogue.json`, when one is approved. Per quality other than final, the 5 newest versions keep their files (`DRAFT_HISTORY_KEEP`); an older one is
 pruned unless it is pinned (approved, or delivered at least once). Finals are never pruned. `fae catalogue list|show`
 reads it, `fae catalogue verify <id> [v<n>]` re-hashes a version (in the output directory it was registered in, when
 that is a directory of the checkout; else in this run's). A cached re-run makes a new version, also of the same bytes:
@@ -277,4 +277,4 @@ its own set. On a nearly full disk free space first (`fae clean`), or stream wit
    `FAE_OPERATOR` unless `--by` is given). `sent` is not retrieved. Retrieval states: `not-tested` < `staged` < `sent`
    < `automated` < `user-confirmed`; `failed` is apart (ADR-041).
 5. Commit `projects/<id>/production.json`, `catalogue.json` and `script.md` so the history survives the session
-   (not for the protected ARCHIVE films' local catalogue).
+   (a protected ARCHIVE film has a `catalogue.json` only once one of its finals is approved).

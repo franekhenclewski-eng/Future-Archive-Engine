@@ -366,6 +366,13 @@ const latestSend = (sends: CatalogueDelivery[]): CatalogueDelivery | undefined =
   sends.reduce<CatalogueDelivery | undefined>((last, d) => (!last || Date.parse(d.createdAt) >= Date.parse(last.createdAt) ? d : last), undefined);
 
 /**
+ * The catalogue that knows every version directory of the output directory, or undefined: of a protected production
+ * whose local catalogue is gone, only the approved finals are left (they are committed), so any other version directory
+ * would look like an orphan and any send of one like no send.
+ */
+const catalogueHere = (id: string) => (fs.existsSync(catalogueFile(id)) ? readCatalogue(id) : undefined);
+
+/**
  * What `fae clean` would remove and keep, category by category (nothing is changed). Call it under the run lock (the
  * plan is applied by applyClean in the same lock).
  */
@@ -429,7 +436,7 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
   }
 
   if (want('versions')) {
-    const cat = readCatalogue(id);
+    const cat = catalogueHere(id);
     const keepN = o.keep ?? DRAFT_HISTORY_KEEP;
     for (const q of VERSION_QUALITIES) {
       // those registered in another output directory are not under this one (pruneVersionBytes leaves them alone too)
@@ -479,7 +486,7 @@ export async function planClean(id: string, o: CleanOptions): Promise<CleanPlan>
   }
 
   if (want('outbox')) {
-    const cat = readCatalogue(id);
+    const cat = catalogueHere(id);
     let names: string[] = [];
     try {
       names = fs.readdirSync(dirs.outbox).sort();

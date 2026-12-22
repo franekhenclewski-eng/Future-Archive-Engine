@@ -25,7 +25,7 @@ import { tempOwner, writeFileAtomic } from '../core/atomic-write.js';
 import type { DeliveryColor } from '../core/delivery.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
 import { bootId, bootsDiffer, dirLockOwnerEnded, ownerOfThisBoot, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
-import { catalogueFile, emptyCatalogue, readCatalogue, type CatalogueFile } from './catalogue.js';
+import { approvedFinals, catalogueFile, committedCatalogueFile, emptyCatalogue, localCatalogue, readCatalogue, type CatalogueFile } from './catalogue.js';
 
 export interface Approval {
   hash: string;
@@ -577,7 +577,9 @@ export function writeRecord(file: string, text: string): void {
  * The mutation of a record (and of the production's catalogue) under the record lock: re-read both, mutate, write
  * whatever changed, catalogue first (a crash in between leaves a catalogue entry the record does not name yet, which
  * `catalogue verify` reports; never the reverse). A file is written only when its serialisation changed, so nothing
- * churns; a missing catalogue is created only when the mutation adds to it.
+ * churns; a missing catalogue is created only when the mutation adds to it. A protected production's approved finals go
+ * to its committed catalogue.json when the mutation changed them (an approval, a delivery of an approved version), and
+ * before its local catalogue: a crash in between loses no approval (readCatalogue reads both).
  */
 function applyUpdate<T>(id: string, mutate: (record: ProductionRecord, catalogue: CatalogueFile) => T): T {
   const rec = loadRecord(id);
@@ -588,6 +590,10 @@ function applyUpdate<T>(id: string, mutate: (record: ProductionRecord, catalogue
   if (result instanceof Promise) throw new Error('updateRecords: the mutation must be synchronous (the record lock is never held across an await)');
   const catAfter = serialiseRecord(cat);
   if (catAfter !== catBefore) {
+    if (localCatalogue(id)) {
+      const approved = serialiseRecord(approvedFinals(cat));
+      if (approved !== serialiseRecord(approvedFinals(JSON.parse(catBefore) as CatalogueFile))) writeRecord(committedCatalogueFile(id), approved);
+    }
     const f = catalogueFile(id);
     fs.mkdirSync(path.dirname(f), { recursive: true });
     writeRecord(f, catAfter);

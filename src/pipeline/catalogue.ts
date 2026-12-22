@@ -4,7 +4,9 @@
  *
  *   projects/<id>/catalogue.json              committed (resolved through projectDir, so FAE_PROJECTS_DIR applies)
  *   output/<id>/catalogue.local.json          for the protected productions (PROTECTED_PRODUCTIONS): untracked, same
- *                                             schema, so a run of an archive film never adds a tracked file to it
+ *                                             schema, so a run of an archive film never adds a tracked file to it;
+ *                                             only their approved finals are committed as well, to
+ *                                             projects/<id>/catalogue.json, when one is approved (approvedFinals)
  *   output/<id>/outputs/v0007-final/          the bytes of version 7: flat, read-only, a manifest.json that
  *                                             verifyDelivery checks unchanged
  *
@@ -178,12 +180,25 @@ export interface CatalogueEntry {
   retention: { frames: 'deleted' | 'kept'; framesBytes?: number };
 }
 
-/** Whether production `id` keeps its catalogue out of git (a protected production; see the module comment). */
+/** Whether production `id` keeps its catalogue out of git but for its approved finals (a protected production; see the module comment). */
 export const localCatalogue = (id: string) => (PROTECTED_PRODUCTIONS as readonly string[]).includes(id);
 
 /** Where production `id`'s catalogue lives. */
 export function catalogueFile(id: string): string {
-  return localCatalogue(id) ? path.join(outDir(id).base, 'catalogue.local.json') : path.join(projectDir(id), 'catalogue.json');
+  return localCatalogue(id) ? path.join(outDir(id).base, 'catalogue.local.json') : committedCatalogueFile(id);
+}
+
+/** What production `id` commits of its catalogue: all of it, or a protected production's approved finals. */
+export const committedCatalogueFile = (id: string) => path.join(projectDir(id), 'catalogue.json');
+
+/**
+ * The part of a protected production's catalogue that is committed (applyUpdate in production.ts writes it): its
+ * finals that were approved, also those a later approval superseded, with their deliveries. nextVersion follows them
+ * alone, so registering a version changes nothing here.
+ */
+export function approvedFinals(cat: CatalogueFile): CatalogueFile {
+  const entries = cat.entries.filter((e) => e.quality === 'final' && e.approval);
+  return { schema: cat.schema, project: cat.project, nextVersion: Math.max(0, ...entries.map((e) => e.version)) + 1, entries };
 }
 
 /** A production's catalogue before its first version. */
@@ -191,9 +206,27 @@ export function emptyCatalogue(id: string): CatalogueFile {
   return { schema: CATALOGUE_SCHEMA, project: id, nextVersion: 1, entries: [] };
 }
 
-/** Production `id`'s catalogue, or undefined while it has none. A file that is not JSON, or of another schema or project, is refused, naming the file. */
+/**
+ * Production `id`'s catalogue, or undefined while it has none. A file that is not JSON, or of another schema or project,
+ * is refused, naming the file. A protected production's is its local file and its committed approved finals: the local
+ * one goes with the output directory, and a version both have is read from the one that records more of it (its history
+ * and deliveries only grow), the committed one when they record the same.
+ */
 export function readCatalogue(id: string): CatalogueFile | undefined {
-  const f = catalogueFile(id);
+  const own = readCatalogueFile(catalogueFile(id), id);
+  const committed = localCatalogue(id) ? readCatalogueFile(committedCatalogueFile(id), id) : undefined;
+  if (!own || !committed) return own ?? committed;
+  const same = (a: CatalogueEntry) => (b: CatalogueEntry) => a.version === b.version && a.runId === b.runId;
+  const recorded = (e: CatalogueEntry) => e.statusHistory.length + e.deliveries.length;
+  const entries = own.entries.map((e) => {
+    const c = committed.entries.find(same(e));
+    return c && recorded(c) >= recorded(e) ? c : e;
+  });
+  entries.push(...committed.entries.filter((c) => !own.entries.some(same(c))));
+  return { ...own, nextVersion: Math.max(own.nextVersion, committed.nextVersion), entries: entries.sort((a, b) => a.version - b.version) };
+}
+
+function readCatalogueFile(f: string, id: string): CatalogueFile | undefined {
   let text: string;
   try {
     text = fs.readFileSync(f, 'utf8');
@@ -640,8 +673,8 @@ function highestVersionDir(outputsDir: string): number {
 /**
  * The next version number of production `id` that nothing has used: above nextVersion, every entry, every directory in
  * `outputs/` and every version production.json names. The record counts because it is committed: the catalogue of a
- * protected production (catalogue.local.json) is in output/, which does not survive the container, and a catalogue
- * that was lost or reset must not number a new film as one the record already names.
+ * protected production (catalogue.local.json) is in output/, which does not survive the container (its approved finals
+ * do), and a catalogue that was lost or reset must not number a new film as one the record already names.
  */
 function nextFreeVersion(id: string, cat: CatalogueFile, record: Pick<ProductionRecord, 'history'>): number {
   const recorded = record.history.map((h) => h.output?.version).filter((v): v is number => Number.isSafeInteger(v) && v! > 0);
@@ -1616,7 +1649,7 @@ export async function confirmRetrieval(id: string, version: number, deliveryId: 
 
 /**
  * Every production's catalogue (`fae catalogue`): the productions of FAE_PROJECTS_DIR, or of projects/ and testbeds/,
- * each with its catalogue (the local one of a protected production labelled `local`), or the error reading it.
+ * each with its catalogue (that of a protected production labelled `local`), or the error reading it.
  */
 export function listCatalogues(): Array<{ id: string; local: boolean; catalogue?: CatalogueFile; error?: string }> {
   const scratch = scratchProjectsDir();

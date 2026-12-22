@@ -25,6 +25,7 @@ import {
   OUTPUT_MANIFEST_SCHEMA,
   VERSION_TRANSITIONS,
   VersionExistsError,
+  approvedFinals,
   approveVersion,
   assertCatalogueChange,
   backfill,
@@ -62,6 +63,7 @@ import {
   type RegisterInput,
 } from '../src/pipeline/catalogue.js';
 import { DIR_LOCK_FILE, processStart } from '../src/pipeline/dir-lock.js';
+import { planClean } from '../src/pipeline/clean.js';
 import { DRAFT_HISTORY_KEEP } from '../src/pipeline/draft-history.js';
 import type { FilmFacts } from '../src/pipeline/derive.js';
 import { verifyDelivery } from '../src/pipeline/deliver.js';
@@ -699,24 +701,97 @@ describe('a protected production', () => {
     expect((await register()).entry.version).toBe(2);
   }, 60_000);
 
-  it('every protected production of the repository has no tracked catalogue.json', () => {
-    expect(PROTECTED_PRODUCTIONS.length).toBeGreaterThanOrEqual(3);
-    for (const id of PROTECTED_PRODUCTIONS) expect(fs.existsSync(path.join(REPO, 'projects', id, 'catalogue.json')), id).toBe(false);
-  });
+  /** what the project directory of the protected production holds in catalogue.json, byte for byte (undefined: no file) */
+  const committed = () => {
+    const f = path.join(projectDir(PROTECTED), 'catalogue.json');
+    return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : undefined;
+  };
+  const versionsOf = (c: CatalogueFile | undefined) => c?.entries.map((e) => `v${e.version} ${e.quality} ${e.status}`);
+  const approve = (version: number) => updateCatalogue(PROTECTED, (c) => void approveVersion(c, version, { by: 'desk', at: AT, hash: filmOf(versionOf(c, version)!)!.sha256 }));
+
+  // P6-O2 (c): its versions stay out of git, and an approved final is committed (before, nothing of the approval but
+  // production.json's hash outlived the container)
+  it('commits its approved finals when one is approved, and only them', async () => {
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    await register({ project: PROTECTED, quality: 'final' }); // v1
+    await register({ project: PROTECTED, quality: 'draft' }); // v2
+    expect(committed()).toBeUndefined(); // no run writes it
+    await approve(1);
+    expect(committed(), 'the approved final is committed').toBeDefined();
+    const first = parseCatalogue(committed()!, PROTECTED);
+    expect(versionsOf(first)).toEqual(['v1 final approved']);
+    expect(first.entries[0]).toEqual(versionOf(readCatalogue(PROTECTED)!, 1));
+    expect(first.entries[0].approval).toMatchObject({ by: 'desk', hash: filmOf(first.entries[0])!.sha256 });
+    expect(checkCatalogue(first)).toEqual([]);
+    // later versions and what is recorded about them change nothing there, until another final is approved
+    const bytes = committed();
+    await register({ project: PROTECTED, quality: 'draft' }); // v3
+    await register({ project: PROTECTED, quality: 'final', source: otherFilm }); // v4
+    await recordDelivery(PROTECTED, 3, { transport: 'local', manifestSha256: 'm'.repeat(64), files: [], location: {} });
+    expect(committed()).toBe(bytes);
+    await approve(4);
+    expect(versionsOf(parseCatalogue(committed()!, PROTECTED))).toEqual(['v1 final superseded', 'v4 final approved']);
+    // a delivery of an approved version is part of its entry
+    await recordDelivery(PROTECTED, 4, { transport: 'local', manifestSha256: 'm'.repeat(64), files: [], location: {} });
+    expect(parseCatalogue(committed()!, PROTECTED).entries[1].deliveries).toHaveLength(1);
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v2 draft superseded', 'v3 draft review', 'v4 final approved']);
+    // a new container: the approved finals are still known, a new version is numbered after them, and git sees no change
+    const kept = committed();
+    fs.rmSync(outDir(PROTECTED).base, { recursive: true, force: true });
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v4 final approved']);
+    expect((await register({ project: PROTECTED, quality: 'draft' })).entry.version).toBe(5);
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v4 final approved', 'v5 draft review']);
+    expect(committed()).toBe(kept);
+    // any other production commits its whole catalogue, as before
+    await register();
+    expect(versionsOf(parseCatalogue(fs.readFileSync(path.join(projectDir(ID), 'catalogue.json'), 'utf8'), ID))).toEqual(['v1 draft review']);
+  }, 60_000);
+
+  it('reads a version both files have from the one that records more of it', async () => {
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    await register({ project: PROTECTED, quality: 'final' }); // v1
+    await approve(1);
+    const local = fs.readFileSync(catalogueFile(PROTECTED), 'utf8');
+    const older = committed()!;
+    await register({ project: PROTECTED, quality: 'final', source: otherFilm }); // v2
+    await approve(2);
+    // the local catalogue of a container that had only v1, with what another one committed since
+    const newer = fs.readFileSync(catalogueFile(PROTECTED), 'utf8');
+    fs.writeFileSync(catalogueFile(PROTECTED), local);
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v2 final approved']);
+    expect(checkCatalogue(readCatalogue(PROTECTED)!)).toEqual([]);
+    // the other way round: an older commit is checked out
+    fs.writeFileSync(catalogueFile(PROTECTED), newer);
+    fs.writeFileSync(path.join(projectDir(PROTECTED), 'catalogue.json'), older);
+    expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v2 final approved']);
+  }, 60_000);
+
+  it('fae clean: without the local catalogue no version directory is an orphan, although an approved final is committed', async () => {
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    fs.writeFileSync(path.join(projectDir(PROTECTED), 'project.json'), JSON.stringify({ ...fx.spec, id: PROTECTED }, null, 2));
+    await register({ project: PROTECTED, quality: 'final' }); // v1
+    await approve(1);
+    await register({ project: PROTECTED, quality: 'draft' }); // v2
+    fs.rmSync(catalogueFile(PROTECTED));
+    const plan = await planClean(PROTECTED, { categories: new Set(['versions']) });
+    expect(plan.remove).toEqual([]);
+    expect(plan.keep.find((i) => i.rel === 'outputs/v0002-draft')?.reason).toMatch(/has no catalogue \(no catalogue\.local\.json\), so a pinned version cannot be told from an orphan/);
+  }, 60_000);
 });
 
 describe('the committed catalogues', () => {
   it('every catalogue.json in projects/ and testbeds/ parses, holds its invariants and names no local path', () => {
     let productions = 0;
-    const found: string[] = [];
+    expect(PROTECTED_PRODUCTIONS.length).toBeGreaterThanOrEqual(3);
     for (const tree of ['projects', 'testbeds'])
       for (const id of fs.readdirSync(path.join(REPO, tree))) {
         if (!fs.existsSync(path.join(REPO, tree, id, 'project.json'))) continue;
         productions++;
         const file = path.join(REPO, tree, id, 'catalogue.json');
         if (!fs.existsSync(file)) continue;
-        found.push(`${tree}/${id}`);
         const c = parseCatalogue(fs.readFileSync(file, 'utf8'), id, file);
+        // a protected production commits nothing but its approved finals
+        if (localCatalogue(id)) expect(c, file).toEqual(approvedFinals(c));
         expect(checkCatalogue(c), file).toEqual([]);
         for (const e of c.entries) {
           for (const o of e.outputs) expect(() => resolveStoredPath(o.path), `${file} v${e.version} ${o.path}`).not.toThrow();
@@ -728,7 +803,6 @@ describe('the committed catalogues', () => {
         expect(JSON.stringify(c, null, 2) + '\n', file).toBe(fs.readFileSync(file, 'utf8'));
       }
     expect(productions).toBeGreaterThanOrEqual(3);
-    expect(found.filter((f) => (PROTECTED_PRODUCTIONS as readonly string[]).includes(f.split('/')[1]))).toEqual([]);
   });
 });
 

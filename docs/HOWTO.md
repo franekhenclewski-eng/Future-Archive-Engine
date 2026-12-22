@@ -194,7 +194,8 @@ Every run that reaches `register` adds its film to the output catalogue as a new
 `output/<id>/outputs/v<NNNN>-<quality>/`: the film (a hard link), its captions, preview and poster, the QC report and
 its images, the render report and configuration, the film's validation and `manifest.json`
 ([production/adr/ADR-040-output-catalogue.md](production/adr/ADR-040-output-catalogue.md)). The catalogue itself is
-`projects/<id>/catalogue.json`, or the untracked `output/<id>/catalogue.local.json` for ARCHIVE 001–003.
+`projects/<id>/catalogue.json`, or the untracked `output/<id>/catalogue.local.json` for ARCHIVE 001–003, whose approved
+finals are written to `projects/<id>/catalogue.json` as well: commit it after an approval.
 
 ```bash
 npm run fae -- catalogue show <id>              # the versions: quality, status, QC verdict, film size and hash
