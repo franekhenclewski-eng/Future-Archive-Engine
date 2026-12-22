@@ -18,7 +18,7 @@ catalogue records each delivery as `staged`, and only a receipt (`sent`, `automa
   last film", and an approved version must stay deliverable after a later failed draft run.
 - A film on a cloud container or a CI runner is not on the person's machine. Nothing said so: a printed path read like
   a delivery. There was no way to hand a film to the person from an agent session, and no record of what reached them.
-- The public repository's draft-film job uploads films as workflow artifacts anyone signed in can download
+- The public repository's draft-film job uploaded films as workflow artifacts anyone signed in can download
   (`docs/security/PUBLIC_REPOSITORY_SECURITY.md`, finding 11, owner action O5).
 - CI has no Chromium for vitest, so every Chromium-gated test was skipped there, and its evidence came only from local
   runs.
@@ -128,7 +128,10 @@ outbox directory is new for every delivery and never rewritten.
   - the delivery record (the `--json` output: ids, hashes, relative paths; no film);
   - the QC report with `if: always()`; every artifact with `retention-days: 7`.
 - `draft-film` does not run on a delivery dispatch (`&& !inputs.delivery`), and its QC report is also uploaded after a
-  failure (`if: always()`, named by the run id, no input in it).
+  failure (`if: always()`, named by the run id, no input in it). Since 2026-12-22 that report is all it uploads: the
+  film and the QC directory with its previews no longer leave the runner. `tests/ci-workflow.test.ts` (rule
+  `publicUploads`) refuses, in every workflow, an upload of anything but reports, logs and stills named as files, unless
+  it runs under exactly `if: github.event.repository.private`.
 - Concurrency: `group: ci-${{ github.event_name }}-${{ github.ref }}`, `cancel-in-progress` only for a push that is not
   to `main`: a manual run and a run on `main` always finish.
 - `integration-render` validates every `projects/*/project.json` and `testbeds/*/project.json` (the spec files, so a
@@ -167,8 +170,8 @@ BLOCKED (public repository)).
   versions). Its QC-report comparison read the absolute film path the QC report recorded (the Q1 item) until
   2026-12-22: the report now names its film as records do, so a moved checkout delivers too. The version path does not
   depend on it, since the version directory holds its own QC report.
-- `draft-film` still uploads draft films publicly until owner action O5 (finding 11) is decided; this ADR does not
-  change that job's film upload.
+- A draft film made in CI cannot be watched: the runner is gone with its film, and only the report is kept. A film to
+  look at is made in a session or on a person's machine.
 
 ## Evidence
 

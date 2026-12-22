@@ -11,7 +11,8 @@
  *
  * And a Blender whose runner is killed with SIGKILL, which runs no exit handler, ends with it and draws no further
  * frame (runBlender starts it through `setpriv --pdeathsig KILL` on Linux; X19 run R2 found the orphan of a killed
- * runner).
+ * runner). Two starts that escaped it: a runner killed before setpriv had set the signal, and the character-detail
+ * command, which started its Blender itself; so no other source file may start Blender.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -279,4 +280,117 @@ describe('runBlender and its signal', () => {
     },
     30_000,
   );
+
+  it.skipIf(!PARENT_DEATH)(
+    'a starter killed before setpriv has set the parent-death signal starts no Blender',
+    async () => {
+      // The kernel sends the signal only for a parent that ends after it was set. The stand-in for setpriv, first in the
+      // starter's PATH, holds that window open: it waits until its parent has ended, then runs the real setpriv.
+      blender.set({ pauseMs: 2_000 });
+      const [scene, framesDir, report] = args(path.join(tmp, 'rb-5'), 10);
+      const bin = path.join(tmp, 'late-setpriv');
+      fs.mkdirSync(bin, { recursive: true });
+      const log = path.join(bin, 'log');
+      const real = spawnSync('sh', ['-c', 'command -v setpriv'], { encoding: 'utf8' }).stdout.trim();
+      fs.writeFileSync(
+        path.join(bin, 'setpriv'),
+        `#!/bin/sh
+case "$*" in *' true') exec ${real} "$@" ;; esac
+echo "$$" >> '${log}'
+while [ "$(cut -d ' ' -f 4 "/proc/$$/stat")" = "$PPID" ]; do sleep 0.02; done
+echo orphaned >> '${log}'
+exec ${real} "$@"
+`,
+        { mode: 0o755 },
+      );
+      const starter = path.join(tmp, 'late-starter.mts');
+      const blenderTs = pathToFileURL(path.join(paths.root, 'src', 'engines', 'cycles', 'blender.ts')).href;
+      fs.writeFileSync(starter, `import { runBlender } from ${JSON.stringify(blenderTs)};\nawait runBlender(process.argv[2], process.argv[3], process.argv.slice(4));\n`);
+      const runner = spawn(process.execPath, ['--import', 'tsx', starter, blender.bin, script, scene, framesDir, report], {
+        cwd: paths.root,
+        stdio: ['ignore', 'ignore', 'inherit'],
+        env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` },
+      });
+      const logged = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
+      const until = async (done: () => boolean) => {
+        for (const start = Date.now(); !done() && Date.now() - start < 20_000;) await new Promise((r) => setTimeout(r, 25));
+        expect(done()).toBe(true);
+      };
+      let pid = 0;
+      try {
+        await until(() => logged().length > 0);
+        pid = Number(logged()[0]);
+        expect(running(pid)).toBe(true);
+        runner.kill('SIGKILL');
+        await until(() => !running(pid) || blender.calls().length > 0);
+        expect(logged()).toEqual([String(pid), 'orphaned']); // the window was open: the parent ended before setpriv ran
+        expect(blender.calls(), 'a Blender without a runner was started').toEqual([]);
+        expect(running(pid)).toBe(false);
+      } finally {
+        runner.kill('SIGKILL');
+        if (pid && running(pid)) process.kill(pid, 'SIGKILL');
+      }
+    },
+    50_000,
+  );
+
+  it('opens the .blend it is given before the script, with the threads it is given, and neither without', async () => {
+    const echo = path.join(tmp, 'echo-blender');
+    fs.writeFileSync(echo, `#!/bin/sh\nprintf '%s\\n' "$@"\n`, { mode: 0o755 });
+    const plain = await runBlender(echo, 'work.py', ['a', 'b c']);
+    expect(plain).toEqual({ code: 0, lines: ['-b', '--factory-startup', '--python-exit-code', '1', '--python', 'work.py', '--', 'a', 'b c'] });
+    const opened = await runBlender(echo, 'work.py', ['a'], { blend: '/x/dressed.blend', threads: 3 });
+    expect(opened.lines).toEqual(['-b', '--factory-startup', '/x/dressed.blend', '-t', '3', '--python-exit-code', '1', '--python', 'work.py', '--', 'a']);
+  });
+
+  it.skipIf(!PARENT_DEATH)(
+    'the character-detail command killed with SIGKILL takes its Blender with it',
+    async () => {
+      const dir = path.join(tmp, 'detail');
+      fs.mkdirSync(dir, { recursive: true });
+      const pidFile = path.join(dir, 'pid');
+      const argsFile = path.join(dir, 'args');
+      const bin = path.join(dir, 'blender');
+      fs.writeFileSync(
+        bin,
+        `#!/bin/sh
+if [ "$1" = --version ]; then echo 'Blender 5.0.1'; exit 0; fi
+printf '%s\n' "$@" > '${argsFile}'
+echo "$$" > '${pidFile}.part' && mv '${pidFile}.part' '${pidFile}'
+exec sleep 20
+`,
+        { mode: 0o755 },
+      );
+      const blend = path.join(dir, 'hero', 'dressed.blend');
+      fs.mkdirSync(path.dirname(blend));
+      fs.writeFileSync(blend, '');
+      const cli = spawn(process.execPath, ['--import', 'tsx', path.join(paths.root, 'src', 'cli', 'detail.ts'), 'head-export', blend, '--mode', 'validation', '--threads', '2'], {
+        cwd: paths.root,
+        stdio: ['ignore', 'ignore', 'inherit'],
+        env: { ...process.env, FAE_BLENDER: bin, FAE_OUTPUT_DIR: path.join(dir, 'output') },
+      });
+      let pid = 0;
+      try {
+        for (const start = Date.now(); !fs.existsSync(pidFile) && cli.exitCode === null && Date.now() - start < 20_000;) await new Promise((r) => setTimeout(r, 25));
+        pid = Number(fs.readFileSync(pidFile, 'utf8'));
+        expect(running(pid)).toBe(true);
+        expect(fs.readFileSync(argsFile, 'utf8').split('\n').slice(0, 5)).toEqual(['-b', '--factory-startup', blend, '-t', '2']);
+        cli.kill('SIGKILL');
+        for (const start = Date.now(); running(pid) && Date.now() - start < 5_000;) await new Promise((r) => setTimeout(r, 25));
+        expect(running(pid), 'the Blender of a killed detail command lives on').toBe(false);
+      } finally {
+        cli.kill('SIGKILL');
+        if (pid && running(pid)) process.kill(pid, 'SIGKILL');
+      }
+    },
+    40_000,
+  );
+
+  it('no other source file starts Blender: a Blender started any other way outlives a killed runner', () => {
+    const src = path.join(paths.root, 'src');
+    const starts = (fs.readdirSync(src, { recursive: true }) as string[])
+      .filter((f) => f.endsWith('.ts') && /['"`]--(factory-startup|python)['"`]/.test(fs.readFileSync(path.join(src, f), 'utf8')))
+      .map((f) => f.split(path.sep).join('/'));
+    expect(starts).toEqual(['engines/cycles/blender.ts']);
+  });
 });

@@ -67,7 +67,7 @@ export interface HairCliContext {
   requireWritingMode(): void;
   blendOf(p: string): string;
   blenderBin(): string;
-  runOnBlend(bin: string, blend: string, script: string, args: string[], threads: number): number;
+  runOnBlend(bin: string, blend: string, script: string, args: string[], threads: number): Promise<number>;
   headFile(ref: string): string;
 }
 
@@ -122,7 +122,7 @@ function headContext(c: HairCliContext, ref: string): HeadContext {
 // ---------------------------------------------------------------------------------------------------------------
 // hair-body
 
-export function hairBody(c: HairCliContext): void {
+export async function hairBody(c: HairCliContext): Promise<void> {
   if (!c.positional.length) throw new Error('usage: hair-body <dressed dir|dressed.blend>… [--name <id>] [--out <dir>]');
   c.requireWritingMode();
   const out = c.options.get('out') ?? path.join(paths.output, '_detail', 'hair', 'body');
@@ -132,7 +132,7 @@ export function hairBody(c: HairCliContext): void {
     const blend = c.blendOf(p);
     const id = c.positional.length === 1 && c.options.get('name') ? c.options.get('name')! : path.basename(path.dirname(blend));
     const file = path.join(out, `${id}-body.json`);
-    const s = c.runOnBlend(bin, blend, 'body_export.py', [file], Number(c.options.get('threads') ?? 3));
+    const s = await c.runOnBlend(bin, blend, 'body_export.py', [file], Number(c.options.get('threads') ?? 3));
     const body = H.parseBodyExport(JSON.parse(fs.readFileSync(file, 'utf8')));
     const torso = H.torsoSurfaceFromBody(body);
     writeJson(path.join(out, `${id}-torso.json`), H.torsoSurfaceFile(torso));

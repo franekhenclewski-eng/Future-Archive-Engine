@@ -56,7 +56,7 @@ renders nothing and changes no film's output.
   | `policy.options` | the frames and audio guards, `--shot` and `--stop-after` | an option the run refuses; `--shot` without a stop point (warn: a `--stop-after` stage the runner does not stop at, other than the last stage) |
   | `engines.compat` | the configured engine set | a version mismatch |
   | `tools.ffmpeg` | `encoderInfo()`; version against the pin in `docs/DEPENDENCIES.md` | no ffmpeg or ffprobe (warn: another version) |
-  | `tools.ffmpeg.caps` | `ffmpegCapabilities()` against `ffmpegNeeds()`, only the stages reached | a needed encoder, filter or muxer is missing |
+  | `tools.ffmpeg.caps` | `ffmpegCapabilities()` against `ffmpegNeeds()`, only the stages reached | a needed encoder, filter or muxer is missing (warn: only the ProRes master's are; the run goes on without the master and records `master-skipped`, ADR-042) |
   | `tools.chromium` | Playwright's Chromium (from `framing`, or `render` for `--shot`) | not installed |
   | `renderer.runtime` | whether the runtime bundle is current | never (info) |
   | `renderer.backends` | `planBackends` per shot | the plan fails (for example `gpu` asked for without a GPU); a Cycles fallback is a warn |
@@ -88,12 +88,13 @@ renders nothing and changes no film's output.
   (`-encoders`, `-filters`, `-muxers`), parsed by name, never from the legend lines; `tests/fixtures/ffmpeg-6.1.1`
   holds the captured listings of the pinned build. `ffmpegNeeds({provider, audio, pitch, outputs})` names what each
   stage spawns: `libx264` and `mp4` (render); `flite` and `rubberband` for the scratch voice, `rubberband` for a voice
-  pitch, `atempo`, `ebur128` (audio); `aac`, `subtitles`, `xfade`, and `prores_ks` with `mov` or `libx265` only when a
-  master or an HEVC output is asked for (compose); `png`, `mjpeg`, `image2`, `blackdetect`, `signalstats`, `astats`,
+  pitch, `atempo`, `ebur128` (audio); `aac`, `subtitles`, `xfade`, and `prores_ks` with `mov` or `libx265` only when the
+  spec's `delivery.outputs` asks for the master or an HEVC file (compose); `png`, `mjpeg`, `image2`, `blackdetect`, `signalstats`, `astats`,
   `showwavespic` (QC).
 - **Disk plan.** `diskPlan(spec, quality, options)` in `src/pipeline/resources.ts` lists what the run writes: the shot
   intermediates of the shots it renders, their frames when kept (one shot per worker until verified, or all of them),
-  the soundtrack when the run reaches the audio stage, the film and the opted-in outputs. Each item has a basis: `measured` (this project's file at this quality), `benchmark` (the render benchmarks)
+  the soundtrack when the run reaches the audio stage, the film, the preview the register stage makes of it, and the
+  ProRes master when the spec's `delivery.outputs` asks for it. Each item has a basis: `measured` (this project's file at this quality), `benchmark` (the render benchmarks)
   or `bound`; an unknown size is never 0. The free space is read with `fs.statfsSync`. The verdict (`checkDisk`): an
   error only when the measured and benchmarked figures, without margin, exceed the free space; a shortfall caused only by
   bounds, the 1.2 margin or the reserve (`frames.reserveMB` in `config/render.json`) is a warning; enough space for the
@@ -106,7 +107,7 @@ renders nothing and changes no film's output.
   | shot intermediates | 16 MB/s at 1080×1920, scaled by the square root of the pixel count: 5.3, 8, 12 and 16 MB/s at draft, preview, high and final |
   | film | 2 MB/s |
   | preview | 0.3 MB/s |
-  | ProRes master | 30 MB/s |
+  | ProRes master | 1.05 MB a frame (31.5 MB/s at 30 fps, twice that at 60) |
   | audio (WAV mix, stems, narration takes) | 2 MB/s of film |
 
 - **`fae estimate`.** The disk line names the basis and prints `unknown (bound N MB)` for an unmeasured size. `--device`
@@ -150,8 +151,8 @@ most of either loading the modules.
 ## Reasons
 
 - One function for the stage and the command means the command cannot promise what the run would refuse.
-- Injected probes make every severity testable without the tools: no ffmpeg, no libx264, ProRes only when a master is
-  asked for, Kokoro uncached with downloads off, no Blender with Cycles shots, a disk that is short by measured figures
+- Injected probes make every severity testable without the tools: no ffmpeg, no libx264, ProRes only when the
+  spec asks for a master, Kokoro uncached with downloads off, no Blender with Cycles shots, a disk that is short by measured figures
   or only by bounds.
 - Scoping keeps preflight from failing a run for a stage it never reaches (CI's single-shot render).
 - Errors only for what would fail anyway keep a pessimistic probe from blocking a film that would render.

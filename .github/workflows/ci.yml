@@ -4,8 +4,9 @@
 #   1. static       typecheck (strict + unused code), Prettier, engine compatibility
 #   2. unit         vitest: pure code, architecture boundaries, contracts (ffmpeg needed for encode/analysis tests)
 #   3. integration  every project validates; the runtime bundle builds; a draft still and a draft shot render
-#   4. production   manual only (workflow_dispatch): a draft film end to end with SCRATCH narration + QC report
-#                   as an artifact. It proves the pipeline runs; it is not a production-ready film.
+#   4. production   manual only (workflow_dispatch): a draft film end to end with SCRATCH narration. Its QC report is
+#                   the artifact, never the film: a public repository's artifacts can be downloaded by any signed-in
+#                   GitHub user. It proves the pipeline runs; it is not a production-ready film.
 #      delivery     manual only (workflow_dispatch with delivery=true, instead of draft-film): a draft of a testbed
 #                   packaged by catalogue version, verified and uploaded by the github-artifact transport
 #                   (docs/production/adr/ADR-041-delivery-transports.md). The film package is uploaded only from a
@@ -147,7 +148,8 @@ jobs:
           retention-days: 7
 
   draft-film:
-    # a delivery dispatch runs the delivery job instead (no film is uploaded from it to a public repository)
+    # its QC report is uploaded, the film is not (tests/ci-workflow.test.ts, rule publicUploads); a delivery dispatch runs
+    # the delivery job instead
     if: github.event_name == 'workflow_dispatch' && !inputs.delivery
     needs: integration-render
     runs-on: ubuntu-24.04
@@ -170,7 +172,7 @@ jobs:
         timeout-minutes: 6
         run: npx playwright install --with-deps chromium
       - name: Validate the project id
-        # the id is used in paths and the artifact name: only an existing project with a plain id is accepted
+        # the id names the directories the run reads and writes: only an existing project with a plain id is accepted
         env:
           PROJECT: ${{ inputs.project }}
         run: |
@@ -180,13 +182,6 @@ jobs:
         env:
           PROJECT: ${{ inputs.project }}
         run: npm run -s fae -- produce "$PROJECT" --quality draft --narration flite
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: draft-film-${{ inputs.project }}
-          path: |
-            output/${{ inputs.project }}/final/*.mp4
-            output/${{ inputs.project }}/qc/
-          retention-days: 7
       - name: QC report, also of a failed run
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as B from '../scripts/lib/blender-validation.mjs';
-import { SKIP_HINTS, endGuard, vitestAudit } from '../scripts/lib/verify-steps.mjs';
+import { GATES, SKIP_HINTS, endGuard, vitestAudit } from '../scripts/lib/verify-steps.mjs';
 import { c10Checks } from '../src/engines/character/system/generation.js';
 import { DEFAULT_CORRECTIVES } from '../src/engines/deformation/index.js';
 
@@ -34,7 +34,7 @@ describe('the list of what is validated', () => {
     }
   });
 
-  it('covers the 16 bodies (tracked specs, file name = identity), the six gated files, the 25 PoC tests and the e2e dressings', () => {
+  it('covers the 16 bodies (tracked specs, file name = identity), the ten gated files, the 25 PoC tests and the e2e dressings', () => {
     expect(B.BODY_SPECS).toHaveLength(16);
     for (const spec of B.BODY_SPECS) expect(JSON.parse(fs.readFileSync(spec, 'utf8')).identity.id).toBe(B.bodyId(spec));
     for (const d of B.DRESSED_RUNS) {
@@ -45,11 +45,35 @@ describe('the list of what is validated', () => {
     }
     expect(items.filter((i) => i.step === 'V4').map((i) => i.id.slice(3))).toEqual(B.BODY_SPECS.map(B.bodyId));
     expect(items.filter((i) => i.step === 'V5')).toHaveLength(4 * 3);
-    // the gated files are the ones verify knows how to enable, and their gated test counts add up to the plan's 12
+    // the gated files are the ones verify knows how to enable, and their gated test counts add up to the plan's 18
     for (const g of B.GATED_FILES) expect(Object.keys(SKIP_HINTS)).toContain(g.file);
-    expect(B.GATED_FILES.reduce((n, g) => n + g.gated, 0)).toBe(12);
+    expect(B.GATED_FILES.reduce((n, g) => n + g.gated, 0)).toBe(18);
     const poc = fs.readFileSync(B.POC_TESTS, 'utf8');
     expect(poc.match(/^def test_\w+\(\):/gm)).toHaveLength(B.POC_COUNT);
+  });
+
+  // Four files added after the lists were made were in neither: this runner did not run them, and `verify` passed a branch
+  // that changed the code they test while they were skipped (F7).
+  it('every test file that skips without Blender is run here, gates a local verify pass, and says how to enable it', () => {
+    /** Whether a test source has a skipIf/runIf on a Blender it looks for (a name findBlender gives, or one made of it). */
+    const skipsWithoutBlender = (source: string): boolean => {
+      const names = new Set<string>();
+      for (const [, name, value] of source.matchAll(/^\s*(?:const|let) (\w+)[^=\n]*= ([^;]*);/gm))
+        if (value.includes('findBlender(') || [...names].some((n) => new RegExp(`\\b${n}\\b`).test(value))) names.add(name);
+      return [...source.matchAll(/\.(?:skipIf|runIf)\(([^()]*)\)/g)].some(([, condition]) => [...names].some((n) => new RegExp(`\\b${n}\\b`).test(condition)));
+    };
+    const found = [...tracked].filter((f) => /^tests\/[^/]+\.test\.ts$/.test(f) && skipsWithoutBlender(fs.readFileSync(f, 'utf8'))).sort();
+    // controls: a condition made of the name counts, a Blender that is only looked for does not
+    const sample = `const blender = findBlender(cfg).install;\nconst ready = !!blender && assets;\n`;
+    expect(skipsWithoutBlender(`${sample}describe.skipIf(!ready)('x', () => {});`)).toBe(true);
+    expect(skipsWithoutBlender(`${sample}describe.skipIf(!HAS_FFMPEG)('Blender', () => {});`)).toBe(false);
+    expect(
+      B.GATED_FILES.filter((g) => g.blender === 'runs')
+        .map((g) => g.file)
+        .sort(),
+    ).toEqual(found);
+    expect([...GATES.find((g) => g.id === 'blender')!.tests].sort()).toEqual(found);
+    for (const f of found) expect(SKIP_HINTS[f as keyof typeof SKIP_HINTS], f).toMatch(/needs Blender/);
   });
 
   it('the documented C10 result belongs to the default stack the engine runs today', () => {
