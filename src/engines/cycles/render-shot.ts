@@ -125,7 +125,7 @@ export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plan
   return measureContact({ samples, schedules, floor: (x, z) => floor(x, z).y ?? 0, fps });
 }
 
-/** The measured identity legs and feet the plan is built for, by character id (identity assets, pipeline). */
+/** The measured identity legs and feet the plan is built for, by cast id (identity assets, pipeline). */
 export type IdentityLegs = Record<string, MeasuredLeg>;
 
 const sha16 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);

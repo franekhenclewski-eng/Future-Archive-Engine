@@ -13,10 +13,11 @@ import { chromium, type Browser, type Page } from 'playwright';
 import type { ProductionSpec, ShotSpec } from '../../../core/schema.js';
 import type { TimelineShot } from '../../../core/timeline.js';
 import type { Logger } from '../../../core/logger.js';
+import { locomotionModeFor } from '../../../core/locomotion-pin.js';
 import { outDir, paths } from '../../../core/paths.js';
 import { resolveLook } from '../../../core/look/index.js';
 import { hash16 } from '../../../core/generation/artifact.js';
-import { characters, planShot, type CharacterDef, type FootContactSummary, type PlanShotOptions } from '../../character/index.js';
+import { characters, planShot, type CharacterDef, type FootContactSummary, type MeasuredLeg, type ReferenceMeasurements } from '../../character/index.js';
 import { footContactSummary, measureShotFeet } from './foot-contact.js';
 import type { LightingExperiment, QualityProfile, RuntimeLocomotion, RuntimeShot } from '../runtime/context.js';
 import { ffmpegPipe } from '../../../lib/media/ffmpeg.js';
@@ -225,28 +226,29 @@ export function buildPayload(
 }
 
 /**
- * The legs of an identity model as its asset build measured them in P0 (`measurements.json` next to the GLB the runtime
- * loads; identity_asset.py), or null when the asset has none.
+ * The legs of an identity model as its asset build measured them in P0, the pose the runtime draws them from, and its
+ * foot, measured with the sole level (`measurements.json` next to the GLB the runtime loads; identity_asset.py). The
+ * plan rolls that foot over the floor, so an asset without one is refused: with a foot scaled from the procedural boot
+ * the planned toe joints lay 100 mm in front of the drawn ones and the toes hovered 50 mm up in every push-off.
  */
-export function modelLegs(name: string): NonNullable<PlanShotOptions['measurements']>[string] | null {
+export function modelLegs(name: string): MeasuredLeg {
   const file = path.join(IDENTITY_ASSETS(), name, 'measurements.json');
-  if (!fs.existsSync(file)) return null;
-  const m = (JSON.parse(fs.readFileSync(file, 'utf8')) as { measurements?: Record<string, number> }).measurements;
-  if (!m || ![m.hipHeight, m.thigh, m.shin, m.ankleHeight, m.hipHalfWidth].every((v) => typeof v === 'number' && v > 0)) return null;
-  return { hipHeight: m.hipHeight, thigh: m.thigh, shin: m.shin, ankleHeight: m.ankleHeight, hipHalfWidth: m.hipHalfWidth };
+  const m = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as { measurements?: Partial<ReferenceMeasurements> }).measurements : undefined;
+  const { hipHeight, thigh, shin, hipHalfWidth, foot } = m ?? {};
+  if (!hipHeight || !thigh || !shin || !hipHalfWidth || !foot)
+    throw new Error(`identity asset ${name}: its measurements.json has no measured leg and foot for the locomotion plan; delete the asset folder, the next render builds it again`);
+  const { ankleSole: ankle, heelPivot, mtp, ball, tip, halfWidth, toeLimit, envelope } = foot;
+  return { hipHeight, thigh, shin, hipHalfWidth, ankleHeight: ankle, foot: { ankle, heelPivot, mtp, ball, tip, halfWidth, toeLimit, envelope } };
 }
 
 /**
  * The locomotion of a shot for the runtime (design §2.1): the plans of planShot (2.0.0), or legacy 1.0.0 for a pinned
- * production. A character drawn from its identity model plans its `identity` drawer with the legs of that model.
+ * production. A character drawn from its identity model plans its `identity` drawer with the legs and the foot of that
+ * model, by cast id: two members of the cast may be one character with two bodies.
  */
-export function shotLocomotion(spec: ProductionSpec, shotIndex: number, models?: Record<string, string>): RuntimeLocomotion {
-  const measurements: NonNullable<PlanShotOptions['measurements']> = {};
-  for (const [castId, name] of Object.entries(models ?? {})) {
-    const character = spec.cast.find((m) => m.id === castId)?.character;
-    const legs = modelLegs(name);
-    if (character && legs) measurements[character] = legs;
-  }
+export function shotLocomotion(spec: ProductionSpec, shotIndex: number, models: Record<string, string> = {}): RuntimeLocomotion {
+  const drawn = locomotionModeFor(spec.id) === 'plan' ? spec.shots[shotIndex].characters.filter((c) => models[c.cast]) : [];
+  const measurements = Object.fromEntries(drawn.map((c) => [c.cast, modelLegs(models[c.cast])]));
   const p = planShot(spec, shotIndex, { measurements });
   return { version: p.version, mode: p.mode, plans: p.plans };
 }

@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { cinematicIdentitiesEnabled } from '../src/core/config.js';
 import { projectDir } from '../src/core/paths.js';
@@ -19,6 +19,7 @@ import { PY_DIR } from '../src/engines/cycles/blender.js';
 import { cinematicCast, prepareIdentityModels, shotModels } from '../src/pipeline/identity-models.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
 import { loadArchive001 } from './helpers.js';
+import { SKINNED_MEASUREMENTS } from './helpers/skinned-rig.js';
 
 const loadTestbed = (): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir('testbed-hybrid-control'), 'project.json'), 'utf8')));
 
@@ -59,6 +60,17 @@ describe('identity models: runtime payload and served files', () => {
     const shot = spec.shots.find((s) => s.id === 'S02')!;
     expect(buildPayload(spec, shot, QUALITY.draft).models).toBeUndefined();
     expect(buildPayload(spec, shot, QUALITY.draft, {}).models).toBeUndefined();
+    // the plan walks on the foot measured on the model, so the asset is there with its measurements
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-identity-payload-'));
+    vi.stubEnv('FAE_OUTPUT_DIR', root);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+    expect(() => buildPayload(spec, shot, QUALITY.draft, { researcher: 'researcher-hb04-x-y' })).toThrow(/no measured leg and foot/);
+    const dir = path.join(root, '_assets', 'identities', 'researcher-hb04-x-y');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'measurements.json'), JSON.stringify({ measurements: SKINNED_MEASUREMENTS }));
     const p = buildPayload(spec, shot, QUALITY.draft, { researcher: 'researcher-hb04-x-y' });
     expect(p.models).toEqual({ researcher: expect.stringMatching(new RegExp(`/${ASSET_PREFIX}researcher-hb04-x-y/model\\.glb$`)) });
   });

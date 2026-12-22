@@ -1,0 +1,214 @@
+/**
+ * The boot that is drawn, not the points that are computed from its joints (RC-7): every check here follows vertices.
+ * Raising every boot by 50 mm used to pass the whole locomotion suite, because the heel, ball and tip it measured were
+ * derived from the ankle joint and from the plan's own foot.
+ *
+ *  - the procedural boot is where the plan's foot geometry says it is (the plan rolls the foot over that outline);
+ *  - the procedural boot and a skinned identity model stay on the floor and on their footprints while they walk. The
+ *    model (helpers/skinned-rig.ts) has its toe joints, its bone axes and its reference pose elsewhere than the
+ *    procedural rig, as the MakeHuman identities have: RC-1 (the toes hovered up to 53 mm in push-off, the planted sole
+ *    was tilted) and RC-6 (each toe turned about its own joint, not about the line the plan bends the foot at);
+ *  - the host gives the plan the measured foot of the model each cast member is drawn with (RC-1, RC-8).
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LEGACY_LOCOMOTION_PRODUCTIONS } from '../src/core/locomotion-pin.js';
+import { paths } from '../src/core/paths.js';
+import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
+import { characters } from '../src/engines/character/characters.js';
+import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
+import { proceduralGeometry, type FootPose, type Side, type V3 } from '../src/engines/character/gait/index.js';
+import { modelLegs, shotLocomotion } from '../src/engines/render/host/render-shot.js';
+import { build, buildShot, type HarnessCharacter } from './helpers/character-harness.js';
+import { drawnFoot, lowestY, restFoot, soleOf } from './helpers/drawn-sole.js';
+import { SKINNED_LEG, SKINNED_MEASUREMENTS, skinnedModel } from './helpers/skinned-rig.js';
+
+const SIDES = ['L', 'R'] as const satisfies readonly Side[];
+const HZ = 60;
+
+const walk = (character: string, speed = 1): HarnessCharacter => ({ character, placement: { cast: 'c', at: [0, 0, 0], actions: [{ clip: 'walk', start: 0.3, path: [[0, 0, 2.6]], speed }] } });
+
+interface Drawn {
+  /** highest vertex of the sole while the whole foot stands (mm) */
+  planted: number;
+  /** highest that the lowest vertex of the foot gets in heel strike and of the toes in push-off (mm) */
+  heelStrike: number;
+  pushOff: number;
+  /** lowest vertex at any time (mm below the floor) */
+  penetration: number;
+  /** largest move of a sole vertex from where it touched down: the foot's until the heel lifts, the toes' until toe-off */
+  drift: number;
+  frames: Record<string, number>;
+}
+
+/** Walk and stop, following the vertices of both drawn boots against the plan's phases. */
+function follow(c: HarnessCharacter, o: Parameters<typeof buildShot>[1] = {}): Drawn {
+  const s = buildShot([c], { horizon: 5, ...o });
+  const rig = s.rigs[0];
+  const out: Drawn = { planted: -Infinity, heelStrike: -Infinity, pushOff: -Infinity, penetration: 0, drift: 0, frames: {} };
+  const held: Partial<Record<Side, { foot?: V3[]; toe?: V3[] }>> = { L: {}, R: {} };
+  const sole = { L: soleOf(rig, 'L'), R: soleOf(rig, 'R') };
+  for (let f = 0; f <= 4.5 * HZ; f++) {
+    s.step(f / HZ);
+    const plan = (rig.root.userData.identityPlan ?? rig.root.userData.footPlan) as Record<Side, FootPose>;
+    for (const side of SIDES) {
+      const d = drawnFoot(rig, side);
+      const { phase } = plan[side];
+      out.frames[phase] = (out.frames[phase] ?? 0) + 1;
+      out.penetration = Math.max(out.penetration, -lowestY([...d.foot, ...d.toe]) * 1000);
+      const soles = [...d.foot.filter((_, i) => sole[side].foot[i]), ...d.toe.filter((_, i) => sole[side].toe[i])];
+      if (phase === 'FF' || phase === 'stand') out.planted = Math.max(out.planted, ...soles.map((v) => v[1] * 1000));
+      else if (phase === 'HS') out.heelStrike = Math.max(out.heelStrike, lowestY([...d.foot, ...d.toe]) * 1000);
+      else if (phase === 'HO') out.pushOff = Math.max(out.pushOff, lowestY(d.toe) * 1000);
+      const flat = phase === 'FF' || phase === 'stand';
+      const h = held[side]!;
+      h.foot = flat ? (h.foot ?? d.foot) : undefined;
+      h.toe = flat || phase === 'HO' ? (h.toe ?? d.toe) : undefined;
+      for (const k of ['foot', 'toe'] as const)
+        h[k]?.forEach((v, i) => sole[side][k][i] && (out.drift = Math.max(out.drift, Math.hypot(d[k][i][0] - v[0], d[k][i][1] - v[1], d[k][i][2] - v[2]) * 1000)));
+    }
+  }
+  return out;
+}
+
+const mm = (d: Drawn) =>
+  `planted ${d.planted.toFixed(2)}, heel strike ${d.heelStrike.toFixed(2)}, push-off ${d.pushOff.toFixed(2)}, penetration ${d.penetration.toFixed(2)}, drift ${d.drift.toFixed(2)} mm (${JSON.stringify(d.frames)})`;
+
+/** The owner's limits, on the vertices. */
+function onTheFloor(d: Drawn): void {
+  expect(d.frames.FF).toBeGreaterThan(20);
+  expect(d.frames.HO).toBeGreaterThan(20);
+  expect(d.frames.stand).toBeGreaterThan(20);
+  expect(d.planted).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
+  expect(d.heelStrike).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
+  expect(d.pushOff).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
+  expect(d.penetration).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.penetrationMm);
+  expect(d.drift).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.driftMm);
+}
+
+describe('the procedural boot', () => {
+  it('is the outline the plan rolls over the floor, for every character of the library', { timeout: 60_000 }, () => {
+    for (const [id, def] of Object.entries(characters)) {
+      const { rig } = build({ character: id, placement: { cast: 'c', at: [0, 0, 0], actions: [] } }, { horizon: 1 });
+      const g = proceduralGeometry({ height: def.height, frame: def.frame, build: def.build, outfitBase: def.outfit.base }).foot;
+      for (const side of SIDES) {
+        const rest = restFoot(rig, side); // relative to the ankle; the sole frame has the ankle at height g.ankle
+        for (const part of ['foot', 'toe'] as const) {
+          // (the shaft rises above the outline, which matters for what can touch the floor)
+          const drawn = rest[part].map((v): [number, number] => [v[2], v[1] + g.ankle]);
+          for (let a = -80; a <= 80; a += 5) {
+            // the support of the drawn part and of its outline in every direction that can point down in a step: nothing
+            // is drawn outside the outline (it would go into the floor), and the outline is no more than the facets of the
+            // drawn capsules away (they would hover)
+            const dir = [Math.sin((a * Math.PI) / 180), -Math.cos((a * Math.PI) / 180)];
+            const support = (ps: ReadonlyArray<readonly [number, number]>) => ps.reduce((m, p) => Math.max(m, p[0] * dir[0] + p[1] * dir[1]), -Infinity);
+            const off = (support(drawn) - support(g.envelope[part])) * 1000;
+            const what = `${id} ${side} ${part}: ${off.toFixed(2)} mm outside the outline at ${a} degrees`;
+            expect(off, what).toBeLessThan(0.01);
+            expect(off, what).toBeGreaterThan(a === 0 ? -0.01 : -2);
+          }
+        }
+      }
+    }
+  });
+
+  it('stays on the floor and on its footprints', { timeout: 60_000 }, () => {
+    const d = follow(walk('operator-hale'));
+    console.log(`procedural boot: ${mm(d)}`);
+    onTheFloor(d);
+  });
+});
+
+describe('a skinned identity model with a foot of its own', () => {
+  const identity = () => ({ models: { c: skinnedModel() }, measurements: { c: SKINNED_LEG } });
+
+  it('stays on the floor and on its footprints', { timeout: 60_000 }, () => {
+    const d = follow(walk('operator-hale'), identity());
+    console.log(`identity boot: ${mm(d)}`);
+    onTheFloor(d);
+  });
+
+  it('is drawn the same after any earlier frame', { timeout: 60_000 }, () => {
+    const c = walk('operator-hale');
+    const seq = buildShot([c], { horizon: 5, ...identity() });
+    for (const t of [0, 0.9, 2.2, 1.4, 3.1]) {
+      const fresh = buildShot([c], { horizon: 5, ...identity() });
+      for (const s of [seq, fresh]) s.step(t);
+      for (const side of SIDES) expect(drawnFoot(seq.rigs[0], side), `${side} at ${t} s`).toEqual(drawnFoot(fresh.rigs[0], side));
+    }
+  });
+
+  it('is not drawn on a plan that has another foot than the model', () => {
+    const { foot: _foot, ...leg } = SKINNED_LEG;
+    expect(() => build(walk('operator-hale'), { ...identity(), measurements: { c: leg } })).toThrow(/no measured foot .*\(estimated\)/);
+    expect(() => build(walk('operator-hale'), { ...identity(), measurements: {} })).toThrow(/no measured foot .*\(procedural-fallback\)/);
+    // the pinned legacy path has no plan foot and keeps drawing the model
+    expect(() => build(walk('operator-hale'), { models: { c: skinnedModel() }, locomotion: 'legacy' })).not.toThrow();
+  });
+});
+
+describe('the host plans each cast member with the foot of its own model', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-model-legs-'));
+  const before = process.env.FAE_OUTPUT_DIR;
+  const { foot, ...leg } = SKINNED_MEASUREMENTS;
+  const asset = (name: string, measurements: unknown) => {
+    const dir = path.join(root, '_assets', 'identities', name);
+    fs.mkdirSync(dir, { recursive: true });
+    if (measurements) fs.writeFileSync(path.join(dir, 'measurements.json'), JSON.stringify({ measurements }));
+  };
+  beforeAll(() => {
+    process.env.FAE_OUTPUT_DIR = root;
+    asset('tall', { ...leg, foot, hipHeight: 1.03 });
+    asset('short', { ...leg, hipHeight: 0.97, foot: { ...foot, ankleSole: 0.099 } });
+    asset('no-foot', leg);
+    asset('no-file', null);
+  });
+  afterAll(() => {
+    if (before === undefined) delete process.env.FAE_OUTPUT_DIR;
+    else process.env.FAE_OUTPUT_DIR = before;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  /** A shot with two members of the cast that are the same character. */
+  const twins = (id = 'locomotion-twins'): ProductionSpec => {
+    const raw = JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-tablet-grip', 'project.json'), 'utf8'));
+    const operator = raw.cast.find((m: { id: string }) => m.id === 'operator');
+    const place = (cast: string, x: number) => ({ cast, at: [x, 0, -0.6], actions: [{ clip: 'walk', start: 0.2, path: [[x, 0, 1.2]] }] });
+    return parseProductionSpec({
+      ...raw,
+      id,
+      cast: [...raw.cast, { ...operator, id: 'twin' }],
+      shots: raw.shots.map((s: object) => ({ ...s, characters: [place('operator', 0), place('twin', 1.2)] })),
+    });
+  };
+
+  it('takes the leg and the foot from the measurements of the asset, with the ankle above the level sole', () => {
+    expect(modelLegs('tall')).toEqual({ ...SKINNED_LEG, hipHeight: 1.03 });
+  });
+
+  it('refuses an asset without a measured foot, but not for a pinned legacy production', () => {
+    for (const name of ['no-foot', 'no-file']) {
+      expect(() => modelLegs(name)).toThrow(new RegExp(`identity asset ${name}: .* no measured leg and foot`));
+      expect(() => shotLocomotion(twins(), 0, { operator: name })).toThrow(/no measured leg and foot/);
+      expect(shotLocomotion(twins(LEGACY_LOCOMOTION_PRODUCTIONS[0]), 0, { operator: name })).toEqual({ version: '1.0.0', mode: 'legacy', plans: {} });
+    }
+  });
+
+  it('keeps two bodies of one character apart (RC-8)', () => {
+    for (const models of [
+      { operator: 'tall', twin: 'short' },
+      { twin: 'short', operator: 'tall' },
+      { operator: 'short', twin: 'tall' },
+    ] as Array<Record<string, string>>) {
+      const { plans } = shotLocomotion(twins(), 0, models);
+      for (const cast of ['operator', 'twin']) {
+        const own = plans[cast].drawers.identity;
+        expect(own.foot.source).toBe('measured');
+        expect([own.leg.hipHeight, own.foot.ankle], `${cast}: ${models[cast]}`).toEqual(models[cast] === 'tall' ? [1.03, foot.ankleSole] : [0.97, 0.099]);
+      }
+    }
+    // a cast member drawn by the procedural rig next to one drawn by a model
+    expect(shotLocomotion(twins(), 0, { twin: 'tall' }).plans.operator.drawers.identity.foot.source).toBe('procedural-fallback');
+  });
+});

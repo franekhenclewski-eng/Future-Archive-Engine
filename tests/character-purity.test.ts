@@ -4,10 +4,14 @@
  * used to read the shoulder and eye world positions before the frame's pose was applied, so their arm targets came
  * from the previous frame (887 mm at the wrist for a point followed by a walk). Every world read now happens after
  * a pose probe of the current frame.
+ *
+ * A target on another character (`@b.hand`) was read from that character's rig, which still stood in the previous frame
+ * when it was listed after the reader (RC-5: 444 mm at the wrist for a point, and another picture for the other order of
+ * the cast). In plan mode every cast target is now read from the other character posed at the same time (cast-stage.ts).
  */
 import { describe, expect, it } from 'vitest';
 import type { CharacterPlacement } from '../src/core/schema.js';
-import { THREE, build, rigState, stateHash, type HarnessCharacter } from './helpers/character-harness.js';
+import { THREE, build, buildShot, harnessPlans, rigState, stateHash, type HarnessCharacter } from './helpers/character-harness.js';
 
 const FPS = 30;
 const FRAMES = 90;
@@ -68,3 +72,54 @@ for (const mode of ['plan', 'legacy'] as const)
       expect(r.unequal).toBe(0);
     });
   });
+
+describe('targets on another character are read at the same time (RC-5), locomotion plan', () => {
+  const a = (clip: 'point' | 'stare' | 'reach', target: string, more: CharacterPlacement['actions'] = []): HarnessCharacter => ({
+    character: 'operator-hale',
+    placement: { cast: 'a', at: [0, 0, 0.6], actions: [{ clip, start: 0.2, end: 3, target }, ...more] },
+  });
+  /** b walks past and waves its arms; it looks nowhere, or back at a */
+  const b = (...more: CharacterPlacement['actions']): HarnessCharacter => ({
+    character: 'ilse-maren',
+    placement: { cast: 'b', at: [1.4, 0, -0.5], actions: [{ clip: 'walk', start: 0.1, path: [[1.4, 0, 2.6]], speed: 1.2 }, ...more] },
+  });
+  const cases: Array<[string, HarnessCharacter, HarnessCharacter]> = [
+    ['a points at the hand of b', a('point', '@b.hand'), b()],
+    ['a stares at the head of b', a('stare', '@b.head'), b()],
+    ['a reaches for the hand of b while b looks back at a', a('reach', '@b.hand'), b({ clip: 'look', start: 0, target: '@a.head' })],
+    ['both reach for each other', a('reach', '@b.hand'), b({ clip: 'reach', start: 0.2, end: 3, target: '@a.hand' })],
+  ];
+  /** Rig states by cast at t. */
+  const state = (s: ReturnType<typeof buildShot>, t: number) => {
+    s.step(t);
+    return Object.fromEntries(s.rigs.map((r) => [r.root.userData.cast as string, r]));
+  };
+  const apart = (x: ReturnType<typeof state>, y: ReturnType<typeof state>) =>
+    Math.max(...Object.keys(x).flatMap((c) => (['wristR', 'wristL', 'head'] as const).map((j) => worldOf(x[c], j).distanceTo(worldOf(y[c], j)) * 1000)));
+
+  it.each(cases)('%s: the same rigs after any earlier frame and in either order of the cast', { timeout: 60_000 }, (_name, x, y) => {
+    const opts = { horizon: 4, plans: harnessPlans([x, y], { horizon: 4 }) };
+    const [seq, turned] = [buildShot([x, y], opts), buildShot([y, x], opts)];
+    let history = 0;
+    let order = 0;
+    for (let f = 0; f < FRAMES; f++) {
+      const now = state(seq, f / FPS);
+      order = Math.max(order, apart(now, state(turned, f / FPS)));
+      if (f % 10 === 5) for (const cast of [[x, y], [y, x]]) history = Math.max(history, apart(now, state(buildShot(cast, opts), f / FPS))); // prettier-ignore
+    }
+    expect(history, 'mm between the sequential and a fresh evaluation').toBe(0);
+    expect(order, 'mm between the two orders of the cast').toBe(0);
+  });
+
+  it('a pointing arm aims at the hand as it is drawn in this frame', () => {
+    const s = buildShot([a('point', '@b.hand'), b()], { horizon: 4 });
+    for (const t of [0.8, 1.3, 1.9]) {
+      const { a: ra } = state(s, t);
+      const hand = s.ctx.anchor('@b.hand');
+      const shoulder = ra.joints.shoulderR.getWorldPosition(new THREE.Vector3());
+      const wrist = worldOf(ra, 'wristR');
+      const off = wrist.clone().sub(shoulder).normalize().angleTo(hand.sub(shoulder).normalize());
+      expect((off * 180) / Math.PI, `degrees off at ${t} s`).toBeLessThan(1.5);
+    }
+  });
+});

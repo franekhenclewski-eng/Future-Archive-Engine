@@ -168,15 +168,15 @@ describe('the identity drawer uses the measured foot', () => {
   it('identityLegs gives the plan the identity record foot and rest leg; the plan marks it measured', () => {
     const { spec, shotIndex } = labShot([{ clip: 'walk', start: 0.3, path: [[1.6, 0, 2.8]] }]);
     const shot = spec.shots[shotIndex];
-    const id = spec.cast.find((m) => m.id === shot.characters[0].cast)!.character;
-    const rec = file.characters[id]?.metres;
+    const { cast } = shot.characters[0];
+    const rec = file.characters[spec.cast.find((m) => m.id === cast)!.character]?.metres;
     const legsBy = identityLegs(spec, shot, file);
     if (!rec?.foot || !rec.restLeg) {
       // a record measured before the foot: no measurement, the plan falls back to the procedural foot
-      expect(legsBy[id]).toBeUndefined();
+      expect(legsBy[cast]).toBeUndefined();
       return;
     }
-    expect(legsBy[id]).toMatchObject({ hipHeight: rec.restLeg.hipHeight, thigh: rec.restLeg.thigh, shin: rec.restLeg.shin, ankleHeight: rec.foot.ankleSole });
+    expect(legsBy[cast]).toMatchObject({ hipHeight: rec.restLeg.hipHeight, thigh: rec.restLeg.thigh, shin: rec.restLeg.shin, ankleHeight: rec.foot.ankleSole });
     const [c] = resolveCharacters(spec, shot, 4, { measurements: legsBy });
     expect(c.locomotion.geometry.foot.source).toBe('measured');
     expect(c.locomotion.geometry.foot.mtp).toEqual(rec.foot.mtp);
@@ -196,9 +196,9 @@ describe('the identity drawer uses the measured foot', () => {
     const ch = (cast: string, x: number) => ({ ...s.characters[0], cast, at: [x, 0, 0] as [number, number, number] });
     // the researcher as built and the operator as a generated body: only the built one is measured
     const two = { ...tb, shots: [{ ...s, characters: [ch('operator', 0), ch('researcher', 1)] }] } as ProductionSpec;
-    expect(Object.keys(identityLegs(two, two.shots[0], file))).toEqual(file.characters['researcher-hb04']?.metres.foot ? ['researcher-hb04'] : []);
-    // the plan keys measurements by character id: an id drawn as a generated body in the shot (here a twin of the
-    // researcher with the operator's generated body) gets none, before or after its built namesake
+    expect(Object.keys(identityLegs(two, two.shots[0], file))).toEqual(file.characters['researcher-hb04']?.metres.foot ? ['researcher'] : []);
+    // the plan keys measurements by cast id (RC-8): a twin of the researcher with the operator's generated body gets
+    // none, and its built namesake keeps its own, before or after it
     const twin = { ...tb.cast.find((m) => m.id === 'operator')!, id: 'twin', character: 'researcher-hb04' };
     const withTwin = { ...tb, cast: [...tb.cast, twin] } as ProductionSpec;
     for (const order of [
@@ -206,17 +206,21 @@ describe('the identity drawer uses the measured foot', () => {
       ['researcher', 'twin'],
     ]) {
       const spec = { ...withTwin, shots: [{ ...s, characters: order.map((c, i) => ch(c, i)) }] } as ProductionSpec;
-      expect(identityLegs(spec, spec.shots[0], file), order.join(',')).toEqual({});
+      const legsBy = identityLegs(spec, spec.shots[0], file);
+      expect(Object.keys(legsBy), order.join(',')).toEqual(['researcher']);
+      const drawers = planShot(spec, 0, { measurements: legsBy }).plans;
+      expect([drawers.researcher.drawers.identity.foot.source, drawers.twin.drawers.identity.foot.source]).toEqual(['measured', 'procedural-fallback']);
     }
   });
 
   it('gives a record of another identity hash no measurement', () => {
     const { spec, shotIndex } = labShot([{ clip: 'idle', start: 0 }]);
     const shot = spec.shots[shotIndex];
-    const id = spec.cast.find((m) => m.id === shot.characters[0].cast)!.character;
+    const { cast } = shot.characters[0];
+    const id = spec.cast.find((m) => m.id === cast)!.character;
     const stale: MeasurementsFile = clone(file);
     if (stale.characters[id]) stale.characters[id].identityHash = '0000000000000000';
-    expect(identityLegs(spec, shot, stale)[id]).toBeUndefined();
+    expect(identityLegs(spec, shot, stale)[cast]).toBeUndefined();
   });
 });
 

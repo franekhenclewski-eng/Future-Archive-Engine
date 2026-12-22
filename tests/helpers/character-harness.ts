@@ -57,6 +57,8 @@ export interface HarnessOpts {
   horizon?: number;
   /** measured identity legs by cast id (else the identity drawer is the procedural fallback) */
   measurements?: Record<string, MeasuredLeg>;
+  /** the identity model that draws a character, by cast id (helpers/skinned-rig.ts, or a loaded GLB) */
+  models?: Record<string, THREE.Group>;
   /** plans built before (harnessPlans of the same characters and options): reused instead of planning again */
   plans?: Record<string, CharacterPlan>;
   /** the spec's `animation.contact` as the payload carried it before locomotion 2.0.0 (the old runtime chose its foot
@@ -137,7 +139,7 @@ export function buildShot(chars: HarnessCharacter[], o: HarnessOpts = {}) {
       quality: { shadowMapSize: 512 },
       fps: o.fps ?? 30,
     },
-    models: new Map(),
+    models: new Map(Object.entries(o.models ?? {})),
     materials: { surface: mat, plain: mat, emissive: mat },
     shadows: <T>(x: T) => x,
     targets,

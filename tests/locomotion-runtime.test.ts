@@ -12,6 +12,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { FOOT_CONTACT_LIMITS, type ContactReport, type Distribution } from '../src/engines/character/contact-metrics.js';
+import { footstepEvents, sampleAt, type CharacterPlan } from '../src/engines/character/gait/index.js';
+import { THREE, buildShot } from './helpers/character-harness.js';
 import { SCENARIOS } from './helpers/locomotion-scenarios.js';
 import { runRuntime, type RuntimeRun } from './helpers/runtime-foot-samples.js';
 
@@ -79,6 +81,33 @@ describe('locomotion 2.0.0 runtime: targeted regressions', () => {
     expect(Math.abs(within(4.8, 5.0)[0].heading - within(0, 0)[0].heading)).toBeGreaterThan(80 * (Math.PI / 180));
     // the look (negative control) never turns the root
     expect(spread(within(5.0, 6.9).map((s) => s.heading))).toBe(0);
+  });
+
+  it('RC-4: the arms swing against the legs: at every heel strike the opposite wrist is ahead and the chest turns against the pelvis', { timeout: 60_000 }, () => {
+    // before: the clip ran at the plan's cycle phase, a quarter cycle late: the wrist of the striking side was ahead at
+    // all nine heel strikes, and pelvis and chest yaw did not oppose each other (correlation -0.02)
+    const sc = SCENARIOS.find((s) => s.name === 'straight-1.0')!;
+    const s = buildShot(sc.chars, { horizon: sc.until + 0.5 });
+    const plan = (s.ctx.payload as { locomotion: { plans: Record<string, CharacterPlan> } }).locomotion.plans.c;
+    const { root, joints } = s.rigs[0];
+    /** forward position (m) of a joint, and yaw of a joint against the heading (degrees) */
+    const ahead = (j: 'wristL' | 'wristR') => root.worldToLocal(joints[j].getWorldPosition(new THREE.Vector3())).z;
+    const yaw = (j: 'pelvis' | 'chest') => {
+      const v = new THREE.Vector3(0, 0, 1).applyQuaternion(root.quaternion.clone().invert().multiply(joints[j].getWorldQuaternion(new THREE.Quaternion())));
+      return (Math.atan2(v.x, v.z) * 180) / Math.PI;
+    };
+    // the strikes at speed (the closing step lands as the body comes to rest)
+    const strikes = footstepEvents(plan).filter((e) => sampleAt(plan, e.t, 'procedural').speed > 0.5);
+    expect(strikes.length).toBeGreaterThanOrEqual(4);
+    for (const e of strikes) {
+      s.step(e.t);
+      const lead = (ahead('wristR') - ahead('wristL')) * (e.side === 'L' ? 1 : -1);
+      const [pelvis, chest] = [yaw('pelvis'), yaw('chest')];
+      expect(lead, `${e.side} strikes at ${e.t.toFixed(2)} s: the opposite wrist leads by ${(lead * 1000).toFixed(0)} mm`).toBeGreaterThan(0.1);
+      // (a hip that is ahead turns the pelvis toward the other side: a left strike is a turn to the right, < 0)
+      expect(pelvis * (e.side === 'L' ? -1 : 1)).toBeGreaterThan(1);
+      expect(chest * (e.side === 'L' ? 1 : -1)).toBeGreaterThan(1);
+    }
   });
 
   it('M3: a planted foot never steps for one frame after a short turn, even with the old `animation.contact: 3`', { timeout: 60_000 }, () => {

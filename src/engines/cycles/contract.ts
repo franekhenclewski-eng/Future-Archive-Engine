@@ -107,7 +107,7 @@ export function locomotionFrames(plan: CharacterPlan, frames: number, fps: numbe
 }
 
 export interface ResolveOptions {
-  /** measured identity legs and feet by character id (identity assets); without them the plan's identity drawer
+  /** measured identity legs and feet by cast id (identity assets); without them the plan's identity drawer
    *  falls back to the procedural geometry and Blender reports the mismatch */
   measurements?: Record<string, MeasuredLeg>;
   /** plan samples per frame (MOTION_BLUR_SAMPLES with motion blur); default 1 */
