@@ -267,10 +267,15 @@ else if (cmd === 'generate' && rest[0]) {
       process.exit(1);
     });
 } else if (cmd === 'e2e-failures' && rest[0]) {
-  e2eFailureCases(rest[0]).then((cases) => {
-    for (const c of cases) console.log(`${c.clear ? 'clear  ' : 'UNCLEAR'} ${c.case}: ${c.error}`);
-    if (cases.some((c) => !c.clear)) process.exitCode = 1;
-  });
+  e2eFailureCases(rest[0])
+    .then((cases) => {
+      for (const c of cases) console.log(`${c.clear ? 'clear  ' : 'UNCLEAR'} ${c.case}: ${c.error}`);
+      if (cases.some((c) => !c.clear)) process.exitCode = 1;
+    })
+    .catch((e) => {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    });
 } else if (cmd === 'variant' && rest[0] && rest[1]) {
   const load = (f: string) => parseCharacterSpec(JSON.parse(fs.readFileSync(f, 'utf8')));
   const r = characterSystem.variantReport(load(rest[0]), load(rest[1]));
