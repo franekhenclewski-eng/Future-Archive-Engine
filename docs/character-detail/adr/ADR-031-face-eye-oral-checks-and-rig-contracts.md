@@ -21,7 +21,7 @@ body positions.
 
 ## Decision
 
-- **Head export** (`blender/head_export.py` 1.3.0 — 1.3.0 counts lid bones driven by an eye bone as eye-driven — schema `fae.character-detail.head-export/1`): the dressed scene is
+- **Head export** (`blender/head_export.py` 1.4.0 — 1.3.0 counts lid bones driven by an eye bone as eye-driven, 1.4.0 adds the four diagonal gazes — schema `fae.character-detail.head-export/1`): the dressed scene is
   opened read-only; for neutral, four jaw states (8°, 15°, 22°, 30°) and four gaze states (±20° yaw, ±15° pitch) the
   posed skin around the head, eyes, brows, lashes, teeth, tongue, hair and helmet are written with bone frames, rest
   matrices, the per-vertex weights of the jaw and eye drivers, and a ray-cast visibility per view. Rotation axes are
@@ -82,9 +82,20 @@ narrow); `@1.3.0` colours the eye-socket lining from the character's own skin (e
 gone; e2e-02 practically unchanged); `@1.4.0` pulls the nasal lining toward the eye, gated by the lid-lining gaze sweep
 against both eye shells (nasal gap median e2e-01 2.34 → 1.3 mm, e2e-02 3.13 → 1.64 mm; the recess is shallower, not
 closed). A ray cast traced the dark line along the lifted lid in front lookUp to the lash proxy's roots; it is not
-fixed. e2e-03 was not rebuilt with 1.2.0–1.4.0. HEAD_AND_FACE_GENERATION.md calls rounds L and N rounds I and M.
+fixed. e2e-03 was not rebuilt with 1.2.0–1.4.0 (it was at the close-out, below). HEAD_AND_FACE_GENERATION.md calls rounds L and N rounds I and M.
 `expressions` over 68 appearance files found a generator defect: in 17 files lookDown repeats lookUp (`axis_for` in
 appearance_gen reads stale tails, the cause fixed in the exporter).
+
+*Update (close-out of global stage 4):* `head_export.py` 1.4.0 also poses the four diagonal gazes (20° to a side with
+15° up or down); every gaze check runs on them, and `eyes.diagonal-gaze` says NOT TESTED, naming the directions, for an
+export without them. The exporter turns a combined gaze by its pitch first and then by its yaw, as the check reads it; with
+the other order e2e-02 missed a 20°/−15° look by 2.0° and failed (limit 2°), now 1.2°. All three e2e heads were dressed
+again with `face-eye-oral@1.4.0` and exported: 80 PASS each, and the only FAIL is the eye width of e2e-03 (21.33 mm,
+provisional 22–38 mm, in `eyes.aperture` and `face.distance.eyeWidth`). The limit stays. The eye is not narrow for that
+small head: its width is 0.39 of the distance between the pupils, 0.38 on e2e-01 and e2e-02. The diagonal states are PARTIAL
+where the skin meets the eye in new triangles: 10 up and 26 down on e2e-01, 20 and 18 on e2e-02, 0 and 10 on e2e-03
+(the profile's sweep keeps the lid lining clear for yaw and pitch alone). No lid comes closer than 0.46 mm, and at most
+two pixels of skin (0.02 mm deep) show through the cornea.
 
 ## Limitations
 

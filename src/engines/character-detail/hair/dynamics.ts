@@ -295,8 +295,8 @@
  *   cut off after 12 rounds: 2.83 % segment error after a 60° jolt. More substeps do not help (3 to 8 of them: 2.95 %
  *   at 60°, 6.5 % at 75°). A point left more than GROOVE.tolerance off its length is now put on that line, at the
  *   segment length. Worst segment error over jolts of 30 … 90° and −60° with 10 cm in one frame, long hair, 100 guides,
- *   1.7.0 → 1.8.0: no item 2.83 → 0.01 %, the surface hood 2.66 → 0.01 %, a hood tighter than the head (the cranium
- *   hood) 74.0 → 0.19 % (without the air below 0.08, 0.08 and 1.74 %); 400 guides: 4.63 → 0.05, 4.63 → 0.05 and 110.7 → 1.36 %.
+ *   1.7.0 → 1.8.0: no item 2.83 → 0.01 %, the surface hood 2.66 → 0.08 %, a hood tighter than the head (the cranium
+ *   hood) 74.0 → 0.19 % (without the air below 0.08, 0.08 and 1.74 %); 400 guides: 4.63 → 0.05, 4.21 → 0.05 and 110.7 → 1.36 %.
  * - Air (`fallSpeed`; AIR_DRAG). The Verlet step damped the velocity by a fraction per frame at every speed, the way
  *   hair moves at rest; nothing grew with the square of the speed. A lock that slipped off a shoulder 24 frames after a
  *   head turn whipped round at 5–6 m/s. Loose hair in air falls at about 1 m/s; a drag that balances its weight there

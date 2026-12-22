@@ -998,6 +998,88 @@ below the −45° drape row with a hard horizontal crease there; the side panels
 vertical sides, a box-like silhouette in profile. This is a look decision, not a defect of the collision container: the
 hood is a collision container from the head surface, not a garment's inner surface.
 
+### Close-out: hair dynamics 1.8.0
+
+Dynamics 1.8.0, collision 1.6.0 and groom 1.4.2 against 1.7.0 / 1.5.1 / 1.4.1 (commit 112647e), e2e-01 head export or the
+test fixture. Session scripts, not committed; the committed tests named here reproduce what they assert.
+
+**At rest on a still head** (largest move of any guide point per frame from frame 1; the matrix of
+[CHARACTER_CARRYOVER.md](../production/CHARACTER_CARRYOVER.md) section 4, run again with 1.8.0): 0 in all 28 cases (braid and afro; no item, helmet and
+hood; 100 and 400 guides; the e2e-01 exports and the test fixture, the fixture's hood also pitched −10°), and every
+pre-roll converges, after 1 to 112 frames. With 1.7.0 seven of them moved up to 4.0 mm a frame. Also 0: long and short
+hair at 400 guides in the CLI's e2e-01 hood; long hair, a ponytail and a braid in the fixture's hood pitched −30° … −20°
+or rolled 30°.
+
+**Jolts** (long hair, one frame of the given pitch and 10 cm, worst segment length error, percent; 100 guides, test fixture):
+
+| | 30° | 45° | 60° | 75° | 90° | −60° |
+| --- | --- | --- | --- | --- | --- | --- |
+| no item, 1.7.0 → 1.8.0 | 0.001 → 0 | 0.586 → 0 | 2.832 → 0.013 | 0.031 → 0.006 | 0.095 → 0 | 0.001 → 0 |
+| surface hood | 1.337 → 0.078 | 0.586 → 0 | 2.663 → 0.013 | 0.001 → 0.006 | 0.088 → 0 | 0 → 0 |
+| hood from the cranium (tighter than the head) | 32.8 → 0.090 | 45.0 → 0.099 | 6.36 → 0.088 | 47.1 → 0.193 | 74.0 → 0.192 | 3.66 → 0.078 |
+
+The grooves alone, without the drag of the air (`fallSpeed: null`), leave at most 0.084 % (surface hood) and 1.742 %
+(cranium hood). At 400 guides
+(same order): no item and the surface hood (the larger of the two) 0.262, 4.629, 0.246, 3.205, 3.412 and 1.354 → at most 0.045; the cranium hood
+86.6, 33.2, 63.4, 110.7, 78.6 and 33.5 → 0.54, 0.63, 0.71, **1.36**, 0.73 and 0.06: above 1 % at 75°, in a hood that
+presses into the head and that the CLI does not build. Nine frames after the 90° jolt long hair still moves 84 mm a frame
+at 400 guides in the surface hood (1.7.0: 12 mm); after the other angles at most 6.1 mm.
+
+**After a neck motion with the shoulders still** (e2e-01 long, 400 guides, 15 frames of motion from frame 10; mm a frame):
+
+| | f26–35 | f36–49 | f40–49 | f45–49 | f49 | f89 |
+| --- | --- | --- | --- | --- | --- | --- |
+| yaw 70° (`head-turn`), 1.7.0 | 164.5 | 100.8 | 29.4 | 13.9 | 7.4 | |
+| yaw 70°, 1.8.0 | 109.7 | 83.1 | 10.3 | 5.6 | 1.7 | 0 |
+| pitch +40° | 30.6 | 48.4 | 11.1 | 2.9 | 1.9 | 0 |
+| pitch −40° | 126.7 | 131.7 | 99.4 | 71.4 | 12.7 | 0.11 |
+| roll +40° | 64.5 | 81.9 | 81.9 | 65.6 | 15.3 | 1.16 |
+| roll −40° | 47.9 | 83.3 | 83.3 | 83.3 | 34.3 | 0.59 |
+
+The peaks that remain are single locks that leave the shoulder and fall: 83 mm a frame is 2.5 m/s, what a tip reaches
+after a free fall of 32 cm. Rolled −40° such a lock leaves later than with 1.7.0, so frame 49 is worse there (12.2 mm).
+
+**Hood up at frame 10, down at frame 40** (e2e-01, 400 guides; largest guide step, mm a frame):
+
+| | going up | release frame | going down, largest | f59 |
+| --- | --- | --- | --- | --- |
+| long, 1.7.0 | 4.1 | 52.7 | 52.7 | 0.6 |
+| long, 1.8.0 | 4.1 | 0.3 | 3.3 (f45) | 0.05 |
+| afro, 1.7.0 | 29.1 | 36.2 | 36.2 | 0 |
+| afro, 1.8.0 | 29.1 | 2.4 | 16.0 (f43) | 0.003 |
+
+The children (100 guides × 8) go down with at most 8.9 mm (long) and 14.9 mm (afro) a frame, less than up (10.5 and
+15.5 mm); with 1.7.0 they jumped 29.7 and 35.9 mm. With fewer guides three afro cases go down
+with slightly more than up: the e2e-01 hood 12.8 mm (up 11.4) and the helmet 6.8 mm (up 6.2) at 100 guides, the fixture
+hood 15.1 mm (up 13.0) at 60. That step is the folded tip of one strand that springs free at the edge of the face opening
+(frame 43: 5 of the 1920 guide points over 5 mm, the tip 26 mm from its rest before and 11 mm after); a release two or
+three times as long only moves it (13.9 and 11.6 mm).
+
+**Collision 1.6.0 and groom 1.4.2.** The seven styles on the five e2e head exports, and with the fixture torso, are
+bit-identical with collision 1.5.1 and 1.6.0. The largest step of `radialRadius` across the lowest grid row is below
+1 mm on the fixture head and torso (158.0 and 225.5 mm before). The old jump kept one still case moving: long hair on
+the fixture, rolled −30°, shoulder radius 0.075, with the opt-in 'push' and 'relative', 4.07 mm a frame before and
+1.3 µm now on the same solver.
+
+**Watched** ([hair-closeout-turn.jpg](hair-closeout-turn.jpg), [hair-closeout-hood.jpg](hair-closeout-hood.jpg)): e2e-01 long
+hair, the CLI's `head-turn` and `hood` scenarios, 400 guides × 64 children, Cycles, 8 samples, 320 px, the 1.7.0 row above
+the 1.8.0 row. For the turn `detail_views.py` 1.8.0 turns the head bone on the neck, so the shoulders stay and the hair
+lies on them as in the simulation.
+
+- *Head turn* (frames 20, 29, 36, 40, 49 from the front, 36, 40, 49 from the back). The hair turns with the head and is
+  drawn over the right shoulder of the figure into one lock that hangs on the chest. At frame 29 that lock is longer and more frayed
+  with 1.7.0 (it reaches the ring of the print) than with 1.8.0. At frame 36 it still hangs lower with 1.7.0 and shortens until
+  frame 49; with 1.8.0 it is already close to where it ends. From frame 40 to 49 the two rows change equally little (155
+  pixels of 102 400 by more than 24 levels, in both).
+- *Hood* (frames 14, 39, then the release at frame 40, 41, 43, 46, 59, from behind). With 1.7.0 the picture changes at once at
+  frame 40: the strand pattern at the crown is gone, the sheen moves, and strands splay at the shoulder, and it comes back
+  by frame 46. With 1.8.0 frames 39, 40 and 41 look the same (42 and 53 pixels change by more than 24 levels from frame to
+  frame, 721 and 654 with 1.7.0), and no later frame shows a step. The hood itself is a container and is not drawn.
+- *Not right in either row:* the turned hair ends in a pointed, horn-like lock on the shoulder instead of spreading; one
+  pair of thin strands hangs alone across the chest; the hair in front of the neck is thin enough to show the skin; the hair
+  reads as a smooth cap with a bright strip of light at the parting. Single frames at 320 px were looked at, not a film; no
+  person has judged them.
+
 ### Known artefacts (not fixed)
 
 *As of 5db5f42. Round C1 closed the parting notch and smoothed the L3 hairline, replaced the hood proxy by a container
@@ -1061,7 +1143,10 @@ committed. Measured there:
 - Animation: no animated render was inspected; temporal stability of detail switching (LOD crossfades, hair motion)
   is tested on data only. *Corrected in the final review:* four eight-frame 320 px hood-up sequences of e2e-01 long
   hair on three sheets were inspected (rounds G, M and S; the round S sheet before/after, rendered on 7ebce4a and not re-rendered with round T's
-  defaults); no LOD crossfade was rendered, and animated stability is not visually accepted.
+  defaults); no LOD crossfade was rendered, and animated stability is not visually accepted. *Close-out:* a head turn and
+  a hood going up and down were rendered with dynamics 1.7.0 and 1.8.0 and looked at by an agent
+  ([Close-out](#close-out-hair-dynamics-180)); no person has accepted them.
 - Hands, feet, clothing and equipment other than the helmet: not rendered in close-up in Part V.
 - Hair in motion: no animated render; the hair LOD colour is measured on long hair only (see [Hair](#hair)).
-  *Corrected in the final review:* apart from the four hood-up sequences above, hair in motion was not rendered.
+  *Corrected in the final review:* apart from the hood-up sequences above and the two of the close-out, hair in motion was
+  not rendered.

@@ -99,7 +99,10 @@ defaults `frictionDepth: 'normal'` and `gravityInBody: 'full'` (round T), on col
 representations 1.5.0; the times above are 1.2.0 and 1.3.0 measurements and were not re-measured for 1.4.0–1.7.0. The
 test's own 400-guide walk (`HAIR-MEASURE` line `performance` of `tests/character-detail-dynamics.test.ts`, bob,
 12 points, 2 substeps, one interleaved pass) printed 7.7–9.1 ms per frame in five runs at cbfff51 on the 4-vCPU
-session machine (load average below 1), with 8 checkpoints of 230 400 bytes each; test runs, not a benchmark.
+session machine (load average below 1), with 8 checkpoints of 230 400 bytes each; test runs, not a benchmark. Hair
+dynamics 1.8.0 keeps a rest anchor per point and a count per strand: 346 000 bytes a checkpoint. The time a frame takes was
+not measured again: run side by side on a loaded machine the whole performance test took 67.2 s with 1.7.0 and 60.6 s
+with 1.8.0, so the two cost about the same.
 
 **Determinism.** The same spec gives bit-identical guides and children; frame evaluation on the checkpointed
 timeline is bit-identical forward, backward, in random order, repeated, after a reset and in a second instance

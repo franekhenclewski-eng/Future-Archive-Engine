@@ -295,6 +295,42 @@ cbfff51 are listed in the final-review bullet at the end of this amendment.
   3.51 mm a frame f25–f39 against 2.37 on collision 1.4.1), and the hood drawn from the container reads as a drum with
   a hard crease at the drape row (a look decision).
 
+## Amendment, close-out of global stage 4 (dynamics 1.8.0, collision 1.6.0, groom 1.4.2; engine 0.4.0)
+
+Four defects of the dynamics and one of the radial surfaces, each mended at its cause, with the old behaviour kept as
+a parameter value in both behaviour presets ([module comment](../../../src/engines/character-detail/hair/dynamics.ts),
+1.8.0; measurements in [VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#close-out-hair-dynamics-180)). This amendment
+replaces the statements above about cases that do not come to rest, the jolt, the neck turn and the restart when an
+item comes off; those describe 1.7.0 and earlier.
+
+- **Rest (`rest: 'hold'`).** Decision: a strand none of whose points left a ball of 1 mm for 15 frames is at rest and is
+  held bit for bit until the head, a body capsule or the worn item changes, or there is wind; the pre-roll of the
+  settled start uses the same rule from its frame 60 on. Why not a tighter solve: what is left of the per-substep
+  corrections against a wall kept strands creeping (0.3 µm a frame, until one slipped out under a helmet's edge) or
+  cycling for ever, and every solver change tried in rounds R to T moved the cycle to another case. Static friction is
+  what holds real hair there. Consequence: a creep slower than 1 mm in 15 frames under a still head is not simulated.
+- **Grooves (`grooves: 'solve'`).** Decision: a point that touches two colliders and is left off its segment length goes
+  onto the line where their two tangent planes meet. The proposed cause, too few substeps, was wrong: 3 to 8 substeps
+  give 2.95 % at 60° and 6.5 % at 75° where 2 give 2.83 %.
+- **Air (`fallSpeed`, 1 m/s).** Decision: a drag that grows with the square of the speed relative to the head. The
+  proposed way, an `ftlVelocity` per style, was not used: it slows the hair by giving corrections back as velocity, it
+  keeps an afro under a hood moving, and the whip is at 5–6 m/s, where air is what stops real hair. The value is an
+  estimate from the drag of a cylinder (`AIR_DRAG`), not a measurement.
+- **Release (`release: 'eased'`).** Decision: a hood that goes down and a helmet that comes off leave the way the hood
+  goes on, over `containFrames` frames from the hair as it is. The result now depends on the hair at the moment of
+  release, so the earlier rule "the result does not depend on how long the item was worn" holds only for 'restart'.
+- **Radial surfaces (collision 1.6.0).** Below its lowest grid row a radial solid fades out straight down instead of
+  ending at the row: the radius jumped there by up to 158 mm (head) and 225.5 mm (torso). A container's wall still ends
+  there (`'cut'`). No groom changes ([VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#close-out-hair-dynamics-180)).
+  The one case of round T that only `gravityInBody: 'full'` brought to rest (long hair, rolled −30°, shoulder radius
+  0.075, 'push') was this jump: it moved 4.07 mm a frame and rests with collision 1.6.0 on 1.7.0's solver.
+- **Still open.** The hood is a container and not a garment (production hair stays the catalogue cards, which wear a
+  hood as a rigid cap that hides them). After some neck motions of 40° with the shoulders still a lock leaves the
+  shoulder late and swings on past a second. The afro leaves a hood with single steps of up to 16 mm (it
+  went up with 29 mm); with 60 or 100 guides that step can be larger than the largest one going up (15.1 against
+  13.0 mm: traced to a folded strand tip that springs free at the edge of the face opening). Hair pressed against a wall is at rest
+  because it is held. The look items of the rounds above are unchanged.
+
 ## Review
 
 An adversarial review of the uncommitted Part V work ran before the commit: three reviewers (hair geometry, hair and

@@ -6,23 +6,19 @@ The opt-in `character-detail` engine (`src/engines/character-detail/`): appearan
 decided per component from coverage and visibility, with facial, eye, oral and hair validation. Validation only;
 renderer integration is Part VI. Engine page: [engines/character-detail.md](../engines/character-detail.md).
 
-**Status (commit cbfff51, every Part V round through T merged, with the final review's documentation corrections).**
-Validation-only, not used by production; partial against the Part V acceptance criteria; H1 FAIL for the default
-deformation stack (this engine reads no corrected positions, so its output does not depend on it). Engine 0.3.0 /
-contract 2.2.0; hair dynamics 1.7.0 (defaults `frictionDepth: 'normal'` and `gravityInBody: 'full'`, chosen in round T
-on collision 1.5.0), collision 1.5.1, groom 1.4.1, torso 1.1.1 (review fixes of PR #1; the measurements in these
-documents are collision 1.5.0 / groom 1.4.0 / torso 1.1.0), representations 1.5.0, hair pipeline 1.2.0, secondary
-1.2.0, `head_export.py` 1.3.0, `detail_views.py` 1.7.0, `HAIR_RENDER_CALIBRATION` 1.2.0. Fixed in the Part V rounds:
-the hood-up jump (hair dynamics 1.4.0, round G), the hood collar flips (collision 1.3.0, round M), the collar exit
-inside the container (1.4.0, round Q), its speed along the eased child wall and the face opening's fallback inside the
-container (1.4.1, round Q2), the hood's wall below the head without steps between azimuth columns (1.5.0, round S);
-with the opt-in face profiles, e2e-01's red band nasal of the iris and the lash specks. Open: L0 child motion during
-the hood-up transition, the afro children after hood-up (cause not traced), long-hair tips after a head stop with the
-default parameters, the hood jolt at 400 guides, a braid in the hoods and the CLI's e2e-01 still hood not at rest, the
-no-item jolt's 2.832 % segment error with the current defaults (from `bendingInBody: 'skip'`, a default since hair
-dynamics 1.5.0; found in the final review, within the test's 3 %
-bound), the afro L3 shape and card look, the side-view recess nasal of the iris (shallower, not closed), the lookUp
-lash-root line. Register: [CARRYOVER.md](CARRYOVER.md).
+**Status (close-out of global stage 4).** Validation-only, not used by production; partial against the Part V acceptance
+criteria; H1 FAIL for the default deformation stack (this engine reads no corrected positions, so its output does not
+depend on it). Engine 0.4.0 / contract 2.3.0; hair dynamics 1.8.0, collision 1.6.0, groom 1.4.2, torso 1.1.1,
+representations 1.5.0, hair pipeline 1.2.0, secondary 1.2.0, `head_export.py` 1.4.0, `detail_views.py` 1.8.0,
+`HAIR_RENDER_CALIBRATION` 1.2.0. The measurements of the Part V rounds are those of the versions they name.
+Fixed since Part V: hair at rest on a still head in every style and item measured, the segment error after a jolt, the
+whip of long hair after a head turn, the jump when a hood or helmet comes off (hair dynamics 1.8.0), the jump of a
+radial surface at its lowest row (collision 1.6.0), the diagonal gazes (`head_export.py` 1.4.0). Fixed in the Part V
+rounds: the hood-up jump (round G), the hood collar flips (round M), the collar exit inside the container (rounds Q and
+Q2), the hood's wall below the head (round S); with the opt-in face profiles, e2e-01's red band nasal of the iris and
+the lash specks. Open: L0 child motion during the hood-up transition, the late swing after some neck motions, the hood
+is a container and not a garment, the afro L3 shape and card look, the side-view recess nasal of the iris (shallower,
+not closed), the lookUp lash-root line, e2e-03's eye width. Register: [CARRYOVER.md](CARRYOVER.md).
 
 - [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it, and
   what Part V found outside its own code.
