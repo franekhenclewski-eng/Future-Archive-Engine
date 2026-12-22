@@ -30,5 +30,6 @@ dated amendment in the record; the original text is not rewritten.
 | [ADR-047](ADR-047-derived-scenes-explicit-shots.md) | scenes are derived, shots are explicit: the production plan | X5 | Accepted (draft) |
 | [ADR-048](ADR-048-engine-activation.md) | engine activation: one run-mode resolver, and every manifest says how its engine is switched | X7 | Accepted (draft) |
 | [ADR-049](ADR-049-canonical-hashing.md) | one canonical hashing module in core | X8 | Accepted (draft) |
+| [ADR-050](ADR-050-locomotion-plan.md) | locomotion 2.0.0: one contact-space plan for every renderer | P0 locomotion | Accepted (draft) |
 
 The next free number is in the register ([../../README.md](../../README.md#adr-register)).

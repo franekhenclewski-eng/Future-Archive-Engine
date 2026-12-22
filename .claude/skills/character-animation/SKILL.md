@@ -5,8 +5,9 @@ description: Define recurring characters and stage their actions (walks, work, r
 
 # Character animation
 
-Files: `src/engines/character/characters.ts` (library), `src/engines/character/locomotion.ts` (pure walk solver shared with the
-footstep audio), `src/engines/character/runtime/character.ts` (rig + clips).
+Files: `src/engines/character/characters.ts` (library), `src/engines/character/gait/` (the locomotion plan),
+`src/engines/character/locomotion.ts` (the legacy walk solver, shared with the footstep audio),
+`src/engines/character/runtime/character.ts` (rig + clips).
 
 ## Consistency model
 
@@ -124,17 +125,21 @@ A press/type/reach whose key is out of the arm's reach from an upright torso (lo
 bend until it is in reach and look at the key. Contact numbers are in the Cycles report (`pointing`,
 `motion.<cast>.grip`, `contactMaxMm`).
 
-**Foot contact (Three.js).** In contact model 1 (the default), action clips and the reach lean slide planted feet:
-19 mm for any action clip, 139 mm at full lean, up to 341 mm for a recoil. Setting `"animation": { "contact": 2 }`
-in the spec pins the feet of the base stance with two-bone IK after those layers. All gated cases then stay
-within 2.2 mm (`runtime/contact.ts`). The field changes the frames of every shot with a lean or an action clip, so
-it is a creative decision per film; ARCHIVE 001–003 do not set it. Measure with
-`npx tsx src/cli/foot-contact.ts`, which reports drift per foot during expected contact for 16 cases in
-models 1, 2 and 3. `"contact": 3` adds locomotion and transitions: each foot locked through the flat part of its
-stance (walk, turn in place), a lifted first step and a settle step after stopping, kneel as root motion (the body
-moves, the kneeling foot stays; the figure ends ~0.27 m further forward) and crouch with both feet held. Walk 9.1 mm,
-turn 1.7 mm, kneel and crouch 1.7 mm (models 1–2: 157 / 111 / 272 / 98 mm). Opt-in, a creative decision per film;
-check kneel framing when you turn it on. See docs/FOOT_CONTACT.md.
+**Feet and locomotion (docs/FOOT_CONTACT.md).** Locomotion 2.0.0 plans where each foot stands and when
+(`src/engines/character/gait/`); the root and the legs follow the plan. Its state per renderer is in that document's
+Status table. What matters when staging:
+
+- A walk comes to rest at path length / speed + 0.25 s, or at the action's `end`. `fae validate` warns when the walk is
+  too short for its speed and arrives later.
+- Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
+  band). There is no run, and no walk on stairs or slopes.
+- Up to 90° a corner is walked as an arc; a sharper corner is a stop and a turn.
+- An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
+  turn steps. A body cannot turn toward a moving target; use `look`.
+- Feet keep their footprints during every other clip. Do not write `animation.contact`: the plan ignores it.
+- ARCHIVE 001–003 are pinned to legacy locomotion 1.0.0, with its foot sliding (`src/core/locomotion-pin.ts`). Never
+  change the pin or work around it: that is the owner's decision.
+- Never tune step length, speed or a limit to pass the `foot-contact` check. Find the cause.
 
 **Tablet grip.** `grip: "read" | "carry"` next to `holding: "tablet"` (or clipboard) selects how it is held, in both
 renderers (`character/interaction.ts`, docs/TABLET_GRIP.md). Without it Three.js reads and Cycles carries (legacy;
@@ -142,7 +147,7 @@ ARCHIVE 001–003). Name the grip whenever a shot may render in Cycles and the g
 
 **Ground height.** `fae validate` checks every character's `at` and walk path against the set's floor data
 (`render/library/floors.ts`): it reports a character inside a raised tier or platform, floating above the floor,
-outside the set, or walking through a level change other than on the stairs. Put `at[1]` at the floor height of the
+outside the set, or walking through a level change, on stairs or on a slope. Put `at[1]` at the floor height of the
 surface the character stands on (control centre tier B 0.35, tier C 0.7; observatory platform 0.6).
 
 ## Staging actions (`shot.characters[].actions`)
@@ -164,7 +169,8 @@ spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with
 
 ## Rules of thumb
 
-- Walk distances at 1.0 m/s: 4 m ≈ 4.4 s including ramps. Check that a walk ends inside the shot (+ handle).
+- Walk distances at 1.0 m/s: 4 m ≈ 4.4 s including ramps. Check that a walk ends inside the shot (+ handle; the
+  validator refuses a walk that no longer fits).
 - Place characters at anchors (`consoleOperator`, `doorInside`, `walkway`) to keep continuity between shots.
 - Climax reaction timing: `recoil.start` = `post.flash` key = `impact-boom.at` = `musicCut`.
 - Two characters in frame: offset them in depth, not just x, so silhouettes do not merge.
@@ -174,4 +180,5 @@ spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with
 `npx tsx src/cli/lookdev.ts <id> preview S03:0.5 S03:2.5 S03:4.2` — check feet on the floor, no sliding (step
 phase must match travel), arms not intersecting the torso, flashlight beam pointing where the head looks.
 Unit tests in `tests/audio.test.ts` assert that footsteps fall only while walking; `tests/foot-contact.test.ts`
-covers the foot pinning and the slide measurement; `tests/ground.test.ts` covers the floor data and ground checks.
+covers the legacy contact models, `tests/gait-plan.test.ts` the locomotion plan, `tests/contact-metrics.test.ts` the
+foot-contact metrics and `tests/ground.test.ts` the floor data and ground checks.
