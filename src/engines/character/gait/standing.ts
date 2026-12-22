@@ -194,9 +194,9 @@ function steppedTwist(b: Builder, ts: number, n: number, yaw: number, to: number
 
 /**
  * A turn in steps from ts to the heading `target(end)`: the fewest pairs that keep every planted leg within hipTwistMax,
- * at most what fits into `room` seconds (then it turns as far as those take it). `back` instead when no step is needed by the time a turn
- * could end: the authored heading is inside the hip range then (its turn is over again, or it has hardly begun). `open`:
- * the heading goes on turning at the end (the walk that follows takes the rest of the turn).
+ * at most what fits into `room` seconds (then it turns as far as those take it). `back` instead when no step is needed by
+ * the time a turn could end: the authored heading is inside the hip range then (its turn is over again, or it has hardly
+ * begun). `open`: the heading goes on turning at the end (the walk that follows takes the rest of the turn).
  */
 function planTurn(b: Builder, pieces: readonly HeadingPiece[], ts: number, target: (t: number) => number, room: number, open = false): SteppedTurn | { back: number } {
   const h0 = headingAt(pieces, ts);
@@ -308,6 +308,9 @@ function followFrom(pieces: readonly HeadingPiece[], demand: (t: number) => numb
 /** Fastest hip turn on held feet (rad/s): the whole hip range within the blend of an action. */
 const HIP_RATE = (1.5 * PLAN_WALK.standTwistMax * DEG) / ACTION_BLEND;
 
+/** A turn slower than this (rad/s) shows no jump when it is given up. */
+const SLOW_RATE = 10 * DEG;
+
 /** The largest rate (rad/s) of a heading over [t0, t1). */
 function fastest(h: (t: number) => number, t0: number, t1: number): number {
   let most = 1e-9;
@@ -371,8 +374,10 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     const until = Math.min(t1, t + LOOK);
     let exit = t;
     while (exit <= until && Math.abs(ref(exit) - yaw) <= range) exit += 4 * GRID_DT;
-    // (nor may it set out on a turn that the next walk cuts short)
-    const late = !open && t1 - t < TOO_LATE && fastest(ref, t, t1) > (Math.abs(headingRate(pieces, t)) < 2 * DEG ? 10 * DEG : HIP_RATE);
+    // (nor may it set out on a turn that the next walk or hold cuts short; hips that already turn may go on, but not faster
+    // than HIP_RATE)
+    const atRest = Math.abs(headingRate(pieces, t)) < 2 * DEG;
+    const late = !open && t1 - t < TOO_LATE && fastest(ref, t, t1) > (atRest ? SLOW_RATE : HIP_RATE);
     if (exit > until && !open && until === t1 && (late || Math.abs(carriedTo(ref, t1) - yaw) > range)) exit = t1;
     if (exit > until) {
       i += SCAN;
