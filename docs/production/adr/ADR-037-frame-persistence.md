@@ -643,8 +643,9 @@ against the same frames of an uninterrupted render, SHA-256 of the PNG; Chromium
 | preview | `e5bcde977356`, `6459439a61cc` | `3958939f3bc2`, `3b73dfbd831d` | equal (446 s, load about 40) |
 | high | `45d87c46dc08`, `cb7e21a5a7c2` | `b9d3a0aa6bfe`, `3e6320d416ff` | equal (213 s, load about 18) |
 
-Final was not proven again that day: with other work at a load of 40 to 50 its test ran into its 900 s limit. Its proof
-is the runs of 2026-12-17 and 2026-12-21 above. In the same run the first attempt at high ended when the system's
+Final was not proven again on that machine that day: with other work at a load of 40 to 50 its test ran into its 900 s
+limit. Its proof is the runs of 2026-12-17 and 2026-12-21 above, and CI's runs of 2026-12-22 (`7248dfe`, its own
+Chromium), which passed at draft and final. In the same run the first attempt at high ended when the system's
 out-of-memory killer took its browser; the run in the table was made later, alone in the lane.
 
 A shot interrupted part-way at preview or high now resumes from its last recorded frame, behind the overlap canary, as at
