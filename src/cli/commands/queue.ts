@@ -1,7 +1,7 @@
 import { CommandNotAllowedError, RESUMABLE_STATUSES, runInProgress, unreadableLockNote, writeCancelRequest } from '../../pipeline/lifecycle.js';
 import { PermanentError } from '../../pipeline/cache.js';
 import { loadSpec } from '../../pipeline/production.js';
-import { attachRun, cancelJob, claimNext, completeJob, deferJob, enqueue, readQueue, recordedRun, type QueueJob } from '../../pipeline/queue.js';
+import { attachRun, cancelJob, claimNext, completeJob, deferJob, enqueue, jobsOfOtherRunners, readQueue, recordedRun, type QueueJob } from '../../pipeline/queue.js';
 import { ProjectBusyError, runPipeline } from '../../pipeline/runner.js';
 import { operator, opt, qualityOpt, type CliCommand } from '../command.js';
 import type { ParsedArgs } from '../args.js';
@@ -76,7 +76,15 @@ export const command: CliCommand = {
         console.log(`${j.id} ${j.project} ${j.quality} ${j.status} attempts=${j.attempts}${j.runId ? ` run=${j.runId}` : ''}${j.cancel ? ` cancelled-by=${j.cancel.by}` : ''} ${j.result ?? ''}`);
     } else if (sub === 'run') {
       const busy = await drainQueue(args);
-      console.log(busy.length ? `queue drained; ${busy.length} job(s) put back because their project is busy: ${busy.map((j) => j.id).join(', ')}` : 'queue empty');
+      const others = jobsOfOtherRunners();
+      console.log(
+        busy.length ? `queue drained; ${busy.length} job(s) put back because their project is busy: ${busy.map((j) => j.id).join(', ')}` : others.length ? 'no queued job left' : 'queue empty',
+      );
+      for (const j of others)
+        console.log(
+          `${j.id} (${j.project}, ${j.quality}): still recorded running by pid ${j.runner?.pid ?? j.pid} on ${j.runner?.host ?? 'an unrecorded host'} since ${j.runner?.since ?? j.startedAt}. ` +
+            `If that runner has ended (this process may be unable to tell, for example after a container restart), run "fae queue cancel ${j.id}" and add the production again`,
+        );
     } else if (sub === 'cancel') {
       const jobId = positional[1];
       if (!jobId) throw new Error('usage: queue cancel <jobId> [--reason "..."]');

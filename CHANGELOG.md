@@ -8,6 +8,16 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Queue and run options: leftovers of the deep review of pull request 7
+
+- **`fae queue run` names the jobs it cannot settle.** A job recorded running by a queue runner of another PID namespace
+  (a container restarted with its `output/`) can never be checked from here and stays running. `queue run` said "queue
+  empty"; it now names each such job, its runner, and how to settle it (`fae queue cancel`, then add it again).
+- **`--force=<shots>` refuses shots the spec does not have**, as `--shot` does. Before, a typo (`--force=s05`) forced
+  nothing and the run still ended `stopped`.
+- The 18 findings of that review were checked again at `3027035`: all are fixed. A project id that is a path now has a
+  regression test on `runPipeline` as well.
+
 ### Graphify review of pull request 19 (3c4d82f), which arrived after the merge
 
 - **Versions registered in another output directory can be approved and delivered** (P19-3). `fae catalogue verify`
@@ -17,6 +27,14 @@ numbered section means it is not tagged; tags and releases are the owner's.
 - **Pruning and `fae clean` leave the versions of another output directory alone** (same cause, found while fixing it).
   They counted its drafts towards the ones to keep and marked them not present, although their files stayed on disk.
 - The other two findings are false positives (P19-1, P19-2; evidence in `docs/reviews/GRAPHIFY_LEDGER.md`).
+
+### Part VI clean-up: code nothing calls
+
+- The stages a run can stop after are listed once: `prepare.ts` uses `canStopAfter` of `lifecycle.ts` (W18 in
+  `docs/architecture/CROSS_STAGE_WEAKNESSES.md`). `--shot` without a stop is refused as before.
+- Removed, because nothing in the code, tests, scripts, docs, CI or configuration used them: `tryUpdateRecordsSync`,
+  `isScriptApproved`, `timelineOf`, the version-1 `FrameManifest` type, `knownFingerprints`, `linearToSrgb`,
+  `lookArtifactKey`, `scaleDeviation`, `smoothScalar` and `wallRotY`. No behaviour changes.
 
 ### Part VI documentation package (work package 11)
 

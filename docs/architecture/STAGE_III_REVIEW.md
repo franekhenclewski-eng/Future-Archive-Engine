@@ -189,8 +189,8 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
 
 ## Findings
 
-W1 (fixed), W2 (fixed), W3, W4, W5 (partial), W7, W10, W11, W12, W13, W14, W15, W18, W19, W23, W24, W25, W27, W28,
-W31, W32, W33; open defects CF1–CF12, CF14.
+W1 (fixed), W2 (fixed), W3, W4, W5 (partial), W7, W10, W11, W12, W13, W14, W15, W18 (fixed), W19, W23, W24, W25, W27,
+W28, W31, W32, W33; open defects CF1–CF12, CF14.
 
 ## Not examined, and why
 

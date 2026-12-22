@@ -140,7 +140,6 @@ export function wallPoint(r: Pick<RoomSpec, 'x' | 'z'>, wall: Wall, along: numbe
       return new THREE.Vector3(x1 - inset, y, z0 + along);
   }
 }
-export const wallRotY: Record<Wall, number> = { n: 0, s: Math.PI, w: Math.PI / 2, e: -Math.PI / 2 };
 
 export function pillar(ctx: BuildContext, mat: THREE.Material, pos: [number, number], h: number, size = 0.4) {
   const m = bbox(size, h, size, mat, [pos[0], h / 2, pos[1]], 0.02);

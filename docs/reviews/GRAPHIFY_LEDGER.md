@@ -202,7 +202,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 61; coverage complete 7, partial 26, unknown 28; status completed 45, unfinished 16 |
+| Reviews recorded | 62; coverage complete 8, partial 26, unknown 28; status completed 46, unfinished 16 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
 | Findings as Graphify counted them | 245 = 229 in rows + 16 repeats whose row is elsewhere in the same pull request |
 | Rows | 208 (5 of them hold 26 findings whose text is lost) |
@@ -219,7 +219,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Repeat rows, not counted again | 47 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 3 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 992 of 5456 (18 %) in 35 reviews |
+| Files inspected, where a review gives both counts | 1000 of 5464 (18 %) in 36 reviews |
 | Outstanding high-risk (P0, P1) | open 2, accepted 0; open with unknown severity 7 |
 | Evidence of rows | test 117, test-missing 0, test-file 29, typecheck 4, probe 24, none 34 |
 
@@ -269,6 +269,27 @@ with it.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" | same claim |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" | same claim |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" | separate defects |
+
+## Pull request 20
+
+Follow-up to pull request 19: the fix of P19-3 with its regression tests, the records of review 1 of pull request 19,
+and the 80 % disk rule for the clean-up. Merged at head `30270354f2b0bf33d9889bc3907dd6bc299923bc` (merge commit
+`9d7e895`) after its Graphify review and its CI had passed. The review was requested twice, for `1c2cf91` (comment
+7943352378) and for the pushed head (comment 7944939682); it ran once, on the head.
+
+### Review 1 of `3027035`
+
+Reviewed SHA `30270354f2b0bf33d9889bc3907dd6bc299923bc`, submitted on 2026-12-22 at 09:56 UTC. Summary review
+6457373562, no inline review; check run 157541999646 ("Graphify", success): 5/5, "looks safe to merge", high impact,
+"the investigation completed and reported no issues". It inspected 8 of 8 changed source files and not the 5 documents;
+Graphify's review status marks its coverage complete. The comparison base was `23f4012`, the head of `main` at the
+time. Tests were not run by Graphify and the changed code had no formal proof. Two advisory notes are not counted as
+findings: the coupling of `deliverVersion()`, `planClean()` and `pruneVersionBytes()`, which the fix raised by the one
+helper they now share (`registeredHere`, `outputRootOf`), and a document said to name the changed symbol `held`
+(`docs/production/CHARACTER_PIPELINE.md`), where the word is the prefix of the interaction id `held:flashlight` and has
+nothing to do with the local variable of that name. No findings.
+
+Coverage: status completed; scope whole; changed 8; inspected 8; not inspected 0; non-source 5; complete yes; findings 0; re-checked unknown; not re-checked unknown; re-raised none; source check run 157541999646, summary review 6457373562, ledger prose (scope as the first review of the pull request, and re-raised), Graphify coverage flag complete.
 
 ## Pull request 19
 

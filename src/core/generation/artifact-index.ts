@@ -133,9 +133,6 @@ export function indexStatus(index: ArtifactIndex, generators: Record<string, str
   });
 }
 
-/** Fingerprints of the current (not retired) entries, by key: what a new record's dependencies are hashed with. */
-export const knownFingerprints = (index: ArtifactIndex): Record<string, string> => Object.fromEntries(index.entries.map((e) => [e.key, e.record.fingerprint]));
-
 /** What to regenerate if the given keys change, from the index's records (ArtifactGraph.regenerationPlan). */
 export function indexPlan(index: ArtifactIndex, changed: string[]) {
   return new ArtifactGraph(index.entries.map((e) => e.record)).regenerationPlan(changed);

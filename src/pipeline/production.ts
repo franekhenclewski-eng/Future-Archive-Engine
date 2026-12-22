@@ -25,7 +25,7 @@ import { outDir, paths, projectDir } from '../core/paths.js';
 import { tempOwner, writeFileAtomic } from '../core/atomic-write.js';
 import type { DeliveryColor } from '../core/delivery.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
-import { bootId, bootsDiffer, dirLockOwnerEnded, ownerOfThisBoot, tryDirLockSync, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
+import { bootId, bootsDiffer, dirLockOwnerEnded, ownerOfThisBoot, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
 import { catalogueFile, emptyCatalogue, readCatalogue, type CatalogueFile } from './catalogue.js';
 
 export interface Approval {
@@ -326,8 +326,10 @@ function readRunEnd(projectId: string, runId: string): RunEndJournal | undefined
  * dirLockOwnerEnded). A run is this host's when its record names this host as this output directory's salt hashes it,
  * or when it ran in this boot of this machine and in this PID namespace (ownerOfThisBoot): a run started with another
  * FAE_OUTPUT_DIR records the host with that directory's salt and holds its run lock there, and is checked by its
- * process all the same. A live run is never marked; an entry without `runner` (from before run locks) and without a
- * journal cannot be checked and stays as it is. Returns the entries it marked; saving `rec` is the caller's choice.
+ * process all the same. A live run is not marked, with one exception: one of another FAE_OUTPUT_DIR on a machine without
+ * a kernel boot id, or in another PID namespace, reads as another host's and is marked (recordedHost). An entry without
+ * `runner` (from before run locks) and without a journal cannot be checked and stays as it is. Returns the entries it
+ * marked; saving `rec` is the caller's choice.
  */
 export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner | null | undefined, at = new Date().toISOString()): HistoryEntry[] {
   const marked: HistoryEntry[] = [];
@@ -615,12 +617,6 @@ export function updateRecordsSync<T>(id: string, mutate: (record: ProductionReco
   return withDirLockSync(dir, () => applyUpdate(id, mutate), { maxWaitMs: opts.maxWaitMs ?? 2_000, pollMs: opts.pollMs ?? 20 });
 }
 
-/** updateRecords once, now, if nobody holds the record lock: `{ taken: false }` at once otherwise. */
-export function tryUpdateRecordsSync<T>(id: string, mutate: (record: ProductionRecord, catalogue: CatalogueFile) => T): { taken: true; value: T } | { taken: false } {
-  const r = tryDirLockSync(ensureRecordLockDir(id), () => applyUpdate(id, mutate));
-  return r.taken ? r : { taken: false };
-}
-
 /**
  * Record how run `runId` ended from a signal or exit handler: in production.json through updateRecordsSync (`apply`
  * changes the record), or, when the record lock stays held past the bound, in the run's journal
@@ -647,8 +643,4 @@ export async function approve(id: string, what: 'script' | 'film', hash: string,
     rec.approvals[what] = { hash, by, at: new Date().toISOString(), note };
     return structuredClone(rec);
   });
-}
-
-export function isScriptApproved(spec: ProductionSpec): boolean {
-  return loadRecord(spec.id).approvals.script?.hash === scriptHash(spec);
 }

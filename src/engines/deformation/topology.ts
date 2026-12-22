@@ -90,20 +90,3 @@ export function dilate(topo: MeshTopology, seeds: Uint8Array, rings: number): Ui
   }
   return cur;
 }
-
-/** Smooth a per-vertex scalar field by `iterations` steps of neighbour averaging (weight `alpha`). */
-export function smoothScalar(topo: MeshTopology, f: Float64Array, iterations: number, alpha = 0.5): Float64Array {
-  let cur = f.slice();
-  for (let it = 0; it < iterations; it++) {
-    const next = new Float64Array(cur.length);
-    for (let v = 0; v < topo.vertexCount; v++) {
-      const s = topo.adjStart[v],
-        e = topo.adjStart[v + 1];
-      let m = 0;
-      for (let k = s; k < e; k++) m += cur[topo.adj[k]];
-      next[v] = e > s ? (1 - alpha) * cur[v] + (alpha * m) / (e - s) : cur[v];
-    }
-    cur = next;
-  }
-  return cur;
-}
