@@ -172,6 +172,8 @@ export interface PlanWalkParams extends GaitParams {
   standTwistKnee: number;
   /** toe dorsiflexion limit (degrees, procedural; identities measure theirs) */
   toeLimit: number;
+  /** the highest a swing may lift the foot to clear a raised floor, share of the leg length */
+  maxClearance: number;
   /** largest pelvis drop for reach inside the speed band, share of the height */
   maxDropFrac: number;
   /** cruise bounds of the arrival solve (× the authored speed) */
@@ -203,6 +205,7 @@ export const PLAN_WALK: PlanWalkParams = {
   standTwistMax: 20,
   standTwistKnee: 5,
   toeLimit: 55,
+  maxClearance: 0.2,
   maxDropFrac: 0.04,
   arrivalScale: [0.85, 1.15],
   minSpeed: 0.3,

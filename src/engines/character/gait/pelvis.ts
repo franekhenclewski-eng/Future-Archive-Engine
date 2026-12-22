@@ -25,7 +25,7 @@ export interface PelvisInputs {
   horizon: number;
   L: number;
   stanceHalfWidth: number;
-  heading: readonly number[];
+  heading: (t: number) => number;
   root: (t: number) => V3;
   speed: (t: number) => number;
   cycle: (t: number) => CycleState | null;
@@ -62,15 +62,54 @@ export function hipJoints(centre: V3, heading: number, yaw: number, list: number
   };
 }
 
-export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext): PelvisResult {
-  const n = gridCount(inp.horizon);
+interface HipState {
+  /** horizontal pelvis offset (world), pelvis yaw and list */
+  ox: number;
+  oz: number;
+  yaw: number;
+  list: number;
+  /** wanted hip-centre height above the root, and the largest one that keeps both ankles within reach */
+  want: number;
+  reachable: number;
+  /** a foot is beyond reach at any hip height */
+  beyond: boolean;
+  ankles: Record<Side, V3>;
+}
+
+/** The hips at time t (heading h): where the gait and the acting want them and how high the legs let them be. */
+function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t: number, h: number): HipState {
   const reach = buildReach(geo.leg);
   const lateral = Math.abs(geo.leg.hipHalfWidth - inp.stanceHalfWidth);
   const h0 = Math.min(geo.leg.hipHeight, geo.foot.ankle + Math.sqrt(Math.max(0, reach * reach - lateral * lateral))) - 0.003;
-  const bobAmp = (PLAN_WALK.bob * inp.L) / 2;
-  const swayAmp = (PLAN_WALK.sway * inp.L) / 2;
-  const yawAmp = (PLAN_WALK.pelvisRotation / 2) * DEG;
-  const listAmp = (PLAN_WALK.pelvisList / 2) * DEG;
+  const root = inp.root(t);
+  const w = smoother(inp.speed(t) / 0.5);
+  const cy = inp.cycle(t);
+  const bob = cy ? ((-PLAN_WALK.bob * inp.L) / 2) * w * Math.cos(2 * Math.PI * (cy.phi + cy.ds / 2)) : 0;
+  const sway = cy ? ((PLAN_WALK.sway * inp.L) / 2) * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
+  const yaw = cy ? (PLAN_WALK.pelvisRotation / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiRightHS)) : 0;
+  const list = cy ? (PLAN_WALK.pelvisList / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
+  const back = envAt(inp.acting, 'back', t);
+  const side = envAt(inp.acting, 'side', t) + sway;
+  const F = fwd(h);
+  const Lv = leftOf(h);
+  const ox = -F[0] * back + Lv[0] * side;
+  const oz = -F[2] * back + Lv[2] * side;
+  const want = h0 + bob - envAt(inp.acting, 'drop', t) + envAt(inp.acting, 'bob', t);
+  const ankles: Record<Side, V3> = { L: footPoseAt(feet, 'L', t).ankleTarget, R: footPoseAt(feet, 'R', t).ankleTarget };
+  const hips = hipJoints([root[0] + ox, 0, root[2] + oz], h, yaw, list, geo.leg.hipHalfWidth);
+  let reachable = Infinity;
+  let beyond = false;
+  for (const s of ['L', 'R'] as const) {
+    const a = ankles[s];
+    const horiz = Math.hypot(hips[s][0] - a[0], hips[s][2] - a[2]);
+    if (horiz >= reach) beyond = true;
+    reachable = Math.min(reachable, a[1] - root[1] + (horiz >= reach ? 0 : Math.sqrt(reach * reach - horiz * horiz)) - hips[s][1]);
+  }
+  return { ox, oz, yaw, list, want, reachable, beyond, ankles };
+}
+
+export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext): PelvisResult {
+  const n = gridCount(inp.horizon);
   const x: number[] = [];
   const y: number[] = [];
   const z: number[] = [];
@@ -82,42 +121,15 @@ export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCo
   const unreachable: number[] = [];
   for (let i = 0; i < n; i++) {
     const t = i * GRID_DT;
-    const h = inp.heading[i];
-    const root = inp.root(t);
-    const w = smoother(inp.speed(t) / 0.5);
-    const cy = inp.cycle(t);
-    const bob = cy ? -bobAmp * w * Math.cos(2 * Math.PI * (cy.phi + cy.ds / 2)) : 0;
-    const sway = cy ? swayAmp * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
-    const pyaw = cy ? yawAmp * w * Math.cos(Math.PI * (cy.phi - cy.phiRightHS)) : 0;
-    const plist = cy ? listAmp * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
-    const back = envAt(inp.acting, 'back', t);
-    const side = envAt(inp.acting, 'side', t) + sway;
-    const F = fwd(h);
-    const Lv = leftOf(h);
-    const ox = -F[0] * back + Lv[0] * side;
-    const oz = -F[2] * back + Lv[2] * side;
-    const ht = h0 + bob - envAt(inp.acting, 'drop', t) + envAt(inp.acting, 'bob', t);
-    // the highest hip centre (relative to the root) that keeps both ankles within reach
-    const feetNow: Record<Side, V3> = { L: footPoseAt(feet, 'L', t).ankleTarget, R: footPoseAt(feet, 'R', t).ankleTarget };
-    const hips = hipJoints([root[0] + ox, 0, root[2] + oz], h, pyaw, plist, geo.leg.hipHalfWidth);
-    let req = Infinity;
-    for (const s of ['L', 'R'] as const) {
-      const a = feetNow[s];
-      const horiz = Math.hypot(hips[s][0] - a[0], hips[s][2] - a[2]);
-      if (horiz >= reach) {
-        unreachable.push(t);
-        req = Math.min(req, a[1] - root[1] - hips[s][1]);
-        continue;
-      }
-      req = Math.min(req, a[1] - root[1] + Math.sqrt(reach * reach - horiz * horiz) - hips[s][1]);
-    }
-    x.push(ox);
-    z.push(oz);
-    yaw.push(pyaw);
-    list.push(plist);
-    target.push(ht);
-    excess.push(Math.max(0, ht - req));
-    ankles.push(feetNow);
+    const s = hipStateAt(inp, geo, feet, t, inp.heading(t));
+    if (s.beyond) unreachable.push(t);
+    x.push(s.ox);
+    z.push(s.oz);
+    yaw.push(s.yaw);
+    list.push(s.list);
+    target.push(s.want);
+    excess.push(Math.max(0, s.want - s.reachable));
+    ankles.push(s.ankles);
   }
   // dilation, then a Hann average over the same window: ≥ the excess everywhere, C1 in time
   const W = Math.round(PELVIS_DROP_WINDOW / GRID_DT);
@@ -143,7 +155,7 @@ export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCo
   for (let i = 0; i < n; i++) {
     const t = i * GRID_DT;
     const root = inp.root(t);
-    const hips = hipJoints([root[0] + x[i], root[1] + y[i], root[2] + z[i]], inp.heading[i], yaw[i], list[i], geo.leg.hipHalfWidth);
+    const hips = hipJoints([root[0] + x[i], root[1] + y[i], root[2] + z[i]], inp.heading(t), yaw[i], list[i], geo.leg.hipHalfWidth);
     for (const s of ['L', 'R'] as const) {
       const a = ankles[i][s];
       minMargin = Math.min(minMargin, fullReach - Math.hypot(hips[s][0] - a[0], hips[s][1] - a[1], hips[s][2] - a[2]));

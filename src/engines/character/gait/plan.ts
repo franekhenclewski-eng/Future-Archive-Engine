@@ -4,6 +4,7 @@
  * `PlanInput` only (no fps, no clock, no caches); `sampleAt` is stateless and reads only the plan.
  */
 import { DEG, GRID_DT, clamp, dist3, gridAt, gridCount, headingTo, originAboutPivot, pitchPoint, r6, smoother, unwrapNear, worldOf } from './frame.js';
+import { placeFeet } from './floor.js';
 import { footPoseAt, isStandKind, type FootContext } from './foot.js';
 import { cadence, doubleSupport, froudeSpeedLimit, PLAN_WALK, stepLength } from './params.js';
 import { cleanPolyline, cornerAngles, filletPath, pathAt, polylineLength } from './path.js';
@@ -125,7 +126,7 @@ export function planCharacter(input: PlanInput): CharacterPlan {
   if (f0.y === null) issue(b, { code: 'off-floor', t: 0, detail: `the placement (${at[0].toFixed(2)}, ${at[2].toFixed(2)}) is outside the set's floor`, value: 0 });
   const origin: V3 = [at[0], f0.y ?? at[1], at[2]];
   const h0 = input.initialHeading;
-  for (const side of ['L', 'R'] as const) addStance(b, { side, footprint: footprintAt(b, side, origin, h0, 0), hs: -1, ff: -1, ho: never(b), to: never(b), kind: 'stand', contact: 'sole' }, 0);
+  for (const side of ['L', 'R'] as const) addStance(b, { side, footprint: footprintAt(b, side, origin, h0), hs: -1, ff: -1, ho: never(b), to: never(b), kind: 'stand', contact: 'sole' }, 0);
 
   const turning = turningActions(input);
   issueMovingTargets(b, input, turning);
@@ -323,11 +324,17 @@ export function planCharacter(input: PlanInput): CharacterPlan {
   const pelvis = {} as CharacterPlan['pelvis'];
   const reach = {} as Record<Drawer, ReachReport>;
   const pushOff = {} as CharacterPlan['pushOff'];
+  for (const d of DRAWERS) pushOff[d] = { toeOff: raisePushOff(b, input.drawers[d], headingAt, rootAtT).map(r6), heelStrike: b.heelStrike.map(r6) };
+  placeFeet(b, input.drawers, pushOff);
+  const gridHeading = (t: number): number => heading[Math.round(t / GRID_DT)];
   for (const d of DRAWERS) {
-    const pitch = { toeOff: raisePushOff(b, input.drawers[d], headingAt, rootAtT).map(r6), heelStrike: b.heelStrike.map(r6) };
-    pushOff[d] = pitch;
+    const pitch = pushOff[d];
     const ctx: FootContext = { stances: b.stances, foot: input.drawers[d].foot, pitch };
-    const res = buildPelvis({ horizon: input.horizon, L, stanceHalfWidth: body.stanceHalfWidth, heading, root: rootAtT, speed: speedAt, cycle: cycleAt, acting: input.acting }, input.drawers[d], ctx);
+    const res = buildPelvis(
+      { horizon: input.horizon, L, stanceHalfWidth: body.stanceHalfWidth, heading: gridHeading, root: rootAtT, speed: speedAt, cycle: cycleAt, acting: input.acting },
+      input.drawers[d],
+      ctx,
+    );
     pelvis[d] = res.curve;
     reach[d] = { maxDropFrac: res.maxDrop / body.height, maxPushOff: Math.max(0, ...pitch.toeOff), minMargin: res.minMargin };
     if (res.unreachable.length)

@@ -4,7 +4,8 @@
  * the plan's findings become issues:
  *
  *   error    a walk speed outside the character's walking band; a walk on stairs or a slope (no stair gait exists);
- *            a footprint off the floor; a walk `end` the plan cannot meet; a walk that arrives after the shot ends
+ *            a foot that cannot be placed: a footprint or a swing over no floor, a level edge under a sole or in the
+ *            way of a swing; a walk `end` the plan cannot meet; a walk that arrives after the shot ends
  *            where legacy arrived inside it; a root-turning action aimed at a moving target
  *   warning  an arrival moved by more than one frame (no `end` given); a corner cut by more than 0.25 m; turn steps
  *            slower than the turn; a foot beyond leg reach
@@ -91,6 +92,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             push('error', `${cast}: ${iss.detail}: stairs and slopes are not walkable (locomotion 2.0.0 has no stair gait)`);
             break;
           case 'off-floor':
+          case 'uneven-floor':
             push('error', `${cast}: ${iss.detail}`);
             break;
           case 'moving-target':

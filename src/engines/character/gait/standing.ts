@@ -98,7 +98,7 @@ export function turnPair(b: Builder, pos: V3, t: number, to: number): number {
     lift = Math.max(lift, b.stances[i].ff + TURN_ROLL);
     liftStance(b, i, lift - TURN_ROLL, lift, TURN_TOE_OFF);
     const hs = lift + sw;
-    const fp = footprintAt(b, side, pos, to, hs);
+    const fp = footprintAt(b, side, pos, to);
     addStance(
       b,
       {
@@ -111,7 +111,7 @@ export function turnPair(b: Builder, pos: V3, t: number, to: number): number {
         kind: 'turn',
         contact: 'sole',
         reason: 'turn-step',
-        swing: { clearance, floorMax: Math.max(fp.origin[1], b.stances[i].footprint.origin[1]) },
+        swing: { clearance, floorMax: fp.origin[1] },
       },
       TURN_HEEL_STRIKE,
     );

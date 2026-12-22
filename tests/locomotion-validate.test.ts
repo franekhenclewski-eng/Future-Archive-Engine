@@ -48,6 +48,21 @@ describe('locomotion validation: unpinned productions are planned', () => {
     expect(locomotionIssues(spec).some((i) => i.severity === 'error' && i.shot === 'S02' && /stairs and slopes are not walkable/.test(i.message))).toBe(true);
   });
 
+  it('refuses a footprint that is not on the floor with its whole sole (K1: both tips were 120 mm inside a platform, accepted with a warning)', () => {
+    const lab = (z: number) =>
+      film((s) => {
+        const s5 = shot(s, 'S05');
+        s5.environment.template = 'lab-interior';
+        s5.characters = [{ ...s5.characters[0], at: [0, 0, 1.2], holding: 'none', grip: undefined, actions: [{ clip: 'walk', start: 0, path: [[0, 0, z]] }] }];
+      });
+    const S05 = (spec: ProductionSpec) => locomotionIssues(spec).filter((i) => i.shot === 'S05' && i.severity === 'error' && /floor/.test(i.message));
+    const found = S05(lab(-0.9)).map((i) => i.message);
+    expect(found.length).toBeGreaterThan(0);
+    expect(found[0]).toMatch(/^researcher: footprint [LR] at \(-?0\.1\d?, -0\.90\) is partly inside a floor 120 mm higher \(a level edge under the foot\)$/);
+    expect(errors(lab(-0.9)).some((i) => i.shot === 'S05' && /partly inside a floor/.test(i.message))).toBe(true);
+    expect(S05(lab(-0.8))).toEqual([]);
+  });
+
   it('refuses walk speeds outside the character band: 0.05 m/s (a shuffle) and 2.5 m/s (a run: there is no run gait)', () => {
     for (const v of [0.05, 2.5]) {
       const spec = film((s) => (researcher(s, 'S02').actions[0].speed = v / 0.92));

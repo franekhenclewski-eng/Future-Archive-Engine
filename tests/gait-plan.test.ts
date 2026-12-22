@@ -14,6 +14,7 @@ import {
   PLAN_WALK,
   cadence,
   contactSchedule,
+  footOutline,
   footPoseAt,
   footstepEvents,
   lowestAt,
@@ -23,10 +24,12 @@ import {
   stepLength,
   type CharacterPlan,
   type Drawer,
+  type FloorSampler,
   type V3,
 } from '../src/engines/character/gait/index.js';
+import { floorSampler } from '../src/engines/character/locomotion-shot.js';
 import { evaluateLocomotion, legacyHeadingAt } from '../src/engines/character/locomotion.js';
-import { planSample, planSamples, straight, synthetic, syntheticInput, type SyntheticOpts } from './helpers/gait-fixtures.js';
+import { flatFloor, planSample, planSamples, straight, synthetic, syntheticInput, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
 const DRAWERS: Drawer[] = ['procedural', 'identity'];
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -318,6 +321,55 @@ describe('floor heights and levels', () => {
     expect(synthetic({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]] }], floor: stairs }).issues.map((i) => i.code)).toContain('stairs');
     const none = () => ({ y: null, level: 'none', single: true });
     expect(synthetic({ actions: [], floor: none as never }).issues.map((i) => i.code)).toContain('off-floor');
+  });
+
+  /** Deepest point of the drawn foot (whole outline, both drawers) under the floor at its own place (m), at 120 Hz. */
+  const deepest = (plan: CharacterPlan, floor: FloorSampler) => {
+    let worst = 0;
+    for (const d of DRAWERS)
+      for (let k = 0; k <= plan.horizon * 120; k++)
+        for (const foot of Object.values(sampleAt(plan, k / 120, d).feet)) for (const p of footOutline(foot, plan.drawers[d].foot)) worst = Math.max(worst, (floor(p[0], p[2]).y ?? -Infinity) - p[1]);
+    return worst;
+  };
+  const codesAt = (plan: CharacterPlan) => plan.issues.filter((i) => i.code !== 'arrival-shift').map((i) => i.code);
+
+  it('a footprint needs the floor under its whole sole: the tips of a closing stance in a platform are refused (K1, lab-interior)', () => {
+    // regression: only the ankle's place was asked, so both tips stood 120 mm inside the receiver platform with no issue
+    const lab = floorSampler('lab-interior');
+    const to = (z: number) => synthetic({ at: [0, 0, 1.2], actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, z]] }], floor: lab, horizon: 8 });
+    const into = to(-0.9);
+    expect(deepest(into, lab)).toBeGreaterThan(0.1);
+    const found = into.issues.filter((i) => i.code === 'uneven-floor' && /^footprint/.test(i.detail));
+    expect(found).toHaveLength(2);
+    expect(found[0].value).toBeCloseTo(0.12, 6);
+    const before = to(-0.8);
+    expect(codesAt(before)).toEqual([]);
+    expect(deepest(before, lab)).toBeLessThan(1e-3);
+  });
+
+  it('a swing clears the highest floor under it, or is refused (K1, F_max)', () => {
+    // regression: the swing knew only the heights of its two footprints and went 36 mm into a 60 mm strip between them
+    const strip =
+      (z: number, h: number): FloorSampler =>
+      (_x, q) =>
+        q > z && q < z + 0.06 ? { y: h, level: 'strip', single: true } : { y: 0, level: 'floor', single: true };
+    const over = (floor: FloorSampler) => synthetic({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 4]] }], floor, horizon: 8 });
+    const flat = PLAN_WALK.clearance * over(flatFloor).body.legLength;
+    for (const h of [0.03, 0.06]) {
+      const floor = strip(1.4, h);
+      const plan = over(floor);
+      expect(codesAt(plan)).toEqual([]);
+      expect(deepest(plan, floor)).toBeLessThan(1e-3);
+      const raised = plan.stances.filter((s) => s.swing && s.swing.clearance > flat + 1e-9);
+      expect(raised.length).toBeGreaterThan(0);
+      for (const s of raised) expect(s.swing!.floorMax).toBe(h);
+      expectClean(plan, (x, z) => floor(x, z).y!);
+    }
+    // too high to step over, and one the landing foot rolls into: refused, never silent
+    for (const floor of [strip(1.4, 0.12), strip(1.55, 0.06)]) expect(codesAt(over(floor))).toContain('uneven-floor');
+    // a hole in the floor under a swing
+    const hole: FloorSampler = (_x, q) => (q > 1.4 && q < 1.46 ? { y: null, level: 'none', single: true } : { y: 0, level: 'floor', single: true });
+    expect(codesAt(over(hole))).toEqual(['off-floor', 'off-floor']);
   });
 
   it('two named levels at one height are one floor, not stairs (the control centre landing and tier C, ARCHIVE 003 S01)', () => {

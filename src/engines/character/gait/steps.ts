@@ -45,14 +45,12 @@ export function issue(b: Builder, i: PlanIssue): void {
   if (!b.issues.some((x) => x.code === i.code && Math.abs(x.t - i.t) < 1e-9 && x.detail === i.detail)) b.issues.push(i);
 }
 
-/** A footprint at `pos` for `side` with yaw `yaw`, on the floor (issues for off-floor and stairs). */
-export function footprintAt(b: Builder, side: Side, pos: V3, yaw: number, t: number) {
+/** A footprint at `pos` for `side` with yaw `yaw`, at the floor's height (floor.ts checks the floor under the whole sole). */
+export function footprintAt(b: Builder, side: Side, pos: V3, yaw: number) {
   const l = leftOf(yaw);
   const x = pos[0] + l[0] * b.hw * sideSign(side);
   const z = pos[2] + l[2] * b.hw * sideSign(side);
   const f = b.floor(x, z);
-  if (f.y === null) issue(b, { code: 'off-floor', t, detail: `footprint ${side} at (${x.toFixed(2)}, ${z.toFixed(2)}) is outside the set's floor`, value: 0 });
-  else if (!f.single) issue(b, { code: 'stairs', t, detail: `footprint ${side} at (${x.toFixed(2)}, ${z.toFixed(2)}) is on stairs or a slope`, value: 0 });
   return { side, origin: [x, f.y ?? pos[1], z] as V3, yaw, level: f.level };
 }
 
@@ -204,9 +202,8 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry): WalkPhase {
     const ho = closing ? never(b) : Math.max(ff, to - Math.max(roll, 0.45 * (to - hs)));
     const pr = prints[k - 1];
     const lateral = closing ? (prints[steps - 2].yaw + unwrapNear(prints[steps - 1].yaw, prints[steps - 2].yaw)) / 2 : pr.yaw;
-    const fp = footprintAt(b, side, pr.pos, lateral, hs);
+    const fp = footprintAt(b, side, pr.pos, lateral);
     fp.yaw = pr.yaw;
-    const prev = b.stances[b.last[side]];
     const i = addStance(
       b,
       {
@@ -218,7 +215,7 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry): WalkPhase {
         to,
         kind: k === 1 ? 'start' : closing ? 'closing' : 'walk',
         contact: 'sole',
-        swing: { clearance, floorMax: Math.max(prev.footprint.origin[1], fp.origin[1]) },
+        swing: { clearance, floorMax: fp.origin[1] },
       },
       thHS,
     );
