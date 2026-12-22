@@ -74,7 +74,8 @@ export function raisePushOff(b: Builder, geo: DrawerGeometry, headingAt: (t: num
   const h0 = Math.min(geo.leg.hipHeight, geo.foot.ankle + Math.sqrt(Math.max(0, reach * reach - lateral * lateral))) - 0.003;
   return b.toeOff.map((base, i) => {
     const st = b.stances[i];
-    if (base <= 0 || st.next === null || st.kind === 'turn') return base;
+    // (from one turn step to the next the foot is lifted flat; the last one pushes off into the walk like any other)
+    if (base <= 0 || st.next === null || (st.kind === 'turn' && b.stances[st.next].kind === 'turn')) return base;
     const root = rootAtT(st.to);
     const hips = hipJoints([root[0], root[1] + h0, root[2]], headingAt(st.to), 0, 0, geo.leg.hipHalfWidth);
     const hip = hips[st.side];
