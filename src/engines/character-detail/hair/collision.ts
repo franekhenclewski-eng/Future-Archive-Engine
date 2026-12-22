@@ -73,8 +73,10 @@ import type { Collider, RigidFrame, V3 } from '../contracts.js';
  * 1.5.0 edge ('cut'); a hood built `over` or on radial body solids reads those solids with the fade (bit-identical on the
  * e2e-01 torso). (2) radialSurfaceFromMesh culls a triangle only where the ray cannot hit it (1.5.0 skipped hit
  * triangles whose centroid was more than 36.9° off the ray); the e2e head surfaces are bit-identical.
+ * 1.6.0: radialRadius of a solid is continuous across the grid's lowest row (elMin) as well: below it the row's radius
+ * fades to 0 straight down (1.5.1: a jump to 0). At and above elMin, and for every 'cut' reading, bit-identical.
  */
-export const COLLISION_VERSION = '1.5.1';
+export const COLLISION_VERSION = '1.6.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Small vector helpers (local, so the module has no renderer or engine dependency)
@@ -707,20 +709,23 @@ export function colliderKey(c: HairCollider): Record<string, unknown> {
  * radius is 1.5.0's (their weighted mean); with less it fades linearly to 0 as that weight goes to 0 (the far side of the
  * edge cell). 1.5.0 returned 0 there, so the radius jumped from 0 to the full radius of the corners with data, and a
  * solid threw a point that crossed that line out along the ray at once (up to 102 mm across one cell at the lower edge of
- * the e2e head surface, dynamics.ts). Not changed: below the grid's lowest row (elevation < elMin) the radius is 0, so
- * where that row has data the radius still jumps there (e2e-01: up to 158 mm on the head at −60°, 225.5 mm on the torso
- * at −40°; review verifier). `edge: 'cut'` keeps the 1.5.0 edge: a container's wall must not fade towards its centre
- * (that would pull the hair in), so the containers use it, and so do the callers that read the surface as a position on
- * it (groom.ts).
+ * the e2e head surface, dynamics.ts). 1.6.0: continuous below the grid's lowest row (elevation < elMin) too: the radius
+ * of that row at the same azimuth fades linearly with the elevation to 0 straight down. Up to 1.5.1 it was 0 there, a
+ * jump of up to 158 mm on the e2e-01 head (at −60°) and 225.5 mm on its torso (at −40°). The fade stays inside the body
+ * (under the jaw is the neck, under the ribs the belly) and, on the e2e grids, ends within 1 mm of the height of the
+ * lowest row's own points, where a wall going on straight down would hold hair off the chest. `edge: 'cut'` keeps the
+ * 1.5.0 edge: a container's wall must not fade towards its centre (that would pull the hair in), so the containers use
+ * it, and so do the callers that read the surface as a position on it (groom.ts).
  */
 export function radialRadius(s: RadialSurface, d: ArrayLike<number>, edge: 'fade' | 'cut' = 'fade'): number {
   const r = Math.hypot(d[0], d[1], d[2]);
   if (r < 1e-15) return 0;
   const el = Math.asin(Math.max(-1, Math.min(1, d[2] / r)));
-  if (el < s.elMin) return 0;
+  if (el < s.elMin && edge === 'cut') return 0;
+  const below = el < s.elMin ? (el + Math.PI / 2) / (s.elMin + Math.PI / 2) : 1;
   const az = Math.atan2(d[0], -d[1]);
   const fu = ((az + Math.PI) / (2 * Math.PI)) * s.azimuths;
-  const fv = Math.min(s.elevations - 1, ((el - s.elMin) / (s.elMax - s.elMin)) * (s.elevations - 1));
+  const fv = Math.max(0, Math.min(s.elevations - 1, ((el - s.elMin) / (s.elMax - s.elMin)) * (s.elevations - 1)));
   const u0 = Math.floor(fu),
     v0 = Math.min(s.elevations - 2, Math.floor(fv));
   const tu = fu - u0,
@@ -739,8 +744,8 @@ export function radialRadius(s: RadialSurface, d: ArrayLike<number>, edge: 'fade
       w += wt;
     }
   }
-  if (w > 0.25) return acc / w;
-  return edge === 'cut' || !(w > 0) ? 0 : (acc / w) * (w / 0.25);
+  if (w > 0.25) return below === 1 ? acc / w : (acc / w) * below;
+  return edge === 'cut' || !(w > 0) ? 0 : (acc / w) * (w / 0.25) * below;
 }
 
 /** Ray from o along unit d against triangle (a, b, c): distance, or −1 (Möller–Trumbore, both faces). */

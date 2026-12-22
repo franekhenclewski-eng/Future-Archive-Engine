@@ -40,8 +40,10 @@ import type { ScalpMesh } from './scalp.js';
  * (base, field, helmet) with the neck and shoulder colliders every style grows bit-identical to 1.4.0; with the
  * e2e-01 torso as a collider long hair moves (it no longer stays inside the torso's faded edge;
  * docs/engines/character-detail.md).
+ * 1.4.2: collision 1.6.0, whose radialRadius goes on below the lowest row of a solid's grid, for the same reason. The
+ * seven styles grow bit-identical to 1.4.1 on the five e2e heads and, with the torso as a collider, on the fixture.
  */
-export const GROOM_VERSION = '1.4.1';
+export const GROOM_VERSION = '1.4.2';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Spec

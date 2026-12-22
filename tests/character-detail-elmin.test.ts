@@ -1,11 +1,9 @@
-// Part V carryover 7 (Stage III Part VI, global stage 4; X10): the jump of radialRadius across a radial surface's
-// lowest grid row (elevation elMin, src/engines/character-detail/hair/collision.ts radialRadius: "below the grid's
-// lowest row the radius is 0, so where that row has data the radius still jumps there"). Characterisation only: nothing
-// in collision.ts changes here. The pre-registered rule (docs/production/CHARACTER_CARRYOVER.md, elMin row) reads the
-// exposure measured below: the groom and dynamics points that lie within one grid cell of elMin, and the largest
-// distance the lowest row would push one of them out if the surface went on below elMin. Committed e2e-01 scalp fixture
-// (head and torso surfaces, tests/fixtures/character-detail/README-hair.md); the same measure on the full e2e exports
-// is a scratch run recorded in the register.
+// Part V carryover 7 (CF6): radialRadius is continuous across a radial surface's lowest grid row (elevation elMin,
+// src/engines/character-detail/hair/collision.ts). Up to collision 1.5.1 it was 0 below that row, a jump of 158.0 mm on
+// the head and 225.5 mm on the torso of the committed e2e-01 scalp fixture (tests/fixtures/character-detail/
+// README-hair.md); 1.6.0 fades the row's radius to 0 straight down. The exposure measured below is the one of the
+// pre-registered rule (docs/production/CHARACTER_CARRYOVER.md, elMin row): the groom and dynamics points that lie within
+// one grid cell of elMin, and the largest distance the lowest row would push one of them out.
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { HairStyle, RigidFrame, V3 } from '../src/engines/character-detail/contracts.js';
@@ -36,23 +34,31 @@ const SHOULDERS = shoulderCapsules(bodyJointsToLocal(bodyJointsFromRest(rig.bone
 const dirAt = (az: number, el: number): V3 => [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
 const mm = (m: number): number => Math.round(m * 1e4) / 10;
 
-/** The radius just above and just below elMin at every quarter degree of azimuth: the largest jump and where. */
-function jumpAcross(s: RadialSurface): { jumpMm: number; azimuthDeg: number; columnsWithData: number; belowMax: number } {
+/** The radius just above and just below elMin at every quarter degree of azimuth: the largest jump, the largest radius
+ * of the lowest row and where, and the largest change of the radius over 0.1° of elevation from there straight down. */
+function acrossElMin(s: RadialSurface): { jumpMm: number; rowMm: number; azimuthDeg: number; columnsWithData: number; stepMm: number } {
   let jump = 0,
+    row = 0,
     at = 0,
-    belowMax = 0;
+    step = 0;
   for (let a = -180; a < 180; a += 0.25) {
     const above = radialRadius(s, dirAt(a * DEG, s.elMin + 1e-9));
-    const below = radialRadius(s, dirAt(a * DEG, s.elMin - 1e-9));
-    belowMax = Math.max(belowMax, below);
-    if (Math.abs(above - below) > jump) {
-      jump = Math.abs(above - below);
+    jump = Math.max(jump, Math.abs(above - radialRadius(s, dirAt(a * DEG, s.elMin - 1e-9))));
+    if (above > row) {
+      row = above;
       at = a;
     }
+    let last = above;
+    for (let el = s.elMin / DEG - 0.1; el > -90; el -= 0.1) {
+      const r = radialRadius(s, dirAt(a * DEG, el * DEG));
+      step = Math.max(step, Math.abs(r - last));
+      last = r;
+    }
+    step = Math.max(step, last);
   }
   let columnsWithData = 0;
   for (let i = 0; i < s.azimuths; i++) if (s.radius[i] > 0) columnsWithData++;
-  return { jumpMm: mm(jump), azimuthDeg: at, columnsWithData, belowMax };
+  return { jumpMm: mm(jump), rowMm: mm(row), azimuthDeg: at, columnsWithData, stepMm: mm(step) };
 }
 
 interface ElMinExposure {
@@ -87,43 +93,47 @@ function elMinExposure(s: RadialSurface, P: ArrayLike<number>): ElMinExposure {
   return out;
 }
 
-describe('elMin: the radius of a radial surface jumps at its lowest grid row (Part V carryover 7, characterised)', () => {
-  it('head surface of the e2e-01 fixture: 158.0 mm at azimuth 0° (data in 45 of 72 columns of the lowest row, elMin −60°)', () => {
-    const j = jumpAcross(HEAD);
+describe('elMin: the radius of a radial surface goes on below its lowest grid row (Part V carryover 7, CF6)', () => {
+  it('head surface of the e2e-01 fixture: no jump where the lowest row reaches 158.0 mm (azimuth 0°, data in 45 of 72 columns, elMin −60°)', () => {
+    const j = acrossElMin(HEAD);
     expect(HEAD.elMin / DEG).toBeCloseTo(-60, 9);
     expect(HEAD.azimuths).toBe(72);
     expect(HEAD.elevations).toBe(31);
     expect(j.columnsWithData).toBe(45);
-    expect(j.belowMax).toBe(0);
-    expect(j.jumpMm).toBe(158);
+    expect(j.rowMm).toBe(158);
     expect(j.azimuthDeg).toBe(0);
+    expect(j.jumpMm).toBeLessThan(1); // 1.5.1: 158
+    expect(j.stepMm).toBeLessThan(1); // 158 mm over 30°: 0.53 mm per 0.1°, and 0 straight down
   });
 
-  it('torso surface of the e2e-01 fixture: 225.5 mm at azimuth −50° (data in every column of the lowest row, elMin −40°)', () => {
-    const j = jumpAcross(TORSO);
+  it('torso surface of the e2e-01 fixture: no jump where the lowest row reaches 225.5 mm (azimuth −50°, data in every column, elMin −40°)', () => {
+    const j = acrossElMin(TORSO);
     expect(TORSO.elMin / DEG).toBeCloseTo(-40, 9);
     expect(TORSO.azimuths).toBe(72);
     expect(TORSO.elevations).toBe(41);
     expect(j.columnsWithData).toBe(72);
-    expect(j.belowMax).toBe(0);
-    expect(j.jumpMm).toBe(225.5);
+    expect(j.rowMm).toBe(225.5);
     expect(j.azimuthDeg).toBe(-50);
+    expect(j.jumpMm).toBeLessThan(1); // 1.5.1: 225.5
+    expect(j.stepMm).toBeLessThan(1); // 225.5 mm over 50°: 0.45 mm per 0.1°, and 0 straight down
   });
 
-  it('a point inside the lowest row crossing elMin: projectOut moves it 31.6 mm (head) / 45.1 mm (torso) just above, 0 just below', () => {
+  it('a point inside the lowest row crossing elMin: projectOut moves it 31.6 mm (head) / 45.1 mm (torso) on both sides (1.5.1: 0 below)', () => {
     for (const [s, az, want] of [
       [HEAD, 0, 31.6],
       [TORSO, -50, 45.1],
     ] as const) {
       const rIn = 0.8 * radialRadius(s, dirAt(az * DEG, s.elMin + 1e-9));
-      const at = (el: number): V3 => dirAt(az * DEG, el).map((x, k) => s.center[k] + rIn * x) as V3;
-      const pA = at(s.elMin + 1e-6),
-        pB = at(s.elMin - 1e-6);
-      const qA = projectOut(pA, s),
-        qB = projectOut(pB, s);
-      expect(mm(Math.hypot(qA[0] - pA[0], qA[1] - pA[1], qA[2] - pA[2]))).toBe(want);
-      expect(Math.hypot(qB[0] - pB[0], qB[1] - pB[1], qB[2] - pB[2])).toBe(0);
+      for (const el of [s.elMin + 1e-6, s.elMin - 1e-6]) {
+        const p = dirAt(az * DEG, el).map((x, k) => s.center[k] + rIn * x) as V3;
+        const q = projectOut(p, s);
+        expect(mm(Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]))).toBe(want);
+      }
     }
+  });
+
+  it("the 'cut' reading (a container's wall, a position on the surface) still ends at the lowest row", () => {
+    for (const s of [HEAD, TORSO]) for (let a = -180; a < 180; a += 5) expect(radialRadius(s, dirAt(a * DEG, s.elMin - 1e-9), 'cut')).toBe(0);
   });
 
   it('exposure of the fixture grooms (default guides, neck, shoulders and torso colliders): points near elMin, none inside the lowest row', () => {
@@ -162,7 +172,8 @@ describe('elMin: the radius of a radial surface jumps at its lowest grid row (Pa
   });
 });
 
-// measured at the X10 head (collision 1.5.1, groom 1.4.1, hair dynamics 1.7.0); a change of any of them moves these
+// measured with collision 1.5.1, groom 1.4.1 and hair dynamics 1.7.0, and the same with collision 1.6.0; a change of any of
+// them may move these
 const EXPOSURE_GROOM: Record<string, { head: ElMinExposure; torso: ElMinExposure }> = {
   long: { head: { points: 9600, inBand: 3299, inside: 0, maxDisplacementMm: 0 }, torso: { points: 9600, inBand: 25, inside: 0, maxDisplacementMm: 0 } },
   braid: { head: { points: 9600, inBand: 3566, inside: 0, maxDisplacementMm: 0 }, torso: { points: 9600, inBand: 0, inside: 0, maxDisplacementMm: 0 } },
