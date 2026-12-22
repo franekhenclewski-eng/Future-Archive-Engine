@@ -293,19 +293,30 @@ async function measureCmd(): Promise<void> {
 
 const DRESSED_TO_C10: Record<string, string> = { stand: 'stand', walk: 'walk', sit: 'sit', reach: 'reach', overhead: 'overhead', present: 'P0' };
 
-/** The rig export whose generated bind pose is the dressed export's body (same vertex count, within the export rounding). */
+/**
+ * The rig export whose generated bind pose is the dressed export's body (same vertex count, within the export rounding).
+ * An export that cannot be read (older than the format, cut short) belongs to some body of the output directory, not
+ * necessarily to this one: it is passed over, and named if no other export matches.
+ */
 function rigForBind(bind: number[]): { id: string; ex: RigExport } {
   const base = path.join(paths.output, '_deformation');
+  const unreadable: string[] = [];
   for (const id of fs.existsSync(base) ? fs.readdirSync(base).sort() : []) {
     if (!fs.existsSync(path.join(base, id, 'rig', 'rig.json'))) continue;
-    const ex = readRigExport(path.join(base, id, 'rig'));
+    let ex: RigExport;
+    try {
+      ex = readRigExport(path.join(base, id, 'rig'));
+    } catch {
+      unreadable.push(id);
+      continue;
+    }
     const b = ex.generated.bind;
     if (b.length !== bind.length) continue;
     let worst = 0;
     for (let i = 0; i < b.length; i++) worst = Math.max(worst, Math.abs(b[i] - bind[i]));
     if (worst < 2e-5) return { id, ex };
   }
-  throw new Error('no rig export matches this dressed body: export its character first');
+  throw new Error(`no rig export matches this dressed body: export its character first${unreadable.length ? ` (passed over, not readable: ${unreadable.join(', ')})` : ''}`);
 }
 
 interface RegistryPose {

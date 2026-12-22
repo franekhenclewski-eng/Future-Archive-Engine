@@ -4,6 +4,7 @@
  * that need a rig export of a generated body are in tests/deformation-c10.test.ts and are skipped where none exists
  * (CI).
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -608,6 +609,31 @@ describe('deformation engine: geometry and correctives', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('the garment gate looks past a stored export it cannot read, and names it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-deformation-'));
+    try {
+      // an export from before the format, in the way of the one a gate looks for: it sorts first and belongs to another body
+      fs.mkdirSync(path.join(dir, '_deformation', 'a-old', 'rig'), { recursive: true });
+      fs.writeFileSync(path.join(dir, '_deformation', 'a-old', 'rig', 'rig.json'), JSON.stringify({ request: 'a-old', generatorVersion: '1.5.0' }));
+      const dressed = path.join(dir, 'dressed.json');
+      const bind = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+      const body = { tris: [[0, 1, 2]], dom: ['root', 'root', 'root'], visible: [true, true, true], positions: { bind } };
+      fs.writeFileSync(
+        dressed,
+        JSON.stringify({ schema: 'fae.physics.dressed-poses/1', appearance: 'none', units: 'm', poses: ['bind'], pokeTolerance: 0.002, coverLateral: 0.01, body, items: {}, equipment: {} }),
+      );
+      const repo = path.join(import.meta.dirname, '..');
+      const r = spawnSync(path.join(repo, 'node_modules', '.bin', 'tsx'), [path.join(repo, 'src', 'cli', 'deformation.ts'), 'part2', dressed], {
+        encoding: 'utf8',
+        env: { ...process.env, FAE_OUTPUT_DIR: dir },
+      });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('no rig export matches this dressed body: export its character first (passed over, not readable: a-old)');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it('the jump probe splits a frame step into sub-steps, tests each corrective alone, and finds no change without correctives', () => {
     const rig = { ...twoBoneRig(), bones: ['pelvis.L', 'upperleg01.L'] };
