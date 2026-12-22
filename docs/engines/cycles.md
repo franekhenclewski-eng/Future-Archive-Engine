@@ -144,12 +144,15 @@ from `src/engines/character/measurements.json` (`npm run fae -- characters measu
 plan's heel-strike pitch, 14°), the MTP joint (head of `toe3-1`), ball, tip, half width, toe bones, toe limit (55°)
 and the sagittal envelopes of the foot and toe segments. The plan then marks the foot `measured`. A generated body has a
 record of its own, by character and body request: in the same file for the bodies that committed specs name, beside
-`body.blend` for any other (measured once, before the first shot that draws it). The front of the bent knee is measured too: `identity-knee.ts`
+`body.blend` for any other (measured in the stage `bodies`, before anything is drawn). The front of the bent knee is measured too: `identity-knee.ts`
 reads it from `model.glb` (the rigid guards on the shin bone, the trousers skinned to a kneeling leg), and
 `ensureIdentityAsset` adds it to the asset's `measurements.json` as `knee`, also for an asset built before, without Blender.
-It is not one of `IDENTITY_SOURCES`: a change of it changes no asset name. A record of another identity hash or one
-without the foot gives no measurement: the plan uses the procedural foot (`estimated`), and Blender's ±2 mm cross-check of the built rig against the contract geometry warns
-`leg-geometry-mismatch` / `foot-geometry-mismatch`.
+It is not one of `IDENTITY_SOURCES`: a change of it changes no asset name. The plan
+reads the record of the current build (`asset`, the name of the identity asset), beside the body or committed. A record of
+another build gives its numbers with the mark `estimated`; a record of another identity hash or one without the foot gives
+no measurement (`procedural-fallback`). The validator warns about both, `prepareCharacters` refuses to draw a cinematic
+body on them, this adapter adds a warning for a tool that does, and Blender's ±2 mm cross-check of the built rig against
+the contract geometry warns `leg-geometry-mismatch` / `foot-geometry-mismatch`.
 
 **Blender (`legs.py`).** Per sample: the armature object on the plan's pelvis (rotation heading + pelvis yaw about Z and
 the pelvis list; the rest hip centre on root + pelvis offset); the upper body from the acting library while standing
@@ -177,7 +180,10 @@ drawn tread that stay the same in every frame (`contact_probe.py`; a region that
 `cyclesFootContact` (`render-shot.ts`) feeds them, with the plan's points, contact schedule, floor and the number of
 frames of the shot, to `measureContact`: a frame that was not sampled is unmeasured, which fails. The shot writes
 `foot-contact.json` next to its frames, its record keeps the summary as `footContact` (QC's `foot-contact` check reads
-it) with the report's path relative to the output folder, and the shot warns when a P0 limit is exceeded (stance drift 5 mm,
+it) with the report's path relative to the output folder. The feet of a finished shot whose record is of older metrics are
+measured again from the report beside its frames (`measureKeptCyclesFeet`, no Blender and no browser); when that report is
+gone or of another render, the shot stays unmeasured and has to be rendered again (`--force=<shot>`). The shot warns, in the
+words of QC's `foot-contact` check, when a P0 limit is exceeded (stance drift 5 mm,
 penetration 2 mm, unintended stance lift 3 mm, IK foot-contact error 5 mm, discontinuities 0, unexplained lock loss 0) or a
 swinging foot is dragged over the floor by more than 5 mm.
 `FAE_CYCLES_BAKE_ONLY=1` (tests and measurements) builds, keys and bakes the feet without importing the set or

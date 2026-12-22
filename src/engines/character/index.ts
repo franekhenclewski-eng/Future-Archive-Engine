@@ -30,7 +30,18 @@ export {
 export { CONTACT_VALUES, contactValueText, footContactIssues, type ContactValue } from './contact-text.js';
 export type { ContactSchedule, ContactWindow } from './gait/types.js';
 /** Reference measurements of the cinematic identities (measurements.json) and the leg chain staging reads from them. */
-export { MEASUREMENTS_FILE, MeasurementsFile, ReferenceMeasurements, legChainFor, loadMeasurements, referenceMeasurements, staleMeasurements } from './measurements.js';
+export {
+  MEASUREMENTS_FILE,
+  MeasurementsFile,
+  ReferenceMeasurements,
+  bodyMeasurementsFile,
+  cinematicFootSource,
+  legChainFor,
+  loadMeasurements,
+  referenceMeasurements,
+  staleMeasurements,
+} from './measurements.js';
+export { IDENTITY_SOURCES, identityAssetBase, identityAssetName, identitySourceHash } from './identity-build.js';
 export { identityHash, stableJson, cinematicIdentities, cinematicIdentitiesJson, IDENTITIES_FILE, type CinematicIdentityRecord } from './identity.js';
 export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, REACH_LEAN, reachLean, reachLeanFactor, TORSO_PITCH_PER_LEAN, leanedShoulderOffset, type LegChain, type SeatedLegs } from './posture.js';
 export { measureFootContact, type FootSample, type FootContactResult } from './foot-contact.js';

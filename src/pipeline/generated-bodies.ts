@@ -8,8 +8,9 @@
  * refused (it is relative to the unproportioned reference and documents base-asset limits; DEFORMATION.md).
  *
  * A generated body in its costume has its own legs and soles, so it is measured as it is prepared (its identity asset:
- * reference-measurements.ts), unless the committed measurements hold it: the locomotion plan then stands on the foot
- * that is drawn. The measurement is `measurements.json` beside body.blend, where the character engine reads it.
+ * reference-measurements.ts), unless the committed measurements hold it for the current build: the locomotion plan then
+ * stands on the foot that is drawn. The measurement is `measurements.json` beside body.blend, where the character engine
+ * reads it.
  *
  * `inspectGeneratedBody` reads what exists (the report and body.blend) and generates nothing: the preflight checks use
  * it to say, before the render, whether a body will be generated or would be refused.
@@ -20,10 +21,10 @@ import type { ProductionSpec } from '../core/schema.js';
 import type { Logger } from '../core/logger.js';
 import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
-import { castCharacter, generatedBodyRef, type GeneratedBodyRef } from '../engines/character/index.js';
-import { findBlender, identityAssetName } from '../engines/cycles/index.js';
+import { bodyMeasurementsFile, castCharacter, generatedBodyRef, type GeneratedBodyRef } from '../engines/character/index.js';
+import { findBlender, identityAsset, identityAssetName, identityAssetReady } from '../engines/cycles/index.js';
 import { generateBody, type GenerationReport } from './body-generation.js';
-import { MEASUREMENTS_FILE, measure, staleMeasurements, writeMeasurements } from './reference-measurements.js';
+import { loadMeasurements, measure, staleMeasurements, writeMeasurements, type MeasurementsFile } from './reference-measurements.js';
 
 /** What exists of one cast member's generated body, without generating anything. */
 export interface GeneratedBodyInspection {
@@ -31,7 +32,7 @@ export interface GeneratedBodyInspection {
   /** the character spec file (cast[].body) */
   spec: string;
   ref: GeneratedBodyRef;
-  /** `ready`: body.blend and its report exist; `to-generate`: either is missing (generated at the render stage) */
+  /** `ready`: body.blend and its report exist; `to-generate`: either is missing (generated in stage bodies) */
   state: 'ready' | 'to-generate';
   /** the report, when it exists */
   report?: GenerationReport;
@@ -67,17 +68,32 @@ export function inspectGeneratedBody(member: { id: string; body: string }): Gene
   };
 }
 
-/** Measure the legs and the foot of one cast member's generated body, unless they are measured on the current build. */
+/**
+ * Measure the legs and the foot of one cast member's generated body, unless they are measured on the current build: in the
+ * committed file, or beside the body. The build is Blender's only when its asset is not there yet; its measurements need
+ * no Blender.
+ */
 async function ensureMeasured(spec: ProductionSpec, castId: string, ref: GeneratedBodyRef, log?: Logger): Promise<void> {
   const def = castCharacter(spec, castId);
-  if (!def || !staleMeasurements(identityAssetName, undefined, [def]).length) return;
+  const file = bodyMeasurementsFile(ref.blend);
+  const stale = (m?: MeasurementsFile) => staleMeasurements(identityAssetName, m, [def!]).length > 0;
+  if (!def || !stale() || !stale(readable(file))) return;
   const blender = findBlender(loadRenderConfig()).install;
-  if (!blender) {
-    log?.warn('generated body not measured (no usable Blender): its locomotion is planned on the procedural foot', { cast: castId, spec: ref.spec });
+  if (!blender && !identityAssetReady(identityAsset(def))) {
+    log?.warn('generated body not measured (no usable Blender): its locomotion is planned on an estimated foot', { cast: castId, spec: ref.spec });
     return;
   }
-  writeMeasurements(path.join(ref.dir, path.basename(MEASUREMENTS_FILE)), await measure([def], blender.path, log));
+  writeMeasurements(file, await measure([def], blender?.path ?? '', log));
   log?.info('generated body measured', { cast: castId, spec: ref.spec });
+}
+
+/** The measurements beside a body, empty when there are none or the file cannot be read (it is then written again). */
+function readable(file: string): MeasurementsFile {
+  try {
+    return loadMeasurements(file);
+  } catch {
+    return { $comment: '', schema: 1, pose: '', characters: {}, generated: {} };
+  }
 }
 
 export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger): Promise<GeneratedBodyRef[]> {

@@ -386,6 +386,10 @@ export async function renderShotCycles(opts: {
       outputDir: outDir(spec.id).base,
     });
     footContact = measured.summary;
+    // the pipeline never gets here with one (character-production.ts); a command line tool can
+    for (const [cast, p] of Object.entries(built.plans.plans))
+      if (p.drawers.identity.foot.source !== 'measured')
+        report.warnings.push(`${cast}: the locomotion plan has no measured foot of the build that Blender drew (${p.drawers.identity.foot.source}): run \`npm run fae -- characters measure\``);
     const warning = footContactWarning(footContact);
     if (warning) report.warnings.push(warning);
     const line = CONTACT_VALUES.map((v) => `${v.name} ${contactValueText(v.of(measured.summary), v.unit, v.limit)}`).join(', ');

@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '../src/core/logger.js';
 import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
@@ -213,7 +214,7 @@ describe('a generated body has its own measured foot', () => {
       const library: CharacterDef = { ...lib, cinematic };
       const body: CharacterDef = { ...lib, cinematic: { ...cinematic, generated: { ...generated!, requestHash: 'ffffffffffffffff', blend: path.join(dir, 'body.blend') } } };
       expect(measuredLegFor(body)).toBeNull(); // never measured: the procedural foot
-      const record = structuredClone(loadMeasurements().characters[lib.id]);
+      const record = { ...structuredClone(loadMeasurements().characters[lib.id]), asset: identityAssetName(body) };
       record.metres.foot!.ankleSole = 0.123;
       fs.writeFileSync(path.join(dir, 'measurements.json'), JSON.stringify({ $comment: '', schema: 1, pose: 'P0', characters: {}, generated: { [`${lib.id}-gen-ffffffffffffffff`]: record } }));
       expect(measuredLegFor(body)!.foot!.ankle).toBe(0.123);
@@ -221,6 +222,80 @@ describe('a generated body has its own measured foot', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the record of the build that is drawn is the one the plan stands on', () => {
+  const spec = parseProductionSpec(testbed('testbed-generated-body'));
+  const i = spec.shots.findIndex((s) => s.characters.some((c) => c.cast === 'operator'));
+  let out: string;
+  beforeEach(() => {
+    out = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-measured-build-'));
+    vi.stubEnv('FAE_OUTPUT_DIR', out);
+  });
+  afterEach(() => {
+    vi.doUnmock('node:fs');
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    fs.rmSync(out, { recursive: true, force: true });
+  });
+  /** the engine as it reads the committed file after its builder changed: every record is of the build before */
+  const afterAnEditOfTheBuilder = async () => {
+    await withMeasurements((f) => {
+      for (const r of [...Object.values(f.characters), ...Object.values(f.generated)]) r.asset = r.asset.replace(/[0-9a-f]{12}$/, 'feedfacecafe');
+    });
+    const engine = await import('../src/engines/character/index.js');
+    const { validateSpec } = await import('../src/engines/story/index.js');
+    const { prepareCharacters } = await import('../src/pipeline/character-production.js');
+    const said = (s: ProductionSpec) => validateSpec(s).flatMap((x) => (/only estimated/.test(x.message) ? [x.message] : []));
+    return { ...engine, said, prepareCharacters };
+  };
+
+  it('a body measured again beside it is preferred to the committed record of an older build', async () => {
+    const { castCharacter, planShot, identityAssetName, loadMeasurements, staleMeasurements, said } = await afterAnEditOfTheBuilder();
+    const def = castCharacter(spec, 'operator')!;
+    const g = def.cinematic!.generated!;
+    const key = `${def.id}-gen-${g.requestHash}`;
+    const committed = loadMeasurements().generated[key];
+    const foot = () => planShot(spec, i).plans.operator.drawers.identity.foot;
+    // the old build's foot is the best there is, and it is not called measured
+    expect(foot()).toMatchObject({ source: 'estimated', ankle: committed.metres.foot!.ankleSole });
+    expect(said(spec)).toContainEqual(expect.stringMatching(/^cast "operator": .* \(measured on another build of the character than the one that is drawn\): a run makes and measures the body/));
+
+    const beside = path.join(path.dirname(path.resolve(paths.root, g.blend)), 'measurements.json');
+    fs.mkdirSync(path.dirname(beside), { recursive: true });
+    const fresh = structuredClone(committed);
+    fresh.asset = identityAssetName(def);
+    fresh.metres.foot!.ankleSole += 0.004;
+    fs.writeFileSync(beside, JSON.stringify({ $comment: '', schema: 1, pose: 'P0', characters: {}, generated: { [key]: fresh } }));
+    expect(foot()).toMatchObject({ source: 'measured', ankle: fresh.metres.foot!.ankleSole });
+    expect(said(spec).filter((m) => m.startsWith('cast "operator"'))).toEqual([]);
+    // what this machine measured does not answer for the committed file
+    expect(staleMeasurements(identityAssetName, undefined, [def])).toEqual([expect.stringContaining(`measured on ${committed.asset}, the current build is ${fresh.asset}`)]);
+
+    // a file that cannot be read is no measurement (the next run writes it again)
+    fs.writeFileSync(beside, '{ "schema": 1, ');
+    expect(foot()).toMatchObject({ source: 'estimated', ankle: committed.metres.foot!.ankleSole });
+  });
+
+  it('a library character of an older build: the plan says "estimated", the validator what to run, and no run draws its body', async () => {
+    const { planShot, said, prepareCharacters } = await afterAnEditOfTheBuilder();
+    const film = parseProductionSpec(tablet);
+    const S = film.shots.find((s) => s.characters.some((c) => c.cast === 'operator'))!;
+    expect(planShot(film, film.shots.indexOf(S)).plans.operator.drawers.identity.foot).toMatchObject({
+      source: 'estimated',
+      ankle: loadMeasurements().characters['operator-ops11'].metres.foot!.ankleSole,
+    });
+    expect(said(film)).toContainEqual(
+      'cast "operator": the foot of "operator-ops11" is only estimated here (measured on another build of the character than the one that is drawn): run `npm run fae -- characters measure` (needs Blender); until then no run draws its cinematic body',
+    );
+    const prepare = (backend: 'cycles' | 'threejs') =>
+      prepareCharacters(film, { only: [S.id], backends: { shots: { [S.id]: { backend } } }, env: { FAE_CINEMATIC_IDENTITIES: '0' }, log: new Logger('test', { quiet: true }) });
+    // Cycles draws the body: refused before Blender starts, with what to do; the procedural figure has its own boot
+    await expect(prepare('cycles')).rejects.toThrow(
+      `cast "operator" cast[].character: the foot of "operator-ops11" was measured on another build of it than the one that is drawn (drawn from its cinematic body in ${S.id}). Remedy: npm run fae -- characters measure`,
+    );
+    expect((await prepare('threejs')).record.refusals).toEqual([]);
   });
 });
 

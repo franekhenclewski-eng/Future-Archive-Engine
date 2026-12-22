@@ -13,7 +13,7 @@ import { loadSeriesConfig } from '../../core/config.js';
 import type { CharacterAction, PointRef, ProductionSpec, ShotSpec } from '../../core/schema.js';
 import { buildTimeline } from '../../core/timeline.js';
 import { environments, props as propCatalog, resolveTarget, POST_CONTROLS, QUALITY, type QualityName } from '../render/index.js';
-import { castAppearanceIssues, castBodyIssues, characters } from '../character/index.js';
+import { castAppearanceIssues, castBodyIssues, castCharacter, characters, cinematicFootSource } from '../character/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { critiqueSpec } from './critique.js';
 import { soundPictureIssues } from './sound-picture.js';
@@ -71,6 +71,23 @@ export function deliveryIssues(spec: Pick<ProductionSpec, 'id' | 'delivery'>, fi
   if (outputs.includes('hevc@1.0.0')) err('delivery.outputs "hevc@1.0.0" is refused, pending owner decision P6-O1');
   if (d.poster && !(d.poster.at < filmSeconds)) err(`delivery.poster.at ${d.poster.at} s is not inside the film (${filmSeconds.toFixed(2)} s long)`);
   return issues;
+}
+
+/**
+ * The cast members whose steps are planned on an estimated foot: the cinematic body they are drawn from was not measured
+ * on its current build. The measured foot can take a walk that passes here out of the rules, so the report says it.
+ */
+function estimatedFeet(spec: ProductionSpec): string[] {
+  if (locomotionModeFor(spec.id) !== 'plan') return [];
+  return spec.cast.flatMap((m) => {
+    const source = cinematicFootSource(castCharacter(spec, m.id)!);
+    if (!source || source === 'measured' || !spec.shots.some((s) => s.characters.some((c) => c.cast === m.id))) return [];
+    const estimate = source === 'estimated' ? 'measured on another build of the character than the one that is drawn' : 'never measured';
+    const [foot, remedy] = m.body
+      ? [`its generated body ${m.body}`, 'a run makes and measures the body, then checks the steps of this cast member again on its own foot']
+      : [`"${m.character}"`, 'run `npm run fae -- characters measure` (needs Blender); until then no run draws its cinematic body'];
+    return [`cast "${m.id}": the foot of ${foot} is only estimated here (${estimate}): ${remedy}`];
+  });
 }
 
 export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName } = {}): Issue[] {
@@ -296,7 +313,10 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
   issues.push(...groundIssues(spec));
   // locomotion 2.0.0: every shot that is otherwise renderable is planned as rendering plans it (notes are for reports)
   const blocked = new Set(issues.filter((i) => i.severity === 'error').map((i) => i.shot ?? '*'));
-  if (!blocked.has('*')) issues.push(...locomotionIssues(spec, { skip: blocked }).filter((i): i is Issue => i.severity !== 'note'));
+  if (!blocked.has('*')) {
+    issues.push(...locomotionIssues(spec, { skip: blocked }).filter((i): i is Issue => i.severity !== 'note'));
+    estimatedFeet(spec).forEach((m) => warn(m));
+  }
 
   // ---------------------------------------------------------------- look library (src/core/look): references, ARCHIVE protection
   const looks = lookIssues(spec.id, spec.look, spec.shots);

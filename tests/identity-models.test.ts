@@ -14,7 +14,7 @@ import { Logger } from '../src/core/logger.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import { ASSET_PREFIX, buildPayload, resolveServedFile } from '../src/engines/render/host/render-shot.js';
 import { characters } from '../src/engines/character/index.js';
-import { IDENTITY_SOURCES, identityAsset, identityAssetName, identitySourceHash, pruneSuperseded, staleIdentityAssets } from '../src/engines/cycles/index.js';
+import { IDENTITY_SOURCES, blenderForRole, identityAsset, identityAssetName, identitySourceHash, pruneSuperseded, staleIdentityAssets } from '../src/engines/cycles/index.js';
 import { PY_DIR } from '../src/engines/cycles/blender.js';
 import { cinematicCast, prepareIdentityModels, shotModels } from '../src/pipeline/identity-models.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
@@ -80,6 +80,7 @@ describe('identity models: asset naming and cache key', () => {
     const h = identitySourceHash();
     expect(h).toMatch(/^[0-9a-f]{12}$/);
     expect(identitySourceHash()).toBe(h);
+    expect(identitySourceHash(blenderForRole('production').version)).toBe(h); // the pin as the Blender environment reads it
     // regression: the production Blender was not part of the key, so moving the role would have reused old models
     expect(identitySourceHash('4.5.17')).not.toBe(identitySourceHash('5.0.1'));
     expect(identityAssetName(def, 'abc')).toMatch(/^operator-ops11-[0-9a-f]+-abc$/);

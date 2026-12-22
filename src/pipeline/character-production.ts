@@ -5,7 +5,8 @@
  *
  *  - `inspectCharacters` reads only: what exists on disk, what would be generated, what is refused, what each renderer
  *    would draw and what it would stand in for. Nothing is generated, built or written.
- *  - `prepareCharacters` refuses what the validator and the rig check refuse, then does what the render stage did
+ *  - `prepareCharacters` refuses what the validator and the rig check refuse, and a cinematic body that would be drawn on a
+ *    foot that was not measured on its current build (`footRefusal`), then does what the render stage did
  *    before it called it, with the same functions in the same order (`ensureGeneratedBodies` when the cast has a
  *    generated body, `prepareIdentityModels` when a shot of the run is drawn by a backend that draws the shared models:
  *    Three.js), and returns the contracts with the `models` the render stage passes on. It re-implements none of them.
@@ -29,7 +30,7 @@ import { paths } from '../core/paths.js';
 import type { GateRecord } from '../core/generation/artifact.js';
 import { Logger } from '../core/logger.js';
 import { PROTECTED_PRODUCTIONS } from '../core/delivery.js';
-import { locomotionLabel } from '../core/locomotion-pin.js';
+import { locomotionLabel, locomotionModeFor } from '../core/locomotion-pin.js';
 import { cinematicIdentitiesEnabled, cyclesEnabled, loadRenderConfig, type RenderBackendName } from '../core/config.js';
 import {
   PRODUCTION_RENDERERS_DRAW_APPEARANCE,
@@ -40,6 +41,7 @@ import {
   castCharacter,
   characterContract,
   characters,
+  cinematicFootSource,
   generatedBodyRef,
   loadLookApprovals,
   lookApprovalKey,
@@ -203,8 +205,12 @@ export class CharacterPreparationError extends PermanentError {
 
 /** The remedy for a refusal, by field and by the reason the refusing function gave. */
 const REMEDIES: Record<CharacterRefusal['field'], Array<[RegExp, string]>> = {
-  'cast[].character': [[/./, 'cast a character of the library (src/engines/character/characters.ts)']],
+  'cast[].character': [
+    [/^the foot of /, 'npm run fae -- characters measure (needs Blender), then commit src/engines/character/measurements.json'],
+    [/./, 'cast a character of the library (src/engines/character/characters.ts)'],
+  ],
   'cast[].body': [
+    [/^the foot of /, 'start the run again: it measures the body on the current build'],
     [/is a protected production/, 'remove cast[].body: ARCHIVE 001–003 keep the bodies they were approved with (a generated body belongs in a new production or a testbed)'],
     [/has no cinematic build/, 'cast a library character that has a cinematic build (src/engines/character/characters.ts), or remove cast[].body'],
     [/^stature /, "use a character spec whose stature equals the library character's height within 5 mm, or cast a library character of that height"],
@@ -257,6 +263,21 @@ interface Facts {
   models: Record<string, string>;
   /** cast id → why prepareIdentityModels left it procedural (prepare), or the predicted reason (inspect) */
   skipped: Record<string, string>;
+  /** the generated bodies are made and measured (the end of a preparation): what their foot is now is what is drawn */
+  bodiesReady?: true;
+}
+
+/**
+ * Why the feet of a drawn cinematic body cannot stand on the locomotion plan: the plan's foot is not measured on the build
+ * that is drawn (character measurements.ts), so the boot would hover and slide. Undefined when it is, and in a production
+ * pinned to legacy locomotion, which has no plan.
+ */
+function footRefusal(spec: ProductionSpec, m: CastMember, drawn: CharacterDef, shots: readonly string[]): CharacterRefusal | undefined {
+  const source = cinematicFootSource(drawn);
+  if (!shots.length || !source || source === 'measured' || locomotionModeFor(spec.id) !== 'plan') return undefined;
+  const of = m.body ? `the generated body ${m.body}` : `"${drawn.id}"`;
+  const why = source === 'estimated' ? 'was measured on another build of it than the one that is drawn' : 'was never measured';
+  return refusal(m.id, m.body ? 'cast[].body' : 'cast[].character', `the foot of ${of} ${why} (drawn from its cinematic body in ${shots.join(', ')})`);
 }
 
 /** The parts both modes share: the run's shots and backends, the rig source, the switches. */
@@ -392,6 +413,10 @@ function contractsOf(spec: ProductionSpec, run: Run, facts: Facts): { contracts:
     const cinematic = !!library.cinematic;
     const model = cinematic ? identityAsset(drawn) : undefined;
     const usesModel = (shot: string) => run.backendOf(shot).backend === 'threejs' && !!facts.models[m.id];
+    // an inspection does not know whether Blender can build a missing model (Three.js then draws the procedural figure)
+    const fromBuild = members.filter((s) => run.backendOf(s.id).backend === 'cycles' || (usesModel(s.id) && (facts.mode === 'prepare' || identityAssetReady(model!)))).map((s) => s.id);
+    const foot = !m.body || facts.bodiesReady ? footRefusal(spec, m, drawn, fromBuild) : undefined;
+    if (foot) issues.push(foot);
     const threejsShots = members.filter((s) => run.backendOf(s.id).backend === 'threejs').map((s) => s.id);
     const substitutions: Substitution[] = [];
     for (const s of members) {
@@ -570,7 +595,7 @@ export async function prepareCharacters(spec: ProductionSpec, opts: CharacterPre
       throw e;
     }
   const { models, skipped } = run.needModels ? await prepareIdentityModels(spec, log, run.env) : { models: {}, skipped: {} };
-  const prep = preparation(spec, opts, run, { mode: 'prepare', bodies: inspectBodies(spec), models, skipped });
+  const prep = preparation(spec, opts, run, { mode: 'prepare', bodies: inspectBodies(spec), models, skipped, bodiesReady: true });
   if (prep.record.refusals.length) throw new CharacterPreparationError(spec.id, prep.record.refusals);
   return prep;
 }

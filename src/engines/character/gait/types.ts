@@ -70,6 +70,10 @@ export interface FootGeometry {
   toeLimit: number;
   /** sagittal outline of the drawn foot: the foot segment (behind the MTP) and the toe segment */
   envelope: { foot: Array<[number, number]>; toe: Array<[number, number]> };
+  /**
+   * `measured` on the identity build that is drawn, `estimated` (measured on another build, or the procedural boot at the
+   * measured ankle height) or, never measured, `procedural-fallback`; `procedural` is the Three.js figure's own boot
+   */
   source: 'procedural' | 'measured' | 'estimated' | 'procedural-fallback';
 }
 
