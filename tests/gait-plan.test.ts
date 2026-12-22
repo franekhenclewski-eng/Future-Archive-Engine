@@ -10,7 +10,7 @@ import { characters } from '../src/engines/character/characters.js';
 import { measureFootContact, type ContactReport } from '../src/engines/character/contact-metrics.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { hipTwist } from '../src/engines/character/gait/heading.js';
-import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
+import { ACTION_BLEND, turnPairTime } from '../src/engines/character/gait/params.js';
 import {
   GRID_DT,
   PLAN_WALK,
@@ -287,8 +287,9 @@ describe('the hips and the feet in a turn (K10)', () => {
   /** Largest angle (degrees) between the root heading and a planted footprint, for each leg on its own. */
   const twist = (plan: CharacterPlan): number => {
     let worst = 0;
-    for (let k = 0; k * GRID_DT <= plan.horizon; k++) {
-      const t = k * GRID_DT;
+    const times = plan.stances.flatMap((s) => [s.hs, s.to]).filter((t) => t >= 0 && t <= plan.horizon);
+    for (let k = 0; k * GRID_DT <= plan.horizon; k++) times.push(k * GRID_DT);
+    for (const t of times) {
       const h = rootAt(plan, t).heading;
       for (const s of plan.stances) if (s.hs <= t && t <= s.to) worst = Math.max(worst, Math.abs(wrapA(h - s.footprint.yaw)) / DEG);
     }
@@ -390,6 +391,38 @@ describe('the hips and the feet in a turn (K10)', () => {
     expect(synthetic(standing('turn', 50)).issues).toEqual([]);
   });
 
+  // regression: the closing feet were opened 30 degrees toward a turn up to 1.2 s ahead, and a turn over opened feet had
+  // to start away from them: 12 small steps over 6 s instead of 4 steps over 1.8 s
+  it('a turn after a walk takes at most one pair of steps more than the same turn from standing', () => {
+    const settled = (plan: CharacterPlan, deg: number, from: number) => {
+      let t = plan.horizon;
+      while (t > from && Math.abs(wrapA(rootAt(plan, t).heading - deg * DEG)) < 2 * DEG) t -= 0.01;
+      return t - from;
+    };
+    const steps = (plan: CharacterPlan) => plan.stances.filter((s) => s.kind === 'turn').length;
+    const L = synthetic(standing('stare', 90)).body.legLength;
+    const pair = turnPairTime(L, PLAN_WALK) + 0.1;
+    for (const deg of [90, 135]) {
+      const still = synthetic(standing('stare', deg));
+      for (const speed of [0.5, 1])
+        for (const lead of [0, 0.3, 0.6, 1, 1.4]) {
+          const start = 0.5 + 1.2 / speed + lead;
+          const plan = synthetic({
+            actions: [
+              { clip: 'walk', start: 0.5, speed, path: [[0, 0, 1.2]] },
+              { clip: 'stare', start, target: toward(deg, 1.2) },
+            ],
+            horizon: 20,
+          });
+          const name = `${deg}° ${lead} s after a walk at ${speed} m/s`;
+          expect(steps(plan), name).toBeLessThanOrEqual(steps(still) + 2);
+          expect(settled(plan, deg, start), name).toBeLessThan(settled(still, deg, 0.5) + pair);
+          expect(twist(plan), name).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+          expect(plan.issues.filter((i) => i.code === 'hip-twist')).toEqual([]);
+        }
+    }
+  });
+
   it('a turn inside the hip range keeps the authored heading and the feet stand still', () => {
     const plan = synthetic(standing('stare', 15));
     expect(plan.stances.every((s) => s.kind === 'stand')).toBe(true);
@@ -408,6 +441,15 @@ describe('the hips and the feet in a turn (K10)', () => {
     expect(from(0, L0.to, 40)).toBeCloseTo(40, 6);
     expect(from(L1.hs, 6, 40)).toBeCloseTo(L1.footprint.yaw / DEG - 40, 6);
     expect(from(L0.to + GRID_DT, L1.hs - GRID_DT, 40)).toBe(0);
+    // also at the exact landing and lift, which lie between grid instants: a heading that turns away from there on
+    const off = (at: number) => Math.abs(at / GRID_DT - Math.round(at / GRID_DT));
+    expect(off(L1.hs)).toBeGreaterThan(0.01);
+    expect(off(L0.to)).toBeGreaterThan(0.01);
+    const landing = hipTwist([L1], (t) => L1.footprint.yaw + (36 - 200 * (t - L1.hs)) * DEG, 0, L1.hs + 0.1);
+    expect(landing.angle / DEG).toBeCloseTo(36, 6);
+    expect(landing.t).toBe(L1.hs);
+    const lift = hipTwist([L0], (t) => L0.footprint.yaw + (36 - 200 * Math.abs(L0.to - t)) * DEG, L0.to - 0.1, 6);
+    expect(lift.angle / DEG).toBeCloseTo(36, 6);
   });
 });
 

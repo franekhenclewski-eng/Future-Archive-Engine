@@ -62,19 +62,23 @@ export interface Twist {
   t: number;
 }
 
-/** The largest hip twist of a planted leg over [t0, t1]. */
+/** The largest hip twist of a planted leg over [t0, t1]: on the grid, and at the exact start and end of each stance. */
 export function hipTwist(stances: readonly Stance[], heading: (t: number) => number, t0: number, t1: number): Twist {
   const out: Twist = { angle: 0, t: t0 };
   for (const s of stances) {
     const from = Math.max(t0, s.hs);
     const to = Math.min(t1, s.to);
-    for (let k = Math.ceil(from / GRID_DT); k * GRID_DT <= to; k++) {
-      const a = Math.abs(wrap(heading(k * GRID_DT) - s.footprint.yaw));
+    if (from > to) continue;
+    const see = (t: number) => {
+      const a = Math.abs(wrap(heading(t) - s.footprint.yaw));
       if (a > out.angle) {
         out.angle = a;
-        out.t = k * GRID_DT;
+        out.t = t;
       }
-    }
+    };
+    see(from);
+    for (let k = Math.ceil(from / GRID_DT); k * GRID_DT <= to; k++) see(k * GRID_DT);
+    see(to);
   }
   return out;
 }

@@ -321,6 +321,8 @@ function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
 const MAX_BLEND = 2.5;
 const BLEND_STEP = 1.15;
 const CLOSING_TURN = 2 * PLAN_WALK.maxTurnWalking * DEG;
+/** The closing feet open toward a target when its action starts at most this long after the root rests (s). */
+const CLOSING_AHEAD = 0.5;
 /** The closing feet are flat about this long after the root rests (s). */
 const CLOSING_TIME = 0.2;
 
@@ -399,12 +401,14 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
   let heading = base;
   if (leg.last) {
     // the facing turn of the last FACING_LEAD seconds, scaled to what the closing steps can take
-    const faced = facing(input, turning, base, gate, (t) => rootOf(d, t));
+    const root = (t: number) => rootOf(d, t);
+    const soon = turning.filter((a) => a.start <= tRest + CLOSING_AHEAD);
+    const faced = facing(input, soon, base, gate, root);
     let most = 0;
     for (let t = Math.max(gate, tGo); t <= tFree; t += 1 / 60) most = Math.max(most, Math.abs(faced(t) - base(t)));
     const share = most > closing ? closing / most : 1;
     heading = share === 1 ? faced : (t) => base(t) + (faced(t) - base(t)) * share;
-    ws.demand = faced;
+    ws.demand = facing(input, turning, base, gate, root);
   }
   d.heading.push({ t0: tGo, fn: heading });
   const finalYaw = headingOf(d, tFree);
