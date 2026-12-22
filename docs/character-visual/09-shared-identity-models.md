@@ -395,7 +395,8 @@ P0 = the Three.js rig's rest pose: standing, arms straight down, palms towards t
 straight. `npm run fae -- characters measure` builds (or reuses) the identity assets and writes
 `src/engines/character/measurements.json` (committed): height, shoulder height/half-width/forward offset, upper
 arm, forearm, hand, reach to the index tip, hip height and half-width, thigh, shin, knee and ankle heights, eye
-height, the foot of the locomotion plan and the front of the bent knee. `fae characters check` reports measurements whose asset hash no longer matches (stale). Consumers: the
+height, the foot of the locomotion plan with the sole vertices that its measurement follows, the front of the bent knee and
+the direction of the knee. `fae characters check` reports measurements whose asset hash no longer matches (stale). Consumers: the
 staging/reach validator (`measuredBody`, `legChain`), the seated posture (§9.4); animation and composition tools
 can read the same file (`referenceMeasurements(def)`).
 
