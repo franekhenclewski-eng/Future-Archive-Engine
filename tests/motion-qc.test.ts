@@ -73,11 +73,13 @@ describe('motion QC thresholds', () => {
   it('documents every threshold and marks the provisional ones', () => {
     for (const k of Object.keys(MOTION_QC_THRESHOLDS)) expect(MOTION_QC_THRESHOLD_NOTES[k as keyof typeof MOTION_QC_THRESHOLDS]?.note.length).toBeGreaterThan(10);
     expect(Object.keys(MOTION_QC_THRESHOLD_NOTES).sort()).toEqual(Object.keys(MOTION_QC_THRESHOLDS).sort());
-    expect(MOTION_QC_PROVISIONAL).toContain('slideWarnMm');
-    expect(MOTION_QC_PROVISIONAL).not.toContain('attachmentErrorMm');
+    // what captured walking and running cannot judge: depth in the floor, reaching, touching and objects
+    expect([...MOTION_QC_PROVISIONAL].sort()).toEqual(['contactSkinMm', 'contactToleranceMm', 'objectStillMm', 'penetrationErrorMm', 'penetrationWarnMm', 'supportToleranceMm']);
     expect(MOTION_QC_THRESHOLDS).toMatchObject({
       slideWarnMm: 2,
       slideErrorMm: 5,
+      driftWarnMm: 10,
+      driftErrorMm: 25,
       penetrationWarnMm: 5,
       penetrationErrorMm: 10,
       limitWarnDeg: 2,

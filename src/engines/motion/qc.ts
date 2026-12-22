@@ -144,25 +144,36 @@ export const MOTION_QC_THRESHOLDS: Readonly<MotionQcThresholds> = {
   supportToleranceMm: 5,
 };
 
-/** What each threshold rests on, and whether it is provisional (a starting value not yet calibrated on reference motion). */
+/**
+ * What each threshold rests on, and whether it is provisional (a starting value that no reference motion has judged).
+ * "Captured" below is plain walking and running of one person from 100STYLE (docs/motion/README.md, "Thresholds against
+ * motion capture": the data, the method and the full table). No threshold was relaxed for it: where captured motion
+ * itself crosses one, the threshold is stricter than a capture and stays.
+ */
 export const MOTION_QC_THRESHOLD_NOTES: Readonly<Record<keyof MotionQcThresholds, { provisional: boolean; note: string }>> = {
-  slideWarnMm: { provisional: true, note: 'starting value: 2 mm/frame (6 cm/s at 30 fps) of a loaded pivot is the first visible skate' },
-  slideErrorMm: { provisional: true, note: 'starting value: 5 mm/frame (15 cm/s at 30 fps) reads as a foot skating' },
-  driftWarnMm: { provisional: true, note: 'starting value: a planted pivot 1 cm from its lock' },
-  driftErrorMm: { provisional: true, note: 'starting value: 2.5 cm, a visibly moved or lifted planted foot' },
-  penetrationWarnMm: { provisional: true, note: 'starting value: about the sole thickness a shoe hides' },
-  penetrationErrorMm: { provisional: true, note: 'starting value: a foot visibly in the floor' },
+  slideWarnMm: { provisional: false, note: '2 mm/frame (6 cm/s at 30 fps) of a loaded pivot is the first visible skate; captured walking: median 0.2, 21 % of the contact frames above 2' },
+  slideErrorMm: { provisional: false, note: '5 mm/frame (15 cm/s at 30 fps) reads as a foot skating; captured walking: 95th percentile 5.9, 8 % of the contact frames above 5' },
+  driftWarnMm: { provisional: false, note: 'a planted pivot 1 cm from its lock; captured walking: 95th percentile 13.7 mm, 11 % of the contact frames above 10' },
+  driftErrorMm: { provisional: false, note: '2.5 cm, a visibly moved or lifted planted foot; captured walking: 99th percentile 29.0 mm, 1.2 % of the contact frames above 25' },
+  penetrationWarnMm: {
+    provisional: true,
+    note: 'starting value: about the sole thickness a shoe hides; a capture cannot judge it (a real foot does not enter the floor: the depth it shows is its own error)',
+  },
+  penetrationErrorMm: { provisional: true, note: 'starting value: a foot visibly in the floor; not judged by a capture, as above' },
   limitWarnDeg: { provisional: false, note: 'the anatomy model tolerance (anatomy.ts LIMIT_TOLERANCE_DEG) over the AAOS ranges' },
-  limitErrorDeg: { provisional: true, note: 'starting value: 8° beyond a healthy adult range of motion' },
-  popRatio: { provisional: true, note: 'starting value: a change three times its neighbourhood is a spike, not motion' },
-  popMinDeg: { provisional: true, note: 'starting value: below 12° per frame a spike is too small to read as a pop' },
-  popNeighbours: { provisional: true, note: 'two changes on each side: a single-frame spike shows as two large changes, so the median of four stays robust' },
-  rootSpeedErrorMps: { provisional: true, note: 'starting value: above the engine’s run (Froude 0.6 ≈ 2.3 m/s for a 0.9 m leg) with margin; a sprint is faster' },
-  contactToleranceMm: { provisional: true, note: 'the default gap of a geometric contact when its span gives no tolerance' },
-  contactSkinMm: { provisional: true, note: 'estimates of the flesh between the skeletal point and the skin: palm ≈ 15 mm, fingertip ≈ 6 mm; sole points are on the skin' },
+  limitErrorDeg: { provisional: false, note: '8° beyond a healthy adult range of motion; captured walking keeps knee and ankle inside the ranges, captured running passes the ankle one by 14.5°' },
+  popRatio: { provisional: false, note: 'a change three times its neighbourhood is a spike, not motion; with popMinDeg it still fires 67 times in 119 s of captured walking, mostly on the toes' },
+  popMinDeg: {
+    provisional: false,
+    note: 'below 12° per frame a spike is too small to read as a pop; the largest change in captured walking is 12.5° at the knee, 12.8° at the ankle and 27.6° at the toes',
+  },
+  popNeighbours: { provisional: false, note: 'two changes on each side: a single-frame spike shows as two large changes, so the median of four stays robust' },
+  rootSpeedErrorMps: { provisional: false, note: 'above the engine’s run (Froude 0.6 ≈ 2.3 m/s for a 0.9 m leg) and captured running (at most 2.24 m/s) with margin; a sprint is faster' },
+  contactToleranceMm: { provisional: true, note: 'the default gap of a geometric contact when its span gives no tolerance; the captures hold no reach or touch' },
+  contactSkinMm: { provisional: true, note: 'estimates of the flesh between the skeletal point and the skin: palm ≈ 15 mm, fingertip ≈ 6 mm; sole points are on the skin; not measured on people' },
   attachmentErrorMm: { provisional: false, note: 'a kinematic attachment is exact up to floating point; 1 mm leaves room for exported precision' },
-  objectStillMm: { provisional: true, note: 'below this a corner displacement is numerical noise, not motion' },
-  supportToleranceMm: { provisional: true, note: 'starting value: a resting object within 5 mm of its support' },
+  objectStillMm: { provisional: true, note: 'below this a corner displacement is numerical noise, not motion; the captures hold no objects' },
+  supportToleranceMm: { provisional: true, note: 'starting value: a resting object within 5 mm of its support; the captures hold no objects' },
 };
 
 export const MOTION_QC_PROVISIONAL: readonly (keyof MotionQcThresholds)[] = (Object.keys(MOTION_QC_THRESHOLD_NOTES) as Array<keyof MotionQcThresholds>).filter(
