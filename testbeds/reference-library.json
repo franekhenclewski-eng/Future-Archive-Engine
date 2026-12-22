@@ -188,13 +188,13 @@
     },
     {
       "id": "volumetric-corridor",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S04",
       "covers": ["corridor", "dark", "deep-atmosphere"],
       "renderers": ["threejs", "cycles"],
       "kind": "lookref",
-      "configHash": "f53eb8deb72d5e5e",
+      "configHash": "6411fcda01873fab",
       "limitations": ["Three.js shafts are cones unless the in-scattering pass is opted in (docs/ATMOSPHERE.md)."],
       "history": [
         {
@@ -206,48 +206,53 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-22",
+          "change": "Set service-corridor 1.1.0: the floor lines and the grating are level with the floor; the figure stands in the stance locomotion 2.0.0 plans"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261222-202958",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "03d1df1",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.004,
-              "lab": [3.63, 0.51, 1.38]
+              "luminance": 0.0041,
+              "lab": [3.69, 0.52, 1.38]
             },
             "figure": {
-              "luminance": 0.0128,
-              "lab": [11.13, 1.15, 3.9]
+              "luminance": 0.0132,
+              "lab": [11.4, 1.17, 3.9]
             },
             "set": {
-              "luminance": 0.0032,
-              "lab": [2.93, 0.43, 1.1]
+              "luminance": 0.0033,
+              "lab": [2.96, 0.43, 1.09]
             },
             "reflective": {
-              "luminance": 0.0019,
-              "lab": [1.7, 0.24, 0.35]
+              "luminance": 0.002,
+              "lab": [1.77, 0.25, 0.35]
             }
           },
           "cycles": {
             "frame": {
               "luminance": 0.0033,
-              "lab": [2.99, 0.28, -0.14]
+              "lab": [3.01, 0.28, -0.14]
             },
             "figure": {
-              "luminance": 0.0055,
-              "lab": [4.93, 0.84, 1.03]
+              "luminance": 0.0052,
+              "lab": [4.67, 0.83, 1.16]
             },
             "set": {
-              "luminance": 0.0031,
-              "lab": [2.82, 0.23, -0.24]
+              "luminance": 0.0032,
+              "lab": [2.86, 0.23, -0.26]
             },
             "reflective": {
-              "luminance": 0.0041,
-              "lab": [3.75, 0.16, -0.99]
+              "luminance": 0.0042,
+              "lab": [3.81, 0.16, -1]
             }
           }
         }
@@ -255,13 +260,13 @@
     },
     {
       "id": "emergency-smoke",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S05",
       "covers": ["smoke-steam", "high-contrast"],
       "renderers": ["threejs", "cycles"],
       "kind": "lookref",
-      "configHash": "5dfc9dd56928153e",
+      "configHash": "fb0df685957f590d",
       "limitations": ["Three.js is about twice as bright as Cycles on this shot from the lighting, not the smoke (docs/ATMOSPHERE.md)."],
       "history": [
         {
@@ -273,48 +278,53 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-22",
+          "change": "Set biotech-lab 1.1.0: the floor line is level with the floor and one stool moved clear of the desk; the figure stands in the stance locomotion 2.0.0 plans"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261222-202958",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "03d1df1",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0462,
-              "lab": [25.62, 8.54, 5.32]
+              "luminance": 0.0465,
+              "lab": [25.73, 8.66, 5.42]
             },
             "figure": {
-              "luminance": 0.0557,
-              "lab": [28.3, 9.88, 6.19]
+              "luminance": 0.0582,
+              "lab": [28.96, 10.22, 6.39]
             },
             "set": {
-              "luminance": 0.035,
-              "lab": [21.94, 6.5, 4.03]
+              "luminance": 0.0341,
+              "lab": [21.63, 6.44, 4.09]
             },
             "reflective": {
-              "luminance": 0.0232,
-              "lab": [17.07, 5.98, 3.27]
+              "luminance": 0.0221,
+              "lab": [16.58, 5.94, 3.16]
             }
           },
           "cycles": {
             "frame": {
               "luminance": 0.022,
-              "lab": [16.5, 1.68, 2.7]
+              "lab": [16.51, 1.75, 2.76]
             },
             "figure": {
-              "luminance": 0.0208,
-              "lab": [15.92, 0.51, 1.26]
+              "luminance": 0.0225,
+              "lab": [16.73, 0.91, 1.75]
             },
             "set": {
-              "luminance": 0.0234,
-              "lab": [17.16, 2.93, 4.37]
+              "luminance": 0.0215,
+              "lab": [16.28, 2.65, 3.9]
             },
             "reflective": {
-              "luminance": 0.0204,
-              "lab": [15.71, 2.88, 4.22]
+              "luminance": 0.0187,
+              "lab": [14.79, 2.37, 3.43]
             }
           }
         }
@@ -641,13 +651,13 @@
     },
     {
       "id": "industrial",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S11",
       "covers": ["industrial", "dark"],
       "renderers": ["threejs", "cycles"],
       "kind": "lookref",
-      "configHash": "e3f37a951279640d",
+      "configHash": "c79228facd8c32a9",
       "limitations": ["No industrial set exists: the corridor plant room with the industrial-dust look stands in for one."],
       "history": [
         {
@@ -659,26 +669,31 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-22",
+          "change": "Set service-corridor 1.1.0: the floor lines and the grating are level with the floor; the figure stands in the stance locomotion 2.0.0 plans"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261222-210815",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "03d1df1",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0422,
-              "lab": [24.39, 3.52, 8.44]
+              "luminance": 0.0419,
+              "lab": [24.28, 3.5, 8.41]
             },
             "figure": {
-              "luminance": 0.1101,
-              "lab": [39.59, 4.4, 7.58]
+              "luminance": 0.1056,
+              "lab": [38.83, 4.15, 7.05]
             },
             "set": {
-              "luminance": 0.0377,
-              "lab": [22.9, 3.46, 8.71]
+              "luminance": 0.0378,
+              "lab": [22.92, 3.46, 8.72]
             },
             "reflective": {
               "luminance": 0.1188,
@@ -687,16 +702,16 @@
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0237,
-              "lab": [17.31, 0.44, 2.58]
+              "luminance": 0.0236,
+              "lab": [17.27, 0.43, 2.59]
             },
             "figure": {
-              "luminance": 0.0521,
-              "lab": [27.32, -0.11, -1.19]
+              "luminance": 0.0519,
+              "lab": [27.28, 0.03, -1.12]
             },
             "set": {
               "luminance": 0.0218,
-              "lab": [16.4, 0.51, 3.09]
+              "lab": [16.39, 0.48, 3.08]
             },
             "reflective": {
               "luminance": 0.07,
@@ -708,13 +723,13 @@
     },
     {
       "id": "night-exterior",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "testbed": "testbed-cinematic-reference",
       "shot": "S12",
       "covers": ["night", "deep-atmosphere"],
       "renderers": ["threejs", "cycles"],
       "kind": "lookref",
-      "configHash": "906a023ed2687a32",
+      "configHash": "522bb11a710f16ba",
       "limitations": [
         "Rain is a Three.js particle effect; Cycles does not draw it.",
         "Part 4 reference: the figure is lit from the front in Three.js and reads as a silhouette in Cycles (front fill differs); recorded, not tuned"
@@ -729,48 +744,53 @@
           "version": "1.1.0",
           "date": "2026-12-06",
           "change": "Blender 5.0.1 production re-baseline (all 12 scenes matched the 4.5.17 references: Cycles ΔE ≤ 0.23, luminance ≤ 4.0 %)"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2026-12-22",
+          "change": "Set research-platform 1.1.0: the deck lines and the drop zone are level with the floor; the figure stands in the stance locomotion 2.0.0 plans"
         }
       ],
       "reference": {
-        "run": "20261206-210449",
+        "run": "20261222-210815",
         "quality": "preview",
-        "commit": "8c31f03",
+        "commit": "03d1df1",
         "image": "docs/reference-scenes/reference-library.jpg",
         "metrics": {
           "threejs": {
             "frame": {
-              "luminance": 0.0273,
-              "lab": [18.94, 6.74, 16.81]
+              "luminance": 0.0275,
+              "lab": [19.01, 6.77, 16.85]
             },
             "figure": {
               "luminance": 0.0537,
-              "lab": [27.76, 4.41, 15.57]
+              "lab": [27.77, 4.48, 15.79]
             },
             "set": {
-              "luminance": 0.0252,
-              "lab": [18.02, 7.09, 17.19]
+              "luminance": 0.0254,
+              "lab": [18.11, 7.1, 17.19]
             },
             "reflective": {
-              "luminance": 0.0021,
-              "lab": [1.86, 1.34, 1.74]
+              "luminance": 0.0022,
+              "lab": [1.96, 1.33, 1.73]
             }
           },
           "cycles": {
             "frame": {
-              "luminance": 0.0447,
-              "lab": [25.18, 8.51, 15.63]
+              "luminance": 0.0448,
+              "lab": [25.2, 8.51, 15.65]
             },
             "figure": {
-              "luminance": 0.0151,
-              "lab": [12.66, 2.75, 5.96]
+              "luminance": 0.0142,
+              "lab": [12.11, 1.65, 4.36]
             },
             "set": {
-              "luminance": 0.0471,
-              "lab": [25.89, 8.77, 16.11]
+              "luminance": 0.0472,
+              "lab": [25.93, 8.81, 16.2]
             },
             "reflective": {
-              "luminance": 0.0043,
-              "lab": [3.92, 3.39, 3.94]
+              "luminance": 0.0045,
+              "lab": [4.05, 3.53, 4.12]
             }
           }
         }

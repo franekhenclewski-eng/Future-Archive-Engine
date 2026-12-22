@@ -71,6 +71,19 @@ machine), the measurements themselves in the registry, and a committed sheet.
 | lookref (12 scenes) | `output/testbed-cinematic-reference/lookref/20261206-131419` | preview, Cycles `review` | 3fb460f | [reference-library.jpg](reference-scenes/reference-library.jpg) |
 | temporal (3 scenes) | `output/_bench/temporal/20261206-120502` | Cycles, 1/4 size, 6 frames, 128-sample reference | 79cacbb | [temporal-reference.jpg](reference-scenes/temporal-reference.jpg) |
 
+Newer references, recorded with `record` (the reason and the date are in each entry's `history`):
+
+| Entries | Run | Quality | Commit | Why |
+|---|---|---|---|---|
+| volumetric-corridor, emergency-smoke 2.0.0 | `20261222-202958` | preview, Cycles `review` | 03d1df1 | sets service-corridor and biotech-lab 1.1.0: paint level with the floor, a stool clear of the desk |
+| industrial, night-exterior 2.0.0 | `20261222-210815` | preview, Cycles `review` | 03d1df1 | sets service-corridor and research-platform 1.1.0: paint level with the floor |
+
+Against the 1.1.0 references `check` reported volumetric-corridor, emergency-smoke and night-exterior as changed (figure ΔE at most 2.02
+in Cycles, figure luminance 5 to 8 %); industrial matched. Frame against frame the figure moved, with its shadow and its reflection: it
+stands in the stance that locomotion 2.0.0 plans. A run of 2026-12-21 without locomotion 2.0.0 still matched all four. In the sets only the
+edges of the painted lines differ; the 8 % that emergency-smoke reports for its set in Cycles is the edge of the figure inside the set's mask.
+The sheet below still shows the Part 4 run.
+
 ![S01–S12, Three.js | Cycles per scene](reference-scenes/reference-library.jpg)
 
 - The lookref entries store their measurements: mean luminance and Lab of the frame, figure, set and reflective
