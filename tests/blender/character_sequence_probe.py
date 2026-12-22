@@ -71,7 +71,7 @@ def build(contract):
     contact_log, chars, cache, settings = [], [], {}, {}
     # build_character writes its solved grips into the character record: every build reads a fresh copy
     for c in json.loads(json.dumps(contract['characters'])):
-        rig, _metrics = rc.build_character(c, fps, n, 0.0, contact_log)
+        rig, _metrics, _legs = rc.build_character(c, fps, contact_log)
         cache[c['cast']] = dict(rc.builder.LAST)
         rc.secondary.swing(rc.secondary.hinge_parts(rig), n, fps)
         chars.append((c['cast'], rig))
