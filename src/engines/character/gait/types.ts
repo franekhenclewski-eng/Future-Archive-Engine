@@ -258,6 +258,8 @@ export interface CharacterPlan {
   /** includes the acting envelope (§1.4.9) */
   pelvis: Record<Drawer, PelvisCurve>;
   pushOff: Record<Drawer, PitchCurve>;
+  /** per drawer: largest reach drop (share of H), largest push-off (rad), smallest reach margin (m) */
+  reach: Record<Drawer, ReachReport>;
   windows: Array<{ t0: number; t1: number; kind: 'walk' | 'stand' | 'turn' | 'kneel' | 'crouch' | 'seated' | 'acting'; reason?: ReasonCode }>;
   issues: PlanIssue[];
 }

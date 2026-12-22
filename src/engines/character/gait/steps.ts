@@ -1,0 +1,228 @@
+/**
+ * Step schedule of a walk: phase integration, footprints on the injected floor, the start step and the closing step.
+ *
+ * φ(t) = κ·∫ max(cadence(v(t)), c_min) dt from the first lift (t_go + weightShift), c_min = min(minCadence,
+ * cadence(v′)). The first swing foot lifts at φ = 0; heel strikes fall at φ = k − ds; the foot that struck at k − ds
+ * lifts at k + 1. κ scales the cadence so that an integer number N of steps ends with the closing foot landing δ
+ * steps before the root rests: the last two footprints are side by side at the rest position (± stanceHalfWidth,
+ * yawed toward the final heading, ≤ 30° per footprint). Footprint k < N−1 sits where the root is at the
+ * `footUnderHip` fraction of its stance, ± stanceHalfWidth along the left vector of its yaw.
+ */
+import { DEG, clamp, leftOf, unwrapNear, wrap } from './frame.js';
+import { PLAN_WALK, ROLL_WINDOW, cadence } from './params.js';
+import { pathAt } from './path.js';
+import { sAt, vAt, type SpeedProfile } from './profile.js';
+import type { CharacterPlan, FloorSampler, PlanIssue, PlannedPathPiece, Side, Stance, V3 } from './types.js';
+
+/**
+ * Steps between the closing foot's heel strike and the root's rest: 0, the closing foot lands as the root comes to rest
+ * at T_arr. Measured at 1.0 m/s (L 0.936): a lead of 0.3 steps (landing before T_arr) needs a pelvis reach drop of
+ * 8.3 % H for the second-to-last footprint (limit 4 %), a lead of 0 needs 1.6 %, a lag of 0.3 steps 1.7 %.
+ */
+export const CLOSING_LEAD = 0;
+
+export const other = (s: Side): Side => (s === 'L' ? 'R' : 'L');
+export const sideSign = (s: Side): number => (s === 'L' ? 1 : -1);
+
+/** Mutable state while a plan is built. */
+export interface Builder {
+  horizon: number;
+  L: number;
+  hw: number;
+  floor: FloorSampler;
+  stances: Stance[];
+  toeOff: number[];
+  heelStrike: number[];
+  last: Record<Side, number>;
+  issues: PlanIssue[];
+  windows: CharacterPlan['windows'];
+}
+
+/** Lift time that means "never" (a stance that holds to the end of the plan). */
+export const never = (b: Builder): number => b.horizon + 1;
+
+export function issue(b: Builder, i: PlanIssue): void {
+  if (!b.issues.some((x) => x.code === i.code && Math.abs(x.t - i.t) < 1e-9 && x.detail === i.detail)) b.issues.push(i);
+}
+
+/** A footprint at `pos` for `side` with yaw `yaw`, on the floor (issues for off-floor and stairs). */
+export function footprintAt(b: Builder, side: Side, pos: V3, yaw: number, t: number) {
+  const l = leftOf(yaw);
+  const x = pos[0] + l[0] * b.hw * sideSign(side);
+  const z = pos[2] + l[2] * b.hw * sideSign(side);
+  const f = b.floor(x, z);
+  if (f.y === null) issue(b, { code: 'off-floor', t, detail: `footprint ${side} at (${x.toFixed(2)}, ${z.toFixed(2)}) is outside the set's floor`, value: 0 });
+  else if (!f.single) issue(b, { code: 'stairs', t, detail: `footprint ${side} at (${x.toFixed(2)}, ${z.toFixed(2)}) is on stairs or a slope`, value: 0 });
+  return { side, origin: [x, f.y ?? pos[1], z] as V3, yaw, level: f.level };
+}
+
+/** Append a stance; links the side's previous stance to it. */
+export function addStance(b: Builder, st: Omit<Stance, 'next'>, heelStrike: number): number {
+  const i = b.stances.length;
+  // a stance that lands after the horizon keeps ordered times (hs ≤ ff ≤ ho ≤ to)
+  const ho = Math.max(st.ho, st.ff);
+  b.stances.push({ ...st, ho, to: Math.max(st.to, ho), next: null });
+  b.toeOff.push(0);
+  b.heelStrike.push(heelStrike);
+  const prev = b.last[st.side];
+  if (prev >= 0) b.stances[prev].next = i;
+  b.last[st.side] = i;
+  return i;
+}
+
+/** Lift a standing stance: heel off at `ho`, toe off at `to`, push-off pitch θ_TO. */
+export function liftStance(b: Builder, i: number, ho: number, to: number, toeOff: number): void {
+  const st = b.stances[i];
+  st.ho = Math.max(ho, st.ff);
+  st.to = Math.max(to, st.ho);
+  b.toeOff[i] = toeOff;
+}
+
+export interface WalkGeometry {
+  pieces: PlannedPathPiece[];
+  profile: SpeedProfile;
+  cruise: number;
+  ds: number;
+  firstSide: Side;
+  /** root heading (unwrapped) at time t: footprint yaws follow it */
+  heading: (t: number) => number;
+  /** heading the closing footprints turn toward (walk-end facing) */
+  finalYaw: number;
+}
+
+export interface WalkPhase {
+  tLift: number;
+  kappa: number;
+  steps: number;
+  /** κ·φ₁ at t (0 before the lift, held after the rest) */
+  phi: (t: number) => number;
+  /** the time of phase φ */
+  tOf: (phi: number) => number;
+}
+
+/** Seconds of phase integrated past the rest. */
+const PHASE_TAIL = 1.5;
+
+/** Phase integration of a walk on a 1 ms grid (deterministic, no fps). */
+export function integratePhase(geom: WalkGeometry, L: number, tLift: number): { t0: number; dt: number; phi1: number[] } {
+  const p = geom.profile;
+  const cmin = Math.min(PLAN_WALK.minCadence, cadence(geom.cruise, L));
+  const dt = 1e-3;
+  // past the rest the cadence floor carries the closing step (CLOSING_LEAD < 0)
+  const n = Math.max(2, Math.ceil((p.tRest + PHASE_TAIL - tLift) / dt) + 1);
+  const phi1 = [0];
+  let prev = Math.max(cadence(vAt(p, tLift), L), cmin);
+  for (let i = 1; i < n; i++) {
+    const cur = Math.max(cadence(vAt(p, tLift + i * dt), L), cmin);
+    phi1.push(phi1[i - 1] + ((prev + cur) / 2) * dt);
+    prev = cur;
+  }
+  return { t0: tLift, dt, phi1 };
+}
+
+/** Footprints and stances of one walk; the standing feet at its start are b.last. */
+export function scheduleWalk(b: Builder, geom: WalkGeometry): WalkPhase {
+  const p = geom.profile;
+  const L = b.L;
+  const tLift = Math.min(p.tGo + PLAN_WALK.weightShift, p.tGo + (p.tRest - p.tGo) / 3);
+  const grid = integratePhase(geom, L, tLift);
+  const n = grid.phi1.length;
+  const span = (n - 1) * grid.dt;
+  const endPhi1 = grid.phi1[n - 1];
+  const xr = Math.min((p.tRest - tLift) / grid.dt, n - 1);
+  const ir = Math.min(Math.floor(xr), n - 2);
+  const restPhi1 = grid.phi1[ir] + (grid.phi1[ir + 1] - grid.phi1[ir]) * (xr - ir);
+  const steps = Math.max(2, Math.round(restPhi1 + geom.ds - CLOSING_LEAD));
+  const kappa = (steps - geom.ds + CLOSING_LEAD) / restPhi1;
+  const phi = (t: number): number => {
+    if (t <= tLift) return 0;
+    const x = (t - tLift) / grid.dt;
+    if (x >= n - 1) return kappa * endPhi1;
+    const i = Math.floor(x);
+    return kappa * (grid.phi1[i] + (grid.phi1[i + 1] - grid.phi1[i]) * (x - i));
+  };
+  const tOf = (ph: number): number => {
+    const target = ph / kappa;
+    if (target <= 0) return tLift;
+    if (target >= endPhi1) return tLift + span;
+    let lo = 0;
+    let hi = n - 1;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (grid.phi1[m] <= target) lo = m;
+      else hi = m;
+    }
+    const f = (target - grid.phi1[lo]) / (grid.phi1[hi] - grid.phi1[lo]);
+    return tLift + (lo + f) * grid.dt;
+  };
+  const ds = geom.ds;
+  const s1 = geom.firstSide;
+  const s2 = other(s1);
+  const end = pathAt(geom.pieces, p.D);
+  // the standing feet lift: the first swing foot over the weight shift, the other at φ = 1
+  const stand1 = b.last[s1];
+  const stand2 = b.last[s2];
+  const thTO = PLAN_WALK.toeOff * DEG;
+  const thHS = PLAN_WALK.heelStrike * DEG;
+  liftStance(b, stand1, p.tGo, tLift, thTO);
+  const to2 = tOf(1);
+  liftStance(b, stand2, Math.max(p.tGo, to2 - Math.max(0.12, 0.45 * (to2 - tLift))), to2, thTO);
+  let prevYaw = b.stances[stand2].footprint.yaw;
+  const maxStep = PLAN_WALK.maxTurnWalking * DEG;
+  const clampYaw = (want: number, prev: number) => prev + clamp(wrap(want - prev), -maxStep, maxStep);
+  // the closing pair: both yaw toward the final heading, ≤ 30° per footprint
+  const prints: Array<{ pos: V3; yaw: number }> = [];
+  for (let k = 1; k <= steps; k++) {
+    if (k <= steps - 2) {
+      const tu = tOf(k - ds + PLAN_WALK.footUnderHip * (1 + ds));
+      let s = sAt(p, tu);
+      if (k === 1) s = Math.max(s, Math.min(p.D, PLAN_WALK.firstStepMin * L));
+      const at = pathAt(geom.pieces, s);
+      const yaw = clampYaw(unwrapNear(geom.heading(tu), prevYaw), prevYaw);
+      prints.push({ pos: at.p, yaw });
+      prevYaw = yaw;
+    } else {
+      const yaw = clampYaw(unwrapNear(geom.finalYaw, prevYaw), prevYaw);
+      prints.push({ pos: end.p, yaw });
+      prevYaw = yaw;
+    }
+  }
+  if (steps >= 2) {
+    // side by side: both closing footprints on one line through the rest point, at their mean yaw
+    prints[steps - 2] = { pos: end.p, yaw: prints[steps - 2].yaw };
+    prints[steps - 1] = { pos: end.p, yaw: unwrapNear(prints[steps - 1].yaw, prints[steps - 2].yaw) };
+  }
+  const clearance = PLAN_WALK.clearance * L;
+  for (let k = 1; k <= steps; k++) {
+    const side = k % 2 === 1 ? s1 : s2;
+    const closing = k > steps - 2;
+    const hs = tOf(k - ds);
+    const to = closing ? never(b) : tOf(k + 1);
+    const stepT = Math.max(1e-3, tOf(k + 1 - ds) - hs);
+    const roll = Math.min(ROLL_WINDOW.max, ROLL_WINDOW.ofStep * stepT);
+    const ff = hs + roll;
+    const ho = closing ? never(b) : Math.max(ff, to - Math.max(roll, 0.45 * (to - hs)));
+    const pr = prints[k - 1];
+    const lateral = closing ? (prints[steps - 2].yaw + unwrapNear(prints[steps - 1].yaw, prints[steps - 2].yaw)) / 2 : pr.yaw;
+    const fp = footprintAt(b, side, pr.pos, lateral, hs);
+    fp.yaw = pr.yaw;
+    const prev = b.stances[b.last[side]];
+    const i = addStance(
+      b,
+      {
+        side,
+        footprint: fp,
+        hs,
+        ff,
+        ho,
+        to,
+        kind: k === 1 ? 'start' : closing ? 'closing' : 'walk',
+        contact: 'sole',
+        swing: { clearance, floorMax: Math.max(prev.footprint.origin[1], fp.origin[1]) },
+      },
+      thHS,
+    );
+    if (!closing) b.toeOff[i] = thTO;
+  }
+  return { tLift, kappa, steps, phi, tOf };
+}

@@ -30,3 +30,27 @@ describe('legacy locomotion (pinned productions) is byte-exact against 14056d1',
       expect(got.full).toEqual(want.full);
     });
 });
+
+describe('legacyHeadingAt is the heading the legacy runtime draws', () => {
+  it('archive-001 S06 (walk into a stare at the core, and a look): every frame', async () => {
+    const { buildShot } = await import('./helpers/character-harness.js');
+    const { characters } = await import('../src/engines/character/characters.js');
+    const { legacyHeadingAt } = await import('../src/engines/character/locomotion.js');
+    const spec = JSON.parse(fs.readFileSync(new URL('../projects/archive-001-the-last-signal/project.json', import.meta.url), 'utf8')) as import('../src/core/schema.js').ProductionSpec;
+    const shot = spec.shots.find((s) => s.id === 'S06')!;
+    const targets: Record<string, [number, number, number]> = { '@unit7.core': [0, 1.5, -2.6] };
+    const chars = shot.characters.map((c) => ({ character: characters[spec.cast.find((m) => m.id === c.cast)!.character], placement: c }));
+    const { rigs, step } = buildShot(chars, { envId: shot.environment.template, contact: 1, fps: spec.format.fps, targets });
+    let worst = 0;
+    for (let f = 0; f <= Math.round(shot.duration * spec.format.fps); f++) {
+      const t = f / spec.format.fps;
+      step(t);
+      chars.forEach((c, i) => {
+        const h = legacyHeadingAt(shot.environment.template, Object.assign({ holding: 'none', rotationY: 0 }, c.placement) as never, t, c.character.gait, (ref) => targets[String(ref)]);
+        const d = Math.atan2(Math.sin(rigs[i].root.rotation.y - h), Math.cos(rigs[i].root.rotation.y - h));
+        worst = Math.max(worst, Math.abs(d));
+      });
+    }
+    expect(worst).toBeLessThan(1e-9);
+  });
+});

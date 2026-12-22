@@ -7,7 +7,7 @@
  */
 import type { CharacterAction, CharacterPlacement, Vec3 } from '../../core/schema.js';
 import { resolveAnchor } from '../render/library/catalog.js';
-import { clamp } from '../../core/math.js';
+import { clamp, smoothstep } from '../../core/math.js';
 
 export const STEP_LENGTH = 0.62; // metres per step at neutral gait
 export const DEFAULT_WALK_SPEED = 1.0; // m/s — documentary pace, never rushed
@@ -131,4 +131,41 @@ export function angleLerp(a: number, b: number, t: number): number {
   if (d > Math.PI) d -= Math.PI * 2;
   if (d < -Math.PI) d += Math.PI * 2;
   return a + d * clamp(t);
+}
+
+/** Action blend time of the legacy runtime (runtime/character.ts BLEND). */
+const LEGACY_BLEND = 0.4;
+
+/**
+ * The root heading legacy (locomotion 1.0.0) draws at time t: the runtime's `facing()` (runtime/character.ts) node-side.
+ * While walking, the travel direction averaged over ±0.2 s; standing, turned toward the targets of root-turning actions.
+ * `targetOf` resolves an action target (anchor, prop or cast reference) to a world position, as the runtime does.
+ * The locomotion 2.0.0 plan starts from it (initial heading) and the regression tests measure legacy with it.
+ */
+export function legacyHeadingAt(envId: string, placement: CharacterPlacement, t: number, gait: number, targetOf: (ref: CharacterAction['target']) => Vec3 | undefined): number {
+  const loco = evaluateLocomotion(envId, placement, t, gait);
+  let heading = loco.heading;
+  if (loco.walking) {
+    let sx = 0;
+    let sz = 0;
+    for (const dt of [-0.2, -0.1, 0, 0.1, 0.2]) {
+      const l = evaluateLocomotion(envId, placement, Math.max(0, t + dt), gait);
+      sx += Math.sin(l.heading);
+      sz += Math.cos(l.heading);
+    }
+    heading = Math.atan2(sx, sz);
+  }
+  for (const a of placement.actions) {
+    if (t < a.start) continue;
+    const inW = smoothstep(a.start, a.start + LEGACY_BLEND, t);
+    const outW = a.end !== undefined ? 1 - smoothstep(a.end - LEGACY_BLEND, a.end, t) : 1;
+    const w = inW * outW;
+    if (w <= 0 || a.clip === 'look' || a.clip === 'look-around' || a.clip === 'walk' || a.clip === 'sit') continue;
+    const target = a.target === undefined ? undefined : targetOf(a.target);
+    if (target && !loco.walking) {
+      const turnTime = a.clip === 'turn' ? 1.1 : 0.8;
+      heading = angleLerp(heading, headingTo([loco.position[0], 0, loco.position[2]], [target[0], 0, target[2]]), w * smoothstep(0, turnTime, t - a.start));
+    }
+  }
+  return heading;
 }

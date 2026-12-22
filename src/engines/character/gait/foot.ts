@@ -1,0 +1,150 @@
+/**
+ * Foot poses of the plan: stance sub-phases of the two-segment foot with fixed pivots, and the swing.
+ *
+ * | window | foot segment                                      | toe                   | active points  |
+ * | HS→FF  | footprint · R(heel line through heelPivot, θ_HS·(1 − e)) | β = 0          | heel           |
+ * | FF→HO  | footprint                                         | β = 0                 | heel, ball (+ tip standing) |
+ * | HO→TO  | footprint · R(MTP line, −θ_TO·e)                  | β = θ_TO·e (planted)  | ball, tip      |
+ * e = quintic smootherstep, so every boundary is C1 and the active points do not move within their window.
+ *
+ * Swing (u ∈ [0, 1] from toe off to the next heel strike, q = quintic): horizontal lerp of the sole origin, vertical
+ * lerp + clearance bump 16u²(1−u)², pitch and yaw lerp, toe released over the first half; a C1 soft-max correction
+ * keeps every envelope point (foot and toe segments) at or above the floor, with zero width at both ends.
+ */
+import { add3, originAboutPivot, pitchPoint, qMul, qPitch, qRotate, smoother, soleQuat, softMax, unwrapNear, worldOf, lerp } from './frame.js';
+import { TOE_RELEASE } from './params.js';
+import type { ContactPoint, FootGeometry, FootPose, PitchCurve, Side, Stance, V3 } from './types.js';
+
+export interface FootContext {
+  stances: readonly Stance[];
+  foot: FootGeometry;
+  pitch: PitchCurve;
+}
+
+/** Index of the stance of `side` in effect at t (the last one with hs ≤ t; the first one before it). */
+export function stanceIndexAt(stances: readonly Stance[], side: Side, t: number): number {
+  let found = -1;
+  for (let i = 0; i < stances.length; i++) {
+    const s = stances[i];
+    if (s.side !== side) continue;
+    if (found < 0 || s.hs <= t) found = i;
+    if (s.hs > t) break;
+  }
+  return found;
+}
+
+const STAND_KINDS: ReadonlySet<Stance['kind']> = new Set(['stand', 'closing', 'turn', 'balance', 'kneel', 'crouch', 'seated']);
+
+/** Whether the flat window of a stance is a whole-sole standing window (heel, ball and tip) rather than a walking FF. */
+export const isStandKind = (k: Stance['kind']): boolean => STAND_KINDS.has(k);
+
+/** Planned world positions of the contact points of a footprint. */
+export function plannedPoints(st: Stance, g: FootGeometry): Record<ContactPoint, V3> {
+  const fp = st.footprint;
+  return {
+    heel: worldOf(fp.origin, fp.yaw, g.heelPivot[0], g.heelPivot[1]),
+    ball: worldOf(fp.origin, fp.yaw, g.ball[0], g.ball[1]),
+    tip: worldOf(fp.origin, fp.yaw, g.tip[0], g.tip[1]),
+  };
+}
+
+interface Posed {
+  origin: V3;
+  yaw: number;
+  theta: number;
+  toe: number;
+}
+
+function poseFrom(p: Posed, g: FootGeometry): Pick<FootPose, 'sole' | 'toe' | 'ankleTarget'> {
+  const [az, ay] = pitchPoint(0, g.ankle, p.theta);
+  return { sole: { origin: p.origin, quat: soleQuat(p.yaw, p.theta) }, toe: p.toe, ankleTarget: worldOf(p.origin, p.yaw, az, ay) };
+}
+
+/** World sole origin of a footprint pivoted by θ about the sole-frame point `pivot`. */
+function pivoted(st: Stance, pivot: [number, number], theta: number): V3 {
+  const [oz, oy] = originAboutPivot(pivot, theta);
+  return worldOf(st.footprint.origin, st.footprint.yaw, oz, oy);
+}
+
+/** Lowest world height of the foot's envelope (foot and toe segments) at a pose. */
+export function envelopeLow(g: FootGeometry, origin: V3, theta: number, toe: number): number {
+  let low = Infinity;
+  for (const p of g.envelope.foot) low = Math.min(low, origin[1] + pitchPoint(p[0], p[1], theta)[1]);
+  const mtpY = origin[1] + pitchPoint(g.mtp[0], g.mtp[1], theta)[1];
+  for (const p of g.envelope.toe) low = Math.min(low, mtpY + pitchPoint(p[0] - g.mtp[0], p[1] - g.mtp[1], theta + toe)[1]);
+  return low;
+}
+
+/** The pose of one foot at time t. */
+export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
+  const { stances, foot: g, pitch } = ctx;
+  const i = stanceIndexAt(stances, side, t);
+  const st = stances[i];
+  const planned = plannedPoints(st, g);
+  const inStance = t <= st.to || st.next === null || t < st.hs;
+  if (inStance) {
+    const fp = st.footprint;
+    if (t < st.ff && st.ff > st.hs) {
+      const u = (t - st.hs) / (st.ff - st.hs);
+      const theta = pitch.heelStrike[i] * (1 - smoother(u));
+      return { ...poseFrom({ origin: pivoted(st, g.heelPivot, theta), yaw: fp.yaw, theta, toe: 0 }, g), phase: 'HS', stance: i, contact: ['heel'], reason: st.reason, planned: { heel: planned.heel } };
+    }
+    if (t < st.ho || st.to <= st.ho) {
+      const stand = isStandKind(st.kind);
+      const contact: ContactPoint[] = stand ? ['heel', 'ball', 'tip'] : ['heel', 'ball'];
+      const pl: FootPose['planned'] = stand ? planned : { heel: planned.heel, ball: planned.ball };
+      return { ...poseFrom({ origin: [...fp.origin] as V3, yaw: fp.yaw, theta: 0, toe: 0 }, g), phase: stand ? 'stand' : 'FF', stance: i, contact, planned: pl };
+    }
+    const u = Math.min(1, (t - st.ho) / (st.to - st.ho));
+    const theta = -pitch.toeOff[i] * smoother(u);
+    return {
+      ...poseFrom({ origin: pivoted(st, g.mtp, theta), yaw: fp.yaw, theta, toe: -theta }, g),
+      phase: 'HO',
+      stance: i,
+      contact: ['ball', 'tip'],
+      planned: { ball: planned.ball, tip: planned.tip },
+    };
+  }
+  // swing from st (toe off) to its next stance (heel strike)
+  const j = st.next!;
+  const nx = stances[j];
+  const u = Math.min(1, Math.max(0, (t - st.to) / (nx.hs - st.to)));
+  const q = smoother(u);
+  const thTO = pitch.toeOff[i];
+  const thHS = pitch.heelStrike[j];
+  const oTO = pivoted(st, g.mtp, -thTO);
+  const oHS = pivoted(nx, g.heelPivot, thHS);
+  const yaw = lerp(st.footprint.yaw, unwrapNear(nx.footprint.yaw, st.footprint.yaw), q);
+  const theta = lerp(-thTO, thHS, q);
+  const toe = thTO * (1 - smoother(Math.min(1, u / TOE_RELEASE)));
+  const bump = 16 * u * u * (1 - u) * (1 - u);
+  const clearance = nx.swing?.clearance ?? 0;
+  const origin: V3 = [lerp(oTO[0], oHS[0], q), lerp(oTO[1], oHS[1], q) + clearance * bump, lerp(oTO[2], oHS[2], q)];
+  const floor = lerp(st.footprint.origin[1], nx.footprint.origin[1], q);
+  const corr = softMax(0, floor - envelopeLow(g, origin, theta, toe), 0.004 * bump);
+  return { ...poseFrom({ origin: add3(origin, [0, corr, 0]), yaw, theta, toe }, g), phase: 'swing', stance: null, contact: [], reason: nx.reason, planned: {} };
+}
+
+/**
+ * World positions of a posed foot's reference points: heel (= heelPivot, foot segment), ball and tip (toe segment),
+ * the ankle joint, and the lowest points of the foot and toe segments' envelopes.
+ */
+export function footPointsOf(pose: Pick<FootPose, 'sole' | 'toe'>, g: FootGeometry): { heel: V3; ball: V3; tip: V3; ankle: V3; mtp: V3; footLow: V3; toeLow: V3 } {
+  const q = pose.sole.quat;
+  const o = pose.sole.origin;
+  const onFoot = (z: number, y: number): V3 => add3(o, qRotate(q, [0, y, z]));
+  const mtp = onFoot(g.mtp[0], g.mtp[1]);
+  const qt = qMul(q, qPitch(pose.toe));
+  const onToe = (z: number, y: number): V3 => add3(mtp, qRotate(qt, [0, y - g.mtp[1], z - g.mtp[0]]));
+  let footLow = onFoot(g.envelope.foot[0][0], g.envelope.foot[0][1]);
+  for (const p of g.envelope.foot) {
+    const w = onFoot(p[0], p[1]);
+    if (w[1] < footLow[1]) footLow = w;
+  }
+  let toeLow = onToe(g.envelope.toe[0][0], g.envelope.toe[0][1]);
+  for (const p of g.envelope.toe) {
+    const w = onToe(p[0], p[1]);
+    if (w[1] < toeLow[1]) toeLow = w;
+  }
+  return { heel: onFoot(g.heelPivot[0], g.heelPivot[1]), ball: onToe(g.ball[0], g.ball[1]), tip: onToe(g.tip[0], g.tip[1]), ankle: onFoot(0, g.ankle), mtp, footLow, toeLow };
+}

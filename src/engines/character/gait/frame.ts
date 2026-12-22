@@ -1,0 +1,132 @@
+/**
+ * y-up frame helpers of the locomotion plan (spec world: heading h faces (sin h, 0, cos h), left is (cos h, 0, −sin h)).
+ * Motion's stance.ts helpers are z-up and Skeleton-bound, so the plan has its own.
+ *
+ * Sole frame: origin = the ankle joint projected onto the sole plane at rest; +z forward, +y up, +x left. A point of
+ * the foot is an [z, y] pair. Pitch θ > 0 = toes up.
+ */
+import type { Quat, V3 } from './types.js';
+
+export const DEG = Math.PI / 180;
+
+export const fwd = (h: number): V3 => [Math.sin(h), 0, Math.cos(h)];
+export const leftOf = (h: number): V3 => [Math.cos(h), 0, -Math.sin(h)];
+
+/** Wrap an angle to (−π, π]. */
+export function wrap(a: number): number {
+  let d = a % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d <= -Math.PI) d += 2 * Math.PI;
+  return d;
+}
+
+/** The angle equal to `a` modulo 2π that is nearest to `ref` (unwrapping). */
+export function unwrapNear(a: number, ref: number): number {
+  return ref + wrap(a - ref);
+}
+
+export const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** Quintic smootherstep on [0, 1]: zero velocity and acceleration at both ends. */
+export function smoother(u: number): number {
+  const x = clamp(u, 0, 1);
+  return x * x * x * (x * (x * 6 - 15) + 10);
+}
+
+/** C1 soft maximum of a and b with width k ≥ 0 (k = 0: the plain maximum). Always ≥ max(a, b). */
+export function softMax(a: number, b: number, k: number): number {
+  return (a + b + Math.sqrt((a - b) * (a - b) + k * k)) / 2;
+}
+
+/** Quaternion product a·b, quaternions as [x, y, z, w] (the plan's convention; core/math.ts qMul is [w, x, y, z]). */
+export function qMul(a: Quat, b: Quat): Quat {
+  const [ax, ay, az, aw] = a;
+  const [bx, by, bz, bw] = b;
+  return [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
+}
+
+/** Yaw quaternion (about +y). */
+export function qYaw(h: number): Quat {
+  return [0, Math.sin(h / 2), 0, Math.cos(h / 2)];
+}
+
+/** Pitch quaternion: θ > 0 lifts the toes (+z toward +y), a rotation of −θ about the sole frame's +x (left) axis. */
+export function qPitch(theta: number): Quat {
+  return [Math.sin(-theta / 2), 0, 0, Math.cos(theta / 2)];
+}
+
+/** Rotate v by the unit quaternion q ([x, y, z, w]). */
+export function qRotate(q: Quat, v: V3): V3 {
+  const [x, y, z, w] = q;
+  const tx = 2 * (y * v[2] - z * v[1]);
+  const ty = 2 * (z * v[0] - x * v[2]);
+  const tz = 2 * (x * v[1] - y * v[0]);
+  return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+}
+
+/** World orientation of a sole frame with yaw h and pitch θ. */
+export function soleQuat(h: number, theta: number): Quat {
+  return qMul(qYaw(h), qPitch(theta));
+}
+
+/** A sagittal point (z, y) of a frame pitched by θ, in the yawed frame's (forward, up) coordinates. */
+export function pitchPoint(z: number, y: number, theta: number): [number, number] {
+  const c = Math.cos(theta);
+  const s = Math.sin(theta);
+  return [z * c - y * s, z * s + y * c];
+}
+
+/**
+ * The sole frame origin (forward, up) after rotating the foot by θ about the lateral line through the sole-frame point
+ * `pivot` (which stays fixed).
+ */
+export function originAboutPivot(pivot: [number, number], theta: number): [number, number] {
+  const [rz, ry] = pitchPoint(-pivot[0], -pivot[1], theta);
+  return [pivot[0] + rz, pivot[1] + ry];
+}
+
+/** World position of the point (forward f, up u, left x) of a frame at `origin` with yaw h. */
+export function worldOf(origin: V3, h: number, f: number, u: number, x = 0): V3 {
+  const F = fwd(h);
+  const Lv = leftOf(h);
+  return [origin[0] + F[0] * f + Lv[0] * x, origin[1] + u, origin[2] + F[2] * f + Lv[2] * x];
+}
+
+export const add3 = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const scale3 = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+export const dist3 = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export const distXZ = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[2] - b[2]);
+export const headingTo = (from: V3, to: V3): number => Math.atan2(to[0] - from[0], to[2] - from[2]);
+
+/** Round to 1e-6 (micrometres, microradians): the plan's grids are stored at this precision (deterministic). */
+export const r6 = (v: number): number => Math.round(v * 1e6) / 1e6 + 0;
+
+/**
+ * Value of a grid curve at t: C1 cubic Hermite with Catmull-Rom tangents, clamped to the grid ends (held beyond).
+ */
+export function gridAt(t0: number, dt: number, v: readonly number[], t: number): number {
+  const n = v.length;
+  if (n === 0) return 0;
+  const x = (t - t0) / dt;
+  if (x <= 0) return v[0];
+  if (x >= n - 1) return v[n - 1];
+  const i = Math.floor(x);
+  const u = x - i;
+  const p0 = v[Math.max(0, i - 1)];
+  const p1 = v[i];
+  const p2 = v[i + 1];
+  const p3 = v[Math.min(n - 1, i + 2)];
+  const m1 = (p2 - p0) / 2;
+  const m2 = (p3 - p1) / 2;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2 + (u3 - u2) * m2;
+}
+
+/** The fixed plan grid: 240 Hz, anchored at t = 0 (no fps input anywhere). */
+export const GRID_DT = 1 / 240;
+export function gridCount(horizon: number): number {
+  return Math.ceil(horizon / GRID_DT - 1e-9) + 1;
+}
