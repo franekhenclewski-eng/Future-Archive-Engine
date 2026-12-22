@@ -261,5 +261,8 @@ not use the character's appearance fingerprint or request hash.
   not returned.
 - `positions.bin` and the bytes `hashNumbers` hashes are in the machine's native byte order, which no file records.
 - Equality across machines: the default stack's bits are pinned on a small body (`tests/deformation-temporal.test.ts`,
-  "determinism pin"), which CI repeats on a second x86-64 machine with the same major Node.js version. Another CPU
-  architecture, another Node.js major version and the real bodies: NOT VERIFIED.
+  "determinism pin"), which CI repeats on a second x86-64 machine with the same major Node.js version. On this machine the
+  three values of the pin and four poses of real bodies (e2e-03 `P0` and `overhead`, e2e-02 `sit` and `reach`) have the
+  same bits on Node.js 22.23.5 and 24.22.3 (V8 12.4 and 13.6), with the AVX, FMA and BMI instructions of the CPU switched
+  off, and with V8's interpreter alone (a session script). Another CPU architecture, and the real bodies on a second
+  machine: NOT VERIFIED.

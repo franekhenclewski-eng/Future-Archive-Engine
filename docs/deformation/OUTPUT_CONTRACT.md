@@ -442,5 +442,5 @@ The repository uses several conventions, and some of its own statements disagree
 - **Shape keys under `export_apply` with DISPLACE, SOLIDIFY or BEVEL: NOT VERIFIED.** Only SUBSURF was tested, on a
   cube.
 - **Cycles shading normals after a correction: not investigated.**
-- **Cross-machine determinism: NOT VERIFIED.** Equal outputs across machines have not been tested
-  ([adr/ADR-020-output-contract-and-cache.md](adr/ADR-020-output-contract-and-cache.md)).
+- **Cross-machine determinism: verified in part.** What was compared, and what was not, is in [CACHE.md](CACHE.md),
+  "Equality across machines" (decision record: [adr/ADR-020-output-contract-and-cache.md](adr/ADR-020-output-contract-and-cache.md)).

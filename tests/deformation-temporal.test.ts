@@ -217,8 +217,9 @@ describe('H1: the default correctives are continuous in the pose', () => {
   it('the default stack and the opt-in blend over time give the recorded bits, every stage at work (determinism pin)', () => {
     // As above, for the whole default stack of engine 0.6.0, for a pose and blended over time: a forearm in contact with
     // the trunk, and the hip, shoulder and thumb of the fixture bent so that each stage has something to correct. Recorded
-    // on x86-64 with Node 22; another CPU architecture has not been measured. The solvers use only the operations IEEE 754
-    // rounds exactly plus Math functions that an engine may round differently, so a mismatch elsewhere is possible.
+    // on x86-64 with Node 22, and the same with Node 24, without AVX and FMA, and in V8's interpreter; another CPU
+    // architecture has not been measured. The solvers use only the operations IEEE 754 rounds exactly plus Math functions
+    // that an engine may round differently, so a mismatch elsewhere is possible.
     const body = prepareBody(withStackParts(neckForearmBody('torso')));
     const at = (t: number): Float64Array => bendStackParts(forearmAt(8 * Math.sin((Math.PI * t) / 8), 6 * t), 15 * t);
     const config = deformationConfig({ temporal: 'key-blend' });
