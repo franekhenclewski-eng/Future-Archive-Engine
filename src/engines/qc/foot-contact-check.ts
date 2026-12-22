@@ -8,14 +8,16 @@
  * verdict alone.
  *
  * - `fail` (blocks): a value over its limit, a discontinuity, an unexplained lock loss, a frame that is not the same
- *   when it is evaluated on its own, legacy motion in a production that is not pinned to it, or no measurement at all.
- *   A shot with characters and no measurement is a gap in the evidence, never a pass.
+ *   when it is evaluated on its own, legacy motion in a production that is not pinned to it, something that could not be
+ *   measured (named), a record of other metrics (CONTACT_METRICS_VERSION: it could pass or fail differently today), or no
+ *   measurement at all. A shot with characters and no measurement is a gap in the evidence, never a pass; the next run
+ *   closes it: the render stage measures a finished Three.js shot again without rendering it (pipeline/shot-render.ts).
  * - `warn` (does not block): a production pinned to legacy locomotion. The owner decides whether it is made again.
  * - `pass`: every shot with characters is measured and within every limit, or no shot has a character.
  */
 import { locomotionVersionFor, LOCOMOTION_LEGACY_VERSION } from '../../core/locomotion-pin.js';
 import type { ProductionSpec } from '../../core/schema.js';
-import { FOOT_CONTACT_LIMITS, type FootContactSummary } from '../character/index.js';
+import { CONTACT_METRICS_VERSION, FOOT_CONTACT_LIMITS, type FootContactSummary } from '../character/index.js';
 import type { CheckResult } from './checks.js';
 
 const TITLE = 'Feet hold on the ground (drift, penetration, lift, IK error, pops, lost contact)';
@@ -37,6 +39,9 @@ const show = (v: number, unit: string): string => (Number.isFinite(v) ? `${unit 
 /** Why one measurement does not pass (empty: it passes). A value that is not a number does not pass. */
 export function footContactIssues(s: FootContactSummary): string[] {
   const out = VALUES.filter((v) => !(v.of(s) <= v.limit + 1e-9 && Number.isFinite(v.of(s)))).map((v) => `${v.name} ${show(v.of(s), v.unit)} (limit ${v.limit}${v.unit})`);
+  // what was not measured says more than the zeros beside it
+  if (s.unmeasured?.length) out.unshift(`not measured: ${s.unmeasured.slice(0, 3).join(' | ')}${s.unmeasured.length > 3 ? ` | and ${s.unmeasured.length - 3} more` : ''}`);
+  if (s.version !== CONTACT_METRICS_VERSION) out.unshift(`measured with foot-contact metrics ${s.version}, these limits need ${CONTACT_METRICS_VERSION}`);
   return out.length || s.pass ? out : [`the measurement did not pass${s.report ? ` (${s.report})` : ''}`];
 }
 
@@ -62,7 +67,12 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
       if (!f) return `${id} not measured`;
       // legacy has no leg IK, so there is no IK error to give
       const values = VALUES.filter((v) => v.name !== 'IK contact error').map((v) => `${v.name} ${show(v.of(f), v.unit)}`);
-      return `${id}${f.locomotion === expected ? '' : ` (drawn with locomotion ${f.locomotion})`} ${values.join(', ')}`;
+      const notes = [
+        ...(f.locomotion === expected ? [] : [`drawn with locomotion ${f.locomotion}`]),
+        ...(f.version === CONTACT_METRICS_VERSION ? [] : [`metrics ${f.version}, now ${CONTACT_METRICS_VERSION}`]),
+        ...(f.unmeasured?.length ? [`not measured: ${f.unmeasured[0]}${f.unmeasured.length > 1 ? ` and ${f.unmeasured.length - 1} more` : ''}`] : []),
+      ];
+      return `${id}${notes.length ? ` (${notes.join('; ')})` : ''} ${values.join(', ')}`;
     });
     return result('warn', `pinned to legacy locomotion ${LOCOMOTION_LEGACY_VERSION} (owner decision pending): ${said.join('; ')}`);
   }

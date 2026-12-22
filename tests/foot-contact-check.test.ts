@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { LEGACY_LOCOMOTION_PRODUCTIONS } from '../src/core/locomotion-pin.js';
 import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
-import { FOOT_CONTACT_LIMITS, type FootContactSummary } from '../src/engines/character/index.js';
+import { CONTACT_METRICS_VERSION, FOOT_CONTACT_LIMITS, type FootContactSummary } from '../src/engines/character/index.js';
+import { determinismCheck } from '../src/engines/qc/checks.js';
 import { footContactCheck, productionBlockers, type FootContactStates } from '../src/engines/qc/index.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(dir, id, 'project.json'), 'utf8')));
@@ -19,7 +20,7 @@ const withCharacters = (spec: ProductionSpec) => spec.shots.filter((s) => s.char
 
 /** A measurement exactly on every limit: the largest one that passes. */
 const onLimit = (over: Partial<FootContactSummary> = {}): FootContactSummary => ({
-  version: '2.0.0',
+  version: CONTACT_METRICS_VERSION,
   backend: 'threejs',
   locomotion: '2.0.0',
   pass: true,
@@ -58,6 +59,12 @@ describe('foot-contact: a production on the locomotion plan', () => {
     ['a fresh mismatch', { freshMismatchMm: 0.001 }, /fresh-frame mismatch 0\.0010 mm \(limit 0 mm\)/],
     ['a value that is not a number (null after JSON)', { maxMm: JSON.parse(JSON.stringify({ ...mm, drift: NaN })) }, /stance drift not a number/],
     ['a measurement that says it did not pass', { pass: false }, /the measurement did not pass \(output\/x\/qc\/foot-contact\/S01\.json\)/],
+    [
+      'a part that was not measured, by name',
+      { pass: false, unmeasured: ['operator.R: no drawn vertices of the toe in frames 3–9 (7 frames)'] },
+      /threejs: not measured: operator\.R: no drawn vertices of the toe in frames 3–9/,
+    ],
+    ['a record of earlier metrics, which looked at less', { version: '2.1.0' }, /measured with foot-contact metrics 2\.1\.0, these limits need \d+\.\d+\.\d+/],
     ['legacy motion in a production that is not pinned', { locomotion: '1.0.0' }, /drawn with locomotion 1\.0\.0, this production uses 2\.0\.0/],
   ];
   it.each(over)('fails and blocks on %s, whatever the record says of itself', (_name, part, message) => {
@@ -100,6 +107,10 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
     );
     expect(r.detail).not.toContain('IK');
     expect(productionBlockers([r])).toEqual([]);
+    // what the record lacks is said, and does not block either
+    const old = footContactCheck(pinned, states(pinned, { ...slides, version: '2.1.0', unmeasured: ['a', 'b'] }));
+    expect(old.detail).toContain(`(metrics 2.1.0, now ${CONTACT_METRICS_VERSION}; not measured: a and 1 more) stance drift`);
+    expect(productionBlockers([old])).toEqual([]);
   });
 
   it('says so when a shot was not measured, and still never passes', () => {
@@ -109,5 +120,22 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
     expect(footContactCheck(pinned, states(pinned, { ...slides, pass: true, maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0 }, discontinuities: 0, unexplainedLockLoss: 0 })).status).toBe(
       'warn',
     );
+  });
+});
+
+describe('frames-deterministic', () => {
+  it('is said only when a frame rendered again drew differently, and names the shot, its frames and what the film has', () => {
+    expect(determinismCheck({})).toBeNull();
+    expect(determinismCheck({ S01: {}, S02: { frameSet: { rendered: 1, count: 90 } }, S03: { frameSet: { rendered: 1, count: 90, nondeterministic: [] } } })).toBeNull();
+    const r = determinismCheck({
+      S01: { frameSet: { rendered: 90, count: 90, nondeterministic: [5, 6] } },
+      S02: { frameSet: { rendered: 2, count: 90, nondeterministic: [7] } },
+      S03: { frameSet: { rendered: 90, count: 90 } },
+    })!;
+    expect(r).toMatchObject({ id: 'frames-deterministic', status: 'warn', blocksProduction: false, data: { shots: { S01: [5, 6], S02: [7] } } });
+    expect(r.detail).toBe(
+      'S01: frame(s) 5, 6 drew differently when rendered again (every frame of the shot was rendered again); S02: frame(s) 7 drew differently when rendered again (the other frames are of the earlier render)',
+    );
+    expect(productionBlockers([r])).toEqual([]);
   });
 });

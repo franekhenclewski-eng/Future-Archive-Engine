@@ -346,11 +346,12 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     id: 'simulation-resets',
     brief: '10.2',
     item: 'Simulation resets',
-    detectors: [test('tests/frame-seek-determinism.test.ts', 'runtime')],
+    detectors: [test('tests/frame-seek-determinism.test.ts', 'runtime'), qc('frames-deterministic', 'runtime')],
     automated: 'partial',
     humanReview: true,
     inspection: `productions run no simulation and particles are a pure function of shot time; where Chromium is missing, a shot with particles is looked at on ${SHEET}`,
-    reason: 'the test that draws a frame after a seek and compares it with the frame drawn in sequence needs Chromium and is skipped where Chromium is missing, CI included',
+    reason:
+      'the test that draws a frame after a seek and compares it with the frame drawn in sequence needs Chromium and is skipped where Chromium is missing, CI included; a film is warned about only when some of its kept frames were rendered again and drew differently',
   },
   {
     id: 'animation-transitions',

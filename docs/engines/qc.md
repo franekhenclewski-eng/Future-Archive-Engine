@@ -40,15 +40,18 @@ Encoding validation and the checks built on it: `tests/video-validation.test.ts`
 `tests/qc-thumbnail.test.ts`. Report-only checks and the coverage map: `tests/camera-continuity.test.ts`,
 `tests/alpha-stats.test.ts` (decoding cases skipped without ffmpeg), `tests/visual-qc-coverage.test.ts`. The character
 checks a production run adds (computed outside this engine): `tests/character-qc.test.ts`,
-`tests/qc-stage-characters.test.ts`. The feet: `tests/foot-contact-check.test.ts`.
+`tests/qc-stage-characters.test.ts`. The feet and `frames-deterministic`: `tests/foot-contact-check.test.ts`.
 
 ## Changelog
 
 - 2.6.0 + contract 1.4.0 — Stage III Part VI (global stage 4), P0 locomotion: the `foot-contact` check, called by the QC
   stage on every film for both renderers. It fails and blocks a value over the owner's limits
   (`FOOT_CONTACT_LIMITS`), a discontinuity, an unexplained lock loss, a difference between sequential and single-frame
-  renders, and a shot with characters that has no measurement; it warns without blocking for a production pinned to
-  legacy locomotion. The coverage map names it for contact discontinuities and for feet against the floor. New
+  renders, a shot with characters that has no measurement, one measured with other metrics
+  (`CONTACT_METRICS_VERSION`), and anything the measurement could not see (the detail names it); it warns without
+  blocking for a production pinned to legacy locomotion. `runChecks` adds the warning `frames-deterministic`
+  when a shot's record names frames that drew differently when they were rendered again; a film without one has no
+  such line. The coverage map names it for contact discontinuities and for feet against the floor. New
   dependency: character.
 - 2.5.0 — Stage III Part VI (global stage 4). Contract unchanged (the new exports are additive).
   - WP6 (ADR-039): one `validateVideo` of the film gives the facts the `format`, `duration`, `decode` and
