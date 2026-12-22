@@ -976,6 +976,27 @@ describe('npm run verify: the vitest report', () => {
     expect(fs.existsSync(path.join(ROOT, 'testbeds/testbed-hybrid-control/project.json'))).toBe(true);
     for (const f of ['testbeds/testbed-hybrid-control/production.json', 'testbeds/testbed-hybrid-control/script.md', 'testbeds/testbed-tablet-grip/project.json'])
       expect(gatedSkips(skipped, [f]), f).toEqual([]);
+    // the stages and the command that character-production-blender, appearance-delete-verts and character-sequence-blender
+    // run to start Blender, with the testbed and the bodies the first one generates
+    const generation = [
+      { file: 'tests/character-production-blender.test.ts', name: 'character preparation with generated bodies' },
+      { file: 'tests/appearance-delete-verts.test.ts', name: 'shoes06 is dressed' },
+      { file: 'tests/character-sequence-blender.test.ts', name: 'character sequence probe' },
+    ];
+    for (const f of [
+      'src/pipeline/appearance.ts',
+      'src/pipeline/body-generation.ts',
+      'src/pipeline/character-production.ts',
+      'src/pipeline/generated-bodies.ts',
+      'src/cli/character-sequence.ts',
+      'config/characters/testbed/testbed-operator-athletic.json',
+      'config/characters/testbed/testbed-security-heavy.json',
+      'testbeds/testbed-generated-body/project.json',
+    ]) {
+      expect(fs.existsSync(path.join(ROOT, f)), f).toBe(true);
+      expect(gatedSkips(generation, [f]), f).toEqual([{ gate: 'blender', enable: GATES[0].enable, touched: [f], tests: generation }]);
+    }
+    for (const f of ['src/pipeline/runner.ts', 'src/cli/character.ts', 'testbeds/testbed-generated-body/production.json']) expect(gatedSkips(generation, [f]), f).toEqual([]);
   });
 
   it('counts the render configuration the Blender-gated tests read as Blender code', () => {
