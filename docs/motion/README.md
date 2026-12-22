@@ -92,7 +92,7 @@ The tests also cover a turning walk, and bit-identical determinism.
      neither hip moves faster than `HIP_VERTICAL_SPEED.walk` (0.35 m/s, 11.7 mm at 30 fps). The curve keeps its shape,
      and the hips are never planned higher than before.
 3. **The swinging foot was too fast in the middle and dropped late.** It followed a smootherstep, whose top speed is 1.875
-   times its mean, so the knee was thrown straight at the end of the swing: 14.3° to 18.9° in one frame. The old test
+   times its mean, so the knee was thrown straight at the end of the swing: 14.8° to 18.9° in one frame. The old test
    allowed 15° and measured the straight walk of e2e-01 only.
    - **Measured on people.** In the 160 swings of the captured walk
      ([Thresholds against motion capture](#thresholds-against-motion-capture)) the ankle's top speed is 1.41 times its mean
@@ -102,15 +102,15 @@ The tests also cover a turning walk, and bit-identical determinism.
 | Largest value over the three walks, before → after | Bound | e2e-01 | e2e-02 | e2e-03 |
 |---|---|---|---|---|
 | loaded pivot off its place, mm | 1 | 15.6 → 0.0 | 12.3 → 0.0 | 22.9 → 0.0 |
-| either hip's height change per frame, mm | 12 | 13.2 → 11.7 | 16.5 → 11.7 | 15.7 → 11.7 |
-| either knee's turn per frame | 15° | 14.3° → 11.9° | 15.3° → 11.4° | 18.9° → 14.5° |
-| sole below the floor, mm | 5 | 3.8 → 1.8 | 5.9 → 1.3 | 4.4 → 2.9 |
+| either hip's height change per frame, mm | 12 | 15.3 → 11.7 | 15.6 → 11.7 | 15.7 → 11.7 |
+| either knee's turn per frame | 15° | 15.1° → 11.9° | 14.8° → 11.4° | 18.9° → 14.5° |
+| sole below the floor, mm | 5 | 4.5 → 1.8 | 5.7 → 1.3 | 4.4 → 2.9 |
 
 ### The run
 
 The production run gait of the locomotion plan is a separate piece of work. This engine's `GAITS.run` is its own since
-0.4.0: the shared parameters gave 116–131 steps a minute at 2.2–2.4 m/s, landed each foot flat and far ahead, pushed the
-soles up to 12.5 mm into the floor and let the ball creep up to 11.1 mm.
+0.4.0: on a straight 10 m the shared parameters gave 116–131 steps a minute at 2.2–2.4 m/s, landed each foot flat and far
+ahead, bent the planted knee to 78–85°, pushed the soles 8 to 12.5 mm into the floor and let the ball creep up to 6.4 mm.
 
 **Source of the bounds.** R. K. Fukuchi, C. A. Fukuchi and M. Duarte, "A public dataset of running biomechanics and the
 effects of running speed on lower extremity kinematics and kinetics", PeerJ 5:e3298 (2017),
