@@ -1,0 +1,274 @@
+/**
+ * One measured foot for every reader of the locomotion plan (LX-05): planShot and planInputs read the committed
+ * measurements of the drawn identities themselves, so the footsteps of the sound, the validator, the shot key, the
+ * Three.js host and the Cycles contract of every caller plan the same feet. Before, each caller passed the measured legs
+ * or forgot to: 10 of 96 walks were heard, checked and keyed with other steps than Blender drew.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { paths } from '../src/core/paths.js';
+import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
+import { buildTimeline } from '../src/core/timeline.js';
+import { castCharacter, footstepEvents, loadMeasurements, planInputs, planShot, sampleAt, staleMeasurements, type CharacterDef, type ShotPlans } from '../src/engines/character/index.js';
+import { planCacheStats, PLANS_KEPT } from '../src/engines/character/locomotion-shot.js';
+import { measuredLegFor } from '../src/engines/character/measurements.js';
+import { shotFootsteps } from '../src/engines/audio/footsteps.js';
+import { identityAssetName, resolveCharacters } from '../src/engines/cycles/index.js';
+import { shotLocomotion } from '../src/engines/render/host/render-shot.js';
+import { locomotionIssues } from '../src/engines/story/locomotion.js';
+import { measuredCharacters } from '../src/pipeline/reference-measurements.js';
+
+const testbed = (id: string) => JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', id, 'project.json'), 'utf8'));
+const tablet = testbed('testbed-tablet-grip');
+
+/** A straight walk of `cast` in the tablet testbed's S04 (lab-interior, flat floor), as the audit of the lanes drew them. */
+function walk(cast: string, len: number, speed: number): { spec: ProductionSpec; i: number } {
+  const raw = structuredClone(tablet);
+  const i = raw.shots.findIndex((s: { id: string }) => s.id === 'S04');
+  const shot = raw.shots[i];
+  Object.assign(shot.characters[0], { cast, holding: 'none', at: [1.6, 0, -1], rotationY: 0, actions: [{ clip: 'walk', start: 0.3, speed, path: [[1.6, 0, -1 + len]] }] });
+  delete shot.characters[0].grip;
+  shot.duration = Math.max(3, 0.3 + len / speed + 1.8);
+  return { spec: parseProductionSpec(raw), i };
+}
+
+/** The ten walks whose step count, step times or arrival depended on who planned them. */
+const WALKS: Array<[string, number, number]> = [
+  ['researcher', 2.5, 1.4],
+  ['researcher', 2.5, 1.6],
+  ['researcher', 3.2, 1.4],
+  ['researcher', 3.2, 1.6],
+  ['researcher', 4.2, 1.4],
+  ['researcher', 4.2, 1.6],
+  ['operator', 1.5, 1.25],
+  ['operator', 1.5, 1.3],
+  ['operator', 1.5, 1.4],
+  ['operator', 1.5, 1.6],
+];
+
+describe('every reader plans the same measured foot', () => {
+  it.each(WALKS)('%s %d m at %d m/s: sound, plan inputs, Three.js and Cycles agree on every step', (cast, len, speed) => {
+    const { spec, i } = walk(cast, len, speed);
+    const shot = spec.shots[i];
+    const rec = loadMeasurements().characters[spec.cast.find((m) => m.id === cast)!.character].metres;
+
+    // Cycles, called as the command line tools call it (no option): the plan its contract is sampled from
+    let drawn: ShotPlans | undefined;
+    const [contract] = resolveCharacters(spec, shot, buildTimeline(spec).shots[i].renderFrames, { plans: (p) => (drawn = p) });
+    const plan = drawn!.plans[cast];
+    expect(contract.locomotion.geometry.foot).toMatchObject({ source: 'measured', ankle: rec.foot!.ankleSole, mtp: rec.foot!.mtp });
+    expect(contract.locomotion.geometry.leg).toEqual({ hipHeight: rec.restLeg!.hipHeight, hipHalfWidth: rec.restLeg!.hipHalfWidth, thigh: rec.restLeg!.thigh, shin: rec.restLeg!.shin });
+
+    // the validator's inputs, the shot key's and the sound's plan, the Three.js host with and without identity models
+    expect(planInputs(spec, i).inputs[0].drawers.identity.foot.source).toBe('measured');
+    expect(planShot(spec, i).plans[cast].stances).toEqual(plan.stances);
+    expect(shotFootsteps(spec, i, shot.duration)[cast]).toEqual(
+      footstepEvents(plan)
+        .map((e) => e.t)
+        .filter((t) => t >= 0 && t <= shot.duration),
+    );
+    const three = shotLocomotion(spec, i).plans[cast];
+    expect(three.stances).toEqual(plan.stances);
+    expect(three.walks.map((w) => w.tArrive)).toEqual(plan.walks.map((w) => w.tArrive));
+    expect(sampleAt(three, 1.5, 'procedural').root).toEqual(sampleAt(plan, 1.5, 'procedural').root);
+  });
+
+  it('the validator reports a stride the drawn legs cannot reach', () => {
+    // operator 1.5 m at 1.4 and 1.6 m/s: the pelvis drop of the measured legs is 4.2 and 4.4 % of the height (limit 4 %);
+    // the procedural leg reaches further, so the validator passed walks that Blender drew with a crouch
+    for (const speed of [1.4, 1.6]) {
+      const { spec, i } = walk('operator', 1.5, speed);
+      expect(planShot(spec, i).plans.operator.reach.identity.maxDropFrac, `${speed} m/s`).toBeGreaterThan(0.04);
+      expect(locomotionIssues(spec).filter((x) => x.shot === 'S04' && x.severity === 'error').length, `${speed} m/s`).toBeGreaterThan(0);
+    }
+  });
+
+  it('no caller hands the plan a foot: the option does not exist and no source file passes one', () => {
+    const offenders: string[] = [];
+    const walkDir = (d: string) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, e.name);
+        if (e.isDirectory()) walkDir(f);
+        else if (/\.m?ts$/.test(e.name)) {
+          const src = fs.readFileSync(f, 'utf8');
+          for (const m of src.matchAll(/\b(planShot|planInputs|resolveCharacters|buildSceneContract|renderShotCycles)\(/g)) {
+            // the call's text up to its closing parenthesis
+            let depth = 0;
+            let end = m.index! + m[0].length - 1;
+            for (; end < src.length; end++) {
+              if (src[end] === '(') depth++;
+              else if (src[end] === ')' && --depth === 0) break;
+            }
+            if (/\bmeasurements\b/.test(src.slice(m.index!, end))) offenders.push(`${path.relative(paths.root, f)}: ${m[1]}`);
+          }
+        }
+      }
+    };
+    walkDir(path.join(paths.root, 'src'));
+    expect(offenders).toEqual([]);
+  });
+});
+
+/** The modules with another committed measurements file (every module that reads it loaded afresh). */
+async function withMeasurements(edit: (file: ReturnType<typeof loadMeasurements>) => void) {
+  const file = structuredClone(loadMeasurements());
+  edit(file);
+  vi.resetModules();
+  vi.doMock('node:fs', async (orig) => {
+    const real = (await orig()) as typeof fs & { default: typeof fs };
+    const readFileSync = ((f: fs.PathOrFileDescriptor, ...rest: unknown[]) =>
+      String(f).endsWith(path.join('src', 'engines', 'character', 'measurements.json'))
+        ? JSON.stringify(file)
+        : (real.readFileSync as (...a: unknown[]) => unknown)(f, ...rest)) as typeof fs.readFileSync;
+    return { ...real, readFileSync, default: { ...real.default, readFileSync } };
+  });
+  return import('../src/pipeline/cache.js');
+}
+
+describe('the shot key contains the measured geometry of the cast it uses', () => {
+  afterEach(() => {
+    vi.doUnmock('node:fs');
+    vi.resetModules();
+  });
+
+  it('a foot measured again changes the key of the shots with that identity and of no other', async () => {
+    const { spec, i } = walk('operator', 3.2, 1.2);
+    const other = walk('researcher', 3.2, 1.2);
+    const key = async (edit: (f: ReturnType<typeof loadMeasurements>) => void) => {
+      const { visualShotKey } = await withMeasurements(edit);
+      return [visualShotKey(spec, spec.shots[i].id, 'runtime', 'final'), visualShotKey(other.spec, other.spec.shots[other.i].id, 'runtime', 'final')];
+    };
+    const operator = spec.cast.find((m) => m.id === 'operator')!.character;
+    const [op, re] = await key(() => {});
+    const [op2, re2] = await key((f) => (f.characters[operator].metres.foot!.ankleSole += 0.01));
+    expect(op2).not.toBe(op);
+    expect(re2).toBe(re);
+    // the resting toe envelope too: the ground clearance of the drawn sole depends on it
+    const [op3] = await key((f) => (f.characters[operator].metres.foot!.tip[0] += 0.004));
+    expect(op3).not.toBe(op);
+  });
+});
+
+describe('measurements that no longer hold are reported (characters check, tests/cycles.test.ts)', () => {
+  const file = loadMeasurements();
+  const id = Object.keys(file.characters)[0];
+  const stale = (edit: (f: typeof file) => void, asset = identityAssetName): string[] => {
+    const f = structuredClone(file);
+    edit(f);
+    return staleMeasurements(asset, f).filter((x) => x.startsWith(`${id}:`));
+  };
+
+  it('a record without the foot or the rest leg of the plan', () => {
+    expect(stale((f) => delete f.characters[id].metres.foot)).toEqual([expect.stringMatching(/measured without foot$/)]);
+    expect(stale((f) => delete f.characters[id].metres.restLeg)).toEqual([expect.stringMatching(/measured without restLeg$/)]);
+    expect(stale((f) => (delete f.characters[id].metres.foot, delete f.characters[id].metres.restLeg))).toEqual([expect.stringMatching(/measured without foot and restLeg$/)]);
+  });
+
+  it('a record taken from another build (an edited costume.py gives another source hash)', () => {
+    const found = stale(
+      () => {},
+      (d) => identityAssetName(d, 'feedfacecafe'),
+    );
+    expect(found).toEqual([expect.stringContaining(`measured on ${file.characters[id].asset}, the current build is ${file.characters[id].asset.slice(0, -12)}feedfacecafe`)]);
+  });
+
+  it('a record of another definition, and none at all', () => {
+    expect(stale((f) => (f.characters[id].identityHash = '0000000000000000'))).toEqual([expect.stringMatching(/measured for identity 0000000000000000, now/)]);
+    expect(stale((f) => delete f.characters[id])).toEqual([`${id}: not measured`]);
+  });
+});
+
+describe('a generated body has its own measured foot', () => {
+  const spec = parseProductionSpec(testbed('testbed-generated-body'));
+  const drawn = spec.cast.filter((m) => m.body).map((m) => castCharacter(spec, m.id)!);
+
+  it('the bodies the committed specs name are in the committed file, each with its own legs', () => {
+    expect(drawn.length).toBeGreaterThan(1);
+    const bodies = measuredCharacters().filter((d) => d.cinematic!.generated);
+    expect(bodies.map((d) => d.id)).toEqual(expect.arrayContaining(drawn.map((d) => d.id)));
+    for (const d of drawn) {
+      const own = measuredLegFor(d);
+      expect(own, d.id).not.toBeNull();
+      const { generated: _body, ...cinematic } = d.cinematic!;
+      expect(own, d.id).not.toEqual(measuredLegFor({ ...d, cinematic }));
+    }
+    for (const [i, shot] of spec.shots.entries())
+      for (const c of shot.characters) if (spec.cast.find((m) => m.id === c.cast)!.body) expect(planShot(spec, i).plans[c.cast].drawers.identity.foot.source, `${shot.id} ${c.cast}`).toBe('measured');
+  });
+
+  it('a body no committed spec names is measured into a file beside it, which the plan reads; its namesake keeps the library foot', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-measured-'));
+    try {
+      const lib = castCharacter(spec, 'operator')!;
+      const { generated, ...cinematic } = lib.cinematic!;
+      const library: CharacterDef = { ...lib, cinematic };
+      const body: CharacterDef = { ...lib, cinematic: { ...cinematic, generated: { ...generated!, requestHash: 'ffffffffffffffff', blend: path.join(dir, 'body.blend') } } };
+      expect(measuredLegFor(body)).toBeNull(); // never measured: the procedural foot
+      const record = structuredClone(loadMeasurements().characters[lib.id]);
+      record.metres.foot!.ankleSole = 0.123;
+      fs.writeFileSync(path.join(dir, 'measurements.json'), JSON.stringify({ $comment: '', schema: 1, pose: 'P0', characters: {}, generated: { [`${lib.id}-gen-ffffffffffffffff`]: record } }));
+      expect(measuredLegFor(body)!.foot!.ankle).toBe(0.123);
+      expect(measuredLegFor(library)!.foot!.ankle).toBe(loadMeasurements().characters[lib.id].metres.foot!.ankleSole);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the plan of a shot is built once per different input', () => {
+  it('sound, validator, key and renderers ask for the same plan object; another input is another plan', () => {
+    const { spec, i } = walk('operator', 2.9, 1.1);
+    const before = planCacheStats().built;
+    const plan = planShot(spec, i).plans.operator;
+    expect(planCacheStats().built).toBe(before + 1);
+    shotFootsteps(spec, i, 3);
+    planInputs(spec, i);
+    shotLocomotion(spec, i);
+    resolveCharacters(spec, spec.shots[i], 4);
+    expect(planShot(structuredClone(spec), i).plans.operator).toBe(plan);
+    expect(planCacheStats().built).toBe(before + 1);
+    // what the plan reads: the walk, the cast, the set, the shot's length
+    const edits: Array<(s: ProductionSpec) => void> = [
+      (s) => (s.shots[i].characters[0].actions[0].speed = 1.11),
+      (s) => (s.shots[i].characters[0].rotationY = 0.2),
+      (s) => (s.cast.find((m) => m.id === 'operator')!.character = 'researcher-hb04'),
+      (s) => (s.shots[i].duration += 0.5),
+    ];
+    for (const [k, edit] of edits.entries()) {
+      const other = structuredClone(spec);
+      edit(other);
+      expect(planShot(other, i).plans.operator, `edit ${k}`).not.toBe(plan);
+    }
+    expect(planCacheStats().built).toBe(before + 1 + edits.length);
+    // what it does not read (narration, camera, title) does not plan again
+    const same = structuredClone(spec);
+    same.title = 'another title';
+    same.shots[i].description = 'another description';
+    expect(planShot(same, i).plans.operator).toBe(plan);
+  });
+
+  it('a kept plan cannot be changed: not by a caller, nor by an edit of the spec it was planned from', () => {
+    const { spec, i } = walk('researcher', 2.9, 1.1);
+    const plan = planShot(spec, i).plans.researcher;
+    const text = JSON.stringify(plan);
+    expect(() => ((plan.stances[0] as { hs: number }).hs = 9)).toThrow(TypeError);
+    expect(() => ((plan.stances[0].footprint.origin as number[])[0] = 9)).toThrow(TypeError);
+    // the spec, the catalog and the measurements stay writable: the plan holds copies
+    spec.shots[i].characters[0].at = [9, 0, 9];
+    (spec.shots[i].characters[0].actions[0].path![0] as number[])[0] = 9;
+    expect(JSON.stringify(plan)).toBe(text);
+    expect(Object.isFrozen(loadMeasurements().characters['researcher-hb04'].metres.foot!.mtp)).toBe(false);
+  });
+
+  it('keeps a bounded number of plans', () => {
+    for (let k = 0; k < PLANS_KEPT + 3; k++) {
+      const { spec, i } = walk('security', 0.6, 1);
+      spec.shots[i].characters[0].actions = [];
+      spec.shots[i].characters[0].rotationY = k / 100;
+      planShot(spec, i);
+    }
+    expect(planCacheStats().kept).toBe(PLANS_KEPT);
+  });
+});

@@ -20,7 +20,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PY_DIR, findBlender, profileFor, resolveCharacters } from '../src/engines/cycles/index.js';
-import { identityLegs } from '../src/pipeline/render-backends/cycles.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
 import { parseProductionSpec } from '../src/core/schema.js';
@@ -99,7 +98,7 @@ describe.skipIf(!blender)('cycles adapter on the production Blender', () => {
       const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir('testbed-hybrid-control'), 'project.json'), 'utf8')));
       const shot = spec.shots.find((s) => s.id === 'S02')!;
       const frames = 12;
-      const characters = resolveCharacters(spec, shot, frames, { measurements: identityLegs(spec, shot) });
+      const characters = resolveCharacters(spec, shot, frames);
       expect(characters.map((c) => c.actions.some((a) => a.type === 'walk'))).toEqual([true]);
       const sample = {
         camera: { position: [2, 1.6, 9.5], quaternion: [0, 0, 0, 1], fovDeg: 40, near: 0.05, far: 200, focus: 4, fStop: 8 },

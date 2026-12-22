@@ -3,28 +3,25 @@
  * plan's injected inputs (floor sampler, points, targets, bodies, acting envelopes, horizon) and builds every
  * character's plan, other cast members' roots first (cast targets). A pinned production (src/core/locomotion-pin.ts)
  * keeps legacy locomotion 1.0.0 and gets no plans.
+ *
+ * The plan's steps depend on the legs and the foot of the drawn body, so they are read here, from the measurements of
+ * the character each cast member is drawn as (measurements.ts), and no caller passes them: the sound, the validator, the
+ * shot key, the Three.js host and the Cycles contract of every tool plan the same feet.
+ *
+ * A film asks for the same plan many times (validation, keys, both renderers' payloads, sound, quality control), so the
+ * plan of a shot is kept by the hash of its inputs: see `plansOf`.
  */
+import crypto from 'node:crypto';
 import type { CharacterPlacement, ProductionSpec, Vec3 } from '../../core/schema.js';
 import { shotEndSeconds } from '../../core/timeline.js';
 import { hashString } from '../../core/math.js';
 import { LEGACY_LOCOMOTION_PRODUCTIONS, locomotionModeFor, locomotionVersionFor } from '../../core/locomotion-pin.js';
 import { floorAt } from '../render/library/floors.js';
 import { resolveAnchor, resolveTarget, type TargetContext, type TargetResolution } from '../render/library/catalog.js';
-import { characters } from './characters.js';
+import { castCharacter } from './cast.js';
+import { measuredLegFor } from './measurements.js';
 import { actingEnvelope, castSeed } from './runtime/acting-pelvis.js';
-import {
-  gaitBody,
-  identityGeometry,
-  planShotCharacters,
-  pointKey,
-  proceduralGeometry,
-  type CharacterPlan,
-  type FloorSampler,
-  type MeasuredLeg,
-  type PlanInput,
-  type ResolvedTarget,
-  type V3,
-} from './gait/index.js';
+import { gaitBody, identityGeometry, planShotCharacters, pointKey, proceduralGeometry, type CharacterPlan, type FloorSampler, type PlanInput, type ResolvedTarget, type V3 } from './gait/index.js';
 
 export interface ShotPlans {
   version: '2.0.0' | '1.0.0';
@@ -36,8 +33,6 @@ export interface ShotPlans {
 }
 
 export interface PlanShotOptions {
-  /** measured identity legs by character id (else the identity drawer is the procedural fallback) */
-  measurements?: Record<string, MeasuredLeg>;
   /** the pinned productions (default: LEGACY_LOCOMOTION_PRODUCTIONS) */
   pins?: readonly string[];
 }
@@ -59,30 +54,71 @@ function placeOf(envId: string, ref: Vec3 | string, ctx: TargetContext): V3 {
 }
 
 type ShotInputs = { inputs: Array<Omit<PlanInput, 'others'>>; unresolved: ShotPlans['unresolved'] };
+type PlannedShot = ShotInputs & { plans: Record<string, CharacterPlan> };
 
 /** The plan goes on for this long after the shot's end and its last arrival (s): the frames that round past the end. */
 const HORIZON_MARGIN = 1;
 
 /** Inputs and plans of one shot: the horizon is max(shot end, last planned arrival) + HORIZON_MARGIN, in spec seconds. */
-function planUntilArrival(spec: ProductionSpec, shotIndex: number, opts: PlanShotOptions): ShotInputs & { plans: Record<string, CharacterPlan> } {
-  let horizon = shotEndSeconds(spec, shotIndex) + HORIZON_MARGIN;
+function planUntilArrival(spec: ProductionSpec, shotIndex: number, first: ShotInputs, start: number): PlannedShot {
+  let horizon = start;
+  let shot = first;
   for (let pass = 0; ; pass++) {
-    const shot = inputsUntil(spec, shotIndex, opts, horizon);
     const plans = planShotCharacters(shot.inputs);
     const arrival = Math.max(0, ...Object.values(plans).flatMap((p) => p.walks.map((w) => w.tArrive)));
     // (a longer horizon brings the acting of the last seconds into a late walk, which can move its arrival once more)
     if (arrival + HORIZON_MARGIN <= horizon || pass === 3) return { ...shot, plans };
     horizon = arrival + HORIZON_MARGIN;
+    shot = inputsUntil(spec, shotIndex, horizon);
   }
 }
 
-/** Plan inputs of one shot's characters (exported for the tests and the exporter). */
-export function planInputs(spec: ProductionSpec, shotIndex: number, opts: PlanShotOptions = {}): ShotInputs {
-  const { inputs, unresolved } = planUntilArrival(spec, shotIndex, opts);
+/** Shots whose plans are kept (the least recently asked for goes first): more than one film has, about 0.1 MB each. */
+export const PLANS_KEPT = 64;
+const kept = new Map<string, PlannedShot>();
+let built = 0;
+
+/** How many shots this process has planned, and how many plans it keeps (tests and the cost bench). */
+export const planCacheStats = (): { built: number; kept: number } => ({ built, kept: kept.size });
+
+/**
+ * The plans of one shot, built once per different input. The key is the hash of everything the first pass of the plan
+ * reads: the inputs of every character (placement, body, drawers with the measured foot, points, targets, acting,
+ * heading, horizon) and the set, whose floor is a function of its name. Later passes only extend the horizon, from the
+ * same values. The plan is shared by every caller, so its inputs are copies (inputsUntil: a spec edited afterwards does
+ * not reach it) and it is frozen (a caller that writes to it throws instead of changing another's feet).
+ */
+function plansOf(spec: ProductionSpec, shotIndex: number): PlannedShot {
+  const horizon = shotEndSeconds(spec, shotIndex) + HORIZON_MARGIN;
+  const first = inputsUntil(spec, shotIndex, horizon);
+  const text = JSON.stringify([spec.shots[shotIndex].environment.template, first]); // (a function has no JSON: the floor is left out)
+  const key = crypto.createHash('sha256').update(text).digest('hex');
+  let found = kept.get(key);
+  if (found) kept.delete(key);
+  else {
+    found = freezeDeep(planUntilArrival(spec, shotIndex, first, horizon));
+    built++;
+    if (kept.size >= PLANS_KEPT) kept.delete(kept.keys().next().value!);
+  }
+  kept.set(key, found);
+  return found;
+}
+
+function freezeDeep<T>(v: T): T {
+  if (v && typeof v === 'object' && !Object.isFrozen(v) && !ArrayBuffer.isView(v)) {
+    Object.freeze(v);
+    for (const x of Object.values(v)) freezeDeep(x);
+  }
+  return v;
+}
+
+/** Plan inputs of one shot's characters (exported for the validator, the tests and the exporter). */
+export function planInputs(spec: ProductionSpec, shotIndex: number): ShotInputs {
+  const { inputs, unresolved } = plansOf(spec, shotIndex);
   return { inputs, unresolved };
 }
 
-function inputsUntil(spec: ProductionSpec, shotIndex: number, opts: PlanShotOptions, horizon: number): ShotInputs {
+function inputsUntil(spec: ProductionSpec, shotIndex: number, horizon: number): ShotInputs {
   const shot = spec.shots[shotIndex];
   const envId = shot.environment.template;
   const floor = floorSampler(envId);
@@ -90,8 +126,8 @@ function inputsUntil(spec: ProductionSpec, shotIndex: number, opts: PlanShotOpti
   const ctx: TargetContext = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })) };
   const inputs = shot.characters.map((c) => {
     const placement = c as CharacterPlacement;
-    const member = spec.cast.find((m) => m.id === c.cast);
-    const def = characters[member?.character ?? ''];
+    // the character as it is drawn: a generated body (cast[].body) has its own legs and foot
+    const def = castCharacter(spec, c.cast);
     if (!def) throw new Error(`planShot: cast "${c.cast}" has no known character`);
     const points: Record<string, V3> = {};
     const point = (ref: Vec3 | string) => (points[pointKey(ref as V3 | string)] = placeOf(envId, ref, ctx));
@@ -110,7 +146,7 @@ function inputsUntil(spec: ProductionSpec, shotIndex: number, opts: PlanShotOpti
         }
     }
     const procedural = proceduralGeometry({ height: def.height, frame: def.frame, build: def.build, outfitBase: def.outfit.base });
-    const identity = identityGeometry(procedural, opts.measurements?.[member!.character] ?? null);
+    const identity = identityGeometry(procedural, measuredLegFor(def));
     const walk0 = placement.actions.filter((a) => a.clip === 'walk' && a.path?.length).sort((a, b) => a.start - b.start)[0];
     const at = points[pointKey(placement.at as V3 | string)];
     let initialHeading = placement.rotationY;
@@ -118,19 +154,20 @@ function inputsUntil(spec: ProductionSpec, shotIndex: number, opts: PlanShotOpti
       const first = points[pointKey(walk0.path![0] as V3 | string)];
       initialHeading = Math.atan2(first[0] - at[0], first[2] - at[2]);
     }
-    return {
+    // copies: the plan is kept and frozen (plansOf), and these hold parts of the spec, the catalog and the measurements
+    const data = structuredClone({
       envId,
       placement,
-      castDef: { id: member!.character, height: def.height, gait: def.gait },
+      castDef: { id: def.id, height: def.height, gait: def.gait },
       body: gaitBody(def.height, def.gait, procedural.leg),
       drawers: { procedural, identity },
-      floor,
       points,
       targets,
       acting: actingEnvelope(placement.actions, horizon, def.height, castSeed(hashString(c.cast))),
       initialHeading,
       horizon,
-    };
+    });
+    return { ...data, floor };
   });
   return { inputs, unresolved };
 }
@@ -141,6 +178,6 @@ export function planShot(spec: ProductionSpec, shotIndex: number, opts: PlanShot
   const version = locomotionVersionFor(spec.id, pins);
   const mode = locomotionModeFor(spec.id, pins);
   if (mode === 'legacy') return { version, mode, plans: {}, unresolved: [] };
-  const { plans, unresolved } = planUntilArrival(spec, shotIndex, opts);
+  const { plans, unresolved } = plansOf(spec, shotIndex);
   return { version, mode, plans, unresolved };
 }

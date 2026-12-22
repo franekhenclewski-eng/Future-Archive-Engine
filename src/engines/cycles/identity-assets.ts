@@ -48,8 +48,15 @@ export function identityAssetBase(def: CharacterDef): string {
   return g ? `${def.id}-gen-${g.requestHash.slice(0, 8)}` : def.id;
 }
 
+/**
+ * The asset's name. The place of a generated body's file is left out of the identity in it: that file lies under the
+ * output folder (cinematic.generated.blend), and the same body in another output folder is the same build. The committed
+ * measurements name the build they were taken from (src/engines/character/measurements.json), whatever folder it was in.
+ */
 export function identityAssetName(def: CharacterDef, sourceHash = identitySourceHash()): string {
-  return `${identityAssetBase(def)}-${identityHash(def)}-${sourceHash}`;
+  const g = def.cinematic?.generated;
+  const placeless = g ? { ...def, cinematic: { ...def.cinematic!, generated: { ...g, blend: '' } } } : def;
+  return `${identityAssetBase(def)}-${identityHash(placeless)}-${sourceHash}`;
 }
 
 export interface IdentityAsset {

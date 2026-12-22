@@ -7,6 +7,10 @@
  * A body that fails C1 or C4 is refused: a production never draws a body the gates rejected. C10 is reported, not
  * refused (it is relative to the unproportioned reference and documents base-asset limits; DEFORMATION.md).
  *
+ * A generated body in its costume has its own legs and soles, so it is measured as it is prepared (its identity asset:
+ * reference-measurements.ts), unless the committed measurements hold it: the locomotion plan then stands on the foot
+ * that is drawn. The measurement is `measurements.json` beside body.blend, where the character engine reads it.
+ *
  * `inspectGeneratedBody` reads what exists (the report and body.blend) and generates nothing: the preflight checks use
  * it to say, before the render, whether a body will be generated or would be refused.
  */
@@ -14,9 +18,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ProductionSpec } from '../core/schema.js';
 import type { Logger } from '../core/logger.js';
+import { loadRenderConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
-import { generatedBodyRef, type GeneratedBodyRef } from '../engines/character/index.js';
+import { castCharacter, generatedBodyRef, type GeneratedBodyRef } from '../engines/character/index.js';
+import { findBlender, identityAssetName } from '../engines/cycles/index.js';
 import { generateBody, type GenerationReport } from './body-generation.js';
+import { MEASUREMENTS_FILE, measure, staleMeasurements, writeMeasurements } from './reference-measurements.js';
 
 /** What exists of one cast member's generated body, without generating anything. */
 export interface GeneratedBodyInspection {
@@ -60,6 +67,19 @@ export function inspectGeneratedBody(member: { id: string; body: string }): Gene
   };
 }
 
+/** Measure the legs and the foot of one cast member's generated body, unless they are measured on the current build. */
+async function ensureMeasured(spec: ProductionSpec, castId: string, ref: GeneratedBodyRef, log?: Logger): Promise<void> {
+  const def = castCharacter(spec, castId);
+  if (!def || !staleMeasurements(identityAssetName, undefined, [def]).length) return;
+  const blender = findBlender(loadRenderConfig()).install;
+  if (!blender) {
+    log?.warn('generated body not measured (no usable Blender): its locomotion is planned on the procedural foot', { cast: castId, spec: ref.spec });
+    return;
+  }
+  writeMeasurements(path.join(ref.dir, path.basename(MEASUREMENTS_FILE)), await measure([def], blender.path, log));
+  log?.info('generated body measured', { cast: castId, spec: ref.spec });
+}
+
 export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger): Promise<GeneratedBodyRef[]> {
   const out: GeneratedBodyRef[] = [];
   for (const m of spec.cast) {
@@ -77,6 +97,7 @@ export async function ensureGeneratedBodies(spec: ProductionSpec, log?: Logger):
     const refused = refusingGates(report);
     if (refused.length) throw new Error(`cast "${m.id}": generated body ${m.body} fails ${refused.join(', ')}: a production never draws it`);
     if (report.c10 && !report.c10.pass) log?.warn('generated body: C10 fails against its reference (reported, not refused)', { cast: m.id, spec: m.body });
+    await ensureMeasured(spec, m.id, ref, log);
     out.push(ref);
   }
   return out;

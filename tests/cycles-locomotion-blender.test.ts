@@ -17,7 +17,6 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PY_DIR, findBlender, profileFor, resolveCharacters } from '../src/engines/cycles/index.js';
 import { cyclesFootContact } from '../src/engines/cycles/render-shot.js';
-import { identityLegs } from '../src/pipeline/render-backends/cycles.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
 import { parseProductionSpec } from '../src/core/schema.js';
@@ -78,7 +77,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     const shot = spec.shots[shotIndex];
     const frames = buildTimeline(spec).shots[shotIndex].renderFrames;
     let plans: ShotPlans | undefined;
-    const characters = resolveCharacters(spec, shot, frames, { measurements: identityLegs(spec, shot), plans: (p) => (plans = p) });
+    const characters = resolveCharacters(spec, shot, frames, { plans: (p) => (plans = p) });
     expect(characters[0].locomotion.geometry.foot.source).toBe('measured');
     const sample = {
       camera: { position: [2, 1.6, 9.5], quaternion: [0, 0, 0, 1], fovDeg: 40, near: 0.05, far: 200, focus: 4, fStop: 8 },

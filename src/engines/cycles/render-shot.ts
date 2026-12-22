@@ -54,7 +54,6 @@ import {
   type ContactReport,
   type FootContactSample,
   type FootContactSummary,
-  type MeasuredLeg,
   type ShotPlans,
 } from '../character/index.js';
 import { PY_DIR, runBlender, type BlenderInstall } from './blender.js';
@@ -125,9 +124,6 @@ export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plan
   return measureContact({ samples, schedules, floor: (x, z) => floor(x, z).y ?? 0, fps });
 }
 
-/** The measured identity legs and feet the plan is built for, by character id (identity assets, pipeline). */
-export type IdentityLegs = Record<string, MeasuredLeg>;
-
 const sha16 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);
 
 /** What a line of render_contract.py's output reports. */
@@ -182,15 +178,13 @@ export async function renderShotCycles(opts: {
   frameRange?: { first: number; last: number };
   /** checks the encoded partial file before it replaces `outFile`; throws to refuse it */
   verify?: (partial: string) => Promise<void> | void;
-  /** measured identity legs and feet (reference measurements); without them the plan uses the procedural foot */
-  measurements?: IdentityLegs;
 }): Promise<CyclesShotResult> {
   const { session, spec, shot, timing, quality, log } = opts;
   const runId = opts.runId ?? new Date().toISOString().replace(/[:.]/g, '-');
   opts.signal?.throwIfAborted();
   const t0 = Date.now();
   const profile = profileFor(loadRenderConfig(), opts.runQuality);
-  const built = await buildSceneContract({ session, spec, shot, timing, threeQuality: quality, profile, device: opts.device, dir: opts.workDir, measurements: opts.measurements });
+  const built = await buildSceneContract({ session, spec, shot, timing, threeQuality: quality, profile, device: opts.device, dir: opts.workDir });
   const size = renderSize(spec.format.width, spec.format.height, profile.spec);
   log.info('scene contract written', { shot: shot.id, profile: profile.name, device: opts.device, render: `${size.width}x${size.height}`, setBytes: fs.statSync(built.setFile).size });
 

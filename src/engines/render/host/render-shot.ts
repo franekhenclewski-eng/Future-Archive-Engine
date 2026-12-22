@@ -16,7 +16,7 @@ import type { Logger } from '../../../core/logger.js';
 import { outDir, paths } from '../../../core/paths.js';
 import { resolveLook } from '../../../core/look/index.js';
 import { hash16 } from '../../../core/generation/artifact.js';
-import { characters, planShot, type CharacterDef, type FootContactSummary, type PlanShotOptions } from '../../character/index.js';
+import { characters, planShot, type CharacterDef, type FootContactSummary, type MeasuredLeg } from '../../character/index.js';
 import { footContactSummary, measureShotFeet } from './foot-contact.js';
 import type { LightingExperiment, QualityProfile, RuntimeLocomotion, RuntimeShot } from '../runtime/context.js';
 import { ffmpegPipe } from '../../../lib/media/ffmpeg.js';
@@ -218,7 +218,7 @@ export function buildPayload(
     quality,
     ...(urls ? { models: urls } : {}),
     ...(post && post !== 'full' ? { post } : {}),
-    locomotion: shotLocomotion(spec, shotIndex, models),
+    locomotion: shotLocomotion(spec, shotIndex),
     ...(experiment ? { experiment } : {}),
     ...(look ? { look } : {}),
   };
@@ -228,7 +228,7 @@ export function buildPayload(
  * The legs of an identity model as its asset build measured them in P0 (`measurements.json` next to the GLB the runtime
  * loads; identity_asset.py), or null when the asset has none.
  */
-export function modelLegs(name: string): NonNullable<PlanShotOptions['measurements']>[string] | null {
+export function modelLegs(name: string): MeasuredLeg | null {
   const file = path.join(IDENTITY_ASSETS(), name, 'measurements.json');
   if (!fs.existsSync(file)) return null;
   const m = (JSON.parse(fs.readFileSync(file, 'utf8')) as { measurements?: Record<string, number> }).measurements;
@@ -238,16 +238,11 @@ export function modelLegs(name: string): NonNullable<PlanShotOptions['measuremen
 
 /**
  * The locomotion of a shot for the runtime (design §2.1): the plans of planShot (2.0.0), or legacy 1.0.0 for a pinned
- * production. A character drawn from its identity model plans its `identity` drawer with the legs of that model.
+ * production. planShot reads the measured legs and foot of the drawn identities itself, so a character plans the same
+ * steps whether this host draws its identity model or its procedural body, and the same as every other reader.
  */
-export function shotLocomotion(spec: ProductionSpec, shotIndex: number, models?: Record<string, string>): RuntimeLocomotion {
-  const measurements: NonNullable<PlanShotOptions['measurements']> = {};
-  for (const [castId, name] of Object.entries(models ?? {})) {
-    const character = spec.cast.find((m) => m.id === castId)?.character;
-    const legs = modelLegs(name);
-    if (character && legs) measurements[character] = legs;
-  }
-  const p = planShot(spec, shotIndex, { measurements });
+export function shotLocomotion(spec: ProductionSpec, shotIndex: number): RuntimeLocomotion {
+  const p = planShot(spec, shotIndex);
   return { version: p.version, mode: p.mode, plans: p.plans };
 }
 
