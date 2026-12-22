@@ -56,8 +56,9 @@ describe('the record of a Cycles shot', () => {
   const render = () =>
     cyclesBackend.render(
       {
-        ctx: { spec, opts: { quality: 'draft' }, dirs: { base: '/x' }, quality: {} },
+        ctx: { spec, opts: { quality: 'draft' }, dirs: { base: '/x' }, quality: {}, state: {} },
         shotId: shot.id,
+        key: 'shot-key',
         shot,
         timing: {},
         blender: (f: () => unknown) => f(),
