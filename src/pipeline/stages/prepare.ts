@@ -12,20 +12,18 @@ import { assertEnginesCompatible } from '../engines.js';
 import { decideRun } from '../policy.js';
 import { framingPreflight } from '../framing.js';
 import { PermanentError } from '../cache.js';
+import { canStopAfter } from '../lifecycle.js';
 import { approve, loadRecord, scriptHash } from '../production.js';
 import { assertFrameOptionsAvailable } from '../shot-render.js';
 import { assertAudioOptionsAvailable } from './audio.js';
-import type { RunContext, RunDecision, RunOptions, StageName } from '../run-context.js';
-
-/** The stops (RunOptions.stopAfter) at which the runner ends a run by the end of the render stage. */
-const STOPS_BY_RENDER: readonly (StageName | undefined)[] = ['validate', 'preflight', 'render'];
+import type { RunContext, RunDecision, RunOptions } from '../run-context.js';
 
 /**
  * Refuse a shot selection (`only`: --shot) on a run that goes on past the render stage: the shots it does not render
  * are left as they are, so no film can be made from it.
  */
 export function assertShotSelectionStops(opts: Pick<RunOptions, 'only' | 'stopAfter'>): void {
-  if (opts.only && !STOPS_BY_RENDER.includes(opts.stopAfter)) throw new PermanentError('--shot renders only some shots; it must stop after the render stage');
+  if (opts.only && !(opts.stopAfter && canStopAfter(opts.stopAfter))) throw new PermanentError('--shot renders only some shots; it must stop after the render stage');
 }
 
 /**
