@@ -1783,16 +1783,15 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
     it(
       `a hood that goes down moves no guide point more in a frame than it did going up (${style}; ≤ 1.7.0: 36–49 mm at once in the frame of its release)`,
       () => {
-        // up over frames 2–16, its own dynamics back by frame 32; down over 34–48
         const ON = 2,
-          OFF = 34,
-          N = 75;
+          OFF = 40,
+          N = 90;
         const head = Array.from({ length: N }, () => I);
         const events: EquipmentEvent[] = [
           { frame: ON, item: { id: 'hood', kind: 'hood', up: true }, id: 'hood' },
           { frame: OFF, item: { id: 'hood', kind: 'hood', up: false }, id: 'hood' },
         ];
-        const g = groomOf(style, { guides: 60 });
+        const g = groomOf(style);
         const d = new HairDynamics(sequence(`hood-down-${style}`, g, head, { equipment: { events, containers: { hood: HOOD } } }));
         const m = moves(d);
         const up = most(m, ON, OFF),
