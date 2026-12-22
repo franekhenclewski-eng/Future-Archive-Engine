@@ -59,7 +59,7 @@ export type FootContactStates = Readonly<Record<string, { footContact?: FootCont
 
 /** Why a record is no evidence about the frames of its shot (undefined: it is). */
 function notEvidence(f: FootContactSummary, drawnBy: string): string | undefined {
-  if (f.version !== CONTACT_METRICS_VERSION) return `measured with foot-contact metrics ${f.version}, these limits need ${CONTACT_METRICS_VERSION}`;
+  if (f.version !== CONTACT_METRICS_VERSION) return `measured with contact metrics ${f.version}, this engine judges by ${CONTACT_METRICS_VERSION}`;
   if (f.backend !== drawnBy) return `measured on ${f.backend}, drawn by ${drawnBy}`;
   return undefined;
 }
