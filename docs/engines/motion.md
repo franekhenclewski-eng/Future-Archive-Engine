@@ -43,7 +43,8 @@ the state now, whether a production consumes the engine and that document.
 
 ## Dependencies
 
-`core`, the character engine (`characterSystem` hand models and grasp solutions) and the physics engine (de Leva
+`core`, the character engine (`characterSystem` hand models and grasp solutions; `gaitParams`, the gait parameters the
+production locomotion plan shares; the foot-contact primitives motion QC measures with) and the physics engine (de Leva
 segment masses, convex hull and polygon margin for the support polygon), each through its `index.ts`. The manifest
 also declares the deformation engine: the rig format it reads is the deformation engine's rig export
 (`fae.deformation.rig-export/1`). No npm dependency. Blender (5.0.1) is used only by the CLI command `sheet`
@@ -73,12 +74,21 @@ gait from the side).
 
 `tests/motion-rig.test.ts` (rig identity, mapping, hierarchy, proportions, anatomy, IK), `tests/motion-blend.test.ts`
 (crossfades, masks, layers, retargeting), `tests/motion-locomotion.test.ts` (knee pops, foot schedule continuity,
-planted feet, determinism), `tests/motion-qc.test.ts` (every QC check and recovery), `tests/motion-primitives.test.ts` (the foundation
-primitives' paths and checks), `tests/motion-scenario.test.ts`
+planted feet, determinism), `tests/motion-qc.test.ts` (every QC check and recovery), `tests/motion-qc-contact-agreement.test.ts` (foot slide,
+drift and depth equal the formulas motion QC had before it called the shared primitives), `tests/motion-primitives.test.ts`
+(the foundation primitives' paths and checks), `tests/motion-scenario.test.ts`
 (the reference interaction and its variants end to end, contact kinds, determinism).
 
 ## Changelog
 
+- 0.3.0, contract 1.0.0 — Stage III Part VI (global stage 4), locomotion 2.0.0 of the character engine
+  ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)); no number of this engine changes. The gait parameters
+  (`GAITS`, `LEG_REACH`, `ROLL_WINDOW`, …) and the swing and turn timing moved to
+  `src/engines/character/gait/params.ts`, where the production plan uses them, and are re-exported here under the same
+  names. Motion QC and recovery measure a planted foot (slide per frame, distance from its lock, depth below the
+  surface) with the primitives of the production foot-contact metrics
+  (`src/engines/character/contact-metrics.ts`); the thresholds, the `either` pivot rule and the plant phases stay this
+  engine's own. Motion does not call the production plan and stays validation only.
 - 0.2.0, contract 1.0.0 — Stage III Part V rounds B1, C2 and H (additive; validation only, no production stage
   affected). The reference cup scenario completes 16 of 16 stages on e2e-01, e2e-02 and e2e-03; at 0.1.0 it stopped
   at `grasp-choice` on e2e-02 and e2e-03, a register item now closed

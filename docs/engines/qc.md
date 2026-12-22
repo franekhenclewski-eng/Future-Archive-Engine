@@ -17,11 +17,12 @@
 | `validationSummary`, `validationProblems`, `mp4Atoms`, `halfSize` | the one-line summary a run record keeps, the failed checks as text, the MP4 atom scan, half a size in even pixels |
 | `cameraContinuity(samples, opts)`, `rotationAngleDeg` | the camera of every frame of one shot → camera-jump findings (report-only: docs/production/VISUAL_QC.md section 4) |
 | `alphaStats(pngFiles)`, `alphaShare`, `readAlpha` | kept RGBA frames → per frame, the share of pixels with alpha below 255, and the worst frame (report-only: VISUAL_QC.md section 5) |
+| `footContactCheck(spec, shotStates)`, `footContactIssues` | the feet of every shot with characters, from the measurement its backend recorded → the `foot-contact` check ([../FOOT_CONTACT.md](../FOOT_CONTACT.md#production-qc-foot-contact)) |
 | `VISUAL_QC_COVERAGE`, `CARRYOVER_COVERAGE`, `CARRYOVER_REGISTERS`, `CARRYOVER_DIR` | data only (`coverage.ts`): the visual QC coverage map and the registers of the Part V carryover items |
 
 ## Dependencies
 
-audio (loudness, voice tiers), editing (layout boxes), story (critique), models (Whisper ASR for intelligibility),
+audio (loudness, voice tiers), character (foot-contact limits and summary), editing (layout boxes), story (critique), models (Whisper ASR for intelligibility),
 lib/media, core (`imageQc` and `lightingQc` thresholds in style.ts). Env: `FAE_OFFLINE` (ASR skipped with a WARN if the model is not
 cached).
 
@@ -39,10 +40,16 @@ Encoding validation and the checks built on it: `tests/video-validation.test.ts`
 `tests/qc-thumbnail.test.ts`. Report-only checks and the coverage map: `tests/camera-continuity.test.ts`,
 `tests/alpha-stats.test.ts` (decoding cases skipped without ffmpeg), `tests/visual-qc-coverage.test.ts`. The character
 checks a production run adds (computed outside this engine): `tests/character-qc.test.ts`,
-`tests/qc-stage-characters.test.ts`.
+`tests/qc-stage-characters.test.ts`. The feet: `tests/foot-contact-check.test.ts`.
 
 ## Changelog
 
+- 2.6.0 + contract 1.4.0 — Stage III Part VI (global stage 4), P0 locomotion: the `foot-contact` check, called by the QC
+  stage on every film for both renderers. It fails and blocks a value over the owner's limits
+  (`FOOT_CONTACT_LIMITS`), a discontinuity, an unexplained lock loss, a difference between sequential and single-frame
+  renders, and a shot with characters that has no measurement; it warns without blocking for a production pinned to
+  legacy locomotion. The coverage map names it for contact discontinuities and for feet against the floor. New
+  dependency: character.
 - 2.5.0 — Stage III Part VI (global stage 4). Contract unchanged (the new exports are additive).
   - WP6 (ADR-039): one `validateVideo` of the film gives the facts the `format`, `duration`, `decode` and
     `av-container` checks read, and each keeps its own rule; the `shots` check reads each intermediate's frame count the

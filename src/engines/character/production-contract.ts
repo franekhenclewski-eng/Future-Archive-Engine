@@ -12,6 +12,7 @@
  * Pure: imports the character engine and src/core only. Not imported by the render runtime (the bundle is unchanged).
  */
 import { hash16, type GateRecord } from '../../core/generation/artifact.js';
+import type { LocomotionLabel } from '../../core/locomotion-pin.js';
 import type { CharacterDef } from './characters.js';
 import { identityHash } from './identity.js';
 
@@ -267,7 +268,8 @@ export interface CharacterProductionContract {
   hair: { threejs: string; cycles?: 'covered by the sealed-suit helmet'; dynamics: 'none'; upstream: readonly string[] };
   equipment: { headgear: string; gear: readonly string[]; helmet?: string; held: readonly string[] };
   visibility: { lod: 'none'; plan: 'off'; limitation: 'lod-none' };
-  collision: { footContact: 'legacy' | 2 | 3; interactions: readonly string[]; upstream: readonly string[] };
+  /** `footContact`: the locomotion that holds the feet (`locomotionLabel`, docs/FOOT_CONTACT.md) */
+  collision: { footContact: LocomotionLabel; interactions: readonly string[]; upstream: readonly string[] };
   renderers: {
     threejs: { representation: 'procedural' | 'identity-model'; model?: string; modelReady?: boolean };
     cycles: { supported: boolean; reason?: string; identityAsset?: string; assetReady?: boolean };
@@ -298,7 +300,7 @@ export interface ContractInputs {
   held: readonly string[];
   /** grip contracts (`tablet-grip:read@1.0.0`) and the kinematic interactions of the run's actions (`kinematic:press`) */
   interactions: readonly string[];
-  footContact: 'legacy' | 2 | 3;
+  footContact: LocomotionLabel;
   /** the validation-only engines behind each section */
   upstream: { animation: readonly UpstreamRef[]; deformation: readonly UpstreamRef[]; hair: readonly UpstreamRef[]; collision: readonly UpstreamRef[] };
   renderers: CharacterProductionContract['renderers'];

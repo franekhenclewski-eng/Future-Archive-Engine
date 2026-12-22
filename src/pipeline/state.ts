@@ -65,12 +65,16 @@ export interface ShotState {
     contactMaxMm: number | null;
     warnings: string[];
   };
+  /**
+   * how the feet of the shot's characters held on the ground, measured on the drawn body by the backend that drew the
+   * shot (docs/FOOT_CONTACT.md; QC `foot-contact` reads it, the full report is the file it names); absent: not
+   * measured, or a shot without characters
+   */
+  footContact?: FootContactSummary;
   /** set when the spec asked for another backend and the shot was drawn by Three.js instead */
   fallback?: string;
   /** the kept frames the shot was encoded from (absent: streamed) */
   frameSet?: ShotFrameSet;
-  /** foot contact of the drawn characters as measured when the shot rendered (QC `foot-contact`; the full report is the file it names) */
-  footContact?: FootContactSummary;
 }
 
 export interface PipelineState {

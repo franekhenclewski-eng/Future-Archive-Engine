@@ -158,8 +158,8 @@ shots of one scene). The judgement is visual (J).
 - ARCHIVE 001–003 use no look, no experimental component and the 1.0.0 tiers. Their cache keys equal the
   pre-Part-4 formula (tested), so no shared change re-renders or alters them silently.
 - The validator refuses experimental components in ARCHIVE productions.
-- Every new feature is opt-in with no default: falloff, probe cap, in-scattering, BT.709, contact model 3, grip,
-  `high`.
+- Every new feature is opt-in with no default: falloff, probe cap, in-scattering, BT.709, contact model 3 (ignored
+  since locomotion 2.0.0, [FOOT_CONTACT.md](FOOT_CONTACT.md#history-contact-models-1-2-and-3)), grip, `high`.
 - Snapshot tests fail on any change to a published component or tier.
 - The reference library's `check` compares a new render with the recorded references (`referenceQc`: 5 %
   luminance, ΔE 2). It was exercised on a fresh render of two scenes: `matches` (section E).

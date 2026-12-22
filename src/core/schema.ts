@@ -441,14 +441,10 @@ export const ProductionSpec = z.object({
   structure: z.string().optional(),
   world: z.string().optional(),
   /**
-   * Versioned animation behaviour (Three.js runtime). Optional and without a default on purpose: a spec without it
-   * parses exactly as before (scriptHash, approvals and shot cache keys unchanged), and renders as before.
-   *   contact 1  legacy: layers after locomotion (the reach lean) rotate the hips, so planted feet slide
-   *   contact 2  planted feet: the feet stay where the stance put them; the legs absorb later layers (leg IK,
-   *              src/engines/character/runtime/contact.ts). Opt-in per film; changes frames of shots with a lean.
-   *   contact 3  model 2 + locomotion: each foot locked to the floor through the flat part of its stance phase
-   *              (walking, turning in place), kneel as a root-compensated lunge with a lifted step, crouch with the
-   *              feet held in place (docs/FOOT_CONTACT.md). Opt-in per film; changes frames of walks, turns, kneels.
+   * The foot contact model of legacy locomotion 1.0.0. Locomotion 2.0.0 ignores it (the plan holds every foot,
+   * docs/FOOT_CONTACT.md; the validator says so in a note), and a production pinned to legacy keeps model 1 (2 or 3 is
+   * an error). Kept so that a spec that sets it still parses. Optional and without a default on purpose: a spec without
+   * it parses exactly as before (scriptHash and approvals unchanged).
    */
   animation: z
     .object({ contact: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() })

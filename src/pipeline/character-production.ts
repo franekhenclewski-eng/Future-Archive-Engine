@@ -29,6 +29,7 @@ import { paths } from '../core/paths.js';
 import type { GateRecord } from '../core/generation/artifact.js';
 import { Logger } from '../core/logger.js';
 import { PROTECTED_PRODUCTIONS } from '../core/delivery.js';
+import { locomotionLabel } from '../core/locomotion-pin.js';
 import { cinematicIdentitiesEnabled, cyclesEnabled, loadRenderConfig, type RenderBackendName } from '../core/config.js';
 import {
   PRODUCTION_RENDERERS_DRAW_APPEARANCE,
@@ -440,7 +441,7 @@ function contractsOf(spec: ProductionSpec, run: Run, facts: Facts): { contracts:
       drawAppearance: PRODUCTION_RENDERERS_DRAW_APPEARANCE,
       held,
       interactions,
-      footContact: spec.animation?.contact === 2 || spec.animation?.contact === 3 ? spec.animation.contact : 'legacy',
+      footContact: locomotionLabel(spec.id),
       upstream: { animation: upstreamOf('motion'), deformation: upstreamOf('deformation'), hair: upstreamOf('character-detail'), collision: upstreamOf('physics') },
       renderers: {
         threejs: {

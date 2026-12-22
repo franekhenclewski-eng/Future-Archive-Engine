@@ -95,4 +95,48 @@ describe('ground validation', () => {
   it('accepts entrances through a door from off screen', () => {
     expect(groundIssues(withOperator([2, 0.7, 8], [[2, 0.7, 3.4]]))).toEqual([]);
   });
+
+  it('a production pinned to legacy locomotion validates as when it was made: stairs and @ points are rules of locomotion 2.0.0 (F10)', () => {
+    /** ARCHIVE 003 S01 with its first character led down the control centre's east aisle steps, under another id or its own */
+    const s01 = (id: string, edit: (c: any) => void) => {
+      const raw = JSON.parse(fs.readFileSync('projects/archive-003-the-third-signature/project.json', 'utf8'));
+      raw.id = id;
+      const shot = raw.shots.find((s: any) => s.id === 'S01');
+      expect(shot.environment.template).toBe('control-center');
+      edit(shot.characters[0]);
+      return groundIssues(parseProductionSpec(raw)).filter((i) => i.shot === 'S01');
+    };
+    const stairs = (c: any) => {
+      c.at = [7.2, 0.35, -3.0];
+      c.actions = [
+        {
+          clip: 'walk',
+          start: 0,
+          path: [
+            [7.2, 0.35, -3.4],
+            [7.2, 0, -4.0],
+            [7.2, 0, -4.6],
+          ],
+        },
+      ];
+    };
+    expect(s01('archive-003-the-third-signature', stairs)).toEqual([]);
+    const plan = s01('a-new-film', stairs);
+    expect(plan.length).toBeGreaterThan(0);
+    for (const i of plan) expect(i.message).toMatch(/stairs and slopes are not walkable/);
+    // the rules both share stay for a pinned production
+    expect(s01('archive-003-the-third-signature', (c) => ((c.at = [0, 0, 1.85]), (c.actions = [])))[0].message).toMatch(/0\.70 m inside the tier C/);
+  });
+
+  it('checks a character placed at a fixed @ point, except in a pinned production (F10)', () => {
+    const placed = (id: string) => {
+      const raw = suite();
+      raw.id = id;
+      raw.shots[1].props = [...(raw.shots[1].props ?? []), { id: 'note9', asset: 'teleprinter-note', at: [0, 0, 1.85] }];
+      Object.assign(raw.shots[1].characters[0], { at: '@note9', actions: [] });
+      return groundIssues(parseProductionSpec(raw));
+    };
+    expect(placed('a-new-film')[0].message).toMatch(/0\.70 m inside the tier C/);
+    expect(placed('archive-001-the-last-signal')).toEqual([]);
+  });
 });

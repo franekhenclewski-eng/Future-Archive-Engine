@@ -148,7 +148,7 @@ export interface Stance {
   reason?: ReasonCode;
   /** index of this side's next stance (the swing after `to` lands there), null when the foot never lifts again */
   next: number | null;
-  /** swing into this stance: clearance (m) and the highest floor under the swing (m) */
+  /** swing into this stance: clearance (m), raised as far as the floor under the swing needs, and the highest floor under it (m) */
   swing?: { clearance: number; floorMax: number };
   /**
    * heel raised about the MTP line while planted (crouch or kneel on the toes): pitch (rad, > 0 = heel up) reached at
@@ -173,6 +173,8 @@ export interface ContactSchedule {
   cast: string;
   version: string;
   windows: ContactWindow[];
+  /** the plan these windows are of (contactSchedule): the metrics compare the drawn frame steps with its steps */
+  plan?: CharacterPlan;
 }
 
 /** Values on a fixed grid anchored at t0 (C1 cubic Hermite interpolation, Catmull-Rom tangents). */
@@ -231,10 +233,25 @@ export interface PlannedWalk {
   tLift: number;
   cadenceScale: number;
   steps: number;
+  /** largest pelvis drop for leg reach during this walk, both drawers (share of the height; limit maxDropFrac) */
+  reachDrop?: number;
 }
 
 export interface PlanIssue {
-  code: 'arrival-shift' | 'arrival-past-shot-end' | 'corner-cut' | 'speed-band' | 'reach' | 'stairs' | 'off-floor' | 'turn-slow' | 'moving-target';
+  code:
+    | 'arrival-shift'
+    | 'arrival-past-shot-end'
+    | 'corner-cut'
+    | 'speed-band'
+    | 'reach'
+    | 'stairs'
+    | 'off-floor'
+    | 'turn-slow'
+    | 'moving-target'
+    /** the floor under the whole sole is not level, or a swing cannot clear what is under it: the foot cannot be placed */
+    | 'uneven-floor'
+    /** a planted foot is twisted more than hipTwistMax away from the root heading */
+    | 'hip-twist';
   t: number;
   detail: string;
   value: number;

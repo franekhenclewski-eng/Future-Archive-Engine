@@ -120,7 +120,8 @@ Dependants declare ranges against `contract`. `src/core/engine.ts` checks them i
   character-detail run only in a mode asked for with a command's `--mode` or their variable (`FAE_GARMENT_PHYSICS`,
   `FAE_DEFORMATION`, `FAE_MOTION`, `FAE_CHARACTER_DETAIL`; default `disabled`), through one resolver
   (`src/core/run-mode.ts`); no production consumes them (`production: false`). `npm run fae -- engines` prints each
-  engine's switch and its state now.
+  engine's switch and its state now. A production can also be pinned to an older behaviour by name, in code:
+  `src/core/locomotion-pin.ts` keeps ARCHIVE 001–003 on legacy locomotion (switch `production-pin`).
 - **What a run records:** each production history entry stores the version of every engine, the git commit and the
   runtime bundle hash.
 
@@ -179,6 +180,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   each engine's `modes.ts` defines its modes and calls it before any work.
 - `canonical.ts` — the canonical JSON encodings and content hashes every stored hash depends on (ADR-049, Part VI X8;
   golden vectors in `tests/canonical.test.ts`).
+- `locomotion-pin.ts` — the productions that keep legacy locomotion 1.0.0 (ARCHIVE 001–003) and the one reader of that
+  list (ADR-050); only an owner decision changes it.
 - `atomic-write.ts` — atomic file writes (a temporary `.<name>.<tag>.fae-tmp` beside the target, then a rename).
 - `exit-hooks.ts` — synchronous exit hooks, run before a signal handler ends the process, given the reason it ends (a
   frame manifest's last records, the render jobs' end in the run journal).
@@ -212,8 +215,19 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 ### `src/engines/character`
 - `characters.ts` — the character library (proportions, colours, wardrobe, gait). Characters are referenced by
   id from the cast; changing a definition invalidates exactly the shots they appear in.
-- `locomotion.ts` — pure functions for walking along paths (ramped speed, heading, step phase). The same
-  function drives the rig in the browser and the footstep sounds in Node, so steps are frame-accurate.
+- `gait/` — locomotion 2.0.0 (ADR-050): the pure contact-space plan of one character in one shot (`planCharacter`,
+  `sampleAt`, `contactSchedule`, `footstepEvents`, `speedBand`). It imports only itself, `core/math.ts` and the body
+  geometry (`tests/gait-purity.test.ts`). `params.ts` holds the gait parameters the motion engine shares.
+- `locomotion-shot.ts` — `planShot` resolves a spec into the plan's input in Node (floor, targets, body, acting, shot
+  length) and plans every character; a production pinned in `src/core/locomotion-pin.ts` gets no plan. Consumers and
+  limits: [FOOT_CONTACT.md](FOOT_CONTACT.md).
+- `body-geometry.ts` — the leg and foot geometry of a drawn body, without three. `measurements.ts` loads the measured
+  bodies (`measurements.json`); `src/pipeline/reference-measurements.ts` re-exports it.
+- `contact-metrics.ts` — the foot-contact metrics and the owner's limits (`FOOT_CONTACT_LIMITS`), used by motion QC and
+  production QC.
+- `locomotion.ts` — legacy locomotion 1.0.0: pure functions for walking along paths (ramped speed, heading, step
+  phase) that drive the rig in the browser and the footstep sounds in Node, and `legacyContactSchedule`, the contact
+  windows of that walk for the metrics.
 - `runtime/character.ts` — procedural rig (joint hierarchy, lathe/tube body parts), clips (idle, walk, type,
   reach, recoil, stare, crouch-inspect), 0.4 s cross-fades, look-at layer, held props (flashlight with light).
 - `system/` — internal Stage 2 (global stage 3) universal character system (spec, proportions, building blocks,
@@ -348,11 +362,13 @@ configuration, has no `downgrades`. The QC stage (`src/pipeline/stages/qc.ts`) a
   the backend per shot), then each backend's own checks from the registry (`src/pipeline/render-backends/`): for
   shots Cycles drew, `cycles-identity`, `cycles-adapter` and, when a fingertip error was measured, `cycles-contact`
   (`render-backends/cycles.ts`);
+- `foot-contact` (`src/engines/qc/foot-contact-check.ts`): the feet of every shot with characters, from the measurement
+  the backend recorded; over a limit or not measured is a blocking fail ([FOOT_CONTACT.md](FOOT_CONTACT.md));
 - the character checks of `src/pipeline/character-qc.ts`: `character-contract` and `continuity`, and
   `character-detail-plan` only with `FAE_CHARACTER_DETAIL=validation`;
 - `shot-qc` (`src/pipeline/shot-qc.ts`) and `shot-logs` (no runtime errors while rendering shots).
 
-So a Three.js film made by a production run gets 29 checks (28 without speech recognition), plus 2–3 when Cycles
+So a Three.js film made by a production run gets 30 checks (29 without speech recognition), plus 2–3 when Cycles
 drew a shot.
 
 The pure analysis (luma statistics, exposure verdicts, framing issues, dead air) lives in `analysis.ts` and is

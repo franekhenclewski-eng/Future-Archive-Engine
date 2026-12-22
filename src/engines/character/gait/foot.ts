@@ -148,3 +148,66 @@ export function footPointsOf(pose: Pick<FootPose, 'sole' | 'toe'>, g: FootGeomet
   }
   return { heel: onFoot(g.heelPivot[0], g.heelPivot[1]), ball: onToe(g.ball[0], g.ball[1]), tip: onToe(g.tip[0], g.tip[1]), ankle: onFoot(0, g.ankle), mtp, footLow, toeLow };
 }
+
+/** Spacing of the outline points along the foot (m): nothing raised that is wider than this passes between them. */
+const OUTLINE_STEP = 0.02;
+
+/** The convex outline of a segment without its top: [z, y] points no further apart than OUTLINE_STEP. */
+function underside(points: ReadonlyArray<[number, number]>, top: number): Array<[number, number]> {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  // lower hull (monotone chain), and the rear and front edges up to `top`
+  const hull: Array<[number, number]> = [];
+  const chain = (list: ReadonlyArray<[number, number]>) => {
+    const h: Array<[number, number]> = [];
+    for (const q of list) {
+      while (h.length >= 2) {
+        const [a, b] = [h[h.length - 2], h[h.length - 1]];
+        if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) <= 0) h.pop();
+        else break;
+      }
+      h.push(q);
+    }
+    return h;
+  };
+  const lower = chain(p);
+  const upper = chain([...p].reverse());
+  hull.push(...lower, ...upper.slice(1));
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / OUTLINE_STEP));
+    for (let k = 0; k < n; k++) {
+      const q: [number, number] = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+      if (q[1] <= top) out.push(q);
+    }
+  }
+  return out;
+}
+
+export interface FootOutline {
+  foot: Array<[number, number]>;
+  toe: Array<[number, number]>;
+}
+
+/** The outline (sole frame) of a drawn foot below its ankle joint: what can touch or enter a raised floor. */
+export function footOutlineOf(g: FootGeometry): FootOutline {
+  return { foot: underside(g.envelope.foot, g.ankle), toe: underside(g.envelope.toe, g.ankle) };
+}
+
+/**
+ * World points of the drawn foot's outline at a pose: both segments, at both side edges and the middle of the sole.
+ * Every point is tested against the floor under itself (floors have levels), so this is not only the lowest point.
+ */
+export function footOutline(pose: Pick<FootPose, 'sole' | 'toe'>, g: FootGeometry, outline: FootOutline = footOutlineOf(g)): V3[] {
+  const q = pose.sole.quat;
+  const o = pose.sole.origin;
+  const qt = qMulXyzw(q, qPitch(pose.toe));
+  const mtp = add3(o, qRotate(q, [0, g.mtp[1], g.mtp[0]]));
+  const out: V3[] = [];
+  for (const x of [-g.halfWidth, 0, g.halfWidth]) {
+    for (const [z, y] of outline.foot) out.push(add3(o, qRotate(q, [x, y, z])));
+    for (const [z, y] of outline.toe) out.push(add3(mtp, qRotate(qt, [x, y - g.mtp[1], z - g.mtp[0]])));
+  }
+  return out;
+}

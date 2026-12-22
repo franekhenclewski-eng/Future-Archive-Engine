@@ -22,7 +22,7 @@ quality. It never approves anything.
 
 ## Dependencies
 
-render (asset catalog: sets, anchors, props), character (character library), audio (SFX ids, music cues, voices),
+render (asset catalog: sets, anchors, props, `@` targets), character (character library, locomotion plan), audio (SFX ids, music cues, voices),
 core (schema, timeline, style). Config: `config/series.json` (series narrator voice). Env: `FAE_LLM_URL`,
 `FAE_LLM_MODEL` (optional, loopback only).
 
@@ -34,10 +34,20 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
 ## Tests
 
 `tests/story-engine.test.ts`, `tests/generator.test.ts`, `tests/validate.test.ts`, `tests/downgrades.test.ts` (the
-upscale rule), `tests/validate-delivery-outputs.test.ts` (the delivery options).
+upscale rule), `tests/validate-delivery-outputs.test.ts` (the delivery options), `tests/locomotion-validate.test.ts`
+(locomotion rules, `@` targets), `tests/ground.test.ts`.
 
 ## Changelog
 
+- 2.7.0 — Stage III Part VI (global stage 4), P0 locomotion. Contract unchanged.
+  - `locomotion.ts`: the validator plans every shot of an unpinned production and reports what the plan cannot do as
+    asked: speeds outside the character's band, an `end` it cannot meet, a later arrival, a cut corner, a turn toward a
+    moving target ([../FOOT_CONTACT.md](../FOOT_CONTACT.md#what-the-validator-reports)).
+  - `ground.ts`: a walk on stairs or a slope is an error in every production (2.3.0 accepted it); a point given as a
+    fixed `@` target is checked like an anchor.
+  - Fix: `@` references are checked with `resolveTarget`, the table the runtime registers. Before, every prop id passed
+    (`@crate1` validated and then failed the render with "Unknown target"), and `@<cast>.handL` and `@<cast>.prop` were
+    refused although the runtime has them.
 - 2.6.0 — Stage III Part VI (global stage 4). Contract unchanged (`validateSpec` takes an optional second argument).
   - WP9 (ADR-042): `validateSpec(spec, { quality })`. A film `format` larger than the final tier renders
     (`QUALITY.final`, 1080x1920), which compose would scale up, is a warning below final or without a quality
@@ -62,7 +72,7 @@ upscale rule), `tests/validate-delivery-outputs.test.ts` (the delivery options).
   defaults in a protected production, a held tablet or clipboard without a grip) and per-shot `look.inscatter`
   rules (decisions D1, D4).
 - 2.3.0 — ground validation (`ground.ts`): characters inside a raised surface, floating, outside the set, or walking
-  through a level change other than on stairs are errors; tolerance 3 cm. The composer reads the control centre's
+  through a level change other than on stairs (since 2.7.0 on stairs as well) are errors; tolerance 3 cm. The composer reads the control centre's
   tier heights from the shared floor data.
 - 2.2.0 — the validator and the composer accept an environment's published surfaces (`consoleKeyboard`, …) wherever an anchor is accepted.
 - 2.0.0 — nine structures, five worlds, critique and scoring, operator titles, LLM adapter (production upgrade).

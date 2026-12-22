@@ -297,7 +297,7 @@ They are skeleton diagnostics, not renders of the body. Skinned bodies are the r
 
 | Item | Version |
 |---|---|
-| engine (`manifest.ts`) | 0.2.0, contract 1.0.0 |
+| engine (`manifest.ts`) | 0.3.0, contract 1.0.0 |
 | track schema | `fae.motion.track/1` |
 | cup scenario (`MOTION_SCENARIO_VERSION`) | 1.1.0 |
 | recovery (`MOTION_RECOVERY_VERSION`) | 1.2.0 (the re-lock edge check, weighed against the slide the run removes) |

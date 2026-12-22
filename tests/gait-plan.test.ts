@@ -9,11 +9,14 @@ import type { CharacterPlacement } from '../src/core/schema.js';
 import { characters } from '../src/engines/character/characters.js';
 import { measureFootContact, type ContactReport } from '../src/engines/character/contact-metrics.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
+import { hipTwist } from '../src/engines/character/gait/heading.js';
+import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
 import {
   GRID_DT,
   PLAN_WALK,
   cadence,
   contactSchedule,
+  footOutline,
   footPoseAt,
   footstepEvents,
   lowestAt,
@@ -23,10 +26,12 @@ import {
   stepLength,
   type CharacterPlan,
   type Drawer,
+  type FloorSampler,
   type V3,
 } from '../src/engines/character/gait/index.js';
+import { floorSampler } from '../src/engines/character/locomotion-shot.js';
 import { evaluateLocomotion, legacyHeadingAt } from '../src/engines/character/locomotion.js';
-import { planSample, planSamples, straight, synthetic, syntheticInput, type SyntheticOpts } from './helpers/gait-fixtures.js';
+import { flatFloor, planSample, planSamples, straight, synthetic, syntheticInput, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
 const DRAWERS: Drawer[] = ['procedural', 'identity'];
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -113,6 +118,25 @@ describe('stance: footprints are fixed, the six metrics are zero on the plan', (
     const plan = make();
     expect(plan.issues.filter((i) => i.code === 'reach')).toEqual([]);
     expectClean(plan);
+  });
+
+  it('the frame-step rule of a backend that cannot resample finds no discontinuity in the plan at 24, 25, 30 or 60 fps', () => {
+    for (const plan of [straight(4, 1.0, 0.5), straight(6, 1.4, 0.5), synthetic(CORNER_100), synthetic(TURN_IN_PLACE), synthetic(S06)])
+      for (const fps of [24, 25, 30, 60])
+        for (const d of DRAWERS) {
+          const samples = planSamples(plan, fps, d);
+          // the plan's own steps, and the neighbour rule for a schedule that does not carry its plan
+          const bare = { ...contactSchedule(plan), plan: undefined };
+          for (const schedule of [contactSchedule(plan), bare]) {
+            const r = measureFootContact({ samples, schedules: { [plan.cast]: schedule }, floor: () => 0, fps });
+            expect(r.discontinuityCheck.method).toBe(schedule.plan ? 'plan-steps' : 'frame-steps');
+            expect(r.discontinuities, `${d} at ${fps} fps`).toEqual([]);
+            expect(r.pass).toBe(true);
+          }
+          // a shot that starts and ends inside the motion (the first and last steps have neighbours on one side only)
+          const cut = samples.filter((x) => x.t >= 2.1 && x.t <= 3.6);
+          expect(measureFootContact({ samples: cut, schedules: { [plan.cast]: bare }, floor: () => 0, fps }).discontinuities, `${d} at ${fps} fps, cut`).toEqual([]);
+        }
   });
 
   it('stance origins never move between heel strike and toe off, and the stances of a side never overlap', () => {
@@ -258,6 +282,134 @@ describe('corners and turns', () => {
   });
 });
 
+describe('the hips and the feet in a turn (K10)', () => {
+  /** Largest angle (degrees) between the root heading and a planted footprint, for each leg on its own. */
+  const twist = (plan: CharacterPlan): number => {
+    let worst = 0;
+    for (let k = 0; k * GRID_DT <= plan.horizon; k++) {
+      const t = k * GRID_DT;
+      const h = rootAt(plan, t).heading;
+      for (const s of plan.stances) if (s.hs <= t && t <= s.to) worst = Math.max(worst, Math.abs(wrapA(h - s.footprint.yaw)) / DEG);
+    }
+    return worst;
+  };
+  const toward = (deg: number, z = 0): V3 => [3 * Math.sin(deg * DEG), 1.5, z + 3 * Math.cos(deg * DEG)];
+  const standing = (clip: 'stare' | 'turn', deg: number): SyntheticOpts => ({ actions: [{ clip, start: 0.5, target: toward(deg) }], horizon: 8 });
+  const starting = (deg: number): SyntheticOpts => ({ rotationY: deg * DEG, initialHeading: deg * DEG, actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]] }], horizon: 12 });
+  const ending = (deg: number): SyntheticOpts => ({
+    actions: [
+      { clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]] },
+      { clip: 'stare', start: 3, target: toward(deg, 3) },
+    ],
+    horizon: 10,
+  });
+  /** [case, plan input, the heading it must reach (degrees), or null when the action is over before a turn could end] */
+  const CASES: Array<[string, SyntheticOpts, number | null]> = [
+    ...[25, 50, 60, 90, 120, 150, 180].map((d): [string, SyntheticOpts, number] => [`stare ${d}°`, standing('stare', d), d]),
+    ...[60, 90, 180].map((d): [string, SyntheticOpts, number] => [`turn ${d}°`, standing('turn', d), d]),
+    ...[35, 45, 50, 60, 120, 169, 180].map((d): [string, SyntheticOpts, number] => [`start turn ${d}°`, starting(d), 0]),
+    ...[60, 90, 150, 180].map((d): [string, SyntheticOpts, number] => [`facing ${d}° at a walk's end`, ending(d), d]),
+    ['a stare that is over before a turn could end', { actions: [{ clip: 'stare', start: 0.5, end: 1.5, target: toward(120) }], horizon: 8 }, null],
+    [
+      'two targets on opposite sides',
+      {
+        actions: [
+          { clip: 'stare', start: 0.5, end: 2, target: toward(90) },
+          { clip: 'stare', start: 2.2, target: toward(-90) },
+        ],
+        horizon: 10,
+      },
+      -90,
+    ],
+    [
+      'a second target that starts during the turn to the first (its shorter side changes half way)',
+      {
+        actions: [
+          { clip: 'stare', start: 0.5, target: toward(150) },
+          { clip: 'stare', start: 0.9, target: toward(-60) },
+        ],
+        horizon: 10,
+      },
+      -60,
+    ],
+    [
+      'an action that fades out as a walk ends',
+      {
+        actions: [
+          { clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]] },
+          { clip: 'stare', start: 3, end: 4.4, target: toward(100, 3) },
+        ],
+        horizon: 10,
+      },
+      null,
+    ],
+    [
+      'a turn cut by a walk',
+      {
+        actions: [
+          { clip: 'turn', start: 0.2, end: 2.2, target: toward(90) },
+          { clip: 'walk', start: 2.2, speed: 1, path: [[3, 0, 0]] },
+        ],
+        horizon: 10,
+      },
+      90,
+    ],
+  ];
+
+  it.each(CASES)('%s: no planted leg is twisted more than hipTwistMax, the heading gets there and never jumps, the feet are clean', (_name, opts, to) => {
+    const plan = synthetic(opts);
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+    expect(plan.issues.filter((i) => i.code === 'hip-twist')).toEqual([]);
+    if (to !== null) expect(Math.abs(wrapA(rootAt(plan, plan.horizon).heading - to * DEG)) / DEG).toBeLessThan(0.1);
+    // C1: the turn rate never changes by more than a legacy facing turn of 180° starts with (6·Δ/T² = 1700°/s²)
+    let rate = 0;
+    let change = 0;
+    for (let k = 1; k * GRID_DT < plan.horizon; k++) {
+      const next = wrapA(rootAt(plan, k * GRID_DT).heading - rootAt(plan, (k - 1) * GRID_DT).heading) / GRID_DT / DEG;
+      change = Math.max(change, Math.abs(next - rate));
+      rate = next;
+    }
+    expect(change).toBeLessThan(((6 * 180) / 0.8 ** 2) * GRID_DT * 1.5);
+    expectClean(plan);
+  });
+
+  it('the heading waits for the feet: at most a hip turn ahead of them, with as many pairs as the turn needs, and the delay is reported', () => {
+    for (const [deg, pairs] of [
+      [50, 1],
+      [90, 2],
+      [150, 3],
+      [180, 4],
+    ] as const) {
+      const plan = synthetic(standing('turn', deg));
+      expect(plan.stances.filter((s) => s.kind === 'turn').length / 2, `${deg}°`).toBe(pairs);
+    }
+    const slow = synthetic(standing('turn', 180)).issues.find((i) => i.code === 'turn-slow')!;
+    expect(slow.value).toBeGreaterThan(90);
+    expect(slow.detail).toMatch(/behind its authored turn/);
+    expect(synthetic(standing('turn', 50)).issues).toEqual([]);
+  });
+
+  it('a turn inside the hip range keeps the authored heading and the feet stand still', () => {
+    const plan = synthetic(standing('stare', 15));
+    expect(plan.stances.every((s) => s.kind === 'stand')).toBe(true);
+    for (let t = 0; t < 2; t += 0.05) {
+      const u = Math.min(1, Math.max(0, (t - 0.5) / 0.8));
+      const w = Math.min(1, Math.max(0, (t - 0.5) / ACTION_BLEND));
+      const smooth = (x: number) => x * x * (3 - 2 * x);
+      expect(Math.abs(rootAt(plan, t).heading / DEG - 15 * smooth(u) * smooth(w))).toBeLessThan(1e-3);
+    }
+  });
+
+  it('hipTwist measures each planted leg on its own, only while it is planted', () => {
+    const plan = synthetic(standing('turn', 50));
+    const [L0, L1] = plan.stances.filter((s) => s.side === 'L');
+    const from = (t0: number, t1: number, deg: number) => hipTwist([L0, L1], () => deg * DEG, t0, t1).angle / DEG;
+    expect(from(0, L0.to, 40)).toBeCloseTo(40, 6);
+    expect(from(L1.hs, 6, 40)).toBeCloseTo(L1.footprint.yaw / DEG - 40, 6);
+    expect(from(L0.to + GRID_DT, L1.hs - GRID_DT, 40)).toBe(0);
+  });
+});
+
 describe('speeds and the speed band', () => {
   it('step length and cadence grow with speed; the plan walks every speed of the band', () => {
     let prev = { step: 0, cad: 0 };
@@ -289,6 +441,57 @@ describe('speeds and the speed band', () => {
   });
 });
 
+describe('the reach and cadence rules of every walk (K8, K9, F7)', () => {
+  // regression: the band was measured on one 7 m walk, so band-legal walks dropped the pelvis by up to 7.5 % of the
+  // height and were stepped at up to 1.32 × the cadence of their speed, without an issue
+  const reachDrop = (p: CharacterPlan) => Math.max(...DRAWERS.map((d) => p.reach[d].maxDropFrac));
+  const walk = (height: number, speed: number, path: V3[]) => synthetic({ height, actions: [{ clip: 'walk', start: 0.5, speed, path }], horizon: 12 });
+  const corner62: V3[] = [
+    [0, 0, 2.5],
+    [2.5 * Math.sin(62 * DEG), 0, 2.5 + 2.5 * Math.cos(62 * DEG)],
+  ];
+  it.each<[string, number, number, V3[]]>([
+    ['corner 62° at the band top, H 1.5 (was 7.49 % H)', 1.5, 1.44, corner62],
+    ['2 m at the band top, H 1.5 (was 5.95 %)', 1.5, 1.44, [[0, 0, 2]]],
+    ['1.6 m at the band top, H 1.62 (was 7.91 %)', 1.62, 1.72, [[0, 0, 1.6]]],
+    ['3 m at the band top, H 1.75 (was 4.17 %)', 1.75, 1.42, [[0, 0, 3]]],
+    ['0.7 m at 1.0 m/s (was 4.27 %, κ 0.805)', 1.75, 1.0, [[0, 0, 0.7]]],
+    ['0.9 m at 1.0 m/s (was κ 1.187)', 1.75, 1.0, [[0, 0, 0.9]]],
+    ['0.2 m at 0.5 m/s (was κ 1.319)', 1.75, 0.5, [[0, 0, 0.2]]],
+  ])('%s: the plan repairs it', (_name, height, speed, path) => {
+    const plan = walk(height, speed, path);
+    const [w] = plan.walks;
+    expect(plan.issues.map((i) => i.code).filter((c) => c !== 'arrival-shift')).toEqual([]);
+    expect(w.cadenceScale).toBeGreaterThanOrEqual(PLAN_WALK.cadenceScale[0] - 1e-9);
+    expect(w.cadenceScale).toBeLessThanOrEqual(PLAN_WALK.cadenceScale[1] + 1e-9);
+    expect(reachDrop(plan)).toBeLessThanOrEqual(PLAN_WALK.maxDropFrac + 1e-9);
+    expect(w.reachDrop).toBeCloseTo(reachDrop(plan), 4);
+    // the authored speed stays inside its range; what the repair costs is the published arrival
+    expect(w.cruiseRatio).toBeGreaterThanOrEqual(PLAN_WALK.arrivalScale[0] - 1e-9);
+    if (Math.abs(w.arrivalShift) > 1e-3) expect(plan.issues.map((i) => i.code)).toContain('arrival-shift');
+    // a walk under 1 m takes a template: the closing pair, or one step before it
+    if (w.length < PLAN_WALK.templateBelow) expect([2, 3]).toContain(w.steps);
+    expectClean(plan);
+  });
+
+  it('a walk that needs no repair keeps its cruise, steps and arrival', () => {
+    const [w] = straight(4, 1.0, 0.5).walks;
+    expect([w.steps, w.arrivalShift]).toEqual([8, 0]);
+    expect(w.tArrive).toBeCloseTo(4.75, 9);
+  });
+
+  it('a walk that cannot be repaired is a reach issue with its drop, never silent', () => {
+    // a pelvis held 0.3 m behind the feet while walking (what a recoil does): no step count or cruise fixes it
+    const n = 12 * 240 + 1;
+    const acting = { t0: 0, dt: GRID_DT, drop: Array(n).fill(0), back: Array(n).fill(0.3), side: Array(n).fill(0), bob: Array(n).fill(0) };
+    const plan = synthetic({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 4]] }], horizon: 12, acting });
+    const reach = plan.issues.filter((i) => i.code === 'reach');
+    expect(reach).toHaveLength(1);
+    expect(reach[0].detail).toMatch(/^walk at 0\.5s needs a pelvis drop of \d+\.\d % of the height to reach its footprints \(limit 4 %\)$/);
+    expect(reach[0].value).toBeGreaterThan(PLAN_WALK.maxDropFrac);
+  });
+});
+
 describe('floor heights and levels', () => {
   it('on a raised floor the footprints sit at its height and the metrics hold against it', () => {
     const floor = () => ({ y: 0.4, level: 'platform', single: true });
@@ -302,6 +505,55 @@ describe('floor heights and levels', () => {
     expect(synthetic({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 3]] }], floor: stairs }).issues.map((i) => i.code)).toContain('stairs');
     const none = () => ({ y: null, level: 'none', single: true });
     expect(synthetic({ actions: [], floor: none as never }).issues.map((i) => i.code)).toContain('off-floor');
+  });
+
+  /** Deepest point of the drawn foot (whole outline, both drawers) under the floor at its own place (m), at 120 Hz. */
+  const deepest = (plan: CharacterPlan, floor: FloorSampler) => {
+    let worst = 0;
+    for (const d of DRAWERS)
+      for (let k = 0; k <= plan.horizon * 120; k++)
+        for (const foot of Object.values(sampleAt(plan, k / 120, d).feet)) for (const p of footOutline(foot, plan.drawers[d].foot)) worst = Math.max(worst, (floor(p[0], p[2]).y ?? -Infinity) - p[1]);
+    return worst;
+  };
+  const codesAt = (plan: CharacterPlan) => plan.issues.filter((i) => i.code !== 'arrival-shift').map((i) => i.code);
+
+  it('a footprint needs the floor under its whole sole: the tips of a closing stance in a platform are refused (K1, lab-interior)', () => {
+    // regression: only the ankle's place was asked, so both tips stood 120 mm inside the receiver platform with no issue
+    const lab = floorSampler('lab-interior');
+    const to = (z: number) => synthetic({ at: [0, 0, 1.2], actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, z]] }], floor: lab, horizon: 8 });
+    const into = to(-0.9);
+    expect(deepest(into, lab)).toBeGreaterThan(0.1);
+    const found = into.issues.filter((i) => i.code === 'uneven-floor' && /^footprint/.test(i.detail));
+    expect(found).toHaveLength(2);
+    expect(found[0].value).toBeCloseTo(0.12, 6);
+    const before = to(-0.8);
+    expect(codesAt(before)).toEqual([]);
+    expect(deepest(before, lab)).toBeLessThan(1e-3);
+  });
+
+  it('a swing clears the highest floor under it, or is refused (K1, F_max)', () => {
+    // regression: the swing knew only the heights of its two footprints and went 36 mm into a 60 mm strip between them
+    const strip =
+      (z: number, h: number): FloorSampler =>
+      (_x, q) =>
+        q > z && q < z + 0.06 ? { y: h, level: 'strip', single: true } : { y: 0, level: 'floor', single: true };
+    const over = (floor: FloorSampler) => synthetic({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 4]] }], floor, horizon: 8 });
+    const flat = PLAN_WALK.clearance * over(flatFloor).body.legLength;
+    for (const h of [0.03, 0.06]) {
+      const floor = strip(1.4, h);
+      const plan = over(floor);
+      expect(codesAt(plan)).toEqual([]);
+      expect(deepest(plan, floor)).toBeLessThan(1e-3);
+      const raised = plan.stances.filter((s) => s.swing && s.swing.clearance > flat + 1e-9);
+      expect(raised.length).toBeGreaterThan(0);
+      for (const s of raised) expect(s.swing!.floorMax).toBe(h);
+      expectClean(plan, (x, z) => floor(x, z).y!);
+    }
+    // too high to step over, and one the landing foot rolls into: refused, never silent
+    for (const floor of [strip(1.4, 0.12), strip(1.55, 0.06)]) expect(codesAt(over(floor))).toContain('uneven-floor');
+    // a hole in the floor under a swing
+    const hole: FloorSampler = (_x, q) => (q > 1.4 && q < 1.46 ? { y: null, level: 'none', single: true } : { y: 0, level: 'floor', single: true });
+    expect(codesAt(over(hole))).toEqual(['off-floor', 'off-floor']);
   });
 
   it('two named levels at one height are one floor, not stairs (the control centre landing and tier C, ARCHIVE 003 S01)', () => {
@@ -376,7 +628,12 @@ describe('regressions (each assertion also measured on legacy, where it fails)',
     const fps = 24;
     const plan = straight(4, 1.0, 0.5);
     const w = plan.walks[0];
-    const bound = ((Math.PI / 2) * w.cruise) / Math.min(w.accel, w.decel) / fps;
+    // the ramps the design asks for, written out here: a bound taken from the plan's own ramps would pass any ramp (F6)
+    const ramp = Math.min(0.9, Math.max(0.5, 0.7 * Math.sqrt(w.cruise)));
+    const bound = ((Math.PI / 2) * w.cruise) / ramp / fps;
+    expect(Math.abs(w.cruise - 1)).toBeLessThanOrEqual(0.15 + 1e-9);
+    expect(w.accel).toBeGreaterThanOrEqual(ramp - 1e-9);
+    expect(w.decel).toBeGreaterThanOrEqual(ramp - 1e-9);
     const speeds = (pos: (t: number) => V3) => {
       const out: number[] = [];
       for (let f = 0; f < 8 * fps; f++) {
@@ -388,6 +645,12 @@ describe('regressions (each assertion also measured on legacy, where it fails)',
     };
     const maxStep = (v: number[]) => Math.max(...v.slice(1).map((x, i) => Math.abs(x - v[i])));
     expect(maxStep(speeds((t) => rootAt(plan, t).position))).toBeLessThanOrEqual(bound * 1.05);
+    // the bound tells ramps apart: the same walk with 0.30 s ramps breaks it (every phase of the frames against the ramp)
+    const s = (t: number, T: number) => (t <= 0 ? 0 : t < T ? (w.cruise / 2) * (t - (T / Math.PI) * Math.sin((Math.PI * t) / T)) : w.cruise * (t - T / 2));
+    for (let phase = 0; phase < 1; phase += 0.1) {
+      expect(maxStep(speeds((t) => [0, 0, s(t - 0.5 - phase / fps, 0.3)]))).toBeGreaterThan(bound * 1.05);
+      expect(maxStep(speeds((t) => [0, 0, s(t - 0.5 - phase / fps, ramp)]))).toBeLessThanOrEqual(bound * 1.05);
+    }
     const legacy = maxStep(speeds((t) => evaluateLocomotion('lab-interior', syntheticInput({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 4]] }] }).placement, t).position));
     expect(legacy).toBeGreaterThan(bound * 3);
   });

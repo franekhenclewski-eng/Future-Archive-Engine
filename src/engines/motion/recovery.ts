@@ -53,6 +53,7 @@ import { effectiveRange, jointAxes, limitsFor, measureJoint, setJoint, unwrapInt
 import { kneePole, solveTwoBone } from './ik.js';
 import { footSoles } from './balance.js';
 import { attachedPose, type MotionTrack } from './track.js';
+import { penetrationOf } from '../character/index.js';
 import {
   MOTION_QC_THRESHOLDS,
   compareFindings,
@@ -210,8 +211,7 @@ export function recoverTrack(skel: Skeleton, track: MotionTrack, qc: MotionQcRes
     for (const s of ['L', 'R'] as const) {
       const plant = plantAt(track.plants, s, f);
       const surface = plant ? plant.ground : floor;
-      const db = (surface - footLowestZ(skel, wb, s, soles)) * 1000,
-        da = (surface - footLowestZ(skel, wa, s, soles)) * 1000;
+      const [db, da] = penetrationOf([footLowestZ(skel, wb, s, soles), footLowestZ(skel, wa, s, soles)], [surface, surface]).map((m) => m * 1000);
       if (da > Math.max(db, th.penetrationWarnMm) + 1e-6) return `it would push foot.${s} ${da.toFixed(1)} mm below its surface`;
     }
     return null;

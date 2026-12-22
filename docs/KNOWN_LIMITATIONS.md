@@ -154,12 +154,16 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 
 ## Characters and animation
 
-- Contact model 3 (`animation.contact: 3`) is opt-in and not used by any film. The walk lock leaves up to 9 mm in
-  the last frames of a stance where the leg runs out of reach (the heel rises); stops settle with one step over 0.5 s.
-  Kneel moves the body forward by the length of the kneeling leg's travel in the clip (root motion), so a kneel
-  ends about 0.27 m further forward than in models 1 and 2. Kneel and crouch keep the clip's foot heights in every
-  model; the joint measure cannot rule out the boot mesh dipping below the floor (no floor clamp yet)
-  ([FOOT_CONTACT.md](FOOT_CONTACT.md)).
+- **ARCHIVE 001–003 keep legacy locomotion 1.0.0 and its foot sliding** until the owner decides to unpin them: a
+  planted foot drifts 94–180 mm in their walks and 236–386 mm in their recoil shots; 001 S06 has one-frame ankle jumps
+  of up to 281 mm. QC warns about it on every run and does not block
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md#owner-question-unpin-archive-001003)).
+- Locomotion 2.0.0 has no gait for stairs or slopes and no run; the validator refuses them. No action may turn the body
+  toward a target that moves (the observatory's dish, a probe); looking at it is allowed.
+- A recoil, a crouch or a kneel keeps both feet on their footprints: no plan has a balance step or a kneeling step.
+- A walk too short to absorb its acceleration arrives later than legacy, up to 0.27 s in the committed testbeds; the
+  validator reports it.
+- The feet of generated bodies are not measured on the built mesh; the plan uses the procedural foot for them.
 - Cycles production acting (`acting.py`, `locomotion.walk_upper`) draws the upper body with its own acting library;
   the root, pelvis and legs follow the shared locomotion plan (scene contract 2.0.0, `legs.py`). A production pinned
   to legacy locomotion is not rendered by Cycles. Only parity renders draw the whole Three.js pose.

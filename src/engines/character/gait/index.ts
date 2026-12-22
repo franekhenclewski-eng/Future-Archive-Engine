@@ -25,7 +25,8 @@ export {
   type PlanWalkParams,
 } from './params.js';
 export { gaitBody, identityGeometry, proceduralGeometry, scaleFoot, lowestAt, type MeasuredLeg, type ProceduralBody } from './body.js';
-export { envelopeLow, footPointsOf, footPoseAt, plannedPoints, stanceIndexAt } from './foot.js';
+export { envelopeLow, footOutline, footPointsOf, footPoseAt, plannedPoints, stanceIndexAt } from './foot.js';
 export { hipJoints, buildReach } from './pelvis.js';
-export { contactSchedule, footstepEvents, planCharacter, planShotCharacters, reachReport, rootAt, sampleAt, speedBand, DRAWERS, PLAN_DEFAULT_WALK_SPEED } from './plan.js';
+export { contactSchedule, footstepEvents, planCharacter, planShotCharacters, reachReport, rootAt, sampleAt, speedBand, DRAWERS } from './plan.js';
+export { PLAN_DEFAULT_WALK_SPEED } from './walks.js';
 export { GRID_DT, fwd, leftOf, qRotate, soleQuat, gridAt } from './frame.js';

@@ -93,7 +93,8 @@ the same with `--quality preview`; the same with `--quality high --frames png`; 
   head.
 - **Foot contact** (`npx tsx src/cli/foot-contact.ts --json <file>`, 3.6 min): 84 rows, 28 cases × 3 models. The cases
   are built from `testbed-material-parity`, **not from this film**. Model 3: every case within the 10 mm drift limit;
-  worst walk 9.1 mm.
+  worst walk 9.1 mm. *Note (2026-12-22):* that limit is the tool's, not the owner's 5 mm, and this film was drawn with
+  model 1; the row is no evidence that its feet hold ([FOOT_CONTACT.md](../FOOT_CONTACT.md)).
 - **Character contract** (`npx tsx src/cli/character.ts contract testbed-production-film`): both members ready;
   procedural stand-ins drawn instead of the identity models.
 - **Kept frames** (high, 315 PNGs): the runner validated each shot's frames before encoding and released them after;

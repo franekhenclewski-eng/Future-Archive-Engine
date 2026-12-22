@@ -4,7 +4,7 @@
  */
 export { manifest } from './manifest.js';
 export { characters, OUTFIT_BASES, HEADGEAR, GEAR, type CharacterDef, type Outfit } from './characters.js';
-export { evaluateLocomotion, footstepTimes, STEP_LENGTH, DEFAULT_WALK_SPEED } from './locomotion.js';
+export { evaluateLocomotion, footstepTimes, legacyContactSchedule, legacyHeadingAt, STEP_LENGTH, DEFAULT_WALK_SPEED } from './locomotion.js';
 /** Locomotion 2.0.0: the contact-space plan (pure) and the plans of a shot (docs/FOOT_CONTACT.md). */
 export { planShot, planInputs, floorSampler, type ShotPlans, type PlanShotOptions } from './locomotion-shot.js';
 /** The gait parameters and timing of the plan (motion's planFootsteps re-exports them). */
@@ -12,19 +12,26 @@ export * as gaitParams from './gait/params.js';
 export { planShotCharacters, sampleAt, rootAt, footstepEvents, contactSchedule, speedBand, type CharacterPlan, type PlanSample } from './gait/index.js';
 /** The measured leg and foot a drawer gives the plan, and the plan's foot reference points (Cycles draws and measures them). */
 export { footPointsOf, type MeasuredLeg } from './gait/index.js';
-export { identityHash, stableJson, cinematicIdentities, cinematicIdentitiesJson, IDENTITIES_FILE, type CinematicIdentityRecord } from './identity.js';
-export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, REACH_LEAN, reachLean, reachLeanFactor, TORSO_PITCH_PER_LEAN, leanedShoulderOffset, type LegChain, type SeatedLegs } from './posture.js';
-export { measureFootContact, type FootSample, type FootContactResult } from './foot-contact.js';
-// locomotion 2.0.0 foot-contact metrics (the six owner metrics; the legacy slide measurement above is foot-contact.ts)
+/** The foot-contact metrics: the owner's limits, the summary a shot record carries, the primitives motion QC shares. */
 export {
-  measureFootContact as measureContact,
-  summarize as summarizeContact,
-  FOOT_CONTACT_LIMITS,
   CONTACT_METRICS_VERSION,
+  FOOT_CONTACT_LIMITS,
+  measureFootContact as measureContact,
+  driftFromEntry,
+  penetrationOf,
+  plannedError,
+  skateSeries,
+  summarize as summarizeContact,
   type ContactReport,
   type FootContactSample,
   type FootContactSummary,
 } from './contact-metrics.js';
+export type { ContactSchedule, ContactWindow } from './gait/types.js';
+/** Reference measurements of the cinematic identities (measurements.json) and the leg chain the plan and staging use. */
+export { MEASUREMENTS_FILE, MeasurementsFile, ReferenceMeasurements, legChainFor, loadMeasurements, referenceMeasurements, staleMeasurements } from './measurements.js';
+export { identityHash, stableJson, cinematicIdentities, cinematicIdentitiesJson, IDENTITIES_FILE, type CinematicIdentityRecord } from './identity.js';
+export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, REACH_LEAN, reachLean, reachLeanFactor, TORSO_PITCH_PER_LEAN, leanedShoulderOffset, type LegChain, type SeatedLegs } from './posture.js';
+export { measureFootContact, type FootSample, type FootContactResult } from './foot-contact.js';
 export { DIGITS, boxSdf, digitContact, gripContacts, gripVerdict, nearestFace, type Digit, type DigitContact, type GripContacts, type GripSample, type BoardFace } from './grip-measure.js';
 export { TABLET_GRIPS, LEGACY_TABLET_GRIP, tabletGrip, type TabletGrip, type GripContract } from './interaction.js';
 /**

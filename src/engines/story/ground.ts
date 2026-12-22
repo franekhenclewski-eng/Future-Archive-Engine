@@ -13,10 +13,15 @@
  * a fixed `@` target (a prop's point, resolveTarget) is checked like an anchor; `@cast…` and moving targets are not
  * positions of the character itself and are skipped. Tolerance: GROUND_TOLERANCE.
  *
+ * Scope: "walk on stairs" and the check of `@` points belong to locomotion 2.0.0, so they apply to the productions it
+ * draws. A production pinned to legacy locomotion (src/core/locomotion-pin.ts, ARCHIVE 001–003) validates as it did when
+ * it was made: legacy walks on stairs at the interpolated height, and its `@` points are not checked here.
+ *
  * Regression: the reference suite's S02 first placed the operator at y = 0 inside the control centre's +0.35 m tier
  * (docs/RENDER_BASELINE.md); nothing caught it.
  */
 import type { PointRef, ProductionSpec } from '../../core/schema.js';
+import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { floorAt, resolveAnchor, resolveTarget } from '../render/index.js';
 import type { Issue } from './text.js';
 
@@ -46,11 +51,13 @@ function stairs(envId: string, p: V3): string | null {
 
 export function groundIssues(spec: ProductionSpec): Issue[] {
   const out: Issue[] = [];
+  const plan = locomotionModeFor(spec.id) === 'plan';
   for (const shot of spec.shots) {
     const envId = shot.environment.template;
     const pos = (ref: PointRef): V3 | null => {
       try {
         if (typeof ref === 'string' && ref.startsWith('@')) {
+          if (!plan) return null;
           // a fixed target (a prop's point) is a place like an anchor; another character or a moving target is not
           const t = resolveTarget(envId, ref, { props: shot.props, cast: shot.characters });
           return t.kind === 'static' ? (t.position as V3) : null;
@@ -80,14 +87,14 @@ export function groundIssues(spec: ProductionSpec): Issue[] {
             for (let k = 1; k < n; k++) {
               const u = k / n;
               const s: V3 = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u];
-              const m = check(envId, s) ?? stairs(envId, s);
+              const m = check(envId, s) ?? (plan ? stairs(envId, s) : null);
               if (m) {
                 report(`walks through a level change: ${m.replace(/^is |^floats |^stands /, '')}`);
                 break;
               }
             }
           }
-          if (i > 0 || !at) report(check(envId, pts[i]) ?? (i > 0 ? stairs(envId, pts[i]) : null));
+          if (i > 0 || !at) report(check(envId, pts[i]) ?? (plan && i > 0 ? stairs(envId, pts[i]) : null));
         }
       }
     }

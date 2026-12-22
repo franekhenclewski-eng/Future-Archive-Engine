@@ -489,6 +489,13 @@ describe('character production: multiple configurations', () => {
     expect(byCast(inspectCharacters(reversed, OFF))).toEqual(byCast(inspectCharacters(spec, OFF)));
   });
 
+  it('collision.footContact names the locomotion that holds the feet, not the ignored contact model', () => {
+    expect(contractOf(inspectCharacters(loadArchive001(), OFF), 'lead').collision.footContact).toBe('legacy 1.0.0 (pinned)');
+    const spec = testbed('testbed-hybrid-control');
+    expect(contractOf(inspectCharacters(spec, OFF), 'operator').collision.footContact).toBe('locomotion 2.0.0 (plan)');
+    expect(contractOf(inspectCharacters({ ...spec, animation: { contact: 2 } }, OFF), 'operator').collision.footContact).toBe('locomotion 2.0.0 (plan)');
+  });
+
   it('several characters in one scene, equipment and actions per cast member: testbed-hybrid-control', () => {
     const p = inspectCharacters(testbed('testbed-hybrid-control'), OFF);
     expect(contractOf(p, 'operator').animation.clips).toEqual(['operate', 'press']);

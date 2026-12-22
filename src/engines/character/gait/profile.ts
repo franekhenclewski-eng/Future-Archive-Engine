@@ -21,8 +21,9 @@ export interface SpeedProfile {
   tRest: number;
 }
 
-export function makeProfile(tGo: number, D: number, cruise: number, gait: PlanWalkParams = PLAN_WALK): SpeedProfile {
-  const Ta = rampTime(cruise, gait);
+/** The profile of a walk of D m; `stretch` ≥ 1 lengthens both ramps (a short walk taken more slowly). */
+export function makeProfile(tGo: number, D: number, cruise: number, gait: PlanWalkParams = PLAN_WALK, stretch = 1): SpeedProfile {
+  const Ta = rampTime(cruise, gait) * stretch;
   const Td = Ta;
   if (D <= 0) return { tGo, Ta, Td, vp: 0, D: 0, tRest: tGo };
   if (D >= (cruise * (Ta + Td)) / 2) return { tGo, Ta, Td, vp: cruise, D, tRest: tGo + Ta + (D - (cruise * (Ta + Td)) / 2) / cruise + Td };

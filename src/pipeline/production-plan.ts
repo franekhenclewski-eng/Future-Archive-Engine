@@ -28,10 +28,11 @@ import { QC_DECLARABLE_CHECKS } from '../core/schema.js';
 import { buildTimeline, type TimelineShot } from '../core/timeline.js';
 import { sortedJson } from '../core/canonical.js';
 import { lensGrammar } from '../core/style.js';
+import { locomotionLabel, type LocomotionLabel } from '../core/locomotion-pin.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
 import { outDir } from '../core/paths.js';
 import { LOOK_LIBRARY_VERSION, resolveLook, type ResolvedLook } from '../core/look/index.js';
-import { environments, floorAt, isQualityName, QUALITY, QUALITY_ORDER, QUALITY_VERSIONS, resolveAnchor, type QualityName } from '../engines/render/index.js';
+import { environments, floorAt, isQualityName, QUALITY, QUALITY_ORDER, QUALITY_VERSIONS, resolveAnchor, resolveTarget, type QualityName } from '../engines/render/index.js';
 import { castCharacter, characters as characterLibrary, identityHash, type CharacterDef } from '../engines/character/index.js';
 import { profileFor, renderSize } from '../engines/cycles/index.js';
 import { NOT_AUTOMATED, VIDEO_CHECKS } from '../engines/qc/index.js';
@@ -158,7 +159,8 @@ export interface ShotPlan {
     look: Planned<ResolvedLook['refs'] | null>;
   }>;
   animation: Planned<{
-    contact: Planned<1 | 2 | 3>;
+    /** what moves the characters and holds their feet (docs/FOOT_CONTACT.md) */
+    locomotion: Planned<LocomotionLabel>;
     actions: Array<{ cast: string; clip: string; start: number; end: number | null; target: PointRef | null; path: PointRef[] | null }>;
     tracks: Array<{ control: string; keys: number; from: number; to: number }>;
   }>;
@@ -415,8 +417,12 @@ export function deriveSequences(spec: ProductionSpec, scenes: readonly SceneReco
 }
 
 function point(shot: ShotSpec, field: string, ref: PointRef): V3 | null {
-  if (typeof ref === 'string' && ref.startsWith('@')) return null; // a target on a character: known only in the runtime
   try {
+    if (typeof ref === 'string' && ref.startsWith('@')) {
+      // a point of a prop or of the set has a fixed place; one on a character or a moving part only the runtime knows
+      const t = resolveTarget(shot.environment.template, ref, { props: shot.props, cast: shot.characters });
+      return t.kind === 'static' ? (t.position as V3) : null;
+    }
     return resolveAnchor(shot.environment.template, ref as V3 | string) as V3;
   } catch (e) {
     return fail(shot.id, field, (e as Error).message);
@@ -674,9 +680,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
       ),
       animation: planned(
         {
-          contact: spec.animation?.contact
-            ? planned(spec.animation.contact, 'spec', 'animation.contact')
-            : planned(1 as const, 'derived', 'ProductionSpec.animation.contact (src/core/schema.ts)', { note: 'omitted in the spec: the legacy model 1' }),
+          locomotion: planned(locomotionLabel(spec.id), 'derived', 'locomotionLabel (src/core/locomotion-pin.ts)'),
           actions: shot.characters.flatMap((c) =>
             c.actions.map((a) => ({
               cast: c.cast,

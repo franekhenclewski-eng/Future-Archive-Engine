@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { HIP_ABOVE_SEAT, leanedShoulderOffset, reachLean, seatedLegs, seatedShoulder } from '../src/engines/character/posture.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
-import { reachIssues, legChain, LEGS } from '../src/pipeline/staging.js';
+import { reachIssues, legChain } from '../src/pipeline/staging.js';
+import { loadMeasurements, referenceMeasurements } from '../src/pipeline/reference-measurements.js';
+import * as characterEngine from '../src/engines/character/index.js';
+import { PROPORTIONS } from '../src/engines/character/body-geometry.js';
 import { characters } from '../src/engines/character/index.js';
 import { props } from '../src/engines/render/library/catalog.js';
 import { SUPPORTED_ACTIONS } from '../src/engines/cycles/index.js';
@@ -113,7 +116,19 @@ describe('seated posture geometry', () => {
     const op = legChain(characters['operator-ops11']);
     expect(op.thigh).toBeGreaterThan(0.35);
     const other = Object.values(characters).find((d) => !('cinematic' in d) || !d.cinematic);
-    if (other) expect(legChain(other).thigh).toBeCloseTo(LEGS.thigh * other.height, 6);
+    if (other) expect(legChain(other).thigh).toBeCloseTo(PROPORTIONS.thigh * other.height, 6);
+  });
+
+  it('staging and the locomotion plan read one leg chain and one measurements loader (character engine)', () => {
+    expect(loadMeasurements).toBe(characterEngine.loadMeasurements);
+    expect(referenceMeasurements).toBe(characterEngine.referenceMeasurements);
+    for (const d of Object.values(characters)) {
+      const m = referenceMeasurements(d);
+      const h = d.height;
+      const want = m ? { hipHeight: m.hipHeight, thigh: m.thigh, shin: m.shin, ankleHeight: m.ankleHeight } : { hipHeight: 0.535 * h, thigh: 0.245 * h, shin: 0.245 * h, ankleHeight: 0.045 * h };
+      expect(legChain(d)).toEqual(want);
+      expect(characterEngine.legChainFor(d)).toEqual(want);
+    }
   });
 
   it('is performed by both backends and declared on the seats of the catalog', () => {

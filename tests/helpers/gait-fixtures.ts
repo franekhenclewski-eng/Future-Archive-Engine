@@ -87,49 +87,12 @@ export function straight(length: number, speed: number, start = 0, extra: Partia
 // ---------------------------------------------------------------------------------------------------------------------
 // plan samples as metric input (the plan's own foot: achieved = planned, legs by analytic two-bone IK)
 
-import type { FootContactSample } from '../../src/engines/character/contact-metrics.js';
-import { contactSchedule, footPointsOf, fwd, hipJoints, sampleAt, type Drawer } from '../../src/engines/character/gait/index.js';
-
-function kneeOf(hip: V3, ankle: V3, thigh: number, shin: number, heading: number): V3 {
-  const v: V3 = [ankle[0] - hip[0], ankle[1] - hip[1], ankle[2] - hip[2]];
-  const d = Math.max(1e-9, Math.hypot(...v));
-  const u: V3 = [v[0] / d, v[1] / d, v[2] / d];
-  const f = fwd(heading);
-  const k = f[0] * u[0] + f[2] * u[2];
-  let n: V3 = [f[0] - k * u[0], -k * u[1], f[2] - k * u[2]];
-  const nl = Math.max(1e-9, Math.hypot(...n));
-  n = [n[0] / nl, n[1] / nl, n[2] / nl];
-  const a = (thigh * thigh - shin * shin + d * d) / (2 * d);
-  const b = Math.sqrt(Math.max(0, thigh * thigh - a * a));
-  return [hip[0] + u[0] * a + n[0] * b, hip[1] + u[1] * a + n[1] * b, hip[2] + u[2] * a + n[2] * b];
-}
+import { plannedSample, type FootContactSample } from '../../src/engines/character/contact-metrics.js';
+import { contactSchedule, type Drawer } from '../../src/engines/character/gait/index.js';
 
 /** One metric sample of the plan at time t (frame index `frame`). */
 export function planSample(plan: CharacterPlan, t: number, frame: number, drawer: Drawer): FootContactSample {
-  const s = sampleAt(plan, t, drawer);
-  const geo = plan.drawers[drawer];
-  const centre: V3 = [s.root[0] + s.pelvis.offset[0], s.root[1] + s.pelvis.offset[1], s.root[2] + s.pelvis.offset[2]];
-  const hips = hipJoints(centre, s.heading, s.pelvis.yaw, s.pelvis.list, geo.leg.hipHalfWidth);
-  const feet = {} as FootContactSample['feet'];
-  for (const side of ['L', 'R'] as const) {
-    const f = s.feet[side];
-    const p = footPointsOf(f, geo.foot);
-    const knee = kneeOf(hips[side], f.ankleTarget, geo.leg.thigh, geo.leg.shin, s.heading);
-    const low = p.footLow[1] < p.toeLow[1] ? p.footLow : p.toeLow;
-    feet[side] = {
-      heel: p.heel,
-      ball: p.ball,
-      tip: p.tip,
-      ankle: f.ankleTarget,
-      ankleTarget: f.ankleTarget,
-      miss: 0,
-      regionMin: { heel: p.footLow, ball: p.toeLow, toe: p.toeLow },
-      meshMin: low,
-      joints: { hip: hips[side], knee, ankle: f.ankleTarget, toe: p.mtp },
-      plan: { phase: f.phase, contact: f.contact, ...(f.reason ? { reason: f.reason } : {}), ...f.planned },
-    };
-  }
-  return { frame, t, cast: plan.cast, drawer, backend: 'threejs', locomotion: '2.0.0', root: s.root, heading: s.heading, feet };
+  return plannedSample(plan, t, frame, drawer);
 }
 
 /** Every frame of [0, until] at `fps`. */

@@ -1,0 +1,448 @@
+/**
+ * The walks of a plan: each leg gets its cruise speed, path, heading, steps and footprints, and is checked before it is
+ * kept. A leg is accepted when its cadence scale κ is inside PLAN_WALK.cadenceScale and no foot needs a pelvis drop of
+ * more than maxDropFrac·H, for both drawers and with the acting envelope. If the first solution (the arrival solve R1
+ * with the number of steps nearest to κ = 1) fails, the plan repairs it with, in this order: one more or one fewer step;
+ * a lower cruise, down to arrivalScale[0] of the authored speed; and for a walk shorter than templateBelow a two- or
+ * three-step template with longer ramps. The repair moves the arrival, which is published (arrivalShift). A leg that
+ * cannot be repaired keeps its least bad solution and is a `reach` issue, which the validator turns into an error.
+ *
+ * The heading of a walk is the path tangent. It is blended in from the heading at the start, and turns toward facing
+ * targets over the last FACING_LEAD seconds, both only as fast as the planted feet allow (hipTwistMax): the start blend
+ * is lengthened, and the part of the final turn that the two closing steps cannot take is left to turn steps after them.
+ */
+import { DEG, clamp, headingTo, smoother, unwrapNear, wrap } from './frame.js';
+import type { FootContext } from './foot.js';
+import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
+import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params.js';
+import { cleanPolyline, cornerAngles, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
+import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
+import { makeProfile, sAt, solveArrival, vAt, type SpeedProfile } from './profile.js';
+import { FACING_LEAD, facing, meanFootYaw, stand, turnInPlace, turningActions } from './standing.js';
+import { fitSteps, issue, restore, scheduleWalk, snapshot, type Builder, type WalkPhase } from './steps.js';
+import { pointKey, type Drawer, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
+
+/** Authored walk speed when a walk has none (m/s): the legacy DEFAULT_WALK_SPEED (character/locomotion.ts). */
+export const PLAN_DEFAULT_WALK_SPEED = 1.0;
+
+export interface WalkState {
+  start: number;
+  profile: SpeedProfile;
+  pieces: PlannedPathPiece[];
+  from: V3;
+  to: V3;
+  phase: WalkPhase;
+  ds: number;
+  firstSide: Side;
+  /** the closing feet are flat */
+  settle: number;
+  /** the authored heading after the walk (facing targets) */
+  demand: (t: number) => number;
+}
+
+/** A plan while it is built: the feet (b), the root (origin and walks) and the heading (pieces). */
+export interface Draft {
+  input: PlanInput;
+  b: Builder;
+  turning: ReturnType<typeof turningActions>;
+  origin: V3;
+  walks: WalkState[];
+  heading: HeadingPiece[];
+  planned: PlannedWalk[];
+}
+
+export function rootOf(d: Draft, t: number): V3 {
+  let p = d.origin;
+  for (const w of d.walks) {
+    if (t < w.start) break;
+    if (t <= w.profile.tGo) return w.from;
+    if (t < w.profile.tRest) return pathAt(w.pieces, sAt(w.profile, t)).p;
+    p = w.to;
+  }
+  return p;
+}
+
+export const headingOf = (d: Draft, t: number): number => headingAt(d.heading, t);
+
+export function speedOf(d: Draft, t: number): number {
+  for (const w of d.walks) if (t > w.profile.tGo && t < w.profile.tRest) return vAt(w.profile, t);
+  return 0;
+}
+
+export function cycleOf(d: Draft, t: number): CycleState | null {
+  for (const w of d.walks)
+    if (t >= w.profile.tGo && t <= w.profile.tRest) {
+      const phi = w.phase.phi(t);
+      const lhs = (w.firstSide === 'L' ? 1 : 2) - w.ds;
+      return { phi, ds: w.ds, phiRightHS: (w.firstSide === 'L' ? 2 : 1) - w.ds, phiLeftMid: lhs + (1 + w.ds) / 2 };
+    }
+  return null;
+}
+
+export function pelvisInputs(d: Draft): PelvisInputs {
+  return {
+    horizon: d.input.horizon,
+    L: d.b.L,
+    stanceHalfWidth: d.input.body.stanceHalfWidth,
+    heading: (t) => headingOf(d, t),
+    root: (t) => rootOf(d, t),
+    speed: (t) => speedOf(d, t),
+    cycle: (t) => cycleOf(d, t),
+    acting: d.input.acting,
+  };
+}
+
+/** Largest pelvis drop for reach over [t0, t1], both drawers, as a share of the height; every `stride`-th grid instant. */
+function dropOver(d: Draft, t0: number, t1: number, stride: number): number {
+  const inp = pelvisInputs(d);
+  let drop = 0;
+  for (const g of Object.values(d.input.drawers) as Array<PlanInput['drawers'][Drawer]>) {
+    const feet: FootContext = { stances: d.b.stances, foot: g.foot, pitch: { toeOff: raisePushOff(d.b, g, inp.heading, inp.root), heelStrike: d.b.heelStrike } };
+    drop = Math.max(drop, reachDrop(inp, g, feet, t0, t1, stride));
+  }
+  return drop / d.input.body.height;
+}
+
+/** Unwrapped travel heading along a path (the sum of the arcs' sweeps), from `h0` at s = 0. */
+function tangentAlong(pieces: readonly PlannedPathPiece[], ref: number): (s: number) => number {
+  const starts: number[] = [];
+  let h = unwrapNear(pathAt(pieces, 0).heading, ref);
+  for (const pc of pieces) {
+    starts.push(h);
+    if (pc.kind === 'arc') h += pc.sweep;
+  }
+  return (s: number) => {
+    let i = pieces.length - 1;
+    for (let k = 0; k < pieces.length; k++)
+      if (s <= pieces[k].s0 + pieces[k].length) {
+        i = k;
+        break;
+      }
+    const pc = pieces[i];
+    if (pc.kind === 'line') return starts[i];
+    return starts[i] + (pc.sweep * Math.min(Math.max(s - pc.s0, 0), pc.length)) / pc.length;
+  };
+}
+
+/** Split a polyline at corner stops (turns sharper than cornerStopAbove). */
+function splitAtStops(pts: V3[]): V3[][] {
+  const angles = cornerAngles(pts);
+  const legs: V3[][] = [];
+  let cur: V3[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    cur.push(pts[i]);
+    if (i < pts.length - 1 && Math.abs(angles[i - 1]) > PLAN_WALK.cornerStopAbove * DEG) {
+      legs.push(cur);
+      cur = [pts[i]];
+    }
+  }
+  legs.push(cur);
+  return legs.filter((l) => l.length >= 2);
+}
+
+/** One solution of a leg: a cruise speed with its path and profile, and a number of steps. */
+interface Candidate {
+  cruise: number;
+  path: PathPlan;
+  profile: SpeedProfile;
+  steps: number;
+  kappa: number;
+}
+
+/** Cruise reduction and ramp stretch per repair step, and the longest ramps of a short template. */
+const CRUISE_STEP = 0.02;
+const STRETCH_STEP = 0.04;
+const MAX_STRETCH = 2.4;
+
+/** The solutions of a leg in the order they are tried; κ is not checked here. */
+function* solutions(first: Omit<Candidate, 'steps' | 'kappa'>, lowest: number, L: number, build: (cruise: number, stretch: number) => Omit<Candidate, 'steps' | 'kappa'>): Generator<Candidate> {
+  const withSteps = function* (c: Omit<Candidate, 'steps' | 'kappa'>, counts: (natural: number) => number[]): Generator<Candidate> {
+    const fit = fitSteps(c.profile, c.cruise, doubleSupport(c.cruise, L), L);
+    for (const steps of counts(fit.natural)) if (steps >= 2) yield { ...c, steps, kappa: fit.kappa(steps) };
+  };
+  yield* withSteps(first, (n) => [n, n + 1, n - 1]);
+  for (let cruise = first.cruise * (1 - CRUISE_STEP); cruise >= lowest - 1e-9; cruise -= CRUISE_STEP * first.cruise) yield* withSteps(build(cruise, 1), (n) => [n, n + 1, n - 1]);
+  if (first.path.length < PLAN_WALK.templateBelow) for (let stretch = 1 + STRETCH_STEP; stretch <= MAX_STRETCH; stretch += STRETCH_STEP) yield* withSteps(build(first.cruise, stretch), () => [2, 3]);
+}
+
+interface Leg {
+  points: V3[];
+  /** the authored walk: its start, length, effective speed and arrival target */
+  walkStart: number;
+  legacyLength: number;
+  authoredSpeed: number;
+  arrival: number;
+  last: boolean;
+  /** when the feet are free for this leg, and the start of the next authored walk */
+  start: number;
+  next: number;
+}
+
+/**
+ * Plan one leg from standing at leg.points[0]. `stepped`: turn onto the path with turn steps also below maxTurnInPlace
+ * (the start blend alone would twist the trailing leg too far).
+ */
+function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
+  const { b } = d;
+  const L = b.L;
+  const pos = leg.points[0];
+  const standing = snapshot(b);
+  const standingPieces = d.heading.length;
+  // the start turn: turn steps in place when the path starts more than maxTurnInPlace away from the feet
+  const feetYaw = meanFootYaw(b, headingOf(d, leg.start));
+  const hp = unwrapNear(headingTo(pos, leg.points[1]), feetYaw);
+  const turn = stepped || Math.abs(hp - feetYaw) > PLAN_WALK.maxTurnInPlace * DEG;
+  const tGo = turn ? turnInPlace(b, d.heading, pos, leg.start, hp) : leg.start;
+  const vTop = froudeSpeedLimit(L);
+  const v = clamp(leg.authoredSpeed, PLAN_WALK.minSpeed, vTop);
+  const pathOf = (cruise: number) => filletPath(leg.points, stepLength(cruise, L) / (PLAN_WALK.maxTurnWalking * DEG), pos[1], L);
+  const build = (cruise: number, stretch: number) => {
+    const path = pathOf(cruise);
+    return { cruise, path, profile: makeProfile(tGo, path.length, cruise, PLAN_WALK, stretch) };
+  };
+  let hi = Math.min(PLAN_WALK.arrivalScale[1] * v, vTop);
+  hi = Math.min(hi, pathOf(hi).vCap);
+  const lo = Math.min(PLAN_WALK.arrivalScale[0] * v, hi);
+  const solve = () =>
+    solveArrival(tGo, leg.arrival, lo, hi, (cruise) => {
+      const path = pathOf(cruise);
+      return { D: path.length, extra: path };
+    });
+  const r1 = leg.last ? solve() : null;
+  const first = r1 ? { cruise: r1.cruise, path: r1.extra, profile: r1.profile } : build(hi, 1);
+
+  // the first solution that holds; else the least bad one
+  const before = snapshot(b);
+  const pieces = d.heading.length;
+  const undo = () => {
+    restore(b, before);
+    d.heading.length = pieces;
+    d.walks.pop();
+  };
+  const [kMin, kMax] = PLAN_WALK.cadenceScale;
+  let best: { c: Candidate; cost: number } | null = null;
+  let kept: Candidate | null = null;
+  let drop = 0;
+  for (const c of solutions(first, Math.min(lo, first.cruise), L, build)) {
+    if (!repair) {
+      walkLeg(d, leg, c);
+      drop = dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1);
+      kept = c;
+      break;
+    }
+    const kappaOut = Math.max(0, kMin - c.kappa, c.kappa - kMax);
+    if (kappaOut > 1e-9 && best) continue;
+    if (!walkLeg(d, leg, c) && !stepped && !turn) {
+      // no start blend is slow enough for the trailing foot: turn steps first
+      undo();
+      restore(b, standing);
+      d.heading.length = standingPieces;
+      return planLeg(d, leg, repair, true);
+    }
+    const settle = d.walks[d.walks.length - 1].settle;
+    drop = dropOver(d, leg.start, settle, 4);
+    if (kappaOut <= 1e-9 && drop <= PLAN_WALK.maxDropFrac) drop = dropOver(d, leg.start, settle, 1);
+    const cost = Math.max(0, drop - PLAN_WALK.maxDropFrac) / PLAN_WALK.maxDropFrac + 10 * kappaOut;
+    if (cost <= 1e-9) {
+      kept = c;
+      break;
+    }
+    if (!best || cost < best.cost) best = { c, cost };
+    undo();
+  }
+  if (!kept) {
+    kept = best!.c;
+    walkLeg(d, leg, kept);
+    drop = dropOver(d, leg.start, d.walks[d.walks.length - 1].settle, 1);
+  }
+  const { path, profile, cruise } = kept;
+  const shift = leg.last ? profile.tRest - leg.arrival : 0;
+  if (path.cornerCutMax > 0.25) issue(b, { code: 'corner-cut', t: leg.start, detail: `walk at ${leg.walkStart}s cuts a corner by ${path.cornerCutMax.toFixed(2)} m`, value: path.cornerCutMax });
+  if (Math.abs(shift) > 1e-3)
+    issue(b, {
+      code: 'arrival-shift',
+      t: leg.walkStart,
+      detail: `walk at ${leg.walkStart}s arrives at ${profile.tRest.toFixed(3)}s, ${shift >= 0 ? '+' : ''}${shift.toFixed(3)}s from ${leg.arrival.toFixed(3)}s`,
+      value: shift,
+    });
+  if (repair && (kept.kappa < kMin - 1e-9 || kept.kappa > kMax + 1e-9))
+    issue(b, {
+      code: 'reach',
+      t: leg.walkStart,
+      detail: `walk at ${leg.walkStart}s (${path.length.toFixed(2)} m) cannot be stepped: its best fit needs ${(kept.kappa * 100).toFixed(0)} % of the cadence of its speed`,
+      value: kept.kappa,
+    });
+  if (repair && drop > PLAN_WALK.maxDropFrac + 1e-9)
+    issue(b, {
+      code: 'reach',
+      t: leg.walkStart,
+      detail: `walk at ${leg.walkStart}s needs a pelvis drop of ${(drop * 100).toFixed(1)} % of the height to reach its footprints (limit ${(PLAN_WALK.maxDropFrac * 100).toFixed(0)} %)`,
+      value: drop,
+    });
+  // a level change is a change of height: two named levels at one height (a landing level with a tier) are one floor
+  const prints = b.stances.filter((s) => s.hs >= tGo && s.hs <= profile.tRest + 1e-9).map((s) => s.footprint);
+  const heights = prints.map((f) => f.origin[1]);
+  const rise = heights.length ? Math.max(...heights) - Math.min(...heights) : 0;
+  if (rise > 1e-3)
+    issue(b, {
+      code: 'stairs',
+      t: leg.walkStart,
+      detail: `walk at ${leg.walkStart}s changes floor height by ${(rise * 1000).toFixed(0)} mm (${[...new Set(prints.map((f) => f.level))].join(', ')})`,
+      value: rise,
+    });
+  const ws = d.walks[d.walks.length - 1];
+  d.planned.push({
+    start: leg.start,
+    tGo,
+    tArrive: profile.tRest,
+    arrivalTarget: leg.last ? leg.arrival : profile.tRest,
+    arrivalShift: shift,
+    cruise,
+    cruiseRatio: cruise / leg.authoredSpeed,
+    startTurn: tGo - leg.start,
+    path: path.pieces,
+    cornerCutMax: path.cornerCutMax,
+    accel: profile.Ta,
+    decel: profile.Td,
+    peak: profile.vp,
+    length: profile.D,
+    legacyLength: leg.legacyLength,
+    speed: leg.authoredSpeed,
+    y: pos[1],
+    tLift: ws.phase.tLift,
+    cadenceScale: ws.phase.kappa,
+    steps: ws.phase.steps,
+    reachDrop: drop,
+  });
+  b.windows.push({ t0: leg.start, t1: profile.tRest, kind: 'walk' });
+}
+
+/** Longest start blend (× the acceleration ramp), its step, and the walk-end turn the two closing steps can take (rad). */
+const MAX_BLEND = 2.5;
+const BLEND_STEP = 1.15;
+const CLOSING_TURN = 2 * PLAN_WALK.maxTurnWalking * DEG;
+/** The closing feet are flat about this long after the root rests (s). */
+const CLOSING_TIME = 0.2;
+
+/**
+ * Add one solution of a leg to the draft: its root, heading, footprints and stances. The start blend and the walk-end
+ * turn are slowed until every planted leg stays within hipTwistMax; false when the start blend cannot be slow enough.
+ */
+function walkLeg(d: Draft, leg: Leg, c: Candidate): boolean {
+  const { b } = d;
+  const { tGo, tRest, Ta } = c.profile;
+  const before = snapshot(b);
+  const pieces = d.heading.length;
+  const gate = tRest - FACING_LEAD;
+  const hGo = headingOf(d, tGo);
+  const near = twistFrom(b, hGo);
+  // a heading that still turns near the limit stops sooner
+  const carry = Math.abs(headingRate(d.heading, tGo)) * CARRY;
+  const tau = FOLLOW_TIMES.find((x) => near + carry * x <= HIP_TWIST_PLAN) ?? FOLLOW_TIMES[FOLLOW_TIMES.length - 1];
+  let blend = Ta;
+  let closing = CLOSING_TURN;
+  for (;;) {
+    layLeg(d, leg, c, blend, tau, closing);
+    const ws = d.walks[d.walks.length - 1];
+    // at the end also where the heading comes to rest if it does not go on turning
+    const rest = carriedTo((t) => headingOf(d, t), ws.settle);
+    const late = hipTwist(b.stances, (t) => headingOf(d, t), Math.max(tGo, gate), ws.settle).angle > HIP_TWIST_PLAN || twistFrom(b, rest) > HIP_TWIST_PLAN;
+    const early = hipTwist(b.stances, (t) => headingOf(d, t), tGo, Math.max(tGo, gate)).angle > HIP_TWIST_PLAN;
+    const slower = Math.min(blend * BLEND_STEP, Ta * MAX_BLEND, tRest - tGo);
+    if (late && closing > 10 * DEG) closing *= 0.8;
+    else if ((early || late) && slower > blend + 1e-6) blend = slower;
+    else return !early && !late;
+    restore(b, before);
+    d.heading.length = pieces;
+    d.walks.pop();
+  }
+}
+
+/** The larger angle (rad) between a heading and the two latest footprints. */
+function twistFrom(b: Builder, heading: number): number {
+  return Math.max(...(['L', 'R'] as const).map((s) => Math.abs(wrap(heading - b.stances[b.last[s]].footprint.yaw))));
+}
+
+/** One solution with a start blend of `blend` seconds, the start's rate fading over `tau`, and at most `closing` rad of facing turn in the closing steps. */
+function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, closing: number): void {
+  const { b, input, turning } = d;
+  const { profile, path } = c;
+  const { tGo, tRest } = profile;
+  const hGo = headingOf(d, tGo);
+  const rate = headingRate(d.heading, tGo);
+  const tan = tangentAlong(path.pieces, hGo);
+  const off0 = hGo - tan(0);
+  const gate = tRest - FACING_LEAD;
+  const base = (t: number) => {
+    const u = (t - tGo) / Math.max(blend, 1e-6);
+    return tan(sAt(profile, t)) + off0 * (1 - smoother(u)) + rate * tau * release((t - tGo) / tau);
+  };
+  const ds = doubleSupport(c.cruise, b.L);
+  // the first swing foot: the side the path first turns toward, else the side of the start offset, else L
+  const firstArc = path.pieces.find((p) => p.kind === 'arc');
+  const turnSign = firstArc && firstArc.kind === 'arc' ? Math.sign(firstArc.sweep) : Math.abs(off0) > DEG ? -Math.sign(off0) : 0;
+  const ws: WalkState = {
+    start: leg.start,
+    profile,
+    pieces: path.pieces,
+    from: leg.points[0],
+    to: pathAt(path.pieces, path.length).p,
+    phase: undefined as unknown as WalkPhase,
+    ds,
+    firstSide: turnSign < 0 ? 'R' : 'L',
+    settle: tRest,
+    demand: base,
+  };
+  d.walks.push(ws);
+  // the closing feet are for the heading at the end of the standing after them (at least until they are flat, at most 1.2 s)
+  const tFree = leg.last ? Math.min(tRest + 1.2, Math.max(tRest + CLOSING_TIME, leg.next)) : tRest;
+  let heading = base;
+  if (leg.last) {
+    // the facing turn of the last FACING_LEAD seconds, scaled to what the closing steps can take
+    const faced = facing(input, turning, base, gate, (t) => rootOf(d, t));
+    let most = 0;
+    for (let t = Math.max(gate, tGo); t <= tFree; t += 1 / 60) most = Math.max(most, Math.abs(faced(t) - base(t)));
+    const share = most > closing ? closing / most : 1;
+    heading = share === 1 ? faced : (t) => base(t) + (faced(t) - base(t)) * share;
+    ws.demand = faced;
+  }
+  d.heading.push({ t0: tGo, fn: heading });
+  const finalYaw = headingOf(d, tFree);
+  const fit = fitSteps(profile, c.cruise, ds, b.L);
+  ws.phase = scheduleWalk(b, { pieces: path.pieces, profile, ds, firstSide: ws.firstSide, heading: (t) => headingOf(d, t), finalYaw }, fit, c.steps);
+  // the walk has settled once the closing feet are flat (they land after the root rests: CLOSING_LEAD < 0)
+  ws.settle = Math.max(tRest, ...b.stances.slice(-2).map((s) => s.ff));
+}
+
+/** All walks of the placement and the standing turns between and after them. */
+export function planWalks(d: Draft, repair: boolean): void {
+  const { input, b } = d;
+  const walksIn = input.placement.actions.filter((a) => a.clip === 'walk' && a.path?.length).sort((p, q) => p.start - q.start);
+  const vTop = froudeSpeedLimit(b.L);
+  let pos = d.origin;
+  let cursor = 0;
+  let demand = d.heading[0].fn;
+  for (const w of walksIn) {
+    const speed = (w.speed ?? PLAN_DEFAULT_WALK_SPEED) * input.castDef.gait;
+    if (speed < PLAN_WALK.minSpeed - 1e-9 || speed > vTop + 1e-9)
+      issue(b, { code: 'speed-band', t: w.start, detail: `walk at ${w.start}s: ${speed.toFixed(2)} m/s is outside the walking band [${PLAN_WALK.minSpeed}, ${vTop.toFixed(2)}] m/s`, value: speed });
+    const authored = cleanPolyline([pos, ...w.path!.map((p) => input.points[pointKey(p)])]);
+    if (authored.length < 2) continue;
+    const legacyLength = polylineLength(authored);
+    const arrival = w.end ?? w.start + legacyLength / speed + 0.25;
+    const next = walksIn.find((x) => x.start > w.start)?.start ?? input.horizon;
+    const legs = splitAtStops(authored);
+    legs.forEach((pts, i) => {
+      const start = i === 0 ? Math.max(w.start, cursor) : cursor;
+      const points = pts.map((p) => [p[0], pos[1], p[2]] as V3);
+      points[0] = pos;
+      stand(b, d.heading, pos, cursor, start, false, demand);
+      planLeg(d, { points, walkStart: w.start, legacyLength, authoredSpeed: speed, arrival, last: i === legs.length - 1, start, next }, repair);
+      const ws = d.walks[d.walks.length - 1];
+      cursor = ws.settle;
+      pos = ws.to;
+      demand = ws.demand;
+    });
+  }
+  stand(b, d.heading, pos, cursor, input.horizon, true, demand);
+}

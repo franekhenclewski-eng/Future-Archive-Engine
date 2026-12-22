@@ -15,6 +15,8 @@ import { ffmpegBin, parseRate, run } from '../../lib/media/ffmpeg.js';
 import type { LayoutBox } from '../editing/index.js';
 import { type Cue, type PlacedLine, measureLoudness, PRODUCTION_TIERS } from '../audio/index.js';
 import { spawn } from 'node:child_process';
+/** Feet on the ground, per shot: the QC stage calls it with the run's shot states. */
+export { footContactCheck, footContactIssues, type FootContactStates } from './foot-contact-check.js';
 import {
   captionSyncIssues,
   centreClipped,

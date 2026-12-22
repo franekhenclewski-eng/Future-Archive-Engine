@@ -1,0 +1,113 @@
+/**
+ * The production QC check `foot-contact` (src/engines/qc/foot-contact-check.ts): what passes, what blocks and what a
+ * pinned production says. That the QC stage calls it with the run's shot states is tested in
+ * tests/qc-stage-characters.test.ts.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { LEGACY_LOCOMOTION_PRODUCTIONS } from '../src/core/locomotion-pin.js';
+import { paths } from '../src/core/paths.js';
+import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
+import { FOOT_CONTACT_LIMITS, type FootContactSummary } from '../src/engines/character/index.js';
+import { footContactCheck, productionBlockers, type FootContactStates } from '../src/engines/qc/index.js';
+
+const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(dir, id, 'project.json'), 'utf8')));
+const free = load(paths.testbeds, 'testbed-temporal-reference');
+const pinned = load(paths.projects, LEGACY_LOCOMOTION_PRODUCTIONS[0]);
+const withCharacters = (spec: ProductionSpec) => spec.shots.filter((s) => s.characters.length).map((s) => s.id);
+
+/** A measurement exactly on every limit: the largest one that passes. */
+const onLimit = (over: Partial<FootContactSummary> = {}): FootContactSummary => ({
+  version: '2.0.0',
+  backend: 'threejs',
+  locomotion: '2.0.0',
+  pass: true,
+  maxMm: { drift: 5, penetration: 2, lift: 3, ikError: 5 },
+  discontinuities: 0,
+  unexplainedLockLoss: 0,
+  freshMismatchMm: 0,
+  report: 'output/x/qc/foot-contact/S01.json',
+  ...over,
+});
+const states = (spec: ProductionSpec, f: FootContactSummary): FootContactStates => Object.fromEntries(withCharacters(spec).map((id) => [id, { footContact: f }]));
+const first = withCharacters(free)[0];
+const withFirst = (f: FootContactSummary | undefined): FootContactStates => ({ ...states(free, onLimit()), [first]: { footContact: f } });
+
+describe('foot-contact: a production on the locomotion plan', () => {
+  it('passes when every shot with characters is measured and within the limits, on either backend', () => {
+    for (const backend of ['threejs', 'cycles'] as const) {
+      const r = footContactCheck(free, states(free, onLimit({ backend })));
+      expect(r).toMatchObject({ id: 'foot-contact', status: 'pass' });
+      expect(productionBlockers([r])).toEqual([]);
+    }
+  });
+
+  it("the limits are the owner's: drift 5, penetration 2, lift 3, IK 5 mm, no pop, no unexplained loss", () => {
+    expect(FOOT_CONTACT_LIMITS).toEqual({ driftMm: 5, penetrationMm: 2, liftMm: 3, ikErrorMm: 5, discontinuities: 0, unexplainedLockLoss: 0 });
+  });
+
+  const mm = onLimit().maxMm;
+  const over: Array<[string, Partial<FootContactSummary>, RegExp]> = [
+    ['drift', { maxMm: { ...mm, drift: 5.1 } }, /stance drift 5\.1 mm \(limit 5 mm\)/],
+    ['penetration', { maxMm: { ...mm, penetration: 2.1 } }, /ground penetration 2\.1 mm \(limit 2 mm\)/],
+    ['lift', { maxMm: { ...mm, lift: 3.1 } }, /stance lift 3\.1 mm \(limit 3 mm\)/],
+    ['IK error', { maxMm: { ...mm, ikError: 5.1 } }, /IK contact error 5\.1 mm \(limit 5 mm\)/],
+    ['a discontinuity', { discontinuities: 1 }, /discontinuities 1 \(limit 0\)/],
+    ['an unexplained lock loss', { unexplainedLockLoss: 2 }, /unexplained lock losses 2 \(limit 0\)/],
+    ['a fresh mismatch', { freshMismatchMm: 0.001 }, /fresh-frame mismatch 0\.0010 mm \(limit 0 mm\)/],
+    ['a value that is not a number (null after JSON)', { maxMm: JSON.parse(JSON.stringify({ ...mm, drift: NaN })) }, /stance drift not a number/],
+    ['a measurement that says it did not pass', { pass: false }, /the measurement did not pass \(output\/x\/qc\/foot-contact\/S01\.json\)/],
+    ['legacy motion in a production that is not pinned', { locomotion: '1.0.0' }, /drawn with locomotion 1\.0\.0, this production uses 2\.0\.0/],
+  ];
+  it.each(over)('fails and blocks on %s, whatever the record says of itself', (_name, part, message) => {
+    const r = footContactCheck(free, withFirst(onLimit(part)));
+    expect(r.status).toBe('fail');
+    expect(r.detail).toMatch(message);
+    expect(r.detail).toContain(`Render again: ${first}`);
+    expect(productionBlockers([r])).toHaveLength(1);
+  });
+
+  it('fails a shot with characters that was not measured: a gap is never a pass', () => {
+    for (const s of [withFirst(undefined), {}, Object.fromEntries(Object.entries(states(free, onLimit())).filter(([id]) => id !== first))]) {
+      const r = footContactCheck(free, s);
+      expect(r.status).toBe('fail');
+      expect(r.detail).toContain(`${first} no foot-contact measurement`);
+      expect(productionBlockers([r])).toHaveLength(1);
+    }
+  });
+
+  it('asks nothing of a shot without characters', () => {
+    const empty = { ...free, shots: free.shots.map((s) => ({ ...s, characters: [] })) };
+    expect(footContactCheck(empty, {})).toMatchObject({ status: 'pass', detail: 'no shot has a character' });
+  });
+
+  it('keeps the measurement of every shot as data', () => {
+    const r = footContactCheck(free, withFirst(undefined));
+    expect(r.data!.shots).toEqual(Object.fromEntries(withCharacters(free).map((id) => [id, id === first ? null : onLimit()])));
+  });
+});
+
+describe('foot-contact: a production pinned to legacy locomotion', () => {
+  const slides = onLimit({ locomotion: '1.0.0', pass: false, maxMm: { drift: 153.2, penetration: 14.3, lift: 32.4, ikError: 0 }, discontinuities: 4, unexplainedLockLoss: 61 });
+
+  it('warns with the measured values and does not block', () => {
+    const r = footContactCheck(pinned, states(pinned, slides));
+    expect(r).toMatchObject({ status: 'warn', blocksProduction: false });
+    expect(r.detail).toMatch(/^pinned to legacy locomotion 1\.0\.0 \(owner decision pending\): /);
+    expect(r.detail).toContain(
+      `${withCharacters(pinned)[0]} stance drift 153.2 mm, ground penetration 14.3 mm, stance lift 32.4 mm, discontinuities 4, unexplained lock losses 61, fresh-frame mismatch 0.0 mm`,
+    );
+    expect(r.detail).not.toContain('IK');
+    expect(productionBlockers([r])).toEqual([]);
+  });
+
+  it('says so when a shot was not measured, and still never passes', () => {
+    const r = footContactCheck(pinned, {});
+    expect(r).toMatchObject({ status: 'warn', blocksProduction: false });
+    expect(r.detail).toContain(`${withCharacters(pinned)[0]} not measured`);
+    expect(footContactCheck(pinned, states(pinned, { ...slides, pass: true, maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0 }, discontinuities: 0, unexplainedLockLoss: 0 })).status).toBe(
+      'warn',
+    );
+  });
+});
