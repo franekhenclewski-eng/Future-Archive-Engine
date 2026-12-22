@@ -22,8 +22,16 @@ describe('effective transmission of a cover (Part V §3, §5)', () => {
     expect(v.double).toBeLessThan(v.single);
   });
 
+  it('reads a thin-sheet visor as see-through: all but the share its surface answers for passes, at both surfaces', () => {
+    const v = presetOptics('glass-visor@1.1.0');
+    expect(v.single).toBeCloseTo(0.94, 6);
+    expect(v.double).toBeCloseTo(0.8836, 6);
+    // half of a clear, non-metallic sheet: the solid half still transmits as glass does
+    expect(coverOptics({ metalness: 0, transmission: 1, ior: 1.5, base: '#ffffff', opacity: 0.5 }).single).toBeCloseTo(0.98, 6);
+  });
+
   it('accepts a bare preset id (latest version) and refuses an unknown one', () => {
-    expect(presetOptics('glass-visor').preset).toBe('glass-visor@1.0.0');
+    expect(presetOptics('glass-visor').preset).toBe('glass-visor@1.1.0');
     expect(() => presetOptics('glass-imaginary@1.0.0')).toThrow(/unknown material preset/);
   });
 

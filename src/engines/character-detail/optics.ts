@@ -15,6 +15,9 @@
  * renderer evaluates the BSDF at each surface it hits, so the metallic share, the transmission weight, the tint and
  * the Fresnel loss all apply at both (1.0.0 applied the first two once: fixed in 1.1.0).
  *
+ * A thin sheet (1.2.0; a preset with an `opacity`, glass-visor@1.1.0) lets everything but that share straight through:
+ * 0.94 for one surface and 0.88 for the shell of the see-through visor.
+ *
  * Simplifications, said plainly: normal incidence only (grazing angles reflect more), luminance only (the tint's hue is
  * dropped), no multiple reflections inside the shell, no roughness blur, no attenuation colour/distance (the tinted
  * glass presets use them; they only lower the value further). The value is for deciding whether detail behind a
@@ -22,7 +25,7 @@
  */
 import { hexToLinear, luminance, materials as lookMaterials, type PbrPreset } from '../../core/look/index.js';
 
-export const OPTICS_VERSION = '1.1.0';
+export const OPTICS_VERSION = '1.2.0';
 
 export interface CoverOptics {
   /** the look preset, when there is one */
@@ -47,13 +50,14 @@ export function fresnel0(ior: number): number {
 const round = (x: number): number => Number(x.toPrecision(4));
 
 /** Effective transmission of a Principled-style material: see the module comment for what is and is not modelled. */
-export function coverOptics(m: { metalness: number; transmission?: number; ior?: number; base: string }, preset?: string): CoverOptics {
+export function coverOptics(m: { metalness: number; transmission?: number; ior?: number; base: string; opacity?: number }, preset?: string): CoverOptics {
   const metalness = Math.min(1, Math.max(0, m.metalness));
   const transmission = Math.min(1, Math.max(0, m.transmission ?? 0));
   const ior = m.ior ?? 1.5;
   const tint = luminance(hexToLinear(m.base));
   const r0 = fresnel0(ior);
-  const one = (1 - metalness) * transmission * tint * (1 - r0);
+  const opacity = Math.min(1, Math.max(0, m.opacity ?? 1));
+  const one = 1 - opacity + opacity * (1 - metalness) * transmission * tint * (1 - r0);
   return {
     ...(preset ? { preset } : {}),
     metalness,
