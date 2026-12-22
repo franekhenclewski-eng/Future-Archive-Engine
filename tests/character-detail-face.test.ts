@@ -187,6 +187,54 @@ describe('eyes on the e2e-01 fixture (face preset: 75° front cap of each eye)',
     expect(liningDeeperMm(-0.5, 0.2)).toBeCloseTo(0.5, 9);
   });
 
+  it('checks the four diagonal gazes the exporter writes, and says which an export lacks', () => {
+    // the fixture (and every export before head_export 1.4.0) has none
+    expect(check('eyes.diagonal-gaze')).toMatchObject({ status: 'NOT TESTED' });
+    expect(check('eyes.diagonal-gaze').detail).toContain('up left, up right, down left, down right');
+    // the exporter's default states with a yaw and a pitch, read from its source
+    const states = [...fs.readFileSync('src/engines/character-detail/blender/head_export.py', 'utf8').matchAll(/\{'name': '(\w+)', 'jaw': 0, 'eyeYaw': (-?\d+), 'eyePitch': (-?\d+)\}/g)].map((m) => ({
+      name: m[1],
+      yaw: Number(m[2]),
+      pitch: Number(m[3]),
+    }));
+    const diagonal = states.filter((s) => s.yaw && s.pitch);
+    expect(diagonal.map((s) => s.name)).toEqual(['lookUpLeft', 'lookUpRight', 'lookDownLeft', 'lookDownRight']);
+    // the fixture with each eye turned about its own centre as those states ask: every one is measured and judged
+    const doc = JSON.parse(fs.readFileSync(FACE, 'utf8')) as HeadExport['doc'];
+    const neutral = doc.states.find((s) => s.name === 'neutral')!;
+    const side = doc.static.eyes!.side!;
+    for (const { name, yaw, pitch } of diagonal) {
+      const a = (pitch * Math.PI) / 180,
+        b = (yaw * Math.PI) / 180;
+      // pitch about the lateral axis (up: −Y towards +Z), then yaw about the vertical (left: −Y towards +X), round c
+      const turn = (P: number[], o: number, c: ArrayLike<number>): [number, number, number] => {
+        const x = P[o] - c[0],
+          y = (P[o + 1] - c[1]) * Math.cos(a) + (P[o + 2] - c[2]) * Math.sin(a),
+          z = -(P[o + 1] - c[1]) * Math.sin(a) + (P[o + 2] - c[2]) * Math.cos(a);
+        return [c[0] + x * Math.cos(b) - y * Math.sin(b), c[1] + x * Math.sin(b) + y * Math.cos(b), c[2] + z];
+      };
+      const from = neutral.geometry.eyes as number[];
+      const eyes = side.flatMap((s, i) => turn(from, 3 * i, r.anatomy[s].centre));
+      const bones = { ...neutral.bones };
+      for (const e of ['eye.L', 'eye.R']) bones[e] = { ...bones[e], tail: turn(bones[e].tail, 0, bones[e].head) };
+      doc.states.push({ ...neutral, name, eyeYaw: yaw, eyePitch: pitch, bones, geometry: { ...neutral.geometry, eyes } });
+    }
+    const all = eyeReport(parseHeadExport(doc));
+    expect(all.checks.some((c) => c.id === 'eyes.diagonal-gaze')).toBe(false);
+    for (const { name, yaw, pitch } of diagonal) {
+      const s = all.states.find((x) => x.state === name)!;
+      for (const e of ['L', 'R'] as const) {
+        expect(s.applied[e].yaw).toBeCloseTo(yaw, 0);
+        expect(s.applied[e].pitch).toBeCloseTo(pitch, 0);
+      }
+      // lids that do not follow the eye: the lining goes in as it does for the pitch alone (lookUp above)
+      expect(all.checks.find((c) => c.id === `eyes.${name}`)!.status).toBe('FAIL');
+    }
+    // a missing direction is named
+    doc.states = doc.states.filter((s) => s.name !== 'lookDownLeft');
+    expect(eyeReport(parseHeadExport(doc)).checks.find((c) => c.id === 'eyes.diagonal-gaze')!.detail).toContain('pitch state down left (');
+  });
+
   it('is mirror-symmetric', () => {
     expect(r.symmetry.centreMm).toBe(0);
     expect(check('eyes.symmetry').status).toBe('PASS');
