@@ -8,6 +8,7 @@
 import type { CharacterAction, CharacterPlacement, Vec3 } from '../../core/schema.js';
 import { resolveAnchor } from '../render/library/catalog.js';
 import { clamp, smoothstep } from '../../core/math.js';
+import { LEGACY_LOCOMOTION_VERSION, type ContactSchedule, type ContactWindow, type Side } from './gait/types.js';
 
 export const STEP_LENGTH = 0.62; // metres per step at neutral gait
 export const DEFAULT_WALK_SPEED = 1.0; // m/s — documentary pace, never rushed
@@ -168,4 +169,87 @@ export function legacyHeadingAt(envId: string, placement: CharacterPlacement, t:
     }
   }
   return heading;
+}
+
+/**
+ * The stance windows of the legacy walk clip (runtime/clips.ts walkClip), in cycles of one foot: heel strike at 0, foot
+ * flat at 0.09, heel off at 0.42, toe off at 0.6, then the swing. The left foot is at the walk phase, the right one half
+ * a cycle later.
+ */
+const LEGACY_WINDOWS: ReadonlyArray<{ x: number; kind: ContactWindow['kind']; active: ContactWindow['active'] }> = [
+  { x: 0, kind: 'HS-FF', active: ['heel'] },
+  { x: 0.09, kind: 'FF-HO', active: ['heel', 'ball'] },
+  { x: 0.42, kind: 'HO-TO', active: ['ball', 'tip'] },
+  { x: 0.6, kind: 'swing', active: [] },
+];
+
+/**
+ * When each foot of a legacy (locomotion 1.0.0, contact model 1) character should be on the floor, from 0 to the
+ * horizon. The windows are read from the walk clip and the root motion, never from what the runtime drew, so a pinned
+ * production is measured against the walk it meant to draw.
+ *
+ * Outside a walk both feet stand on the whole sole, also while the character acts or turns in place: legacy carries no
+ * planned step there, so what its feet do then is sliding. The swing that opens a walk is marked `start-step` and the
+ * swing that the end of a walk cuts short `settle`. No stance window carries a reason, because legacy has none to give:
+ * every lost contact of a pinned production stays unexplained.
+ */
+export function legacyContactSchedule(envId: string, placement: CharacterPlacement, gait: number, horizon: number): ContactSchedule {
+  const at = (t: number) => evaluateLocomotion(envId, placement, t, gait);
+  /** first time in (a, b] where `on` holds, for a condition that is false at a and true at b */
+  const switchTime = (a: number, b: number, on: (t: number) => boolean): number => {
+    let lo = a;
+    let hi = b;
+    for (let i = 0; i < 60; i++) {
+      const m = (lo + hi) / 2;
+      if (on(m)) hi = m;
+      else lo = m;
+    }
+    return hi;
+  };
+  // the spans in which the root walks: one per walk action, cut where the next walk takes over
+  const starts = [...new Set(placement.actions.filter((a) => a.clip === 'walk' && a.path?.length).map((a) => a.start))].sort((a, b) => a - b);
+  const spans: Array<{ a: number; b: number }> = [];
+  starts.forEach((start, i) => {
+    const next = Math.min(horizon, starts[i + 1] ?? horizon);
+    const a = Math.max(0, start);
+    if (a >= next || !at(a).walking) return;
+    const last = next - 1e-9;
+    const b = at(last).walking ? next : switchTime(a, last, (t) => !at(t).walking);
+    const prev = spans[spans.length - 1];
+    // a walk that goes nowhere leaves the walk before it running
+    if (prev && prev.b === a && Math.abs(at(a).phase - at(a - 1e-9).phase) < 1e-6) prev.b = b;
+    else spans.push({ a, b });
+  });
+  const windows: ContactWindow[] = [];
+  for (const side of ['L', 'R'] as Side[]) {
+    const push = (t0: number, t1: number, kind: ContactWindow['kind'], active: ContactWindow['active'], reason?: ContactWindow['reason']) => {
+      if (t1 - t0 > 1e-9) windows.push({ side, t0, t1, stance: null, kind, active: [...active], footprint: null, ...(reason ? { reason } : {}) });
+    };
+    let standing = 0;
+    for (const { a, b } of spans) {
+      push(standing, a, 'stand', ['heel', 'ball', 'tip']);
+      const phase = (t: number) => at(t).phase + (side === 'R' ? 0.5 : 0);
+      const end = b - 1e-9;
+      const p0 = phase(a) + 1e-9;
+      const p1 = phase(end);
+      let cycle = Math.floor(p0);
+      let k = LEGACY_WINDOWS.filter((w) => p0 >= cycle + w.x).length - 1;
+      let first = true;
+      for (let t0 = a; t0 < b;) {
+        const w = LEGACY_WINDOWS[k];
+        k = (k + 1) % LEGACY_WINDOWS.length;
+        if (k === 0) cycle++;
+        const to = cycle + LEGACY_WINDOWS[k].x;
+        const cut = to > p1;
+        const t1 = cut ? b : switchTime(t0, end, (t) => phase(t) >= to);
+        push(t0, t1, w.kind, w.active, w.kind !== 'swing' ? undefined : cut ? 'settle' : first ? 'start-step' : undefined);
+        if (w.kind === 'swing') first = false;
+        t0 = t1;
+      }
+      standing = b;
+    }
+    push(standing, horizon, 'stand', ['heel', 'ball', 'tip']);
+  }
+  windows.sort((p, q) => p.t0 - q.t0 || (p.side < q.side ? -1 : 1));
+  return { cast: placement.cast, version: LEGACY_LOCOMOTION_VERSION, windows };
 }

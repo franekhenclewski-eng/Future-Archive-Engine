@@ -4,7 +4,7 @@
  *
  * The body model is each cinematic identity's neutral standing pose P0 (shoulder height above the floor, shoulder
  * half-width, straight arm + hand reach to the index fingertip), measured once on the identity asset and committed
- * (reference-measurements.ts), expressed as fractions of the character's height. Neither backend steps towards a target; both lean the torso in
+ * (character/measurements.ts), expressed as fractions of the character's height. Neither backend steps towards a target; both lean the torso in
  * for a target far away horizontally (posture.ts reachLean, the same lean in Three.js and Blender), which the check
  * includes, but neither bends at the waist for a low one, so a target beyond the reach is drawn with the hand short of it
  * (the Cycles report then shows the contact error; QC fails it). A standing adult cannot reach a keyboard on a
@@ -17,7 +17,7 @@
  */
 import type { ProductionSpec } from '../core/schema.js';
 import { resolveAnchor, props as propCatalog } from '../engines/render/index.js';
-import { characters, HIP_ABOVE_SEAT, leanedShoulderOffset, reachLean, seatedLegs, seatedShoulder, TORSO_PITCH_PER_LEAN, type CharacterDef } from '../engines/character/index.js';
+import { characters, HIP_ABOVE_SEAT, leanedShoulderOffset, legChainFor, reachLean, seatedLegs, seatedShoulder, TORSO_PITCH_PER_LEAN, type CharacterDef } from '../engines/character/index.js';
 import { MEASUREMENTS_FILE, referenceMeasurements } from './reference-measurements.js';
 
 /**
@@ -28,21 +28,10 @@ import { MEASUREMENTS_FILE, referenceMeasurements } from './reference-measuremen
  */
 export const BODY = { shoulderHeight: 0.814, shoulderHalfWidth: 0.105, reach: 0.411 };
 
-/**
- * Fallback leg chain (fractions of height) for characters without reference measurements: the Three.js rig
- * (character/runtime/rig.ts PROPORTIONS: hip joint 0.535, thigh = shin = 0.245, ankle 0.045).
- */
-export const LEGS = { hipHeight: 0.535, thigh: 0.245, shin: 0.245, ankleHeight: 0.045 };
+/** Leg chain of a character in metres: the one the locomotion plan uses (character engine). */
+export const legChain = (def: CharacterDef) => legChainFor(def);
 
-/** Leg chain of a character in metres: measured (cinematic identities) or the fallback proportions. */
-export function legChain(def: CharacterDef) {
-  const m = referenceMeasurements(def);
-  if (m) return { hipHeight: m.hipHeight, thigh: m.thigh, shin: m.shin, ankleHeight: m.ankleHeight };
-  const h = def.height;
-  return { hipHeight: LEGS.hipHeight * h, thigh: LEGS.thigh * h, shin: LEGS.shin * h, ankleHeight: LEGS.ankleHeight * h };
-}
-
-/** Proportions of a cinematic identity from its reference measurements in P0 (reference-measurements.ts). */
+/** Proportions of a cinematic identity from its reference measurements in P0 (character/measurements.ts). */
 export function measuredBody(def: CharacterDef): { shoulderHeight: number; shoulderHalfWidth: number; reach: number } | null {
   const m = referenceMeasurements(def);
   if (!m) return null;
