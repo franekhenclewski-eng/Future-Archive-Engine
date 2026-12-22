@@ -159,7 +159,7 @@ The version directory is flat, and its `manifest.json` (schema `fae.output/1`) h
 | `<id>-v<NNNN>-master.mov` | the editing master (`master-prores@1.0.0`), when the run made one (ADR-042): a hard link, like the film |
 | `qc-report.json`, `qc-report.md` | the run's QC report as the version holds it: the film named by its file name here (`<id>-v<NNNN>-<quality>.mp4`), each preview by its file name, no local directory in any other text of the report (a check's detail or data, a key of its data included) or the Markdown, and another file named by the film's path with more after it (`<film>.partial`) left as it is (`writePackagedQcReport`, since X19 O4; before, copies with the film's absolute local path) |
 | `contact-sheet.jpg`, `thumbnail.jpg`, `waveform.png` | copies of the run's QC previews, those present |
-| `render-report.json`, `render-config.json`, `characters.json` | copies from the run's journal, when present (`characters.json`: how the run's characters were prepared, ADR-045) |
+| `render-report.json`, `render-config.json`, `characters.json` | the records of the run's journal, when present, with no local directory in any text (the reason a shot fell back from Cycles names the Blenders tried, which can be in a home directory); `characters.json`: how the run's characters were prepared, ADR-045 |
 | `validation.json` | the validations of the film, the preview, the poster and the master |
 | `manifest.json` | the version, run, quality, spec hash, engine, encoder, downgrades, the four states, the limitations and every file with its SHA-256 and size |
 

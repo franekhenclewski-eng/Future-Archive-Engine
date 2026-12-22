@@ -656,6 +656,29 @@ describe('registerVersion', () => {
     expect(all.entry.outputs.filter((o) => RUN_KINDS.includes(o.kind)).map((o) => path.basename(o.path))).toEqual(['characters.json', 'render-config.json', 'render-report.json']);
     expect(verifyDelivery(all.dir).problems).toEqual([]);
   }, 60_000);
+
+  // Regression (review of VER-5): the run's records went into the version, and from it into a delivery package, as the
+  // run wrote them, with the home directory in the reason a shot fell back from Cycles ("tried: <home>/tools/blender")
+  it('holds no local directory in the run’s records either', async () => {
+    const home = path.join(root, 'home', 'someone');
+    vi.stubEnv('HOME', home);
+    const runDir = path.join(outDir(ID).runs, 'run-x');
+    fs.mkdirSync(runDir, { recursive: true });
+    const reason = (at: string) => `no usable Blender ≥ 4.2.0 (tried: ${at}/tools/blender (FAE_BLENDER): does not exist; /usr/bin/blender: 3.0.1)`;
+    const characters = (at: string, out: string) => ({
+      substitutions: [{ kind: 'backend-fallback', cast: 'mara', shots: ['S01'], requested: 'cycles', used: 'threejs', reason: reason(at) }],
+      models: { [`${out}/${ID}/models/mara.glb`]: ['first line\n' + at, 1, null, true] },
+    });
+    const report = (at: string) => ({ shots: [{ id: 'S01', fallback: reason(at) }] });
+    fs.writeFileSync(path.join(runDir, 'characters.json'), JSON.stringify(characters(home, path.join(root, 'output'))));
+    fs.writeFileSync(path.join(runDir, 'render-report.json'), JSON.stringify(report(home)));
+    const v = await register({ runDir });
+    for (const f of fs.readdirSync(v.dir).filter((n) => n.endsWith('.json'))) expect(fs.readFileSync(path.join(v.dir, f), 'utf8'), f).not.toContain(root);
+    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(v.dir, f), 'utf8'));
+    expect(read('characters.json')).toEqual(characters('~', '$FAE_OUTPUT_DIR')); // nothing else changed
+    expect(read('render-report.json')).toEqual(report('~'));
+    expect(verifyDelivery(v.dir).problems).toEqual([]);
+  }, 60_000);
 });
 
 describe('a protected production', () => {
@@ -766,29 +789,6 @@ describe('a protected production', () => {
     expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v2 final approved']);
   }, 60_000);
 
-  it('fae clean: without the local catalogue no version directory is an orphan, although an approved final is committed', async () => {
-    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
-    fs.writeFileSync(path.join(projectDir(PROTECTED), 'project.json'), JSON.stringify({ ...fx.spec, id: PROTECTED }, null, 2));
-    await register({ project: PROTECTED, quality: 'final' }); // v1
-    await approve(1);
-    await register({ project: PROTECTED, quality: 'draft' }); // v2
-    fs.rmSync(catalogueFile(PROTECTED));
-    const plan = await planClean(PROTECTED, { categories: new Set(['versions']) });
-    expect(plan.remove).toEqual([]);
-    expect(plan.keep.find((i) => i.rel === 'outputs/v0002-draft')?.reason).toMatch(/has no catalogue \(no catalogue\.local\.json\), so a pinned version cannot be told from an orphan/);
-  }, 60_000);
-});
-
-describe('the committed catalogues', () => {
-  it('every catalogue.json in projects/ and testbeds/ parses, holds its invariants and names no local path', () => {
-    let productions = 0;
-    expect(PROTECTED_PRODUCTIONS.length).toBeGreaterThanOrEqual(3);
-    for (const tree of ['projects', 'testbeds'])
-      for (const id of fs.readdirSync(path.join(REPO, tree))) {
-        if (!fs.existsSync(path.join(REPO, tree, id, 'project.json'))) continue;
-        productions++;
-        const file = path.join(REPO, tree, id, 'catalogue.json');
-        if (!fs.existsSync(file)) continue;
   // Regression (review of OD-4): a receipt or a confirmation changes a delivery in place, so the two files recorded
   // equally much of the version, the committed one won, and the next write of any kind put it over the local one
   it('keeps every delivery of a version both files have, each with the retrieval recorded further', async () => {
@@ -847,6 +847,29 @@ describe('the committed catalogues', () => {
     expect(checkCatalogue(readCatalogue(PROTECTED)!)).toEqual([]);
   }, 60_000);
 
+  it('fae clean: without the local catalogue no version directory is an orphan, although an approved final is committed', async () => {
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    fs.writeFileSync(path.join(projectDir(PROTECTED), 'project.json'), JSON.stringify({ ...fx.spec, id: PROTECTED }, null, 2));
+    await register({ project: PROTECTED, quality: 'final' }); // v1
+    await approve(1);
+    await register({ project: PROTECTED, quality: 'draft' }); // v2
+    fs.rmSync(catalogueFile(PROTECTED));
+    const plan = await planClean(PROTECTED, { categories: new Set(['versions']) });
+    expect(plan.remove).toEqual([]);
+    expect(plan.keep.find((i) => i.rel === 'outputs/v0002-draft')?.reason).toMatch(/has no catalogue \(no catalogue\.local\.json\), so a pinned version cannot be told from an orphan/);
+  }, 60_000);
+});
+
+describe('the committed catalogues', () => {
+  it('every catalogue.json in projects/ and testbeds/ parses, holds its invariants and names no local path', () => {
+    let productions = 0;
+    expect(PROTECTED_PRODUCTIONS.length).toBeGreaterThanOrEqual(3);
+    for (const tree of ['projects', 'testbeds'])
+      for (const id of fs.readdirSync(path.join(REPO, tree))) {
+        if (!fs.existsSync(path.join(REPO, tree, id, 'project.json'))) continue;
+        productions++;
+        const file = path.join(REPO, tree, id, 'catalogue.json');
+        if (!fs.existsSync(file)) continue;
         const c = parseCatalogue(fs.readFileSync(file, 'utf8'), id, file);
         // a protected production commits nothing but its approved finals
         if (localCatalogue(id)) expect(c, file).toEqual(approvedFinals(c));

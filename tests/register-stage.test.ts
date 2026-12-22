@@ -227,6 +227,18 @@ describe('register stage', () => {
     expect(ctx.log.records.filter((r) => r.level === 'warn')).toEqual([]);
   }, 60_000);
 
+  // Regression (review of VER-5): the reason a shot fell back from Cycles names the Blenders tried, by their absolute
+  // paths, and the version's catalogue entry (projects/<id>/catalogue.json, committed) recorded it as it is
+  it('records why a shot fell back without a local directory', async () => {
+    vi.stubEnv('HOME', path.join(tmp, 'someone'));
+    const ctx = await ready();
+    const tried = (home: string) => `no usable Blender ≥ 4.2.0 (tried: ${home}/tools/blender (FAE_BLENDER): does not exist)`;
+    ctx.state.shots.draft!.S01.fallback = tried(path.join(tmp, 'someone'));
+    await registerStage(ctx);
+    expect(readCatalogue(ID)!.entries[0].shots.map((s) => s.fallback)).toEqual([tried('~'), undefined]);
+    expect(fs.readFileSync(catalogueFile(ID), 'utf8')).not.toContain(tmp);
+  }, 60_000);
+
   it('does not register a film that changed after its validation', async () => {
     const ctx = await ready();
     const film = ctx.finalFile;

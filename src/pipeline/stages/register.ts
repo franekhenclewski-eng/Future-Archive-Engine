@@ -15,7 +15,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { recordedPath } from '../../core/paths.js';
+import { recordedPath, withoutLocalPaths } from '../../core/paths.js';
 import { probe } from '../../lib/media/ffmpeg.js';
 import { PermanentError, type EngineVersion } from '../cache.js';
 import { registerVersion, storedPath, type CatalogueEntry, type RegisterInput } from '../catalogue.js';
@@ -47,7 +47,7 @@ function shotsOf(ctx: RunContext): CatalogueEntry['shots'] {
         id: s.id,
         environment: s.environment.template,
         backend: st.backend ?? 'threejs',
-        ...(st.fallback ? { fallback: st.fallback } : {}),
+        ...(st.fallback ? { fallback: withoutLocalPaths(st.fallback) } : {}), // it can name the Blenders tried
         frames: st.frames,
         key: st.key,
         intermediateSha256: st.sha256 ?? (fs.existsSync(file) ? fileSha256(file) : 'unknown'),

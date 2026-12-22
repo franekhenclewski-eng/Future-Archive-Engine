@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { outDir, paths, projectDir, recordedPath, resolveRecordedPath, scratchProjectsDir, withoutLocalPaths } from '../core/paths.js';
+import { outDir, paths, projectDir, recordedPath, resolveRecordedPath, scratchProjectsDir, withoutLocalPaths, withoutLocalPathsIn } from '../core/paths.js';
 import { PROTECTED_PRODUCTIONS, type DeliveryColor } from '../core/delivery.js';
 import { parseRate } from '../lib/media/ffmpeg.js';
 import type { QualityName } from '../engines/render/index.js';
@@ -744,7 +744,7 @@ export interface RegisterInput {
   captions?: string;
   /** the QC directory (report.json, report.md, contact-sheet.jpg, thumbnail.jpg, waveform.png: those present) */
   qcDir?: string;
-  /** the run's journal directory: its render-report.json, render-config.json and characters.json are copied when present */
+  /** the run's journal directory: its render-report.json, render-config.json and characters.json are recorded when present */
   runDir?: string;
   /** the poster's frame time in seconds (default: POSTER_DEFAULT_AT of the film) */
   posterAt?: number;
@@ -1047,11 +1047,16 @@ async function buildVersion(input: RegisterInput, version: number, tmp: string, 
     }
   }
 
-  // QC and run evidence: copies (their writers rewrite them in place); the QC report names the film and its previews
-  // as the version holds them, never by their local paths
+  // QC and run evidence: the version's own files (their writers replace theirs), its records with no local directory in
+  // them (they go into a delivery package); the QC report names the film and its previews as the version holds them
   if (input.qcDir) for (const name of (await packages()).writePackagedQcReport(input.qcDir, tmp, names.film)) kinds.set(name, 'qc-report');
   for (const [src, name, kind] of QC_FILES) copy(input.qcDir && path.join(input.qcDir, src), name, kind);
-  for (const [name, kind] of RUN_FILES) copy(input.runDir && path.join(input.runDir, name), name, kind);
+  for (const [name, kind] of RUN_FILES) {
+    const src = input.runDir && path.join(input.runDir, name);
+    if (!src || !fs.existsSync(src)) continue;
+    fs.writeFileSync(path.join(tmp, name), json(withoutLocalPathsIn(JSON.parse(fs.readFileSync(src, 'utf8')) as unknown)), { flag: 'wx' });
+    kinds.set(name, kind);
+  }
   const preview = derived[0][0];
   const poster = derived[1][0];
   fs.writeFileSync(
