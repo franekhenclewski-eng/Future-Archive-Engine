@@ -640,16 +640,19 @@ describe('registerVersion', () => {
     expect(JSON.parse(fs.readFileSync(path.join(v.dir, 'manifest.json'), 'utf8')).missing).toEqual(v.entry.missing);
   }, 60_000);
 
-  it('includes the run’s render report and render configuration when the run has them', async () => {
+  it('includes the run’s render report, render configuration and character record when the run has them', async () => {
     const runDir = path.join(outDir(ID).runs, 'run-x');
     fs.mkdirSync(runDir, { recursive: true });
     const none = await register({ runDir });
-    expect(none.entry.outputs.some((o) => o.kind === 'render-report' || o.kind === 'render-config')).toBe(false);
+    const RUN_KINDS = ['characters', 'render-config', 'render-report'];
+    expect(none.entry.outputs.some((o) => RUN_KINDS.includes(o.kind))).toBe(false);
     fs.writeFileSync(path.join(runDir, 'render-report.json'), '{"shots":[]}');
     fs.writeFileSync(path.join(runDir, 'render-config.json'), '{"version":"1"}');
-    const both = await register({ runDir });
-    expect(both.entry.outputs.filter((o) => o.kind === 'render-report' || o.kind === 'render-config').map((o) => path.basename(o.path))).toEqual(['render-config.json', 'render-report.json']);
-    expect(verifyDelivery(both.dir).problems).toEqual([]);
+    // Regression (VER-5): the character record of the run stayed in runs/, which is lost with the container
+    fs.writeFileSync(path.join(runDir, 'characters.json'), '{"contracts":[]}');
+    const all = await register({ runDir });
+    expect(all.entry.outputs.filter((o) => RUN_KINDS.includes(o.kind)).map((o) => path.basename(o.path))).toEqual(['characters.json', 'render-config.json', 'render-report.json']);
+    expect(verifyDelivery(all.dir).problems).toEqual([]);
   }, 60_000);
 });
 

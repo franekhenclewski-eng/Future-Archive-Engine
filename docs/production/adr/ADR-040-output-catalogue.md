@@ -144,14 +144,15 @@ The version directory is flat, and its `manifest.json` (schema `fae.output/1`) h
 | `<id>-v<NNNN>-<quality>.srt` | its captions (a copy), when there are any |
 | `<id>-v<NNNN>-preview.mp4` | the preview, half the film's size (`preview-h264@1.0.0`) |
 | `<id>-v<NNNN>-poster.png` | the poster, one full-size frame (`poster@1.0.0`) |
+| `<id>-v<NNNN>-master.mov` | the editing master (`master-prores@1.0.0`), when the run made one (ADR-042): a hard link, like the film |
 | `qc-report.json`, `qc-report.md` | the run's QC report as the version holds it: the film named by its file name here (`<id>-v<NNNN>-<quality>.mp4`), each preview by its file name, no local directory in any other text of the report (a check's detail or data, a key of its data included) or the Markdown, and another file named by the film's path with more after it (`<film>.partial`) left as it is (`writePackagedQcReport`, since X19 O4; before, copies with the film's absolute local path) |
 | `contact-sheet.jpg`, `thumbnail.jpg`, `waveform.png` | copies of the run's QC previews, those present |
-| `render-report.json`, `render-config.json` | copies from the run's journal, when present |
-| `validation.json` | the validations of the film, the preview and the poster |
+| `render-report.json`, `render-config.json`, `characters.json` | copies from the run's journal, when present (`characters.json`: how the run's characters were prepared, ADR-045) |
+| `validation.json` | the validations of the film, the preview, the poster and the master |
 | `manifest.json` | the version, run, quality, spec hash, engine, encoder, downgrades, the four states, the limitations and every file with its SHA-256 and size |
 
-**The film is linked, everything else is copied.** The compose stage always writes a new file and renames it over the
-working copy, so the version keeps its inode when a later run replaces the working copy (measured: see "Evidence").
+**The film and its master are linked, everything else is copied.** The compose stage always writes a new file and renames
+it over the working copy, so the version keeps its inode when a later run replaces the working copy (measured: see "Evidence").
 A hard link shares its inode with every other link, so:
 
 - every file of a version is made read-only (`chmod a-w`); the mode belongs to the inode, so it also protects the

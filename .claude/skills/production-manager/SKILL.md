@@ -28,12 +28,12 @@ what was asked for: a tier below final, a Cycles shot drawn by Three.js, a cast 
 identity model was asked for, scratch narration, no sound, streamed frames, a master asked for and not made, an
 upscale). The run's characters through the production contract are in
 `runs/<runId>/characters.json` (stage render, `prepareCharacters`). When the spec asks for `master-prores@1.0.0`, the
-editing master is `<film>.master.mov` beside the film.
+editing master is `<film>.master.mov` beside the film, and `<id>-v<NNNN>-master.mov` in the version directory.
 
 **Catalogue (versions).** The `register` stage makes every film, of every quality, a numbered version
 (`src/pipeline/catalogue.ts`, docs/production/adr/ADR-040-output-catalogue.md): its files go to
-`output/<id>/outputs/v<NNNN>-<quality>/` (the film hard-linked; captions, preview, poster, the QC files,
-`render-report.json`, `render-config.json` and `manifest.json` copied; all read-only), and its entry to
+`output/<id>/outputs/v<NNNN>-<quality>/` (the film and its master hard-linked; captions, preview, poster, the QC files,
+`render-report.json`, `render-config.json`, `characters.json` and `manifest.json` copied; all read-only), and its entry to
 `projects/<id>/catalogue.json` (committed). The protected ARCHIVE films use `output/<id>/catalogue.local.json` instead,
 untracked. Per quality other than final, the 5 newest versions keep their files (`DRAFT_HISTORY_KEEP`); an older one is
 pruned unless it is pinned (approved, or delivered at least once). Finals are never pruned. `fae catalogue list|show`

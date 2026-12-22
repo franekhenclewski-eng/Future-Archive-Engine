@@ -14,7 +14,7 @@
  * version's statusHistory.
  *
  * Registering a version (registerVersion): its number is reserved under the record lock, its directory is built without
- * the lock (the film hard-linked, everything else copied, the preview and poster derived and validated) and published
+ * the lock (the film and its master hard-linked, everything else copied, the preview and poster derived and validated) and published
  * by one rename (an existing directory is never overwritten: VersionExistsError), then its entry is appended under the
  * lock. A crash in between leaves a gap in the numbering (numbers are never reused) and perhaps an orphan directory,
  * which `fae catalogue verify` reports and never adopts. Every stored path is relative to the output directory and
@@ -55,7 +55,7 @@ export interface CatalogueFile {
 }
 
 export type CatalogueOutputKind =
-  'final' | 'master' | 'preview' | 'poster' | 'thumbnail' | 'contact-sheet' | 'waveform' | 'captions' | 'qc-report' | 'render-report' | 'render-config' | 'validation' | 'manifest';
+  'final' | 'master' | 'preview' | 'poster' | 'thumbnail' | 'contact-sheet' | 'waveform' | 'captions' | 'qc-report' | 'render-report' | 'render-config' | 'characters' | 'validation' | 'manifest';
 
 export interface CatalogueOutput {
   /** `final` is the version's film, whatever its quality */
@@ -76,7 +76,7 @@ export interface CatalogueOutput {
   colour?: { space: string; primaries: string; transfer: string; range: string; pipeline: DeliveryColor };
   metadataEmbedded?: boolean;
   validation?: { ok: boolean; at: string; version: string; failed: string[] };
-  /** the film only: a hard link of the working copy (false: a verified copy, where the filesystem has no hard links) */
+  /** the film and the master: a hard link of the working copy (false: a verified copy, where the filesystem has no hard links) */
   linked?: boolean;
   /** false once pruned or the container was reset */
   present: boolean;
@@ -686,11 +686,13 @@ export interface RegisterInput {
     /** what the film is (its validation, and its preview's and poster's, expect it) */
     facts: FilmFacts;
   };
+  /** the editing master made beside the film (spec delivery.outputs master-prores@1.0.0), when there is one, with its validation */
+  master?: { file: string; sha256: string; validation: { ok: boolean; at: string; version: string; failed: string[] } };
   /** the film's captions (`.srt`), when there are any */
   captions?: string;
   /** the QC directory (report.json, report.md, contact-sheet.jpg, thumbnail.jpg, waveform.png: those present) */
   qcDir?: string;
-  /** the run's journal directory: its render-report.json and render-config.json are copied when present */
+  /** the run's journal directory: its render-report.json, render-config.json and characters.json are copied when present */
   runDir?: string;
   /** the poster's frame time in seconds (default: POSTER_DEFAULT_AT of the film) */
   posterAt?: number;
@@ -703,7 +705,7 @@ export interface RegisterInput {
 }
 
 export interface RegisterDeps {
-  /** hard-link the film (default fs.linkSync); EXDEV, EPERM, ENOTSUP, EOPNOTSUPP or EMLINK fall back to a verified copy */
+  /** hard-link the film and the master (default fs.linkSync); EXDEV, EPERM, ENOTSUP, EOPNOTSUPP or EMLINK fall back to a verified copy */
   link?: (src: string, dst: string) => void;
   /** make the preview (default derivePreview of derive.ts) */
   derivePreview?: (film: string, out: string, facts: FilmFacts) => Promise<DerivedFile>;
@@ -737,6 +739,7 @@ const QC_FILES: ReadonlyArray<[source: string, name: string, kind: CatalogueOutp
 const RUN_FILES: ReadonlyArray<[name: string, kind: CatalogueOutputKind]> = [
   ['render-report.json', 'render-report'],
   ['render-config.json', 'render-config'],
+  ['characters.json', 'characters'],
 ];
 
 const json = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
@@ -885,7 +888,7 @@ export async function registerVersion(input: RegisterInput, deps: RegisterDeps =
   return { entry: appended.entry, dir: target, linked: built.linked, superseded: appended.superseded, pruned, problems };
 }
 
-/** Put the film into the version directory: a hard link, or (where the filesystem has none) a copy verified by SHA-256. */
+/** Put the film (or its master) into the version directory: a hard link, or (where the filesystem has none) a copy verified by SHA-256. */
 async function placeFilm(src: string, dst: string, sha256: string, link: (src: string, dst: string) => void): Promise<boolean> {
   try {
     link(src, dst);
@@ -897,7 +900,7 @@ async function placeFilm(src: string, dst: string, sha256: string, link: (src: s
   fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL);
   const { fileSha256 } = await records();
   const copied = fileSha256(dst);
-  if (copied !== sha256) throw new Error(`the copy of the film has sha256 ${copied}, not the registered ${sha256}`);
+  if (copied !== sha256) throw new Error(`the copy of ${path.basename(src)} has sha256 ${copied}, not the registered ${sha256}`);
   return false;
 }
 
@@ -941,6 +944,41 @@ async function buildVersion(input: RegisterInput, version: number, tmp: string, 
   });
   copy(input.captions, names.captions, 'captions');
 
+  // the editing master, when the run made one: placed and checked like the film; one that is no longer the validated
+  // master is reported and left out (an extra output, never a reason to lose the film: compose does the same)
+  let masterCheck: VideoValidation | undefined;
+  let masterProblem: string | undefined;
+  if (input.master) {
+    const masterFile = path.join(tmp, names.master);
+    try {
+      const placed = await placeFilm(input.master.file, masterFile, input.master.sha256, deps.link ?? fs.linkSync);
+      masterCheck = await validateVideo(
+        masterFile,
+        {
+          preset: 'master-prores@1.0.0',
+          width: facts.width,
+          height: facts.height,
+          fps: facts.fps,
+          duration: facts.duration,
+          frames: facts.frames,
+          audio: facts.audio,
+          color,
+          sha256: input.master.sha256,
+        },
+        { decode: 'none' },
+      );
+      const integrity = masterCheck.checks.find((c) => c.id === 'integrity');
+      if (integrity?.status !== 'pass') throw new Error(`it is not the validated master: ${integrity?.detail}`);
+      kinds.set(names.master, 'master');
+      fields.set(names.master, { ...mediaFields(masterCheck, color), validation: { ...input.master.validation, failed: [...input.master.validation.failed] }, linked: placed });
+    } catch (e) {
+      fs.rmSync(masterFile, { force: true });
+      masterProblem = withoutLocalPaths((e as Error).message);
+      missing.push({ kind: 'master', reason: masterProblem });
+      problems.push(`master: ${masterProblem}`);
+    }
+  }
+
   // derived: the preview and the poster, each validated; one that fails is reported and left out
   const derived: Array<[DerivedFile, CatalogueOutputKind]> = [
     [await derivePreview(filmFile, path.join(tmp, names.preview), facts), 'preview'],
@@ -970,6 +1008,7 @@ async function buildVersion(input: RegisterInput, version: number, tmp: string, 
       film: { composed: input.film.validation, copy: asNamed(filmCheck) },
       preview: preview.validation ? asNamed(preview.validation) : { ok: false, reason: preview.reason },
       poster: poster.validation ? asNamed(poster.validation) : { ok: false, reason: poster.reason },
+      ...(input.master ? { master: masterProblem === undefined ? { composed: input.master.validation, copy: asNamed(masterCheck) } : { ok: false, reason: masterProblem } } : {}),
     }),
   );
   kinds.set('validation.json', 'validation');
@@ -980,7 +1019,8 @@ async function buildVersion(input: RegisterInput, version: number, tmp: string, 
     .sort()
     .map((n) => {
       const f = path.join(tmp, n);
-      return { path: n, sha256: n === names.film ? input.film.sha256 : fileSha256(f), bytes: fs.statSync(f).size };
+      // the film's and the master's SHA-256 were compared with their bytes above (validateVideo): not hashed twice
+      return { path: n, sha256: n === names.film ? input.film.sha256 : n === names.master ? input.master!.sha256 : fileSha256(f), bytes: fs.statSync(f).size };
     });
   const manifest = {
     schema: OUTPUT_MANIFEST_SCHEMA,
