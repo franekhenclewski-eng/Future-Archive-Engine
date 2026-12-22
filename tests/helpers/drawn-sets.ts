@@ -16,7 +16,7 @@ import { buildLab } from '../../src/engines/render/runtime/environments/lab.js';
 import { buildObservatory } from '../../src/engines/render/runtime/environments/observatory.js';
 import { buildPlatform } from '../../src/engines/render/runtime/environments/platform.js';
 import { propBuilders } from '../../src/engines/render/runtime/props.js';
-import type { Shot } from '../../src/core/schema.js';
+import type { PropPlacement } from '../../src/core/schema.js';
 
 /** The builder of every set, as runtime/main.ts chooses it. */
 const BUILDERS: Record<string, (ctx: BuildContext) => unknown> = {
@@ -50,19 +50,20 @@ export interface DrawnSet {
   inside(x: number, y: number, z: number): string | null;
 }
 
-/** The triangles of a set in the world, found by the square of the ground plan they reach into (CELL metres). */
+/**
+ * The triangles of a set in the world, found by the squares of the ground plan they reach into. A triangle is kept in the
+ * finest grid of which it reaches into a few squares (a console in squares of 0.1 m, the ground outdoors in larger ones).
+ */
 class Triangles {
-  static readonly CELL = 0.25;
+  /** the squares of each grid (m) */
+  static readonly CELLS = [0.1, 0.4, 1.6, 6.4, 25.6, 102.4, 1638.4];
   /** nine coordinates per triangle */
   private readonly at: number[] = [];
   private readonly material: string[] = [];
   /** the drawn mesh of each triangle (every instance is one) */
   private readonly part: number[] = [];
   private parts = 0;
-  private readonly cells = new Map<string, number[]>();
-  /** triangles that reach into more than LARGE squares (the ground outdoors): looked at for every ray */
-  private readonly large: number[] = [];
-  static readonly LARGE = 200;
+  private readonly grids = Triangles.CELLS.map(() => new Map<string, number[]>());
   /** no floor is lower (m): what lies below, such as the sea under the platform, is left out */
   static readonly DEEP = -1;
 
@@ -90,15 +91,14 @@ class Triangles {
         this.at.push(...t);
         this.material.push(material);
         this.part.push(this.parts);
-        const [i0, i1, j0, j1] = [x0, x1, z0, z1].map((c) => Math.floor(c / Triangles.CELL));
-        if ((i1 - i0 + 1) * (j1 - j0 + 1) > Triangles.LARGE) this.large.push(id);
-        else
-          for (let i = i0; i <= i1; i++)
-            for (let j = j0; j <= j1; j++) {
-              const cell = this.cells.get(`${i},${j}`);
-              if (cell) cell.push(id);
-              else this.cells.set(`${i},${j}`, [id]);
-            }
+        const level = Triangles.CELLS.findIndex((c, k, all) => k === all.length - 1 || Math.max(x1 - x0, z1 - z0) <= 8 * c);
+        const [i0, i1, j0, j1] = [x0, x1, z0, z1].map((c) => Math.floor(c / Triangles.CELLS[level]));
+        for (let i = i0; i <= i1; i++)
+          for (let j = j0; j <= j1; j++) {
+            const cell = this.grids[level].get(`${i},${j}`);
+            if (cell) cell.push(id);
+            else this.grids[level].set(`${i},${j}`, [id]);
+          }
       }
       m.identity();
       this.parts++;
@@ -108,8 +108,8 @@ class Triangles {
   /** Where the vertical line through (x, z) crosses the triangles, in no order. */
   private *crossings(x: number, z: number): Generator<{ id: number; y: number; up: number }> {
     const { at } = this;
-    for (const ids of [this.large, this.cells.get(`${Math.floor(x / Triangles.CELL)},${Math.floor(z / Triangles.CELL)}`) ?? []])
-      for (const id of ids) {
+    for (const [level, grid] of this.grids.entries())
+      for (const id of grid.get(`${Math.floor(x / Triangles.CELLS[level])},${Math.floor(z / Triangles.CELLS[level])}`) ?? []) {
         const k = id * 9;
         const [ax, az] = [at[k], at[k + 2]];
         const [bx, bz] = [at[k + 3] - ax, at[k + 5] - az];
@@ -155,7 +155,7 @@ class Triangles {
  * Build set `envId` for `seed`; its opaque meshes answer the rays. `pinned`: as a production pinned to legacy is drawn;
  * `props`: the props of a shot in it, placed as runtime/main.ts does.
  */
-export async function drawnSet(envId: string, seed = 7001, { pinned = false, props = [] as Shot['props'] } = {}): Promise<DrawnSet> {
+export async function drawnSet(envId: string, seed = 7001, { pinned = false, props = [] as PropPlacement[] } = {}): Promise<DrawnSet> {
   const preset = Object.keys(environments[envId].lightingPresets)[0];
   const payload = {
     seed,

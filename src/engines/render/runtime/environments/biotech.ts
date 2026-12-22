@@ -158,7 +158,7 @@ export function buildBiotech(ctx: BuildContext) {
   const desk = controlDesk(ctx, 2.6, ['telemetry', 'specimen', 'terminal'], text, { rand });
   place(ctx, desk.group, [5.4, 0, -0.6], -Math.PI / 2);
   monitors.push(...desk.monitors);
-  place(ctx, stool(ctx), [4.4, 0, -0.6], -Math.PI / 2);
+  place(ctx, stool(ctx), [4.4, 0, -1.45], -Math.PI / 2); // beside the middle of the desk, where an operator stands (story/worlds.ts)
   // server racks beside the desk
   const rackLeds: THREE.Vector3[] = [];
   for (const z of [1.5, 2.15]) {

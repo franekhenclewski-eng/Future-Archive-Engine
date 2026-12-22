@@ -20,6 +20,7 @@ import { soundPictureIssues } from './sound-picture.js';
 import { identityIssues } from './identity.js';
 import { groundIssues } from './ground.js';
 import { locomotionIssues } from './locomotion.js';
+import { furnitureIssues } from './furniture.js';
 import { lookIssues } from '../../core/look/index.js';
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
 import { locomotionModeFor } from '../../core/locomotion-pin.js';
@@ -297,6 +298,7 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
   // locomotion 2.0.0: every shot that is otherwise renderable is planned as rendering plans it (notes are for reports)
   const blocked = new Set(issues.filter((i) => i.severity === 'error').map((i) => i.shot ?? '*'));
   if (!blocked.has('*')) issues.push(...locomotionIssues(spec, { skip: blocked }).filter((i): i is Issue => i.severity !== 'note'));
+  if (!blocked.has('*')) issues.push(...furnitureIssues(spec, { skip: blocked })); // feet in what stands on the set's floor
 
   // ---------------------------------------------------------------- look library (src/core/look): references, ARCHIVE protection
   const looks = lookIssues(spec.id, spec.look, spec.shots);
