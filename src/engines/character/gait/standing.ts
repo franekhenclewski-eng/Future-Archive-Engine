@@ -363,7 +363,7 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     let exit = t;
     while (exit <= until && Math.abs(ref(exit) - yaw) <= range) exit += 4 * GRID_DT;
     // (nor may it set out on a turn that the next walk cuts short)
-    const late = !open && t1 - t < TOO_LATE && fastest(ref, t, t1) > HIP_RATE;
+    const late = !open && t1 - t < TOO_LATE && fastest(ref, t, t1) > (Math.abs(headingRate(pieces, t)) < 2 * DEG ? 10 * DEG : HIP_RATE);
     if (exit > until && !open && until === t1 && (late || Math.abs(carriedTo(ref, t1) - yaw) > range)) exit = t1;
     if (exit > until) {
       i += SCAN;

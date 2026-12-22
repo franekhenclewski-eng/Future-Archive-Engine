@@ -102,7 +102,8 @@ function holdsIn(input: PlanInput, t0: number, t1: number): Hold[] {
     }
     open.t1 = t + env.dt;
     open.back = Math.max(open.back, env.back[i]);
-    if (env.back[i] >= 0.98 * open.back) open.rise = t;
+    // (the first instant of the way back already belongs to the hold: the heading returns with the pose)
+    if (env.back[i] >= open.back - 1e-6) open.rise = t;
   }
   return holds.sort((a, b) => a.t0 - b.t0);
 }

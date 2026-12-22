@@ -252,6 +252,8 @@ function turning(plan: CharacterPlan, t0 = 0, t1 = plan.horizon) {
 }
 /** The owner's brief asks for no visible jump: a turning rate changes by at most this much in one frame at 30 fps (°/s). */
 const RATE_STEP = 20;
+/** The same while an action holds the feet: the authored turn is over within its blend (0.4 s), so the hips start and stop faster. */
+const RATE_STEP_ACTING = 32;
 
 describe('changing direction', () => {
   // regression: a corner is an arc of constant radius and the heading was its tangent, so the turning rate went from 0 to
@@ -469,6 +471,24 @@ describe('a body that moves off its feet', () => {
     for (const d of DRAWERS) for (const t of [0.95, 7]) expect(margin(plan, t, d), `${d} ${t}s`).toBeGreaterThan(0.015);
     expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
     expect(turning(plan).change).toBeLessThan(RATE_STEP);
+    expectClean(plan);
+  });
+
+  // regression: the feet were held only once the body had come 2 % forward, so the heading set out at 64°/s for the 33 ms
+  // before that; and a hold began a slow turn that the next action cut short
+  it.each([
+    ['-75°', -75, 2.8, 3.1],
+    ['60°', 60, 2.4, 2.7],
+    ['-110°', -110, 2.8, 3.1],
+  ])('a recoil towards a target %s off and a second one: the heading turns back without a jump', (_, off, end, next) => {
+    const target = [2 * Math.sin(off * DEG), 1.5, 2 * Math.cos(off * DEG)];
+    const actions = [
+      { clip: 'recoil', start: 0.4, end, target },
+      { clip: 'recoil', start: next, end: next + 1.8 },
+    ] as SyntheticOpts['actions'];
+    const plan = synthetic({ actions, horizon: 9, acting: actingEnvelope(actions, 9, 1.75, 0.3) });
+    expect(turning(plan).change).toBeLessThan(RATE_STEP_ACTING);
+    expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
     expectClean(plan);
   });
 
