@@ -10,6 +10,7 @@ import { measureFootContact, type ContactReport } from '../src/engines/character
 import { contactSchedule } from '../src/engines/character/gait/index.js';
 import { buildShot, type HarnessCharacter } from './helpers/character-harness.js';
 import { moveBoot, runRuntime, type DrawnDefect } from './helpers/runtime-foot-samples.js';
+import { SKINNED_LEG, skinnedModel } from './helpers/skinned-rig.js';
 
 const walker = (): HarnessCharacter[] => [
   { character: 'operator-hale', placement: { cast: 'c', at: [0, 0, -0.6], actions: [{ clip: 'walk', start: 0.3, speed: 1, path: [[0, 0, 0.9]] }] } as HarnessCharacter['placement'] },
@@ -288,5 +289,67 @@ describe('a boot that is wrong in every frame is measured against the plan', () 
     expect(measure(samples).pass).toBe(true);
     expect(measure(late).ikError.max).toBeGreaterThan(5);
     expect(measure(late).pass).toBe(false);
+  });
+});
+
+/** The same on an identity model: a boot that is built away from its bones is drawn there in every frame. */
+describe('the drawn boots of a skinned identity', () => {
+  type P = [number, number, number];
+  const walk = (move?: (p: P, side: 1 | -1) => P, defect?: DrawnDefect, end = 2.2): ContactReport => {
+    const model = () => {
+      const m = skinnedModel();
+      m.traverse((o) => {
+        const mesh = o as THREE.SkinnedMesh;
+        if (!move || !mesh.isSkinnedMesh) return;
+        const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+        for (let i = 0; i < position.count; i++) {
+          const on = [0, 1, 2, 3].filter((c) => skinWeight.getComponent(i, c) > 0).map((c) => mesh.skeleton.bones[skinIndex.getComponent(i, c)].name);
+          if (!on.every((n) => /^(foot|toe)/.test(n))) continue;
+          const side = position.getX(i) > 0 ? 1 : -1;
+          position.setXYZ(i, ...move([position.getX(i), position.getY(i), position.getZ(i)], side));
+        }
+      });
+      return m;
+    };
+    const c = { character: 'operator-hale', placement: { cast: 'c', at: [0, 0, 0], actions: [{ clip: 'walk', start: 0.3, speed: 1, path: [[0, 0, 1]] }] } } as HarnessCharacter;
+    // (a model of its own for every rig: a skeleton has one pose)
+    const models = Object.defineProperty({}, 'c', { enumerable: true, get: model }) as Record<string, THREE.Group>;
+    return runRuntime([c], { until: end, models, measurements: { c: SKINNED_LEG }, defect }).report;
+  };
+  const HIP_X = 0.112;
+
+  it('pass, with the sole, the ankle and the knee where the measured body has them', () => {
+    const r = walk();
+    expect(r.unmeasured).toEqual([]);
+    expect(r.ikError.max).toBeLessThan(0.05);
+    expect(r.pass).toBe(true);
+  });
+
+  it.each<[string, (p: P, side: 1 | -1) => P]>([
+    ['60 mm beside the leg', ([x, y, z]) => [x + 0.06, y, z]],
+    ['6 mm in front of the leg', ([x, y, z]) => [x, y, z + 0.006]],
+    [
+      'turned by 3 degrees',
+      ([x, y, z], side) => {
+        const [c, s] = [Math.cos(Math.PI / 60), Math.sin(Math.PI / 60)];
+        const dx = x - side * HIP_X;
+        return [side * HIP_X + c * dx + s * z, y, c * z - s * dx];
+      },
+    ],
+    ['a tenth too large', ([x, y, z], side) => [side * HIP_X + 1.1 * (x - side * HIP_X), 1.1 * y, 1.1 * z]],
+    ['the left one on the right leg and the other way round', ([x, y, z]) => [-x, y, z]],
+    ['mirrored in their own place', ([x, y, z], side) => [2 * side * HIP_X - x, y, z]],
+  ])('%s', (_what, move) => {
+    const r = walk(move);
+    expect(r.ikError.max).toBeGreaterThan(5);
+    expect(r.ikError.worst?.point).toMatch(/drawn/);
+    expect(r.pass).toBe(false);
+  });
+
+  it('with a material that is not visible: not measured', () => {
+    const hide: DrawnDefect = (rig) => rig.root.traverse((o) => void ((o as THREE.SkinnedMesh).isSkinnedMesh && (((o as THREE.SkinnedMesh).material as THREE.Material).visible = false)));
+    const r = walk(undefined, hide, 0.5);
+    expect(r.unmeasured).toContainEqual(expect.stringMatching(/^c\.L: no drawn vertices of the heel/));
+    expect(r.pass).toBe(false);
   });
 });
