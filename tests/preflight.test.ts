@@ -1121,7 +1121,7 @@ describe('resume checks (ADR-043)', () => {
   const kept = (o: {
     shot?: string;
     backend?: 'threejs' | 'cycles';
-    quality?: 'draft' | 'preview';
+    quality?: 'draft' | 'preview' | 'high' | 'final';
     reusable: number;
     stale?: KeptFrameSet['stale'];
     released?: boolean;
