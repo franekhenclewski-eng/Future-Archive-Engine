@@ -629,6 +629,20 @@ describe('kneeling and crouching', () => {
     expectClean(p, SOLE);
   });
 
+  // regression: the heels rose as far as the ankles needed 0.4 s into the crouch; the body turned on, to 20° over the feet
+  // that hold, and bent the ankle on the far side by 37.4 to 37.9°
+  it.each(bodies)('%s crouches with a target at the side: no ankle bends beyond its limit while the body turns', (body) => {
+    for (const x of [-1.5, 1.5])
+      for (const end of [4, undefined]) {
+        const p = plan(body, [{ clip: 'crouch-inspect', start: 0.5, end, target: [x, 0.1, 0.3] }]);
+        let most = 0;
+        for (const d of DRAWERS) for (const side of ['L', 'R'] as const) for (let t = 0; t <= 6; t += 1 / 60) most = Math.max(most, legAt(p, t, d, side).bend);
+        expect(most, `target at ${x}, end ${end}`).toBeLessThanOrEqual(MAX_DORSIFLEXION);
+        // no higher than the ankles need: the heel raise is one for both drawers
+        expect(most, `target at ${x}, end ${end}`).toBeGreaterThan(MAX_DORSIFLEXION - 1);
+      }
+  });
+
   it.each(bodies)('%s crouches: both heels rise so that no ankle bends beyond its limit, and come down again', (body) => {
     const p = plan(body, CROUCH);
     expect(p.issues).toEqual([]);

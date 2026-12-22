@@ -39,6 +39,8 @@ const KNEEL_SWING = 0.34;
 const KNEEL_BACK = 0.15;
 /** Largest dorsiflexion of a planted ankle in a crouch (degrees): beyond it the heel rises. */
 export const MAX_DORSIFLEXION = 35;
+/** How often per second a crouch is looked at for the ankle that bends most. */
+const CROUCH_HZ = 30;
 
 const DRAWER_LIST = ['procedural', 'identity'] as const satisfies readonly Drawer[];
 
@@ -192,9 +194,8 @@ function kneelPrint(b: Builder, input: PlanInput, pos: V3, yaw: number, full: nu
   return { print: behind(b, REAR, pos, yaw, KNEEL_BACK * H - thigh + shin + oz + az), pitch };
 }
 
-/** The heel raise (rad) that a crouch needs at time `t` so that no ankle bends beyond MAX_DORSIFLEXION: the largest of both feet and drawers. */
-function crouchPitch(b: Builder, input: PlanInput, pos: V3, yaw: number, t: number): number {
-  let need = 0;
+/** The heel raise (rad), `need` at least, that a crouch needs at time `t` so that no ankle bends beyond MAX_DORSIFLEXION: the largest of both feet and drawers. */
+function crouchPitch(b: Builder, input: PlanInput, pos: V3, yaw: number, t: number, need: number): number {
   const f = fwd(yaw);
   const l = leftOf(yaw);
   const back = envAt(input.acting, 'back', t);
@@ -282,10 +283,15 @@ function crouch(s: Standing, h: Posture, end: number): void {
   const { b, input, pieces, pos, t } = s;
   s.held(end);
   const t1 = Math.min(t + ACTION_BLEND, (t + end) / 2);
-  const pitch = crouchPitch(b, input, pos, headingAt(pieces, t1), t1);
+  const t2 = h.t1 > end ? never(b) : Math.max(t1, end - ACTION_BLEND);
+  // the body turns to a target at the side over the feet that hold: the pose that bends an ankle most counts
+  let pitch = 0;
+  for (let i = 0, n = Math.ceil((Math.min(t2, end) - t1) * CROUCH_HZ); i <= n; i++) {
+    const x = Math.min(t1 + i / CROUCH_HZ, t2, end);
+    pitch = crouchPitch(b, input, pos, headingAt(pieces, x), x, pitch);
+  }
   if (pitch === 0) return;
-  const stays = h.t1 > end;
-  const raise = { t0: t, t1, t2: stays ? never(b) : Math.max(t1, end - ACTION_BLEND), t3: stays ? never(b) : end, pitch };
+  const raise = { t0: t, t1, t2, t3: h.t1 > end ? never(b) : end, pitch };
   for (const side of ['L', 'R'] as const) (b.stances[b.last[side]].raise ??= []).push({ ...raise });
 }
 
