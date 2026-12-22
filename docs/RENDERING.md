@@ -65,8 +65,9 @@ multisampling for the half-float render target, and MSAA 2 and 4 gave identical 
 
 ## Measured cost (SwiftShader, final 1080×1920)
 
-`npx tsx src/cli/bench-render.ts final` renders ARCHIVE 001 S01, S02, S04 and S08 at 1.0 s, 1.2 s and 1.4 s with
-each feature toggled. The figure is the median ms per frame; the first frame of each shot (shader compile) is
+`npx tsx src/cli/bench-render.ts final` renders ARCHIVE 001 S01, S02, S04 and S08 at 1.0 s, 1.2 s and 1.4 s (a shorter
+shot at a third, two thirds and its end: always three different frames, and a shot with fewer is refused) with each
+feature toggled. The figure is the median ms per frame; the first frame of each shot (shader compile) is
 excluded. Other specs and settings: `--project <id>` and `--shots S01,S02` choose what is rendered, and
 `--variants` (default: all) a comma list of the variants: `base`, `envMap`, `ao`, `dof`, `all`, and the knob variants
 `samples=<n>`, `shadowMapSize=<n>` and `textureSize=<n>`, each changing that knob alone from the base, for each value of

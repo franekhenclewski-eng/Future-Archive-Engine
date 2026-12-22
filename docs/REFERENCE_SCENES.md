@@ -115,7 +115,8 @@ key-only frame.
 - Rig lights (key, fill, rim, sun; frame) agree within 0.6–1.7 in 12 of 13 measurements. The exception is S05's key (0.33): the emergency key
   crosses the `smoke` volume, which absorbs it in Cycles; Three.js fog attenuates only between the surface and the
   camera. This was the Part 2 hypothesis; Part 3 refuted it (the ratio is the same in clear air,
-  [ATMOSPHERE.md](ATMOSPHERE.md)).
+  [ATMOSPHERE.md](ATMOSPHERE.md)). The cause was the place of the light, above the set's ceiling: see
+  [Rigs inside the rooms](#rigs-inside-the-rooms-s04-s05-s08-s11).
 - Ambient is the most set-dependent term: 0.19 (closed lab, S03) to 1.39 (exterior, S10). The rig's single
   `threejsOcclusion` cannot be right for every set ([LIGHTING.md](LIGHTING.md)). Part 3 calibrates it per set
   (opt-in); on the graded look it moves the ratio by 2–11 %, most in the closed rooms
@@ -128,12 +129,41 @@ key-only frame.
 | Scene | Difference | Cause | Status |
 |---|---|---|---|
 | S03, S06 (no characters) | Cycles 0.49–0.62 of Three.js (0.57–0.68 with `set@1.0.0`) | ambient in a closed room (0.15–0.19) and the set lights' non-physical falloff (decay 1.5 + range in Three.js, 1/d² in Cycles); the additive cones are only 2–4 % (Part 3, [LIGHTING.md](LIGHTING.md#the-set-light-gap-falloff-not-haze-part-3-isolated)) | ambient: opt-in `look.ambientOcclusion`; falloff: decision |
-| S05 | Cycles 0.48; figure ΔE 16 | not the smoke (unchanged in clear air, Part 3, [ATMOSPHERE.md](ATMOSPHERE.md)); the saturated red key itself | documented, not isolated further |
-| S08 | Cycles 2.15× brighter | the steam: 0.85 in clear air (Part 3, [ATMOSPHERE.md](ATMOSPHERE.md)); real in-scattering in Cycles, constant-brightness shaft cones in Three.js | a shaft-strength calibration was measured and not adopted (artefact, does not reach the figure); options in ATMOSPHERE.md |
+| S05 | Cycles 0.48; figure ΔE 16 | the key stood above the 3.2 m ceiling, which casts a shadow in Cycles only | closed with `emergency-alert@1.2.0`: 0.90, figure ΔE 5.0 ([below](#rigs-inside-the-rooms-s04-s05-s08-s11)) |
+| S08 | Cycles 2.15× brighter (3.21× with both rims, [below](#rigs-inside-the-rooms-s04-s05-s08-s11)) | the steam: 0.85 in clear air (Part 3, [ATMOSPHERE.md](ATMOSPHERE.md)); real in-scattering in Cycles, constant-brightness shaft cones in Three.js | a shaft-strength calibration was measured and not adopted (artefact, does not reach the figure); options in ATMOSPHERE.md |
 | S09, S10 | Cycles brighter in shadow | bounce light (path tracing) | renderer property |
 | S10 | Cycles 1.34× brighter overall | most likely bounce light from the bright ground (shadowed set 3.7×, above), not isolated; the occlusion table (0.80) widens it to 1.41 | keep the rig's factor outside; documented ([LIGHTING.md](LIGHTING.md#ambient-calibration-part-3)) |
-| S04 | figure 0.41 | the figure stands in the dark between shafts; Three.js shafts are additive cones without occlusion | documented ([ATMOSPHERE.md](ATMOSPHERE.md)) |
+| S04 | figure 0.41 | the key stood behind the leaf of the corridor's side door, which casts a shadow in Cycles only | closed with `low-key-mystery@1.2.0`: 0.99 ([below](#rigs-inside-the-rooms-s04-s05-s08-s11)) |
 | S06 | composition | the f/2 close-up fills the frame with two out-of-focus spheres; it tests material response, not framing | reference scene, acceptable |
+
+## Rigs inside the rooms (S04, S05, S08, S11)
+
+Four of the scenes had a rig light behind a ceiling, a wall or a door
+([LIGHTING.md](LIGHTING.md#rigs-and-rooms)): Three.js drew it, Cycles did not. Since 2026-12-22 they use the 1.2.0
+looks, whose rigs (1.1.0) stand inside the room. Cycles / Three.js luminance, before → after, preview, Blender 5.0.1:
+
+| Shot | What hid the light in Cycles | Light alone, figure | Look: frame | Look: figure | Look: figure ΔE |
+|---|---|---|---|---|---|
+| S04 `low-key-mystery` | the key: the leaf of the side door | 0.18 → 0.79 | 0.83 → 1.36 | 0.43 → **0.99** | 6.9 → 0.9 |
+| S05 `emergency-alert` | the key: the 3.2 m ceiling | 0.31 → 0.98 | 0.48 → 0.90 | 0.37 → **0.80** | 16.3 → 5.0 |
+| S08 `rim-silhouette` | one of the two rims: the west wall | 2.7 → 7.3 (the veil of the steam) | 2.15 → 3.21 | 1.64 → 2.54 | 5.7 → 11.3 |
+| S11 `industrial-dust` | the key: the plant room's 3.4 m ceiling | not measured → 0.68 | 0.56 → 0.84 | 0.47 → **0.73** | 15.8 → 5.7 |
+
+- S04, S05 and S11 were lighting defects, and most of their gap is closed.
+- **S08 has both outlines in Cycles now, and a larger gap.** Its gap was always the steam, which only Cycles lights.
+  With one lamp behind the wall a part of that light was missing; now both lamps glow at the top of the frame and the veil
+  over the figure is brighter. The Three.js answer to steam stays the opt-in in-scattering pass
+  ([ATMOSPHERE.md](ATMOSPHERE.md)).
+- S04's frame is now brighter in Cycles than in Three.js (1.36), at a mean luminance of 0.003 to 0.005 (frame ΔE 1.3).
+- `testbed-lighting-matrix` S04, the same rig in the lab without smoke, the key alone: figure 0.36 → 0.89;
+  red-dominant figure pixels in Cycles 61 → 34,720 of 46,189 (Three.js 25,983 → 30,012). Its look: figure 0.49 → 0.76,
+  ΔE 16.5 → 5.2.
+
+![Old and new rigs, Three.js and Cycles per shot](reference-scenes/rigs-in-room.jpg)
+
+Runs: before `20261206-210449` (S05, S11), `20261222-122504` (S04, S08) and `20261222-144553` (matrix S04); after
+`20261222-140809` (S04, S08), `20261222-142708` (S05, S11) and `20261222-131801` (matrix S04). The tables above keep the
+values of the 1.0.0 rigs. S05's 0.31 for the key alone is the Part 3 measurement above (Blender 4.5.17).
 
 ## Performance and memory (preview, 4 vCPU, CPU only)
 

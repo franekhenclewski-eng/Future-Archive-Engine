@@ -36,8 +36,9 @@ resolved by anything described here.
 | measure schema | `fae.deformation.c10-measure/1` | `rig_tool.py` (`measure`) | the `schema` field of `c10-blender.json` |
 | engine manifest | version 0.5.0, contract 2.0.0 (history: [CACHE.md](CACHE.md), "Versions") | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.5.0` |
 
-`readRigExport()` sets `schema` to `RIG_EXPORT_SCHEMA` on what it returns. It does not compare the file's own
-`schema` field with it.
+`readRigExport()` refuses a `rig.json` whose `schema` field is not `RIG_EXPORT_SCHEMA`, that lacks a field the reader
+uses, or that names an array of another type or shape than its counts say or outside `rig.bin`; the error names the
+file and every problem (`tests/deformation-rig-export.test.ts`).
 
 ### The frame: `DEFORMATION_FRAME`
 
@@ -246,7 +247,8 @@ those comparisons differ.
 
 **`rig.bin`.** Every array of both bodies, concatenated in the order they were added: the reference body first. Each
 array entry in `rig.json` gives `name`, `dtype`, `shape` and a byte `offset`. Byte order is the writing machine's
-native order. `readRigExport()` copies each array into its own buffer and accepts only `float64` and `int32`.
+native order. `readRigExport()` copies each array into its own buffer, after checking its type (`int32` for
+`weightIndex`, `float64` for the rest), its shape and its byte range against `rig.bin`.
 
 **What the rig export does not contain.** UVs, normals, tangents, the head proxies (eyes, brows, lashes, teeth,
 tongue), garments, the suit and any equipment. `rig_tool.py` builds only the rig and the body.
@@ -255,7 +257,8 @@ tongue), garments, the suit and any equipment. `rig_tool.py` builds only the rig
 vertices, 13,378 faces, 26,756 triangles, 163 bones and `maxInfluences` 9 for both bodies; `rigWorld` is the
 identity; `geometryHash` equals `geometryHashStored`; `rig.bin` has 11,531,296 bytes; `seconds` is 12.4–12.8. A
 fourth export in this container, `output/_deformation/e2e-01-standard-field/rig/`, has the same counts but no `schema`
-field and no `source.json`; nothing in `readRigExport()` checks for either. These files are not committed.
+field and no `source.json`; `readRigExport()` refuses it because of the missing `schema` (export the character again).
+These files are not committed.
 
 ## Part 2. Renderer interoperability (investigation, not implemented)
 
