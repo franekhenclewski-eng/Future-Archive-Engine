@@ -144,9 +144,9 @@ looks, whose rigs (1.1.0) stand inside the room. Cycles / Three.js luminance, be
 
 | Shot | What hid the light in Cycles | Light alone, figure | Look: frame | Look: figure | Look: figure ΔE |
 |---|---|---|---|---|---|
-| S04 `low-key-mystery` | the key: the leaf of the side door | 0.18 → 0.79 | 0.83 → 1.36 | 0.43 → **0.99** | 6.9 → 0.9 |
+| S04 `low-key-mystery` | the key: the leaf of the side door | 0.19 → 0.79 | 0.83 → 1.36 | 0.43 → **0.99** | 6.9 → 0.9 |
 | S05 `emergency-alert` | the key: the 3.2 m ceiling | 0.31 → 0.98 | 0.48 → 0.90 | 0.37 → **0.80** | 16.3 → 5.0 |
-| S08 `rim-silhouette` | one of the two rims: the west wall | 2.7 → 7.3 (the veil of the steam) | 2.15 → 3.21 | 1.64 → 2.54 | 5.7 → 11.3 |
+| S08 `rim-silhouette` | one of the two rims: the west wall | 3.42 → 7.30 (the veil of the steam) | 2.15 → 3.21 | 1.64 → 2.54 | 5.6 → 11.3 |
 | S11 `industrial-dust` | the key: the plant room's 3.4 m ceiling | not measured → 0.68 | 0.56 → 0.84 | 0.47 → **0.73** | 15.8 → 5.7 |
 
 - S04, S05 and S11 were lighting defects, and most of their gap is closed.
