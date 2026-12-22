@@ -235,6 +235,38 @@ describe('eyes on the e2e-01 fixture (face preset: 75° front cap of each eye)',
     expect(eyeReport(parseHeadExport(doc)).checks.find((c) => c.id === 'eyes.diagonal-gaze')!.detail).toContain('pitch state down left (');
   });
 
+  it('the exporter turns a combined gaze by its pitch first and then by its yaw: the eye looks where the angles say', () => {
+    // the exporter's own Euler order (its first letter turns first), read from its source
+    const py = fs.readFileSync('src/engines/character-detail/blender/head_export.py', 'utf8');
+    const pitchFirst = py.includes("pb.rotation_mode = pitch_axis[0] + 'Y' + yaw_axis[0]");
+    const doc = ex.doc;
+    const { eyeYaw, eyePitch } = doc.axes;
+    expect([eyeYaw, eyePitch]).toEqual(['X1', 'Z-1']);
+    const rad = Math.PI / 180;
+    const look = (e: string, yaw: number, pitch: number, first: boolean): { yaw: number; pitch: number } => {
+      const M = doc.states.find((s) => s.name === 'neutral')!.bones[e].matrix;
+      // the bone's long axis (its Y) turned about its local X by the yaw and about its local Z by −pitch
+      const [cy, sy, cp, sp] = [Math.cos(yaw * rad), Math.sin(yaw * rad), Math.cos(-pitch * rad), Math.sin(-pitch * rad)];
+      const v = first ? [-sp, cp * cy, cp * sy] : [-sp * cy, cp * cy, sy];
+      return gazeAngles([0, 1, 2].map((row) => M[4 * row] * v[0] + M[4 * row + 1] * v[1] + M[4 * row + 2] * v[2]) as [number, number, number]);
+    };
+    const error = (first: boolean): number =>
+      Math.max(
+        ...['eye.L', 'eye.R'].flatMap((e) => {
+          const g0 = look(e, 0, 0, first);
+          return [20, -20].flatMap((yaw) =>
+            [15, -15].map((pitch) => {
+              const g = look(e, yaw, pitch, first);
+              return Math.hypot(g.yaw - g0.yaw - yaw, g.pitch - g0.pitch - pitch);
+            }),
+          );
+        }),
+      );
+    // yaw first: the eye bone's long axis misses a requested diagonal by more than the check allows
+    expect(error(false)).toBeGreaterThan(EYE_LIMITS.rotationError);
+    expect(error(pitchFirst)).toBeLessThan(EYE_LIMITS.rotationError / 2);
+  });
+
   it('is mirror-symmetric', () => {
     expect(r.symmetry.centreMm).toBe(0);
     expect(check('eyes.symmetry').status).toBe('PASS');
