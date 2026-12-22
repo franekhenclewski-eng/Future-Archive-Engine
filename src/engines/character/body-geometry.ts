@@ -33,6 +33,18 @@ export function hipShare(frame: number, build: number): number {
   return PROPORTIONS.hipX * (1 + 0.12 * (1 - frame)) * Math.sqrt(girth(build));
 }
 
+/** Looseness of the trousers over the leg, per outfit base (runtime/outfits.ts FIT). */
+export const LEG_FIT: Record<string, number> = { 'expedition-parka': 1.08, biosuit: 1.1, 'lab-coat': 1.06, 'tech-uniform': 1.1, civilian: 1.02 };
+
+/** Radius of the knee cap on the knee joint, and the front of a hard knee pad over it (runtime/outfits.ts). */
+export const KNEE_CAP = 0.04;
+export const KNEE_PAD = 0.075;
+
+/** The front of the bent knee from the knee joint (m): how high the joint is over the floor when the character kneels on it. */
+export function kneeFront(H: number, build: number, outfitBase: string, kneePads = false): number {
+  return H * (kneePads ? KNEE_PAD : KNEE_CAP * girth(build) * (LEG_FIT[outfitBase] ?? 1));
+}
+
 /** The toe (MTP) joint relative to the ankle joint, fractions of H: [x, y, z] (runtime/character.ts buildRig). */
 export const TOE_JOINT: [number, number, number] = [0, -PROPORTIONS.ankle + 0.01, 0.1];
 

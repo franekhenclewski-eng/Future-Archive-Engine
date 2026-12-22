@@ -250,7 +250,8 @@ describe('corners and turns', () => {
     expect(b.start).toBeGreaterThanOrEqual(a.tArrive);
     expect(b.startTurn).toBeGreaterThan(0);
     const turns = plan.stances.filter((s) => s.kind === 'turn' && s.hs > a.tArrive && s.hs < b.tGo);
-    expect(turns.length).toBeGreaterThanOrEqual(4);
+    // one pair takes 50°, the first steps of the second leg the rest
+    expect(turns).toHaveLength(2);
     expect(turns.every((s) => s.reason === 'turn-step')).toBe(true);
     const p0 = rootAt(plan, a.tArrive).position;
     for (let t = a.tArrive; t <= b.tGo; t += 0.05) expect(rootAt(plan, t).position).toEqual(p0);
@@ -314,13 +315,14 @@ describe('corners and turns', () => {
       }
   });
 
-  it('a start turn > 50° turns in pairs first; the walk then starts straight (start-turn-169)', () => {
+  it('a start turn > maxTurnStart turns in pairs first; the first walking steps take the rest (start-turn-169)', () => {
     const plan = synthetic(START_TURN_169);
     const w = plan.walks[0];
     expect(w.startTurn).toBeGreaterThan(0);
     const pairs = plan.stances.filter((s) => s.kind === 'turn').length / 2;
-    expect(pairs).toBe(Math.ceil(169 / PLAN_WALK.maxTurnInPlace));
-    expect(Math.abs(wrapA(rootAt(plan, w.tGo).heading - 0))).toBeLessThan(1e-3);
+    expect(pairs).toBe(Math.ceil((169 - PLAN_WALK.maxTurnStart) / PLAN_WALK.maxTurnInPlace));
+    expect(Math.abs(rootAt(plan, w.tGo).heading) / DEG).toBeCloseTo(169 - pairs * PLAN_WALK.maxTurnInPlace, 3);
+    expect(Math.abs(wrapA(rootAt(plan, w.tArrive).heading))).toBeLessThan(1e-3);
   });
 });
 

@@ -133,11 +133,20 @@ Status table. What matters when staging:
   too short for its speed and arrives later.
 - Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
   band). There is no run, and no walk on stairs or slopes.
+- One walk can change its speed on the way, without a stop: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from
+  point 1 of `path` on. The change is a ramp of 0.5 to 0.9 s around that point, so leave about 0.6 m on both sides. Two
+  walks one after the other stop between them.
 - Up to 90° a corner is walked as an arc; a sharper corner, or one between segments too short for an arc, is a stop and
   a turn. A tight arc slows the whole leg of the walk: give a corner room.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
   turn steps. A body cannot turn toward a moving target; use `look`.
-- Feet keep their footprints during every other clip. Do not write `animation.contact`: the plan ignores it.
+- A walk that starts away from the character's facing turns in place first: not at all up to 60°, about 1 s up to 110°,
+  another second per further 50°.
+- Feet keep their footprints during every other clip, except when the body leaves them: a `recoil` takes one step back
+  (and forward again at its end), a `kneel` puts the right foot back on its toes and the knee on the floor, a
+  `crouch-inspect` raises both heels. These need the feet: begin a kneel or crouch when the last walk has come to
+  rest, end it before the next one starts, and keep 0.6 m of level floor behind a recoil or kneel.
+- Do not write `animation.contact`: the plan ignores it.
 - ARCHIVE 001–003 are pinned to legacy locomotion 1.0.0, with its foot sliding (`src/core/locomotion-pin.ts`). Never
   change the pin or work around it: that is the owner's decision.
 - Never tune step length, speed or a limit to pass the `foot-contact` check. Find the cause.
@@ -156,14 +165,15 @@ surface the character stands on (control centre tier B 0.35, tier C 0.7; observa
 | clip | needs | notes |
 |---|---|---|
 | `idle` | – | breathing, weight shift |
-| `walk` | `path` (anchors/vectors), optional `speed` (m/s, default 1.0) | ramps in/out; heading follows the path; footsteps generated automatically |
+| `walk` | `path` (anchors/vectors), optional `speed` (m/s, default 1.0) and `pace` (changes of speed) | ramps in/out; heading follows the path; footsteps generated automatically |
 | `sit` | `at` + `target` (seat point) | whole shot; see Sitting |
 | `type` | target or position at a console | hands to keyboard height |
 | `reach` | `target` | arm IK-ish reach toward the target |
 | `look` | `target` | head/eyes layer, combines with other clips |
 | `stare` | `target` | frozen attention; use before a reveal |
 | `recoil` | `start` at the impact time | step back + arm raise; must not overlap an active walk (validator) |
-| `crouch-inspect` | target | knees bent, head down toward target |
+| `crouch-inspect` | target | knees bent, heels up, head down toward target; Three.js only |
+| `kneel` | optional target | right knee on the floor, left foot flat; Three.js only |
 
 Clips blend over 0.4 s. `intensity` scales the pose amplitude. `holding: "flashlight"` adds a working
 spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with `look`.

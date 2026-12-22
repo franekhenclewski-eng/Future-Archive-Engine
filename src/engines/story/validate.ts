@@ -230,6 +230,13 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
       if (a.start > shot.duration + handle) warn(`${cast} action ${a.clip} starts after the shot ends`, S);
       if (a.end !== undefined && a.end <= a.start) err(`${cast} action ${a.clip} ends before it starts`, S);
       if (a.clip === 'walk' && !a.path?.length) err(`${cast} walk has no path`, S);
+      if (a.pace && a.clip !== 'walk') err(`${cast} ${a.clip} has a "pace" (only a walk changes its speed)`, S);
+      if (a.pace && a.clip === 'walk') {
+        const last = (a.path?.length ?? 0) - 1;
+        const beyond = a.pace.find((p) => p.from >= last);
+        if (beyond) err(`${cast} walk at ${a.start}s: "pace" from ${beyond.from}: the path has the points 0 to ${last}, and no speed starts at the last one`, S);
+        if (a.pace.some((p, i) => i > 0 && p.from <= a.pace![i - 1].from)) err(`${cast} walk at ${a.start}s: the path points of "pace" must increase`, S);
+      }
       if (['look', 'operate', 'press', 'point', 'turn'].includes(a.clip) && !a.target) err(`${cast} ${a.clip} needs a target`, S);
       if (a.clip === 'write' && !['clipboard', 'tablet'].includes(placement.holding)) err(`${cast} writes but holds no clipboard/tablet`, S);
       if (a.clip === 'examine' && placement.holding === 'none') warn(`${cast} examines with empty hands (holding: none)`, S);

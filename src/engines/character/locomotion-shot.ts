@@ -109,7 +109,7 @@ function inputsUntil(spec: ProductionSpec, shotIndex: number, opts: PlanShotOpti
           unresolved.push({ cast: c.cast, ref: a.target, reason: (e as Error).message });
         }
     }
-    const procedural = proceduralGeometry({ height: def.height, frame: def.frame, build: def.build, outfitBase: def.outfit.base });
+    const procedural = proceduralGeometry({ height: def.height, frame: def.frame, build: def.build, outfitBase: def.outfit.base, kneePads: def.outfit.gear?.includes('knee-pads') });
     const identity = identityGeometry(procedural, opts.measurements?.[c.cast] ?? null);
     const walk0 = placement.actions.filter((a) => a.clip === 'walk' && a.path?.length).sort((a, b) => a.start - b.start)[0];
     const at = points[pointKey(placement.at as V3 | string)];

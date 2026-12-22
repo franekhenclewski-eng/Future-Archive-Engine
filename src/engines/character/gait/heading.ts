@@ -56,6 +56,20 @@ export function evenTurn(t: number, T: number): number {
   return rate * (t - R / 2);
 }
 
+/** A turn over T seconds that goes on: a raised-cosine ramp, then an even rate up to 1, which it passes at that rate. */
+export function openTurn(t: number, T: number): number {
+  if (t <= 0) return 0;
+  const R = Math.min(TURN_RAMP, T / 2);
+  const rate = 1 / (T - R / 2);
+  if (t < R) return (rate / 2) * (t - (R / Math.PI) * Math.sin((Math.PI * t) / R));
+  return rate * (t - R / 2);
+}
+
+/** What an initial rate of 1 adds to a blend by `smoother` over the same unit of time: together they are the quintic from a moving start. */
+export function follow(u: number): number {
+  return u <= 0 || u >= 1 ? 0 : u - 6 * u ** 3 + 8 * u ** 4 - 3 * u ** 5;
+}
+
 export interface Twist {
   /** the largest angle (rad) between the heading and a planted foot, and when */
   angle: number;

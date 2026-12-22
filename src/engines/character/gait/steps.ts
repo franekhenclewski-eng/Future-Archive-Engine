@@ -8,11 +8,12 @@
  * yawed toward the final heading, ≤ 30° per footprint). Footprint k < N−1 sits where the root is at the
  * `footUnderHip` fraction of its stance, ± stanceHalfWidth along the left vector of its yaw.
  */
-import { DEG, clamp, leftOf, unwrapNear, wrap } from './frame.js';
+import { DEG, clamp, fwd, leftOf, unwrapNear, wrap } from './frame.js';
 import { PLAN_WALK, ROLL_WINDOW, cadence } from './params.js';
 import type { LegChain } from '../posture.js';
 import { pathAt } from './path.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
+import type { Kneel } from './pelvis.js';
 import type { CharacterPlan, FloorSampler, PlanIssue, PlannedPathPiece, Side, Stance, V3 } from './types.js';
 
 /**
@@ -50,6 +51,13 @@ export interface Builder {
   last: Record<Side, number>;
   issues: PlanIssue[];
   windows: CharacterPlan['windows'];
+  /**
+   * a foot that a balance step keeps `by` metres behind the root over [t0, t1]: turn steps that land in that time keep it
+   * there; from `rise` on the body comes forward and the heel may rise
+   */
+  behind: Array<{ side: Side; by: number; t0: number; t1: number; rise: number }>;
+  /** kneels, for the pelvis (pelvis.ts) */
+  kneels: Kneel[];
   seat?: Seat;
 }
 
@@ -58,7 +66,7 @@ export type Snapshot = Pick<Builder, 'stances' | 'toeOff' | 'heelStrike' | 'last
 
 export function snapshot(b: Snapshot): Snapshot {
   return {
-    stances: b.stances.map((s) => ({ ...s, footprint: { ...s.footprint }, ...(s.swing ? { swing: { ...s.swing } } : {}) })),
+    stances: b.stances.map((s) => ({ ...s, footprint: { ...s.footprint }, ...(s.swing ? { swing: { ...s.swing } } : {}), ...(s.raise ? { raise: s.raise.map((r) => ({ ...r })) } : {}) })),
     toeOff: [...b.toeOff],
     heelStrike: [...b.heelStrike],
     last: { ...b.last },
@@ -85,6 +93,22 @@ export function footprintAt(b: Builder, side: Side, pos: V3, yaw: number) {
   const z = pos[2] + l[2] * b.hw * sideSign(side);
   const f = b.floor(x, z);
   return { side, origin: [x, f.y ?? pos[1], z] as V3, yaw, level: f.level };
+}
+
+/** The balance step that `side` still stands on, behind the root. */
+export function standsBehind(b: Builder, side: Side): Builder['behind'][number] | undefined {
+  const { hs } = b.stances[b.last[side]];
+  return b.behind.find((x) => x.side === side && hs >= x.t0 && hs <= x.t1);
+}
+
+/** When the heel of a foot that lifts next may begin to rise: at `t`, or before it when the body has left the foot behind. */
+export const riseFrom = (b: Builder, side: Side, t: number): number => Math.min(t, standsBehind(b, side)?.rise ?? t);
+
+/** The footprint of a step in place that lands at `t`: beside the root, or behind it while a balance step keeps the foot back. */
+export function standPrint(b: Builder, side: Side, pos: V3, yaw: number, t: number) {
+  const by = b.behind.find((x) => x.side === side && t >= x.t0 && t <= x.t1)?.by ?? 0;
+  const f = fwd(yaw);
+  return footprintAt(b, side, by ? [pos[0] - f[0] * by, pos[1], pos[2] - f[2] * by] : pos, yaw);
 }
 
 /** Append a stance; links the side's previous stance to it. */
@@ -147,7 +171,7 @@ export interface StepFit {
 /** Phase integration of a walk on a 1 ms grid (deterministic, no fps). */
 export function fitSteps(p: SpeedProfile, cruise: number, ds: number, L: number): StepFit {
   const tLift = Math.min(p.tGo + PLAN_WALK.weightShift, p.tGo + (p.tRest - p.tGo) / 3);
-  const cmin = Math.min(PLAN_WALK.minCadence, cadence(cruise, L));
+  const cmin = Math.min(PLAN_WALK.minCadence, ...[cruise, ...(p.ramps ?? []).map((r) => r.to)].map((v) => cadence(v, L)));
   const dt = 1e-3;
   // past the rest the cadence floor carries the closing step (CLOSING_LEAD < 0)
   const n = Math.max(2, Math.ceil((p.tRest + PHASE_TAIL - tLift) / dt) + 1);
@@ -203,7 +227,7 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
   const stand2 = b.last[s2];
   const thTO = PLAN_WALK.toeOff * DEG;
   const thHS = PLAN_WALK.heelStrike * DEG;
-  liftStance(b, stand1, p.tGo, tLift, thTO);
+  liftStance(b, stand1, riseFrom(b, b.stances[stand1].side, p.tGo), tLift, thTO);
   const to2 = tOf(1);
   liftStance(b, stand2, Math.max(p.tGo, to2 - Math.max(0.12, 0.45 * (to2 - tLift))), to2, thTO);
   let prevYaw = b.stances[stand2].footprint.yaw;

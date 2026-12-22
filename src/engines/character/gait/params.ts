@@ -165,8 +165,10 @@ export interface PlanWalkParams extends GaitParams {
   minCadence: number;
   /** shortest first step, share of the leg length */
   firstStepMin: number;
-  /** corners sharper than this (degrees) stop the walk (not supported: the validator refuses them) */
+  /** corners sharper than this (degrees) stop the walk: its legs are planned one by one, with turn steps between them */
   cornerStopAbove: number;
+  /** the largest part of a start turn (degrees) that the walk's first steps take while they leave; turn steps take the rest */
+  maxTurnStart: number;
   /** hip twist kept without stepping (degrees) and the knee of its soft limit */
   standTwistMax: number;
   standTwistKnee: number;
@@ -211,6 +213,7 @@ export const PLAN_WALK: PlanWalkParams = {
   minCadence: 1.6,
   firstStepMin: 0.15,
   cornerStopAbove: 90,
+  maxTurnStart: 60,
   standTwistMax: 20,
   standTwistKnee: 5,
   hipTwistMax: 35,

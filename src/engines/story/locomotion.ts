@@ -8,12 +8,15 @@
  *            way of a swing; a walk `end` the plan cannot meet; a walk that arrives after the shot ends
  *            where legacy arrived inside it; a root-turning action aimed at a moving target; a walk whose steps the
  *            legs cannot reach without crouching (a pelvis drop above maxDropFrac), or that no number of steps fits; a
- *            heading further from a planted foot than the hip turns (hipTwistMax)
+ *            heading further from a planted foot than the hip turns (hipTwistMax); a change of speed (`pace`) without
+ *            room for its ramp; a kneel or crouch that overlaps a walk
  *   warning  an arrival moved by more than one frame (no `end` given); a corner cut by more than 0.25 m; turn steps
- *            slower than the turn
+ *            slower than the turn; a change of speed more than 0.25 m away from its path point; a recoil without floor
+ *            for its balance step
  *   note     a cruise speed changed by more than 2 % to keep the authored arrival; `animation.contact` (ignored)
  *
- * A pinned production keeps legacy locomotion 1.0.0 and only the pinned rule applies: legacy keeps contact model 1.
+ * A pinned production keeps legacy locomotion 1.0.0 and only the pinned rules apply: legacy keeps contact model 1 and has
+ * no `pace`.
  * There is no run gait: a run speed is outside the walking band and refused.
  */
 import type { ProductionSpec } from '../../core/schema.js';
@@ -35,7 +38,7 @@ export interface LocomotionIssueOptions {
 const EPS = 1e-6;
 /** A cruise speed change reported as a note above this share. */
 const CRUISE_NOTE = 0.02;
-/** A corner cut reported as a warning above this (m). */
+/** A corner cut, or a change of speed away from its path point, reported as a warning above this (m). */
 const CORNER_CUT = 0.25;
 
 const bands = new Map<string, { min: number; max: number }>();
@@ -56,7 +59,13 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
     if (pinned && contact !== 1) out.push({ severity: 'error', message: `animation.contact ${contact} in a production pinned to legacy locomotion 1.0.0 (legacy keeps contact model 1)` });
     if (!pinned) out.push({ severity: 'note', message: `animation.contact ${contact} is ignored since locomotion 2.0.0 (the plan locks every foot)` });
   }
-  if (pinned) return out;
+  if (pinned) {
+    for (const shot of spec.shots)
+      for (const c of shot.characters)
+        if (c.actions.some((a) => a.pace))
+          out.push({ severity: 'error', shot: shot.id, message: `${c.cast} walks with "pace" in a production pinned to legacy locomotion 1.0.0 (legacy walks at one speed)` });
+    return out;
+  }
 
   const frame = 1 / spec.format.fps;
   spec.shots.forEach((shot, i) => {
@@ -93,6 +102,16 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             `${cast} walks at ${w.speed.toFixed(2)} m/s (walk at ${authored.find((a) => Math.abs(a.start - w.start) < EPS)?.start ?? w.start}s): outside the walking band ${band.min.toFixed(2)}–${band.max.toFixed(2)} m/s of this character (there is no run gait)`,
           );
         }
+      for (const a of authored)
+        for (const p of a.pace ?? []) {
+          const v = p.speed * input.castDef.gait;
+          if (v >= band.min - EPS && v <= band.max + EPS) continue;
+          outside = true;
+          push(
+            'error',
+            `${cast} walks at ${v.toFixed(2)} m/s from path point ${p.from} on (walk at ${a.start}s): outside the walking band ${band.min.toFixed(2)}–${band.max.toFixed(2)} m/s of this character (there is no run gait)`,
+          );
+        }
       for (const iss of plan.issues)
         switch (iss.code) {
           case 'stairs':
@@ -109,7 +128,17 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
           case 'corner-cut':
             if (iss.value > CORNER_CUT) push('warning', `${cast}: ${iss.detail} (more than ${CORNER_CUT} m from the authored path)`);
             break;
+          case 'pace-room':
+            push('error', `${cast}: ${iss.detail}; give them a longer path or fewer speeds`);
+            break;
+          case 'pace-shift':
+            if (iss.value > CORNER_CUT) push('warning', `${cast}: ${iss.detail}`);
+            break;
+          case 'acting-walk':
+            push('error', `${cast}: ${iss.detail}`);
+            break;
           case 'turn-slow':
+          case 'no-balance':
             if (iss.t <= end) push('warning', `${cast}: ${iss.detail}`);
             break;
           case 'reach':

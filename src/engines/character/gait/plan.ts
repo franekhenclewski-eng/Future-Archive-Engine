@@ -53,6 +53,8 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
     last: { L: -1, R: -1 },
     issues: [],
     windows: [],
+    behind: [],
+    kneels: [],
   };
   const at = input.points[pointKey(placement.at)];
   const f0 = input.floor(at[0], at[2]);
@@ -122,7 +124,7 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   if (sat) pelvisIn.seat = { ...sat, hipY: b.seat!.y + HIP_ABOVE_SEAT * body.height };
   for (const w of DRAWERS) {
     const ctx: FootContext = { stances: b.stances, foot: input.drawers[w].foot, pitch: pushOff[w] };
-    const res = buildPelvis(pelvisIn, input.drawers[w], ctx);
+    const res = buildPelvis(pelvisIn, input.drawers[w], ctx, body.height);
     pelvis[w] = res.curve;
     reach[w] = { maxDropFrac: res.maxDrop / body.height, maxPushOff: Math.max(0, ...pushOff[w].toeOff), minMargin: res.minMargin };
     if (res.unreachable.length)
@@ -172,7 +174,7 @@ export function planShotCharacters(inputs: ReadonlyArray<Omit<PlanInput, 'others
 }
 
 function profileOf(w: PlannedWalk): SpeedProfile {
-  return { tGo: w.tGo, Ta: w.accel, Td: w.decel, vp: w.peak, D: w.length, tRest: w.tArrive };
+  return { tGo: w.tGo, Ta: w.accel, Td: w.decel, vp: w.peak, D: w.length, tRest: w.tArrive, ramps: w.ramps };
 }
 
 /** Root state at t (closed form for position and speed; heading and cycle from their grids). */
@@ -251,7 +253,16 @@ export function contactSchedule(plan: CharacterPlan): ContactSchedule {
   plan.stances.forEach((s, i) => {
     if (s.ff > s.hs) push({ side: s.side, t0: s.hs, t1: s.ff, stance: i, kind: 'HS-FF', active: ['heel'], footprint: s.footprint, ...(s.reason ? { reason: s.reason } : {}) });
     const stand = isStandKind(s.kind);
-    push({ side: s.side, t0: s.ff, t1: s.ho, stance: i, kind: stand ? 'stand' : 'FF-HO', active: stand ? ['heel', 'ball', 'tip'] : ['heel', 'ball'], footprint: s.footprint });
+    const flat = (t0: number, t1: number) =>
+      push({ side: s.side, t0, t1, stance: i, kind: stand ? 'stand' : 'FF-HO', active: stand ? ['heel', 'ball', 'tip'] : ['heel', 'ball'], footprint: s.footprint });
+    // a raised heel is off the floor on purpose: the ball and the tip hold meanwhile
+    let from = s.ff;
+    for (const r of [...(s.raise ?? [])].sort((a, b) => a.t0 - b.t0)) {
+      flat(from, r.t0);
+      push({ side: s.side, t0: r.t0, t1: Math.min(r.t3, s.to), stance: i, kind: 'stand', active: ['ball', 'tip'], footprint: s.footprint });
+      from = r.t3;
+    }
+    flat(from, s.ho);
     if (s.to > s.ho) push({ side: s.side, t0: s.ho, t1: s.to, stance: i, kind: 'HO-TO', active: ['ball', 'tip'], footprint: s.footprint });
     if (s.next !== null) {
       const nx = plan.stances[s.next];
