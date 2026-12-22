@@ -39,7 +39,7 @@ line; *judgement* — an assessment, said so.
   *(read: [../ARCHITECTURE.md](../ARCHITECTURE.md), "Principles")*
 - **Units.** `engines/story` (structures and the spec validator), `engines/render` (the Three.js runtime, the catalogue
   of anchors, controls and props, the host that drives headless Chromium), `engines/character` (library, rig,
-  locomotion, foot contact, production contract) with `engines/character/runtime` (the rig drawn in the browser),
+  locomotion plan, foot contact, production contract) with `engines/character/runtime` (the rig drawn in the browser),
   `engines/cycles` (the Blender Cycles backend), `engines/audio`, `engines/editing`, `engines/qc`,
   `integrations/models` (local TTS and transcription models), and the look library `src/core/look`, which the map
   places in the shared base because both renderers and the QC engine use it. *(measured: map, `units`)*
@@ -285,7 +285,8 @@ What the map shows *(measured: map, `stageDependencies`)*:
   production (ARCHIVE 001–003) refuses every run mode but `disabled`. What the code declares is the manifests'
   activation (ADR-048): whether a production consumes a run-mode engine (`production` in its manifest) and whether a
   feature is on (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`) are constants, so changing either is a code change with a
-  version bump (`fae engines` says so for the feature). *(read: ADR-048, `src/pipeline/engines.ts`, `activationReport`;
+  version bump (`fae engines` says so for the feature). Which productions keep legacy locomotion is a
+  constant too (`src/core/locomotion-pin.ts`, ADR-050). *(read: ADR-048, `src/pipeline/engines.ts`, `activationReport`;
   measured: map, `engines[].activation`)*
 
 ## Critical integration boundaries
@@ -325,6 +326,7 @@ Stage III Part VI's changes to the architecture, by decision record. "Added in" 
 | ADR-047 | derived scenes and explicit shots | X5 (the A1 integration) | `a03ef08` |
 | ADR-048 | one engine activation mechanism for every engine | X7 (merge `b7bfbb7`) | `a88d140` |
 | ADR-049 | one canonical hashing module in core | X8 (merge `6b1130f`) | `fca459f` |
+| ADR-050 | locomotion 2.0.0: one contact-space plan for every renderer, the foot-contact check, the production pin | P0 locomotion | `ca1e573` |
 
 Changes without a decision record of their own: generator reuse keyed by its sources (X9, W12); the shot-to-shot
 continuity check (X12); the character plan from production data, validation mode (X13); the stage reviews and the
