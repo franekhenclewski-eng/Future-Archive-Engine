@@ -203,20 +203,35 @@ export function refuseProtected(project: string): void {
     throw new Error(`character-sequence: ${project} is a protected production; probe a testbed or a scratch copy (FAE_PROJECTS_DIR + FAE_OUTPUT_DIR)`);
 }
 
-function parse(argv: string[]): { project: string; shots: string[]; quality: QualityName; seed: number; out: string } {
-  const valued = new Set(['--quality', '--seed', '--out']);
-  const opt = (k: string): string | undefined => {
-    const i = argv.indexOf(k);
-    return i >= 0 ? argv[i + 1] : undefined;
-  };
-  const positional = argv.filter((a, i) => !a.startsWith('--') && !valued.has(argv[i - 1] ?? ''));
+const USAGE = 'usage: character-sequence <project> <shot>… [--quality draft|preview|high|final] [--seed 1] [--out <dir>]';
+const OPTIONS = ['--quality', '--seed', '--out'];
+
+/**
+ * The command line. An unknown, repeated or empty option is refused (as bench-render does): a probe that ran with a
+ * default the caller did not ask for would record a verdict of another measurement.
+ */
+export function parse(argv: string[]): { project: string; shots: string[]; quality: QualityName; seed: number; out: string } {
+  const given = new Map<string, string>();
+  const positional: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) {
+      positional.push(a);
+      continue;
+    }
+    if (!OPTIONS.includes(a)) throw new Error(`unknown option ${a}; ${USAGE}`);
+    const value = argv[++i];
+    if (!value || value.startsWith('--')) throw new Error(`${a} needs a value; ${USAGE}`);
+    if (given.has(a)) throw new Error(`${a} is given twice; ${USAGE}`);
+    given.set(a, value);
+  }
   const [project, ...shots] = positional;
-  if (!project || !shots.length) throw new Error('usage: character-sequence <project> <shot>… [--quality draft|preview|high|final] [--seed 1] [--out <dir>]');
-  const quality = (opt('--quality') ?? 'draft') as QualityName;
+  if (!project || !shots.length) throw new Error(USAGE);
+  const quality = (given.get('--quality') ?? 'draft') as QualityName;
   if (!QUALITY_ORDER.includes(quality)) throw new Error(`--quality: one of ${QUALITY_ORDER.join(', ')}`);
-  const seed = Number(opt('--seed') ?? 1);
+  const seed = Number(given.get('--seed') ?? 1);
   if (!Number.isInteger(seed)) throw new Error('--seed: a whole number');
-  return { project, shots, quality, seed, out: path.resolve(opt('--out') ?? path.join(paths.output, '_scratch', 'part6-char', 'sequence')) };
+  return { project, shots, quality, seed, out: path.resolve(given.get('--out') ?? path.join(paths.output, '_scratch', 'part6-char', 'sequence')) };
 }
 
 async function main(): Promise<number> {
