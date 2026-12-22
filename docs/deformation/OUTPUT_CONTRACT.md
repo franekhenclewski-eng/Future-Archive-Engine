@@ -34,10 +34,11 @@ resolved by anything described here.
 | `DEFORMATION_OUTPUT_SCHEMA` | `fae.deformation.output/1` | `contracts.ts` | the `schema` field of `deformation.json`; a stored file with another value is not reused |
 | `RIG_EXPORT_SCHEMA` | `fae.deformation.rig-export/1` | `rig-export.ts`, `rig_tool.py` | the `schema` field of `rig.json` |
 | measure schema | `fae.deformation.c10-measure/1` | `rig_tool.py` (`measure`) | the `schema` field of `c10-blender.json` |
-| engine manifest | version 0.2.0, contract 1.1.0 (Part III: 0.1.0, 1.0.0) | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.2.0` |
+| engine manifest | version 0.5.0, contract 2.0.0 (history: [CACHE.md](CACHE.md), "Versions") | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.5.0` |
 
-`readRigExport()` sets `schema` to `RIG_EXPORT_SCHEMA` on what it returns. It does not compare the file's own
-`schema` field with it.
+`readRigExport()` refuses a `rig.json` that is not JSON, whose `schema` field is not `RIG_EXPORT_SCHEMA`, that lacks a
+field the reader uses, or that names an array of another type or shape than its counts say or outside `rig.bin`; the
+error names the file and every problem (`tests/deformation-rig-export.test.ts`).
 
 ### The frame: `DEFORMATION_FRAME`
 
@@ -90,7 +91,7 @@ One file per run. `runDeformation()` builds it with `outputOf()` and validates i
 | field | value |
 | --- | --- |
 | `schema` | `fae.deformation.output/1` |
-| `engine` | `<manifest id>@<manifest version>`, today `deformation@0.2.0` |
+| `engine` | `<manifest id>@<manifest version>`, today `deformation@0.5.0` |
 | `frame` | `DEFORMATION_FRAME` (above) |
 | `vertexIdentity` | `vertexCount`, `topologyHash`, `bindHash`, `order: 'blender-generator'` |
 | `skinning` | `mode` (`linear`, `dual-quaternion` or `hybrid`), `weightSet` (the literal `all`), `maxInfluences` (the weight stride: the most influences any vertex has) |
@@ -213,6 +214,9 @@ Nothing is saved to a `.blend`. The script prints `EXPORT_OK` with the geometry 
 count. The CLI prints that line and writes `source.json`. Neither the CLI nor `readRigExport()` refuses an export when
 those comparisons differ.
 
+`rig.json` is written last and under its name only when it is complete; an earlier one is removed first. An export that
+stops therefore leaves no `rig.json`, and the CLI asks for the export again.
+
 **`rig.json`, top level.**
 
 | field | value |
@@ -246,7 +250,8 @@ those comparisons differ.
 
 **`rig.bin`.** Every array of both bodies, concatenated in the order they were added: the reference body first. Each
 array entry in `rig.json` gives `name`, `dtype`, `shape` and a byte `offset`. Byte order is the writing machine's
-native order. `readRigExport()` copies each array into its own buffer and accepts only `float64` and `int32`.
+native order. `readRigExport()` copies each array into its own buffer, after checking its type (`int32` for
+`weightIndex`, `float64` for the rest), its shape and its byte range against `rig.bin`.
 
 **What the rig export does not contain.** UVs, normals, tangents, the head proxies (eyes, brows, lashes, teeth,
 tongue), garments, the suit and any equipment. `rig_tool.py` builds only the rig and the body.
@@ -255,7 +260,8 @@ tongue), garments, the suit and any equipment. `rig_tool.py` builds only the rig
 vertices, 13,378 faces, 26,756 triangles, 163 bones and `maxInfluences` 9 for both bodies; `rigWorld` is the
 identity; `geometryHash` equals `geometryHashStored`; `rig.bin` has 11,531,296 bytes; `seconds` is 12.4–12.8. A
 fourth export in this container, `output/_deformation/e2e-01-standard-field/rig/`, has the same counts but no `schema`
-field and no `source.json`; nothing in `readRigExport()` checks for either. These files are not committed.
+field and no `source.json`; `readRigExport()` refuses it because of the missing `schema` (export the character again).
+These files are not committed.
 
 ## Part 2. Renderer interoperability (investigation, not implemented)
 
@@ -316,10 +322,9 @@ add-on shipped with Blender 5.0.1 (`io_scene_gltf2`), which is not part of this 
   The maximum barely changes with dual quaternions (unchanged on e2e-01 and e2e-03, 17.4 → 16.7 mm on e2e-02): that
   document attributes it to the truncation to 4 influences at the shoulder and hip. These figures are recorded in that document only; no committed JSON holds them.
 - **Sign alignment.** Three.js aligns each dual quaternion's sign to the first influence, which is the largest weight
-  after the exporter's sort (`blendDualQuaternions`, `dq-skinning.ts:51`). The engine aligns to the running sum, as
-  its header says Blender's `add_weighted_dq_dq` does (`src/engines/deformation/skinning.ts`; Blender's C source is
-  not in the repository). In the C10 poses of e2e-01, e2e-02 and e2e-03 no sign flip occurred, so the two rules gave
-  the same result there.
+  after the exporter's sort (`blendDualQuaternions`, `dq-skinning.ts:51`). The engine aligns to the influence with the
+  largest weight, whatever slot it is in (`blendRigid`, `src/engines/deformation/skinning.ts`, since skinning 2.0.0): the
+  same rule on the same weights.
 - **Contract.** `skinning.weightSet` is the literal `all` and `maxInfluences` is the stride of the stored weights.
   Contract 1 cannot describe a truncated, renormalised weight set.
 

@@ -15,7 +15,7 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   | Part | Engine | TypeScript files / lines | Python files / lines | Version (contract) | Decision records |
   |---|---|---|---|---|---|
   | I–II | physics (solver adapter, cloth, garment fit, attachment, foot anchoring) | 40 / 9,097 | 1 / 157 | 0.2.0 (1.0.0) | ADR-001–014, `docs/physics/adr/` |
-  | III | deformation (skinning, correctives, soft tissue, temporal) | 27 / 7,916 | 1 / 202 | 0.4.0 (1.4.0) | ADR-015–028, `docs/deformation/adr/` |
+  | III | deformation (skinning, correctives, soft tissue, temporal) | 27 / 7,916 | 1 / 202 | 0.4.0 (1.4.0); 0.5.0 (2.0.0) since skinning 2.0.0 | ADR-015–028, `docs/deformation/adr/` |
   | IV | motion (rig identity, IK, locomotion, contacts, motion QC) | 20 / 7,485 | 1 / 189 | 0.2.0 (1.0.0) | none of its own; `docs/motion/README.md` |
   | V | character-detail (hair, face, eyes, oral, secondary, timeline) | 33 / 16,868 | 3 / 1,229 | 0.3.0 (2.2.0) | ADR-029–033, `docs/character-detail/adr/` |
 
@@ -138,7 +138,8 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
 - Delivery compares the QC report's absolute film path with the recorded relative one (`src/pipeline/deliver.ts`:151,
   `src/engines/qc/report.ts`:28). *(read)* → W27; pending WP9 and WP10 (render-configuration snapshot, delivery
   transports, retrieval verification, a CI delivery job; group GC). Both merged since (`95670ca`, `e6789af`) without
-  changing this comparison (re-read at `7beda4a`: `src/pipeline/deliver.ts`:229); W27 stays STILL_OPEN.
+  changing this comparison (re-read at `7beda4a`: `src/pipeline/deliver.ts`:229). Fixed on 2026-12-22: the report names
+  its film as records do (`summarize`, `recordedPath`), and delivery reads that path back; W27 is FIXED.
 - New content keys written in Part VI do not use the strict canonical encoding ADR-049 prescribes. *(read)* → W19.
 - Judgement: the lifecycle, the lock, the journal and frame persistence are the most carefully tested part of the
   code base (12 test files each for the journal and the directory lock); orchestration is complete for one backend and
@@ -189,8 +190,8 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
 
 ## Findings
 
-W1 (fixed), W2 (fixed), W3, W4, W5 (partial), W7, W10, W11, W12, W13, W14, W15, W18 (fixed), W19, W23, W24, W25, W27,
-W28, W31, W32, W33; open defects CF1–CF12, CF14.
+W1 (fixed), W2 (fixed), W3, W4, W5 (partial), W7, W10, W11, W12, W13, W14, W15, W18 (fixed), W19, W23, W24, W25,
+W27 (fixed), W28, W31, W32, W33; open defects CF1–CF12, CF14.
 
 ## Not examined, and why
 

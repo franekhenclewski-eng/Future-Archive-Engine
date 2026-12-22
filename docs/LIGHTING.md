@@ -22,7 +22,7 @@ makes every one of them an explicit, versioned parameter instead of a side effec
 Rect lights never cast shadows (Three.js `RectAreaLight` has none), so a soft *shadowing* key is a spot with a large
 source radius. All ten rigs use the `cast-shadow` policy so that both renderers shadow the same lights.
 
-## Rigs (library 1.0.0, experimental)
+## Rigs (experimental)
 
 | Rig | Key | Other lights | Ambient (lux · K) | Set lights × |
 |---|---|---|---|---|
@@ -39,6 +39,43 @@ source radius. All ten rigs use the `cast-shadow` policy so that both renderers 
 
 Rigs are placed from the camera at the start of the shot around the look's `subject`, so a rig looks the same at
 any camera distance and for any staging. A shot that wants a different balance names a different rig or version.
+
+### Rigs and rooms
+
+A rig knows its subject and the camera, not the room. Cycles traces shadows against the whole set, so a shadow-casting
+rig light behind a wall or above the ceiling does not reach the subject; the Three.js walls and ceilings cast no
+shadow, so there it does. The same rig then gives two pictures.
+
+`src/core/look/rooms.ts` holds the closed rooms of the interior sets (`tests/look-rooms.test.ts` reads them from the
+builders), and `fae validate` warns about every rig light that stands outside the room of its subject, with the
+distance and the side. It says nothing where only the runtime can tell: an anchor as the subject or the camera, a set
+without a listed room.
+
+The measure is the lowest and narrowest room of the library, the service corridor (3.0 m high, 3.2 m wide), with the
+subject in its middle and the camera along it. Six rigs of 1.0.0 put lights outside it (the first six of the table);
+their 1.1.0 keeps every light below 2.9 m and inside the walls:
+
+| Rig 1.1.0 | Light | Height over the subject's floor, 1.0.0 → 1.1.0 | To the side of the subject |
+|---|---|---|---|
+| `emergency` | key | 4.17 → 2.74 m | 0.51 → 0.40 m |
+| `industrial` | key | 4.74 → 2.81 m | 1.84 → 1.06 m |
+| `laboratory` | key; rim | 3.19 → 2.81 m; 3.07 → 2.78 m | 0.65 → 0.52 m; 0.84 → 0.70 m |
+| `high-contrast` | key | 3.36 → 2.38 m | 2.77 → 1.42 m |
+| `low-key` | key | 2.21 → 1.86 m | 2.34 → 1.40 m |
+| `warm-interior` | rim | 3.28 → 2.76 m | 0.59 → 0.44 m |
+| `backlight-rim` | both rims | 2.85 → 2.20 m | 1.30 → 0.74 m |
+
+The rims of `backlight-rim` stood inside the corridor, but 2.2 m to the side of a figure seen from 30° off: S08, a
+figure 1.4 m from a wall, lost one of them in Cycles. They now stand 1.5 instead of 2.6 m from the subject. In a
+picture as tight as S08's that brings them from just outside the frame (1.04 of its half width) to inside it (0.75).
+The lamps themselves are never drawn, but in a dense medium Cycles shows a glow around each
+([REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)).
+
+Illuminance at the aim point, colour, lit circle and apparent source size stay. Two keys come in flatter (`emergency`
+60° instead of 70° up, `industrial` 50° instead of 58°), the other directions stay. The nearer light falls off faster,
+so the head gains over the feet and the figure over the room. The looks that use these rigs have a 1.2.0 that points at
+the 1.1.0 rig. Older versions stay published unchanged for the specs that pin them. A subject near a wall is a matter of
+staging: a rig cannot know it, the validator can.
 
 ## Per-light diagnostics
 
@@ -82,8 +119,8 @@ Mean luminance of the display-referred frame, raw (view transform only: no bloom
 
 The per-light results of six scenes are in [REFERENCE_SCENES.md](REFERENCE_SCENES.md). In summary:
 
-- Rig lights agree within 0.6–1.7× in 12 of 13 raw solo measurements. The exception is a key through smoke (S05,
-  0.33), which the Cycles volume absorbs.
+- Rig lights agree within 0.6–1.7× in 12 of 13 raw solo measurements. The exception (S05's key, 0.33) was the light
+  above the ceiling of [Rigs and rooms](#rigs-and-rooms), not the smoke: with `emergency@1.1.0` it is 1.09.
 - Ambient ranges from 0.19 (closed lab) to 1.39 (exterior) between the renderers: it is the set-dependent term.
 - **The largest cause of the look-mode gap was not lighting but bloom.** Raw solos agreed while the finished frames did
   not (S01 set region 0.27). Three.js UnrealBloom added about 9 × strength × the whole pixel above the threshold. With

@@ -28,14 +28,14 @@ what was asked for: a tier below final, a Cycles shot drawn by Three.js, a cast 
 identity model was asked for, scratch narration, no sound, streamed frames, a master asked for and not made, an
 upscale). The run's characters through the production contract are in
 `runs/<runId>/characters.json` (stage render, `prepareCharacters`). When the spec asks for `master-prores@1.0.0`, the
-editing master is `<film>.master.mov` beside the film.
+editing master is `<film>.master.mov` beside the film, and `<id>-v<NNNN>-master.mov` in the version directory.
 
 **Catalogue (versions).** The `register` stage makes every film, of every quality, a numbered version
 (`src/pipeline/catalogue.ts`, docs/production/adr/ADR-040-output-catalogue.md): its files go to
-`output/<id>/outputs/v<NNNN>-<quality>/` (the film hard-linked; captions, preview, poster, the QC files,
-`render-report.json`, `render-config.json` and `manifest.json` copied; all read-only), and its entry to
+`output/<id>/outputs/v<NNNN>-<quality>/` (the film and its master hard-linked; captions, preview, poster, the QC files,
+`render-report.json`, `render-config.json`, `characters.json` and `manifest.json` copied; all read-only), and its entry to
 `projects/<id>/catalogue.json` (committed). The protected ARCHIVE films use `output/<id>/catalogue.local.json` instead,
-untracked. Per quality other than final, the 5 newest versions keep their files (`DRAFT_HISTORY_KEEP`); an older one is
+untracked; only their approved finals also go to `projects/<id>/catalogue.json`, when one is approved. Per quality other than final, the 5 newest versions keep their files (`DRAFT_HISTORY_KEEP`); an older one is
 pruned unless it is pinned (approved, or delivered at least once). Finals are never pruned. `fae catalogue list|show`
 reads it, `fae catalogue verify <id> [v<n>]` re-hashes a version (in the output directory it was registered in, when
 that is a directory of the checkout; else in this run's). A cached re-run makes a new version, also of the same bytes:
@@ -108,11 +108,8 @@ the render discards and `fae clean <id> frames` frees) and the protection of the
 Verification of a change (not of a film): `npm run verify -- --quick` in the inner loop; `npm run verify` (13–15 min,
 in the background) at the end of a stage. It reports three verdicts that are never merged: local, CI for HEAD, and
 Graphify, which it never checks (`scripts/verify.mjs`, docs/TESTING.md). CI has no Blender, so the Blender tests skip
-there. `npx tsx scripts/blender-validation.mjs` makes the artefacts they read and runs the six gated files
-(`GATED_FILES` in `scripts/lib/blender-validation.mjs`) and the C10 measures (docs/production/BLENDER_VALIDATION.md);
-`tests/cycles-abort-blender.test.ts`, `tests/character-production-blender.test.ts` and
-`tests/character-sequence-blender.test.ts` are not in it and run under vitest where Blender and the MakeHuman assets are
-installed.
+there. `npx tsx scripts/blender-validation.mjs` makes the artefacts they read and runs every gated file (`GATED_FILES`
+in `scripts/lib/blender-validation.mjs`) and the C10 measures (docs/production/BLENDER_VALIDATION.md).
 
 Characters in a run: the render stage prepares every cast member once through the character production contract
 (`prepareCharacters`, `src/pipeline/character-production.ts`, ADR-045) and records it in `runs/<runId>/characters.json`;
@@ -197,10 +194,9 @@ and `fae status` shows it as `running?`.
 A Three.js shot keeps its frames by default (`config/render.json` `frames.persist` is `png` at every tier since
 2026-12-21, ADR-037): they are written to `output/<id>/frames/<quality>/<shot>/` with `frames.json`, the shot is encoded
 from them, and they are deleted once its intermediate verifies (`frames.retain: until-shot-verified`; the manifest
-stays). At draft and final an interrupted shot resumes from its last recorded frame (after the overlap canary renders
-that frame again and finds it equal; a mismatch discards the set and logs `seek-nondeterministic`). Preview and high are
-not resume-capable (`FRAME_RESUME_CAPABLE`): their partial set is discarded and the shot renders again from frame 0,
-and the log says so. `--frames none` streams the frames into the encoder for one run (no frames on disk, nothing to
+stays). At every tier (`FRAME_RESUME_CAPABLE`) an interrupted shot resumes from its last recorded frame, after the
+overlap canary renders that frame again and finds it equal; a mismatch discards the set and logs
+`seek-nondeterministic`. `--frames none` streams the frames into the encoder for one run (no frames on disk, nothing to
 resume from); the run records it as the `frames-none` downgrade. The kept-frame mode does not change the intermediate:
 the encode from files and the streamed encode give the same bytes, by construction (both use the same x264 arguments
 since render 2.6.1) and as measured on one machine (one shot of each ARCHIVE film per tier, ADR-037).
@@ -250,7 +246,8 @@ run of the project is in progress. Without a category it only shows what each wo
 their shot's intermediate verifies for them, and stale frame sets; `shots`: stale shot intermediates; `versions`: the
 bytes of old unpinned versions (5 kept per tier; an orphan version directory only with `--yes`); `outbox`: outbox
 staging of a version once its own send, or the latest send of that version to the same target, is `automated` or
-`user-confirmed`. Temporary files of writers that have ended are always removed.
+`user-confirmed` (one that no send records only with `--yes`). Temporary files of writers that have ended, and the
+stagings of deliveries that have, are always removed.
 
 Kept Three.js frames need room while a shot renders: up to about 420 MB for a 102-frame final shot (218 to 420 MB on
 ARCHIVE 001 to 003). Each Three.js render job is admitted against the free space of the output disk at the bound
@@ -276,4 +273,4 @@ its own set. On a nearly full disk free space first (`fae clean`), or stream wit
    `FAE_OPERATOR` unless `--by` is given). `sent` is not retrieved. Retrieval states: `not-tested` < `staged` < `sent`
    < `automated` < `user-confirmed`; `failed` is apart (ADR-041).
 5. Commit `projects/<id>/production.json`, `catalogue.json` and `script.md` so the history survives the session
-   (not for the protected ARCHIVE films' local catalogue).
+   (a protected ARCHIVE film has a `catalogue.json` only once one of its finals is approved).

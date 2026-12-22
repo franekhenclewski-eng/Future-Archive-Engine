@@ -167,5 +167,5 @@ The owner's decisions on the questions this evaluation and its follow-ups left o
 
 - [STAGE1_DECISIONS.md](STAGE1_DECISIONS.md): internal Stage 1 (global stages 1 and 2): criterion J and decisions D1–D6.
 - [PART4_DECISIONS.md](PART4_DECISIONS.md): Part 4 options A–F, the defaults for new productions.
-- [PART6_DECISIONS.md](PART6_DECISIONS.md): Stage III Part VI (global stage 4) decisions P6-O1 to P6-O3, open (owner)
-  on 2026-12-20.
+- [PART6_DECISIONS.md](PART6_DECISIONS.md): Stage III Part VI (global stage 4) decisions P6-O1 to P6-O3, all open
+  (owner) on 2026-12-20; P6-O2 taken on 2026-12-22.

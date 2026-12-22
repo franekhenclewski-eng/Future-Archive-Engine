@@ -28,17 +28,15 @@ QC runs as the `qc` stage of `produce`. Results: `output/<id>/qc/report.md` (+ `
 then copies them into the film's catalogue version (`output/<id>/outputs/v<NNNN>-<quality>/qc-report.json`, …) with
 `render-config.json`, the settings the run used (production-manager skill). The version's (and every delivery
 package's) `qc-report.json` and `qc-report.md` name the film by its file name in that folder and the previews by theirs,
-never by a local path, and hold no local directory elsewhere (a check's detail or data); `qc/report.json` keeps the
-absolute paths.
+never by a local path, and hold no local directory elsewhere (a check's detail or data); `qc/report.json` names the film
+as records do (relative to the checkout, or `$FAE_OUTPUT_DIR/…`) and keeps the local paths of its previews.
 
 Before a run, `npm run fae -- preflight <id>` lists what the run would refuse or warn about; its `resume.frames` and
 `resume.stale` items say which kept frames each shot would reuse and which it would discard because an input changed.
 A check of the code, not of a film: `npm run verify -- --quick` (inner loop) or `npm run verify` (end of a stage, in
 the background); its local, CI and Graphify verdicts are separate, and it never checks Graphify. CI has no Blender, so
-the Blender tests skip there: `npx tsx scripts/blender-validation.mjs` makes the artefacts they read and runs the six
-gated files and the C10 measures (docs/production/BLENDER_VALIDATION.md); `tests/cycles-abort-blender.test.ts`,
-`tests/character-production-blender.test.ts` and `tests/character-sequence-blender.test.ts` are not in it and run under
-vitest where Blender and the MakeHuman assets are installed.
+the Blender tests skip there: `npx tsx scripts/blender-validation.mjs` makes the artefacts they read and runs every
+gated file and the C10 measures (docs/production/BLENDER_VALIDATION.md).
 
 ## The checks and what to do when they fail
 

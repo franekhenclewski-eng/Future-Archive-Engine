@@ -48,8 +48,10 @@ export interface DiskFigure {
  *   root of 16 MB/s gives 5.3, 8, 12 and 16 MB/s for draft, preview, high and final, above every shot measured;
  * - film: the composed film (measured 1.0–1.5 MB/s for the draft films, 1.6–1.8 MB/s for the preview films, which are
  *   composed at the full format with the review encode, and 1.05 MB/s at final);
- * - preview and master: the derived preview and the ProRes 422 HQ master of the Part VI design (not produced yet, so
- *   not measured);
+ * - preview: the half-size review copy the register stage derives of every film (three previews of a 5.4 s testbed
+ *   measured at most 0.08 MB/s); master: the ProRes 422 HQ editing master, encoded only when the spec asks for it. ProRes
+ *   codes every frame on its own, so its size grows with the frame rate: the same 5.4 s testbed at 1080x1920 and 30 fps
+ *   measured 0.95 MB a frame, 0.98 MB with noise added to every frame, both with the soundtrack (28.4 and 29.4 MB/s);
  * - audio: the soundtrack's 32-bit float WAV files (stereo mix, stems, narration takes; measured 1.9 MB per second of
  *   film).
  */
@@ -58,7 +60,7 @@ export const DISK_BOUNDS = Object.freeze({
   intermediateBytesPerSecondAt1080x1920: 16e6,
   filmBytesPerSecond: 2e6,
   previewBytesPerSecond: 0.3e6,
-  masterBytesPerSecond: 30e6,
+  masterBytesPerFrame: 1.05e6,
   audioBytesPerSecond: 2e6,
 });
 
@@ -215,7 +217,12 @@ export function diskPlan(spec: ProductionSpec, quality: QualityName, o: DiskPlan
   if (o.outputs.preview)
     items.push({ item: 'preview', bytes: Math.ceil(DISK_BOUNDS.previewBytesPerSecond * seconds), basis: 'bound', detail: `${seconds.toFixed(1)} s × ${DISK_BOUNDS.previewBytesPerSecond / 1e6} MB/s` });
   if (o.outputs.master)
-    items.push({ item: 'master', bytes: Math.ceil(DISK_BOUNDS.masterBytesPerSecond * seconds), basis: 'bound', detail: `${seconds.toFixed(1)} s × ${DISK_BOUNDS.masterBytesPerSecond / 1e6} MB/s` });
+    items.push({
+      item: 'master',
+      bytes: Math.ceil(DISK_BOUNDS.masterBytesPerFrame * seconds * spec.format.fps),
+      basis: 'bound',
+      detail: `${seconds.toFixed(1)} s × ${spec.format.fps} fps × ${DISK_BOUNDS.masterBytesPerFrame / 1e6} MB a frame`,
+    });
   const need = items.reduce((a, i) => a + i.bytes, 0);
   const confident = items.filter((i) => i.basis !== 'bound' && !i.replaces).reduce((a, i) => a + i.bytes, 0);
   const reserve = (o.reserveMB ?? cfg.frames.reserveMB) * 2 ** 20;
@@ -523,7 +530,8 @@ export interface KeptFrameSet {
   inspection: FrameInspection;
   /**
    * recorded inputs of the set that differ from the project now: the next render discards these frames (stale).
-   * A folder of a shot the spec no longer has is stale too (fact `shot`).
+   * A folder of a shot the spec no longer has is stale too (fact `shot`), and so is a Cycles folder of a shot that no
+   * longer asks for Cycles (fact `backend`, keptFrameSets): no render uses either.
    */
   stale: Array<{ fact: string; was: string; now: string }>;
   /** recorded inputs that cannot be re-checked here (a browser, Blender or the identity models would be needed) */
@@ -618,7 +626,10 @@ export function keptFrameSet(
 
 /**
  * Every kept-frame folder of a project (at `quality`, or at every tier), including folders of shots the spec no longer
- * has, inspected and compared (keptFrameSet). Reads only.
+ * has, inspected and compared (keptFrameSet). A Cycles set of a shot that does not ask for Cycles (`render.backend`,
+ * else backends.default) is stale: that shot is drawn by Three.js. What the shot asks for decides, never what drew it
+ * last or could draw it now: a session without Cycles makes no Cycles set stale, and a Three.js set of a Cycles shot,
+ * which a fallback may have made, stays. Reads only.
  */
 export function keptFrameSets(id: string, spec: ProductionSpec, o: FrameFactsNow & { quality?: QualityName; hash?: boolean; cfg?: RenderConfig } = {}): KeptFrameSet[] {
   const out: KeptFrameSet[] = [];
@@ -635,12 +646,17 @@ export function keptFrameSets(id: string, spec: ProductionSpec, o: FrameFactsNow
   const runtimeOnce = () => (runtime === undefined ? (runtime = runtimeBuildCurrent() ? runtimeBundleHash() : null) : runtime);
   let cycles: { source: string | null; assets: string | null } | undefined;
   const cyclesOnce = () => (cycles ??= { source: safeHash(() => cyclesSourceHash()), assets: safeHash(() => cyclesAssetPinsHash()) });
+  let cfg = o.cfg;
   for (const q of o.quality ? [o.quality] : QUALITY_ORDER) {
     const shots = new Set([...list(path.join(dirs.frames, q)), ...list(path.join(dirs.base, 'cycles', q))]);
     for (const shot of [...shots].sort()) {
       for (const backend of ['threejs', 'cycles'] as const) {
         const set = keptFrameSet(id, spec, q, shot, backend, { ...o, runtime: runtimeOnce, cycles: cyclesOnce });
-        if (set) out.push(set);
+        if (!set) continue;
+        const s = backend === 'cycles' ? spec.shots.find((x) => x.id === shot) : undefined;
+        const asked = s && (s.render?.backend ?? (cfg ??= loadRenderConfig()).backends.default);
+        if (asked && asked !== backend) set.stale.unshift({ fact: 'backend', was: backend, now: asked });
+        out.push(set);
       }
     }
   }

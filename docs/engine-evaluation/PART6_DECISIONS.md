@@ -1,9 +1,10 @@
 # Stage III Part VI (global stage 4) owner decisions: P6-O1 to P6-O3
 
 Three decisions of Stage III Part VI (global stage 4) belong to the owner, and one more question is the owner's to
-record in the security audit. **All of them are open (owner) on 2026-12-20.** Nothing in the repository records any of
-them as answered. Until each one is taken, the code keeps the behaviour named in its "until decided" line, and nothing
-that waits on it is switched on.
+record in the security audit. All of them were open on 2026-12-20. **P6-O2 was taken on 2026-12-22 as recommended**, by
+the working session under the owner's instruction of that day; the others are open (owner), and nothing in the
+repository records any of them as answered by the owner. Until an open one is taken, the code keeps the behaviour named
+in its "until decided" line, and nothing that waits on it is switched on.
 
 Each entry gives the question, the plan's recommendation, what the code does today (with the file that does it) and
 what waits on the answer. The recommendation is not a decision. When the owner decides, record the date and the answer
@@ -12,7 +13,7 @@ under the entry, then change the code in a separate, reviewed pull request.
 | id | question | recommendation | state |
 |---|---|---|---|
 | P6-O1 | GPL tools used only as separate executables; HEVC | confirm the policy; keep HEVC opt-in after confirmation | open (owner) |
-| P6-O2 | derived files, MP4 tags and a committed catalogue for ARCHIVE 001–003 | (a) yes, outside git; (b) no, sidecar only; (c) yes once a final is approved | open (owner) |
+| P6-O2 | derived files, MP4 tags and a committed catalogue for ARCHIVE 001–003 | (a) yes, outside git; (b) no, sidecar only; (c) yes once a final is approved | decided 2026-12-22 as recommended |
 | P6-O3 | default frame retention at final quality | `until-shot-verified` | open (owner) |
 | security O5, O8 | films in public CI artifacts; unreleased material in a public repository | no film in a public artifact until decided | open (owner) |
 
@@ -52,15 +53,18 @@ way.
 - (c) Until answered, the untracked `output/<id>/catalogue.local.json` is used. Then yes, once a final is approved, so
   that the approved version's hash is in git.
 
-**Until decided.**
-- Their versions are recorded in `output/<id>/catalogue.local.json`, which `fae catalogue show` marks "local
-  catalogue: kept out of git" (`localCatalogue` in `src/pipeline/catalogue.ts`;
-  [ADR-040](../production/adr/ADR-040-output-catalogue.md)). That file does not survive the container.
-- `fae catalogue backfill` refuses them ("is a protected production: its catalogue is not backfilled").
-- Their specs do not opt in to the `fae_*` tags.
+**Decision (2026-12-22): as recommended, all three.** Taken under the owner's instruction of 2026-12-22 to close every
+open item with full autonomy; the owner did not answer this question itself, and can still change the answer.
+- (a) `register` derives a preview and a poster for them as for any production; they stay in `output/`, outside git.
+- (b) No `fae_*` tags: the validator refuses the opt-in for them (`src/engines/story/validate.ts`).
+- (c) Their versions are recorded in the untracked `output/<id>/catalogue.local.json`. When a final is approved, its
+  entry is also written to `projects/<id>/catalogue.json`, to be committed; that file holds nothing but finals that were
+  approved (`approvedFinals` in `src/pipeline/catalogue.ts`;
+  [ADR-040](../production/adr/ADR-040-output-catalogue.md)). No run writes it.
+- `fae catalogue backfill` still refuses them ("is a protected production: its catalogue is not backfilled").
 
-**What waits on it.** Only what `register` derives and writes when the owner produces an ARCHIVE film. No ARCHIVE
-production is run by an agent.
+No approval was made for this decision, and no ARCHIVE production is run by an agent: none has a committed catalogue
+yet.
 
 ## P6-O3. Default frame retention at final quality
 
@@ -101,7 +105,8 @@ the answers as security owner actions O5 (public artifacts) and O8 (what should 
 - The film in the T-github-artifact test is therefore BLOCKED (public repository)
   ([ADR-041](../production/adr/ADR-041-delivery-transports.md),
   [../production/SCENARIO_H.md](../production/SCENARIO_H.md)).
-- The older `draft-film` job still uploads its scratch-narration draft film until O5 is decided.
+- The older `draft-film` job uploads its QC report only (since 2026-12-22; `tests/ci-workflow.test.ts` refuses an
+  upload of a film outside the private-repository step).
 
 ## Dependency updates of pull requests 11 to 14
 

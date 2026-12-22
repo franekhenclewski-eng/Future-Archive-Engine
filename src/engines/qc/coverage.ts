@@ -135,6 +135,7 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
       rule('src/engines/story/validate.ts', 'unknown prop asset'),
       { source: 'preflight', id: 'characters.bodies', level: 'spec' },
       { source: 'preflight', id: 'characters.identities', level: 'spec' },
+      qc('character-contract', 'runtime'),
       qc('scene', 'runtime'),
       shotQc('missing-texture'),
       qc('cycles-adapter', 'runtime'),
@@ -143,18 +144,18 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     humanReview: true,
     inspection: SHEET,
     reason:
-      'the spec validator and preflight refuse unknown assets and missing generated bodies, and QC `scene` reports what the Three.js runtime could not build; for a Cycles shot the scene check reads the diagnostics the Cycles render returns, which must be real (not placeholders) for it to mean anything, and an asset drawn wrongly but present is visible only to a person',
+      'the spec validator and preflight refuse unknown assets and missing generated bodies, QC `character-contract` fails on a cast member that could not be prepared, and QC `scene` reports what the Three.js runtime could not build; for a Cycles shot the scene check reads the diagnostics the Cycles render returns, which must be real (not placeholders) for it to mean anything, and an asset drawn wrongly but present is visible only to a person',
   },
   {
     id: 'character-appearance',
     brief: '10.1',
     item: 'Incorrect character appearance',
-    detectors: [qc('cycles-identity', 'runtime'), qc('framing', 'runtime')],
+    detectors: [qc('character-contract', 'runtime'), qc('continuity', 'runtime'), qc('cycles-identity', 'runtime'), qc('framing', 'runtime')],
     automated: 'partial',
     humanReview: true,
     inspection: 'character close-ups and the contact sheet, recorded in the visual evidence register (kind character-closeup)',
     reason:
-      'Cycles shots are checked against the library identity hash and the runtime checks that faces are visible where the shot needs them; whether a character looks right is not measurable from pixels, and identity across shots is a continuity check of its own',
+      'every cast member is prepared through the character contract (each substitution listed), has one identity hash over the run (`continuity`) and, in Cycles, the hash of the library identity, and the runtime checks that faces are visible where the shot needs them; whether a character looks right is not measurable from pixels',
   },
   {
     id: 'material-failures',
@@ -251,12 +252,12 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     id: 'identity-changes',
     brief: '10.2',
     item: 'Character identity changes',
-    detectors: [qc('cycles-identity', 'runtime')],
+    detectors: [qc('continuity', 'runtime'), qc('cycles-identity', 'runtime')],
     automated: 'partial',
     humanReview: true,
     inspection: 'character close-ups across shots, recorded in the visual evidence register',
     reason:
-      'within a shot a character is built once, so it cannot change; across shots only Cycles shots are checked against the library identity today, and a continuity check across shots is separate work',
+      'within a shot a character is built once, so it cannot change; across shots `continuity` fails when a cast member has two identity hashes in one run, on either backend, and Cycles shots are also checked against the library identity; the hash says which character was drawn, not that it looks the same in every light, which a person judges',
   },
   {
     id: 'geometry-popping',
@@ -348,7 +349,8 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     automated: 'partial',
     humanReview: true,
     inspection: `productions run no simulation and particles are a pure function of shot time; where Chromium is missing, a shot with particles is looked at on ${SHEET}`,
-    reason: 'the test that draws a frame after a seek and compares it with the frame drawn in sequence needs Chromium and is skipped where Chromium is missing, CI included',
+    reason:
+      'the test that draws a frame after a seek and compares it with the frame drawn in sequence needs Chromium: it runs in the integration-render job of CI and is skipped where Chromium is missing',
   },
   {
     id: 'animation-transitions',

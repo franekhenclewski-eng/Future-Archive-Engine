@@ -109,19 +109,20 @@ skip: one in `tests/interaction.test.ts` and, where Blender is installed, two in
 needs Chromium too); and F7 blocks a pass when Blender code changed. Point them at the main checkout's copy (read
 only): `FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman npm run -s verify`.
 
-For F7 a Blender-gated test file counts as Blender code too (`tests/cycles-blender5.test.ts`,
-`tests/face-corrections-blender.test.ts`): a branch that changes one while the test is skipped gets no pass, since
-the changed test never ran.
+For F7 a Blender-gated test file counts as Blender code too, and so does the code these tests run (`GATES` in
+`scripts/lib/verify-steps.mjs`: the Cycles backend, `poc/`, every `.py`, the Blender setup script, the Blender and
+render configuration, the scene contract, the character library, the body, dressing and character stages of the
+pipeline, the character-sequence command, and the testbeds and bodies the tests use): a branch that changes one while a
+test is skipped gets no pass, since the test never ran on it. `tests/blender-validation.test.ts` finds the test files
+that look for a Blender by their use of `findBlender`, however the skip is written, and fails when one is missing from
+the gate, from the runner's list below or from the skip hints.
 
 Blender-dependent validation is a runner of its own, not a verify step: `npx tsx scripts/blender-validation.mjs`
 ([production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). It makes the artefacts that gated tests read,
-runs six gated vitest files with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`:
-cycles-blender5, face-corrections-blender, interaction, deformation-c10, physics-garment-regressions and gltf-import),
-where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when every item passed, 1
-when one failed, 2 when one did not run; the report is `output/_blender-validation/<run>/report.json`. The six are not
-every Blender-gated test: `tests/cycles-abort-blender.test.ts`, `tests/character-production-blender.test.ts`,
-`tests/appearance-delete-verts.test.ts` and both Blender tests of `tests/character-sequence-blender.test.ts` also
-start Blender where it is installed, and are not in its list. CI has no Blender: all of them skip there.
+runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: ten files,
+18 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when every
+item passed, 1 when one failed, 2 when one did not run; the report is `output/_blender-validation/<run>/report.json`.
+CI has no Blender: the tests that start it skip there.
 
 ## CI jobs and verify steps
 
@@ -130,7 +131,7 @@ start Blender where it is installed, and are not in its list. CI has no Blender:
 | `static-and-unit` | dependency gate (before `npm ci`), typecheck, format check, engines, `npm test`, `npm audit` and the signature gate (`node scripts/audit-signatures.mjs`) | Q1, Q2, Q3, Q4, F6, F10, F11 | yes |
 | `integration-render` | validate every project and testbed, runtime build, the Chromium-gated test files (four vitest runs: the one-browser files two at a time, then pipeline-run, render-stage-parity and continuity-runtime each alone; every run is made, and a skip or a failure in any of them fails the step), draft still, draft shot render | Q5 (projects only), F8, F9, F13 | yes |
 | `secret-scan` | gitleaks 8.30.1 (SHA-256 checked) over the history and the tree | F12 | yes |
-| `draft-film` | dispatch only: a draft film with scratch narration and its QC report | none (film-level QC) | never; skipped is not a pass |
+| `draft-film` | dispatch only: makes a draft film with scratch narration and uploads its QC report, not the film | none (film-level QC) | never; skipped is not a pass |
 
 GitHub requires no status check yet; which checks `main` requires is owner action O2. CI has no Blender and no
 speech models, so their tests are skipped there: compare a local run with CI by test name, not by totals.
@@ -154,14 +155,27 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
   sessions: 204 s in one CI run, more than its old 300 s limit in another.
 - **Sizing rule.** It covers the limits set with this schedule: each is at least 1.5x the test's time on a runner 3.0x
   as slow as the fastest CI runner seen, in its own schedule, and at least 1.5x the slowest time CI measured for it
-  while it passed. Limits: `pipeline-run` 900 s, `render-stage-parity` 1800 s (an estimated 610–880 s alone on the
-  slowest runner class seen, about 1150 s on a 3.0x runner), the two Chromium tests of `encode-equivalence` 360 s, the
-  resume test 900 s. The job has 75 minutes: about 52 for the slowest case that passes, and room for one heavy test to
-  run to its limit and still be reported. On the 3.0x runner, in minutes: setup 1.7 + the one-browser run at 2 workers
-  14.3 + `pipeline-run` 8.2 + `render-stage-parity` 19.1 + `continuity-runtime` at most 6 + the draft still and shot
-  render 2.6 = about 52; with parity running to its 1800 s limit, about 63; with both heavy files at their limits,
-  about 70, still under 75. Parity alone above about 1200 s on any runner calls for a look at its cost before its
-  limit is raised again.
+  while it passed. Limits: `pipeline-run` 900 s, `render-stage-parity` 1800 s (377 to 616 s in nine CI runs of
+  2026-12-20 to 22), the two Chromium tests of `encode-equivalence` 360 s, the resume test 900 s.
+  The job has 90 minutes, sized from the same nine runs. On the 3.0x runner, in minutes: setup 1.7 + the
+  one-browser run at 2 workers 25.8 + `pipeline-run` 8.7 + `render-stage-parity` 18.9 + `continuity-runtime` about
+  12 (an estimate: 560 s for its first test) + the draft still and shot render 2.7 = about 70; with parity running to
+  its 1800 s limit, about 81; with both heavy files at their limits, about 87, still under 90. `frame-seek-determinism` draws four tiers since 2026-12-22: 401
+  and 372 s in the first two CI runs, 175 and 164 s of it for preview and high, which took the one-browser run from
+  341-353 to 515-558 s on runners of that class. The whole job took 24 and 27 minutes. The first test of
+  `continuity-runtime` has 600 s: it took 214 to 261 s in CI, too close to its old 300 s; its other two take 9 to 22 s
+  and keep 300 s. Parity alone above about
+  1200 s on any runner calls for a look at its cost before its limit is raised again.
+- **Tests that start the command line** (`cli-commands`, `cli-engines`, `preflight-cli`, `paths`, `deliver`,
+  `character-visual-poc`, two of `cycles-abort`) have 120 s: a start of `src/cli/main.ts` takes about 1.5 s in CI and
+  took 20 to 30 s on a 4-vCPU session machine at load 35, where the old limits of 20 to 60 s failed tests that pass.
+  The limit only guards against a hang.
+- **Every other test** has the general limit of `vitest.config.ts`, 120 s. It was 60 s until a full run beside renders
+  stopped two tests at it: the bit-reproducible delivery of `encode` and the scalp test of `character-detail-hair-surfaces`,
+  whose whole files take 14 and 32 s on their own.
+- **Started from a git hook**, a run gets `GIT_DIR` and its companions, and the `git init` of a test in its temporary
+  directory then writes into this repository's configuration. `vitest.config.ts` takes these variables out before the
+  test workers start (`dropGitLocation` in `scripts/lib/verify-steps.mjs`).
 - **General rules.** A vitest timeout fails a test but does not stop it: its async work goes on. On the session the
   continuity tests once shared, the timed-out test went on loading its shots into the page the next test sampled. So no
   Chromium test shares a runtime session with another test. Every Chromium test that renders opens its sessions through
@@ -180,25 +194,25 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
 
 ## Quick tier and focused runs
 
-- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 16 heavy files listed in `tests/tiers.json`, each with
+- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 17 heavy files listed in `tests/tiers.json`, each with
   its reason: eight that took 10 s or more each in CI run 49382085660, the two Blender-gated files from before Part VI,
-  and six of Part VI that skip in CI's unit job. Three of those start Blender (`tests/cycles-abort-blender.test.ts`,
-  `tests/character-production-blender.test.ts` and the whole of `tests/character-sequence-blender.test.ts`), and three
-  need Chromium (`tests/continuity-runtime.test.ts`, about 34–41 s locally, `tests/pipeline-run.test.ts`, about
-  150 s, and `tests/scenario-g-recovery.test.ts`, 10 to 13 minutes, which runs locally only, not in CI).
-  `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or more in CI but stay in the quick tier: they
-  cover the encode and lock code of the pipeline. `tests/camera-rigs.test.ts` (Chromium, about 27 s locally)
-  stays too. Five Part VI files that run in CI's unit job stay under the 10 s line there, so they stay: in CI run
-  50664056366 `tests/catalogue.test.ts` took 9.8 s, `tests/compose-master.test.ts` 5.1 s, `tests/transports.test.ts`
-  8.3 s, `tests/deliver-version.test.ts` 6.4 s and `tests/fetch-delivery-artifact.test.ts` 4.9 s; each alone, locally
-  at load 4.7–5.6, they took 14.2, 8.0, 9.7, 11.2 and 8.3 s. Per-file CI times vary between runs: in run 50664056366
-  six quick-tier files took 10–24 s (`tests/verify.test.ts`, `tests/shot-render-frames.test.ts`,
-  `tests/cli-quality.test.ts`, `tests/dir-lock.test.ts`, `tests/renderer-comparison.test.ts`,
-  `tests/register-stage.test.ts`); the tiers have not been measured again against it. `tests/shot-qc.test.ts` took
-  75.8 s in CI run 49382085660; it now builds each test image once and takes about 1.2 s locally. A new test file is
-  in the quick tier unless it is listed there. It never replaces the full run: `npm test`, `npm run check`,
-  `npm run verify` and CI run every file (`npm test` sets `FAE_TEST_TIER=full` itself, so an exported value cannot
-  shrink it; a bare `npx vitest run` follows the variable). An unknown `FAE_TEST_TIER` value is an error.
+  six of Part VI that skip in CI's unit job, and `tests/floating-promises.test.ts`, which type-checks the whole program.
+  Three of the six start Blender (`tests/cycles-abort-blender.test.ts`, `tests/character-production-blender.test.ts` and
+  the whole of `tests/character-sequence-blender.test.ts`), and three need Chromium (`tests/continuity-runtime.test.ts`,
+  about 34–41 s locally, `tests/pipeline-run.test.ts`, about 150 s, and `tests/scenario-g-recovery.test.ts`, 10 to 13
+  minutes, which runs locally only, not in CI). `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or
+  more in CI but stay in the quick tier: they cover the encode and lock code of the pipeline.
+  `tests/camera-rigs.test.ts` (Chromium, about 27 s locally) stays too. Five Part VI files that run in CI's unit job
+  stay under the 10 s line there, so they stay: in CI run 50664056366 `tests/catalogue.test.ts` took 9.8 s,
+  `tests/compose-master.test.ts` 5.1 s, `tests/transports.test.ts` 8.3 s, `tests/deliver-version.test.ts` 6.4 s and
+  `tests/fetch-delivery-artifact.test.ts` 4.9 s; each alone, locally at load 4.7–5.6, they took 14.2, 8.0, 9.7, 11.2 and
+  8.3 s. Per-file CI times vary between runs: in run 50664056366 six quick-tier files took 10–24 s
+  (`tests/verify.test.ts`, `tests/shot-render-frames.test.ts`, `tests/cli-quality.test.ts`, `tests/dir-lock.test.ts`,
+  `tests/renderer-comparison.test.ts`, `tests/register-stage.test.ts`); the tiers have not been measured again against
+  it. `tests/shot-qc.test.ts` took 75.8 s in CI run 49382085660; it now builds each test image once and takes about 1.2
+  s locally. A new test file is in the quick tier unless it is listed there. It never replaces the full run: `npm test`,
+  `npm run check`, `npm run verify` and CI run every file (`npm test` sets `FAE_TEST_TIER=full` itself, so an exported
+  value cannot shrink it; a bare `npx vitest run` follows the variable). An unknown `FAE_TEST_TIER` value is an error.
 - `npm run test:changed` (`vitest run --changed`) runs the tests that import changed files. It misses tests that
   read files through fs or git (docs, docs images, repo hygiene, resources): run the docs fast check for those.
 - Docs-only change:
@@ -211,17 +225,20 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
 A vitest filter matches file names as substrings, so an area command can also pick a file of another area. The
 counts are what `npx vitest list --filesOnly <filters>` listed for each command when the table was last updated
 (Stage III Part VI (global stage 4), WP11, which added `tests/scenario-g-recovery.test.ts`; package X19 then added
-`tests/cycles-contract-scope.test.ts`): 250 files in all. All files: `npm test`.
+`tests/cycles-contract-scope.test.ts`, skinning 2.0.0 `tests/deformation-skinning.test.ts`, the CI package script
+`tests/ci-packages.test.ts`, and the close-out of 2026-12-22 `tests/character-sequence-args.test.ts`,
+`tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
+`tests/look-rooms.test.ts`): 257 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|
 | Physics (garment contact, feet, equipment, Rapier, Jolt) | `npx vitest run physics` | 9 |
-| Deformation (skinning, correctives, contact) | `npx vitest run deformation` | 9 |
+| Deformation (skinning, correctives, contact, rig export) | `npx vitest run deformation` | 11 |
 | Motion (rig, locomotion, blending, QC, reference scenario) | `npx vitest run motion` | 7 |
 | Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 17 |
 | Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 31 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 6 |
-| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 21 |
+| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 22 |
 | Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 19 |
 | Story, spec and editing | `npx vitest run validate story generator storyboard timeline editing catalog cli-args` | 12 |
 | QC | `npx vitest run qc readiness parity visual-quality framing` | 19 |
@@ -229,7 +246,7 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 | Production runs (lifecycle, cancel, jobs, scheduler, render stage, records, journal, locks, CLI run options, paths) | `npx vitest run lifecycle cancel run-status jobs scheduler render-stage render-workers records journal atomic-write exit-hooks dir-lock-boot cli-commands cli-run-options pipeline-seams tests/paths` | 19 |
 | Frames, encode, compose and video validation (and scenario G) | `npx vitest run frames frame-seek encode-equivalence compose encoding-presets video-validation qc-verdict-stability qc-report-atomic ffmpeg-bins capabilities image-stack scenario-g` | 17 |
 | Catalogue, delivery and resources | `npx vitest run catalogue derive register-stage approve-version deliver transports clean disk-full estimate-disk render-report render-config downgrades preflight` | 18 |
-| Character production, continuity and plans | `npx vitest run character-production character-plan character-qc qc-stage-characters character-sequence continuity production-plan testbed-scenarios camera-rigs body-generation-reuse` | 14 |
+| Character production, continuity and plans | `npx vitest run character-production character-plan character-qc qc-stage-characters character-sequence continuity production-plan testbed-scenarios camera-rigs body-generation-reuse` | 15 |
 | Renderers and Blender validation | `npx vitest run render-backends renderer-comparison renderers-record blender-validation cycles-abort cycles-diagnostics cycles-stop cycles-frames visual-evidence visual-qc-coverage alpha-stats` | 12 |
 
 What some of these files check:
@@ -240,13 +257,16 @@ What some of these files check:
 | `engine-contracts.test.ts` | SemVer ranges, compatibility check, config validation, bundle hash; the activation contract of every engine (ADR-048) and the activation report |
 | `docs.test.ts` | Relative Markdown links resolve to tracked files or folders; every backticked `src/`, `tests/`, `scripts/`, `config/`, `poc/`, `docs/` path is tracked in git (a file, a folder holding tracked files, or a glob matching one; an untracked local file does not count, so the check gives the same answer locally and in CI). The old side of a move record (`` `old` → `new` ``, e.g. in CHANGELOG.md) must exist in git history instead, so history stays valid without exempting files. Docs paths named in tracked code and data must be tracked files; the allowlist needs a reason per entry and fails on a stale entry. Every `docs/*.md` file must be reachable from README.md through links (no folder is exempt: `REACHABILITY_EXEMPT` in `tests/docs.test.ts` is empty). Fixtures prove each check still fails on a broken input. CI checks out full history for it. |
 | `docs-images.test.ts` | every tracked image under `docs/` is at most 300 KiB (307,200 bytes), except the legacy sheets allowlisted by name in docs/ASSET_STRATEGY.md; a stale allowlist entry fails |
-| `ci-workflow.test.ts` | the public-repository CI rules, line-based: SHA-pinned actions whose comment has the form of one exact release (`# vX.Y.Z`, the form Dependabot rewrites; the release is not compared with the SHA), `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression (`inputs`, `github.event`, `github.head_ref`, `env`, by property, index or whole context) in a `run:` script, dispatch inputs validated before use, steps in a layout the rules can read, the `ci.yml` job ids, the dependency gate with plain node (`node scripts/deps-report.mjs --check`, never through `npm run`) before `npm ci`, the gitleaks pin equal to `config/resources.json`, grouped Dependabot entries; each rule has an inline negative control |
+| `ci-workflow.test.ts` | the public-repository CI rules, line-based: SHA-pinned actions whose comment has the form of one exact release (`# vX.Y.Z`, the form Dependabot rewrites; the release is not compared with the SHA), `persist-credentials: false`, `contents: read` and no write grant, trusted triggers only, no untrusted expression (`inputs`, `github.event`, `github.head_ref`, `env`, by property, index or whole context) in a `run:` script, dispatch inputs validated before use, no upload of anything but reports, logs and stills named as files outside a private repository (`publicUploads`), steps in a layout the rules can read, the `ci.yml` job ids, the dependency gate with plain node (`node scripts/deps-report.mjs --check`, never through `npm run`) before `npm ci`, the gitleaks pin equal to `config/resources.json`, grouped Dependabot entries; each rule has an inline negative control |
+| `ci-packages.test.ts` | `scripts/ci-packages.sh` with stand-ins for `sudo` and `apt-get` (nothing is installed): a mirror that hangs costs one attempt, three failed attempts fail the step and install nothing, an argument that is not a package name is refused; every attempt fits into the step's limit, and no workflow calls apt-get itself |
 | `python-syntax.test.ts` | a syntax check only, not a compatibility guarantee: every tracked `.py` file parses and compiles with the Python of the Blender install pinned in `config/blender.json` when it is present, otherwise with the system `python3` and `feature_version=(3, 11)` (best effort); skipped without Python |
 | `asset-manifest-paths.test.ts` | every `fetch` script and non-URL `source` in `src/engines/cycles/assets.manifest.json` is a tracked file, and every asset with third-party files names its fetch script |
 | `repo-hygiene.test.ts` | no secrets, local settings, heavy media, personal data or session links in tracked files; no agent configuration beyond `CLAUDE.md` and one `SKILL.md` per skill in the root `.claude/skills` (front matter: name and description only, written from column 0), no `.claude` directory below the root, no `.npmrc` setting off its list or with another value, none of the ten root scripts an install runs and no root `binding.gyp`; every non-permissive licence of a locked npm package named, as a whole id, in the npm row of `THIRD_PARTY_NOTICES.md` |
 | `verify.test.ts` | the quick tier (`tests/tiers.json`) and the step table, verdict rules and parsers of `npm run verify` |
 | `graphify-ledger.test.ts` | the Graphify ledger ([reviews/GRAPHIFY_LEDGER.md](reviews/GRAPHIFY_LEDGER.md)) through `scripts/lib/graphify-ledger.mjs` and `npm run graphify`: the real file has no problem (with the git rules: every fix commit is in the history, every `fails at` commit lacks the fix) and its "Metrics" block is the generated one; on synthetic ledgers, with a negative control for each rule: the row format, the lifecycle states and `State:` notes (VERIFIED only with a test that fails before the fix, or a later complete review of the same pull request), DUPLICATE, RECURRING and SIMILAR links, claims counted once, Coverage and Severity lines (a partial review is never complete), the recurrence guard from pull request 18 on, the check-run and summary-review readers of `coverage`, `verify`'s conclusive outcome; from the baseline `2183879` on, every ledger version is append-only against HEAD and no finding becomes VERIFIED by the frozen historical rule; the CLI's exit codes and an output that does not depend on the locale. The git-history tests skip on a shallow clone (CI checks out all of it) |
 | `setup-script.test.ts` | `scripts/setup.sh` run as it is with stubs for ffmpeg, npm and npx first on PATH (nothing is installed, built or fetched): libx264 is found in an encoder list longer than a pipe holds, a missing encoder or filter still stops it, and a failed runtime build stops it with an error instead of "setup complete" |
+| `floating-promises.test.ts` | no statement in `src`, `tests` or a root configuration file drops a promise, also in a branch of `?:`, `&&`, `||`, `??` or a comma, in a union or array type and in a `for` header: it is awaited, returned, given a handler or marked `void` (TypeScript's own checker, no linter; a control file proves both directions). A promise that is stored or given to a function (`forEach(async ...)`) is not followed |
+| `cli-engines.test.ts` | the `fae engines` line of an engine says DISABLED only when `config/engines.json` can switch it |
 | `version.test.ts` | the `package.json` version equals the newest numbered CHANGELOG section; lockfile root and Node range agree |
 | `cli-args.test.ts` | option parsing (`--quality draft` is an option, not a shot) |
 | `validate.test.ts`, `story-engine.test.ts`, `generator.test.ts` | spec validation, story engine, critique |
@@ -270,7 +290,10 @@ What some of these files check:
 | `render-backends.test.ts`, `cycles-abort.test.ts`, `cycles-abort-blender.test.ts`, `cycles-stop.test.ts`, `cycles-diagnostics.test.ts` | the render-backend interface (ADR-046): one backend per name the configuration and the spec accept, what each adds to a shot's key and its jobs; an abort stops Blender in the middle of a Cycles shot (a stand-in, and the real Blender 5.0.1 when it is installed); a Blender whose runner is killed with SIGKILL ends with it and draws no further frame (Linux, `setpriv`); what reaches Blender when the render stops; the Cycles scene diagnostics are the runtime's, not placeholders |
 | `cycles-contract-scope.test.ts` | quick, needs `python3` (skipped without it; no Blender): in `src/engines/cycles/blender/render_contract.py`, every name bound to the shot's frame count (`contract['frames']`) is bound once in its function scope, read by Python's own parser (`python3 -I`, `ast`), with a negative control (a loop variable of the same name in the same scope is reported, a comprehension is not). Package X19 found the frame count overwritten by the set export notes' loop, which stopped every full-shot render of a set with export notes at frame 0 (fixed in f903f9d) |
 | New cases of package X19 | `render-stage.test.ts`, "writes frame progress while the run's heartbeat writes progress.json every 2 s": the render stage keeps its own 2-s clock for frame progress, so the heartbeat's forced writes no longer hold `progress.json` at 0 frames (990d8c8); `cycles.test.ts`, "backend QC checks" › "a cast member with a generated body is checked against the definition drawn (castCharacter), not the library one": a cast member with a generated body is checked by `cycles-identity` against the definition it is drawn as (`castCharacter`), not the library character (37c6aac, X17's F3). In X19's review each failed on the code before its fix |
-| `renderer-comparison.test.ts`, `renderers-record.test.ts`, `blender-validation.test.ts` | the renderer comparison suite (the eighteen properties of brief §4.4; a missing report is "not-run", never a pass); the renderer record docs/production/RENDERERS.md against its data (every known parity gap with its 4.5.17, 5.0.1 and last re-run values against `docs/benchmarks/history.jsonl`, and the last re-run's category against the one `classifyMetric` gives that value; the §10.2 fingerprints against the suite run that §3 cites); the pure part of the Blender-dependent validation runner `scripts/blender-validation.mjs` |
+| `look-rooms.test.ts` | look rigs against the sets: the rooms of `src/core/look/rooms.ts` equal the builders' own; every light of the newest version of every rig stands inside the lowest and narrowest room; 1.1.0 rigs give the same light at the aim point; the validator's warning for a rig light outside the room |
+| `character-sequence-args.test.ts` | the options of `src/cli/character-sequence.ts`: any order; a missing value, an unknown and a repeated option are refused |
+| `deformation-rig-export.test.ts` | the reader of Blender's rig export: a synthetic export is read whole; a missing field, another schema, an array outside `rig.bin` and a `rig.json` that is cut off or empty are refused with the file's path; the Blender side's `write_export` writes `rig.json` last and leaves none when it stops |
+| `renderer-comparison.test.ts`, `renderers-record.test.ts`, `blender-validation.test.ts` | the renderer comparison suite (the eighteen properties of brief §4.4; a missing report is "not-run", never a pass; a region the run lacks is `not-measured`, never a match; `bench-render` times three different frames of a shot of any length); the renderer record docs/production/RENDERERS.md against its data (every known parity gap with its 4.5.17, 5.0.1 and last re-run values against `docs/benchmarks/history.jsonl`, and the last re-run's category against the one `classifyMetric` gives that value; the §10.2 fingerprints against the suite run that §3 cites); the pure part of the Blender-dependent validation runner `scripts/blender-validation.mjs` |
 | `character-production.test.ts`, `character-production-rig.test.ts`, `character-production-blender.test.ts`, `character-plan.test.ts`, `character-qc.test.ts`, `qc-stage-characters.test.ts`, `character-sequence-blender.test.ts`, `body-generation-reuse.test.ts` | character production (ADR-045, docs/production/CHARACTER_PIPELINE.md): the contract and unified preparation (pure); rig compatibility before the render; real generated bodies prepared in Blender; the character plan from production data; the run's character checks in QC and how the QC stage wires them; the production-path character sequence probe; a generated body is reused only if it was made from the generator sources there are now |
 | `continuity.test.ts`, `continuity-runtime.test.ts`, `camera-continuity.test.ts`, `camera-rigs.test.ts`, `production-plan.test.ts`, `testbed-scenarios.test.ts` | continuity and plans: the facts and listed changes across shots, and, with Chromium, testbed-production-film resolved shot by shot in the runtime; camera continuity (a camera out of place for one frame gives exactly one finding at that frame); one draft still per camera-rig type; the production plan of every testbed and of ARCHIVE 001–003 (specs read, nothing rendered); the two scenario testbeds of Part VI |
 | `visual-evidence.test.ts`, `visual-qc-coverage.test.ts` | the visual evidence register (a changed file is stale; a missing file, an empty finding or a missing kind is refused); the visual QC coverage map of the brief's frame-level and temporal lists |

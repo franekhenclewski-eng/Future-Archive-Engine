@@ -143,7 +143,9 @@ describe('fae frames: the kept frames of a project, read-only', () => {
     expect(r.inspection).toMatchObject({ total: totalOf('S03'), recorded: 2, reusable: 2 });
     expect(r.inspection.missing).toHaveLength(totalOf('S03') - 2);
     expect(r.unchecked[0]).toBe('every input (the frames were recorded before their inputs were)');
-    expect(r.stale).toEqual([]);
+    // the shot does not ask for Cycles, so no render uses the folder (RES-6)
+    expect(r.stale).toEqual([{ fact: 'backend', was: 'cycles', now: 'threejs' }]);
+    expect(describeFolder(r)).toContain('        stale: backend cycles → threejs (no render uses these frames; fae clean frees them)');
     expect(describeFolder(r)[0]).toMatch(/S03 +draft +cycles +2\/\d+ verified/);
   });
 });

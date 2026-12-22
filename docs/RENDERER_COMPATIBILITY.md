@@ -6,11 +6,11 @@ properties of the renderers (documented, not bugs). Each component's manifest ca
 
 | Area | Three.js | Cycles | Difference to expect |
 |---|---|---|---|
-| Rig lights | native lights, physical falloff | the same lights via the scene contract | 0.6–1.7× per light on 12 of 13 reference measurements; a key through a dense volume (smoke) is absorbed in Cycles only (S05: 0.33); soft shadows wider in Cycles ([LIGHTING.md](LIGHTING.md)) |
+| Rig lights | native lights, physical falloff | the same lights via the scene contract | 0.6–1.7× per light on 12 of 13 reference measurements (the thirteenth, S05's key at 0.33, stood above the set's ceiling; `emergency@1.1.0` gives 1.09); set walls, ceilings and doors cast shadows in Cycles only, so a rig light has to stand inside the room: the 1.1.0 rigs do and `fae validate` warns ([LIGHTING.md](LIGHTING.md#rigs-and-rooms)); soft shadows wider in Cycles |
 | Shadows | shadow maps, blurred by source radius | ray traced, size from source radius | contact shadows and penumbrae only correct in Cycles |
 | Rect (area) lights | `RectAreaLight`, **no shadows** | area light, shadows off under `cast-shadow` | none (by policy); a shadowing soft key is a spot with a radius |
 | Ambient / sky | hemisphere × `threejsOcclusion`, unoccluded | world light, occluded by the set | depends on how closed the set is (see LIGHTING.md: the factor belongs to the set) |
-| Bounce light / colour bleeding | none (GTAO only at final quality) | path traced | Cycles fills shadows with coloured bounce |
+| Bounce light / colour bleeding | none (GTAO at the high and final tiers) | path traced | Cycles fills shadows with coloured bounce |
 | Reflections | PMREM probe of the room + screen-space nothing | traced | Cycles reflects the real room and other objects; Three.js reflects the probe |
 | Glass | transmission of a blurred screen copy | refraction, absorption | no glass-behind-glass and no caustics in Three.js ([MATERIALS.md](MATERIALS.md)) |
 | Fog / haze | `FogExp2` (fixed colour) | Principled Volume matched at the subject distance, with in-scattering | Cycles scatters the lights into the medium ([ATMOSPHERE.md](ATMOSPHERE.md)) |

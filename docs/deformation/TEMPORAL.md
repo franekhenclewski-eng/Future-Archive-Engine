@@ -1362,7 +1362,8 @@ neighbours `normalSweeps` times and renormalised, used for the signed distance a
 keeps the face normal). Round C's `selfSegments` / `selfWeightDiff` option was dropped: it made the residue larger
 (§10.11). With `normalSweeps` 0, 4.1.0 runs exactly 4.0.0's operations: on the thigh fixture its SHA-256 (sweep of 6, 7,
 7.5, 8 and 9°, first 24 hex digits) is `8bba9bfaaf64c8ab065ac5a2`, the same as 4.0.0 in this tree and in f4f8f9c; with
-the default 1 it is `8532f28be1d17ff4e23fd13c` (both pinned in `tests/deformation-contact4.test.ts`); and on the real
+the default 1 it is `8532f28be1d17ff4e23fd13c` (both pinned in `tests/deformation-contact4.test.ts`; since skinning
+2.0.0, whose positions differ by up to 6e-12 mm there, `b55655b96f69d4807070d031` and `9f8128dc76ae491ea9963b31`); and on the real
 rig exports 4.1.0 with 0 sweeps gives 4.0.0's output bit for bit (§10.7). 4.0.0's own output is unchanged.
 
 **Round C reproduced with the committed code and the real CLI.** `npm run deformation -- h1 <id>:<frame>…

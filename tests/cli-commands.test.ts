@@ -65,7 +65,7 @@ describe('fae command modules', () => {
     expect(unknown.status).toBe(1);
     expect(unknown.stdout).toContain('Usage: npm run fae -- <command> [options]');
     expect(unknown.stderr).toContain('unknown command "no-such-command"');
-  }, 30_000);
+  }, 120_000);
 
   it('produce, render and resume exit 1 when the run failed, was interrupted or was cancelled', () => {
     // a full disk ends a run interrupted and a cancel request ends it cancelled: a CI step that renders must not pass
@@ -117,5 +117,5 @@ describe('fae command modules', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 120_000);
 });

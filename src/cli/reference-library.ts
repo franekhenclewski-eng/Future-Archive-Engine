@@ -2,7 +2,8 @@
  * Master reference library (docs/REFERENCE_LIBRARY.md).
  *
  *   npx tsx src/cli/reference-library.ts status                       consistency and coverage
- *   npx tsx src/cli/reference-library.ts check <lookref run dir>      compare a run with the recorded references
+ *   npx tsx src/cli/reference-library.ts check <lookref run dir>      compare a run with the recorded references:
+ *        CHANGED, or "not measured" when the run lacks a region of the reference, exits 1
  *   npx tsx src/cli/reference-library.ts record <lookref run dir> --change "why" [--ids a,b] [--image docs/…jpg]
  *        record a run as the new reference of the lookref entries it rendered: bumps each changed entry's version
  *        (minor when only the measurements change, major when the scene's configuration changed) with a history entry
@@ -49,15 +50,15 @@ function main() {
   const report = readRun(runDir);
   const project = path.basename(path.dirname(path.dirname(path.resolve(runDir))));
   const entries = lib.entries.filter((e) => e.kind === 'lookref' && e.testbed === project && report.shots[e.shot] && (!opt('ids') || opt('ids')!.split(',').includes(e.id)));
+  if (!entries.length) throw new Error(`no reference scene of ${project} is in ${runDir}${opt('ids') ? ` (--ids ${opt('ids')})` : ''}`);
   if (cmd === 'check') {
     let bad = 0;
     for (const e of entries) {
       const dev = compareToReference(e.reference?.metrics, metricsFromLookref(report, e.shot));
       const fails = dev.filter((d) => !d.ok);
       bad += fails.length;
-      console.log(
-        `${e.id.padEnd(22)} ${fails.length ? 'CHANGED' : dev.length ? 'matches' : 'no reference'}${fails.map((d) => `\n   ${d.renderer} ${d.region} ${d.metric}: ${d.reference} → ${d.now} (limit ${d.limit})`).join('')}`,
-      );
+      const state = fails.some((d) => d.now !== null) ? 'CHANGED' : fails.length ? 'not measured' : dev.length ? 'matches' : 'no reference';
+      console.log(`${e.id.padEnd(22)} ${state}${fails.map((d) => `\n   ${d.renderer} ${d.region} ${d.metric}: ${d.reference} → ${d.now ?? 'not measured'} (limit ${d.limit})`).join('')}`);
     }
     process.exitCode = bad ? 1 : 0;
     return;

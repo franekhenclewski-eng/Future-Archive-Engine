@@ -6,7 +6,7 @@
 import { hashOf } from '../canonical.js';
 import { Registry, parseRef, refOf, type ComponentMeta } from './manifest.js';
 import { artifactFingerprint, artifactKey, type ArtifactRecord, type Domain } from '../generation/artifact.js';
-import { LIGHTING_RIGS, type LightingRig } from './lighting.js';
+import { LIGHTING_RIGS, type LightingRig, type RigLight } from './lighting.js';
 import { resolveAmbientOcclusion } from './occlusion.js';
 import { MATERIAL_PRESETS, type PbrPreset } from './materials.js';
 import { ATMOSPHERE_PROFILES, type AtmosphereProfile } from './atmosphere.js';
@@ -14,6 +14,7 @@ import { CAMERA_PROFILES, type CameraProfile } from './camera.js';
 import { GRADE_PROFILES, type GradeProfile } from './grade.js';
 import { FALLOFF_MODELS, type FalloffModel } from './falloff.js';
 import { BLOOM_CLAMPS, type BloomClamp } from './bloom-clamp.js';
+import { rigOutsideRoom, type StagedShot } from './rooms.js';
 
 export * from './manifest.js';
 export * from './color.js';
@@ -25,8 +26,9 @@ export * from './grade.js';
 export * from './occlusion.js';
 export * from './falloff.js';
 export * from './bloom-clamp.js';
+export * from './rooms.js';
 
-export const LOOK_LIBRARY_VERSION = '1.1.0';
+export const LOOK_LIBRARY_VERSION = '1.2.0';
 
 /** A look preset: one lighting rig, atmosphere, camera and grade that belong together. */
 export interface LookPreset extends ComponentMeta {
@@ -79,6 +81,59 @@ for (const l of [...LOOK_PRESETS]) {
     description: `${l.description} 1.1.0: calibrated bloom (grade ${g11}).`,
     dependencies: l.dependencies.map((d) => (d === l.grade ? g11 : d)),
     grade: g11,
+  });
+}
+
+/**
+ * 1.1.0: the rigs whose 1.0.0 put a light outside the rooms of the library (rooms.ts) for a subject in the middle of
+ * the lowest and narrowest one, the 3 m high and 3.2 m wide corridor, seen along it: those lights stand nearer. The
+ * illuminance at the aim point is the same by construction; the cone is wider and the source smaller in proportion, so
+ * the lit circle at the subject and the softness of the shadow stay. What changes is the falloff (a nearer light favours
+ * the head over the feet and the figure over the room) and, for two keys, the elevation. 1.0.0 stays published
+ * unchanged. The rims of backlight-rim are the exception: they stood inside the corridor, but 2.2 m to the side of a
+ * figure seen from an angle, so a figure 1.4 m from a wall lost one in Cycles (testbed-cinematic-reference S08).
+ * They are here and not in lighting.ts because that file is part of the browser runtime, whose bundle hash is in the key
+ * of every Three.js shot: a new rig must not render every film again.
+ */
+const NEARER_RIGS: Array<{ id: string; why: string; lights: Record<number, Partial<RigLight>> }> = [
+  {
+    id: 'laboratory',
+    why: 'key and rim below a 3 m ceiling (key 3.19 → 2.81 m, rim 3.07 → 2.78 m).',
+    lights: { 0: { distance: 1.9, angle: 52, radius: 0.24 }, 2: { distance: 2.5, angle: 29, radius: 0.07 } },
+  },
+  { id: 'industrial', why: 'key below the ceiling (4.74 → 2.81 m).', lights: { 0: { elevation: 50, distance: 1.9, angle: 53, radius: 0.02 } } },
+  { id: 'emergency', why: 'key below the ceiling (4.17 → 2.74 m); above it, Cycles never lit the figure red.', lights: { 0: { elevation: 60, distance: 1.6, angle: 58, radius: 0.03 } } },
+  { id: 'warm-interior', why: 'rim below a 3 m ceiling (3.28 → 2.76 m).', lights: { 2: { distance: 2.2, angle: 32, radius: 0.06 } } },
+  {
+    id: 'high-contrast',
+    why: 'key below a 3 m ceiling and inside a 3.2 m wide room (3.36 → 2.38 m high, 2.77 → 1.42 m to the side).',
+    lights: { 0: { distance: 1.8, angle: 46, radius: 0.01 } },
+  },
+  { id: 'low-key', why: 'key inside a 3.2 m wide room (2.34 → 1.40 m to the side); outside, Cycles never lit the figure with it.', lights: { 0: { distance: 1.5, angle: 44, radius: 0.036 } } },
+  {
+    id: 'backlight-rim',
+    why: 'rims 1.5 instead of 2.6 m from the subject, for a figure near a wall.',
+    lights: { 0: { distance: 1.7, angle: 35.5, radius: 0.028 }, 1: { distance: 1.7, angle: 35.5, radius: 0.028 } },
+  },
+];
+for (const { id, why, lights } of NEARER_RIGS) {
+  const old = LIGHTING_RIGS.find((r) => r.id === id && r.version === '1.0.0')!;
+  LIGHTING_RIGS.push({ ...old, version: '1.1.0', description: `${old.description} 1.1.0: ${why}`, lights: old.lights.map((l, i) => ({ ...l, ...lights[i] })) });
+}
+
+/**
+ * 1.2.0: every preset whose rig has a 1.1.0 (its lights inside every room of the library) is its 1.1.0 pointing at
+ * that rig; nothing else changes. 1.0.0 and 1.1.0 stay published unchanged.
+ */
+for (const l of LOOK_PRESETS.filter((p) => p.version === '1.1.0')) {
+  const r11 = l.lighting.replace(/@1\.0\.0$/, '@1.1.0');
+  if (r11 === l.lighting || !LIGHTING_RIGS.some((r) => refOf(r) === r11)) continue;
+  LOOK_PRESETS.push({
+    ...l,
+    version: '1.2.0',
+    description: `${l.description} 1.2.0: rig lights inside the room (rig ${r11}).`,
+    dependencies: l.dependencies.map((d) => (d === l.lighting ? r11 : d)),
+    lighting: r11,
   });
 }
 
@@ -236,11 +291,7 @@ export function resolveLook(production?: LookSelection, shot?: LookSelection, en
 }
 
 /** Validator messages for a look selection (errors block; warnings inform). */
-export function lookIssues(
-  projectId: string,
-  production?: LookSelection,
-  shots: Array<{ id: string; look?: LookSelection; environment?: { template: string } }> = [],
-): { errors: string[]; warnings: string[] } {
+export function lookIssues(projectId: string, production?: LookSelection, shots: Array<{ id: string; look?: LookSelection } & StagedShot> = []): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
   const archive = /^archive-\d+/.test(projectId);
@@ -280,6 +331,20 @@ export function lookIssues(
   };
   check('production', production);
   for (const s of shots) check(`shot ${s.id}`, s.look, production);
+  // a shadow-casting rig light outside the set's room: Cycles blocks it, Three.js does not (rooms.ts)
+  for (const s of shots) {
+    let look: ResolvedLook | undefined;
+    try {
+      look = resolveLook(production, s.look, s.environment?.template);
+    } catch {
+      continue; // an unknown reference, reported above
+    }
+    const out = look?.lighting ? rigOutsideRoom(look.lighting, look.subject, s) : [];
+    if (out.length)
+      warnings.push(
+        `shot ${s.id}: ${refOf(look!.lighting!)} puts ${out.map((o) => `its ${o.role} light ${o.by.toFixed(2)} m ${o.side}`).join(' and ')} of ${s.environment!.template}: Cycles blocks it, Three.js does not (use a newer version of the rig, or move the subject or the camera)`,
+      );
+  }
   // per-shot in-scattering (D4): experimental, validated against Cycles per shot
   if (production?.inscatter !== undefined) errors.push('production: look.inscatter is a per-shot choice (decision D4); set it on the shots that need it');
   for (const s of shots) {

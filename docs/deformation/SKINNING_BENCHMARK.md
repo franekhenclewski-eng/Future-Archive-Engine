@@ -13,12 +13,17 @@ Blender itself deforms, per-joint volume and time. Nothing here changes producti
   volume change, the per-joint volume change, and timings).
 - Reference for C10: each body's unproportioned reference as Blender deformed it (the production C10 reference).
 
+Recorded with skinning 1.0.0 (Part III). With 2.0.0 the DQS positions differ from these by at most 0.023 mm and from
+Blender's by 0.0021 to 0.0227 mm on the three e2e bodies, and no C10 check of the mirror changes on them for the variants
+measured again (LBS, DQS, the 0.5 hybrid, DQS with the Part IV default stack): [ADR-016](adr/ADR-016-skinning.md),
+amendment.
+
 ## Variants
 
 | variant | what it is |
 | --- | --- |
 | `linear` | linear blend skinning (LBS) over all weights (up to 9 per vertex), normalised as Blender normalises them |
-| `dual-quaternion` | Blender's "preserve volume" dual quaternion skinning (DQS), with its scale path, over all weights |
+| `dual-quaternion` | dual quaternion skinning (DQS) over all weights, as Blender's "preserve volume" option, scale and shear included |
 | `hybrid-0.5` | per vertex 0.5 × LBS + 0.5 × DQS |
 | `hybrid-by-part` | DQS everywhere, LBS on hands and feet (`hybridByPart: {hand.*: 0, foot.*: 0}`) |
 | `…+correctives` | the variant followed by the default stack, `tension-relax` then `skin-contact` |

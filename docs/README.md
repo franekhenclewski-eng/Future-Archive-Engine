@@ -158,7 +158,7 @@ prefix (for example "S1-D1" or "internal Stage 1 decision D1"); a bare D or O nu
 | S2-D1 … S2-D8 | internal Stage 2 owner decisions, carried out as recommended | [character-system/STAGE2_ACCEPTANCE_CHECKLIST.md](character-system/STAGE2_ACCEPTANCE_CHECKLIST.md#decisions) |
 | S2P3-O1 … S2P3-O4 | internal Stage 2 Part III owner questions | [character-system/STAGE2_PART3_ROADMAP.md](character-system/STAGE2_PART3_ROADMAP.md) |
 | S2-O5 | skinning across renderers (internal Stage 2 Part IV) | [character-system/SKINNING_STRATEGY_O5.md](character-system/SKINNING_STRATEGY_O5.md) |
-| P6-O1 … P6-O3 | Stage III Part VI owner decisions, open (owner): GPL encoders and HEVC; derived files, tags and a committed catalogue for the protected productions; the default frame retention at final quality | [engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md); [production/README.md](production/README.md#open-owner-decisions) |
+| P6-O1 … P6-O3 | Stage III Part VI owner decisions: GPL encoders and HEVC (P6-O1, open (owner)); derived files, tags and a committed catalogue for the protected productions (P6-O2, taken 2026-12-22 by the session under the owner's instruction); the default frame retention at final quality (P6-O3, open (owner)) | [engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md); [production/README.md](production/README.md#open-owner-decisions) |
 | Security O1 … O8 | public-repository owner actions | [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md#owner-actions) |
 
 Numbered work items and criteria keep their own documents: S3-1 … S3-9 in

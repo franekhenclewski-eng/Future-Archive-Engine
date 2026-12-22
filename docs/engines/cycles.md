@@ -87,7 +87,9 @@ dependency in a copy and checks that the key changes (and that parity-only modul
 Work files: `output/<id>/cycles/<quality>/<shot>/` (`scene.json`, `set.glb`, `frames/`, `report.json`).
 
 `fae validate` lists shots that ask for Cycles but would get Three.js (steps 1 and 3). `fae estimate <id>` predicts
-render time and disk per shot (`src/pipeline/estimate.ts`, measurements in `config/render-benchmarks.json`).
+render time and disk per shot (`src/pipeline/estimate.ts`, measurements in `config/render-benchmarks.json`); each Cycles
+row there names the Blender versions its times and sizes were measured on, and the estimate says where one is not the
+production version.
 
 ## Configuration
 
@@ -166,8 +168,9 @@ docs/character-visual/07-production-integration.md.
   frames Blender finished are recorded and flushed, and the frame it was drawing is not recorded as failed.
 - A Blender ends with the process that started it, also when that process is killed with SIGKILL (`kill -9`, the
   OOM killer) and runs no exit handler. On Linux `runBlender` starts Blender through util-linux
-  `setpriv --pdeathsig KILL`, which sets the parent-death signal and then executes Blender in its place (same pid,
-  arguments and environment), so the kernel kills Blender when the thread that started it ends. Without `setpriv`
+  `setpriv --pdeathsig KILL` and a shell line: the first sets the parent-death signal, the second ends when the
+  starting process is already gone and otherwise executes Blender in its place (same pid, arguments and environment),
+  so the kernel kills Blender when the thread that started it ends. Without `setpriv`
   (another system, or a `setpriv` without `--pdeathsig`) Blender is started directly, as before, and an orphan ends
   only at its next write to the closed output pipe (X19 run R2: 7–10 s, one unrecorded frame that the resume
   discarded).
@@ -218,7 +221,8 @@ docs/character-visual/07-production-integration.md.
   pid 1, and one frame it wrote that no record names; measured with the production Blender on a draft contract, a
   `kill -9` of the process that ran `render_contract.py` left Blender alive 1346 ms and one unrecorded frame before,
   at most 5 ms and none after, with the same pictures for the frames both drew. Without `setpriv` Blender is started
-  as before.
+  as before. Since 2026-12-22 (BL-2) the started shell also ends when the process that asked for it is already gone, and
+  the character-detail commands start Blender through `runBlender` too (BL-3).
   Rendered pixels, the Blender-side sources (`cyclesSourceHash`) and the cache key are unchanged.
 - 0.8.4 — X19 follow-up (O3). Contract unchanged. A Cycles shot's result says how many frame files it deleted when it
   prepared its frames (`frameSet.discarded`: unrecorded, damaged, or of other inputs; an orphaned Blender's frame after

@@ -121,8 +121,10 @@ WP11): activation of `frames.persist`, second attempt".
   renders frames 7 and 8 directly; the PNG sha256 values must be equal. Two shots of the cinematic reference testbed
   with time-dependent content (S05: alarm lights of the emergency-alert look; S11: particles of the industrial-dust look),
   at draft and at final (AO, depth of field, environment reflections, grain). Run on 2026-12-17 with Chromium
-  158.0.8127.36 and ANGLE SwiftShader (Vulkan 1.3.0, Subzero): every pair equal. Draft and final are therefore marked
-  resume-capable; preview and high are not (the gate was not run for them).
+  158.0.8127.36 and ANGLE SwiftShader (Vulkan 1.3.0, Subzero): every pair equal. Draft and final were therefore marked
+  resume-capable; preview and high were not (the gate was not run for them).
+  *Amendment (2026-12-22):* the gate draws all four tiers and passed at preview and high too, so every tier is
+  resume-capable. See "Amendment (2026-12-22): preview and high resume mid-shot".
 - **Overlap canary** on every Three.js frame-level resume: the last recorded frame before the first frame to render is
   rendered again in the fresh session and compared with its record. On a match the shot continues; on a mismatch every
   kept frame is discarded, the log says `seek-nondeterministic S05 f0063`, the shot is loaded again and rendered from
@@ -320,8 +322,9 @@ frame that the render deletes while it is read counts as damaged, not as an erro
   an AVX-512 CPU (the frames are the same). §8.1 stays PARTIAL for draft, preview, high and final. Evidence, gates and
   what would let a tier pass: "Amendment (2026-12-20, WP11): activation of `frames.persist`" below.
   *Amendment (2026-12-21, WP11):* the check was run again on render 2.6.1 and passed at every tier: `frames.persist` is
-  `png` for draft, preview, high and final, and §8.1 is PASS for all four. Preview and high still cannot resume
-  mid-shot. See "Amendment (2026-12-21, WP11): activation of `frames.persist`, second attempt" below.
+  `png` for draft, preview, high and final, and §8.1 is PASS for all four. Preview and high still could not resume
+  mid-shot (they can since 2026-12-22, last amendment). See "Amendment (2026-12-21, WP11): activation of
+  `frames.persist`, second attempt" below.
 - Kept Three.js frames cost disk: the plan's probe measured about 0.5 MB a frame at 360×640 and 0.6 to 1.1 MB at
   540×960 (RGBA), about 3.6 MB at 1080×1920. Admission against free disk and `reserveMB` is the scheduler's.
 - A Cycles render whose run is aborted stops before the scene build, before Blender starts and after it ends; Blender
@@ -617,3 +620,34 @@ expected on other machines too, but that was not measured. High and final overhe
 No whole film was rendered with kept frames for this amendment. The seek-determinism gate at preview and high was not
 run. Scenario G and the QC-verdict-stability gate were not run again on render 2.6.1; the encode-equivalence,
 render-stage-parity, shot-render-frames and frame-seek-determinism gates passed at `a52000f` (36 of 36 tests).
+
+**A comparison with CI changes the browser too** (recorded 2026-12-22). The frames of this ADR were drawn by Chromium
+158.0.8127.36, the build a cloud session's image holds in the place of Playwright 1.63.0's own revision 1243; CI
+downloads that revision, 153.0.8010.12 ([DEPENDENCIES.md](../../DEPENDENCIES.md), "Upgrades deliberately not taken").
+A byte difference between frames of this machine and frames of CI can therefore come from the browser as well as from
+the CPU, and a record of such a comparison names both. A frame set never mixes them: its key holds the Chromium version
+and the WebGL renderer.
+
+## Amendment (2026-12-22): preview and high resume mid-shot
+
+`FRAME_RESUME_CAPABLE.threejs` is `true` at every tier. The seek-determinism gate
+(`tests/frame-seek-determinism.test.ts`) now draws draft, preview, high and final on every run of the file, in CI's
+`integration-render` too, so a tier cannot stay marked without its proof.
+
+Run on 2026-12-22 in the heavy lane (`testbed-cinematic-reference` S05 and S11, frames 7 and 8 drawn after a fresh load
+against the same frames of an uninterrupted render, SHA-256 of the PNG; Chromium 158.0.8127.36, SwiftShader):
+
+| Tier | S05 f7, f8 | S11 f7, f8 | Result |
+|---|---|---|---|
+| draft | `dbfb2daafedb`, `3015bfda9c8d` | `998ee9cc5799`, `3dd63ae84308` | equal (350 s, load about 25) |
+| preview | `e5bcde977356`, `6459439a61cc` | `3958939f3bc2`, `3b73dfbd831d` | equal (446 s, load about 40) |
+| high | `45d87c46dc08`, `cb7e21a5a7c2` | `b9d3a0aa6bfe`, `3e6320d416ff` | equal (213 s, load about 18) |
+
+Final was not proven again on that machine that day: with other work at a load of 40 to 50 its test ran into its 900 s
+limit. Its proof is the runs of 2026-12-17 and 2026-12-21 above, and CI's runs of 2026-12-22 (`7248dfe`, its own
+Chromium), which passed at draft and final. In the same run the first attempt at high ended when the system's
+out-of-memory killer took its browser; the run in the table was made later, alone in the lane.
+
+A shot interrupted part-way at preview or high now resumes from its last recorded frame, behind the overlap canary, as at
+draft and final, and `render --shot S --frames a-b` works there. The refusal, the log line and preflight's text for a
+tier that is not capable stay for a tier added later without the gate. No shot key and no frame key changes.

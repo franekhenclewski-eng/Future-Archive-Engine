@@ -354,7 +354,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "low-key-mystery@1.1.0"
+        "preset": "low-key-mystery@1.2.0"
       }
     },
     {
@@ -424,7 +424,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "emergency-alert@1.1.0"
+        "preset": "emergency-alert@1.2.0"
       }
     },
     {
@@ -680,7 +680,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "rim-silhouette@1.1.0"
+        "preset": "rim-silhouette@1.2.0"
       }
     },
     {
@@ -890,7 +890,7 @@
         "backend": "threejs"
       },
       "look": {
-        "preset": "industrial-dust@1.1.0"
+        "preset": "industrial-dust@1.2.0"
       }
     },
     {

@@ -214,7 +214,7 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
   ([ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md)). *Proposed* in addition for the global scope: a perceptual
   regression check on golden stills per set in CI (listed as open in [ROADMAP.md](ROADMAP.md)); every
   Three.js–Cycles difference closed, or accepted by the owner, per scene.
-- **Main risks.** Measured Three.js–Cycles differences (S05 key, S08 dense media, S10 sky dome, S12 fill;
+- **Main risks.** Measured Three.js–Cycles differences (S08 dense media, S10 sky dome, S12 fill;
   [ACCEPTANCE_GATE.md](ACCEPTANCE_GATE.md) A). CPU-only rendering at about 3 s per frame at final quality
   ([ROADMAP.md](ROADMAP.md)). Each Three.js upgrade can change shading and needs a look-dev comparison
   ([DEPENDENCIES.md](DEPENDENCIES.md)).
@@ -366,7 +366,8 @@ standard; stage 9 orchestrates the whole pipeline) and are *proposed*. Resource-
     branch since, and recorded in the CHANGELOG's work package 11 entry: X14 (the renderer record on Blender 5.0.1),
     X17 (one character preparation per run), X18 (architecture guards) and the X20 draft (architecture overview,
     generated map, cross-stage acceptance record). Frame persistence is on at every tier since 2026-12-21 (work package
-    11's activation, ADR-037); the other new opt-ins stay off by default; owner decisions P6-O1 to P6-O3 are open
+    11's activation, ADR-037); the other new opt-ins stay off by default; owner decisions P6-O1 and P6-O3 are open,
+    P6-O2 was taken on 2026-12-22 as recommended
     ([engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md)). Open: X19 (scenario evidence), X20
     at the final head, and the rest of work package 11 (version 0.17.0, close-out; its gates ran and frame persistence
     is activated).

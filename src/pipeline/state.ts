@@ -78,11 +78,15 @@ export interface PipelineState {
   stages: Record<string, { status: string; key?: string; at: string; detail?: string }>;
 }
 
+/**
+ * The working state of `id`, under the id it is read by: the file of a production renamed since (`retitle --rename`)
+ * still names the old one, and saveState would write there.
+ */
 export function loadState(id: string): PipelineState {
   const f = outDir(id).state;
   if (!fs.existsSync(f)) return { project: id, shots: {}, stages: {} };
   try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
+    return { ...JSON.parse(fs.readFileSync(f, 'utf8')), project: id };
   } catch (e) {
     // a damaged state names its file (JSON.parse alone says only "Unexpected end of JSON input")
     throw new Error(`${f}: ${(e as Error).message}`, { cause: e });

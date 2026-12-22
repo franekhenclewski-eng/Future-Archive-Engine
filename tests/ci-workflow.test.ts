@@ -34,9 +34,12 @@ import { describe, expect, it } from 'vitest';
  * - ci.yml integration-render: every Chromium-gated test file runs once, after the Chromium and flite checks;
  *   pipeline-run, render-stage-parity and continuity-runtime each in a vitest run of its own, the other files
  *   together at most two at a time (`--maxWorkers`); every run is made (`|| rc=1`), the skip check reads every run's
- *   JSON report and the step fails at the end (`exit "$rc"`); the job's limit is at least 75 minutes
+ *   JSON report and the step fails at the end (`exit "$rc"`); the job's limit is at least 90 minutes
  *   (docs/TESTING.md); the skip check, run with node as the step writes it on reports in a temporary folder, prints
  *   every report and fails on a skipped or todo test, or no passed test, in any of them, the first included;
+ * - an artifact of a public repository can be downloaded by any signed-in GitHub user, so an upload names reports, logs
+ *   and stills as files (`.json`, `.jsonl`, `.md`, `.png`); anything else (a film, a package, a directory) is uploaded
+ *   only under exactly `if: github.event.repository.private`;
  * - Dependabot updates npm and the action pins, each grouped.
  */
 
@@ -349,7 +352,24 @@ function coverage(w: Workflow): string[] {
   return out;
 }
 
-const RULES = { coverage, pins, checkoutCredentials, permissions, triggers, expressions };
+/**
+ * Uploads anyone may download: a path of an upload-artifact step that is not a report, a log or a still by its file name
+ * (a film, a directory, a whole tree), unless the step runs only in a private repository. A path in `!` form only
+ * excludes files.
+ */
+function publicUploads(w: Workflow): string[] {
+  const out: string[] = [];
+  for (const j of w.jobs)
+    for (const s of j.steps) {
+      if (!stepGet(s, 'uses')?.value.startsWith('actions/upload-artifact@') || stepGet(s, 'if')?.value === PRIVATE_ONLY) continue;
+      const paths = uploadPaths(w, s);
+      if (!paths.length) out.push(`${at(w, s.line)}: an upload without a path`);
+      for (const p of paths) if (!p.startsWith('!') && !/\/[^/]+\.(json|jsonl|md|png)$/.test(p)) out.push(`${at(w, s.line)}: uploads ${p} from a repository that may be public`);
+    }
+  return out;
+}
+
+const RULES = { coverage, pins, checkoutCredentials, permissions, triggers, expressions, publicUploads };
 const violations = (w: Workflow): string[] => Object.values(RULES).flatMap((r) => r(w));
 
 /**
@@ -515,9 +535,9 @@ const VALIDATE = [
 const UPLOAD = [
   `      - uses: actions/upload-artifact@${SHA} # v4`,
   '        with:',
-  '          name: draft-film-${{ inputs.project }}',
+  '          name: draft-report-${{ inputs.project }}',
   '          path: |',
-  '            output/${{ inputs.project }}/qc/',
+  '            output/${{ inputs.project }}/qc/report.json',
 ];
 function wf(steps: string[], o: { on?: string[]; permissions?: string[]; job?: string[] } = {}): Workflow {
   const text = [
@@ -606,7 +626,7 @@ describe('CI workflow rules: negative controls', () => {
   });
 
   it('an input in an action input (with: name / path: block) is accepted only after a validating step of the same job', () => {
-    // as ci.yml's draft-film: validated first, then used in the artifact name and a path: | block (not a script)
+    // validated first, then used in the artifact name and a path: | block (not a script)
     expect(failing(wf([...CHECKOUT, ...VALIDATE, ...UPLOAD]))).toEqual([]);
     // not validated
     expect(failing(wf([...CHECKOUT, ...UPLOAD]))).toEqual([expect.stringContaining('inputs.project used outside env:/if:'), expect.stringContaining('inputs.project used outside env:/if:')]);
@@ -621,9 +641,9 @@ describe('CI workflow rules: negative controls', () => {
     // a use in a step that runs after a failure runs after a failed validation too
     expect(failing(wf([...CHECKOUT, ...VALIDATE, UPLOAD[0], '        if: always()', ...UPLOAD.slice(1)]))).toHaveLength(2);
     // the whole inputs context is not covered by the validation of one input
-    expect(failing(wf([...CHECKOUT, ...VALIDATE, `      - uses: actions/upload-artifact@${SHA}`, '        with:', '          name: ${{ toJSON(inputs) }}']))).toEqual([
-      expect.stringContaining('inputs as a whole or by index'),
-    ]);
+    expect(
+      failing(wf([...CHECKOUT, ...VALIDATE, `      - uses: actions/upload-artifact@${SHA}`, '        with:', '          name: ${{ toJSON(inputs) }}', '          path: output/*/qc/report.json'])),
+    ).toEqual([expect.stringContaining('inputs as a whole or by index')]);
   });
 
   it('untrusted event data in an action input is reported; in env: and if: it is accepted', () => {
@@ -635,6 +655,32 @@ describe('CI workflow rules: negative controls', () => {
         wf([...CHECKOUT, '      - if: ${{ github.event.pull_request.draft == false }}', '        env:', '          TITLE: ${{ github.event.pull_request.title }}', '        run: echo "$TITLE"']),
       ),
     ).toEqual([]);
+  });
+
+  // The draft-film job uploaded `output/<id>/final/*.mp4` and the whole QC directory as an artifact of a public repository.
+  it('an upload of a film, a directory or an unnamed file type is reported, unless it runs only in a private repository', () => {
+    const upload = (paths: string[], cond?: string) => [
+      `      - uses: actions/upload-artifact@${SHA} # v4`,
+      ...(cond ? [`        if: ${cond}`] : []),
+      '        with:',
+      '          name: x',
+      '          path: |',
+      ...paths.map((p) => `            ${p}`),
+    ];
+    const reports = ['output/*/qc/report.json', 'output/*/qc/report.md', 'output/a/stills/*.png', 'output/a/logs/*.jsonl'];
+    expect(failing(wf([...CHECKOUT, ...upload(reports)]))).toEqual([]);
+    for (const p of ['output/a/final/*.mp4', 'output/a/final/film.mp4', 'output/a/qc/', 'output/a/qc', 'output/a/**', 'output/a/final/a.master.mov', 'output/*'])
+      expect(failing(wf([...CHECKOUT, ...upload([...reports, p])])), p).toEqual([expect.stringContaining(`uploads ${p} from a repository that may be public`)]);
+    expect(failing(wf([...CHECKOUT, ...upload(['output/a/final/*.mp4'], PRIVATE_ONLY)]))).toEqual([]);
+    for (const cond of ['always()', `${PRIVATE_ONLY} || always()`, `!${PRIVATE_ONLY}`]) expect(failing(wf([...CHECKOUT, ...upload(['output/a/final/*.mp4'], cond)])), cond).toHaveLength(1);
+    // the job as it was
+    const text = ci.L.join('\n');
+    const before = text.replace(
+      /(--quality draft --narration flite\n)( +- name: QC report, also of a failed run\n)/,
+      (_, run: string, next: string) => `${run}${upload(['output/x/final/*.mp4', 'output/x/qc/']).join('\n')}\n${next}`,
+    );
+    expect(before).not.toBe(text);
+    expect(publicUploads(parseWorkflow(ci.file, before))).toHaveLength(2);
   });
 
   it('the dependency gate after npm ci in static-and-unit, or through npm run, is reported', () => {
@@ -766,7 +812,7 @@ const chromiumGated = (): string[] =>
  * Chromium-gated files that need more than CI has, and run locally only (docs/TESTING.md): Blender and its assets
  * (character-sequence-blender, in the Blender lane), or more time than integration-render has room for
  * (scenario-g-recovery: three draft film runs, two of them interrupted and resumed, and two renders of one shot; 10 to
- * 13 minutes locally, and the job's 75 minutes are sized for its present runs)
+ * 13 minutes locally, and the job's limit is sized for its present runs)
  */
 const CHROMIUM_CI_EXCLUDED = ['tests/character-sequence-blender.test.ts', 'tests/scenario-g-recovery.test.ts'];
 
@@ -907,9 +953,17 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     expect(lines.filter((l) => /^rc=/.test(l))).toEqual(['rc=0']);
     for (const run of runs) expect(run).toMatch(/ \|\| rc=1$/);
     expect(lines.at(-1)).toBe('exit "$rc"');
-    // the job's limit holds a runner 3.0x as slow as the fastest seen, with one heavy test running to its limit
-    // (docs/TESTING.md)
-    expect(Number(job.entries.find((e) => e.key === 'timeout-minutes')?.value)).toBeGreaterThanOrEqual(75);
+    // the job's limit holds a runner 3.0x as slow as the fastest seen, with pipeline-run and render-stage-parity
+    // running to their own limits (docs/TESTING.md): with the seek gate at four tiers that is about 82 minutes, and 75
+    // no longer held even one of them. The minutes behind it stand there only: the workflow's comment kept two old
+    // figures when the gate grew from two tiers to four
+    const limit = job.entries.find((e) => e.key === 'timeout-minutes')!;
+    expect(Number(limit.value)).toBeGreaterThanOrEqual(90);
+    const why = ci.L.slice(job.line, limit.line)
+      .filter((l) => /^\s*#/.test(l))
+      .join('\n');
+    expect(why).toContain('docs/TESTING.md');
+    expect(why).not.toMatch(/\d+ ?min|about \d+/);
     // after the runtime bundle is built, in the job that installs Chromium
     const at_ = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
     expect(at_(/npx playwright install --with-deps chromium/)).toBeGreaterThan(-1);

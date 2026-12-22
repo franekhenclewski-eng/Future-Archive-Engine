@@ -411,21 +411,25 @@ export interface ColorcheckReport {
 /** One entry of `reference-library check` output. */
 export interface ReferenceCheckEntry {
   id: string;
-  state: 'matches' | 'changed' | 'no-reference';
-  deviations: Array<{ renderer: string; region: string; metric: string; reference: number; now: number; limit: number }>;
+  state: 'matches' | 'changed' | 'not-measured' | 'no-reference';
+  /** `now` null: the run has no measurement of the region */
+  deviations: Array<{ renderer: string; region: string; metric: string; reference: number; now: number | null; limit: number }>;
 }
+
+const REFERENCE_STATES: Readonly<Record<string, ReferenceCheckEntry['state']>> = { CHANGED: 'changed', matches: 'matches', 'not measured': 'not-measured', 'no reference': 'no-reference' };
 
 /** Parse the output of `reference-library check` (src/cli/reference-library.ts): one line per entry, one indented line per deviation. */
 export function parseReferenceCheck(output: string): ReferenceCheckEntry[] {
   const out: ReferenceCheckEntry[] = [];
   for (const line of output.split('\n')) {
-    const head = /^(\S+)\s+(CHANGED|matches|no reference)\s*$/.exec(line);
+    const head = /^(\S+)\s+(CHANGED|matches|not measured|no reference)\s*$/.exec(line);
     if (head) {
-      out.push({ id: head[1], state: head[2] === 'CHANGED' ? 'changed' : head[2] === 'matches' ? 'matches' : 'no-reference', deviations: [] });
+      out.push({ id: head[1], state: REFERENCE_STATES[head[2]], deviations: [] });
       continue;
     }
-    const dev = /^\s+(threejs|cycles) (\w+) (luminance|deltaE): (\S+) → (\S+) \(limit (\S+)\)\s*$/.exec(line);
-    if (dev && out.length) out.at(-1)!.deviations.push({ renderer: dev[1], region: dev[2], metric: dev[3], reference: Number(dev[4]), now: Number(dev[5]), limit: Number(dev[6]) });
+    const dev = /^\s+(threejs|cycles) (\w+) (luminance|deltaE): (\S+) → (not measured|\S+) \(limit (\S+)\)\s*$/.exec(line);
+    if (dev && out.length)
+      out.at(-1)!.deviations.push({ renderer: dev[1], region: dev[2], metric: dev[3], reference: Number(dev[4]), now: dev[5] === 'not measured' ? null : Number(dev[5]), limit: Number(dev[6]) });
   }
   return out;
 }
@@ -634,7 +638,7 @@ function measure(m: PropertyMeasure, runs: StepRun[], coverage: readonly Coverag
         // a scene whose recorded reference has none of these regions checked nothing for this property: not a pass
         if (cov?.regions && !m.regions.some((r) => cov.regions!.includes(r))) continue;
         const devs = e.deviations.filter((d) => (m.regions as string[]).includes(d.region) && (m.metrics as string[]).includes(d.metric));
-        if (e.state === 'changed' && devs.length) for (const d of devs) values.push({ at: `${e.id} ${d.renderer} ${d.region} ${d.metric}`, value: d.now, status: 'changed' });
+        if (devs.length) for (const d of devs) values.push({ at: `${e.id} ${d.renderer} ${d.region} ${d.metric}`, value: d.now, status: d.now === null ? 'not-run' : 'changed' });
         else values.push({ at: `${e.id}${cov ? ` (${cov.shot})` : ''}`, value: null, status: 'pass' });
       }
       return result(label, values, values.length ? { limit } : { limit, note: 'no recorded reference was checked for this property' });
@@ -700,8 +704,11 @@ export function stepSummary(run: StepRun): StepSummary {
     if (run.output === undefined) return { ...base, status: 'not-run', detail: [run.error ?? 'did not run'] };
     const entries = parseReferenceCheck(run.output);
     const changed = entries.filter((e) => e.state === 'changed');
-    if (changed.length)
-      return { ...base, status: 'failed', detail: changed.map((e) => `${e.id} CHANGED: ${e.deviations.map((d) => `${d.renderer} ${d.region} ${d.metric} ${d.reference} → ${d.now}`).join('; ')}`) };
+    const unmeasured = entries.filter((e) => e.state === 'not-measured');
+    const describe = (e: ReferenceCheckEntry) =>
+      `${e.id} ${e.state === 'changed' ? 'CHANGED' : 'not measured'}: ${e.deviations.map((d) => `${d.renderer} ${d.region} ${d.metric} ${d.reference} → ${d.now ?? 'not measured'}`).join('; ')}`;
+    if (changed.length) return { ...base, status: 'failed', detail: [...changed, ...unmeasured].map(describe) };
+    if (unmeasured.length) return { ...base, status: 'incomplete', detail: unmeasured.map(describe) };
     if (run.exitCode !== 0) return { ...base, status: 'incomplete', detail: [...exitNote, 'no CHANGED entry was printed: the check did not finish'] };
     if (!entries.length) return { ...base, status: 'incomplete', detail: ['no reference entry was checked'] };
     return { ...base, status: 'ok', detail: [`${entries.filter((e) => e.state === 'matches').length} match, ${entries.filter((e) => e.state === 'no-reference').length} without a reference`] };
@@ -754,6 +761,12 @@ export function summarise(runs: StepRun[], opts: { properties?: readonly Rendere
 // ---------------------------------------------------------------------------------------------------------------
 // Output
 
+/** One cell of a markdown table: a pipe or a line break in a detail would split the row. */
+const cell = (v: unknown) =>
+  String(v ?? '')
+    .replaceAll('|', '\\|')
+    .replace(/\r?\n/g, '<br>');
+
 const fmt = (v: number | null) => (v === null ? '' : Number.isInteger(v) ? String(v) : v.toFixed(3));
 
 /** summary.md: the steps, the verdict, one row per property and the cost table. */
@@ -768,7 +781,7 @@ export function summaryMarkdown(s: Summary, head: { runId: string; mode: SuiteMo
   L.push('## Steps', '', '| Step | Tool | Testbed | Run | Reused | Exit | Seconds | Load before → after | Status |', '|---|---|---|---|---|---|---|---|---|');
   for (const x of s.steps)
     L.push(
-      `| ${x.id} | ${x.tool} | ${x.project ?? ''} | ${x.dir ?? ''} | ${x.reused ? 'yes' : 'no'} | ${x.exitCode ?? ''} | ${x.seconds ?? ''} | ${x.load ? `${x.load.before.join(' ')} → ${x.load.after.join(' ')}` : ''} | ${x.status}${x.detail.length ? `: ${x.detail.join('; ')}` : ''} |`,
+      `| ${x.id} | ${x.tool} | ${cell(x.project)} | ${cell(x.dir)} | ${x.reused ? 'yes' : 'no'} | ${x.exitCode ?? ''} | ${x.seconds ?? ''} | ${x.load ? `${x.load.before.join(' ')} → ${x.load.after.join(' ')}` : ''} | ${x.status}${x.detail.length ? `: ${cell(x.detail.join('; '))}` : ''} |`,
     );
   L.push('', '## Properties (brief §4.4)', '');
   L.push(
@@ -783,12 +796,14 @@ export function summaryMarkdown(s: Summary, head: { runId: string; mode: SuiteMo
         return `${m.label}${m.limit ? ` [${m.limit}]` : ''}: ${m.status === 'test' ? m.note : vals.length ? vals.join('; ') : m.status.toUpperCase()}${m.status !== 'test' && m.note && !vals.length ? ` (${m.note})` : ''}`;
       })
       .join('<br>');
-    L.push(`| ${r.name} | ${r.class} | ${r.status} | ${measures || '—'} | ${[r.cause, r.reason, r.note].filter(Boolean).join(' — ')} ([doc](${r.doc})) |`);
+    L.push(`| ${r.name} | ${r.class} | ${r.status} | ${cell(measures) || '—'} | ${cell([r.cause, r.reason, r.note].filter(Boolean).join(' — '))} ([doc](${r.doc})) |`);
   }
   if (s.cost.length) {
     L.push('', '## Cost (baseline)', '', '| Shot | Three.js frame ms | next ms | RSS MB | Cycles build s | frame s | next s | peak RSS MB |', '|---|---|---|---|---|---|---|---|');
     for (const c of s.cost)
-      L.push(`| ${c.shot} | ${c.threejsFrameMs} | ${c.threejsNextFrameMs} | ${c.threejsRssMb} | ${c.cyclesBuildS} | ${c.cyclesFrameS} | ${c.cyclesNextFrameS ?? ''} | ${c.cyclesPeakRssMb ?? ''} |`);
+      L.push(
+        `| ${cell(c.shot)} | ${c.threejsFrameMs} | ${c.threejsNextFrameMs} | ${c.threejsRssMb} | ${c.cyclesBuildS} | ${c.cyclesFrameS} | ${c.cyclesNextFrameS ?? ''} | ${c.cyclesPeakRssMb ?? ''} |`,
+      );
   }
   return L.join('\n') + '\n';
 }
@@ -871,4 +886,19 @@ export function benchVariants<T extends TierKnobs>(tier: T): Record<string, T> {
   const out: Record<string, T> = { base, envMap: { ...base, envMap: true }, ao: { ...base, ao: true }, dof: { ...base, dof: true }, all: { ...base, ao: true, dof: true, envMap: true } };
   for (const [k, values] of Object.entries(KNOB_VALUES) as Array<[keyof typeof KNOB_VALUES, readonly number[]]>) for (const v of values) if (v !== tier[k]) out[`${k}=${v}`] = { ...base, [k]: v };
   return out;
+}
+
+/** The times bench-render renders each shot at, in seconds; the first is left out of the timing (shader compile). */
+export const BENCH_TIMES: readonly number[] = Object.freeze([1, 1.2, 1.4]);
+
+/**
+ * The three times of a shot of `frames` rendered frames: BENCH_TIMES when the shot is long enough for them, else a
+ * third, two thirds and the end of it. Always three different frames: past its end a shot repeats its last frame, and
+ * timing that twice measures one frame, not two. A shot with fewer than three frames is refused.
+ */
+export function benchTimes(shot: string, frames: number, fps: number): number[] {
+  const last = frames - 1;
+  if (last < BENCH_TIMES.length - 1) throw new Error(`${shot} has ${frames} frame(s); bench-render needs ${BENCH_TIMES.length} different ones`);
+  if (Math.round(BENCH_TIMES[BENCH_TIMES.length - 1] * fps) <= last) return [...BENCH_TIMES];
+  return BENCH_TIMES.map((_, i) => Math.floor((last * (i + 1)) / BENCH_TIMES.length) / fps);
 }

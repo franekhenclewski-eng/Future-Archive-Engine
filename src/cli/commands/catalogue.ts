@@ -218,7 +218,7 @@ function list(args: ParsedArgs): void {
   const withVersions = all.filter((c) => c.catalogue?.entries.length);
   for (const c of all.filter((x) => x.error)) console.log(`${c.id}: ${c.error}`);
   for (const c of withVersions) {
-    console.log(`${c.id}${c.local ? '  (local catalogue: a protected production keeps it out of git)' : ''}`);
+    console.log(`${c.id}${c.local ? '  (local catalogue: a protected production commits only its approved finals)' : ''}`);
     for (const e of c.catalogue!.entries) console.log(`  ${versionLine(e)}`);
   }
   const none = all.length - withVersions.length - all.filter((x) => x.error).length;
@@ -270,7 +270,7 @@ export const command: CliCommand = {
         return;
       }
       if (json) return out(cat);
-      console.log(`${id}: ${cat.entries.length} version(s), next v${cat.nextVersion}${localCatalogue(id) ? ' (local catalogue: kept out of git)' : ''}`);
+      console.log(`${id}: ${cat.entries.length} version(s), next v${cat.nextVersion}${localCatalogue(id) ? ' (local catalogue: only its approved finals are committed)' : ''}`);
       for (const e of cat.entries) console.log(`  ${versionLine(e)}`);
       return;
     }

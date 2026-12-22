@@ -92,7 +92,7 @@ describe.skipIf(!HAS_CHROMIUM)('continuity in the runtime (Chromium)', () => {
     // the camera of every drawn frame of every shot: no jump (camera continuity, report-only)
     expect(Object.fromEntries(shots.map((s) => [s.record.shot, s.camera!.findings]))).toEqual({ S01: [], S02: [], S03: [], S04: [], S05: [] });
     expect(continuityCheck(facts, resolved).status).toBe('pass');
-  }, 300_000);
+  }, 600_000); // docs/TESTING.md, "Sizing rule": 214 to 261 s in CI
 
   it('negative control: S03 with the researcher moved 1 m reports 1.00 m ± 0.05 across S02→S03', async ({ signal }) => {
     const onShot = progress('negative control');

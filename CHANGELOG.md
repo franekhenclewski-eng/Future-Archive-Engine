@@ -8,6 +8,136 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Part VI close-out: records, versions and clean-up
+
+- **`fae retitle --rename` moves a production whole or not at all.** It wrote `production.json` outside the record lock
+  and left a catalogue with paths under the old id. It now takes the run lock and the record lock, and refuses, with
+  nothing moved, a production that has catalogue versions or a run in progress, also a run started with another
+  `FAE_OUTPUT_DIR`. A step that fails (a full disk, a move to another file system) is undone with those before it. After
+  a kill, which undoes nothing, the same command finishes the rename. The next run of a renamed production keeps its
+  working state in `output/<new id>`: `state.json` still named the old id, and was written to that directory again.
+- **Ctrl-C ends a run in order, also while it is busy.** `npm run fae` (and `physics`, `deformation`, `motion`, `detail`)
+  started the `tsx` command, which kills its child about 60 ms after a signal the child has not confirmed: a runner that
+  was hashing a film ended with nothing recorded, and the next command had to find that out. The scripts now start
+  `node --import tsx`.
+- **A version directory holds everything a run records.** `characters.json`, the run's character record, is copied into
+  it, and the ProRes editing master (`delivery.outputs: master-prores@1.0.0`) is linked, checked and recorded as the
+  output `master`; before, the next compose replaced the only copy. A master that does not match its film is recorded
+  as missing, and the film is registered all the same.
+  The run's records in it name no local directory: the reason a shot fell back from Cycles listed the Blenders tried,
+  which can be in a home directory, and it went into the version, its delivery package and the committed catalogue.
+- **The QC report names its film as records do, and no local directory anywhere** (W27). It held the absolute path of the
+  run, and `fae deliver` of a production without catalogue versions compared it, so a production moved with its output
+  directory could not be delivered; what a check said of a file (the continuity resolution, for one) still named the old
+  place in the package made after the move. Reports made before still work.
+- **`fae clean <id> frames` frees the Cycles frames of a shot that no longer asks for Cycles.** They were kept for good
+  as a recovery point no render uses; `fae frames` and the preflight name them as stale. What the shot asks for
+  decides: a session without Cycles, or a shot that fell back to Three.js, loses nothing.
+- **What a delivery that crashed leaves is cleaned.** A package or outbox directory still being built goes with the next
+  run or `fae clean`, once its writer has ended; an outbox directory no send records goes with
+  `fae clean <id> outbox --yes`.
+- **An approved final of ARCHIVE 001–003 is recorded in git** (P6-O2). Approving one also writes its catalogue entry to
+  `projects/<id>/catalogue.json`; every other version of theirs stays in the untracked local catalogue. `fae catalogue`
+  reads both, and where they differ it keeps what either records: every delivery, with the receipt or confirmation that
+  is further. No ARCHIVE film was approved here.
+- Cleanup: the directory lock tests "another boot" in one place (Graphify C14); no behaviour change.
+- **A lock goes with a renamed directory in every variant** (Graphify P23-1): `withDirLock` took `movedTo` and ignored
+  it, so a run that renamed the directory it locked would have left the lock there. No command used it that way.
+
+### Part VI close-out: media, CI and Blender processes
+
+- **An interrupted shot resumes at preview and high too** (KF-2). The seek-determinism gate now draws every quality tier
+  and passed at preview and high, so a shot interrupted at those tiers continues from its last kept frame instead of
+  rendering again from frame 0, and `render --shot S --frames a-b` works there.
+- **Preflight checks the outputs the spec asks for** (ENC-2). A production with `delivery.outputs:
+  master-prores@1.0.0` ran without a word about a missing `prores_ks` encoder or `mov` muxer, and its disk plan left the
+  master out. Preflight now reads the outputs from the spec: the missing encoder is a warning that names the
+  `master-skipped` downgrade the run will take, and the disk plan counts the master per frame (1.05 MB, above the
+  28.4 and 29.4 MB/s measured on a 1080x1920 30 fps testbed film; the flat 30 MB/s bound was wrong at another frame
+  rate).
+- **A Blender whose starter is killed while it starts ends too** (BL-2). `setpriv --pdeathsig` set after the parent had
+  already died never fired. The started shell now ends when its parent is not the process that asked for it.
+- **The character-detail commands start Blender through `runBlender`** (BL-3), as every other command does, so it ends
+  with them; `src/cli/detail.ts` used `spawnSync`.
+- **The Blender gates cover every Blender test** (BL-4). Four gated files were neither in the Blender validation nor in
+  `verify` step F7, so a branch could change the code they test, skip them and pass. Both lists now hold them, F7
+  watches the pipeline stages they run, and a test finds the gated files by their use of `findBlender`, however the
+  skip is written.
+- **No CI job uploads a film to the public repository** (OD-6). The manual `draft-film` job uploads its QC report only,
+  and a workflow rule refuses an upload of anything but reports, logs and stills named as files outside a private
+  repository.
+- **CI's `integration-render` job has 90 minutes** instead of 75 (KF-2): with the seek gate at four quality tiers, a
+  runner three times as slow as the fastest seen would have reached the old limit when one heavy test ran to its own.
+  The first test of `tests/continuity-runtime.test.ts` has 600 s instead of 300: it took up to 261 s in CI. The measured
+  times are in `docs/TESTING.md`, "Sizing rule".
+- **An unhandled promise fails a test** (DF7): `tests/floating-promises.test.ts` uses TypeScript's own checker. It
+  found one, in `character e2e-failures`, whose failure ended as an unhandled rejection. It reads every value a statement
+  leaves unused (branches of `?:`, `&&`, `||`, `??`, unions, arrays), and a `.catch` or `.then` counts only with a
+  handler.
+- **`fae engines` prints DISABLED only for an engine `config/engines.json` can switch**, and the activation report names
+  the variable whose value it refuses (W2).
+- **The visual QC map names the character checks** (RQ-4): `character-contract` and `continuity` for missing assets,
+  character appearance and identity changes.
+- `docs/DEPENDENCIES.md` and ADR-037 name the browser that draws in a cloud session (Chromium 158.0.8127.36) and in CI
+  (153.0.8010.12): a byte comparison of the two changes both the browser and the CPU.
+
+### Part VI close-out: looks, rigs and measurements
+
+- **Rig lights stay inside the room** (V006). Seven rigs of 1.0.0 placed a light above a ceiling or behind a wall or a
+  door of the library's sets. Cycles shadows it there, Three.js does not, so the emergency key lit the figure red in one
+  renderer and not at all in the other. New versions `emergency`, `industrial`, `laboratory`, `high-contrast`,
+  `low-key`, `warm-interior` and `backlight-rim` 1.1.0 give the same light on the subject from nearer; the looks that
+  use them have a 1.2.0. Published versions are unchanged, so no film moves. On the reference scenes the figure's
+  luminance, Cycles over Three.js, goes from 0.43 to 0.99 (S04), 0.37 to 0.80 (S05) and 0.47 to 0.73 (S11); S08 gets its
+  second outline back in Cycles, but its gap grows (1.64 to 2.54). All of it is the steam, which only Cycles lights: in
+  clear air the same shot is at 0.93.
+- **`fae validate` warns about a rig light outside the room** of its subject, with the distance and the side
+  (`src/core/look/rooms.ts`).
+- **The reference check never passes a region the run did not measure** (W29): a missing region or renderer is "not
+  measured" and fails the check, a run that holds no scene of the library is refused, and the comparison summary escapes
+  its cells.
+- **`fae estimate` compares the Blender a cost was measured on with the production one** (W33) and says so when they
+  differ; the Cycles frame and MP4 sizes are still those of 4.5.17.
+- **`bench-render` times three different frames of every shot**: shots shorter than 1.4 s timed the same frame twice.
+- **`character-sequence` refuses** an option without a value, an unknown option and a repeated one (CF12).
+- **A rig export is checked against its schema when it is read**; a broken file, or one that is cut off, is refused with
+  its path. The Blender side writes `rig.json` last and whole, so an export that stops leaves none.
+- Documentation: ambient occlusion (GTAO) is on at the high and final tiers, not at final only
+  (`README.md`, `docs/COLOR_MANAGEMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/RENDERER_COMPATIBILITY.md`).
+
+### Tests: the machine they run on no longer decides the result
+
+- **The general time limit of a test is 120 s** instead of 60 s. It guards against a hang; on a machine that also
+  rendered it stopped two tests that take a fraction of it alone.
+- **A test run started from a git hook leaves the repository alone.** Such a run gets `GIT_DIR`, and the `git init` of a
+  test in its temporary directory then wrote `core.worktree` into the configuration of this repository.
+  `vitest.config.ts` takes git's location variables out before the test workers start.
+
+### CI: a package mirror that hangs no longer fails the run
+
+- The run of `main` after pull request 22 failed without testing anything: `apt-get` hung for the six minutes its step
+  has. The four jobs that need ffmpeg now install it with `scripts/ci-packages.sh`, which downloads in up to three
+  attempts of at most 100 s each (the normal run takes 16 to 48 s in all) and then installs from the downloaded files.
+  It also prints what it waits for. The Chromium download has a limit of its own.
+
+### Deformation engine 0.5.0: skinning 2.0.0
+
+- **The skinning functions of the deformation engine are written again from the published method**, independent of any
+  other implementation (`src/engines/deformation/skinning.ts`, `math.ts`; Kavan et al. 2008, with the rotation of a bone
+  from its polar decomposition; the inverse of a bone matrix from the cross products of its rows). The engine is
+  validation only: no film, approval or production cache key changes.
+- Positions move by at most 0.023 mm. Against Blender's positions, 14 of the 16 rig exports are within 0.01 mm; the other
+  two are at 0.0121 and 0.0227 mm, where Blender's own linear and dual quaternion results differ by as much on vertices
+  with one influence (ADR-016, amendment, per body).
+- C10 in the mirror: no check changes (DQS alone 326, default stack 379 of 384). C5 in the Part II gate: 89 of 91 instead
+  of 90 of 91. The e2e-03 `reach` collar is one vertex from its limit and fails again; with the old code it failed as
+  well in 11 of 12 runs with the bones moved by up to 0.001 mm (docs/deformation/PART2_INTEGRATION.md).
+- Contract 2.0.0: the exported type `BoneDualQuaternions` has other fields; `motion` and `character-detail` depend on
+  `^2.0.0`. `quatFromMat4Blender` and `orthogonalizeKeepY` are gone; they were not exported from the engine's entry.
+- Tests: new `tests/deformation-skinning.test.ts` (35). The two press-apart tests of `tests/deformation-contact4.test.ts`
+  count triangle pairs deeper than 0.01 mm: on their mirror-symmetric fixture a part of the raw pairs only graze and
+  appear or vanish with the last bit of a position, with the old skinning too.
+
 ### Queue and run options: leftovers of the deep review of pull request 7
 
 - **`fae queue run` names the jobs it cannot settle.** A job recorded running by a queue runner of another PID namespace

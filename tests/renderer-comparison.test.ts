@@ -18,6 +18,7 @@ import {
   RENDERER_PROPERTIES,
   SUITE_TOOLS,
   TOOL_SCRIPTS,
+  benchTimes,
   benchVariants,
   expectedShots,
   identifyRun,
@@ -333,6 +334,25 @@ describe('summarise: the tools own verdicts, folded per property', () => {
     expect(row(s, 'color-management').status).toBe('pass'); // only luminance changed, not ΔE
   });
 
+  it('a scene the run did not measure leaves the suite incomplete, and its properties not-run', () => {
+    const output = ['metal-glass            not measured', '   cycles reflective luminance: 0.2 → not measured (limit 0.05)', 'emergency-smoke        matches', ''].join('\n');
+    const s = summarise(quickRuns({ 'reference-check': { output, exitCode: 1 } }), { coverage: COVERAGE });
+    expect(s.verdict.exitCode).toBe(2);
+    expect(s.verdict.incomplete).toEqual(['reference-check: metal-glass not measured: cycles reflective luminance 0.2 → not measured']);
+    expect(row(s, 'reflections').status).toBe('not-run');
+    expect(row(s, 'lighting').status).toBe('pass');
+    // next to a scene that did change, the failure outranks it and both are named
+    const both = summarise(
+      quickRuns({
+        'reference-check': { output: output.replace('emergency-smoke        matches', 'emergency-smoke        CHANGED\n   threejs figure luminance: 0.1 → 0.3 (limit 0.05)'), exitCode: 1 },
+      }),
+    );
+    expect(both.verdict.failures).toEqual([
+      'reference-check: emergency-smoke CHANGED: threejs figure luminance 0.1 → 0.3',
+      'reference-check: metal-glass not measured: cycles reflective luminance 0.2 → not measured',
+    ]);
+  });
+
   it('a scene whose recorded reference has none of the regions of a property is no pass for it', () => {
     // metal-glass (S03) has no character: its reference records frame and reflective only (testbeds/reference-library.json)
     const coverage: CoverageEntry[] = [
@@ -402,6 +422,20 @@ describe('summary output', () => {
     for (const name of BRIEF_PROPERTIES) expect(md).toContain(`| ${name} |`);
     expect(md).toMatch(/\| Geometry \| must-match \| not-run \|/);
     expect(md).toMatch(/\| Hair \| not-compared \| not-compared \|/);
+  });
+
+  it('a pipe or a line break in a detail stays inside its table cell', () => {
+    const s = summarise(quickRuns({ baseline: { report: undefined, error: 'spawn failed: a | b\nsecond line' } }));
+    const md = summaryMarkdown(s, { runId: 'r1', mode: 'quick', commit: null });
+    const line = md.split('\n').find((l) => l.startsWith('| baseline |'))!;
+    expect(line).toMatch(/\| not-run: spawn failed: a \\\| b<br>second line \|$/);
+    // every row of a table has the cells its header has
+    let columns = 0;
+    for (const l of md.split('\n')) {
+      const n = l.startsWith('|') ? l.split(/(?<!\\)\|/).length : 0;
+      if (n && columns) expect(n, l).toBe(columns);
+      columns = n;
+    }
   });
 
   it('the history lines hold run ids and verdicts, no local paths', () => {
@@ -499,6 +533,18 @@ describe('bench-render effect variants (brief §4.5)', () => {
       // the published tier is never changed by building its variants
       expect(QUALITY[q]).toBe(tier);
     }
+  });
+
+  it('times three different frames of a shot of any length, and refuses one that has fewer', () => {
+    // the frame a still is taken at (engines/render/host/stills.ts)
+    const framesOf = (n: number, fps: number) => benchTimes('S01', n, fps).map((t) => Math.min(Math.round(t * fps), n - 1));
+    // a shot of 1.4 s and one frame keeps the times of every earlier measurement
+    expect(benchTimes('S01', 43, 30)).toEqual([1, 1.2, 1.4]);
+    expect(framesOf(43, 30)).toEqual([30, 36, 42]);
+    // 1.2 s (the cinematic reference): 1.2 and 1.4 s were both its last frame
+    expect(framesOf(36, 30)).toEqual([11, 23, 35]);
+    for (const fps of [24, 25, 30, 60]) for (let n = 3; n <= 3 * fps; n++) expect(new Set(framesOf(n, fps)).size, `${n} frames at ${fps}`).toBe(3);
+    for (const n of [0, 1, 2]) expect(() => benchTimes('S01', n, 30)).toThrow(`S01 has ${n} frame(s); bench-render needs 3 different ones`);
   });
 });
 

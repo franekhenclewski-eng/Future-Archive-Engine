@@ -104,10 +104,14 @@ when its owner has ended:
 | `.<name>.<pid>-<hex>.fae-tmp` (atomic writes) | the process | its pid is gone (the name has no boot: a pid that another process has taken since keeps the file) |
 | `.<name>.<pid>-<bootId>-<hex>.fae-tmp` (record writes) | the process on that boot | its pid is gone on this boot; on another boot, once the file is 10 minutes old |
 | `<shot>.mp4.partial.mp4`, `final/<id>[.q].partial.mp4` | a run (no tag) | always (only runs write them, and the lock holds) |
+| `delivery/.v<NNNN>-….tmp-<pid>-<bootId>-<hex>/`, `outbox/v<NNNN>-….tmp-<pid>-<bootId>-<hex>/` (a delivery being staged) | the process on that boot | as a record write (the name carried only the pid before 2026-12-22: its pid is gone) |
 
-Partial MP4s are looked for only in `shots/<q>/` and `final/`; `delivery/` is never swept (deliver takes no run lock);
-published version directories are never entered. Unknown names stay. The sweep never fails the run: it logs what it
-removed and warns about what it could not.
+Partial MP4s are looked for only in `shots/<q>/` and `final/`; published version directories and delivery packages are
+never entered. Unknown names stay. The sweep never fails the run: it logs what it removed and warns about what it could
+not.
+
+*Amendment (2026-12-22, close-out DEL-7):* the row of a delivery being staged is new. `delivery/` was not swept at all,
+and such a directory, with its copy of the film, stayed until it was removed by hand.
 
 ### `fae clean` (clean.ts, cli/commands/clean.ts)
 
@@ -123,8 +127,11 @@ them. Temporary files are always swept. The invariants, enforced in `planClean` 
 2. A pinned version (approved, or delivered at least once) is never removed.
 3. Unpinned draft, preview and high versions keep the newest 5 per quality (`pruneVersionBytes`, as `register` does);
    finals are never pruned.
-4. A stale frame set (a recorded input differs, or the spec no longer has the shot), and frame files no manifest
-   records, are always removable.
+4. A stale frame set (a recorded input differs, the spec no longer has the shot, or the shot no longer asks for Cycles
+   and the set is a Cycles one), and frame files no manifest records, are always removable. The backend compared is the
+   one the shot asks for (`render.backend`, else `backends.default`), not the one that would draw it now: a session
+   without Cycles makes no Cycles set stale, and the Three.js set of a Cycles shot (which its fallback may have made)
+   stays. *(The backend: 2026-12-22, close-out RES-6; before, such a set was kept as a recovery point for good.)*
 5. Each category prints the bytes it frees; `--dry-run` removes nothing.
 
 `shots` removes intermediates of shots the spec no longer has, unrecorded files and files that fail verification.
@@ -134,7 +141,12 @@ cannot be told from an orphan without it. `outbox` removes the staging `v<NNNN>-
 does not have, and of a version whose latest outbox send to that target is confirmed as retrieved (`automated` or
 `user-confirmed`); a staging whose send is not recorded yet (a send in progress) or not confirmed stays. A staging of
 one send, `v<NNNN>-<target>-<6 hex>/` (`fae deliver --transport=outbox`, ADR-041), belongs to the send whose
-`location.path` names it: it also goes once that send is confirmed, and a directory no send records stays.
+`location.path` names it: it also goes once that send is confirmed.
+
+*Amendment (2026-12-22, close-out DEL-7):* `fae deliver` takes the run lock (see Consequences), so while `clean` holds
+it no send is in progress: a staging directory no send records was left by a delivery that stopped between staging and
+the catalogue record. It is listed and removed with `--yes`, as an orphan version directory is: its files may have been
+sent by hand, so it does not go unasked. Before, it stayed whatever was asked.
 
 ### Render report (journal.ts, runner.ts)
 
@@ -187,7 +199,8 @@ every ARCHIVE output, verdict and default.
   run lock at once and is refused while a run is in progress (`src/pipeline/deliver.ts`); `catalogue verify` and
   `catalogue backfill` (but not its `--dry-run`) take it too (`underRunLock` in `src/cli/commands/catalogue.ts`), and
   the preview and poster are derived in the `register` stage of a run, which holds the lock. The sentences above
-  describe the code when this record was written.
+  describe the code when this record was written; the staging rule that followed from them changed on 2026-12-22 (see
+  "`fae clean`").
 - Tests: `tests/scheduler.test.ts` (admission and sampling), `tests/render-stage.test.ts` (the stage's disk check, the
   kept-frame plan, the job and stage peaks), `tests/disk-full.test.ts` (ENOSPC in a fake executor, in a stage, in an
   atomic write, and from ffmpeg's message: never retried, run `interrupted`), `tests/clean.test.ts` (the five

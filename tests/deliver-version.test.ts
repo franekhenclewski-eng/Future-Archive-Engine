@@ -198,7 +198,7 @@ describe('deliver by version: the package', () => {
   // the GitHub artifact transport uploads qc-report.json, also from a public repository.
   it("holds a QC report that names the film as the package does and no local directory (the version's and the package's)", async () => {
     root = scratch('fae-dv-');
-    // the report as the QC stage writes it in qc/ (summarize + writeReport): the film and the previews by absolute paths
+    // the report as the QC stage writes it in qc/ (summarize + writeReport), from absolute paths
     const qcDir = path.join(outDir(ID).base, 'qc-of-the-run');
     fs.mkdirSync(qcDir, { recursive: true });
     const film = path.join(outDir(ID).final, `${ID}.high.mp4`);
@@ -212,8 +212,8 @@ describe('deliver by version: the package', () => {
       { id: 'continuity', title: 'Continuity', status: 'pass' as const, detail: 'resolution: 2 shot(s) of continuity.json merged', data: { resolution, films: [film] } },
     ];
     writeReport(summarize(f.fx.spec, film, checks, previews), qcDir);
-    expect(readJson(path.join(qcDir, 'report.json')).checks[1].data.resolution.file).toBe(resolution.file);
-    expect(readJson(path.join(qcDir, 'report.json')).file).toBe(film);
+    expect(readJson(path.join(qcDir, 'report.json')).checks[1].data.resolution.file).toBe(`$FAE_OUTPUT_DIR/${ID}/qc-of-the-run/continuity.json`);
+    expect(readJson(path.join(qcDir, 'report.json')).file).toBe(`$FAE_OUTPUT_DIR/${ID}/final/${ID}.high.mp4`);
     await register(f, 'high', { qcDir });
     const r = await deliverVersion(ID, { version: 1 });
     const name = `${ID}-v0001-high.mp4`;

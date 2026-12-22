@@ -7,8 +7,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadRenderConfig } from '../src/core/config.js';
 import { buildTimeline } from '../src/core/timeline.js';
+import { blenderForRole } from '../src/engines/cycles/index.js';
 import { QUALITY } from '../src/engines/render/index.js';
-import { diskLine, diskSummary, estimateFilm, type RenderBenchmarks } from '../src/pipeline/estimate.js';
+import { diskLine, diskSummary, estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
 import {
   DISK_BOUNDS,
   checkDisk,
@@ -60,6 +61,44 @@ describe('estimate disk figures', () => {
     expect(e.disk.basis).toBe('benchmark');
     expect(e.disk.bytes).toBeGreaterThanOrEqual(e.diskBytes!);
     expect(diskLine(e)).toBe(`${seconds.toFixed(0)} MB (benchmark)`);
+  });
+
+  it('names the figures that were measured on another Blender than the production role runs on', () => {
+    const production = blenderForRole('production').version;
+    const cycles = { ...spec, shots: spec.shots.map((s) => ({ ...s, render: { ...s.render, backend: 'cycles' as const } })) };
+    const cost = {
+      backend: 'cycles' as const,
+      quality: 'draft' as const,
+      secondsPerFrame: 5,
+      buildSeconds: 10,
+      pixels: 186_624,
+      samples: 8,
+      frameBytes: 200_000,
+      mp4BytesPerSecond: 200_000,
+      source: 't',
+    };
+    const assumed = (blender: { times: string; sizes: string }, quality: 'draft' | 'high' = 'draft') =>
+      estimateFilm(cycles, { quality, cyclesOn: true, bench: { ...unsized, costs: [{ ...cost, blender }] } }).assumptions.filter((a) => a.includes('Blender'));
+    expect(assumed({ times: production, sizes: production })).toEqual([]);
+    expect(assumed({ times: production, sizes: '4.5.17' })).toEqual([`Cycles draft sizes were measured on Blender 4.5.17; production runs on ${production}`]);
+    expect(assumed({ times: '4.5.17', sizes: production })).toEqual([`Cycles draft times were measured on Blender 4.5.17; production runs on ${production}`]);
+    // scaled to another profile: its times are used, its sizes are not
+    expect(assumed({ times: '4.5.17', sizes: '4.5.17' }, 'high')).toEqual([`Cycles draft times were measured on Blender 4.5.17; production runs on ${production}`]);
+    // a Three.js film uses no Cycles figure
+    expect(estimateFilm(spec, { quality: 'draft', cyclesOn: false, bench: loadBenchmarks() }).assumptions).toEqual([]);
+  });
+
+  it('the recorded Cycles costs name their Blender; one without it is refused', () => {
+    const rows = loadBenchmarks().costs.filter((c) => c.backend === 'cycles');
+    expect(rows.map((c) => c.blender)).toEqual(rows.map(() => ({ times: expect.stringMatching(/^\d+\.\d+\.\d+$/), sizes: expect.stringMatching(/^\d+\.\d+\.\d+$/) })));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-benchmarks-'));
+    try {
+      const { blender: _b, ...row } = rows[0];
+      fs.writeFileSync(path.join(dir, 'render-benchmarks.json'), JSON.stringify({ ...unsized, costs: [row] }));
+      expect(() => loadBenchmarks(dir)).toThrow(/names the Blender versions/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('bounds every shot MP4 measured on this machine (scaling by the pixel count would not)', () => {

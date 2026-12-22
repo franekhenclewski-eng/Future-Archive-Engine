@@ -295,7 +295,7 @@ What the map shows *(measured: map, `stageDependencies`)*:
 | TypeScript ↔ Blender Python | request and result files; the four cross-language formats; six Python edges | `tests/data-formats.test.ts`, `PYTHON_EDGES` in `tests/architecture-production.test.ts`, the Blender tests that run where Blender is installed | CI has no Blender: the real generation and Cycles steps are local only; W11, W12, W28 |
 | production ↔ validation | nothing, by design, but one gated `import()` | manifest activation (ADR-048); the production-closure test with its negative controls; the five production flags `false` (`tests/engine-contracts.test.ts`) | activation of any Stage III engine (ADR-048, "The activation path") |
 | run ↔ render backend | `ShotRenderRequest`, capabilities, job needs | `tests/render-backends.test.ts` (a third backend through the unedited stage) | every backend still receives its scene from the Three.js runtime (ADR-046) |
-| tracked records ↔ `output/` | `projects/<id>/production.json` (approvals, history) and, for a non-protected production, its catalogue; everything else in `output/`, which does not survive the container | `.gitignore` (`output/`); the catalogue's record locking (ADR-040) | the committed catalogue of a protected production (owner decision P6-O2) |
+| tracked records ↔ `output/` | `projects/<id>/production.json` (approvals, history) and its catalogue (of a protected production, the approved finals); everything else in `output/`, which does not survive the container | `.gitignore` (`output/`); the catalogue's record locking (ADR-040) | a protected production commits only its approved finals (P6-O2, decided 2026-12-22); its other versions go with `output/` |
 | the repository ↔ the outside | delivery packages | the transports' refusals (ADR-041) | the film in a public Actions artifact: BLOCKED (public repository) until the owner decides |
 
 *(read: the tests and ADRs named; judgement: the "Open" column)*
@@ -340,23 +340,25 @@ The register is the list; at this draft, by status *(read: [CROSS_STAGE_WEAKNESS
 - **Deferred on purpose, each with its reason, risk and remaining work** (DF1–DF10): the four motion generations
   (W13, DF1), the split of the character engine (W10, W17, DF2), the harness move out of `src/pipeline` (W4, DF3), one
   verdict vocabulary (W9, DF4), Stage III results in the artefact record (W14, DF5), shared vector helpers (W15, DF6),
-  type-aware linting (DF7), the command-line seam (W16, DF8), scene contract 2.0 (DF9), a shared Python package (W11,
-  DF10).
+  the command-line seam (W16, DF8), scene contract 2.0 (DF9), a shared Python package (W11, DF10). Type-aware linting
+  (DF7) is done for unhandled promises, by a test and without a linter (`1a6d38f`).
 - **Open at the head, with an owner:** generated-body reuse on the production path and the caches after it (W12, W23),
-  keys that depend on where the output directory is (W24), the story validator's `@prop` targets (W26), the QC report's
-  absolute film path (W27), non-strict new content keys (W19). The stop stages listed twice (W18) were fixed by the
-  Part VI clean-up (`6bf30c5`). Documents that contradict the code (W30) were open at this draft; the register marks
+  keys that depend on where the output directory is (W24), the story validator's `@prop` targets (W26), non-strict new
+  content keys (W19), the Cycles frame and MP4 sizes of the cost table, which are those of the Blender before the
+  production one and marked so (W33). The close-out fixed the QC report's absolute film path (W27, `7eeffe6`) and the
+  regions the reference check skipped (W29, `bd2e375`). The stop stages listed twice (W18) were fixed by the Part VI
+  clean-up (`6bf30c5`). Documents that contradict the code (W30) were open at this draft; the register marks
   W30, and the environment registry (W8), FIXED since 2026-12-20, after the WP11 merge (`2392be8`).
-- **Not yet reproduced** (each row says what would settle it): W20, W21, W22, W28, W29, W33.
+- **Not yet reproduced** (each row says what would settle it): W20, W21, W22, W28.
 - **Open findings that are defects, not architecture** (CF1–CF16), among them the H1 temporal instability of the
   default deformation stack (CF1) and C5's garment checks (CF2), both isolated from production.
 
 ## Known risks and unresolved dependencies
 
 - **Owner decisions** (recorded under these ids by WP11): P6-O1, GPL encoders used as separate executables and HEVC
-  (refused until decided; ADR-039, ADR-042); P6-O2, the committed catalogue of a protected production (the local
-  catalogue is used until decided; ADR-040); P6-O3, the default frame retention for final quality (the WP11 activation
-  value; ADR-037 describes the retention modes, `frames.retain` in `config/render.json`).
+  (refused until decided; ADR-039, ADR-042); P6-O3, the default frame retention for final quality (the WP11 activation
+  value; ADR-037 describes the retention modes, `frames.retain` in `config/render.json`). P6-O2, the committed catalogue
+  of a protected production, was taken on 2026-12-22 as recommended (ADR-040).
 - **Public repository:** a film in the `delivery` job's Actions artifact is BLOCKED (public repository) until the
   owner decides; only the manifest and the QC report are uploaded (ADR-041).
 - **H1:** the default corrective stack fails the temporal criterion on real animation (CF1); the deformation engine
@@ -382,7 +384,7 @@ In order (the register's deferred items, with what each needs first):
 4. Move the validation harnesses out of `src/pipeline` (DF3); the closure test already guarantees the boundary.
 5. A mapping layer for the verdict and severity vocabularies (DF4) once a cross-engine report consumes them.
 6. Stage III results in the shared artefact record (DF5), as the first step of any activation.
-7. Shared vector helpers for new code (DF6); type-aware linting, one rule first (DF7).
+7. Shared vector helpers for new code (DF6); a type-aware linter only when a second rule is wanted (DF7).
 8. Finish the command-line seam (DF8), one command per change.
 9. Scene contract 2.0 in physical units (DF9), when a second consumer needs it.
 10. A shared Python package for the Blender helpers (DF10), together with a Cycles adapter bump that re-keys anyway.

@@ -15,6 +15,9 @@
  *   - shadowPolicy: which lights cast shadows in BOTH renderers. "cast-shadow" = exactly the lights flagged
  *     castShadow (Three.js behaviour; the Cycles adapter follows the flag), "all" = every light in Cycles (the legacy
  *     adapter behaviour) and every rig light in Three.js.
+ *   - every light stands inside the room: a wall or ceiling between a shadow-casting light and the subject blocks it in
+ *     Cycles and not in Three.js, whose walls and ceilings cast no shadow. The newest version of every rig keeps
+ *     them inside the lowest and narrowest room for a subject in its middle (rooms.ts, index.ts NEARER_RIGS).
  * Rigs never change a production that does not name one in its spec.
  */
 import type { ComponentMeta } from './manifest.js';

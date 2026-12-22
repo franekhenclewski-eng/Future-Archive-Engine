@@ -87,7 +87,7 @@ Severity is the verified one. Status: **done** (in this repository, by the commi
 | 8 | CI | low | `actions/checkout` left the job token in `.git/config` while third-party install scripts ran | done: `persist-credentials: false` |
 | 9 | CI | low | Dispatch input used unvalidated in artifact paths | done: validated against an existing project id first |
 | 10 | CI | low | No secret scan, no vulnerability or signature gate | done: `secret-scan` job (gitleaks 8.30.1, checksum-pinned, `.gitleaks.toml`), `npm audit --omit=dev --audit-level=high`, `node scripts/audit-signatures.mjs` (`npm audit signatures`; a checksum-pinned npm 11.21.3 audits every package again only when npm 10 fails on the stale attestation response of npm/cli#10300: see the note below the table) |
-| 11 | CI | low | Draft films (scratch narration) and logs downloadable by anyone as artifacts; checked: no secrets in them | owner (O5) |
+| 11 | CI | low | Draft films (scratch narration) and logs downloadable by anyone as artifacts; checked: no secrets in them | done: the `draft-film` job uploads its QC report only since 2026-12-22, and a workflow rule refuses an upload of anything but reports, logs and stills named as files outside a private repository (`publicUploads` in `tests/ci-workflow.test.ts`); the earlier draft films have expired |
 | 12 | Supply chain | low | No Dependabot version updates (npm, actions) | done ([.github/dependabot.yml](../../.github/dependabot.yml)) |
 | 13 | Supply chain | medium | Speech models downloaded from Hugging Face's movable `main` revision with no hash check | done: Kokoro and Whisper pinned to a Hugging Face commit with a SHA-256 per file, every file hashed before each load (`src/integrations/models/manifest.ts`; `docs/engines/models.md`); test: `tests/models-pinning.test.ts` |
 | 14 | Supply chain | low | Licence checker misread parenthesised SPDX expressions; no gate on lockfile sources, integrity or new install scripts | done: `node scripts/deps-report.mjs --check` evaluates SPDX expressions and refuses lock entries outside the npm registry, without sha512 integrity, links and install scripts off its allow-list (`scripts/lib/deps-checks.mjs`, [DEPENDENCIES.md](../DEPENDENCIES.md)); CI runs it before `npm ci` |
@@ -266,11 +266,10 @@ the owner can tell whether they are set. Settings → Actions → General:
   pull requests".
 - Artifact and log retention: 7 days or less.
 
-**O5. Public artifacts.** Not done; two of the six draft films have expired. Checked on 2026-12-18: four
-`draft-film-archive-001-the-last-signal` artifacts (about 63 MB each) are still downloadable by any signed-in GitHub
-user; they expire between 2026-12-18 18:15 UTC and 2026-12-20 17:27 UTC. To remove them sooner: Actions → open the
-`ci` run that made the artifact → under **Artifacts**, click the bin icon next to it (a deleted artifact cannot be
-restored). If draft films should never be public, say so and the draft-film job will upload only its QC report.
+**O5. Public artifacts.** Done for the draft films. The `draft-film` job uploads its QC report only since 2026-12-22,
+and `tests/ci-workflow.test.ts` keeps it so. Read on 2026-12-22: the repository has 88 artifacts, all `draft-smoke`
+(draft stills and logs); every draft film has expired. Still the owner's: whether a film may ever be a public artifact.
+Until then none is, and the `delivery` job uploads the film from a private repository only.
 
 **O6. Account and apps.** The e-mail step is not in effect yet; the rest cannot be read from an agent session.
 - GitHub Settings → Emails: tick "Keep my email addresses private" and "Block command line pushes that expose my

@@ -20,7 +20,7 @@ import path from 'node:path';
 import { outDir } from '../../core/paths.js';
 import { storedPath, versionFileNames, versionTag } from '../catalogue.js';
 import { packageFiles } from '../deliver.js';
-import { fileSha256 } from '../production.js';
+import { fileSha256, tempTag } from '../production.js';
 import type { DeliveryTransport, Refusal, StagedFile, TransportTarget } from './types.js';
 
 /** publish_files takes at most 32 MiB a file. */
@@ -108,7 +108,7 @@ export const outbox: DeliveryTransport = {
     const limit = outbox.maxFileBytes(target);
     const dir = path.join(outDir(version.project).outbox, `${versionTag(version.version)}-${target}-${opts.suffix}`);
     if (fs.existsSync(dir)) throw new Error(`${storedPath(dir)} exists already: an outbox is never rewritten`);
-    const tmp = `${dir}.tmp-${process.pid}`;
+    const tmp = `${dir}.tmp-${tempTag()}`;
     fs.mkdirSync(tmp, { recursive: true });
     const files: StagedFile[] = [];
     const refused: Refusal[] = [];

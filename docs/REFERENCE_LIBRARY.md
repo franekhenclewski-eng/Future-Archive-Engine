@@ -64,6 +64,14 @@ Images are not stored in git beyond small sheets in `docs/reference-scenes/` (do
 reference is the run directory under `output/` that the measurements came from (rebuilt with `lookref` on any
 machine), the measurements themselves in the registry, and a committed sheet.
 
+### Four scenes at 2.0.0 (2026-12-22)
+
+`volumetric-corridor`, `emergency-smoke`, `rim-steam-metal` and `industrial` moved to the 1.2.0 looks, whose rigs stand
+inside the room ([REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)). Their references
+come from the runs `20261222-140809` and `20261222-142708` of `testbed-cinematic-reference` (preview, Blender 5.0.1,
+code of 57eaec7 with the four restaged looks) and the sheet
+[rigs-in-room.jpg](reference-scenes/rigs-in-room.jpg). The other eight stay at 1.1.0.
+
 ### First references (Part 4, library 1.0.0)
 
 | Kind | Run | Quality | Commit | Sheet |
