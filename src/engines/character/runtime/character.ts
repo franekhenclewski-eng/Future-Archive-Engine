@@ -594,6 +594,9 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     let lookWeight = 0;
     let expr = C.EXPRESSIONS[placement.expression ?? 'neutral'];
     const ik: Array<{ side: 'L' | 'R'; point: THREE.Vector3; w: number; reachTip: boolean }> = [];
+    // world reads of the posed body (shoulder, eyes): run after a pose probe of this frame, never on the previous
+    // frame's rig (the M5 rule: the controller is a pure function of t; tests/character-purity.test.ts)
+    const late: Array<() => void> = [];
     let lean = 0;
     // contact model 2 and 3: the base stance is the idle, under the actions (see the locomotion layer below)
     const idle = contact >= 2 ? C.clonePose(pose) : null;
@@ -658,11 +661,14 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
           pose = C.blendPose(pose, C.pointClip(), w);
           want(target);
           if (target) {
-            // aim along the line from the shoulder to the target, arm nearly straight
-            rig.root.updateMatrixWorld(true);
-            const sh = rig.joints.shoulderR.getWorldPosition(new THREE.Vector3());
-            const dir = target.clone().sub(sh).normalize();
-            ik.push({ side: 'R', point: sh.addScaledVector(dir, 0.62 * H * 0.98), w, reachTip: false });
+            // aim along the line from the shoulder to the target, arm nearly straight (the shoulder of this frame's pose)
+            const entry = { side: 'R' as const, point: new THREE.Vector3(), w, reachTip: false };
+            ik.push(entry);
+            late.push(() => {
+              const sh = rig.joints.shoulderR.getWorldPosition(new THREE.Vector3());
+              const dir = target.clone().sub(sh).normalize();
+              entry.point.copy(sh.addScaledVector(dir, 0.62 * H * 0.98));
+            });
           }
           break;
         case 'recoil':
@@ -703,24 +709,25 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
           pose = C.blendPose(pose, C.examineClip(t), w);
           expr = blendExpr(expr, C.EXPRESSIONS.focus, w);
           {
-            // hold the object ~32 cm in front of the eyes, slightly low
-            rig.root.updateMatrixWorld(true);
-            const eye = rig.eyesWorld();
-            const p = eye
-              .addScaledVector(facingVec(heading), 0.3)
-              .add(new THREE.Vector3(0, -0.17, 0))
-              .add(sideOffset(heading, -0.04));
-            ik.push({ side: 'R', point: p, w, reachTip: false });
-            ik.push({
-              side: 'L',
-              point: p
-                .clone()
+            // hold the object ~32 cm in front of the eyes (of this frame's pose), slightly low
+            const right = { side: 'R' as const, point: new THREE.Vector3(), w, reachTip: false };
+            const left = { side: 'L' as const, point: new THREE.Vector3(), w: w * 0.8, reachTip: false };
+            const look = new THREE.Vector3();
+            ik.push(right, left);
+            late.push(() => {
+              const p = rig
+                .eyesWorld()
+                .addScaledVector(facingVec(heading), 0.3)
+                .add(new THREE.Vector3(0, -0.17, 0))
+                .add(sideOffset(heading, -0.04));
+              right.point.copy(p);
+              left.point
+                .copy(p)
                 .add(new THREE.Vector3(0, -0.05, 0))
-                .add(sideOffset(heading, 0.1)),
-              w: w * 0.8,
-              reachTip: false,
+                .add(sideOffset(heading, 0.1));
+              look.copy(p).add(new THREE.Vector3(0, 0.1, 0));
             });
-            lookTarget = p.clone().add(new THREE.Vector3(0, 0.1, 0));
+            lookTarget = look;
             lookWeight = Math.max(lookWeight, w);
           }
           break;
@@ -810,6 +817,14 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
         pose.r.elbowR = [-0.75, 0, 0];
         pose.r.shoulderR = [-0.2, 0, -0.08];
       }
+    }
+    // pose probe for the late world reads: this frame's root and pose, before the look-at layer
+    if (late.length) {
+      rig.root.position.set(loco.position[0], loco.position[1], loco.position[2]);
+      rig.root.rotation.y = heading;
+      applyPose(rig, pose);
+      rig.root.updateMatrixWorld(true);
+      for (const read of late) read();
     }
     // look-at layer (chest, neck and head share the turn)
     if (lookTarget && lookWeight > 0) {
