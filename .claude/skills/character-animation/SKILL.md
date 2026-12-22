@@ -105,8 +105,9 @@ cinematic rig; `src/pipeline/staging.ts`); a seated character's shoulder comes f
 (`src/engines/character/posture.ts`). `fae validate` warns; the Cycles report gives the fingertip error and QC
 `cycles-contact` fails above 30 mm. Never move a target to make a warning go away in an ARCHIVE film. Give press,
 reach and look targets as coordinates: the validator accepts `@<prop>` targets that the runtime resolves only for
-the `unit7` and note props. Worked example: `testbed-production-film` S03 stands the operator at [0.8, 0, -4.5] and
-presses [0.65, 0.815, -4.81] on the keyboard, with no reach warning and the pressing hand towards the camera.
+the `unit7` and note props. Worked example: `testbed-production-film` S03 seats the operator on the stool (`sit` at
+[0.8, 0.65, -4.19]) and presses [0.65, 0.815, -4.81] on the keyboard, with no reach warning and the pressing hand
+towards the camera. Standing, nobody reaches that key: the thighs are at the desk's edge 6 cm before the hand gets there.
 
 **Sitting.** `{"clip": "sit", "target": <seat point>}`; the character's `at` is the floor point under the seat, or about
 0.42 m in front of it. From second 0 the shot opens on the seat; without an `end` it stays there. A sit that starts or
@@ -162,7 +163,10 @@ ARCHIVE 001–003). Name the grip whenever a shot may render in Cycles and the g
 **Ground height.** `fae validate` checks every character's `at` and walk path against the set's floor data
 (`render/library/floors.ts`): it reports a character inside a raised tier or platform, floating above the floor,
 outside the set, or walking through a level change, on stairs or on a slope. Put `at[1]` at the floor height of the
-surface the character stands on (control centre tier B 0.35, tier C 0.7; observatory platform 0.6).
+surface the character stands on (control centre tier B 0.35, tier C 0.7; observatory platform 0.6). It also warns
+"has a foot in the <object> of the set" when a planted or low foot is in a stool, desk, rack or crate of the set
+(`objects` of the same table): move the mark, never the furniture of a shared set. A leg or body against a desk top, and
+the props of a shot, are only in `tests/cast-clear-of-set.test.ts`, which looks at every committed testbed as drawn.
 
 ## Staging actions (`shot.characters[].actions`)
 

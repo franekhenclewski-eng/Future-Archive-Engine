@@ -24,6 +24,13 @@ vice versa.
    - `materials.ts`: `ctx.materials.surface('concreteWall', {repeat})` etc. Procedural seeded PBR recipes; add a
      recipe rather than loading textures.
    - `screens.ts` animated CRT canvases; `atmosphere.ts` particles, light cones, glow sprites.
+   - What people walk on goes through the floor, never on top of it: a road, a painted line or a hazard zone is a
+     patch of `levelFloor(...)` (or `room({ floorPatches })`), which cuts the floor along its outline. A plane laid
+     2 to 15 mm over the floor is a step: the validator refuses a walk across it, or a shoe sinks into it.
+   - `library/floors.ts` is the set's floor for the validator, the walk planner and the foot metrics. Every raised level
+     goes into `levels`, and every object that stands on the floor into `objects` with its outline and a plain name
+     ("stool", "crate"): the validator then warns when a character is staged in it, and the story generator keeps clear.
+     `tests/floor-parity.test.ts` compares both with the drawn set and names what is missing or misplaced.
 3. Drive animation through the control bus: `ctx.controls.define('lab.power', 1)` and read
    `ctx.controls.get(...)` inside `ctx.onUpdate((t) => …)`. Never use wall-clock time or `Math.random()` —
    use `t` and `ctx.rand`.
