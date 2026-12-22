@@ -313,7 +313,7 @@ exec ${real} "$@"
       });
       const logged = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
       const until = async (done: () => boolean) => {
-        for (const start = Date.now(); !done() && Date.now() - start < 20_000;) await new Promise((r) => setTimeout(r, 25));
+        for (const start = Date.now(); !done() && Date.now() - start < 90_000;) await new Promise((r) => setTimeout(r, 25));
         expect(done()).toBe(true);
       };
       let pid = 0;
@@ -331,7 +331,7 @@ exec ${real} "$@"
         if (pid && running(pid)) process.kill(pid, 'SIGKILL');
       }
     },
-    50_000,
+    120_000,
   );
 
   it('opens the .blend it is given before the script, with the threads it is given, and neither without', async () => {
@@ -371,7 +371,7 @@ exec sleep 20
       });
       let pid = 0;
       try {
-        for (const start = Date.now(); !fs.existsSync(pidFile) && cli.exitCode === null && Date.now() - start < 20_000;) await new Promise((r) => setTimeout(r, 25));
+        for (const start = Date.now(); !fs.existsSync(pidFile) && cli.exitCode === null && Date.now() - start < 90_000;) await new Promise((r) => setTimeout(r, 25));
         pid = Number(fs.readFileSync(pidFile, 'utf8'));
         expect(running(pid)).toBe(true);
         expect(fs.readFileSync(argsFile, 'utf8').split('\n').slice(0, 5)).toEqual(['-b', '--factory-startup', blend, '-t', '2']);
@@ -383,7 +383,7 @@ exec sleep 20
         if (pid && running(pid)) process.kill(pid, 'SIGKILL');
       }
     },
-    40_000,
+    120_000,
   );
 
   it('no other source file starts Blender: a Blender started any other way outlives a killed runner', () => {

@@ -167,9 +167,9 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
   and keep 300 s. Parity alone above about
   1200 s on any runner calls for a look at its cost before its limit is raised again.
 - **Tests that start the command line** (`cli-commands`, `cli-engines`, `preflight-cli`, `paths`, `deliver`,
-  `character-visual-poc`) have 120 s: a start of `src/cli/main.ts` takes about 1.5 s in CI and took 20 to 30 s on a
-  4-vCPU session machine at load 35, where the old 30 and 60 s limits failed two tests that pass. The limit only guards
-  against a hang.
+  `character-visual-poc`, two of `cycles-abort`) have 120 s: a start of `src/cli/main.ts` takes about 1.5 s in CI and
+  took 20 to 30 s on a 4-vCPU session machine at load 35, where the old limits of 20 to 60 s failed tests that pass.
+  The limit only guards against a hang.
 - **General rules.** A vitest timeout fails a test but does not stop it: its async work goes on. On the session the
   continuity tests once shared, the timed-out test went on loading its shots into the page the next test sampled. So no
   Chromium test shares a runtime session with another test. Every Chromium test that renders opens its sessions through
