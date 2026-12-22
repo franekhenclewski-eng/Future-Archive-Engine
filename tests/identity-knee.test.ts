@@ -13,7 +13,6 @@ import { characters } from '../src/engines/character/characters.js';
 import { loadMeasurements } from '../src/pipeline/reference-measurements.js';
 import { ensureIdentityAsset, identityAsset } from '../src/engines/cycles/index.js';
 import { identityKnee } from '../src/engines/cycles/identity-knee.js';
-import { modelLegs } from '../src/engines/render/host/render-shot.js';
 import { buildShot } from './helpers/character-harness.js';
 import { drawnLeg, lowestY } from './helpers/drawn-sole.js';
 import { KNEE_GUARD, SKINNED_LEG, SKINNED_MEASUREMENTS, skinnedGlb, skinnedModel } from './helpers/skinned-rig.js';
@@ -72,19 +71,17 @@ describe('an identity asset records its knee', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('also one that was built before, without Blender, and the plan of the runtime gets it', async () => {
+  it('also one that was built before, without Blender', async () => {
     const def = characters['operator-ops11'];
     const a = identityAsset(def);
     fs.mkdirSync(a.dir, { recursive: true });
     fs.writeFileSync(a.glb, skinnedGlb(skinnedModel()));
     const { knee: _knee, ...built } = SKINNED_MEASUREMENTS;
     fs.writeFileSync(a.measurements, JSON.stringify({ id: def.id, measurements: built }));
-    expect(modelLegs(a.name).knee).toBeUndefined();
     const log = {} as Logger;
     await ensureIdentityAsset(def, '/no/blender', log);
     const knee = outline(skinnedModel());
     expect(JSON.parse(fs.readFileSync(a.measurements, 'utf8'))).toEqual({ id: def.id, measurements: { ...built, knee } });
-    expect(modelLegs(a.name).knee).toEqual(knee);
     // an asset that has it is left alone
     const { mtimeMs, ino } = fs.statSync(a.measurements);
     await ensureIdentityAsset(def, '/no/blender', log);

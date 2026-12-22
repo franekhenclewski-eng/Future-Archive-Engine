@@ -12,22 +12,22 @@
  *    0.64 m along the floor;
  *  - the knee of a kneel rests on the floor with what is drawn around it (trousers, folds, ribs, pads, guards), also
  *    while the body turns to a target at the side;
- *  - the host gives the plan the measured foot of the model each cast member is drawn with (RC-1, RC-8).
+ *  - the host gives the plan the measured foot of the body each cast member is drawn with (RC-8).
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { LEGACY_LOCOMOTION_PRODUCTIONS } from '../src/core/locomotion-pin.js';
+import { describe, expect, it } from 'vitest';
 import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
+import { castCharacter } from '../src/engines/character/cast.js';
 import { characters } from '../src/engines/character/characters.js';
 import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
-import { proceduralGeometry, type FootPose, type Side, type V3 } from '../src/engines/character/gait/index.js';
-import { modelLegs, shotLocomotion } from '../src/engines/render/host/render-shot.js';
+import { identityGeometry, proceduralGeometry, type FootPose, type Side, type V3 } from '../src/engines/character/gait/index.js';
+import { measuredLegFor } from '../src/engines/character/measurements.js';
+import { shotLocomotion } from '../src/engines/render/host/render-shot.js';
 import { build, buildShot, type HarnessCharacter } from './helpers/character-harness.js';
 import { drawnFoot, drawnLeg, lowestY, restFoot, soleOf } from './helpers/drawn-sole.js';
-import { SKINNED_LEG, SKINNED_MEASUREMENTS, skinnedModel } from './helpers/skinned-rig.js';
+import { SKINNED_LEG, skinnedModel } from './helpers/skinned-rig.js';
 
 const SIDES = ['L', 'R'] as const satisfies readonly Side[];
 const HZ = 60;
@@ -279,66 +279,33 @@ describe('the drawn knee of a kneel rests on the floor', () => {
   });
 });
 
-describe('the host plans each cast member with the foot of its own model', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-model-legs-'));
-  const before = process.env.FAE_OUTPUT_DIR;
-  const { foot, ...leg } = SKINNED_MEASUREMENTS;
-  const asset = (name: string, measurements: unknown) => {
-    const dir = path.join(root, '_assets', 'identities', name);
-    fs.mkdirSync(dir, { recursive: true });
-    if (measurements) fs.writeFileSync(path.join(dir, 'measurements.json'), JSON.stringify({ measurements }));
-  };
-  beforeAll(() => {
-    process.env.FAE_OUTPUT_DIR = root;
-    asset('tall', { ...leg, foot, restLeg: { ...leg.restLeg, hipHeight: 1.03 } });
-    asset('short', { ...leg, restLeg: { ...leg.restLeg, hipHeight: 0.97 }, foot: { ...foot, ankleSole: 0.099 } });
-    asset('no-foot', leg);
-    asset('no-file', null);
-  });
-  afterAll(() => {
-    if (before === undefined) delete process.env.FAE_OUTPUT_DIR;
-    else process.env.FAE_OUTPUT_DIR = before;
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-  /** A shot with two members of the cast that are the same character. */
-  const twins = (id = 'locomotion-twins'): ProductionSpec => {
-    const raw = JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-tablet-grip', 'project.json'), 'utf8'));
-    const operator = raw.cast.find((m: { id: string }) => m.id === 'operator');
-    const place = (cast: string, x: number) => ({ cast, at: [x, 0, -0.6], actions: [{ clip: 'walk', start: 0.2, path: [[x, 0, 1.2]] }] });
-    return parseProductionSpec({
-      ...raw,
-      id,
-      cast: [...raw.cast, { ...operator, id: 'twin' }],
-      shots: raw.shots.map((s: object) => ({ ...s, characters: [place('operator', 0), place('twin', 1.2)] })),
-    });
-  };
-
-  it('takes the leg of the bind pose, the foot with its ankle above the level sole and the knee from the measurements of the asset', () => {
-    expect(modelLegs('tall')).toEqual({ ...SKINNED_LEG, hipHeight: 1.03 });
-  });
-
-  it('refuses an asset without a measured foot, but not for a pinned legacy production', () => {
-    for (const name of ['no-foot', 'no-file']) {
-      expect(() => modelLegs(name)).toThrow(new RegExp(`identity asset ${name}: .* no measured leg and foot`));
-      expect(() => shotLocomotion(twins(), 0, { operator: name })).toThrow(/no measured leg and foot/);
-      expect(shotLocomotion(twins(LEGACY_LOCOMOTION_PRODUCTIONS[0]), 0, { operator: name })).toEqual({ version: '1.0.0', mode: 'legacy', plans: {} });
-    }
-  });
-
+describe('the host plans each cast member with the foot of its own body', () => {
   it('keeps two bodies of one character apart (RC-8)', () => {
-    for (const models of [
-      { operator: 'tall', twin: 'short' },
-      { twin: 'short', operator: 'tall' },
-      { operator: 'short', twin: 'tall' },
-    ] as Array<Record<string, string>>) {
-      const { plans } = shotLocomotion(twins(), 0, models);
+    // the operator as built, and a second member of the cast that is the same character with a generated body
+    const tablet = JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-tablet-grip', 'project.json'), 'utf8'));
+    const generated = JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-generated-body', 'project.json'), 'utf8')).cast.find((m: { id: string }) => m.id === 'operator');
+    const place = (cast: string, x: number) => ({
+      cast,
+      at: [x, 0, -0.6],
+      actions: [{ clip: 'walk', start: 0.2, path: [[x, 0, 1.2]] }],
+    });
+    const twins = (order: string[]): ProductionSpec =>
+      parseProductionSpec({
+        ...tablet,
+        id: 'locomotion-twins',
+        cast: [...tablet.cast, { ...generated, id: 'twin' }],
+        shots: tablet.shots.map((s: object) => ({
+          ...s,
+          characters: order.map((c, i) => place(c, 1.2 * i)),
+        })),
+      });
+    for (const spec of [twins(['operator', 'twin']), twins(['twin', 'operator'])]) {
+      const { plans } = shotLocomotion(spec, 0);
       for (const cast of ['operator', 'twin']) {
-        const own = plans[cast].drawers.identity;
-        expect(own.foot.source).toBe('measured');
-        expect([own.leg.hipHeight, own.foot.ankle], `${cast}: ${models[cast]}`).toEqual(models[cast] === 'tall' ? [1.03, foot.ankleSole] : [0.97, 0.099]);
+        const { procedural, identity } = plans[cast].drawers;
+        expect(identity, cast).toEqual(identityGeometry(procedural, measuredLegFor(castCharacter(spec, cast)!)));
       }
+      expect(plans.operator.drawers.identity).not.toEqual(plans.twin.drawers.identity);
     }
-    // a cast member drawn by the procedural rig next to one drawn by a model
-    expect(shotLocomotion(twins(), 0, { twin: 'tall' }).plans.operator.drawers.identity.foot.source).toBe('procedural-fallback');
   });
 });

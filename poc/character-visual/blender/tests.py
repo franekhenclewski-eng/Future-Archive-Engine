@@ -466,40 +466,6 @@ def test_identity_reference_pose():
 
 
 @test
-def test_seated_legs():
-    """acting.seated_legs is the same geometry as posture.ts seatedLegs (golden values in tests/posture.test.ts), and
-    acting.sit really seats a rig: hips over the seat at hipY, feet on the floor, knees in front of the hips."""
-    import acting
-    import builder
-    chain = (0.9764, 0.4171, 0.4475, 0.1107)
-    golden = [(0.51, 0.5959, 0.0906, 0.0, 0.4154, False), (0.65, 0.7359, 0.4402, 0.0, 0.3773, False),
-              (0.2, 0.2859, -0.35, 0.7797, 0.7064, False), (0.8, 0.8859, 0.6, 0.0, 0.3442, True)]
-    for seat, hip_y, pitch, tilt, foot, problem in golden:
-        r = acting.seated_legs(*chain, seat, 1.79)
-        for k, want in (('hipY', hip_y), ('thighPitch', pitch), ('shinTilt', tilt), ('footForward', foot)):
-            assert abs(r[k] - want) < 1e-4, (seat, k, r[k], want)
-        assert (r['problem'] is not None) == problem, (seat, r['problem'])
-    fresh()
-    rig, _suit, _parts = builder.build('operator-ops11')
-    acting.idle2(rig, 0.0)
-    acting.ground_all(rig)
-    own = acting.leg_chain(rig, 0.0)
-    legs = acting.seated_legs(*own, 0.51, 1.79)
-    acting.sit(rig, legs, (0.0, 0.0), 0.0)
-    w = lambda n, e='head': rig.matrix_world @ getattr(rig.pose.bones[n], e)
-    fwd = rig.matrix_world.to_3x3() @ Vector((0, -1, 0))
-    for s in 'LR':
-        hip, knee, ankle = w(f'upperleg01.{s}'), w(f'lowerleg01.{s}'), w(f'lowerleg02.{s}', 'tail')
-        assert abs(hip.z - legs['hipY']) < 0.02, (s, hip.z, legs['hipY'])
-        assert abs(ankle.z - own[3]) < 0.04, (s, 'ankle off the floor', ankle.z)
-        assert (knee - hip).dot(fwd) > 0.3, (s, 'knee not in front of the hip')
-    hips = (w('upperleg01.L') + w('upperleg01.R')) / 2
-    assert hips.xy.length < 0.01, tuple(hips)
-    return f"hipY {legs['hipY']:.3f}, pitch {math.degrees(legs['thighPitch']):.1f} deg, foot {legs['footForward']:.3f} m"
-
-
-
-@test
 def test_tablet_grip():
     """Grip first: the tablet is placed from the posed hand. Every finger pad of 2-5 is on the back face (none through
     it, the closest touching), the thumb tip is on the front face and no thumb joint passes through the board; the
@@ -629,7 +595,10 @@ def test_press_reaches_low_key():
     c = {'cast': 'operator', 'height': 1.79, 'actions': [{'type': 'press', 'start': 0.4, 'target': three}]}
     head0 = (rig.matrix_world @ rig.pose.bones['head'].tail).copy()
     log = []
-    rc.act(rig, c, 0.9, log)  # the press moment (start + 0.5 s), full weight
+    t = 0.9  # the press moment (start + 0.5 s), full weight
+    gaze, scan, arm = rc.intent(rig, c, t)
+    rc.stand(rig, c, t, gaze, scan)
+    rc.use_hand(rig, c, t, arm, False, log)
     bpy.context.view_layer.update()
     ev = rig.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
     head1 = rig.matrix_world @ ev['head'].tail
@@ -755,7 +724,7 @@ if __name__ == '__main__':
               test_identity_hash, test_placement_ground_contact, test_interaction_contact, test_walk_footlock_and_knees,
               test_camera_frames_character, test_renderer_smoke, test_version_compatibility, test_gloves_cover_separated_fingers,
               test_helmet_variants, test_locomotion_planned_walk, test_locomotion_drive_partial_walk, test_identity_records_v2,
-              test_material_spec, test_identity_reference_pose, test_seated_legs, test_tablet_grip, test_pointing_reads,
+              test_material_spec, test_identity_reference_pose, test_tablet_grip, test_pointing_reads,
               test_secondary_motion_deterministic, test_reach_lean, test_press_reaches_low_key, test_parity_passes_restore):
         if not only or t.__name__ in only:
             t()

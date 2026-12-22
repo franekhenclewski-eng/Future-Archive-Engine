@@ -52,6 +52,25 @@ Source: `npx tsx src/cli/bench-render.ts final` (details and method in [RENDERIN
 1304 ms/frame; reflections ×1.45, AO ×1.80, DOF ×1.32; all three 3066 ms/frame (×2.35). AO is therefore on only
 at final quality.
 
+## The locomotion plan of a shot
+
+Every reader of a shot's feet (validator, audio, captions' film description, shot key, Three.js host, Cycles) calls
+`planShot`, so one run plans the same shot several times. The plan is kept in memory by the hash of its inputs (the last
+64), and a changed input is another plan.
+
+Measured 2026-12-22 on the 39 testbed shots with characters: CPU time of one process on a machine that was busy with
+other work (load above 40 on 4 vCPU, which raises CPU time too), the first call after a warm-up shot:
+
+| `planShot` | median | 90 % | max | all 39 shots |
+|---|---|---|---|---|
+| first call | 27 ms | 171 ms | 919 ms (`testbed-hybrid-control` S02, a walk over raised floor) | 2.7 s |
+| the same shot again, before the plan was kept | 26 ms | 141 ms | 452 ms | 2.2 s |
+| the same shot again | 11 ms | 43 ms | 62 ms | 0.7 s |
+
+A repeated call still resolves the inputs (floor, anchors, targets), because their hash decides. The design's guess of 50 ms per shot
+holds for a character that stands or sits, not for a walk: what counts is that a film of ten shots plans in a few seconds at
+most, once, against minutes of rendering.
+
 ## Not changed, and why
 
 - **Render workers** are already memory-aware (`limitedBy` in each run's timing record says whether CPU or memory

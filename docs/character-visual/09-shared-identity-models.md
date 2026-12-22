@@ -400,9 +400,10 @@ can read the same file (`referenceMeasurements(def)`).
 
 ## 9.4 Seated posture (`sit`) — done+verified in both backends (testbed)
 
-Shared geometry, no THREE (`src/engines/character/posture.ts`); the Blender acting library has the same formulas
-(`acting.seated_legs`, `acting.sit`) and both are pinned by the same golden values (`tests/posture.test.ts`,
-`poc/character-visual/blender/tests.py test_seated_legs`):
+Shared geometry, no THREE (`src/engines/character/posture.ts`, golden values in `tests/posture.test.ts`). Since
+locomotion 2.0.0 the locomotion plan rests the pelvis on the seat and puts both feet on seated footprints with it, and
+both renderers draw that plan; Blender has no seated posture of its own any more (it had the same formulas on another
+leg chain, and its soles sank 10 mm into the floor):
 
 - hip joint `HIP_ABOVE_SEAT·H` (0.048 H) above the sitting surface;
 - thigh pitch θ = asin((hipY − ankle − shin)/thigh), clamped to [−0.35, 0.6] rad; shins vertical when that puts the

@@ -24,7 +24,7 @@
 import type { ProductionSpec } from '../../core/schema.js';
 import { shotEndSeconds } from '../../core/timeline.js';
 import { locomotionModeFor, LEGACY_LOCOMOTION_PRODUCTIONS } from '../../core/locomotion-pin.js';
-import { planInputs, planShotCharacters, speedBand, type CharacterPlan } from '../character/index.js';
+import { planInputs, planShot, speedBand, type CharacterPlan } from '../character/index.js';
 import type { Issue } from './text.js';
 
 export type LocomotionIssue = Omit<Issue, 'severity'> & { severity: Issue['severity'] | 'note' };
@@ -84,7 +84,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
     let plans: Record<string, CharacterPlan>;
     try {
       inputs = planInputs(spec, i).inputs; // unresolvable `@` targets are reported by validateSpec's reference check
-      plans = planShotCharacters(inputs);
+      plans = planShot(spec, i, { pins }).plans;
     } catch (e) {
       push('error', `locomotion cannot be planned: ${(e as Error).message}`);
       return;

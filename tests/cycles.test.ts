@@ -6,10 +6,21 @@ import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js'
 import { loadRenderConfig, cyclesEnabled, RenderConfig, type RenderBackendName } from '../src/core/config.js';
 import { Logger } from '../src/core/logger.js';
 import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contract.js';
-import { PY_DIR, chooseDevice, cyclesBlockers, cyclesSourceFiles, parseBlenderVersion, profileFor, renderSize, resolveCharacters, versionAtLeast } from '../src/engines/cycles/index.js';
+import {
+  PY_DIR,
+  chooseDevice,
+  cyclesBlockers,
+  cyclesSourceFiles,
+  identityAssetName,
+  parseBlenderVersion,
+  profileFor,
+  renderSize,
+  resolveCharacters,
+  versionAtLeast,
+} from '../src/engines/cycles/index.js';
 import { backendChecks, backendIssues, cyclesCandidates, planBackends } from '../src/pipeline/backends.js';
 import { BODY, BODY_SOURCE, measuredBody, reachIssues } from '../src/pipeline/staging.js';
-import { MEASUREMENTS_FILE, loadMeasurements, staleMeasurements } from '../src/pipeline/reference-measurements.js';
+import { MEASUREMENTS_FILE, loadMeasurements, measuredCharacters, staleMeasurements } from '../src/pipeline/reference-measurements.js';
 import { castCharacter, characters, identityHash } from '../src/engines/character/index.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
 import { diskSummary, estimateFilm, loadBenchmarks, type RenderBenchmarks } from '../src/pipeline/estimate.js';
@@ -565,7 +576,7 @@ describe('staging: reach', () => {
   });
 
   it(`${MEASUREMENTS_FILE} is measured for the current identities (else: fae characters measure)`, () => {
-    expect(staleMeasurements()).toEqual([]);
+    expect(staleMeasurements(identityAssetName, undefined, measuredCharacters())).toEqual([]);
     const m = loadMeasurements();
     expect(m.pose).toMatch(/^P0/);
     for (const [id, c] of Object.entries(m.characters)) {

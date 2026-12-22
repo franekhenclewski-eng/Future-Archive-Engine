@@ -7,10 +7,8 @@
  */
 import path from 'node:path';
 import { cyclesEnabled, loadRenderConfig, type RenderConfig } from '../../core/config.js';
-import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { RenderProfileSpec } from '../../core/scene-contract.js';
-import { castCharacter, identityHash, type MeasuredLeg } from '../../engines/character/index.js';
-import { loadMeasurements, type MeasurementsFile } from '../reference-measurements.js';
+import { castCharacter, identityHash } from '../../engines/character/index.js';
 import {
   chooseDevice,
   cyclesAssetPinsHash,
@@ -40,32 +38,6 @@ export interface CyclesShotPlan extends ShotPlan {
 }
 
 const DEVICES = ['auto', 'cpu', 'gpu'] as const;
-
-/**
- * The measured legs and feet the shot's locomotion plan is built for (identity drawer), by cast id: the committed
- * reference measurements of each cast member's identity, when they were taken for the current identity and carry the
- * rest-pose foot (`foot`, `restLeg`). A generated body (cast[].body) is a different build: it gets none, so the plan
- * uses the procedural foot and Blender reports the geometry mismatch it measures on the built rig.
- */
-export function identityLegs(spec: ProductionSpec, shot: ShotSpec, file: MeasurementsFile = loadMeasurements()): Record<string, MeasuredLeg> {
-  const out: Record<string, MeasuredLeg> = {};
-  for (const { cast } of shot.characters) {
-    const def = castCharacter(spec, cast);
-    if (!def?.cinematic || def.cinematic.generated) continue;
-    const m = file.characters[def.id];
-    if (!m || m.identityHash !== identityHash(def) || !m.metres.foot || !m.metres.restLeg) continue;
-    const { foot, restLeg } = m.metres;
-    out[cast] = {
-      hipHeight: restLeg.hipHeight,
-      hipHalfWidth: restLeg.hipHalfWidth,
-      thigh: restLeg.thigh,
-      shin: restLeg.shin,
-      ankleHeight: foot.ankleSole,
-      foot: { ankle: foot.ankleSole, heelPivot: foot.heelPivot, mtp: foot.mtp, ball: foot.ball, tip: foot.tip, halfWidth: foot.halfWidth, toeLimit: foot.toeLimit, envelope: foot.envelope },
-    };
-  }
-  return out;
-}
 
 /** Contact error (fingertip to target, while fully reached) that QC accepts / still tolerates. */
 export const CONTACT_PASS_MM = 10;
@@ -189,7 +161,6 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
         signal: ctx.signal,
         ...(frameRange ? { frameRange } : {}),
         verify: req.verify,
-        measurements: identityLegs(ctx.spec, req.shot),
       }),
     );
     const rep = c.report;
@@ -217,7 +188,8 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
       ...(c.nondeterministic.length ? { nondeterministic: c.nondeterministic } : {}),
       encoder: await encoderInfo(),
     };
-    return { result: c, frameSet, record: { cycles } };
+    // what QC decides on: without the summary the film fails `foot-contact` (no measurement), whatever the feet did
+    return { result: c, frameSet, record: { cycles, ...(c.footContact ? { footContact: c.footContact } : {}) } };
   },
   checks: cyclesChecks,
 });

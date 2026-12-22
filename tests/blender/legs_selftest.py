@@ -10,6 +10,8 @@ Prints PASS/FAIL <name> per test; exit 1 on any failure.
   toe_bend          the toe segment turns rigidly about the MTP line by the plan's toe angle
   out_of_reach      a target beyond the leg is reported as a miss of exactly the excess, never hidden
   measure           the measured foot and leg are plausible and the probe's reference points sit on the rest sole
+  sole_samples      the probe follows two heel, four foot and four toe vertices of the drawn sole, medial before lateral and
+                    rear before front, all on the rest sole; a foot that draws nothing has no value anywhere
 """
 import math
 import os
@@ -24,6 +26,7 @@ sys.dont_write_bytecode = True  # no __pycache__ in the adapter directory
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, os.path.join(REPO, 'src/engines/cycles/blender'))
 import builder  # noqa: E402
+import contact_probe  # noqa: E402
 import legs  # noqa: E402
 import pose  # noqa: E402
 
@@ -188,7 +191,7 @@ def measure():
     # the bone-attached reference points sit on the rest sole at their measured heights: the toe region's lowest point
     # can be a fraction of a millimetre above the sole plane (the lowest vertex of both feet, often the heel)
     place()
-    probe = legs.ContactProbe(RIG, MEAS, REST)
+    probe = contact_probe.ContactProbe(RIG, MEAS, REST)
     for s in 'LR':
         ankle, q = rest_target(s)
         legs.solve_leg(RIG, REST, s, ankle, q, 0.0)
@@ -209,6 +212,48 @@ def measure():
             f"half {f['halfWidth']:.4f} hip {leg['hipHeight']:.4f} thigh {leg['thigh']:.4f} shin {leg['shin']:.4f}")
 
 
-ok = all(results) and len(results) == 5
+@test
+def sole_samples():
+    place()
+    probe = contact_probe.ContactProbe(RIG, MEAS, REST)
+    for s in 'LR':
+        ankle, q = rest_target(s)
+        legs.solve_leg(RIG, REST, s, ankle, q, 0.0)
+    bpy.context.view_layer.update()
+    inv = RIG.matrix_world.inverted()
+    # world y-up list -> armature coordinates (x to the character's left, -y forward)
+    local = lambda v: inv @ Vector((v[0], -v[2], v[1]))  # noqa: E731
+    smp = probe.sample(bpy.context.evaluated_depsgraph_get())
+    floor = world_y_up(RIG.matrix_world @ REST.side['L']['origin']).y
+    highest, longest = 0.0, 0.0
+    for s in 'LR':
+        sole = smp[s]['sole']
+        assert [len(sole[k]) for k in ('heel', 'foot', 'toe')] == [2, 4, 4], (s, {k: len(v) for k, v in sole.items()})
+        inner = 1 if s == 'R' else -1  # the side of the other foot
+        for k, pts in sole.items():
+            highest = max(highest, *(abs(p[1] - floor) for p in pts))
+            P = [local(p) for p in pts]
+            for i in range(0, len(P), 2):
+                width = (P[i].x - P[i + 1].x) * inner  # the heel is round: its two vertices are the ones at the pivot
+                assert width > (0.001 if k == 'heel' else 0.05), f'{s} {k}: medial and lateral ({i}, {i + 1}) are {width * 1000:.1f} mm apart'
+            if len(P) == 4:
+                assert min(-P[2].y, -P[3].y) > max(-P[0].y, -P[1].y), f'{s} {k}: the rear pair is not first'
+        pivot = local(smp[s]['heel'])
+        away = max(math.hypot(p.y - pivot.y, p.z - pivot.z) for p in map(local, sole['heel']))
+        assert away < 0.005, f'{s} heel: {away * 1000:.1f} mm from the heel-strike pivot'
+        longest = max(longest, -local(sole['toe'][2]).y + local(sole['heel'][0]).y)
+        assert smp[s]['edges'] == {'medial': sole['toe'][0], 'lateral': sole['toe'][1]}, s
+    # every followed vertex lies under the boot (its tread is flat to a millimetre)
+    assert highest < 0.0015, f'a followed vertex is {highest * 1000:.2f} mm off the rest sole'
+    assert longest > 0.2, f'the followed vertices span {longest:.3f} m of the sole'
+    probe.meshes['L'] = []
+    probe.sole['L'] = {k: [] for k in ('heel', 'foot', 'toe')}
+    bare = probe.sample(bpy.context.evaluated_depsgraph_get())['L']
+    assert bare['meshMin'] is None and bare['edges'] is None and set(bare['regionMin'].values()) == {None}, bare
+    assert bare['sole'] == {'heel': [], 'foot': [], 'toe': []}, bare['sole']
+    return f'{highest * 1000:.2f} mm off the rest sole at most, {longest * 1000:.0f} mm from heel to tip'
+
+
+ok = all(results) and len(results) == 6
 print(f'FAE_LEGS_SELFTEST {"OK" if ok else "FAILED"} {sum(results)}/{len(results)}', flush=True)
 sys.exit(0 if ok else 1)

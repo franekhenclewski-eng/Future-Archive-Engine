@@ -16,7 +16,7 @@ import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import type { Logger } from '../../core/logger.js';
 import { loadRenderConfig } from '../../core/config.js';
-import { outputTail } from '../../core/paths.js';
+import { outDir, outputTail } from '../../core/paths.js';
 import { encodeShotFromFrames, partialFile } from '../../lib/media/encode-frames.js';
 import {
   closeFrames,
@@ -54,7 +54,6 @@ import {
   type ContactReport,
   type FootContactSample,
   type FootContactSummary,
-  type MeasuredLeg,
   type ShotPlans,
 } from '../character/index.js';
 import { PY_DIR, runBlender, type BlenderInstall } from './blender.js';
@@ -79,8 +78,8 @@ export interface CyclesReport {
   body?: Record<string, { height: number; shoulderZ: number; reach: number; shoulderHalfWidth?: number }>;
   buildStages?: Record<string, number>;
   /**
-   * Scene contract 2.0.0: every frame's feet as Blender drew them (evaluated meshes and bones, world y-up), by cast id;
-   * seated frames are left out. The planned points and the floor are applied here (cyclesFootContact).
+   * Scene contract 2.0.0: every frame's feet as Blender drew them (evaluated meshes and bones, world y-up), by cast id,
+   * seated frames included; the planned points and the floor are applied here (cyclesFootContact).
    */
   footContact?: Record<string, FootContactSample[]>;
   warnings: string[];
@@ -103,8 +102,9 @@ export interface CyclesShotResult extends RenderShotResult {
 /**
  * Measure the feet Blender drew (report.footContact) against the shot's locomotion plans: the planned heel, ball and
  * tip of each frame (footPointsOf the plan's foot pose, identity drawer), the contact windows and the set's floor.
+ * `frames`: the frames of the shot, every one of which has to be sampled.
  */
-export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plans: ShotPlans, envId: string, fps: number): ContactReport {
+export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plans: ShotPlans, envId: string, fps: number, frames: number): ContactReport {
   const samples: FootContactSample[] = [];
   for (const [cast, list] of Object.entries(raw)) {
     const plan = plans.plans[cast];
@@ -122,11 +122,24 @@ export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plan
   }
   const schedules = Object.fromEntries(Object.entries(plans.plans).map(([c, p]) => [c, contactSchedule(p)]));
   const floor = floorSampler(envId);
-  return measureContact({ samples, schedules, floor: (x, z) => floor(x, z).y, fps });
+  return measureContact({ samples, schedules, floor: (x, z) => floor(x, z).y, fps, frames });
 }
 
-/** The measured identity legs and feet the plan is built for, by cast id (identity assets, pipeline). */
-export type IdentityLegs = Record<string, MeasuredLeg>;
+/**
+ * cyclesFootContact, with the full report written next to the frames (`<workDir>/foot-contact.json`) and the summary a
+ * shot record carries, which names that file relative to the production's output folder (as the Three.js host does).
+ */
+export function measureCyclesFeet(m: { raw: Record<string, FootContactSample[]>; plans: ShotPlans; envId: string; fps: number; frames: number; workDir: string; outputDir: string }): {
+  report: ContactReport;
+  summary: FootContactSummary;
+} {
+  const report = cyclesFootContact(m.raw, m.plans, m.envId, m.fps, m.frames);
+  const file = path.join(m.workDir, 'foot-contact.json');
+  fs.mkdirSync(m.workDir, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(report) + '\n');
+  const rel = path.relative(m.outputDir, file).split(path.sep).join('/');
+  return { report, summary: summarizeContact(report, { backend: 'cycles', locomotion: m.plans.version, report: rel }) };
+}
 
 const sha16 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);
 
@@ -182,15 +195,13 @@ export async function renderShotCycles(opts: {
   frameRange?: { first: number; last: number };
   /** checks the encoded partial file before it replaces `outFile`; throws to refuse it */
   verify?: (partial: string) => Promise<void> | void;
-  /** measured identity legs and feet (reference measurements); without them the plan uses the procedural foot */
-  measurements?: IdentityLegs;
 }): Promise<CyclesShotResult> {
   const { session, spec, shot, timing, quality, log } = opts;
   const runId = opts.runId ?? new Date().toISOString().replace(/[:.]/g, '-');
   opts.signal?.throwIfAborted();
   const t0 = Date.now();
   const profile = profileFor(loadRenderConfig(), opts.runQuality);
-  const built = await buildSceneContract({ session, spec, shot, timing, threeQuality: quality, profile, device: opts.device, dir: opts.workDir, measurements: opts.measurements });
+  const built = await buildSceneContract({ session, spec, shot, timing, threeQuality: quality, profile, device: opts.device, dir: opts.workDir });
   const size = renderSize(spec.format.width, spec.format.height, profile.spec);
   log.info('scene contract written', { shot: shot.id, profile: profile.name, device: opts.device, render: `${size.width}x${size.height}`, setBytes: fs.statSync(built.setFile).size });
 
@@ -313,11 +324,18 @@ export async function renderShotCycles(opts: {
   const report = JSON.parse(fs.readFileSync(reportFile, 'utf8')) as CyclesReport;
   let footContact: FootContactSummary | undefined;
   if (report.footContact && built.plans) {
-    // the drawn feet against the plan (P0 limits, contact-metrics.ts): the full report next to the frames
-    const r = cyclesFootContact(report.footContact, built.plans, shot.environment.template, spec.format.fps);
-    const file = path.join(opts.workDir, 'foot-contact.json');
-    fs.writeFileSync(file, JSON.stringify(r));
-    footContact = summarizeContact(r, { backend: 'cycles', locomotion: built.plans.version, report: file });
+    // the drawn feet against the plan (P0 limits, contact-metrics.ts)
+    const measured = measureCyclesFeet({
+      raw: report.footContact,
+      plans: built.plans,
+      envId: shot.environment.template,
+      fps: spec.format.fps,
+      frames: total,
+      workDir: opts.workDir,
+      outputDir: outDir(spec.id).base,
+    });
+    const r = measured.report;
+    footContact = measured.summary;
     const m = footContact.maxMm;
     const line = `drift ${m.drift.toFixed(1)} mm, penetration ${m.penetration.toFixed(1)} mm, lift ${m.lift.toFixed(1)} mm, IK ${m.ikError.toFixed(1)} mm, ${footContact.discontinuities} discontinuities, ${footContact.unexplainedLockLoss} unexplained lock losses`;
     if (!r.pass) report.warnings.push(`foot contact outside the P0 limits: ${line}`);

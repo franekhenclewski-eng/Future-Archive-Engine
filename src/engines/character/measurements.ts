@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { paths } from '../../core/paths.js';
 import { PROPORTIONS } from './body-geometry.js';
 import { characters, type CharacterDef } from './characters.js';
+import type { MeasuredLeg } from './gait/index.js';
 import { identityHash } from './identity.js';
 import type { LegChain } from './posture.js';
 
@@ -71,21 +72,29 @@ export const ReferenceMeasurements = z.object({
 });
 export type ReferenceMeasurements = z.infer<typeof ReferenceMeasurements>;
 
+/** One measured character. */
+const Measured = z.object({
+  /** identity hash of the library definition; for a record of `generated`, the body is in its key */
+  identityHash: z.string(),
+  /** the build the values come from (identity + builder source hash; cycles identityAssetName) */
+  asset: z.string(),
+  blender: z.string(),
+  metres: ReferenceMeasurements,
+});
+type Measured = z.infer<typeof Measured>;
+
 export const MeasurementsFile = z.object({
   $comment: z.string(),
   schema: z.literal(1),
   /** neutral standing pose the values were taken in (identity_asset.py P0) */
   pose: z.string(),
-  characters: z.record(
-    z.string(),
-    z.object({
-      identityHash: z.string(),
-      /** identity asset the values come from (identity + builder source hash) */
-      asset: z.string(),
-      blender: z.string(),
-      metres: ReferenceMeasurements,
-    }),
-  ),
+  characters: z.record(z.string(), Measured),
+  /**
+   * The same characters drawn with a generated body (`cast[].body`), by `<character id>-gen-<request hash>`: another body
+   * in the same costume has another foot and other legs. The committed file holds the bodies the committed specs name; a
+   * body is also measured when it is generated, into a file of this form beside it (src/pipeline/generated-bodies.ts).
+   */
+  generated: z.record(z.string(), Measured).default({}),
 });
 export type MeasurementsFile = z.infer<typeof MeasurementsFile>;
 
@@ -96,6 +105,45 @@ export function loadMeasurements(file = path.join(paths.root, MEASUREMENTS_FILE)
   const m = MeasurementsFile.parse(JSON.parse(fs.readFileSync(file, 'utf8')));
   if (file === path.join(paths.root, MEASUREMENTS_FILE)) cache = m;
   return m;
+}
+
+/**
+ * The record measured for exactly this character: a library character's by its id, a generated body's by its request,
+ * from the committed file or, for a body no committed spec names, from the file beside the body. A record of another
+ * definition (identity hash) is no record.
+ */
+function measuredRecord(def: CharacterDef, file: MeasurementsFile = loadMeasurements()): Measured | null {
+  const generated = def.cinematic?.generated;
+  if (!generated) return current(file.characters[def.id], identityHash(def));
+  const { generated: _body, ...cinematic } = def.cinematic!;
+  const hash = identityHash({ ...def, cinematic });
+  const key = `${def.id}-gen-${generated.requestHash}`;
+  const committed = current(file.generated[key], hash);
+  if (committed) return committed;
+  const beside = path.join(path.dirname(path.resolve(paths.root, generated.blend)), path.basename(MEASUREMENTS_FILE));
+  return fs.existsSync(beside) ? current(loadMeasurements(beside).generated[key], hash) : null;
+}
+
+const current = (m: Measured | undefined, hash: string): Measured | null => (m && m.identityHash === hash ? m : null);
+
+/**
+ * The legs and the foot the locomotion plan is built for when this character is drawn from its cinematic body: its rest
+ * legs and its rest foot as the identity build measured them. Null (the plan falls back to the procedural foot) for a
+ * character without a cinematic build, and for a definition or a generated body that was never measured.
+ */
+export function measuredLegFor(def: CharacterDef, file?: MeasurementsFile): MeasuredLeg | null {
+  if (!def.cinematic) return null;
+  const { foot, restLeg, knee } = measuredRecord(def, file)?.metres ?? {};
+  if (!foot || !restLeg) return null;
+  return {
+    hipHeight: restLeg.hipHeight,
+    hipHalfWidth: restLeg.hipHalfWidth,
+    thigh: restLeg.thigh,
+    shin: restLeg.shin,
+    ankleHeight: foot.ankleSole,
+    foot: { ankle: foot.ankleSole, heelPivot: foot.heelPivot, mtp: foot.mtp, ball: foot.ball, tip: foot.tip, halfWidth: foot.halfWidth, toeLimit: foot.toeLimit, envelope: foot.envelope },
+    ...(knee ? { knee } : {}),
+  };
 }
 
 /** Measurements of one identity (metres), or null when it has no cinematic build or none were taken. */
@@ -116,14 +164,28 @@ export function legChainFor(def: CharacterDef, file?: MeasurementsFile): LegChai
   return { hipHeight: (P.pelvis + P.hipY) * h, thigh: P.thigh * h, shin: P.shin * h, ankleHeight: P.ankle * h };
 }
 
-/** Identities whose committed measurements are missing or belong to an older definition. */
-export function staleMeasurements(file: MeasurementsFile = loadMeasurements(), lib: Record<string, CharacterDef> = characters): string[] {
+/**
+ * What is wrong with the measurements of `defs` (default: the library's cinematic characters; a character drawn with a
+ * generated body is given as castCharacter resolves it): not measured, measured for an older definition, taken before
+ * the plan's foot and legs were (`foot`, `restLeg`), or taken from another build than the current one. The builder is the
+ * cycles engine's, which this engine does not import, so the caller names the current build (cycles identityAssetName).
+ */
+export function staleMeasurements(currentAsset: (def: CharacterDef) => string, file: MeasurementsFile = loadMeasurements(), defs: readonly CharacterDef[] = Object.values(characters)): string[] {
   const out: string[] = [];
-  for (const d of Object.values(lib)) {
+  for (const d of defs) {
     if (!d.cinematic) continue;
-    const m = file.characters[d.id];
-    if (!m) out.push(`${d.id}: not measured`);
-    else if (m.identityHash !== identityHash(d)) out.push(`${d.id}: measured for identity ${m.identityHash}, now ${identityHash(d)}`);
+    const body = d.cinematic.generated;
+    const name = body ? `${d.id} with the body ${body.spec}` : d.id;
+    const m = measuredRecord(d, file);
+    if (!m) {
+      const older = body ? undefined : file.characters[d.id];
+      out.push(older ? `${name}: measured for identity ${older.identityHash}, now ${identityHash(d)}` : `${name}: not measured`);
+      continue;
+    }
+    const missing = (['foot', 'restLeg', 'knee'] as const).filter((k) => !m.metres[k]);
+    if (missing.length) out.push(`${name}: measured without ${missing.join(' and ')}`);
+    const asset = currentAsset(d);
+    if (m.asset !== asset) out.push(`${name}: measured on ${m.asset}, the current build is ${asset}`);
   }
   return out;
 }

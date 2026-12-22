@@ -19,7 +19,7 @@ import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { buildPayload, type RuntimeSession } from '../render/host/index.js';
 import { environments, resolveAnchor, resolveTarget, type QualityProfile } from '../render/index.js';
 import { grade } from '../../core/style.js';
-import { castCharacter, identityHash, planShot, sampleAt, type CharacterPlan, type MeasuredLeg, type ShotPlans } from '../character/index.js';
+import { castCharacter, identityHash, planShot, sampleAt, type CharacterPlan, type ShotPlans } from '../character/index.js';
 import { glbContentHash } from './resume.js';
 import { lookPost } from '../../core/look/index.js';
 
@@ -101,15 +101,13 @@ export function locomotionFrames(plan: CharacterPlan, frames: number, fps: numbe
         cyclePhase: r7(s.cyclePhase),
         speed: r7(Math.max(0, s.speed)),
         walking: s.walking,
+        ...(s.seated ? { seated: true as const } : {}),
       });
     }
   return out;
 }
 
 export interface ResolveOptions {
-  /** measured identity legs and feet by cast id (identity assets); without them the plan's identity drawer
-   *  falls back to the procedural geometry and Blender reports the mismatch */
-  measurements?: Record<string, MeasuredLeg>;
   /** plan samples per frame (MOTION_BLUR_SAMPLES with motion blur); default 1 */
   samplesPerFrame?: number;
   /** receives the shot's plans (the reader of Blender's foot-contact report needs their contact schedules) */
@@ -122,7 +120,7 @@ export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: 
   const blockers = cyclesBlockers(spec, shot);
   if (blockers.length) throw new UnsupportedShotError(blockers.join('; '));
   const shotIndex = spec.shots.findIndex((s) => s.id === shot.id);
-  const plans = planShot(spec, shotIndex, { measurements: opts.measurements });
+  const plans = planShot(spec, shotIndex);
   if (plans.mode !== 'plan') throw new UnsupportedShotError(`${spec.id}: ${PINNED}`);
   if (plans.unresolved.length) throw new UnsupportedShotError(plans.unresolved.map((u) => `${u.cast}: "${u.ref}": ${u.reason}`).join('; '));
   opts.plans?.(plans);
@@ -191,8 +189,6 @@ export async function buildSceneContract(opts: {
   profile: { name: string; spec: RenderProfileSpec };
   device: string;
   dir: string;
-  /** measured identity legs and feet (resolveCharacters) */
-  measurements?: Record<string, MeasuredLeg>;
 }): Promise<BuiltContract> {
   const { session, spec, shot, timing, dir } = opts;
   fs.mkdirSync(dir, { recursive: true });
@@ -200,7 +196,7 @@ export async function buildSceneContract(opts: {
   const blur = opts.profile.spec.motionBlur || (look?.camera?.shutter ?? 0) > 0;
   let plans: ShotPlans | undefined;
   // throws first: no work for an unsupported shot
-  const characters = resolveCharacters(spec, shot, timing.renderFrames, { measurements: opts.measurements, samplesPerFrame: blur ? MOTION_BLUR_SAMPLES : 1, plans: (p) => (plans = p) });
+  const characters = resolveCharacters(spec, shot, timing.renderFrames, { samplesPerFrame: blur ? MOTION_BLUR_SAMPLES : 1, plans: (p) => (plans = p) });
   const diagnostics = await session.load(buildPayload(spec, shot, opts.threeQuality));
   const samples: FrameSample[] = [];
   for (let f = 0; f < timing.renderFrames; f++) samples.push(await session.sample(f));
