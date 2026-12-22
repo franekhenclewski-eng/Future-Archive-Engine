@@ -12,6 +12,7 @@ import { DEG } from '../src/engines/character/gait/frame.js';
 import { makeProfile, sAt, vAt } from '../src/engines/character/gait/profile.js';
 import { MAX_DORSIFLEXION, supportMargin } from '../src/engines/character/gait/acting.js';
 import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, sampleAt, stepLength, type CharacterPlan, type Drawer, type MeasuredLeg, type V3 } from '../src/engines/character/gait/index.js';
+import { footOutline } from '../src/engines/character/gait/foot.js';
 import { hipJoints, kneeOf } from '../src/engines/character/gait/pelvis.js';
 import { characters } from '../src/engines/character/characters.js';
 import { planShot } from '../src/engines/character/locomotion-shot.js';
@@ -545,6 +546,49 @@ function legAt(plan: CharacterPlan, t: number, d: Drawer, side: 'L' | 'R') {
   const pitch = Math.atan2(f[1], Math.hypot(f[0], f[2])) / DEG;
   return { knee, pitch, bend: Math.atan2(u[0] * Math.sin(yaw) + u[2] * Math.cos(yaw), u[1]) / DEG + pitch, foot };
 }
+
+describe('a swinging foot', () => {
+  // regression: the clearance lifted the origin of the sole, not the foot: with the heel up it was spent on the toe that
+  // hangs below, and the lowest point stayed 0.1 to 0.4 mm over the floor for the whole step
+  it('its lowest point is as high as the clearance bump says, in every step of every kind, on both drawers', () => {
+    const cases: Record<string, SyntheticOpts['actions']> = {
+      kneel: [{ clip: 'kneel', start: 0.5, end: 4 }],
+      recoil: [{ clip: 'recoil', start: 0.5, end: 3 }],
+      'a turn and a walk': [{ clip: 'walk', start: 0.7, speed: 1.3, path: [[2.57, 0, -1.55]] }],
+      'a slow walk round a corner': [
+        {
+          clip: 'walk',
+          start: 0.2,
+          speed: 0.6,
+          path: [
+            [0, 0, 1.6],
+            [1.6, 0, 1.6],
+          ],
+        },
+      ],
+    };
+    const kinds = new Set<string>();
+    for (const [name, actions] of Object.entries(cases)) {
+      const p = synthetic({ actions, horizon: 7, acting: actingEnvelope(actions, 7, 1.75, 0.3) });
+      // (notes about the walk's timing and path, not about its feet)
+      expect(p.issues.filter((i) => !['arrival-shift', 'corner-cut'].includes(i.code))).toEqual([]);
+      for (const d of DRAWERS)
+        for (const st of p.stances) {
+          const nx = st.next === null ? null : p.stances[st.next];
+          if (!nx || nx.hs > 7) continue;
+          kinds.add(nx.kind);
+          for (let t = st.to + GRID_DT; t < nx.hs - 1e-6; t += GRID_DT) {
+            const pose = sampleAt(p, t, d).feet[st.side];
+            if (pose.phase !== 'swing') continue;
+            const u = (t - st.to) / (nx.hs - st.to);
+            const low = Math.min(...footOutline(pose, p.drawers[d].foot).map((v) => v[1]));
+            expect(low - nx.swing!.clearance * 16 * u ** 2 * (1 - u) ** 2, `${name}, ${d}, onto ${nx.kind} ${st.side} at ${t.toFixed(3)} s`).toBeGreaterThan(-1e-9);
+          }
+        }
+    }
+    expect([...kinds].sort()).toEqual(expect.arrayContaining(['balance', 'closing', 'kneel', 'turn', 'walk']));
+  });
+});
 
 describe('kneeling and crouching', () => {
   // the measured legs and feet of the identities (measurements.json), and the procedural body

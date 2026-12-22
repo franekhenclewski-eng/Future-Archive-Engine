@@ -8,6 +8,8 @@
  *    model (helpers/skinned-rig.ts) has its toe joints, its bone axes and its reference pose elsewhere than the
  *    procedural rig, as the MakeHuman identities have: RC-1 (the toes hovered up to 53 mm in push-off, the planted sole
  *    was tilted) and RC-6 (each toe turned about its own joint, not about the line the plan bends the foot at);
+ *  - a swinging foot leaves the floor, whatever its pitch: a step onto or off the toes dragged the toe of the boot up to
+ *    0.64 m along the floor;
  *  - the host gives the plan the measured foot of the model each cast member is drawn with (RC-1, RC-8).
  */
 import fs from 'node:fs';
@@ -146,6 +148,74 @@ describe('a skinned identity model with a foot of its own', () => {
     expect(() => build(walk('operator-hale'), { ...identity(), measurements: {} })).toThrow(/no measured foot .*\(procedural-fallback\)/);
     // the pinned legacy path has no plan foot and keeps drawing the model
     expect(() => build(walk('operator-hale'), { models: { c: skinnedModel() }, locomotion: 'legacy' })).not.toThrow();
+  });
+});
+
+/**
+ * Travel (mm) of the lowest vertex of each drawn foot along the floor, per swing the largest: its steps from frame to
+ * frame while it is less than 1 mm over the floor in both.
+ */
+function dragged(c: HarnessCharacter, o: Parameters<typeof buildShot>[1] = {}): { travel: number; swings: number; lift: number } {
+  const floorY = c.placement.at[1] as number;
+  const s = buildShot([c], { horizon: 6.5, ...o });
+  const rig = s.rigs[0];
+  const out = { travel: 0, swings: 0, lift: Infinity };
+  const now: Partial<Record<Side, { travel: number; lift: number; last: V3[] | null }>> = {};
+  for (let f = 0; f <= 6 * HZ; f++) {
+    s.step(f / HZ);
+    const plan = (rig.root.userData.identityPlan ?? rig.root.userData.footPlan) as Record<Side, FootPose>;
+    for (const side of SIDES) {
+      if (plan[side].phase !== 'swing') {
+        const done = now[side];
+        // the top of the swing: the lowest vertex is as high as the step's clearance
+        if (done) ((out.swings += 1), (out.travel = Math.max(out.travel, done.travel)), (out.lift = Math.min(out.lift, done.lift)));
+        delete now[side];
+        continue;
+      }
+      const sw = (now[side] ??= { travel: 0, lift: 0, last: null });
+      const d = drawnFoot(rig, side);
+      const all = [...d.foot, ...d.toe];
+      const k = all.reduce((best, v, i) => (v[1] < all[best][1] ? i : best), 0);
+      const up = (all[k][1] - floorY) * 1000;
+      sw.lift = Math.max(sw.lift, up);
+      if (up < 1 && sw.last) sw.travel += Math.hypot(all[k][0] - sw.last[k][0], all[k][2] - sw.last[k][2]) * 1000;
+      sw.last = up < 1 ? all : null;
+    }
+  }
+  return out;
+}
+
+describe('a swinging foot leaves the floor', () => {
+  const act = (character: string, clip: 'kneel' | 'recoil'): HarnessCharacter => ({ character, placement: { cast: 'c', at: [0, 0, 0], actions: [{ clip, start: 0.5, end: 3 }] } });
+  const walkTo = (character: string, at: V3, path: V3[], start: number, speed: number): HarnessCharacter => ({
+    character,
+    placement: { cast: 'c', at, actions: [{ clip: 'walk', start, path, speed }] },
+  });
+  const to = (deg: number, r: number): V3 => [r * Math.sin((deg * Math.PI) / 180), 0, r * Math.cos((deg * Math.PI) / 180)];
+  /** the lowest vertex is up by a third of a walking step's clearance at least (0.5 · 0.035 of the leg, 14 to 17 mm) */
+  const clear = (d: ReturnType<typeof dragged>, swings: number) => {
+    expect(d.swings).toBeGreaterThanOrEqual(swings);
+    expect(d.travel).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.driftMm);
+    expect(d.lift).toBeGreaterThan(12);
+  };
+
+  // regression: the clearance raised the origin of the sole only, and a heel that is up by 38 to 55 degrees used it up:
+  // the toe slid 580 to 640 mm along the floor in one step of the kneel, 150 to 190 mm in the step back from the recoil
+  it.each(['operator-hale', 'jonah-okafor', 'ana-petrov'])('%s: the step back onto the toes of a kneel, the step out of it, and those of a recoil', { timeout: 60_000 }, (id) => {
+    clear(dragged(act(id, 'kneel')), 2);
+    clear(dragged(act(id, 'recoil')), 2);
+  });
+
+  it('a skinned identity model: kneel and recoil', { timeout: 60_000 }, () => {
+    const identity = () => ({ models: { c: skinnedModel() }, measurements: { c: SKINNED_LEG } });
+    clear(dragged(act('operator-hale', 'kneel'), identity()), 2);
+    clear(dragged(act('operator-hale', 'recoil'), identity()), 2);
+  });
+
+  // regression: 58 and 59 mm, in the first step of a walk that starts 121 and 90 degrees off the heading
+  it('the steps of walks that start far off the heading, on the ground and on a raised floor', { timeout: 60_000 }, () => {
+    clear(dragged(walkTo('security-sec02', [0, 0, 0], [to(121, 3)], 0.7, 1.3)), 6);
+    clear(dragged(walkTo('kaito-reyes', [-4, 0.35, -1.8], [[1, 0.35, -1.8]], 0.2, 1.2), { envId: 'control-center' }), 6);
   });
 });
 

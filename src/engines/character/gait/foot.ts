@@ -9,9 +9,11 @@
  * A stance with a raised heel (`raise`: a crouch, a kneel on the toes) is posed like HO→TO at the pitch of raiseAt, with
  * the ball and the tip active; a foot can also land raised and leave from there.
  *
- * Swing (u ∈ [0, 1] from toe off to the next heel strike, q = quintic): horizontal lerp of the sole origin, vertical
- * lerp + clearance bump 16u²(1−u)², pitch and yaw lerp, toe released over the first half; a C1 soft-max correction
- * keeps every envelope point (foot and toe segments) at or above the floor, with zero width at both ends.
+ * Swing (u ∈ [0, 1] from toe off to the next heel strike, q = quintic): horizontal lerp of the sole origin, pitch and yaw
+ * lerp, toe released over the first half. Vertically the origin is lerped, a C1 soft-max correction (zero width at both
+ * ends) raises the path until every envelope point (foot and toe segments) is at or above the floor, and on top of that
+ * the whole foot is lifted by the clearance bump 16u²(1−u)²: the clearance is the height of the lowest point of the
+ * drawn foot, whatever its pitch. (A bump of the origin alone is used up by a raised heel, and the toe drags.)
  */
 import { add3, originAboutPivot, pitchPoint, qMulXyzw, qPitch, qRotate, smoother, soleQuat, softMax, unwrapNear, worldOf, lerp } from './frame.js';
 import { TOE_RELEASE } from './params.js';
@@ -146,7 +148,7 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   const clearance = nx.swing?.clearance ?? 0;
   const origin: V3 = [lerp(oTO[0], oHS[0], q), lerp(oTO[1], oHS[1], q) + clearance * bump, lerp(oTO[2], oHS[2], q)];
   const floor = lerp(st.footprint.origin[1], nx.footprint.origin[1], q);
-  const corr = softMax(0, floor - envelopeLow(g, origin, theta, toe), 0.004 * bump);
+  const corr = softMax(0, floor + clearance * bump - envelopeLow(g, origin, theta, toe), 0.004 * bump);
   return { ...poseFrom({ origin: add3(origin, [0, corr, 0]), yaw, theta, toe }, g), phase: 'swing', stance: null, contact: [], reason: nx.reason, planned: {} };
 }
 
