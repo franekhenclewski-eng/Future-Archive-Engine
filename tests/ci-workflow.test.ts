@@ -34,7 +34,7 @@ import { describe, expect, it } from 'vitest';
  * - ci.yml integration-render: every Chromium-gated test file runs once, after the Chromium and flite checks;
  *   pipeline-run, render-stage-parity and continuity-runtime each in a vitest run of its own, the other files
  *   together at most two at a time (`--maxWorkers`); every run is made (`|| rc=1`), the skip check reads every run's
- *   JSON report and the step fails at the end (`exit "$rc"`); the job's limit is at least 75 minutes
+ *   JSON report and the step fails at the end (`exit "$rc"`); the job's limit is at least 90 minutes
  *   (docs/TESTING.md); the skip check, run with node as the step writes it on reports in a temporary folder, prints
  *   every report and fails on a skipped or todo test, or no passed test, in any of them, the first included;
  * - an artifact of a public repository can be downloaded by any signed-in GitHub user, so an upload names reports, logs
@@ -812,7 +812,7 @@ const chromiumGated = (): string[] =>
  * Chromium-gated files that need more than CI has, and run locally only (docs/TESTING.md): Blender and its assets
  * (character-sequence-blender, in the Blender lane), or more time than integration-render has room for
  * (scenario-g-recovery: three draft film runs, two of them interrupted and resumed, and two renders of one shot; 10 to
- * 13 minutes locally, and the job's 75 minutes are sized for its present runs)
+ * 13 minutes locally, and the job's limit is sized for its present runs)
  */
 const CHROMIUM_CI_EXCLUDED = ['tests/character-sequence-blender.test.ts', 'tests/scenario-g-recovery.test.ts'];
 
@@ -953,11 +953,12 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     expect(lines.filter((l) => /^rc=/.test(l))).toEqual(['rc=0']);
     for (const run of runs) expect(run).toMatch(/ \|\| rc=1$/);
     expect(lines.at(-1)).toBe('exit "$rc"');
-    // the job's limit holds a runner 3.0x as slow as the fastest seen, with one heavy test running to its limit
-    // (docs/TESTING.md). The minutes behind it stand there only: the comment here kept two old figures when the seek
-    // gate grew from two tiers to four
+    // the job's limit holds a runner 3.0x as slow as the fastest seen, with pipeline-run and render-stage-parity
+    // running to their own limits (docs/TESTING.md): with the seek gate at four tiers that is about 82 minutes, and 75
+    // no longer held even one of them. The minutes behind it stand there only: the workflow's comment kept two old
+    // figures when the gate grew from two tiers to four
     const limit = job.entries.find((e) => e.key === 'timeout-minutes')!;
-    expect(Number(limit.value)).toBeGreaterThanOrEqual(75);
+    expect(Number(limit.value)).toBeGreaterThanOrEqual(90);
     const why = ci.L.slice(job.line, limit.line)
       .filter((l) => /^\s*#/.test(l))
       .join('\n');

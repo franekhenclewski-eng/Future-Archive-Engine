@@ -88,9 +88,9 @@ jobs:
   integration-render:
     needs: static-and-unit
     runs-on: ubuntu-24.04
-    # room for a runner 3.0x as slow as the fastest seen with one heavy test running to its limit; the minutes, and what
-    # they are made of, are in docs/TESTING.md ("Sizing rule") only
-    timeout-minutes: 75
+    # room for a runner 3.0x as slow as the fastest seen with both heavy tests running to their limits; the minutes, and
+    # what they are made of, are in docs/TESTING.md ("Sizing rule") only
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
