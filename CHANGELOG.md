@@ -21,7 +21,9 @@ to the renderers is in [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md#status).
   sliding until the owner decides. Their frames do not change.
 - **New blocking QC check `foot-contact`:** a film fails when a foot is over the owner's limits (drift 5 mm, penetration
   2 mm, lift 3 mm, IK error 5 mm, no discontinuity, no unexplained lock loss) or when a shot with characters was not
-  measured. For a pinned production it warns and does not block.
+  measured, not fully measured, or measured with another version of the metrics or for another renderer. For a pinned
+  production it warns and does not block, unless the production was drawn with the plan. `fae approve film` refuses a
+  film with characters whose QC ran before this check existed.
 - **Changed:** locomotion 2.0.0 ignores `animation.contact` (the validator says so; the Three.js controller reads it until
   it draws the plan); new-production default B is version 2.0.0 and
   writes nothing; the production plan reports `shots[].animation.locomotion` instead of the contact model; a character

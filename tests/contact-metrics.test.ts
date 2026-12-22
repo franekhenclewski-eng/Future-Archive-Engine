@@ -396,6 +396,18 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     expect(measureFootContact({ samples: samples(10), schedules: { c: standAll() }, floor: kerb, fps: FPS }).penetration.max).toBe(0);
   });
 
+  it('the planned foot has points across its whole sole: a 16 mm post under it is found wherever it stands (K2)', () => {
+    // regression: three rows of points 47 mm apart: a post between two rows was not in any of them
+    const plan = synthetic({ actions: [] });
+    const { origin } = plan.stances[0].footprint;
+    const drawn = [plannedSample(plan, 0, 0, 'procedural')];
+    for (const x of [-0.04, -0.03, -0.016, 0.006, 0.02, 0.03])
+      for (const z of [-0.05, 0.03, 0.11, 0.2]) {
+        const post = (a: number, b: number) => (a > origin[0] + x && a < origin[0] + x + 0.016 && b > origin[2] + z && b < origin[2] + z + 0.016 ? 0.02 : 0);
+        expect(measureFootContact({ samples: drawn, schedules: { c: contactSchedule(plan) }, floor: post, fps: FPS }).penetration.max, `post at ${x}, ${z}`).toBeCloseTo(20, 0);
+      }
+  });
+
   it('without resampling (Cycles) a knee pop, a pelvis jump and a root jump are discontinuities (K4)', () => {
     const at = (edit: (s: FootContactSample) => FootContactSample) => measure(samples(40).map((s) => (s.frame >= 21 ? edit(s) : s)));
     const feet = (s: FootContactSample, e: (f: FootSampleSide) => FootSampleSide) => ({ ...s, feet: { L: e(s.feet.L), R: e(s.feet.R) } });

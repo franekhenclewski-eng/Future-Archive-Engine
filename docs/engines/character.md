@@ -80,10 +80,11 @@ locomotion: `tests/locomotion-legacy-runtime.test.ts` (byte-exact), `tests/locom
 - 2.10.0 + contract 1.7.0 — Stage III Part VI (global stage 4), P0 locomotion (additive). The entry exports the
   foot-contact metrics, limits and summary (`contact-metrics.ts`), `legacyContactSchedule` (the stance windows of the
   legacy walk clip; it explains no lost contact) and `legacyHeadingAt`, and the measured bodies (`measurements.ts`,
-  moved from `src/pipeline/reference-measurements.ts`, which re-exports it) with `legChainFor`, the one leg chain
-  staging and the plan read. The production contract's `collision.footContact` holds the locomotion label. The entry also exports
-  `MeasuredLeg` and `footPointsOf` (the measured leg and foot a drawer gives the plan, and the plan's foot reference
-  points), and the measured bodies hold the rest-pose foot and leg (`MeasuredFoot`), for the Cycles drawer.
+  moved from `src/pipeline/reference-measurements.ts`, which re-exports it) with `legChainFor`, the leg chain of
+  staging. The plan reads the same measurements through its drawers (`identityGeometry`), not this function. The
+  production contract's `collision.footContact` holds the locomotion label. The entry also exports `MeasuredLeg` and
+  `footPointsOf` (the measured leg and foot a drawer gives the plan, and the plan's foot reference points), and the
+  measured bodies hold the rest-pose foot and leg (`MeasuredFoot`), for the Cycles drawer.
 - 2.9.0 + contract 1.6.0 — locomotion 2.0.0 ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)): `gait/`, the pure
   contact-space plan of a character in a shot; `locomotion-shot.ts` (`planShot`), which builds its input from the spec;
   `body-geometry.ts`, the proportions and boot dimensions without three; `gaitParams`, the gait parameters moved from

@@ -5,40 +5,51 @@
  *
  * The floor is asked while the plan is built only: footprints and swing clearances are stored in the plan.
  */
-import { worldOf } from './frame.js';
-import { footOutline, footOutlineOf, footPoseAt, type FootOutline } from './foot.js';
+import { headingTo, soleQuat, wrap } from './frame.js';
+import { footOutlineOf, footPoseAt, type FootOutline } from './foot.js';
 import { PLAN_WALK } from './params.js';
 import { issue, type Builder } from './steps.js';
-import type { Drawer, DrawerGeometry, FloorSampler, PitchCurve, Side, Stance, V3 } from './types.js';
+import { LEVEL_EPS, footProfile, lowestPlaces, regionOf, scanFloor, undersideOver, type FloorPoint, type FloorScan, type FootProfile } from './sweep.js';
+import type { Drawer, DrawerGeometry, FootPose, PitchCurve, Side, Stance } from './types.js';
 
-/** Height differences up to this are one level (m). */
-export const LEVEL_EPS = 1e-3;
+export { LEVEL_EPS } from './sweep.js';
+
 /** Free height of a swinging foot over a raised floor in mid swing (m); it fades to 0 at lift and landing. */
 const SWING_MARGIN = 5e-3;
-/** Spacing of the floor samples under a sole and along a swing (m): anything raised that is wider than this is found. */
-const SOLE_STEP = 0.015;
+/** Largest travel of a foot between two checked instants of a swing (m), and the bounds of their number. */
+const SWING_TRAVEL = 4e-3;
+const SWING_INSTANTS = [48, 720] as const;
+/** How far a foot reaches from its sole origin along and across its length (m): what a turn of the foot adds to its travel. */
+const FOOT_REACH = { length: 0.25, width: 0.06 } as const;
+/** Half the spacing of the points along a floor edge (m): the least by which a swinging foot is widened. */
+const EDGE_GAP = 1e-3;
 
 const DRAWER_LIST = ['procedural', 'identity'] as const satisfies readonly Drawer[];
 
-/** The underside of the resting foot, both drawers together: [z, lowest y] every SOLE_STEP, and the half width. */
-interface SoleShape {
-  points: Array<[number, number]>;
-  half: number;
+/** The clearance bump of a swing (foot.ts footPoseAt). */
+const bumpOf = (u: number): number => 16 * u * u * (1 - u) * (1 - u);
+
+const mm = (m: number): string => `${(m * 1000).toFixed(0)} mm`;
+
+/** How the plan draws its feet: the pose of a foot at t, and the profile of a pose. */
+interface Drawn {
+  pose: (d: Drawer, side: Side, t: number) => FootPose;
+  profile: (d: Drawer, pose: Pick<FootPose, 'sole' | 'toe'>, grow?: { length: number; width: number }) => FootProfile;
 }
 
-function soleShape(outlines: readonly FootOutline[], half: number): SoleShape {
-  const cells = new Map<number, [number, number]>();
-  let rear: [number, number] = [Infinity, 0];
-  let front: [number, number] = [-Infinity, 0];
-  for (const o of outlines)
-    for (const p of [...o.foot, ...o.toe]) {
-      const k = Math.round(p[0] / SOLE_STEP);
-      const c = cells.get(k);
-      if (!c || p[1] < c[1]) cells.set(k, p);
-      if (p[0] < rear[0]) rear = p;
-      if (p[0] > front[0]) front = p;
-    }
-  return { points: [...cells.values(), rear, front], half };
+/**
+ * The floor under every foot of the plan, both drawers: whole soles on one level; the heel-strike and push-off rolls
+ * out of raised floor; and every swing over the highest floor under it, raising its clearance as far as needed (at most
+ * the push-off pitch and leg allow: PLAN_WALK.maxClearance). The highest floor of each swing is stored (floorMax).
+ */
+export function placeFeet(b: Builder, drawers: Record<Drawer, DrawerGeometry>, pitch: Record<Drawer, PitchCurve>): void {
+  const outlines = Object.fromEntries(DRAWER_LIST.map((d) => [d, footOutlineOf(drawers[d].foot)])) as Record<Drawer, FootOutline>;
+  const drawn: Drawn = {
+    pose: (d, side, t) => footPoseAt({ stances: b.stances, foot: drawers[d].foot, pitch: pitch[d] }, side, t),
+    profile: (d, pose, grow) => footProfile(pose, drawers[d].foot, outlines[d], grow),
+  };
+  for (const st of b.stances) footprint(b, st, drawn);
+  for (const st of b.stances) if (st.next !== null) swing(b, st, b.stances[st.next], drawn);
 }
 
 interface SoleFloor {
@@ -51,138 +62,125 @@ interface SoleFloor {
   below: number;
 }
 
-/** The floor under a whole sole standing at `origin` with yaw `yaw`. */
-function soleFloor(floor: FloorSampler, sole: SoleShape, origin: V3, yaw: number): SoleFloor {
+/** The floor under a whole sole at rest with its sole plane at `y`. */
+function soleFloor(scan: FloorScan, resting: readonly FootProfile[], y: number): SoleFloor {
+  if (scan.flat !== null) return { off: false, slope: false, into: Math.max(0, scan.flat - y), below: Math.max(0, y - scan.flat) };
   const out: SoleFloor = { off: false, slope: false, into: 0, below: 0 };
-  const n = Math.max(1, Math.ceil((2 * sole.half) / SOLE_STEP));
-  for (const [z, y] of sole.points)
-    for (let i = 0; i <= n; i++) {
-      const p = worldOf(origin, yaw, z, y, -sole.half + (2 * sole.half * i) / n);
-      const f = floor(p[0], p[2]);
-      if (f.y === null) {
+  for (const p of [...scan.nodes, ...scan.edges])
+    for (const foot of resting) {
+      const low = undersideOver(foot, p.x, p.z);
+      if (low === Infinity) continue;
+      if (p.y === null) {
         out.off = true;
         continue;
       }
-      if (!f.single) out.slope = true;
-      out.into = Math.max(out.into, f.y - p[1]);
-      if (y <= LEVEL_EPS) out.below = Math.max(out.below, p[1] - f.y);
+      if (!p.single) out.slope = true;
+      out.into = Math.max(out.into, p.y - low);
+      if (low <= y + LEVEL_EPS) out.below = Math.max(out.below, low - p.y);
     }
   return out;
 }
 
-/** The clearance bump of a swing (foot.ts footPoseAt). */
-const bumpOf = (u: number): number => 16 * u * u * (1 - u) * (1 - u);
-
-/** The highest floor under a posed foot, how deep the foot is in floor raised above `base` (m), and floor missing under it. */
-function floorUnder(points: readonly V3[], floor: FloorSampler, base: number, margin = 0): { top: number; depth: number; off: boolean } {
-  let top = -Infinity;
-  let depth = 0;
-  let off = false;
-  for (const p of points) {
-    const f = floor(p[0], p[2]);
-    if (f.y === null) {
-      off = true;
-      continue;
-    }
-    top = Math.max(top, f.y);
-    if (f.y > base + LEVEL_EPS) depth = Math.max(depth, f.y + margin - p[1]);
-  }
-  return { top, depth, off };
-}
-
-const mm = (m: number): string => `${(m * 1000).toFixed(0)} mm`;
-
-/** Every footprint of the plan stands on one level under its whole sole (issues where it does not). */
-function checkSoles(b: Builder, sole: SoleShape): boolean[] {
-  return b.stances.map((st) => {
-    const { origin, yaw } = st.footprint;
-    const t = Math.max(0, st.hs);
-    const name = `footprint ${st.side} at (${origin[0].toFixed(2)}, ${origin[2].toFixed(2)})`;
-    const f = soleFloor(b.floor, sole, origin, yaw);
-    if (f.off) issue(b, { code: 'off-floor', t, detail: `${name} is outside the set's floor`, value: 0 });
-    else if (f.slope) issue(b, { code: 'stairs', t, detail: `${name} is on stairs or a slope`, value: 0 });
-    else if (f.into > LEVEL_EPS) issue(b, { code: 'uneven-floor', t, detail: `${name} is partly inside a floor ${mm(f.into)} higher (a level edge under the foot)`, value: f.into });
-    else if (f.below > LEVEL_EPS) issue(b, { code: 'uneven-floor', t, detail: `${name} hangs over an edge: the floor under part of the foot is ${mm(f.below)} lower`, value: f.below });
-    else return true;
-    return false;
-  });
-}
-
-/**
- * The floor under every foot of the plan, both drawers: whole soles on one level; the heel-strike and push-off rolls
- * out of raised floor; and every swing over the highest floor under it, raising its clearance as far as needed (at most
- * the push-off pitch and leg allow: PLAN_WALK.maxClearance). The highest floor of each swing is stored (floorMax).
- */
-export function placeFeet(b: Builder, drawers: Record<Drawer, DrawerGeometry>, pitch: Record<Drawer, PitchCurve>): void {
-  const outlines = Object.fromEntries(DRAWER_LIST.map((d) => [d, footOutlineOf(drawers[d].foot)])) as Record<Drawer, FootOutline>;
-  const flat = checkSoles(
-    b,
-    soleShape(
-      DRAWER_LIST.map((d) => outlines[d]),
-      Math.max(...DRAWER_LIST.map((d) => drawers[d].foot.halfWidth)),
-    ),
-  );
-  const outlineAt = (d: Drawer, side: Side, t: number): V3[] => footOutline(footPoseAt({ stances: b.stances, foot: drawers[d].foot, pitch: pitch[d] }, side, t), drawers[d].foot, outlines[d]);
-  b.stances.forEach((st, i) => {
-    if (flat[i]) rolls(b, st, outlineAt);
-    if (st.next !== null) swing(b, st, b.stances[st.next], outlineAt);
-  });
-}
-
-type OutlineAt = (d: Drawer, side: Side, t: number) => V3[];
-
-/** The heel-strike and push-off rolls of a stance: the outline must not turn into a raised floor next to the footprint. */
-function rolls(b: Builder, st: Stance, outlineAt: OutlineAt): void {
-  let depth = 0;
+/** A footprint stands on one level under its whole sole, and its rolls stay out of raised floor beside it. */
+function footprint(b: Builder, st: Stance, drawn: Drawn): void {
+  const { origin, yaw } = st.footprint;
+  const resting = DRAWER_LIST.map((d) => drawn.profile(d, { sole: { origin, quat: soleQuat(yaw, 0) }, toe: 0 }));
+  const t = Math.max(0, st.hs);
+  const name = `footprint ${st.side} at (${origin[0].toFixed(2)}, ${origin[2].toFixed(2)})`;
+  const rolls: FootProfile[] = [];
   for (const [t0, t1] of [
     [st.hs, st.ff],
     [st.ho, st.to],
   ])
-    if (t0 >= 0 && t1 > t0 && t1 <= b.horizon)
-      for (const d of DRAWER_LIST) for (let k = 0; k <= 4; k++) depth = Math.max(depth, floorUnder(outlineAt(d, st.side, t0 + ((t1 - t0) * k) / 4), b.floor, st.footprint.origin[1]).depth);
-  if (depth > LEVEL_EPS)
-    issue(b, {
-      code: 'uneven-floor',
-      t: Math.max(0, st.hs),
-      detail: `footprint ${st.side} at (${st.footprint.origin[0].toFixed(2)}, ${st.footprint.origin[2].toFixed(2)}) rolls ${mm(depth)} into a raised floor beside it`,
-      value: depth,
-    });
+    if (t0 >= 0 && t1 > t0 && t1 <= b.horizon) for (const d of DRAWER_LIST) for (let k = 0; k <= 8; k++) rolls.push(drawn.profile(d, drawn.pose(d, st.side, t0 + ((t1 - t0) * k) / 8)));
+  const scan = scanFloor(b.floor, regionOf([...resting, ...rolls], origin[0], origin[2], yaw, 0));
+  const f = soleFloor(scan, resting, origin[1]);
+  if (f.off) return issue(b, { code: 'off-floor', t, detail: `${name} is outside the set's floor`, value: 0 });
+  if (f.slope) return issue(b, { code: 'stairs', t, detail: `${name} is on stairs or a slope`, value: 0 });
+  if (f.into > LEVEL_EPS) return issue(b, { code: 'uneven-floor', t, detail: `${name} is partly inside a floor ${mm(f.into)} higher (a level edge under the foot)`, value: f.into });
+  if (f.below > LEVEL_EPS) return issue(b, { code: 'uneven-floor', t, detail: `${name} hangs over an edge: the floor under part of the foot is ${mm(f.below)} lower`, value: f.below });
+  if (scan.flat !== null) return;
+  let depth = 0;
+  for (const p of [...scan.nodes, ...scan.edges]) if (p.y !== null && p.y > origin[1] + LEVEL_EPS) for (const foot of rolls) depth = Math.max(depth, p.y - undersideOver(foot, p.x, p.z));
+  if (depth > LEVEL_EPS) issue(b, { code: 'uneven-floor', t, detail: `${name} rolls ${mm(depth)} into a raised floor beside it`, value: depth });
+}
+
+/** Half of what a foot moves along and across its length between two instants, given the instants around them. */
+function halfStep(a: FootPose, b: FootPose): { length: number; width: number } {
+  const [dx, dz] = [b.sole.origin[0] - a.sole.origin[0], b.sole.origin[2] - a.sole.origin[2]];
+  const [x, y, z, w] = b.sole.quat;
+  // the foot's left axis (horizontal: a foot never rolls), and the angle between the two orientations
+  const left = [1 - 2 * (y * y + z * z), 2 * (x * z - w * y)];
+  const turn = 2 * Math.acos(Math.min(1, Math.abs(a.sole.quat[0] * x + a.sole.quat[1] * y + a.sole.quat[2] * z + a.sole.quat[3] * w)));
+  const across = Math.abs(dx * left[0] + dz * left[1]);
+  const along = Math.abs(-dx * left[1] + dz * left[0]);
+  return { length: (along + FOOT_REACH.width * turn) / 4, width: (across + FOOT_REACH.length * turn) / 4 + EDGE_GAP };
 }
 
 /** The swing from `st` to `nx`: over floor all the way, and above the highest floor under it. */
-function swing(b: Builder, st: Stance, nx: Stance, outlineAt: OutlineAt): void {
+function swing(b: Builder, st: Stance, nx: Stance, drawn: Drawn): void {
   if (!nx.swing) return;
   const T = nx.hs - st.to;
-  const low = Math.min(st.footprint.origin[1], nx.footprint.origin[1]);
-  const N = 48;
-  const under = (d: Drawer, k: number, margin = 0) => floorUnder(outlineAt(d, st.side, st.to + (T * k) / N), b.floor, low, margin);
-  let top = Math.max(st.footprint.origin[1], nx.footprint.origin[1]);
-  let off = false;
-  // the corridor first (one drawer, every fourth instant): almost every swing is over one flat level
-  for (let k = 0; k <= N; k += 4) {
-    const f = under('procedural', k);
-    top = Math.max(top, f.top);
-    off ||= f.off;
-  }
-  const at = `the ${st.side} foot at ${st.to.toFixed(2)}s swings`;
-  if (off) issue(b, { code: 'off-floor', t: Math.max(0, st.to), detail: `${at} over a place outside the set's floor`, value: 0 });
+  const [from, to] = [st.footprint, nx.footprint];
+  const base = Math.min(from.origin[1], to.origin[1]);
+  let top = Math.max(from.origin[1], to.origin[1]);
   nx.swing.floorMax = top;
-  if (top <= low + LEVEL_EPS) return;
+  // the whole floor under the swing first: almost every swing is over one flat level
+  const some = DRAWER_LIST.flatMap((d) => Array.from({ length: 13 }, (_, k) => drawn.profile(d, drawn.pose(d, st.side, st.to + (T * k) / 12))));
+  const length = Math.hypot(to.origin[0] - from.origin[0], to.origin[2] - from.origin[2]);
+  const scan = scanFloor(b.floor, regionOf(some, from.origin[0], from.origin[2], length > 0.05 ? headingTo(from.origin, to.origin) : from.yaw, 5e-3));
+  if (scan.flat !== null) return;
+  // a raised part is met at its edges, point by point, or inside them by the lowest lines of the foot (lowestPlaces)
+  const raised = (p: FloorPoint) => p.y === null || p.y > base + LEVEL_EPS;
+  const edges = scan.edges.filter(raised);
+  const inside = scan.nodes.filter(raised);
+  if (!edges.length && !inside.length) return;
+  const points = [...edges, ...inside.filter((p) => !p.single)];
+  const box = { x: [Infinity, -Infinity], z: [Infinity, -Infinity] };
+  for (const p of [...edges, ...inside])
+    for (const a of ['x', 'z'] as const) {
+      box[a][0] = Math.min(box[a][0], p[a] - 0.3);
+      box[a][1] = Math.max(box[a][1], p[a] + 0.3);
+    }
+  const near = ({ sole: { origin: o } }: FootPose) => o[0] > box.x[0] && o[0] < box.x[1] && o[2] > box.z[0] && o[2] < box.z[1];
+
+  // a foot moves up to 15/8 of its mean speed (the quintic), and with its reach when it turns
+  const travel = length + 0.1 + FOOT_REACH.length * Math.abs(wrap(to.yaw - from.yaw));
+  const N = Math.min(SWING_INSTANTS[1], Math.max(SWING_INSTANTS[0], Math.ceil((1.875 * travel) / SWING_TRAVEL)));
+  const at = `the ${st.side} foot at ${st.to.toFixed(2)}s swings`;
   const max = PLAN_WALK.maxClearance * b.L;
+  let off = false;
   for (let round = 0; ; round++) {
     let need = 0;
-    for (const d of DRAWER_LIST)
+    for (const d of DRAWER_LIST) {
+      const poses = Array.from({ length: N + 1 }, (_, k) => drawn.pose(d, st.side, st.to + (T * k) / N));
       for (let k = 1; k < N; k++) {
+        if (!near(poses[k])) continue;
         const bump = bumpOf(k / N);
-        const f = under(d, k, SWING_MARGIN * bump);
-        top = Math.max(top, f.top);
+        const foot = drawn.profile(d, poses[k], halfStep(poses[k - 1], poses[k + 1]));
+        let depth = 0;
+        const meet = (y: number | null, low: number) => {
+          if (y === null) {
+            off = true;
+            return;
+          }
+          top = Math.max(top, y);
+          if (y > base + LEVEL_EPS) depth = Math.max(depth, y + SWING_MARGIN * bump - low);
+        };
+        for (const p of points) {
+          const low = undersideOver(foot, p.x, p.z);
+          if (low !== Infinity) meet(p.y, low);
+        }
+        for (const [x, z] of lowestPlaces(foot)) meet(b.floor(x, z).y, undersideOver(foot, x, z));
         // near lift and landing the bump gives no height: only a real depth (not a hair) counts there
-        if (f.depth > LEVEL_EPS || bump > 0.1) need = Math.max(need, f.depth / bump);
+        if (depth > LEVEL_EPS || bump > 0.1) need = Math.max(need, depth / bump);
       }
+    }
     nx.swing.floorMax = top;
+    if (round === 0 && off) issue(b, { code: 'off-floor', t: Math.max(0, st.to), detail: `${at} over a place outside the set's floor`, value: 0 });
     if (need <= 1e-6) return;
     if (nx.swing.clearance + need > max || round === 8) {
-      issue(b, { code: 'uneven-floor', t: Math.max(0, st.to), detail: `${at} into a floor ${mm(top - low)} higher that it cannot clear`, value: top - low });
+      issue(b, { code: 'uneven-floor', t: Math.max(0, st.to), detail: `${at} into a floor ${mm(top - base)} higher that it cannot clear`, value: top - base });
       return;
     }
     nx.swing.clearance += need + 1e-6;

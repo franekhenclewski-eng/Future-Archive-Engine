@@ -171,15 +171,17 @@ function steppedTwist(b: Builder, ts: number, n: number, yaw: number, to: number
   const sw = turnSwingTime(b.L, PLAN_WALK);
   const first: Side = to > yaw ? 'L' : 'R';
   const now = footYaws(b, yaw);
+  const end = ts + n * P;
   let worst = 0;
-  for (let t = ts; t <= ts + n * P + 1e-9; t += GRID_DT) {
-    const k = Math.min(n - 1, Math.floor((t - ts) / P + 1e-9));
-    const u = t - ts - k * P;
-    for (const side of ['L', 'R'] as const) {
-      const lift = side === first ? TURN_ROLL : TURN_ROLL + sw + TURN_PAIR_GAPS[0];
-      if (u > lift && u < lift + sw) continue;
-      const done = u >= lift + sw ? k + 1 : k;
-      worst = Math.max(worst, Math.abs(fn(t) - (done === 0 ? now[side] : yaw + ((to - yaw) * done) / n)));
+  for (const side of ['L', 'R'] as const) {
+    const lift = side === first ? TURN_ROLL : TURN_ROLL + sw + TURN_PAIR_GAPS[0];
+    // the foot stands from the landing of step k (or ts) to its lift in pair k + 1 (or the end)
+    for (let k = 0; k <= n; k++) {
+      const from = k === 0 ? ts : ts + (k - 1) * P + lift + sw;
+      const until = k === n ? end : ts + k * P + lift;
+      const foot = k === 0 ? now[side] : yaw + ((to - yaw) * k) / n;
+      for (let t = from; t < until; t += GRID_DT) worst = Math.max(worst, Math.abs(fn(t) - foot));
+      worst = Math.max(worst, Math.abs(fn(until) - foot));
     }
   }
   return worst;
@@ -310,6 +312,10 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     // the turn begins when the authored heading begins to move out of the range
     let ts = t;
     while (ts < exit && Math.abs(ref(ts + GRID_DT) - ref(t)) < 0.01 * DEG) ts += GRID_DT;
+    // feet that a walk has already opened toward the turn: the hips turn over them first, then the feet step. Turning
+    // the feet away from a heading that is still behind them leaves no room between hipTwistMax and the first step
+    const way = Math.sign(ref(exit) - yaw);
+    while (ts < exit && (ref(ts) - yaw) * way < 0) ts += GRID_DT;
     const turn = planTurn(b, pieces, ts, ref, open ? Infinity : Math.floor((t1 - ts) / P + 1e-9));
     let end: number;
     if ('back' in turn) {

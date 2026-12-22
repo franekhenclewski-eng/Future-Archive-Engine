@@ -21,7 +21,7 @@ import { fwd } from './gait/frame.js';
 import { footOutline, footPointsOf } from './gait/foot.js';
 import { hipJoints } from './gait/pelvis.js';
 import { sampleAt } from './gait/plan.js';
-import type { CharacterPlan, ContactPoint, ContactSchedule, ContactWindow, Drawer, FootPhase, ReasonCode, Side, V3 } from './gait/types.js';
+import type { CharacterPlan, ContactPoint, ContactSchedule, ContactWindow, Drawer, FootPhase, PlanSample, ReasonCode, Side, V3 } from './gait/types.js';
 
 export const FOOT_CONTACT_LIMITS = { driftMm: 5, penetrationMm: 2, liftMm: 3, ikErrorMm: 5, discontinuities: 0, unexplainedLockLoss: 0 } as const;
 
@@ -380,7 +380,14 @@ export interface MeasureInput {
 
 /** The plan drawn exactly: one sample of the plan at time t (the legs by two-bone IK), for `MeasureInput.reference` and tests. */
 export function plannedSample(plan: CharacterPlan, t: number, frame: number, drawer: Drawer, backend: 'threejs' | 'cycles' = 'threejs'): FootContactSample {
-  const s = sampleAt(plan, t, drawer);
+  const pose = sampleAt(plan, t, drawer);
+  const s = plannedSteps(plan, pose, frame, drawer, backend);
+  for (const side of ['L', 'R'] as const) s.feet[side].outline = footOutline(pose.feet[side], plan.drawers[drawer].foot);
+  return s;
+}
+
+/** plannedSample without the outlines of the feet: all that the discontinuity rule compares a drawn frame step with. */
+function plannedSteps(plan: CharacterPlan, s: PlanSample, frame: number, drawer: Drawer, backend: 'threejs' | 'cycles'): FootContactSample {
   const geo = plan.drawers[drawer];
   const centre: V3 = [s.root[0] + s.pelvis.offset[0], s.root[1] + s.pelvis.offset[1], s.root[2] + s.pelvis.offset[2]];
   const hips = hipJoints(centre, s.heading, s.pelvis.yaw, s.pelvis.list, geo.leg.hipHalfWidth);
@@ -397,12 +404,11 @@ export function plannedSample(plan: CharacterPlan, t: number, frame: number, dra
       miss: 0,
       regionMin: { heel: p.footLow, ball: p.toeLow, toe: p.toeLow },
       meshMin: p.footLow[1] < p.toeLow[1] ? p.footLow : p.toeLow,
-      outline: footOutline(f, geo.foot),
       joints: { hip: hips[side], knee: kneeOf(hips[side], f.ankleTarget, geo.leg.thigh, geo.leg.shin, s.heading), ankle: f.ankleTarget, toe: p.mtp },
       plan: { phase: f.phase, contact: f.contact, ...(f.reason ? { reason: f.reason } : {}), ...f.planned },
     };
   }
-  return { frame, t, cast: plan.cast, drawer, backend, locomotion: '2.0.0', root: s.root, heading: s.heading, feet };
+  return { frame, t: s.t, cast: plan.cast, drawer, backend, locomotion: '2.0.0', root: s.root, heading: s.heading, feet };
 }
 
 /** A side's window at t (the later one at a shared boundary; within 1e-9 s of one when t falls in none). */
@@ -508,7 +514,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       if (input.reference) {
         const without = frames.filter((s) => !refs.has(`${cast}:${s.frame}`)).map((s) => s.frame);
         if (without.length) unmeasured.push(`${cast}: no reference sample of frames ${frameList(without)}`);
-      } else if (schedule?.plan && !other) for (const s of frames) refs.set(`${cast}:${s.frame}`, plannedSample(schedule.plan, s.t, s.frame, s.drawer, s.backend));
+      } else if (schedule?.plan && !other) for (const s of frames) refs.set(`${cast}:${s.frame}`, plannedSteps(schedule.plan, sampleAt(schedule.plan, s.t, s.drawer), s.frame, s.drawer, s.backend));
       if (frames.some((s) => !refs.has(`${cast}:${s.frame}`))) predicted = true;
     }
     const broken = frames.filter((s) => !finite(s.root) || !Number.isFinite(s.heading)).map((s) => s.frame);

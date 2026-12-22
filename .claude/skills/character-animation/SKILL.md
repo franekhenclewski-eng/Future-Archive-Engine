@@ -133,7 +133,8 @@ Status table. What matters when staging:
   too short for its speed and arrives later.
 - Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
   band). There is no run, and no walk on stairs or slopes.
-- Up to 90° a corner is walked as an arc; a sharper corner is a stop and a turn.
+- Up to 90° a corner is walked as an arc; a sharper corner, or one between segments too short for an arc, is a stop and
+  a turn. A tight arc slows the whole leg of the walk: give a corner room.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
   turn steps. A body cannot turn toward a moving target; use `look`.
 - Feet keep their footprints during every other clip. Do not write `animation.contact`: the plan ignores it.

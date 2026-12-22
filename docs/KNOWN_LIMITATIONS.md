@@ -159,8 +159,11 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   of up to 281 mm. QC warns about it on every run and does not block
   ([FOOT_CONTACT.md](FOOT_CONTACT.md#owner-question-unpin-archive-001003)).
 - Locomotion 2.0.0 has no gait for stairs or slopes and no run; the validator refuses them. No action may turn the body
-  toward a target that moves (the observatory's dish, a probe); looking at it is allowed.
+  toward a target that moves (the dish of the array exterior, the probe of the research platform); looking at it is
+  allowed.
 - A recoil, a crouch or a kneel keeps both feet on their footprints: no plan has a balance step or a kneeling step.
+- A tight corner sets the speed of the whole leg of a walk: 2 m + 2 m with a 90° corner at 1.42 m/s is walked at 0.89 m/s
+  and arrives 1.6 s later. The validator reports the shift.
 - A walk too short to absorb its acceleration arrives later than legacy, up to 0.27 s in the committed testbeds; the
   validator reports it.
 - The feet of generated bodies are not measured on the built mesh; the plan uses the procedural foot for them.

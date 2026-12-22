@@ -92,7 +92,7 @@ export async function register(f: DeliveryFixture, quality: QualityName, o: Part
       color: 'legacy',
       metadataTags: false,
     },
-    qc: { status: 'pass', production: { state: 'ready-for-review', blockers: [] }, qcEngine: 'qc@1.0.0' },
+    qc: { status: 'pass', production: { state: 'ready-for-review', blockers: [] }, qcEngine: 'qc@2.6.0' },
     qcDir: o_.qc,
     film: { file, sha256: fileSha256(file), validation: VALID, facts: f.facts },
     ...o,

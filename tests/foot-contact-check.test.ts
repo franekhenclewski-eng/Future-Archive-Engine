@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { LEGACY_LOCOMOTION_PRODUCTIONS } from '../src/core/locomotion-pin.js';
 import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
-import { FOOT_CONTACT_LIMITS, type FootContactSummary } from '../src/engines/character/index.js';
+import { CONTACT_METRICS_VERSION, FOOT_CONTACT_LIMITS, type FootContactSummary } from '../src/engines/character/index.js';
 import { footContactCheck, productionBlockers, type FootContactStates } from '../src/engines/qc/index.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(dir, id, 'project.json'), 'utf8')));
@@ -19,7 +19,7 @@ const withCharacters = (spec: ProductionSpec) => spec.shots.filter((s) => s.char
 
 /** A measurement exactly on every limit: the largest one that passes. */
 const onLimit = (over: Partial<FootContactSummary> = {}): FootContactSummary => ({
-  version: '2.0.0',
+  version: CONTACT_METRICS_VERSION,
   backend: 'threejs',
   locomotion: '2.0.0',
   pass: true,
@@ -30,7 +30,7 @@ const onLimit = (over: Partial<FootContactSummary> = {}): FootContactSummary => 
   report: 'output/x/qc/foot-contact/S01.json',
   ...over,
 });
-const states = (spec: ProductionSpec, f: FootContactSummary): FootContactStates => Object.fromEntries(withCharacters(spec).map((id) => [id, { footContact: f }]));
+const states = (spec: ProductionSpec, f: FootContactSummary): FootContactStates => Object.fromEntries(withCharacters(spec).map((id) => [id, { footContact: f, backend: f.backend }]));
 const first = withCharacters(free)[0];
 const withFirst = (f: FootContactSummary | undefined): FootContactStates => ({ ...states(free, onLimit()), [first]: { footContact: f } });
 
@@ -58,13 +58,19 @@ describe('foot-contact: a production on the locomotion plan', () => {
     ['a fresh mismatch', { freshMismatchMm: 0.001 }, /fresh-frame mismatch 0\.0010 mm \(limit 0 mm\)/],
     ['a value that is not a number (null after JSON)', { maxMm: JSON.parse(JSON.stringify({ ...mm, drift: NaN })) }, /stance drift not a number/],
     ['a measurement that says it did not pass', { pass: false }, /the measurement did not pass \(output\/x\/qc\/foot-contact\/S01\.json\)/],
+    ['something the record could not measure', { unmeasured: ['lead: no sample of frames 0-3'] }, /not measured: lead: no sample of frames 0-3/],
+    // regression: the value was printed with one decimal, as "5.0 mm (limit 5 mm)"
+    ['a value just over its limit, told from the limit', { maxMm: { ...mm, drift: 5.04, penetration: 2.0004 } }, /drift 5\.04 mm \(limit 5 mm\), ground penetration 2\.0004 mm \(limit 2 mm\)/],
+    // regression: a reused shot kept the record of older metrics, which passed what the current ones fail
+    ['a record of other contact metrics', { version: '2.0.0' }, new RegExp(`measured with contact metrics 2\\.0\\.0, this engine judges by ${CONTACT_METRICS_VERSION.replaceAll('.', '\\.')}`)],
+    ['a record of another backend than the one that drew the shot', { backend: 'cycles' }, /cycles: measured on cycles, drawn by threejs/],
     ['legacy motion in a production that is not pinned', { locomotion: '1.0.0' }, /drawn with locomotion 1\.0\.0, this production uses 2\.0\.0/],
   ];
   it.each(over)('fails and blocks on %s, whatever the record says of itself', (_name, part, message) => {
     const r = footContactCheck(free, withFirst(onLimit(part)));
     expect(r.status).toBe('fail');
     expect(r.detail).toMatch(message);
-    expect(r.detail).toContain(`Render again: ${first}`);
+    expect(r.detail).toContain(`Render again: ${first} (--force=${first})`);
     expect(productionBlockers([r])).toHaveLength(1);
   });
 
@@ -100,6 +106,16 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
     );
     expect(r.detail).not.toContain('IK');
     expect(productionBlockers([r])).toEqual([]);
+  });
+
+  // regression: a pinned production drawn with the plan was a warning only
+  it('fails and blocks when a shot was not drawn with legacy locomotion', () => {
+    const [id] = withCharacters(pinned);
+    const r = footContactCheck(pinned, { ...states(pinned, slides), [id]: { footContact: onLimit() } });
+    expect(r.status).toBe('fail');
+    expect(r.detail).toContain(`${id} drawn with locomotion 2.0.0, this production is pinned to 1.0.0`);
+    expect(r.detail).toContain(`(--force=${id})`);
+    expect(productionBlockers([r])).toHaveLength(1);
   });
 
   it('says so when a shot was not measured, and still never passes', () => {

@@ -10,13 +10,14 @@ import { characters } from '../src/engines/character/characters.js';
 import { measureFootContact, type ContactReport } from '../src/engines/character/contact-metrics.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { hipTwist } from '../src/engines/character/gait/heading.js';
-import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
+import { ACTION_BLEND, turnPairTime } from '../src/engines/character/gait/params.js';
 import {
   GRID_DT,
   PLAN_WALK,
   cadence,
   contactSchedule,
   footOutline,
+  footPointsOf,
   footPoseAt,
   footstepEvents,
   lowestAt,
@@ -255,6 +256,47 @@ describe('corners and turns', () => {
     for (let t = a.tArrive; t <= b.tGo; t += 0.05) expect(rootAt(plan, t).position).toEqual(p0);
   });
 
+  // regression: one tight corner capped the speed of the whole walk, here to 0.09 m/s (2.1 m in 23 s, reported only as a
+  // late arrival)
+  it('a corner whose segments are too short to walk around at minSpeed is a corner stop; the walk keeps its speed', () => {
+    const corner = (deg: number, a: number, b: number) =>
+      synthetic({
+        actions: [
+          {
+            clip: 'walk',
+            start: 0.4,
+            speed: 1.42,
+            path: [
+              [0, 0, a],
+              [b * Math.sin(deg * DEG), 0, a + b * Math.cos(deg * DEG)],
+            ],
+          },
+        ],
+        horizon: 14,
+      });
+    for (const [deg, a, b] of [
+      [90, 1.6, 0.5],
+      [-90, 0.5, 1.6],
+      [60, 0.4, 0.4],
+    ] as const) {
+      const plan = corner(deg, a, b);
+      const name = `${a} + ${b} m, ${deg}°`;
+      expect(plan.walks, name).toHaveLength(2);
+      for (const w of plan.walks) expect(w.cruiseRatio, name).toBeGreaterThanOrEqual(PLAN_WALK.arrivalScale[0] - 1e-9);
+      expect(plan.walks[1].tArrive, name).toBeLessThan(7.5);
+      expect(
+        plan.issues.filter((i) => !['arrival-shift', 'turn-slow'].includes(i.code)),
+        name,
+      ).toEqual([]);
+      expectClean(plan);
+    }
+    // a corner that fits is still walked around, as slowly as it asks and never below minSpeed
+    const [w, ...rest] = corner(90, 1.2, 1.2).walks;
+    expect(rest).toEqual([]);
+    expect(w.path.some((p) => p.kind === 'arc')).toBe(true);
+    expect(w.cruise).toBeGreaterThanOrEqual(PLAN_WALK.minSpeed);
+  });
+
   it('turning in place: pairs of turn steps of at most maxTurnInPlace, the planted foot never pivots', () => {
     const plan = synthetic(TURN_IN_PLACE);
     const turns = plan.stances.filter((s) => s.kind === 'turn');
@@ -286,8 +328,9 @@ describe('the hips and the feet in a turn (K10)', () => {
   /** Largest angle (degrees) between the root heading and a planted footprint, for each leg on its own. */
   const twist = (plan: CharacterPlan): number => {
     let worst = 0;
-    for (let k = 0; k * GRID_DT <= plan.horizon; k++) {
-      const t = k * GRID_DT;
+    const times = plan.stances.flatMap((s) => [s.hs, s.to]).filter((t) => t >= 0 && t <= plan.horizon);
+    for (let k = 0; k * GRID_DT <= plan.horizon; k++) times.push(k * GRID_DT);
+    for (const t of times) {
       const h = rootAt(plan, t).heading;
       for (const s of plan.stances) if (s.hs <= t && t <= s.to) worst = Math.max(worst, Math.abs(wrapA(h - s.footprint.yaw)) / DEG);
     }
@@ -389,6 +432,38 @@ describe('the hips and the feet in a turn (K10)', () => {
     expect(synthetic(standing('turn', 50)).issues).toEqual([]);
   });
 
+  // regression: the closing feet were opened 30 degrees toward a turn up to 1.2 s ahead, and a turn over opened feet had
+  // to start away from them: 12 small steps over 6 s instead of 4 steps over 1.8 s
+  it('a turn after a walk takes at most one pair of steps more than the same turn from standing', () => {
+    const settled = (plan: CharacterPlan, deg: number, from: number) => {
+      let t = plan.horizon;
+      while (t > from && Math.abs(wrapA(rootAt(plan, t).heading - deg * DEG)) < 2 * DEG) t -= 0.01;
+      return t - from;
+    };
+    const steps = (plan: CharacterPlan) => plan.stances.filter((s) => s.kind === 'turn').length;
+    const L = synthetic(standing('stare', 90)).body.legLength;
+    const pair = turnPairTime(L, PLAN_WALK) + 0.1;
+    for (const deg of [90, 135]) {
+      const still = synthetic(standing('stare', deg));
+      for (const speed of [0.5, 1])
+        for (const lead of [0, 0.3, 0.6, 1, 1.4]) {
+          const start = 0.5 + 1.2 / speed + lead;
+          const plan = synthetic({
+            actions: [
+              { clip: 'walk', start: 0.5, speed, path: [[0, 0, 1.2]] },
+              { clip: 'stare', start, target: toward(deg, 1.2) },
+            ],
+            horizon: 20,
+          });
+          const name = `${deg}° ${lead} s after a walk at ${speed} m/s`;
+          expect(steps(plan), name).toBeLessThanOrEqual(steps(still) + 2);
+          expect(settled(plan, deg, start), name).toBeLessThan(settled(still, deg, 0.5) + pair);
+          expect(twist(plan), name).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
+          expect(plan.issues.filter((i) => i.code === 'hip-twist')).toEqual([]);
+        }
+    }
+  });
+
   it('a turn inside the hip range keeps the authored heading and the feet stand still', () => {
     const plan = synthetic(standing('stare', 15));
     expect(plan.stances.every((s) => s.kind === 'stand')).toBe(true);
@@ -407,6 +482,15 @@ describe('the hips and the feet in a turn (K10)', () => {
     expect(from(0, L0.to, 40)).toBeCloseTo(40, 6);
     expect(from(L1.hs, 6, 40)).toBeCloseTo(L1.footprint.yaw / DEG - 40, 6);
     expect(from(L0.to + GRID_DT, L1.hs - GRID_DT, 40)).toBe(0);
+    // also at the exact landing and lift, which lie between grid instants: a heading that turns away from there on
+    const off = (at: number) => Math.abs(at / GRID_DT - Math.round(at / GRID_DT));
+    expect(off(L1.hs)).toBeGreaterThan(0.01);
+    expect(off(L0.to)).toBeGreaterThan(0.01);
+    const landing = hipTwist([L1], (t) => L1.footprint.yaw + (36 - 200 * (t - L1.hs)) * DEG, 0, L1.hs + 0.1);
+    expect(landing.angle / DEG).toBeCloseTo(36, 6);
+    expect(landing.t).toBe(L1.hs);
+    const lift = hipTwist([L0], (t) => L0.footprint.yaw + (36 - 200 * Math.abs(L0.to - t)) * DEG, L0.to - 0.1, 6);
+    expect(lift.angle / DEG).toBeCloseTo(36, 6);
   });
 });
 
@@ -554,6 +638,58 @@ describe('floor heights and levels', () => {
     // a hole in the floor under a swing
     const hole: FloorSampler = (_x, q) => (q > 1.4 && q < 1.46 ? { y: null, level: 'none', single: true } : { y: 0, level: 'floor', single: true });
     expect(codesAt(over(hole))).toEqual(['off-floor', 'off-floor']);
+  });
+
+  /** Deepest place of the heel, ball and tip lines (across the whole sole, every 2 mm, at 480 Hz) under the floor (m). */
+  const deepestLine = (plan: CharacterPlan, floor: FloorSampler) => {
+    let worst = 0;
+    for (const d of DRAWERS)
+      for (let k = 0; k <= plan.horizon * 480; k++)
+        for (const foot of Object.values(sampleAt(plan, k / 480, d).feet)) {
+          const g = plan.drawers[d].foot;
+          const p = footPointsOf(foot, g);
+          // the foot never rolls, so its left axis is horizontal: forward (heel to tip) turned by 90 degrees
+          const [fx, fz] = [p.tip[0] - p.heel[0], p.tip[2] - p.heel[2]];
+          const n = Math.hypot(fx, fz);
+          for (const [x, y, z] of [p.heel, p.ball, p.tip])
+            for (let l = -g.halfWidth; l <= g.halfWidth; l += 0.002) worst = Math.max(worst, (floor(x + (fz / n) * l, z - (fx / n) * l).y ?? -Infinity) - y);
+        }
+    return worst;
+  };
+
+  it('a foot that passes the corner of a plinth clears it, or the walk is refused (biotech-lab)', () => {
+    // regression: a swing was checked at 48 instants with points 20 mm apart along and 47 mm apart across the sole, so
+    // these walks past the tank plinth had no issue and a foot up to 5.8 mm in its corner
+    const lab = floorSampler('biotech-lab');
+    const past = (height: number, at: V3, to: V3) => synthetic({ height, gait: 0.95, at, actions: [{ clip: 'walk', start: 0, speed: 1.1, path: [to] }], horizon: 5, floor: lab });
+    const over = past(1.7, [4.06, 0, -5.017], [5.693, 0, -6.651]);
+    expect(codesAt(over)).toEqual([]);
+    expect(over.stances.some((s) => s.swing && s.swing.floorMax === 0.12)).toBe(true);
+    expect(deepestLine(over, lab)).toBeLessThan(1e-3);
+    expect(codesAt(past(1.75, [3.89, 0, -4.847], [5.693, 0, -6.651]))).toEqual(['uneven-floor']);
+  });
+
+  it('a post beside the path is seen whatever its place under the foot (30 mm wide, 50 mm high)', () => {
+    // regression: a post between the rows of outline points or between two instants was missed: up to 46.6 mm in the foot
+    const post =
+      (x: number, z: number): FloorSampler =>
+      (p, q) =>
+        p > x && p < x + 0.03 && q > z && q < z + 0.03 ? { y: 0.05, level: 'post', single: true } : { y: 0, level: 'floor', single: true };
+    const by = (floor: FloorSampler) => synthetic({ actions: [{ clip: 'walk', start: 0.4, speed: 1.2, path: [[0, 0, 3]] }], floor, horizon: 4.9 });
+    let refused = 0;
+    let raised = 0;
+    for (const x of [0.056, 0.07, 0.09])
+      for (const z of [0.78, 0.79, 0.9, 1.05, 1.2]) {
+        const floor = post(x, z);
+        const plan = by(floor);
+        if (codesAt(plan).includes('uneven-floor')) refused++;
+        else {
+          expect(deepestLine(plan, floor), `post at ${x}, ${z}`).toBeLessThan(1e-3);
+          if (plan.stances.some((s) => s.swing && s.swing.floorMax === 0.05)) raised++;
+        }
+      }
+    expect(refused).toBeGreaterThan(0);
+    expect(raised).toBeGreaterThan(0);
   });
 
   it('two named levels at one height are one floor, not stairs (the control centre landing and tier C, ARCHIVE 003 S01)', () => {
