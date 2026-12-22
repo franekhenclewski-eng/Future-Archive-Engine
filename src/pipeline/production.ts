@@ -351,6 +351,16 @@ export function markInterruptedRuns(rec: ProductionRecord, holder: DirLockOwner 
   return [...marked, ...ended];
 }
 
+/**
+ * The runs `rec` records as running that have not certainly ended (`holder` as markInterruptedRuns takes it, which tells
+ * them; `rec` is not changed): also a run of another FAE_OUTPUT_DIR, whose run lock is in that directory.
+ */
+export function runsInProgress(rec: ProductionRecord, holder: DirLockOwner | null | undefined): HistoryEntry[] {
+  const now = structuredClone(rec);
+  markInterruptedRuns(now, holder);
+  return now.history.filter((h) => h.status === 'running' && h.runner);
+}
+
 export function filmStates(rec: ProductionRecord, currentScriptHash: string): FilmStates {
   const last = [...rec.history].reverse().find((h) => h.output);
   const sa = rec.approvals.script;
@@ -568,7 +578,7 @@ export function sweepRecordTemps(file: string): string[] {
 }
 
 /** Write a record or a catalogue whole (atomically), under the record lock; what ended writers left beside it goes first. */
-export function writeRecord(file: string, text: string): void {
+export function writeRecord(file: string, text: string | Uint8Array): void {
   sweepRecordTemps(file);
   writeFileAtomic(file, text, { tag: tempTag() });
 }

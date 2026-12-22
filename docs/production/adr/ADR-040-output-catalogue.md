@@ -57,8 +57,11 @@ review stay in the local file, and `fae catalogue` labels it `local`. When one o
 written to `projects/<id>/catalogue.json` too, in the same update (atomically, under the record lock, before the local
 file), so the approved version's hash is in git and outlives the container. The committed file holds nothing but finals
 that were approved, those a later approval superseded included, and changes only with them: an approval, or a delivery,
-receipt or confirmation of one. `readCatalogue` reads both files; a version both have is read from the one that records
-more of it. Decided on 2026-12-22 as P6-O2 recommended
+receipt or confirmation of one. `readCatalogue` reads both files, and either can be the older one (an earlier commit
+checked out, a container that had less). A version both have is read with nothing lost that either records: the status,
+its history and the approval come from the file with the longer history; every delivery of either is there, each as the
+file that records its retrieval further has it (`failed` last; of two in one state, the later one), because a receipt or
+a confirmation changes a delivery in place. The rest is the local file's. Decided on 2026-12-22 as P6-O2 recommended
 ([../../engine-evaluation/PART6_DECISIONS.md](../../engine-evaluation/PART6_DECISIONS.md)), together with its other two
 answers: a preview and a poster are derived for those films and stay outside git, and the films never carry `fae_*` MP4
 tags (the validator refuses the opt-in). No approval was made for this decision: no protected production has a committed
@@ -156,7 +159,7 @@ The version directory is flat, and its `manifest.json` (schema `fae.output/1`) h
 | `<id>-v<NNNN>-master.mov` | the editing master (`master-prores@1.0.0`), when the run made one (ADR-042): a hard link, like the film |
 | `qc-report.json`, `qc-report.md` | the run's QC report as the version holds it: the film named by its file name here (`<id>-v<NNNN>-<quality>.mp4`), each preview by its file name, no local directory in any other text of the report (a check's detail or data, a key of its data included) or the Markdown, and another file named by the film's path with more after it (`<film>.partial`) left as it is (`writePackagedQcReport`, since X19 O4; before, copies with the film's absolute local path) |
 | `contact-sheet.jpg`, `thumbnail.jpg`, `waveform.png` | copies of the run's QC previews, those present |
-| `render-report.json`, `render-config.json`, `characters.json` | copies from the run's journal, when present (`characters.json`: how the run's characters were prepared, ADR-045) |
+| `render-report.json`, `render-config.json`, `characters.json` | the records of the run's journal, when present, with no local directory in any text (the reason a shot fell back from Cycles names the Blenders tried, which can be in a home directory); `characters.json`: how the run's characters were prepared, ADR-045 |
 | `validation.json` | the validations of the film, the preview, the poster and the master |
 | `manifest.json` | the version, run, quality, spec hash, engine, encoder, downgrades, the four states, the limitations and every file with its SHA-256 and size |
 
@@ -314,8 +317,15 @@ output/<id>/
 - Windows is not supported: hard links and the locks rely on POSIX behaviour.
 - `fae retitle --rename` refuses a production whose catalogue has a version, and moves nothing: entries are immutable,
   and their ids, their paths, the version directories and the deliveries made of them name the old id. Retitle it
-  without `--rename`: the id stays and the title changes. A production without versions is renamed holding its run lock
-  (a run in progress refuses the rename) and its record lock, with the record written atomically. (Until 2026-12-22 the
+  without `--rename`: the id stays and the title changes. (A directory not named after its spec's id, such as a copy, can
+  still be moved to that id: its versions name it already.) A production without versions is renamed holding its run lock
+  and its record lock. A run in progress refuses the rename, also one started with another `FAE_OUTPUT_DIR`: its lock is
+  in that directory, so it is told by its `running` entry in `production.json` and its process (`runsInProgress`). A run
+  on another machine that shares the project directory, or in another PID namespace, cannot be told that way and is not
+  refused. A step that fails (a write, a move across file systems) is undone with those before it. A process killed in
+  between undoes nothing, but the files are written before anything is moved, so running the command again finishes it;
+  only a kill between the last two steps, the moves of `output/<id>` and of `projects/<id>`, leaves the output directory
+  under the new name alone, and the command then refuses, naming it: move it back by hand first. (Until 2026-12-22 the
   rename moved a production with versions too, and its catalogue was then refused on read.)
 - The register stage compares the film with the validated one only through the run journal (above). Carrying the
   SHA-256 in the run context belongs to the compose stage's package.

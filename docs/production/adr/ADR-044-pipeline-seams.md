@@ -181,9 +181,9 @@ describes the code when this record was written.
 - `production.json` gains `stages.preflight` (detail "no checks yet"), `stages.register` and `evidence.qc` in new history
   entries. Existing entries are not rewritten.
 - `approve` and `addReview` are async; their callers await them.
-- One write of `production.json` stays outside the record lock: `fae retitle --rename` (`src/pipeline/identity.ts`)
-  moves the project directory and rewrites the record's project id in place. Renaming a production while it runs is
-  not supported.
+- Every write of `production.json` holds the record lock. `fae retitle --rename` (`src/pipeline/identity.ts`) was the
+  exception until 2026-12-22: it now writes and moves under the run lock and the record lock, and refuses a production
+  that is running or whose catalogue has versions ([ADR-040](ADR-040-output-catalogue.md)).
 - The bench metadata fingerprint of `config/render.json` changes because the file gained the `frames` block. It is a
   provenance value, not a cache key: no render cache is invalidated.
 - An output directory already used with one projects tree is refused for another; the error names both and the remedy.

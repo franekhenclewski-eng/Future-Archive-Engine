@@ -656,6 +656,29 @@ describe('registerVersion', () => {
     expect(all.entry.outputs.filter((o) => RUN_KINDS.includes(o.kind)).map((o) => path.basename(o.path))).toEqual(['characters.json', 'render-config.json', 'render-report.json']);
     expect(verifyDelivery(all.dir).problems).toEqual([]);
   }, 60_000);
+
+  // Regression (review of VER-5): the run's records went into the version, and from it into a delivery package, as the
+  // run wrote them, with the home directory in the reason a shot fell back from Cycles ("tried: <home>/tools/blender")
+  it('holds no local directory in the run’s records either', async () => {
+    const home = path.join(root, 'home', 'someone');
+    vi.stubEnv('HOME', home);
+    const runDir = path.join(outDir(ID).runs, 'run-x');
+    fs.mkdirSync(runDir, { recursive: true });
+    const reason = (at: string) => `no usable Blender ≥ 4.2.0 (tried: ${at}/tools/blender (FAE_BLENDER): does not exist; /usr/bin/blender: 3.0.1)`;
+    const characters = (at: string, out: string) => ({
+      substitutions: [{ kind: 'backend-fallback', cast: 'mara', shots: ['S01'], requested: 'cycles', used: 'threejs', reason: reason(at) }],
+      models: { [`${out}/${ID}/models/mara.glb`]: ['first line\n' + at, 1, null, true] },
+    });
+    const report = (at: string) => ({ shots: [{ id: 'S01', fallback: reason(at) }] });
+    fs.writeFileSync(path.join(runDir, 'characters.json'), JSON.stringify(characters(home, path.join(root, 'output'))));
+    fs.writeFileSync(path.join(runDir, 'render-report.json'), JSON.stringify(report(home)));
+    const v = await register({ runDir });
+    for (const f of fs.readdirSync(v.dir).filter((n) => n.endsWith('.json'))) expect(fs.readFileSync(path.join(v.dir, f), 'utf8'), f).not.toContain(root);
+    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(v.dir, f), 'utf8'));
+    expect(read('characters.json')).toEqual(characters('~', '$FAE_OUTPUT_DIR')); // nothing else changed
+    expect(read('render-report.json')).toEqual(report('~'));
+    expect(verifyDelivery(v.dir).problems).toEqual([]);
+  }, 60_000);
 });
 
 describe('a protected production', () => {
@@ -764,6 +787,64 @@ describe('a protected production', () => {
     fs.writeFileSync(catalogueFile(PROTECTED), newer);
     fs.writeFileSync(path.join(projectDir(PROTECTED), 'catalogue.json'), older);
     expect(versionsOf(readCatalogue(PROTECTED))).toEqual(['v1 final superseded', 'v2 final approved']);
+  }, 60_000);
+
+  // Regression (review of OD-4): a receipt or a confirmation changes a delivery in place, so the two files recorded
+  // equally much of the version, the committed one won, and the next write of any kind put it over the local one
+  it('keeps every delivery of a version both files have, each with the retrieval recorded further', async () => {
+    fs.mkdirSync(projectDir(PROTECTED), { recursive: true });
+    await register({ project: PROTECTED, quality: 'final' });
+    await approve(1);
+    const film = { path: 'film.mp4', sha256: 'f'.repeat(64), bytes: 1 };
+    const deliver = () => recordDelivery(PROTECTED, 1, { transport: 'outbox', target: 'claude-file', manifestSha256: 'm'.repeat(64), files: [film], location: {}, retrieval: { state: 'staged' } });
+    const files = [catalogueFile(PROTECTED), path.join(projectDir(PROTECTED), 'catalogue.json')];
+    /** both files as they are now, and one of them put back so: a commit checked out again, or a container that had less */
+    const saved = () => files.map((f) => fs.readFileSync(f, 'utf8'));
+    const putBack = (which: 'local' | 'committed', from: string[]) => fs.writeFileSync(files[which === 'local' ? 0 : 1], from[which === 'local' ? 0 : 1]);
+    const retrievals = (c = readCatalogue(PROTECTED)!) => c.entries[0].deliveries.map((d) => `${d.id} ${d.retrieval.state} ${d.retrieval.evidence ?? ''}`.trim());
+    const inLocalFile = () => retrievals(parseCatalogue(fs.readFileSync(files[0], 'utf8'), PROTECTED));
+
+    // a receipt here, and the commit as it was before it
+    const first = await deliver();
+    const staged = saved();
+    await recordReceipt(PROTECTED, 1, first.id, { sentSha256: film.sha256, evidence: 'sent', at: '2026-01-03T00:00:00.000Z' });
+    const sent = saved();
+    const receipt = `${first.id} sent film.mp4 (${'f'.repeat(12)}): sent`;
+    putBack('committed', staged);
+    expect(retrievals()).toEqual([receipt]);
+    await register({ project: PROTECTED, quality: 'draft' }); // any later write
+    expect(inLocalFile()).toEqual([receipt]);
+
+    // a second receipt leaves the state as it is: the later one counts, whichever file has it
+    await recordReceipt(PROTECTED, 1, first.id, { sentSha256: film.sha256, evidence: 'sent again', at: '2026-01-04T00:00:00.000Z' });
+    const twice = retrievals();
+    expect(twice[0]).toContain('sent again');
+    const again = saved();
+    for (const which of ['local', 'committed'] as const) {
+      putBack(which, sent);
+      expect(retrievals(), which).toEqual(twice);
+      putBack(which, again);
+    }
+
+    // a second delivery committed elsewhere, and a confirmation of the first one here: each file lacks one of the two
+    const second = await deliver();
+    const elsewhere = saved();
+    putBack('local', again);
+    putBack('committed', again);
+    await confirmRetrieval(PROTECTED, 1, first.id, { by: 'desk', note: 'played it' });
+    putBack('committed', elsewhere);
+    const states = () => retrievals().map((r) => r.split(' ').slice(0, 2));
+    expect(states()).toEqual([
+      [first.id, 'user-confirmed'],
+      [second.id, 'staged'],
+    ]);
+
+    // a failed retrieval stays failed, whatever the other file says
+    const confirmed = saved();
+    await recordReceipt(PROTECTED, 1, second.id, { state: 'failed', note: 'the file did not open' });
+    putBack('committed', confirmed);
+    expect(states().map(([, state]) => state)).toEqual(['user-confirmed', 'failed']);
+    expect(checkCatalogue(readCatalogue(PROTECTED)!)).toEqual([]);
   }, 60_000);
 
   it('fae clean: without the local catalogue no version directory is an orphan, although an approved final is committed', async () => {

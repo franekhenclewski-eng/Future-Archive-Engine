@@ -27,7 +27,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { outDir, paths, projectDir, recordedPath, resolveRecordedPath, scratchProjectsDir, withoutLocalPaths } from '../core/paths.js';
+import { outDir, paths, projectDir, recordedPath, resolveRecordedPath, scratchProjectsDir, withoutLocalPaths, withoutLocalPathsIn } from '../core/paths.js';
 import { PROTECTED_PRODUCTIONS, type DeliveryColor } from '../core/delivery.js';
 import { parseRate } from '../lib/media/ffmpeg.js';
 import type { QualityName } from '../engines/render/index.js';
@@ -209,21 +209,40 @@ export function emptyCatalogue(id: string): CatalogueFile {
 /**
  * Production `id`'s catalogue, or undefined while it has none. A file that is not JSON, or of another schema or project,
  * is refused, naming the file. A protected production's is its local file and its committed approved finals: the local
- * one goes with the output directory, and a version both have is read from the one that records more of it (its history
- * and deliveries only grow), the committed one when they record the same.
+ * one goes with the output directory, and either can be the older one (an earlier commit checked out, another container),
+ * so a version both have is read with what either recorded of it (bothRecorded).
  */
 export function readCatalogue(id: string): CatalogueFile | undefined {
   const own = readCatalogueFile(catalogueFile(id), id);
   const committed = localCatalogue(id) ? readCatalogueFile(committedCatalogueFile(id), id) : undefined;
   if (!own || !committed) return own ?? committed;
   const same = (a: CatalogueEntry) => (b: CatalogueEntry) => a.version === b.version && a.runId === b.runId;
-  const recorded = (e: CatalogueEntry) => e.statusHistory.length + e.deliveries.length;
   const entries = own.entries.map((e) => {
     const c = committed.entries.find(same(e));
-    return c && recorded(c) >= recorded(e) ? c : e;
+    return c ? bothRecorded(e, c) : e;
   });
   entries.push(...committed.entries.filter((c) => !own.entries.some(same(c))));
   return { ...own, nextVersion: Math.max(own.nextVersion, committed.nextVersion), entries: entries.sort((a, b) => a.version - b.version) };
+}
+
+/**
+ * One version as two files record it (`own`: the local file, `committed`), with nothing either recorded lost: the
+ * status, its history and the approval of the file whose history is longer (it only grows; the committed one when they
+ * are equally long), and every delivery of either, each as the file whose retrieval is further has it: later in the
+ * order a retrieval moves in, `failed` last, and of two in one state the one recorded later. Everything else is the
+ * local file's (its outputs are `present`, or not, on this machine).
+ */
+function bothRecorded(own: CatalogueEntry, committed: CatalogueEntry): CatalogueEntry {
+  const { status, statusHistory, approval } = own.statusHistory.length > committed.statusHistory.length ? own : committed;
+  const rank = ({ retrieval: r }: CatalogueDelivery) => (r.state === 'failed' ? Infinity : RETRIEVAL_RANK[r.state]);
+  const at = ({ retrieval: r }: CatalogueDelivery) => (r.at ? Date.parse(r.at) : 0);
+  const further = (a: CatalogueDelivery, b: CatalogueDelivery) => (rank(a) !== rank(b) ? rank(a) > rank(b) : at(a) > at(b));
+  const deliveries = own.deliveries.map((d) => {
+    const c = committed.deliveries.find((x) => x.id === d.id);
+    return c && further(c, d) ? c : d;
+  });
+  deliveries.push(...committed.deliveries.filter((c) => !own.deliveries.some((d) => d.id === c.id)));
+  return { ...own, status, statusHistory, ...(approval ? { approval } : {}), deliveries };
 }
 
 function readCatalogueFile(f: string, id: string): CatalogueFile | undefined {
@@ -725,7 +744,7 @@ export interface RegisterInput {
   captions?: string;
   /** the QC directory (report.json, report.md, contact-sheet.jpg, thumbnail.jpg, waveform.png: those present) */
   qcDir?: string;
-  /** the run's journal directory: its render-report.json, render-config.json and characters.json are copied when present */
+  /** the run's journal directory: its render-report.json, render-config.json and characters.json are recorded when present */
   runDir?: string;
   /** the poster's frame time in seconds (default: POSTER_DEFAULT_AT of the film) */
   posterAt?: number;
@@ -1028,11 +1047,16 @@ async function buildVersion(input: RegisterInput, version: number, tmp: string, 
     }
   }
 
-  // QC and run evidence: copies (their writers rewrite them in place); the QC report names the film and its previews
-  // as the version holds them, never by their local paths
+  // QC and run evidence: the version's own files (their writers replace theirs), its records with no local directory in
+  // them (they go into a delivery package); the QC report names the film and its previews as the version holds them
   if (input.qcDir) for (const name of (await packages()).writePackagedQcReport(input.qcDir, tmp, names.film)) kinds.set(name, 'qc-report');
   for (const [src, name, kind] of QC_FILES) copy(input.qcDir && path.join(input.qcDir, src), name, kind);
-  for (const [name, kind] of RUN_FILES) copy(input.runDir && path.join(input.runDir, name), name, kind);
+  for (const [name, kind] of RUN_FILES) {
+    const src = input.runDir && path.join(input.runDir, name);
+    if (!src || !fs.existsSync(src)) continue;
+    fs.writeFileSync(path.join(tmp, name), json(withoutLocalPathsIn(JSON.parse(fs.readFileSync(src, 'utf8')) as unknown)), { flag: 'wx' });
+    kinds.set(name, kind);
+  }
   const preview = derived[0][0];
   const poster = derived[1][0];
   fs.writeFileSync(

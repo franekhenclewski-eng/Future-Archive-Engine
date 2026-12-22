@@ -83,41 +83,41 @@ describe('project identity', () => {
     }
   });
 
+  const OLD = 'archive-001-the-last-signal';
+  const NEW = 'archive-001-signal-lost';
+  /** every file under `dir` with its text (lock directories, which stay, are left out) */
+  const tree = (dir: string) =>
+    Object.fromEntries(
+      (fs.readdirSync(dir, { recursive: true }) as string[])
+        .filter((f) => fs.statSync(path.join(dir, f)).isFile())
+        .sort()
+        .map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]),
+    );
+  /** a version as far as a reader of the catalogue checks it (entryShapeProblems) */
+  const entry = {
+    ...{ id: `${OLD}@v2`, project: OLD, version: 2, runId: 'r2', quality: 'draft', status: 'review' },
+    ...{ resumeOf: [], shots: [], downgrades: [], statusHistory: [], outputs: [], deliveries: [] },
+    ...{ profile: {}, engine: {}, audio: {}, encoder: { video: 'review-h264@1.0.0' }, qc: { status: 'pass', production: { blockers: [] } } },
+  } as unknown as CatalogueEntry;
+  const withProduction = (run: (at: { root: string; projects: string; output: string; rename: () => unknown }) => void) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-retitle-refused-'));
+    const [projects, output] = [path.join(root, 'projects'), path.join(root, 'output')];
+    fs.mkdirSync(path.join(projects, OLD), { recursive: true });
+    fs.mkdirSync(path.join(output, OLD), { recursive: true });
+    fs.writeFileSync(path.join(projects, OLD, 'project.json'), JSON.stringify(raw001()));
+    fs.writeFileSync(path.join(projects, OLD, 'production.json'), JSON.stringify({ project: OLD, approvals: {}, history: [] }));
+    try {
+      run({ root, projects, output, rename: () => retitleProject(OLD, 'Signal Lost', { rename: true, projectsRoot: projects, outputRoot: output, series }) });
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  };
+
   // Regression (REC-5): `retitle --rename` moved a production whose catalogue has versions, whose entries, paths and
   // version directories then named an id that no longer exists, moved it under a run in progress, and rewrote
   // production.json outside the record lock.
   describe('retitle --rename refuses, and moves nothing', () => {
-    const OLD = 'archive-001-the-last-signal';
-    const NEW = 'archive-001-signal-lost';
-    /** every file under `dir` with its text (lock directories, which stay, are left out) */
-    const tree = (dir: string) =>
-      Object.fromEntries(
-        (fs.readdirSync(dir, { recursive: true }) as string[])
-          .filter((f) => fs.statSync(path.join(dir, f)).isFile())
-          .sort()
-          .map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]),
-      );
-    /** a version as far as a reader of the catalogue checks it (entryShapeProblems) */
-    const entry = {
-      ...{ id: `${OLD}@v2`, project: OLD, version: 2, runId: 'r2', quality: 'draft', status: 'review' },
-      ...{ resumeOf: [], shots: [], downgrades: [], statusHistory: [], outputs: [], deliveries: [] },
-      ...{ profile: {}, engine: {}, audio: {}, encoder: { video: 'review-h264@1.0.0' }, qc: { status: 'pass', production: { blockers: [] } } },
-    } as unknown as CatalogueEntry;
-    const withProduction = (run: (at: { root: string; projects: string; output: string; rename: () => unknown }) => void) => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-retitle-refused-'));
-      const [projects, output] = [path.join(root, 'projects'), path.join(root, 'output')];
-      fs.mkdirSync(path.join(projects, OLD), { recursive: true });
-      fs.mkdirSync(path.join(output, OLD), { recursive: true });
-      fs.writeFileSync(path.join(projects, OLD, 'project.json'), JSON.stringify(raw001()));
-      fs.writeFileSync(path.join(projects, OLD, 'production.json'), JSON.stringify({ project: OLD, approvals: {}, history: [] }));
-      try {
-        run({ root, projects, output, rename: () => retitleProject(OLD, 'Signal Lost', { rename: true, projectsRoot: projects, outputRoot: output, series }) });
-      } finally {
-        vi.unstubAllEnvs();
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    };
-
     for (const [where, file] of [
       ['its tracked catalogue', (projects: string) => path.join(projects, OLD, 'catalogue.json')],
       ['the catalogue in its output directory', (_: string, output: string) => path.join(output, OLD, 'catalogue.local.json')],
@@ -150,7 +150,119 @@ describe('project identity', () => {
         rename();
         expect(fs.readdirSync(output)).toEqual([NEW]);
       }));
+
+    // Regression (review of REC-5): only the run lock of this output directory was looked at, so a run started with
+    // another FAE_OUTPUT_DIR lost its project directory and its record while it ran
+    it('a run in progress in another output directory, until it has ended', () =>
+      withProduction(({ root, projects, output, rename }) => {
+        vi.stubEnv('FAE_OUTPUT_DIR', output);
+        const elsewhere = path.join(root, 'other-output', OLD);
+        fs.mkdirSync(elsewhere, { recursive: true });
+        const record = path.join(projects, OLD, 'production.json');
+        const held = tryDirLockSync(elsewhere, (runner) => {
+          fs.writeFileSync(record, JSON.stringify({ project: OLD, approvals: {}, history: [{ runId: 'r1', startedAt: runner.since, status: 'running', quality: 'draft', stages: {}, runner }] }));
+          const before = tree(root);
+          expect(rename).toThrow(new RegExp(`a run is in progress in another output directory \\(r1, pid ${process.pid} on `));
+          fs.rmSync(path.join(output, OLD), { recursive: true }); // with no output directory here, the same
+          expect(rename).toThrow(/a run is in progress in another output directory/);
+          expect(tree(root)).toEqual(before);
+        });
+        expect(held.taken).toBe(true);
+        // it ended without recording it: the entry still says `running`, and its process no longer runs
+        rename();
+        expect(fs.readdirSync(projects)).toEqual([NEW]);
+        expect(JSON.parse(fs.readFileSync(record.replace(OLD, NEW), 'utf8'))).toMatchObject({ project: NEW, history: [{ runId: 'r1', status: 'running' }] });
+      }));
   });
+
+  // Regression (review of REC-5): when a move or a write failed (another file system mounted there, a full disk),
+  // projects/<id> had the new name while output/<id>, the spec and the record kept the old one, and running the command
+  // again reported nothing moved
+  it('retitle --rename that fails half-way undoes what it did, and works when run again', () =>
+    withProduction(({ root, projects, output, rename }) => {
+      fs.writeFileSync(path.join(projects, OLD, 'catalogue.json'), JSON.stringify({ ...emptyCatalogue(OLD), nextVersion: 3 }));
+      fs.writeFileSync(path.join(output, OLD, 'state.json'), '{}');
+      const before = tree(root);
+      const { renameSync } = fs;
+      // each rename the command makes (the files it replaces, the two directories) fails once, in turn
+      let steps = 0;
+      for (let failing = 0; ; failing++) {
+        let n = 0;
+        const spy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+          if (n++ === failing) throw Object.assign(new Error(`EXDEV: cross-device link not permitted, rename '${String(from)}'`), { code: 'EXDEV' });
+          renameSync(from, to);
+        });
+        let failed: unknown;
+        try {
+          rename();
+        } catch (e) {
+          failed = e;
+        } finally {
+          spy.mockRestore();
+        }
+        if (failed === undefined) break; // no such step any more: this one went through
+        steps++;
+        expect((failed as Error).message, `step ${failing}`).toMatch(/^EXDEV/);
+        expect(tree(root), `step ${failing}`).toEqual(before);
+      }
+      expect(steps).toBe(6); // production.json, catalogue.json, script.md, project.json, output/<id>, projects/<id>
+      expect([fs.readdirSync(projects), fs.readdirSync(output)]).toEqual([[NEW], [NEW]]);
+      const dir = path.join(projects, NEW);
+      const named = (f: string) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+      expect([named('project.json').id, named('production.json').project, named('catalogue.json').project]).toEqual([NEW, NEW, NEW]);
+    }));
+
+  it('retitle --rename that is stopped while it writes, and can undo nothing, is finished by running it again', () => {
+    for (const written of [1, 2, 3, 4])
+      withProduction(({ projects, output, rename }) => {
+        fs.writeFileSync(path.join(projects, OLD, 'catalogue.json'), JSON.stringify(emptyCatalogue(OLD)));
+        const { renameSync } = fs;
+        let n = 0;
+        const spy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+          if (n++ >= written) throw new Error('no space left on device');
+          renameSync(from, to);
+        });
+        try {
+          expect(rename).toThrow(/^no space left on device; and what was done before it could not be undone \(no space left on device\): run the command again/);
+        } finally {
+          spy.mockRestore();
+        }
+        expect([fs.readdirSync(projects), fs.readdirSync(output)]).toEqual([[OLD], [OLD]]);
+        // project.json is written last: until then the whole command is done again, after it only the moves are left
+        expect(JSON.parse(fs.readFileSync(path.join(projects, OLD, 'project.json'), 'utf8')).id).toBe(written === 4 ? NEW : OLD);
+        rename();
+        expect([fs.readdirSync(projects), fs.readdirSync(output)], `${written} written`).toEqual([[NEW], [NEW]]);
+        for (const [f, key] of [
+          ['project.json', 'id'],
+          ['production.json', 'project'],
+          ['catalogue.json', 'project'],
+        ])
+          expect(JSON.parse(fs.readFileSync(path.join(projects, NEW, f), 'utf8'))[key], f).toBe(NEW);
+        expect(fs.readFileSync(path.join(projects, NEW, 'script.md'), 'utf8')).toContain('SIGNAL LOST');
+      });
+  });
+
+  // Regression (review of REC-5): the catalogue was read as that of the directory's name only, so a directory not named
+  // after its spec's id was refused as another project's
+  it('retitle --rename moves a directory not named after its spec to that name, its catalogue too', () =>
+    withProduction(({ projects, output }) => {
+      const copy = path.join(projects, 'tmp-copy');
+      fs.renameSync(path.join(projects, OLD), copy);
+      fs.rmSync(path.join(output, OLD), { recursive: true });
+      const move = (title: string) => retitleProject('tmp-copy', title, { rename: true, projectsRoot: projects, outputRoot: output, series });
+      const text = JSON.stringify({ ...emptyCatalogue(OLD), nextVersion: 3, entries: [entry] });
+      fs.writeFileSync(path.join(copy, 'catalogue.json'), text);
+      // to another id its versions would name an id that is gone; to the id they name, nothing in them changes
+      expect(() => move('Signal Lost')).toThrow(/has 1 version\(s\) \(v0002\), whose ids, paths and directories name archive-001-the-last-signal/);
+      expect(fs.readdirSync(projects)).toEqual(['tmp-copy']);
+      expect(move('The Last Signal').moved).toHaveLength(1);
+      expect(fs.readdirSync(projects)).toEqual([OLD]);
+      expect(JSON.parse(fs.readFileSync(path.join(projects, OLD, 'catalogue.json'), 'utf8'))).toEqual(JSON.parse(text));
+      // a catalogue of another production is still refused
+      fs.renameSync(path.join(projects, OLD), copy);
+      fs.writeFileSync(path.join(copy, 'catalogue.json'), JSON.stringify(emptyCatalogue('archive-009-another')));
+      expect(() => move('The Last Signal')).toThrow(/the catalogue of "archive-009-another", not of tmp-copy/);
+    }));
 
   // Regression (verification of G7-37, Graphify review of pull request 7): `retitle` with the title a film already has
   // printed "nothing to change" and still rewrote project.json in its own layout (projects/archive-001's `1.0` became

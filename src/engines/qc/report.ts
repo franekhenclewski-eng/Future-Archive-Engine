@@ -12,7 +12,7 @@ import path from 'node:path';
 import type { ProductionSpec } from '../../core/schema.js';
 import type { Timeline } from '../../core/timeline.js';
 import { TEMP_SUFFIX, writeFileAtomic } from '../../core/atomic-write.js';
-import { recordedPath } from '../../core/paths.js';
+import { recordedPath, withoutLocalPathsIn } from '../../core/paths.js';
 import { ffmpeg } from '../../lib/media/ffmpeg.js';
 import { type CheckResult, overallStatus, productionBlockers } from './checks.js';
 
@@ -137,9 +137,13 @@ export function writeReport(report: QcReport, dir: string) {
   writeFileAtomic(path.join(dir, 'report.md'), md);
 }
 
+/**
+ * The report of a film's checks. No text in it names a local directory (withoutLocalPathsIn): it goes into committed
+ * records and delivery packages, and what a check says of a file must hold when the checkout and `output/` move.
+ */
 export function summarize(spec: ProductionSpec, file: string, checks: CheckResult[], previews: QcReport['previews'], context?: RunContext): QcReport {
   const blockers = [...productionBlockers(checks), ...(context ? contextBlockers(context) : [])];
-  return {
+  return withoutLocalPathsIn<QcReport>({
     project: spec.id,
     title: `ARCHIVE ${String(spec.archiveNumber).padStart(3, '0')} — ${spec.title}`,
     generatedAt: new Date().toISOString(),
@@ -149,5 +153,5 @@ export function summarize(spec: ProductionSpec, file: string, checks: CheckResul
     file: recordedPath(file),
     checks,
     previews,
-  };
+  });
 }
