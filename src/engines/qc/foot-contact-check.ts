@@ -8,14 +8,18 @@
  * verdict alone.
  *
  * - `fail` (blocks): a value over its limit, a discontinuity, an unexplained lock loss, a frame that is not the same
- *   when it is evaluated on its own, legacy motion in a production that is not pinned to it, or no measurement at all.
- *   A shot with characters and no measurement is a gap in the evidence, never a pass.
- * - `warn` (does not block): a production pinned to legacy locomotion. The owner decides whether it is made again.
+ *   when it is evaluated on its own, something the record could not measure, or no measurement at all. A shot with
+ *   characters and no measurement is a gap in the evidence, never a pass. A record that is not evidence about the
+ *   delivered frames fails too: one made with another version of the metrics (what passed then may not pass now), or by
+ *   another backend than the one that drew the shot. So does motion of the other kind: legacy in a production that is
+ *   not pinned to it, and anything else in one that is.
+ * - `warn` (does not block): a production pinned to, and drawn with, legacy locomotion. The owner decides whether it is
+ *   made again.
  * - `pass`: every shot with characters is measured and within every limit, or no shot has a character.
  */
 import { locomotionVersionFor, LOCOMOTION_LEGACY_VERSION } from '../../core/locomotion-pin.js';
 import type { ProductionSpec } from '../../core/schema.js';
-import { FOOT_CONTACT_LIMITS, type FootContactSummary } from '../character/index.js';
+import { CONTACT_METRICS_VERSION, FOOT_CONTACT_LIMITS, type FootContactSummary } from '../character/index.js';
 import type { CheckResult } from './checks.js';
 
 const TITLE = 'Feet hold on the ground (drift, penetration, lift, IK error, pops, lost contact)';
@@ -31,20 +35,37 @@ const VALUES: ReadonlyArray<{ name: string; unit: ' mm' | ''; limit: number; of:
   { name: 'fresh-frame mismatch', unit: ' mm', limit: 0, of: (s) => s.freshMismatchMm },
 ];
 
-/** A value as text: a decimal for millimetres; a recorded NaN or Infinity comes back from JSON as null. */
-const show = (v: number, unit: string): string => (Number.isFinite(v) ? `${unit ? v.toFixed(v < 0.1 && v > 0 ? 4 : 1) : v}${unit}` : 'not a number');
+/**
+ * A value as text: a decimal for millimetres, and as many more as it takes to tell a value over its limit from the limit
+ * (5.04 mm is not "5.0 mm (limit 5 mm)"). A recorded NaN or Infinity comes back from JSON as null.
+ */
+function show(v: number, unit: string, limit?: number): string {
+  if (!Number.isFinite(v)) return 'not a number';
+  if (!unit) return `${v}`;
+  let digits = v < 0.1 && v > 0 ? 4 : 1;
+  while (limit !== undefined && v > limit && Number(v.toFixed(digits)) <= limit && digits < 9) digits++;
+  return `${v.toFixed(digits)}${unit}`;
+}
 
 /** Why one measurement does not pass (empty: it passes). A value that is not a number does not pass. */
 export function footContactIssues(s: FootContactSummary): string[] {
-  const out = VALUES.filter((v) => !(v.of(s) <= v.limit + 1e-9 && Number.isFinite(v.of(s)))).map((v) => `${v.name} ${show(v.of(s), v.unit)} (limit ${v.limit}${v.unit})`);
+  const out = VALUES.filter((v) => !(v.of(s) <= v.limit + 1e-9 && Number.isFinite(v.of(s)))).map((v) => `${v.name} ${show(v.of(s), v.unit, v.limit)} (limit ${v.limit}${v.unit})`);
+  if (s.unmeasured?.length) out.push(`not measured: ${s.unmeasured.join(', ')}`);
   return out.length || s.pass ? out : [`the measurement did not pass${s.report ? ` (${s.report})` : ''}`];
 }
 
-/** What a shot's state says about its feet (ShotState in src/pipeline/state.ts). */
-export type FootContactStates = Readonly<Record<string, { footContact?: FootContactSummary } | undefined>>;
+/** What a shot's state says about its feet, and which backend drew it (ShotState in src/pipeline/state.ts; absent: Three.js). */
+export type FootContactStates = Readonly<Record<string, { footContact?: FootContactSummary; backend?: string } | undefined>>;
+
+/** Why a record is no evidence about the frames of its shot (undefined: it is). */
+function notEvidence(f: FootContactSummary, drawnBy: string): string | undefined {
+  if (f.version !== CONTACT_METRICS_VERSION) return `measured with contact metrics ${f.version}, this engine judges by ${CONTACT_METRICS_VERSION}`;
+  if (f.backend !== drawnBy) return `measured on ${f.backend}, drawn by ${drawnBy}`;
+  return undefined;
+}
 
 export function footContactCheck(spec: ProductionSpec, states: FootContactStates): CheckResult {
-  const shots = spec.shots.filter((s) => s.characters.length > 0).map((s) => ({ id: s.id, footContact: states[s.id]?.footContact }));
+  const shots = spec.shots.filter((s) => s.characters.length > 0).map((s) => ({ id: s.id, footContact: states[s.id]?.footContact, drawnBy: states[s.id]?.backend ?? 'threejs' }));
   const expected = locomotionVersionFor(spec.id);
   const data = { locomotion: expected, limits: { ...FOOT_CONTACT_LIMITS }, shots: Object.fromEntries(shots.map((s) => [s.id, s.footContact ?? null])) };
   const result = (status: CheckResult['status'], detail: string): CheckResult => ({
@@ -57,26 +78,37 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
   });
   if (!shots.length) return result('pass', 'no shot has a character');
 
+  // a reused shot keeps the record of its render, so only a forced render measures it again
+  const again = (bad: ReadonlyArray<{ id: string; why: string }>): CheckResult => {
+    const ids = bad.map((b) => b.id);
+    return result('fail', `${bad.map((b) => `${b.id} ${b.why}`).join('; ')}. Render again: ${ids.join(', ')} (--force=${ids.join(',')})`);
+  };
+  const otherKind = shots
+    .filter((s) => s.footContact && s.footContact.locomotion !== expected)
+    .map((s) => ({ id: s.id, why: `drawn with locomotion ${s.footContact!.locomotion}, this production ${expected === LOCOMOTION_LEGACY_VERSION ? 'is pinned to' : 'uses'} ${expected}` }));
+
   if (expected === LOCOMOTION_LEGACY_VERSION) {
+    if (otherKind.length) return again(otherKind);
     const said = shots.map(({ id, footContact: f }) => {
       if (!f) return `${id} not measured`;
       // legacy has no leg IK, so there is no IK error to give
       const values = VALUES.filter((v) => v.name !== 'IK contact error').map((v) => `${v.name} ${show(v.of(f), v.unit)}`);
-      return `${id}${f.locomotion === expected ? '' : ` (drawn with locomotion ${f.locomotion})`} ${values.join(', ')}`;
+      return `${id} ${values.join(', ')}`;
     });
     return result('warn', `pinned to legacy locomotion ${LOCOMOTION_LEGACY_VERSION} (owner decision pending): ${said.join('; ')}`);
   }
 
   const bad: Array<{ id: string; why: string }> = [];
-  for (const { id, footContact: f } of shots) {
+  for (const { id, footContact: f, drawnBy } of shots) {
+    const other = otherKind.find((o) => o.id === id);
     if (!f) bad.push({ id, why: 'no foot-contact measurement' });
-    else if (f.locomotion !== expected) bad.push({ id, why: `drawn with locomotion ${f.locomotion}, this production uses ${expected}` });
+    else if (other) bad.push(other);
     else {
-      const issues = footContactIssues(f);
-      if (issues.length) bad.push({ id, why: `${f.backend}: ${issues.join(', ')}` });
+      const why = notEvidence(f, drawnBy) ?? footContactIssues(f).join(', ');
+      if (why) bad.push({ id, why: `${f.backend}: ${why}` });
     }
   }
-  if (bad.length) return result('fail', `${bad.map((b) => `${b.id} ${b.why}`).join('; ')}. Render again: ${bad.map((b) => b.id).join(', ')}`);
+  if (bad.length) return again(bad);
   const worst = VALUES.slice(0, 4).map((v) => `${v.name} ${show(Math.max(...shots.map((s) => v.of(s.footContact!))), v.unit)}`);
   return result('pass', `${shots.length} shot(s) with characters measured; worst: ${worst.join(', ')}; no pop, no unexplained lost contact`);
 }
