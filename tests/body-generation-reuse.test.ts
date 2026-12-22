@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PY_DIR, cyclesSourceFiles } from '../src/engines/cycles/index.js';
 import { characterSystem as cs, generatedBodyRef, lookApprovalKey, readAppearanceFile } from '../src/engines/character/index.js';
 import { parseProductionSpec } from '../src/core/schema.js';
@@ -26,6 +26,14 @@ import {
   type BodyReuseWant,
   type StoredBody,
 } from '../src/pipeline/body-generation.js';
+
+// the shot keys below are read with a fixed locomotion plan: the plan has its own tests, and its hash changes with every
+// change of the planner or of a measured body
+const locomotion = vi.hoisted(() => ({ fixed: false }));
+vi.mock('../src/engines/character/index.js', async (original) => {
+  const real = await original<typeof import('../src/engines/character/index.js')>();
+  return { ...real, planShot: ((...a) => (locomotion.fixed ? { version: '2.0.0', mode: 'plan', plans: {}, unresolved: [] } : real.planShot(...a))) as typeof real.planShot };
+});
 
 const GEN_DIR = path.join(paths.root, 'src/engines/character/generation/blender');
 const BODY_GEN = path.join(paths.root, cs.BODY_PROVIDERS['mh-skeletal']!.script);
@@ -339,16 +347,25 @@ describe('what X9 does not change: testbed-generated-body (values computed at pa
     });
   });
 
-  it('visualShotKey of every shot (fixed runtime hash, every quality)', () => {
-    const got = Object.fromEntries(testbed.shots.map((s) => [s.id, (['draft', 'preview', 'final'] as const).map((q) => visualShotKey(testbed, s.id, 'x9-fixed-runtime', q))]));
+  it('visualShotKey of every shot (fixed runtime hash and locomotion plan, every quality)', () => {
+    const keys = () => Object.fromEntries(testbed.shots.map((s) => [s.id, (['draft', 'preview', 'final'] as const).map((q) => visualShotKey(testbed, s.id, 'x9-fixed-runtime', q))]));
     // locomotion 2.0.0 (design D10) added the `loco` entry, the one intended key change since 204d120; without it the
     // keys were S01 b88f6f6fcd07b598 8058d205013b9ad2 8a98fd202de29aae, S02 b9cc926cf233ac98 a2211ad0add9fac5
     // 14a31a01e361406c, S03 627d105336356ef2 852909517062d82e c52a85ea78b2bd13 (stripping `loco` from the key gives them
     // back; checked when the entry was added)
-    expect(got).toEqual({
-      S01: ['0c93191f0e64f8ad', '01615519eb32173e', 'aeef21faaf6fc308'],
-      S02: ['54ec883c5b3a789d', 'a6183d97d832d32e', '3af2dce6bebac333'],
-      S03: ['2cafd7e15ea892a3', 'c60e51b06a2a35f7', '75165cbc55bf3a84'],
-    });
+    // The values are those of 5bcaa32, computed there with the same fixed plan.
+    const FIXED: Record<string, string[]> = {
+      S01: ['7cb896c755d63f9a', '072e7a5c88de6461', '06789831f4fa850b'],
+      S02: ['2ddf5575752d982c', '45c796f83ea55883', '6e98a0e761e7e76e'],
+      S03: ['254d1fbd73d992da', '78c2d7a62379c76d', '9e81e8c9e3b41a46'],
+    };
+    locomotion.fixed = true;
+    try {
+      expect(keys()).toEqual(FIXED);
+    } finally {
+      locomotion.fixed = false;
+    }
+    // the plan is part of every key
+    for (const [id, own] of Object.entries(keys())) expect(own.filter((k, i) => k === FIXED[id][i])).toEqual([]);
   });
 });
