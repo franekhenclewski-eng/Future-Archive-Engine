@@ -119,7 +119,7 @@ describe('seated posture geometry', () => {
     if (other) expect(legChain(other).thigh).toBeCloseTo(PROPORTIONS.thigh * other.height, 6);
   });
 
-  it('staging and the locomotion plan read one leg chain and one measurements loader (character engine)', () => {
+  it('staging reads the leg chain and the measurements loader of the character engine', () => {
     expect(loadMeasurements).toBe(characterEngine.loadMeasurements);
     expect(referenceMeasurements).toBe(characterEngine.referenceMeasurements);
     for (const d of Object.values(characters)) {

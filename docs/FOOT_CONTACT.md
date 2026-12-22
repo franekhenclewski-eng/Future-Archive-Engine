@@ -80,11 +80,13 @@ A planted foot never pivots: its yaw is fixed from heel strike to toe off, and t
 - **Arrival.** The body comes to rest when legacy arrived (path length / speed + 0.25 s), or at the action's `end` when
   it has one. To pay for the acceleration, the cruise speed may change by up to 15 %; if that is not enough, the
   arrival moves and the validator says by how much.
-- **Corners** up to 90° are walked as an arc of at most 30° per step; a sharper corner is a stop, a turn on the spot
-  and a new start.
+- **Corners** up to 90° are walked as an arc of at most 30° per step. A sharper corner, and one whose segments are so
+  short that the arc could only be walked below 0.3 m/s, is a stop, a turn on the spot and a new start. A tight arc sets
+  the speed of the whole leg of the walk.
 - **Turns.** A start more than 50° off the walk's direction begins with turn steps. An action with a target turns the
   body (every clip except `look`, `look-around`, `walk` and `sit`): up to 20° in the hips, beyond that with a pair of
-  turn steps. Facing a target after a walk begins before the walk ends, so the closing step already turns.
+  turn steps. Facing a target that begins within 0.5 s after the walk begins before the walk ends, so the closing step
+  already turns. The hips never twist more than 35° against a planted foot; the validator reports a plan that would.
 - **Speed band.** Each character has one, from 0.3 m/s to the fastest walk its legs reach (at most 1.8 m/s). There is
   no run gait.
 
@@ -97,6 +99,8 @@ and the legs reach the feet by IK.
 
 - Footprints stand on the floor of the set (`floorAt`), raised levels included. Stairs and slopes are refused: no gait
   climbs them.
+- The whole sole is checked against that floor, not single points: planted soles as a polygon, and a swinging foot along
+  its way (`gait/sweep.ts`), so a foot that passes through a plinth, a step or a post is an error.
 - An `@` target means the same place in every consumer, through one function (`resolveTarget`,
   `src/engines/render/library/catalog.ts`): a prop's or a set's fixed point; another character (its planned position);
   or a moving part, at which an action may look but not turn the body.
@@ -108,8 +112,8 @@ and the legs reach the feet by IK.
 
 | Severity | Finding |
 |---|---|
-| error | a speed outside the character's band; a walk on stairs or a slope, or off the floor; an `end` that cannot be met; a walk that arrives after the shot where legacy arrived inside it; an action that turns the body toward a moving target |
-| warning | an arrival moved by more than one frame; a corner cut by more than 0.25 m; turn steps slower than the turn; a foot beyond the leg's reach |
+| error | a speed outside the character's band; a walk on stairs or a slope, or off the floor; a foot on an uneven place or through a part of the set; a foot beyond the leg's reach; hips twisted more than 35°; an `end` that cannot be met; a walk that arrives after the shot where legacy arrived inside it; an action that turns the body toward a moving target |
+| warning | an arrival moved by more than one frame; a corner cut by more than 0.25 m; turn steps slower than the turn |
 | note | a cruise speed changed by more than 2 %; `animation.contact`, which locomotion 2.0.0 ignores |
 
 A pinned production gets only one locomotion rule: `animation.contact` 2 or 3 is an error, because legacy keeps
@@ -134,6 +138,10 @@ with what the renderer thinks it did. For a pinned production the windows come f
 The summary a shot keeps (`FootContactSummary`, `ShotState.footContact`) also records the largest difference between
 frames rendered in sequence and the same frames rendered alone: it must be 0.
 
+A schedule carries the plan it comes from, so the planned steps are always known; a value that could not be measured is
+listed as `unmeasured`, never left out as a zero. The summary records the version of the metrics
+(`CONTACT_METRICS_VERSION`): numbers of another version are not evidence for these limits.
+
 Motion QC (validation only) measures its planted feet with the same primitives and its own thresholds
 (`tests/motion-qc-contact-agreement.test.ts`).
 
@@ -150,12 +158,15 @@ reads the measurement the render backend recorded with each shot; a shot reused 
 
 | Result | When |
 |---|---|
-| fail, blocks production | a value over a limit or not a number; a discontinuity, an unexplained lock loss or a sequential/fresh difference; a record that says it failed; legacy motion in a production that is not pinned; **a shot with characters and no measurement** |
+| fail, blocks production | a value over a limit or not a number; a discontinuity, an unexplained lock loss or a sequential/fresh difference; a record that says it failed; legacy motion in a production that is not pinned, or the plan in a pinned one; **a shot with characters and no measurement**, with something listed as unmeasured, or with a measurement made by another version of the metrics or for another renderer than the one that drew the shot |
 | warn, does not block | a production pinned to legacy locomotion, with its values, or with the shots nobody measured |
 | pass | every shot with a character is measured and within the limits, or no shot shows a character |
 
 The check judges the values itself; it does not trust the record's own verdict. The remedy for a missing or failed
 measurement is to render the named shots again.
+
+A final film with characters whose QC ran before this check existed (QC engine before 2.6.0) cannot be approved: it has
+to be produced again. Pinned productions and films without characters are not affected.
 
 ## Legacy locomotion 1.0.0
 
@@ -172,7 +183,8 @@ legacy code, contact model 1:
 | the five ARCHIVE walks (001 S03 both, 001 S06, 003 S01 both) | drift of a planted foot, first step | 153–180 mm |
 | the same | drift of a planted foot, each later step | 94–145 mm |
 | 001 S06, walk and stop at the core | one-frame jump of the ankle when the body stops and turns 35.5° in one frame | up to 281 mm |
-| 001 S06 | toe joint below the floor | down to 37 mm |
+| the five walks | lowest joint below the floor | 37–44 mm |
+| 001 S09, 002 S08, 003 S08, recoil | toe joints below the floor while both feet should stand on it | 90–102 mm |
 | 001 S09, 002 S08, 003 S08, recoil | drift of the standing feet | 236–386 mm |
 | 001 S04, a 15° turn while standing | drift of the right foot | 62 mm |
 | stare and operate | drift of the standing feet | 17 mm |

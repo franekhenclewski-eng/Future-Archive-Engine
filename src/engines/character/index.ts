@@ -24,7 +24,7 @@ export {
   type FootContactSummary,
 } from './contact-metrics.js';
 export type { ContactSchedule, ContactWindow } from './gait/types.js';
-/** Reference measurements of the cinematic identities (measurements.json) and the leg chain the plan and staging use. */
+/** Reference measurements of the cinematic identities (measurements.json) and the leg chain staging reads from them. */
 export { MEASUREMENTS_FILE, MeasurementsFile, ReferenceMeasurements, legChainFor, loadMeasurements, referenceMeasurements, staleMeasurements } from './measurements.js';
 export { identityHash, stableJson, cinematicIdentities, cinematicIdentitiesJson, IDENTITIES_FILE, type CinematicIdentityRecord } from './identity.js';
 export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, REACH_LEAN, reachLean, reachLeanFactor, TORSO_PITCH_PER_LEAN, leanedShoulderOffset, type LegChain, type SeatedLegs } from './posture.js';

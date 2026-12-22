@@ -28,7 +28,7 @@ import { MEASUREMENTS_FILE, referenceMeasurements } from './reference-measuremen
  */
 export const BODY = { shoulderHeight: 0.814, shoulderHalfWidth: 0.105, reach: 0.411 };
 
-/** Leg chain of a character in metres: the one the locomotion plan uses (character engine). */
+/** Leg chain of a character in metres (character engine). The locomotion plan has its own leg geometry: gait/body.ts. */
 export const legChain = (def: CharacterDef) => legChainFor(def);
 
 /** Proportions of a cinematic identity from its reference measurements in P0 (character/measurements.ts). */
