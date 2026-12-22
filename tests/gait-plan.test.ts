@@ -625,7 +625,12 @@ describe('regressions (each assertion also measured on legacy, where it fails)',
     const fps = 24;
     const plan = straight(4, 1.0, 0.5);
     const w = plan.walks[0];
-    const bound = ((Math.PI / 2) * w.cruise) / Math.min(w.accel, w.decel) / fps;
+    // the ramps the design asks for, written out here: a bound taken from the plan's own ramps would pass any ramp (F6)
+    const ramp = Math.min(0.9, Math.max(0.5, 0.7 * Math.sqrt(w.cruise)));
+    const bound = ((Math.PI / 2) * w.cruise) / ramp / fps;
+    expect(Math.abs(w.cruise - 1)).toBeLessThanOrEqual(0.15 + 1e-9);
+    expect(w.accel).toBeGreaterThanOrEqual(ramp - 1e-9);
+    expect(w.decel).toBeGreaterThanOrEqual(ramp - 1e-9);
     const speeds = (pos: (t: number) => V3) => {
       const out: number[] = [];
       for (let f = 0; f < 8 * fps; f++) {
@@ -637,6 +642,12 @@ describe('regressions (each assertion also measured on legacy, where it fails)',
     };
     const maxStep = (v: number[]) => Math.max(...v.slice(1).map((x, i) => Math.abs(x - v[i])));
     expect(maxStep(speeds((t) => rootAt(plan, t).position))).toBeLessThanOrEqual(bound * 1.05);
+    // the bound tells ramps apart: the same walk with 0.30 s ramps breaks it (every phase of the frames against the ramp)
+    const s = (t: number, T: number) => (t <= 0 ? 0 : t < T ? (w.cruise / 2) * (t - (T / Math.PI) * Math.sin((Math.PI * t) / T)) : w.cruise * (t - T / 2));
+    for (let phase = 0; phase < 1; phase += 0.1) {
+      expect(maxStep(speeds((t) => [0, 0, s(t - 0.5 - phase / fps, 0.3)]))).toBeGreaterThan(bound * 1.05);
+      expect(maxStep(speeds((t) => [0, 0, s(t - 0.5 - phase / fps, ramp)]))).toBeLessThanOrEqual(bound * 1.05);
+    }
     const legacy = maxStep(speeds((t) => evaluateLocomotion('lab-interior', syntheticInput({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 4]] }] }).placement, t).position));
     expect(legacy).toBeGreaterThan(bound * 3);
   });
