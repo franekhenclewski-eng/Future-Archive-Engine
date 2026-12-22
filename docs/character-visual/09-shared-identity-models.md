@@ -409,11 +409,13 @@ Shared geometry, no THREE (`src/engines/character/posture.ts`); the Blender acti
   feet on the floor, otherwise tilted (β);
 - reported, not drawn: a seat so high that the feet hang, or so low that the shins tilt past 0.9 rad (a squat).
 
-Spec: `{ "clip": "sit", "start": 0, "target": <seat point> }`; `at` is the floor point under the seat. Sitting is a
-**state**, not a transition: sitting down and standing up are not animated (the validator warns when a sit starts or
-ends inside a shot). Seats in the catalog declare their sitting surface (`seatHeight`: stool 0.65 m, office chair
+Spec: `{ "clip": "sit", "start": 0, "target": <seat point> }`; `at` is the floor point under the seat, or in front of
+it. A sit that starts or ends inside a shot is a planned movement since locomotion 2.0.0: both feet keep their footprints
+while the pelvis goes between standing and the seat, and steps to and from the seat are planned steps
+(`src/engines/character/gait/sitting.ts`). A production pinned to legacy locomotion cuts between the two poses, and the
+validator warns about it. Seats in the catalog declare their sitting surface (`seatHeight`: stool 0.65 m, office chair
 0.51 m). Staging (`src/pipeline/staging.ts`) uses the seated shoulder for reach and checks: legs vs seat height,
-sit target vs the seat prop under it, `at` under the seat, sit without target, sit + walk in one shot.
+sit target vs the seat prop under it, sit without target. The plan refuses a sit without the room or the time for it.
 
 Evidence: `docs/character-visual/seated-posture.jpg` — top row Cycles (testbed-seated-posture S01 operator on the
 console stool typing, S02 researcher and S03 security officer on the office chair), bottom row Three.js drawing
@@ -421,8 +423,8 @@ the shared identity model (after the IK fix). The Cycles S01 frame is from the r
 keyboard's z (−0.25); the Three.js frame shows the current staging. Torso stays upright when seated; a forward
 lean for far targets comes from the spine only.
 
-Not done: a leaning posture against a surface (a hip on a desk edge), sitting down/standing up transitions,
-feet on a footrest, seated walking (chairs that roll).
+Not done: a leaning posture against a surface (a hip on a desk edge), feet on a footrest, seated walking
+(chairs that roll).
 
 ## 9.5 Set export audit (Three.js → Cycles) — done+verified
 

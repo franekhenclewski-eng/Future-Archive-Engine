@@ -108,14 +108,18 @@ reach and look targets as coordinates: the validator accepts `@<prop>` targets t
 the `unit7` and note props. Worked example: `testbed-production-film` S03 stands the operator at [0.8, 0, -4.5] and
 presses [0.65, 0.815, -4.81] on the keyboard, with no reach warning and the pressing hand towards the camera.
 
-**Sitting.** `{"clip": "sit", "at": <floor point under the seat>, "target": <seat point>}` for the whole shot (sitting
-is a state; there are no sit-down/stand-up transitions). Seat height comes from the target's y (the catalog's
+**Sitting.** `{"clip": "sit", "target": <seat point>}`; the character's `at` is the floor point under the seat, or about
+0.42 m in front of it. From second 0 the shot opens on the seat; without an `end` it stays there. A sit that starts or
+ends inside the shot is drawn as a movement: it sits down from `start` on (0.8 s) and is up again at `end`, with both feet
+on their footprints. From in front of the seat it needs no step; from the point under the seat it takes two small steps
+out and two back (about 1.3 s each way). Its back must be to the seat. A shot may have several sits, and walks between
+them; an `error` of `fae validate` that begins with `sit at` names the time or the place that is missing. A production
+pinned to legacy locomotion still cuts between standing and sitting. Seat height comes from the target's y (the catalog's
 `seatHeight` on `stool` 0.65 m and `office-chair` 0.51 m). One shared solver (`seatedLegs`, TS and
 `acting.py:seated_legs`, golden-value tested in both) sets hip height 0.048 × H above the seat, thigh pitch and shin
-tilt; staging warns when the feet would hang (seat too high), when it becomes a squat (too low), when sit and walk
-share a shot, when the target is more than 5 cm from `at`, or when a seat prop nearby has another height. Desk work:
-`type` at a surface such as `consoleKeyboard` (catalog `surfaces`, resolved like anchors). Not done: leaning on a
-surface, footrests, transitions.
+tilt; staging warns when the feet would hang (seat too high), when it becomes a squat (too low), or when a seat prop
+nearby has another height. Desk work: `type` at a surface such as `consoleKeyboard` (catalog `surfaces`, resolved like
+anchors). Not done: leaning on a surface, footrests.
 
 **Reach lean and hands.** Both backends lean the torso in towards a target beyond 0.42 × H horizontally (one rule,
 `posture.ts reachLean`; the validator measures from the leaned shoulders). In Cycles, `point` puts the index finger
@@ -166,7 +170,7 @@ surface the character stands on (control centre tier B 0.35, tier C 0.7; observa
 |---|---|---|
 | `idle` | – | breathing, weight shift |
 | `walk` | `path` (anchors/vectors), optional `speed` (m/s, default 1.0) and `pace` (changes of speed) | ramps in/out; heading follows the path; footsteps generated automatically |
-| `sit` | `at` + `target` (seat point) | whole shot; see Sitting |
+| `sit` | `target` (seat point) | the whole shot or a part of it; see Sitting |
 | `type` | target or position at a console | hands to keyboard height |
 | `reach` | `target` | arm IK-ish reach toward the target |
 | `look` | `target` | head/eyes layer, combines with other clips |
