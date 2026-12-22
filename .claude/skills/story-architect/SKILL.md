@@ -80,5 +80,7 @@ validate.
 - The control centre has raised tiers. Composer stages set character heights with `Stage.floor`; hand-placed
   characters behind z −3.4 need y 0.35, and behind z −0.4 they need y 0.7. `fae validate` checks every `at`
   and walk path against the set's floor data (`render/library/floors.ts`). It reports a character inside a tier
-  or platform, floating, outside the set, or walking through a level change. Stairs and slopes are not walkable: keep a
-  walk on one level. Entrances from off screen are valid only through a door, whose approach is part of the floor data.
+  or platform, floating, outside the set, or walking through a level change, and warns about a foot in the furniture
+  ("has a foot in the stool of the set"): move the character, or seat them on it. Stairs and slopes are not walkable:
+  keep a walk on one level. Entrances from off screen are valid only through a door, whose approach is part of the
+  floor data.

@@ -113,7 +113,7 @@ describe('scenario testbed: testbed-production-film', () => {
     expect(spec.shots[1].camera.rig).toMatchObject({ type: 'track', subject: 'researcher' });
     expect(researcher('S02')).toMatchObject({ holding: 'tablet', grip: 'carry' });
     expect(researcher('S02').actions.map((a) => a.clip)).toEqual(['walk']);
-    expect(operator('S03').actions.map((a) => a.clip)).toEqual(['press']);
+    expect(operator('S03').actions.map((a) => a.clip)).toEqual(['sit', 'press']);
     expect(researcher('S04')).toMatchObject({ holding: 'tablet', grip: 'read' });
     expect(researcher('S04').actions.map((a) => a.clip)).toEqual(['examine']);
   });

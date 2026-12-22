@@ -80,7 +80,8 @@ pinned productions), `tests/foot-contact-host.test.ts` (`measureShotFeet`, the b
 record of `renderShotFrames`), `tests/foot-contact-drawn.test.ts` (the metrics on the drawn feet: a correct walk passes;
 raised, sliding, tilted, missing or hidden feet fail), `tests/foot-contact-cases.test.ts` (the cases of
 `src/cli/foot-contact.ts`), `tests/character-purity.test.ts`. The floor table: `tests/ground.test.ts` and
-`tests/floor-parity.test.ts` (rays cast down on every built set).
+`tests/floor-parity.test.ts` (rays cast down on every built set, and the outlines of what stands on the floor against
+what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the floor, `levelFloor`, walks across them).
 
 ## Changelog
 
@@ -112,12 +113,23 @@ raised, sliding, tilted, missing or hidden feet fail), `tests/foot-contact-cases
     (`rerendered: true`) is written before the frames are discarded, a retry after a crash finishes
     the whole shot, and the frames stay named in the shot's record (`frameSet.nondeterministic`), which QC reports. (The
     overlap canary of a resumed shot is separate: it discards the kept frames.)
-  - The floor table (`library/floors.ts`) has every level a set draws: the service corridor's grating (+31 mm) and its
-    edge, the road and its lines on the array exterior, the pad of the station exterior, the painted lines of the
-    research platform, the chamfers of the laboratory's platform and the control centre's tiers, and the ring around
-    the observatory's dome slot. Beyond its area a set has no floor: `floorAt` gives null, and the foot metrics
-    report such a foot as not measured. `tests/floor-parity.test.ts` casts rays down on every built set and holds the
-    table to 2 mm.
+  - Paint has no height. The road, its centre line and the service track of the array exterior, the walkway lines and
+    the drop zone of the research platform, the corridor's lines, the biotech laboratory's line and the floor behind the
+    laboratory's door are cut into the floor instead of lying 1 to 15 mm over it (`runtime/geometry.ts` `levelFloor`:
+    one surface, one material per patch, no overlap, so nothing flickers, and Cycles gets the same mesh), and the
+    corridor's grating is let into it (its bars were 31 mm over it). A production that is pinned to legacy
+    (`ctx.pinnedSet`) keeps the old geometry, byte for byte. `tests/floor-flush.test.ts` walks across and along every
+    one of them within the owner's limits. In the biotech laboratory the desk's stool stands clear of the operator's
+    place. Environment versions: array exterior, biotech laboratory, service corridor and research platform 1.1.0.
+  - The floor table (`library/floors.ts`) has every level that is left: the pad of the station exterior, the chamfers of
+    the laboratory's platform and the control centre's tiers, and the ring around the observatory's dome slot. Beyond
+    its area a set has no floor: `floorAt` gives null, and the foot metrics report such a foot as not measured.
+    `tests/floor-parity.test.ts` casts rays down on every built set and holds the table to 2 mm.
+  - The floor table also has the outlines of what stands on the floor (`objects`, `objectAt`): desks, stools, racks,
+    crates, railings, stilts. The same test holds them to the drawn sets both ways. `fae validate` warns about a foot in
+    one of them (`story/furniture.ts`), the story generator stages nobody there, and
+    `tests/cast-clear-of-set.test.ts` looks at the feet and legs of every committed testbed on the drawn set and props,
+    and at the room between two characters.
   - Shot keys gain `loco` (see Cache): every key of a shot of a planned production changes once; a pinned
     production's keys change once by the constant `loco: { v: '1.0.0' }`.
 - 2.6.1 — Stage III Part VI (global stage 4), WP11 (ADR-037, activation of `frames.persist`). Contract unchanged.

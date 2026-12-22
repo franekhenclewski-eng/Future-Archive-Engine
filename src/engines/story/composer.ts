@@ -28,7 +28,7 @@ import {
   type ShotSpec as ShotSpecZ,
 } from '../../core/schema.js';
 import { prng } from '../../core/math.js';
-import { environments } from '../render/index.js';
+import { environments, floorAt, objectAt } from '../render/index.js';
 import { lensGrammar, pacing } from '../../core/style.js';
 import { CONSOLE_INTENTS, ROLE_BEAT, type Intent, type Slot, type Structure } from './structures.js';
 import { STAGES, STATION_NAMES, type Cam, type Stage, type World } from './worlds.js';
@@ -127,29 +127,45 @@ function framedThroughout(st: Stage, cams: Cam[], feet: Vec3, margin = 0.12): bo
   });
 }
 
+/** Is there room for both feet of a character at `p` that faces `towards`: one level of floor and nothing of the set on it? */
+function roomToStand(st: Stage, p: Vec3, towards: Vec3): boolean {
+  const y = floorAt(st.env, p[0], p[2]).y;
+  const [ahead, left] = [facing(rotToward(p, towards)), side(rotToward(p, towards))];
+  // the ground both shoes cover (m)
+  return [-0.1, 0, 0.1, 0.2, 0.26].every((u) =>
+    [-0.15, -0.075, 0, 0.075, 0.15].every((v) => {
+      const [x, z] = [p[0] + ahead[0] * u + left[0] * v, p[2] + ahead[2] * u + left[2] * v];
+      return objectAt(st.env, x, z) === null && floorAt(st.env, x, z).y === y;
+    }),
+  );
+}
+
 /**
  * A second character near `anchor` that the camera actually sees: candidates on a ring around the anchor, the one
- * closest to the preferred spot that is in frame for the whole move, at least 0.25 of a half-frame away from the
- * subject's head and at most 0.4 m nearer the camera than the subject. Returns null to the preferred spot (the framing preflight and QC
+ * closest to the preferred spot that has room to stand (not in a stool or a desk of the set), facing `screen`, and is in frame for the
+ * whole move, at least 0.25 of a half-frame away from the subject's head and at most 0.4 m nearer the camera than the
+ * subject. Where the furniture leaves no such spot, `foreground` looks closer to the camera, with the second character
+ * at the edge of the frame and clear of the subject. Returns null to the preferred spot (the framing preflight and QC
  * then report it) rather than inventing an arbitrary position.
  */
-function stageInFrame(st: Stage, cams: Cam[], subject: Vec3, preferred: Vec3, subjectRot?: number): Vec3 | null {
+function stageInFrame(st: Stage, cams: Cam[], subject: Vec3, preferred: Vec3, screen: Vec3, subjectRot?: number, foreground = false): Vec3 | null {
   const cam = cams[0];
   const t = resolve(st, cam.target);
   const sy = st.floor?.(subject[0], subject[2]) ?? 0;
   const subj = projectPoint(cam.pos, t, cam.lens, [subject[0], sy + 1.62, subject[2]]);
   const depth = (p: Vec3) => Math.hypot(p[0] - cam.pos[0], p[2] - cam.pos[2]);
   const candidates: Vec3[] = [];
-  for (const r of [0.8, 1.0, 1.25, 1.5]) for (let k = 0; k < 24; k++) candidates.push(r3([subject[0] + r * Math.sin((k / 24) * 2 * Math.PI), 0, subject[2] + r * Math.cos((k / 24) * 2 * Math.PI)]));
+  for (const r of foreground ? [0.8, 0.9, 1.0, 1.05, 1.1, 1.25] : [0.8, 1.0, 1.25, 1.5])
+    for (let k = 0; k < 24; k++) candidates.push(r3([subject[0] + r * Math.sin((k / 24) * 2 * Math.PI), 0, subject[2] + r * Math.cos((k / 24) * 2 * Math.PI)]));
   const ok = candidates.filter((p) => {
-    if (!framedThroughout(st, cams, p, 0.15)) return false;
+    if (!framedThroughout(st, cams, p, 0.15) || !roomToStand(st, p, screen)) return false;
     // never ahead of the subject (that is where the console / work surface is)
     if (subjectRot !== undefined && (p[0] - subject[0]) * Math.sin(subjectRot) + (p[2] - subject[2]) * Math.cos(subjectRot) > 0.1) return false;
     const y = st.floor?.(p[0], p[2]) ?? 0;
     const q = projectPoint(cam.pos, t, cam.lens, [p[0], y + 1.62, p[2]]);
-    return Math.abs(q.x - subj.x) >= 0.3 && depth(p) >= depth(subject) - 0.4;
+    return Math.abs(q.x - subj.x) >= (foreground ? 0.6 : 0.3) && depth(p) >= depth(subject) - (foreground ? 0.9 : 0.4);
   });
-  if (framedThroughout(st, cams, preferred, 0.15)) return preferred;
+  if (framedThroughout(st, cams, preferred, 0.15) && roomToStand(st, preferred, screen)) return preferred;
   if (!ok.length) return null;
   return ok.sort((a, b) => Math.hypot(a[0] - preferred[0], a[2] - preferred[2]) - Math.hypot(b[0] - preferred[0], b[2] - preferred[2]))[0];
 }
@@ -260,10 +276,20 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const from = c.st.wide.to ?? c.st.wide.from;
     // the lead stands ~3.2 m into the shot, slightly off-axis, so the figure gives the set its scale
     const ahead = norm([resolve(c.st, from.target)[0] - from.pos[0], 0, resolve(c.st, from.target)[2] - from.pos[2]]);
-    const at = r3([from.pos[0] + ahead[0] * 3.2 + ahead[2] * 0.45, 0, from.pos[2] + ahead[2] * 3.2 - ahead[0] * 0.45]);
+    const lens = lensFor('wide', from.lens + 2);
+    const place = (into: number, off: number): Vec3 => r3([from.pos[0] + ahead[0] * into + ahead[2] * off, 0, from.pos[2] + ahead[2] * into - ahead[0] * off]);
+    const cams = [
+      { ...from, lens },
+      { ...push(c.st, from, 0.8), lens },
+    ];
+    // … or at the nearest place to it that is not in the furniture
+    const at =
+      [0.45, -0.45, 0.6, -0.6, 0.8, -0.8]
+        .flatMap((off) => [3.2, 3.4, 3.0, 3.6, 2.8, 4.0, 4.4].map((into) => place(into, off)))
+        .find((p) => roomToStand(c.st, p, c.key) && framedThroughout(c.st, cams, p)) ?? place(3.2, 0.45);
     return {
       size: 'wide',
-      lens: lensFor('wide', from.lens + 2),
+      lens,
       rig: dolly(from, push(c.st, from, 0.8)),
       handheld: 0.2,
       characters: [{ cast: 'lead', at, rotationY: rotToward(at, c.key), holding: hold, expression: 'focus', actions: [{ clip: 'look-around', start: 0.2 }] }],
@@ -319,20 +345,22 @@ const STAGING: Record<Intent, (c: StageCtx) => Staging> = {
     const preferred = r3(add(add(k.stand, back), mul(side(k.rot), 0.75)));
     let ots = k.ots;
     let techAt: Vec3 = preferred;
-    for (const [pull, lens] of [
+    const cams: Array<[pull: number, lens: number]> = [
       [0, k.ots.lens],
       [0.5, k.ots.lens],
       [0.5, 28],
       [1.0, 28],
-    ] as Array<[number, number]>) {
-      const cam = { ...push(c.st, k.ots, -pull), lens };
-      const found = stageInFrame(c.st, [cam, push(c.st, cam, 0.3)], k.stand, preferred, k.rot);
-      if (found) {
-        ots = cam;
-        techAt = found;
-        break;
+    ];
+    search: for (const foreground of [false, true])
+      for (const [pull, lens] of cams) {
+        const cam = { ...push(c.st, k.ots, -pull), lens };
+        const found = stageInFrame(c.st, [cam, push(c.st, cam, 0.3)], k.stand, preferred, k.screen, k.rot, foreground);
+        if (found) {
+          ots = cam;
+          techAt = found;
+          break search;
+        }
       }
-    }
     const otsEnd = push(c.st, ots, 0.3);
     const tracks: Record<string, Track> = {};
     const scr = c.ctl('screens');

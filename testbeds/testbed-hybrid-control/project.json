@@ -90,11 +90,11 @@
         {
           "cast": "security",
           "at": [
-            0.8,
+            0.87,
             0,
-            -4.15
+            -3.58
           ],
-          "rotationY": -2.53,
+          "rotationY": -2.65,
           "holding": "none",
           "expression": "neutral",
           "actions": [
@@ -292,19 +292,28 @@
           "at": [
             0.8,
             0,
-            -4.45
+            -4.19
           ],
           "rotationY": 3.141592653589793,
           "holding": "none",
           "expression": "focus",
           "actions": [
             {
+              "clip": "sit",
+              "start": 0,
+              "target": [
+                0.8,
+                0.65,
+                -4.19
+              ]
+            },
+            {
               "clip": "press",
               "start": 0.4,
               "target": [
-                0.8,
+                0.65,
                 0.815,
-                -4.83
+                -4.81
               ]
             }
           ]

@@ -141,7 +141,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'biotech-lab': {
     id: 'biotech-lab',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'bio',
     description:
       'Containment laboratory: clean anteroom with analysis benches, microscope station and monitoring desk; ' +
@@ -246,16 +246,16 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'service-corridor': {
     id: 'service-corridor',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'cor',
     description:
       'Long service corridor of a research facility: two-tone paint, pipes, cable tray and duct overhead, bulkhead lamps, ' +
       'a floor-grating section lit from below, a side plant room with pumps and gauges, a heavy pressure door at the far end.',
     anchors: {
-      center: [0, 0.031, -9], // on the grating
+      center: [0, 0, -9], // on the grating
       start: [0, 0, 2.5],
       mid: [0, 0, -6],
-      grating: [0, 0.031, -9.8],
+      grating: [0, 0, -9.8],
       far: [0, 0, -18],
       endDoor: [0, 0, -21.6],
       sideDoor: [1.3, 0, -6.4],
@@ -338,7 +338,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'research-platform': {
     id: 'research-platform',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'rig',
     description:
       'Offshore research platform at night in the rain: steel deck with hazard markings, a two-storey lab module with lit ' +
@@ -385,7 +385,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'array-exterior': {
     id: 'array-exterior',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'arr',
     description:
       'Near-future radio telescope array on a salt flat at dusk: a line of eight 12 m dishes receding to the mountains, ' +

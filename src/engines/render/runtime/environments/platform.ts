@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type { BuildContext } from '../context.js';
 import { palette } from '../../../../core/style.js';
 import { fbm1, prng } from '../../../../core/math.js';
-import { bbox, cylinder, mesh, tube, worldBox, worldPlane } from '../geometry.js';
+import { bbox, cylinder, levelFloor, mesh, patchOutline, tube, worldBox, worldPlane } from '../geometry.js';
 import { glowSprite, lightCone, particleField, setConeOpacity } from '../atmosphere.js';
 import { doorway, pipeRun, railing, stairs } from '../kit/architecture.js';
 import { crate, gasCylinders, place, sign, toolCart } from '../kit/equipment.js';
@@ -23,6 +23,19 @@ import { labelTexture } from '../textures.js';
 const DX: [number, number] = [-12, 12];
 const DZ: [number, number] = [-14, 10];
 const SEA = -16;
+
+/** Yellow paint on the deck: centre x, z, width and depth. The walkway, then the box of the deployment zone at the A-frame. */
+const WALKWAY_LINES: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, -6.5, 22, 0.12],
+  [0, 7.6, 22, 0.12],
+  [-0.5, 0.5, 0.12, 14],
+];
+const ZONE_LINES: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, 6.6, 4, 0.15],
+  [0, 9.8, 4, 0.15],
+  [-2, 8.2, 0.15, 3.2],
+  [2, 8.2, 0.15, 3.2],
+];
 
 const PRESETS: Record<string, Record<string, number>> = {
   night: { rain: 0.6, wind: 0.5, sea: 0.5, floods: 1, beacon: 1, windowLight: 1, probe: 0, alarm: 0, lightning: 0, signal: 0 },
@@ -107,9 +120,21 @@ export function buildPlatform(ctx: BuildContext) {
 
   // ------------------------------------------------------------------ deck + substructure
   const deckMat = M.surface('deckSteel', { repeat: [1, 1] });
-  const deck = mesh(worldPlane(DX[1] - DX[0], DZ[1] - DZ[0], 3), deckMat, [0, 0, (DZ[0] + DZ[1]) / 2], [-Math.PI / 2, 0, 0]);
-  deck.receiveShadow = true;
-  scene.add(deck);
+  const yellow = () => M.plain('deckYellow', { color: '#b38a2e', roughness: 0.6 });
+  if (ctx.pinnedSet) {
+    const deck = mesh(worldPlane(DX[1] - DX[0], DZ[1] - DZ[0], 3), deckMat, [0, 0, (DZ[0] + DZ[1]) / 2], [-Math.PI / 2, 0, 0]);
+    deck.receiveShadow = true;
+    scene.add(deck);
+  } else
+    scene.add(
+      levelFloor({
+        x: DX,
+        z: DZ,
+        tile: 3,
+        material: deckMat,
+        patches: [...WALKWAY_LINES, ...ZONE_LINES].map(([x, z, w, d]) => ({ material: yellow(), outline: patchOutline(x, z, w, d) })),
+      }),
+    );
   // wet-deck sheen: a glossy coat over the deck (rain), modulated by rig.rain
   const wet = new THREE.MeshStandardMaterial({ color: '#000000', roughness: 0.08, metalness: 0.0, transparent: true, opacity: 0, depthWrite: false });
   scene.add(mesh(new THREE.PlaneGeometry(DX[1] - DX[0], DZ[1] - DZ[0]), wet, [0, 0.004, (DZ[0] + DZ[1]) / 2], [-Math.PI / 2, 0, 0]));
@@ -117,24 +142,11 @@ export function buildPlatform(ctx: BuildContext) {
   scene.add(ctx.shadows(mesh(worldBox(24.4, 1.2, 24.4, 3, 0.02), rust, [0, -0.62, -2])));
   // legs down to the sea
   for (const x of [-10, 10]) for (const z of [-12, 8]) scene.add(ctx.shadows(cylinder(0.9, 18, rust, [x, -9.6, z], 24)));
-  // hazard walkway markings
-  const yellow = M.plain('deckYellow', { color: '#b38a2e', roughness: 0.6 });
-  for (const [x, z, w, d] of [
-    [0, -6.5, 22, 0.12],
-    [0, 7.6, 22, 0.12],
-    [-0.5, 0.5, 0.12, 14],
-  ] as const)
-    scene.add(mesh(new THREE.PlaneGeometry(w, d), yellow, [x, 0.003, z], [-Math.PI / 2, 0, 0]));
-  // helideck-style "H" stencil? no — a deployment zone box at the A-frame
-  const zone = new THREE.Group();
-  for (const [x, z, w, d] of [
-    [0, 6.6, 4, 0.15],
-    [0, 9.8, 4, 0.15],
-    [-2, 8.2, 0.15, 3.2],
-    [2, 8.2, 0.15, 3.2],
-  ] as const)
-    zone.add(mesh(new THREE.PlaneGeometry(w, d), yellow, [x, 0.003, z], [-Math.PI / 2, 0, 0]));
-  scene.add(zone);
+  if (ctx.pinnedSet) {
+    const paint = yellow();
+    const lines = (list: typeof WALKWAY_LINES) => list.map(([x, z, w, d]) => mesh(new THREE.PlaneGeometry(w, d), paint, [x, 0.003, z], [-Math.PI / 2, 0, 0]));
+    scene.add(...lines(WALKWAY_LINES), new THREE.Group().add(...lines(ZONE_LINES)));
+  }
 
   // railings on the open edges
   const railMat = M.plain('rigRail', { color: '#a89a52', roughness: 0.5, metalness: 0.5 });

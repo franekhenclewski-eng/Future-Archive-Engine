@@ -7,7 +7,7 @@
  * edges of a raised surface, and the cables that lie on the laboratory floor (LAID_ON_THE_FLOOR).
  */
 import { describe, expect, it } from 'vitest';
-import { environments, FLOORS, floorAt } from '../src/engines/render/index.js';
+import { environments, FLOORS, floorAt, objectAt, type Shape } from '../src/engines/render/index.js';
 import { FOOT_CONTACT_LIMITS } from '../src/engines/character/index.js';
 import { drawnSet, type DrawnHit, type DrawnSet } from './helpers/drawn-sets.js';
 
@@ -125,4 +125,76 @@ describe('floor table against the drawn ground', () => {
     }
     expect(wrong).toEqual([]);
   }, 120_000);
+});
+
+/** Height of a shoe over the floor, and of what a leg meets under a desk top (m). */
+const SHOE = 0.08;
+const KNEE = 0.5;
+/** What is drawn over the floor at (x, z), lower than `height`. */
+function drawnAt(env: string, set: DrawnSet, x: number, z: number, height: number): string | null {
+  const f = floorAt(env, x, z);
+  if (!f.range || MOVES[env]?.(x, z)) return null;
+  const y = f.range[1];
+  const material = set.inside(x, y + 0.05, z) ?? set.inside(x, y + 0.025, z) ?? set.hits(x, z, y + height).find((h) => h.y > y + 0.021)?.material ?? null;
+  return material && NO_OBJECT.includes(material) ? null : material;
+}
+/** The cables on the laboratory floor, and the wires that hold the radio mast. */
+const NO_OBJECT = [...LAID_ON_THE_FLOOR, 'wire'];
+/** What moves: the probe on its winch, built at the origin before the first frame (platform.ts), and the plant room's door. */
+const MOVES: Record<string, (x: number, z: number) => boolean> = {
+  'research-platform': (x, z) => Math.hypot(x, z) < 0.5,
+  'service-corridor': (x, z) => Math.abs(x - 1.6) < 0.1 && z > -6.95 && z < -5.85,
+};
+/** An outline is this close to what is drawn (m): a stool's five feet do not reach its circle on every side. */
+const OUTLINE = 0.06;
+/** A wall, its skirting and the doors and railings in the border of a set belong to the border (m). */
+const BORDER = 0.15;
+
+/** The rectangle around a shape in its own directions: centre, size and turn about the vertical. */
+function frame(s: Shape): [cx: number, cz: number, w: number, d: number, turn: number] {
+  if ('turned' in s) return s.turned;
+  if ('box' in s) return [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2, s.box[2] - s.box[0], s.box[3] - s.box[1], 0];
+  const [cx, cz, r] = 'disc' in s ? s.disc : [s.ring[0], s.ring[1], s.ring[3]];
+  return [cx, cz, 2 * r, 2 * r, 0];
+}
+
+describe('the objects of the floor table against what is drawn on the ground', () => {
+  it.each(Object.keys(EXTENT))(
+    '%s: every object stands where the table has it, and nothing else does',
+    async (env) => {
+      const set = await drawnSet(env, 7001);
+      const near = (x: number, z: number, m: number) => [-m, 0, m].some((dx) => [-m, 0, m].some((dz) => objectAt(env, x + dx, z + dz)));
+      const border = (x: number, z: number) => [-BORDER, BORDER].some((d) => floorAt(env, x + d, z).y === null || floorAt(env, x, z + d).y === null);
+      const missing: string[] = [];
+      for (const [x, z] of transects(EXTENT[env], 40, 0.05)) {
+        const f = floorAt(env, x, z);
+        if (f.range?.[0] !== f.range?.[1] || border(x, z) || near(x, z, OUTLINE / 2)) continue;
+        // the lip of a level: the floor is higher a step further on
+        if ([-OUTLINE, OUTLINE].some((d) => floorAt(env, x + d, z).surface !== f.surface || floorAt(env, x, z + d).surface !== f.surface)) continue;
+        const material = drawnAt(env, set, x, z, SHOE);
+        if (material) missing.push(`(${x.toFixed(2)}, ${z.toFixed(2)}) ${material}`);
+      }
+      expect(missing.slice(0, 12)).toEqual([]);
+
+      const wrong: string[] = [];
+      for (const { name, shape } of FLOORS[env].objects ?? []) {
+        const [cx, cz, w, d, turn] = frame(shape);
+        if (floorAt(env, cx, cz).y === null) continue; // outside the walkable area: nobody comes near it
+        // how far what is drawn in and around the outline reaches to each of its four sides
+        const step = Math.min(0.1, Math.max(0.01, Math.min(w, d) / 24));
+        const seen = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let u = -w / 2 - OUTLINE; u <= w / 2 + OUTLINE; u += step)
+          for (let v = -d / 2 - OUTLINE; v <= d / 2 + OUTLINE; v += step) {
+            if (Math.min(w / 2 - Math.abs(u), d / 2 - Math.abs(v)) > OUTLINE + step) continue; // the middle says nothing about the sides
+            const [x, z] = [cx + u * Math.cos(turn) + v * Math.sin(turn), cz - u * Math.sin(turn) + v * Math.cos(turn)];
+            if (!near(x, z, OUTLINE) || !drawnAt(env, set, x, z, KNEE)) continue;
+            [u, v].forEach((c, i) => ((seen[i] = Math.min(seen[i], c)), (seen[i + 2] = Math.max(seen[i + 2], c))));
+          }
+        const off = [-w / 2, -d / 2, w / 2, d / 2].map((side, i) => Math.abs(side - seen[i]));
+        if (Math.max(...off) > OUTLINE + step) wrong.push(`${name} at (${cx.toFixed(2)}, ${cz.toFixed(2)}): its sides are ${off.map((c) => c.toFixed(2)).join(', ')} m from what is drawn`);
+      }
+      expect(wrong).toEqual([]);
+    },
+    180_000,
+  );
 });

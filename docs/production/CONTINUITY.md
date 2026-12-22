@@ -165,7 +165,8 @@ Three.js runtime, draft, `npx tsx src/cli/continuity.ts testbed-production-film 
   section).
 - State: six cuts × cast members measured. The researcher carries over every cut within 0.0007°; S02→S03 is 0 m.
   The operator ends S03 turned to the key he presses and starts S04 (where he is offscreen) facing the console again:
-  0 m, 25.8°, the one state item for review.
+  0 m, 25.8°, the one state item for review. (Since 2026-12-22 he sits on his stool in S01–S04 and keeps his heading:
+  nothing is left for review, and the runtime test holds that.)
 - Camera continuity: no finding on any of the 315 drawn frames of S01–S05.
 - Time per shot: load 2.0–2.3 s, roots 9–112 ms, camera of every drawn frame 0.3–3.0 s, set export 1.6–1.8 s; the
   repeated load and export of S01 4.1 s.

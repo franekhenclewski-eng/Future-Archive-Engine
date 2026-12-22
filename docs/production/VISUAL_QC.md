@@ -65,7 +65,7 @@ A star (\*) marks a report-only detector: it measures, gives no verdict, and pro
 | 10.1 | Material failures | `shot-qc` missing-texture, `not-automated` materials, `src/cli/reference-library.ts`\* | partial | yes |
 | 10.1 | Lighting failures | `qc` exposure, `shot-qc` exposure-dark, exposure-crushed, exposure-blown, exposure-unreadable, clipping, exposure-jump | yes | no |
 | 10.1 | Camera errors | rule "is outside the lens grammar", `qc` framing, `shot-qc` focus, `cameraContinuity`\* | partial | yes |
-| 10.1 | Geometry intersections | `not-automated` intersections, `groundIssues`, `reachIssues`, `locomotionIssues`, `qc` foot-contact and cycles-contact, `src/cli/foot-contact.ts`\* | partial | yes |
+| 10.1 | Geometry intersections | `not-automated` intersections, `groundIssues`, `reachIssues`, `locomotionIssues`, `furnitureIssues`, `qc` foot-contact and cycles-contact, `src/cli/foot-contact.ts`\* | partial | yes |
 | 10.1 | Unexpected transparency | `alphaStats`\* | partial | yes |
 | 10.1 | Denoising artifacts | `shot-qc` shimmer and grain, `temporalAgainstReference`, `src/cli/cycles-temporal.ts`\* | yes | no |
 | 10.2 | Flicker | `shot-qc` shimmer, `flickerIndex` | yes | no |

@@ -498,7 +498,7 @@ describe('character production: multiple configurations', () => {
 
   it('several characters in one scene, equipment and actions per cast member: testbed-hybrid-control', () => {
     const p = inspectCharacters(testbed('testbed-hybrid-control'), OFF);
-    expect(contractOf(p, 'operator').animation.clips).toEqual(['operate', 'press']);
+    expect(contractOf(p, 'operator').animation.clips).toEqual(['operate', 'press', 'sit']);
     expect(contractOf(p, 'operator').animation.cyclesBlockers).toEqual({ S01: ['actions not implemented in the Blender acting library: operate'] });
     expect(contractOf(p, 'researcher').equipment.held).toEqual(['tablet']);
     expect(contractOf(p, 'researcher').collision.interactions).toEqual(['tablet-grip:legacy (each renderer its own)']);

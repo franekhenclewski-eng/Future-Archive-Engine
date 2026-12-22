@@ -201,6 +201,7 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
       fn('src/engines/story/ground.ts', 'groundIssues', 'spec'),
       fn('src/pipeline/staging.ts', 'reachIssues', 'spec'),
       fn('src/engines/story/locomotion.ts', 'locomotionIssues', 'spec'),
+      fn('src/engines/story/furniture.ts', 'furnitureIssues', 'spec'),
       qc('foot-contact', 'runtime'),
       qc('cycles-contact', 'runtime'),
       tool('src/cli/foot-contact.ts', 'runtime'),
@@ -209,7 +210,7 @@ export const VISUAL_QC_COVERAGE: readonly CoverageEntry[] = Object.freeze([
     humanReview: true,
     inspection: SHEET,
     reason:
-      'penetration is a 3D property that pixels do not show; only the contacts the system measures are checked (planned footprints and drawn feet against the floor, reach to a target, fingertip contact in Cycles); intersections other than foot/floor (garments, props, hands, bodies) are for a person',
+      'penetration is a 3D property that pixels do not show; only the contacts the system measures are checked (planned footprints and drawn feet against the floor, planned feet against the furniture of the set, reach to a target, fingertip contact in Cycles); intersections other than foot/floor (garments, props, hands, bodies) are for a person',
   },
   {
     id: 'transparency',

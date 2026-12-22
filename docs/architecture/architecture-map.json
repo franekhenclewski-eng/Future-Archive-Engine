@@ -1247,7 +1247,7 @@
       "stages": [
         "I"
       ],
-      "contract": "1.1.0",
+      "contract": "1.2.0",
       "required": false,
       "dependsOn": {
         "character": "^1.1.0",
@@ -1619,6 +1619,10 @@
         "production": "loaded"
       },
       {
+        "module": "render-backends/open-nondeterminism",
+        "production": "loaded"
+      },
+      {
         "module": "render-backends/threejs",
         "production": "loaded"
       },
@@ -1664,6 +1668,10 @@
       },
       {
         "module": "stages/audio",
+        "production": "loaded"
+      },
+      {
+        "module": "stages/bodies",
         "production": "loaded"
       },
       {

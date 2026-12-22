@@ -31,12 +31,11 @@ describe('floor data', () => {
     expect(floorAt('a set without floor data', 40, -40)).toMatchObject({ y: 0, surface: 'floor', range: [0, 0] });
   });
 
-  it('has the raised ground the pictures show, and no floor where there is none (H4, LX-20)', () => {
-    expect(floorAt('service-corridor', 0, -9)).toMatchObject({ y: 0.031, surface: 'grating' });
-    expect(floorAt('array-exterior', 1, 10)).toMatchObject({ y: 0.01, surface: 'road' });
-    expect(floorAt('array-exterior', 0, 24)).toMatchObject({ y: 0.015, surface: 'road line' });
-    expect(floorAt('array-exterior', 0, 26)).toMatchObject({ y: 0.01, surface: 'road' }); // between two dashes
-    expect(floorAt('research-platform', 0, -6.5)).toMatchObject({ y: 0.003, surface: 'painted line' });
+  it('has paint, roads and gratings level with the floor, and no floor where there is none (H4, LX-20)', () => {
+    expect(floorAt('service-corridor', 0, -9)).toMatchObject({ y: 0, surface: 'grating', range: [0, 0] });
+    expect(floorAt('array-exterior', 1, 10)).toMatchObject({ y: 0, range: [0, 0] }); // the road
+    expect(floorAt('array-exterior', 0, 24)).toMatchObject({ y: 0, range: [0, 0] }); // its centre line
+    expect(floorAt('research-platform', 0, -6.5)).toMatchObject({ y: 0, range: [0, 0] }); // a painted line of the deck
     // the dunes around the station pad differ per film seed: no height is claimed there
     expect(floorAt('station-exterior', 0, -8).y).toBe(0);
     expect(floorAt('station-exterior', 0, 0).y).toBeNull();

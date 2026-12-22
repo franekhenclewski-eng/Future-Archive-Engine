@@ -35,6 +35,8 @@ export interface LocomotionIssueOptions {
   pins?: readonly string[];
   /** shots not to plan (they have errors that make them unrenderable) */
   skip?: ReadonlySet<string>;
+  /** filled with the plans of each planned shot, by its index, for the rules that read them after this one */
+  plans?: Map<number, Record<string, CharacterPlan>>;
 }
 
 /** Arrival past the shot end, cruise changes and `end` feasibility are compared within this (s). */
@@ -86,6 +88,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
     try {
       inputs = planInputs(spec, i).inputs; // unresolvable `@` targets are reported by validateSpec's reference check
       plans = planShot(spec, i, { pins }).plans;
+      opts.plans?.set(i, plans);
     } catch (e) {
       push('error', `locomotion cannot be planned: ${(e as Error).message}`);
       return;

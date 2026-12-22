@@ -6,14 +6,28 @@
  *   area    the footprint a character can stand on (union of shapes), including the approach behind each door
  *           (characters enter from off screen); outside it there is a wall, the sea, open terrain or nothing, and a foot
  *           there cannot be measured. Omitted = unbounded
- *   levels  raised surfaces at their own height; where several overlap the highest wins (a tier on a tier)
+ *   levels  raised surfaces at their own height; where several overlap the highest wins (a tier on a tier), and of two
+ *           at one height the later; a surface at y = 0 has a name and no height (the corridor's grating)
  *   stairs  footprints where any height between `from` and `to` is a step (a walk changes level here)
  *
- * The heights are those the pictures show, a few millimetres of paint included, because the foot-contact limits are
- * millimetres (docs/FOOT_CONTACT.md): the values are the builders' own (cited per set), and tests/floor-parity.test.ts
- * casts rays on every built set and compares. A builder that changes a raised surface changes it here.
+ * The heights are those the pictures show, because the foot-contact limits are millimetres (docs/FOOT_CONTACT.md): the
+ * values are the builders' own (cited per set), and tests/floor-parity.test.ts casts rays on every built set and
+ * compares. A builder that changes a raised surface changes it here. Paint, a road and a grating in its opening are flush
+ * with the floor (runtime/geometry.ts levelFloor), so they are no levels. Only the productions pinned to legacy
+ * locomotion are drawn with paint 2 to 15 mm and the grating 31 mm above the floor, as their films were
+ * (BuildContext.pinnedSet); none of them has a character on it.
+ *
+ *   objects  what stands on the floor and leaves a shoe no room: the outline of its foot (floor to 8 cm), a stool with the
+ *            whole of its star, a module on stilts with every stilt. The validator warns of a foot in one
+ *            (src/engines/story/furniture.ts) and the story generator puts nobody there. Walls, doors in them, and what
+ *            is placed by the film's seed (the antennas) or at its props are not here
  */
-export type Shape = { box: [x0: number, z0: number, x1: number, z1: number] } | { disc: [cx: number, cz: number, r: number] } | { ring: [cx: number, cz: number, inner: number, outer: number] };
+export type Shape =
+  | { box: [x0: number, z0: number, x1: number, z1: number] }
+  | { disc: [cx: number, cz: number, r: number] }
+  | { ring: [cx: number, cz: number, inner: number, outer: number] }
+  /** a rectangle turned about the vertical as THREE's rotation.y turns it */
+  | { turned: [cx: number, cz: number, w: number, d: number, turn: number] };
 
 export interface Level {
   name: string;
@@ -28,10 +42,27 @@ export interface Stairs {
   shape: Shape;
 }
 
+export interface SetObject {
+  name: string;
+  shape: Shape;
+}
+
 export interface SetFloor {
   area?: Shape[];
   levels?: Level[];
   stairs?: Stairs[];
+  objects?: SetObject[];
+}
+
+const box = (name: string, ...b: [x0: number, z0: number, x1: number, z1: number]): SetObject => ({ name, shape: { box: b } });
+const disc = (name: string, ...d: [cx: number, cz: number, r: number]): SetObject => ({ name, shape: { disc: d } });
+const turned = (name: string, ...t: [cx: number, cz: number, w: number, d: number, turn: number]): SetObject => ({ name, shape: { turned: t } });
+/** kit/equipment.ts stool(): five feet of 27 cm, turned as the set likes */
+const stool = (x: number, z: number): SetObject => disc('stool', x, z, 0.27);
+/** kit/equipment.ts controlDesk(): two sides and a back panel, room for the feet between them */
+function desk(cx: number, cz: number, len: number, turn = 0): SetObject[] {
+  const at = (x: number, z: number, w: number, d: number) => turned('desk', cx + x * Math.cos(turn) + z * Math.sin(turn), cz - x * Math.sin(turn) + z * Math.cos(turn), w, d, turn);
+  return [at(0, -0.375, len, 0.06), at(-(len - 0.06) / 2, 0, 0.06, 0.85), at((len - 0.06) / 2, 0, 0.06, 0.85)];
 }
 
 /** control.ts CONTROL_TIERS: row B from z = −2 − 1.4 at +0.35, row C from z = 1 − 1.4 at +0.7, to the south wall */
@@ -59,19 +90,29 @@ const controlFloor = (): SetFloor => {
     stairs: tiers.flatMap(({ z, y }) =>
       [-7.2, 7.2].map((x) => ({ name: `steps to +${y}`, from: y - 0.35, to: y, shape: { box: [x - 0.45, z - CONTROL_TIER_LEAD - 0.6, x + 0.45, z - CONTROL_TIER_LEAD] } as Shape })),
     ),
+    objects: [
+      ...CONTROL_TIERS.flatMap(({ z }) => [-4.4, 0, 4.4].flatMap((x) => [...desk(x, z, 3.2), stool(x - 0.8, z + 0.85), stool(x + 0.8, z + 0.85)])),
+      ...tiers.map(({ z }) => box('railing', -6.63, z - CONTROL_TIER_LEAD + 0.055, 6.63, z - CONTROL_TIER_LEAD + 0.105)),
+      box('racks', -7.95, -8.9, -7.15, -5.05),
+    ],
   };
 };
 
-/** platform.ts: centre x, z, width and depth of the walkway markings and of the deployment zone's frame. */
-const PLATFORM_LINES: ReadonlyArray<readonly [number, number, number, number]> = [
-  [0, -6.5, 22, 0.12],
-  [0, 7.6, 22, 0.12],
-  [-0.5, 0.5, 0.12, 14],
-  [0, 6.6, 4, 0.15],
-  [0, 9.8, 4, 0.15],
-  [-2, 8.2, 0.15, 3.2],
-  [2, 8.2, 0.15, 3.2],
-];
+/** observatory.ts: 20 straight lengths of railing on the platform, from 0.5 rad beside the steps around to the other side */
+function observatoryRailing(): SetObject[] {
+  const step = (2 * Math.PI - 1) / 20;
+  return Array.from({ length: 20 }, (_, k) => {
+    const mid = 0.5 + (k + 0.5) * step;
+    const r = 2.1 * Math.cos(step / 2);
+    return turned('railing', r * Math.sin(mid), r * Math.cos(mid), 4.2 * Math.sin(step / 2), 0.05, mid);
+  });
+}
+/** exterior.ts module(): six stilts under each module of the station */
+function stilts(cx: number, cz: number, w: number, d: number, turn: number): SetObject[] {
+  return [0.4 - w / 2, 0, w / 2 - 0.4].flatMap((x) =>
+    [0.4 - d / 2, d / 2 - 0.4].map((z) => disc('station module', cx + x * Math.cos(turn) + z * Math.sin(turn), cz - x * Math.sin(turn) + z * Math.cos(turn), 0.12)),
+  );
+}
 
 export const FLOORS: Record<string, SetFloor> = {
   // lab.ts: room x ∈ [-5,5], z ∈ [-8,6], back-wall door at x = −2.4 (1.2 wide) with its approach; receiver platform
@@ -83,18 +124,59 @@ export const FLOORS: Record<string, SetFloor> = {
       { name: 'receiver platform', y: 0.12, shape: { disc: [0, -2.6, 1.45] } },
       ...Array.from({ length: 10 }, (_, i): Level => ({ name: 'side of the receiver platform', y: 0.012 * (10 - i), shape: { ring: [0, -2.6, 1.45 + 0.005 * i, 1.455 + 0.005 * i] } })),
     ],
+    objects: [
+      box('racks', -1.2, -7.95, 4.2, -7.35),
+      box('racks', 4.35, -6.9, 4.95, -0.3),
+      box('tape machine', 4.05, 0.6, 4.65, 1.8),
+      box('console', -4.38, -2.25, -3.63, -1.75),
+      box('console', -4.38, 0.65, -3.63, 1.15),
+      box('filing cabinets', -4.9, -6.9, -4.4, -5.2),
+      box('shelf', 2.6, 5.375, 4.2, 5.825),
+      // hinged at (-1.8, -8.05), ajar: it swings into the approach
+      turned('open door', -2.037, -8.579, 1.16, 0.07, -1.15),
+    ],
   },
   // biotech.ts: room x ∈ [-6,6], z ∈ [-9,5], south-wall door at x = −3 (1.2 wide) with its approach; tank plinth
   // 10 × 1.6 × 0.12 at (0, −6.8)
-  'biotech-lab': { area: [{ box: [-6, -9, 6, 5] }, { box: [-3.6, 5, -2.4, 9] }], levels: [{ name: 'tank plinth', y: 0.12, shape: { box: [-5, -7.6, 5, -6] } }] },
+  'biotech-lab': {
+    area: [{ box: [-6, -9, 6, 5] }, { box: [-3.6, 5, -2.4, 9] }],
+    levels: [{ name: 'tank plinth', y: 0.12, shape: { box: [-5, -7.6, 5, -6] } }],
+    objects: [
+      box('partition', -6, -3.1, -0.7, -2.9),
+      box('partition', 0.7, -3.1, 6, -2.9),
+      ...[-3.2, 0, 3.2].map((x) => disc('specimen tank', x, -6.8, 0.48)),
+      box('tank monitor', -1.8, -6.1, -1.4, -5.8),
+      box('bench', -5.92, -0.9, -5.2, 2.1),
+      box('bench', -1.5, 0.93, 1.1, 1.65),
+      box('bench', -1.5, 1.8, 1.1, 2.52),
+      box('bench', 5.1, -8.6, 5.83, -6.6),
+      box('safety cabinet', -5.9, -5.35, -5.1, -3.85),
+      box('incubator', 5.15, -4.55, 5.85, -3.85),
+      box('incubator', 5.15, -5.35, 5.85, -4.65),
+      ...desk(5.4, -0.6, 2.6, -Math.PI / 2),
+      stool(-4.5, -0.2),
+      stool(0.6, 2.6),
+      stool(4.4, -1.45),
+      box('racks', 5.15, 1.2, 5.95, 2.45),
+      box('lockers', -5.95, 2.13, -5.45, 4.43),
+    ],
+  },
   'control-center': controlFloor(),
-  // corridor.ts: corridor x ∈ [-1.6,1.6], z ∈ [-22,4]; plant room x ∈ [1.6,7], z ∈ [-11,-5]; the grating (3.0 × 2.2 at
-  // z = −9.8, frame included) has its bars' tops at 0.031, 45 mm apart, over a dark sheet (3.1 × 2.3) at 0.004
+  // corridor.ts: corridor x ∈ [-1.6,1.6], z ∈ [-22,4]; plant room x ∈ [1.6,7], z ∈ [-11,-5]; the grating at z = −9.8 lies in an
+  // opening of the floor (3.06 × 2.26, its frame included), its bars' tops level with it and 45 mm apart
   'service-corridor': {
     area: [{ box: [-1.6, -22, 1.6, 4] }, { box: [1.6, -11, 7, -5] }],
-    levels: [
-      { name: 'edge of the grating', y: 0.004, shape: { box: [-1.55, -10.95, 1.55, -8.65] } },
-      { name: 'grating', y: 0.031, shape: { box: [-1.5, -10.93, 1.5, -8.67] } },
+    levels: [{ name: 'grating', y: 0, shape: { box: [-1.53, -10.93, 1.53, -8.67] } }],
+    objects: [
+      turned('crate', -1.15, -17, 0.92, 0.62, 0.08),
+      turned('tool cart', 1.15, -3.2, 0.75, 0.45, 0.2 - Math.PI / 2),
+      box('door frame', 1.5, -7.03, 1.7, -6.95),
+      box('door frame', 1.5, -5.85, 1.7, -5.77),
+      box('pump', 3.45, -9.9, 4.55, -9.3),
+      box('pump', 5.05, -9.9, 6.15, -9.3),
+      box('cabinets', 2.2, -5.505, 5.55, -5.055),
+      box('gas cylinders', 1.72, -10.72, 2.48, -10.48),
+      box('workbench', 3.725, -10.875, 5.475, -10.225),
     ],
   },
   // observatory.ts: floor radius 7 (72 sides), with the telescope pier in the middle; observing platform, a ring from
@@ -103,23 +185,65 @@ export const FLOORS: Record<string, SetFloor> = {
     area: [{ ring: [0, 0, 1.2, 6.99] }],
     levels: [{ name: 'observing platform', y: 0.6, shape: { ring: [0, 0, 1.2, 2.195] } }],
     stairs: [{ name: 'platform steps', from: 0, to: 0.6, shape: { box: [-0.5, 1.85, 0.5, 2.75] } }],
+    objects: [
+      ...desk(-4.4, 4.4, 2.8, -Math.PI / 4),
+      stool(-3.75, 3.75),
+      ...[0, 1, 2].map((i) => turned('racks', 6.5 * Math.sin(-2.3 - i * 0.12), 6.5 * Math.cos(-2.3 - i * 0.12), 0.6, 0.8, Math.PI - 2.3 - i * 0.12)),
+      turned('tool cart', 4.6, 3.6, 0.75, 0.45, -2.3),
+      turned('gas cylinders', 5.4, -3.4, 0.5, 0.24, -1),
+      ...observatoryRailing(),
+    ],
   },
-  // platform.ts: main deck y = 0, x ∈ [-12,12], z ∈ [-14,10]; open sea 16 m below; painted lines (planes at +3 mm)
+  // platform.ts: main deck y = 0, x ∈ [-12,12], z ∈ [-14,10], its painted lines flush; open sea 16 m below. The film of rain
+  // water 4 mm over the deck is transparent and no surface to stand on: a sole goes through it
   'research-platform': {
     area: [{ box: [-12, -14, 12, 10] }],
-    levels: PLATFORM_LINES.map(([x, z, w, d]) => ({ name: 'painted line', y: 0.003, shape: { box: [x - w / 2, z - d / 2, x + w / 2, z + d / 2] } })),
+    objects: [
+      box('laboratory module', -11, -14, -1, -7.88),
+      box('stairs of the module', -1.87, -8, -0.91, -7.76),
+      disc('crane', 8, -9, 1),
+      box('probe cradle', -0.6, 7, 0.6, 8.2),
+      ...[-1.8, 1.8].map((x) => box('A-frame', x - 0.13, 8.72, x + 0.13, 9.1)),
+      turned('cable reel', 4.2, 8, 1.6, 1.5, 0.1),
+      turned('crate', 6.5, 2.2, 1.62, 1.02, 0.3),
+      turned('crate', 7.6, 3.6, 1.22, 0.82, -0.2),
+      turned('tool cart', 2.6, 6.2, 0.75, 0.45, 0.6),
+      box('gas cylinders', 11.18, -3.51, 11.42, -2.49),
+      ...[-9.45, -8.55].flatMap((x) => [5.55, 6.45].map((z) => disc('mast', x, z, 0.06))),
+      ...[
+        [-11.5, 9.5],
+        [11.5, 9.5],
+        [11.5, -6],
+        [-0.8, -7.8],
+      ].map(([x, z]) => disc('lamp post', x, z, 0.08)),
+    ],
   },
-  // array.ts: a salt flat at y = 0 without an edge; the road (7 × 60 m) at +10 mm, its centre line (dashes of 0.15 × 2 m,
-  // 4 m apart) at +15 mm
+  // array.ts: a salt flat at y = 0 without an edge; the road, its centre line and the service track are level with it
   'array-exterior': {
-    levels: [
-      { name: 'road', y: 0.01, shape: { box: [-3.5, -30, 3.5, 30] } },
-      ...Array.from({ length: 14 }, (_, i): Level => ({ name: 'road line', y: 0.015, shape: { box: [-0.075, 27 - 4 * i, 0.075, 29 - 4 * i] } })),
+    objects: [
+      box('building', -23, -41, 23, -27),
+      box('building', -4.05, -28, 4.05, -21.93),
+      box('shed', 24, -45, 36, -35),
+      turned('truck', 5 + 0.8 * Math.sin(2.6), -18 + 0.8 * Math.cos(2.6), 2.4, 6.8, 2.6),
+      turned('crate', 7, -22, 2.02, 1.22, 0.3),
+      turned('crate', 8.6, -21.6, 1.22, 0.92, -0.2),
+      ...[22, 8, -6, -20].map((z) => disc('lamp post', -4.8, z, 0.08)),
     ],
   },
   // exterior.ts terrain(): level within 18 m of (0, −20), dunes beyond; a triangle of its 2 m grid that touches the dunes
   // starts up to 2.8 m further in, so 15 m are level whatever the seed
-  'station-exterior': { area: [{ disc: [0, -20, 15] }] },
+  'station-exterior': {
+    area: [{ disc: [0, -20, 15] }],
+    objects: [
+      ...stilts(2, -23.4, 9, 4.2, 0),
+      ...stilts(-7.5, -24.8, 7, 4.2, 0.18),
+      ...stilts(11.5, -28, 6, 4, -0.25),
+      ...[0, 1, 2].map((i) => disc('radio mast', 9 + 1.3 * Math.cos((i * 2 * Math.PI) / 3), -30 + 1.3 * Math.sin((i * 2 * Math.PI) / 3), 0.07)),
+      disc('dish', -9, -24, 0.35),
+      ...[0, 1, 2, 3, 4, 5].map((i) => disc('drum', 7 + (i % 3) * 0.65, -19 + Math.floor(i / 3) * 0.65, 0.3)),
+      ...Array.from({ length: 9 }, (_, i) => disc('flag pole', -1.6 + Math.sin(i * 0.7) * 0.8, 10 - i * 4, 0.02)),
+    ],
+  },
 };
 
 /** The planner asks this for every point of every foot: plain reads and squares, no destructuring and no hypot. */
@@ -127,6 +251,11 @@ export function inShape(s: Shape, x: number, z: number): boolean {
   if ('box' in s) {
     const b = s.box;
     return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
+  }
+  if ('turned' in s) {
+    const [cx, cz, w, d, turn] = s.turned;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    return Math.abs((x - cx) * cos - (z - cz) * sin) <= w / 2 && Math.abs((x - cx) * sin + (z - cz) * cos) <= d / 2;
   }
   const c = 'ring' in s ? s.ring : s.disc;
   const r2 = (x - c[0]) * (x - c[0]) + (z - c[1]) * (z - c[1]);
@@ -148,7 +277,7 @@ export function floorAt(envId: string, x: number, z: number): FloorHere {
   if (f.area && !f.area.some((s) => inShape(s, x, z))) return { y: null, surface: 'outside the set', range: null };
   let y = 0;
   let surface = 'floor';
-  for (const l of f.levels ?? []) if (l.y > y && inShape(l.shape, x, z)) ((y = l.y), (surface = l.name));
+  for (const l of f.levels ?? []) if (l.y >= y && inShape(l.shape, x, z)) ((y = l.y), (surface = l.name));
   let lo = y;
   let hi = y;
   for (const s of f.stairs ?? [])
@@ -158,4 +287,9 @@ export function floorAt(envId: string, x: number, z: number): FloorHere {
       surface = s.name;
     }
   return { y, surface, range: [lo, hi] };
+}
+
+/** What stands on the floor of set `envId` at (x, z); null: there is room for a shoe. */
+export function objectAt(envId: string, x: number, z: number): string | null {
+  return FLOORS[envId]?.objects?.find((o) => inShape(o.shape, x, z))?.name ?? null;
 }
