@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PROTECTED_PRODUCTIONS } from '../src/core/delivery.js';
-import { LEGACY_LOCOMOTION_PRODUCTIONS, LOCOMOTION_LEGACY_VERSION, LOCOMOTION_PLAN_VERSION, locomotionModeFor, locomotionVersionFor } from '../src/core/locomotion-pin.js';
+import { LEGACY_LOCOMOTION_PRODUCTIONS, LOCOMOTION_LEGACY_VERSION, LOCOMOTION_PLAN_VERSION, locomotionLabel, locomotionModeFor, locomotionVersionFor } from '../src/core/locomotion-pin.js';
 import { parseProductionSpec } from '../src/core/schema.js';
 import { planShot } from '../src/engines/character/index.js';
 import { LEGACY_LOCOMOTION_VERSION, LOCOMOTION_VERSION } from '../src/engines/character/gait/index.js';
@@ -26,6 +26,7 @@ describe('locomotion pin', () => {
     expect([locomotionVersionFor('testbed-production-film'), locomotionModeFor('testbed-production-film')]).toEqual(['2.0.0', 'plan']);
     expect(locomotionModeFor('archive-001-the-last-signal', [])).toBe('plan');
     expect(locomotionModeFor('my-film', ['my-film'])).toBe('legacy');
+    expect([locomotionLabel('testbed-production-film'), locomotionLabel('archive-001-the-last-signal')]).toEqual(['locomotion 2.0.0 (plan)', 'legacy 1.0.0 (pinned)']);
   });
 
   it('planShot returns no plans for a pinned production and one plan per character otherwise', () => {

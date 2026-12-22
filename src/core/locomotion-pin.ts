@@ -18,6 +18,12 @@ export function locomotionVersionFor(specId: string, pins: readonly string[] = L
   return pins.includes(specId) ? LOCOMOTION_LEGACY_VERSION : LOCOMOTION_PLAN_VERSION;
 }
 
+/** The locomotion a report names for a production (production plan, character contracts). */
+export type LocomotionLabel = 'locomotion 2.0.0 (plan)' | 'legacy 1.0.0 (pinned)';
+export function locomotionLabel(specId: string, pins: readonly string[] = LEGACY_LOCOMOTION_PRODUCTIONS): LocomotionLabel {
+  return pins.includes(specId) ? `legacy ${LOCOMOTION_LEGACY_VERSION} (pinned)` : `locomotion ${LOCOMOTION_PLAN_VERSION} (plan)`;
+}
+
 export function locomotionModeFor(specId: string, pins: readonly string[] = LEGACY_LOCOMOTION_PRODUCTIONS): 'plan' | 'legacy' {
   return pins.includes(specId) ? 'legacy' : 'plan';
 }
