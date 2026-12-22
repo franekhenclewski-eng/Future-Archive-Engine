@@ -31,7 +31,7 @@ export const CHARACTER_GATE: GateCriterion[] = [
   { id: 'C5', title: 'Clothing structure and fit', method: 'layers and regions (now); body–garment penetration and gap in reference poses (planned)' },
   { id: 'C6', title: 'Equipment placement', method: 'sockets and exclusivity (now); attachment distance to the body surface in reference poses (planned)' },
   { id: 'C7', title: 'Material quality', method: 'internal Stage 1 PBR presets only (now: references resolve); material review sheet under the reference lights (needs review)' },
-  { id: 'C8', title: 'Hands and feet', method: 'hand and foot proportions (now); finger joint ranges and foot contact (foot-contact.ts) on renders (planned)' },
+  { id: 'C8', title: 'Hands and feet', method: 'hand and foot proportions (now); finger joint ranges and foot contact (contact-metrics.ts) on renders (planned)' },
   { id: 'C9', title: 'Hand-prop contact and grip', method: 'hold feasibility for this hand (now, props.ts); per-digit gap and penetration on built hands (shapeContacts, as the tablet grip)' },
   { id: 'C10', title: 'Pose compatibility', method: 'reference pose set (P0, reach, sit, kneel, walk) without penetration or collapse (planned)' },
   { id: 'C11', title: 'Close-up quality', method: 'close-up review sheet (needs review)' },

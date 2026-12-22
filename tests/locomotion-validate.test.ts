@@ -63,6 +63,23 @@ describe('locomotion validation: unpinned productions are planned', () => {
     expect(S05(lab(-0.8))).toEqual([]);
   });
 
+  it('refuses a walk down from the 0.12 m platform of the laboratory, and up onto it: no gait takes a step (LX-12)', () => {
+    const walk = (from: [number, number, number], to: [number, number, number]) => {
+      const spec = film((s) => {
+        const s5 = shot(s, 'S05');
+        s5.environment.template = 'lab-interior';
+        s5.characters = [{ ...s5.characters[0], at: from, holding: 'none', grip: undefined, actions: [{ clip: 'walk', start: 0, path: [to] }] }];
+      });
+      return errors(spec)
+        .filter((i) => i.shot === 'S05')
+        .map((i) => i.message);
+    };
+    const level = [expect.stringMatching(/^character researcher walks through a level change: 0\.\d\d m above /)];
+    expect(walk([0, 0.12, -1.6], [0, 0, 0.4])).toEqual(level);
+    expect(walk([0, 0, 0.4], [0, 0.12, -1.6])).toEqual(level);
+    expect(walk([0, 0, 0.4], [0, 0, -0.4])).toEqual([]);
+  });
+
   it('refuses walk speeds outside the character band: 0.05 m/s (a shuffle) and 2.5 m/s (a run: there is no run gait)', () => {
     for (const v of [0.05, 2.5]) {
       const spec = film((s) => (researcher(s, 'S02').actions[0].speed = v / 0.92));

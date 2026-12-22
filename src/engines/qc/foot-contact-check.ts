@@ -16,8 +16,8 @@
  *   delivered frames fails too: one made with another version of the metrics (what passed then may not pass now), or by
  *   another backend than the one that drew the shot. So does motion of the other kind: legacy in a production that is
  *   not pinned to it, and anything else in one that is.
- * - `warn` (does not block): a production pinned to, and drawn with, legacy locomotion. The owner decides whether it is
- *   made again.
+ * - `warn` (does not block): a production pinned to, and drawn with, legacy locomotion, until the locomotion extension
+ *   unpins it and it is made again.
  * - `pass`: every shot with characters is measured and within every limit, or no shot has a character.
  */
 import { locomotionVersionFor, LOCOMOTION_LEGACY_VERSION } from '../../core/locomotion-pin.js';
@@ -81,7 +81,7 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
       ];
       return `${id}${notes.length ? ` (${notes.join('; ')})` : ''} ${values.join(', ')}`;
     });
-    return result('warn', `pinned to legacy locomotion ${LOCOMOTION_LEGACY_VERSION} (owner decision pending): ${said.join('; ')}`);
+    return result('warn', `pinned to legacy locomotion ${LOCOMOTION_LEGACY_VERSION} (its feet slide until it is unpinned): ${said.join('; ')}`);
   }
 
   const bad: Array<{ id: string; why: string }> = [];

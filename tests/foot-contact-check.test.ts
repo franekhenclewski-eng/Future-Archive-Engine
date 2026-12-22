@@ -125,7 +125,7 @@ describe('foot-contact: a production pinned to legacy locomotion', () => {
   it('warns with the measured values and does not block', () => {
     const r = footContactCheck(pinned, states(pinned, slides));
     expect(r).toMatchObject({ status: 'warn', blocksProduction: false });
-    expect(r.detail).toMatch(/^pinned to legacy locomotion 1\.0\.0 \(owner decision pending\): /);
+    expect(r.detail).toMatch(/^pinned to legacy locomotion 1\.0\.0 \(its feet slide until it is unpinned\): /);
     expect(r.detail).toContain(
       `${withCharacters(pinned)[0]} stance drift 153.2 mm, ground penetration 14.3 mm, stance lift 32.4 mm, discontinuities 4, unexplained lock losses 61, fresh-frame mismatch 0.0 mm, swing drag 210.4 mm`,
     );

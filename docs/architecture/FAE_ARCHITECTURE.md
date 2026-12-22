@@ -82,8 +82,8 @@ line; *judgement* — an assessment, said so.
   runner and eleven validation, comparison and benchmark harnesses, named in the map. Production appearance is
   a feature of the `character` manifest, off (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`). *(measured: map,
   `production.pipeline` and `engines[character].features`; read: `src/pipeline/stages/render.ts`)*
-- *Judgement:* a well-tested library whose weakest seam is reuse: when a generated body may be reused, and whether the
-  caches after it notice a body generated again (W12, W20–W24).
+- *Judgement:* a well-tested library whose weakest seam was reuse: when a generated body may be reused, and whether the
+  caches after it notice a body generated again (W12, W20–W24, fixed by the close-out of Part VI).
 
 ## Stage III (global stage 4): responsibilities and architecture
 
@@ -343,19 +343,18 @@ map (X20). Each is one merge commit on the integration branch ([README.md](READM
 The register is the list; at this draft, by status *(read: [CROSS_STAGE_WEAKNESSES.md](CROSS_STAGE_WEAKNESSES.md),
 "Summary")*:
 
-- **Deferred on purpose, each with its reason, risk and remaining work** (DF1–DF10): the four motion generations
-  (W13, DF1), the split of the character engine (W10, W17, DF2), the harness move out of `src/pipeline` (W4, DF3), one
+- **Deferred on purpose, each with its reason, risk and remaining work** (DF1–DF10): what is left of the four motion
+  generations after locomotion 2.0.0 (upper body, IK, grasp: W13, DF1), the split of the character engine (W10, W17, DF2), the harness move out of `src/pipeline` (W4, DF3), one
   verdict vocabulary (W9, DF4), Stage III results in the artefact record (W14, DF5), shared vector helpers (W15, DF6),
   the command-line seam (W16, DF8), scene contract 2.0 (DF9), a shared Python package (W11, DF10). Type-aware linting
   (DF7) is done for unhandled promises, by a test and without a linter (`1a6d38f`).
-- **Open at the head, with an owner:** generated-body reuse on the production path and the caches after it (W12, W23),
-  keys that depend on where the output directory is (W24), the story validator's `@prop` targets (W26), non-strict new
-  content keys (W19), the Cycles frame and MP4 sizes of the cost table, which are those of the Blender before the
-  production one and marked so (W33). The close-out fixed the QC report's absolute film path (W27, `7eeffe6`) and the
-  regions the reference check skipped (W29, `bd2e375`). The stop stages listed twice (W18) were fixed by the Part VI
+- **Open at the head, with an owner:** the story validator's `@prop` targets (W26) and the Cycles frame and MP4 sizes of
+  the cost table, which are those of the Blender before the production one and marked so (W33). The close-out fixed the
+  reuse of generated bodies and the caches after it (W12, W20–W23), the keys that depended on the output directory (W24),
+  the non-strict new content keys (W19), the QC report's absolute film path (W27, `7eeffe6`) and the regions the reference
+  check skipped (W29, `bd2e375`). The stop stages listed twice (W18) were fixed by the Part VI
   clean-up (`6bf30c5`). Documents that contradict the code (W30) were open at this draft; the register marks
   W30, and the environment registry (W8), FIXED since 2026-12-20, after the WP11 merge (`2392be8`).
-- **Not yet reproduced** (each row says what would settle it): W20, W21, W22, W28.
 - **Open findings that are defects, not architecture** (CF1–CF16), among them the H1 temporal instability of the
   default deformation stack (CF1) and C5's garment checks (CF2), both isolated from production.
 
@@ -375,22 +374,21 @@ The register is the list; at this draft, by status *(read: [CROSS_STAGE_WEAKNESS
 - **Unresolved dependencies between stages:** activation of any Stage III engine needs its results in the artefact
   record (DF5), the Python boundary (declared now, W11) and one motion source (DF1); production appearance needs a look
   approval per fingerprint and stays off.
-- *Judgement:* the highest architectural risk is a stale generated body used by a production without notice (W12,
-  W23): the rule in force is written for the operator, not enforced by a key.
+- *Judgement:* the highest architectural risk of the draft, a stale generated body used by a production without notice
+  (W12, W23), is closed: the reuse rule and every key after it cover the generator's sources and asset files.
 
 ## Recommended future improvements
 
 In order (the register's deferred items, with what each needs first):
 
-1. Close the generated-body reuse gap on the production path (W12, W23): compare the stored `source.key` before reuse,
-   and key the caches after it by the body's geometry.
-2. One motion source for both renderers and validation (DF1), behind the owner and visual acceptance.
-3. Split the character engine into the runtime rig and the character system (DF2), on a quiet tree, with the digests
+1. One source for the upper body, the IK and the grasp of both renderers and validation (DF1; the walk has one since
+   ADR-050), behind visual acceptance.
+2. Split the character engine into the runtime rig and the character system (DF2), on a quiet tree, with the digests
    re-pinned once.
-4. Move the validation harnesses out of `src/pipeline` (DF3); the closure test already guarantees the boundary.
-5. A mapping layer for the verdict and severity vocabularies (DF4) once a cross-engine report consumes them.
-6. Stage III results in the shared artefact record (DF5), as the first step of any activation.
-7. Shared vector helpers for new code (DF6); a type-aware linter only when a second rule is wanted (DF7).
-8. Finish the command-line seam (DF8), one command per change.
-9. Scene contract 2.0 in physical units (DF9), when a second consumer needs it.
-10. A shared Python package for the Blender helpers (DF10), together with a Cycles adapter bump that re-keys anyway.
+3. Move the validation harnesses out of `src/pipeline` (DF3); the closure test already guarantees the boundary.
+4. A mapping layer for the verdict and severity vocabularies (DF4) once a cross-engine report consumes them.
+5. Stage III results in the shared artefact record (DF5), as the first step of any activation.
+6. Shared vector helpers for new code (DF6); a type-aware linter only when a second rule is wanted (DF7).
+7. Finish the command-line seam (DF8), one command per change.
+8. Scene contract 2.0 in physical units (DF9), when a second consumer needs it.
+9. A shared Python package for the Blender helpers (DF10), together with a Cycles adapter bump that re-keys anyway.

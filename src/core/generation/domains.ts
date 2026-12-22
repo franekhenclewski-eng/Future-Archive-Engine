@@ -145,7 +145,7 @@ export const DOMAIN_AUDIT: DomainStatus[] = [
     class: 'B',
     has: 'procedural locomotion, poses, foot contact, the tablet grip contract',
     missing: 'motion for generated bodies, grasp approach and release, retargeting (global stage 4)',
-    code: ['src/engines/character/locomotion.ts', 'src/engines/character/foot-contact.ts', 'src/engines/character/posture.ts'],
+    code: ['src/engines/character/gait/plan.ts', 'src/engines/character/contact-metrics.ts', 'src/engines/character/posture.ts'],
     next: 4,
     sharedRecord: false,
   },

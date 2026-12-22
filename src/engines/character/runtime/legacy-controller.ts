@@ -1,8 +1,8 @@
 /**
  * Legacy locomotion 1.0.0 (contact model 1), frozen: the root, heading and walk-cycle layer that the runtime
  * controller drew at the Part VI head 14056d1. Only the productions pinned in src/core/locomotion-pin.ts (ARCHIVE
- * 001-003, owner decision pending) are drawn with it; every other production draws the contact-space locomotion plan
- * 2.0.0 (character.ts, legs.ts).
+ * 001-003, until the locomotion extension unpins them) are drawn with it; every other production draws the
+ * contact-space locomotion plan 2.0.0 (character.ts, legs.ts).
  *
  * Frozen means: moved unchanged, edited only to keep it compiling. tests/locomotion-legacy-runtime.test.ts compares
  * every drawn frame of four ARCHIVE shots with hashes recorded at 14056d1, so any behaviour change fails there.
