@@ -11,15 +11,15 @@ import { measureFootContact } from '../src/engines/character/contact-metrics.js'
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { makeProfile, sAt, vAt } from '../src/engines/character/gait/profile.js';
 import { MAX_DORSIFLEXION, supportMargin } from '../src/engines/character/gait/acting.js';
-import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, sampleAt, stepLength, type CharacterPlan, type Drawer, type MeasuredLeg, type V3 } from '../src/engines/character/gait/index.js';
+import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, sampleAt, stepLength, type CharacterPlan, type Drawer, type V3 } from '../src/engines/character/gait/index.js';
 import { footOutline } from '../src/engines/character/gait/foot.js';
 import { hipJoints, kneeOf } from '../src/engines/character/gait/pelvis.js';
 import { characters } from '../src/engines/character/characters.js';
 import { planShot } from '../src/engines/character/locomotion-shot.js';
-import { referenceMeasurements } from '../src/engines/character/measurements.js';
+import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { actingEnvelope } from '../src/engines/character/runtime/acting-pelvis.js';
 import { solveLeg } from '../src/engines/character/runtime/legs.js';
-import { planSample, planSamples, synthetic, type SyntheticOpts } from './helpers/gait-fixtures.js';
+import { planSample, planSamples, synthetic, unmeasuredBody, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
 const DRAWERS: Drawer[] = ['procedural', 'identity'];
 
@@ -41,7 +41,8 @@ function expectClean(plan: CharacterPlan, mm = 1e-3) {
     });
     expect(r.discontinuities, `${d} discontinuities`).toEqual([]);
     expect(r.lockLoss.unexplained, `${d} unexplained lock loss`).toEqual([]);
-    expect(r.pass).toBe(true);
+    expect(r.unmeasured).toEqual(unmeasuredBody(plan, d));
+    expect(r.pass).toBe(!r.unmeasured.length);
   }
 }
 
@@ -609,13 +610,14 @@ describe('kneeling and crouching', () => {
   const plan = (body: string, actions: SyntheticOpts['actions'], horizon = 6): CharacterPlan => {
     const def = characters[body];
     const height = def?.height ?? 1.75;
-    const m = def && referenceMeasurements(def)!;
-    const { ankleSole, ...foot } = m?.foot ?? { ankleSole: 0 };
-    const identity = m && ({ ...m.restLeg, ankleHeight: ankleSole, foot: { ...foot, ankle: ankleSole }, knee: m.knee } as MeasuredLeg);
+    const identity = def && measuredLegFor(def)!;
     return synthetic({ actions, height, horizon, identity, acting: actingEnvelope(actions, horizon, height, 0.3) });
   };
-  /** ball and tip of a measured foot stand up to 0.2 mm over its heel (measurements.json) */
-  const SOLE = 0.25;
+  /**
+   * How far (mm) the drawn sole of a standing body is off the floor by itself (measurements.json): ball and tip stand up to
+   * 0.2 mm over the heel, and the right boot of the operator and of the security officer 0.29 and 0.41 mm over the left one.
+   */
+  const soleOf = (p: CharacterPlan) => 0.25 + 1000 * Math.max(...DRAWERS.flatMap((d) => Object.values(p.drawers[d].foot.sole!).flatMap((s) => [...s.heel, ...s.foot, ...s.toe].map((v) => v[1]))));
   const KNEEL: SyntheticOpts['actions'] = [{ clip: 'kneel', start: 0.5, end: 4 }];
   const CROUCH: SyntheticOpts['actions'] = [{ clip: 'crouch-inspect', start: 0.5, end: 4 }];
 
@@ -639,7 +641,7 @@ describe('kneeling and crouching', () => {
       // on the way down and up the knee never goes through the floor
       for (let t = 0; t <= 6; t += GRID_DT) expect(legAt(p, t, d, 'R').knee[1], `${d} ${t.toFixed(2)}s`).toBeGreaterThan(floorKnee - 0.002);
     }
-    expectClean(p, SOLE);
+    expectClean(p, soleOf(p));
   });
 
   // regression: the heels rose as far as the ankles needed 0.4 s into the crouch; the body turned on, to 20° over the feet
@@ -673,7 +675,7 @@ describe('kneeling and crouching', () => {
       ['ball', 'tip'],
       ['ball', 'tip'],
     ]);
-    expectClean(p, SOLE);
+    expectClean(p, soleOf(p));
   });
 
   it('a kneel or crouch that overlaps a walk is reported', () => {

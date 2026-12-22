@@ -34,7 +34,7 @@ export interface SyntheticOpts {
   horizon?: number;
   initialHeading?: number;
   acting?: PelvisEnvelope;
-  /** measured identity leg (else the identity drawer is the procedural fallback) */
+  /** measured identity leg (else the identity drawer has the geometry of the procedural one) */
   identity?: MeasuredLeg;
 }
 
@@ -44,7 +44,8 @@ export function syntheticInput(o: SyntheticOpts): PlanInput {
   const gait = o.gait ?? 1;
   const at = o.at ?? [0, 0, 0];
   const procedural = proceduralGeometry({ height: H, frame: 0.5, build: 0.3, outfitBase: 'tech-uniform' });
-  const identity = identityGeometry(procedural, o.identity ?? null);
+  // the identity body of these fixtures is measured: without an own leg it is the procedural figure, its sole and knees too
+  const identity = o.identity ? identityGeometry(procedural, o.identity) : { ...procedural, foot: { ...procedural.foot, source: 'procedural-fallback' as const } };
   const placement = { cast: 'c', at, rotationY: o.rotationY ?? 0, holding: 'none', expression: 'neutral', actions: o.actions } as CharacterPlacement;
   const points: Record<string, V3> = { [pointKey(at)]: at };
   for (const a of o.actions) for (const p of a.path ?? []) points[pointKey(p)] = p as V3;
@@ -102,5 +103,11 @@ export function planSamples(plan: CharacterPlan, fps: number, drawer: Drawer, un
   for (let f = 0; f <= Math.floor(until * fps + 1e-9); f++) out.push(planSample(plan, f / fps, f, drawer));
   return out;
 }
+
+/** What the metrics cannot measure of a plan's own samples: the drawn boot of a body whose sole nobody measured. */
+export const unmeasuredBody = (plan: CharacterPlan, d: Drawer): string[] => {
+  const { foot, leg } = plan.drawers[d];
+  return foot.sole && leg.kneeOut ? [] : [`${plan.cast}: the ${d} body was measured without its sole and knees (npm run fae -- characters measure)`];
+};
 
 export { contactSchedule };

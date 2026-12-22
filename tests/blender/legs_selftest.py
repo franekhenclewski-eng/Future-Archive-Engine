@@ -292,7 +292,7 @@ def not_in_picture():
 
     def attr(name, value):
         def change():
-            keep = [getattr(o, name) for o in objects]
+            keep = [tuple(v) if isinstance(v, Vector) else v for v in (getattr(o, name) for o in objects)]
             for o in objects:
                 setattr(o, name, value)
             return lambda: [setattr(o, name, k) for o, k in zip(objects, keep)]
