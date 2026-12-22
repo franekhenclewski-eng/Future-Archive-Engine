@@ -27,6 +27,7 @@ import { solveArm, type ArmChain } from './ik.js';
 import { SkinnedIdentity, hideProcedural } from './skinned.js';
 import { applyFit, fitTabletGrip, gripProbe, proceduralSurface, skinnedSurface, type HandFit } from './grip-fit.js';
 import { REACH_LEAN, reachLeanFactor, seatedLegs } from '../posture.js';
+import { CastStage, type CastReads } from './cast-stage.js';
 import { buildHair, buildHead, type Face } from './body.js';
 import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
 import * as C from './clips.js';
@@ -494,7 +495,8 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   // the identity model's foot (what the foot-contact sampling measures on it, with userData.skinned)
   if (skinned) rig.root.userData.identityFoot = plan ? plan.drawers.identity.foot : footGeometry;
 
-  ctx.onUpdate((t) => {
+  /** Pose the character at t. `reads`: its targets on other characters (plan mode, cast-stage.ts). */
+  const poseAt = (t: number, reads: CastReads) => {
     // the gait of this frame: root, heading, the walk cycle of the upper body (plan) or of the whole body (legacy)
     let rootPos: V3;
     let heading: number;
@@ -538,7 +540,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       const w = weightOf(a, t);
       if (w <= 0) continue;
       const u = t - a.start;
-      const target = targetOf(a.target);
+      const target = reads.get(a.target as string) ?? targetOf(a.target);
       if (a.expression) expr = blendExpr(expr, C.EXPRESSIONS[a.expression], w);
       const want = (tg: THREE.Vector3 | undefined) => {
         if (tg) ((lookTarget = tg), (lookWeight = Math.max(lookWeight, w)));
@@ -801,7 +803,22 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       setConeOpacity(held.flashlight.cone, on * 0.05);
     }
     if (held?.screen) held.screen.emissiveIntensity = 0.9 * ctx.controls.get(`${id}.screen`, 1);
-  });
+  };
+  if (!plan)
+    ctx.onUpdate((t) => poseAt(t, new Map())); // (legacy: a target on another character is read as it stands)
+  else
+    CastStage.of(ctx).add({
+      cast: id,
+      refs: (t) => actions.filter((a) => typeof a.target === 'string' && a.target.startsWith('@') && weightOf(a, t) > 0).map((a) => a.target as string),
+      pose: poseAt,
+      standing: (ref, t) => {
+        const s = sampleAt(plan, t, 'procedural');
+        rig.root.position.set(...s.root);
+        rig.root.rotation.y = s.heading;
+        applyPlanPose(rig, C.restPose(), s, plan.drawers.procedural.leg);
+        return ctx.anchor(ref);
+      },
+    });
   return rig;
 }
 
