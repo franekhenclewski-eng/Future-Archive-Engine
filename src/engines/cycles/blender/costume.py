@@ -1056,6 +1056,9 @@ def band(suit, rig, pts, kd, name, z, height, gap, mat, bins=72):
         rows.append(row)
     for k in range(bins):
         bm.faces.new((rows[0][k], rows[0][(k + 1) % bins], rows[1][(k + 1) % bins], rows[1][k]))
+    rim = bm.edges.layers.float.new('bevel_weight_edge')
+    for e in bm.edges:
+        e[rim] = float(e.is_boundary)
     ob = _bmesh_object(name, bm, mat)
     so = ob.modifiers.new('thick', 'SOLIDIFY')
     so.thickness = 0.008
@@ -1063,6 +1066,9 @@ def band(suit, rig, pts, kd, name, z, height, gap, mat, bins=72):
     bv = ob.modifiers.new('bevel', 'BEVEL')
     bv.width = 0.003
     bv.segments = 2
+    # the rim by name (its weight), not by angle: the band bends with the waist, and a fold over the angle limit was
+    # bevelled in one frame and not in the next (864 / 872 vertices)
+    bv.limit_method = 'WEIGHT'
     skin_to_suit(ob, suit, kd, rig, exclude=ARM_BONES)  # a belt never follows the hands resting next to it
     ob.modifiers.move(len(ob.modifiers) - 1, 0)  # armature first, then thickness
     return ob
