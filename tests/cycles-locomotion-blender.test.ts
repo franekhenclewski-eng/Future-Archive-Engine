@@ -119,7 +119,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       expect(report.warnings.filter((w) => /geometry-mismatch|beyond the leg's reach/.test(w))).toEqual([]);
       expect(report.motion.researcher.legs).toMatchObject({ maxMissMm: 0, footSource: 'measured' });
       expect(report.footContact.researcher).toHaveLength(frames);
-      const r = cyclesFootContact(report.footContact, plans!, shot.environment.template, spec.format.fps);
+      const r = cyclesFootContact(report.footContact, plans!, shot.environment.template, spec.format.fps, frames);
       const at = (d: { max: number; worst?: unknown }) => `${d.max.toFixed(2)} mm at ${JSON.stringify(d.worst)}`;
       expect(r.drift.max, at(r.drift)).toBeLessThanOrEqual(5);
       expect(r.penetration.max, at(r.penetration)).toBeLessThanOrEqual(2);

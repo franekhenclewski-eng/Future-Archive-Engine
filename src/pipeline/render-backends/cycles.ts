@@ -187,7 +187,8 @@ export const cyclesBackend: RenderBackend<CyclesShotPlan> = Object.freeze<Render
       discarded: c.frameSet.discarded,
       encoder: await encoderInfo(),
     };
-    return { result: c, frameSet, record: { cycles } };
+    // what QC decides on: without the summary the film fails `foot-contact` (no measurement), whatever the feet did
+    return { result: c, frameSet, record: { cycles, ...(c.footContact ? { footContact: c.footContact } : {}) } };
   },
   checks: cyclesChecks,
 });

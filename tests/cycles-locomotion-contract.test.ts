@@ -11,16 +11,16 @@ import { cyclesBlockers, profileFor, resolveCharacters, UnsupportedShotError, PY
 import { loadRenderConfig } from '../src/core/config.js';
 import { cyclesFootContact } from '../src/engines/cycles/render-shot.js';
 import { locomotionFrames, MOTION_BLUR_SAMPLES } from '../src/engines/cycles/contract.js';
-import { identityLegs } from '../src/pipeline/render-backends/cycles.js';
 import { contractRootTrack } from '../src/pipeline/character-plan.js';
 import { loadMeasurements, type MeasurementsFile } from '../src/pipeline/reference-measurements.js';
 import { SceneContract, SCENE_CONTRACT_VERSION, ContractLocomotion } from '../src/core/scene-contract.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { paths } from '../src/core/paths.js';
-import { contactSchedule, planShot, sampleAt, type ShotPlans } from '../src/engines/character/index.js';
-import { footPointsOf, PLAN_WALK } from '../src/engines/character/gait/index.js';
-import type { FootContactSample } from '../src/engines/character/contact-metrics.js';
+import { castCharacter, characters, contactSchedule, planShot, sampleAt, type ShotPlans } from '../src/engines/character/index.js';
+import { measuredLegFor } from '../src/engines/character/measurements.js';
+import { PLAN_WALK } from '../src/engines/character/gait/index.js';
+import { plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, dir, id, 'project.json'), 'utf8')));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -165,22 +165,16 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
 
 describe('the identity drawer uses the measured foot', () => {
   const file = loadMeasurements();
-  it('identityLegs gives the plan the identity record foot and rest leg; the plan marks it measured', () => {
+  it('gives the plan the identity record foot and rest leg; the plan marks it measured', () => {
     const { spec, shotIndex } = labShot([{ clip: 'walk', start: 0.3, path: [[1.6, 0, 2.8]] }]);
     const shot = spec.shots[shotIndex];
-    const id = spec.cast.find((m) => m.id === shot.characters[0].cast)!.character;
-    const rec = file.characters[id]?.metres;
-    const legsBy = identityLegs(spec, shot, file);
-    if (!rec?.foot || !rec.restLeg) {
-      // a record measured before the foot: no measurement, the plan falls back to the procedural foot
-      expect(legsBy[id]).toBeUndefined();
-      return;
-    }
-    expect(legsBy[id]).toMatchObject({ hipHeight: rec.restLeg.hipHeight, thigh: rec.restLeg.thigh, shin: rec.restLeg.shin, ankleHeight: rec.foot.ankleSole });
-    const [c] = resolveCharacters(spec, shot, 4, { measurements: legsBy });
+    const def = castCharacter(spec, shot.characters[0].cast)!;
+    const rec = file.characters[def.id].metres;
+    expect(measuredLegFor(def)).toMatchObject({ hipHeight: rec.restLeg!.hipHeight, thigh: rec.restLeg!.thigh, shin: rec.restLeg!.shin, ankleHeight: rec.foot!.ankleSole });
+    const [c] = resolveCharacters(spec, shot, 4);
     expect(c.locomotion.geometry.foot.source).toBe('measured');
-    expect(c.locomotion.geometry.foot.mtp).toEqual(rec.foot.mtp);
-    expect(c.locomotion.geometry.leg.thigh).toBe(rec.restLeg.thigh);
+    expect(c.locomotion.geometry.foot.mtp).toEqual(rec.foot!.mtp);
+    expect(c.locomotion.geometry.leg.thigh).toBe(rec.restLeg!.thigh);
   });
 
   it('every cinematic identity record carries the rest-pose foot and leg', () => {
@@ -190,33 +184,14 @@ describe('the identity drawer uses the measured foot', () => {
     }
   });
 
-  it('gives a generated body no measurement (the plan uses the procedural foot), in whatever cast order', () => {
-    const tb = load('testbeds', 'testbed-generated-body');
-    const s = tb.shots[0];
-    const ch = (cast: string, x: number) => ({ ...s.characters[0], cast, at: [x, 0, 0] as [number, number, number] });
-    // the researcher as built and the operator as a generated body: only the built one is measured
-    const two = { ...tb, shots: [{ ...s, characters: [ch('operator', 0), ch('researcher', 1)] }] } as ProductionSpec;
-    expect(Object.keys(identityLegs(two, two.shots[0], file))).toEqual(file.characters['researcher-hb04']?.metres.foot ? ['researcher-hb04'] : []);
-    // the plan keys measurements by character id: an id drawn as a generated body in the shot (here a twin of the
-    // researcher with the operator's generated body) gets none, before or after its built namesake
-    const twin = { ...tb.cast.find((m) => m.id === 'operator')!, id: 'twin', character: 'researcher-hb04' };
-    const withTwin = { ...tb, cast: [...tb.cast, twin] } as ProductionSpec;
-    for (const order of [
-      ['twin', 'researcher'],
-      ['researcher', 'twin'],
-    ]) {
-      const spec = { ...withTwin, shots: [{ ...s, characters: order.map((c, i) => ch(c, i)) }] } as ProductionSpec;
-      expect(identityLegs(spec, spec.shots[0], file), order.join(',')).toEqual({});
-    }
-  });
-
-  it('gives a record of another identity hash no measurement', () => {
+  it('gives a record of another identity hash, and a character without a cinematic build, no measurement', () => {
     const { spec, shotIndex } = labShot([{ clip: 'idle', start: 0 }]);
-    const shot = spec.shots[shotIndex];
-    const id = spec.cast.find((m) => m.id === shot.characters[0].cast)!.character;
+    const def = castCharacter(spec, spec.shots[shotIndex].characters[0].cast)!;
     const stale: MeasurementsFile = clone(file);
-    if (stale.characters[id]) stale.characters[id].identityHash = '0000000000000000';
-    expect(identityLegs(spec, shot, stale)[id]).toBeUndefined();
+    stale.characters[def.id].identityHash = '0000000000000000';
+    expect(measuredLegFor(def, stale)).toBeNull();
+    expect(measuredLegFor({ ...def, gait: def.gait + 0.01 })).toBeNull();
+    expect(measuredLegFor(Object.values(characters).find((d) => !d.cinematic)!)).toBeNull();
   });
 });
 
@@ -232,37 +207,29 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
     const out: FootContactSample[] = [];
     for (let f = 0; f < framesOf(spec, shotIndex); f++) {
       const t = f / fps;
-      const s = sampleAt(plan, t, 'identity');
-      const feet = {} as FootContactSample['feet'];
-      for (const side of ['L', 'R'] as const) {
-        const p = footPointsOf(s.feet[side], plan.drawers.identity.foot);
-        const dx = side === 'L' ? slide(f) : 0;
-        const mv = (v: number[]): [number, number, number] => [v[0] + dx, v[1], v[2]];
-        const low = mv(p.footLow[1] < p.toeLow[1] ? p.footLow : p.toeLow);
-        feet[side] = {
-          heel: mv(p.heel),
-          ball: mv(p.ball),
-          tip: mv(p.tip),
-          ankle: mv(p.ankle),
-          ankleTarget: s.feet[side].ankleTarget,
-          miss: 0,
-          regionMin: { heel: mv(p.footLow), ball: mv(p.footLow), toe: mv(p.toeLow) },
-          meshMin: low,
-          joints: { hip: [0, 1, 0], knee: [0, 0.5, 0], ankle: mv(p.ankle), toe: mv(p.mtp) },
-          plan: { phase: s.feet[side].phase, contact: [...s.feet[side].contact] },
-        };
-      }
-      out.push({ frame: f, t, cast, drawer: 'identity', backend: 'cycles', locomotion: '2.0.0', root: s.root, heading: s.heading, feet });
+      // the whole planned body, hips and knees included: the metric compares every channel's frame step with the plan's
+      const s = plannedSample(plan, t, f, 'identity', 'cycles');
+      const l = s.feet.L;
+      const mv = (v: [number, number, number]): [number, number, number] => [v[0] + slide(f), v[1], v[2]];
+      const region = { heel: mv(l.regionMin.heel), ball: mv(l.regionMin.ball), toe: mv(l.regionMin.toe) };
+      const joints = { ...l.joints, ankle: mv(l.joints.ankle), toe: mv(l.joints.toe) };
+      const outline = l.outline?.map(mv);
+      const L = { ...l, heel: mv(l.heel), ball: mv(l.ball), tip: mv(l.tip), ankle: mv(l.ankle), regionMin: region, meshMin: mv(l.meshMin), joints, ...(outline ? { outline } : {}) };
+      out.push({ ...s, feet: { L, R: s.feet.R } });
     }
     return { raw: { [cast]: out }, plans, fps, env: shot.environment.template };
   }
 
   it('passes the P0 limits for feet drawn on the plan', () => {
     const d = drawn(() => 0);
-    const r = cyclesFootContact(d.raw, d.plans, d.env, d.fps);
+    const r = cyclesFootContact(d.raw, d.plans, d.env, d.fps, d.raw[Object.keys(d.raw)[0]].length);
     expect(r.ikError.max).toBeLessThan(1e-6);
     expect(r.drift.max).toBeLessThan(1e-6);
-    expect(r.penetration.max).toBeLessThan(0.01);
+    // the measured foot is no ideal plate: as the heel starts to lift, the foot segment's low point dips 0.24 mm under the
+    // floor ahead of the bend line. The measurement reports exactly what the plan draws, and nothing more
+    const drawnLow = Math.min(...Object.values(d.raw).flatMap((list) => list.flatMap((s) => [s.feet.L.meshMin![1], s.feet.R.meshMin![1]])));
+    expect(r.penetration.max).toBeCloseTo(-drawnLow * 1000, 6);
+    expect(r.penetration.max).toBeLessThan(0.3);
     expect(r.discontinuities).toEqual([]);
     expect(r.pass).toBe(true);
     expect(Object.keys(contactSchedule(d.plans.plans[Object.keys(d.plans.plans)[0]]).windows).length).toBeGreaterThan(0);
@@ -270,7 +237,7 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
 
   it('fails a foot that slides 1 mm per frame (drift, IK error and lock loss reported)', () => {
     const d = drawn((f) => f * 0.001);
-    const r = cyclesFootContact(d.raw, d.plans, d.env, d.fps);
+    const r = cyclesFootContact(d.raw, d.plans, d.env, d.fps, d.raw[Object.keys(d.raw)[0]].length);
     expect(r.pass).toBe(false);
     expect(r.drift.max).toBeGreaterThan(5);
     expect(r.ikError.max).toBeGreaterThan(5);
