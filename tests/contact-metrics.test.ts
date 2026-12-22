@@ -2,7 +2,9 @@
  * The six owner metrics (contact-metrics.ts) on hand-made trajectories with known drift, penetration, lift, IK error,
  * discontinuities and lock loss: each limit is tested just inside and just outside.
  */
+import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parseProductionSpec } from '../src/core/schema.js';
 import {
   FOOT_CONTACT_LIMITS,
   distribution,
@@ -10,12 +12,16 @@ import {
   measureFootContact,
   penetrationOf,
   plannedError,
+  plannedSample,
   skateSeries,
   summarize,
   type FootContactSample,
   type FootSampleSide,
 } from '../src/engines/character/contact-metrics.js';
-import type { ContactPoint, ContactSchedule, ContactWindow, Side, V3 } from '../src/engines/character/gait/types.js';
+import { contactSchedule } from '../src/engines/character/gait/index.js';
+import type { CharacterPlan, ContactPoint, ContactSchedule, ContactWindow, Side, V3 } from '../src/engines/character/gait/types.js';
+import { planShot } from '../src/engines/character/locomotion-shot.js';
+import { synthetic } from './helpers/gait-fixtures.js';
 
 const FPS = 30;
 const flat = () => 0;
@@ -321,7 +327,7 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
     const r = measure(samples(10));
     const s = summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'qc/foot-contact/S01.json' });
     expect(s).toEqual({
-      version: '2.0.0',
+      version: '2.1.0',
       backend: 'cycles',
       locomotion: '2.0.0',
       pass: true,
@@ -455,7 +461,92 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     }
     // the legacy body has no leg IK: only its IK error is n/a
     const legacy = still.map((s) => ({ ...s, locomotion: '1.0.0' as const, feet: { L: { ...s.feet.L, ankleTarget: null }, R: { ...s.feet.R, ankleTarget: null } } }));
-    expect(measure(legacy).unmeasured).toEqual([]);
+    expect(measure(legacy, { ...standAll(), version: '1.0.0' }).unmeasured).toEqual([]);
+  });
+
+  it('a swinging foot without an IK target, frames cut off the ends and a schedule of another locomotion model do not pass (K6)', () => {
+    const swinging = { ...standAll(), windows: [win('L', 0, 1, 'stand'), win('R', 0, 0.3, 'stand'), win('R', 0.3, 0.7, 'swing'), win('R', 0.7, 1, 'stand')] };
+    // the ankle target is missing only while the foot swings, where its steps would be compared with it
+    const swing = measure(
+      samples(30, (side, t, f) => (side === 'R' && t > 0.3 && t < 0.7 ? { ...f, ankleTarget: null } : f)),
+      swinging,
+    );
+    expect(swing.unmeasured).toEqual(['c.R: no IK target or planned point in frames 10–20 (11 frames)']);
+    expect(swing.pass).toBe(false);
+
+    const still = samples(30);
+    expect(measure(still, standAll(), { frames: 31 }).unmeasured).toEqual([]);
+    expect(measure(still.slice(3), standAll(), { frames: 31 }).unmeasured).toEqual(['c: no samples of frames 0–2 (3 frames)']);
+    expect(measure(still.slice(0, -2), standAll(), { frames: 31 }).unmeasured).toEqual(['c: no samples of frames 29–30 (2 frames)']);
+
+    const legacy = still.map((s) => ({ ...s, locomotion: '1.0.0' as const, feet: { L: { ...s.feet.L, ankleTarget: null }, R: { ...s.feet.R, ankleTarget: null } } }));
+    const other = measure(legacy);
+    expect(other.unmeasured).toEqual(['c: drawn with locomotion 1.0.0, scheduled with 2.0.0']);
+    expect(other.pass).toBe(false);
+  });
+
+  it('a reference that does not cover the samples switches no check off: the jump is found and the frames are listed (K6)', () => {
+    const plan = samples(40);
+    const jumped = plan.map((s) => (s.frame >= 21 ? { ...s, root: [0.05, 0, 0] as V3 } : s));
+    for (const [what, reference] of [
+      ['the first 15 frames', plan.slice(0, 15)],
+      ['two frames', plan.slice(0, 2)],
+      ['none', []],
+      ['another cast member', plan.map((s) => ({ ...s, cast: 'd' }))],
+    ] as const) {
+      const r = measure(jumped, standAll(2), { reference: [...reference] });
+      expect(
+        r.discontinuities.map((d) => d.channel),
+        what,
+      ).toEqual(['root']);
+      expect(r.unmeasured, what).toMatchObject([expect.stringMatching(/^c: no reference sample of frames /)]);
+      expect(r.discontinuityCheck.method, what).toBe('frame-steps');
+    }
+    expect(measure(jumped, standAll(2), { reference: plan }).unmeasured).toEqual([]);
+  });
+
+  it('a backend that cannot resample passes the exact plan: the schedule carries the planned steps (recoil, hard corner)', () => {
+    // the neighbour rule reported the planned recoil of archive-001 S09, 002 S08 and 003 S08 (2.0–2.8 mm off) as a jump
+    const plans: CharacterPlan[] = [];
+    for (const [dir, id] of [
+      ['archive-001-the-last-signal', 'S09'],
+      ['archive-002-the-unsent-reply', 'S08'],
+    ]) {
+      const spec = parseProductionSpec(JSON.parse(fs.readFileSync(`projects/${dir}/project.json`, 'utf8')));
+      const i = spec.shots.findIndex((s) => s.id === id);
+      plans.push(...Object.values(planShot(spec, i, { pins: [] }).plans));
+    }
+    expect(plans).toHaveLength(4);
+    plans.push(
+      synthetic({
+        actions: [
+          {
+            clip: 'walk',
+            start: 0.5,
+            speed: 1.42,
+            path: [
+              [0, 0, 3],
+              [2.1, 0, 5.1],
+            ],
+          },
+        ],
+      }),
+    );
+    for (const plan of plans) {
+      const drawn = Array.from({ length: Math.floor(plan.horizon * FPS) }, (_, k) => plannedSample(plan, k / FPS, k, 'identity', 'cycles'));
+      // what the Cycles backend calls: samples and schedules, nothing else
+      const input = { samples: drawn, schedules: { [plan.cast]: contactSchedule(plan) }, floor: flat, fps: FPS };
+      const r = measureFootContact(input);
+      expect(r.discontinuities, plan.cast).toEqual([]);
+      expect(r.unmeasured, plan.cast).toEqual([]);
+      expect(r.discontinuityCheck, plan.cast).toEqual({ method: 'plan-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'heel', 'ball', 'tip', 'hip', 'knee'] });
+      // and a jump of 3 mm in the middle of the recoil is found
+      const off = drawn.map((s) => (s.t >= 2.05 ? { ...s, root: shift(s.root, [0, 0, 0.003]) } : s));
+      expect(
+        measureFootContact({ ...input, samples: off }).discontinuities.map((d) => d.channel),
+        plan.cast,
+      ).toEqual(['root']);
+    }
   });
 
   it('an ankle off its target while the sole is on plan is a foot-geometry-mismatch warning, not a pass criterion (K5)', () => {

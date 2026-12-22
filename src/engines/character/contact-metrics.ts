@@ -12,7 +12,8 @@
  * | unexplained lock loss | 0     | a stance frame > 3 mm above or > 2 mm below the floor, > 2 mm horizontal per frame, or > 5 mm from plan, without a reason code on its own foot and window that can explain this kind of loss (EXPLAINS) |
  *
  * A pass needs measurements: whatever could not be measured (no samples, a cast member or a foot without a schedule,
- * frames outside it, values that are not finite, no IK data on a planned body) is listed in `unmeasured` and fails.
+ * frames outside it or not sampled, a schedule of another locomotion model, values that are not finite, no IK data on a
+ * planned body, a reference that does not cover the samples) is listed in `unmeasured` and fails.
  *
  * Pure (no three, no file access). Motion QC calls the primitives with its own thresholds.
  */
@@ -176,7 +177,13 @@ export interface FootContactSummary {
   report: string;
 }
 
-export const CONTACT_METRICS_VERSION = '2.0.0';
+/**
+ * Version of what the metrics mean: raised whenever a stored record could pass or fail differently when measured again
+ * (QC accepts a record of the current version only).
+ * 2.1.0: whole stances (drift over the sub-phases), depth of every foot point under the floor below it, every channel of
+ * the discontinuity rule against the plan's own steps, and `unmeasured`.
+ */
+export const CONTACT_METRICS_VERSION = '2.1.0';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // primitives (shared with motion/qc.ts)
@@ -356,13 +363,17 @@ export interface MeasureInput {
   schedules: Record<string, ContactSchedule>;
   floor: (x: number, z: number) => number;
   fps: number;
+  /** number of frames of the shot: frames 0 … frames − 1 have to be sampled (without it only gaps between samples show) */
+  frames?: number;
   /** re-sample the drawn body at any time (Three.js host): discontinuities are confirmed by bisection */
   resample?: (t: number) => FootContactSample[];
   /**
-   * The plan's own samples of the same frames (plannedSample). With them every channel's frame step is compared with the
-   * planned step, which is the rule for a backend that cannot resample (Cycles). Without them the ankle is compared with
-   * its IK target, the knee with the knee that the drawn hip and ankle allow, and the root, heading, pelvis and hips
-   * with the step that their neighbour steps predict; the pitch of a swinging foot is then not checked (see `discontinuityCheck`).
+   * The planned samples of the same frames (plannedSample), for a schedule that does not carry its plan. A backend that
+   * cannot resample (Cycles) compares every channel's frame step with the planned step: contactSchedule(plan) carries
+   * the plan, so the steps are read from it. A frame without a planned sample falls back to weaker rules: the ankle is
+   * compared with its IK target, the knee with the knee that the drawn hip and ankle allow, and the root, heading,
+   * pelvis and hips with the step that their neighbour steps predict, which a planned recoil or a hard corner does not
+   * follow to 2 mm; the pitch of a swinging foot is then not checked (see `discontinuityCheck`).
    */
   reference?: FootContactSample[];
 }
@@ -470,6 +481,8 @@ export function measureFootContact(input: MeasureInput): ContactReport {
   for (const cast of Object.keys(input.schedules)) if (!byCast.has(cast)) unmeasured.push(`${cast}: scheduled, but not in the samples`);
 
   const refs = new Map((input.reference ?? []).map((s) => [`${s.cast}:${s.frame}`, s]));
+  // the rule that was used: the weakest one of any frame step
+  let predicted = false;
   // one evaluation per time: the channels and both feet bisect through the same midpoints
   const resampled = new Map<number, FootContactSample[]>();
   const resample = (t: number, cast: string): FootContactSample => {
@@ -483,10 +496,21 @@ export function measureFootContact(input: MeasureInput): ContactReport {
   for (const [cast, list] of byCast) {
     const frames = [...list].sort((a, b) => a.frame - b.frame);
     const missing: number[] = [];
+    if (input.frames !== undefined) for (let f = 0; f < Math.min(input.frames, frames[0].frame); f++) missing.push(f);
     for (let k = 1; k < frames.length; k++) for (let f = frames[k - 1].frame + 1; f < frames[k].frame; f++) missing.push(f);
+    if (input.frames !== undefined) for (let f = Math.max(0, frames[frames.length - 1].frame + 1); f < input.frames; f++) missing.push(f);
     if (missing.length) unmeasured.push(`${cast}: no samples of frames ${frameList(missing)}`);
     const schedule = input.schedules[cast];
     if (!schedule) unmeasured.push(`${cast}: no contact schedule`);
+    const other = frames.find((s) => schedule && s.locomotion !== schedule.version);
+    if (other) unmeasured.push(`${cast}: drawn with locomotion ${other.locomotion}, scheduled with ${schedule.version}`);
+    if (!input.resample) {
+      if (input.reference) {
+        const without = frames.filter((s) => !refs.has(`${cast}:${s.frame}`)).map((s) => s.frame);
+        if (without.length) unmeasured.push(`${cast}: no reference sample of frames ${frameList(without)}`);
+      } else if (schedule?.plan && !other) for (const s of frames) refs.set(`${cast}:${s.frame}`, plannedSample(schedule.plan, s.t, s.frame, s.drawer, s.backend));
+      if (frames.some((s) => !refs.has(`${cast}:${s.frame}`))) predicted = true;
+    }
     const broken = frames.filter((s) => !finite(s.root) || !Number.isFinite(s.heading)).map((s) => s.frame);
     if (broken.length) unmeasured.push(`${cast}: root or heading is not finite in frames ${frameList(broken)}`);
 
@@ -522,6 +546,8 @@ export function measureFootContact(input: MeasureInput): ContactReport {
         row.penetrationMm = Math.max(0, depth);
         const ankleMm = f.ankleTarget ? d3(f.ankle, f.ankleTarget) * 1000 : null;
         if (ankleMm !== null) ankleErr.push({ v: ankleMm, cast, side, frame: s.frame, t: s.t, point: 'ankle' });
+        // a planned body has a target in every frame, also of a swinging foot: without one its steps are not checked
+        else if (s.locomotion !== '1.0.0') noPlan.push(s.frame);
         const missMm = Math.abs(f.miss ?? 0) * 1000;
         const at = windowAt(ws, s.t);
         if (schedule && !at) uncovered.push(s.frame);
@@ -592,7 +618,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       }
       if (uncovered.length) unmeasured.push(`${cast}.${side}: frames outside the contact schedule: ${frameList(uncovered)}`);
       if (infinite.length) unmeasured.push(`${cast}.${side}: values that are not finite in frames ${frameList(infinite)}`);
-      if (noPlan.length) unmeasured.push(`${cast}.${side}: no IK target or planned point in stance frames ${frameList(noPlan)}`);
+      if (noPlan.length) unmeasured.push(`${cast}.${side}: no IK target or planned point in frames ${frameList(noPlan)}`);
       if (ws.some((x) => x.w.active.length) && !drift.some((v) => v.cast === cast && v.side === side)) unmeasured.push(`${cast}.${side}: no sampled frame in contact`);
       if (geometry.length) {
         const worst = geometry.reduce((a, b) => (b.v > a.v ? b : a));
@@ -639,9 +665,9 @@ export function measureFootContact(input: MeasureInput): ContactReport {
     warnings,
     discontinuityCheck: input.resample
       ? { method: 'bisection', channels: CHANNELS.map((c) => c.name) }
-      : input.reference
-        ? { method: 'plan-steps', channels: CHANNELS.filter((c) => c.unit === 'mm' || c.name === 'heading').map((c) => c.name) }
-        : { method: 'frame-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'hip', 'knee'] },
+      : predicted || !byCast.size
+        ? { method: 'frame-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'hip', 'knee'] }
+        : { method: 'plan-steps', channels: CHANNELS.filter((c) => c.unit === 'mm' || c.name === 'heading').map((c) => c.name) },
     rows,
     pass: false,
   };
@@ -700,6 +726,7 @@ function discontinuitiesOf(
       }
       if (ch.unit === 'deg' && ch.name !== 'heading') continue; // the joint positions carry the leg angles
       const limit = ch.unit === 'mm' ? DISCONTINUITY.frameStepMm : DISCONTINUITY.jumpDeg * 2;
+      let known: (V3 | null)[] = [];
       if (ch.name !== 'knee') {
         const expected = (k: number): V3 | null => {
           const p = planned(k);
@@ -708,20 +735,20 @@ function discontinuitiesOf(
           const tb = frames[k].feet[d].ankleTarget;
           return ta && tb ? change(ta, tb, 'mm') : null;
         };
-        const known = frames.map((_, k) => (steps[k] ? expected(k) : null));
+        known = frames.map((_, k) => (steps[k] ? expected(k) : null));
         for (let k = 1; k < frames.length; k++) {
           if (!steps[k] || !known[k]) continue;
           const off = size(sub(steps[k]!, known[k]!));
           if (off > limit) add(frames[k - 1].t, frames[k].t, off);
         }
-        if (known.some(Boolean) || !['root', 'heading', 'pelvis', 'hip'].includes(ch.name)) continue;
+        if (!['root', 'heading', 'pelvis', 'hip'].includes(ch.name)) continue;
       }
       // no planned step: a jump is a step unlike its neighbours (the knee: a step of its offset from the allowed point)
       const series =
         ch.name === 'knee'
           ? frames.map((s, k) => (adjacent(k) ? sub(change(allowedKnee(s, d), s.feet[d].joints.knee, 'mm'), change(allowedKnee(frames[k - 1], d), frames[k - 1].feet[d].joints.knee, 'mm')) : null))
           : steps;
-      const odd = frames.map((_, k) => (series[k] && size(series[k]!) > limit ? unevenness(series, k) : null));
+      const odd = frames.map((_, k) => (series[k] && !known[k] && size(series[k]!) > limit ? unevenness(series, k) : null));
       for (let k = 1; k < frames.length; k++) {
         const o = odd[k];
         if (o !== null && o > limit && o >= (odd[k - 1] ?? 0) && o > (odd[k + 1] ?? 0)) add(frames[k - 1].t, frames[k].t, o);

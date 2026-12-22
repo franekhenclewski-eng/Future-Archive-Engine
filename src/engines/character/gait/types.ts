@@ -173,6 +173,8 @@ export interface ContactSchedule {
   cast: string;
   version: string;
   windows: ContactWindow[];
+  /** the plan these windows are of (contactSchedule): the metrics compare the drawn frame steps with its steps */
+  plan?: CharacterPlan;
 }
 
 /** Values on a fixed grid anchored at t0 (C1 cubic Hermite interpolation, Catmull-Rom tangents). */

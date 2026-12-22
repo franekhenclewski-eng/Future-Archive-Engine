@@ -248,7 +248,7 @@ export function contactSchedule(plan: CharacterPlan): ContactSchedule {
     }
   });
   windows.sort((a, b) => a.t0 - b.t0 || (a.side < b.side ? -1 : 1));
-  return { cast: plan.cast, version: plan.version, windows };
+  return { cast: plan.cast, version: plan.version, windows, plan };
 }
 
 /** Per drawer: the largest pelvis drop for reach (share of H), the largest push-off pitch (rad), the smallest reach margin (m). */

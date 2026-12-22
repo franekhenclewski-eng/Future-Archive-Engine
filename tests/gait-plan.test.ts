@@ -125,14 +125,17 @@ describe('stance: footprints are fixed, the six metrics are zero on the plan', (
       for (const fps of [24, 25, 30, 60])
         for (const d of DRAWERS) {
           const samples = planSamples(plan, fps, d);
-          for (const reference of [undefined, samples]) {
-            const r = measureFootContact({ samples, schedules: { [plan.cast]: contactSchedule(plan) }, floor: () => 0, fps, reference });
+          // the plan's own steps, and the neighbour rule for a schedule that does not carry its plan
+          const bare = { ...contactSchedule(plan), plan: undefined };
+          for (const schedule of [contactSchedule(plan), bare]) {
+            const r = measureFootContact({ samples, schedules: { [plan.cast]: schedule }, floor: () => 0, fps });
+            expect(r.discontinuityCheck.method).toBe(schedule.plan ? 'plan-steps' : 'frame-steps');
             expect(r.discontinuities, `${d} at ${fps} fps`).toEqual([]);
             expect(r.pass).toBe(true);
           }
           // a shot that starts and ends inside the motion (the first and last steps have neighbours on one side only)
           const cut = samples.filter((x) => x.t >= 2.1 && x.t <= 3.6);
-          expect(measureFootContact({ samples: cut, schedules: { [plan.cast]: contactSchedule(plan) }, floor: () => 0, fps }).discontinuities, `${d} at ${fps} fps, cut`).toEqual([]);
+          expect(measureFootContact({ samples: cut, schedules: { [plan.cast]: bare }, floor: () => 0, fps }).discontinuities, `${d} at ${fps} fps, cut`).toEqual([]);
         }
   });
 
