@@ -355,7 +355,7 @@ describe('resume options', () => {
   // final quality to a registered film awaiting approval); a resume replayed such a stop as it was
   it('refuses to replay a stop stage the runner cannot stop after', () => {
     for (const stopAfter of ['validate', 'preflight', 'render']) expect(replayRunOptions({ quality: 'draft', stopAfter }).stopAfter).toBe(stopAfter);
-    for (const stopAfter of ['script-approval', 'runtime', 'framing', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'])
+    for (const stopAfter of ['script-approval', 'bodies', 'runtime', 'framing', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'])
       expect(() => replayRunOptions({ quality: 'draft', stopAfter }), stopAfter).toThrow(`recorded --stop-after "${stopAfter}" is not a stage a run can stop after (validate, preflight, render)`);
   });
 

@@ -7,28 +7,27 @@ description: Run and manage Future Archive productions end to end — approvals,
 
 ## Pipeline
 
-`validate → script-approval → preflight → runtime → framing → render → audio → captions → compose → qc → register →
-film-approval` (`STAGES` in `src/pipeline/run-context.ts`; the runner is `src/pipeline/runner.ts`, one module per stage
-in `src/pipeline/stages/`). `preflight` runs the checks of `fae preflight` before the first frame; `register` makes the
-film a catalogue version (below). Each stage logs to `output/<id>/logs/<runId>.jsonl`; stage status is in
-`output/<id>/state.json`; the run history (status, timings, QC result, output hash) is appended to
-`projects/<id>/production.json` (committed). Each history entry records the engine version (package version, git
-commit, runtime bundle hash, Node) and where the time went (rendered vs reused shots, frames, ms/frame, workers).
-It also records the process that runs it (`runner`: pid, PID namespace, start time and lock token). The repository
-is public, so `runner.host` names no machine: it is `host-` and 16 hex digits of a salted SHA-256 of the host name
-(the salt is `output/.host-salt`, never committed; `recordedHost` in `src/pipeline/production.ts`).
-Its error text and file paths name no local directory either: the checkout is written `.`, an
-output directory outside it `$FAE_OUTPUT_DIR`, the home directory `~`, as HOME and as the user database name it
-(`withoutLocalPaths`, `recordedPath` in `src/core/paths.ts`); `state.json` and the logs keep the full paths for
-debugging.
-`output/<id>/timing.json` has the per-shot breakdown of the last run.
-Each run writes `output/<id>/runs/<runId>/render-config.json` (`render-config@1.0.0`, `src/pipeline/render-config.ts`):
-every setting the run was made with and where its value came from, and the downgrades (what the run used that is not
-what was asked for: a tier below final, a Cycles shot drawn by Three.js, a cast member drawn procedurally although its
-identity model was asked for, scratch narration, no sound, streamed frames, a master asked for and not made, an
-upscale). The run's characters through the production contract are in
-`runs/<runId>/characters.json` (stage render, `prepareCharacters`). When the spec asks for `master-prores@1.0.0`, the
-editing master is `<film>.master.mov` beside the film.
+`validate → script-approval → preflight → bodies → runtime → framing → render → audio → captions → compose → qc →
+register → film-approval` (`STAGES` in `src/pipeline/run-context.ts`; the runner is `src/pipeline/runner.ts`, one
+module per stage in `src/pipeline/stages/`). `preflight` runs the checks of `fae preflight` before the first frame;
+`bodies` is there only for a cast with a generated body: it makes and measures the bodies, then the spec and the
+preflight are checked again on the measured feet; `register` makes the film a catalogue version (below). Each stage
+logs to `output/<id>/logs/<runId>.jsonl`; stage status is in `output/<id>/state.json`; the run history (status,
+timings, QC result, output hash) is appended to `projects/<id>/production.json` (committed). Each history entry
+records the engine version (package version, git commit, runtime bundle hash, Node) and where the time went (rendered
+vs reused shots, frames, ms/frame, workers). It also records the process that runs it (`runner`: pid, PID namespace,
+start time and lock token). The repository is public, so `runner.host` names no machine: it is `host-` and 16 hex
+digits of a salted SHA-256 of the host name (the salt is `output/.host-salt`, never committed; `recordedHost` in
+`src/pipeline/production.ts`). Its error text and file paths name no local directory either: the checkout is written
+`.`, an output directory outside it `$FAE_OUTPUT_DIR`, the home directory `~`, as HOME and as the user database name
+it (`withoutLocalPaths`, `recordedPath` in `src/core/paths.ts`); `state.json` and the logs keep the full paths for
+debugging. `output/<id>/timing.json` has the per-shot breakdown of the last run. Each run writes
+`output/<id>/runs/<runId>/render-config.json` (`render-config@1.0.0`, `src/pipeline/render-config.ts`): every setting
+the run was made with and where its value came from, and the downgrades (what the run used that is not what was asked
+for: a tier below final, a Cycles shot drawn by Three.js, a cast member drawn procedurally although its identity model
+was asked for, scratch narration, no sound, streamed frames, a master asked for and not made, an upscale). The run's
+characters through the production contract are in `runs/<runId>/characters.json` (stage render, `prepareCharacters`).
+When the spec asks for `master-prores@1.0.0`, the editing master is `<film>.master.mov` beside the film.
 
 **Catalogue (versions).** The `register` stage makes every film, of every quality, a numbered version
 (`src/pipeline/catalogue.ts`, docs/production/adr/ADR-040-output-catalogue.md): its files go to
@@ -114,12 +113,14 @@ there. `npx tsx scripts/blender-validation.mjs` makes the artefacts they read an
 `tests/character-sequence-blender.test.ts` are not in it and run under vitest where Blender and the MakeHuman assets are
 installed.
 
-Characters in a run: the render stage prepares every cast member once through the character production contract
-(`prepareCharacters`, `src/pipeline/character-production.ts`, ADR-045) and records it in `runs/<runId>/characters.json`;
-preflight's `characters.*` checks read the same contract. `FAE_CHARACTER_DETAIL=validation` makes QC compute a
-character plan per cast member into that file (nothing reaches a renderer); preflight refuses it for the ARCHIVE films.
-To rehearse a production run, use the scenario testbeds (`testbed-production-film`: five shots, two characters,
-synthetic Kokoro narration; `testbed-lighting-matrix`: one staging under four light rigs), never an ARCHIVE film.
+Characters in a run: the render stage prepares every cast member through the character production contract
+(`prepareCharacters`, `src/pipeline/character-production.ts`, ADR-045) and records it in
+`runs/<runId>/characters.json`; preflight's `characters.*` checks read the same contract. "the foot of … was measured
+on another build" means that the Blender sources of the characters changed: `npm run fae -- characters measure`,
+commit the file, run again. `FAE_CHARACTER_DETAIL=validation` makes QC compute a character plan per cast member into
+that file (nothing reaches a renderer); preflight refuses it for the ARCHIVE films. To rehearse a production run, use
+the scenario testbeds (`testbed-production-film`: five shots, two characters, synthetic Kokoro narration;
+`testbed-lighting-matrix`: one staging under four light rigs), never an ARCHIVE film.
 
 ## Approvals and film states
 

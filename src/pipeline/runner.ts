@@ -49,6 +49,7 @@ import { REQUIRED_EVIDENCE } from './evidence.js';
 import type { RunContext, RunOptions, RunResult as StagesRunResult, StageName } from './run-context.js';
 import { framingStage, runtimeStage, scriptApprovalStage, validateStage } from './stages/prepare.js';
 import { preflightDetail, preflightStage } from './stages/preflight.js';
+import { bodiesDetail, bodiesStage } from './stages/bodies.js';
 import { renderStage, writeTiming } from './stages/render.js';
 import { audioStage, captionsStage, noteNarration } from './stages/audio.js';
 import { composeStage, finalFileOf } from './stages/compose.js';
@@ -541,19 +542,32 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     startPolling();
     beat(true);
     res = await (async (): Promise<RunResult> => {
-      await stage('validate', async () => {
-        await validateStage(c);
-        // what only a run at this quality may not have (a final film is never upscaled)
-        assertValidAtQuality(c);
-      });
+      const validate = () =>
+        stage('validate', async () => {
+          await validateStage(c);
+          // what only a run at this quality may not have (a final film is never upscaled)
+          assertValidAtQuality(c);
+        });
+      await validate();
       if (stopHere('validate')) return stopped('validate');
 
       // script approval gate
       await stage('script-approval', () => scriptApprovalStage(c));
 
       // dependency checks before rendering
-      await stage('preflight', () => preflightStage(c), 1, preflightDetail);
+      const preflight = () => stage('preflight', () => preflightStage(c), 1, preflightDetail);
+      await preflight();
       if (stopHere('preflight')) return stopped('preflight');
+
+      // generated bodies, made and measured before anything is drawn: the spec was checked on an estimated foot when one
+      // had none, so it is checked again on the measured foot (a walk the drawn legs cannot make stops the run here)
+      if (spec.cast.some((m) => m.body)) {
+        const { measured } = await stage('bodies', () => bodiesStage(c), 1, bodiesDetail);
+        if (measured.length) {
+          await validate();
+          await preflight();
+        }
+      }
 
       // render runtime
       const runtimeHash = await stage('runtime', () => runtimeStage(c));

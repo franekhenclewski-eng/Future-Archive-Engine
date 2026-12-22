@@ -851,7 +851,7 @@ export async function preflight(
       });
     } else add({ id: 'renderer.backends', area: 'renderer', severity: 'info', detail: `three.js: ${by('threejs')}; cycles: ${by('cycles')}` });
   });
-  // generated bodies (the render stage generates a missing one, with the `generation` Blender, whatever --shot selects)
+  // generated bodies (the bodies stage generates a missing one, with the `generation` Blender, whatever --shot selects)
   const bodies: GeneratedBodyInspection[] = [];
   await guard('characters.bodies', 'characters', () => {
     const members = spec.cast.filter((m) => m.body);
@@ -859,7 +859,7 @@ export async function preflight(
       add({ id: 'characters.bodies', area: 'characters', severity: 'info', detail: 'no generated body in the cast' });
       return;
     }
-    if (!scoped('characters.bodies', 'characters', 'render')) return;
+    if (!scoped('characters.bodies', 'characters', 'bodies')) return;
     let makehuman: { dir: string; missing: string[] } | undefined;
     for (const m of members) {
       const r = probes.generatedBody({ id: m.id, body: m.body! });
@@ -874,11 +874,11 @@ export async function preflight(
           area: 'characters',
           severity: 'error',
           subject: m.id,
-          detail: `generated body ${m.body} fails ${r.refused.join(', ')}: a production never draws it (the render stage refuses it)`,
+          detail: `generated body ${m.body} fails ${r.refused.join(', ')}: a production never draws it (the bodies stage refuses it)`,
           remedy: 'change the character spec until its body passes C1 and C4 (npx tsx src/cli/character.ts generate <spec> reports the gates)',
         });
       else if (r.state === 'to-generate') {
-        // the generator reads the MakeHuman assets on every generation: without them it fails at the start of the render stage
+        // the generator reads the MakeHuman assets on every generation: without them the bodies stage fails
         const assets = (makehuman ??= probes.makehumanAssets());
         if (assets.missing.length)
           add({
@@ -889,7 +889,14 @@ export async function preflight(
             detail: `cannot be generated: the MakeHuman CC0 assets the generator reads are missing in ${assets.dir} (${assets.missing.join(', ')})`,
             remedy: 'scripts/fetch-makehuman.sh (fetches them into assets/cache/makehuman), or FAE_MAKEHUMAN_DIR=<a directory that has them>',
           });
-        else add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: 'will be generated in stage render (Blender role generation)' });
+        else
+          add({
+            id: 'characters.bodies',
+            area: 'characters',
+            severity: 'info',
+            subject: m.id,
+            detail: 'will be generated and measured in stage bodies (Blender role generation), then the spec is checked again on its measured foot',
+          });
       } else if (r.c10Fails) add({ id: 'characters.bodies', area: 'characters', severity: 'warn', subject: m.id, detail: 'C10 fails against its reference (reported, not refused)' });
       else add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: 'generated; C1 and C4 pass' });
     }
@@ -910,7 +917,7 @@ export async function preflight(
     const cyclesShots = cyclesCandidates(spec, cyclesEnabled(env), cfg.backends.default).wanted.filter((id) => selected.includes(id));
     const toGenerate = bodies.filter((b) => b.state === 'to-generate').map((b) => b.cast);
     const needs: Array<{ role: BlenderRole; why: string; severity: 'error' | 'warn'; consequence: string }> = [
-      ...(toGenerate.length ? [{ role: 'generation' as const, why: `generated bodies to make (${toGenerate.join(', ')})`, severity: 'error' as const, consequence: 'the render stage fails' }] : []),
+      ...(toGenerate.length ? [{ role: 'generation' as const, why: `generated bodies to make (${toGenerate.join(', ')})`, severity: 'error' as const, consequence: 'the bodies stage fails' }] : []),
       ...(cyclesShots.length
         ? [{ role: 'production' as const, why: `Cycles shots (${cyclesShots.join(', ')})`, severity: 'warn' as const, consequence: 'they fall back to Three.js (a downgrade)' }]
         : []),

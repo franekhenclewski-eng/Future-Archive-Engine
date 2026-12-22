@@ -43,8 +43,15 @@ keys and identity assets as before (`tests/cast-body.test.ts`).
    - the Cycles contract (`resolveCharacters`, `cyclesBlockers`);
    - the shot cache key (`visualShotKey`);
    - the identity models.
-3. **Generation**: `ensureGeneratedBodies` in `src/pipeline/generated-bodies.ts` runs before the render stage and
-   before identity models are built.
+3. **Generation**: `ensureGeneratedBodies` in `src/pipeline/generated-bodies.ts` runs in the stage `bodies`, after the
+   preflight and before anything is drawn, and again (finding them ready) before the identity models are built.
+   - It measures the legs and the feet of the body in its costume (its identity asset, built then), because the locomotion
+     plan stands on them, unless they are measured on the current build already: in the committed
+     `src/engines/character/measurements.json` (the bodies that committed specs name) or in `measurements.json` beside
+     `body.blend`. The plan reads the record of the current build, wherever it is; a record of another build is only an
+     estimate, and the validator says so.
+   - When a foot was measured in this stage, the spec and the preflight are checked again on it: a walk that the estimated
+     foot allowed and the drawn legs cannot make stops the run here, not in the next run.
    - It generates any missing body into `output/_characters/<id>/<requestHash>/`, the same place `character
      generate` writes to, so a body reviewed there is the one the film uses.
    - A body whose `body.blend` and `report.json` exist is used as it is. The generator-source check

@@ -127,8 +127,8 @@ npm run fae -- retire <id> [--undo]              # produce, render and resume re
 npm run fae -- retitle <id> --title "T" [--rename]   # carry a new title through spec, end card (and id)
 ```
 
-A run goes through the stages validate → script-approval → preflight → runtime → framing → render → audio →
-captions → compose → qc → register → film-approval. `register` adds the film to the output catalogue as a new
+A run goes through the stages validate → script-approval → preflight → bodies (only with a generated body in the
+cast) → runtime → framing → render → audio → captions → compose → qc → register → film-approval. `register` adds the film to the output catalogue as a new
 read-only version (`output/<id>/outputs/v<NNNN>-<quality>/`;
 [ADR-040](docs/production/adr/ADR-040-output-catalogue.md)); `approve <id> film`, `deliver` and `clean` work on
 those versions. Recipes for delivering, confirming and cleaning up are in [docs/HOWTO.md](docs/HOWTO.md).

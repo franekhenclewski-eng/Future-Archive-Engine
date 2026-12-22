@@ -115,7 +115,7 @@ describe('a run that renders only some shots (--shot)', () => {
         return e;
       }
     };
-    for (const stopAfter of [undefined, 'script-approval', 'runtime', 'framing', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'] as const) {
+    for (const stopAfter of [undefined, 'script-approval', 'bodies', 'runtime', 'framing', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'] as const) {
       const err = refused({ only: ['S01'], stopAfter });
       expect(err).toBeInstanceOf(PermanentError);
       expect((err as Error).message).toBe(REFUSAL);

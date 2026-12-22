@@ -20,16 +20,18 @@ render a look-dev still next to an existing character to compare scale and style
 
 ## Cinematic identities (both render backends)
 
-A `CharacterDef` with a `cinematic` block (body shape, `sealed-suit` system version, preset, helmet, marking) can
-also be drawn by the Cycles backend (MakeHuman CC0 body). Current: `researcher-hb04`, `operator-ops11`,
-`security-sec02`. After changing any definition run `npm run fae -- characters export` (the test fails when
-`src/engines/cycles/blender/identities.json` drifts); `characters list` shows the identity hashes. The Blender
-acting library performs `idle`, `walk` (one per shot), `sit`, `look`, `look-around`, `point`, `press`, `reach`,
-`type` and carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes
-for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a cinematic identity from the same
-Blender-built skinned GLB (built on demand by the runner and look-dev; docs/character-visual/09-shared-identity-models.md);
-after a change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated
-`src/engines/character/measurements.json` (standing, seated and reach references per identity).
+A `CharacterDef` with a `cinematic` block (body shape, `sealed-suit` system version, preset, helmet, marking) can also
+be drawn by the Cycles backend (MakeHuman CC0 body). Current: `researcher-hb04`, `operator-ops11`, `security-sec02`.
+After changing any definition run `npm run fae -- characters export` (the test fails when
+`src/engines/cycles/blender/identities.json` drifts); `characters list` shows the identity hashes. The Blender acting
+library performs `idle`, `walk` (one per shot), `sit`, `look`, `look-around`, `point`, `press`, `reach`, `type` and
+carries `tablet` only; anything else keeps the shot on Three.js (`fae validate` says why). Test scenes for this live
+in `testbeds/`, never in the ARCHIVE films. Both backends draw a cinematic identity from the same Blender-built
+skinned GLB (built on demand by the runner and look-dev; docs/character-visual/09-shared-identity-models.md); after a
+change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated
+`src/engines/character/measurements.json` (standing, seated and reach references per identity, and the foot the
+locomotion plan stands on: until then `fae validate` warns that the foot is only estimated and no run draws the
+cinematic body; `npm run fae -- characters check` lists what is out of date).
 
 **Generated bodies.** A character spec (spec 1.1.0, e.g. `config/characters/benchmark/`) is built into a measured
 body in Blender 5.0.1: `npx tsx src/cli/character.ts generate <spec.json> [--repeat] [--provider=mpfb]`. C1
@@ -47,15 +49,14 @@ docs/character-system/PRODUCTION_APPEARANCE.md.
 **The character production contract (Stage III Part VI, global stage 4; ADR-045).** Every cast member of a run goes
 through one contract, `fae.character.production/1` (identity, body, rig, animation, appearance, equipment, renderers,
 substitutions, validation, key: ids, hashes and `id@version` references only): `inspectCharacters` reads it without
-building anything, `prepareCharacters` prepares it, once per run, at the start of the render stage, and the run
-records it in `runs/<runId>/characters.json` (`src/pipeline/character-production.ts`,
+building anything, `prepareCharacters` prepares it at the start of the render stage (a generated body before, in the
+stage `bodies`), and the run records it in `runs/<runId>/characters.json` (`src/pipeline/character-production.ts`,
 docs/production/CHARACTER_PIPELINE.md). A refusal (a cast or rig the validator refuses, a generated body its gates
 refuse) stops the run before its shots render; a stand-in is listed under substitutions. Preflight's
-`characters.contract` and QC's `character-contract` read the same contract.
-`npx tsx src/cli/character.ts contract <project>` prints it for a spec (read-only); `… plan <project> [--shot S]
-[--run=<runId>]` prints the character plan QC recorded in a run. That plan (visibility and level of detail per cast
-member and shot) is computed only with `FAE_CHARACTER_DETAIL=validation`, never for ARCHIVE 001–003, and reaches no
-renderer.
+`characters.contract` and QC's `character-contract` read the same contract. `npx tsx src/cli/character.ts contract
+<project>` prints it for a spec (read-only); `… plan <project> [--shot S] [--run=<runId>]` prints the character plan
+QC recorded in a run. That plan (visibility and level of detail per cast member and shot) is computed only with
+`FAE_CHARACTER_DETAIL=validation`, never for ARCHIVE 001–003, and reaches no renderer.
 
 **Continuity across cuts (docs/production/CONTINUITY.md).** QC's `continuity` check fails only when one cast member is
 drawn with two identities in a run (or a shot's set, exported again after the shot is loaded anew, has another content

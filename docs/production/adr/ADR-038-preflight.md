@@ -200,11 +200,12 @@ most of either loading the modules.
 - **`output.writable`** removes the directories it had to create, and returns the reason instead of throwing when the
   output path runs through a file.
 - **`characters.contract`** is absent (no `prepareCharacter` yet), and the `resume.*` checks moved to the lifecycle work.
-- **`characters.bodies`** also checks, for a body the render stage must generate, the MakeHuman CC0 assets the
-  generator reads on every generation (base mesh, shape targets, skeleton, weights; the head proxies are left out because
-  a request may leave them out). Without them the check said "will be generated" and the generation failed at the start
-  of the render stage, after the runtime build and the framing; it is now an error naming the directory, with
-  `scripts/fetch-makehuman.sh` or `FAE_MAKEHUMAN_DIR` as remedies. A body already generated needs no assets.
+- **`characters.bodies`** also checks, for a body the run must generate (now in the stage `bodies`), the MakeHuman CC0
+  assets the generator reads on every generation (base mesh, shape targets, skeleton, weights; the head proxies are
+  left out because a request may leave them out). Without them the check said "will be generated" and the generation
+  failed at the start of the render stage, after the runtime build and the framing; it is now an error naming the
+  directory, with `scripts/fetch-makehuman.sh` or `FAE_MAKEHUMAN_DIR` as remedies. A body already generated needs no
+  assets.
 - **`characters.flags`** reads only `PRODUCTION_RENDERERS_DRAW_APPEARANCE` (the character engine draws in a production
   run). The plan's `PRODUCTION_STAGES_USE_*` flags belong to the deformation, garment-physics, motion and
   character-detail engines, which production code does not load: only the engine registry (`src/pipeline/engines.ts`)
