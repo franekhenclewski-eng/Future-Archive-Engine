@@ -144,7 +144,10 @@ from `src/engines/character/measurements.json` (`npm run fae -- characters measu
 plan's heel-strike pitch, 14°), the MTP joint (head of `toe3-1`), ball, tip, half width, toe bones, toe limit (55°)
 and the sagittal envelopes of the foot and toe segments. The plan then marks the foot `measured`. A generated body has a
 record of its own, by character and body request: in the same file for the bodies that committed specs name, beside
-`body.blend` for any other (measured once, before the first shot that draws it). A record of another identity hash or one
+`body.blend` for any other (measured once, before the first shot that draws it). The front of the bent knee is measured too: `identity-knee.ts`
+reads it from `model.glb` (the rigid guards on the shin bone, the trousers skinned to a kneeling leg), and
+`ensureIdentityAsset` adds it to the asset's `measurements.json` as `knee`, also for an asset built before, without Blender.
+It is not one of `IDENTITY_SOURCES`: a change of it changes no asset name. A record of another identity hash or one
 without the foot gives no measurement: the plan uses the procedural foot (`estimated`), and Blender's ±2 mm cross-check of the built rig against the contract geometry warns
 `leg-geometry-mismatch` / `foot-geometry-mismatch`.
 
@@ -175,7 +178,8 @@ drawn tread that stay the same in every frame (`contact_probe.py`; a region that
 frames of the shot, to `measureContact`: a frame that was not sampled is unmeasured, which fails. The shot writes
 `foot-contact.json` next to its frames, its record keeps the summary as `footContact` (QC's `foot-contact` check reads
 it) with the report's path relative to the output folder, and the shot warns when a P0 limit is exceeded (stance drift 5 mm,
-penetration 2 mm, unintended stance lift 3 mm, IK foot-contact error 5 mm, discontinuities 0, unexplained lock loss 0).
+penetration 2 mm, unintended stance lift 3 mm, IK foot-contact error 5 mm, discontinuities 0, unexplained lock loss 0) or a
+swinging foot is dragged over the floor by more than 5 mm.
 `FAE_CYCLES_BAKE_ONLY=1` (tests and measurements) builds, keys and bakes the feet without importing the set or
 rendering.
 
@@ -319,7 +323,8 @@ docs/character-visual/07-production-integration.md.
   envelope of the Three.js runtime. `contact_probe.py` measures the drawn feet, with the sole vertices that a stance is
   followed by; a frame without a sample fails. The record of a shot keeps `footContact`. The tread of the boots bends
   behind the toe line instead of on it (`costume.flex_sole`). Generated bodies are drawn on their own measured leg and
-  foot. Rendered pixels of a shot with characters change; the Blender-side sources (`cyclesSourceHash`) and the
+  foot. `measurements.json` of an identity asset has `knee`, the outline that a kneel rests on. Rendered pixels of a shot
+  with characters change; the Blender-side sources (`cyclesSourceHash`) and the
   cache key change with them.
 - 0.8.5 — X19 follow-up (O1). Contract unchanged. On Linux `runBlender` starts Blender through util-linux
   `setpriv --pdeathsig KILL`, so a Blender ends with the process that started it, also after `kill -9` of that process

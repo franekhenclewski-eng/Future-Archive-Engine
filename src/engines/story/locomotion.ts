@@ -9,7 +9,8 @@
  *            where legacy arrived inside it; a root-turning action aimed at a moving target; a walk whose steps the
  *            legs cannot reach without crouching (a pelvis drop above maxDropFrac), or that no number of steps fits; a
  *            heading further from a planted foot than the hip turns (hipTwistMax); a change of speed (`pace`) without
- *            room for its ramp; a kneel or crouch that overlaps a walk or a sit; a sit that cannot be planned: no time to
+ *            room for its ramp; a kneel or crouch that overlaps a walk, a sit or another kneel or crouch; a recoil that
+ *            begins during a kneel; a kneel too short to step back and up again; a sit that cannot be planned: no time to
  *            sit down and get up again, no seat, or a seat that is not behind the character
  *   warning  an arrival moved by more than one frame (no `end` given); a corner cut by more than 0.25 m; turn steps
  *            slower than the turn; a change of speed more than 0.25 m away from its path point; a recoil without floor
@@ -137,6 +138,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             if (iss.value > CORNER_CUT) push('warning', `${cast}: ${iss.detail}`);
             break;
           case 'acting-walk':
+          case 'kneel-room':
           case 'sit-room':
             push('error', `${cast}: ${iss.detail}`);
             break;

@@ -337,7 +337,7 @@ export async function renderShotCycles(opts: {
     const r = measured.report;
     footContact = measured.summary;
     const m = footContact.maxMm;
-    const line = `drift ${m.drift.toFixed(1)} mm, penetration ${m.penetration.toFixed(1)} mm, lift ${m.lift.toFixed(1)} mm, IK ${m.ikError.toFixed(1)} mm, ${footContact.discontinuities} discontinuities, ${footContact.unexplainedLockLoss} unexplained lock losses`;
+    const line = `drift ${m.drift.toFixed(1)} mm, drag ${m.drag.toFixed(1)} mm, penetration ${m.penetration.toFixed(1)} mm, lift ${m.lift.toFixed(1)} mm, IK ${m.ikError.toFixed(1)} mm, ${footContact.discontinuities} discontinuities, ${footContact.unexplainedLockLoss} unexplained lock losses`;
     if (!r.pass) report.warnings.push(`foot contact outside the P0 limits: ${line}`);
     log.info('cycles foot contact', { shot: shot.id, pass: r.pass, measured: line });
   }
