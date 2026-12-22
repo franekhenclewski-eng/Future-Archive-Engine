@@ -133,7 +133,7 @@ entry, and is opt-in: its run mode is `disabled` unless a caller asks for one
 
 | module | role |
 | --- | --- |
-| `contracts.ts` | zod contracts: body collision (18 regions, region parameters, margin, swept test), garment, layer relation and layer classes, equipment attachment, foot contact, contact diagnostic, run modes; `GARMENT_CONTRACT` `fae.physics.garment/1` |
+| `contracts.ts` | zod contracts: body collision (18 regions, region parameters, margin, swept test), garment, layer relation and layer classes, equipment attachment, foot contact, contact diagnostic, run modes; strict: unknown fields are refused; `GARMENT_CONTRACT` `fae.physics.garment/2` |
 | `mesh.ts` | triangle mesh BVH: nearest point, ray cast, normals; internal Stage 2 sign convention |
 | `body-surface.ts` | posed skin as a collision surface with angle-weighted pseudo-normals, updated in place per pose |
 | `regions.ts` | skin vertex → anatomical region from dominant bones, facing and joint distance |
@@ -241,18 +241,18 @@ attachment contract ──attachmentWorld──▶ world (body frame + part + fi
      ──simulate (Rapier)──▶ attachmentDynamics: drift, peak force, detachment, residual swing
 ```
 
-### Part II versions
+### Garment and foot versions (Part II, raised in Part VI)
 
 | constant | value | where |
 | --- | --- | --- |
-| engine (`manifest.version`) | 0.2.0 | `src/engines/physics/manifest.ts` |
-| `GARMENT_CONTRACT` | `fae.physics.garment/1` | `src/engines/physics/garment/contracts.ts` |
+| engine (`manifest.version`) | 0.3.0 (contract 2.0.0) | `src/engines/physics/manifest.ts` |
+| `GARMENT_CONTRACT` | `fae.physics.garment/2` | `src/engines/physics/garment/contracts.ts` |
 | `GARMENT_RESULT_SCHEMA` | `fae.physics.garment-result/1` | same |
 | `DRESSED_SCHEMA` | `fae.physics.dressed-poses/1` | `src/engines/physics/garment/dressed.ts` |
-| `GARMENT_FIT_VERSION` | 1.0.0 | `src/engines/physics/garment/fit.ts` |
-| `GARMENT_MATERIALS_VERSION` | 1.0.0 | `src/engines/physics/garment/materials.ts` |
-| `EQUIPMENT_VERSION` | 1.0.0 | `src/engines/physics/garment/equipment.ts` |
-| `GARMENT_RUN_VERSION` | 1.0.0 | `src/engines/physics/garment/run.ts` |
+| `GARMENT_FIT_VERSION` | 1.1.0 | `src/engines/physics/garment/fit.ts` |
+| `GARMENT_MATERIALS_VERSION` | 1.1.0 | `src/engines/physics/garment/materials.ts` |
+| `EQUIPMENT_VERSION` | 1.1.0 | `src/engines/physics/garment/equipment.ts` |
+| `GARMENT_RUN_VERSION` | 1.1.0 | `src/engines/physics/garment/run.ts` |
 | `FOOT_CONTACT_VERSION` | 1.0.0 | `src/engines/physics/foot-contact.ts` |
 
 What enters a garment fingerprint, and what does not: [CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md).

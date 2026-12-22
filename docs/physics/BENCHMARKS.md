@@ -21,6 +21,11 @@ Results of the committed run are in [benchmarks/results.json](benchmarks/results
 - Rapier deterministic-compat 0.21.0;
 - step 1/240 s, 24 samples/s.
 
+results.json was measured again for engine 0.3.0, beside other work on the machine (load average 15 on 4 CPUs): its
+times are several times those of an idle machine. The column ms/step below and "Performance" keep the times of the
+first run, on an idle machine. Every rigid scenario and e1, f1 and f2 end in the same state as then; e2 ends in another
+one, because the contact state of a cloth is renewed every 10 steps ([ADR-006](adr/ADR-006-time-and-determinism.md)).
+
 The fast ones run in CI: `tests/physics-sim.test.ts`.
 
 ## Results
@@ -41,7 +46,7 @@ The fast ones run in CI: `tests/physics-sim.test.ts`.
 | c2-chain-reduced-vs-maximal | C articulated | two 10-link chains | joint gap 1.3e-7 m reduced, 1.5 mm maximal | ≤ 5 mm (P04) | 0.48 |
 | c3-hinge-limit-motor | C articulated | door motor; door past its limit | 1.0472 rad; 1.5708 rad | 60°; limit 90° | 0.02 |
 | e1-cloth-hang | E cloth | 1 m cotton, 25 × 25, pinned corners, 3 s | strain 4.68 % | ≤ 5 % (P12) | 6.27 |
-| e2-cloth-drape | E cloth | cotton onto a 0.3 m sphere | clearance 8.3 mm, strain 2.34 % | no particle inside (P13), ≤ 5 % | 8.99 |
+| e2-cloth-drape | E cloth | cotton onto a 0.3 m sphere | clearance 8.3 mm, strain 2.67 % | no particle inside (P13), ≤ 5 % | 8.99 |
 | f1-fem-hanging-bar | F deformable | soft rubber bar under own weight | −0.618 mm | −0.705 mm uniaxial (ν 0.48 shortens it) ± 15 % | 1.13 |
 | f2-determinism-mixed | F deformable | 40 boxes, a flag, a hinge: run twice and resumed | same state hash in all three runs | P07, P08 | 1.01 |
 
@@ -83,9 +88,10 @@ Everything is far inside the P15 budget (24 wall s per simulated s).
 ## Stage III Part II: garment benchmarks g1–g6
 
 Committed results: [benchmarks/garment.json](benchmarks/garment.json) (schema `fae.physics.garment-benchmarks/1`,
-engine 0.2.0). Recorded environment (`environment`): Node v22.23.5, linux-x64, 4 CPUs, Rapier
+engine 0.3.0). Recorded environment (`environment`): Node v22.23.5, linux-x64, 4 CPUs, Rapier
 `@dimforge/rapier3d-deterministic-compat` 0.21.0. The CPU model is not recorded in the Part II files. Each number is
-from one run on that machine.
+from one run on that machine. **Times:** this run shared the machine with other work (load average 15 on 4 CPUs), so its
+wall times say little about the engine; the CPU times below do.
 
 The cases are defined in `src/cli/physics.ts` (`garment-bench`) and measured by `runBenchCase()`
 (`src/engines/physics/garment/bench.ts`). Every case runs in validation mode with repeat on (two solves per pose) in a
@@ -93,49 +99,61 @@ new empty directory, then a second time to measure the result cache.
 
 | case | what | characters | garments | worn parts | poses | particles (mean) | contacts (mean) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| g1-one-garment | one character, one garment (and shoes) | e2e-01 | 2 | 0 | 7 | 2136 | 171 |
-| g2-layers | one character, two garment layers | e2e-02 | 3 | 0 | 7 | 5560 | 474 |
-| g3-equipment | one character, one garment, four worn parts | e2e-01-field | 2 | 4 | 7 | 2136 | 185 |
-| g4-combined | two layers and a hip box on the outer layer | e2e-02 | 3 | 1 | 7 | 5560 | 492 |
-| g5-characters | five characters | all five | 11 | 5 | 35 | 3158 (max 5560) | 320 |
-| g6-sequence | 9 frames blended stand → walk → reach (large change per frame) | e2e-01 | 2 | 0 | 9 | 2136 | 167 |
+| g1-one-garment | one character, one garment (and shoes) | e2e-01 | 2 | 0 | 7 | 2136 | 169 |
+| g2-layers | one character, two garment layers | e2e-02 | 3 | 0 | 7 | 5560 | 466 |
+| g3-equipment | one character, one garment, four worn parts | e2e-01-field | 2 | 4 | 7 | 2136 | 191 |
+| g4-combined | two layers and a hip box on the outer layer | e2e-02 | 3 | 1 | 7 | 5560 | 486 |
+| g5-characters | five characters | all five | 11 | 5 | 35 | 3158 (max 5560) | 315 |
+| g6-sequence | 9 frames of a motion stand → walk → reach (large change per frame), blended | e2e-01 | 2 | 0 | 9 | 2136 | 165 |
 
 | case | ms per pose: mean / median / p95 | sweeps (mean / max) | correction rounds (mean / max) | peak RSS | QC failures |
 | --- | --- | --- | --- | --- | --- |
-| g1-one-garment | 240 / 214 / 321 | 186 / 503 | 3.4 / 13 | 323 MB | 0 |
-| g2-layers | 709 / 724 / 850 | 947 / 1491 | 14.7 / 28 | 330 MB | 1: e2e-02 `sit` G06 |
-| g3-equipment | 1183 / 1163 / 1269 | 186 / 503 | 3.4 / 13 | 343 MB | 0 |
-| g4-combined | 1291 / 1278 / 1497 | 950 / 1491 | 14.7 / 28 | 347 MB | 2: e2e-02 `sit` G10, G11 |
-| g5-characters | 627 / 709 / 1213 | 379 / 1491 | 6.3 / 28 | 353 MB | 2: e2e-02 `sit` G06, e2e-03 `reach` G05 |
-| g6-sequence | 211 / 195 / 290 | 165 / 503 | 2.7 / 13 | 350 MB | 0 |
+| g1-one-garment | 4940 / 4943 / 7052 | 139 / 203 | 2 / 5 | 592 MB | 0 |
+| g2-layers | 10314 / 10703 / 12079 | 854 / 1480 | 13.3 / 28 | 657 MB | 0 |
+| g3-equipment | 8575 / 8286 / 10858 | 305 / 343 | 7.9 / 9 | 667 MB | 0 |
+| g4-combined | 13181 / 14817 / 16095 | 873 / 1480 | 13.6 / 28 | 696 MB | 0 |
+| g5-characters | 5311 / 5210 / 8078 | 346 / 1480 | 6.7 / 28 | 708 MB | 0 |
+| g6-sequence | 6040 / 6020 / 7751 | 129 / 180 | 1.6 / 3 | 679 MB | 0 |
+
+CPU time per pose of one solve with its measurements and seating, both versions in turn in one process on the same
+machine (session measurement, median of three runs over the seven poses, not in a committed file):
+
+| export | engine 0.2.0 | engine 0.3.0 |
+| --- | --- | --- |
+| e2e-01 (one garment) | 168 ms | 590 ms |
+| e2e-01-field (four worn parts) | 923 ms | 1121 ms |
+| e2e-02 (two layers) | 516 ms | 1406 ms |
+| e2e-03 (one garment) | 189 ms | 686 ms |
+
+The difference is the last step of the fit, which measures the pose again in every round, and the crossing measurement of
+G12.
 
 - **What `ms` is.** Wall time per pose in the first run (`cases[].ms`). That run solves every pose twice (for G13),
   measures C5 before and after, seats the parts, runs the QC and writes the result. The fit's own time for one solve
   is `stats.ms` per pose in [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json).
 - **p95.** The sorted value at index round(0.95 × (n − 1)) (`stat()` in `bench.ts`). With 7 or 9 poses that is the
-  largest value; for g5 (35 poses) it is the 33rd, and the largest is 1318 ms (`ms.max`).
+  largest value; for g5 (35 poses) it is the 33rd, and the largest is 9044 ms (`ms.max`).
 - **Stability.** Every pose of every case converged, settled, was repeatable (G13) and had no non-finite value
   (`cases[].stability`: 7/7, 7/7, 7/7, 7/7, 35/35, 9/9).
-- **Cache.** The first run had 0 hits in every case; the second reused every pose (hit rate 1) at 2.4–4.5 ms per pose
+- **Cache.** The first run had 0 hits in every case; the second reused every pose (hit rate 1) at 16.9–165 ms per pose
   (`cases[].cache.meanHitMs`; [CACHE_AND_FINGERPRINTS.md](CACHE_AND_FINGERPRINTS.md)).
-- **QC failures** are those of the garment QC ([PHYSICAL_QC.md](PHYSICAL_QC.md)), listed in `cases[].qc.failed`. The
-  G05 and G06 failures are the two C5 failures that remain after the fit. In g4 the thigh folds into the hip box in
-  `sit` (G10, G11 fail, reported). The QC counts also hold experimental statuses, which are not passes.
-- **Pose sequence (g6).** `popM` 0.01611 m: between consecutive frames a garment particle moved up to 16.11 mm more
-  than its input did. This is an experimental metric with no threshold. Each pose is solved on its own, so there is no
-  temporal coherence; a warm start or a filter is needed for animation (Part IV)
-  ([adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md)).
+- **QC failures** are those of the garment QC ([PHYSICAL_QC.md](PHYSICAL_QC.md)), listed in `cases[].qc.failed`: none in
+  any case. With engine 0.2.0 there were four different ones: G06 in e2e-02 `sit`, G05 in e2e-03 `reach`, and G10 and G11
+  for the hip box of g4 in `sit`. The QC counts also hold experimental statuses, which are not passes.
+- **Pose sequence (g6).** The nine poses are the frames of one motion (`GarmentFit.motion`), blended in time. `popM`
+  0.00702 m: between consecutive frames a garment particle moved up to 7.02 mm more than its input did (16.11 mm with every
+  frame solved alone). This is an experimental metric with no threshold ([adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md)).
 - **Not measured separately.** Self-collision has no case of its own: it is part of the fit (gap bounds between sheets
-  over two facing body parts). The JSON has a contact count (`contacts`) and no separate collision count.
+  over two facing body parts, and the last step of the fit in folds). The JSON has a contact count (`contacts`) and no separate collision count.
 
 ## Stage III Part II: foot anchoring
 
 Committed results: [benchmarks/feet.json](benchmarks/feet.json) (schema `fae.physics.foot-anchoring/1`, engine
-0.2.0, same recorded environment as above). Each case is simulated as it is (`original`) and with ground anchors on
+0.3.0, same recorded environment as above; the simulated states are bit for bit those of 0.2.0). Each case is simulated as it is (`original`) and with ground anchors on
 the planted feet (`anchored`). Thresholds are Part I's, unchanged (`thresholds`: resting penetration 0.005 m, foot
 slide 0.01 m). Full tables and the step case: [FOOT_ANCHORING.md](FOOT_ANCHORING.md).
 
-| case | P02 original → anchored | P10 original → anchored | wall time original / anchored |
+| case | P02 original → anchored | P10 original → anchored | wall time original / anchored (engine 0.2.0, idle machine) |
 | --- | --- | --- | --- |
 | e2e-01-standard (4 s ragdoll) | fail 5.16 mm → pass 0.16 mm | pass 8.7 mm → pass 1 mm | 575 / 419 ms |
 | e2e-01-standard-field | fail 5.16 mm → pass 0.16 mm | pass 8.7 mm → pass 1 mm | 379 / 400 ms |
@@ -148,7 +166,7 @@ slide 0.01 m). Full tables and the step case: [FOOT_ANCHORING.md](FOOT_ANCHORING
 
 - With anchors no P check fails on any of the four generated bodies (`runs[anchored].failed` is empty).
 - Wall time is about the same with and without anchors: 392–419 ms anchored against 370–575 ms unanchored for the
-  four bodies.
+  four bodies. The times now in the file were taken beside other work and are several times longer.
 - P10 reads the step's whole stride as 300 mm of sliding in both runs; F01–F03 judge the step stance by stance and pass
   for the released step ([PHYSICAL_QC.md](PHYSICAL_QC.md)). The never-released step fails P02, P04, P10 and F01–F03.
 
@@ -176,7 +194,7 @@ npm run physics -- feet <body dir>… --write docs/physics/benchmarks/feet.json
 - The regression file lists the characters in the order given; `tests/physics-garment-regressions.test.ts` expects
   e2e-01, e2e-01-field, e2e-01-helmet, e2e-02, e2e-03.
 - `garment` and `feet` exit with code 1 when a run still fails (a garment QC fail; an anchored generated body failing
-  P02 or P10). A `garment` re-run that reproduces the committed regressions (two failing poses) therefore exits 1.
+  P02 or P10). A `garment` re-run that reproduces the committed regressions (no failing pose) exits 0.
 - The dressed exports and the generated bodies live under `output/`, which does not survive the container. Without
   them the re-run tests in `tests/physics-garment-regressions.test.ts` are SKIPPED (as in CI), which is not a pass.
 - What each file holds and which test reads it: [benchmarks/README.md](benchmarks/README.md).

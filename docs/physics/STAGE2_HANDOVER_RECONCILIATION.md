@@ -115,6 +115,11 @@ and limits unchanged (2 mm, 2 % of covered vertices per item per pose). GR is
 [benchmarks/garment-regressions.json](benchmarks/garment-regressions.json); FT is
 [benchmarks/feet.json](benchmarks/feet.json). Tests are in `tests/physics-garment-regressions.test.ts` unless named.
 
+> **Since engine 0.3.0 (Stage III Part VI)** no garment check of the opt-in engine fails: the collar 0.56 %, the inner
+> layer in `sit` 1.24 %, the cuff with no crossing triangle. The rows below are the record of Part II (engine 0.2.0,
+> commit `f9dfa6f`), its values and test names included; what replaced them is at the top of
+> [PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md).
+
 | internal Stage 2 finding | dependency | as exported (Part II measurement) | after Part II | test | Part II status |
 | --- | --- | --- | --- | --- | --- |
 | Skin through garment in bent poses (upper arm, neck, collar) | S3-2 | 24 failing skin-through-cloth checks over 35 poses; e2e-02 `stand` worksuit 12 of 145 vertices, 20.95 mm | 1 failing: e2e-03 `reach` collar 2.25 % (limit 2 %) | 'C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing'; 'remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 % — improved, still failing, G05 fails' | **open — improved, not resolved** |

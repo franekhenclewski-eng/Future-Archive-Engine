@@ -4,17 +4,19 @@ Stage III Part II is work inside global stage 4.
 
 `src/engines/physics/garment/` corrects the skinned garments of a generated character, one pose at a time, so that
 the skin stays inside the cloth and each layer stays inside the one over it. The core is `GarmentFit` in
-`src/engines/physics/garment/fit.ts` (`GARMENT_FIT_VERSION` 1.0.0).
+`src/engines/physics/garment/fit.ts` (`GARMENT_FIT_VERSION` 1.1.0).
 
 **Status.**
 
 - **Implemented and opt-in.** The engine is disabled by default ([FEATURE_FLAGS.md](FEATURE_FLAGS.md)). No production
   render, approved project or ARCHIVE 001–003 uses it. Production use is refused while
   `PRODUCTION_STAGES_USE_GARMENT_PHYSICS` is false (`src/engines/physics/garment/modes.ts`).
-- **Quasi-static.** It is a geometric contact solve of one pose, not a dynamic simulation. Why:
+- **Quasi-static.** It is a geometric contact solve of one pose, not a dynamic simulation. The frames of a motion are
+  blended with the ones beside them, so that the clothes do not pop. Why:
   [adr/ADR-010-garment-fit.md](adr/ADR-010-garment-fit.md).
-- **Measured on five generated characters in seven poses.** Failing C5 checks: 27 as exported, 2 after the fit. Both
-  remaining failures are listed below. C5 is still an internal Stage 2 (global stage 3) technical failure.
+- **Measured on five generated characters in seven poses.** Failing C5 checks: 27 as exported, 0 after the fit (2 with
+  fit 1.0.0 of Part II). The skinned garments without the fit still fail C5: it is still an internal Stage 2 (global
+  stage 3) technical failure of the production path.
 - **Not the solver.** The fit is FAE's own code and does not call Rapier. Rapier
   `@dimforge/rapier3d-deterministic-compat` 0.21.0 stays the engine's solver for rigid bodies, ragdolls, foot anchors
   and the Part I dynamic cloth.
@@ -32,7 +34,8 @@ Related documents: [MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md) (layers),
 | `src/engines/physics/garment/mesh.ts` | triangle BVH: nearest point, ray cast, signed distance with the internal Stage 2 sign convention |
 | `src/engines/physics/garment/body-surface.ts` | posed skin as a collision surface, sign from angle-weighted pseudo-normals |
 | `src/engines/physics/garment/regions.ts` | 18 anatomical regions per skin vertex |
-| `src/engines/physics/garment/fit.ts` | `GarmentFit`: the per-pose contact solve |
+| `src/engines/physics/garment/fit.ts` | `GarmentFit`: the per-pose contact solve, and the blend over the frames of a motion |
+| `src/engines/physics/garment/project.ts` | the last step of the solve: what a height above the skin cannot clear |
 | `src/engines/physics/garment/measure.ts` | the internal Stage 2 measurements (C5), reimplemented with the same definitions |
 | `src/engines/physics/garment/dressed.ts`, `src/engines/physics/garment/dressed-solve.ts` | read a dressed export, build and solve the system |
 | `src/engines/physics/garment/qc.ts` | garment QC G01–G13 |
@@ -58,7 +61,6 @@ Region parameters (`RegionParamsSchema`):
 | `enabled` | true | false masks the region: garments do not collide with it |
 | `skinOffsetM` | 0.0005 m | distance kept between the skin and the near face of the cloth |
 | `renderSeparationM` | 0 | extra distance kept over visible skin (a display need) |
-| `friction` | 0.4 | skin against cloth; part of the contract and the fingerprint, **not read by the fit** |
 | `maxDepthM` | 0.04 m | a garment point deeper than this is a body overlap: reported, not moved |
 | `intentionalContact` | false | the garment is meant to touch here; only marks the diagnostic `intentional` |
 
@@ -66,7 +68,7 @@ Region parameters (`RegionParamsSchema`):
 the hands. The Part I capsule proxies stay the rigid-body representation of a character
 ([CHARACTER_PHYSICS.md](CHARACTER_PHYSICS.md)). They are not used for cloth.
 
-### Six distances that are kept apart
+### Distances that are kept apart
 
 | distance | where it lives | value |
 | --- | --- | --- |
@@ -75,13 +77,18 @@ the hands. The Part I capsule proxies stay the rigid-body representation of a ch
 | garment thickness | the material, `thicknessM` | 0.2–0.9 mm across the 8 presets |
 | contact offset | `skinOffsetM` + half the thickness | 0.0005 m + half the thickness |
 | render separation | `renderSeparationM` | 0, hands 0.0005 m |
-| intentional clearance | the garment, `clearanceM` (internal Stage 2 `clearance`); `intentionalContact` regions | `clearanceM` default 0.003 m; part of the garment contract, not read by the fit (the skinned garment already sits at it) |
+| intentional contact | the region, `intentionalContact` | a mark, not a distance: a contact there is meant |
 
 Worn parts have a clearance of their own (`minClearanceM`, [EQUIPMENT_ATTACHMENT.md](EQUIPMENT_ATTACHMENT.md)); the
 fit does use that one.
 
-Test: `tests/physics-garment.test.ts`, 'keeps penetration tolerance, margin, thickness, contact offset, render
-separation and clearance apart'.
+The clearance a garment was designed with (internal Stage 2 `clearance`) is in its skinned positions, not in the
+contract. The contracts are strict (`fae.physics.garment/2`): a field that nothing reads is refused, not stored. The
+fields that were stored and ignored until then are gone: region `friction`, and `kind`, `clearanceM`, `selfCollision` and
+`meshes` of a garment.
+
+Test: `tests/physics-garment.test.ts`, 'keeps penetration tolerance, margin, thickness, contact offset and render
+separation apart'.
 
 ### Anatomical regions
 
@@ -152,15 +159,14 @@ particle moves only along that frame's normal. The unknown is its height δ abov
 - The problem is strictly convex with box constraints. Projected Gauss–Seidel (sweep direction alternating) lowers the
   energy at every step and reaches its one minimum; the result does not depend on the sweep count.
 
-**Coarse-face corrections.** A cloth face is coarser than the skin under it. After a relaxation, four checks find what
+**Coarse-face corrections.** A cloth face is coarser than the skin under it. After a relaxation, three checks find what
 a face can still straddle and tighten the bounds of that face's particles:
 
 | check | finds | correction |
 | --- | --- | --- |
 | `skinFaces` | a visible skin vertex standing through a face whose particles are all clear | raise the particles |
-| `facingFaces` | a face of the cloth on one body part straddling visible skin of the part facing it | lower the particles, never below lo |
 | `layerFaces` | a particle of the layer below standing through a face of the layer above | raise the outer particles |
-| `partFaces` | a corner of a worn part standing through a face that passes over it | raise the particles |
+| `partFaces` | a corner of a worn part standing through a face that passes over it, or under it | raise the particles, or lower them, never below lo |
 
 Lower bounds only rise and upper bounds only fall, so the rounds end. A face correction is capped at `pokeReach`
 above where the particle was before the face corrections began (`layerPokeReach` plus the layer gap for layer
@@ -171,6 +177,39 @@ reported as not settled (G02 fails).
 **Order.** Each garment is solved innermost first. The body alone is settled before any layer asks for more room;
 then layers and body together. Where an outer layer could not rise (no room, or no priority), the layer below then
 gives way as far as the body lets it, outermost first.
+
+**Last step: projection** (fit 1.1.0, `project.ts`). Some defects have no height that clears them: a collar that must
+move sideways past a neck, a fold whose two sheets lie over one another, the chord of a hem that cuts a round arm. The
+step looks only where the measurement below counts a defect:
+
+| defect | correction |
+| --- | --- |
+| a covered vertex (skin, or a garment under this one) outside its nearest face | the face moves out along its own normal until the vertex is inside it |
+| a covered vertex inside its own sheet, but nearer to the back of another sheet of the same garment | the two sheets share the way: the own one towards the vertex, the other one away |
+| a cloth edge through visible skin the garment does not cover | the edge moves out of the skin |
+| visible skin the garment does not cover, through a cloth face | the face moves over it, or back from it where the skin faces the cloth |
+
+- A face moves by the smallest displacement of its three particles that moves the point by what is missing
+  (position-based dynamics, Müller et al. 2007). The displacement is spread over the garment with the energy above.
+- No particle goes further than `maxDistanceM` from its skinned position or more than 1.5 mm under its contact offset.
+  Particles pinned, held under a part or raised over one do not move.
+- Every round is measured. The best state is kept: the fewest failing checks, then the fewest defects. A state in which
+  a check fails that passed after the height fit is never kept.
+- A region masked in the body contract and a layer relation with `collide` false are left alone here too.
+- Options: `projection` of the fit options (`DEFAULT_PROJECTION`): 20 rounds, 0.5 mm inside the face, 0.5 mm off the skin.
+  `rounds: 0` is the height fit alone.
+- What it did is in `stats.projection` of the result: rounds, the round kept, defects and crossings before and after.
+
+Tests: `tests/physics-garment-projection.test.ts`: a collar beside a neck, a fold of two layers and a cuff, each beyond
+the limit with `rounds: 0` and inside it with the step.
+
+**A motion** (`GarmentFit.motion`, `runDressed` with `sequence: true`). Two close poses can have solutions a centimetre
+apart, because a contact is there in one and not in the other. The frames of a motion are therefore keys: each is solved
+alone, and how far each particle was moved from its skinned position is blended over the frames around it with a cubic
+B-spline (`src/core/key-blend.ts`). A particle that every frame moves alike keeps its solution exactly. The blend is
+measured again: C5, depths and strains in the result are those of the blended state. The result of a frame does not
+depend on which frames were asked for before. Test: `tests/physics-garment-pipeline.test.ts`, describe 'frames of a
+motion'.
 
 **Default options** (`DEFAULT_FIT_OPTIONS`):
 
@@ -190,9 +229,9 @@ thickness and its bending stiffness ([MATERIAL_CALIBRATION.md](MATERIAL_CALIBRAT
 collision detection over time: the fit has no time step to tunnel through. A large overlap is still resolved, up to
 the garment's largest distance.
 
-**Cost.** Mean wall time per pose 211–1291 ms on 4 vCPU across the six garment benchmarks
-([garment.json](benchmarks/garment.json), `cases[].ms.mean`; [BENCHMARKS.md](BENCHMARKS.md),
-[benchmarks/README.md](benchmarks/README.md)).
+**Cost.** 590–1406 ms of CPU time per pose for one solve with its measurements, 1.2 to 3.6 times that of fit 1.0.0
+([BENCHMARKS.md](BENCHMARKS.md)). The wall times in [garment.json](benchmarks/garment.json) (`cases[].ms`) were taken
+beside other work on the machine.
 
 ### Tests on synthetic geometry
 
@@ -240,10 +279,15 @@ measurement with the same definition. The definition and the limits are unchange
   outer garment by more than 2 mm.
 - **Gate.** At most 2 % of the covered vertices, per item and per pose (`C5_FRACTION_LIMIT` 0.02).
 - **Before and after.** The same function measures the exported (skinned) positions and the fitted positions.
+- **Skin through an opening** (`skinCrossing`). Visible skin a garment does not cover may go into it through an opening
+  (a hand out of a cuff), but not through the cloth. The measure counts the pairs of a skin triangle and a cloth triangle
+  that pass through each other; any pair is a defect (G12 fails).
 - **Beside C5, never instead.** `ownCover` (the bound-point measure) and `contactInside` (visible skin a garment does
-  not cover, inside it) are reported. They are not gates.
+  not cover, on the inner side of its nearest face) are reported. They are not gates. `contactInside` was the only
+  measure of a cuff in Part II, and it cannot judge one: the wrist behind the opening of a sleeve has that sign too.
 - The pseudo-normal sign of the body surface is used by the fit only. It is not used to judge C5. No new C5 measure
   was introduced.
+- The measurement was checked against a brute-force search of the nearest triangle: `tests/physics-garment-projection.test.ts`.
 
 Garment QC (`src/engines/physics/garment/qc.ts`) turns this into G05 (skin through cloth) and G06 (inner layer
 through outer), with G07 (no C5 check that passed before fails after). Statuses are pass, fail, not-measured,
@@ -274,69 +318,60 @@ Without `--mode` and without `FAE_GARMENT_PHYSICS`, `garment` says that garment 
 ## Results on the generated characters
 
 Source: [garment-regressions.json](benchmarks/garment-regressions.json) (schema `fae.physics.garment-regressions/1`,
-engine 0.2.0, node v22.23.5, linux-x64, 4 CPUs). Five characters, seven poses each (bind, stand, walk, sit, reach,
+engine 0.3.0, node v22.23.5, linux-x64, 4 CPUs). Five characters, seven poses each (bind, stand, walk, sit, reach,
 overhead, present), validation mode. Each pose was solved twice to the same state hash (G13 pass in all 35 poses) and
 every pose converged and settled. Tests: `tests/physics-garment-regressions.test.ts`, 'every pose converged and solved
-twice to the same state (G13); nothing was skipped' and 'C5 gate checks failing: 27 as handed over, 2 after the fit —
-and those two are recorded as failing'.
+twice to the same state (G13); nothing was skipped' and 'C5 gate checks failing: 27 as handed over, none after the fit'.
 
 Failing C5 checks (`runs[].poses[].c5.before` / `.after`):
 
-| character | garments (material) | as exported | after the fit |
-| --- | --- | --- | --- |
-| e2e-01 | male_casualsuit02 (cotton), shoes01 | 0 | 0 |
-| e2e-01-field | male_casualsuit02 (cotton), shoes01, 4 worn parts | 0 | 0 |
-| e2e-01-helmet | male_worksuit01 (technical), shoes02 | 6 | 0 |
-| e2e-02 | female_sportsuit01 (stretch) under male_worksuit01 (technical), shoes02 | 15 | 1 |
-| e2e-03 | female_casualsuit01 (cotton), shoes06 | 6 | 1 |
-| **all** | | **27** | **2** |
+| character | garments (material) | as exported | after fit 1.0.0 (Part II) | after fit 1.1.0 |
+| --- | --- | --- | --- | --- |
+| e2e-01 | male_casualsuit02 (cotton), shoes01 | 0 | 0 | 0 |
+| e2e-01-field | male_casualsuit02 (cotton), shoes01, 4 worn parts | 0 | 0 | 0 |
+| e2e-01-helmet | male_worksuit01 (technical), shoes02 | 6 | 0 | 0 |
+| e2e-02 | female_sportsuit01 (stretch) under male_worksuit01 (technical), shoes02 | 15 | 1 | 0 |
+| e2e-03 | female_casualsuit01 (cotton), shoes06 | 6 | 1 | 0 |
+| **all** | | **27** | **2** | **0** |
 
 Shoes are rigid in the fit (not moved; the garments over them collide with them).
 
-### The two failures that remain
+### The two failures of Part II
 
-| case | check | as exported | after the fit | limit | status |
+| case | check | as exported | after fit 1.0.0 | after fit 1.1.0 | limit |
 | --- | --- | --- | --- | --- | --- |
-| e2e-03 `reach`, collar | `female_casualsuit01.reach.pokeThrough` | 2.81 % (5 of 178 covered vertices, deepest 5.81 mm; 1 at `neck01`, 4 at the upper arms) | 2.25 % (4 of 178, deepest 2.89 mm; 3 at `neck01`, 1 at an upper arm) | 2 % | **FAIL** (G05) |
-| e2e-02 `sit`, inner layer through outer | `female_sportsuit01.under.male_worksuit01.sit` | 6.92 % (117 of 1691, deepest 36.80 mm) | 2.07 % (35 of 1691, deepest 35.04 mm) | 2 % | **FAIL** (G06) |
+| e2e-03 `reach`, collar | `female_casualsuit01.reach.pokeThrough` | 2.81 % (5 of 178 covered vertices, deepest 5.81 mm) | 2.25 % (4, 2.89 mm) FAIL | 0.56 % (1 vertex at `neck01`, 2.84 mm) pass | 2 % |
+| e2e-02 `sit`, inner layer through outer | `female_sportsuit01.under.male_worksuit01.sit` | 6.92 % (117 of 1691, deepest 36.80 mm) | 2.07 % (35, 35.04 mm) FAIL | 1.24 % (21, 34.10 mm) pass | 2 % |
 
-- **Collar.** A collar particle framed on the shoulder can move only along that frame's normal. It cannot move away
-  from the neck sideways. The fit removed the upper-arm pokes, but at the neck the count rose from 1 to 3 vertices
-  (`contact.before/after.female_casualsuit01.pokeThrough.regions`). Test: 'remaining failure 1 (collar): e2e-03 reach
-  2.81 % → 2.25 % against 2 % — improved, still failing, G05 fails'.
-- **Sit.** The thigh folded against the trunk leaves less room than the two layers' thicknesses. G04 reports 17
-  confined particles in that pose, 1 of them where the two body parts overlap (experimental). Test: 'remaining failure
-  2 (inner layer through outer): e2e-02 sit 6.92 % → 2.07 % against 2 % — still failing, G06 fails'.
+- **Collar.** A collar particle framed on the shoulder has only that frame's normal to move along. No height takes it
+  away from the neck sideways. The projection step does.
+- **Sit.** The thigh folded against the trunk leaves less room than the two layers' thicknesses; there is still no room
+  there, and G04 still reports 17 confined particles, 1 of them where the two body parts overlap (experimental). Part
+  of what the check counted were folds, where a vertex of the inner layer is under its own sheet but nearer to another
+  sheet of the outer one. The step parts such sheets and clears 14 of the 35 vertices. The deepest of the 21 that remain
+  is about as deep as before.
 
 ### Other cases
 
 | case | measure | as exported | after the fit | status |
 | --- | --- | --- | --- | --- |
-| e2e-03 `stand` (the internal Stage 2 hip case), skin through cloth | `female_casualsuit01.stand.pokeThrough` | 4.49 % (8 of 178, 5.81 mm; all at the upper arms) | 1.12 % (2 of 178, 3.17 mm; 1 upper arm, 1 `neck01`) | pass (G05) |
-| e2e-03 `stand`, hand at the garment's hip | skin inside the garment (`contactInside`) | 149 vertices, 8.68 mm | 1 vertex, 3.28 mm | G12 experimental: no limit, not a gate |
-| e2e-02, collar (the internal Stage 2 collar case) | `female_sportsuit01.<pose>.pokeThrough`, vertices at `neck01` | 1–2 in each of stand, walk, sit, reach, overhead, present | 0 in every pose | the checks pass after the fit in every pose |
-| e2e-02 `overhead`, outer suit at the neck | `male_worksuit01.overhead.pokeThrough`, vertices at `neck01` | 1 | 2 | the check passes (5.52 % → 1.38 %) |
+| e2e-03 `stand` (the internal Stage 2 hip case), skin through cloth | `female_casualsuit01.stand.pokeThrough` | 4.49 % (8 of 178, 5.81 mm; all at the upper arms) | 0 % | pass (G05) |
+| e2e-03 `stand`, hand at the garment's hip | crossing pairs of hand and cloth triangles (`skinCrossing`) | 356 | 0 | pass (G12) |
+| e2e-02, collar (the internal Stage 2 collar case) | vertices at `neck01` through the sportsuit | 1–2 in each of stand, walk, sit, reach, overhead, present | 0 in every pose, through either suit | pass (G05) |
 | e2e-01-field `present`, wrist device | part in `male_casualsuit02` | 1 vertex, 3.15 mm | none | G10 pass ([EQUIPMENT_ATTACHMENT.md](EQUIPMENT_ATTACHMENT.md)) |
-| e2e-01 `present`, hand skin in the cuff opening | `contactInside` (internal Stage 2 report-only) | 10 vertices, 39.24 mm | 11 vertices, 39.34 mm | not fixed: the fit does not move skin; G08 and G12 experimental |
-
-At the neck the fit also adds single vertices: e2e-03 `stand`, `sit`, `overhead` and `present` go from 0 to 1 vertex
-at `neck01`. Those checks pass after the fit (1.12 %, 1.12 %, 0.56 %, 1.12 %). The vertex counts per bone are in
-`contact.before/after.<garment>.pokeThrough.regions`.
+| all 35 poses, skin a garment does not cover | crossing pairs (`skinCrossing`) | 410 | 0 | pass (G12) |
+| e2e-01 `present`, hand skin behind the cuff opening | `contactInside` (internal Stage 2 report-only) | 10 vertices, 39.24 mm | 11 vertices, 39.34 mm | information: no triangle crosses |
 
 The internal Stage 2 handover gives other numbers for some of these cases: cuff 15 vertices (e2e-01 and e2e-01-field),
 hip 134 vertices in `stand` (149–168 up to 9.1 mm in another source), wrist device 3.1 mm
 ([STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md)). They come from other runs and measures. This
 document quotes the Part II measurement and does not reconcile them.
 
-Two checks rose but stay inside the limit (both in the bind pose); no check that passed before fails after (G07 pass
-everywhere):
-
-- e2e-02 `female_sportsuit01.under.male_worksuit01.bind`: 0 → 0.12 % (2 of 1691 vertices, deepest 5.66 mm);
-- e2e-03 `female_casualsuit01.bind.pokeThrough`: 0 → 0.56 % (1 of 178, 2.81 mm).
-
-Test: 'no check that passed as handed over fails after the fit; the two that rose stay far inside the limit'. The
-cuff case is in 'cuff contact on e2e-01 (hand skin inside the cuff, an internal Stage 2 report-only measure) is not
-claimed fixed'. The internal Stage 2 evidence these cases come from is in
+One check rose and stays inside the limit: e2e-03 `female_casualsuit01.bind.pokeThrough`, 0 → 0.56 % (1 of 178,
+2.81 mm). No check that passed before fails after (G07 pass everywhere). At the neck of e2e-03 one vertex stays counted
+in `reach` and one new one in `overhead`; both checks pass. Tests: 'one check is higher after the fit than as handed
+over, by one vertex and far inside the limit' and 'no visible skin crosses a garment that does not cover it, in any
+pose: hands go through the openings (G12)'. The internal Stage 2 evidence these cases come from is in
 [STAGE2_HANDOVER_RECONCILIATION.md](STAGE2_HANDOVER_RECONCILIATION.md).
 
 Three tests in `tests/physics-garment-regressions.test.ts` run the engine again on the real exports and compare with
@@ -345,41 +380,42 @@ SKIPPED without them, for example in CI. A skipped test is not a pass.
 
 ### Contact sheet
 
-![Before and after the fit, identical framing](part2-garment-contact-sheet.jpg)
+![Before and after the fit, identical framing](part6-garment-contact-sheet.jpg)
 
-[part2-garment-contact-sheet.jpg](part2-garment-contact-sheet.jpg): before and after, front and back. Red markers:
-visible skin through cloth (more than 2 mm). Violet: inner layer through outer.
+[part6-garment-contact-sheet.jpg](part6-garment-contact-sheet.jpg), fit 1.1.0: before and after, front and back. Red
+markers: visible skin through cloth (more than 2 mm). Violet: inner layer through outer.
 
-1. e2e-03 `stand`: C5 fails as exported and passes after; fewer markers.
-2. e2e-03 `reach`: collar 2.81 % → 2.25 %, limit 2 %, still FAILS.
-3. e2e-02 `sit`: inner layer through outer 6.92 % → 2.07 %, still FAILS.
-4. e2e-01-field `present`: wrist device 3.15 mm in the sleeve → clear. The difference is below the picture's
-   resolution; the numbers are in the JSON.
+1. e2e-03 `stand`: C5 4.49 % → 0 %; the hand no longer cuts the hip.
+2. e2e-03 `reach`: collar 2.81 % → 0.56 %, limit 2 %. One marker stays at the neck.
+3. e2e-02 `sit`: inner layer through outer 6.92 % → 1.24 %, limit 2 %. The markers that stay are at the folded hip and
+   the armpits.
+4. e2e-02 `present`: inner layer 2.01 % → 0.47 %, skin through the outer suit 6.90 % → 1.38 %.
+
+The sheet of Part II (fit 1.0.0), with the wrist device of e2e-01-field:
+[part2-garment-contact-sheet.jpg](part2-garment-contact-sheet.jpg).
 
 ## Known limitations
 
-- **No sideways motion.** One unknown per particle, along its own skin's normal. A particle cannot slide along the
-  skin. This is the cause of the remaining collar failure.
-- **Quasi-static.** Each pose is solved on its own. There is no time integration and no temporal coherence. In the g6
-  pose sequence (9 frames blended stand → walk → reach) the largest frame-to-frame move of a fitted particle beyond
-  the move of its skinned input is 16.11 mm ([garment.json](benchmarks/garment.json), `cases[g6-sequence].popM`
-  0.0161 m). This is an experimental metric with no threshold. A warm start or filter belongs to Part IV.
+- **Sideways motion only where a defect is counted.** The height fit has one unknown per particle, along its own skin's
+  normal. The projection step moves cloth sideways, but only to clear what the measurement counts.
+- **Quasi-static.** There is no time integration: cloth has no inertia and does not swing. The frames of a motion are
+  blended in time. In the g6 pose sequence (9 frames stand → walk → reach) the largest frame-to-frame move of a fitted
+  particle beyond the move of its skinned input is 7.02 mm, against 16.11 mm with each frame solved alone
+  ([garment.json](benchmarks/garment.json), `cases[g6-sequence].popM`). This is an experimental metric with no threshold.
 - **No room, no fix.** Where two body parts leave less room than the layers need, the garments are placed in order
-  and reported (G04, experimental). The room comes from the body's shape in the pose. Part III (deformation
-  correctives) may change it; whether that clears e2e-02 `sit` is NOT VERIFIED.
+  and reported (G04, experimental). The room comes from the body's shape in the pose.
 - **Self-collision.** A fold over a fold of the same sheet is not simulated. Self-contact is handled only where it
-  occurs on these garments: between sheets over two facing body parts (gap bounds, `facingFaces`). The garment
-  contract's `selfCollision` flag is not read by the fit.
-- **Skin is never moved.** Skin inside a cuff opening stays where it is (the e2e-01 case above).
-- **More uncovered skin inside the cloth.** `contactInside` rises on three garments after the fit (for example e2e-02
-  `male_worksuit01` 24 → 63 vertices over seven poses, mostly at the upper arms) while it falls on e2e-03 (167 → 9).
-  Read as raised cloth enclosing skin near an opening; that reading is not checked. Report-only, G12 experimental;
-  visibility NOT VERIFIED, cause not investigated ([PART2_REGRESSION_REPORT.md](PART2_REGRESSION_REPORT.md)).
+  matters to the measurement: between sheets over two facing body parts (gap bounds) and in folds that make C5 count a
+  defect (projection step).
+- **Skin is never moved.** The wrist behind a cuff opening stays where it is (the e2e-01 case above).
+- **More uncovered skin behind the openings.** `contactInside` rises on some garments after the fit (for example e2e-02
+  `male_worksuit01` 24 → 61 vertices over seven poses, mostly at the upper arms) while it falls on e2e-03 (167 → 10).
+  Part II left open whether that skin is cut. It is not: in no pose does a triangle of it cross the cloth (G12).
 - **Strain is concentrated.** G09 (experimental, no accepted limit) reports edge strain against the skinned garment.
-  The largest values sit where the cloth is confined; for example e2e-02 `sit`: male_worksuit01 p95 4.46 %, max
-  271.16 % (garment-regressions.json, `qc` G09).
-- **Unused parameters.** Region `friction` and the garment materials' density, stretch, shear, damping, friction, air
-  permeability and compression enter the fingerprint but not the fit.
+  The largest values sit where the cloth is confined; for example e2e-02 `sit`: male_worksuit01 p95 4.41 %, max
+  271.91 % (garment-regressions.json, `qc` G09).
+- **Unused parameters.** The garment materials' density, stretch, shear, damping and friction enter the fingerprint but
+  not the fit; they are the values a dynamic cloth of the same fabric would start from.
 - **Rig names.** Regions come from the bone names of the generator's default rig.
 
 ## Not verified and deferred
@@ -388,17 +424,14 @@ visible skin through cloth (more than 2 mm). Violet: inner layer through outer.
 | --- | --- | --- |
 | Fitted garments in a Three.js, Blender or Cycles render | NOT VERIFIED; no renderer consumes the result | Part VI (writing a posed correction back into a skinned mesh needs the inverse of its skinning) |
 | Production use (`production-opt-in`) | refused by design | Part VI |
-| Temporal coherence between frames | DEFERRED | Part IV (animation–physics) |
-| Inner layer through outer on e2e-02 `sit` (confined zone) | open: FAIL | no fix scheduled; Part III (deformation correctives) may change the room between thigh and trunk, NOT VERIFIED |
-| Collar on e2e-03 `reach` | open: FAIL | a formulation with tangential motion; not scheduled in a Part |
+| A motion of a generated character at film frame rate | NOT VERIFIED: the measured sequence is nine blended poses with large steps between frames | a motion exported from the motion engine |
 | General cloth self-collision | DEFERRED | a dynamic garment solve; not scheduled in a Part |
 | Running, kneeling, bending forward, torso rotation | NOT VERIFIED: no such pose in the exports | new poses from the character engine |
-| Region masks (`enabled` false), per-region friction | NOT VERIFIED: no test solves with them | — |
 | Separate render mesh on a real character | NOT VERIFIED: the dressed path uses one mesh; the render binding is tested on synthetic meshes only | — |
-| Separate collision mesh | NOT VERIFIED: `meshes.collision` is in the garment contract, but the fit does not read it; layers collide with the simulation mesh | — |
-| Determinism across machines | NOT VERIFIED: repeat runs on one machine only | — |
+| Determinism on another CPU architecture | NOT VERIFIED: the pinned states (`tests/physics-garment.test.ts`) were recorded on x64 Linux | a second architecture |
 
 **Internal Stage 2 boundaries.** C5 remains an internal Stage 2 technical failure: its definition and its 2 mm / 2 %
-limits are unchanged, and two of its checks still fail. Internal Stage 2 is not accepted and not frozen. C7, C11 and C15
+limits are unchanged, and the skinned garments that production draws still fail it. With the fit no check fails, but no
+production uses the fit. Internal Stage 2 is not accepted and not frozen. C7, C11 and C15
 are reserved for the owner and not accepted. This document does not claim that all internal Stage 2 gates pass. Part II
 does not deform the body or touch skinning, enables no DQS and made no Part III skinning decision; C10 is unchanged.

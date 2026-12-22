@@ -18,7 +18,8 @@
 
 - **A foot contact contract**, `FootContactSchema` (version `FOOT_CONTACT_VERSION` 1.0.0): detection (height 5 mm,
   speed 0.02 m/s, time 0.05 s, load 5 % of body weight), anchor (`heel-ball` or `centre`), release (lift speed
-  0.05 m/s, slide friction 0.8, `pullFraction` reserved), ground (a plane).
+  0.05 m/s, slide friction 0.8), ground (a plane). Part II also reserved a `pullFraction` for a release on a pulling
+  force; nothing read it, and Part VI (contract `fae.physics.garment/2`) removed it.
 - **A classifier** (`classifyFeet`) gives each sample of the animation's foot track one of six states with a
   confidence; `plantedIntervals` takes the planted intervals.
 - **Ground anchors** (`withFootAnchors`): for each planted interval, two spherical joints between the ground and the
@@ -60,7 +61,7 @@
 
 ## Revisit when
 
-- Part IV integrates animation and physics: release on a pulling force (`pullFraction`, reserved now), feet driven by
-  animation tracks on the ragdoll, walking and running on a generated body.
+- Animation and physics are integrated: release on a pulling force, feet driven by animation tracks on the ragdoll,
+  walking and running on a generated body.
 - The ground is not a plane (scene meshes).
 - A solver or adapter change alters contact stiffness: re-run `npm run physics -- feet` and the loaded-feet cases.

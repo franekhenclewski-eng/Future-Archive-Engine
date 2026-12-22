@@ -24,17 +24,17 @@ float64 bit patterns (`hashNumbers`), so any change of any coordinate shows.
 
 | input | from |
 | --- | --- |
-| garment contract `fae.physics.garment/1` | `GARMENT_CONTRACT` |
-| fit version `1.0.0` | `GARMENT_FIT_VERSION` (`fit.ts`) |
-| garment material table version `1.0.0` | `GARMENT_MATERIALS_VERSION` (`materials.ts`) |
+| garment contract `fae.physics.garment/2` | `GARMENT_CONTRACT` |
+| fit version `1.1.0` | `GARMENT_FIT_VERSION` (`fit.ts`) |
+| garment material table version `1.1.0` | `GARMENT_MATERIALS_VERSION` (`materials.ts`) |
 | body: triangles, bind positions, region and side per vertex, visible-skin mask | the dressed export |
 | body collision spec: margin, swept test, region defaults and per-region overrides | `BodyCollisionSchema` |
-| per garment: id, simulation kind, physical material values, triangles, bind positions, largest distance, pinned particles | the dressed export and the material preset |
+| per garment: id, simulation kind, physical material values, triangles, bind positions, largest distance, pinned particles, what it covers in the bind pose | the dressed export and the material preset |
 | layer relations (inner, outer, collide, gap, priority, regions) and the resolved layer order | `layers.ts` |
 | fit options (defaults merged with the caller's) | `DEFAULT_FIT_OPTIONS` |
 
-The physical material values are density, stretch, shear, bending, damping, thickness, friction, air permeability,
-compressed thickness fraction and compression ratio (`physicalMaterial()`).
+The physical material values are density, stretch, shear, bending, damping, thickness and friction
+(`physicalMaterial()`).
 
 **Pose fingerprint** (`garmentFingerprint`, one per pose):
 
@@ -44,6 +44,12 @@ compressed thickness fraction and compression ratio (`physicalMaterial()`).
 | posed body positions and posed (skinned) garment positions | the dressed export, this pose |
 | every worn part: id, triangles, posed positions, the garments under it, its clearance | `fitCollider()`; `run.ts` adds the parts that do not press on cloth too |
 | every part's attachment contract and seat normal | `run.ts` hashes them with the system fingerprint |
+
+**A frame of a motion** (`sequence: true`, [BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md)) is blended with the
+frames beside it, so its fingerprint names all of them: the hash of the pose fingerprints of the frames the blend uses
+and their weights. A frame solved alone and the same frame as part of a motion have different fingerprints, and a
+change of a neighbouring frame gives the frame another one. Test: `tests/physics-garment-pipeline.test.ts`, describe
+"frames of a motion".
 
 **Not in the fingerprint**, because none of them changes a position: names and descriptions of materials, colours,
 textures, the character's name, appearance id or appearance version, file paths and the run mode.
@@ -100,7 +106,7 @@ yet: DEFERRED to Part VI, NOT VERIFIED in a renderer.
 1. the file exists and parses as JSON;
 2. its `schema` is `fae.physics.garment-result/1`;
 3. its `fingerprint` equals the fingerprint computed for this pose (the file name alone is not trusted);
-4. its `versions.run`, `versions.fit` and `versions.equipment` equal the current `1.0.0` constants.
+4. its `versions.run`, `versions.fit` and `versions.equipment` equal the current constants (below).
 
 Otherwise the file is ignored, the pose is solved again and the file is overwritten. More rules:
 
@@ -127,19 +133,19 @@ Tests (`tests/physics-garment-pipeline.test.ts`, describe "result cache"):
 
 | constant | value | file | role |
 | --- | --- | --- | --- |
-| engine manifest `version` | 0.1.0 → 0.2.0 (contract 1.0.0 unchanged) | `src/engines/physics/manifest.ts` | in every Part I input fingerprint |
-| `GARMENT_CONTRACT` | `fae.physics.garment/1` | `garment/contracts.ts` | in the system fingerprint |
+| engine manifest `version` | 0.1.0 → 0.2.0 (Part II) → 0.3.0 (Part VI, contract 2.0.0) | `src/engines/physics/manifest.ts` | in every Part I input fingerprint |
+| `GARMENT_CONTRACT` | `fae.physics.garment/2` | `garment/contracts.ts` | in the system fingerprint |
 | `GARMENT_RESULT_SCHEMA` | `fae.physics.garment-result/1` | `garment/contracts.ts` | checked on reuse |
-| `GARMENT_FIT_VERSION` | 1.0.0 | `garment/fit.ts` | in the system fingerprint; checked on reuse |
-| `GARMENT_MATERIALS_VERSION` | 1.0.0 | `garment/materials.ts` | in the system fingerprint |
-| `GARMENT_RUN_VERSION` | 1.0.0 | `garment/run.ts` | checked on reuse |
-| `EQUIPMENT_VERSION` | 1.0.0 | `garment/equipment.ts` | checked on reuse |
+| `GARMENT_FIT_VERSION` | 1.1.0 | `garment/fit.ts` | in the system fingerprint; checked on reuse |
+| `GARMENT_MATERIALS_VERSION` | 1.1.0 | `garment/materials.ts` | in the system fingerprint |
+| `GARMENT_RUN_VERSION` | 1.1.0 | `garment/run.ts` | checked on reuse |
+| `EQUIPMENT_VERSION` | 1.1.0 | `garment/equipment.ts` | checked on reuse |
 | `FOOT_CONTACT_VERSION` | 1.0.0 | `foot-contact.ts` | in no fingerprint: the anchors it makes are joints of the world spec, which is |
 | `DRESSED_SCHEMA` | `fae.physics.dressed-poses/1` | `garment/dressed.ts` | checked when an export is read |
 
 The Part I input fingerprint contains the engine version (`inputFingerprint()` in
-`src/engines/physics/fingerprint.ts`). The step from 0.1.0 to 0.2.0 therefore gives every Part I world a new
-fingerprint: a world stored by 0.1.0 is simulated again. The garment fingerprint does not contain the engine version;
+`src/engines/physics/fingerprint.ts`). Every step of it (0.1.0 → 0.2.0 → 0.3.0) therefore gives every Part I world a new
+fingerprint: a world stored by an older engine is simulated again. The garment fingerprint does not contain the engine version;
 it contains the fit and material versions instead.
 
 ## Foot anchors and the Part I cache

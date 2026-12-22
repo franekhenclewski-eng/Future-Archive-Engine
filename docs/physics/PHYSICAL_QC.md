@@ -103,11 +103,11 @@ P13 (2 mm; `GARMENT_QC_THRESHOLDS.clothPenetrationM` = `QC_THRESHOLDS.clothPenet
 | G05 | skin through cloth (C5) | the internal Stage 2 `pokeThrough` checks after the fit | every item ≤ 2 % of its covered vertices beyond 2 mm | fail if any item is above; not-applicable when nothing is covered |
 | G06 | inner layer through outer (C5) | the internal Stage 2 layer checks (`<inner>.under.<outer>`) after the fit | every pair ≤ 2 % | fail if any pair is above; not-applicable when nothing is covered |
 | G07 | no C5 gate made worse | C5 checks that passed before the fit | all still pass | fail if one fails after |
-| G08 | vertex counts not increased | skin through cloth, skin inside, inner layer through outer: vertex counts before and after | no count rises | experimental when one rises: no accepted limit below the C5 gates |
+| G08 | counts not increased | skin through cloth and inner layer through outer (vertices), uncovered skin through cloth (crossing pairs), before and after | no count rises | experimental when one rises: no accepted limit below the C5 gates |
 | G09 | edge strain against the skinned garment | p95 and largest strain of the solved cloth against its skinned shape | — | always experimental when cloth was solved; not-applicable otherwise. P12 (5 %) measures strain against rest length in a simulation, a different quantity |
 | G10 | equipment penetration | deepest point of a seated part in cloth or skin | ≤ 2 mm (internal Stage 2 tolerance) | fail above; not-measured without seating; not-applicable without equipment |
 | G11 | equipment lift within its limit | lift each part needs | ≤ the part's `allowedMotion.maxLiftM` | fail when a part needs more; not-measured / not-applicable as G10 |
-| G12 | uncovered skin inside a garment | the internal Stage 2 report-only measure `contactInside`, before and after | none before and after | experimental when any: no internal Stage 2 gate (a hand at a hip can be resolved; a wrist inside a cuff opening is not penetration of the cloth) |
+| G12 | uncovered skin through a garment | `skinCrossing`: triangles of visible skin the garment does not cover that cross a triangle of the garment, before and after | none after | fail when any is left. `contactInside` is printed beside it for information: a wrist inside a cuff opening is not penetration of the cloth |
 | G13 | repeatable | state hashes of two solves of one input | identical | fail if different; not-measured when solved once |
 
 Tests (`tests/physics-garment.test.ts`, describe "garment QC"):
@@ -125,24 +125,22 @@ Tests (`tests/physics-garment.test.ts`, describe "garment QC"):
 | --- | --- | --- | --- | --- |
 | G01, G02, G03, G07, G13 | 35 each | 0 | 0 | 0 |
 | G04 | 22 | 0 | 13 | 0 |
-| G05 | 34 | 1 (e2e-03 `reach`, collar: 2.81 % → 2.25 % against 2 %) | 0 | 0 |
-| G06 | 34 | 1 (e2e-02 `sit`, inner layer through outer: 6.92 % → 2.07 % against 2 %) | 0 | 0 |
-| G08 | 12 | 0 | 23 | 0 |
+| G05, G06, G12 | 35 each | 0 | 0 | 0 |
+| G08 | 34 | 0 | 1 (e2e-03 `bind`, skin through cloth 0 → 1 vertex, 0.56 % against 2 %) | 0 |
 | G09 | 0 | 0 | 35 | 0 |
 | G10, G11 | 14 each | 0 | 0 | 21 each |
-| G12 | 0 | 0 | 35 | 0 |
 
-- Two poses fail. Both are remaining C5 failures, judged by the unchanged internal Stage 2 measurement
+- No check fails. As exported, 27 C5 checks fail, judged by the unchanged internal Stage 2 measurement
   ([BODY_GARMENT_COLLISION.md](BODY_GARMENT_COLLISION.md), [MULTI_LAYER_CLOTHING.md](MULTI_LAYER_CLOTHING.md)).
-  C5 remains an internal Stage 2 technical failure; not all internal Stage 2 quality gates pass.
-- The experimental counts are reports, not passes. G12 is experimental in all 35 poses: skin inside a garment is
-  reported with its depth, and the fit does not move skin. The cuff case on e2e-01 (hand skin inside the cuff
-  opening) is NOT claimed fixed: in `present` 10 vertices, 39.24 mm deepest as exported, and 11 vertices, 39.34 mm
-  after (`contact.before` / `contact.after`, `male_casualsuit02.contactInside`).
+  C5 remains an internal Stage 2 technical failure of the skinned garments; not all internal Stage 2 quality gates pass.
+- The experimental counts are reports, not passes: 13 poses hold cloth in a zone with no room for it (G04), and edge
+  strain has no accepted limit (G09).
+- The cuff on e2e-01 passes G12: 10 vertices of the hand and forearm lie behind the opening in `present` as exported and
+  11 after (`contact.before` / `contact.after`, `male_casualsuit02.contactInside`), and no triangle of them crosses the
+  cloth. Until engine 0.2.0 G12 only reported `contactInside`, as experimental.
 - Tests that read these values: `tests/physics-garment-regressions.test.ts`, "every pose converged and solved twice to
-  the same state (G13); nothing was skipped", "remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 %
-  — improved, still failing, G05 fails" and "remaining failure 2 (inner layer through outer): e2e-02 sit 6.92 % →
-  2.07 % against 2 % — still failing, G06 fails".
+  the same state (G13); nothing was skipped", "C5 gate checks failing: 27 as handed over, none after the fit" and "no
+  visible skin crosses a garment that does not cover it, in any pose: hands go through the openings (G12)".
 
 ## Foot checks F01–F03
 

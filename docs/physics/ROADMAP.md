@@ -66,7 +66,20 @@ Limits were not changed. C5 is still judged by the internal Stage 2 (global stag
 vertices per item per pose). The case-by-case table is in the
 [Part II section of the handover reconciliation](STAGE2_HANDOVER_RECONCILIATION.md#stage-iii-part-ii).
 
-**Left for later Parts.** From section 21 of the [implementation report](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work):
+**Closed in Part VI (engine 0.3.0).** The rows above are the record of Part II. Since then, with unchanged limits:
+
+- failing C5 gate checks after the fit: 0. The collar in `reach` is at 0.56 % and the `sit` layer at 1.24 %, limit
+  2 % (fit 1.1.0, [ADR-010](adr/ADR-010-garment-fit.md));
+- **Addendum T case 4** (cuff): the hand goes through the opening and crosses no cloth, in every pose of the five
+  characters (G12);
+- **Addendum T case 6** (e2e-02 collar) has its own test: no neck vertex is counted through either suit in any pose;
+- the frames of a motion are blended: g6 pop 7.02 mm;
+- `pullFraction` and the other contract fields that nothing read are removed; a hand-held part is held by the grasp of
+  the character and motion engines, and the physics engine gets no grasp of its own.
+
+Still open: no renderer draws the fitted garments; Addendum T case 3 belongs to C10.
+
+**Left for later Parts**, as Part II saw it. From section 21 of the [implementation report](PART2_IMPLEMENTATION_REPORT.md#21-deferred-work):
 
 | item | status | waits for |
 | --- | --- | --- |
@@ -117,9 +130,9 @@ The plan below is kept as written.
 - **Physics blending** of animation: an active ragdoll driven by clip targets, built on the force-based motors of
   Part I.
 - **From Part II:**
-  - temporal coherence of the garment fit (warm start or filter);
-  - foot release on a pulling force (`pullFraction`);
-  - the hand-held attachment regions, which are an interface only today;
+  - temporal coherence of the garment fit (done in Part VI: a blend over the frames of a motion);
+  - foot release on a pulling force (the reserved field `pullFraction` was removed in Part VI: nothing read it);
+  - the hand-held attachment regions (decided in Part VI: the grasp of the character and motion engines holds them);
   - foot anchors on walking and running ragdolls.
 
 ## Part V — Face and hair (S3-7, S3-8)
