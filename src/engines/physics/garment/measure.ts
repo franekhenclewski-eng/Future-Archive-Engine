@@ -10,11 +10,15 @@
  *   point's normal. It is stricter where the skin has left its own patch of cloth and does not count a vertex only
  *   because another sheet of the same garment came nearer. Reported beside C5, never instead of it;
  * - `layerPoke` — an inner garment's vertices outside the garment over it by more than the tolerance;
- * - `contactInside` — visible skin this garment does not cover that lies inside it (a hand resting on a hip, skin
- *   beyond a cuff inside the sleeve), more than the tolerance and less than 4 cm deep, over the garment surface;
+ * - `skinCrossing` — visible skin this garment does not cover that crosses it: pairs of a skin triangle and a cloth
+ *   triangle that pass through each other. Skin that goes through an opening of the garment (a hand out of a cuff)
+ *   crosses nothing, so any pair is a defect;
+ * - `contactInside` — visible skin this garment does not cover on the inner side of its nearest face, more than the
+ *   tolerance and less than 4 cm from it, over the garment surface. Information, not a defect: skin behind an opening
+ *   (the wrist in a cuff) has that sign too, however far it is from the cloth;
  * - equipment `penetrating` — vertices of a rigid part inside the skin or a garment by more than the tolerance.
  */
-import { MeshBvh, triNormal, type TriMesh } from './mesh.js';
+import { MeshBvh, crossingTriangles, triNormal, type TriMesh } from './mesh.js';
 import { bodyMesh, toMesh, type DressedPoses } from './dressed.js';
 
 const REACH = 0.04;
@@ -33,6 +37,8 @@ export interface ItemContact {
   ownCover: PokeResult;
   layerPoke: Record<string, { vertices: number; covered: number; maxMm: number; which: number[] }>;
   contactInside: PokeResult & { p90Mm: number };
+  /** `pairs` counts the crossings, `regions` them by the bone of the skin, `which` names them: [body triangle, garment triangle] */
+  skinCrossing: { pairs: number; regions: Record<string, number>; which: Array<[number, number]> };
 }
 
 export interface PoseContact {
@@ -104,6 +110,7 @@ export function measurePose(d: DressedPoses, pose: string, o: PoseOverride = {})
     meshes[id] = { positions: itemPos(id), tris: Uint32Array.from(d.items[id].tris.flat()) };
     bvhs[id] = new MeshBvh(meshes[id]);
   }
+  const skin = new MeshBvh(bodyMesh(d, pose));
   const out: PoseContact = { pose, items: {}, equipment: {} };
   for (const [id, it] of Object.entries(d.items)) {
     const bvh = bvhs[id];
@@ -169,6 +176,9 @@ export function measurePose(d: DressedPoses, pose: string, o: PoseOverride = {})
       }
     }
     depths.sort((a, b) => a - b);
+    // visible skin this garment does not cover, through it
+    const bare = (t: number) => d.body.tris[t].every((v) => d.body.visible[v] && !coverSet.has(v));
+    const cross = crossingTriangles(skin, bvh, bare);
     out.items[id] = {
       covered: cov.length,
       pokeThrough: { vertices: poke.length, maxMm: mm(pokeMax), regions: regionsOf(d, poke), which: poke },
@@ -181,11 +191,19 @@ export function measurePose(d: DressedPoses, pose: string, o: PoseOverride = {})
         regions: regionsOf(d, ins),
         which: ins,
       },
+      skinCrossing: {
+        pairs: cross.length,
+        regions: regionsOf(
+          d,
+          cross.map(([t]) => d.body.tris[t][0]),
+        ),
+        which: cross,
+      },
     };
   }
   // equipment against the skin and every garment
   if (Object.keys(d.equipment).length) {
-    const layers: [string, MeshBvh][] = [['body', new MeshBvh(bodyMesh(d, pose))], ...Object.keys(d.items).map((id) => [id, bvhs[id]] as [string, MeshBvh])];
+    const layers: [string, MeshBvh][] = [['body', skin], ...Object.keys(d.items).map((id) => [id, bvhs[id]] as [string, MeshBvh])];
     for (const [eid, e] of Object.entries(d.equipment)) {
       const EV = o.equipment?.[eid] ?? Float64Array.from(e.positions[pose]);
       const row: Record<string, { vertices: number; maxMm: number }> = {};

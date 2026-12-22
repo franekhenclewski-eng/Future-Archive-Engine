@@ -1259,7 +1259,7 @@
       "stages": [
         "III"
       ],
-      "contract": "1.1.0",
+      "contract": "2.0.0",
       "required": false,
       "dependsOn": {
         "character": "^1.5.0"
@@ -1302,7 +1302,7 @@
       "dependsOn": {
         "character": "^1.5.0",
         "deformation": "^1.0.0",
-        "physics": "^1.0.0"
+        "physics": "^2.0.0"
       },
       "activation": {
         "switch": "run-mode",
@@ -1325,7 +1325,7 @@
         "character": "^1.5.0",
         "deformation": "^1.2.0",
         "motion": "^1.0.0",
-        "physics": "^1.0.0"
+        "physics": "^2.0.0"
       },
       "activation": {
         "switch": "run-mode",
@@ -2126,21 +2126,13 @@
       "crossesLanguage": false
     },
     {
-      "id": "fae.physics.garment/1",
+      "id": "fae.physics.garment/2",
       "kind": "contract",
       "owner": "engines/physics",
       "writers": [],
       "readers": [
         "engines/physics"
       ],
-      "crossesLanguage": false
-    },
-    {
-      "id": "fae.physics.world/1",
-      "kind": "prose",
-      "owner": null,
-      "writers": [],
-      "readers": [],
       "crossesLanguage": false
     },
     {

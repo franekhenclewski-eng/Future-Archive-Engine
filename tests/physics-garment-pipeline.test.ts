@@ -106,7 +106,7 @@ describe('run modes', () => {
   });
 
   it('the manifest says what Part II added and that it is opt-in', () => {
-    expect(manifest.version).toBe('0.2.0');
+    expect(manifest.version).toBe('0.3.0');
     expect(manifest.required).toBe(false);
     expect(manifest.config.join(' ')).toContain(GARMENT_MODE_ENV);
   });
@@ -224,6 +224,76 @@ describe('result cache', () => {
     expect(runDressed(d, { mode: validation, root, poses: ['bulge'] })!.poses[0].reused).toBe(false);
     // cache off: solved every time, still written
     expect(runDressed(d, { mode: validation, root, poses: ['bulge'], cache: false })!.poses[0].reused).toBe(false);
+  });
+});
+
+describe('the frames of a motion', () => {
+  // the skin under a shirt that does not move swells from one frame to the next: the fit of each frame alone jumps
+  const tubes = syntheticDressed({ layers: false, arm: false });
+  const film = (...through: string[]): DressedPoses => {
+    const of = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(through.map((name, i) => [`f${i}`, p[name]])) });
+    return {
+      ...tubes,
+      poses: through.map((_, i) => `f${i}`),
+      body: { ...tubes.body, positions: of(tubes.body.positions) },
+      items: { shirt: { ...tubes.items.shirt, positions: of(tubes.items.shirt.positions) } },
+    };
+  };
+  const pop = (m: DressedPoses, sequence: boolean) => runBenchCase({ id: 'm', title: 'm', inputs: [{ d: m, options: { sequence } }], sequence: true }, tmp()).report.popM!;
+  const run = (m: DressedPoses, o: Partial<Parameters<typeof runDressed>[1]> = {}) => runDressed(m, { mode: validation, root: tmp(), sequence: true, ...o })!.poses;
+
+  it('are blended: a jump takes three steps of at most two thirds, a pop of one frame is halved', () => {
+    const jump = film('still', 'still', 'still', 'bulge', 'bulge', 'bulge');
+    const alone = pop(jump, false);
+    expect(alone).toBeGreaterThan(0.003);
+    expect(pop(jump, true) / alone).toBeCloseTo(2 / 3, 6);
+    expect(pop(film('still', 'still', 'bulge', 'still', 'still'), true) / alone).toBeCloseTo(1 / 2, 6);
+  });
+
+  it('keep the solution of the frame alone where nothing changes, and are measured on the blend where it does', () => {
+    const frames = run(film('still', 'still', 'still', 'bulge', 'bulge', 'bulge'));
+    const [still, bulge] = runDressed(tubes, { mode: validation, root: tmp(), poses: ['still', 'bulge'] })!.poses;
+    const shirt = (p: (typeof frames)[number]) => p.result.garments.shirt.positions;
+    for (const i of [0, 1]) expect(shirt(frames[i])).toEqual(shirt(still));
+    for (const i of [4, 5]) expect(shirt(frames[i])).toEqual(shirt(bulge));
+    // the frame of the jump has its own skin and a sixth less of the correction: the depth that leaves is reported
+    expect(bulge.result.stats.garments.shirt.maxDepthAfterM).toBeLessThan(1e-7);
+    const own = bulge.result.stats.garments.shirt.maxDisplacementM;
+    expect(frames[3].result.stats.garments.shirt.maxDisplacementM).toBeCloseTo((own * 5) / 6, 6);
+    const left = frames[3].result.stats.garments.shirt.maxDepthAfterM;
+    expect(left).toBeGreaterThan(1e-5);
+    expect(left).toBeLessThan(own / 6);
+    expect(frames[3].result.blend).toEqual([
+      { pose: 'f2', weight: expect.closeTo(1 / 6, 12) },
+      { pose: 'f3', weight: expect.closeTo(2 / 3, 12) },
+      { pose: 'f4', weight: expect.closeTo(1 / 6, 12) },
+    ]);
+    expect(still.result).not.toHaveProperty('blend');
+  });
+
+  it('do not depend on which frames are asked for, and are stored under the frames that decide them', () => {
+    const through = ['still', 'still', 'bulge', 'still', 'still'];
+    const whole = run(film(...through), { repeat: true });
+    for (const p of whole) expect(p.result.qc.find((q) => q.id === 'G13')!.status, p.result.pose).toBe('pass');
+    const [last, third] = run(film(...through), { poses: ['f4', 'f2'] });
+    for (const [a, b] of [
+      [last, whole[4]],
+      [third, whole[2]],
+    ]) {
+      expect(a.result.stateHash).toBe(b.result.stateHash);
+      expect(a.result.fingerprint).toBe(b.result.fingerprint);
+    }
+    // frame 1 of another motion with the same pose there: another result where a neighbour differs, the same where none does
+    const other = run(film('still', 'still', 'still', 'still', 'still'));
+    expect(other[1].result.fingerprint).not.toBe(whole[1].result.fingerprint);
+    expect(other[1].result.stateHash).not.toBe(whole[1].result.stateHash);
+    expect(other[0].result.fingerprint).toBe(whole[0].result.fingerprint);
+    // and a frame of a motion is never taken for the pose alone
+    expect(runDressed(film(...through), { mode: validation, root: tmp(), poses: ['f2'] })!.poses[0].result.fingerprint).not.toBe(whole[2].result.fingerprint);
+    const root = tmp();
+    run(film(...through), { root });
+    expect(run(film(...through), { root }).map((p) => p.reused)).toEqual(through.map(() => true));
+    expect(run(film('still', 'still', 'bulge', 'bulge', 'still'), { root }).map((p) => p.reused)).toEqual([true, true, false, false, false]);
   });
 });
 

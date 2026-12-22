@@ -231,7 +231,7 @@
       }
     },
     "physics": {
-      "contract": "1.1.0",
+      "contract": "2.0.0",
       "entries": {
         "src/engines/physics/index.ts": [
           "ATTACHMENT_REGIONS",
@@ -291,7 +291,9 @@
           "FitGarment",
           "FitGarmentStats",
           "FitInput",
+          "FitMotion",
           "FitOptions",
+          "FitPose",
           "FitResult",
           "FitStats",
           "Foot",
@@ -317,6 +319,7 @@
           "GARMENT_QC_THRESHOLDS",
           "GARMENT_RESULT_SCHEMA",
           "GARMENT_RUN_VERSION",
+          "GarmentCover",
           "GarmentFingerprintInput",
           "GarmentFit",
           "GarmentInput",
@@ -379,6 +382,8 @@
           "PoseRun",
           "PoseSolve",
           "PositionsByItem",
+          "ProjectionOptions",
+          "ProjectionStats",
           "QC_THRESHOLDS",
           "QcCheck",
           "QcOptions",
@@ -450,6 +455,7 @@
           "contactTable",
           "convexHull",
           "cross",
+          "crossingTriangles",
           "deg",
           "dist",
           "dot",

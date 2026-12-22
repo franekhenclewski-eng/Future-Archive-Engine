@@ -26,18 +26,20 @@
  * dynamic cloth of Stage III Part I (global stage 4; the Rapier adapter), not here. The fabric enters here through its thickness and through
  * how far a correction spreads (stiffer in bending: further). Why this formulation: docs/physics/adr/ADR-010-garment-fit.md.
  */
+import { blendKeys, keySupport, type KeyRange } from '../../../core/key-blend.js';
 import { BODY_REGIONS, regionParams, type BodyCollisionSpec, type BodyRegion, type ContactDiagnostic, type LayerRelation, type RegionParams } from './contracts.js';
 import { BodySurface } from './body-surface.js';
 import type { GarmentMaterial } from './materials.js';
 import { MeshBvh, meshEdges } from './mesh.js';
+import { DEFAULT_PROJECTION, projectGarments, type GarmentCover, type ProjectionOptions, type ProjectionStats } from './project.js';
 import { sideName, type BodyRegionMap } from './regions.js';
 
-export const GARMENT_FIT_VERSION = '1.0.0';
+export const GARMENT_FIT_VERSION = '1.1.0';
 
 export interface FitGarment {
   id: string;
-  /** cloth is solved; rigid and kinematic garments (shoes, a helmet) stay on their skinned positions and are obstacles */
-  simulation: 'cloth' | 'rigid' | 'kinematic';
+  /** cloth is solved; rigid garments (shoes, a helmet) stay on their skinned positions and are obstacles */
+  simulation: 'cloth' | 'rigid';
   material: GarmentMaterial;
   tris: Uint32Array;
   /** positions in the reference (bind) pose */
@@ -46,6 +48,8 @@ export interface FitGarment {
   maxDistanceM: number;
   /** particles that stay on their skinned position */
   pinned?: ArrayLike<number>;
+  /** what the garment covers in the bind pose: with it, what a height cannot clear is corrected after the solve (project.ts) */
+  cover?: GarmentCover;
 }
 
 export interface FitBody {
@@ -109,6 +113,8 @@ export interface FitOptions {
    * nearest point is, so a vertex just past a hem counts too; 3 mm is one and a half times the C5 tolerance.
    */
   edgeReach: number;
+  /** the last step, for garments that say what they cover (project.ts) */
+  projection: ProjectionOptions;
   /** what to solve (diagnosis and tests) */
   enable: { body: boolean; gaps: boolean; layers: boolean; faces: boolean; equipment: boolean };
 }
@@ -129,8 +135,14 @@ export const DEFAULT_FIT_OPTIONS: FitOptions = {
   pokeReach: 0.015,
   layerPokeReach: 0.006,
   edgeReach: 0.003,
+  projection: DEFAULT_PROJECTION,
   enable: { body: true, gaps: true, layers: true, faces: true, equipment: true },
 };
+
+/** The options of a solve with the defaults filled in: what the solve uses and what its fingerprint names. */
+export function fitOptions(o: Partial<FitOptions> = {}): FitOptions {
+  return { ...DEFAULT_FIT_OPTIONS, ...o, projection: { ...DEFAULT_FIT_OPTIONS.projection, ...o.projection }, enable: { ...DEFAULT_FIT_OPTIONS.enable, ...o.enable } };
+}
 
 export interface FitInput {
   body: FitBody;
@@ -190,7 +202,21 @@ export interface FitStats {
   contacts: number;
   /** how far each cloth-under part would have to be lifted for the cloth under it to fit, m */
   equipmentLiftM: Record<string, number>;
+  /** the last step (project.ts); absent when it is switched off or no garment says what it covers */
+  projection?: ProjectionStats;
   ms: number;
+}
+
+/** What a solve is given for one pose: the skinned positions of the body and of every garment, and the worn rigid parts. */
+export interface FitPose {
+  body: ArrayLike<number>;
+  targets: Record<string, ArrayLike<number>>;
+  colliders?: FitCollider[];
+}
+
+/** The consecutive film frames of one whole motion (a shot), whichever of them are asked for. */
+export interface FitMotion extends KeyRange {
+  at(frame: number): FitPose;
 }
 
 export interface FitResult {
@@ -210,6 +236,8 @@ const F_FACE = 16;
 const F_EQUIP = 32;
 const F_MAXD = 64;
 const F_DEEP = 128;
+/** pressed down by a corner of a part (partFaces): moved by equipment like F_EQUIP, but free in the last step */
+const F_PRESSED = 256;
 
 interface Cloth {
   g: FitGarment;
@@ -243,7 +271,7 @@ interface Cloth {
   lo: Float64Array;
   hi: Float64Array;
   delta: Float64Array;
-  flags: Uint8Array;
+  flags: Uint16Array;
   /** the particle's height when the coarse-face corrections of the current phase began, and its ray-given bound */
   faceRef: Float64Array;
   loBase: Float64Array;
@@ -262,6 +290,28 @@ interface Cloth {
   lastCorrection: number;
 }
 
+/** A garment as a solve left it, kept while the solver goes on to the next pose. */
+const copy = (c: Cloth): Cloth => ({
+  ...c,
+  target: c.target.slice(),
+  x: c.x.slice(),
+  framed: c.framed.slice(),
+  n: c.n.slice(),
+  h0: c.h0.slice(),
+  footVertex: c.footVertex.slice(),
+  off: c.off.slice(),
+  gap: c.gap.slice(),
+  flags: c.flags.slice(),
+});
+
+/** What the solve of one pose leaves behind: enough to report it, and to blend it with the frames beside it. */
+interface Solved {
+  cloths: Cloth[];
+  lift: Record<string, number>;
+  projection?: ProjectionStats;
+  ms: number;
+}
+
 export class GarmentFit {
   readonly options: FitOptions;
   private body: BodySurface;
@@ -269,6 +319,8 @@ export class GarmentFit {
   private regionOfVertex: ArrayLike<number> | null;
   private sideOfVertex: ArrayLike<number> | null;
   private visible: Uint8Array;
+  /** the visible skin that garments collide with: not the regions that the body contract masks */
+  private contactSkin: Uint8Array;
   private params: RegionParams[];
   private defaults: RegionParams;
   private cloths: Cloth[] = [];
@@ -277,7 +329,7 @@ export class GarmentFit {
   private order: Cloth[];
 
   constructor(input: FitInput) {
-    this.options = { ...DEFAULT_FIT_OPTIONS, ...input.options, enable: { ...DEFAULT_FIT_OPTIONS.enable, ...input.options?.enable } };
+    this.options = fitOptions(input.options);
     // the body's collision contract says how far another body part is looked for along a particle's line of travel
     // and whether it is looked for at all; explicit options (diagnosis and tests) come first
     if (input.options?.gapReach === undefined) this.options.gapReach = input.collision.marginM;
@@ -291,6 +343,7 @@ export class GarmentFit {
     if (input.body.visible) for (let v = 0; v < nb; v++) this.visible[v] = input.body.visible[v] ? 1 : 0;
     this.params = BODY_REGIONS.map((r) => regionParams(input.collision, r));
     this.defaults = input.collision.defaults;
+    this.contactSkin = this.visible.map((on, v) => (on && this.options.enable.body && this.paramsOf(v).enabled ? 1 : 0));
     this.relations = input.relations.filter((r) => r.collide);
     input.garments.forEach((g, index) => {
       const c = this.build(g, index);
@@ -393,7 +446,7 @@ export class GarmentFit {
       lo: new Float64Array(nv),
       hi: new Float64Array(nv),
       delta: new Float64Array(nv),
-      flags: new Uint8Array(nv),
+      flags: new Uint16Array(nv),
       pending: 0,
       lastCorrection: 0,
       faceRef: new Float64Array(nv),
@@ -423,6 +476,11 @@ export class GarmentFit {
   }
 
   /* ---------------------------------------------------------------- frames and bounds */
+
+  /** what the body contract says of the region a body vertex belongs to */
+  private paramsOf(v: number): RegionParams {
+    return this.regionOfVertex ? this.params[this.regionOfVertex[v]] : this.defaults;
+  }
 
   private own(c: Cloth, i: number, bv: number): boolean {
     const B = this.bodyBind,
@@ -499,7 +557,7 @@ export class GarmentFit {
       c.n[i * 3 + 2] = nz;
       c.h0[i] = q.signed;
       c.footVertex[i] = bv;
-      const p = this.regionOfVertex ? this.params[this.regionOfVertex[bv]] : this.defaults;
+      const p = this.paramsOf(bv);
       const off = p.skinOffsetM + ht + (this.visible[bv] ? p.renderSeparationM : 0);
       c.off[i] = off;
       if (!c.solved || c.pinned[i] || !o.enable.body || !p.enabled) continue;
@@ -590,6 +648,18 @@ export class GarmentFit {
     let to = c.h0[i] + c.delta[i] + by;
     if (to > top) to = top;
     return this.raise(c, i, to, F_FACE);
+  }
+
+  /** The other way: lower a particle's upper bound by `by` from where the particle is, but never below its lower bound or its contact offset. */
+  private lowerFace(c: Cloth, i: number, by: number): boolean {
+    if (c.flags[i] & (F_CONFINED | F_OVERLAP)) return false;
+    const h = c.h0[i] + c.delta[i];
+    const to = Math.max(h - by, c.lo[i], c.off[i]);
+    if (to >= c.hi[i] - CORRECTION_TOL) return false;
+    const moved = Math.min(c.hi[i], h) - to;
+    if (moved > c.pending) c.pending = moved;
+    c.hi[i] = to;
+    return true;
   }
 
   private gapOf(inner: Cloth, outer: Cloth, rel: LayerRelation): number {
@@ -728,7 +798,7 @@ export class GarmentFit {
     let any = false;
     for (let j = 0; j < c.skinNear.length; j++) {
       const v = c.skinNear[j];
-      const p = this.regionOfVertex ? this.params[this.regionOfVertex[v]] : this.defaults;
+      const p = this.paramsOf(v);
       if (!p.enabled) continue;
       const sx = P[v * 3],
         sy = P[v * 3 + 1],
@@ -769,15 +839,16 @@ export class GarmentFit {
   }
 
   /**
-   * The same for a rigid part the garment passes over: a corner of the part can stand through a face whose particles
-   * are all over the part or beside it. Raise the face's particles until the corner is under it by the clearance.
+   * The same for a worn rigid part: a corner of it can stand through a face whose particles are all beside the part.
+   * Where the garment passes over the part, raise the face's particles until the corner is under it by the clearance;
+   * where the part is worn over the garment, lower them until the corner is over it, as far as the body leaves room.
    */
   private partFaces(c: Cloth): boolean {
     const T = c.g.tris;
     const ht = c.g.material.thicknessM / 2;
     let any = false;
     for (const col of this.covered) {
-      if (col.under.includes(c.g.id)) continue;
+      const up = col.under.includes(c.g.id) ? -1 : 1;
       const P = col.positions;
       for (let v = 0; v < P.length; v += 3) {
         const q = c.bvh.nearest(P[v], P[v + 1], P[v + 2], this.options.pokeReach, (t) => c.framed[T[t * 3]] === 1);
@@ -795,13 +866,14 @@ export class GarmentFit {
         const nl = Math.hypot(nx, ny, nz);
         if (nl < 1e-9) continue;
         const hf = ((q.point[0] - P[v]) * nx + (q.point[1] - P[v + 1]) * ny + (q.point[2] - P[v + 2]) * nz) / nl;
-        const deficit = col.clearanceM + ht - hf;
+        const deficit = col.clearanceM + ht - up * hf;
         if (deficit <= CORRECTION_TOL) continue;
         let share = 0;
         const can = [false, false, false];
         for (let k = 0; k < 3; k++) {
           const i = T[q.tri * 3 + k];
-          if (!c.framed[i] || c.pinned[i] || c.hi[i] - (c.h0[i] + c.delta[i]) <= CORRECTION_TOL) continue;
+          const h = c.h0[i] + c.delta[i];
+          if (!c.framed[i] || c.pinned[i] || !((up > 0 ? c.hi[i] - h : h - Math.max(c.lo[i], c.off[i])) > CORRECTION_TOL)) continue;
           can[k] = true;
           share += q.bary[k];
         }
@@ -809,79 +881,11 @@ export class GarmentFit {
         const by = deficit / Math.max(share, 0.25);
         for (let k = 0; k < 3; k++) {
           const i = T[q.tri * 3 + k];
-          if (can[k] && this.raiseFace(c, i, by, this.options.pokeReach)) {
-            c.flags[i] |= F_EQUIP;
-            any = true;
-          }
+          if (!can[k] || !(up > 0 ? this.raiseFace(c, i, by, this.options.pokeReach) : this.lowerFace(c, i, by))) continue;
+          // a lowered particle is not held in the last step: where its face now cuts the skin beside the part, the skin comes first
+          c.flags[i] |= up > 0 ? F_EQUIP : F_PRESSED;
+          any = true;
         }
-      }
-    }
-    return any;
-  }
-
-  /**
-   * The same coarseness the other way round: a face of the cloth on one body part can straddle visible skin of the
-   * part facing it (the side of a jacket and the arm beside it) although each of its particles keeps its share of
-   * the gap. That skin must stay outside such a face, and further from it than from the cloth that covers it: lower
-   * the face's particles by what is missing, down to their own skin's offset.
-   */
-  private facingFaces(c: Cloth): boolean {
-    const P = this.body.mesh.positions;
-    const N = this.body.vertexNormals;
-    const ht = c.g.material.thicknessM / 2;
-    let any = false;
-    for (let j = 0; j < c.skinNear.length; j++) {
-      const v = c.skinNear[j];
-      const p = this.regionOfVertex ? this.params[this.regionOfVertex[v]] : this.defaults;
-      if (!p.enabled) continue;
-      if (this.clearFacing(c, P[v * 3], P[v * 3 + 1], P[v * 3 + 2], N[v * 3], N[v * 3 + 1], N[v * 3 + 2], p.skinOffsetM + ht)) any = true;
-    }
-    return any;
-  }
-
-  /**
-   * A point of visible skin with its normal, and the sheet of this garment that faces it: the point must be outside
-   * that sheet by `clear`, and by more than it is from the sheet that covers it.
-   */
-  private clearFacing(c: Cloth, sx: number, sy: number, sz: number, nx: number, ny: number, nz: number, clear: number): boolean {
-    const T = c.g.tris;
-    const way = (t: number) => {
-      const i = T[t * 3];
-      return c.framed[i] ? c.n[i * 3] * nx + c.n[i * 3 + 1] * ny + c.n[i * 3 + 2] * nz : 0;
-    };
-    const qf = c.bvh.nearest(sx, sy, sz, this.options.pokeReach, (t) => way(t) < -0.2);
-    if (!qf || qf.lateral > this.options.edgeReach) return false;
-    const qo = c.bvh.nearest(sx, sy, sz, 2 * this.options.pokeReach, (t) => way(t) > 0.2);
-    const need = qo ? Math.max(clear, qo.distance + 0.001) : clear;
-    // how far the point is outside the facing sheet, along the way that sheet's own skin faces
-    let fx = 0,
-      fy = 0,
-      fz = 0;
-    for (let k = 0; k < 3; k++) {
-      const i = T[qf.tri * 3 + k];
-      fx += c.n[i * 3];
-      fy += c.n[i * 3 + 1];
-      fz += c.n[i * 3 + 2];
-    }
-    const fl = Math.hypot(fx, fy, fz);
-    if (fl < 1e-9) return false;
-    const s = ((sx - qf.point[0]) * fx + (sy - qf.point[1]) * fy + (sz - qf.point[2]) * fz) / fl;
-    const excess = need - s;
-    if (excess <= CORRECTION_TOL) return false;
-    let any = false;
-    for (let k = 0; k < 3; k++) {
-      const i = T[qf.tri * 3 + k];
-      if (!c.framed[i] || c.pinned[i] || c.flags[i] & (F_CONFINED | F_OVERLAP)) continue;
-      // never below the particle's lower bound (bounds only tighten: lower ones rise, upper ones fall, so the
-      // corrections end); a particle the body does not bound is left alone
-      if (!Number.isFinite(c.lo[i])) continue;
-      const to = Math.max(c.h0[i] + c.delta[i] - excess, c.lo[i]);
-      if (to < c.hi[i] - CORRECTION_TOL) {
-        const cut = Math.min(c.hi[i], c.h0[i] + c.delta[i]) - to;
-        if (cut > c.pending) c.pending = cut;
-        c.hi[i] = to;
-        c.flags[i] |= F_GAP;
-        any = true;
       }
     }
     return any;
@@ -901,7 +905,7 @@ export class GarmentFit {
         const ox = c.foot[i * 3],
           oy = c.foot[i * 3 + 1],
           oz = c.foot[i * 3 + 2];
-        let first = -1,
+        let first = Infinity,
           last = -1,
           from = 0;
         for (let guard = 0; guard < 8 && from < reach; guard++) {
@@ -909,14 +913,15 @@ export class GarmentFit {
           const hit = bvh.raycast(ox + nx * from, oy + ny * from, oz + nz * from, nx * l, ny * l, nz * l);
           if (!hit) break;
           from += hit.t * l;
-          if (first < 0) {
-            // leaving the part at the first crossing: the part reaches into the skin here, it starts at the skin
-            first = nx * hit.normal[0] + ny * hit.normal[1] + nz * hit.normal[2] > 0 ? 0 : from;
+          if (first === Infinity) {
+            first = from;
+            // leaving the part at the first crossing: the part reaches into the skin here, it starts below it
+            if (nx * hit.normal[0] + ny * hit.normal[1] + nz * hit.normal[2] > 0) first = -(bvh.raycast(ox, oy, oz, -nx * reach, -ny * reach, -nz * reach)?.t ?? 0) * reach;
           }
           last = from;
           from += 1e-6;
         }
-        if (first < 0) continue;
+        if (first === Infinity) continue;
         if (!col.under.includes(c.g.id)) {
           this.raise(c, i, last + col.clearanceM + ht, F_EQUIP);
         } else {
@@ -1012,7 +1017,6 @@ export class GarmentFit {
       let any = false;
       if (o.enable.faces && o.enable.body) {
         if (this.skinFaces(c)) any = true;
-        if (o.enable.gaps && this.facingFaces(c)) any = true;
       }
       if (o.enable.faces && o.enable.equipment && this.covered.length && this.partFaces(c)) any = true;
       return any;
@@ -1069,6 +1073,51 @@ export class GarmentFit {
    * garment in that pose; `colliders` the rigid parts worn in it.
    */
   solve(bodyPose: ArrayLike<number>, targets: Record<string, ArrayLike<number>>, colliders: FitCollider[] = []): FitResult {
+    return this.result(this.run(bodyPose, targets, colliders));
+  }
+
+  /**
+   * The solver of a motion: the result of a frame of it. Every frame is solved alone, and two close poses can have
+   * solutions that are far apart (a fold that the arm pushes out or lets go), which shows as a pop. So the solutions
+   * are the keys of the blend in time (core/key-blend.ts): what is blended is how far each particle was moved from its
+   * skinned position, and the frame gets the blend on its own skinned positions. The result depends on the motion and
+   * the frame alone, not on the frames asked for before. What a key guarantees has to be measured again on the blend:
+   * the depths, displacements and strains of the result are those of the blend; the sweeps, rounds and the statistics
+   * of the last step are those of the frame's own solve, and it has converged when every key used has.
+   */
+  motion(m: FitMotion): (frame: number) => FitResult {
+    const kept = new Map<number, Solved>();
+    return (frame) => {
+      const t0 = performance.now();
+      if (!Number.isInteger(frame) || frame < m.first || frame > m.last) throw new Error(`garment fit: the motion has the frames ${m.first}..${m.last}, not ${frame}`);
+      const frames = keySupport(m, frame).map((k) => k.frame);
+      for (const f of kept.keys()) if (!frames.includes(f)) kept.delete(f);
+      for (const f of frames) {
+        if (kept.has(f)) continue;
+        const pose = m.at(f);
+        const r = this.run(pose.body, pose.targets, pose.colliders);
+        kept.set(f, { ...r, cloths: r.cloths.map(copy) });
+      }
+      const own = kept.get(frame)!;
+      const blend = (of: (s: Solved) => Float64Array) => blendKeys({ first: m.first, last: m.last, at: (f) => of(kept.get(f)!) }, frame);
+      const cloths = own.cloths.map((c, i) => {
+        const moved = (s: Solved) => s.cloths[i].x.map((v, k) => v - s.cloths[i].target[k]);
+        const alone = moved(own);
+        return {
+          ...c,
+          // a coordinate that all keys move alike keeps the frame's own solution to the bit
+          x: blend(moved).map((v, k) => (v === alone[k] ? c.x[k] : c.target[k] + v)),
+          converged: frames.every((f) => kept.get(f)!.cloths[i].converged),
+          settled: frames.every((f) => kept.get(f)!.cloths[i].settled),
+        };
+      });
+      const parts = [...new Set(frames.flatMap((f) => Object.keys(kept.get(f)!.lift)))].sort();
+      const lift = blend((s) => Float64Array.from(parts, (id) => s.lift[id] ?? 0));
+      return this.result({ ...own, cloths, lift: Object.fromEntries(parts.map((id, i) => [id, lift[i]])), ms: performance.now() - t0 });
+    };
+  }
+
+  private run(bodyPose: ArrayLike<number>, targets: Record<string, ArrayLike<number>>, colliders: FitCollider[] = []): Solved {
     const t0 = performance.now();
     const o = this.options;
     this.body.update(bodyPose);
@@ -1116,10 +1165,51 @@ export class GarmentFit {
         ceilings();
       }
     }
-    return this.result(lift, performance.now() - t0);
+    const projection = this.project();
+    return { cloths: this.cloths, lift, projection, ms: performance.now() - t0 };
   }
 
-  private result(lift: Record<string, number>, ms: number): FitResult {
+  /** What the projection may correct of what a garment covers: only contacts that the contracts and the options leave on. */
+  private contactCover(c: Cloth): GarmentCover | undefined {
+    if (!c.g.cover) return undefined;
+    const garments: Record<string, number[]> = {};
+    for (const r of this.options.enable.layers ? this.relations : []) {
+      const under = r.outer === c.g.id ? c.g.cover.garments?.[r.inner] : undefined;
+      if (under) garments[r.inner] = Array.from(under).filter((v) => this.regionOk(r, this.byId.get(r.inner)!, v));
+    }
+    return { skin: c.g.cover.skin, garments };
+  }
+
+  /** The last step: what a height cannot clear (project.ts). Particles that a rigid part holds keep their place. */
+  private project(): ProjectionStats | undefined {
+    if (this.options.projection.rounds <= 0 || !this.order.some((c) => c.solved && c.g.cover)) return undefined;
+    return projectGarments(
+      this.order.map((c) => ({
+        id: c.g.id,
+        solved: c.solved,
+        tris: c.g.tris,
+        x: c.x,
+        bvh: c.bvh,
+        target: c.target,
+        maxDistanceM: c.g.maxDistanceM,
+        nbStart: c.nbStart,
+        nb: c.nb,
+        nbW: c.nbW,
+        kappa: c.kappa,
+        held: c.flags.map((f, i) => (c.pinned[i] || f & F_EQUIP ? 1 : 0)),
+        framed: c.framed,
+        n: c.n,
+        h0: c.h0,
+        off: c.off,
+        cover: this.contactCover(c),
+      })),
+      this.body,
+      this.contactSkin,
+      this.options.projection,
+    );
+  }
+
+  private result({ cloths, lift, projection, ms }: Solved): FitResult {
     const positions: Record<string, Float64Array> = {};
     const garments: Record<string, FitGarmentStats> = {};
     const diagnostics: ContactDiagnostic[] = [];
@@ -1127,7 +1217,7 @@ export class GarmentFit {
       sweeps = 0,
       particles = 0,
       contacts = 0;
-    for (const c of this.cloths) {
+    for (const c of cloths) {
       positions[c.g.id] = Float64Array.from(c.x);
       const s: FitGarmentStats = {
         particles: c.nv,
@@ -1162,10 +1252,15 @@ export class GarmentFit {
         s.framed++;
         const f = c.flags[i];
         const before = c.off[i] - c.h0[i];
-        const d = c.solved ? c.delta[i] : 0;
+        // the height above the own skin, and how far the particle is from its skinned position: the last step also
+        // moves particles sideways
+        const mx = c.x[i * 3] - c.target[i * 3],
+          my = c.x[i * 3 + 1] - c.target[i * 3 + 1],
+          mz = c.x[i * 3 + 2] - c.target[i * 3 + 2];
+        const d = c.solved ? mx * c.n[i * 3] + my * c.n[i * 3 + 1] + mz * c.n[i * 3 + 2] : 0;
         const after = c.off[i] - (c.h0[i] + d);
         const v = c.footVertex[i];
-        const p = this.regionOfVertex ? this.params[this.regionOfVertex[v]] : this.defaults;
+        const p = this.paramsOf(v);
         const counts = p.enabled;
         if (counts && before > 1e-7) {
           s.insideBefore++;
@@ -1180,13 +1275,13 @@ export class GarmentFit {
         if (f & F_OVERLAP) s.bodyOverlap++;
         if (f & F_LAYER) s.raisedByLayer++;
         if (f & F_FACE) s.raisedByFace++;
-        if (f & F_EQUIP) s.raisedByEquipment++;
+        if (f & (F_EQUIP | F_PRESSED)) s.raisedByEquipment++;
         if (f & F_MAXD) s.cutAtMaxDistance++;
-        const ad = Math.abs(d);
+        const ad = Math.hypot(mx, my, mz);
         sum += ad;
         if (ad > 1e-4) s.movedParticles++;
         if (ad > s.maxDisplacementM) s.maxDisplacementM = ad;
-        const touched = (counts && before > 1e-7) || (f & (F_GAP | F_CONFINED | F_OVERLAP | F_LAYER | F_FACE | F_EQUIP | F_DEEP)) !== 0;
+        const touched = (counts && before > 1e-7) || (f & (F_GAP | F_CONFINED | F_OVERLAP | F_LAYER | F_FACE | F_EQUIP | F_PRESSED | F_DEEP)) !== 0;
         if (!touched) {
           c.duration[i] = 0;
           continue;
@@ -1202,7 +1297,7 @@ export class GarmentFit {
         const ht = c.g.material.thicknessM / 2;
         diagnostics.push({
           position: [c.x[i * 3], c.x[i * 3 + 1], c.x[i * 3 + 2]],
-          kind: f & F_EQUIP ? 'equipment' : f & (F_LAYER | F_FACE) && before <= 1e-7 ? 'layer' : f & F_GAP && before <= 1e-7 ? 'skin-over-garment' : 'body-garment',
+          kind: f & (F_EQUIP | F_PRESSED) ? 'equipment' : f & (F_LAYER | F_FACE) && before <= 1e-7 ? 'layer' : f & F_GAP && before <= 1e-7 ? 'skin-over-garment' : 'body-garment',
           garment: c.g.id,
           ...(this.regionOfVertex ? { bodyRegion: BODY_REGIONS[this.regionOfVertex[v]] as BodyRegion } : {}),
           ...(this.sideOfVertex ? { side: sideName(this.sideOfVertex[v]) } : {}),
@@ -1242,6 +1337,6 @@ export class GarmentFit {
       }
       garments[c.g.id] = s;
     }
-    return { positions, stats: { garments, converged, sweeps, particles, contacts, equipmentLiftM: lift, ms }, diagnostics };
+    return { positions, stats: { garments, converged, sweeps, particles, contacts, equipmentLiftM: lift, ...(projection ? { projection } : {}), ms }, diagnostics };
   }
 }

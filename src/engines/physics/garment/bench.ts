@@ -27,7 +27,7 @@ export interface BenchCase {
   id: string;
   title: string;
   inputs: BenchInput[];
-  /** frames are consecutive: the change of the result from frame to frame is measured against that of the input */
+  /** the poses are the frames of one motion: they are run as such, and the change of the result from frame to frame is measured against that of the input */
   sequence?: boolean;
 }
 
@@ -82,7 +82,16 @@ export function runBenchCase(c: BenchCase, root = fs.mkdtempSync(path.join(os.tm
   const layers: string[][] = [];
   for (const input of c.inputs) {
     const parts = dressedParts(input.d, input.parts ?? {});
-    const o: GarmentRunOptions = { mode: { requested: 'validation' }, root, repeat: true, parts, cache: true, ...(input.poses ? { poses: input.poses } : {}), ...(input.options ?? {}) };
+    const o: GarmentRunOptions = {
+      mode: { requested: 'validation' },
+      root,
+      repeat: true,
+      parts,
+      cache: true,
+      ...(c.sequence ? { sequence: true } : {}),
+      ...(input.poses ? { poses: input.poses } : {}),
+      ...(input.options ?? {}),
+    };
     const first = runDressed(input.d, o);
     if (!first) throw new Error(`benchmark ${c.id}: the run was refused`);
     runs.push(first);

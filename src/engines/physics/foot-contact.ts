@@ -9,7 +9,7 @@
  *
  * What it does: it says, from the motion the animation asks for, what each foot is doing at each moment (planted,
  * walking, running, lifting, sliding, passive contact), and gives every planted interval a ground anchor: joints
- * between the ground and the sole that exist for that interval only (`fae.physics.world/1` joint `window`). The load
+ * between the ground and the sole that exist for that interval only (the joint `window` of contracts.ts). The load
  * then goes into the ground through the anchor, as it does through a real foot, and the anchor is let go when the foot
  * is lifted. A foot that is not planted is never held. Contact between the foot and the ground stays on while the foot
  * is anchored, so the penetration check keeps measuring the real overlap.

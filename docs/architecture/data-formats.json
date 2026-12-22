@@ -436,7 +436,7 @@
       "what": "A cached garment result."
     },
     {
-      "id": "fae.physics.garment/1",
+      "id": "fae.physics.garment/2",
       "kind": "contract",
       "owner": "src/engines/physics/garment/contracts.ts",
       "constant": "GARMENT_CONTRACT",
@@ -445,16 +445,6 @@
         "src/engines/physics/garment/contracts.ts"
       ],
       "what": "The version of the garment specs the physics engine accepts (also a tag of a garment fingerprint)."
-    },
-    {
-      "id": "fae.physics.world/1",
-      "kind": "prose",
-      "owner": null,
-      "constant": null,
-      "writers": [],
-      "readers": [],
-      "what": "The physics world contract as three comments name it.",
-      "note": "No code writes this id: the world spec's schema field holds PHYSICS_CONTRACT ('1.0.0', SemVer, src/engines/physics/contracts.ts). Named only in comments of foot-contact.ts, garment/contracts.ts and garment/equipment.ts (an X18 finding)."
     },
     {
       "id": "fae.preflight/1",

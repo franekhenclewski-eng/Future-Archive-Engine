@@ -14,7 +14,7 @@ export const manifest: EngineManifest = {
   outputs: ['fae.motion.track/1 (per-frame bone matrices, contacts, attachments, stage records)', 'output/_motion/<scenario>/…'],
   dependsOn: {
     character: '^1.5.0',
-    physics: '^1.0.0',
+    physics: '^2.0.0',
     deformation: '^1.0.0',
   },
   required: false,

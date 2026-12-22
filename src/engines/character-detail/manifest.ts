@@ -20,7 +20,7 @@ export const manifest: EngineManifest = {
   dependsOn: {
     character: '^1.5.0',
     deformation: '^1.2.0',
-    physics: '^1.0.0',
+    physics: '^2.0.0',
     motion: '^1.0.0',
   },
   required: false,

@@ -125,14 +125,14 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
   for (const [id, a] of Object.entries(s.after.items)) {
     const b = s.before.items[id];
     if (a.pokeThrough.vertices > b.pokeThrough.vertices) worse.push(`${id} skin through cloth ${b.pokeThrough.vertices} → ${a.pokeThrough.vertices}`);
-    if (a.contactInside.vertices > b.contactInside.vertices) worse.push(`${id} skin inside ${b.contactInside.vertices} → ${a.contactInside.vertices}`);
+    if (a.skinCrossing.pairs > b.skinCrossing.pairs) worse.push(`${id} uncovered skin through cloth ${b.skinCrossing.pairs} → ${a.skinCrossing.pairs} pairs`);
     for (const [inner, lp] of Object.entries(a.layerPoke)) if (lp.vertices > b.layerPoke[inner].vertices) worse.push(`${inner} through ${id} ${b.layerPoke[inner].vertices} → ${lp.vertices}`);
   }
   push(
     'G08',
-    'vertex counts not increased',
+    'counts not increased',
     worse.length ? 'experimental' : 'pass',
-    worse.length ? worse.join('; ') : 'no measurement counts more vertices than before',
+    worse.length ? worse.join('; ') : 'no measurement counts more than before',
     'no accepted limit below the C5 gates',
     'a count that rises inside its gate is reported so that it is seen',
   );
@@ -178,16 +178,20 @@ export function garmentQc(s: PoseSolve, o: GarmentQcOptions = {}): GarmentQcChec
     );
   }
 
-  // G12 skin inside a garment that does not cover it (hand on a hip, wrist in a cuff)
-  const inside = Object.entries(s.after.items).map(([id, a]) => ({ id, a: a.contactInside, b: s.before.items[id].contactInside }));
-  const anyInside = inside.filter((x) => x.a.vertices || x.b.vertices);
+  // G12 skin a garment does not cover (a wrist in a cuff, a hand on a hip): through an opening, not through the cloth
+  const cross = Object.entries(s.after.items).map(([id, a]) => ({ id, a, b: s.before.items[id] }));
+  const through = cross.filter((x) => x.a.skinCrossing.pairs || x.b.skinCrossing.pairs);
+  const inside = cross.filter((x) => x.a.contactInside.vertices);
   push(
     'G12',
-    'uncovered skin inside a garment',
-    anyInside.length ? 'experimental' : 'pass',
-    anyInside.length ? anyInside.map((x) => `${x.id} ${x.b.vertices} (${x.b.maxMm} mm) → ${x.a.vertices} (${x.a.maxMm} mm)`).join('; ') : 'none',
-    'no internal Stage 2 gate: reported with its depth',
-    'a hand in a hip is a contact the cloth can resolve; a wrist inside a cuff opening is not penetration of the cloth',
+    'uncovered skin through a garment',
+    cross.some((x) => x.a.skinCrossing.pairs) ? 'fail' : 'pass',
+    [
+      through.length ? through.map((x) => `${x.id} ${x.b.skinCrossing.pairs} → ${x.a.skinCrossing.pairs} crossing pairs`).join('; ') : 'no crossing',
+      ...(inside.length ? [`inside an opening: ${inside.map((x) => `${x.id} ${x.a.contactInside.vertices} (${x.a.contactInside.maxMm} mm)`).join('; ')}`] : []),
+    ].join(' | '),
+    'no triangle of visible uncovered skin crosses a triangle of the garment',
+    'a hand goes through the opening of a cuff; where skin and cloth pass through each other, one of them is drawn cut',
   );
 
   // G13 determinism
