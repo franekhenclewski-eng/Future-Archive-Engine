@@ -15,10 +15,7 @@ import { DEG, GRID_DT, headingTo, smoother, unwrapNear, wrap } from './frame.js'
 import { CARRY, FOLLOW, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, evenTurn, headingAt, headingRate, openTurn, release, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, NON_TURNING_CLIPS, PLAN_WALK, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
 import { addStance, issue, liftStance, other, riseFrom, standPrint, type Builder } from './steps.js';
-import type { PlanInput, ResolvedTarget, RootTrack, Side, V3 } from './types.js';
-import { pointKey } from './types.js';
-
-type Action = PlanInput['placement']['actions'][number];
+import { pointKey, type Action, type PlanInput, type ResolvedTarget, type RootTrack, type Side, type V3 } from './types.js';
 
 /** The walk-end facing gate: facing toward a target may begin this long before a walk comes to rest. */
 export const FACING_LEAD = 0.6;

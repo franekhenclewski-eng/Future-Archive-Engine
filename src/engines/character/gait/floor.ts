@@ -10,7 +10,7 @@ import { footOutlineOf, footPoseAt, type FootOutline } from './foot.js';
 import { PLAN_WALK } from './params.js';
 import { issue, type Builder } from './steps.js';
 import { LEVEL_EPS, footProfile, lowestPlaces, regionOf, scanFloor, undersideOver, type FloorPoint, type FloorScan, type FootProfile } from './sweep.js';
-import type { Drawer, DrawerGeometry, FootPose, PitchCurve, Side, Stance } from './types.js';
+import { DRAWERS, type Drawer, type DrawerGeometry, type FootPose, type PitchCurve, type Side, type Stance } from './types.js';
 
 export { LEVEL_EPS } from './sweep.js';
 
@@ -23,8 +23,6 @@ const SWING_INSTANTS = [48, 720] as const;
 const FOOT_REACH = { length: 0.25, width: 0.06 } as const;
 /** Half the spacing of the points along a floor edge (m): the least by which a swinging foot is widened. */
 const EDGE_GAP = 1e-3;
-
-const DRAWER_LIST = ['procedural', 'identity'] as const satisfies readonly Drawer[];
 
 /** The clearance bump of a swing (foot.ts footPoseAt). */
 const bumpOf = (u: number): number => 16 * u * u * (1 - u) * (1 - u);
@@ -43,7 +41,7 @@ interface Drawn {
  * the push-off pitch and leg allow: PLAN_WALK.maxClearance). The highest floor of each swing is stored (floorMax).
  */
 export function placeFeet(b: Builder, drawers: Record<Drawer, DrawerGeometry>, pitch: Record<Drawer, PitchCurve>): void {
-  const outlines = Object.fromEntries(DRAWER_LIST.map((d) => [d, footOutlineOf(drawers[d].foot)])) as Record<Drawer, FootOutline>;
+  const outlines = Object.fromEntries(DRAWERS.map((d) => [d, footOutlineOf(drawers[d].foot)])) as Record<Drawer, FootOutline>;
   const drawn: Drawn = {
     pose: (d, side, t) => footPoseAt({ stances: b.stances, foot: drawers[d].foot, pitch: pitch[d] }, side, t),
     profile: (d, pose, grow) => footProfile(pose, drawers[d].foot, outlines[d], grow),
@@ -84,7 +82,7 @@ function soleFloor(scan: FloorScan, resting: readonly FootProfile[], y: number):
 /** A footprint stands on one level under its whole sole, and its rolls stay out of raised floor beside it. */
 function footprint(b: Builder, st: Stance, drawn: Drawn): void {
   const { origin, yaw } = st.footprint;
-  const resting = DRAWER_LIST.map((d) => drawn.profile(d, { sole: { origin, quat: soleQuat(yaw, 0) }, toe: 0 }));
+  const resting = DRAWERS.map((d) => drawn.profile(d, { sole: { origin, quat: soleQuat(yaw, 0) }, toe: 0 }));
   const t = Math.max(0, st.hs);
   const name = `footprint ${st.side} at (${origin[0].toFixed(2)}, ${origin[2].toFixed(2)})`;
   const rolls: FootProfile[] = [];
@@ -92,7 +90,7 @@ function footprint(b: Builder, st: Stance, drawn: Drawn): void {
     [st.hs, st.ff],
     [st.ho, st.to],
   ])
-    if (t0 >= 0 && t1 > t0 && t1 <= b.horizon) for (const d of DRAWER_LIST) for (let k = 0; k <= 8; k++) rolls.push(drawn.profile(d, drawn.pose(d, st.side, t0 + ((t1 - t0) * k) / 8)));
+    if (t0 >= 0 && t1 > t0 && t1 <= b.horizon) for (const d of DRAWERS) for (let k = 0; k <= 8; k++) rolls.push(drawn.profile(d, drawn.pose(d, st.side, t0 + ((t1 - t0) * k) / 8)));
   const scan = scanFloor(b.floor, regionOf([...resting, ...rolls], origin[0], origin[2], yaw, 0));
   const f = soleFloor(scan, resting, origin[1]);
   if (f.off) return issue(b, { code: 'off-floor', t, detail: `${name} is outside the set's floor`, value: 0 });
@@ -126,7 +124,7 @@ function swing(b: Builder, st: Stance, nx: Stance, drawn: Drawn): void {
   let top = Math.max(from.origin[1], to.origin[1]);
   nx.swing.floorMax = top;
   // the whole floor under the swing first: almost every swing is over one flat level
-  const some = DRAWER_LIST.flatMap((d) => Array.from({ length: 13 }, (_, k) => drawn.profile(d, drawn.pose(d, st.side, st.to + (T * k) / 12))));
+  const some = DRAWERS.flatMap((d) => Array.from({ length: 13 }, (_, k) => drawn.profile(d, drawn.pose(d, st.side, st.to + (T * k) / 12))));
   const length = Math.hypot(to.origin[0] - from.origin[0], to.origin[2] - from.origin[2]);
   const scan = scanFloor(b.floor, regionOf(some, from.origin[0], from.origin[2], length > 0.05 ? headingTo(from.origin, to.origin) : from.yaw, 5e-3));
   if (scan.flat !== null) return;
@@ -152,7 +150,7 @@ function swing(b: Builder, st: Stance, nx: Stance, drawn: Drawn): void {
   let off = false;
   for (let round = 0; ; round++) {
     let need = 0;
-    for (const d of DRAWER_LIST) {
+    for (const d of DRAWERS) {
       const poses = Array.from({ length: N + 1 }, (_, k) => drawn.pose(d, st.side, st.to + (T * k) / N));
       for (let k = 1; k < N; k++) {
         if (!near(poses[k])) continue;

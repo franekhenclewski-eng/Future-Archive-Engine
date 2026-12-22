@@ -26,9 +26,9 @@
  *
  * Pure (no three, no file access). Motion QC calls the primitives with its own thresholds.
  */
-import { add3, fwd, qMulXyzw, qPitch, qRotate, wrap } from './gait/frame.js';
+import { add3, qMulXyzw, qPitch, qRotate, wrap } from './gait/frame.js';
 import { footOutline, footPointsOf } from './gait/foot.js';
-import { hipJoints } from './gait/pelvis.js';
+import { hipJoints, kneeOf } from './gait/pelvis.js';
 import { sampleAt } from './gait/plan.js';
 import type { CharacterPlan, ContactPoint, ContactSchedule, ContactWindow, Drawer, FootGeometry, FootPhase, PlanSample, ReasonCode, Side, SolePoints, V3 } from './gait/types.js';
 
@@ -303,21 +303,6 @@ function direction(a: V3, b: V3): V3 {
   return [v[0] * k, v[1] * k, v[2] * k];
 }
 
-/** Two-bone knee position for a hip, an ankle and the knee's forward direction (horizontal heading). */
-export function kneeOf(hip: V3, ankle: V3, thigh: number, shin: number, heading: number): V3 {
-  const v = sub(ankle, hip);
-  const d = Math.max(1e-9, Math.hypot(...v));
-  const u: V3 = [v[0] / d, v[1] / d, v[2] / d];
-  const f = fwd(heading);
-  const k = f[0] * u[0] + f[2] * u[2];
-  let n: V3 = [f[0] - k * u[0], -k * u[1], f[2] - k * u[2]];
-  const nl = Math.max(1e-9, Math.hypot(...n));
-  n = [n[0] / nl, n[1] / nl, n[2] / nl];
-  const a = (thigh * thigh - shin * shin + d * d) / (2 * d);
-  const b = Math.sqrt(Math.max(0, thigh * thigh - a * a));
-  return [hip[0] + u[0] * a + n[0] * b, hip[1] + u[1] * a + n[1] * b, hip[2] + u[2] * a + n[2] * b];
-}
-
 /**
  * The yaw of a foot along its sole (rad). A knee points where the sole does, in both renderers (runtime/legs.ts, legs.py).
  * Not from ankle to toe joint: that line stands nearly upright at heel-off, and the toe joint is beside the foot's axis.
@@ -510,7 +495,7 @@ function plannedSteps(plan: CharacterPlan, s: PlanSample, frame: number, drawer:
     const rest = g.sole?.[side] ?? plate(g, side);
     const sole = { heel: rest.heel.map(onFoot), foot: rest.foot.map(onFoot), toe: rest.toe.map(onToe) };
     const joints = { hip: hips[side], knee: hips[side], ankle: f.ankleTarget, toe: p.mtp };
-    joints.knee = kneeOf(joints.hip, joints.ankle, geo.leg.thigh, geo.leg.shin, footYaw(p));
+    joints.knee = kneeOf(joints.hip, joints.ankle, footYaw(p), geo.leg.thigh, geo.leg.shin);
     feet[side] = {
       heel: p.heel,
       ball: p.ball,
@@ -993,7 +978,7 @@ function discontinuitiesOf(
   for (const d of ['L', 'R'] as const) outwards[d] = median(frames.map((s) => kneeTurn(s.feet[d])).filter(Number.isFinite));
   const allowedKnee = (s: FootContactSample, d: Side): V3 => {
     const j = s.feet[d].joints;
-    return kneeOf(j.hip, j.ankle, bones[d].thigh, bones[d].shin, footYaw(s.feet[d]) + outwards[d]);
+    return kneeOf(j.hip, j.ankle, footYaw(s.feet[d]) + outwards[d], bones[d].thigh, bones[d].shin);
   };
 
   for (const ch of CHANNELS) {

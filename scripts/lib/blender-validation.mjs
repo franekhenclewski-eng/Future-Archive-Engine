@@ -17,7 +17,7 @@ export const STEPS = Object.freeze({
   env: 'V2 environment: Blender per role, MakeHuman assets, hardware',
   artefacts: 'artefacts the gated tests and measures read, made in this run',
   V1: 'V1 the Blender- and artefact-gated vitest files, 0 skipped',
-  V3: 'V3 the PoC adapter tests (poc/character-visual/blender/tests.py), all 25',
+  V3: 'V3 the PoC adapter tests (poc/character-visual/blender/tests.py), all 24',
   V4: 'V4 the authoritative C10 measure (Blender) with the default corrective stack, 16 bodies',
   V5: 'V5 the C10 measure (Blender) of the stacks measured only in the TypeScript mirror so far, three e2e bodies',
   V6: 'V6 the Part V detail tools on one dressed e2e character: head export, checks, close views',
@@ -101,7 +101,7 @@ export const C10_DOCUMENTED = Object.freeze({
 
 /** The PoC adapter tests (poc/character-visual/blender/tests.py) and how many there are. */
 export const POC_TESTS = 'poc/character-visual/blender/tests.py';
-export const POC_COUNT = 25;
+export const POC_COUNT = 24;
 
 /**
  * The vitest files with Blender- or artefact-gated tests (step V1), the number of gated tests in each, what those
@@ -128,6 +128,7 @@ export const GATED_FILES = Object.freeze([
     needs: 'Blender (role generation) and the MakeHuman assets, the shoes06 item included (scripts/fetch-makehuman.sh --appearance)',
     after: ['env'],
   },
+  { file: 'tests/cycles-locomotion-blender.test.ts', gated: 6, blender: 'runs', needs: 'Blender (role production) and the MakeHuman assets', after: ['env'] },
   { file: 'tests/interaction.test.ts', gated: 1, blender: 'none', needs: 'the MakeHuman skeleton (default.mhskel)', after: ['env'] },
   { file: 'tests/deformation-c10.test.ts', gated: 3, blender: 'reads', needs: 'a rig export under output/_deformation/<id>/rig (made in this run)', after: ['rig.bench-01-athletic-tall'] },
   {

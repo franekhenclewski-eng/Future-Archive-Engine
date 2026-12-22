@@ -55,18 +55,20 @@ export function restPose(): Pose {
   return { r, drop: 0, back: 0, side: 0, bob: 0, handL: [...GRIPS.relaxed], handR: [...GRIPS.relaxed] };
 }
 
+/** What a clip does to the pelvis, in body heights. */
+export type PelvisOffsets = Pick<Pose, 'drop' | 'back' | 'side' | 'bob'>;
+
+export const blendOffsets = (a: PelvisOffsets, b: PelvisOffsets, w: number): PelvisOffsets =>
+  w <= 0 ? a : { drop: a.drop + (b.drop - a.drop) * w, back: a.back + (b.back - a.back) * w, side: a.side + (b.side - a.side) * w, bob: a.bob + (b.bob - a.bob) * w };
+
 export function blendPose(a: Pose, b: Pose, w: number): Pose {
   if (w <= 0) return a;
-  const out = restPose();
+  const out = Object.assign(restPose(), blendOffsets(a, b, w));
   for (const j of JOINTS) {
     const x = a.r[j];
     const y = b.r[j];
     out.r[j] = [x[0] + (y[0] - x[0]) * w, x[1] + (y[1] - x[1]) * w, x[2] + (y[2] - x[2]) * w];
   }
-  out.drop = a.drop + (b.drop - a.drop) * w;
-  out.back = a.back + (b.back - a.back) * w;
-  out.side = a.side + (b.side - a.side) * w;
-  out.bob = a.bob + (b.bob - a.bob) * w;
   out.handL = blendHand(a.handL, b.handL, w);
   out.handR = blendHand(a.handR, b.handR, w);
   return out;

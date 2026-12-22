@@ -22,7 +22,8 @@ import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { PLAN_WALK } from '../src/engines/character/gait/index.js';
 import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
 import { add3, qRotate } from '../src/engines/character/gait/frame.js';
-import { kneeOf, plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
+import { plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
+import { kneeOf } from '../src/engines/character/gait/pelvis.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, dir, id, 'project.json'), 'utf8')));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -313,7 +314,7 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
           const along = qRotate(quat, [0, 0, 1]);
           const aside = qRotate(quat, [side === 'L' ? 0.015 : -0.015, 0, 0]);
           const turned = ((side === 'L' ? 1 : -1) * (out + (f > 30 ? pop : 0)) * Math.PI) / 180;
-          const knee = kneeOf(j.hip, j.ankle, thigh, shin, Math.atan2(along[0], along[2]) + turned);
+          const knee = kneeOf(j.hip, j.ankle, Math.atan2(along[0], along[2]) + turned, thigh, shin);
           if (longer) knee[1] += longer; // (the thigh shorter and the shin longer)
           return { ...s.feet[side], joints: { ...j, knee, toe: add3(j.toe, aside) } };
         };

@@ -9,7 +9,6 @@ import {
   FOOT_CONTACT_LIMITS,
   distribution,
   driftFromEntry,
-  kneeOf,
   measureFootContact,
   penetrationOf,
   plannedError,
@@ -19,6 +18,7 @@ import {
   type FootContactSample,
   type FootSampleSide,
 } from '../src/engines/character/contact-metrics.js';
+import { kneeOf } from '../src/engines/character/gait/pelvis.js';
 import { contactSchedule } from '../src/engines/character/gait/index.js';
 import type { CharacterPlan, ContactPoint, ContactSchedule, ContactWindow, Side, V3 } from '../src/engines/character/gait/types.js';
 import { planShot } from '../src/engines/character/locomotion-shot.js';
@@ -643,7 +643,7 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
         return {
           ...m,
           ankleTarget: m.ankle,
-          joints: { ...m.joints, hip: f.joints.hip, knee: kneeOf(f.joints.hip, m.ankle, 0.43, 0.43, yaw), ankle: m.ankle },
+          joints: { ...m.joints, hip: f.joints.hip, knee: kneeOf(f.joints.hip, m.ankle, yaw, 0.43, 0.43), ankle: m.ankle },
           plan: { ...f.plan, heel: m.heel, ball: m.ball, tip: m.tip },
         };
       });

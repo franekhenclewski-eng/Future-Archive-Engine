@@ -8,7 +8,7 @@ import { DEG, GRID_DT, gridAt, gridCount, r6, unwrapNear } from './frame.js';
 import { placeFeet } from './floor.js';
 import { footPoseAt, isStandKind, type FootContext } from './foot.js';
 import { HIP_TWIST_MAX, hipTwist } from './heading.js';
-import { cadence, froudeSpeedLimit, PLAN_WALK, SIT_LEAN } from './params.js';
+import { froudeSpeedLimit, PLAN_WALK, SIT_LEAN } from './params.js';
 import { pathAt } from './path.js';
 import { buildPelvis, raisePushOff, seatAt, type PelvisInputs } from './pelvis.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
@@ -17,6 +17,7 @@ import { facing, issueMovingTargets, turningActions } from './standing.js';
 import { addStance, footprintAt, issue, never, type Builder } from './steps.js';
 import { cycleOf, headingOf, pelvisInputs, planWalks, rootOf, type Draft } from './walks.js';
 import {
+  DRAWERS,
   LOCOMOTION_VERSION,
   pointKey,
   type CharacterPlan,
@@ -25,15 +26,13 @@ import {
   type Drawer,
   type FootstepEvent,
   type PlanInput,
-  type PlannedWalk,
   type PlanSample,
+  type PlannedWalk,
   type ReachReport,
   type RootState,
   type RootTrack,
   type V3,
 } from './types.js';
-
-export const DRAWERS: readonly Drawer[] = ['procedural', 'identity'];
 
 /** The locomotion plan of one character. */
 export function planCharacter(input: PlanInput): CharacterPlan {
@@ -319,6 +318,3 @@ export function speedBand(input: Pick<PlanInput, 'body' | 'drawers' | 'castDef'>
   }
   return { min: PLAN_WALK.minSpeed, max: lo };
 }
-
-/** The walk cadence model, for reports: steps per minute at v for leg length L. */
-export const stepsPerMinute = (v: number, L: number): number => cadence(v, L) * 60;

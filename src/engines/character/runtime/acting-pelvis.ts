@@ -55,28 +55,46 @@ function clipPose(a: CharacterAction, t: number, seed: number): { pose: C.Pose; 
   }
 }
 
-/** Pelvis offsets (m) of idle + actions at time t for a character of height H. */
-export function actingPelvisOffset(actions: readonly CharacterAction[], t: number, H: number, seed: number): { drop: number; back: number; side: number; bob: number } {
-  let pose = C.idleClip(t, seed, 1);
-  for (const a of [...actions].sort((x, y) => x.start - y.start)) {
-    const w = weightOf(a, t);
-    if (w <= 0) continue;
-    const c = clipPose(a, t, seed);
-    if (c) pose = C.blendPose(pose, c.pose, w * c.scale);
+/** The casts whose idle offsets are kept: every plan of a cast member samples the same ones, and they took half of its time. */
+const IDLE_KEPT = 64;
+const idles = new Map<string, C.PelvisOffsets[]>();
+
+/** The idle offsets at 0, dt, 2 dt, … (at least n of them). */
+function idleOffsets(seed: number, dt: number, n: number): readonly C.PelvisOffsets[] {
+  const key = `${seed} ${dt}`;
+  let kept = idles.get(key);
+  if (!kept) {
+    if (idles.size >= IDLE_KEPT) idles.clear();
+    idles.set(key, (kept = []));
   }
-  return { drop: pose.drop * H, back: pose.back * H, side: pose.side * H, bob: pose.bob * H };
+  for (let i = kept.length; i < n; i++) {
+    const { drop, back, side, bob } = C.idleClip(i * dt, seed, 1);
+    kept.push({ drop, back, side, bob });
+  }
+  return kept;
 }
 
-/** The envelope sampled on a fixed grid anchored at t = 0 (dt seconds) up to the horizon (inclusive). */
+/**
+ * The pelvis offsets (m) of idle + actions for a character of height H, sampled on a fixed grid anchored at t = 0
+ * (dt seconds) up to the horizon (inclusive).
+ */
 export function actingEnvelope(actions: readonly CharacterAction[], horizon: number, H: number, seed: number, dt = 1 / 240): PelvisEnvelope {
   const n = Math.ceil(horizon / dt - 1e-9) + 1;
   const env: PelvisEnvelope = { t0: 0, dt, drop: [], back: [], side: [], bob: [] };
+  const idle = idleOffsets(seed, dt, n);
+  const inOrder = [...actions].sort((x, y) => x.start - y.start);
   for (let i = 0; i < n; i++) {
-    const o = actingPelvisOffset(actions, i * dt, H, seed);
-    env.drop.push(o.drop);
-    env.back.push(o.back);
-    env.side.push(o.side);
-    env.bob.push(o.bob);
+    let o = idle[i];
+    for (const a of inOrder) {
+      const w = weightOf(a, i * dt);
+      if (w <= 0) continue;
+      const c = clipPose(a, i * dt, seed);
+      if (c) o = C.blendOffsets(o, c.pose, w * c.scale);
+    }
+    env.drop.push(o.drop * H);
+    env.back.push(o.back * H);
+    env.side.push(o.side * H);
+    env.bob.push(o.bob * H);
   }
   return env;
 }

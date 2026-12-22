@@ -28,9 +28,8 @@ import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, headingAt, headingRate, release, t
 import { ACTION_BLEND, PLAN_WALK, SIT_BLEND, SIT_BLEND_FAST, turnSwingTime } from './params.js';
 import { TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, restore, riseFrom, snapshot, type Builder } from './steps.js';
-import { pointKey, type Footprint, type PlanInput, type Side, type V3 } from './types.js';
+import { pointKey, type Action, type Footprint, type PlanInput, type Side, type V3 } from './types.js';
 
-type Action = PlanInput['placement']['actions'][number];
 type XZ = [number, number];
 
 /** A `sit` action that waits for its place in the plan. */

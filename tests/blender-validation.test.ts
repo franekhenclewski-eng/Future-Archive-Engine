@@ -81,7 +81,7 @@ describe('the list of what is validated', () => {
     }
   });
 
-  it('covers the 16 bodies (tracked specs, file name = identity), the ten gated files, the 25 PoC tests and the e2e dressings', () => {
+  it('covers the 16 bodies (tracked specs, file name = identity), the eleven gated files, the PoC tests and the e2e dressings', () => {
     expect(B.BODY_SPECS).toHaveLength(16);
     for (const spec of B.BODY_SPECS) expect(JSON.parse(fs.readFileSync(spec, 'utf8')).identity.id).toBe(B.bodyId(spec));
     for (const d of B.DRESSED_RUNS) {
@@ -92,9 +92,9 @@ describe('the list of what is validated', () => {
     }
     expect(items.filter((i) => i.step === 'V4').map((i) => i.id.slice(3))).toEqual(B.BODY_SPECS.map(B.bodyId));
     expect(items.filter((i) => i.step === 'V5')).toHaveLength(4 * 3);
-    // the gated files are the ones verify knows how to enable, and their gated test counts add up to the plan's 18
+    // the gated files are the ones verify knows how to enable, and their gated test counts add up to the plan's 24
     for (const g of B.GATED_FILES) expect(Object.keys(SKIP_HINTS)).toContain(g.file);
-    expect(B.GATED_FILES.reduce((n, g) => n + g.gated, 0)).toBe(18);
+    expect(B.GATED_FILES.reduce((n, g) => n + g.gated, 0)).toBe(24);
     const poc = fs.readFileSync(B.POC_TESTS, 'utf8');
     expect(poc.match(/^def test_\w+\(\):/gm)).toHaveLength(B.POC_COUNT);
   });
@@ -237,11 +237,12 @@ describe('classification of a vitest JSON report: a skip is never a pass', () =>
 describe('the PoC adapter tests', () => {
   const lines = (n: number, fail = -1) => Array.from({ length: n }, (_, i) => (i === fail ? `FAIL test_t${i}: boom` : `PASS test_t${i} ok (0.1s)`)).join('\n');
   it('pass only with RESULT n/n, n lines, exit 0', () => {
-    expect(B.pocResult(`${lines(25)}\nRESULT 25/25 passed`, 0)).toMatchObject({ status: 'pass', result: { passed: 25, total: 25 } });
-    expect(B.pocResult(`${lines(25, 3)}\nRESULT 24/25 passed`, 1)).toMatchObject({ status: 'fail', reason: 'RESULT 24/25; failed: test_t3: boom' });
-    expect(B.pocResult(`${lines(24)}\nRESULT 24/24 passed`, 0).status).toBe('fail');
-    expect(B.pocResult(lines(25), 0)).toMatchObject({ status: 'fail', reason: 'no RESULT line (Blender exit 0)' });
-    expect(B.pocResult(`${lines(25)}\nRESULT 25/25 passed`, 1)).toMatchObject({ status: 'fail', reason: 'RESULT 25/25 but Blender exit 1' });
+    const n = B.POC_COUNT;
+    expect(B.pocResult(`${lines(n)}\nRESULT ${n}/${n} passed`, 0)).toMatchObject({ status: 'pass', result: { passed: n, total: n } });
+    expect(B.pocResult(`${lines(n, 3)}\nRESULT ${n - 1}/${n} passed`, 1)).toMatchObject({ status: 'fail', reason: `RESULT ${n - 1}/${n}; failed: test_t3: boom` });
+    expect(B.pocResult(`${lines(n - 1)}\nRESULT ${n - 1}/${n - 1} passed`, 0).status).toBe('fail');
+    expect(B.pocResult(lines(n), 0)).toMatchObject({ status: 'fail', reason: 'no RESULT line (Blender exit 0)' });
+    expect(B.pocResult(`${lines(n)}\nRESULT ${n}/${n} passed`, 1)).toMatchObject({ status: 'fail', reason: `RESULT ${n}/${n} but Blender exit 1` });
   });
 });
 

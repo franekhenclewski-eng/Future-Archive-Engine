@@ -16,10 +16,10 @@ import type { CharacterPlacement } from '../../../core/schema.js';
 
 export const LOCOMOTION_VERSION = '2.0.0';
 export const LEGACY_LOCOMOTION_VERSION = '1.0.0';
-export type LocomotionVersion = typeof LOCOMOTION_VERSION | typeof LEGACY_LOCOMOTION_VERSION;
 
 export type Side = 'L' | 'R';
-export type Drawer = 'procedural' | 'identity';
+export const DRAWERS = ['procedural', 'identity'] as const;
+export type Drawer = (typeof DRAWERS)[number];
 export type V3 = [number, number, number];
 export type Quat = [number, number, number, number];
 
@@ -28,7 +28,6 @@ export type Quat = [number, number, number, number];
  * solvers emit 'out-of-reach'); 'settle' and 'start-step' exist for the legacy schedule only.
  */
 export type ReasonCode = 'out-of-reach' | 'turn-step' | 'authored-step' | 'settle' | 'kneel-transition' | 'start-step';
-export const REASON_CODES: readonly ReasonCode[] = ['out-of-reach', 'turn-step', 'authored-step', 'settle', 'kneel-transition', 'start-step'];
 export type ContactPoint = 'heel' | 'ball' | 'tip';
 export type FootPhase = 'HS' | 'FF' | 'HO' | 'swing' | 'stand';
 
@@ -159,6 +158,8 @@ export interface PlanInput {
   /** the shot's duration (s): a sit whose `end` is not before it lasts through the tail of the shot's transition too */
   shotDuration?: number;
 }
+/** An action of the placement a plan is made for. */
+export type Action = PlanInput['placement']['actions'][number];
 
 export interface Footprint {
   side: Side;

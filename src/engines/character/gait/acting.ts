@@ -21,9 +21,7 @@ import { ACTION_BLEND, PLAN_WALK, actionWeight } from './params.js';
 import { envAt, hipJoints, kneeOf, standingHeight } from './pelvis.js';
 import { TURN_ROLL, TURN_TOE_OFF, holdFeet, stand } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, other, riseFrom, type Builder } from './steps.js';
-import type { Drawer, FootGeometry, Footprint, PlanInput, PlannedWalk, ReasonCode, Side, V3 } from './types.js';
-
-type Action = PlanInput['placement']['actions'][number];
+import { DRAWERS, type Action, type FootGeometry, type Footprint, type PlanInput, type PlannedWalk, type ReasonCode, type Side, type V3 } from './types.js';
 
 /** The foot that steps back (the clips kneel on the right knee). */
 const REAR: Side = 'R';
@@ -40,8 +38,6 @@ const KNEEL_BACK = 0.15;
 export const MAX_DORSIFLEXION = 35;
 /** How often per second a crouch is looked at for the ankle that bends most. */
 const CROUCH_HZ = 30;
-
-const DRAWER_LIST = ['procedural', 'identity'] as const satisfies readonly Drawer[];
 
 /** Signed distance (m) of a ground point from the edge of the support of two flat soles: positive inside. */
 export function supportMargin(prints: readonly Footprint[], foot: FootGeometry, p: V3): number {
@@ -90,7 +86,7 @@ function holdsIn(input: PlanInput, t0: number, t1: number): Hold[] {
       holds.push({ kind: a.clip === 'kneel' ? 'kneel' : 'crouch', t0: a.start, t1: a.end ?? Infinity, action: a });
   // the pelvis is over no foot: longer than the slack behind the heels
   const env = input.acting;
-  const heel = Math.min(...DRAWER_LIST.map((d) => -input.drawers[d].foot.heelPivot[0]));
+  const heel = Math.min(...DRAWERS.map((d) => -input.drawers[d].foot.heelPivot[0]));
   const busy = (t: number) => holds.some((h) => h.kind !== 'balance' && t >= h.t0 && t < h.t1);
   let open: Balance | null = null;
   for (let i = Math.max(0, Math.ceil((t0 - env.t0) / env.dt)); i < env.back.length; i++) {
@@ -167,8 +163,8 @@ function balanceStep(b: Builder, input: PlanInput, pos: V3, yaw: number, back: n
     const front = b.stances[b.last[other(side)]].footprint;
     for (let by = back; by < back + 0.3; by += 0.01) {
       const print = behind(b, side, pos, yaw, by);
-      if (DRAWER_LIST.some((d) => supportMargin([front, print], input.drawers[d].foot, pelvis) < BALANCE_MARGIN)) continue;
-      if (DRAWER_LIST.every((d) => level(b, print, input.drawers[d].foot, pos[1]))) return { side, by };
+      if (DRAWERS.some((d) => supportMargin([front, print], input.drawers[d].foot, pelvis) < BALANCE_MARGIN)) continue;
+      if (DRAWERS.every((d) => level(b, print, input.drawers[d].foot, pos[1]))) return { side, by };
       break;
     }
   }
@@ -179,7 +175,7 @@ function balanceStep(b: Builder, input: PlanInput, pos: V3, yaw: number, back: n
 function kneelPrint(b: Builder, input: PlanInput, pos: V3, yaw: number, full: number): { print: Footprint; pitch: number } {
   const { leg, foot } = input.drawers.procedural;
   const H = input.body.height;
-  const pitch = Math.min(...DRAWER_LIST.map((d) => input.drawers[d].foot.toeLimit));
+  const pitch = Math.min(...DRAWERS.map((d) => input.drawers[d].foot.toeLimit));
   const [oz, oy] = originAboutPivot(foot.mtp, -pitch);
   const [az, ay] = pitchPoint(0, foot.ankle, -pitch);
   const rise = standingHeight(input.drawers.procedural, b.hw) - envAt(input.acting, 'drop', full) - leg.knee;
@@ -195,7 +191,7 @@ function crouchPitch(b: Builder, input: PlanInput, pos: V3, yaw: number, t: numb
   const l = leftOf(yaw);
   const back = envAt(input.acting, 'back', t);
   const side = envAt(input.acting, 'side', t);
-  for (const d of DRAWER_LIST) {
+  for (const d of DRAWERS) {
     const { leg, foot } = input.drawers[d];
     const y = pos[1] + standingHeight(input.drawers[d], b.hw) - envAt(input.acting, 'drop', t) + envAt(input.acting, 'bob', t);
     const hips = hipJoints([pos[0] - f[0] * back + l[0] * side, y, pos[2] - f[2] * back + l[2] * side], yaw, 0, 0, leg.hipHalfWidth);
@@ -212,7 +208,7 @@ function crouchPitch(b: Builder, input: PlanInput, pos: V3, yaw: number, t: numb
       while (need < foot.toeLimit && bend(need) > MAX_DORSIFLEXION * DEG) need += 0.25 * DEG;
     }
   }
-  return Math.min(need, ...DRAWER_LIST.map((d) => input.drawers[d].foot.toeLimit));
+  return Math.min(need, ...DRAWERS.map((d) => input.drawers[d].foot.toeLimit));
 }
 
 /** Standing at one place, planned up to `t`. */

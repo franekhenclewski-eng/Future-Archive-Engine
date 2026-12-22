@@ -100,7 +100,6 @@ export const add3 = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]
 export const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const scale3 = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 export const dist3 = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-export const distXZ = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[2] - b[2]);
 export const headingTo = (from: V3, to: V3): number => Math.atan2(to[0] - from[0], to[2] - from[2]);
 
 /** Round to 1e-6 (micrometres, microradians): the plan's grids are stored at this precision (deterministic). */

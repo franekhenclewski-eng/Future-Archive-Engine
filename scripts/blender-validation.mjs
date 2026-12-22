@@ -8,7 +8,7 @@
  * In order: the environment (Blender per role, MakeHuman assets, hardware); the artefacts the gated tests and measures
  * read, made in this run in this checkout's git-ignored output/ (16 generated bodies, three dressed e2e characters,
  * their dressed exports, 16 rig exports); V1 the gated vitest files with the JSON reporter, where a skipped test is
- * `not-run`; V3 the 25 PoC adapter tests; V4 the authoritative C10 measure with the default stack on the 16 bodies;
+ * `not-run`; V3 the 24 PoC adapter tests; V4 the authoritative C10 measure with the default stack on the 16 bodies;
  * V5 the stacks measured so far only in the TypeScript mirror, on the three e2e bodies; V6 the Part V detail tools
  * on one dressed e2e character. Each item ends pass, fail or not-run with its reason, its log and whether Blender ran
  * it; the report is output/_blender-validation/<run>/report.json. Exit 0: all passed; 1: an item failed; 2: an item

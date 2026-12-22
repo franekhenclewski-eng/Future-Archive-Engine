@@ -119,9 +119,10 @@ the gate, from the runner's list below or from the skip hints.
 
 Blender-dependent validation is a runner of its own, not a verify step: `npx tsx scripts/blender-validation.mjs`
 ([production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). It makes the artefacts that gated tests read,
-runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: ten files,
-18 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when every
-item passed, 1 when one failed, 2 when one did not run; the report is `output/_blender-validation/<run>/report.json`.
+runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: eleven
+files, 24 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
+every item passed, 1 when one failed, 2 when one did not run; the report is
+`output/_blender-validation/<run>/report.json`.
 CI has no Blender: the tests that start it skip there.
 
 ## CI jobs and verify steps
@@ -194,14 +195,15 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
 
 ## Quick tier and focused runs
 
-- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 17 heavy files listed in `tests/tiers.json`, each with
+- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 18 heavy files listed in `tests/tiers.json`, each with
   its reason: eight that took 10 s or more each in CI run 49382085660, the two Blender-gated files from before Part VI,
-  six of Part VI that skip in CI's unit job, and `tests/floating-promises.test.ts`, which type-checks the whole program.
-  Three of the six start Blender (`tests/cycles-abort-blender.test.ts`, `tests/character-production-blender.test.ts` and
-  the whole of `tests/character-sequence-blender.test.ts`), and three need Chromium (`tests/continuity-runtime.test.ts`,
-  about 34–41 s locally, `tests/pipeline-run.test.ts`, about 150 s, and `tests/scenario-g-recovery.test.ts`, 10 to 13
-  minutes, which runs locally only, not in CI). `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or
-  more in CI but stay in the quick tier: they cover the encode and lock code of the pipeline.
+  seven of Part VI that skip in CI's unit job, and `tests/floating-promises.test.ts`, which type-checks the whole
+  program. Four of the seven start Blender (`tests/cycles-abort-blender.test.ts`,
+  `tests/character-production-blender.test.ts`, `tests/cycles-locomotion-blender.test.ts` and the whole of
+  `tests/character-sequence-blender.test.ts`), and three need Chromium (`tests/continuity-runtime.test.ts`, about
+  34–41 s locally, `tests/pipeline-run.test.ts`, about 150 s, and `tests/scenario-g-recovery.test.ts`, 10 to 13 minutes,
+  which runs locally only, not in CI). `tests/encode.test.ts` and `tests/dir-lock.test.ts` also take 10 s or more in CI
+  but stay in the quick tier: they cover the encode and lock code of the pipeline.
   `tests/camera-rigs.test.ts` (Chromium, about 27 s locally) stays too. Five Part VI files that run in CI's unit job
   stay under the 10 s line there, so they stay: in CI run 50664056366 `tests/catalogue.test.ts` took 9.8 s,
   `tests/compose-master.test.ts` 5.1 s, `tests/transports.test.ts` 8.3 s, `tests/deliver-version.test.ts` 6.4 s and

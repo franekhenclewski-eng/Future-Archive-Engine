@@ -490,9 +490,9 @@ path. The cross-stage list with owners is
   the closed output pipe (X19 run R2: 7–10 s, one unrecorded frame that the resume discarded). CI has no Blender and no
   GPU. The Blender-dependent validation is PARTIAL at its last full run (66 pass, 3 fail, 8 not run;
   [production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). The three failures were the dressing defect
-  fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Four gated files
-  (the Cycles abort, the character production, the character sequence and the shoe vertices) joined its list on
-  2026-12-22, after that run.
+  fixed by 7079ba7, after which V1 and V6 passed; V3, V4 and V5 were not run again (NOT TESTED). Five gated files
+  (the Cycles abort, the character production, the character sequence, the shoe vertices and the locomotion in Blender)
+  joined its list after that run.
 - **Scenes and shots** ([production/SCENES_AND_SHOTS.md](production/SCENES_AND_SHOTS.md#limitations-stated)): no HDRI
   lighting and no per-object light linking; scenes are grouped by exact equality of the environment's params, and
   sequences only across cuts; the camera floor fact tests end points only. A character with a generated body, and the
