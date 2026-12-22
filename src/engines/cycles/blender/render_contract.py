@@ -356,6 +356,8 @@ def stand(rig, c, t, gaze, scan):
     """The upper body of a standing or seated character at time t (acting library): no pelvis shift and no leg pose
     (the legs are the plan's, legs.py)."""
     acting.idle2(rig, t, look_yaw=gaze[0] + scan, look_pitch=gaze[1], contrapposto=False)
+    if c.get('_grip') and not c.get('_arm'):
+        acting.hang_arm(rig, 'L')  # what it carries keeps the arm plumb: the breath and the idle's elbow do not swing it
     if c.get('_grip'):
         pose.apply_grip(rig, c['_grip'])  # the holding hand keeps exactly its solved grip
     if c.get('_arm'):
@@ -472,7 +474,7 @@ def build_character(c, fps, contact_log):
         c['_grip_gaps'] = gaps
     elif carry:
         # grip first: the board is placed from the posed hand and the hand keeps that grip on every frame
-        _board, c['_grip'], gaps = acting.hold_tablet(rig, 'L')
+        _board, c['_grip'], gaps = acting.hold_tablet(rig, 'L', hang=True)
         print(f"FAE_GRIP {c['cast']} " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
         c['_grip_gaps'] = gaps
     # the walk's upper body needs the speed relative to the cruise, the acceleration and the turn ahead

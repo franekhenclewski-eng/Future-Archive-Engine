@@ -205,7 +205,10 @@ def bake_key(rig, frame):
 POINT_REACH = 0.86  # wrist distance from the shoulder when pointing, as a fraction of the arm (0.93 looked locked)
 FINGER_PAD = 0.009  # glove pad half-thickness (m): the bone runs inside the finger, the pad surface is this far out
 TABLET_SIZE = (0.17, 0.24, 0.011)  # width, height, thickness (m)
-# the holding pose of fingers 2-5 (degrees about the bone's local X: proximal, middle, distal): fingers nearly flat
+# local axis about which fingers 2-5 bend towards the palm: a finger bone's Z is the normal of the plane it bends in
+# (mh.py rolls it there); about its X the finger swings sideways, towards the thumb
+FINGER_BEND = (0, 0, -1)
+# the holding pose of fingers 2-5 (degrees of bend: proximal, middle, distal): fingers nearly flat
 # on the back face, a slightly firmer index/middle, the little finger a little more curled (as a real pinch hold)
 HOLD_FLEX = {2: (14, 8, 4), 3: (12, 7, 4), 4: (14, 9, 5), 5: (18, 11, 6)}
 
@@ -219,11 +222,11 @@ def _world(rig, v):
 
 
 def _palmar(rig, s):
-    """Unit vector (world) towards which fingers 2-5 flex (the palm side), measured, not assumed from a bone axis."""
+    """Unit vector (world) towards which fingers 2-5 bend (out of the palm), measured on the middle finger."""
     pose._upd()
     before = _world(rig, rig.pose.bones[f'finger3-3.{s}'].tail)
     saved = rig.pose.bones[f'finger3-1.{s}'].rotation_quaternion.copy()
-    pose.rot_local(rig, f'finger3-1.{s}', (1, 0, 0), 10)
+    pose.rot_local(rig, f'finger3-1.{s}', FINGER_BEND, 10)
     pose._upd()
     after = _world(rig, rig.pose.bones[f'finger3-3.{s}'].tail)
     rig.pose.bones[f'finger3-1.{s}'].rotation_quaternion = saved
@@ -258,7 +261,12 @@ def _thumb_to(rig, s, goal, iters=12):
     return [_world(rig, pb[n].tail) for n in chain]
 
 
-def hold_tablet(rig, s, name='Tablet'):
+def hang_arm(rig, s):
+    """The arm that carries at its side, at the middle of its sway (idle2; the walk's carrying arm is 3 degrees from it)."""
+    pose.arms_down(rig, s, out=0.12, back=0.06, flex=14)
+
+
+def hold_tablet(rig, s, name='Tablet', hang=False):
     """Pinch hold of a tablet's top edge in hand `s`, grip first: the fingers take the holding pose, the board's
     plane is fitted to their pads (least squares), each finger then flexes at the knuckle until its pad touches the
     back face (never through it), the top edge sits in the crease of the knuckles and the thumb wraps over the edge
@@ -266,17 +274,24 @@ def hold_tablet(rig, s, name='Tablet'):
     down below it. The board is parented rigidly to metacarpal3 and the hand pose is returned, so the caller
     re-applies exactly this grip on every frame (pose.apply_grip): hand and board never drift apart.
 
+    hang: the carry grip of the contract (character/interaction.ts), the board upright beside the thigh. The grip is
+    solved in the hanging arm: the wrist straightens until the fingers' plane is vertical, and the board hangs down in it
+    from the pinch, across the fingers' slant, instead of along the fingers (40 degrees off). The wrist is then part of
+    the grip. Without it the board follows the fingers of the arm as posed.
+
     Returns (board, grip, contact): grip = {bone: quaternion} of the hand's bones; contact = measured gaps in metres
     (pad surface to face; negative = penetration) per finger and thumb, the thumb tip's distance to its goal and the
     deepest thumb joint inside the board (0 = none)."""
     import numpy as np
     from mathutils import Matrix
     pb = rig.pose.bones
+    if hang:
+        hang_arm(rig, s)
     for n in _hand_bones(rig, s):
         pose.pb(rig, n).rotation_quaternion = (1, 0, 0, 0)
     for i, flex in HOLD_FLEX.items():
         for j, deg in zip((1, 2, 3), flex):
-            pose.rot_local(rig, f'finger{i}-{j}.{s}', (1, 0, 0), deg)
+            pose.rot_local(rig, f'finger{i}-{j}.{s}', FINGER_BEND, deg)
     pose.thumb_in(rig, s, 0.25)
     pose._upd()
 
@@ -296,6 +311,14 @@ def hold_tablet(rig, s, name='Tablet'):
         tips = [max(x.dot(m) for x in pads(i)) for i in range(2, 6)]
         return sum(max(tips) - t for t in tips)
     n = min((Quaternion(u, math.radians(a)) @ n for a in range(-40, 41, 2)), key=spread)
+    turned = 0.0
+    if hang:
+        q = n.rotation_difference(Vector((n.x, n.y, 0)))
+        turned = math.degrees(q.angle)
+        if turned > 0.01:
+            pose.rot(rig, f'wrist.{s}', tuple(rig.matrix_world.to_3x3().inverted() @ q.axis), turned)
+            pose._upd()
+        n, u = q @ n, Vector((0, 0, -1))
     back = max(x.dot(n) for i in range(2, 6) for x in pads(i)) + FINGER_PAD
     # every finger to the face, at the knuckle in half-degree steps until its pad touches: flexion (up to 30 degrees)
     # or, for a finger the plane leaves in front of its arc, a slight extension (up to 12) as a hand pressed flat does
@@ -308,23 +331,23 @@ def hold_tablet(rig, s, name='Tablet'):
         bone = f'finger{i}-1.{s}'
         extra = 0.0
         g0 = gap(i)
-        pose.rot_local(rig, bone, (1, 0, 0), 0.5)
+        pose.rot_local(rig, bone, FINGER_BEND, 0.5)
         pose._upd()
         step, cap = (0.5, 30.0) if gap(i) < g0 else (-0.5, 12.0)
-        pose.rot_local(rig, bone, (1, 0, 0), -0.5)
+        pose.rot_local(rig, bone, FINGER_BEND, -0.5)
         pose._upd()
         best = (gap(i), 0.0)
         while abs(extra) < cap and gap(i) > 0.0005:
-            pose.rot_local(rig, bone, (1, 0, 0), step)
+            pose.rot_local(rig, bone, FINGER_BEND, step)
             pose._upd()
             extra += step
             best = min(best, (gap(i), extra))
         if gap(i) > 0.0005 and best[1] != extra:  # cannot reach the face: keep the closest, not the most curled
-            pose.rot_local(rig, bone, (1, 0, 0), best[1] - extra)
+            pose.rot_local(rig, bone, FINGER_BEND, best[1] - extra)
             pose._upd()
             extra = best[1]
         if gap(i) < -0.0005:
-            pose.rot_local(rig, bone, (1, 0, 0), -step)
+            pose.rot_local(rig, bone, FINGER_BEND, -step)
             pose._upd()
             extra -= step
         flexed[i] = extra
@@ -358,6 +381,9 @@ def hold_tablet(rig, s, name='Tablet'):
                if x.dot(u) > top and x.dot(n) - FINGER_PAD < front and x.dot(n) + FINGER_PAD > back]
     gaps['thumbInside'] = round(-max(deepest), 4) if deepest else 0.0
     grip = {nm: pb[nm].rotation_quaternion.copy() for nm in _hand_bones(rig, s)}
+    if hang:
+        gaps['wristTurn'] = round(turned, 1)
+        grip[f'wrist.{s}'] = pb[f'wrist.{s}'].rotation_quaternion.copy()
     return body, grip, gaps
 
 
@@ -506,3 +532,25 @@ def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=30.0, margin=0.93
         pose.pb(rig, bn).rotation_quaternion = q
     bpy.context.view_layer.update()
     return hi, d
+
+
+def turn_palm(rig, s, towards):
+    """Twist the forearm (half in each of its bones) until the palm faces the world direction `towards` as nearly as the
+    forearm's axis allows (_palmar)."""
+    pb = rig.pose.bones
+    for _ in range(3):
+        fore = (_world(rig, pb[f'lowerarm02.{s}'].tail) - _world(rig, pb[f'lowerarm01.{s}'].head)).normalized()
+        pal = _palmar(rig, s)
+        a = pal - fore * pal.dot(fore)
+        b = towards - fore * towards.dot(fore)
+        if a.length < 1e-6 or b.length < 1e-6:
+            break
+        ang = math.degrees(a.normalized().angle(b.normalized()))
+        sign = 1 if a.cross(b).dot(fore) > 0 else -1
+        if ang < 0.5:
+            break
+        inv = rig.matrix_world.to_3x3().inverted()
+        axis = tuple(inv @ fore)
+        pose.rot(rig, f'lowerarm01.{s}', axis, sign * ang * 0.5)
+        pose.rot(rig, f'lowerarm02.{s}', axis, sign * ang * 0.5)
+        pose._upd()

@@ -11,6 +11,8 @@ read from the keyed animation after the build, frame by frame, as a render reads
   point_steady      an arm that comes up to point comes up over its frames, and points at the target
   one_hand          a character that turns past straight ahead keeps the hand it started with
   belt_topology     the belt has one vertex count however the waist, the pelvis and the thighs bend it (CF7)
+  carry_upright     the board carried in the hanging hand stands upright, held by the drawn hand (V005)
+  read_contact      the board read from lies on the drawn palm and fingers, with the thumb free of it (GRIP-READ)
 """
 import math
 import os
@@ -18,6 +20,7 @@ import sys
 import traceback
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 sys.dont_write_bytecode = True  # no __pycache__ in the adapter directory
@@ -177,6 +180,60 @@ def belt_topology():
                 counts.setdefault(len(ev.data.vertices), []).append((bone, axis, deg))
     assert len(counts) == 1, f'the belt has {({k: len(v) for k, v in counts.items()})} vertices (count: poses)'
     return f'{next(iter(counts))} vertices in every pose'
+
+
+def drawn_hand(s):
+    """The evaluated vertices of the drawn hand and the part each belongs to: 0 palm, 1 thumb, 2 to 5 fingers, 6 the heel
+    (the wrist and the ball of the thumb, finger1-1 in MakeHuman)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    P, D = [], []
+    for o in bpy.data.objects:
+        if o.type != 'MESH' or o.hide_render or not o.vertex_groups.get(f'finger3-3.{s}'):
+            continue
+        ev = o.evaluated_get(dg)
+        names = {g.index: g.name for g in o.vertex_groups if g.name in RIG.data.bones}
+        for v in ev.data.vertices:
+            g = max((g for g in v.groups if g.group in names), key=lambda g: g.weight, default=None)
+            bone = names[g.group] if g else ''
+            if bone.endswith('.' + s) and bone.startswith(('finger', 'metacarpal', 'wrist')):
+                P.append(ev.matrix_world @ v.co)
+                D.append(6 if bone.startswith(('wrist', 'finger1-1')) else int(bone[6]) if bone.startswith('finger') else 0)
+    return np.array(P), np.array(D)
+
+
+def board_gaps():
+    """How far the drawn hand is from the board (mm, below 0 = inside), per digit."""
+    ob = next(o for o in bpy.data.objects if o.name.startswith('Tablet') and 'Screen' not in o.name)
+    P, D = drawn_hand('L')
+    m = np.array(ob.matrix_world.inverted())
+    q = np.abs(P @ m[:3, :3].T + m[:3, 3]) - np.array(acting.TABLET_SIZE) / 2
+    d = np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(axis=1), 0)
+    return ob, {int(k): round(1000 * float(d[D == k].min()), 2) for k in np.unique(D)}
+
+
+@test
+def carry_upright():
+    n, _ = shot(2.0, holding='tablet')
+    worst = 0.0
+    for f in range(0, n, 6):
+        at(f)
+        ob, _ = board_gaps()
+        up = (ob.matrix_world.to_3x3() @ Vector((0, 1, 0))).normalized()
+        worst = max(worst, math.degrees(math.acos(min(1.0, abs(up.z)))))
+    assert worst < 5, f'the carried board leans {worst:.1f} degrees'
+    return f'leans at most {worst:.1f} degrees, drawn hand to board {board_gaps()[1]} mm'
+
+
+@test
+def read_contact():
+    n, _ = shot(1.0, holding='tablet', grip='read')
+    at(n - 1)
+    _, gap = board_gaps()
+    off = {k: v for k, v in gap.items() if k in (0, 2, 3, 4, 5) and not -0.05 <= v <= 3}
+    assert not off, f'digits off the board (0 palm, 2 to 5 fingers): {off} mm of {gap}'
+    assert gap[6] >= -0.05, f'the heel of the hand is {-gap[6]} mm inside the board'
+    assert gap[1] > 3, f'the thumb is {gap[1]} mm from the board'
+    return f'drawn hand to board {gap} mm'
 
 
 print(f"FAE_ACTING_SELFTEST {'OK' if all(results) else 'FAILED'} {sum(results)}/{len(results)}", flush=True)

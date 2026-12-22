@@ -36,13 +36,16 @@ A spec selects it per character and shot:
 
 **Cycles**:
 - `carry` (legacy): `acting.py` `hold_tablet`, the grip-first pinch solver (pads fitted to the board, thumb CCD over the edge,
-  measured gaps per finger).
+  measured gaps per finger), solved in the hanging arm: the wrist straightens until the fingers' plane is vertical and
+  the board hangs plumb from the pinch (Part VI). While the character stands, the carrying arm keeps that hang
+  (`hang_arm`), so the breath and the idle's elbow do not swing the board.
 - `read` (new): `grip.py` `read_tablet` (kept out of `acting.py`, an identity-model source, so adding it does not
-  rebuild the identity models; `tests/interaction.test.ts`) solves the arm once with the analytic two-bone IK (`pose.two_bone`) to a wrist point in
-  front of the shoulder, twists the forearm until the palm faces up (measured palmar direction, not a bone axis),
-  lays the fingers nearly flat and fits the board to the highest pad or palm point from above. The arm and hand
-  rotations are re-applied every frame (`apply_grip`), also during walks (`Gait.prop_pose`). Gaps per finger and the
-  palm, and how far the palm faces up (`palmUp`), are printed (`FAE_GRIP … read …`) and stored in the shot report.
+  rebuild the identity models; `tests/interaction.test.ts`) solves the arm once with the analytic two-bone IK
+  (`pose.two_bone`) to a wrist point in front of the shoulder, twists the forearm until the palm faces up (measured
+  palmar direction, not a bone axis), lowers the board onto the drawn palm, turns each finger up to its first contact
+  and the thumb down until it is 5 mm clear (Part VI). The arm and hand rotations are re-applied every frame
+  (`apply_grip`), also during walks. Gaps per finger, palm and thumb, and how far the palm faces up (`palmUp`), are
+  printed (`FAE_GRIP … read …`) and stored in the shot report.
 
 ## Reference scenes
 
@@ -68,8 +71,8 @@ Run `output/testbed-tablet-grip/lookref/20261206-063214` (`npx tsx src/cli/lookr
   finger alone with the other fingers 49–91 mm below it. The fingers now lift at their base joint until they touch the
   board (`_lift_finger`). Fitting the board to a least-squares plane through the pads was tried first and rejected:
   it stood the board up 80° from the palm.
-- Remaining: the little finger stays 18.6 mm under the board and the palm 13.6 mm (the board rests on the finger
-  pads); in Three.js the reading board is seen nearly edge-on at this camera height, so it reads less clearly than in
+- Remaining at the time: the little finger stays 18.6 mm under the board and the palm 13.6 mm (the board rests on the
+  finger pads; fixed in [Part VI](#part-vi-the-cycles-grips-on-the-drawn-hand)); in Three.js the reading board is seen nearly edge-on at this camera height, so it reads less clearly than in
   Cycles. The Three.js `carry` thumb stays beside the board rather than over its front face.
 
 ## Part 3: fitted Three.js grips (contact, thumb wrap, palm, wrist)
@@ -141,15 +144,46 @@ procedural hand above, identity model below: [tablet-grip-fit.jpg](reference-sce
 
 The two renderers measure differently: Three.js uses the signed distance of skinned vertices to the board, while
 Blender measures the gaps from finger pads. They agree on what the contract asks. The Three.js fit is now the tighter
-of the two. The Cycles `read` little-finger and palm gaps remain (Cycles adapter not changed in Part 3; see open
-items).
+of the two. The Cycles adapter was not changed in Part 3; its gaps were closed in Part VI (below).
 
 ### Open items
 
-- The Cycles `read` grip still leaves the little finger 18.6 mm and the palm 13.6 mm under the board. The same
-  approach (lowering the board onto the palm, then lifting each finger to first contact) would apply in `grip.py`. It
-  changes Cycles frames of explicit-grip shots only.
 - Which grip a production uses remains a creative decision (owner).
+
+## Part VI: the Cycles grips on the drawn hand
+
+Measured on the glove the character wears (each vertex with its strongest bone) instead of the finger bones, both Cycles
+grips were worse than their recorded gaps: the carried board leaned 41° in the standing idle (38 to 43° in a walk), and
+the board that is read from cut 4.8 mm into the palm and 5.4 mm into the thumb with the little finger 24.9 mm below it.
+Three causes:
+
+1. **The fingers bent sideways.** `mh.py` rolls every finger bone so that its Z axis is the normal of the plane it bends
+   in; the grips turned the fingers about X, which swings them towards the thumb. The palm's normal was measured with the
+   same turn, so the board lay against the thumb's edge of the hand. `FINGER_BEND` (`acting.py`) is now the one axis of
+   both grips.
+2. **The carried board followed the slant of the fingers.** It now hangs plumb, and the wrist turns to it (45 to 46°).
+3. **The board that is read from was placed on the finger pads.** It is now lowered onto the drawn palm (with its heel and
+   the ball of the thumb), and the digits come to it, as in the Three.js fit.
+
+| Cycles, drawn hand to board (mm; below 0: inside) | Before | Now | Contract |
+|---|---|---|---|
+| `read` index, middle, ring, little | 0.9, 5.0, 3.9, 24.9 | 0.3, 0.3, 0.3, 0.3 | 0 to 3 |
+| `read` palm: the metacarpals; the heel of the hand | −4.8; — | 2.8; 0.0 | 0 to 3 |
+| `read` thumb | −5.4 | 5.0 (free) | free |
+| `carry` pads: index, middle, ring, little (solver) | 0, 5.0, 7.6, 0.5 | 0, 0.5, 0.3, 0 | touch |
+| `carry` thumb tip on the front face | 0 | 0 | touch |
+| `carry` lean of the board, standing | 42.4° | 0.4° | under 5° |
+
+Operator, `tests/blender/acting_selftest.py` (`carry_upright`, `read_contact`; both fail on the old code), run by
+`tests/cycles-acting-blender.test.ts`. The researcher's carry (`testbed-hybrid-control` S02) closes to 0 to 0.4 mm with
+the thumb 0.5 mm from the face.
+
+- In a walk the carried board swings with the arm, by 3 to 13° from plumb (the arm swings at its reduced share, as the
+  contract asks): the 5° are for the hanging arm.
+- The top edge of the carried board lies in the crease of the knuckles, as the contract says, and is up to 5.0 mm inside
+  the glove at the root of the index finger. It is hidden there; the glove does not yield to it.
+- The relaxed hand and the hands of `press` and `point` still bend their fingers about X (`pose.relax_hand`,
+  `acting.press_hand`, `acting.point_hand`): see [character-visual/09 §9.8](character-visual/09-shared-identity-models.md).
 
 ## Status after Part 4
 

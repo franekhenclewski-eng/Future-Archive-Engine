@@ -510,10 +510,20 @@ hand and board cannot drift apart. The free hand performs point/press/reach when
 
 Measured (same pose, `test_tablet_grip`): index 0.0 mm, middle 5.0, ring 7.6, little 0.5, thumb tip 0.0 on the
 front face, no thumb joint inside the board, board-to-hand drift after re-applying the grip on another arm pose
-< 0.1 mm. Limits of the result: the middle and ring fingers stay 5–8 mm off the face (their knuckle flexion reaches
-the 30° cap without closing the gap: the MakeHuman finger bones' local X is not the anatomical hinge for every
-finger), and the glove pad thickness is a constant (9 mm), not measured from the mesh. The Cycles report records
-the gaps per cast (`motion.<cast>.grip`).
+< 0.1 mm. Limits of the result at the time: the middle and ring fingers stay 5–8 mm off the face (their knuckle flexion
+reaches the 30° cap without closing the gap), and the glove pad thickness is a constant (9 mm), not measured from the
+mesh. The Cycles report records the gaps per cast (`motion.<cast>.grip`).
+
+**The hinge of the fingers** (Part VI, global stage 4). The two fingers did not close because they were bent about the
+wrong axis: `mh.py` rolls every finger bone so that its **Z** is the normal of the plane the finger bends in, and the
+adapter turned the fingers about **X**, which swings them sideways towards the thumb (the middle finger's tip goes 0.98 of
+its way along the line from the little to the index finger and 0.15 out of the palm). `acting.FINGER_BEND` is the hinge
+the tablet grips use now: every finger meets the board within 0.5 mm, and the board that hangs at the side is plumb
+([TABLET_GRIP.md](../TABLET_GRIP.md#part-vi-the-cycles-grips-on-the-drawn-hand)). The relaxed hand (`pose.relax_hand`)
+and the hands of `press` and `point`, which go on top of it, still turn about X. That is why the fingers of a relaxed hand
+cross each other: 649 pairs of triangles of two digits in the operator's glove, 110 with the hinge. It is not changed
+here: every frame with an idle hand and the measured poses of the generated bodies (C10) change with it, and the curl of
+the two gestures has to be set again for the hinge.
 
 Three.js holds a tablet differently (palm up on the forearm, `character.ts`): the two backends do **not** stage a
 held tablet the same way. Not changed here: the Three.js pose is what the ARCHIVE films show.
