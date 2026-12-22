@@ -108,7 +108,7 @@ Stage III Part VI (global stage 4) gave every film a place and a record; the fil
   job uploads the delivery record, `manifest.json` and the QC report, no film, because a public repository's
   artifacts can be downloaded by anyone; the film is BLOCKED (public repository) until the owner decides (security
   owner actions O5 and O8, [security/PUBLIC_REPOSITORY_SECURITY.md](security/PUBLIC_REPOSITORY_SECURITY.md)). The
-  `draft-film` job still uploads its scratch-narration draft film until O5 is decided.
+  `draft-film` job uploads its QC report only.
 - **Re-render.** The same spec and the same commit give the same frames (≈ 20–25 min at final quality on 4 vCPU).
   Each run's engine version (git commit, runtime bundle hash) is recorded in `production.json`, so the exact code
   that produced a film can always be checked out again. This is why heavy outputs are not committed.
