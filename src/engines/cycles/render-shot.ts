@@ -44,6 +44,9 @@ import {
 import type { RenderShotResult, RuntimeSession } from '../render/host/index.js';
 import type { QualityProfile } from '../render/index.js';
 import { buildSceneContract } from './contract.js';
+import { contactSchedule, floorSampler, sampleAt, type ShotPlans } from '../character/index.js';
+import { footPointsOf, type MeasuredLeg } from '../character/gait/index.js';
+import { measureFootContact, summarize, type ContactReport, type FootContactSample, type FootContactSummary } from '../character/contact-metrics.js';
 import { PY_DIR, runBlender, type BlenderInstall } from './blender.js';
 import { profileFor, renderSize, type RunQuality } from './profiles.js';
 import { cyclesAdapterFacts } from './fingerprint.js';
@@ -65,6 +68,11 @@ export interface CyclesReport {
   /** rest-pose proportions per cast member (shoulder height above the floor, arm + hand reach), metres */
   body?: Record<string, { height: number; shoulderZ: number; reach: number; shoulderHalfWidth?: number }>;
   buildStages?: Record<string, number>;
+  /**
+   * Scene contract 2.0.0: every frame's feet as Blender drew them (evaluated meshes and bones, world y-up), by cast id;
+   * seated frames are left out. The planned points and the floor are applied here (cyclesFootContact).
+   */
+  footContact?: Record<string, FootContactSample[]>;
   warnings: string[];
 }
 
@@ -78,7 +86,37 @@ export interface CyclesShotResult extends RenderShotResult {
   frameSet: { key: string; manifestSha256: string | null; count: number; reused: number; rendered: number; discarded: number };
   /** a selected-frame re-render: frames whose new PNG differs from the record they replaced (determinism canary) */
   nondeterministic: number[];
+  /** the drawn feet measured against the plan (contact-metrics.ts); the full report is `footContact.report` */
+  footContact?: FootContactSummary;
 }
+
+/**
+ * Measure the feet Blender drew (report.footContact) against the shot's locomotion plans: the planned heel, ball and
+ * tip of each frame (footPointsOf the plan's foot pose, identity drawer), the contact windows and the set's floor.
+ */
+export function cyclesFootContact(raw: Record<string, FootContactSample[]>, plans: ShotPlans, envId: string, fps: number): ContactReport {
+  const samples: FootContactSample[] = [];
+  for (const [cast, list] of Object.entries(raw)) {
+    const plan = plans.plans[cast];
+    if (!plan) continue;
+    const foot = plan.drawers.identity.foot;
+    for (const s of list) {
+      const ps = sampleAt(plan, s.t, 'identity');
+      const feet = { ...s.feet };
+      for (const side of ['L', 'R'] as const) {
+        const pts = footPointsOf(ps.feet[side], foot);
+        feet[side] = { ...s.feet[side], plan: { ...s.feet[side].plan, heel: pts.heel, ball: pts.ball, tip: pts.tip } };
+      }
+      samples.push({ ...s, feet });
+    }
+  }
+  const schedules = Object.fromEntries(Object.entries(plans.plans).map(([c, p]) => [c, contactSchedule(p)]));
+  const floor = floorSampler(envId);
+  return measureFootContact({ samples, schedules, floor: (x, z) => floor(x, z).y ?? 0, fps });
+}
+
+/** The measured identity legs and feet the plan is built for, by character id (identity assets, pipeline). */
+export type IdentityLegs = Record<string, MeasuredLeg>;
 
 const sha16 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);
 
@@ -134,13 +172,15 @@ export async function renderShotCycles(opts: {
   frameRange?: { first: number; last: number };
   /** checks the encoded partial file before it replaces `outFile`; throws to refuse it */
   verify?: (partial: string) => Promise<void> | void;
+  /** measured identity legs and feet (reference measurements); without them the plan uses the procedural foot */
+  measurements?: IdentityLegs;
 }): Promise<CyclesShotResult> {
   const { session, spec, shot, timing, quality, log } = opts;
   const runId = opts.runId ?? new Date().toISOString().replace(/[:.]/g, '-');
   opts.signal?.throwIfAborted();
   const t0 = Date.now();
   const profile = profileFor(loadRenderConfig(), opts.runQuality);
-  const built = await buildSceneContract({ session, spec, shot, timing, threeQuality: quality, profile, device: opts.device, dir: opts.workDir });
+  const built = await buildSceneContract({ session, spec, shot, timing, threeQuality: quality, profile, device: opts.device, dir: opts.workDir, measurements: opts.measurements });
   const size = renderSize(spec.format.width, spec.format.height, profile.spec);
   log.info('scene contract written', { shot: shot.id, profile: profile.name, device: opts.device, render: `${size.width}x${size.height}`, setBytes: fs.statSync(built.setFile).size });
 
@@ -261,6 +301,18 @@ export async function renderShotCycles(opts: {
     opts.signal?.throwIfAborted();
   }
   const report = JSON.parse(fs.readFileSync(reportFile, 'utf8')) as CyclesReport;
+  let footContact: FootContactSummary | undefined;
+  if (report.footContact && built.plans) {
+    // the drawn feet against the plan (P0 limits, contact-metrics.ts): the full report next to the frames
+    const r = cyclesFootContact(report.footContact, built.plans, shot.environment.template, spec.format.fps);
+    const file = path.join(opts.workDir, 'foot-contact.json');
+    fs.writeFileSync(file, JSON.stringify(r));
+    footContact = summarize(r, { backend: 'cycles', locomotion: built.plans.version, report: file });
+    const m = footContact.maxMm;
+    const line = `drift ${m.drift.toFixed(1)} mm, penetration ${m.penetration.toFixed(1)} mm, lift ${m.lift.toFixed(1)} mm, IK ${m.ikError.toFixed(1)} mm, ${footContact.discontinuities} discontinuities, ${footContact.unexplainedLockLoss} unexplained lock losses`;
+    if (!r.pass) report.warnings.push(`foot contact outside the P0 limits: ${line}`);
+    log.info('cycles foot contact', { shot: shot.id, pass: r.pass, measured: line });
+  }
   for (const w of report.warnings) log.warn('cycles adapter', { shot: shot.id, warning: w });
   const nondeterministic: number[] = [];
   if (previous?.size) {
@@ -333,6 +385,7 @@ export async function renderShotCycles(opts: {
     resumedFrames: total - todo.length,
     frameSet: { key, manifestSha256: v.manifestSha256, count: total, reused: total - todo.length, rendered: todo.length, discarded },
     nondeterministic,
+    ...(footContact ? { footContact } : {}),
     diagnostics,
     framing,
   };

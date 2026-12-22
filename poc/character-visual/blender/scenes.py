@@ -401,7 +401,7 @@ def scene_c2():
     """Scene C, iteration 2: footstep-planned walk through the hall (idle, start, accelerate, gentle S-curve,
     decelerate, stop, look around) carrying a tablet; the camera leads her with a smoothed (lagging) target so it
     reacts to her rather than moving rigidly with her. Returns (rig, n_frames, metrics)."""
-    import locomotion as LO
+    import locomotion_v1 as LO
     sets.hall()
     rig, suit = character('Researcher', 'researcher-hb04')
     ground_all(rig)

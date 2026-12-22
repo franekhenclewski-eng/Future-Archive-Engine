@@ -1,5 +1,8 @@
 """
-Footstep-planned locomotion (iteration 2).
+Footstep-planned locomotion (iteration 2) — the PoC's walk planner, kept for the PoC scenes and tests.
+
+Production no longer uses it: since scene contract 2.0.0 the Cycles adapter draws the shared locomotion plan
+(src/engines/character/gait) with src/engines/cycles/blender/legs.py, and its upper body is locomotion.walk_upper().
 
 The first PoC walked a fixed cycle along a straight line. Here the walk is planned as footsteps along a path with a
 speed profile, so starting, accelerating, turning, slowing down and stopping come out of the same model:

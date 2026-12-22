@@ -1,0 +1,75 @@
+"""
+The upper body of a walking character (scene contract 2.0.0).
+
+Since contract 2.0.0 the Cycles adapter plans no walk of its own: the shared locomotion plan
+(src/engines/character/gait) decides the root, heading, pelvis and every footstep, and legs.py puts the pelvis, legs,
+feet and toes exactly there. What stays here is the upper body the plan does not draw, driven by the plan's numbers:
+
+  cycle phase  arms swing in opposition to the legs (1 cycle = 2 steps, a left heel strike at an integer phase)
+  speed        swing amplitude, forward lean and elbow flex grow with the speed relative to the shot's cruise speed
+  acceleration lean into speeding up, back when slowing down
+  turn         lean into the turn ahead; the head leads it
+  pelvis       the plan's pelvis yaw and list are carried by the armature object (legs.place); the chest counter-rotates
+               the yaw (shoulders opposite to the hips) and stays upright over the list
+  prop arm     one hand can carry a prop: the reading grip keeps its solved posture, the carrying arm swings little
+
+The PoC's own walk planner (iteration 2: Path, plan, foot_at, animate) is in poc/character-visual/blender/locomotion_v1.py.
+"""
+import math
+
+import pose
+
+ARM_SWING = 17.0  # degrees at the cruise speed
+
+
+def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_list=0.0, prop_arm=None, prop_grip=None, prop_pose=None):
+    """Pose the upper body of a walking character at time t (s). phase: the plan's cycle phase; vn: speed / cruise
+    speed (0..1); accel: m/s^2; turn: heading change ahead (rad, > 0 = to the left); pelvis_yaw / pelvis_list: the
+    plan's (rad). Resets the pose first (constraints included); the legs are posed afterwards by legs.solve_leg."""
+    pose.reset(rig)
+    vn = max(0.0, min(1.5, vn))
+    gp = 2.0 * phase  # steps: a left heel strike at even values, a right one at odd values
+    yaw = math.degrees(pelvis_yaw)
+    lst = math.degrees(pelvis_list)
+    lean_fwd = 2.5 * vn + 3.0 * max(-1.0, min(1.0, accel / 1.2))
+    lean_turn = -math.degrees(turn) * 0.12 * vn
+    breath = math.sin(2 * math.pi * t / (4.0 if vn < 0.25 else 2.6))
+    # the chest: back to the travel direction over the pelvis yaw, then a counter-rotation (shoulders opposite to the
+    # hips); upright over the pelvis list (the object rolls by -list about Y)
+    pose.rot(rig, 'spine04', (0, 0, 1), -yaw)
+    pose.rot(rig, 'spine02', (0, 0, 1), -0.6 * yaw)
+    pose.rot(rig, 'spine04', (0, 1, 0), lst)
+    pose.rot(rig, 'spine04', (1, 0, 0), lean_fwd * 0.6)
+    pose.rot(rig, 'spine03', (0, 1, 0), lean_turn)
+    pose.rot(rig, 'spine02', (1, 0, 0), lean_fwd * 0.4 - 0.7 * breath)
+    pose.rot(rig, 'clavicle.L', (0, 1, 0), 0.5 * breath)
+    pose.rot(rig, 'clavicle.R', (0, 1, 0), -0.5 * breath)
+    # head: leads the turn and keeps facing the travel direction against the chest counter-rotation
+    look_yaw = math.degrees(turn) * 0.45 + 0.6 * yaw
+    pose.rot(rig, 'neck01', (0, 0, 1), look_yaw * 0.5)
+    pose.rot(rig, 'head', (0, 0, 1), look_yaw * 0.5)
+    pose.rot(rig, 'neck01', (1, 0, 0), -2.5 - lean_fwd * 0.5)
+    # arms: the left arm forward at a right heel strike, back at a left one
+    amp = ARM_SWING * (0.25 + 0.75 * vn)
+    for f in 'LR':
+        sw = amp * math.cos(math.pi * gp + (math.pi if f == 'L' else 0.0))
+        if prop_arm == f and prop_pose:
+            # reading grip: the arm keeps its solved posture (interaction.ts "read": no swing)
+            pose.apply_grip(rig, prop_pose)
+            if prop_grip:
+                pose.apply_grip(rig, prop_grip)
+        elif prop_arm == f:
+            # carried at the side: arm nearly straight, the prop hanging upright beside the thigh, held by its top edge;
+            # the carrying arm swings far less than the free one
+            sw *= 0.3
+            pose.arms_down(rig, f, out=0.15, back=0.0, flex=14 + 2 * breath)
+            pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -3 - sw)
+            if prop_grip:
+                pose.apply_grip(rig, prop_grip)
+            else:
+                pose.relax_hand(rig, f, curl=0.3, thumb=0.2)
+        else:
+            pose.arms_down(rig, f, out=0.1, back=0.02, flex=16 + 12 * vn + 9 * max(0.0, math.sin(math.radians(sw) * 3)))
+            pose.rot(rig, f'upperarm01.{f}', (1, 0, 0), -sw)
+            pose.rot(rig, f'lowerarm01.{f}', (1, 0, 0), -max(0.0, sw) * 0.5)
+            pose.relax_hand(rig, f, curl=0.75 + 0.1 * vn)

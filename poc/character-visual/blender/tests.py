@@ -296,7 +296,7 @@ def test_locomotion_planned_walk():
     the soles never go through the floor, and no joint jumps between frames."""
     if costume.ITER < 2:
         return 'skipped (FAE_CHAR_ITER=1)'
-    import locomotion as LO
+    import locomotion_v1 as LO
     fresh()
     rig, suit = scenes.character('Walker', 'researcher-hb04')
     scenes.ground_all(rig)
@@ -347,7 +347,7 @@ def test_locomotion_drive_partial_walk():
     The ease-in drive matches the contract tracks (evaluateLocomotion)."""
     if costume.ITER < 2:
         return 'skipped (FAE_CHAR_ITER=1)'
-    import locomotion as LO
+    import locomotion_v1 as LO
     fresh()
     rig, suit = scenes.character('Driven', 'researcher-hb04')
     scenes.ground_all(rig)
@@ -562,7 +562,7 @@ def test_secondary_motion_deterministic():
     exactly the same on a second build of the same animation."""
     import acting
     import builder
-    import locomotion
+    import locomotion_v1 as locomotion
     import secondary
     peaks = []
     for _ in range(2):
