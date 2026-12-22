@@ -1683,6 +1683,14 @@ mm on e2e-01, e2e-02 and e2e-03. The other stages move more vertices, so the 90t
 frame) and e2e-03 (49.7 → 43.1), and more on e2e-02 (151.2 → 154.9), most of it in the one held grip (264 pairs instead
 of 257).
 
+Both rises of the 90th percentile come from the thumb stage. Six steps of e2e-01 (into frames 106–109, 411 and 412) and
+seven of e2e-03 (into 96, 100–102, 104, 105 and 399) are above the old 90th percentile now and were not before. On all
+thirteen the vertex that changes most is at the right thumb, which 0.5.0 did not correct, while the hand moves to the cup
+(`approach`) or back from the table (`recover`): 1.73 to 4.08 mm of correction where the skin under it moves 3.4 to 27.0 mm.
+On one of them (e2e-01 frame 411) the correction moves slightly more than that skin (4.08 against 3.97 mm), and less than the
+fastest skin of the body (8.2 mm). They are not jumps: the criterion of §10.1 passes at two of them on each body, one in each
+phase, solved per pose (relative gain 0.27 and 0.52 on e2e-01 at 106 and 411, 0.17 and 0.38 on e2e-03 at 101 and 399).
+
 ### 11.4 The H1 criterion on engine 0.6.0
 
 | step | corrections | bisection | share | path / net | sub-step ratio | relative gain | local gain | verdict |

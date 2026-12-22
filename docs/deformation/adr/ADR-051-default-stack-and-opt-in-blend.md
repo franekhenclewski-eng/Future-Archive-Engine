@@ -81,12 +81,14 @@ For the head: a hard cut of the weights at the head part (leaves a step in the n
 - H1 is FAIL for the default: on fast steps the correction still changes much faster than the skin (up to 25.85 mm from one
   frame to the next on e2e-02). What rested on the blend becoming the default is open with it.
 - The change is spread over more vertices than before: its 90th percentile rises from 2.53 to 2.83 mm on e2e-01 and from 1.55
-  to 1.88 mm on e2e-03.
+  to 1.88 mm on e2e-03. The thumb stage does that while the hand moves to the cup and back; the four such steps probed pass
+  the H1 criterion ([TEMPORAL.md](../TEMPORAL.md) §11.3).
 - On e2e-02 the held grip has more pairs inside the hand (264 instead of 257 a frame).
 - The shoulder's loss is halved, not gone; the crease next to the neck stays, and from behind a small ridge shows on top of
   the raised shoulder. Elbow, wrist, fingers, knee and the hip volume lost to contact are not corrected.
-- C5 in the Part II gate is 89 of 91 as before, with the same two failures; the one at e2e-02 `sit` is slightly larger
-  (2.42 % instead of 2.31 %).
+- C5 in the Part II gate is 89 of 91 as before, with the same two failures. The one at e2e-02 `sit` reads 2.42 % instead of
+  2.31 %: two vertices whose side of the cloth is decided by rounding, not by the skin
+  ([PART2_INTEGRATION.md](../PART2_INTEGRATION.md)).
 - Blender judged the three e2e bodies; the other thirteen were judged by the mirror only.
 
 ## Consequences

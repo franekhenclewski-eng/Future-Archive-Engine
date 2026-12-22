@@ -242,9 +242,23 @@ garment QC check stops passing. Four values differ from the run with the stack o
 | e2e-03 `walk` poke-through | 0 | 0.0056 |
 | e2e-02 `overhead`, inner layer through outer layer | 0.0018 | 0.0024 |
 
-All four are higher and none was traced. A fuller shoulder under a garment fitted to the uncorrected skin would explain the
-two `overhead` values. e2e-03 `reach` collar is unchanged (0.0225,
-fails).
+e2e-03 `reach` collar is unchanged (0.0225, fails).
+
+All four are higher, by five vertices in all. Each was traced by running the pose with the new stages added one by one and
+by comparing the nearest cloth face of the vertex before and after (tolerance 2 mm):
+
+| value | vertices | stage that adds them | what happens there |
+| --- | --- | --- | --- |
+| e2e-02 `sit` | 39 → 41 (left thigh) | shoulder relaxation | rounding: neither the point nor the cloth next to it moves by more than 4e-8 mm. The nearest point of the outer layer lies on an edge between two faces that see the vertex from opposite sides, and both are equally near (17.491785556 mm; 33.636289919 mm at the other vertex). Rounding decides which of the two counts as the nearest, and with it the sign |
+| e2e-03 `walk` | 0 → 1 (right upper arm) | shoulder relaxation | the same: two faces 2.055232 mm away, one on each side; the cloth moves by 8e-8 mm |
+| e2e-01-helmet `overhead` | 1 → 2 (neck) | shoulder relaxation | the skin does not move, the cloth beside it does (2.3 mm), and the nearest point slides onto such an edge: 6.8 mm inside becomes 7.3 mm outside |
+| e2e-02 `overhead` | 3 → 4 (right upper arm) | shoulder relaxation and joint volume together | a real crossing: the skin of the raised arm moves by 16 mm and the inner layer comes out by 2.28 mm, 0.28 mm over the tolerance |
+
+So one of the five is caused by the fuller shoulder. The other four show a property of the check, not of the skin: C5 takes
+the side from the normal of the single nearest face, as internal Stage 2 (global stage 3) defined it
+(`src/engines/physics/garment/mesh.ts`), and that is undecided where the nearest point lies on a fold of the cloth. The
+definition was not changed. The failing e2e-02 `sit` value is above the limit without any correction as well (35 vertices,
+0.0207).
 
 ### Foot anchoring re-run (I5)
 
