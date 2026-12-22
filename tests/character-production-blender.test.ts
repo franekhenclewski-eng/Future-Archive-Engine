@@ -78,7 +78,8 @@ describe.skipIf(!blender || !assets)('character preparation with generated bodie
     dirs.push(out);
     vi.stubEnv('FAE_OUTPUT_DIR', out);
     // B as the generator would leave a body that fails C4: its report and body.blend
-    const ref = writeGeneratedBody(B.body, { c1: { pass: true, checks: [] }, c4: { pass: false, checks: [] }, result: { geometryHash: 'fixture' } });
+    const report = { c1: { pass: true, checks: [] }, c4: { pass: false, checks: [] }, result: { geometryHash: 'fixture' } };
+    const ref = writeGeneratedBody(B.body, report, { blender: blender!.version });
     // A (cast before B) still has to be generated
     const spec: ProductionSpec = { ...base, cast: base.cast.map((m) => (m.id === A.cast ? { ...m, body: A.body } : m.id === B.cast ? { ...m, body: B.body } : m)) };
     const err = await prepareCharacters(spec, { env: {}, log: new Logger('test', { quiet: true }) }).then(
