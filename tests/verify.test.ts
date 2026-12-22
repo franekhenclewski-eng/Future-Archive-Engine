@@ -92,6 +92,22 @@ describe('quick test tier (tests/tiers.json)', () => {
     expect(() => testTierExclude('Quick', tiers)).toThrow(/FAE_TEST_TIER/);
   });
 
+  // Regression (2026-12-22): run with GIT_DIR exported, as in a git hook, the `git init` of a test in its temporary
+  // directory went to the repository itself and wrote core.worktree into its configuration.
+  it('vitest.config.ts takes the location of the repository out of the environment the tests get', () => {
+    const elsewhere = path.join(os.tmpdir(), 'fae-no-such-repository');
+    const script = "import('./vitest.config.ts').then(() => console.log(JSON.stringify(Object.keys(process.env).filter((k) => k.startsWith('GIT_')))))";
+    const r = spawnSync(process.execPath, ['--import', 'tsx', '-e', script], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, GIT_DIR: elsewhere, GIT_WORK_TREE: elsewhere, GIT_INDEX_FILE: path.join(elsewhere, 'index'), GIT_AUTHOR_NAME: 'test' },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const left = JSON.parse(r.stdout) as string[];
+    expect(left.filter((k) => ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'].includes(k))).toEqual([]);
+    expect(left).toContain('GIT_AUTHOR_NAME');
+  });
+
   it('vitest lists every file in the full tier and exactly the heavy files fewer in the quick tier', () => {
     const list = (tier: string) => {
       const r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly'], {

@@ -105,6 +105,14 @@ numbered section means it is not tagged; tags and releases are the owner's.
 - Documentation: ambient occlusion (GTAO) is on at the high and final tiers, not at final only
   (`README.md`, `docs/COLOR_MANAGEMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/RENDERER_COMPATIBILITY.md`).
 
+### Tests: the machine they run on no longer decides the result
+
+- **The general time limit of a test is 120 s** instead of 60 s. It guards against a hang; on a machine that also
+  rendered it stopped two tests that take a fraction of it alone.
+- **A test run started from a git hook leaves the repository alone.** Such a run gets `GIT_DIR`, and the `git init` of a
+  test in its temporary directory then wrote `core.worktree` into the configuration of this repository.
+  `vitest.config.ts` takes git's location variables out before the test workers start.
+
 ### CI: a package mirror that hangs no longer fails the run
 
 - The run of `main` after pull request 22 failed without testing anything: `apt-get` hung for the six minutes its step

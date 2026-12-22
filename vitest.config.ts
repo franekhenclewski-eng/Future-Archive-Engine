@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { configDefaults, defineConfig } from 'vitest/config';
-import { testTierExclude } from './scripts/lib/verify-steps.mjs';
+import { dropGitLocation, testTierExclude } from './scripts/lib/verify-steps.mjs';
+
+// A run that a git hook starts must not hand the tests the location of this repository.
+dropGitLocation(process.env);
 
 // FAE_TEST_TIER=quick (`npm run test:quick`) leaves out the heavy files listed in tests/tiers.json; unset or `full`
 // runs every file, as `npm test`, `npm run check`, `npm run verify` and CI do. Any other value is an error.

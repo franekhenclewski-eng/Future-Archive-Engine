@@ -24,6 +24,19 @@ export function testTierExclude(tier, tiers) {
   return t === 'quick' ? Object.keys(tiers.heavy) : [];
 }
 
+/** The variables with which git tells a hook, and everything a hook starts, where its repository is. */
+const GIT_LOCATION_VARS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX'];
+
+/**
+ * Takes those variables out of `env`. vitest.config.ts does so before the test workers start: with GIT_DIR set, the
+ * `git init` of a test in its temporary directory wrote `core.worktree` into the configuration of this repository.
+ *
+ * @param {Record<string, string | undefined>} env
+ */
+export function dropGitLocation(env) {
+  for (const name of GIT_LOCATION_VARS) delete env[name];
+}
+
 /**
  * What is wrong with tests/tiers.json: every `heavy` key must be a tracked `tests/*.test.ts` file with a reason, so a
  * rename cannot silently move a heavy file into the quick tier (its old name would no longer exclude anything).
