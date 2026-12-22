@@ -167,8 +167,9 @@ ARCHIVE 001–003). Name the grip whenever a shot may render in Cycles and the g
 outside the set, or walking through a level change, on stairs or on a slope. Put `at[1]` at the floor height of the
 surface the character stands on (control centre tier B 0.35, tier C 0.7; observatory platform 0.6). It also warns
 "has a foot in the <object> of the set" when a planted or low foot is in a stool, desk, rack or crate of the set
-(`objects` of the same table): move the mark, never the furniture of a shared set. A leg or body against a desk top, and
-the props of a shot, are only in `tests/cast-clear-of-set.test.ts`, which looks at every committed testbed as drawn.
+(`objects` of the same table): move the mark, never the furniture of a shared set. A leg or body against a desk top, the
+props of a shot and two characters closer than 5 cm are only in `tests/cast-clear-of-set.test.ts`, which looks at every
+committed testbed as drawn. A tablet raised to read reaches far ahead of its reader: leave room to a colleague.
 
 ## Staging actions (`shot.characters[].actions`)
 

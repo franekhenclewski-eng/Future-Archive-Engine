@@ -127,7 +127,8 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
   - The floor table also has the outlines of what stands on the floor (`objects`, `objectAt`): desks, stools, racks,
     crates, railings, stilts. The same test holds them to the drawn sets both ways. `fae validate` warns about a foot in
     one of them (`story/furniture.ts`), the story generator stages nobody there, and
-    `tests/cast-clear-of-set.test.ts` looks at the feet and legs of every committed testbed on the drawn set and props.
+    `tests/cast-clear-of-set.test.ts` looks at the feet and legs of every committed testbed on the drawn set and props,
+    and at the room between two characters.
   - Shot keys gain `loco` (see Cache): every key of a shot of a planned production changes once; a pinned
     production's keys change once by the constant `loco: { v: '1.0.0' }`.
 - 2.6.0 — Stage III Part VI (global stage 4). Contract unchanged (the new host exports are additive). The engine

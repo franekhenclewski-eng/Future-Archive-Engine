@@ -1,9 +1,11 @@
 /**
  * Nobody stands in the furniture: over every committed production that is not pinned to legacy locomotion, no planned
- * foot and no leg of a character goes through something drawn, set or props (tests/helpers/cast-in-set.ts).
+ * foot and no leg of a character goes through something drawn, set or props (tests/helpers/cast-in-set.ts), and no two
+ * characters are in each other's way.
  *
  * Regression: the guard of testbed-hybrid-control S01 stood in the star of an operator's stool, and the operators of its
- * S03 and of testbed-production-film stood with their thighs 7 cm in the desk top. The validator's own warning
+ * S03 and of testbed-production-film stood with their thighs 7 cm in the desk top. With him seated, the researcher of
+ * testbed-production-film S04 read her tablet 3 mm from his arm. The validator's own warning
  * (src/engines/story/furniture.ts) reads the outlines of the floor table, so it knows feet and the set only; this test
  * looks at what is drawn.
  */
@@ -25,6 +27,8 @@ const committed = ['projects', 'testbeds'].flatMap((dir) =>
     .map((file) => parseProductionSpec(JSON.parse(fs.readFileSync(file, 'utf8')))),
 );
 const specs = committed.filter((spec) => locomotionModeFor(spec.id) === 'plan');
+/** Two suits closer than this look as if they touch (m). */
+const APART = 0.05;
 
 describe('the cast stands clear of the set', () => {
   it('looks at every committed production that is not pinned', () => {
@@ -32,11 +36,12 @@ describe('the cast stands clear of the set', () => {
   });
 
   it.each(specs.flatMap((spec) => spec.shots.flatMap((shot, i) => (shot.characters.length ? [[spec.id, shot.id, spec, i] as const] : []))))(
-    '%s %s: no foot and no leg in anything drawn',
+    '%s %s: no foot and no leg in anything drawn, nobody in another',
     async (_id, _shot, spec, index) => {
-      const { hits, looks } = await castInSet(spec, index);
+      const { hits, looks, gap } = await castInSet(spec, index);
       expect(looks).toBeGreaterThan(0);
       expect(hits).toEqual([]);
+      expect(gap).toBeGreaterThan(APART);
     },
     120_000,
   );
