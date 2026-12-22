@@ -5,61 +5,24 @@
  *     model.glb          skinned model (body, costume, helmet) in the reference pose P0, shared material spec
  *     measurements.json  reference measurements taken in P0 (identity_asset.py) and the bent knee (identity-knee.ts)
  *
- * The directory name is the cache key: a changed definition (identity hash) or a changed builder (source hash of
- * the Python files that shape the character) makes a new asset; nothing is overwritten. The GLB is ~6 MB per
- * identity and is never committed (docs/ASSET_STRATEGY.md); the measurements are, as
- * src/engines/character/measurements.json (`fae characters build`).
+ * The directory name (character identity-build.ts) is the cache key: a changed definition (identity hash) or a changed
+ * builder (source hash of the Python files that shape the character) makes a new asset; nothing is overwritten. The GLB is
+ * ~6 MB per identity and is never committed (docs/ASSET_STRATEGY.md); the measurements are, as
+ * src/engines/character/measurements.json (`fae characters measure`).
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { outputTail, paths } from '../../core/paths.js';
 import type { Logger } from '../../core/logger.js';
-import { identityHash, type CharacterDef } from '../character/index.js';
+import { IDENTITY_SOURCES, identityAssetBase, identityAssetName, identityHash, identitySourceHash, type CharacterDef } from '../character/index.js';
 import { PY_DIR, runBlender } from './blender.js';
-import { blenderForRole } from './blender-env.js';
 import { identityKnee } from './identity-knee.js';
 import { identitySole } from './identity-sole.js';
 
-/** Python sources that change the character's geometry, rig or materials (not the shot adapter). */
-export const IDENTITY_SOURCES = ['identity_asset.py', 'builder.py', 'mh.py', 'costume.py', 'materials.py', 'pose.py', 'acting.py', 'legs.py', 'identities.json'];
-
-/**
- * Hash of the builder sources and the production Blender pin (config/blender.json). The pin is part of it because a
- * model built by another Blender is a different build (the 4.5 and 5.0 scene builds differ by vertex order and up to
- * 0.07 mm, docs/BLENDER_ENVIRONMENT.md): without it, moving the production role would have reused the old models.
- */
-export function identitySourceHash(blender: string = blenderForRole('production').version): string {
-  const h = crypto.createHash('sha256');
-  h.update(`blender:${blender}`);
-  for (const f of IDENTITY_SOURCES) {
-    h.update(f);
-    h.update(fs.readFileSync(path.join(PY_DIR, f)));
-  }
-  return h.digest('hex').slice(0, 12);
-}
+/** The build's name and what it is made from (the character engine's: its measurements name the same build). */
+export { IDENTITY_SOURCES, identityAssetName, identitySourceHash };
 
 export const IDENTITY_ASSET_ROOT = () => path.join(paths.output, '_assets', 'identities');
-
-/**
- * The asset's identity part: the character id, or for a generated cinematic body (cast[].body) the id with the
- * generation request, so the variant and the library character never prune each other's assets.
- */
-export function identityAssetBase(def: CharacterDef): string {
-  const g = def.cinematic?.generated;
-  return g ? `${def.id}-gen-${g.requestHash.slice(0, 8)}` : def.id;
-}
-
-/**
- * The asset's name. The place of a generated body's file is left out of the identity in it: that file lies under the
- * output folder (cinematic.generated.blend), and the same body in another output folder is the same build. The committed
- * measurements name the build they were taken from (src/engines/character/measurements.json), whatever folder it was in.
- */
-export function identityAssetName(def: CharacterDef, sourceHash = identitySourceHash()): string {
-  const g = def.cinematic?.generated;
-  const placeless = g ? { ...def, cinematic: { ...def.cinematic!, generated: { ...g, blend: '' } } } : def;
-  return `${identityAssetBase(def)}-${identityHash(placeless)}-${sourceHash}`;
-}
 
 export interface IdentityAsset {
   name: string;

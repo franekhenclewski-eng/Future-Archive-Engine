@@ -29,7 +29,9 @@ acting library performs `idle`, `walk` (one per shot), `sit`, `look`, `look-arou
 for this live in `testbeds/`, never in the ARCHIVE films. Both backends draw a cinematic identity from the same
 Blender-built skinned GLB (built on demand by the runner and look-dev; docs/character-visual/09-shared-identity-models.md);
 after a change to the Blender sources run `npm run fae -- characters measure` and commit the regenerated
-`src/engines/character/measurements.json` (standing, seated and reach references per identity).
+`src/engines/character/measurements.json` (standing, seated and reach references per identity, and the foot the
+locomotion plan stands on: until then `fae validate` warns that the foot is only estimated and no run draws the cinematic
+body; `npm run fae -- characters check` lists what is out of date).
 
 **Generated bodies.** A character spec (spec 1.1.0, e.g. `config/characters/benchmark/`) is built into a measured
 body in Blender 5.0.1: `npx tsx src/cli/character.ts generate <spec.json> [--repeat] [--provider=mpfb]`. C1
@@ -47,7 +49,7 @@ docs/character-system/PRODUCTION_APPEARANCE.md.
 **The character production contract (Stage III Part VI, global stage 4; ADR-045).** Every cast member of a run goes
 through one contract, `fae.character.production/1` (identity, body, rig, animation, appearance, equipment, renderers,
 substitutions, validation, key: ids, hashes and `id@version` references only): `inspectCharacters` reads it without
-building anything, `prepareCharacters` prepares it, once per run, at the start of the render stage, and the run
+building anything, `prepareCharacters` prepares it at the start of the render stage (a generated body before, in the stage `bodies`), and the run
 records it in `runs/<runId>/characters.json` (`src/pipeline/character-production.ts`,
 docs/production/CHARACTER_PIPELINE.md). A refusal (a cast or rig the validator refuses, a generated body its gates
 refuse) stops the run before its shots render; a stand-in is listed under substitutions. Preflight's

@@ -3,8 +3,8 @@
  *
  * The procedural drawer reads the runtime builder's own numbers (body-geometry.ts PROPORTIONS and BOOT), so the plan
  * knows the drawn boot exactly: its sole plane, heel pivot, MTP joint, ball and tip, and its sagittal outline (the
- * envelope that must never go below the floor). The identity drawer uses measured leg numbers; its foot is the
- * procedural boot scaled to the measured ankle height ('estimated') until the identity asset records its own foot.
+ * envelope that must never go below the floor). The identity drawer uses the leg and the foot that were measured on the
+ * identity asset; its foot is 'estimated' when they are of another build, or when the record has no foot.
  */
 import { BOOT, PROPORTIONS, TOE_JOINT, bootWidth, hipShare, kneeOutline, kneelingKnee } from '../body-geometry.js';
 import { DEG, originAboutPivot, pitchPoint } from './frame.js';
@@ -162,8 +162,10 @@ export interface MeasuredLeg {
   shin: number;
   ankleHeight: number;
   hipHalfWidth: number;
-  /** the identity's own foot (identity asset, rest pose, sole frame): used as it is, 'measured' */
+  /** the identity's own foot (identity asset, rest pose, sole frame): used as it is */
   foot?: Omit<FootGeometry, 'source'>;
+  /** the values are of another build of the identity than the one that is drawn: the plan's best guess, 'estimated' */
+  otherBuild?: true;
   /** the front of the identity's bent knee with its knee guard, [up along the shin, forward] of the knee joint (m) */
   knee?: Array<[number, number]>;
   /** how far each knee points outwards of its foot at rest (rad) */
@@ -171,9 +173,9 @@ export interface MeasuredLeg {
 }
 
 /**
- * The identity drawer: measured leg (identity asset); its measured foot when the record has one, else the procedural
- * boot scaled to the measured ankle height ('estimated'). Without a measurement it is the procedural geometry, marked
- * 'procedural-fallback'.
+ * The identity drawer: measured leg (identity asset); its measured foot when the record has one ('estimated' when
+ * the record is of another build), else the procedural boot scaled to the measured ankle height ('estimated'). Without a
+ * measurement it is the procedural geometry, marked 'procedural-fallback'.
  */
 export function identityGeometry(procedural: DrawerGeometry, measured: MeasuredLeg | null): DrawerGeometry {
   if (!measured) {
@@ -184,7 +186,7 @@ export function identityGeometry(procedural: DrawerGeometry, measured: MeasuredL
   }
   const { hipHeight, hipHalfWidth, thigh, shin } = measured;
   const foot: FootGeometry = measured.foot
-    ? { ...measured.foot, envelope: { foot: [...measured.foot.envelope.foot], toe: [...measured.foot.envelope.toe] }, source: 'measured' }
+    ? { ...measured.foot, envelope: { foot: [...measured.foot.envelope.foot], toe: [...measured.foot.envelope.toe] }, source: measured.otherBuild ? 'estimated' : 'measured' }
     : scaleFoot(procedural.foot, measured.ankleHeight, 'estimated');
   const knee = measured.knee ? kneelingKnee(measured.knee, shin, ankleOnToes(foot)) : (IDENTITY_KNEE * procedural.leg.thigh) / PROPORTIONS.thigh;
   return { leg: { hipHeight, hipHalfWidth, thigh, shin, knee, ...(measured.kneeOut ? { kneeOut: { ...measured.kneeOut } } : {}) }, foot };

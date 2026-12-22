@@ -146,7 +146,7 @@ async function main() {
     }
 
     case 'characters': {
-      const { characters, identityHash, cinematicIdentitiesJson, IDENTITIES_FILE } = await import('../engines/character/index.js');
+      const { characters, identityHash, cinematicIdentitiesJson, IDENTITIES_FILE, IDENTITY_SOURCES } = await import('../engines/character/index.js');
       const sub = args.positional[0] ?? 'list';
       const file = path.join(paths.root, IDENTITIES_FILE);
       if (sub === 'export') {
@@ -172,14 +172,21 @@ async function main() {
       } else if (sub === 'check') {
         const { staleMeasurements, measuredCharacters, MEASUREMENTS_FILE } = await import('../pipeline/reference-measurements.js');
         const { identityAssetName } = await import('../engines/cycles/index.js');
-        const stale = staleMeasurements(identityAssetName, undefined, measuredCharacters());
-        if (stale.length) {
-          console.log(`${MEASUREMENTS_FILE} is out of date (${stale.join('; ')}): run \`npm run fae -- characters measure\``);
-          process.exitCode = 1;
-        }
+        // the exported identities first: they are part of the build that is measured
         const ok = fs.existsSync(file) && fs.readFileSync(file, 'utf8') === cinematicIdentitiesJson();
         console.log(ok ? `${IDENTITIES_FILE} is up to date` : `${IDENTITIES_FILE} is out of date: run \`npm run fae -- characters export\``);
         if (!ok) process.exitCode = 1;
+        const stale = staleMeasurements(identityAssetName, undefined, measuredCharacters());
+        if (stale.length) {
+          console.log(
+            `${MEASUREMENTS_FILE} is out of date:\n${stale.map((l) => `  - ${l}`).join('\n')}\n` +
+              `run \`npm run fae -- characters measure\` (needs Blender: about a minute per character) and commit the file. A change of a file ` +
+              `that names the identity build (${IDENTITY_SOURCES.join(', ')} in src/engines/cycles/blender, the production Blender in ` +
+              `config/blender.json) makes it stale, also when it comes in with a merge. Until then the validator plans these characters on ` +
+              `an estimated foot and says so, and no run draws their cinematic bodies.`,
+          );
+          process.exitCode = 1;
+        } else console.log(`${MEASUREMENTS_FILE} is up to date`);
       } else
         for (const d of Object.values(characters))
           console.log(

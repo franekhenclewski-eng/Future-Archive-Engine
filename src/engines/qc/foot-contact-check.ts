@@ -9,8 +9,10 @@
  *
  * - `fail` (blocks): a value over its limit, a discontinuity, an unexplained lock loss, a frame that is not the same
  *   when it is evaluated on its own, something the record could not measure, or no measurement at all. A shot with
- *   characters and no measurement is a gap in the evidence, never a pass; the next run closes it for a Three.js shot,
- *   whose feet the render stage measures without rendering it again (pipeline/shot-render.ts). A record that is not evidence about the
+ *   characters and no measurement is a gap in the evidence, never a pass. The render stage measures the feet of a
+ *   finished shot again without rendering it (pipeline/shot-render.ts): a Three.js shot in the browser, a Cycles shot
+ *   from the samples its render kept, so a Cycles shot that is still without a current record here has lost them and is
+ *   rendered again. A record that is not evidence about the
  *   delivered frames fails too: one made with another version of the metrics (what passed then may not pass now), or by
  *   another backend than the one that drew the shot. So does motion of the other kind: legacy in a production that is
  *   not pinned to it, and anything else in one that is.
@@ -20,44 +22,16 @@
  */
 import { locomotionVersionFor, LOCOMOTION_LEGACY_VERSION } from '../../core/locomotion-pin.js';
 import type { ProductionSpec } from '../../core/schema.js';
-import { CONTACT_METRICS_VERSION, FOOT_CONTACT_LIMITS, type FootContactSummary } from '../character/index.js';
+import { CONTACT_METRICS_VERSION, CONTACT_VALUES, contactValueText, FOOT_CONTACT_LIMITS, footContactIssues, type FootContactSummary } from '../character/index.js';
 import type { CheckResult } from './checks.js';
+
+/** Why one measurement does not pass (the Cycles adapter's warning says it with the same words). */
+export { footContactIssues };
 
 const TITLE = 'Feet hold on the ground (drift, penetration, lift, IK error, pops, lost contact)';
 
-/** The measured values with their limits: millimetres, then counts. */
-const VALUES: ReadonlyArray<{ name: string; unit: ' mm' | ''; limit: number; of: (s: FootContactSummary) => number }> = [
-  { name: 'stance drift', unit: ' mm', limit: FOOT_CONTACT_LIMITS.driftMm, of: (s) => s.maxMm.drift },
-  { name: 'ground penetration', unit: ' mm', limit: FOOT_CONTACT_LIMITS.penetrationMm, of: (s) => s.maxMm.penetration },
-  { name: 'stance lift', unit: ' mm', limit: FOOT_CONTACT_LIMITS.liftMm, of: (s) => s.maxMm.lift },
-  { name: 'IK contact error', unit: ' mm', limit: FOOT_CONTACT_LIMITS.ikErrorMm, of: (s) => s.maxMm.ikError },
-  { name: 'discontinuities', unit: '', limit: FOOT_CONTACT_LIMITS.discontinuities, of: (s) => s.discontinuities },
-  { name: 'unexplained lock losses', unit: '', limit: FOOT_CONTACT_LIMITS.unexplainedLockLoss, of: (s) => s.unexplainedLockLoss },
-  { name: 'fresh-frame mismatch', unit: ' mm', limit: 0, of: (s) => s.freshMismatchMm },
-  { name: 'swing drag', unit: ' mm', limit: FOOT_CONTACT_LIMITS.driftMm, of: (s) => s.maxMm.drag },
-];
 /** The ones a passing check names: the distances that may be more than zero. */
-const DISTANCES = VALUES.filter((v) => v.unit && v.limit > 0);
-
-/**
- * A value as text: a decimal for millimetres, and as many more as it takes to tell a value over its limit from the limit
- * (5.04 mm is not "5.0 mm (limit 5 mm)"). A recorded NaN or Infinity comes back from JSON as null.
- */
-function show(v: number, unit: string, limit?: number): string {
-  if (!Number.isFinite(v)) return 'not a number';
-  if (!unit) return `${v}`;
-  let digits = v < 0.1 && v > 0 ? 4 : 1;
-  while (limit !== undefined && v > limit && Number(v.toFixed(digits)) <= limit && digits < 9) digits++;
-  return `${v.toFixed(digits)}${unit}`;
-}
-
-/** Why one measurement does not pass (empty: it passes). A value that is not a number does not pass. */
-export function footContactIssues(s: FootContactSummary): string[] {
-  const out = VALUES.filter((v) => !(v.of(s) <= v.limit + 1e-9 && Number.isFinite(v.of(s)))).map((v) => `${v.name} ${show(v.of(s), v.unit, v.limit)} (limit ${v.limit}${v.unit})`);
-  // what was not measured says more than the zeros beside it
-  if (s.unmeasured?.length) out.unshift(`not measured: ${s.unmeasured.slice(0, 3).join(' | ')}${s.unmeasured.length > 3 ? ` | and ${s.unmeasured.length - 3} more` : ''}`);
-  return out.length || s.pass ? out : [`the measurement did not pass${s.report ? ` (${s.report})` : ''}`];
-}
+const DISTANCES = CONTACT_VALUES.filter((v) => v.unit && v.limit > 0);
 
 /** What a shot's state says about its feet, and which backend drew it (ShotState in src/pipeline/state.ts; absent: Three.js). */
 export type FootContactStates = Readonly<Record<string, { footContact?: FootContactSummary; backend?: string } | undefined>>;
@@ -100,7 +74,7 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
     const said = shots.map(({ id, footContact: f }) => {
       if (!f) return `${id} not measured`;
       // legacy has no leg IK, so there is no IK error to give; a record of older metrics has no swing drag
-      const values = VALUES.filter((v) => v.name !== 'IK contact error' && v.of(f) !== undefined).map((v) => `${v.name} ${show(v.of(f), v.unit)}`);
+      const values = CONTACT_VALUES.filter((v) => v.name !== 'IK contact error' && v.of(f) !== undefined).map((v) => `${v.name} ${contactValueText(v.of(f), v.unit)}`);
       const notes = [
         ...(f.version === CONTACT_METRICS_VERSION ? [] : [`metrics ${f.version}, now ${CONTACT_METRICS_VERSION}`]),
         ...(f.unmeasured?.length ? [`not measured: ${f.unmeasured[0]}${f.unmeasured.length > 1 ? ` and ${f.unmeasured.length - 1} more` : ''}`] : []),
@@ -121,8 +95,8 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
     }
   }
   if (bad.length) return again(bad);
-  const worst = DISTANCES.map((v) => `${v.name} ${show(Math.max(...shots.map((s) => v.of(s.footContact!))), v.unit)}`);
+  const worst = DISTANCES.map((v) => `${v.name} ${contactValueText(Math.max(...shots.map((s) => v.of(s.footContact!))), v.unit)}`);
   // a finding of the measurement that does not gate (contact-metrics.ts ContactWarning) is still said
-  const noted = shots.flatMap((s) => (s.footContact!.warnings ?? []).map((w) => `${s.id} ${w.cast}.${w.side} ${w.code} ${show(w.valueMm, ' mm')} in ${w.frames} frame(s)`));
+  const noted = shots.flatMap((s) => (s.footContact!.warnings ?? []).map((w) => `${s.id} ${w.cast}.${w.side} ${w.code} ${contactValueText(w.valueMm, ' mm')} in ${w.frames} frame(s)`));
   return result('pass', `${shots.length} shot(s) with characters measured; worst: ${worst.join(', ')}; no pop, no unexplained lost contact${noted.length ? `; noted: ${noted.join(', ')}` : ''}`);
 }

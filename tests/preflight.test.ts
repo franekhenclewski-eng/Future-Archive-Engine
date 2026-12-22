@@ -699,11 +699,11 @@ describe('renderers and characters', () => {
       ['security', 'info'],
     ]);
     expect(one(r, 'renderer.blender')).toMatchObject({ severity: 'error', subject: 'generation' });
-    expect(one(r, 'renderer.blender').detail).toContain('generated bodies to make (operator, security): the render stage fails');
+    expect(one(r, 'renderer.blender').detail).toContain('generated bodies to make (operator, security): the bodies stage fails');
     const refused = await run(spec, draft, { generatedBody: (m) => ({ ...toGenerate(m), state: 'ready', refused: m.id === 'security' ? ['C4'] : [] }) });
     expect(find(refused, 'characters.bodies').map((c) => c.severity)).toEqual(['info', 'error']);
     expect(find(refused, 'characters.bodies')[1].detail).toContain('fails C4: a production never draws it');
-    // with --shot the bodies are still checked (the render stage makes them, whatever the shots)
+    // with --shot the bodies are still checked (the bodies stage makes them, whatever the shots)
     expect(find(await run(spec, renderS01, { generatedBody: toGenerate, blender: noGeneration }), 'renderer.blender')[0].severity).toBe('error');
   });
 
@@ -729,7 +729,7 @@ describe('renderers and characters', () => {
       remedy: expect.stringContaining('scripts/fetch-makehuman.sh'),
     });
     expect(r.blocking).toBe(true);
-    // a body that exists needs no assets, and a run that stops before the render does not ask
+    // a body that exists needs no assets, and a run that stops before the bodies are made does not ask
     asked = 0;
     await run(spec, draft, { makehumanAssets: missing });
     expect(asked).toBe(0);

@@ -60,7 +60,7 @@ describe('fae command modules', () => {
     expect(help.status).toBe(0);
     for (const name of ['produce', 'render', 'deliver', 'approve', 'status', 'queue', 'cancel', 'resume', 'retire', 'new', 'validate', 'review', 'models', 'config'])
       expect(help.stdout).toMatch(new RegExp(`^  ${name} `, 'm'));
-    expect(help.stdout).toContain('Stages: validate → script-approval → preflight → runtime → framing → render → audio → captions → compose → qc → register → film-approval');
+    expect(help.stdout).toContain('Stages: validate → script-approval → preflight → bodies → runtime → framing → render → audio → captions → compose → qc → register → film-approval');
     const unknown = spawnSync(tsx, [path.join(REPO, 'src', 'cli', 'main.ts'), 'no-such-command'], { encoding: 'utf8' });
     expect(unknown.status).toBe(1);
     expect(unknown.stdout).toContain('Usage: npm run fae -- <command> [options]');

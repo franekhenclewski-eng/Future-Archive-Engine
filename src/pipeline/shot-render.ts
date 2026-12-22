@@ -115,17 +115,29 @@ export function feetToMeasure(spec: RunContext['spec'], shotId: string, st: Shot
   return st.footContact?.version !== CONTACT_METRICS_VERSION && backendOf(plan.backend, backends).measureFeet !== undefined;
 }
 
-/** Measure the feet of a finished shot (feetToMeasure) in `session`; undefined: they could not be measured (logged). */
+/**
+ * Measure the feet of a finished shot (feetToMeasure), in `session` or, for a backend that reads what its render kept
+ * (feetFromKept), without one; undefined: they could not be measured (logged).
+ */
 export async function measureFinishedShot(
   ctx: RunContext,
   shotId: string,
-  session: RuntimeSession,
+  session: RuntimeSession | undefined,
   plan: ShotPlan,
   aux: Pick<ShotRenderAux, 'key' | 'models' | 'log' | 'backends'>,
 ): Promise<FootContactSummary | undefined> {
   const shot = ctx.spec.shots.find((s) => s.id === shotId)!;
   const timing = ctx.timeline.shots.find((s) => s.id === shotId)!;
-  return backendOf(plan.backend, aux.backends).measureFeet?.({ ctx, shot, timing, session, key: aux.key, runTag: frameRunTag(ctx.runId), ...(aux.models ? { models: aux.models } : {}), log: aux.log });
+  return backendOf(plan.backend, aux.backends).measureFeet?.({
+    ctx,
+    shot,
+    timing,
+    ...(session ? { session } : {}),
+    key: aux.key,
+    runTag: frameRunTag(ctx.runId),
+    ...(aux.models ? { models: aux.models } : {}),
+    log: aux.log,
+  });
 }
 
 /** Errors of the frames library that fail the same way on every attempt become permanent (not retried). */

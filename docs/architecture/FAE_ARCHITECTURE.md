@@ -51,10 +51,11 @@ line; *judgement* — an assessment, said so.
   `engines/character` and `engines/character/runtime`. The hash of the built bundle is part of every shot's render key;
   the hash of its sources only decides whether to rebuild it (see "Critical integration boundaries"). *(measured: map,
   `bundle` and `units[].bundle`; read: `src/pipeline/cache.ts`:30, `src/engines/render/host/runtime-build.ts`:6-9)*
-- **The production run** is internal Stage 1's design, ten stages, kept by Part VI and extended to twelve: `validate`,
-  `script-approval`, `preflight`, `runtime`, `framing`, `render`, `audio`, `captions`, `compose`, `qc`, `register`,
+- **The production run** is internal Stage 1's design, ten stages, kept by Part VI and extended to thirteen: `validate`,
+  `script-approval`, `preflight`, `bodies` (only for a cast with a generated body),
+  `runtime`, `framing`, `render`, `audio`, `captions`, `compose`, `qc`, `register`,
   `film-approval`; `preflight` (ADR-038) and `register` (ADR-040) are Part VI's, in the list since the pipeline seams
-  (ADR-044, `64738b0`). *(read: `src/pipeline/run-context.ts`:23; measured: `git show 64738b0 --
+  (ADR-044, `64738b0`). *(read: `src/pipeline/run-context.ts`, `STAGES`; measured: `git show 64738b0 --
   src/pipeline/runner.ts src/pipeline/run-context.ts`)*
 - *Judgement:* the strongest part of the system: one source of truth, deterministic frames, content-hash caching and
   QC before a human. Its two structural costs are the render ⇄ character pair (W17) and a story validator that accepts
@@ -74,7 +75,8 @@ line; *judgement* — an assessment, said so.
   *(measured: map, `engines`)*
 - **Reach into a production.** A cast member with a generated body is prepared once per run by the render stage
   (`prepareCharacters`, `src/pipeline/character-production.ts`, contract `fae.character.production/1`, recorded per
-  run as `characters.json`; X17). A body that is not built yet is generated then: `src/pipeline/generated-bodies.ts`
+  run as `characters.json`; X17), and before that by the stage `bodies`, which makes and measures it before anything
+  is drawn. A body that is not built yet is generated then: `src/pipeline/generated-bodies.ts`
   calls `src/pipeline/body-generation.ts`, which a production loads, and Blender runs the generator's Python
   (`engines/character/generation`). Twelve modules of `src/pipeline` are not loaded by a production: the appearance
   runner and eleven validation, comparison and benchmark harnesses, named in the map. Production appearance is
@@ -266,13 +268,14 @@ What the map shows *(measured: map, `stageDependencies`)*:
 ## Data and control flows
 
 - **A production.** `fae produce <id>` (or the queue) opens a run under the directory lock and the lifecycle
-  (ADR-035) and walks the twelve stages: `validate` (the spec, and engine compatibility), `script-approval`,
-  `preflight` (refusals before any frame, ADR-038), `runtime` (the bundle, built and hashed), `framing`, `render` (one
+  (ADR-035) and walks the stages: `validate` (the spec, and engine compatibility), `script-approval`,
+  `preflight` (refusals before any frame, ADR-038),
+  `bodies` (generated bodies made and measured, then `validate` and `preflight` again on their feet), `runtime` (the bundle, built and hashed), `framing`, `render` (one
   character preparation, the backend plan per shot through the registry, jobs and the scheduler, kept frames;
   ADR-036, 037, 046), `audio`, `captions`, `compose` (the film; encode and validation, ADR-039), `qc` (film and shot
   checks, the character checks of X17), `register` (an immutable catalogue version, ADR-040) and `film-approval`
   (a person). `fae deliver` then packages a version through a transport (`local`, `outbox`, `github-artifact`;
-  ADR-041). *(read: `src/pipeline/run-context.ts`:23, `src/pipeline/transports/index.ts`:23, the ADRs)*
+  ADR-041). *(read: `src/pipeline/run-context.ts`, `STAGES`, `src/pipeline/transports/index.ts`:23, the ADRs)*
 - **What is cached by what.** A shot's frames by `visualShotKey` (spec content that changes pixels, the bundle hash,
   the quality profile and, for Cycles, the backend record); a run is resumed from its last good shot, a Cycles shot from
   its last good frame. Approvals are bound to hashes, a film approval to the file hash. *(read: `src/pipeline/cache.ts`)*

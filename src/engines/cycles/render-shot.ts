@@ -45,10 +45,14 @@ import type { RenderShotResult, RuntimeSession } from '../render/host/index.js';
 import type { QualityProfile } from '../render/index.js';
 import { buildSceneContract } from './contract.js';
 import {
+  CONTACT_VALUES,
   contactSchedule,
+  contactValueText,
   floorSampler,
+  footContactIssues,
   footPointsOf,
   measureContact,
+  planShot,
   sampleAt,
   summarizeContact,
   type ContactReport,
@@ -141,6 +145,52 @@ export function measureCyclesFeet(m: { raw: Record<string, FootContactSample[]>;
   return { report, summary: summarizeContact(report, { backend: 'cycles', locomotion: m.plans.version, report: rel }) };
 }
 
+/**
+ * Measure the feet of a finished shot again from what its render kept, without Blender or a browser: the report beside
+ * the frames holds every frame's feet as Blender drew them, so another version of the metrics judges the same samples
+ * (and writes `foot-contact.json` again). `key` is the key of the frame set the shot was encoded from
+ * (ShotState.frameSet.key), and the report is only read under that key: a render of other inputs that started since has
+ * replaced it or taken it away. What makes a measurement impossible is returned as the reason.
+ */
+export function measureKeptCyclesFeet(m: {
+  spec: ProductionSpec;
+  shot: ShotSpec;
+  frames: number;
+  key?: string;
+  workDir: string;
+  outputDir: string;
+}): { summary: FootContactSummary } | { missing: string } {
+  const { reportFile, reportKeyFile } = reportFiles(m.workDir);
+  if (!m.key) return { missing: 'its record does not name the frames it was encoded from' };
+  if (!fs.existsSync(reportFile) || !fs.existsSync(reportKeyFile)) return { missing: 'the report of its render is gone' };
+  if (fs.readFileSync(reportKeyFile, 'utf8') !== m.key) return { missing: 'the report beside its frames is of another render' };
+  let raw: CyclesReport['footContact'];
+  try {
+    raw = (JSON.parse(fs.readFileSync(reportFile, 'utf8')) as CyclesReport).footContact;
+  } catch (e) {
+    return { missing: `the report of its render cannot be read (${(e as Error).message.slice(0, 200)})` };
+  }
+  if (!raw) return { missing: 'the report of its render has no foot samples' };
+  const plans = planShot(
+    m.spec,
+    m.spec.shots.findIndex((s) => s.id === m.shot.id),
+  );
+  if (plans.mode !== 'plan') return { missing: 'a production pinned to legacy locomotion has no plan to measure the feet against' };
+  return { summary: measureCyclesFeet({ raw, plans, envId: m.shot.environment.template, fps: m.spec.format.fps, frames: m.frames, workDir: m.workDir, outputDir: m.outputDir }).summary };
+}
+
+/** The report of a shot's last Blender run and the frame key it belongs to. */
+const reportFiles = (workDir: string) => ({ reportFile: path.join(workDir, 'report.json'), reportKeyFile: path.join(workDir, 'report.json.key') });
+
+/** The adapter's warning about feet outside the limits begins with this (the backend check renews it with the record). */
+export const FOOT_WARNING = 'foot contact outside the P0 limits: ';
+
+/** That warning for a measurement: what does not pass, as the film check says it (undefined: it passes). */
+export function footContactWarning(s: FootContactSummary): string | undefined {
+  const issues = footContactIssues(s);
+  return issues.length ? `${FOOT_WARNING}${issues.join(', ')}` : undefined;
+}
+
 const sha16 = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);
 
 /** What a line of render_contract.py's output reports. */
@@ -193,6 +243,8 @@ export async function renderShotCycles(opts: {
   signal?: AbortSignal;
   /** a selected-frame re-render of frames first…last (from 0) of the shot's current, complete frame set */
   frameRange?: { first: number; last: number };
+  /** the selected frames that drew differently, before the encode: an attempt that ends there has recorded them */
+  onNondeterministic?: (frames: number[]) => void;
   /** checks the encoded partial file before it replaces `outFile`; throws to refuse it */
   verify?: (partial: string) => Promise<void> | void;
 }): Promise<CyclesShotResult> {
@@ -252,8 +304,7 @@ export async function renderShotCycles(opts: {
     discarded = discardedFrames(prep.discarded);
     if (prep.reused.length) log.info('cycles resume', { shot: shot.id, reused: prep.reused.length, toRender: todo.length, discarded: prep.discarded.length });
   }
-  const reportFile = path.join(opts.workDir, 'report.json');
-  const reportKeyFile = reportFile + '.key';
+  const { reportFile, reportKeyFile } = reportFiles(opts.workDir);
   const reportReusable = fs.existsSync(reportFile) && fs.existsSync(reportKeyFile) && fs.readFileSync(reportKeyFile, 'utf8') === key;
   if (!todo.length && !reportReusable) {
     // every frame is there but not the report of that render: render the last frame again for it
@@ -334,12 +385,15 @@ export async function renderShotCycles(opts: {
       workDir: opts.workDir,
       outputDir: outDir(spec.id).base,
     });
-    const r = measured.report;
     footContact = measured.summary;
-    const m = footContact.maxMm;
-    const line = `drift ${m.drift.toFixed(1)} mm, drag ${m.drag.toFixed(1)} mm, penetration ${m.penetration.toFixed(1)} mm, lift ${m.lift.toFixed(1)} mm, IK ${m.ikError.toFixed(1)} mm, ${footContact.discontinuities} discontinuities, ${footContact.unexplainedLockLoss} unexplained lock losses`;
-    if (!r.pass) report.warnings.push(`foot contact outside the P0 limits: ${line}`);
-    log.info('cycles foot contact', { shot: shot.id, pass: r.pass, measured: line });
+    // the pipeline never gets here with one (character-production.ts); a command line tool can
+    for (const [cast, p] of Object.entries(built.plans.plans))
+      if (p.drawers.identity.foot.source !== 'measured')
+        report.warnings.push(`${cast}: the locomotion plan has no measured foot of the build that Blender drew (${p.drawers.identity.foot.source}): run \`npm run fae -- characters measure\``);
+    const warning = footContactWarning(footContact);
+    if (warning) report.warnings.push(warning);
+    const line = CONTACT_VALUES.map((v) => `${v.name} ${contactValueText(v.of(measured.summary), v.unit, v.limit)}`).join(', ');
+    log.info('cycles foot contact', { shot: shot.id, pass: footContact.pass, measured: line });
   }
   for (const w of report.warnings) log.warn('cycles adapter', { shot: shot.id, warning: w });
   const nondeterministic: number[] = [];
@@ -360,6 +414,7 @@ export async function renderShotCycles(opts: {
       }
     }
   }
+  if (nondeterministic.length) opts.onNondeterministic?.([...nondeterministic]);
   const v = validateSequence(framesDir, set);
   if (!v.ok) throw new Error(`cycles frames of ${shot.id} cannot be encoded: ${describeSequence(v)}`);
 

@@ -155,6 +155,9 @@ WP11): activation of `frames.persist`, second attempt".
   Otherwise those frames are rendered again and compared with the frames they replace (the determinism canary): a
   difference is logged as `nondeterministic frame S05/f0042` and journalled (`frames.nondeterministic`). Then the shot
   is validated, encoded and verified again.
+  The frames that differed stay in the run state (`unfinishedDifferences`, `state.json`) until the shot is finished, and
+  then in its record. A render that fails after them (the encoder, a full disk) has replaced the frames it compared with:
+  its retry, or the next run, reads them from there and does not reuse the older file of the shot.
 - **The canary compares pictures, not files.** Blender writes the render date and times into every PNG it saves
   (`tEXt` chunks `Date`, `RenderTime`, `cycles.*`), so two renders of one picture are two different files. Before a
   selected frame is deleted, `forgetFrames` reads its picture hash (`pngImageHash`: the sha256 of the PNG header and of

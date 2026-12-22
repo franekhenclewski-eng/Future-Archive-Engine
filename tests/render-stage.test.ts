@@ -403,6 +403,36 @@ describe('render stage on the job graph', () => {
     }
   });
 
+  it('measures the feet of a cached Cycles shot from what its render kept: no browser is opened for it', async () => {
+    const { ctx } = scratchRun({ workers: 1 });
+    const threejs = { backend: 'threejs' } as ShotBackend;
+    const w = world({ backends: (spec) => Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S02' ? CYCLES : threejs])) });
+    ctx.state.shots.draft = Object.fromEntries(
+      ctx.spec.shots.map((s) => [
+        s.id,
+        {
+          key: visualShotKey(ctx.spec, s.id, RUNTIME, 'draft', s.id === 'S02' ? CYCLES.salt : undefined),
+          file: shotFile(ctx.dirs.shots, 'draft', s.id),
+          frames: ctx.timeline.shots.find((t) => t.id === s.id)!.renderFrames,
+          seconds: 1,
+          msPerFrame: 18,
+          errors: 0,
+          renderedAt: '2026-12-01T00:00:00.000Z',
+          sha256: `recorded-${s.id}`,
+          backend: s.id === 'S02' ? ('cycles' as const) : ('threejs' as const),
+          ...(s.id === 'S01' ? { footContact: FEET } : s.id === 'S02' ? { footContact: { ...FEET, version: '1.0.0', backend: 'cycles' as const } } : {}),
+        },
+      ]),
+    );
+    const given: unknown[] = [];
+    const measureShot: RenderStageDeps['measureShot'] = async (_ctx, id, session) => (given.push([id, session]), { ...FEET, backend: 'cycles' });
+    await renderStage(ctx, { ...w.deps, measureShot });
+    expect(w.started).toEqual([]);
+    expect(given).toEqual([['S02', undefined]]);
+    expect(w.sessions).toEqual([]);
+    expect(loadState(ID).shots.draft.S02).toMatchObject({ sha256: 'recorded-S02', footContact: { version: CONTACT_METRICS_VERSION, backend: 'cycles' } });
+  });
+
   it('reuses a cached shot only while its file still verifies; a forced shot is not even checked', async () => {
     const record = (ctx: RunContext) => {
       ctx.state.shots.draft = {
@@ -445,6 +475,17 @@ describe('render stage on the job graph', () => {
       expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1']);
       expect(ctx.renderStats.cached).toEqual([]);
       expect(log.records.find((r) => r.msg === 'cached shot is unusable — re-rendering')?.data).toEqual({ shot: 'S02', problem: 'sha256 differs from the record' });
+    }
+    // the file verifies, but a render after it found frames that draw differently and did not finish: rendered again
+    {
+      const { ctx, log } = scratchRun({ workers: 1 });
+      record(ctx);
+      ctx.state.unfinishedDifferences = { 'draft/S02': { key: ctx.state.shots.draft.S02.key, frames: [5, 7] }, 'draft/S01': { key: 'an older key', frames: [1] } };
+      const w = world();
+      await renderStage(ctx, w.deps);
+      expect(w.started).toEqual(['S03#1', 'S02#1', 'S01#1']);
+      expect(w.verified).toEqual([]);
+      expect(log.records.find((r) => r.msg === 'cached shot is unusable — re-rendering')?.data).toEqual({ shot: 'S02', problem: 'frame(s) 5, 7 drew differently in a render that did not finish' });
     }
     // forced: rendered without looking at the file
     {

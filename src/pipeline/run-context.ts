@@ -20,7 +20,11 @@ import type { HistoryEntry } from './production.js';
 import type { PipelineState } from './state.js';
 import type { Journal } from './journal.js';
 
-export const STAGES = ['validate', 'script-approval', 'preflight', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'] as const;
+/**
+ * The stages in the order a run goes through them. `bodies` runs only for a cast with a generated body (stages/bodies.ts);
+ * when it measures one, `validate` and `preflight` run again on the measured foot before anything is drawn.
+ */
+export const STAGES = ['validate', 'script-approval', 'preflight', 'bodies', 'runtime', 'framing', 'render', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'] as const;
 export type StageName = (typeof STAGES)[number];
 
 /** Frames of one shot, both inclusive, counted from 0 (`render --frames 40-47`). */

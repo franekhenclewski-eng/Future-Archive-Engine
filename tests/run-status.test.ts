@@ -398,7 +398,7 @@ describe('run status', () => {
   // film approval; `fae resume` replayed such a stop as it was.
   it('refuses a stop stage it cannot stop after, before it records anything', async () => {
     fakePipeline({ evidence: true });
-    for (const stopAfter of ['script-approval', 'runtime', 'framing', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'] as const)
+    for (const stopAfter of ['script-approval', 'bodies', 'runtime', 'framing', 'audio', 'captions', 'compose', 'qc', 'register', 'film-approval'] as const)
       await expect(runPipeline(ID, { quality: 'draft', stopAfter, log: quiet() }), stopAfter).rejects.toThrow(`--stop-after ${stopAfter}: a run can stop only after validate, preflight, render`);
     expect(fake.calls).toEqual([]);
     expect(loadRecord(ID).history).toEqual([]);

@@ -74,6 +74,10 @@ arrays it takes from them).
 | 9. Prepare renderer-compatible data | `prepareIdentityModels` (identity assets for Three.js when `threejs.cinematicIdentities` is on), `identityAsset` names | inspect predicts; prepare builds |
 | 10. Character-level validation | `castBodyIssues`, `castAppearanceIssues`, the gates of the generated body (C1, C4 refuse; C10 is reported), the rig check | both |
 
+A cast with a generated body is prepared twice in a run: in the stage `bodies`, before anything is drawn (the bodies alone,
+made and measured; the spec and the preflight are then checked again when a foot was measured for the first time), and in
+the render stage, which finds them ready and builds the identity models.
+
 `prepareCharacters` keeps the render stage's order: the cast checks, the rig check, the gates of every generated
 body that is ready and a generation report that cannot be read first (a refusal stops the run before anything is built), then `ensureGeneratedBodies` when a cast
 member has a body, then `prepareIdentityModels` when a shot of the run is drawn by Three.js. A ready body whose report
@@ -95,6 +99,7 @@ fix a spec); `inspectCharacters` puts them in the contracts (`validation.state: 
 | Field | Refused when | Remedy |
 |---|---|---|
 | `cast[].character` | the library has no such character | cast a library character |
+| `cast[].character`, `cast[].body` | a shot of the run draws the member from its cinematic body, and the foot in its measurements is missing or of another build of the body (locomotion plan only) | `npm run fae -- characters measure`, then commit the measurements; a generated body is measured by the next run |
 | `cast[].body` | the production is protected (ARCHIVE 001–003) | remove `cast[].body` |
 | `cast[].body` | the character has no cinematic build | cast a character with a cinematic build, or remove the body |
 | `cast[].body` | the character spec cannot be read, or cannot request a body (generator older than 1.1.0) | name a readable spec |

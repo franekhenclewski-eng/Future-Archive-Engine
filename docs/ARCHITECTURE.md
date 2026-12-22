@@ -399,7 +399,9 @@ Every module of the folder has one role (`tests/architecture-production.test.ts`
   "Validation harnesses").
 
 A run goes through the stages of `STAGES` (`run-context.ts`) in this order: validate → script-approval → preflight →
-runtime → framing → render → audio → captions → compose → qc → register → film-approval.
+bodies → runtime → framing → render → audio → captions → compose → qc → register → film-approval. `bodies` is a stage of
+the runs whose cast has a generated body: it makes and measures the bodies before anything is drawn, and when a foot was
+measured in it, `validate` and `preflight` run again on that foot.
 
 **The production run**
 - `production.ts` — `production.json` (committed): approvals bound to hashes and the full run history. Each history
@@ -473,12 +475,13 @@ runtime → framing → render → audio → captions → compose → qc → reg
   version and, since Part VI X9, the provider's script and the Python modules it imports (`source.key` beside
   `result.json`, `generatorSourceKey`), checks `--repeat` determinism, and writes `report.json` with the C1, C4 and
   C10 verdicts.
-- `generated-bodies.ts` — before the render stage and the identity models: generates each cast member's body that
-  is missing and refuses one that fails C1 or C4 ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
+- `generated-bodies.ts` — in the stage `bodies` and before the identity models: generates each cast member's body that
+  is missing, measures its legs and feet for the locomotion plan and refuses one that fails C1 or C4 ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
 - `run-context.ts` — the run's contracts: `STAGES`, its options, its result and the `RunContext` every stage module
   works on (each stage reads what earlier stages left there and adds its own: `characters` from the render stage,
   `continuity` from QC).
 - `stages/` — one module per stage group (ADR-044): `prepare.ts` (validate, script approval, runtime, framing),
+  `bodies.ts` (generated bodies made and measured before anything is drawn),
   `preflight.ts`, `render.ts`, `audio.ts` (soundtrack and captions), `compose.ts` (encode and `validateVideo`),
   `qc.ts` and `register.ts`; `runner.ts` runs them in order. The render stage plans one job per shot
   (`jobs.ts`), runs them on the scheduler and writes `runs/<runId>/characters.json` (the character preparation).
@@ -526,6 +529,8 @@ runtime → framing → render → audio → captions → compose → qc → reg
   the character production contract (`fae.character.production/1`, `src/engines/character/production-contract.ts`);
   `inspectCharacters` only reads; `prepareCharacters` (one call in the render stage) refuses what the validator and
   the rig check refuse, then generates missing bodies and prepares the identity models with the existing functions.
+  It also refuses a cinematic body whose foot was not measured on its current build. A cast with a generated body has
+  one more call, in the stage `bodies`.
 - `character-plan.ts` — the visibility, level-of-detail and dependency plan of a production's characters (Part VI
   X13), computed by the character-detail engine only with `FAE_CHARACTER_DETAIL=validation` (the one declared
   `import()`); a validation record, never handed to a renderer.

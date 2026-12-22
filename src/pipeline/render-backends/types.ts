@@ -118,6 +118,9 @@ export interface ShotRenderRequest {
   event: (event: Record<string, unknown>) => void;
 }
 
+/** One finished shot whose feet are measured again (measureFeet). */
+export type FeetRequest = Pick<ShotRenderRequest, 'ctx' | 'shot' | 'timing' | 'key' | 'runTag' | 'models' | 'log'> & { session?: RuntimeSession };
+
 /** The fields of ShotState a backend owns (its own run record, such as `cycles`); every other field is the shot renderer's. */
 export type BackendRecord = Partial<
   Omit<ShotState, 'key' | 'file' | 'frames' | 'seconds' | 'msPerFrame' | 'errors' | 'renderedAt' | 'sha256' | 'width' | 'height' | 'scene' | 'framing' | 'backend' | 'fallback' | 'frameSet'>
@@ -159,9 +162,12 @@ export interface RenderBackend<P extends ShotPlan = ShotPlan> {
   render(request: ShotRenderRequest, plan: P): Promise<BackendRenderOutput>;
   /**
    * Measure the feet of a shot whose file is finished, without rendering it (a shot without a record, or with one of
-   * other metrics); undefined: they could not be measured. A backend that measures only what it draws has no such call.
+   * other metrics); undefined: they could not be measured (the backend logs why). A backend that measures only what it
+   * draws has no such call.
    */
-  measureFeet?(request: Pick<ShotRenderRequest, 'ctx' | 'shot' | 'timing' | 'session' | 'key' | 'runTag' | 'models' | 'log'>): Promise<FootContactSummary | undefined>;
+  measureFeet?(request: FeetRequest): Promise<FootContactSummary | undefined>;
+  /** measureFeet reads what the shot's render kept, not a page: no browser is opened for it (`session` is absent) */
+  readonly feetFromKept?: boolean;
   /** the backend's QC checks over the shots of a film (it picks its own shots from the records) */
   checks(spec: ProductionSpec, shots: Readonly<Record<string, BackendShotRecord | undefined>>): CheckResult[];
 }

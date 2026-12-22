@@ -7,7 +7,7 @@ description: Run and manage Future Archive productions end to end — approvals,
 
 ## Pipeline
 
-`validate → script-approval → preflight → runtime → framing → render → audio → captions → compose → qc → register →
+`validate → script-approval → preflight → bodies → runtime → framing → render → audio → captions → compose → qc → register →
 film-approval` (`STAGES` in `src/pipeline/run-context.ts`; the runner is `src/pipeline/runner.ts`, one module per stage
 in `src/pipeline/stages/`). `preflight` runs the checks of `fae preflight` before the first frame; `register` makes the
 film a catalogue version (below). Each stage logs to `output/<id>/logs/<runId>.jsonl`; stage status is in
@@ -22,6 +22,8 @@ output directory outside it `$FAE_OUTPUT_DIR`, the home directory `~`, as HOME a
 (`withoutLocalPaths`, `recordedPath` in `src/core/paths.ts`); `state.json` and the logs keep the full paths for
 debugging.
 `output/<id>/timing.json` has the per-shot breakdown of the last run.
+The stage `bodies` is there only for a cast with a generated body: it makes and measures the bodies before anything is
+drawn, then the spec and the preflight are checked again on the measured feet.
 Each run writes `output/<id>/runs/<runId>/render-config.json` (`render-config@1.0.0`, `src/pipeline/render-config.ts`):
 every setting the run was made with and where its value came from, and the downgrades (what the run used that is not
 what was asked for: a tier below final, a Cycles shot drawn by Three.js, a cast member drawn procedurally although its
@@ -113,7 +115,9 @@ in `scripts/lib/blender-validation.mjs`) and the C10 measures (docs/production/B
 
 Characters in a run: the render stage prepares every cast member once through the character production contract
 (`prepareCharacters`, `src/pipeline/character-production.ts`, ADR-045) and records it in `runs/<runId>/characters.json`;
-preflight's `characters.*` checks read the same contract. `FAE_CHARACTER_DETAIL=validation` makes QC compute a
+preflight's `characters.*` checks read the same contract.
+"the foot of … was measured on another build" means that the Blender sources of the characters changed: run
+`npm run fae -- characters measure`, commit the file, run again. `FAE_CHARACTER_DETAIL=validation` makes QC compute a
 character plan per cast member into that file (nothing reaches a renderer); preflight refuses it for the ARCHIVE films.
 To rehearse a production run, use the scenario testbeds (`testbed-production-film`: five shots, two characters,
 synthetic Kokoro narration; `testbed-lighting-matrix`: one staging under four light rigs), never an ARCHIVE film.

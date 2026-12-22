@@ -96,6 +96,10 @@ export interface FootGeometry {
    * that was estimated, or measured before this was.
    */
   sole?: Record<Side, SolePoints>;
+  /**
+   * `measured` on the identity build that is drawn, `estimated` (measured on another build, or the procedural boot at the
+   * measured ankle height) or, never measured, `procedural-fallback`; `procedural` is the Three.js figure's own boot
+   */
   source: 'procedural' | 'measured' | 'estimated' | 'procedural-fallback';
 }
 
