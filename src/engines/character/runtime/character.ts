@@ -470,8 +470,15 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   const envId = ctx.envId;
   const actions = [...placement.actions].sort((a, b) => a.start - b.start);
   const targetOf = (ref: unknown): THREE.Vector3 | undefined => (ref === undefined ? undefined : ctx.anchor(ref as never));
-  // seated posture: leg angles from the shared geometry (posture.ts), for this rig's proportions
-  const sitAction = actions.find((a) => a.clip === 'sit' && a.target !== undefined);
+  // locomotion: the contact-space plan 2.0.0 (one plan per character and shot, built node-side by planShot) or, for a
+  // production pinned to legacy 1.0.0 (src/core/locomotion-pin.ts), the frozen legacy controller
+  const loco = ctx.payload.locomotion;
+  if (!loco) throw new Error('payload.locomotion missing (render/host buildPayload builds it)');
+  const plan = loco.mode === 'plan' ? loco.plans[placement.cast] : undefined;
+  if (loco.mode === 'plan' && !plan) throw new Error(`locomotion plan missing for cast "${placement.cast}"`);
+  // legacy seated posture: leg angles from the shared geometry (posture.ts), for this rig's proportions (the plan has
+  // the seat itself: the pelvis on it and a footprint for each foot)
+  const sitAction = plan ? undefined : actions.find((a) => a.clip === 'sit' && a.target !== undefined);
   const seated = (() => {
     if (!sitAction) return null;
     const P = PROPORTIONS;
@@ -480,12 +487,6 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     return { ...legs, drop: P.pelvis + P.hipY - legs.hipY / H };
   })();
   const weightOf = legacyWeightOf;
-  // locomotion: the contact-space plan 2.0.0 (one plan per character and shot, built node-side by planShot) or, for a
-  // production pinned to legacy 1.0.0 (src/core/locomotion-pin.ts), the frozen legacy controller
-  const loco = ctx.payload.locomotion;
-  if (!loco) throw new Error('payload.locomotion missing (render/host buildPayload builds it)');
-  const plan = loco.mode === 'plan' ? loco.plans[placement.cast] : undefined;
-  if (loco.mode === 'plan' && !plan) throw new Error(`locomotion plan missing for cast "${placement.cast}"`);
   const legacyAt = plan ? null : legacyGait(envId, placement, castDef, actions, targetOf, seed);
   const footGeometry = plan ? plan.drawers.procedural.foot : proceduralGeometry({ height: H, frame: castDef.frame, build: castDef.build, outfitBase: castDef.outfit.base }).foot;
   rig.root.userData.locomotion = plan ? LOCOMOTION_VERSION : LEGACY_LOCOMOTION_VERSION;
@@ -681,8 +682,14 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     if (walk) pose = C.blendPose(pose, walk.pose, stepping);
     // sitting is a state, not a transition: fully seated inside [start, end) (sitting down / standing up are not
     // animated; the validator says so when a sit starts or ends inside a shot)
-    const sitW = seated && t >= sitAction!.start && (sitAction!.end === undefined || t < sitAction!.end) ? 1 : 0;
+    const sitW = sample ? (sample.seated ? 1 : 0) : seated && t >= sitAction!.start && (sitAction!.end === undefined || t < sitAction!.end) ? 1 : 0;
     if (seated) pose = C.seatedLayer(pose, seated, sitW);
+    else if (sitW) {
+      // the seat holds the pelvis level: a clip's pelvis rotation (the idle's weight shift from foot to foot) belongs to
+      // a body on its feet, and applyPlanPose would put it into the spine
+      pose = C.clonePose(pose);
+      pose.r.pelvis = [0, 0, 0];
+    }
     // where the feet are expected on the floor (published for the foot-contact measurement): the plan's schedule, or
     // the legacy clip phase
     rig.root.userData.contact = sample ? { L: sample.feet.L.phase !== 'swing', R: sample.feet.R.phase !== 'swing' } : legacyContact(legacy!, freed);
@@ -721,12 +728,11 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
         pose.r.shoulderR = [-0.2, 0, -0.08];
       }
     }
-    // one frame's full pose: root, joints and (plan) the pelvis and legs of the plan. The plan draws a seated character
-    // with the seated layer's legs: the plan has no seated footprints yet (docs/FOOT_CONTACT.md)
+    // one frame's full pose: root, joints and (plan) the pelvis and legs of the plan
     const pose3 = (p: C.Pose) => {
       rig.root.position.set(rootPos[0], rootPos[1], rootPos[2]);
       rig.root.rotation.y = heading;
-      if (sample && sitW === 0) return applyPlanPose(rig, p, sample, plan!.drawers.procedural.leg);
+      if (sample) return applyPlanPose(rig, p, sample, plan!.drawers.procedural.leg);
       applyPose(rig, p);
       return null;
     };
@@ -774,7 +780,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     }
     const ikReq = ik.map((r) => ({ side: r.side, point: r.point, w: clamp(r.w), reachTip: r.reachTip }));
     if (skinned) {
-      const idSample = plan && sitW === 0 ? sampleAt(plan, t, 'identity') : null;
+      const idSample = plan ? sampleAt(plan, t, 'identity') : null;
       if (plan && idSample) skinned.apply(ikReq, idSample, plan.drawers.identity);
       else skinned.applyLegacy(ikReq);
       // what the foot-contact sampling reads from the drawn (identity) body (render/runtime/feet.ts)

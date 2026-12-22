@@ -1,7 +1,8 @@
 /**
  * The locomotion plan is pure (design §1.1): `src/engines/character/gait/**` loads only itself, core/math.ts,
- * character/body-geometry.ts and character/system/anthropometry.ts (type-only imports are erased); no package (three,
- * node:*), no clock, no randomness, no catalog. The metrics module and the controller's pose sources it shares
+ * character/body-geometry.ts, character/posture.ts (the seated legs that every backend shares) and
+ * character/system/anthropometry.ts (type-only imports are erased); no package (three, node:*), no clock, no randomness,
+ * no catalog. The metrics module and the controller's pose sources it shares
  * (runtime/clips.ts, runtime/acting-pelvis.ts) load no three either, so the validator and the Blender exporter can run
  * them in Node.
  */
@@ -12,7 +13,7 @@ import { chainTo, closure, sourceGraph } from './helpers/source-graph.js';
 
 const graph = sourceGraph('src');
 const GAIT = path.normalize('src/engines/character/gait');
-const ALLOWED = new Set(['src/core/math.ts', 'src/engines/character/body-geometry.ts', 'src/engines/character/system/anthropometry.ts'].map(path.normalize));
+const ALLOWED = new Set(['src/core/math.ts', 'src/engines/character/body-geometry.ts', 'src/engines/character/posture.ts', 'src/engines/character/system/anthropometry.ts'].map(path.normalize));
 
 /** Non-relative module specifiers a file imports at run time (type-only imports excluded). */
 function packageImports(file: string): string[] {
@@ -36,7 +37,7 @@ describe('gait purity', () => {
     for (const f of gaitFiles) expect(c.files.has(f), f).toBe(true);
   });
 
-  it('gait/** loads only gait/**, core/math.ts, body-geometry.ts and anthropometry.ts', () => {
+  it('gait/** loads only gait/**, core/math.ts, body-geometry.ts, posture.ts and anthropometry.ts', () => {
     const c = loaded('src/engines/character/gait/index.ts');
     const outside = [...c.files].filter((f) => !f.startsWith(GAIT + path.sep) && !ALLOWED.has(f));
     expect(outside.map((f) => chainTo(c, f))).toEqual([]);
