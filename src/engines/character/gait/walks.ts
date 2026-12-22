@@ -15,7 +15,7 @@ import { DEG, clamp, headingTo, smoother, unwrapNear, wrap } from './frame.js';
 import type { FootContext } from './foot.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
 import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params.js';
-import { cleanPolyline, cornerAngles, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
+import { cleanPolyline, cornerStops, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
 import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { makeProfile, sAt, solveArrival, vAt, type SpeedProfile } from './profile.js';
 import { FACING_LEAD, facing, meanFootYaw, stand, turnInPlace, turningActions } from './standing.js';
@@ -124,14 +124,14 @@ function tangentAlong(pieces: readonly PlannedPathPiece[], ref: number): (s: num
   };
 }
 
-/** Split a polyline at corner stops (turns sharper than cornerStopAbove). */
-function splitAtStops(pts: V3[]): V3[][] {
-  const angles = cornerAngles(pts);
+/** Split a polyline at its corner stops. */
+function splitAtStops(pts: V3[], L: number): V3[][] {
+  const stops = cornerStops(pts, L);
   const legs: V3[][] = [];
   let cur: V3[] = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
     cur.push(pts[i]);
-    if (i < pts.length - 1 && Math.abs(angles[i - 1]) > PLAN_WALK.cornerStopAbove * DEG) {
+    if (i < pts.length - 1 && stops[i - 1]) {
       legs.push(cur);
       cur = [pts[i]];
     }
@@ -435,7 +435,7 @@ export function planWalks(d: Draft, repair: boolean): void {
     const legacyLength = polylineLength(authored);
     const arrival = w.end ?? w.start + legacyLength / speed + 0.25;
     const next = walksIn.find((x) => x.start > w.start)?.start ?? input.horizon;
-    const legs = splitAtStops(authored);
+    const legs = splitAtStops(authored, b.L);
     legs.forEach((pts, i) => {
       const start = i === 0 ? Math.max(w.start, cursor) : cursor;
       const points = pts.map((p) => [p[0], pos[1], p[2]] as V3);

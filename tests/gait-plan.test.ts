@@ -256,6 +256,47 @@ describe('corners and turns', () => {
     for (let t = a.tArrive; t <= b.tGo; t += 0.05) expect(rootAt(plan, t).position).toEqual(p0);
   });
 
+  // regression: one tight corner capped the speed of the whole walk, here to 0.09 m/s (2.1 m in 23 s, reported only as a
+  // late arrival)
+  it('a corner whose segments are too short to walk around at minSpeed is a corner stop; the walk keeps its speed', () => {
+    const corner = (deg: number, a: number, b: number) =>
+      synthetic({
+        actions: [
+          {
+            clip: 'walk',
+            start: 0.4,
+            speed: 1.42,
+            path: [
+              [0, 0, a],
+              [b * Math.sin(deg * DEG), 0, a + b * Math.cos(deg * DEG)],
+            ],
+          },
+        ],
+        horizon: 14,
+      });
+    for (const [deg, a, b] of [
+      [90, 1.6, 0.5],
+      [-90, 0.5, 1.6],
+      [60, 0.4, 0.4],
+    ] as const) {
+      const plan = corner(deg, a, b);
+      const name = `${a} + ${b} m, ${deg}°`;
+      expect(plan.walks, name).toHaveLength(2);
+      for (const w of plan.walks) expect(w.cruiseRatio, name).toBeGreaterThanOrEqual(PLAN_WALK.arrivalScale[0] - 1e-9);
+      expect(plan.walks[1].tArrive, name).toBeLessThan(7.5);
+      expect(
+        plan.issues.filter((i) => !['arrival-shift', 'turn-slow'].includes(i.code)),
+        name,
+      ).toEqual([]);
+      expectClean(plan);
+    }
+    // a corner that fits is still walked around, as slowly as it asks and never below minSpeed
+    const [w, ...rest] = corner(90, 1.2, 1.2).walks;
+    expect(rest).toEqual([]);
+    expect(w.path.some((p) => p.kind === 'arc')).toBe(true);
+    expect(w.cruise).toBeGreaterThanOrEqual(PLAN_WALK.minSpeed);
+  });
+
   it('turning in place: pairs of turn steps of at most maxTurnInPlace, the planted foot never pivots', () => {
     const plan = synthetic(TURN_IN_PLACE);
     const turns = plan.stances.filter((s) => s.kind === 'turn');

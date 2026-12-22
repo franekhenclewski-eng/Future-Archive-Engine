@@ -4,7 +4,8 @@
  * A corner of turning angle Δ ≤ 90° gets a fillet of radius r = stepLength(v′)/maxTurnWalking (the root turns at
  * most maxTurnWalking per step: ω_max = maxTurnWalking·cadence). When the tangent r·tan(Δ/2) exceeds half of an
  * adjacent segment, r shrinks to fit and the walk's cruise is capped so that the corner is still taken at ω_max
- * (`vCap`). Corners above 90° are corner stops (plan.ts splits the walk there).
+ * (`vCap`). Corners above 90° are corner stops, and so are those whose fillet could only be walked below minSpeed
+ * (`cornerStops`; walks.ts splits the walk there).
  */
 import { DEG, headingTo, wrap } from './frame.js';
 import { PLAN_WALK, type PlanWalkParams } from './params.js';
@@ -39,6 +40,21 @@ export function cornerAngles(points: readonly V3[]): number[] {
 /** The speed whose step length is `sl` for leg length L (inverse of params.stepLength). */
 export function speedForStep(sl: number, L: number, gait: PlanWalkParams = PLAN_WALK): number {
   return Math.sqrt(gait.froude * G * L * Math.pow(sl / (gait.stepRatio * L), 1 / gait.stepExponent));
+}
+
+/**
+ * Whether the walk stops at each interior vertex and turns on the spot: the corner is sharper than cornerStopAbove, or its
+ * segments are so short that the largest fillet that fits (tangents up to half of each) is too tight for minSpeed.
+ */
+export function cornerStops(points: readonly V3[], L: number, gait: PlanWalkParams = PLAN_WALK): boolean[] {
+  return cornerAngles(points).map((angle, i) => {
+    if (Math.abs(angle) > gait.cornerStopAbove * DEG) return true;
+    if (Math.abs(angle) < 1e-6) return false;
+    const [a, p, b] = points.slice(i, i + 3);
+    const tangent = Math.min(Math.hypot(p[0] - a[0], p[2] - a[2]), Math.hypot(b[0] - p[0], b[2] - p[2])) / 2;
+    const radius = tangent / Math.tan(Math.abs(angle) / 2);
+    return speedForStep(radius * gait.maxTurnWalking * DEG, L, gait) < gait.minSpeed;
+  });
 }
 
 export interface PathPlan {
