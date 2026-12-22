@@ -204,7 +204,7 @@ export function codeRefProblems(refs: CodeDocRef[], files: Set<string>, allow: R
 const REACHABILITY_EXEMPT: string[] = [];
 
 /** Documents that say at which quality tiers Three.js draws ambient occlusion (GTAO). */
-const AO_DOCS = ['docs/COLOR_MANAGEMENT.md', 'docs/production/RENDERERS.md'];
+const AO_DOCS = ['README.md', 'docs/COLOR_MANAGEMENT.md', 'docs/KNOWN_LIMITATIONS.md', 'docs/RENDERER_COMPATIBILITY.md', 'docs/production/RENDERERS.md'];
 
 /** The sentences and table cells of a text that give GTAO a quality tier but leave out a tier that has it. */
 export function incompleteAoTiers(text: string): string[] {

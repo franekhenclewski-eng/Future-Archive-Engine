@@ -54,7 +54,10 @@ numbered section means it is not tagged; tags and releases are the owner's.
   repository.
 - **An unhandled promise fails a test** (DF7): `tests/floating-promises.test.ts` uses TypeScript's own checker. It
   found one, in `character e2e-failures`, whose failure ended as an unhandled rejection.
-- **`fae engines` prints DISABLED only for an engine `config/engines.json` can switch** (W2).
+- **`fae engines` prints DISABLED only for an engine `config/engines.json` can switch**, and the activation report names
+  the variable whose value it refuses (W2).
+- **The visual QC map names the character checks** (RQ-4): `character-contract` and `continuity` for missing assets,
+  character appearance and identity changes.
 - `docs/DEPENDENCIES.md` and ADR-037 name the browser that draws in a cloud session (Chromium 158.0.8127.36) and in CI
   (153.0.8010.12): a byte comparison of the two changes both the browser and the CPU.
 
@@ -78,7 +81,7 @@ numbered section means it is not tagged; tags and releases are the owner's.
 - **`character-sequence` refuses** an option without a value, an unknown option and a repeated one (CF12).
 - **A rig export is checked against its schema when it is read**; a broken file is refused with its path.
 - Documentation: ambient occlusion (GTAO) is on at the high and final tiers, not at final only
-  (`docs/COLOR_MANAGEMENT.md`, `docs/KNOWN_LIMITATIONS.md`).
+  (`README.md`, `docs/COLOR_MANAGEMENT.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/RENDERER_COMPATIBILITY.md`).
 
 ### CI: a package mirror that hangs no longer fails the run
 

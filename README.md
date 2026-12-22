@@ -198,7 +198,7 @@ tests           vitest unit tests
 | Area | State |
 |---|---|
 | Spec schema, validator, timeline, script output | **Working** |
-| 3D engine | **Working.** 8 sets on a modular kit; GTAO, depth of field and environment reflections at final quality; stylised look |
+| 3D engine | **Working.** 8 sets on a modular kit; environment reflections at every tier, depth of field from preview up, GTAO at the high and final tiers; stylised look |
 | Characters and animation | **Working, stylised.** Procedural anatomy, articulated hands, outfits, helmets and visors, IK acting, restrained expressions. Faces still read as mannequins up close, so frontal face close-ups are avoided by rule (reactions are shot as a lost profile) |
 | Character generation (internal Stage 2) | **In development, not in films.** Bodies generated from a spec in Blender 5.0.1, deterministic, measured and judged on the built geometry (proportions C1, mesh integrity C4, deformation in poses C10), with fitted eyes, brows, lashes and teeth. A production can draw one under its costume (`cast[].body`); only a testbed does. Most bodies deform slightly worse than the base asset in poses (C10 fails, reported); no skin shading, hair or own clothing; appearance not yet reviewed |
 | Camera system (static, dolly, orbit, track, crane, POV; handheld; thin-lens DOF) | **Working** |

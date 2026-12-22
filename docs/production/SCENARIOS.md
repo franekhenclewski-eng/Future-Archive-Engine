@@ -327,6 +327,11 @@ refused). A generated body's identity hash depends on the output directory (the 
   the key reaches the room. The 0.36 left in Cycles is the light of the emissive ceiling panels, not the key. The same
   rig over a 3.2 m ceiling is a likely cause of the documented S05 emergency-key gap of the cinematic reference; that
   link is a hypothesis, not tested here.
+- **Fixed on 2026-12-22** ([LIGHTING.md](../LIGHTING.md#rigs-and-rooms)). S04 uses `emergency@1.1.0`, whose key stands
+  2.74 m high. The key alone (run `20261222-131801`; before, the same day, `20261222-144553`): figure 0.36 → 0.89,
+  red-dominant figure pixels in Cycles 61 → 34,720 of 46,189; with the look the figure is 0.49 → 0.76, ΔE 16.5 → 5.2.
+  The hypothesis about S05 holds: with the same rig its key alone goes from 0.31 to 0.98 on the figure
+  ([REFERENCE_SCENES.md](../REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11), with the pictures).
 
 ## 11. Fingerprints at the closing head against [RENDERERS.md](RENDERERS.md) §10.2
 
@@ -374,7 +379,7 @@ sheet.
   V-shaped, generated heavy officer tallest and boxy). `needs-owner-review`.
 - **V006** [scenarios/r3-lighting-matrix-f20.jpg](scenarios/r3-lighting-matrix-f20.jpg) (lighting comparison, R3):
   laboratory, low-key and backlight-rim agree between the renderers; under the emergency rig the figure is red in
-  Three.js and grey in Cycles, and the key alone lights nothing red in Cycles. `defect`.
+  Three.js and grey in Cycles, and the key alone lights nothing red in Cycles. `defect`; fixed on 2026-12-22 (§10).
 
 ## 13. Limits that apply here (PLAN §4.3)
 
@@ -424,5 +429,5 @@ processes". The rows from V001 on are open, except the last one, which X20 close
 | Suit and body pass through each other on the S01 walk at high | owner; character runtime | V003 |
 | The Cycles press in `testbed-hybrid-control` S03 is hidden by the foreground monitor | owner (staging; the spec was kept so that X14's M1 still holds) | V004 |
 | The Cycles carry hangs the tablet about 25° off vertical | owner decision on the contract, then the Cycles adapter or the interaction contract | V005, §9 |
-| The emergency key sits above the ceiling; Cycles blocks it, Three.js does not | look rigs and renderer parity (`src/core/look/lighting.ts`) | §10 |
+| The emergency key sits above the ceiling; Cycles blocks it, Three.js does not (fixed: `emergency@1.1.0`) | look rigs and renderer parity (`src/core/look/lighting.ts`) | §10 |
 | M1–M5 of RENDERERS.md must run again for the new bundle and adapter hashes (done: X20 ran them at a92e2de, suite run `20261221-035706`) | renderer record | §11 |

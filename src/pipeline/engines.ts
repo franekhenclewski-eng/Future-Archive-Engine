@@ -101,7 +101,9 @@ export function activationReport(o: ActivationInputs = {}): ActivationRow[] {
       case 'run-mode': {
         let state: string;
         try {
-          const r = resolveRunMode({ label: m.id, subject: m.name, env: a.env, modes: RUN_MODES, productionConsumer: a.production, notConsumedMessage: 'no production stage consumes it' }, { env });
+          // the label starts the message of a refused value: it names the variable that holds it (FAE_GARMENT_PHYSICS
+          // for the physics engine), as the message of the engine's own command does not
+          const r = resolveRunMode({ label: a.env, subject: m.name, env: a.env, modes: RUN_MODES, productionConsumer: a.production, notConsumedMessage: 'no production stage consumes it' }, { env });
           state = r.source === 'environment' ? `${r.mode} (${a.env})` : `${r.mode} (${r.source})`;
         } catch (e) {
           state = `refused at run time: ${(e as Error).message}`;

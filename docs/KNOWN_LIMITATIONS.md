@@ -498,9 +498,7 @@ path. The cross-stage list with owners is
   Cycles fails `continuity`.
 - **Report-only QC.** `cameraContinuity` (camera jumps) and `alphaStats` (the transparent share of kept RGBA frames)
   give no verdict until their activation gate is met; an `easeInExpo` dolly gives one rotation-jump finding.
-  Gate G-B3 is reported, not enforced. The visual-QC coverage test finds QC check ids by matching patterns in the
-  source of the QC modules (`QC_SOURCES` in `tests/visual-qc-coverage.test.ts`), so a check id built another way is
-  not seen.
+  Gate G-B3 is reported, not enforced.
 - **Characters in production.**
   - `ensureGeneratedBodies` reuses a body whose files exist; after a change, generate it again with
     `character generate <spec>` (W12). A geometry change needs a provider version bump, or downstream keys do not see

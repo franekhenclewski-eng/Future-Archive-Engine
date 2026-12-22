@@ -43,11 +43,12 @@ Levels say where the detector looks: `spec` (before rendering), `runtime` (the s
 `frames` (rendered pixels), `film` (the encoded film) and `validation-engine` (validation data outside productions).
 
 `tests/visual-qc-coverage.test.ts` keeps the map honest. It reads every detector id from the code (shot-QC ids from
-the findings of `shot-qc.ts`, QC ids from the checks' source, `VIDEO_CHECKS`, `PREFLIGHT_CHECKS`, the keys
-`validateSequence` returns, the exports of each named file, the message of each validator rule) and fails on a
-detector that does not exist; a negative control proves that eleven made-up detectors, at least one per source, are
-all caught. It also requires a reason of some length wherever the detectors do not decide, `humanReview` wherever the
-item is not fully automated, and that an item whose every detector is report-only is never marked automated.
+the findings of `shot-qc.ts`, QC ids from the checks' source and the two character checks' constants, `VIDEO_CHECKS`,
+`PREFLIGHT_CHECKS`, the keys `validateSequence` returns, the exports of each named file, the message of each validator
+rule) and fails on a detector that does not exist; a negative control proves that eleven made-up detectors, at least
+one per source, are all caught. It also requires a reason of some length wherever the detectors do not decide,
+`humanReview` wherever the item is not fully automated, and that an item whose every detector is report-only is never
+marked automated.
 
 A star (\*) marks a report-only detector: it measures, gives no verdict, and production QC does not call it.
 
@@ -59,8 +60,8 @@ A star (\*) marks a report-only detector: it measures, gives no verdict, and pro
 | 10.1 | Unexpected color changes | `shot-qc` colour-shift, `qc` colour, `compareToReference` | partial | yes |
 | 10.1 | Black or empty frames | `shot-qc` blank-frame and exposure-black, `qc` blank-frames and exposure | yes | no |
 | 10.1 | Rendering artifacts | `shot-qc` fireflies, grain, shimmer, popping, missing-texture | partial | yes |
-| 10.1 | Missing assets | rule "unknown prop asset", `preflight` characters.bodies and characters.identities, `qc` scene and cycles-adapter, `shot-qc` missing-texture | partial | yes |
-| 10.1 | Incorrect character appearance | `qc` cycles-identity, `qc` framing | partial | yes |
+| 10.1 | Missing assets | rule "unknown prop asset", `preflight` characters.bodies and characters.identities, `qc` character-contract, scene and cycles-adapter, `shot-qc` missing-texture | partial | yes |
+| 10.1 | Incorrect character appearance | `qc` character-contract, continuity, cycles-identity and framing | partial | yes |
 | 10.1 | Material failures | `shot-qc` missing-texture, `not-automated` materials, `src/cli/reference-library.ts`\* | partial | yes |
 | 10.1 | Lighting failures | `qc` exposure, `shot-qc` exposure-dark, exposure-crushed, exposure-blown, exposure-unreadable, clipping, exposure-jump | yes | no |
 | 10.1 | Camera errors | rule "is outside the lens grammar", `qc` framing, `shot-qc` focus, `cameraContinuity`\* | partial | yes |
@@ -69,7 +70,7 @@ A star (\*) marks a report-only detector: it measures, gives no verdict, and pro
 | 10.1 | Denoising artifacts | `shot-qc` shimmer and grain, `temporalAgainstReference`, `src/cli/cycles-temporal.ts`\* | yes | no |
 | 10.2 | Flicker | `shot-qc` shimmer, `flickerIndex` | yes | no |
 | 10.2 | Sudden lighting changes | `shot-qc` exposure-jump | yes | no |
-| 10.2 | Character identity changes | `qc` cycles-identity | partial | yes |
+| 10.2 | Character identity changes | `qc` continuity and cycles-identity | partial | yes |
 | 10.2 | Geometry popping | `shot-qc` popping | partial | yes |
 | 10.2 | LOD popping | `shot-qc` popping | partial | yes |
 | 10.2 | Hair instability | `tests/character-detail-dynamics.test.ts`, `src/cli/detail-hair.ts`\* | partial | yes |

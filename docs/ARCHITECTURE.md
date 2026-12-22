@@ -403,7 +403,8 @@ runtime → framing → render → audio → captions → compose → qc → reg
   through one writer, `updateRecords` (`updateRecordsSync` on the signal path; ADR-044): it takes the record lock
   `.fae-record-lock-<uid>` in the production's own directory (`recordLockDir`, git-ignored), re-reads both files,
   applies a synchronous change and writes them atomically. The lock no longer lives under the temporary directory.
-  One write stays outside it: `fae retitle --rename` (`identity.ts`) rewrites the record's project id in place.
+  `fae retitle --rename` (`identity.ts`) moves and rewrites the record under the run lock and the record lock, and
+  refuses a production with catalogue versions or a run in progress.
 - `runner.ts`:
   - stages, with per-stage status in `output/<id>/state.json`;
   - N parallel render workers (longest shot first), each shot a job of the scheduler (`scheduler.ts`, ADR-036): up to
@@ -492,7 +493,8 @@ runtime → framing → render → audio → captions → compose → qc → reg
 - `catalogue.ts`, `derive.ts` and `stages/register.ts` — the output catalogue (ADR-040): every film a run registers
   becomes an immutable version `output/<id>/outputs/v<NNNN>-<quality>/` with its preview and poster (`derive.ts`,
   each validated), its QC and run evidence and a manifest; the entries live in `projects/<id>/catalogue.json`
-  (`fae.catalogue/1`), or `output/<id>/catalogue.local.json` for the protected productions. `fae catalogue`
+  (`fae.catalogue/1`), or `output/<id>/catalogue.local.json` for the protected productions, whose approved finals are
+  committed as well. `fae catalogue`
   (`src/cli/commands/catalogue.ts`) lists, shows, verifies and records receipts and confirmations.
 - `render-config.ts` — the run's render configuration (`render-config@1.0.0`, ADR-042, WP9): every setting that
   decides what a run makes, resolved once with its source and written to `runs/<runId>/render-config.json`; its

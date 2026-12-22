@@ -86,12 +86,12 @@ maintenance or clarity only.
   cannot switch and names the right switch; `npm run -s fae -- engines` prints each engine's activation and state.
 - **Status:** FIXED. Fix: X7 `da73e6e`, merged `b7bfbb7`. Test: `tests/engine-contracts.test.ts` ("a configuration that
   switches an engine the wrong way is refused" fails with that branch removed).
-- **Remaining:** (1) the rule "a dependency on a disabled engine is refused whatever its `required`" was not added:
-  it would refuse the one valid use of the file (models off, while audio and qc depend on models); a recorded
-  deviation of X7 awaiting the coordinator's acknowledgement. (2) Of the three nits of the X7 review one is fixed: `fae
-  engines` prints DISABLED only for an engine the file can switch (`b7ff4f4`, `tests/cli-engines.test.ts`). Not
-  changed: the activation report labels a garment refusal "physics"; `resolveRunMode` accepts a definition whose modes
-  omit `disabled`. (3) `docs/ARCHITECTURE.md` described the old rule; corrected since (W30).
+- **Remaining:** nothing open. The rule "a dependency on a disabled engine is refused whatever its `required`" was not
+  added: it would refuse the one valid use of the file (models off, while audio and qc depend on models); ADR-048
+  records this deviation. Of the three nits of the X7 review, two are fixed: the activation report names the variable
+  whose value it refuses (`FAE_GARMENT_PHYSICS`, before "physics"; `tests/engine-contracts.test.ts`), and `fae engines`
+  prints DISABLED only for an engine the file can switch (`tests/cli-engines.test.ts`). The third is no defect: a
+  definition whose modes omit `disabled` throws "unknown mode" when nothing asks for a mode.
 
 ### W3 — The production preflight imports the experimental appearance runner
 

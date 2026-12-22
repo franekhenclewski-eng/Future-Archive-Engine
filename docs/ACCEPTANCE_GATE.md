@@ -50,7 +50,6 @@ below." The sections below are unchanged evidence from Part 4.
 
 **Gaps**
 - Three.js and Cycles differ measurably in several scenes:
-  - S05's saturated key;
   - dense media (S08: in-scattering exists in Three.js only as an opt-in pass that overshoots,
     [ATMOSPHERE.md](ATMOSPHERE.md));
   - the S10 sky dome;
