@@ -1181,12 +1181,13 @@
       }
     },
     "character-detail": {
-      "contract": "2.2.0",
+      "contract": "2.3.0",
       "entries": {
         "src/engines/character-detail/index.ts": [
           "ACCESSORY_KINDS",
           "ACCESSORY_PRESETS",
           "AGREEMENT_RULE",
+          "AIR_DRAG",
           "APPROXIMATION_LABEL",
           "AccessoryKind",
           "AccessorySpec",
@@ -1308,6 +1309,7 @@
           "FrontRaster",
           "GARMENT_PROXIES",
           "GROOM_VERSION",
+          "GROOVE",
           "GT_COMPONENTS",
           "GT_COMPONENT_MAP",
           "Gain",
@@ -1365,6 +1367,7 @@
           "HairLevelGeometry",
           "HairLevelName",
           "HairPlanOptions",
+          "HairRelease",
           "HairRepresentation",
           "HairSequence",
           "HairShotLevel",
@@ -1467,6 +1470,7 @@
           "RENDER_COST",
           "RENDER_THICKNESS",
           "REPRESENTATIONS_VERSION",
+          "REST",
           "RESTING",
           "RIGID_LIMITS",
           "RIG_CONTRACTS",

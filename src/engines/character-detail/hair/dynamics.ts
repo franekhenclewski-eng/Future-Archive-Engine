@@ -8,8 +8,8 @@
  * interpolated between the previous and the current frame per substep):
  *
  * 1. roots pinned to the head frame (the groom's roots carried rigidly);
- * 2. Verlet integration: velocity relative to the head's rigid motion damped by `damping` (fraction per 1/30 s), plus
- *    gravity relative to the groom's rest (the groom already hangs under gravity: only the change of gravity in the
+ * 2. Verlet integration: velocity relative to the head's rigid motion damped by `damping` (fraction per 1/30 s) and by
+ *    the drag of the air (`fallSpeed`, 1.8.0), plus gravity relative to the groom's rest (the groom already hangs under gravity: only the change of gravity in the
  *    head frame acts, so a still head keeps the groom exactly), plus a deterministic seeded wind (optional);
  * 3. bending (shape matching in the root frame): each point pulled towards its rest position carried by the head frame
  *    (`stiffness`: fraction of the distance per 1/30 s; rigid at the root, the spec value 1 cm out, falling to
@@ -38,7 +38,8 @@
  *    the 1.3.0/1.4.0 default; since 1.5.0 the default `bendingInBody` 'skip' (comment 7) raises it to 2.832 % at 1.7.0
  *    (cbfff51, defaults; the test bound has been 3 % since 1.3.0, so the test kept passing and the change went
  *    unrecorded), 0.109 % with `bendingInBody` 'pull' or HAIR_DYNAMICS_1_3_BEHAVIOUR (frictionContact 'last' with
- *    'skip': 2.304 %; frictionDepth and gravityInBody do not cause it);
+ *    'skip': 2.304 %; frictionDepth and gravityInBody do not cause it). 1.8.0 solves such a point in the groove between
+ *    the two colliders it touches (`grooves`): 0.02 %;
  * 5. collisions: points pulled into the container of a worn helmet/hood first, then pushed out of the head surface
  *    (radial, head frame) and further head-frame solids (neck), and out of the body capsules (shoulders, world) last:
  *    where the container does not enclose the body the solids win (a point can end outside the container there).
@@ -100,7 +101,8 @@
  *    frame after 600 pre-roll frames); gating the feedback by contact (only where the point before or its child touches
  *    no container, no head-frame collider, or only a body capsule) left long hair with a pitched or rolled head unsettled
  *    instead (24 µm–1.3 mm a frame); 0.9 left long hair in a helmet, head rolled 30°, at 3.7 µm a frame after 600 frames.
- *    CLI head-turn (400 guides), frames 26–35 / 36–49 / 40–49 / 45–49 / 49 in mm a frame: 0 173.7 / 143.9 / 58.7 /
+ *    1.8.0's drag of the air is what (b) lacked: with it, the default (ftlVelocity 0) comes to rest too.
+ *    CLI head-turn (1.5.0, 400 guides), frames 26–35 / 36–49 / 40–49 / 45–49 / 49 in mm a frame: 0 173.7 / 143.9 / 58.7 /
  *    31.9 / 24.5; 0.5 169.9 / 129.2 / 21.8 / 9.0 / 4.5; 0.8 175.0 / 58.1 / 16.4 / 3.7 / 1.9; 1 178.7 / 16.6 / 7.7 / 3.1
  *    / 1.6.
  *
@@ -115,7 +117,8 @@
  * a frame from frame 1, and so does an afro in the hood pitched 15° or 30° or rolled 30° at 400 guides; 1.7.0 adds the
  * body-aware hood from the head surface with long hair pitched −20°, long hair rolled ±30° over shoulders of radius
  * 0.055 and 0.075, and a braid pitched 0° and 20° (1.2.0 started from the groom: long hair moved up to 7.8 mm a frame
- * with a head pitched 30°). Not every style, container and groom comes to rest; the list of what was measured not to
+ * with a head pitched 30°). By the solve alone (`rest` 'creep') not every style, container and groom comes to rest (1.8.0
+ * below holds a strand that is at rest: every case listed here is then still); the list of what was measured not to
  * with the 1.7.0 defaults on collision 1.5.0 (round T below; docs/KNOWN_LIMITATIONS.md) is all braid apart from the
  * CLI's still hood: a braid in the body-aware hood rolled 30° or pitched −20° or −30° (100 guides, 30–69 µm a frame,
  * decaying) or tilted −25° about (1, ±1, 0)/√2 (193 / 139 µm a frame; every version measured), at 400 guides also level
@@ -272,13 +275,52 @@
  * ±30° in the body-aware hood rests with 1.6.0's dynamics too, so 'full' was needed there only against 'push' at
  * 0.075 m rolled −30° (and, with either friction depth, for the compound tilt above); the largest move of a case at rest in the 189-case matrix is 3.0 µm (2.99 µm with the defaults).
  *
+ * 1.8.0 (on collision 1.6.0, groom 1.4.2) mends four defects at their causes. Each is a parameter in the content key with the old value in both presets
+ * (HAIR_DYNAMICS_1_3_BEHAVIOUR, HAIR_DYNAMICS_1_2_BEHAVIOUR); with all four old values the results are 1.7.0's bit for
+ * bit on 22 sequences (long, braid and afro hair in head turns, neck turns, jolts and hoods; long hair with each preset).
+ *
+ * - Rest (`rest` 'hold'; REST). The state of a strand pressed against a wall is held by corrections made in every
+ *   substep, and what is left of them kept some strands going for ever: an afro strand in the helmet of e2e-01 crept
+ *   0.3 µm a frame down the wall until it slipped out under the edge, 4.0 mm in frame 104 of a still head; a braid in
+ *   the test fixture's hood (400 guides, pitched −10°) went round a cycle of 3 frames, up to 0.97 mm a frame. A strand
+ *   none of whose points left a ball of 1 mm for 15 frames is at rest, as real hair held by static friction is, and is
+ *   held bit for bit while nothing that drives it changes: the head and the body capsules equal to the frame before, no
+ *   wind, no item going on or off. The first frame that changes any of them steps every strand again. The pre-roll of
+ *   the settled start applies the same rule from its frame 60 on, so it ends where the solve alone ends if that is
+ *   sooner (bit for bit). Measured, still head from frame 0, 60 frames: the braid, long, short, afro and ponytail cases
+ *   above and the CLI's e2e-01 hood (long, short, afro, braid at 400 guides) move 0 in every frame.
+ * - Grooves (`grooves` 'solve'; GROOVE). The alternations of comment 4 restore a segment length inside one contact plane
+ *   and apply the colliders again. Between two contacts (the hood's wall and the neck, the neck and a shoulder) each
+ *   projection undoes the other, and the walk towards the point both allow, on the line where the two planes meet, is
+ *   cut off after 12 rounds: 2.83 % segment error after a 60° jolt. More substeps do not help (3 to 8 of them: 2.95 %
+ *   at 60°, 6.5 % at 75°). A point left more than GROOVE.tolerance off its length is now put on that line, at the
+ *   segment length. Worst segment error over jolts of 30 … 90° and −60° with 10 cm in one frame, long hair, 100 guides,
+ *   1.7.0 → 1.8.0: no item 2.83 → 0.01 %, the surface hood 2.66 → 0.01 %, a hood tighter than the head (the cranium
+ *   hood) 74.0 → 0.19 % (without the air below 0.08, 0.08 and 1.74 %); 400 guides: 4.63 → 0.05, 4.63 → 0.05 and 110.7 → 1.36 %.
+ * - Air (`fallSpeed`; AIR_DRAG). The Verlet step damped the velocity by a fraction per frame at every speed, the way
+ *   hair moves at rest; nothing grew with the square of the speed. A lock that slipped off a shoulder 24 frames after a
+ *   head turn whipped round at 5–6 m/s. Loose hair in air falls at about 1 m/s; a drag that balances its weight there
+ *   takes the energy out. CLI head-turn (e2e-01 long, 400 guides), frames 26–35 / 36–49 / 40–49 / 45–49 / 49 in mm a
+ *   frame: 164.5 / 100.8 / 29.4 / 13.9 / 7.4 → 109.7 / 83.1 / 10.3 / 5.6 / 1.7. Neck turns of 40° with the shoulders
+ *   still, frame 49, 1.7.0 → 1.8.0: pitched up 4.4 → 1.9, pitched down 58.1 → 12.7, rolled +40° 29.6 → 15.3, but rolled
+ *   −40° 12.2 → 34.3: one lock slips off the shoulder later than before (frames 36–49 have 83.3 instead of 103.7). A
+ *   lock that leaves the shoulder falls, and 83 mm a frame is what its tip reaches after 32 cm. The drag acts on the
+ *   velocity relative to the head, like the damping, so a head carried along by a walking body feels no wind of its own.
+ * - Taking an item off (`release` 'eased'; HairRelease). 1.7.0 restarted the hair from the released item's contained
+ *   rest in the frame it came off: every point that hung elsewhere jumped there (e2e-01, a hood worn 30 frames, 400
+ *   guides: long hair 52.7 mm, an afro 36.2 mm in one frame). The hair now stays where it is and the wall moves out over
+ *   containFrames frames, the way it moved in: at most 3.3 mm (long) and 16.0 mm (afro) a frame, less than going up (4.1
+ *   and 29.1 mm).
+ *
+ * Correction to the 1.7.0 text: the case it says needs 'full' (long hair rolled −30°, shoulder radius 0.075 m, 'push')
+ * was moved by the jump of the head surface at its lowest row; with collision 1.6.0 it rests with 'relative' as well.
+ *
  * Equipment (EquipmentEvent timeline): when a helmet or hood goes on, the container takes the hair in over
  * `containFrames` frames (HairDonning; 1.4.0 'eased': a shrinking wall and quasi-static hair, then the velocity let
  * back in over as many frames) and is hard from then on: every constrained point is inside the container at the end of
- * frame on + containFrames − 1 ("contained"). An item worn from frame 0 starts contained. When it comes off, the strands
- * restart from the deterministic contained rest state of that item (the groom relaxed into the container, carried by
- * the head frame) and settle back towards the groom. The result after a removal does not depend on how long the item
- * was worn.
+ * frame on + containFrames − 1 ("contained"). An item worn from frame 0 starts contained. When it comes off, its wall
+ * moves out of the hair's way over `containFrames` frames, from the hair as it is (HairRelease 'eased', 1.8.0), and the
+ * hair settles back towards the groom.
  *
  * A sequence is taken to continue the motion of its first two frames: frame 0 is stepped from a virtual frame −1
  * (frameBefore: the head and body motion from frame 0 to 1 taken backwards) and the initial state moves rigidly with
@@ -302,6 +344,7 @@ import {
   containerHolds,
   penetration,
   projectInPlace,
+  projectOut,
   radialSurfaceKey,
   surfaceNormal,
   type EquipmentContainer,
@@ -310,7 +353,7 @@ import {
 } from './collision.js';
 import { stream, type Groom } from './groom.js';
 
-export const HAIR_DYNAMICS_VERSION = '1.7.0';
+export const HAIR_DYNAMICS_VERSION = '1.8.0';
 export const HAIR_DYNAMICS_KIND = 'hair-guides';
 
 export type Capsule = Extract<Collider, { kind: 'capsule' }>;
@@ -334,6 +377,15 @@ export type HairStart = 'settled' | 'groomed';
  * in the frame the hood went up and kept swinging by 74–278 mm a frame.
  */
 export type HairDonning = 'eased' | 'ramp';
+
+/**
+ * When a containing item comes off (a hood goes down, a helmet is taken off): 'eased' (1.8.0, default) is the way out
+ * of the 'eased' donning: the hair goes on from where it is, the container's wall moves out from the hair to where the
+ * groomed rest lies inside it over `containFrames` frames on a smoothstep with the velocity relative to the head zeroed
+ * after every substep, and over the next `containFrames` frames that velocity is let back in. 'restart' (≤ 1.7.0): the
+ * strands start again from the released item's contained rest in the frame it comes off, moving with the head.
+ */
+export type HairRelease = 'eased' | 'restart';
 
 export interface WindParams {
   /** world direction (normalised here) */
@@ -416,6 +468,23 @@ export interface HairDynamicsParams {
   /** interleaved order: a point outside a container just above its open bottom (openBelowZ) leaves through the bottom
    * where that is nearer than the wall, as through a hood's face opening (1.4.0; false: the 1.3.0 wall projection) */
   collarExit: boolean;
+  /** the speed (m/s) at which loose hair falls through still air, the drag of the air balancing its weight (AIR_DRAG);
+   * the drag grows with the square of the speed, here relative to the head as the groom's damping is. null: no drag
+   * (≤ 1.7.0: a strand end slipping off a shoulder reached 5–6 m/s and long hair swung on for a second and more) */
+  fallSpeed: number | null;
+  /** a strand none of whose points left a ball of REST.within for REST.frames frames is held as it is ('hold', 1.8.0,
+   * default) until the head, a body capsule or the worn item changes, in the pre-roll of a settled start from frame
+   * REST.settle on; 'creep' (≤ 1.7.0) steps it on. The per-point solve holds a strand against a wall by corrections in
+   * every substep, and what is left of them kept some strands going: an afro strand crept down a helmet's wall at
+   * 0.3 µm a frame until it slipped out under its edge, 4 mm in one frame after 104 still ones, and a braid in a hood
+   * went round a cycle of 3 frames, up to 0.97 mm a frame, for ever */
+  rest: 'hold' | 'creep';
+  /** a point the length/collider alternation leaves off its segment length (more than GROOVE.tolerance): 'solve' (1.8.0,
+   * default) puts it on the line where the tangent planes of two of the colliders it touches meet, at its segment length
+   * from the point before it; 'leave' (≤ 1.7.0) leaves it where the alternation ended (module comment, 1.8.0) */
+  grooves: 'solve' | 'leave';
+  /** when a containing item comes off (HairRelease) */
+  release: HairRelease;
   /** initial state (HairStart) */
   start: HairStart;
   /** settled start: pre-roll at most this many frames at the frame-0 pose … */
@@ -433,6 +502,17 @@ export const CONTACT_FRICTION = {
   value: 0.3,
   source: 'estimate (not measured, no friction data read for it): one coefficient for skin, the neck, the shoulders and the inside of a helmet or hood',
 } as const;
+
+/** Standard gravity (m/s²), what a terminal fall speed is defined against. */
+const STANDARD_GRAVITY = 9.81;
+
+/**
+ * The fall speed of loose hair in still air and what it is: an estimate from the drag of a cylinder in cross flow,
+ * v = √(2 m g / (ρ Cd D)) with m its mass per length. One hair (70 µm, 1.3 g/cm³, Cd ≈ 4 at Re ≈ 2): 0.5 m/s. A lock as
+ * wide as the presets' clumps (16 mm) of 250 hairs, the air going round it (Cd ≈ 1.1): 1.1 m/s. A guide stands for a
+ * lock, so the value is near the upper end.
+ */
+export const AIR_DRAG = { fallSpeed: 1, source: 'estimate (drag of a cylinder in cross flow: one hair 0.5 m/s, a 16 mm lock of 250 hairs 1.1 m/s), not measured' } as const;
 
 export const HAIR_DYNAMICS_DEFAULTS: HairDynamicsParams = {
   substeps: 2,
@@ -455,11 +535,24 @@ export const HAIR_DYNAMICS_DEFAULTS: HairDynamicsParams = {
   ftlVelocity: 0,
   collarExit: true,
   containProjection: 'normal',
+  fallSpeed: AIR_DRAG.fallSpeed,
+  rest: 'hold',
+  grooves: 'solve',
+  release: 'eased',
   start: 'settled',
   settleFrames: 600,
   settleTolerance: 1e-6,
   settleDamping: 0.3,
 };
+
+/** When a strand is at rest (`rest`): with nothing that moves it changing, none of its points was farther than `within`
+ * (m) from where it was for `frames` frames; in the pre-roll of a settled start from frame `settle` on (every case that
+ * comes to rest by itself does so sooner). An estimate: 1 mm is three pixels of a head that fills a 1080 px wide picture. */
+export const REST = { within: 1e-3, frames: 15, settle: 60 } as const;
+
+/** The groove solve (`grooves`): a point farther off its segment length than `tolerance` (share of it) gets it, with the
+ * colliders within `reach` (m) of the point, in at most `rounds` rounds. */
+export const GROOVE = { tolerance: 1e-3, reach: 0.002, rounds: 8 } as const;
 
 /** How far in front of a hood's face-opening plane a point leaves through the opening (m): just enough to be in it. */
 const RIM_STEP = 1e-9;
@@ -476,7 +569,22 @@ const smoothstep = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 
 /** The parameters that select the 1.3.0 behaviour (no collar exit, the radial container projection, the linear
  * containment ramp over 4 frames, the friction step at the last contact with the depth along the normal). */
 export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<
-  Pick<HairDynamicsParams, 'collarExit' | 'containProjection' | 'donning' | 'containFrames' | 'frictionContact' | 'frictionDepth' | 'bendingInBody' | 'gravityInBody' | 'ftlVelocity'>
+  Pick<
+    HairDynamicsParams,
+    | 'collarExit'
+    | 'containProjection'
+    | 'donning'
+    | 'containFrames'
+    | 'frictionContact'
+    | 'frictionDepth'
+    | 'bendingInBody'
+    | 'gravityInBody'
+    | 'ftlVelocity'
+    | 'fallSpeed'
+    | 'rest'
+    | 'grooves'
+    | 'release'
+  >
 > = {
   frictionContact: 'last',
   frictionDepth: 'normal',
@@ -487,6 +595,10 @@ export const HAIR_DYNAMICS_1_3_BEHAVIOUR: Readonly<
   containProjection: 'radial',
   donning: 'ramp',
   containFrames: 4,
+  fallSpeed: null,
+  rest: 'creep',
+  grooves: 'leave',
+  release: 'restart',
 };
 
 /** The parameters that select the 1.2.0 behaviour (groomed start, lengths then collisions, three passes, no friction, and
@@ -507,6 +619,10 @@ export const HAIR_DYNAMICS_1_2_BEHAVIOUR: Readonly<
     | 'containProjection'
     | 'donning'
     | 'containFrames'
+    | 'fallSpeed'
+    | 'rest'
+    | 'grooves'
+    | 'release'
   >
 > = {
   start: 'groomed',
@@ -638,6 +754,10 @@ export interface EquipmentFrame {
   release: string | null;
   /** the giving of the released item (key of its contained rest) */
   releaseKey: string | null;
+  /** with no active container: the giving whose container was released last (null: none so far) … */
+  offKey: string | null;
+  /** … and the frames since (0 on the frame of its release; Infinity when none was) */
+  sinceOff: number;
 }
 
 interface Given {
@@ -671,6 +791,8 @@ export function equipmentTimeline(frames: number, events: readonly EquipmentEven
   const out: EquipmentFrame[] = [];
   let prev: Given | null = containing(worn);
   let since = Infinity;
+  let off: Given | null = null;
+  let sinceOff = Infinity;
   let q = 0;
   for (let f = 0; f < frames; f++) {
     while (q < sorted.length && sorted[q].e.frame === f) {
@@ -689,6 +811,8 @@ export function equipmentTimeline(frames: number, events: readonly EquipmentEven
       if (prev && f > 0) release = prev;
       since = f === 0 ? Infinity : 0;
     } else if (cur) since = since + 1;
+    sinceOff = cur ? Infinity : release ? 0 : sinceOff + 1;
+    off = cur ? null : (release ?? off);
     out.push({
       active: cur?.item.id ?? null,
       activeKey: cur?.key ?? null,
@@ -696,6 +820,8 @@ export function equipmentTimeline(frames: number, events: readonly EquipmentEven
       sinceOn: cur ? since : 0,
       release: release?.item.id ?? null,
       releaseKey: release?.key ?? null,
+      offKey: off?.key ?? null,
+      sinceOff,
     });
     prev = cur;
   }
@@ -739,6 +865,10 @@ export interface HairState {
   P: Float64Array;
   /** positions one substep earlier (Verlet) */
   Q: Float64Array;
+  /** per strand: the positions it was at when it last moved more than REST.within … */
+  anchor: Float64Array;
+  /** … and the frames since, at most REST.frames; a strand there is held as it is */
+  still: Uint8Array;
 }
 
 export interface HairFrameInputs {
@@ -780,6 +910,9 @@ export interface SettleReport {
    * follow-the-leader keeps at rest (each point's share of its child's length correction), carried into the initial
    * state; all zero with ftlVelocity 0 */
   velocity: Float64Array;
+  /** per strand: 1 where the pre-roll left it at rest: every strand when it converged, else the ones held (REST). The
+   * sequence starts with those strands at rest; all 0 without a pre-roll and with `rest` 'creep' */
+  still: Uint8Array;
   /** the pre-roll's dynamic follow-the-leader share per substep (0 with ftlVelocity 0 or without a pre-roll; at most 1
    * from 1.7.0) */
   ftlShare: number;
@@ -933,6 +1066,13 @@ function insideBody(bounds: readonly Bound[], margin: number, x: number, y: numb
   return false;
 }
 
+/** How far the farthest guide point (roots left out) stands outside a container (m) plus the margin; 0 when none does. */
+function farthestOutside(local: ArrayLike<number>, np: number, c: EquipmentContainer, margin: number): number {
+  let far = 0;
+  for (let i = 0; i < local.length; i += 3) if ((i / 3) % np !== 0) far = Math.max(far, penetration(c, [local[i], local[i + 1], local[i + 2]]));
+  return far > 0 ? far + margin : 0;
+}
+
 /** Segment lengths restored from the root (point base) to the tip. */
 function followTheLeader(P: Float64Array, base: number, np: number, segment: Float64Array, segBase: number): void {
   for (let k = 1; k < np; k++) {
@@ -995,6 +1135,10 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   if (p.donning !== 'eased' && p.donning !== 'ramp') throw new Error(`hair dynamics: donning must be eased or ramp (got ${String(p.donning)})`);
   if (p.containProjection !== 'normal' && p.containProjection !== 'radial') throw new Error(`hair dynamics: containProjection must be normal or radial (got ${String(p.containProjection)})`);
   if (typeof p.collarExit !== 'boolean') throw new Error(`hair dynamics: collarExit must be true or false (got ${String(p.collarExit)})`);
+  if (p.fallSpeed !== null && !(p.fallSpeed > 0)) throw new Error(`hair dynamics: fallSpeed must be null or > 0 m/s (got ${p.fallSpeed})`);
+  if (p.rest !== 'hold' && p.rest !== 'creep') throw new Error(`hair dynamics: rest must be hold or creep (got ${String(p.rest)})`);
+  if (p.grooves !== 'solve' && p.grooves !== 'leave') throw new Error(`hair dynamics: grooves must be solve or leave (got ${String(p.grooves)})`);
+  if (p.release !== 'eased' && p.release !== 'restart') throw new Error(`hair dynamics: release must be eased or restart (got ${String(p.release)})`);
   if (p.start !== 'settled' && p.start !== 'groomed') throw new Error(`hair dynamics: start must be settled or groomed (got ${String(p.start)})`);
   if (!Number.isInteger(p.settleFrames) || p.settleFrames < 0 || p.settleFrames > 5000) throw new Error(`hair dynamics: settleFrames must be an integer 0 … 5000 (got ${p.settleFrames})`);
   if (!(p.settleTolerance > 0)) throw new Error(`hair dynamics: settleTolerance must be > 0 (got ${p.settleTolerance})`);
@@ -1041,6 +1185,10 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       stiffAt[st * np + k] = perFrame >= 1 ? 1 : 1 - Math.pow(1 - perFrame, expo);
     }
   }
+  // release 'eased': how far out of each container the groomed rest stands (m, plus the collision margin; the wall that
+  // far outside the container holds nothing back any more)
+  const reach = new Map<string, number>();
+  for (const [key, c] of containers) reach.set(key, farthestOutside(restLocal, np, c, p.margin));
   const noBody: Capsule[] = [];
   const localBounds = [headSurface, ...solids].map((c) => boundOf(c, p.margin));
   // the definition's own copies of the per-frame inputs. The content key is made from them once (inputsHash, below),
@@ -1065,7 +1213,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   };
   // a state at `from` moving rigidly with the head from `from` towards `to`: the previous substep is the rigid motion
   // of one substep taken backwards (Q = 2P − T(P))
-  const moving = (local: Float64Array, from: RigidFrame, to: RigidFrame): HairState => {
+  const moving = (local: Float64Array, from: RigidFrame, to: RigidFrame): Pick<HairState, 'P' | 'Q'> => {
     const P = localToWorld(local, from);
     const ahead = localToWorld(local, interpolateFrame(from, to, 1 / S));
     const Q = new Float64Array(P.length);
@@ -1099,12 +1247,21 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
 
   /**
    * The substeps of one frame on a copy of P and Q (pure). `settling`: a pre-roll frame (no wind, the pre-roll damping).
+   * `held`: the strands at rest (1), which stay as they are.
    */
-  const advance = (P: Float64Array, Q: Float64Array, frame: number, inp: HairFrameInputs, settling: boolean, lastStart?: Float64Array): HairState => {
+  const advance = (P: Float64Array, Q: Float64Array, frame: number, inp: HairFrameInputs, settling: boolean, lastStart?: Float64Array, held?: Uint8Array): Pick<HairState, 'P' | 'Q'> => {
     const damp = settling ? dPre : dSub;
+    // per metre of a substep's move (|v| dt): g / fallSpeed². A strand at rest has no velocity, so the pre-roll needs none
+    // (its rest stays 1.7.0's), except for the velocity ftlVelocity keeps at rest: the pre-roll's is (1 − dSub) / (1 − dPre)
+    // of the sequence's, and scaled by its inverse the drag takes the same share of both
+    const drag = p.fallSpeed === null ? 0 : STANDARD_GRAVITY / p.fallSpeed ** 2;
+    const dragAt = !settling ? drag : ftlSettle > 0 ? (drag * (1 - dPre)) / (1 - dSub) : 0;
     const ftl = settling ? ftlSettle : ftlBack;
     const windOn = wind !== null && !settling;
-    const container = inp.equipment.activeKey ? containers.get(inp.equipment.activeKey)! : null;
+    const eqp = inp.equipment;
+    // release 'eased' (HairRelease): frames 0 … containFrames − 1 after an item came off its wall is still there, moving out
+    const letting = p.release === 'eased' && !settling && eqp.offKey !== null && eqp.sinceOff < p.containFrames;
+    const container = eqp.activeKey ? containers.get(eqp.activeKey)! : letting ? containers.get(eqp.offKey!)! : null;
     // points nearer the centre than this are inside the container whatever their direction
     const containerInner = container ? { c: container.center, r2: (Math.min(...container.radii) - p.margin) ** 2 } : null;
     const local: V3 = [0, 0, 0];
@@ -1129,13 +1286,15 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     // from the hair's farthest point outside it at the start of the frame (head frame of the previous frame) down to 0
     // at the end of frame on + containFrames − 1 on a smoothstep, and the velocity relative to the head is zeroed after
     // every substep
-    const easing = container !== null && !settling && p.donning === 'eased' && inp.equipment.sinceOn < p.containFrames;
+    const easing = container !== null && !letting && !settling && p.donning === 'eased' && inp.equipment.sinceOn < p.containFrames;
     // … and over the next containFrames frames the velocity relative to the head is let back in on a smoothstep (the
     // fraction kept after every substep goes from 0 to 1), so the hair takes up its own dynamics without a jolt
-    const calming = container !== null && !settling && p.donning === 'eased' && inp.equipment.sinceOn >= p.containFrames && inp.equipment.sinceOn < 2 * p.containFrames;
+    const since = eqp.activeKey ? eqp.sinceOn : eqp.sinceOff;
+    const calming = !settling && !letting && (eqp.activeKey ? p.donning === 'eased' : p.release === 'eased') && since >= p.containFrames && since < 2 * p.containFrames;
     let slackFrom = 0;
     const e0 = easing ? smoothstep(inp.equipment.sinceOn / p.containFrames) : 0;
-    if (easing) {
+    if (easing || letting) {
+      const c = container!;
       const Fp = inp.prevHead;
       for (let s = 0; s < count; s++)
         for (let k = 1; k < np; k++) {
@@ -1146,7 +1305,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           local[0] = lx * Fp.x[0] + ly * Fp.x[1] + lz * Fp.x[2];
           local[1] = lx * Fp.y[0] + ly * Fp.y[1] + lz * Fp.y[2];
           local[2] = lx * Fp.z[0] + ly * Fp.z[1] + lz * Fp.z[2];
-          const out = penetration(container, local);
+          const out = penetration(c, local);
           if (out > 0 && out + p.margin > slackFrom) slackFrom = out + p.margin;
         }
     }
@@ -1175,9 +1334,14 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         gz = -g - g * (Fb.x[2] * lRest[0] + Fb.y[2] * lRest[1] + Fb.z[2] * lRest[2]);
       const caps = capsAt(alpha);
       const capBounds = caps.map((c) => boundOf(c, p.margin));
-      const w = !container ? 0 : p.donning === 'eased' ? 1 : Math.min(1, (inp.equipment.sinceOn + alpha) / p.containFrames);
+      const w = !container ? 0 : letting || p.donning === 'eased' ? 1 : Math.min(1, (inp.equipment.sinceOn + alpha) / p.containFrames);
       // the container's margin in this substep: the eased wall `slack` outside the container (a negative margin)
-      const containMargin = easing ? p.margin - (slackFrom * (1 - smoothstep((inp.equipment.sinceOn + alpha) / p.containFrames))) / (1 - e0) : p.margin;
+      const slack = easing
+        ? (slackFrom * (1 - smoothstep((inp.equipment.sinceOn + alpha) / p.containFrames))) / (1 - e0)
+        : letting
+          ? Math.max(slackFrom, reach.get(eqp.offKey!)! * smoothstep((eqp.sinceOff + alpha) / p.containFrames))
+          : 0;
+      const containMargin = p.margin - slack;
 
       /**
        * The way out of the container through an opening (`plane`: the face opening, or the open bottom) for point i at
@@ -1432,6 +1596,109 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           if (normal[3]) restoreInPlane(i, L);
           hit = collide(i);
         }
+        if (hit && p.grooves === 'solve' && lengthOff(i, L) > GROOVE.tolerance * L) intoGroove(i, L);
+      };
+
+      /** How far point i is from its segment length L off point i − 1 (m). */
+      const lengthOff = (i: number, L: number): number => {
+        const o = 3 * i;
+        return Math.abs(Math.hypot(P[o] - P[o - 3], P[o + 1] - P[o - 2], P[o + 2] - P[o - 1]) - L);
+      };
+
+      /** The tangent planes (world: unit normal, offset) of the colliders point i is in or within GROOVE.reach of. */
+      const planesAt = (i: number): { n: V3; offset: number }[] => {
+        const o = 3 * i;
+        const planes: { n: V3; offset: number }[] = [];
+        const l = worldToLocal([P[o], P[o + 1], P[o + 2]], Fb);
+        const inHead: [HairCollider, number][] = localBounds.map((b) => [b.collider, p.margin]);
+        if (container && w > 0) inHead.push([container, containMargin]);
+        for (const [c, margin] of inHead) {
+          const q = projectOut(l, c, margin + GROOVE.reach);
+          if (q[0] === l[0] && q[1] === l[1] && q[2] === l[2]) continue;
+          const n = surfaceNormal(c, q);
+          if (!n) continue;
+          const x = Fb.origin[0] + Fb.x[0] * q[0] + Fb.y[0] * q[1] + Fb.z[0] * q[2],
+            y = Fb.origin[1] + Fb.x[1] * q[0] + Fb.y[1] * q[1] + Fb.z[1] * q[2],
+            z = Fb.origin[2] + Fb.x[2] * q[0] + Fb.y[2] * q[1] + Fb.z[2] * q[2];
+          const nw: V3 = [Fb.x[0] * n[0] + Fb.y[0] * n[1] + Fb.z[0] * n[2], Fb.x[1] * n[0] + Fb.y[1] * n[1] + Fb.z[1] * n[2], Fb.x[2] * n[0] + Fb.y[2] * n[1] + Fb.z[2] * n[2]];
+          // the wall is GROOVE.reach behind the surface the point was projected to (the normal points out of a container)
+          planes.push({ n: nw, offset: nw[0] * x + nw[1] * y + nw[2] * z + (c === container ? 1 : -1) * GROOVE.reach });
+        }
+        for (const c of caps) {
+          const q = closestOnSegment(c.a, c.b, [P[o], P[o + 1], P[o + 2]]);
+          const d: V3 = [P[o] - q[0], P[o + 1] - q[1], P[o + 2] - q[2]];
+          const r = Math.hypot(d[0], d[1], d[2]);
+          if (!(r > 1e-12) || r > c.radius + p.margin + GROOVE.reach) continue;
+          const n: V3 = [d[0] / r, d[1] / r, d[2] / r];
+          planes.push({ n, offset: n[0] * q[0] + n[1] * q[1] + n[2] * q[2] + c.radius + p.margin });
+        }
+        return planes;
+      };
+
+      /**
+       * Point i in the groove between two colliders (the neck and a shoulder), where the alternation runs from one
+       * tangent plane to the other and stops short: at length L from point i − 1 on the line where two of the tangent
+       * planes meet (the end nearer the point; the point of the sphere nearest the line when that is farther than L),
+       * then through the colliders, whose planes there give the next line, at most GROOVE.rounds times. The state with
+       * the smallest length error is kept, the alternation's own among them.
+       */
+      const intoGroove = (i: number, L: number): void => {
+        const o = 3 * i;
+        let best: V3 = [P[o], P[o + 1], P[o + 2]];
+        let off = lengthOff(i, L);
+        const a: V3 = [P[o - 3], P[o - 2], P[o - 1]];
+        for (let round = 0; round < GROOVE.rounds && off > GROOVE.tolerance * L; round++) {
+          const planes = planesAt(i);
+          const from: V3 = [P[o], P[o + 1], P[o + 2]];
+          let next: V3 | null = null;
+          let nextOff = Infinity;
+          for (let u = 0; u < planes.length; u++)
+            for (let v = u + 1; v < planes.length; v++) {
+              const { n: m, offset: om } = planes[u],
+                { n, offset: on } = planes[v];
+              const c = m[0] * n[0] + m[1] * n[1] + m[2] * n[2];
+              const det = 1 - c * c;
+              if (det < 1e-6) continue;
+              const hm = om - (m[0] * a[0] + m[1] * a[1] + m[2] * a[2]),
+                hn = on - (n[0] * a[0] + n[1] * a[1] + n[2] * a[2]);
+              const x = (hm - c * hn) / det,
+                y = (hn - c * hm) / det;
+              // from point i − 1 to the nearest point of the line, and along the line from there
+              const e: V3 = [x * m[0] + y * n[0], x * m[1] + y * n[1], x * m[2] + y * n[2]];
+              const el = Math.hypot(e[0], e[1], e[2]);
+              const t: V3 = [m[1] * n[2] - m[2] * n[1], m[2] * n[0] - m[0] * n[2], m[0] * n[1] - m[1] * n[0]];
+              const tl = Math.hypot(t[0], t[1], t[2]);
+              const ends: V3[] = [];
+              if (el >= L) ends.push([a[0] + (e[0] * L) / el, a[1] + (e[1] * L) / el, a[2] + (e[2] * L) / el]);
+              else {
+                const r = Math.sqrt(L * L - el * el) / tl;
+                const near = (from[0] - a[0]) * t[0] + (from[1] - a[1]) * t[1] + (from[2] - a[2]) * t[2] >= 0 ? 1 : -1;
+                for (const side of [near, -near]) ends.push([a[0] + e[0] + side * r * t[0], a[1] + e[1] + side * r * t[1], a[2] + e[2] + side * r * t[2]]);
+              }
+              for (const q of ends) {
+                P[o] = q[0];
+                P[o + 1] = q[1];
+                P[o + 2] = q[2];
+                collide(i);
+                const miss = lengthOff(i, L);
+                if (miss < nextOff) {
+                  nextOff = miss;
+                  next = [P[o], P[o + 1], P[o + 2]];
+                }
+              }
+            }
+          if (!next) break;
+          P[o] = next[0];
+          P[o + 1] = next[1];
+          P[o + 2] = next[2];
+          if (nextOff < off) {
+            off = nextOff;
+            best = next;
+          }
+        }
+        P[o] = best[0];
+        P[o + 1] = best[1];
+        P[o + 2] = best[2];
       };
 
       /**
@@ -1493,6 +1760,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
       };
 
       for (let s = 0; s < count; s++) {
+        if (held?.[s]) continue;
         const base = s * np;
         const segBase = s * (np - 1);
         // 1. root pinned
@@ -1554,9 +1822,12 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           const rx = Fb.origin[0] + Fb.x[0] * ax + Fb.y[0] * ay + Fb.z[0] * az - x,
             ry = Fb.origin[1] + Fb.x[1] * ax + Fb.y[1] * ay + Fb.z[1] * az - y,
             rz = Fb.origin[2] + Fb.x[2] * ax + Fb.y[2] * ay + Fb.z[2] * az - z;
-          const vx = rx + (x - Q[o] - rx) * (1 - damp),
-            vy = ry + (y - Q[o + 1] - ry) * (1 - damp),
-            vz = rz + (z - Q[o + 2] - rz) * (1 - damp);
+          // the share of the velocity relative to the head that is kept: the groom's damping, and the drag of the air
+          // (fallSpeed, 1.8.0; quadratic: v / (1 + |v| dt g / fallSpeed²))
+          const kept = (1 - damp) / (1 + dragAt * Math.hypot(x - Q[o] - rx, y - Q[o + 1] - ry, z - Q[o + 2] - rz));
+          const vx = rx + (x - Q[o] - rx) * kept,
+            vy = ry + (y - Q[o + 1] - ry) * kept,
+            vz = rz + (z - Q[o + 2] - rz) * kept;
           const u = k / (np - 1);
           // gravity relative to the rest, or the whole of it where the rest pull is skipped (gravityInBody 'full'): the
           // rest pull stands in for what holds the groom up against the gravity it hangs under, and it is not there
@@ -1649,7 +1920,7 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
           }
         }
       }
-      const keep = easing ? 0 : calming ? smoothstep((inp.equipment.sinceOn - p.containFrames + alpha) / p.containFrames) : 1;
+      const keep = easing || letting ? 0 : calming ? smoothstep((since - p.containFrames + alpha) / p.containFrames) : 1;
       if (keep < 1) {
         // quasi-static donning: the velocity relative to the head into the next substep scaled by `keep` (0: Q = Fa(Fb⁻¹ P))
         for (let i = 0; i < P.length; i += 3) {
@@ -1674,6 +1945,22 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     return { P, Q };
   };
 
+  /** One frame more at P: the frames in a row each strand has stayed within REST.within of its anchor (the positions it
+   * was at when it last left that). */
+  const countStill = (P: Float64Array, anchor: Float64Array, still: Uint8Array): void => {
+    for (let s = 0; s < count; s++) {
+      const from = 3 * s * np,
+        to = from + 3 * np;
+      let left = false;
+      for (let i = from; i < to && !left; i += 3) left = Math.hypot(P[i] - anchor[i], P[i + 1] - anchor[i + 1], P[i + 2] - anchor[i + 2]) > REST.within;
+      if (left) {
+        anchor.set(P.subarray(from, to), from);
+        still[s] = 0;
+      } else if (still[s] < REST.frames) still[s]++;
+    }
+  };
+  const atRest = (still: Uint8Array): Uint8Array => still.map((n) => (n >= REST.frames ? 1 : 0));
+
   // settled start: the frame-0 pose held (head and body still, the frame-0 equipment worn and hard, no wind) from the
   // groomed (contained) rest until no point moves more than settleTolerance in a frame, at most settleFrames frames.
   // With ftlVelocity > 0 (1.6.0) a point at rest keeps a velocity (P ≠ Q: its share of its child's length correction,
@@ -1682,28 +1969,33 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
   // initial state: the settled start is a fixed point of the sequence's own step
   const settle = (): SettleReport => {
     const start = startLocal();
-    if (p.start === 'groomed' || p.settleFrames === 0) return { local: start, frames: 0, lastMovement: 0, converged: true, velocity: new Float64Array(start.length), ftlShare: 0, damping: 0 };
+    if (p.start === 'groomed' || p.settleFrames === 0)
+      return { local: start, frames: 0, lastMovement: 0, converged: true, velocity: new Float64Array(start.length), still: new Uint8Array(count), ftlShare: 0, damping: 0 };
     const i0 = inputs(0);
-    const still: HairFrameInputs = {
+    const pose: HairFrameInputs = {
       head: i0.head,
       prevHead: i0.head,
       body: i0.body,
       prevBody: i0.body,
-      equipment: { ...i0.equipment, sinceOn: i0.equipment.activeKey ? Infinity : 0, release: null, releaseKey: null },
+      equipment: { ...i0.equipment, sinceOn: i0.equipment.activeKey ? Infinity : 0, release: null, releaseKey: null, offKey: null, sinceOff: Infinity },
     };
     let P: Float64Array = localToWorld(start, i0.head);
     let Q: Float64Array = Float64Array.from(P);
     const lastStart = ftlSettle > 0 ? new Float64Array(P.length) : undefined;
     let n = 0,
       last = Infinity;
+    const still = new Uint8Array(count);
+    const anchor = Float64Array.from(P);
     while (n < p.settleFrames) {
       const prevP = P;
-      ({ P, Q } = advance(Float64Array.from(P), Float64Array.from(Q), 0, still, true, lastStart));
+      const held = p.rest === 'hold' && n >= REST.settle ? atRest(still) : undefined;
+      ({ P, Q } = advance(Float64Array.from(P), Float64Array.from(Q), 0, pose, true, lastStart, held));
       n++;
       const R = lastStart ?? Q;
       // the move over the frame and over its last substep (a cycle of two substeps does not move over a frame)
       last = 0;
       for (let i = 0; i < P.length; i += 3) {
+        if (held?.[Math.floor(i / 3 / np)]) continue;
         const m = Math.max(Math.hypot(P[i] - prevP[i], P[i + 1] - prevP[i + 1], P[i + 2] - prevP[i + 2]), Math.hypot(P[i] - R[i], P[i + 1] - R[i + 1], P[i + 2] - R[i + 2]));
         // a non-finite state is not at rest: Math.max(NaN, x) is NaN and NaN > last is false, so before 1.5.0 a state
         // that became NaN reported converged
@@ -1711,7 +2003,9 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         if (m > last) last = m;
       }
       if (last <= p.settleTolerance) break;
+      countStill(P, anchor, still);
     }
+    const converged = last <= p.settleTolerance;
     // the velocity kept at rest (P − Q per substep), at the sequence's damping, in the frame-0 head frame (a direction)
     const velocity = new Float64Array(P.length);
     if (ftlSettle > 0) {
@@ -1726,20 +2020,30 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
         velocity[i + 2] = vx * F.z[0] + vy * F.z[1] + vz * F.z[2];
       }
     }
-    return { local: worldToLocal(P, i0.head), frames: n, lastMovement: last, converged: last <= p.settleTolerance, velocity, ftlShare: ftlSettle, damping: preRollDamping };
+    return {
+      local: worldToLocal(P, i0.head),
+      frames: n,
+      lastMovement: last,
+      converged,
+      velocity,
+      still: p.rest === 'creep' ? new Uint8Array(count) : converged ? new Uint8Array(count).fill(1) : atRest(still),
+      ftlShare: ftlSettle,
+      damping: preRollDamping,
+    };
   };
   // the pre-roll runs once per definition (it is pure); callers get copies
   let settled: SettleReport | null = null;
   const settledOnce = (): SettleReport => (settled ??= settle());
   const settleReport = (): SettleReport => {
     const r = settledOnce();
-    return { ...r, local: Float64Array.from(r.local), velocity: Float64Array.from(r.velocity) };
+    return { ...r, local: Float64Array.from(r.local), velocity: Float64Array.from(r.velocity), still: Uint8Array.from(r.still) };
   };
   // the state before frame 0: the settled (or groomed) start at the virtual frame −1, moving with the head towards
   // frame 0 (no start-from-rest jolt), with the velocity dynamic follow-the-leader keeps at rest (ftlVelocity > 0)
   const initial = (): HairState => {
     const r = settledOnce();
-    const s = moving(r.local, before, head[0]);
+    const m = moving(r.local, before, head[0]);
+    const s: HairState = { ...m, anchor: Float64Array.from(m.P), still: r.still.map((q) => q * REST.frames) };
     if (ftlSettle > 0) {
       const v = r.velocity;
       for (let i = 0; i < v.length; i += 3) {
@@ -1751,13 +2055,31 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     return s;
   };
 
+  // whether nothing that moves the hair changes in a frame: the head and the body stand exactly where they stood, there is
+  // no wind, and no item is coming on or off
+  const same = (a: V3, b: V3): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+  // (frame 0's previous head frame is frames 0 and 1 taken backwards, equal to frame 0 only up to rounding)
+  const driversStill = (frame: number, inp: HairFrameInputs): boolean => {
+    const { head: h, equipment: e } = inp;
+    const q = frame === 0 ? head[Math.min(1, frames - 1)] : inp.prevHead;
+    if (wind || !same(h.origin, q.origin) || !same(h.x, q.x) || !same(h.y, q.y) || !same(h.z, q.z)) return false;
+    if (inp.body.some((c, i) => !inp.prevBody[i] || !same(c.a, inp.prevBody[i].a) || !same(c.b, inp.prevBody[i].b))) return false;
+    return (e.activeKey ? e.sinceOn : e.sinceOff) >= 2 * p.containFrames;
+  };
   const step = (state: Readonly<HairState>, frame: number, inp: HairFrameInputs): HairState => {
     // restart from the released item's contained rest, carried by the previous head frame, moving with the head
-    if (inp.equipment.releaseKey) {
+    if (inp.equipment.releaseKey && p.release === 'restart') {
       const r = moving(contained.get(inp.equipment.releaseKey)!, inp.prevHead, inp.head);
-      return advance(r.P, r.Q, frame, inp, false);
+      const next = advance(r.P, r.Q, frame, inp, false);
+      return { ...next, anchor: next.P, still: new Uint8Array(count) };
     }
-    return advance(Float64Array.from(state.P), Float64Array.from(state.Q), frame, inp, false);
+    const quiet = p.rest === 'hold' && driversStill(frame, inp);
+    const next = advance(Float64Array.from(state.P), Float64Array.from(state.Q), frame, inp, false, undefined, quiet ? atRest(state.still) : undefined);
+    if (!quiet) return { ...next, anchor: next.P, still: new Uint8Array(count) };
+    const anchor = Float64Array.from(state.anchor),
+      still = Uint8Array.from(state.still);
+    countStill(next.P, anchor, still);
+    return { ...next, anchor, still };
   };
 
   const specNumbers: Record<string, number> = { stiffness: spec.stiffness, damping: spec.damping, gravity: spec.gravity, points: np, guides: count };
@@ -1773,11 +2095,12 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     // the strands the dynamics reads: groom.key is a key of the groom's inputs, not of these arrays (1.3.0 trusted it)
     strands: { count, points: np, positions: groom.strands.positions, segment },
   };
+  const finite = (n: number): number => (Number.isFinite(n) ? n : -1);
   const inputsHash = inputsDigest(
     frames,
     (f) => {
       const i = inputs(f);
-      return { head: i.head, body: i.body.map((c) => [c.a, c.b, c.radius]), eq: { ...i.equipment, sinceOn: Number.isFinite(i.equipment.sinceOn) ? i.equipment.sinceOn : -1 } };
+      return { head: i.head, body: i.body.map((c) => [c.a, c.b, c.radius]), eq: { ...i.equipment, sinceOn: finite(i.equipment.sinceOn), sinceOff: finite(i.equipment.sinceOff) } };
     },
     extra,
   );
@@ -1791,8 +2114,8 @@ export function hairSequenceDefinition(seq: HairSequence): HairDefinition {
     initial,
     inputs,
     step,
-    clone: (s) => ({ P: Float64Array.from(s.P), Q: Float64Array.from(s.Q) }),
-    bytes: (s) => s.P.byteLength + s.Q.byteLength,
+    clone: (s) => ({ P: Float64Array.from(s.P), Q: Float64Array.from(s.Q), anchor: Float64Array.from(s.anchor), still: Uint8Array.from(s.still) }),
+    bytes: (s) => s.P.byteLength + s.Q.byteLength + s.anchor.byteLength + s.still.byteLength,
     restLocal,
     containedRest: contained,
     containers,
@@ -1867,11 +2190,12 @@ export class HairDynamics {
     const d = this.definition;
     const e = d.equipment[f];
     const out = this.collidersAt(f, false);
-    if (!e.activeKey) return out;
-    const c = d.containers.get(e.activeKey)!;
     const p = d.params.dynamics;
+    const letting = p.release === 'eased' && e.offKey !== null && e.sinceOff < p.containFrames;
+    if (!e.activeKey && !letting) return out;
+    const c = d.containers.get(e.activeKey ?? e.offKey!)!;
     let slack = 0;
-    if (p.donning === 'eased' && e.sinceOn < p.containFrames) {
+    if (letting || (p.donning === 'eased' && e.sinceOn < p.containFrames)) {
       const L = this.frame(f).local;
       // the point count the key covers (params.spec), not the caller's groom: it may have changed since
       const np = d.params.spec.points;
