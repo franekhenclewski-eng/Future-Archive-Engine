@@ -21,6 +21,8 @@ const LAID_ON_THE_FLOOR = ['cable'];
 const BARS = [...Array.from({ length: 11 }, (_, k): [number, number] => [(k - 5) * 0.0045, 0]), ...Array.from({ length: 27 }, (_, k): [number, number] => [0, (k - 13) * 0.004])];
 /** Within this distance of the edge of a level the ray may meet either side of it (m). */
 const EDGE = 0.002;
+/** The table has a slanted side in steps of this height (m). */
+const SIDE = 0.012;
 
 /** Where each set is measured: [x0, z0, x1, z1] around its walkable area (the road and its surroundings outdoors). */
 const EXTENT: Record<string, [number, number, number, number]> = {
@@ -62,6 +64,8 @@ function look(env: string, set: DrawnSet, x: number, z: number): Seen {
   if (hits.some((h) => h.y > hi + OBJECT)) return 'object';
   if (!hits.length) return UNDRAWN[env]?.(x, z) ? 'undrawn' : { wrong: `(${x.toFixed(3)}, ${z.toFixed(3)}): nothing is drawn, the table has ${f.surface} at ${lo}` };
   const [top] = hits;
+  // the slanted side of the laboratory's platform: the table has the highest point of each of its rings
+  if (f.surface.startsWith('side of') && top.y <= hi + TOLERANCE && top.y >= hi - SIDE - TOLERANCE) return 'edge';
   // the side or the rounded edge of a raised surface; the table may claim a raised height only where the top is level
   if (!top.level && (f.y === 0 || top.y >= hi - TOLERANCE - 0.004)) return 'edge';
   if (top.y >= lo - TOLERANCE && top.y <= hi + TOLERANCE) return 'ground';

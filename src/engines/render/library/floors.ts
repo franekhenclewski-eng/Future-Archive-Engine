@@ -75,8 +75,15 @@ const PLATFORM_LINES: ReadonlyArray<readonly [number, number, number, number]> =
 
 export const FLOORS: Record<string, SetFloor> = {
   // lab.ts: room x ∈ [-5,5], z ∈ [-8,6], back-wall door at x = −2.4 (1.2 wide) with its approach; receiver platform
-  // (top r 1.45, foot r 1.5, 0.12 high) at the `platform` anchor (0, 0, −2.6)
-  'lab-interior': { area: [{ box: [-5, -8, 5, 6] }, { box: [-3, -12, -1.8, -8] }], levels: [{ name: 'receiver platform', y: 0.12, shape: { disc: [0, -2.6, 1.449] } }] },
+  // (top r 1.45, foot r 1.5, 0.12 high) at the `platform` anchor (0, 0, −2.6), its slanted side in rings of 5 mm, each at
+  // its highest: no level to stand on, so a foot that reaches into the side, or over it from above, is on uneven floor
+  'lab-interior': {
+    area: [{ box: [-5, -8, 5, 6] }, { box: [-3, -12, -1.8, -8] }],
+    levels: [
+      { name: 'receiver platform', y: 0.12, shape: { disc: [0, -2.6, 1.45] } },
+      ...Array.from({ length: 10 }, (_, i): Level => ({ name: 'side of the receiver platform', y: 0.012 * (10 - i), shape: { ring: [0, -2.6, 1.45 + 0.005 * i, 1.455 + 0.005 * i] } })),
+    ],
+  },
   // biotech.ts: room x ∈ [-6,6], z ∈ [-9,5], south-wall door at x = −3 (1.2 wide) with its approach; tank plinth
   // 10 × 1.6 × 0.12 at (0, −6.8)
   'biotech-lab': { area: [{ box: [-6, -9, 6, 5] }, { box: [-3.6, 5, -2.4, 9] }], levels: [{ name: 'tank plinth', y: 0.12, shape: { box: [-5, -7.6, 5, -6] } }] },
