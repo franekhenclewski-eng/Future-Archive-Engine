@@ -150,7 +150,9 @@ Status table. What matters when staging:
 - Feet keep their footprints during every other clip, except when the body leaves them: a `recoil` takes one step back
   (and forward again at its end), a `kneel` puts the right foot back on its toes and the knee on the floor, a
   `crouch-inspect` raises both heels. These need the feet: begin a kneel or crouch when the last walk has come to
-  rest, end it before the next one starts, and keep 0.6 m of level floor behind a recoil or kneel.
+  rest, end it before the next one starts, and keep 0.6 m of level floor behind a recoil or kneel. One at a time: a kneel
+  or crouch must not overlap another one, a recoil must not begin during a kneel, and a kneel needs 0.8 s (more right after
+  a step or another posture). The validator refuses the rest and names the time that would do.
 - Do not write `animation.contact`: the plan ignores it.
 - ARCHIVE 001–003 are pinned to legacy locomotion 1.0.0, with its foot sliding (`src/core/locomotion-pin.ts`). Never
   change the pin or work around it: that is the owner's decision.

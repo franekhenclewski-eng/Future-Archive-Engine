@@ -33,9 +33,9 @@ export interface StageMember {
 /**
  * How often the targets of characters that aim at each other are settled, and how far each time. Measured on pairs 1.0 to
  * 2.5 m apart and circles of three with 0, 6 and 16 passes: an arm that points is at most 6.1, 1.6 and 0.3° off its target,
- * a hand within arm's reach of the other 190, 53 and 33 mm. From 8 passes on, hands that meet jerk as the reach begins (18
- * to 32 mm in 1/240 s; 15 mm with 6, as with a target that stands still). With whole steps (RELAX 1) two hands miss each
- * other however many passes there are.
+ * a hand within arm's reach of the other 190, 53 and 33 mm. (Over 160 casts of any bodies, with 6: 1.7° and 68 mm.) From 8
+ * passes on, hands that meet jerk as the reach begins (18 to 32 mm in 1/240 s; 15 mm with 6, as with a target that stands
+ * still). With whole steps (RELAX 1) two hands miss each other however many passes there are.
  */
 const PASSES = 6;
 const RELAX = 0.5;

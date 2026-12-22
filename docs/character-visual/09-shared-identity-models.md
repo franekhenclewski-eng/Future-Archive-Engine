@@ -12,7 +12,8 @@ costume, helmet) into `output/_assets/identities/<id>-<identityHash16>-<sourceHa
 - `model.glb`: skinned body, costume and helmet, every material replaced by its **shared material
   specification** (`materials.spec_material`, MATERIAL_SPEC_VERSION 1: base colour × albedoScale, roughness,
   metallic, transmission, IOR, coat, sheen, specular, emission);
-- `measurements.json`: the reference pose P0 (§9.3), bone list, the specification of every material.
+- `measurements.json`: the reference pose P0 (§9.3), bone list, the specification of every material, and the front of the
+  bent knee, which the pipeline reads from the finished model (`identity-knee.ts`).
 
 The source hash covers the Python files the asset depends on (`IDENTITY_SOURCES`), so any change to them rebuilds
 the assets; superseded versions are pruned after a build, **always keeping the one just built**
@@ -394,7 +395,7 @@ P0 = the Three.js rig's rest pose: standing, arms straight down, palms towards t
 straight. `npm run fae -- characters measure` builds (or reuses) the identity assets and writes
 `src/engines/character/measurements.json` (committed): height, shoulder height/half-width/forward offset, upper
 arm, forearm, hand, reach to the index tip, hip height and half-width, thigh, shin, knee and ankle heights, eye
-height. `fae characters check` reports measurements whose asset hash no longer matches (stale). Consumers: the
+height, the foot of the locomotion plan and the front of the bent knee. `fae characters check` reports measurements whose asset hash no longer matches (stale). Consumers: the
 staging/reach validator (`measuredBody`, `legChain`), the seated posture (§9.4); animation and composition tools
 can read the same file (`referenceMeasurements(def)`).
 
