@@ -321,18 +321,21 @@ export function stand(b: Builder, pieces: HeadingPiece[], pos: V3, t0: number, t
     pieces.push({ t0: end, fn: ref });
     i = Math.max(i + 1, Math.ceil((end - t0) / GRID_DT - 1e-9));
   }
-  // the lag behind the authored heading
+  // the lag behind the authored heading: its largest value, and when it first passes SLOW_TURN
   let worst = 0;
-  let at = t0;
+  let at = Infinity;
   for (let t = t0; t < t1; t += 4 * GRID_DT) {
     const lag = Math.abs(demand(t) - headingAt(pieces, t));
-    if (lag > worst) {
-      worst = lag;
-      at = t;
-    }
+    if (lag > SLOW_TURN) at = Math.min(at, t);
+    worst = Math.max(worst, lag);
   }
   if (worst > SLOW_TURN)
-    issue(b, { code: 'turn-slow', t: at, detail: `at ${at.toFixed(2)}s the root heading is ${(worst / DEG).toFixed(0)}° behind its authored turn (it waits for the turn steps)`, value: worst / DEG });
+    issue(b, {
+      code: 'turn-slow',
+      t: at,
+      detail: `from ${at.toFixed(2)}s the root heading falls up to ${(worst / DEG).toFixed(0)}° behind its authored turn (it waits for the turn steps)`,
+      value: worst / DEG,
+    });
 }
 
 export function issueMovingTargets(b: Builder, input: PlanInput, actions: readonly Action[]): void {

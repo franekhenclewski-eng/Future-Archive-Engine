@@ -17,6 +17,7 @@
  * There is no run gait: a run speed is outside the walking band and refused.
  */
 import type { ProductionSpec } from '../../core/schema.js';
+import { shotEndSeconds } from '../../core/timeline.js';
 import { locomotionModeFor, LEGACY_LOCOMOTION_PRODUCTIONS } from '../../core/locomotion-pin.js';
 import { planInputs, planShotCharacters, speedBand, type CharacterPlan } from '../character/index.js';
 import type { Issue } from './text.js';
@@ -60,6 +61,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
   const frame = 1 / spec.format.fps;
   spec.shots.forEach((shot, i) => {
     const S = shot.id;
+    const end = shotEndSeconds(spec, i); // the plan itself goes on past it (its horizon)
     if (opts.skip?.has(S) || !shot.characters.length) return;
     const seen = new Set<string>();
     const push = (severity: LocomotionIssue['severity'], message: string) => {
@@ -108,7 +110,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             if (iss.value > CORNER_CUT) push('warning', `${cast}: ${iss.detail} (more than ${CORNER_CUT} m from the authored path)`);
             break;
           case 'turn-slow':
-            push('warning', `${cast}: ${iss.detail}`);
+            if (iss.t <= end) push('warning', `${cast}: ${iss.detail}`);
             break;
           case 'reach':
             // the plan already tried other step counts, a lower cruise and the short templates; a speed outside the
@@ -124,8 +126,8 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
           if (a) push('error', `${cast}: walk at ${a.start}s cannot end at ${a.end}s (${w.arrivalShift > 0 ? 'earliest' : 'latest'} feasible end ${w.tArrive.toFixed(2)}s at a walking speed)`);
           else push('warning', `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, ${w.arrivalShift >= 0 ? '+' : ''}${w.arrivalShift.toFixed(2)}s from its authored ${w.arrivalTarget.toFixed(2)}s`);
         }
-        if (w.arrivalTarget <= plan.horizon + EPS && w.tArrive > plan.horizon + EPS)
-          push('error', `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, after the shot ends (${plan.horizon.toFixed(2)}s); legacy locomotion arrived at ${w.arrivalTarget.toFixed(2)}s`);
+        if (w.arrivalTarget <= end + EPS && w.tArrive > end + EPS)
+          push('error', `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, after the shot ends (${end.toFixed(2)}s); legacy locomotion arrived at ${w.arrivalTarget.toFixed(2)}s`);
         if (Math.abs(w.cruiseRatio - 1) > CRUISE_NOTE)
           push(
             'note',

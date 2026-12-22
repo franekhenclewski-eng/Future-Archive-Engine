@@ -5,7 +5,7 @@
  * keeps legacy locomotion 1.0.0 and gets no plans.
  */
 import type { CharacterPlacement, ProductionSpec, Vec3 } from '../../core/schema.js';
-import { buildTimeline } from '../../core/timeline.js';
+import { shotEndSeconds } from '../../core/timeline.js';
 import { hashString } from '../../core/math.js';
 import { LEGACY_LOCOMOTION_PRODUCTIONS, locomotionModeFor, locomotionVersionFor } from '../../core/locomotion-pin.js';
 import { floorAt } from '../render/library/floors.js';
@@ -58,12 +58,33 @@ function placeOf(envId: string, ref: Vec3 | string, ctx: TargetContext): V3 {
   return t.position as V3;
 }
 
+type ShotInputs = { inputs: Array<Omit<PlanInput, 'others'>>; unresolved: ShotPlans['unresolved'] };
+
+/** The plan goes on for this long after the shot's end and its last arrival (s): the frames that round past the end. */
+const HORIZON_MARGIN = 1;
+
+/** Inputs and plans of one shot: the horizon is max(shot end, last planned arrival) + HORIZON_MARGIN, in spec seconds. */
+function planUntilArrival(spec: ProductionSpec, shotIndex: number, opts: PlanShotOptions): ShotInputs & { plans: Record<string, CharacterPlan> } {
+  let horizon = shotEndSeconds(spec, shotIndex) + HORIZON_MARGIN;
+  for (let pass = 0; ; pass++) {
+    const shot = inputsUntil(spec, shotIndex, opts, horizon);
+    const plans = planShotCharacters(shot.inputs);
+    const arrival = Math.max(0, ...Object.values(plans).flatMap((p) => p.walks.map((w) => w.tArrive)));
+    // (a longer horizon brings the acting of the last seconds into a late walk, which can move its arrival once more)
+    if (arrival + HORIZON_MARGIN <= horizon || pass === 3) return { ...shot, plans };
+    horizon = arrival + HORIZON_MARGIN;
+  }
+}
+
 /** Plan inputs of one shot's characters (exported for the tests and the exporter). */
-export function planInputs(spec: ProductionSpec, shotIndex: number, opts: PlanShotOptions = {}): { inputs: Array<Omit<PlanInput, 'others'>>; unresolved: ShotPlans['unresolved'] } {
+export function planInputs(spec: ProductionSpec, shotIndex: number, opts: PlanShotOptions = {}): ShotInputs {
+  const { inputs, unresolved } = planUntilArrival(spec, shotIndex, opts);
+  return { inputs, unresolved };
+}
+
+function inputsUntil(spec: ProductionSpec, shotIndex: number, opts: PlanShotOptions, horizon: number): ShotInputs {
   const shot = spec.shots[shotIndex];
   const envId = shot.environment.template;
-  const tl = buildTimeline(spec);
-  const horizon = shot.duration + tl.shots[shotIndex].handle;
   const floor = floorSampler(envId);
   const unresolved: ShotPlans['unresolved'] = [];
   const ctx: TargetContext = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })) };
@@ -120,6 +141,6 @@ export function planShot(spec: ProductionSpec, shotIndex: number, opts: PlanShot
   const version = locomotionVersionFor(spec.id, pins);
   const mode = locomotionModeFor(spec.id, pins);
   if (mode === 'legacy') return { version, mode, plans: {}, unresolved: [] };
-  const { inputs, unresolved } = planInputs(spec, shotIndex, opts);
-  return { version, mode, plans: planShotCharacters(inputs), unresolved };
+  const { plans, unresolved } = planUntilArrival(spec, shotIndex, opts);
+  return { version, mode, plans, unresolved };
 }

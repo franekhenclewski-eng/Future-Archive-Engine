@@ -61,6 +61,15 @@ export function buildTimeline(spec: Pick<ProductionSpec, 'shots' | 'format'>): T
   return { fps, duration: frameCursor / fps, totalFrames: frameCursor, shots };
 }
 
+/**
+ * The end of shot `index` on its own clock, in spec seconds: its duration plus the tail handle of its transition. Unlike
+ * `renderFrames` it is not rounded to frames, so it is the same at every fps.
+ */
+export function shotEndSeconds(spec: Pick<ProductionSpec, 'shots'>, index: number): number {
+  const { duration, transitionOut: t } = spec.shots[index];
+  return duration + (index < spec.shots.length - 1 && t.type !== 'cut' ? t.duration : 0);
+}
+
 export function shotAt(timeline: Timeline, time: number): TimelineShot | undefined {
   return timeline.shots.find((s) => time >= s.start && time < s.end);
 }
