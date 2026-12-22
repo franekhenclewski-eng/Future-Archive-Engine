@@ -34,6 +34,13 @@ function standing(side: Side, over: Partial<FootSampleSide> = {}): FootSampleSid
   const ball: V3 = [x, 0, 0.17];
   const tip: V3 = [x, 0, 0.23];
   const ankle: V3 = [x, 0.08, 0];
+  // the drawn sole: 7 cm wide, its vertices at the pivot, the corners of the foot segment and those of the toe segment
+  const medial = side === 'L' ? -0.035 : 0.035;
+  const edge = (z: number): V3[] => [
+    [x + medial, 0, z],
+    [x - medial, 0, z],
+  ];
+  const toe = [...edge(0.17), ...edge(0.23)];
   return {
     heel,
     ball,
@@ -43,6 +50,8 @@ function standing(side: Side, over: Partial<FootSampleSide> = {}): FootSampleSid
     miss: 0,
     regionMin: { heel, ball, toe: tip },
     meshMin: [x, 0, 0.1],
+    sole: { heel: edge(-0.05), foot: [...edge(-0.05), ...edge(0.16)], toe },
+    edges: { medial: toe[0], lateral: toe[1] },
     joints: { hip: [x, 0.93, 0], knee: [x, 0.5, 0.02], ankle, toe: [x, 0.017, 0.17] },
     plan: { phase: 'stand', contact: ['heel', 'ball', 'tip'], heel, ball, tip },
     ...over,
@@ -96,8 +105,18 @@ function moved(f: FootSampleSide, d: V3): FootSampleSide {
     ball: shift(f.ball, d),
     tip: shift(f.tip, d),
     ankle: shift(f.ankle, d),
-    regionMin: { heel: shift(f.regionMin.heel, d), ball: shift(f.regionMin.ball, d), toe: shift(f.regionMin.toe, d) },
-    meshMin: shift(f.meshMin, d),
+    ...movedMesh(f, d),
+  };
+}
+/** Move what is drawn of a foot, the skeleton staying where it is. */
+function movedMesh(f: FootSampleSide, d: V3): Pick<FootSampleSide, 'regionMin' | 'meshMin' | 'sole' | 'edges'> {
+  const by = (p: V3 | null) => p && shift(p, d);
+  const sole = f.sole && { heel: f.sole.heel.map((p) => shift(p, d)), foot: f.sole.foot.map((p) => shift(p, d)), toe: f.sole.toe.map((p) => shift(p, d)) };
+  return {
+    regionMin: { heel: by(f.regionMin.heel), ball: by(f.regionMin.ball), toe: by(f.regionMin.toe) },
+    meshMin: by(f.meshMin),
+    sole,
+    edges: f.edges && { medial: shift(f.edges.medial, d), lateral: shift(f.edges.lateral, d) },
   };
 }
 
@@ -166,7 +185,7 @@ describe('the six metrics', () => {
       (side, t, f) => {
         if (side !== 'L' || t <= 0.3 || t >= 0.7) return f;
         const m = moved(f, [0, 0.03, 0]);
-        return { ...m, meshMin: [m.meshMin[0], -mm / 1000, m.meshMin[2]], plan: { phase: 'swing', contact: [] } };
+        return { ...m, meshMin: [m.meshMin![0], -mm / 1000, m.meshMin![2]], plan: { phase: 'swing', contact: [] } };
       };
     expect(measure(samples(30, dip(1.9)), sched).penetration.violations).toBe(0);
     const bad = measure(samples(30, dip(2.1)), sched);
@@ -327,7 +346,7 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
     const r = measure(samples(10));
     const s = summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'qc/foot-contact/S01.json' });
     expect(s).toEqual({
-      version: '2.1.0',
+      version: '2.2.0',
       backend: 'cycles',
       locomotion: '2.0.0',
       pass: true,
@@ -338,6 +357,104 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
       report: 'qc/foot-contact/S01.json',
     });
     expect(r.limits).toEqual(FOOT_CONTACT_LIMITS);
+  });
+});
+
+describe('the drawn boot, not only the skeleton under it (H2)', () => {
+  /** The left boot moves on a skeleton that stays exactly on its plan. */
+  const boot = (d: (t: number) => V3, sched = standAll()) =>
+    measure(
+      samples(30, (side, t, f) => (side === 'L' ? { ...f, ...movedMesh(f, d(t)) } : f)),
+      sched,
+    );
+
+  it('a boot raised 30 mm over a planted skeleton is a 30 mm lift; 2.9 mm passes, 3.1 mm fails', () => {
+    const up = boot(() => [0, 0.03, 0]);
+    expect(up.lift.max).toBeCloseTo(30, 6);
+    expect(up.lift.worst).toMatchObject({ side: 'L', point: 'heel (drawn heel:0)' });
+    expect(up.ikError.max).toBe(0);
+    expect(up.lockLoss.unexplained.some((l) => l.kind === 'lift' && l.point === 'ball')).toBe(true);
+    expect(up.pass).toBe(false);
+    expect(boot(() => [0, 0.0029, 0]).pass).toBe(true);
+    expect(boot(() => [0, 0.0031, 0]).lift.violations).toBeGreaterThan(0);
+  });
+
+  it('a boot sliding 100 mm/s over a planted skeleton is drift and lock loss', () => {
+    const r = boot((t) => [0.1 * t, 0, 0]);
+    expect(r.drift.max).toBeCloseTo(100, 6);
+    expect(r.lockLoss.unexplained.some((l) => l.kind === 'slide' && l.side === 'L')).toBe(true);
+    expect(r.ikError.max).toBe(0);
+    expect(r.pass).toBe(false);
+  });
+
+  it('a boot standing on one edge is a lift: the medial edge down, the lateral edge up', () => {
+    const tilted: Edit = (side, _t, f) => {
+      if (side !== 'L') return f;
+      const roll = (p: V3): V3 => [p[0], p[1] + (p[0] - (X.L - 0.035)) * 0.1, p[2]];
+      return { ...f, sole: { heel: f.sole!.heel.map(roll), foot: f.sole!.foot.map(roll), toe: f.sole!.toe.map(roll) }, edges: { medial: roll(f.edges!.medial), lateral: roll(f.edges!.lateral) } };
+    };
+    const r = measure(samples(30, tilted));
+    expect(r.tilt.max).toBeCloseTo(7, 6);
+    expect(r.lift.max).toBeCloseTo(7, 6);
+    expect(r.penetration.max).toBe(0);
+    expect(r.pass).toBe(false);
+  });
+
+  it('the foot segment may rise in heel-off and the toes may not; the sole behind the pivot may rise in the heel roll', () => {
+    const windows = [win('L', 0, 0.3, 'HS-FF'), win('L', 0.3, 0.6, 'FF-HO'), win('L', 0.6, 1, 'HO-TO'), win('R', 0, 1, 'stand')];
+    const up = (p: V3): V3 => shift(p, [0, 0.02, 0]);
+    const walking =
+      (toe: boolean): Edit =>
+      (side, t, f) => {
+        if (side !== 'L' || (t >= 0.3 && t < 0.6)) return f;
+        const s = f.sole!;
+        // heel roll: everything but the pivot is up; heel-off: everything but the toe segment
+        return { ...f, sole: t < 0.3 ? { heel: s.heel, foot: s.foot.map(up), toe: s.toe.map(up) } : { heel: s.heel.map(up), foot: s.foot.map(up), toe: toe ? s.toe.map(up) : s.toe } };
+      };
+    const sched = { cast: 'c', version: '2.0.0' as const, windows };
+    expect(measure(samples(30, walking(false)), sched).lift.max).toBe(0);
+    const bad = measure(samples(30, walking(true)), sched);
+    expect(bad.lift.worst).toMatchObject({ point: 'ball (drawn toe:0)' });
+    expect(bad.lift.max).toBeCloseTo(20, 6);
+  });
+
+  it('a foot without drawn vertices is not measured and does not pass, whatever its skeleton does', () => {
+    const none: Partial<FootSampleSide> = { regionMin: { heel: null, ball: null, toe: null }, meshMin: null, sole: null, edges: null };
+    const one = measure(samples(30, (side, _t, f) => (side === 'R' ? { ...f, ...none } : f)));
+    expect(one.unmeasured).toEqual([
+      'c.R: no drawn vertices of the heel in frames 0–30 (31 frames)',
+      'c.R: no drawn vertices of the ball in frames 0–30 (31 frames)',
+      'c.R: no drawn vertices of the toe in frames 0–30 (31 frames)',
+    ]);
+    expect(one.pass).toBe(false);
+    // only the toe box is missing, and only for two frames of a swing
+    const swing = { ...standAll(), windows: [win('L', 0, 1, 'stand'), win('R', 0, 1, 'swing')] };
+    const toe = measure(
+      samples(30, (side, t, f) => (side === 'R' && (t === 10 / FPS || t === 11 / FPS) ? { ...f, sole: { ...f.sole!, toe: [] } } : f)),
+      swing,
+    );
+    expect(toe.unmeasured).toContain('c.R: no drawn vertices of the toe in frames 10–11 (2 frames)');
+    // a backend that does not send the vertices at all (an older sample file)
+    const old = samples(30).map((s) => JSON.parse(JSON.stringify({ ...s, feet: { L: { ...s.feet.L, sole: undefined, edges: undefined }, R: s.feet.R } })) as FootContactSample);
+    expect(measure(old).unmeasured.some((u) => /^c\.L: no drawn vertices/.test(u))).toBe(true);
+  });
+
+  it("a foot outside the set's floor is not measured (H4): no height there, not height 0", () => {
+    const r = measure(samples(30), standAll(), { floor: (x) => (x > 0 ? 0 : null) });
+    expect(r.unmeasured).toContain("c.R: outside the set's floor in frames 0–30 (31 frames)");
+    expect(r.unmeasured.some((u) => u.startsWith('c.L'))).toBe(false);
+    expect(r.pass).toBe(false);
+  });
+
+  it('every cast member needs a fresh evaluation, and the fresh boot is compared too', () => {
+    const two = [...samples(10), ...samples(10, undefined, 'd')];
+    const schedules = { c: standAll(), d: { ...standAll(), cast: 'd' } };
+    const of = (fresh: FootContactSample[]) => measureFootContact({ samples: two, fresh, schedules, floor: flat, fps: FPS });
+    expect(of(two).pass).toBe(true);
+    expect(of(samples(10)).unmeasured).toEqual(['d: no fresh evaluation of a sampled frame']);
+    const moves = of([...samples(10, (side, _t, f) => (side === 'L' ? { ...f, ...movedMesh(f, [0.0004, 0, 0]) } : f)), ...samples(10, undefined, 'd')]);
+    expect(moves.freshMismatchMm).toBeCloseTo(0.4, 6);
+    expect(moves.pass).toBe(false);
   });
 });
 
@@ -565,6 +682,9 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     expect([flatFoot.tilt.max, flatFoot.tilt.n]).toEqual([0, 22]);
     expect(flatFoot.pitch.max).toBeCloseTo(3, 6);
     expect(measure(samples(10, edges(0.0025))).tilt.max).toBeCloseTo(2.5, 6);
-    expect(measure(samples(10)).tilt.n).toBe(0);
+    // no drawn edges: nothing to measure, and the foot is reported as not measured
+    const none = measure(samples(10, (_s, _t, f) => ({ ...f, edges: null })));
+    expect(none.tilt.n).toBe(0);
+    expect(none.unmeasured).toEqual(['c.L: no drawn vertices of the ball in frames 0–10 (11 frames)', 'c.R: no drawn vertices of the ball in frames 0–10 (11 frames)']);
   });
 });

@@ -19,8 +19,8 @@ import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js'
 import { buildTimeline } from '../src/core/timeline.js';
 import { paths } from '../src/core/paths.js';
 import { contactSchedule, planShot, sampleAt, type ShotPlans } from '../src/engines/character/index.js';
-import { footPointsOf, PLAN_WALK } from '../src/engines/character/gait/index.js';
-import type { FootContactSample } from '../src/engines/character/contact-metrics.js';
+import { PLAN_WALK } from '../src/engines/character/gait/index.js';
+import { plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, dir, id, 'project.json'), 'utf8')));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -232,27 +232,16 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
     const out: FootContactSample[] = [];
     for (let f = 0; f < framesOf(spec, shotIndex); f++) {
       const t = f / fps;
-      const s = sampleAt(plan, t, 'identity');
-      const feet = {} as FootContactSample['feet'];
-      for (const side of ['L', 'R'] as const) {
-        const p = footPointsOf(s.feet[side], plan.drawers.identity.foot);
-        const dx = side === 'L' ? slide(f) : 0;
-        const mv = (v: number[]): [number, number, number] => [v[0] + dx, v[1], v[2]];
-        const low = mv(p.footLow[1] < p.toeLow[1] ? p.footLow : p.toeLow);
-        feet[side] = {
-          heel: mv(p.heel),
-          ball: mv(p.ball),
-          tip: mv(p.tip),
-          ankle: mv(p.ankle),
-          ankleTarget: s.feet[side].ankleTarget,
-          miss: 0,
-          regionMin: { heel: mv(p.footLow), ball: mv(p.footLow), toe: mv(p.toeLow) },
-          meshMin: low,
-          joints: { hip: [0, 1, 0], knee: [0, 0.5, 0], ankle: mv(p.ankle), toe: mv(p.mtp) },
-          plan: { phase: s.feet[side].phase, contact: [...s.feet[side].contact] },
-        };
-      }
-      out.push({ frame: f, t, cast, drawer: 'identity', backend: 'cycles', locomotion: '2.0.0', root: s.root, heading: s.heading, feet });
+      // the whole planned body, hips and knees included: the metric compares every channel's frame step with the plan's
+      const s = plannedSample(plan, t, f, 'identity', 'cycles');
+      const l = s.feet.L;
+      const mv = <P extends [number, number, number] | null>(v: P): P => (v && ([v[0] + slide(f), v[1], v[2]] as P)) as P;
+      const region = { heel: mv(l.regionMin.heel), ball: mv(l.regionMin.ball), toe: mv(l.regionMin.toe) };
+      const joints = { ...l.joints, ankle: mv(l.joints.ankle), toe: mv(l.joints.toe) };
+      const sole = l.sole && { heel: l.sole.heel.map(mv), foot: l.sole.foot.map(mv), toe: l.sole.toe.map(mv) };
+      const edges = l.edges && { medial: mv(l.edges.medial), lateral: mv(l.edges.lateral) };
+      const L = { ...l, heel: mv(l.heel), ball: mv(l.ball), tip: mv(l.tip), ankle: mv(l.ankle), regionMin: region, meshMin: mv(l.meshMin), joints, sole, edges };
+      out.push({ ...s, feet: { L, R: s.feet.R } });
     }
     return { raw: { [cast]: out }, plans, fps, env: shot.environment.template };
   }
