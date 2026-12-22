@@ -94,12 +94,16 @@ export function quatFromMat4(m: ArrayLike<number>): Quat {
 }
 
 /**
- * Quaternion [w, x, y, z] of a 4×4's 3×3 block the way Blender's armature modifier extracts it (`mat4_to_quat`):
- * columns normalised (not orthogonalised), a negative determinant negated, then Mike Day's branch-on-diagonal method
- * (https://math.stackexchange.com/a/3183435), the result renormalised only when |q|² is off 1 by 6e-4 or more.
- * For a slightly non-orthogonal block (float32 rounding) the result is the same not-quite-unit quaternion Blender
- * gets, which matters for matching its dual quaternion skinning to float precision. Independent implementation of
- * the published method.
+ * Quaternion [w, x, y, z] of a 4×4's 3×3 block the way Blender's armature modifier extracts it (`mat4_to_quat`), so
+ * that the engine's dual quaternion skinning matches Blender's to float precision.
+ *
+ * Provenance. The four cases, their tests on the diagonal and their terms are Mike Day's published method, as quoted
+ * at https://math.stackexchange.com/a/3183435. The rest follows `mat4_to_quat` and the functions it calls in
+ * Blender 5.0's source step for step: columns normalised (not orthogonalised), the identity for a non-finite
+ * determinant, a negative determinant negated, the sign that keeps w non-negative, the order of the operations and
+ * their operands, and a renormalisation only when |q|² is off 1 by 6e-4 or more. For a slightly non-orthogonal block
+ * (float32 rounding) the result is therefore the same not-quite-unit quaternion Blender gets. So this is not an
+ * independent implementation of the published method.
  */
 export function quatFromMat4Blender(m: ArrayLike<number>): Quat {
   // a[i][j] = column i, row j (Blender's float[3][3] layout), from the row-major 4×4
