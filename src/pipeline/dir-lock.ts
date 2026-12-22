@@ -393,6 +393,8 @@ export interface DirLockOptions {
   onWait?: (holder: DirLockOwner | undefined) => void;
   /** recorded in the lock: who runs under it (a project's run lock) */
   role?: DirLockOwner['role'];
+  /** where `run` renames the locked directory (`fae retitle --rename`): the lock goes with it, and is released there */
+  movedTo?: string;
 }
 
 /**
@@ -448,7 +450,7 @@ export type DirLockTry<T> = { taken: true; value: T } | { taken: false; holder: 
  * process never finds it held by this process. Returns `{ taken: false, holder }` at once when another live holder has
  * it, or a lock it cannot read (one its creator never wrote, unchanged for HALF_WRITTEN_MS, is taken over instead).
  */
-export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Pick<DirLockOptions, 'role'> = {}): DirLockTry<T> {
+export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Pick<DirLockOptions, 'role' | 'movedTo'> = {}): DirLockTry<T> {
   const file = path.join(dir, DIR_LOCK_FILE);
   const me = newOwner(opts.role);
   for (;;) {
@@ -464,7 +466,7 @@ export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, 
     return { taken: true, value: run({ ...me }) };
   } finally {
     ours.delete(me.token);
-    if (readOwner(file)?.token === me.token) fs.rmSync(file, { force: true });
+    for (const f of [file, ...(opts.movedTo ? [path.join(opts.movedTo, DIR_LOCK_FILE)] : [])]) if (readOwner(f)?.token === me.token) fs.rmSync(f, { force: true });
   }
 }
 

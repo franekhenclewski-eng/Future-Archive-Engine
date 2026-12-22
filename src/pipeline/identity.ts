@@ -1,7 +1,9 @@
 /**
  * Retitling a film. The user decides; this only carries the decision through every place a title lives:
  *  - title, concept.title and the end card;
- *  - with `rename`: the project id, the directory projects/<id>, the output directory and production.json;
+ *  - with `rename`: the project id, the directory projects/<id>, the output directory and production.json. A production
+ *    with a catalogue version is not renamed (its entries, their paths and its version directories carry the id), nor is
+ *    one with a run in progress;
  *  - without `rename`: the id stays and the title it was made from is recorded as `workingTitle`.
  * The spec changes, so an earlier script approval no longer matches (the user approves again). History entries keep
  * the paths they were written with.
@@ -12,6 +14,9 @@ import { paths } from '../core/paths.js';
 import { formatArchive, loadSeriesConfig, slugify, type SeriesConfig } from '../core/config.js';
 import { parseProductionSpec } from '../core/schema.js';
 import { endCardText, parseProjectId, renderScript } from '../engines/story/index.js';
+import { parseCatalogue, versionTag } from './catalogue.js';
+import { tryDirLockSync } from './dir-lock.js';
+import { renamingRecords, serialiseRecord, writeRecord } from './production.js';
 
 interface RawSpec {
   id: string;
@@ -69,9 +74,53 @@ export interface RetitleResult {
   moved: string[];
 }
 
+/** The catalogue files a production may have: beside its record, and in its output directory (a protected production). */
+const cataloguesOf = (dir: string, outputDir: string) => [path.join(dir, 'catalogue.json'), path.join(outputDir, 'catalogue.local.json')].filter((f) => fs.existsSync(f));
+
 /**
- * Apply a retitle to projects/<id> (and output/<id> when renaming). Refuses to overwrite an existing project. With no
- * change to the spec it writes no file (a directory not named after the spec's id still moves to that name).
+ * Move the production `oldId` to the id `id`: projects/<id>, its output directory and the id in its records, holding the
+ * run lock of the output directory (taken at once: a run in progress refuses the rename) and the record lock. Refused,
+ * with nothing moved, once the catalogue has a version: entries are immutable, and their ids, paths and version
+ * directories (and the deliveries made of them) name the old id. Returns what was moved.
+ */
+function renameProduction(oldId: string, id: string, projectsRoot: string, outputRoot: string): string[] {
+  const [dir, target] = [oldId, id].map((x) => path.join(projectsRoot, x));
+  const [outOld, outNew] = [oldId, id].map((x) => path.join(outputRoot, x));
+  for (const f of [target, outNew]) if (fs.existsSync(f)) throw new Error(`cannot rename: ${f} already exists`);
+  const hasOutput = fs.existsSync(outOld);
+  const rename = () =>
+    renamingRecords(dir, target, () => {
+      const catalogues = cataloguesOf(dir, outOld).map((f) => ({ f, catalogue: parseCatalogue(fs.readFileSync(f, 'utf8'), oldId, f) }));
+      for (const { f, catalogue } of catalogues)
+        if (catalogue.entries.length)
+          throw new Error(
+            `cannot rename ${oldId}: its catalogue (${path.relative(paths.root, f)}) has ${catalogue.entries.length} version(s) (${catalogue.entries.map((e) => versionTag(e.version)).join(', ')}), whose ids, paths and directories name ${oldId}; retitle it without --rename (the id stays, the title changes)`,
+          );
+      const moved: string[] = [];
+      const move = (from: string, to: string) => {
+        fs.renameSync(from, to);
+        moved.push(`${path.relative(paths.root, from)} → ${path.relative(paths.root, to)}`);
+      };
+      move(dir, target);
+      if (hasOutput) move(outOld, outNew);
+      // the record, and a catalogue without versions (a number reserved for one that was never registered), name the id
+      for (const f of [path.join(target, 'production.json'), ...cataloguesOf(target, outNew)])
+        if (fs.existsSync(f)) writeRecord(f, serialiseRecord({ ...JSON.parse(fs.readFileSync(f, 'utf8')), project: id }));
+      return moved;
+    });
+  if (!hasOutput) return rename(); // no output directory: no run was ever made in it
+  const r = tryDirLockSync(outOld, rename, { role: 'cli', movedTo: outNew });
+  if (!r.taken)
+    throw new Error(
+      `cannot rename ${oldId}: a run is in progress (${r.holder ? `pid ${r.holder.pid} on ${r.holder.host}, since ${r.holder.since}` : 'an unreadable run lock'}): wait for it to end, or cancel it (fae cancel ${oldId})`,
+    );
+  return r.value;
+}
+
+/**
+ * Apply a retitle to projects/<id> (and output/<id> when renaming: renameProduction). Refuses to overwrite an existing
+ * project. With no change to the spec it writes no file (a directory not named after the spec's id still moves to that
+ * name).
  */
 export function retitleProject(oldId: string, title: string, opts: { rename: boolean; projectsRoot?: string; outputRoot?: string; series?: SeriesConfig }): RetitleResult {
   const projectsRoot = opts.projectsRoot ?? paths.projects;
@@ -83,27 +132,8 @@ export function retitleProject(oldId: string, title: string, opts: { rename: boo
   const raw = JSON.parse(fs.readFileSync(specFile, 'utf8')) as RawSpec;
   const r = retitleRaw(raw, title, series, opts);
   const spec = parseProductionSpec(r.raw); // the result must still be a valid spec before anything is written
-  const moved: string[] = [];
-  let target = dir;
-  if (r.id !== oldId) {
-    target = path.join(projectsRoot, r.id);
-    if (fs.existsSync(target)) throw new Error(`cannot rename: ${target} already exists`);
-    const outOld = path.join(outputRoot, oldId);
-    const outNew = path.join(outputRoot, r.id);
-    if (fs.existsSync(outNew)) throw new Error(`cannot rename: ${outNew} already exists`);
-    fs.renameSync(dir, target);
-    moved.push(`${path.relative(paths.root, dir)} → ${path.relative(paths.root, target)}`);
-    if (fs.existsSync(outOld)) {
-      fs.renameSync(outOld, outNew);
-      moved.push(`${path.relative(paths.root, outOld)} → ${path.relative(paths.root, outNew)}`);
-    }
-    const rec = path.join(target, 'production.json');
-    if (fs.existsSync(rec)) {
-      const j = JSON.parse(fs.readFileSync(rec, 'utf8'));
-      j.project = r.id;
-      fs.writeFileSync(rec, JSON.stringify(j, null, 2) + '\n');
-    }
-  }
+  const moved = r.id !== oldId ? renameProduction(oldId, r.id, projectsRoot, outputRoot) : [];
+  const target = path.join(projectsRoot, r.id);
   // nothing changed: leave the files as they are (a rewrite would reformat project.json, `1.0` to `1`, in a tracked tree)
   if (r.changes.length) {
     fs.writeFileSync(path.join(target, 'project.json'), JSON.stringify(r.raw, null, 2) + '\n');

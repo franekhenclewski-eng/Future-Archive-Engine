@@ -302,10 +302,11 @@ output/<id>/
   that appeared between the two succeeds on POSIX; a non-empty one is refused. Only another process writing into
   `outputs/` by hand can create that case: version numbers are reserved under the lock.
 - Windows is not supported: hard links and the locks rely on POSIX behaviour.
-- `fae retitle --rename` (the identity commands) moves `projects/<id>/` and `output/<id>/` with the catalogue in them,
-  whose `project`, entry ids and output paths still name the old id: the catalogue of the new id is then refused on
-  read, and its paths no longer resolve. Renaming a production with versions is not supported until the identity
-  commands rewrite the catalogue or refuse the rename.
+- `fae retitle --rename` refuses a production whose catalogue has a version, and moves nothing: entries are immutable,
+  and their ids, their paths, the version directories and the deliveries made of them name the old id. Retitle it
+  without `--rename`: the id stays and the title changes. A production without versions is renamed holding its run lock
+  (a run in progress refuses the rename) and its record lock, with the record written atomically. (Until 2026-12-22 the
+  rename moved a production with versions too, and its catalogue was then refused on read.)
 - The register stage compares the film with the validated one only through the run journal (above). Carrying the
   SHA-256 in the run context belongs to the compose stage's package.
 
