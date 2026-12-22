@@ -244,6 +244,24 @@
       "inspectedAt": "2026-12-20T23:27:59.258Z",
       "finding": "Agent inspection, re-opened in X19. Three.js final tier, rows S01, S03, S07, S08: the base, the absolute difference to the base x4 for environment reflections, ambient occlusion and depth of field, and all three. Reflections change the most (helmets, the material spheres, walls); ambient occlusion darkens the contacts under the spheres and pedestals and around the arms and neck ring; the depth-of-field difference is black in S01, S03 and S08 and shows the background screens and text only in S07, the one shot with depth of field on. The all-effects column is the base with richer reflections and contact shading.",
       "verdict": "acceptable"
+    },
+    {
+      "id": "V014",
+      "kind": "before-after",
+      "file": "docs/reference-scenes/rigs-in-room.jpg",
+      "sha256": "cb2492f98b9fcc30f7d562248aac29fc68da9437f891fbed0ea3a559da16b8a1",
+      "configuration": {
+        "project": "testbed-cinematic-reference",
+        "shot": "S04, S05, S08, S11; testbed-lighting-matrix S04 (key alone)",
+        "quality": "preview",
+        "backend": "threejs and cycles (Blender 5.0.1)",
+        "runId": "lookref before 20261206-210449, 20261222-122504, 20261222-144553; after 20261222-140809, 20261222-142708, 20261222-131801",
+        "commit": "57eaec7"
+      },
+      "inspectedBy": "agent",
+      "inspectedAt": "2026-12-22T18:13:23.554Z",
+      "finding": "Agent inspection. Old and new light rigs, Three.js and Cycles, one shot per row, brightened per row as labelled. Lighting matrix S04, the emergency key alone: with the old rig the figure and the floor are red in Three.js and grey in Cycles; with the new rig they are red in both, so the defect of V006 is fixed for this shot. S04: the figure, almost black in Cycles before, has its key light. S05: the red key reaches the suit and the shelf in Cycles. S11: the warm key reaches the figure and the wall in Cycles, and the pipes throw their shadows there as in Three.js. S08: both outlines are there in Cycles now, but two lamps glow in the steam at the top of the frame and the picture is hazier than before; Three.js draws no glow and no veil. The haze cones of the first row are Three.js-only by design.",
+      "verdict": "acceptable"
     }
   ],
   "absent": []

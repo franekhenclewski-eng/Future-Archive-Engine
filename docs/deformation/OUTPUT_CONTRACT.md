@@ -36,9 +36,9 @@ resolved by anything described here.
 | measure schema | `fae.deformation.c10-measure/1` | `rig_tool.py` (`measure`) | the `schema` field of `c10-blender.json` |
 | engine manifest | version 0.5.0, contract 2.0.0 (history: [CACHE.md](CACHE.md), "Versions") | `src/engines/deformation/manifest.ts` | `engine` field of the output: `deformation@0.5.0` |
 
-`readRigExport()` refuses a `rig.json` whose `schema` field is not `RIG_EXPORT_SCHEMA`, that lacks a field the reader
-uses, or that names an array of another type or shape than its counts say or outside `rig.bin`; the error names the
-file and every problem (`tests/deformation-rig-export.test.ts`).
+`readRigExport()` refuses a `rig.json` that is not JSON, whose `schema` field is not `RIG_EXPORT_SCHEMA`, that lacks a
+field the reader uses, or that names an array of another type or shape than its counts say or outside `rig.bin`; the
+error names the file and every problem (`tests/deformation-rig-export.test.ts`).
 
 ### The frame: `DEFORMATION_FRAME`
 
@@ -213,6 +213,9 @@ Nothing is saved to a `.blend`. The script prints `EXPORT_OK` with the geometry 
 `result.json`, whether the re-measured C10 numbers equal `result.json` for both bodies, and the largest influence
 count. The CLI prints that line and writes `source.json`. Neither the CLI nor `readRigExport()` refuses an export when
 those comparisons differ.
+
+`rig.json` is written last and under its name only when it is complete; an earlier one is removed first. An export that
+stops therefore leaves no `rig.json`, and the CLI asks for the export again.
 
 **`rig.json`, top level.**
 

@@ -1,7 +1,9 @@
 /**
  * The rig export reader (src/engines/deformation/rig-export.ts) on a small synthetic export: what it returns, and
- * every kind of file it refuses. The real exports need Blender (tests/deformation-c10.test.ts).
+ * every kind of file it refuses. The real exports need Blender (tests/deformation-c10.test.ts). And, everywhere with
+ * python3, the function of blender/rig_tool.py that writes the two files: what a stopped export leaves behind.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -82,5 +84,49 @@ describe('readRigExport', () => {
     const dir = write(change);
     expect(() => readRigExport(dir)).toThrow(problem);
     expect(() => readRigExport(dir)).toThrow(path.join(dir, 'rig.json'));
+  });
+
+  it.each<[string, (text: string) => string]>([
+    ['cut off', (text) => text.slice(0, text.length / 2)],
+    ['empty', () => ''],
+  ])('refuses a rig.json that is %s, naming the file', (_, change) => {
+    const dir = write();
+    const file = path.join(dir, 'rig.json');
+    fs.writeFileSync(file, change(fs.readFileSync(file, 'utf8')));
+    expect(() => readRigExport(dir)).toThrow(`${file} is not a rig export (${RIG_EXPORT_SCHEMA}): not JSON: `);
+  });
+});
+
+/** rig_tool.py builds a body as soon as Blender runs it, so only its write_export() is taken from it, by name. */
+const WRITE_EXPORT = `
+import ast, json, os, sys
+tool, source, out, stops = sys.argv[1:5]
+fn = next(n for n in ast.parse(open(tool).read()).body if isinstance(n, ast.FunctionDef) and n.name == 'write_export')
+scope = {'json': json, 'os': os}
+exec(compile(ast.Module([fn], []), tool, 'exec'), scope)
+manifest = json.load(open(os.path.join(source, 'rig.json')))
+if stops == 'yes':
+    manifest['seconds'] = object()  # json.dump stops at this last field, with the rest of the file written
+scope['write_export'](out, [open(os.path.join(source, 'rig.bin'), 'rb').read()], manifest)
+`;
+const RIG_TOOL = path.join(import.meta.dirname, '../src/engines/deformation/blender/rig_tool.py');
+const writeExport = (source: string, out: string, stops: 'yes' | 'no') => spawnSync('python3', ['-c', WRITE_EXPORT, RIG_TOOL, source, out, stops], { encoding: 'utf8' });
+
+describe.skipIf(spawnSync('python3', ['--version']).status !== 0)('write_export of blender/rig_tool.py', () => {
+  it('writes an export that the reader accepts, also over an earlier one', () => {
+    const source = write();
+    const out = path.join(tmp, 'written');
+    fs.mkdirSync(out);
+    for (let i = 0; i < 2; i++) expect(writeExport(source, out, 'no')).toMatchObject({ status: 0, stderr: '' });
+    expect(readRigExport(out)).toEqual(readRigExport(source));
+    expect(fs.readdirSync(out).sort()).toEqual(['rig.bin', 'rig.json']);
+  });
+
+  it('leaves no rig.json when it stops, neither half of the new one nor the earlier one beside a new rig.bin', () => {
+    const out = write();
+    const r = writeExport(write(), out, 'yes');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('TypeError: Object of type object is not JSON serializable');
+    expect(fs.existsSync(path.join(out, 'rig.json'))).toBe(false);
   });
 });
