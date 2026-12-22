@@ -36,6 +36,7 @@ Contact kinds and the grasp lifecycle: [INTERACTION.md](INTERACTION.md).
 | Stance and balance | `stance.ts`, `balance.ts` | Neutral stance. Centre of mass from de Leva segment masses. Foot sole model, support polygon (convex hull), support state and balance margin. |
 | Blending and retargeting | `blend.ts`, `retarget.ts` | Crossfades with a smooth weight, clip sampling and looping, bone masks, override and additive layers, and an upper/lower body split. Retargeting goes through explicit mappings, with root motion scaled by leg length and chains of other lengths resampled. Rest-pose differences are reported. |
 | Locomotion | `locomotion.ts` | Footstep plans for walk, run, start, stop, turn while walking and turn in place. Foot roll (heel strike, flat, heel-off, toe-off), root trajectory and gait synthesis with planted feet. |
+| Walk on a ragdoll | `ragdoll-walk.ts` | A planned walk drives the pelvis and legs of the physics engine's ragdoll; the feet, the body above and a part on the belt are simulated. |
 | Objects and grasp | `objects.ts`, `grasp.ts`, `interaction.ts` | Surfaces and props with signed distances, support and affordances. The grasp lifecycle runs over the character engine's grasp solver, followed by interaction primitives. |
 | Contract, QC, recovery | `track.ts`, `qc.ts`, `recovery.ts` | The `fae.motion.track/1` contract, 15 motion QC checks and conservative repair. |
 | Reference scenario | `scenario.ts` | Walk to a table, pick up a cup, carry it, set it down on another surface and return to neutral. |
@@ -66,7 +67,7 @@ Two knee pops were found in Part IV and fixed at their root (`tests/motion-locom
 
 | Measure (reference walk, 30 fps) | Before | After |
 |---|---|---|
-| largest knee change in one frame | 33.9° | 13.3° (terminal swing, ≈ 400°/s) |
+| largest knee change in one frame | 33.9° | 13.3° (terminal swing, ≈ 400°/s); 9.8° since engine 0.4.0 |
 | largest pelvis height change in one frame | 40 mm | 11 mm |
 | foot schedule continuity (sampled every 0.5 ms) | 54 mm jump | < 3 mm and < 1° |
 | planted knee flexion, mean | — | 22.6° (standing 21.9°) |
@@ -74,26 +75,153 @@ Two knee pops were found in Part IV and fixed at their root (`tests/motion-locom
 
 The tests also cover a turning walk, and bit-identical determinism.
 
+**Three defects of the planted foot, the hips and the swing** were fixed in engine 0.4.0
+(`tests/motion-walk-run.test.ts`: a straight walk, the walk to the table of the reference scenario and a walk to a goal at
+40°, on the three fixture bodies):
+
+1. **The ball crept while the heel rose.** When the body passed obliquely over a planted foot, the ankle met its
+   eversion limit (15°). The extra heel-off roll read that as missing dorsiflexion and kept rolling, up to 41°, and the
+   clamped ankle swung the ball off its place.
+   - **Fix.** Only the flexion the foot asks for counts towards the extra roll. The foot turns on its ball toward the
+     next step as its heel rises, by at most `MAX_STANCE_PIVOT` (35°), so the ankle stays inside its range. Where an
+     ankle still ends at a limit, the solve moves the ankle, not the loaded pivot (`PIVOT_HOLD_ITERATIONS`). The toes
+     turn with the foot and stay out of the floor (`toesOnFloor`).
+2. **The hips moved faster than the bound.** The bob, the planned drop and the list added up to more than 12 mm in a
+   frame, on both hips and on all three bodies. The old test measured the right hip of one body.
+   - **Fix.** `calmHips` scales the rise of the hips above their low envelope by one factor for the whole plan, so that
+     neither hip moves faster than `HIP_VERTICAL_SPEED.walk` (0.35 m/s, 11.7 mm at 30 fps). The curve keeps its shape,
+     and the hips are never planned higher than before.
+3. **The swinging foot was too fast in the middle and dropped late.** It followed a smootherstep, whose top speed is 1.875
+   times its mean, so the knee was thrown straight at the end of the swing: 14.3° to 18.9° in one frame. The old test
+   allowed 15° and measured the straight walk of e2e-01 only.
+   - **Measured on people.** In the 160 swings of the captured walk
+     ([Thresholds against motion capture](#thresholds-against-motion-capture)) the ankle's top speed is 1.41 times its mean
+     (95 % of the swings under 1.53), and the ankle is highest at 0.20 of the swing (0.13–0.27).
+   - **Fix.** The foot follows a smoothstep (1.5 times), and its clearance is largest at 0.37 of the swing instead of 0.43.
+
+| Largest value over the three walks, before → after | Bound | e2e-01 | e2e-02 | e2e-03 |
+|---|---|---|---|---|
+| loaded pivot off its place, mm | 1 | 15.6 → 0.0 | 12.3 → 0.0 | 22.9 → 0.0 |
+| either hip's height change per frame, mm | 12 | 13.2 → 11.7 | 16.5 → 11.7 | 15.7 → 11.7 |
+| either knee's turn per frame | 15° | 14.3° → 11.9° | 15.3° → 11.4° | 18.9° → 14.5° |
+| sole below the floor, mm | 5 | 3.8 → 1.8 | 5.9 → 1.3 | 4.4 → 2.9 |
+
+### The run
+
+The production run gait of the locomotion plan is a separate piece of work. This engine's `GAITS.run` is its own since
+0.4.0: the shared parameters gave 116–131 steps a minute at 2.2–2.4 m/s, landed each foot flat and far ahead, pushed the
+soles up to 12.5 mm into the floor and let the ball creep up to 11.1 mm.
+
+**Source of the bounds.** R. K. Fukuchi, C. A. Fukuchi and M. Duarte, "A public dataset of running biomechanics and the
+effects of running speed on lower extremity kinematics and kinetics", PeerJ 5:e3298 (2017),
+[doi:10.7717/peerj.3298](https://doi.org/10.7717/peerj.3298); data on figshare,
+[doi:10.6084/m9.figshare.4543435](https://doi.org/10.6084/m9.figshare.4543435) (the paper states CC BY; the figshare
+record leaves its licence field empty). The data stay outside the repository. The numbers below were measured on the
+markers and ground forces of the 31 runners whose files hold a trial at 2.5 m/s, the slowest speed of the set; changes
+are taken over 1/30 s, one frame of a track. Each bound is the most extreme value of any runner, not a percentile.
+
+| Measure | 31 runners at 2.5 m/s: min / median / max | Bound in the test | e2e-01 | e2e-02 | e2e-03 |
+|---|---|---|---|---|---|
+| hip joint, largest height change in 1/30 s | 27.1 / 35.6 / 42.4 mm | ≤ 42.4 mm | 31.1 | 31.8 | 27.7 |
+| knee flexion, largest change in 1/30 s | 18.2° / 21.8° / 25.0° | ≤ 25.0° | 16.9° | 16.8° | 18.3° |
+| pelvis height range within a step, share of the stature | 4.02 % / 5.17 % / 6.82 % (68–124 mm) | 4.02–6.82 % | 90–97 mm | 98–102 mm | 75–80 mm |
+| steps per minute | 144 / 161 / 184 | 144–184 | 165 | 157 | 178 |
+| share of the time in flight | 0.20 / 0.27 / 0.41 | 0.20–0.41 | 0.35 | 0.35 | 0.35 |
+| share of the stance ahead of the pelvis at landing | 0.252 / 0.309 / 0.354 | 0.252–0.354 | 0.28 | 0.27 | 0.28 |
+| loaded pivot off its place; sole below the floor | — | 1 mm; 5 mm (the walk's) | 0.0; 1.4 mm | 0.0; 1.3 mm | 0.0; 4.1 mm |
+
+The paper's own table 4 gives a stride of 1.86 ± 0.11 m at 80.8 ± 4.6 strides a minute at 2.5 m/s, which the measured
+cadence agrees with. The bodies run at 2.18, 2.26 and 2.04 m/s (Froude 0.6). The runners are 1.63–1.87 m tall; the
+range is scaled by stature because e2e-02 (1.93 m) and e2e-03 (1.53 m) lie outside that.
+
+**Not met, and not a bound of the test:** the stance knee bends to 63–64° at full pace, where the runners' largest stance flexion is
+30–60° (median 43°). A track's ankle may dorsiflex 20° (`JOINT_LIMITS`; the runners reach 18–29°) and a leg may reach
+98.5 % of its length, so the hips have to stay lower than a runner's and the knee takes up the difference. The run is a
+validation gait and is used by no scenario.
+
+### The walk on the ragdoll
+
+`ragdollWalk` (`ragdoll-walk.ts`) puts a planned walk of two steps or more on the physics engine's pose-holding ragdoll.
+The pelvis and the legs follow the plan (kinematic); the body above them, the feet and a 0.25 kg part on the belt are
+simulated. Each foot is a hindfoot carried by the ankle and toes on a hinge at the ball line, so the toes stay on the
+ground while the heel rises; the foot anchors of the physics engine hold the toes.
+
+| 1.2 m (3, 3 and 4 steps), with foot anchors | Limit | e2e-01 | e2e-02 | e2e-03 |
+|---|---|---|---|---|
+| P02 foot in the ground: resting | 5 mm | 0.04 mm | 0.02 mm | 0.09 mm |
+| P02 foot in the ground: peak | 20 mm (warning) | 1.26 mm | 1.44 mm | 1.43 mm |
+| F02 drift within a stance | 10 mm | 0.10 mm | 0.06 mm | 0.30 mm |
+| F03 released foot from its track | 10 mm | 0.27 mm | 0.26 mm | 0.14 mm |
+| belt part from its place | 1 mm | 0.002 mm | 0.003 mm | 0.002 mm |
+
+F01 (the sole at the end, ≤ 5 mm) passes on all three. Without anchors F01 to F03 pass as well: driven legs already hold
+the feet.
+
+Every planted interval ends at the plan's lift and starts again after its landing. P10 compares a foot with the first
+place it was planted at, so it reads the stride itself (1200 mm) as a slide and fails by construction; F02 is the
+measure of a stepping foot ([FOOT_ANCHORING.md](../physics/FOOT_ANCHORING.md)). The legs are driven, so the feet do not
+carry the body's weight here: standing loads were judged on the standing ragdolls. Record:
+`docs/physics/benchmarks/feet.json`, cases `<body>-walk`; tests: `tests/physics-feet.test.ts`.
+
 ## Motion QC and recovery
 
 `motionQc` runs 15 deterministic checks over a track: structure, foot slide, foot drift, penetration, joint limits,
 pose pops, root speed, contact gaps, attachments, unsupported objects, objects moving by themselves, and stages.
 Failing frames are grouped into runs and graded against `MOTION_QC_THRESHOLDS`.
 
-**Most thresholds are provisional.** `MOTION_QC_PROVISIONAL` lists them. They are engineering starting values, not
-calibrated against measured human motion; every one has a note in `MOTION_QC_THRESHOLD_NOTES`.
+**Where the thresholds stand.** Every threshold has a note in `MOTION_QC_THRESHOLD_NOTES`. Those that free motion
+capture can judge were compared with it ([below](#thresholds-against-motion-capture)); none was relaxed.
+`MOTION_QC_PROVISIONAL` lists the rest: engineering starting values that no reference motion has judged.
 
 | Threshold | Value | Provisional |
 |---|---|---|
-| foot slide (warning / error) | 2 / 5 mm per frame | yes |
-| foot drift from lock | 10 / 25 mm | yes |
-| sole penetration | 5 / 10 mm | yes |
-| joint limit excess | 2° / 8° | 2° no (anatomy tolerance), 8° yes |
-| pose pop | more than max(12°, 3 × the median of its neighbourhood) | yes |
-| pelvis speed | 4 m/s | yes |
-| geometric contact gap | 5 mm after a soft-tissue allowance (palm 15 mm, fingertip 6 mm) | yes |
+| foot slide (warning / error) | 2 / 5 mm per frame | no (compared) |
+| foot drift from lock | 10 / 25 mm | no (compared) |
+| sole penetration | 5 / 10 mm | yes: a real foot does not enter the floor, so a capture shows its own error there |
+| joint limit excess | 2° / 8° | no (2° is the anatomy tolerance; 8° compared) |
+| pose pop | more than max(12°, 3 × the median of its neighbourhood) | no (compared) |
+| pelvis speed | 4 m/s | no (compared) |
+| geometric contact gap | 5 mm after a soft-tissue allowance (palm 15 mm, fingertip 6 mm) | yes: the captures hold no reach and no touch |
 | attachment error | 1 mm | no |
-| support tolerance | 5 mm | yes |
+| support tolerance; an object that stays still | 5 mm; 0.5 mm | yes: the captures hold no objects |
+
+### Thresholds against motion capture
+
+**Data.** 100STYLE: I. Mason, S. Starke and T. Komura, "Real-Time Style Modelling of Human Locomotion via Feature-Wise
+Transformations and Local Motion Phases" (2022), [doi:10.1145/3522618](https://doi.org/10.1145/3522618); data on
+Zenodo, record [8127870](https://zenodo.org/records/8127870). The record states the licence as `cc-by-4.0` (Creative
+Commons Attribution 4.0 International). The archive itself holds no licence file, so the record is the only place where
+it stands. The data are not in this repository; what is here are measurements of three of its files (`Neutral_FW`,
+`Neutral_FR`, `Neutral_ID`, described there as "Normal walking"): one person walking forward, running forward and
+standing, cut as the archive's own frame list says.
+
+**Method.** Every second frame of the 60 fps clips, so that a frame is one of a 30 fps track. The floor height and the
+heel and ball points of the soles come from the standing clip. A foot is in contact while its lowest point is within
+30 mm of the standing floor and its slower pivot moves slower than 0.5 m/s for at least four frames; the loaded pivot
+is the heel, the ball or the better of the two by the pitch of the foot, as in motion QC; the lock is the median place
+over the flat frames. Slide, drift and pops are then the formulas of `qc.ts`. A capture has errors of its own (marker
+and solver noise, a skeleton without soft soles), so these ranges are upper limits of what the person did.
+
+| Measure | Threshold (warning / error) | Walking, 118.6 s: median / 95 % / 99 % | Share over | Running, 64.5 s: median / 95 % / 99 % | Share over | Result |
+|---|---|---|---|---|---|---|
+| foot slide, mm per frame | 2 / 5 | 0.2 / 5.9 / 8.3 | 21.1 % / 8.0 % | 0.8 / 9.0 / 11.1 | 35.7 % / 18.7 % | stricter than a capture; kept |
+| foot drift, mm | 10 / 25 | 1.9 / 13.7 / 29.0 | 10.7 % / 1.2 % | 1.4 / 21.6 / 31.6 | 16.3 % / 3.4 % | stricter than a capture; kept |
+| sole depth, mm | 5 / 10 | 6.4 / 11.5 / 12.5 | 59 % / 20 % | 3.2 / 11.2 / 13.4 | 35 % / 8.9 % | cannot be judged; provisional |
+| pelvis speed, m/s | – / 4 | 0.73 / 1.09 / 1.17 (max 1.27) | 0 | 1.43 / 1.86 / 2.03 (max 2.24) | 0 | holds |
+
+| Measure | Threshold | Walking | Running | Result |
+|---|---|---|---|---|
+| pose pop, degrees per frame | 12 and 3 × the median around it | 67 findings, mostly toes; largest change: toes 27.6, ankle 12.8, knee 12.5 | 131 findings; toes 46.6, knee 16.9, ankle 16.2 | stricter than a capture; kept |
+| joint limit excess | 2° / 8° | none: knee 0.3–67.3°, ankle −25.8–16.7° | the ankle dorsiflexes 34.5°, 14.5° past its 20°; knee 7.9–87.5° | stricter than captured running; kept |
+
+**What it says about the walk's own bounds.** The captured hips rise and fall by at most 5.7 mm per frame at 0.73 m/s;
+this engine's walk is faster (1.22–1.38 m/s) and stays under 12 mm. The captured swings also set how evenly the engine's
+foot travels ([Locomotion](#locomotion)). The captured person is one adult in one style: the comparison shows which
+thresholds real motion crosses, not what every person does.
+
+**Thresholds that would be too strict for a recorded person** (slide, drift, pops on the toes, the ankle in a run) are
+kept on purpose: they judge generated motion, which has no measurement noise. A captured clip put through motion QC
+would need its own thresholds.
 
 `recoverTrack` is conservative. It relocks a sliding planted foot with leg IK on the flagged frames only, clamps
 joint-limit excess on the flagged frames only, and smooths a single-frame pop in a 3-frame window. It does nothing
@@ -126,6 +254,8 @@ before and after.
   and 5.6 mm per frame of slide and add 4.9 and 5.6; the worst slide would rise from 2.1 to 6.7 and from 3.2 to 8.5),
   as is the creep case above (removes 9.0, adds 9.0). Every e2e-01 track, the e2e-02 track and the e2e-03 track and
   recovered track are the same bit for bit as under 1.1.0.
+- **Since engine 0.4.0** the e2e-03 walk no longer creeps, so no cup track needs a re-lock; the numbers above are the
+  tracks of engine 0.3.0. The rules stay for tracks from elsewhere, and the synthetic cases test them.
 
 ## Reference scenario
 
@@ -141,13 +271,16 @@ a hand.
     [INTERACTION.md](INTERACTION.md#what-110-adds-interaction-110-grasp-110-scenario-110)).
 - The carry pose is derived from the arm proportions (`CUP_SCENARIO_RATIOS`) and held in the chest frame while
   walking.
+  - A body that carries the cup lower than the surface it takes it to raises it before it gets there (1.2.0): `hover`
+    (50 mm) above the top within `carryRaise` (0.8 s), the elbow out to the side so that the wrist keeps the cup
+    upright. It goes back over the edge at that height.
 - The place spot is on the target surface. It stays `placeMargin` inside its edges and is turned among
   `placeYawOffsets` for the best wrist.
 
 | Run (`npm run motion -- scenario reference moved left --mode validation`) | Frames | Stages done | QC findings | After recovery |
 |---|---|---|---|---|
 | reference (table → counter, right hand) | 446 | 16/16 | 0 | 0 |
-| moved (both surfaces moved, turned, other heights; other start) | 621 | 16/16 | 1 warning (pose pop, lowerleg01.R 13.8°) | 0 |
+| moved (both surfaces moved, turned, other heights; other start) | 621 | 16/16 | 0 | 0 |
 | left (left hand) | 419 | 16/16 | 0 | 0 |
 
 **Measured in the reference run**
@@ -159,20 +292,28 @@ a hand.
 | carry-walk | max cup tilt 0.0° |
 | place-lower | gap 0.0 mm, tilt 0.0°, 65 mm from the edge |
 | recover / neutral | standing pose 0.000 mm from the neutral reference |
+| motion QC, the whole track | foot slide 0.004 mm per frame (1.84 before engine 0.4.0), foot drift 0.004 mm (7.76), foot below the floor 0.43 mm (3.47) |
 
 The moved variant carries with a 2.2° max tilt.
 
-**On the three end-to-end bodies** (scenario 1.1.0). The reference spec was run on the rig fixtures of
-`tests/fixtures/motion` (`npm run motion -- scenario reference --mode validation --body <id>`, and
-`tests/motion-grasp-bodies.test.ts`).
+**On the three end-to-end bodies** (scenario 1.2.0). All three specs were run on the rig fixtures of
+`tests/fixtures/motion` (`npm run motion -- scenario reference moved left --mode validation --body <id>`;
+`tests/motion-scenario.test.ts` and `tests/motion-grasp-bodies.test.ts` run the same nine). Recovery had nothing to do on
+any of them.
 
-| Body | Frames | Stages done | Grasp | QC findings | After recovery | Generator | Track hash |
+| Body | Spec | Frames | Stages done | Grasp | QC findings | Generator | Track hash |
 |---|---|---|---|---|---|---|---|
-| e2e-01 standard | 446 | 16/16 | cylindrical, tilt 30°, standing | 0 | 0 | `@1.0.0` | `c55e1ecc199944e7534d35c6` (unchanged) |
-| e2e-02 tall, heavy | 466 | 16/16 | cylindrical, tilt 15°, knees bent | 0 | 0 | `@1.1.0` | `7834f544f1a5628a5aef08c1` |
-| e2e-03 senior, petite | 434 | 16/16 | large-diameter, tilt 15°, standing; approach arc 80 mm | 11 warnings, all in the walks | 6 warnings, all in the walk to the table | `@1.1.0` | `1b62d15fc387f8169d471f18` |
+| e2e-01 standard | reference | 446 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `59d5b36b6921708b61d99662` |
+| e2e-01 standard | moved | 621 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `6a6bdf81f4ce56b48627119b` |
+| e2e-01 standard | left | 419 | 16/16 | cylindrical, tilt 30°, standing | 0 | `@1.2.0` | `d771711285d1b07840ff3330` |
+| e2e-02 tall, heavy | reference | 466 | 16/16 | cylindrical, tilt 15°, knees bent 152 mm | 0 | `@1.2.0+adapted` | `44a066a5c1bb725f8299d36c` |
+| e2e-02 tall, heavy | moved | 636 | 16/16 | cylindrical, tilt 15°, knees bent 101 mm | 0 | `@1.2.0+adapted` | `4fee03921baf6c5e411da955` |
+| e2e-02 tall, heavy | left | 410 | 16/16 | cylindrical, tilt 15°, knees bent 152 mm | 0 | `@1.2.0+adapted` | `318aaf9544e45935b4592970` |
+| e2e-03 senior, petite | reference | 434 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `523f50be482b66b874b922b1` |
+| e2e-03 senior, petite | moved | 613 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `8b4643e65fd7557006ffa0a6` |
+| e2e-03 senior, petite | left | 409 | 16/16 | large-diameter, tilt 15°, standing | 0 | `@1.2.0+adapted` | `38739f694fe2538ee18e8ed0` |
 
-Before 1.1.0 the same runs stopped at `grasp-choice` on e2e-02 and e2e-03 (91 and 84 frames on the rig exports).
+Before 1.1.0 the reference runs stopped at `grasp-choice` on e2e-02 and e2e-03 (91 and 84 frames on the rig exports).
 
 **e2e-02: knee bend.**
 - The bend: the pelvis 151.7 mm lower and 160 mm back, ankles at 17.9°, centre of mass 51.8 mm inside the support
@@ -188,20 +329,24 @@ Before 1.1.0 the same runs stopped at `grasp-choice` on e2e-02 and e2e-03 (91 an
 - The grip: five digits touching; the cup 0.16 mm into the capsules.
 - The approach: on the 60 mm arc of 1.0.0 the middle fingertip went 1.63 mm into the table's front edge (frame 94).
   The 1.0.0 stage measure sampled the bone heads only and read 0 mm. The stage measure now uses the digit capsules,
-  and the approach rises on the least higher arc that keeps them out, 80 mm (scenario 1.1.0). The digits then stay
-  at least 6.2 mm clear of the table on the approach, and 0 mm in on every stage.
+  and the approach rises on the least higher arc that keeps them out, 80 mm (scenario 1.1.0; 100 mm in `moved`, where the
+  60 mm arc went 12.4 mm in). The digits then stay at least 6.2 mm clear of the table on the reference approach, and
+  0 mm in on every stage.
 - The centre of mass stayed 88.8 mm inside the support polygon at the grip.
 
-**e2e-03 QC.**
-- The 11 warnings come from the walks. They are foot slide and drift of foot.L (2.1–4.5 mm per frame, 17.8–20.1 mm)
-  and knee and toe pops, in frames 14–51 of the walk to the table, plus one 12.8° knee pop at frame 288 of the carry
-  walk.
-- The walk to the table is built before the grasp and is the same as before 1.1.0. The same 10 walk warnings were
-  reported then.
-- Recovery smooths the walk's pops (four resolved; the toe pop at frame 50 goes from 17.3° to 16.0° and stays) and
-  the carry-walk pop. It does not re-lock foot.L on frames 14–15 and 43–44 (recovery 1.1.0 and 1.2.0 above): the
-  re-lock would have moved the creep into one step of 6.7 and 8.5 mm per frame. Six warnings remain, no error: the three
-  foot-slide and two foot-drift warnings of the walk, as in the input, and the toe pop.
+**What the moved and left specs found (1.2.0).** Until engine 0.4.0 only e2e-01 ran them. On e2e-02 both complete with
+no finding. On e2e-03 `moved` failed 2 of 16 stages: the carry pose is derived from the arm, so this body carries the cup
+lower than the tops it takes it to.
+- **moved.** The cup walked 55 mm into the edge of the 0.95 m shelf. The transfer started 42 mm inside it with the wrist
+  13.9° off, because the elbow stayed down and the forearm rose steeply, and the hand came back through the shelf.
+- **reference and left.** The cup went 8.8 and 10.0 mm into the edge of the 0.90 m counter at the end of the walk. No stage
+  measured the cup against the surface while it was carried, so all 16 stages passed.
+- **Now.** The cup comes up 42 mm (reference, left) and 92 mm (moved), the wrist stays within 0.1° in the carry walk, and
+  `carry-walk` fails when the cup enters the surface (`cupClearanceMm`).
+
+**QC of the walks.** Under engine 0.3.0 the e2e-03 reference run had 11 warnings, all in the walks: foot slides up to
+4.5 mm per frame, foot drifts up to 20.1 mm and knees that turned up to 18.9° in one frame; six stayed after recovery.
+None is left ([Locomotion](#locomotion)).
 
 Build time is 8–17 s per run on the 4-vCPU container. On the other bodies it was 9.5–29.6 s (e2e-03) and 33.7–76.9 s
 (e2e-02: four levels of 72 variants), measured while other jobs shared the CPU. `tests/motion-scenario.test.ts` checks:
@@ -297,30 +442,32 @@ They are skeleton diagnostics, not renders of the body. Skinned bodies are the r
 
 | Item | Version |
 |---|---|
-| engine (`manifest.ts`) | 0.3.0, contract 1.0.0 |
+| engine (`manifest.ts`) | 0.4.0, contract 1.1.0 |
 | track schema | `fae.motion.track/1` |
-| cup scenario (`MOTION_SCENARIO_VERSION`) | 1.1.0 |
+| cup scenario (`MOTION_SCENARIO_VERSION`) | 1.2.0 |
 | recovery (`MOTION_RECOVERY_VERSION`) | 1.2.0 (the re-lock edge check, weighed against the slide the run removes) |
-| cup generator ids | `motion.scenario.cup@1.0.0` (tracks the 1.0.0 rules make), `motion.scenario.cup@1.1.0` (tracks that needed a 1.1.0 rule) |
+| cup generator ids | `motion.scenario.cup@1.2.0` (tracks the 1.0.0 rules make), `motion.scenario.cup@1.2.0+adapted` (tracks that needed a rule of 1.1.0 or 1.2.0) |
 | interaction, grasp, objects (`motion-cup`) | 1.1.0 |
 | character grasp strategy `large-diameter` | 1.0.0 (grasp engine 1.0.0 unchanged) |
 
-A change that alters the poses of the same spec must bump the generator version. 1.1.0 is additive. A track is
-stamped `@1.1.0` when it needed any 1.1.0 rule: a knee bend, a grip the stricter acceptance changed, a finger
-brought out of the table, a versioned grasp strategy, a raised approach arc, or a bend at the place. Otherwise the poses are the 1.0.0 ones
-bit for bit, and the track keeps `@1.0.0`. The e2e-01 track is bit-identical (`c55e1ecc…` on the fixture,
-`a4e2f2baed7799ea0ebc4aac` on the rig export, both as before).
+A change that alters the poses of the same spec must bump the generator version. 1.2.0 does: every walk changed with
+the planted foot and the hips ([Locomotion](#locomotion)), so every track and every cache key is new, on every body. The
+frame counts and the footstep plans are the same. A track is stamped `+adapted` when it needed a rule that 1.0.0 did
+not have: a knee bend, a grip the stricter acceptance changed, a finger brought out of the table, a versioned grasp
+strategy, a raised approach arc, a bend at the place (all 1.1.0), or a cup raised on the way (1.2.0). Tracks written by
+1.0.0 and 1.1.0 keep their ids `motion.scenario.cup@1.0.0` and `@1.1.0`.
 
 ## Limits (not claimed)
 
-- **No motion capture or reference data.** Gaits are procedural, and the QC thresholds are not calibrated against
-  measured human motion.
+- **Little reference data.** Gaits are procedural. The run stays inside ranges observed on 31 runners, except for its
+  stance knee (63–64° against 30–60°, [The run](#the-run)). Motion QC was compared with one captured person walking and
+  running; the thresholds for reach, touch, objects and sole depth could not be judged and stay provisional.
 - **No dynamics.** Balance is a static support-polygon check. Grip forces are a friction estimate, not a
   simulation. Nothing in the reference scenario is `physically-simulated`.
 - **Primitives.** Pick, place and carry are implemented end to end. Pass, push, pull, support, door, drawer, button
   and lean are foundations: paths and contact plans without a scenario that exercises them.
-- **Three bodies end to end, one spec.** The reference scenario completes on e2e-01, e2e-02 and e2e-03 (table above).
-  Only the reference spec was run on e2e-02 and e2e-03; `moved` and `left` were run on e2e-01 only.
+- **Three bodies end to end, three specs.** The reference, moved and left specs complete on e2e-01, e2e-02 and e2e-03
+  (tables above). Other surfaces, heights and bodies are not tested.
   - **Before 1.1.0.** On e2e-02 every standing grip put the hand 20.6–41.0 mm into the table. On e2e-03 every variant
     was infeasible: the cup is 0.47 hand lengths across, outside the 0.1–0.4 range of the cylindrical and wrap
     grasps.
@@ -332,25 +479,17 @@ bit for bit, and the track keeps `@1.0.0`. The e2e-01 track is bit-identical (`c
   - Records written before the end-of-part review fix, among them
     `docs/deformation/benchmarks/motion-track-part4.json`, leave `stop-at-surface` out of the failure path (15 stages,
     13 failed required instead of 14); the deformation numbers in them are unaffected.
-- **The walk on e2e-03 warns.** The walk to the table on the petite body has foot-slide, foot-drift and pop warnings
-  (frames 14–51), with or without 1.1.0. Both the track and the recovered track pass QC with warnings only.
-  - **The creep is the gait's.** foot.L's ball creeps 17.8 and 20.1 mm off its lock during heel-off (frames 13–21 and
-    43–48). Recovery cannot remove it: re-locking the later frames would push the foot 5.5–9.0 mm into the floor,
-    and re-locking only the first frames would put the creep into one step (recovery 1.1.0 leaves them as they
-    were). This is the locomotion generator on this body, not the grasp, and it is not fixed here.
-  - **Before recovery 1.1.0** the re-lock was applied and the recovered track had two foot-slide errors (6.7 mm at
-    frame 16, 8.5 mm in frames 45–48).
+- **The short body still swings its knee fast.** On e2e-03 a knee turns up to 14.5° in one frame. The pose-pop rule
+  (12° and three times the frames around it) does not report it, because the frames around it turn nearly as fast. The
+  captured walk's largest knee change is 12.5°, at a slower walk (0.73 against 1.22 m/s).
 - **The large-diameter range is a solver measurement, not a human reference.** The upper bound of 0.5 hand lengths
   comes from the sweep below, made with the character engine's own adaptive closing. No grip measurement of real hands
   backs it.
 - **Fixtures, not rig exports, in the tests.** The rig fixtures round the rest matrices to 6 decimals, so their track
-  hashes differ from runs on the full rig exports (e2e-02 `7b1f54e3ec46a43ba0190e73`, e2e-03
-  `9db6da5595fc19798c06ad51` on the exports). Stages, grasps and QC findings are the same.
-- **The run is not validated.** `GAITS.run` is planned and synthesised, but no test and no scenario uses it. A
-  session probe on the fixture rig (a straight 4 m path, `planFootsteps` and `synthesizeLocomotion`) gave a run
-  with 7 frames of flight, the knees turning up to 16.2° per frame and the pelvis moving up to 15.3 mm per frame:
-  over the bounds the walk is tested against (15° and 12 mm), and no bound for running exists. The same probe's
-  walk gave 14.3° and 13 mm: the walk's 12 mm bound is met on the two tested paths, not on every path.
+  hashes differ from runs on the full rig exports.
+- **The run is a validation gait.** It is tested on three bodies against observed ranges ([The run](#the-run)); no
+  scenario uses it, and it has no change between walk and run. Production's run gait is separate.
+- **The walk on the ragdoll carries no weight on its feet.** The legs are driven ([above](#the-walk-on-the-ragdoll)).
 - **The gait ignores body volume.** Step width comes from the skeleton, not from thigh girth: on the generated
   bodies the inner thighs pass through each other while walking (the deformation engine corrects up to 17–38 mm
   there, and not smoothly, TEMPORAL §8.9).

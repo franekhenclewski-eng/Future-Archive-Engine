@@ -63,7 +63,8 @@ returned, flagged as not acceptable, and the stage fails. Every variant tried is
 ### What 1.1.0 adds (interaction 1.1.0, grasp 1.1.0, scenario 1.1.0)
 
 Each rule is an option of `chooseGrasp` or a step of the scenario that changes nothing for a body the 1.0.0 rules
-serve. On e2e-01 the track is bit-identical to 1.0.0 and keeps the generator id `motion.scenario.cup@1.0.0`.
+serve. When 1.1.0 was made, the e2e-01 track was bit-identical to 1.0.0 and kept the generator id
+`motion.scenario.cup@1.0.0`.
 
 - **The slide onto the grip is checked** (`preGrasp`). A variant the 1.0.0 rules accept must also let the open hand
   slide along the palm normal from the pre-grasp onto the grip, as the scenario moves it (`preGraspSlide`, 9 wrist
@@ -116,6 +117,20 @@ serve. On e2e-01 the track is bit-identical to 1.0.0 and keeps the generator id 
 arc was raised, and `place-transfer` adds the place bend. When no grip is acceptable and the knee-bend levels were
 not tried, the scenario result says why (`derived.kneeBendsSkipped`); the track does not, so a record the 1.0.0 rules
 made stays as it was.
+
+### What 1.2.0 adds (scenario 1.2.0)
+
+- **Up before the edge** (`CUP_SCENARIO_RATIOS.carryRaise`, `raisedElbow`). The carry pose comes from the arm's proportions, so
+  a small body may carry the cup lower than the top it takes it to. When the carried cup would come into that surface
+  anywhere on the walk, the hand raises it to `hover` (50 mm) above the top within 0.8 s, before the cup is 50 mm near.
+  - **The elbow goes out to the side** (the second direction of `GRASP_POLES`), so the forearm stays level. With the
+    grip's own elbow direction the forearm rises steeply and the wrist meets its limit: the cup tilted 13.9° on e2e-03
+    at a 0.95 m shelf.
+  - **The way back** goes over the edge at the same height, and the way down gets a larger share of the recovery
+    (`recoverRaisedAt`).
+  - **Recorded** as `carryRaiseMm` in the `carry-walk` measures and as a note of the track.
+- **The carried cup is measured against the surface** (`cupClearanceMm` of `carry-walk`): the stage fails when the cup enters it.
+- A body that carries the cup above the top does none of this.
 
 ## Primitives (`PRIMITIVES` in `interaction.ts`)
 
