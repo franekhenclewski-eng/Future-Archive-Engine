@@ -56,6 +56,9 @@ sessions.
   history or kept records (CHANGELOG, ADRs, `docs/reviews/`, licence files, production records), remote branches or
   pull requests, or the libraries, models and caches that films need. Tracked files go in one clean-up pull request;
   its body and the stage report name every removal and why. Steps: docs/DEVELOPMENT.md, "Clean-up after a stage".
+  - **Exception, disk more than 80 % full:** do not wait for the end of the stage. When `df --output=pcent /` shows more
+    than 80 %, run the whole clean-up right after the next pull request is merged and remove everything that is not
+    needed. The conditions above still hold: only what is certainly dead goes, and nothing that work in progress uses.
 
 ## Graphify findings
 
