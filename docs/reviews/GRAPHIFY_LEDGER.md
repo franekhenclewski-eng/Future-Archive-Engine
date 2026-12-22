@@ -175,12 +175,12 @@ each `Later:` note in order, the latest deciding, and then each `State:` note th
 
 ## Scope
 
-- The reviews of pull requests 1 to 18: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
+- The reviews of pull requests 1 to 19: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
   `9aa19c5`) and reviews 1 to 7 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`, `0a66ef9`,
-  `12505af`);
+  `12505af`). Pull request 19 was merged with no review (see its section);
   "Metrics" below counts their findings and rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
@@ -201,7 +201,7 @@ reviews the changed files of one pull request: no figure here describes the whol
 | Measure | Value |
 |---|---|
 | Reviews recorded | 60; coverage complete 7, partial 25, unknown 28; status completed 44, unfinished 16 |
-| Pull requests with no review recorded | 2, 8, 9, 10 |
+| Pull requests with no review recorded | 2, 8, 9, 10, 19 |
 | Findings as Graphify counted them | 242 = 226 in rows + 16 repeats whose row is elsewhere in the same pull request |
 | Rows | 205 (5 of them hold 26 findings whose text is lost) |
 | Distinct claims | 159: 112 real defects, 41 false claims, 6 unconfirmed |
@@ -267,6 +267,17 @@ with it.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" | same claim |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" | same claim |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" | separate defects |
+
+## Pull request 19
+
+Stage III Part VI (global stage 4), second intermediate pull request: the WP11 activation, the X19 and X20 evidence,
+scenarios G and H, and the Graphify error management extension. Merged at head
+`3c4d82f895549869d2187bb70520dfe810e01b41` (merge commit `23f4012`) with no Graphify review: missing, not passed. The
+`graphify-labs` check suite on that head stayed queued and never started a check run, and the review requests of
+2026-12-22 (comments 7940373635 and 7941248517) got no answer. The owner allowed that one merge without the review
+([comment 7941346088](https://github.com/franekhenclewski-eng/future-archive-engine/pull/19#issuecomment-7941346088));
+the permission does not extend to any later pull request. Graphify has therefore inspected none of its changes, and
+the absence of findings here says nothing about them. No findings.
 
 ## Pull request 18
 
