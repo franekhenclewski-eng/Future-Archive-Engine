@@ -282,9 +282,9 @@ stay inside the room, the skinning functions of the deformation engine written a
 Reviewed SHA `bbf106461258a59c3d103fe976dba70306353f14`, requested in our comment 7966033048 on 2026-12-22 at 20:12 UTC
 and complete at 20:19 UTC. No inline review; summary review 6463440591, rewritten for this commit (its `commit_id` still
 names `e67657f`): "Nothing blocking", 4/5, one optional nit; check run 157997400449 ("Graphify", success): 4/5, "Looks
-safe to merge", high impact, 1 cleanup suggestion. Graphify looked for new problems only in what was pushed since
-`94140eb`: 34 of 34 changed files inspected, 55 changed files that were unchanged since then not reviewed again, 69
-non-source files not reviewed. Tests were not run by Graphify. Its formal verification tried 3 changed functions and
+safe to merge", high impact. Graphify reported 1 finding (1 cleanup suggestion). It looked for new problems only in what
+was pushed since `94140eb`: 34 of 34 changed files inspected, 55 changed files that were unchanged since then not
+reviewed again, 69 non-source files not reviewed. Tests were not run by Graphify. Its formal verification tried 3 changed functions and
 proved none: two could not be compared, and for `ffmpegNeeds` it found an input with another answer than before, which is
 the change this pull request makes on purpose (a missing ProRes encoder leaves out the master instead of refusing the
 film; `tests/preflight.test.ts`). CI on this head passed in both runs.
