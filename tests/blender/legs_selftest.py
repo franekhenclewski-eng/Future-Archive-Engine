@@ -12,7 +12,9 @@ Prints PASS/FAIL <name> per test; exit 1 on any failure.
   measure           the measured foot and leg are plausible and the probe's reference points sit on the rest sole
   sole_samples      the probe follows two heel, four foot and four toe vertices of the drawn sole, medial before lateral and
                     rear before front, all on the rest sole; a foot that draws nothing has no value anywhere
+  not_in_picture    a boot that Cycles does not draw (seven ways to hide it) has no value anywhere
 """
+import faulthandler
 import math
 import os
 import random
@@ -23,6 +25,7 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 sys.dont_write_bytecode = True  # no __pycache__ in the adapter directory
+faulthandler.dump_traceback_later(240, file=sys.__stderr__)  # a run that stands still says where, before its test ends it (280 s)
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, os.path.join(REPO, 'src/engines/cycles/blender'))
 import builder  # noqa: E402
