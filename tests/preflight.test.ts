@@ -871,7 +871,11 @@ describe('disk, memory, output', () => {
     expect(film.map((i) => i.item)).toContain('preview');
     expect(film.map((i) => i.item)).not.toContain('master');
     const master = (await items(asking('master-prores@1.0.0'), draft)).find((i) => i.item === 'master');
-    expect(master).toMatchObject({ basis: 'bound', bytes: Math.ceil(DISK_BOUNDS.masterBytesPerSecond * buildTimeline(loadArchive001()).duration) });
+    expect(master).toMatchObject({ basis: 'bound', bytes: Math.ceil(DISK_BOUNDS.masterBytesPerFrame * 30 * buildTimeline(loadArchive001()).duration) });
+    // every ProRes frame is coded on its own: a film at 60 fps has twice the master
+    const at60 = asking('master-prores@1.0.0');
+    const fast = (await items({ ...at60, format: { ...at60.format, fps: 60 } }, draft)).find((i) => i.item === 'master');
+    expect(fast!.bytes / master!.bytes).toBeCloseTo(2, 6);
     // a run that stops after the render makes neither
     expect((await items(asking('master-prores@1.0.0'), renderS01)).map((i) => i.item).filter((i) => i === 'master' || i === 'preview')).toEqual([]);
   });

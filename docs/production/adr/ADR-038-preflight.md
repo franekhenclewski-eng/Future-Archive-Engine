@@ -107,7 +107,7 @@ renders nothing and changes no film's output.
   | shot intermediates | 16 MB/s at 1080×1920, scaled by the square root of the pixel count: 5.3, 8, 12 and 16 MB/s at draft, preview, high and final |
   | film | 2 MB/s |
   | preview | 0.3 MB/s |
-  | ProRes master | 30 MB/s |
+  | ProRes master | 1.05 MB a frame (31.5 MB/s at 30 fps, twice that at 60) |
   | audio (WAV mix, stems, narration takes) | 2 MB/s of film |
 
 - **`fae estimate`.** The disk line names the basis and prints `unknown (bound N MB)` for an unmeasured size. `--device`

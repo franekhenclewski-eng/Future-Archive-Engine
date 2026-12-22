@@ -49,8 +49,9 @@ export interface DiskFigure {
  * - film: the composed film (measured 1.0–1.5 MB/s for the draft films, 1.6–1.8 MB/s for the preview films, which are
  *   composed at the full format with the review encode, and 1.05 MB/s at final);
  * - preview: the half-size review copy the register stage derives of every film (three previews of a 5.4 s testbed
- *   measured at most 0.08 MB/s); master: the ProRes 422 HQ editing master, encoded only when the spec asks for it (not
- *   measured on a film here);
+ *   measured at most 0.08 MB/s); master: the ProRes 422 HQ editing master, encoded only when the spec asks for it. ProRes
+ *   codes every frame on its own, so its size grows with the frame rate: the same 5.4 s testbed at 1080x1920 and 30 fps
+ *   measured 0.95 MB a frame, 0.98 MB with noise added to every frame, both with the soundtrack (28.4 and 29.4 MB/s);
  * - audio: the soundtrack's 32-bit float WAV files (stereo mix, stems, narration takes; measured 1.9 MB per second of
  *   film).
  */
@@ -59,7 +60,7 @@ export const DISK_BOUNDS = Object.freeze({
   intermediateBytesPerSecondAt1080x1920: 16e6,
   filmBytesPerSecond: 2e6,
   previewBytesPerSecond: 0.3e6,
-  masterBytesPerSecond: 30e6,
+  masterBytesPerFrame: 1.05e6,
   audioBytesPerSecond: 2e6,
 });
 
@@ -216,7 +217,12 @@ export function diskPlan(spec: ProductionSpec, quality: QualityName, o: DiskPlan
   if (o.outputs.preview)
     items.push({ item: 'preview', bytes: Math.ceil(DISK_BOUNDS.previewBytesPerSecond * seconds), basis: 'bound', detail: `${seconds.toFixed(1)} s × ${DISK_BOUNDS.previewBytesPerSecond / 1e6} MB/s` });
   if (o.outputs.master)
-    items.push({ item: 'master', bytes: Math.ceil(DISK_BOUNDS.masterBytesPerSecond * seconds), basis: 'bound', detail: `${seconds.toFixed(1)} s × ${DISK_BOUNDS.masterBytesPerSecond / 1e6} MB/s` });
+    items.push({
+      item: 'master',
+      bytes: Math.ceil(DISK_BOUNDS.masterBytesPerFrame * seconds * spec.format.fps),
+      basis: 'bound',
+      detail: `${seconds.toFixed(1)} s × ${spec.format.fps} fps × ${DISK_BOUNDS.masterBytesPerFrame / 1e6} MB a frame`,
+    });
   const need = items.reduce((a, i) => a + i.bytes, 0);
   const confident = items.filter((i) => i.basis !== 'bound' && !i.replaces).reduce((a, i) => a + i.bytes, 0);
   const reserve = (o.reserveMB ?? cfg.frames.reserveMB) * 2 ** 20;
