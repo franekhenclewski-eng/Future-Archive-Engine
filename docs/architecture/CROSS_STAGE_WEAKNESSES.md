@@ -315,11 +315,10 @@ maintenance or clarity only.
 - **Evidence (read):** `STOPS_BY_RENDER` in `src/pipeline/stages/prepare.ts`:21 repeats `STOP_STAGES` of
   `src/pipeline/lifecycle.ts`:342; since the runner rejects any other `--stop-after` first
   (`src/pipeline/runner.ts`:138), the copy only catches `--shot` without a stop.
-- **Status:** STILL_OPEN (measured at `7beda4a`: `git grep -n STOPS_BY_RENDER src/pipeline` finds the copy at
-  `src/pipeline/stages/prepare.ts`:21 and its one use at :28). X17 merged (`a9322ab`) without it: it was outside
-  X17's plan. Owner: WP11's clean-up.
-- **Later: FIXED** in `6bf30c5` (Part VI clean-up): `prepare.ts` asks `canStopAfter` of `lifecycle.ts`, and the copy is
-  gone. `tests/pipeline-shot-selection.test.ts` covers the refusal of `--shot` with no stop.
+- **Status:** FIXED in `6bf30c5` (Part VI clean-up): `prepare.ts` asks `canStopAfter` of `lifecycle.ts`, and the copy is
+  gone; `tests/pipeline-shot-selection.test.ts` covers the refusal of `--shot` with no stop. It was open at `7beda4a`
+  (`git grep -n STOPS_BY_RENDER src/pipeline` found the copy at `src/pipeline/stages/prepare.ts`:21 and its one use at
+  :28), and X17 merged (`a9322ab`) without it: it was outside X17's plan.
 
 ### W19 — New content keys do not use the strict canonical encoding (handed over by the A1 and A2 integrations)
 
