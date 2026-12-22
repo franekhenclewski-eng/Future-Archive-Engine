@@ -31,7 +31,7 @@ What comes from where:
 | camera per frame | `FAE.sample` (position, orientation, vertical FOV, focus, f-stop) | keyed camera, 36 mm vertical sensor |
 | lights per frame | `FAE.sample` (type, colour, intensity, transform, cone) | keyed Blender lights (units below) |
 | exposure, fog | `FAE.sample` | AgX exposure (log2), volume domain when the profile allows volumetrics |
-| characters | library definition + the shared locomotion plan (`planShot`, locomotion 2.0.0, drawer `identity`, built for the identity's measured leg and foot), sampled per frame (per subframe with motion blur) | `builder.build`; `legs.py` puts the pelvis, both legs, feet and toes on the plan; `locomotion.walk_upper` (walking) or the acting library (standing) draws the upper body |
+| characters | library definition + the shared locomotion plan (`planShot`, locomotion 2.0.0, drawer `identity`, built for the identity's measured leg and foot), sampled per frame (per subframe with motion blur) | `builder.build`; `legs.py` puts the pelvis, both legs, feet and toes on the plan, sitting too; `locomotion.walk_upper` (walking) or the acting library's idle (standing, sitting) draws the upper body, and the actions of head and hands go over either |
 
 ## Public interface (`src/engines/cycles/index.ts`)
 
@@ -55,8 +55,9 @@ Python (Blender) modules in `src/engines/cycles/blender/`:
 | `mh.py` | MakeHuman CC0 body + 163-bone rig, scaled to the identity's height before the rig is fitted |
 | `costume.py`, `materials.py` | sealed-suit costume system (presets, gloves, folds, helmets) and procedural materials |
 | `pose.py`, `acting.py` | bone helpers; acting library (idle, arm IK with fingertip contact, press, point, tablet carry); under contract 2 `idle2` leaves the pelvis and the legs to the plan |
-| `legs.py` | the locomotion plan on the rig: armature on the plan's pelvis (unwrapped heading), analytic two-bone IK of each leg onto its ankle target, the foot on the plan's sole orientation, the toes bent about the MTP line; LINEAR keys with quaternion hemisphere continuity; `measure` (the rig's rest foot and leg, for `measurements.json` and the ±2 mm cross-check) and `ContactProbe` (the evaluated feet the metrics read) |
-| `locomotion.py` | `walk_upper`: the upper body of a walk (chest counter-rotation, lean, arm swing, the prop arm and grip), driven by the plan's cycle phase and speed |
+| `legs.py` | the locomotion plan on the rig: armature on the plan's pelvis (unwrapped heading), analytic two-bone IK of each leg onto its ankle target, the foot on the plan's sole orientation, the toes bent about the MTP line; LINEAR keys with quaternion hemisphere continuity; `measure` (the rig's rest foot and leg, for `measurements.json` and the ±2 mm cross-check) |
+| `contact_probe.py` | `ContactProbe`: the evaluated feet the foot-contact metrics read (bone points, lowest vertex per region, the followed vertices of the drawn tread by the rule of `render/runtime/feet.ts`); not an identity-asset source |
+| `locomotion.py` | `walk_upper`: the upper body of a walk (chest counter-rotation, lean, arm swing, the prop arm and grip, the head on its target), driven by the plan's cycle phase and speed |
 | `anim_compat.py` | F-curves of an action on every Blender the adapter accepts: the channelbag of the assigned slot on a slotted action (Blender 4.4+; 5.0 removed `Action.fcurves`), `Action.fcurves` on a legacy one. Every other script reads F-curves through it (`render_contract.py`, `parity.py`, the PoC's `scenes.py` and `locomotion_v1.py`); [BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md) |
 | `grip.py` | the reading tablet grip (`character/interaction.ts` "read"); kept out of `acting.py` so it is not an identity-asset source |
 | `secondary.py` | secondary motion of costume parts (belt pouches swing as damped pendulums driven by the keyed animation); Cycles only, the identity asset is unchanged |
@@ -136,13 +137,15 @@ leg and foot). The 1.x `track` is gone. Action targets go through `resolveTarget
 `@unit7.core` resolves as in the runtime; a target on a character or a moving target is refused ("runtime-only
 (Three.js)"). `turn` is a supported action: the upper body is idle, the root and legs come from the plan.
 
-**Measured foot.** `identityLegs` (`src/pipeline/render-backends/cycles.ts`) gives the plan each cinematic identity's
-rest leg and foot from `src/engines/character/measurements.json` (`npm run fae -- characters measure`; written by
-`legs.measure` in `identity_asset.py`): ankle height over the sole, the heel pivot (the lowest point of the foot at the
+**Measured foot.** `planShot` (`src/engines/character/locomotion-shot.ts`) reads each cinematic character's rest leg and
+foot itself, so the validator, the audio, the shot key, the Three.js host and this backend plan the same feet. They come
+from `src/engines/character/measurements.json` (`npm run fae -- characters measure`; written by `legs.measure` in
+`identity_asset.py`): ankle height over the sole, the heel pivot (the lowest point of the foot at the
 plan's heel-strike pitch, 14°), the MTP joint (head of `toe3-1`), ball, tip, half width, toe bones, toe limit (55°)
-and the sagittal envelopes of the foot and toe segments. The plan then marks the foot `measured`. A record of another
-identity hash, a record without the foot, or a generated body gives no measurement: the plan uses the procedural foot
-(`estimated`), and Blender's ±2 mm cross-check of the built rig against the contract geometry warns
+and the sagittal envelopes of the foot and toe segments. The plan then marks the foot `measured`. A generated body has a
+record of its own, by character and body request: in the same file for the bodies that committed specs name, beside
+`body.blend` for any other (measured once, before the first shot that draws it). A record of another identity hash or one
+without the foot gives no measurement: the plan uses the procedural foot (`estimated`), and Blender's ±2 mm cross-check of the built rig against the contract geometry warns
 `leg-geometry-mismatch` / `foot-geometry-mismatch`.
 
 **Blender (`legs.py`).** Per sample: the armature object on the plan's pelvis (rotation heading + pelvis yaw about Z and
@@ -153,35 +156,43 @@ sole yaw), the foot set to the plan's sole orientation, and the proximal toe bon
 plan's toe angle. A target beyond the leg is reported as a miss (`motion.<cast>.legs.maxMissMm` and a warning), never
 hidden. Keys are LINEAR, with each bone's quaternion kept in the hemisphere of its previous key. Under contract 2
 `acting.idle2` no longer shifts the pelvis (contrapposto) or poses the free leg: the plan's pelvis already carries the
-idle and acting offsets. A seated character keeps the seated legs. An upper-body action that overlaps a walk is not
-performed while walking (warning); it plays while standing.
+idle and acting offsets. A seated character (`seated: true` in a sample) is drawn like any other: the plan rests its
+pelvis on the seat and puts its feet on seated footprints.
+
+**Actions during a walk.** The head and the hands follow their targets over the standing, seated or walking body with one
+envelope, that of the Three.js runtime (`actionWeight` in `gait/params.ts`: 0.4 s in, 0.4 s out, held to the end of the
+shot without an `end`): `look`, the gaze of `press`, `type` and `reach`, and the arm of those three and of `point`. The
+head turns to a target in world space, whatever the pelvis and the chest do in the step. `look-around` has no target: it
+fades with the idle pose while the character walks, as in Three.js.
 
 **Measured on the drawn feet.** After keying, the adapter evaluates every frame (also those a partial or resumed render
-does not draw) and writes `report.footContact[cast]`: per frame and foot, the bone-attached reference points (heel
-pivot in the foot bone, ball and tip in the toe bone), the ankle, its target and miss, the joints, and the lowest
-evaluated-mesh vertex per region (heel, ball, toe) and overall. `cyclesFootContact` (`render-shot.ts`) feeds them,
-with the plan's points, contact schedule and floor, to `measureFootContact`; the shot writes `foot-contact.json` next
-to its frames, returns the summary as `footContact`, and warns when a P0 limit is exceeded (stance drift 5 mm,
+does not draw, and those of a seated character) and writes `report.footContact[cast]`: per frame and foot, the
+bone-attached reference points (heel pivot in the foot bone, ball and tip in the toe bone), the ankle, its target and
+miss, the joints, the lowest evaluated-mesh vertex per region (heel, ball, toe) and overall, and ten vertices of the
+drawn tread that stay the same in every frame (`contact_probe.py`; a region that draws nothing is null).
+`cyclesFootContact` (`render-shot.ts`) feeds them, with the plan's points, contact schedule, floor and the number of
+frames of the shot, to `measureContact`: a frame that was not sampled is unmeasured, which fails. The shot writes
+`foot-contact.json` next to its frames, its record keeps the summary as `footContact` (QC's `foot-contact` check reads
+it) with the report's path relative to the output folder, and the shot warns when a P0 limit is exceeded (stance drift 5 mm,
 penetration 2 mm, unintended stance lift 3 mm, IK foot-contact error 5 mm, discontinuities 0, unexplained lock loss 0).
 `FAE_CYCLES_BAKE_ONLY=1` (tests and measurements) builds, keys and bakes the feet without importing the set or
 rendering.
 
-**Measured (2026-12, Blender 5.0.1, bake-only).** Fourteen runs: straight walk, start/stop/start, a 90° corner, a turn
-in place, the tablet carry of `testbed-tablet-grip` S04 (2 s and 6 s), `testbed-hybrid-control` S02 (raised floor) and
-5 s of idle; researcher-hb04, operator-ops11 and security-sec02; 24 and 30 fps. Every run is within every P0 limit:
-stance drift ≤ 0.01 mm, penetration ≤ 0.64 mm (the toe region of the evaluated sole during heel-off), unintended
-stance lift ≤ 0.20 mm (security's measured toe region rests 0.20 mm above its heel's sole plane), IK foot-contact error
-≤ 0.01 mm, no discontinuity, no unexplained lock loss, no leg miss. The pre-2.0.0 planner, measured the same way on the
-evaluated rubber sole, slid 52–86 mm per stance and sank up to 59 mm at heel-off.
+**Measured (2026-12, Blender 5.0.1, bake-only).** Walks at 1.25 m/s with a `look` (all three identities) and with a `point`
+(operator), a 90° corner (researcher), the tablet carry of `testbed-tablet-grip` S04, the seated shots S01 and S02 of
+`testbed-seated-posture`, and the two generated bodies of `testbed-generated-body` standing. Every run is within every P0
+limit: stance drift ≤ 0.01 mm, penetration ≤ 0.01 mm, unintended stance lift ≤ 0.20 mm, IK foot-contact error ≤ 0.01 mm,
+no discontinuity, no unexplained lock loss, no leg miss, no frame without a sample. The pre-2.0.0 planner, measured the
+same way on the evaluated rubber sole, slid 52–86 mm per stance and sank up to 59 mm at heel-off.
 
-**Residual: heel-off scrub of the sole at the toe bend.** On the evaluated `Sole{L,R}` mesh (not one of the P0 metrics,
-which use the bone-attached points) the sole vertices at the bend line still travel 2.7–15.4 mm backwards during
-heel-off while they are within 2 mm of the floor (2.0–9.7 mm within 0.5 mm); heel strike ≤ 0.4 mm, foot-flat and
-standing 0. The plan pitches the foot about the MTP joint (`gait/foot.ts`), which is 53–58 mm above the sole plane of
-these boots: the sole under the joint moves about h·sin θ while it lifts only h·(1 − cos θ). The toe segment stays
-planted (≤ 0.003 mm). Any drawer of this plan shows it and skinning weights cannot remove it; the fix belongs to the
-plan (a sole-level bend line under the MTP joint, with the toe segment held by the toe bone) and to QC (a sole check in
-heel-off).
+**The sole at the toe bend.** The plan pitches the foot about the MTP joint, 53–58 mm above the sole plane of these boots,
+and a tread that follows the foot there slides h·sin θ backwards while it lifts only a·sin θ − h(1 − cos θ), a being the
+distance behind the joint. `costume.flex_sole` therefore gives the tread up to 25 mm behind the joint to the toes, which stand
+still through heel-off, and fades it over to the foot in the next 25 mm (`BALL_TREAD`, `BALL_FADE`); the wall between tread
+and upper stretches. The sole vertices of the evaluated boot now travel at most 0.80 mm backwards in heel-off while they are
+within 0.5 mm of the floor (9.7 mm before), and 2.6 mm while within 2 mm (15.4 mm before); at rest nothing changes. This is
+not a P0 metric, which follows the planted points of the sole; `tests/cycles-locomotion-blender.test.ts` fails when it
+passes 5 mm.
 
 ## Light units
 
@@ -277,13 +288,15 @@ docs/character-visual/07-production-integration.md.
 - `tests/cycles-locomotion-contract.test.ts` (CI, no Blender): scene contract 2.0.0 — the `locomotion` block equals
   `sampleAt` of the shot's plan, subframes with motion blur, several walks and a turn in one shot, `@` targets (static
   resolved; character and moving targets refused), a production pinned to legacy locomotion refused, `legs.py`'s
-  heel-strike and toe-limit constants equal the plan's, `identityLegs` (measured foot; none for a generated body or a
-  stale identity hash, in any cast order), every identity record carries `foot` and `restLeg`, `cyclesFootContact` on
-  synthetic perfect and sliding feet, the character plan's root track, the schema refusing a 1.x `track`, rounding.
+  heel-strike and toe-limit constants and `ACTION_BLEND` equal the plan's, seated samples, the measured foot of every
+  cinematic identity (none for a stale identity hash, in any cast order), every identity record carries `foot` and
+  `restLeg`, `cyclesFootContact` on synthetic perfect and sliding feet, the character plan's root track, the schema refusing a 1.x `track`, rounding.
 - `tests/cycles-locomotion-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/legs_selftest.py` on two body proportions (researcher, security: rest identity, exact IK, toe bend,
-  out-of-reach miss, measurement), and a bake-only `render_contract.py` walk with a 90° corner, measured with the CORE
-  metrics against every P0 limit (about 6 min).
+  out-of-reach miss, measurement, the vertices the probe follows), and three bake-only runs of `render_contract.py`
+  (`tests/blender/drawn_probe.py` follows the evaluated boots and the head): a walk with a 90° corner, a walk with a
+  look (the head against its target and against the Three.js controller) and a seated shot. Each is measured with the
+  foot-contact metrics against every P0 limit, and the tread that touches the floor may not travel more than 5 mm.
 
 ## Changelog
 
@@ -297,7 +310,12 @@ docs/character-visual/07-production-integration.md.
   (`report.footContact`, `foot-contact.json`, a warning outside the P0 limits). The identity asset version is 4 (the
   measurements carry each identity's rest foot and leg) and `PRODUCTION_RIG_BONES` includes `toe3-1.L/R`. The
   engine manifest's version and its `dependsOn` on character ^2.0.0 are set by the character engine's change, not
-  here. Rendered pixels of a shot with characters change; the Blender-side sources (`cyclesSourceHash`) and the
+  here. A seated character stands on the planned footprints of its seat (`LocomotionFrame.seated`; `acting.py` no longer
+  has a seat) and is measured like any other. `look`, `point`, `press` and `reach` are drawn during a walk too, with the
+  envelope of the Three.js runtime. `contact_probe.py` measures the drawn feet, with the sole vertices that a stance is
+  followed by; a frame without a sample fails. The record of a shot keeps `footContact`. The tread of the boots bends
+  behind the toe line instead of on it (`costume.flex_sole`). Generated bodies are drawn on their own measured leg and
+  foot. Rendered pixels of a shot with characters change; the Blender-side sources (`cyclesSourceHash`) and the
   cache key change with them.
 - 0.8.5 — X19 follow-up (O1). Contract unchanged. On Linux `runBlender` starts Blender through util-linux
   `setpriv --pdeathsig KILL`, so a Blender ends with the process that started it, also after `kill -9` of that process
