@@ -178,10 +178,12 @@ knows) and renamed into place.
 - A combined encode that fails is followed by an encode of the film alone (the encode removes the master's partial
   file first); a master that fails its validation is removed. Either way the run records the `master-skipped` downgrade and the film goes on: the master is an extra
   output, never a reason to fail the film.
-- The version directory does not hold the master yet: the catalogue's registration has no input for it. The version's
-  limitations name it, with its path and SHA-256. Until it does, the master is a working copy beside the film: the next
-  compose of the same film (same project and tier) replaces it, or removes it when that run makes none, so a version's
-  master lasts until then.
+- The register stage puts it into the version directory (since 2026-12-22) as `<id>-v<NNNN>-master.mov`: a hard link of
+  the working copy (a verified copy where there are none), checked against its preset and its SHA-256, and recorded as
+  the output `master`. `fae catalogue verify`, the delivery package and the pruning treat it like the version's other
+  files. The next compose of the film replaces or removes the working copy beside the film; the version keeps its own. A
+  master that is no longer the validated one is left out, recorded in the version's `missing[]` and logged as a warning:
+  the film is registered all the same.
 
 ### Defaults option H
 
@@ -208,7 +210,8 @@ film's size per version, so it is a decision per production.
   check warn and block. Each run record and version gains the configuration reference and the downgrades.
 - A new production made with the defaults carries its facts in the film itself.
 - A final run of a format larger than 1080×1920 is refused before any work, where it was silently upscaled.
-- A version directory holds two more small JSON files.
+- A version directory holds two more small JSON files, and the editing master when the spec asks for one: its bytes stay
+  on disk as long as the version does (a draft's until it is pruned, a final's for good).
 
 ## Evidence
 
@@ -219,7 +222,8 @@ film's size per version, so it is a decision per production.
 - `tests/video-validation.test.ts`: the tags round-trip with `use_metadata_tags` and faststart; without the flag the
   muxer drops them; a ProRes 422 (profile 2) file is not the master.
 - `tests/render-config.test.ts`, `tests/downgrades.test.ts`, `tests/validate-delivery-outputs.test.ts`,
-  `tests/register-stage.test.ts` and `tests/stage2-decisions.test.ts`: the rules above.
+  `tests/register-stage.test.ts` (the master in the version directory, kept when the next compose removes the one
+  beside the film) and `tests/stage2-decisions.test.ts`: the rules above.
 
 ## Differences from the plan
 
@@ -228,8 +232,8 @@ film's size per version, so it is a decision per production.
 - **No `fae_version` tag.** The catalogue version is allocated in the register stage, after the film is encoded and
   validated (docs/production/adr/ADR-040-output-catalogue.md); a tag cannot name it without a second encode. `fae_run`
   links the film to its version through the catalogue.
-- **The master is beside the film, not in the version directory.** The catalogue's registration belongs to another
-  package and has no input for it; until it has one, the version names the master in its limitations.
+- **The master was beside the film only, until 2026-12-22.** The catalogue's registration had no input for it, and the
+  version named the master in its limitations; it now holds the master (above).
 - **Upscale definition.** "Larger than the tier's render size" would make every draft an upscale (every draft is smaller
   than its format), which the tier downgrade already says. An upscale is a format larger than the final tier renders.
 - **`validateSpec` takes a quality.** The validate stage (another package's file) validates without one, so the runner

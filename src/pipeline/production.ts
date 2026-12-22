@@ -11,9 +11,8 @@
  * short lock per record, then re-read, mutate (synchronously), write atomically. A 25-minute run and a `fae approve`
  * in between then never lose each other's update. The lock is beside the record, in the production's own directory
  * (recordLockDir; git-ignored), so every process that writes the record meets on it, whatever its FAE_OUTPUT_DIR and
- * whatever its temporary directory. One exception remains: `fae retitle --rename` (identity.ts) moves the project
- * directory and rewrites the record's project id directly, outside the lock and not atomically (a known limitation; do
- * not rename a production while it runs).
+ * whatever its temporary directory. `fae retitle --rename` (identity.ts) moves the directory and writes the record's new
+ * project id under the same lock (renamingRecords).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +25,7 @@ import { tempOwner, writeFileAtomic } from '../core/atomic-write.js';
 import type { DeliveryColor } from '../core/delivery.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
 import { bootId, bootsDiffer, dirLockOwnerEnded, ownerOfThisBoot, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
-import { catalogueFile, emptyCatalogue, readCatalogue, type CatalogueFile } from './catalogue.js';
+import { approvedFinals, catalogueFile, committedCatalogueFile, emptyCatalogue, localCatalogue, readCatalogue, type CatalogueFile } from './catalogue.js';
 
 export interface Approval {
   hash: string;
@@ -481,11 +480,14 @@ export const RECORD_LOCK_PREFIX = '.fae-record-lock-';
  * let a run started before the update end before the record is written with this version.
  */
 export function recordLockDir(id: string): string {
-  return path.join(realDir(projectDir(id)), `${RECORD_LOCK_PREFIX}${userTag()}`);
+  return recordLockDirIn(projectDir(id));
 }
 
-function ensureRecordLockDir(id: string): string {
-  const dir = recordLockDir(id);
+/** The record lock directory of the production in directory `dir` (projects/<id>). */
+const recordLockDirIn = (dir: string) => path.join(realDir(dir), `${RECORD_LOCK_PREFIX}${userTag()}`);
+
+function ensureRecordLockDir(production: string): string {
+  const dir = recordLockDirIn(production);
   try {
     // never `recursive`: a record is locked only in a production's directory that exists (none is made for a typo)
     fs.mkdirSync(dir, { mode: 0o700 });
@@ -512,8 +514,11 @@ function assertPrivateDir(dir: string): void {
   }
 }
 
-/** The writer tag of this process's atomic record writes: pid, boot and a random part (see sweepRecordTemps). */
-const tempTag = () => `${process.pid}-${bootId()}-${crypto.randomBytes(4).toString('hex')}`;
+/**
+ * The writer tag of this process's atomic record writes (see sweepRecordTemps) and delivery stagings (clean.ts): pid,
+ * boot and a random part.
+ */
+export const tempTag = () => `${process.pid}-${bootId()}-${crypto.randomBytes(4).toString('hex')}`;
 const TEMP_TAG = /^(\d+)-([bt][0-9a-f]+)-[0-9a-f]+$/;
 /** a temporary file of a writer on another boot (or host) is left this long before it counts as abandoned */
 const FOREIGN_TEMP_AGE_MS = 10 * 60_000;
@@ -562,11 +567,19 @@ export function sweepRecordTemps(file: string): string[] {
   return removed;
 }
 
+/** Write a record or a catalogue whole (atomically), under the record lock; what ended writers left beside it goes first. */
+export function writeRecord(file: string, text: string): void {
+  sweepRecordTemps(file);
+  writeFileAtomic(file, text, { tag: tempTag() });
+}
+
 /**
  * The mutation of a record (and of the production's catalogue) under the record lock: re-read both, mutate, write
  * whatever changed, catalogue first (a crash in between leaves a catalogue entry the record does not name yet, which
  * `catalogue verify` reports; never the reverse). A file is written only when its serialisation changed, so nothing
- * churns; a missing catalogue is created only when the mutation adds to it.
+ * churns; a missing catalogue is created only when the mutation adds to it. A protected production's approved finals go
+ * to its committed catalogue.json when the mutation changed them (an approval, a delivery of an approved version), and
+ * before its local catalogue: a crash in between loses no approval (readCatalogue reads both).
  */
 function applyUpdate<T>(id: string, mutate: (record: ProductionRecord, catalogue: CatalogueFile) => T): T {
   const rec = loadRecord(id);
@@ -577,17 +590,16 @@ function applyUpdate<T>(id: string, mutate: (record: ProductionRecord, catalogue
   if (result instanceof Promise) throw new Error('updateRecords: the mutation must be synchronous (the record lock is never held across an await)');
   const catAfter = serialiseRecord(cat);
   if (catAfter !== catBefore) {
+    if (localCatalogue(id)) {
+      const approved = serialiseRecord(approvedFinals(cat));
+      if (approved !== serialiseRecord(approvedFinals(JSON.parse(catBefore) as CatalogueFile))) writeRecord(committedCatalogueFile(id), approved);
+    }
     const f = catalogueFile(id);
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    sweepRecordTemps(f);
-    writeFileAtomic(f, catAfter, { tag: tempTag() });
+    writeRecord(f, catAfter);
   }
   const recAfter = serialiseRecord(rec);
-  if (recAfter !== recBefore) {
-    const f = recordFile(id);
-    sweepRecordTemps(f);
-    writeFileAtomic(f, recAfter, { tag: tempTag() });
-  }
+  if (recAfter !== recBefore) writeRecord(recordFile(id), recAfter);
   return result;
 }
 
@@ -598,7 +610,7 @@ function applyUpdate<T>(id: string, mutate: (record: ProductionRecord, catalogue
  * `maxWaitMs` (default 30 s), then fails naming it. Returns what `mutate` returns.
  */
 export async function updateRecords<T>(id: string, mutate: (record: ProductionRecord, catalogue: CatalogueFile) => T, opts: RecordLockOptions = {}): Promise<T> {
-  const dir = ensureRecordLockDir(id);
+  const dir = ensureRecordLockDir(projectDir(id));
   return withDirLockShort(dir, () => applyUpdate(id, mutate), { maxWaitMs: opts.maxWaitMs ?? 30_000, pollMs: opts.pollMs ?? 20 });
 }
 
@@ -613,8 +625,16 @@ export async function updateRecord<T>(id: string, mutate: (record: ProductionRec
  * DirLockTimeoutError naming the holder.
  */
 export function updateRecordsSync<T>(id: string, mutate: (record: ProductionRecord, catalogue: CatalogueFile) => T, opts: RecordLockOptions = {}): T {
-  const dir = ensureRecordLockDir(id);
+  const dir = ensureRecordLockDir(projectDir(id));
   return withDirLockSync(dir, () => applyUpdate(id, mutate), { maxWaitMs: opts.maxWaitMs ?? 2_000, pollMs: opts.pollMs ?? 20 });
+}
+
+/**
+ * Run `rename`, which moves the production directory `from` (projects/<id>) to `to` and writes its record there
+ * (writeRecord), holding the production's record lock: no other writer is in the middle of an update of the record.
+ */
+export function renamingRecords<T>(from: string, to: string, rename: () => T, opts: RecordLockOptions = {}): T {
+  return withDirLockSync(ensureRecordLockDir(from), rename, { maxWaitMs: opts.maxWaitMs ?? 2_000, pollMs: opts.pollMs ?? 20, movedTo: recordLockDirIn(to) });
 }
 
 /**

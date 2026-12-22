@@ -523,7 +523,8 @@ export interface KeptFrameSet {
   inspection: FrameInspection;
   /**
    * recorded inputs of the set that differ from the project now: the next render discards these frames (stale).
-   * A folder of a shot the spec no longer has is stale too (fact `shot`).
+   * A folder of a shot the spec no longer has is stale too (fact `shot`), and so is a Cycles folder of a shot that no
+   * longer asks for Cycles (fact `backend`, keptFrameSets): no render uses either.
    */
   stale: Array<{ fact: string; was: string; now: string }>;
   /** recorded inputs that cannot be re-checked here (a browser, Blender or the identity models would be needed) */
@@ -618,7 +619,10 @@ export function keptFrameSet(
 
 /**
  * Every kept-frame folder of a project (at `quality`, or at every tier), including folders of shots the spec no longer
- * has, inspected and compared (keptFrameSet). Reads only.
+ * has, inspected and compared (keptFrameSet). A Cycles set of a shot that does not ask for Cycles (`render.backend`,
+ * else backends.default) is stale: that shot is drawn by Three.js. What the shot asks for decides, never what drew it
+ * last or could draw it now: a session without Cycles makes no Cycles set stale, and a Three.js set of a Cycles shot,
+ * which a fallback may have made, stays. Reads only.
  */
 export function keptFrameSets(id: string, spec: ProductionSpec, o: FrameFactsNow & { quality?: QualityName; hash?: boolean; cfg?: RenderConfig } = {}): KeptFrameSet[] {
   const out: KeptFrameSet[] = [];
@@ -635,12 +639,17 @@ export function keptFrameSets(id: string, spec: ProductionSpec, o: FrameFactsNow
   const runtimeOnce = () => (runtime === undefined ? (runtime = runtimeBuildCurrent() ? runtimeBundleHash() : null) : runtime);
   let cycles: { source: string | null; assets: string | null } | undefined;
   const cyclesOnce = () => (cycles ??= { source: safeHash(() => cyclesSourceHash()), assets: safeHash(() => cyclesAssetPinsHash()) });
+  let cfg = o.cfg;
   for (const q of o.quality ? [o.quality] : QUALITY_ORDER) {
     const shots = new Set([...list(path.join(dirs.frames, q)), ...list(path.join(dirs.base, 'cycles', q))]);
     for (const shot of [...shots].sort()) {
       for (const backend of ['threejs', 'cycles'] as const) {
         const set = keptFrameSet(id, spec, q, shot, backend, { ...o, runtime: runtimeOnce, cycles: cyclesOnce });
-        if (set) out.push(set);
+        if (!set) continue;
+        const s = backend === 'cycles' ? spec.shots.find((x) => x.id === shot) : undefined;
+        const asked = s && (s.render?.backend ?? (cfg ??= loadRenderConfig()).backends.default);
+        if (asked && asked !== backend) set.stale.unshift({ fact: 'backend', was: backend, now: asked });
+        out.push(set);
       }
     }
   }

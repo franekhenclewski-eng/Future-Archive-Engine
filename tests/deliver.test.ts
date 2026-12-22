@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '../src/core/logger.js';
-import { outDir, paths } from '../src/core/paths.js';
+import { outDir, paths, recordedPath } from '../src/core/paths.js';
 import { buildTimeline, type Timeline } from '../src/core/timeline.js';
 import { composeFilm } from '../src/engines/editing/compose.js';
 import { makePreviews, summarize, writeReport } from '../src/engines/qc/report.js';
@@ -254,7 +254,7 @@ describe('delivery package integrity', () => {
     written.checks.push({ id: 'continuity', title: 'Continuity', status: 'pass', detail: 'merged', data: { resolution } });
     fs.writeFileSync(qcJson, JSON.stringify(written, null, 2));
     const qc = JSON.parse(fs.readFileSync(qcJson, 'utf8'));
-    expect(qc.file).toBe(film); // qc/ keeps the report as QC wrote it: deliver checks the film it names
+    expect(qc.file).toBe(recordedPath(film)); // qc/ keeps the report as QC wrote it: deliver checks the film it names
     const { dir } = deliver(ID);
     const json = fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8');
     const md = fs.readFileSync(path.join(dir, 'qc-report.md'), 'utf8');
@@ -269,7 +269,7 @@ describe('delivery package integrity', () => {
     rep.checks[1].data.resolution.file = resolution.file;
     expect({ ...rep, file: qc.file, previews: qc.previews }).toEqual(qc); // nothing else changed
     expect(md).toContain(`- File: \`${ID}.draft.mp4\``);
-    expect(fs.readFileSync(path.join(outDir(ID).qc, 'report.md'), 'utf8').replace(film, `${ID}.draft.mp4`)).toBe(md);
+    expect(fs.readFileSync(path.join(outDir(ID).qc, 'report.md'), 'utf8').replace(recordedPath(film), `${ID}.draft.mp4`)).toBe(md);
     expect(verifyDelivery(dir).problems).toEqual([]);
   });
 
@@ -282,14 +282,41 @@ describe('delivery package integrity', () => {
     const film = path.join(o.final, `${ID}.draft.mp4`);
     const shot = path.join(o.shots, 'S01.png');
     const detail = `${film}.partial and ${film}2 and ${film}.`;
-    fs.writeFileSync(path.join(o.qc, 'report.json'), JSON.stringify({ file: film, checks: [{ id: 'x', detail, data: { [shot]: 1, [film]: 2 } }] }));
     const dir = path.join(root, 'package');
     fs.mkdirSync(dir);
-    expect(writePackagedQcReport(o.qc, dir, 'film.mp4')).toEqual(['qc-report.json']);
-    const json = fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8');
-    expect(json).not.toContain(root);
-    const rel = `./output/${ID}/final/${ID}.draft.mp4`;
-    expect(JSON.parse(json).checks[0]).toEqual({ id: 'x', detail: `${rel}.partial and ${rel}2 and film.mp4.`, data: { [`./output/${ID}/shots/S01.png`]: 1, 'film.mp4': 2 } });
+    // the film as the report names it: as records do, and by its absolute path (a report written before 2026-12-22)
+    for (const file of [recordedPath(film), film]) {
+      fs.writeFileSync(path.join(o.qc, 'report.json'), JSON.stringify({ file, checks: [{ id: 'x', detail, data: { [shot]: 1, [film]: 2 } }] }));
+      expect(writePackagedQcReport(o.qc, dir, 'film.mp4')).toEqual(['qc-report.json']);
+      const json = fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8');
+      expect(json).not.toContain(root);
+      const rel = `./output/${ID}/final/${ID}.draft.mp4`;
+      expect(JSON.parse(json)).toEqual({
+        file: 'film.mp4',
+        checks: [{ id: 'x', detail: `${rel}.partial and ${rel}2 and film.mp4.`, data: { [`./output/${ID}/shots/S01.png`]: 1, 'film.mp4': 2 } }],
+      });
+    }
+  });
+
+  // Regression (W27): qc/report.json named its film by the absolute path of the run, so a production moved with its
+  // output directory (another checkout, another machine) was refused: "the QC report is for /the/old/place/…"
+  it('delivers a film whose checkout and output directory moved after its run', async () => {
+    const film = await run('run A', 'red', 1);
+    record('run-a', film, { output: { file: recordedPath(film), sha256: fileSha256(film), bytes: fs.statSync(film).size, duration: 6 } });
+    const moved = `${root}-moved`;
+    fs.renameSync(root, moved);
+    try {
+      Object.assign(paths, { root: moved, projects: path.join(moved, 'projects'), testbeds: path.join(moved, 'testbeds'), output: path.join(moved, 'output') });
+      const { dir } = deliver(ID);
+      expect(dir.startsWith(moved)).toBe(true);
+      expect(verifyDelivery(dir).problems).toEqual([]);
+      // the report of another film is still refused
+      const qcJson = path.join(outDir(ID).qc, 'report.json');
+      fs.writeFileSync(qcJson, JSON.stringify({ ...JSON.parse(fs.readFileSync(qcJson, 'utf8')), file: recordedPath(path.join(outDir(ID).final, `${ID}.mp4`)) }));
+      expect(() => deliver(ID)).toThrow(/the QC report is for .*: re-run QC for this film/);
+    } finally {
+      fs.rmSync(moved, { recursive: true, force: true });
+    }
   });
 
   /** Deliver while run B's compose (a new .partial.mp4 renamed over the film) lands right after deliver checked the film's hash. */

@@ -138,7 +138,8 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
 - Delivery compares the QC report's absolute film path with the recorded relative one (`src/pipeline/deliver.ts`:151,
   `src/engines/qc/report.ts`:28). *(read)* → W27; pending WP9 and WP10 (render-configuration snapshot, delivery
   transports, retrieval verification, a CI delivery job; group GC). Both merged since (`95670ca`, `e6789af`) without
-  changing this comparison (re-read at `7beda4a`: `src/pipeline/deliver.ts`:229); W27 stays STILL_OPEN.
+  changing this comparison (re-read at `7beda4a`: `src/pipeline/deliver.ts`:229). Fixed on 2026-12-22: the report names
+  its film as records do (`summarize`, `recordedPath`), and delivery reads that path back; W27 is FIXED.
 - New content keys written in Part VI do not use the strict canonical encoding ADR-049 prescribes. *(read)* → W19.
 - Judgement: the lifecycle, the lock, the journal and frame persistence are the most carefully tested part of the
   code base (12 test files each for the journal and the directory lock); orchestration is complete for one backend and
@@ -189,8 +190,8 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
 
 ## Findings
 
-W1 (fixed), W2 (fixed), W3, W4, W5 (partial), W7, W10, W11, W12, W13, W14, W15, W18 (fixed), W19, W23, W24, W25, W27,
-W28, W31, W32, W33; open defects CF1–CF12, CF14.
+W1 (fixed), W2 (fixed), W3, W4, W5 (partial), W7, W10, W11, W12, W13, W14, W15, W18 (fixed), W19, W23, W24, W25,
+W27 (fixed), W28, W31, W32, W33; open defects CF1–CF12, CF14.
 
 ## Not examined, and why
 

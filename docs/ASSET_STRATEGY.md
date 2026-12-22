@@ -101,9 +101,10 @@ Stage III Part VI (global stage 4) gave every film a place and a record; the fil
   `always` keep more. The default retention for final quality is the owner's open decision P6-O3
   ([engine-evaluation/PART6_DECISIONS.md](engine-evaluation/PART6_DECISIONS.md)); the recommendation is
   `until-shot-verified` (≈ 1.8 GB peak per film, against ≈ 5–6 GB for `until-delivered`).
-- **ARCHIVE 001–003.** Their catalogue is the untracked `output/<id>/catalogue.local.json` until the owner answers
-  P6-O2, which also asks whether a derived preview and poster may be made for them (they would stay outside git) and
-  whether they may ever carry `fae_*` MP4 tags, which change a film's bytes. Their specs do not opt in to those tags.
+- **ARCHIVE 001–003.** Their catalogue is the untracked `output/<id>/catalogue.local.json`. When one of their finals is
+  approved, its entry (hashes and paths) is also written to `projects/<id>/catalogue.json`, to be committed; drafts and
+  finals in review never are. Their derived preview and poster are made and stay outside git, and their films never
+  carry `fae_*` MP4 tags, which change a film's bytes: the validator refuses the opt-in (P6-O2, decided 2026-12-22).
 - **The public repository carries no film.** Only the small JPEG sheets in `docs/` are committed. The CI `delivery`
   job uploads the delivery record, `manifest.json` and the QC report, no film, because a public repository's
   artifacts can be downloaded by anyone; the film is BLOCKED (public repository) until the owner decides (security

@@ -213,7 +213,7 @@ describe('deliver by version: the package', () => {
     ];
     writeReport(summarize(f.fx.spec, film, checks, previews), qcDir);
     expect(readJson(path.join(qcDir, 'report.json')).checks[1].data.resolution.file).toBe(resolution.file);
-    expect(readJson(path.join(qcDir, 'report.json')).file).toBe(film);
+    expect(readJson(path.join(qcDir, 'report.json')).file).toBe(`$FAE_OUTPUT_DIR/${ID}/final/${ID}.high.mp4`);
     await register(f, 'high', { qcDir });
     const r = await deliverVersion(ID, { version: 1 });
     const name = `${ID}-v0001-high.mp4`;

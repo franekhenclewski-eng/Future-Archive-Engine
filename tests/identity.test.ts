@@ -2,9 +2,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { identityIssues, parseProjectId, endCardText } from '../src/engines/story/identity.js';
+import { emptyCatalogue, entryShapeProblems, type CatalogueEntry } from '../src/pipeline/catalogue.js';
+import { DIR_LOCK_FILE, DirLockTimeoutError, tryDirLockSync } from '../src/pipeline/dir-lock.js';
 import { retitleMoveNote, retitleProject, retitleRaw } from '../src/pipeline/identity.js';
+import { updateRecordsSync } from '../src/pipeline/production.js';
 import { loadSeriesConfig } from '../src/core/config.js';
 import { parseProductionSpec } from '../src/core/schema.js';
 import { clone, loadArchive001 } from './helpers.js';
@@ -78,6 +81,75 @@ describe('project identity', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  // Regression (REC-5): `retitle --rename` moved a production whose catalogue has versions, whose entries, paths and
+  // version directories then named an id that no longer exists, moved it under a run in progress, and rewrote
+  // production.json outside the record lock.
+  describe('retitle --rename refuses, and moves nothing', () => {
+    const OLD = 'archive-001-the-last-signal';
+    const NEW = 'archive-001-signal-lost';
+    /** every file under `dir` with its text (lock directories, which stay, are left out) */
+    const tree = (dir: string) =>
+      Object.fromEntries(
+        (fs.readdirSync(dir, { recursive: true }) as string[])
+          .filter((f) => fs.statSync(path.join(dir, f)).isFile())
+          .sort()
+          .map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]),
+      );
+    /** a version as far as a reader of the catalogue checks it (entryShapeProblems) */
+    const entry = {
+      ...{ id: `${OLD}@v2`, project: OLD, version: 2, runId: 'r2', quality: 'draft', status: 'review' },
+      ...{ resumeOf: [], shots: [], downgrades: [], statusHistory: [], outputs: [], deliveries: [] },
+      ...{ profile: {}, engine: {}, audio: {}, encoder: { video: 'review-h264@1.0.0' }, qc: { status: 'pass', production: { blockers: [] } } },
+    } as unknown as CatalogueEntry;
+    const withProduction = (run: (at: { root: string; projects: string; output: string; rename: () => unknown }) => void) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-retitle-refused-'));
+      const [projects, output] = [path.join(root, 'projects'), path.join(root, 'output')];
+      fs.mkdirSync(path.join(projects, OLD), { recursive: true });
+      fs.mkdirSync(path.join(output, OLD), { recursive: true });
+      fs.writeFileSync(path.join(projects, OLD, 'project.json'), JSON.stringify(raw001()));
+      fs.writeFileSync(path.join(projects, OLD, 'production.json'), JSON.stringify({ project: OLD, approvals: {}, history: [] }));
+      try {
+        run({ root, projects, output, rename: () => retitleProject(OLD, 'Signal Lost', { rename: true, projectsRoot: projects, outputRoot: output, series }) });
+      } finally {
+        vi.unstubAllEnvs();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    };
+
+    for (const [where, file] of [
+      ['its tracked catalogue', (projects: string) => path.join(projects, OLD, 'catalogue.json')],
+      ['the catalogue in its output directory', (_: string, output: string) => path.join(output, OLD, 'catalogue.local.json')],
+    ] as const)
+      it(`a production with a version in ${where}; one with none is renamed, its catalogue too`, () =>
+        withProduction(({ root, projects, output, rename }) => {
+          const f = file(projects, output);
+          fs.writeFileSync(f, JSON.stringify({ ...emptyCatalogue(OLD), nextVersion: 3, entries: [entry] }));
+          expect(entryShapeProblems(entry, OLD)).toEqual([]);
+          const before = tree(root);
+          expect(rename).toThrow(/cannot rename archive-001-the-last-signal: its catalogue .* has 1 version\(s\) \(v0002\).* without --rename/);
+          expect(tree(root)).toEqual(before);
+          // a number reserved and never registered is no version
+          fs.writeFileSync(f, JSON.stringify({ ...emptyCatalogue(OLD), nextVersion: 3 }));
+          rename();
+          expect(JSON.parse(fs.readFileSync(f.replace(OLD, NEW), 'utf8'))).toEqual({ ...emptyCatalogue(NEW), nextVersion: 3 });
+          expect(Object.keys(tree(root)).filter((x) => x.includes(OLD) || path.basename(x) === DIR_LOCK_FILE)).toEqual([]);
+        }));
+
+    it('a run in progress, and another writer of its record', () =>
+      withProduction(({ root, projects, output, rename }) => {
+        const before = tree(root);
+        const held = tryDirLockSync(path.join(output, OLD), () => expect(rename).toThrow(new RegExp(`a run is in progress \\(pid ${process.pid} on .*fae cancel ${OLD}`)));
+        expect(held.taken).toBe(true);
+        expect(tree(root)).toEqual(before);
+        vi.stubEnv('FAE_PROJECTS_DIR', projects);
+        vi.stubEnv('FAE_OUTPUT_DIR', output);
+        updateRecordsSync(OLD, () => expect(rename).toThrow(DirLockTimeoutError));
+        expect(tree(root)).toEqual(before);
+        rename();
+        expect(fs.readdirSync(output)).toEqual([NEW]);
+      }));
   });
 
   // Regression (verification of G7-37, Graphify review of pull request 7): `retitle` with the title a film already has

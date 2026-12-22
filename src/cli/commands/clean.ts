@@ -3,8 +3,8 @@
  * under output/<id>/ without losing what a run, a review or a delivery still needs (src/pipeline/clean.ts;
  * docs/production/adr/ADR-043-resources-retention.md). Takes the project's run lock (a run in progress makes it fail,
  * naming the run). The temporary files of writers that have ended are always removed; each category adds its own.
- * Without a category it only shows what each would free (a dry run). An orphan version directory (`versions`) is
- * removed only with `--yes`.
+ * Without a category it only shows what each would free (a dry run). An orphan version directory (`versions`) and an
+ * outbox staging that no send records (`outbox`) are removed only with `--yes`.
  *
  * The categories are words after the id; `--shots`, `--versions`, `--outbox` and `--frames=all` say the same. A bare
  * `--frames` cannot be given: the argument parser reads `--frames` as an option with a value (`render --frames png`).
@@ -59,7 +59,7 @@ export function cleanLines(r: CleanResult, asked: ReadonlySet<CleanCategory>): s
   }
   for (const e of r.errors) lines.push(`  error: ${e.item.rel}: ${e.error}`);
   if (r.unconfirmed.length)
-    lines.push(`  ${r.unconfirmed.length} orphan version director${r.unconfirmed.length === 1 ? 'y' : 'ies'} (${mb(r.unconfirmed.reduce((n, i) => n + i.bytes, 0))}): removed only with --yes`);
+    lines.push(`  ${r.unconfirmed.length} unrecorded director${r.unconfirmed.length === 1 ? 'y' : 'ies'} (${mb(r.unconfirmed.reduce((n, i) => n + i.bytes, 0))}): removed only with --yes`);
   const total = CLEAN_CATEGORIES.reduce((n, c) => n + r.freed[c], 0);
   lines.push(`  total: ${r.dryRun ? 'would free' : 'freed'} ${mb(total)}`);
   return lines;
@@ -70,8 +70,9 @@ export const command: CliCommand = {
   section: 'Production',
   usage: `  clean <id> [frames] [shots] [versions] [outbox]
         [--quality q] [--dry-run] [--yes] [--json]       free disk space: frames once their shot verifies, stale shot
-                                                        files, old unpinned versions (5 per tier; --yes for orphans),
-                                                        confirmed outbox staging; temp files of ended runs always`,
+                                                        files, old unpinned versions (5 per tier), confirmed outbox
+                                                        staging (--yes for what no record names), temp files of
+                                                        ended runs always`,
   async run(args) {
     const [id, ...words] = args.positional;
     if (!id) throw new Error(`usage: ${USAGE}`);

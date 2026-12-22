@@ -12,6 +12,7 @@ import path from 'node:path';
 import type { ProductionSpec } from '../../core/schema.js';
 import type { Timeline } from '../../core/timeline.js';
 import { TEMP_SUFFIX, writeFileAtomic } from '../../core/atomic-write.js';
+import { recordedPath } from '../../core/paths.js';
 import { ffmpeg } from '../../lib/media/ffmpeg.js';
 import { type CheckResult, overallStatus, productionBlockers } from './checks.js';
 
@@ -25,6 +26,7 @@ export interface QcReport {
   production: { state: 'blocked' | 'ready-for-review'; blockers: string[] };
   /** How the film was made: quality profile, script approval, narration provider. */
   context?: RunContext;
+  /** the film, as records write it (recordedPath; resolveRecordedPath reads it back): the report holds when `output/` moves */
   file: string;
   checks: CheckResult[];
   previews: { contactSheet?: string; thumbnail?: string; waveform?: string };
@@ -144,7 +146,7 @@ export function summarize(spec: ProductionSpec, file: string, checks: CheckResul
     status: overallStatus(checks),
     production: { state: blockers.length ? 'blocked' : 'ready-for-review', blockers },
     context,
-    file,
+    file: recordedPath(file),
     checks,
     previews,
   };

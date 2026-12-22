@@ -55,6 +55,7 @@ import {
   markInterruptedRuns,
   narrationSummary,
   scriptHash,
+  tempTag,
   whyNoNarration,
   type FilmStates,
   type HistoryEntry,
@@ -120,7 +121,8 @@ export function writePackagedQcReport(qcDir: string, dir: string, film: string):
   if (!fs.existsSync(jsonFile)) return [];
   const report = JSON.parse(fs.readFileSync(jsonFile, 'utf8')) as { file?: unknown; previews?: unknown };
   const local = typeof report.file === 'string' && report.file ? report.file : undefined;
-  const relocated = (text: string) => withoutLocalPaths(local ? replacePath(text, local, film) : text);
+  // the film as the report names it (recordedPath), and by its local path, as a check's text may
+  const relocated = (text: string) => withoutLocalPaths(local ? replacePath(replacePath(text, resolveRecordedPath(local), film), local, film) : text);
   /** every string of a parsed JSON value relocated, an object's keys too (a check's data may be keyed by a file) */
   const relocatedAll = (v: unknown): unknown =>
     typeof v === 'string'
@@ -285,7 +287,8 @@ function deliverLastFilm(projectId: string): DeliveryResult {
   const qcJson = path.join(o.qc, 'report.json');
   if (!fs.existsSync(qcJson)) throw new Error('QC report missing: run produce (or the qc stage) first');
   const qc = JSON.parse(fs.readFileSync(qcJson, 'utf8')) as { file: string; checks: QcCheck[]; status: string };
-  if (path.resolve(qc.file) !== film) throw new Error(`the QC report is for ${qc.file}, not for ${entry.output.file}: re-run QC for this film`);
+  // the report names its film as records do; one written before 2026-12-22 has its absolute path, which reads as it is
+  if (resolveRecordedPath(qc.file) !== film) throw new Error(`the QC report is for ${qc.file}, not for ${entry.output.file}: re-run QC for this film`);
 
   const spec = loadSpec(projectId);
   const hash = scriptHash(spec);
@@ -661,7 +664,7 @@ function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRe
   const suffix = crypto.randomBytes(3).toString('hex');
   const name = versionPackageName(entry.version, at, suffix);
   const dir = path.join(deliveryDir, name);
-  const tmp = path.join(deliveryDir, `.${name}.tmp-${process.pid}`);
+  const tmp = path.join(deliveryDir, `.${name}.tmp-${tempTag()}`);
   fs.mkdirSync(tmp, { recursive: true });
   try {
     // the version's files, as registered: the film, its captions, the preview and the poster, the QC and run reports

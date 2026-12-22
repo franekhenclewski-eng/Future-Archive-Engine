@@ -96,7 +96,7 @@ let boot: string | undefined;
 /**
  * This machine's boot: on Linux the first 16 hex digits of the SHA-256 of /proc/sys/kernel/random/boot_id (a random id
  * the kernel makes at every boot; hashed, because a committed run record carries it); elsewhere `t` and the boot time
- * in seconds since the epoch (now minus the uptime), which never proves another boot (see bootsDiffer, fromAnotherBoot).
+ * in seconds since the epoch (now minus the uptime), which never proves another boot (see bootsDiffer).
  */
 export function bootId(): string {
   if (boot === undefined) {
@@ -114,23 +114,14 @@ export function bootId(): string {
 /**
  * Whether two boot ids certainly name different boots (false when either is unknown or they are of different kinds).
  * Two `t` ids never do: a boot time is read off the wall clock, so a step of the clock (NTP, a manual change, a resumed
- * virtual machine) moves it as a reboot would, and a live holder would be taken for one that has ended.
+ * virtual machine) moves it as a reboot would, and a live holder would be taken for one that has ended. Such an owner is
+ * checked by its pid and start time like any other: a reboot that gave its pid to another process is then told only
+ * where the start time can be read (elsewhere that lock is waited for, or removed by hand, as its message says).
  */
 export function bootsDiffer(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b || a[0] !== b[0] || a[0] === 't') return false;
   return a !== b;
 }
-
-/**
- * An owner of this host whose machine has booted since it took its lock (so its process has certainly ended), told by
- * the kernel boot id alone. A boot time (`t`, where there is no boot id) is the wall clock minus the uptime, and the
- * uptime does not follow the wall clock: after a clock step (NTP, a manual change, a resumed virtual machine) a live
- * holder's boot time reads as another boot. So it never decides (bootsDiffer never calls two boot times different):
- * such an owner is checked by its pid and start time like any other (a reboot that gave its pid to another process is
- * then told only where the start time can be read; elsewhere that lock is waited for, or removed by hand, as its
- * message says).
- */
-const fromAnotherBoot = (owner: DirLockOwner) => owner.host === os.hostname() && owner.bootId?.[0] === 'b' && bootsDiffer(owner.bootId, bootId());
 
 /** A new owner for this process's thread (a fresh token): as a lock records it, and as the queue records a job's runner. */
 export function newOwner(role?: DirLockOwner['role']): DirLockOwner {
@@ -207,7 +198,7 @@ function alive(pid: number): boolean {
  */
 export function staleDirLock(owner: DirLockOwner | undefined): boolean {
   if (!owner || owner.host !== os.hostname()) return false;
-  if (fromAnotherBoot(owner)) return true;
+  if (bootsDiffer(owner.bootId, bootId())) return true;
   if (owner.pidNs !== pidNamespace()) return false;
   if (owner.pid !== process.pid && !alive(owner.pid)) return true;
   const started = processStart(owner.pid);
@@ -340,15 +331,15 @@ export function dirLockHolder(dir: string): DirLockOwner | null | undefined {
 }
 
 /**
- * Whether the run of `owner` (the owner of a lock that run took, as recorded elsewhere) has certainly ended: on this
- * host, when its machine has booted since (another kernel boot id); on this host and in this PID namespace, as
- * staleDirLock tells; elsewhere, where its pid cannot be checked, when it no longer holds the lock it took (`holder`: the
+ * Whether the run of `owner` (the owner of a lock that run took, as recorded elsewhere) has certainly ended: as
+ * staleDirLock tells, which on this host and in this PID namespace is the whole answer; elsewhere, where its pid cannot
+ * be checked, when it no longer holds the lock it took (`holder`: the
  * lock of that directory as it reads now, as dirLockHolder gives it; a lock the next run waits for but cannot read,
  * null, may still be the one it took, so that run has not certainly ended).
  */
 export function dirLockOwnerEnded(owner: DirLockOwner, holder: DirLockOwner | null | undefined): boolean {
-  if (fromAnotherBoot(owner)) return true;
-  if (owner.host === os.hostname() && owner.pidNs === pidNamespace()) return staleDirLock(owner);
+  if (staleDirLock(owner)) return true;
+  if (owner.host === os.hostname() && owner.pidNs === pidNamespace()) return false;
   return holder !== null && holder?.token !== owner.token;
 }
 
@@ -402,6 +393,8 @@ export interface DirLockOptions {
   onWait?: (holder: DirLockOwner | undefined) => void;
   /** recorded in the lock: who runs under it (a project's run lock) */
   role?: DirLockOwner['role'];
+  /** where `run` renames the locked directory (`fae retitle --rename`): the lock goes with it, and is released there */
+  movedTo?: string;
 }
 
 /**
@@ -457,7 +450,7 @@ export type DirLockTry<T> = { taken: true; value: T } | { taken: false; holder: 
  * process never finds it held by this process. Returns `{ taken: false, holder }` at once when another live holder has
  * it, or a lock it cannot read (one its creator never wrote, unchanged for HALF_WRITTEN_MS, is taken over instead).
  */
-export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Pick<DirLockOptions, 'role'> = {}): DirLockTry<T> {
+export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Pick<DirLockOptions, 'role' | 'movedTo'> = {}): DirLockTry<T> {
   const file = path.join(dir, DIR_LOCK_FILE);
   const me = newOwner(opts.role);
   for (;;) {
@@ -473,7 +466,7 @@ export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, 
     return { taken: true, value: run({ ...me }) };
   } finally {
     ours.delete(me.token);
-    if (readOwner(file)?.token === me.token) fs.rmSync(file, { force: true });
+    for (const f of [file, ...(opts.movedTo ? [path.join(opts.movedTo, DIR_LOCK_FILE)] : [])]) if (readOwner(f)?.token === me.token) fs.rmSync(f, { force: true });
   }
 }
 
