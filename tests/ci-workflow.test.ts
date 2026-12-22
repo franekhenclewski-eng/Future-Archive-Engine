@@ -954,8 +954,15 @@ describe('CI workflow: delivery, concurrency, validation and the Chromium-gated 
     for (const run of runs) expect(run).toMatch(/ \|\| rc=1$/);
     expect(lines.at(-1)).toBe('exit "$rc"');
     // the job's limit holds a runner 3.0x as slow as the fastest seen, with one heavy test running to its limit
-    // (docs/TESTING.md)
-    expect(Number(job.entries.find((e) => e.key === 'timeout-minutes')?.value)).toBeGreaterThanOrEqual(75);
+    // (docs/TESTING.md). The minutes behind it stand there only: the comment here kept two old figures when the seek
+    // gate grew from two tiers to four
+    const limit = job.entries.find((e) => e.key === 'timeout-minutes')!;
+    expect(Number(limit.value)).toBeGreaterThanOrEqual(75);
+    const why = ci.L.slice(job.line, limit.line)
+      .filter((l) => /^\s*#/.test(l))
+      .join('\n');
+    expect(why).toContain('docs/TESTING.md');
+    expect(why).not.toMatch(/\d+ ?min|about \d+/);
     // after the runtime bundle is built, in the job that installs Chromium
     const at_ = (re: RegExp) => job.steps.findIndex((s) => s.script.some((l) => re.test(l.text)));
     expect(at_(/npx playwright install --with-deps chromium/)).toBeGreaterThan(-1);
