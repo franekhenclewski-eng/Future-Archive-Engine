@@ -35,7 +35,8 @@ Validation never throws: it returns issues. `generateStory` throws on an unknown
 
 `tests/story-engine.test.ts`, `tests/generator.test.ts`, `tests/validate.test.ts`, `tests/downgrades.test.ts` (the
 upscale rule), `tests/validate-delivery-outputs.test.ts` (the delivery options), `tests/locomotion-validate.test.ts`
-(locomotion rules, `@` targets), `tests/ground.test.ts`.
+(locomotion rules, `@` targets), `tests/ground.test.ts`, `tests/cast-clear-of-set.test.ts` (nobody stands in furniture:
+the validator's warning, every generated story, and the feet and legs of every committed testbed on the drawn set).
 
 ## Changelog
 
@@ -45,6 +46,12 @@ upscale rule), `tests/validate-delivery-outputs.test.ts` (the delivery options),
     moving target ([../FOOT_CONTACT.md](../FOOT_CONTACT.md#what-the-validator-reports)).
   - `ground.ts`: a walk on stairs or a slope is an error in every production (2.3.0 accepted it); a point given as a
     fixed `@` target is checked like an anchor.
+  - `furniture.ts`: a warning for a planned foot in something that stands on the set's floor, with its name and place
+    ("character security has a foot in the stool of the set at (0.76, -4.15), 0.0s"), from the outlines in the floor
+    table. Pinned productions are not looked at.
+  - The composer stages nobody in furniture any more. A companion or a survey stands where a shoe has room on one level
+    of the floor, if need be nearer to the camera than the subject; the arrival of the laboratory's stories passes the
+    open leaf of its entrance door. Newly composed films differ, existing specs do not.
   - Fix: `@` references are checked with `resolveTarget`, the table the runtime registers. Before, every prop id passed
     (`@crate1` validated and then failed the render with "Unknown target"), and `@<cast>.handL` and `@<cast>.prop` were
     refused although the runtime has them.

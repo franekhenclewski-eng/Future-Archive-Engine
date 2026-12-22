@@ -57,8 +57,8 @@ export const STAGES: Record<string, Stage> = {
     wide: { from: { pos: [3.6, 1.7, 4.6], target: [-1.5, 1.2, -4], lens: 20 }, to: { pos: [3.0, 1.65, 3.6], target: [-1.6, 1.2, -4], lens: 20 } },
     entrance: {
       path: [
-        [-2.4, 0, -10.2],
-        [-2.4, 0, -6.8],
+        [-2.65, 0, -10.2], // past the leaf of the open door, which ends at x -2.27
+        [-2.65, 0, -6.8],
         [-1.7, 0, -5.7],
       ],
       cam: { pos: [-0.5, 1.5, -4.1], target: [-2.2, 1.2, -7.0], lens: 30 },
