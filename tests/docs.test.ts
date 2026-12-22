@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import { QUALITY, QUALITY_ORDER } from '../src/engines/render/index.js';
 
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' });
 const mdFiles = () => git('ls-files', '*.md').split('\n').filter(Boolean);
@@ -202,7 +203,22 @@ export function codeRefProblems(refs: CodeDocRef[], files: Set<string>, allow: R
  */
 const REACHABILITY_EXEMPT: string[] = [];
 
+/** Documents that say at which quality tiers Three.js draws ambient occlusion (GTAO). */
+const AO_DOCS = ['docs/COLOR_MANAGEMENT.md', 'docs/production/RENDERERS.md'];
+
+/** The sentences and table cells of a text that give GTAO a quality tier but leave out a tier that has it. */
+export function incompleteAoTiers(text: string): string[] {
+  const tiers = QUALITY_ORDER.filter((q) => QUALITY[q].ao);
+  const names = (s: string, q: string) => new RegExp(`\\b${q}\\b`).test(s);
+  return text.split(/[|\n]|\. /).filter((s) => s.includes('GTAO') && QUALITY_ORDER.some((q) => names(s, q)) && !tiers.every((q) => names(s, q)));
+}
+
 describe('docs', () => {
+  it('a document that says where ambient occlusion is on names every tier that has it', () => {
+    for (const file of AO_DOCS) expect(incompleteAoTiers(fs.readFileSync(file, 'utf8')), file).toEqual([]);
+    expect(incompleteAoTiers('| none (GTAO only at final quality) | GTAO at the high and final tiers |')).toEqual([' none (GTAO only at final quality) ']);
+  });
+
   it('relative Markdown links resolve to tracked files or folders', () => {
     const files = tracked();
     const links = mdFiles().flatMap((f) => linkRefs(f, fs.readFileSync(f, 'utf8')));

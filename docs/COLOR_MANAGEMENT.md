@@ -11,7 +11,7 @@ How colour travels from a material or a light to the delivered file, in both ren
 | Working space | scene-linear Rec.709 primaries | Blender scene-linear Rec.709 (default OCIO config) | yes |
 | Lights | Three.js "physical" units used as radiometric values (render_contract.py header) | P = 4πI (point/spot), I (sun), I·w·h·π (area), hemisphere → world C·I/π | yes by derivation, `GAIN` = 1 |
 | Ambient | hemisphere lights + PMREM probe, **unoccluded** | world light, **occluded by the set** | no (legacy); explicit with a look (`threejsOcclusion` ↔ `ambientScale`) |
-| Bounce light | none (AO only, GTAO at final quality) | path traced (diffuse/glossy bounces) | no — renderer property, documented |
+| Bounce light | none (AO only, GTAO at the high and final tiers) | path traced (diffuse/glossy bounces) | no — renderer property, documented |
 | Buffer | HalfFloat render target, MSAA | 32-bit float | equivalent |
 | Bloom | UnrealBloom on scene-linear radiance before exposure; looks 1.1.0: the `excess` model (radiance above the threshold, strength ÷ 9) | compositor Glare (Bloom) on scene-linear radiance (`apply_bloom`) | legacy and 1.0.0: **no** (UnrealBloom adds ≈ 9 × strength × the whole pixel, see finding 6); 1.1.0: matched definition |
 | Exposure | `toneMappingExposure` = lighting.exposure × post.exposure × 2^look.exposureBias | `view_settings.exposure` = log2(exposure / pre-scale), keyed per frame | yes |
