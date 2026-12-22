@@ -194,10 +194,9 @@ and `fae status` shows it as `running?`.
 A Three.js shot keeps its frames by default (`config/render.json` `frames.persist` is `png` at every tier since
 2026-12-21, ADR-037): they are written to `output/<id>/frames/<quality>/<shot>/` with `frames.json`, the shot is encoded
 from them, and they are deleted once its intermediate verifies (`frames.retain: until-shot-verified`; the manifest
-stays). At draft and final an interrupted shot resumes from its last recorded frame (after the overlap canary renders
-that frame again and finds it equal; a mismatch discards the set and logs `seek-nondeterministic`). Preview and high are
-not resume-capable (`FRAME_RESUME_CAPABLE`): their partial set is discarded and the shot renders again from frame 0,
-and the log says so. `--frames none` streams the frames into the encoder for one run (no frames on disk, nothing to
+stays). At every tier (`FRAME_RESUME_CAPABLE`) an interrupted shot resumes from its last recorded frame, after the
+overlap canary renders that frame again and finds it equal; a mismatch discards the set and logs
+`seek-nondeterministic`. `--frames none` streams the frames into the encoder for one run (no frames on disk, nothing to
 resume from); the run records it as the `frames-none` downgrade. The kept-frame mode does not change the intermediate:
 the encode from files and the streamed encode give the same bytes, by construction (both use the same x264 arguments
 since render 2.6.1) and as measured on one machine (one shot of each ARCHIVE film per tier, ADR-037).

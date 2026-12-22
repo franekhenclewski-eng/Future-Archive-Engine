@@ -46,7 +46,7 @@ import {
 import { preflightDetail, preflightStage } from '../src/pipeline/stages/preflight.js';
 import { inspectGeneratedBody, refusingGates, type GeneratedBodyInspection } from '../src/pipeline/generated-bodies.js';
 import type { GenerationReport } from '../src/pipeline/body-generation.js';
-import { DISK_BOUNDS, type KeptFrameSet } from '../src/pipeline/resources.js';
+import { DISK_BOUNDS, frameSummary, type KeptFrameSet } from '../src/pipeline/resources.js';
 import { inspectCharacters, type CharacterPreparationOptions } from '../src/pipeline/character-production.js';
 import { detailModeEnv } from '../src/pipeline/character-plan.js';
 import { DETAIL_PLAN_MODE as QC_DETAIL_PLAN_MODE } from '../src/pipeline/character-qc.js';
@@ -1189,15 +1189,17 @@ describe('resume checks (ADR-043)', () => {
     expect(findings(r, 'resume.stale').map((c) => c.severity)).toEqual(['info']);
   });
 
-  it('a partial Three.js set on a tier that is not resume-capable renders from frame 0 (FRAME_RESUME_CAPABLE)', async () => {
-    const r = await run(loadArchive001(), { quality: 'preview', stopAfter: 'render', only: ['S01'], frames: 'png' }, { keptFrames: () => [kept({ reusable: 40, quality: 'preview' })] });
-    expect(findings(r, 'resume.frames')).toEqual([
-      expect.objectContaining({
-        severity: 'info',
-        subject: 'S01',
-        detail: `40 of ${S01} frame(s) kept, not reused: Three.js frame resume is not enabled at preview (FRAME_RESUME_CAPABLE): the shot renders again from frame 0`,
-      }),
-    ]);
+  it('a partial Three.js set is reused at every tier (FRAME_RESUME_CAPABLE)', async () => {
+    for (const quality of ['draft', 'preview', 'high', 'final'] as const) {
+      const r = await run(loadArchive001(), { quality, stopAfter: 'render', only: ['S01'], frames: 'png' }, { keptFrames: () => [kept({ reusable: 40, quality })] });
+      expect(findings(r, 'resume.frames'), quality).toEqual([
+        expect.objectContaining({ severity: 'info', subject: 'S01', detail: `40 of ${S01} frame(s) kept: reused, ${S01 - 40} to render (not checked before the render: chromium, gl)` }),
+      ]);
+    }
+    // a tier whose seek gate has not passed: every frame is planned again, for Three.js only
+    const noSeek = { threejs: { preview: false }, cycles: { preview: true } };
+    expect(frameSummary(kept({ reusable: 40, quality: 'preview' }), S01, noSeek)).toMatchObject({ reusable: 0, stale: false, missing: { length: S01 } });
+    expect(frameSummary(kept({ reusable: 40, quality: 'preview', backend: 'cycles' }), S01, noSeek)).toMatchObject({ reusable: 40, missing: { length: S01 - 40 } });
   });
 
   it('released sets and unrecorded files are reported for what the render does with them', async () => {

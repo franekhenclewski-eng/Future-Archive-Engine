@@ -98,18 +98,16 @@ describe('frames: names, capability table and PNG layout', () => {
     expect(frameIndex('.f0001.png.run-a.fae-tmp')).toBeNull();
   });
 
-  it('marks a Three.js tier resume-capable only where its seek gate passed (draft, final), every Cycles tier, frozen', () => {
+  it('marks a Three.js tier resume-capable only where its seek gate passed (every tier of today), every Cycles tier, frozen', () => {
     for (const q of ['draft', 'preview', 'high', 'final']) {
       expect(frameResumeCapable('cycles', q)).toBe(true);
+      // tests/frame-seek-determinism.test.ts draws each of these tiers
+      expect(frameResumeCapable('threejs', q)).toBe(true);
     }
-    // tests/frame-seek-determinism.test.ts ran at draft and final; preview and high wait for their run
-    expect(frameResumeCapable('threejs', 'draft')).toBe(true);
-    expect(frameResumeCapable('threejs', 'final')).toBe(true);
-    expect(frameResumeCapable('threejs', 'preview')).toBe(false);
-    expect(frameResumeCapable('threejs', 'high')).toBe(false);
+    // a tier without a run of the gate is not capable
     expect(frameResumeCapable('threejs', 'nonsense')).toBe(false);
     expect(Object.isFrozen(FRAME_RESUME_CAPABLE) && Object.isFrozen(FRAME_RESUME_CAPABLE.threejs)).toBe(true);
-    expect(frameResumeCapable('threejs', 'preview', { threejs: { preview: true }, cycles: {} })).toBe(true);
+    expect(frameResumeCapable('threejs', 'preview', { threejs: { preview: false }, cycles: {} })).toBe(false);
   });
 
   it('rejects a frame of another bit depth or colour type when the layout is asked for (depth/channel mix)', () => {

@@ -2,9 +2,9 @@
  * The seek-determinism gate of Three.js frame-level resume (ADR-037; FRAME_RESUME_CAPABLE in src/lib/media/frames.ts):
  * rendering frame k right after a fresh load must give the frame k of an uninterrupted render. Session A renders frames
  * 0…k+1 in order; a new session B (a new browser) loads the shot and renders k and k+1 directly; the PNG bytes must be
- * equal. Two testbed shots (never an archive spec) with time-dependent content, at draft and at final (AO, DOF,
- * environment map, particles, grain). Needs Chromium (skipped without it, as in static-and-unit; it runs in
- * integration-render). Each browser session is the test's own and closes when vitest aborts the test
+ * equal. Two testbed shots (never an archive spec) with time-dependent content, at every quality tier (AO, DOF,
+ * environment map, particles, grain at the upper ones). Needs Chromium (skipped without it, as in static-and-unit; it
+ * runs in integration-render). Each browser session is the test's own and closes when vitest aborts the test
  * (tests/runtime-test-session.ts), so a timed-out draft test does not go on rendering beside the final one. `it.for`,
  * not `it.each`: vitest's it.each calls the test without its context (`signal`).
  */
@@ -29,7 +29,7 @@ describe.skipIf(!HAS_CHROMIUM)('seek determinism of the Three.js runtime (Chromi
     await ensureRuntimeBuilt();
   }, 300_000);
 
-  it.for(['draft', 'final'] as const)('%s: frames k and k+1 rendered after a fresh load equal those of an uninterrupted render', { timeout: 900_000 }, async (q, { signal }) => {
+  it.for(['draft', 'preview', 'high', 'final'] as const)('%s: frames k and k+1 rendered after a fresh load equal those of an uninterrupted render', { timeout: 900_000 }, async (q, { signal }) => {
     const { RuntimeSession, buildPayload } = await import('../src/engines/render/host/index.js');
     const { QUALITY } = await import('../src/engines/render/index.js');
     const open = () => RuntimeSession.open(QUALITY[q]);
