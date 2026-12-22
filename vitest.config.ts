@@ -11,6 +11,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     exclude: [...configDefaults.exclude, ...testTierExclude(process.env.FAE_TEST_TIER, tiers)],
-    testTimeout: 60_000,
+    // A guard against a hang, not a measure of speed: tests that take 14 to 32 s alone passed 60 s on a 4-vCPU machine
+    // that also rendered (docs/TESTING.md). A test that needs longer sets its own limit.
+    testTimeout: 120_000,
   },
 });

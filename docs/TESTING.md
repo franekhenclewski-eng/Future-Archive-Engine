@@ -170,6 +170,9 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
   `character-visual-poc`, two of `cycles-abort`) have 120 s: a start of `src/cli/main.ts` takes about 1.5 s in CI and
   took 20 to 30 s on a 4-vCPU session machine at load 35, where the old limits of 20 to 60 s failed tests that pass.
   The limit only guards against a hang.
+- **Every other test** has the general limit of `vitest.config.ts`, 120 s. It was 60 s until a full run beside renders
+  stopped two tests at it: the bit-reproducible delivery of `encode` and the scalp test of `character-detail-hair-surfaces`,
+  whose whole files take 14 and 32 s on their own.
 - **General rules.** A vitest timeout fails a test but does not stop it: its async work goes on. On the session the
   continuity tests once shared, the timed-out test went on loading its shots into the page the next test sampled. So no
   Chromium test shares a runtime session with another test. Every Chromium test that renders opens its sessions through
