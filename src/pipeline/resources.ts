@@ -48,8 +48,9 @@ export interface DiskFigure {
  *   root of 16 MB/s gives 5.3, 8, 12 and 16 MB/s for draft, preview, high and final, above every shot measured;
  * - film: the composed film (measured 1.0–1.5 MB/s for the draft films, 1.6–1.8 MB/s for the preview films, which are
  *   composed at the full format with the review encode, and 1.05 MB/s at final);
- * - preview and master: the derived preview and the ProRes 422 HQ master of the Part VI design (not produced yet, so
- *   not measured);
+ * - preview: the half-size review copy the register stage derives of every film (three previews of a 5.4 s testbed
+ *   measured at most 0.08 MB/s); master: the ProRes 422 HQ editing master, encoded only when the spec asks for it (not
+ *   measured on a film here);
  * - audio: the soundtrack's 32-bit float WAV files (stereo mix, stems, narration takes; measured 1.9 MB per second of
  *   film).
  */

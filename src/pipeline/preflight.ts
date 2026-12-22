@@ -241,6 +241,8 @@ export interface CapabilityNeed {
   name: string;
   stage: StageName;
   for: string;
+  /** the downgrade a run records when it is missing and goes on without what it is for; absent: the run would fail */
+  downgrade?: 'master-skipped';
 }
 
 /**
@@ -249,6 +251,8 @@ export interface CapabilityNeed {
  */
 export function ffmpegNeeds(o: { provider: string; audio: 'mix' | 'none'; pitch?: boolean; outputs?: { master?: boolean; hevc?: boolean } }): CapabilityNeed[] {
   const need = (kind: CapabilityKind, name: string, stage: StageName, what: string): CapabilityNeed => ({ kind, name, stage, for: what });
+  // the compose stage makes the film without a master it cannot encode (ADR-042)
+  const master = (kind: CapabilityKind, name: string): CapabilityNeed => ({ ...need(kind, name, 'compose', 'the ProRes master'), downgrade: 'master-skipped' });
   return [
     need('encoder', 'libx264', 'render', 'the shot intermediates and the film (H.264)'),
     need('muxer', 'mp4', 'render', 'the shot intermediates and the film'),
@@ -263,7 +267,7 @@ export function ffmpegNeeds(o: { provider: string; audio: 'mix' | 'none'; pitch?
       : []),
     need('filter', 'subtitles', 'compose', 'burnt-in captions'),
     need('filter', 'xfade', 'compose', 'transitions'),
-    ...(o.outputs?.master ? [need('encoder', 'prores_ks', 'compose', 'the ProRes master'), need('muxer', 'mov', 'compose', 'the ProRes master')] : []),
+    ...(o.outputs?.master ? [master('encoder', 'prores_ks'), master('muxer', 'mov')] : []),
     ...(o.outputs?.hevc ? [need('encoder', 'libx265', 'compose', 'the HEVC output')] : []),
     need('encoder', 'png', 'qc', 'the QC waveform'),
     need('encoder', 'mjpeg', 'qc', 'the QC contact sheet and thumbnail'),
@@ -273,6 +277,12 @@ export function ffmpegNeeds(o: { provider: string; audio: 'mix' | 'none'; pitch?
     need('filter', 'astats', 'qc', 'QC audio levels'),
     need('filter', 'showwavespic', 'qc', 'the QC waveform'),
   ];
+}
+
+/** The files the spec asks for beside the film (`delivery.outputs`), as the checks count them. */
+function outputsAsked(spec: ProductionSpec): { master: boolean; hevc: boolean } {
+  const asked = spec.delivery?.outputs ?? [];
+  return { master: asked.includes('master-prores@1.0.0'), hevc: asked.includes('hevc@1.0.0') };
 }
 
 /** What the run asks for. */
@@ -289,8 +299,6 @@ export interface PreflightOptions {
   audio?: 'mix' | 'none';
   /** whether the script is approved for this spec (default: read from production.json) */
   scriptApproved?: boolean;
-  /** outputs besides the film (a preview, a ProRes master, an HEVC file) */
-  outputs?: { preview?: boolean; master?: boolean; hevc?: boolean };
 }
 
 /** Whether a narration provider can speak this spec here, and why not. */
@@ -602,6 +610,7 @@ export async function preflight(
   const provider = opts.narration ?? spec.voice.provider;
   const frames = opts.frames ?? cfg.frames.persist[quality];
   const audio = opts.audio ?? 'mix';
+  const asked = outputsAsked(spec);
   const idOk = projectIdProblem(projectId) === null;
   // the directories of a project id that is not one are never touched
   const outBase = idOk ? outDir(projectId).base : undefined;
@@ -766,7 +775,7 @@ export async function preflight(
     else add({ id: 'tools.ffmpeg', area: 'tools', severity: 'info', detail: `${line} (${e.license}, build ${e.buildconfHash})`, data });
   });
   await guard('tools.ffmpeg.caps', 'tools', async () => {
-    const needs = ffmpegNeeds({ provider, audio, pitch: !!spec.voice.pitch, outputs: opts.outputs });
+    const needs = ffmpegNeeds({ provider, audio, pitch: !!spec.voice.pitch, outputs: asked });
     const wanted = needs.filter((n) => reached(n.stage));
     if (!wanted.length) {
       add({ id: 'tools.ffmpeg.caps', area: 'tools', severity: 'info', detail: NOT_NEEDED(last) });
@@ -786,12 +795,14 @@ export async function preflight(
     const missing = wanted.filter((n) => !hasCapability(caps, n.kind, n.name));
     const names = (list: CapabilityNeed[]) => [...new Set(list.map((n) => n.name))].join(', ');
     const later = needs.filter((n) => !reached(n.stage));
+    // what the run goes on without is a warning that names the downgrade; anything else would fail it later
+    const downgrades = [...new Set(missing.map((n) => n.downgrade))];
     if (missing.length)
       add({
         id: 'tools.ffmpeg.caps',
         area: 'tools',
-        severity: 'error',
-        detail: `ffmpeg lacks ${missing.map((n) => `${n.kind} ${n.name} (${n.stage}: ${n.for})`).join(', ')}`,
+        severity: downgrades.includes(undefined) ? 'error' : 'warn',
+        detail: `ffmpeg lacks ${missing.map((n) => `${n.kind} ${n.name} (${n.stage}: ${n.for})`).join(', ')}${downgrades.includes(undefined) ? '' : `: the run goes on without it (downgrade ${downgrades.join(', ')})`}`,
         remedy: 'an ffmpeg with libx264, libass, libflite and rubberband (the Ubuntu 24.04 package; scripts/setup.sh checks it), or FAE_FFMPEG',
         data: { missing: missing.map((n) => n.name) },
       });
@@ -1158,7 +1169,8 @@ export async function preflight(
       frames,
       retain: cfg.frames.retain,
       workers,
-      outputs: { film: reached('compose'), preview: !!opts.outputs?.preview && reached('compose'), master: !!opts.outputs?.master && reached('compose') },
+      // the register stage derives a preview of every film; the master is encoded beside the film when the spec asks for it
+      outputs: { film: reached('compose'), preview: reached('register'), master: asked.master && reached('compose') },
       audio: reached('audio') && audio !== 'none',
       render: reached('render'),
       shots: selected,

@@ -10,7 +10,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '../src/core/logger.js';
 import { loadRenderConfig, loadSeriesConfig } from '../src/core/config.js';
-import type { ProductionSpec } from '../src/core/schema.js';
+import { buildTimeline } from '../src/core/timeline.js';
+import type { DeliveryOutput, ProductionSpec } from '../src/core/schema.js';
 import { parseCapabilities, type FfmpegCapabilities } from '../src/lib/media/capabilities.js';
 import { validateSpec } from '../src/engines/story/index.js';
 import { PRODUCTION_RENDERERS_DRAW_APPEARANCE } from '../src/engines/character/index.js';
@@ -45,7 +46,7 @@ import {
 import { preflightDetail, preflightStage } from '../src/pipeline/stages/preflight.js';
 import { inspectGeneratedBody, refusingGates, type GeneratedBodyInspection } from '../src/pipeline/generated-bodies.js';
 import type { GenerationReport } from '../src/pipeline/body-generation.js';
-import type { KeptFrameSet } from '../src/pipeline/resources.js';
+import { DISK_BOUNDS, type KeptFrameSet } from '../src/pipeline/resources.js';
 import { inspectCharacters, type CharacterPreparationOptions } from '../src/pipeline/character-production.js';
 import { detailModeEnv } from '../src/pipeline/character-plan.js';
 import { DETAIL_PLAN_MODE as QC_DETAIL_PLAN_MODE } from '../src/pipeline/character-qc.js';
@@ -131,6 +132,8 @@ const one = (r: PreflightReport, id: string) => {
 const boom = (): never => {
   throw new Error('probe exploded');
 };
+/** the spec of ARCHIVE 001 in memory, asking for one file beside the film (the validator is injected here) */
+const asking = (output: DeliveryOutput): ProductionSpec => ({ ...loadArchive001(), delivery: { outputs: [output] } });
 const tmp = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 
 afterEach(() => {
@@ -264,13 +267,30 @@ describe('tools', () => {
     expect(c.data).toEqual({ missing: ['libx264'] });
   });
 
-  it('a missing ProRes or HEVC encoder is an error only when that output is asked for', async () => {
+  // `delivery.outputs` was an option of preflight that neither the preflight stage nor `fae preflight` ever passed: a run
+  // whose spec asks for a master was told nothing before the render
+  it('the outputs come from the spec: a missing ProRes encoder is a warning naming the downgrade, a missing HEVC encoder an error, each only when the spec asks for that output', async () => {
     const caps = async () => without(CAPS, 'prores_ks', 'mov', 'libx265');
     expect(one(await run(loadArchive001(), draft, { capabilities: caps }), 'tools.ffmpeg.caps').severity).toBe('info');
-    const master = await run(loadArchive001(), { ...draft, outputs: { master: true } }, { capabilities: caps });
-    expect(one(master, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'error', data: { missing: ['prores_ks', 'mov'] } });
-    const hevc = await run(loadArchive001(), { ...draft, outputs: { hevc: true } }, { capabilities: caps });
+    const master = one(await run(asking('master-prores@1.0.0'), draft, { capabilities: caps }), 'tools.ffmpeg.caps');
+    // the compose stage makes the film without a master it cannot encode, so the run is not stopped (ADR-042)
+    expect(master).toMatchObject({ severity: 'warn', data: { missing: ['prores_ks', 'mov'] } });
+    expect(master.detail).toBe('ffmpeg lacks encoder prores_ks (compose: the ProRes master), muxer mov (compose: the ProRes master): the run goes on without it (downgrade master-skipped)');
+    const hevc = await run(asking('hevc@1.0.0'), draft, { capabilities: caps });
     expect(one(hevc, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'error', data: { missing: ['libx265'] } });
+    // with the film's own encoder missing too, the run would fail: one error that lists everything
+    const both = one(await run(asking('master-prores@1.0.0'), draft, { capabilities: async () => without(CAPS, 'libx264', 'prores_ks') }), 'tools.ffmpeg.caps');
+    expect(both).toMatchObject({ severity: 'error', data: { missing: ['libx264', 'prores_ks'] } });
+    expect(both.detail).not.toContain('goes on without');
+    // a run that stops after the render composes nothing: no master, nothing missing
+    const early = one(await run(asking('master-prores@1.0.0'), renderS01, { capabilities: caps }), 'tools.ffmpeg.caps');
+    expect(early).toMatchObject({ severity: 'info' });
+    expect(early.detail).toContain('not needed by this run');
+  });
+
+  it('has the encoder of every output the spec asks for among what it needs, on an ffmpeg that has them all', async () => {
+    expect(one(await run(asking('master-prores@1.0.0')), 'tools.ffmpeg.caps').detail).toMatch(/^all needed: .*\bprores_ks, mov\b/);
+    expect(one(await run(loadArchive001()), 'tools.ffmpeg.caps').detail).not.toContain('prores_ks');
   });
 
   it('the audio filters follow the provider, the voice pitch and --audio', () => {
@@ -840,9 +860,20 @@ describe('disk, memory, output', () => {
     expect(c.severity).toBe('error');
     // the kept frames of the draft tier are a bound: they are in the breakdown, not in what the run writes at least
     expect(c.detail).toMatch(
-      /^10 MB free < \d+ MB that the run writes by measured and benchmarked sizes alone \(frames \d+ MB \(bound\), intermediates \d+ MB \(benchmark\), audio \d+ MB \(bound\), film \d+ MB \(bound\)\)$/,
+      /^10 MB free < \d+ MB that the run writes by measured and benchmarked sizes alone \(frames \d+ MB \(bound\), intermediates \d+ MB \(benchmark\), audio \d+ MB \(bound\), film \d+ MB \(bound\), preview \d+ MB \(bound\)\)$/,
     );
     expect(c.remedy).toContain('FAE_OUTPUT_DIR');
+  });
+
+  it('counts the preview the register stage makes of every film, and the master when the spec asks for one', async () => {
+    const items = async (spec: ProductionSpec, opts: PreflightOptions) => (await run(spec, opts)).disk.items;
+    const film = await items(loadArchive001(), draft);
+    expect(film.map((i) => i.item)).toContain('preview');
+    expect(film.map((i) => i.item)).not.toContain('master');
+    const master = (await items(asking('master-prores@1.0.0'), draft)).find((i) => i.item === 'master');
+    expect(master).toMatchObject({ basis: 'bound', bytes: Math.ceil(DISK_BOUNDS.masterBytesPerSecond * buildTimeline(loadArchive001()).duration) });
+    // a run that stops after the render makes neither
+    expect((await items(asking('master-prores@1.0.0'), renderS01)).map((i) => i.item).filter((i) => i === 'master' || i === 'preview')).toEqual([]);
   });
 
   it('a shortfall that rests on bounds only: a warning', async () => {
@@ -1052,6 +1083,16 @@ describe('preflight stage', () => {
     expect(ctx.preflight).toBe(report);
     expect(report).toMatchObject({ stopsAfter: 'render', plan: { shots: ['S01'] } });
     expect(preflightDetail(report)).toBe(`${report.checks.length} checks: 0 error(s), 0 warning(s)`);
+  });
+
+  it('the run checks what its spec asks for: a master this ffmpeg cannot encode is in the report, and the run goes on', async () => {
+    const spec: ProductionSpec = { ...loadSpec('testbed-hybrid-control'), delivery: { outputs: ['master-prores@1.0.0'] } };
+    const ctx = context(spec, 'run-master');
+    ctx.opts = { quality: 'draft' };
+    const report = await preflightStage(ctx, probes({ capabilities: async () => without(CAPS, 'prores_ks') }), {});
+    expect(one(report, 'tools.ffmpeg.caps')).toMatchObject({ severity: 'warn', data: { missing: ['prores_ks'] } });
+    expect(report.disk.items.map((i) => i.item)).toContain('master');
+    expect(ctx.entry.preflight).toMatchObject({ ok: true, errors: 0 });
   });
 
   it('stops the run with every error and its remedy in one PermanentError, after writing the report', async () => {
