@@ -59,8 +59,14 @@ keys and identity assets as before (`tests/cast-body.test.ts`).
    - A body on disk is used by the generator's own rule ([BLENDER_GENERATION_PIPELINE.md](BLENDER_GENERATION_PIPELINE.md)
      step 3): the same request, generator version, Blender, generator sources and asset files; the diagnostic views do
      not matter here. Any other body, and one whose generation did not finish, is generated again in the same directory.
-     The log and preflight (`characters.bodies`) say why. `inspectGeneratedBody` applies the rule without starting
-     Blender, so without a usable Blender a run stops instead of using a body made from something else.
+     The log and preflight (`characters.bodies`) say why. `inspectGeneratedBody` applies the rule and generates nothing;
+     without a usable Blender a run stops instead of using a body made from something else. The rule compares the pinned
+     Blender version. Only an explicit choice (`FAE_BLENDER`, `cycles.blender`) is asked for its version: every inspection
+     of a body on disk then starts `<blender> --version`, which takes a second or two.
+   - One run at a time generates in a body's directory (the directory lock `.run.lock`, which also keeps two processes
+     apart). Two films that share a character, or a film and `character generate`, take turns: the second waits, logs that
+     it does, and then applies the rule to what the first left, so the body is generated once. Cancelling a run also ends
+     its wait.
    - Aborting the run stops the Blender that generates. A stopped generation leaves no result to reuse.
    - It **refuses a body that fails C1 or C4**.
    - It reports a C10 failure but does not refuse it, because C10 is judged relative to the base asset

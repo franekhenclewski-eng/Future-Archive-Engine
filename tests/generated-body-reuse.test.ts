@@ -20,6 +20,7 @@ import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js'
 import { Logger, readLog } from '../src/core/logger.js';
 import { paths } from '../src/core/paths.js';
 import { generateBody } from '../src/pipeline/body-generation.js';
+import { DIR_LOCK_FILE } from '../src/pipeline/dir-lock.js';
 import { ensureGeneratedBodies, inspectGeneratedBody } from '../src/pipeline/generated-bodies.js';
 import { prepareCharacters } from '../src/pipeline/character-production.js';
 import { visualShotKey } from '../src/pipeline/cache.js';
@@ -93,6 +94,91 @@ describe('a production uses a body only by the generator’s own reuse rule (W12
     expect(inspectGeneratedBody(MEMBER)).toMatchObject({ state: 'to-generate', because: expect.stringMatching(/made with Blender 9\.9\.9, not 5\.0\.1/) });
     vi.stubEnv('FAE_BLENDER', path.join(tmp, 'no-such-blender'));
     await expect(ensureGeneratedBodies(spec)).rejects.toThrow(/no Blender .*no-such-blender/s);
+  });
+});
+
+describe('two runs that need the same body: two films that share a character, or a film and `character generate` (W12)', () => {
+  /** a log and what is in it so far */
+  const logged = () => {
+    const f = path.join(tmp, `log-${fs.readdirSync(tmp).length}.jsonl`);
+    const log = new Logger('test', { file: f, quiet: true });
+    return { log, has: (text: RegExp) => fs.existsSync(f) && readLog(f).some((r) => text.test(r.msg)) };
+  };
+  const until = async (done: () => boolean) => {
+    for (const t0 = Date.now(); !done() && Date.now() - t0 < 10_000;) await new Promise((r) => setTimeout(r, 5));
+  };
+  const outcome = (p: Promise<unknown>) =>
+    p.then(
+      () => 'ok',
+      (e: Error) => `failed: ${e.message}`,
+    );
+
+  for (const [name, prepare] of [
+    ['a body made from other sources', () => ensureGeneratedBodies(spec).then(() => fs.writeFileSync(file('source.key'), '0123456789abcdef\n'))],
+    ['a body never generated', async () => {}],
+  ] as const)
+    it(`${name}: one generates it, the other waits and uses it`, async () => {
+      await prepare();
+      const before = blender.runs().length;
+      blender.pause(true);
+      const first = outcome(ensureGeneratedBodies(spec));
+      // its Blender has written the result, and is still running
+      await until(() => blender.runs().length > before && fs.existsSync(file('result.json')));
+      const { log, has } = logged();
+      const second = outcome(ensureGeneratedBodies(spec, log));
+      await until(() => has(/^waiting for another run/) || !fs.existsSync(file('result.json')));
+      blender.pause(false);
+      expect(await Promise.all([first, second])).toEqual(['ok', 'ok']);
+      expect([state(), blender.runs().length - before]).toEqual(['ready', 1]);
+      expect(fs.readdirSync(generatedBodyRef(OPERATOR).dir).sort()).toEqual(['assets.key', 'body.blend', 'report.json', 'request.json', 'result.json', 'source.key']);
+      await log.close();
+    }, 30_000);
+
+  it('the other run may be in another process; cancelling the run that waits ends the wait at once', async () => {
+    const dir = generatedBodyRef(OPERATOR).dir;
+    fs.mkdirSync(dir, { recursive: true });
+    const lock = path.join(dir, DIR_LOCK_FILE);
+    const other = JSON.stringify({ pid: process.ppid, host: os.hostname(), token: '01234567-89ab-cdef-0123-456789abcdef', since: 'test' });
+    fs.writeFileSync(lock, other);
+    const stop = new AbortController();
+    const reason = new Error('cancelled by the test');
+    const { log, has } = logged();
+    const waiting = ensureGeneratedBodies(spec, log, stop.signal).then(
+      () => 'finished',
+      (e: unknown) => e,
+    );
+    await until(() => has(/^waiting for another run/) || blender.runs().length > 0);
+    expect(blender.runs(), 'generated in a directory another process holds').toEqual([]);
+    const at = Date.now();
+    stop.abort(reason);
+    expect(await waiting).toBe(reason);
+    expect(Date.now() - at).toBeLessThan(5_000);
+    expect([blender.runs(), fs.readFileSync(lock, 'utf8')]).toEqual([[], other]);
+    fs.rmSync(lock);
+    await ensureGeneratedBodies(spec);
+    expect([state(), blender.runs().length]).toEqual(['ready', 1]);
+    await log.close();
+  }, 30_000);
+
+  it('a result cut short (a Blender killed while it wrote it, or one writing it now) is no earlier result, not an error', async () => {
+    await ensureGeneratedBodies(spec);
+    // the keys are removed before Blender starts and written after it has ended
+    for (const f of ['source.key', 'assets.key']) fs.rmSync(file(f));
+    fs.writeFileSync(file('result.json'), '{"requestHash": "');
+    expect(inspectGeneratedBody(MEMBER)).toMatchObject({ state: 'to-generate', because: 'no earlier result' });
+    await ensureGeneratedBodies(spec);
+    expect([state(), blender.runs().length]).toEqual(['ready', 2]);
+  });
+
+  it('a run that reads the report while another writes it again reads it whole', async () => {
+    await ensureGeneratedBodies(spec);
+    // a hard link is what a reader that opened the file before has
+    const opened = path.join(tmp, 'opened-report.json');
+    fs.linkSync(file('report.json'), opened);
+    const report = fs.readFileSync(opened, 'utf8');
+    expect((await generateBody(JSON.parse(fs.readFileSync(path.join(paths.root, OPERATOR), 'utf8')), { views: false })).cached).toBe(true);
+    expect(fs.readFileSync(file('report.json'), 'utf8')).not.toBe(report);
+    expect(fs.readFileSync(opened, 'utf8')).toBe(report);
   });
 });
 
