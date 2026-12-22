@@ -70,7 +70,9 @@ from the published method, independent of any other implementation. `SKINNING_VE
 - Every bone matrix is split as D = M · E: E holds everything beyond a rotation and a translation, float32 noise
   included, about the bone's own joint; M is the rigid motion that is blended. A vertex with one influence lands where D
   puts it.
-- The signs are taken against the influence with the largest weight, so the order of the weight slots does not matter.
+- The signs are taken against the influence with the largest weight (of equals, the bone with the lowest index), so the
+  order of the weight slots does not matter.
+- The inverse of a bone matrix is computed from the cross products of its rows and accepts affine matrices only.
 
 **Measured distance from Blender's positions.** All 16 rig exports, the generated and the reference body, six poses each
 (192 poses, 2,568,960 vertex positions): the largest difference of one coordinate, in mm. The third column is Blender's

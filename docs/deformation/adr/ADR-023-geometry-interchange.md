@@ -34,7 +34,8 @@ as the garment engine's `toRenderer` does for garments.
 ## Reasons
 
 - It is exact: the engine's DQS reproduces Blender's preserve-volume positions to within 0.01 mm in every C10 pose
-  (`tests/deformation-c10.test.ts`), and the measure step puts the engine's positions back into Blender's own C10
+  (`tests/deformation-c10.test.ts`; since skinning 2.0.0 on 14 of the 16 rig exports, 0.023 mm at most on the other two,
+  [ADR-016](ADR-016-skinning.md), amendment), and the measure step puts the engine's positions back into Blender's own C10
   measure without any conversion.
 - Absolute positions are valid whatever the renderer's skinning; deltas are not.
 - No new dependency, no format decision taken before the renderer work that would use it.
