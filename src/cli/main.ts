@@ -126,7 +126,9 @@ async function main() {
           Object.entries(m.dependsOn)
             .map(([d, r]) => `${d} ${r}`)
             .join(', ') || '—';
-        const state = st.disabled.includes(m.id) ? 'DISABLED' : m.required ? 'required' : 'optional';
+        // "disabled" switches only the engines whose activation says so (ADR-048); any other name in it is a problem below
+        const off = m.activation?.switch === 'engines-config' && st.disabled.includes(m.id);
+        const state = off ? 'DISABLED' : m.required ? 'required' : 'optional';
         console.log(`${m.id.padEnd(10)} v${m.version.padEnd(7)} contract ${m.contract.padEnd(6)} ${state.padEnd(9)} deps: ${deps}`);
         console.log(`${''.padEnd(10)} ${m.purpose}`);
         // ADR-048: how it is switched, its state now, whether a production consumes it, what opens it
