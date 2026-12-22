@@ -165,18 +165,24 @@ describe('the identity drawer uses the measured foot', () => {
     }
   });
 
-  it('gives a generated body no measurement (the plan uses the procedural foot), and an identity drawn as built one', () => {
+  it('gives a generated body no measurement (the plan uses the procedural foot), in whatever cast order', () => {
     const tb = load('testbeds', 'testbed-generated-body');
-    const two = clone(tb);
-    const s = two.shots[0];
-    // the researcher as built, the operator as a generated body: whatever the order, only the built one is measured
-    s.characters = [
-      { ...s.characters[0], cast: 'operator' },
-      { ...s.characters[0], cast: 'researcher', at: [1, 0, 0] },
-    ] as typeof s.characters;
-    const legsBy = identityLegs(two, s, file);
-    expect(Object.keys(legsBy)).toEqual(file.characters['researcher-hb04']?.metres.foot ? ['researcher-hb04'] : []);
-    expect(legsBy['operator-ops11']).toBeUndefined();
+    const s = tb.shots[0];
+    const ch = (cast: string, x: number) => ({ ...s.characters[0], cast, at: [x, 0, 0] as [number, number, number] });
+    // the researcher as built and the operator as a generated body: only the built one is measured
+    const two = { ...tb, shots: [{ ...s, characters: [ch('operator', 0), ch('researcher', 1)] }] } as ProductionSpec;
+    expect(Object.keys(identityLegs(two, two.shots[0], file))).toEqual(file.characters['researcher-hb04']?.metres.foot ? ['researcher-hb04'] : []);
+    // the plan keys measurements by character id: an id drawn as a generated body in the shot (here a twin of the
+    // researcher with the operator's generated body) gets none, before or after its built namesake
+    const twin = { ...tb.cast.find((m) => m.id === 'operator')!, id: 'twin', character: 'researcher-hb04' };
+    const withTwin = { ...tb, cast: [...tb.cast, twin] } as ProductionSpec;
+    for (const order of [
+      ['twin', 'researcher'],
+      ['researcher', 'twin'],
+    ]) {
+      const spec = { ...withTwin, shots: [{ ...s, characters: order.map((c, i) => ch(c, i)) }] } as ProductionSpec;
+      expect(identityLegs(spec, spec.shots[0], file), order.join(',')).toEqual({});
+    }
   });
 
   it('gives a record of another identity hash no measurement', () => {

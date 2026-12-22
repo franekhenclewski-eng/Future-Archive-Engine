@@ -631,7 +631,8 @@
       "from": "engines/cycles",
       "to": "engines/character",
       "kinds": [
-        "value"
+        "value",
+        "type"
       ]
     },
     {
