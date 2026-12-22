@@ -9,6 +9,7 @@ import { outDir } from '../core/paths.js';
 import { writeFileAtomic } from '../core/atomic-write.js';
 import type { RenderBackendName } from '../core/config.js';
 import type { RenderShotResult } from '../engines/render/host/index.js';
+import type { FootContactSummary } from '../engines/character/index.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
 
 /**
@@ -68,6 +69,8 @@ export interface ShotState {
   fallback?: string;
   /** the kept frames the shot was encoded from (absent: streamed) */
   frameSet?: ShotFrameSet;
+  /** foot contact of the drawn characters as measured when the shot rendered (QC `foot-contact`; the full report is the file it names) */
+  footContact?: FootContactSummary;
 }
 
 export interface PipelineState {

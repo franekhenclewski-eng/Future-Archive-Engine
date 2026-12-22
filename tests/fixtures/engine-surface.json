@@ -38,19 +38,23 @@
       }
     },
     "render": {
-      "contract": "1.5.0",
+      "contract": "1.6.0",
       "entries": {
         "src/engines/render/host/index.ts": [
           "CHROMIUM_ARGS",
+          "FeetSource",
           "OverlapCanary",
           "RenderShotFramesResult",
           "RenderShotResult",
           "RendererFingerprint",
           "RuntimeSession",
+          "ShotFootContact",
           "StillRequest",
           "buildPayload",
           "canaryFrame",
           "ensureRuntimeBuilt",
+          "freshFrames",
+          "measureShotFeet",
           "payloadHashOf",
           "renderShot",
           "renderShotFrames",
@@ -97,25 +101,30 @@
       }
     },
     "character": {
-      "contract": "1.6.0",
+      "contract": "1.7.0",
       "entries": {
         "src/engines/character/index.ts": [
           "AppearanceLightSpec",
           "AppearanceViewSpec",
           "BoardFace",
           "CHARACTER_PRODUCTION_SCHEMA",
+          "CONTACT_METRICS_VERSION",
           "CharacterDef",
           "CharacterPlan",
           "CharacterProductionContract",
           "CharacterRefusal",
           "CinematicIdentityRecord",
+          "ContactReport",
           "ContractInputs",
           "ContractState",
           "DEFAULT_WALK_SPEED",
           "DIGITS",
           "Digit",
           "DigitContact",
+          "FOOT_CONTACT_LIMITS",
           "FootContactResult",
+          "FootContactSample",
+          "FootContactSummary",
           "FootSample",
           "GEAR",
           "GENERATED_HEIGHT_TOLERANCE",
@@ -174,6 +183,7 @@
           "loadLookApprovals",
           "lookApprovalKey",
           "manifest",
+          "measureContact",
           "measureFootContact",
           "nearestFace",
           "planInputs",
@@ -190,6 +200,7 @@
           "seatedShoulder",
           "speedBand",
           "stableJson",
+          "summarizeContact",
           "tabletGrip",
           "withGeneratedBody"
         ]

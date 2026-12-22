@@ -227,16 +227,33 @@ describe.skipIf(!HAS_FFMPEG)('shot render with kept frames (stand-in session)', 
   it('--frames a-b re-renders those frames, compares them with their records and encodes the shot again', async () => {
     const keep = { retain: 'always' as const, capable: capableDraft };
     const base = await renderOneShot(context({ frames: 'png' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog(), keep));
-    // frame 5 now draws differently (a nondeterministic effect): the re-render says so
+    // the same pictures again: only the selected frames render, the others are reused
+    const same = fakeSession(draft.width, draft.height);
+    const ctx = context({ frameRange: { first: 4, last: 6 }, only: [SHOT] });
+    const st = await renderOneShot(ctx, SHOT, same.session, threejs, () => undefined, aux(quietLog(), keep));
+    expect(same.stats.rendered).toEqual([4, 5, 6]);
+    expect(st.frameSet).toMatchObject({ reused: TOTAL - 3, rendered: 3 });
+    expect(events(ID, ctx.runId)).toEqual([]);
+    expect(st.sha256).toBe(base.sha256);
+  }, 120_000);
+
+  it('M4: a selected frame that draws differently makes the whole shot render again from a fresh load, never a splice', async () => {
+    const keep = { retain: 'always' as const, capable: capableDraft };
+    const base = await renderOneShot(context({ frames: 'png' }), SHOT, fakeSession(draft.width, draft.height).session, threejs, () => undefined, aux(quietLog(), keep));
+    // frame 5 now draws differently (a nondeterministic effect): the re-render says so and renders every frame again
     const changed = fakeSession(draft.width, draft.height, (f) => framePng(draft.width, draft.height, f === 5 ? 1000 : f));
     const log = quietLog();
     const warn = vi.spyOn(log, 'warn');
     const ctx = context({ frameRange: { first: 4, last: 6 }, only: [SHOT] });
     const st = await renderOneShot(ctx, SHOT, changed.session, threejs, () => undefined, aux(log, keep));
-    expect(changed.stats.rendered).toEqual([4, 5, 6]);
-    expect(st.frameSet).toMatchObject({ reused: TOTAL - 3, rendered: 3 });
-    expect(warn.mock.calls.map(([msg]) => msg)).toContain('nondeterministic frame S03/f0005');
-    expect(events(ID, ctx.runId)).toEqual([expect.objectContaining({ type: 'frames.nondeterministic', shot: SHOT, frames: [5] })]);
+    const all = Array.from({ length: TOTAL }, (_, f) => f);
+    expect(changed.stats.rendered).toEqual([4, 5, 6, ...all]);
+    expect(changed.stats.loads).toBe(2);
+    expect(st.frameSet).toMatchObject({ reused: 0, rendered: TOTAL });
+    const warned = warn.mock.calls.map(([msg]) => msg);
+    expect(warned).toContain('nondeterministic frame S03/f0005');
+    expect(warned).toContain('nondeterministic shot S03: rendering every frame again from a fresh load');
+    expect(events(ID, ctx.runId)).toEqual([expect.objectContaining({ type: 'frames.nondeterministic', shot: SHOT, frames: [5], rerendered: true })]);
     expect(st.sha256).not.toBe(base.sha256);
   }, 120_000);
 

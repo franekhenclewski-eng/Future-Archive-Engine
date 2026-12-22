@@ -30,7 +30,8 @@ import { prng } from '../../../core/math.js';
 import { lookPost } from '../../../core/look/grade.js';
 import { POST_CONTROLS } from '../library/catalog.js';
 import { sampleFrame, exportSet, type DescribeState } from './describe.js';
-import type { FootSample } from '../../character/foot-contact.js';
+import type { FootContactSample } from '../../character/contact-metrics.js';
+import { footSamplesOf } from './feet.js';
 import type { GripSample } from '../../character/grip-measure.js';
 import { hideFromCamera } from './shadow-plate.js';
 import { renderMatte } from './matte.js';
@@ -423,31 +424,29 @@ function poses(frame: number): Record<string, PoseSnapshot> {
 }
 
 /**
- * Ankle and toe world positions of every character at each of `frames` (procedural rig joints, which also drive the
- * shared identity model), with the root (ground point) — for the foot-contact measurement (src/cli/foot-contact.ts).
+ * Foot-contact samples of every character at each of `frames` (FAE.feet v2, design §2.7): heel, ball and tip of the
+ * drawn foot (the identity model when the character has one, else the procedural rig), the lowest boot vertices, the
+ * leg joints, the ankle target and the plan's phase and active points (render/runtime/feet.ts). Frames may be
+ * fractional (the measurement bisects between frames); the controller is a pure function of time, so any order works.
  */
-function feet(frames: number[]): Record<string, FootSample[]> {
+function feet(frames: number[]): Record<string, FootContactSample[]> {
   if (!current) throw new Error('No shot loaded');
-  const out: Record<string, FootSample[]> = {};
-  const v = new THREE.Vector3();
-  const xyz = (o: THREE.Object3D | undefined): [number, number, number] => {
-    if (!o) throw new Error('character joint missing');
-    o.getWorldPosition(v);
-    return [v.x, v.y, v.z];
-  };
+  const out: Record<string, FootContactSample[]> = {};
+  const rigs: { root: THREE.Object3D; joints: Record<string, THREE.Object3D> }[] = [];
+  current.ctx.scene.traverse((o) => {
+    if (typeof o.userData?.cast !== 'string' || !o.name.startsWith('character:')) return;
+    const joints: Record<string, THREE.Object3D> = {};
+    for (const side of ['L', 'R'])
+      for (const j of ['hip', 'knee', 'ankle', 'toe']) {
+        const n = o.getObjectByName(`${j}${side}`);
+        if (!n) throw new Error('character joint missing');
+        joints[`${j}${side}`] = n;
+      }
+    rigs.push({ root: o, joints });
+  });
   for (const f of frames) {
     step(f / current.fps);
-    current.ctx.scene.traverse((o) => {
-      if (typeof o.userData?.cast !== 'string' || !o.name.startsWith('character:')) return;
-      (out[o.userData.cast] ??= []).push({
-        frame: f,
-        root: xyz(o),
-        heading: o.rotation.y,
-        L: { ankle: xyz(o.getObjectByName('ankleL')), toe: xyz(o.getObjectByName('toeL')) },
-        R: { ankle: xyz(o.getObjectByName('ankleR')), toe: xyz(o.getObjectByName('toeR')) },
-        ...(o.userData.contact ? { expect: { ...o.userData.contact } } : {}),
-      });
-    });
+    for (const s of footSamplesOf(rigs, f, f / current.fps)) (out[s.cast] ??= []).push(s);
   }
   return out;
 }

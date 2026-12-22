@@ -1,18 +1,17 @@
 /**
- * Foot-contact regression: how far planted feet slide in the Three.js character controller, per contact model.
+ * Foot-contact measurement of the Three.js character controller in the browser runtime (locomotion 2.0.0).
  *
- *   npx tsx src/cli/foot-contact.ts [--json out.json]
+ *   npx tsx src/cli/foot-contact.ts [--legacy] [--json out.json] [--case <substring>]
  *
  * Builds one shot per case in memory (testbed-material-parity's lab set, the operator; nothing on disk changes),
- * samples every frame's ankles and toes (runtime FAE.feet) and measures, per foot, slide while the animation expects
- * the foot on the floor (src/engines/character/foot-contact.ts) — with the legacy contact model 1, contact model 2
- * (planted feet, src/engines/character/runtime/contact.ts) and contact model 3 (stance lock, kneel/crouch). Cases: standing, walking, turning in place,
- * forward reach lean (full and partial), backward movement (startle, recoil), interaction (press, operate, examine
- * a held tablet), the full lean at four headings and on a raised floor, crouch and kneel.
+ * samples every frame of the drawn feet (runtime FAE.feet v2), re-samples a fresh reload and sub-frame discontinuity
+ * candidates, and measures the six owner metrics (src/engines/character/contact-metrics.ts; render/host/foot-contact.ts):
+ * stance drift ≤ 5 mm, penetration ≤ 2 mm, stance lift ≤ 3 mm, IK contact error ≤ 5 mm, no discontinuity, no
+ * unexplained lock loss, sequential = fresh. Cases: standing, walking, turning in place, reach leans, backward
+ * movement, interaction, held tablet, crouch, kneel, raised floors, headings and transitions.
  *
- * Prints a table; exit code 1 if contact model 2 lets a foot listed in a case's `planted` (model 3: `planted3`)
- * drift more than DRIFT_LIMIT during expected contact. Model 2 does not change locomotion, so walking and turning
- * are gated only in model 3, which locks each foot through its stance phase (docs/FOOT_CONTACT.md).
+ * `--legacy` also measures each case with the frozen legacy controller (1.0.0, what a pinned production draws), against
+ * its own model-1 clip windows. Prints max / p50 / p99 per metric; exit code 1 if a 2.0.0 case fails a limit.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,11 +19,8 @@ import { parseProductionSpec } from '../core/schema.js';
 import { Logger } from '../core/logger.js';
 import { paths } from '../core/paths.js';
 import { QUALITY } from '../engines/render/index.js';
-import { RuntimeSession, buildPayload, ensureRuntimeBuilt } from '../engines/render/host/index.js';
-import { measureFootContact, type FootContactResult } from '../engines/character/index.js';
-
-/** Largest drift of a planted foot accepted in contact model 2 (m): below what reads on screen at full figure. */
-export const DRIFT_LIMIT = 0.01;
+import { RuntimeSession, buildPayload, ensureRuntimeBuilt, measureShotFeet } from '../engines/render/host/index.js';
+import { FOOT_CONTACT_LIMITS, type ContactReport } from '../engines/character/index.js';
 
 const log = new Logger('foot-contact');
 /** the spec as JSON (validated by parseProductionSpec after the case is put in) */
@@ -130,76 +126,84 @@ const CASES: Case[] = [
   },
 ];
 
-function specFor(c: Case, contact: 1 | 2 | 3) {
+function specFor(c: Case) {
   const raw = structuredClone(base);
   const shot = structuredClone(raw.shots[1]);
   shot.id = 'S01';
   shot.duration = c.duration ?? 3;
   shot.characters = [{ ...(shot.characters[0] as object), at: [AT[0], c.floor ?? 0, AT[2]], rotationY: c.heading ?? 0, holding: c.holding ?? 'none', actions: c.actions }];
   raw.shots = [shot];
-  if (contact > 1) raw.animation = { contact };
   return parseProductionSpec(raw);
 }
 
-const json = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : undefined;
+const arg = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const json = arg('--json');
+const only = arg('--case');
+const modes: Array<'2.0.0' | '1.0.0'> = process.argv.includes('--legacy') ? ['2.0.0', '1.0.0'] : ['2.0.0'];
 await ensureRuntimeBuilt(log);
 const session = await RuntimeSession.open(QUALITY.draft, log);
-const rows: Array<{ case: string; planted: Array<'L' | 'R'>; contact: 1 | 2 | 3; feet: FootContactResult[] }> = [];
+interface Row {
+  case: string;
+  locomotion: '2.0.0' | '1.0.0';
+  report: ContactReport;
+  samples: number;
+  subFrames: number;
+}
+const rows: Row[] = [];
 try {
-  for (const c of CASES) {
-    for (const contact of [1, 2, 3] as const) {
-      const spec = specFor(c, contact);
+  for (const c of CASES.filter((x) => !only || x.name.includes(only)))
+    for (const locomotion of modes) {
+      const spec = specFor(c);
       const shot = spec.shots[0];
-      await session.load(buildPayload(spec, shot, QUALITY.draft, undefined, 'raw'));
-      const frames = Array.from({ length: Math.round(shot.duration * spec.format.fps) }, (_, i) => i);
-      const samples = (await session.feet(frames)).operator;
-      rows.push({ case: c.name, planted: contact === 3 ? (c.planted3 ?? c.planted) : c.planted, contact, feet: measureFootContact(samples, spec.format.fps) });
+      const payload = buildPayload(spec, shot, QUALITY.draft, undefined, 'raw');
+      if (locomotion === '1.0.0') payload.locomotion = { version: '1.0.0', mode: 'legacy', plans: {} };
+      await session.load(payload);
+      const m = await measureShotFeet(session, payload, Math.round(shot.duration * spec.format.fps));
+      rows.push({ case: c.name, locomotion, report: m.report, samples: m.samples, subFrames: m.subFrames });
     }
-  }
 } finally {
   await session.close();
 }
 
-const mm = (m: number) => `${(m * 1000).toFixed(1)}`.padStart(6);
-console.log('\nfoot slide during expected contact (mm: largest drift within a contact; L | R)\n');
-console.log(`${'case'.padEnd(36)} ${'model 1 L/R'.padEnd(15)} ${'model 2 L/R'.padEnd(18)} model 3 L/R`);
+const d = (x: { max: number; p50: number; p99: number; n: number }) => (x.n ? `${x.max.toFixed(2)}/${x.p50.toFixed(2)}/${x.p99.toFixed(2)}` : '-').padEnd(20);
+console.log('\nfoot contact of the drawn feet (mm, max/p50/p99; disc = discontinuities, loss = unexplained lock loss, fresh = sequential vs fresh)\n');
+console.log(`${'case'.padEnd(36)} ${'loco'.padEnd(6)} ${'drift'.padEnd(20)} ${'penetration'.padEnd(20)} ${'lift'.padEnd(20)} ${'IK error'.padEnd(20)} disc loss fresh  verdict`);
 let failed = false;
-for (const c of CASES) {
-  const [a, b, d] = [1, 2, 3].map((m) => rows.find((r) => r.case === c.name && r.contact === m)!);
-  const f = (r: (typeof rows)[number]) => `${mm(r.feet[0].drift)} ${mm(r.feet[1].drift)}`;
-  const over = (r: (typeof rows)[number]) => r.feet.some((x) => r.planted.includes(x.side) && x.drift > DRIFT_LIMIT);
-  const bad2 = over(b);
-  const bad3 = over(d);
-  failed ||= bad2 || bad3;
-  const mark = (p: Array<'L' | 'R'>) => (p.length === 2 ? '*' : p.length ? `*${p.join('')}` : ' ');
-  console.log(`${c.name.padEnd(36)} ${f(a).padEnd(15)} ${(f(b) + ' ' + mark(b.planted)).padEnd(18)} ${f(d)} ${mark(d.planted)}${bad2 ? '  FAIL model 2' : ''}${bad3 ? '  FAIL model 3' : ''}`);
+for (const r of rows) {
+  const x = r.report;
+  if (r.locomotion === '2.0.0' && !x.pass) failed = true;
+  console.log(
+    `${r.case.padEnd(36)} ${r.locomotion.padEnd(6)} ${d(x.drift)} ${d(x.penetration)} ${d(x.lift)} ${d(x.ikError)} ${String(x.discontinuities.length).padStart(4)} ${String(x.lockLoss.unexplained.length).padStart(4)} ${x.freshMismatchMm.toFixed(2).padStart(5)}  ${x.pass ? 'pass' : 'FAIL'}`,
+  );
 }
-console.log(`\n* gated feet (*L / *R: that foot only): each must stay within ${DRIFT_LIMIT * 1000} mm during expected contact in that model`);
-
-// heights and stability during expected contact, against the standing rest heights of the same model (stand case):
-// pen = deepest ankle/toe below rest (penetration), float = highest ankle above rest, bob = largest ankle height
-// range within one contact, jitter = RMS per-frame step (mm)
-const rest = (m: number) => rows.find((r) => r.case === 'stand (idle)' && r.contact === m)!.feet;
-const heights = (r: (typeof rows)[number]) => {
-  const ref = rest(r.contact);
-  return r.feet.map((f, i) => {
-    if (f.lowAnkle === null || f.lowToe === null || f.highAnkle === null) return null;
-    return {
-      pen: Math.max(0, ref[i].lowAnkle! - f.lowAnkle, ref[i].lowToe! - f.lowToe),
-      float: Math.max(0, f.highAnkle - ref[i].highAnkle!),
-      bob: f.bob,
-      jitter: f.jitter,
-    };
-  });
-};
-console.log('\nheights and stability during expected contact (mm, worse foot): pen / float / bob / jitter');
-console.log(`${'case'.padEnd(36)} ${'model 1'.padEnd(26)} ${'model 2'.padEnd(26)} model 3`);
-const worst = (h: ReturnType<typeof heights>) => {
-  const v = h.filter((x): x is NonNullable<typeof x> => !!x);
-  if (!v.length) return 'no contact'.padEnd(26);
-  const k = (key: 'pen' | 'float' | 'bob' | 'jitter') => (Math.max(...v.map((x) => x[key])) * 1000).toFixed(1);
-  return `${k('pen')} / ${k('float')} / ${k('bob')} / ${k('jitter')}`.padEnd(26);
-};
-for (const c of CASES) console.log(`${c.name.padEnd(36)} ${[1, 2, 3].map((m) => worst(heights(rows.find((r) => r.case === c.name && r.contact === m)!))).join(' ')}`);
-if (json) fs.writeFileSync(json, JSON.stringify({ driftLimit: DRIFT_LIMIT, rows: rows.map((r) => ({ ...r, heights: heights(r) })) }, null, 2));
+console.log(
+  `\nlimits: drift ≤ ${FOOT_CONTACT_LIMITS.driftMm} mm, penetration ≤ ${FOOT_CONTACT_LIMITS.penetrationMm} mm, lift ≤ ${FOOT_CONTACT_LIMITS.liftMm} mm, IK error ≤ ${FOOT_CONTACT_LIMITS.ikErrorMm} mm, no discontinuity, no unexplained lock loss`,
+);
+if (json)
+  fs.writeFileSync(
+    json,
+    JSON.stringify(
+      {
+        limits: FOOT_CONTACT_LIMITS,
+        rows: rows.map((r) => ({
+          case: r.case,
+          locomotion: r.locomotion,
+          samples: r.samples,
+          subFrames: r.subFrames,
+          pass: r.report.pass,
+          drift: r.report.drift,
+          penetration: r.report.penetration,
+          lift: r.report.lift,
+          ikError: r.report.ikError,
+          skate: r.report.skate,
+          tilt: r.report.tilt,
+          discontinuities: r.report.discontinuities,
+          unexplainedLockLoss: r.report.lockLoss.unexplained.slice(0, 20),
+          freshMismatchMm: r.report.freshMismatchMm,
+        })),
+      },
+      null,
+      2,
+    ),
+  );
 process.exit(failed ? 1 : 0);

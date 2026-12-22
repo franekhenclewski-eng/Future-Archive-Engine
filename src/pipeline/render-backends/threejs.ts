@@ -5,7 +5,7 @@
  * the shot from the validated set (ADR-037). Moved unchanged from src/pipeline/shot-render.ts.
  */
 import path from 'node:path';
-import { payloadHashOf, renderShot, renderShotFrames, type RendererFingerprint, type RenderShotResult } from '../../engines/render/host/index.js';
+import { payloadHashOf, renderShot, renderShotFrames, type RendererFingerprint } from '../../engines/render/host/index.js';
 import { QUALITY, QUALITY_VERSIONS, profileHash, type QualityName } from '../../engines/render/index.js';
 import { encoderInfo } from '../../lib/media/ffmpeg.js';
 import { encodeShotFromFrames } from '../../lib/media/encode-frames.js';
@@ -27,7 +27,7 @@ import { hashJson } from '../production.js';
 import { RENDER_RETRY } from '../jobs.js';
 import type { RunContext } from '../run-context.js';
 import type { ShotFrameSet } from '../state.js';
-import type { BackendCapabilities, RenderBackend, ShotPlan, ShotRenderRequest } from './types.js';
+import type { BackendCapabilities, BackendRenderOutput, RenderBackend, ShotPlan, ShotRenderRequest } from './types.js';
 
 /** A Three.js shot's plan: nothing but the name, and why it is not the backend the shot asked for (when it is not). */
 export interface ThreeShotPlan extends ShotPlan {
@@ -94,7 +94,7 @@ export function threeFrameSet(a: {
  * what is missing (a partial set resumes only on a resume-capable tier, after the overlap canary; elsewhere it is
  * rendered again from frame 0), validate, encode, verify, then release the frames per `frames.retain`.
  */
-async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: RenderShotResult; frameSet: ShotFrameSet }> {
+async function renderThreeKept(req: ShotRenderRequest): Promise<BackendRenderOutput & { frameSet: ShotFrameSet }> {
   const { ctx, shotId, shot, timing, session, onFrame, policy } = req;
   const { spec, quality, opts, dirs } = ctx;
   const wlog = req.log;
@@ -161,7 +161,7 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
     onFrame,
   });
   if (f.canary && !f.canary.match) req.event({ type: 'frames.seek-nondeterministic', shot: shotId, quality: opts.quality, ...f.canary });
-  if (f.nondeterministic.length) req.event({ type: 'frames.nondeterministic', shot: shotId, backend: 'threejs', frames: f.nondeterministic });
+  if (f.nondeterministic.length) req.event({ type: 'frames.nondeterministic', shot: shotId, backend: 'threejs', frames: f.nondeterministic, rerendered: f.rerendered === true });
   const v = validateSequence(dir, set);
   if (!v.ok) throw new Error(`frames of ${shotId} cannot be encoded: ${describeSequence(v)}`);
   await encodeShotFromFrames({ dir, fps: spec.format.fps, count: set.total, outFile: req.outFile, runId: req.runTag, verify: req.verify });
@@ -180,7 +180,19 @@ async function renderThreeKept(req: ShotRenderRequest): Promise<{ result: Render
     const bytes = releaseFrames(dir, set.key, policy.retain);
     wlog.info('frames released: the shot verified (retain: until-shot-verified)', { shot: shotId, bytes });
   }
-  return { result: { file: req.outFile, frames: set.total, seconds: (Date.now() - t0) / 1000, msPerFrame: f.msPerFrame, diagnostics: f.diagnostics, framing: f.framing }, frameSet };
+  return {
+    result: {
+      file: req.outFile,
+      frames: set.total,
+      seconds: (Date.now() - t0) / 1000,
+      msPerFrame: f.msPerFrame,
+      diagnostics: f.diagnostics,
+      framing: f.framing,
+      ...(f.footContact ? { footContact: f.footContact } : {}),
+    },
+    frameSet,
+    ...(f.footContact ? { record: { footContact: f.footContact } } : {}),
+  };
 }
 
 /**
@@ -235,7 +247,7 @@ export const threejsBackend: RenderBackend<ThreeShotPlan> = Object.freeze<Render
         signal: ctx.signal,
       });
       await req.verify(r.file);
-      return { result: r };
+      return { result: r, ...(r.footContact ? { record: { footContact: r.footContact } } : {}) };
     }
     return renderThreeKept(req);
   },

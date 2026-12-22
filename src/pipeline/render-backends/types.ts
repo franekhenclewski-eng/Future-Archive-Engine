@@ -78,6 +78,7 @@ export interface BackendShotRecord {
   backend?: RenderBackendName;
   fallback?: string;
   cycles?: { identities: Record<string, string>; contactMaxMm?: number | null; warnings: string[] };
+  footContact?: ShotState['footContact'];
 }
 
 /**
