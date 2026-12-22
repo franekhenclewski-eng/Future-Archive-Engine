@@ -151,26 +151,65 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 
 ## Characters and animation
 
-- **ARCHIVE 001–003 keep legacy locomotion 1.0.0 and its foot sliding** until the owner decides to unpin them: a
+- **ARCHIVE 001–003 keep legacy locomotion 1.0.0 and its foot sliding** until the locomotion extension unpins them: a
   planted foot drifts 94–180 mm in their walks and 236–386 mm in their recoil shots; 001 S06 has one-frame ankle jumps
   of up to 281 mm. QC warns about it on every run and does not block
-  ([FOOT_CONTACT.md](FOOT_CONTACT.md#owner-question-unpin-archive-001003)).
-- Locomotion 2.0.0 has no gait for stairs or slopes and no run; the validator refuses them. No action may turn the body
-  toward a target that moves (the dish of the array exterior, the probe of the research platform); looking at it is
-  allowed.
-- A recoil, a crouch or a kneel keeps both feet on their footprints: no plan has a balance step or a kneeling step.
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md#the-extension-run-steps-slopes-archive-unpinned)).
+- Locomotion 2.0.0 has no gait for stairs or slopes and no run yet; the validator refuses them until the extension
+  brings them. No action may turn the body toward a target that moves (the dish of the array exterior, the probe of the
+  research platform); looking at it is allowed.
 - A tight corner sets the speed of the whole leg of a walk: 2 m + 2 m with a 90° corner at 1.42 m/s is walked at 0.89 m/s
   and arrives 1.6 s later. The validator reports the shift.
 - A walk too short to absorb its acceleration arrives later than legacy, up to 0.27 s in the committed testbeds; the
   validator reports it.
-- The feet of generated bodies are not measured on the built mesh; the plan uses the procedural foot for them.
-- Cycles production acting (`acting.py`, `locomotion.walk_upper`) draws the upper body with its own acting library;
-  the root, pelvis and legs follow the shared locomotion plan (scene contract 2.0.0, `legs.py`). A production pinned
-  to legacy locomotion is not rendered by Cycles. Only parity renders draw the whole Three.js pose.
-- Locomotion 2.0.0 heel-off: the plan pitches the foot about the MTP joint, 53–58 mm above the sole plane, so in
-  Cycles the evaluated sole at the toe bend scrubs 2.7–15.4 mm backwards while within 2 mm of the floor (the
-  bone-attached contact points and every P0 metric stay within limits; the toe segment stays planted). The fix is a
-  sole-level bend line in the plan ([engines/cycles.md](engines/cycles.md#locomotion)).
+- A walk that starts more than 110° off the body's heading turns on the spot for 1.9 to 2.9 s first.
+- **Kneeling, crouching and the recoil are drawn by Three.js only;** Cycles refuses these clips. The knee rests on the
+  floor within 1 mm of the drawn trousers, pads or guards. When Cycles gets the kneel, its knee needs its own check:
+  `legs.py` bends the knee in the plane of the rest knee, 6° to 18° off the foot's direction, so the same pelvis height
+  puts the drawn knee 4 to 24 mm higher than in Three.js.
+- Two characters that reach for each other's hands come within 68 mm of where each hand should be, half of them within
+  48 mm (a pointing arm within 1.7°; 160 casts of two or three characters). The two hands have no fixed meeting place, only
+  each other, so six passes do not end exactly; more passes come closer but make the hands jerk when the reach begins.
+  Hands that are out of each other's reach stop where the arms end. For a handshake give both a fixed point.
+- An arm that points is aimed along the line from shoulder to wrist. Its elbow keeps a small bend, so the forearm alone is
+  2 to 5° off that line, also for a target that stands still.
+- The hand can jump when an arm action starts while another one still runs, or when a kneel or an arm action ends: by up to
+  377 mm in one instant in testbed-production-film S04 and S05, 209 mm in ARCHIVE 001 S06. It comes from the arm clips, not
+  from the locomotion plan. The foot-contact check does not look at arms.
+- Bodies are not checked against the set by the validator: legs can pass through a chair or the riser of a higher floor
+  ([FOOT_CONTACT.md](FOOT_CONTACT.md#known-limits)). Its furniture warning (`src/engines/story/furniture.ts`) knows the set and
+  the feet. Legs against furniture, the props of a shot and two characters too close to each other are looked at only by
+  `tests/cast-clear-of-set.test.ts`, for committed productions. Nothing looks at a torso, an arm or a held prop against the
+  set.
+- A foot on a loose cable of the laboratory (1 to 6 cm thick), on the red strip at the observatory's wall or in the thin
+  film of water on the deck of the research platform (4 mm, transparent) is not held against it: they are dressing and
+  water, not floor, and the validator does not warn about them. No committed production that is not pinned puts a foot on a
+  cable.
+- Nobody can press a key of the control room's desks while standing: with the thighs clear of the desk top the hand ends
+  6 cm short. Seat the operator on the stool (testbed-production-film S03).
+- ARCHIVE 002 and 003 stage a second character in an operator's stool, ARCHIVE 001 S03 walks two people through the open
+  leaf of the entrance door, and ARCHIVE 003 S01 and S05 have a leg in a railing and in a desk
+  ([list](FOOT_CONTACT.md#furniture)). They stay as they are while the films are pinned.
+- The station exterior has a floor only on its pad (15 m around the station). Its anchors `center` and `ridge` lie on the
+  terrain outside it, where the table has no height, so no character can stand there until the extension brings slopes.
+- Nothing is drawn behind the entrance doors of the biotech laboratory and the control centre, where characters wait out
+  of the picture; the floor table gives the height of the room there.
+- **The committed measurements follow the character builder by hand.** A change of an identity source, also by a merge,
+  makes them stale; a run with a cinematic body is then refused until `npm run fae -- characters measure` has run in Blender
+  and the file is committed. This is on purpose: CI and every machine must plan on the same feet.
+- **A Cycles shot finished under older foot-contact metrics is measured again only from its kept report.** When
+  `<shot>.report.json` was removed, the shot is rendered again.
+- A selected-frame re-render (`render --shot S --frames a-b`) that draws a frame differently leaves a QC warning
+  (`frames-deterministic`) on the film. It is the sign of an effect that depends on the frames before it.
+- Cycles production acting (`acting.py`, `locomotion.walk_upper`) draws the upper body with its own acting library.
+  The root, the pelvis, the legs and the time an action takes effect (`actionWeight`) follow the shared locomotion
+  plan (scene contract 2.0.0, `legs.py`), also for a seated character. A production pinned to legacy locomotion is not
+  rendered by Cycles. Only parity renders draw the whole Three.js pose.
+- Heel-off at the toe bend: the plan pitches the foot about the MTP joint, 53–58 mm above the sole plane, so the tread
+  just behind the toe line still travels backwards while it lifts: at most 0.8 mm in Blender while within 0.5 mm of the
+  floor and 2.6 mm while within 2 mm (three identities, evaluated mesh; 9.7 and 15.4 mm before the tread was given to the
+  toes), at most 1.43 mm in Three.js. Every P0 metric stays within limits
+  ([engines/cycles.md](engines/cycles.md#locomotion)).
 - Tablet grips: in Three.js, explicit grips are fitted to the drawn hand (Part 3): all fingers touch, nothing
   penetrates, the carry thumb is on the front face. The legacy Three.js grip (no `grip`, ARCHIVE 001–003) is unchanged
   and lets fingers into the board by up to 6 mm. The Cycles `read` grip leaves the little finger 18.6 mm and the palm
@@ -481,8 +520,7 @@ Open items of the packages that brought characters, scenes, continuity and the r
 path. The cross-stage list with owners is
 [architecture/CROSS_STAGE_WEAKNESSES.md](architecture/CROSS_STAGE_WEAKNESSES.md).
 
-- **Blender processes.** The Blender runs outside the shot render (generated-body and identity-asset builds) take no
-  abort signal. On Linux `runBlender`, the one place that starts Blender for work, starts it through util-linux
+- **Blender processes.** On Linux `runBlender`, the one place that starts Blender for work, starts it through util-linux
   `setpriv --pdeathsig KILL` and a shell line that ends when the starting process is already gone, so the kernel kills it
   with the process that started it, also when that dies in the instant of the start (with the production Blender on a
   draft contract, killed later: 1346 ms and one unrecorded frame before, at most 5 ms and none after). Without `setpriv`
@@ -495,10 +533,7 @@ path. The cross-stage list with owners is
   joined its list after that run.
 - **Scenes and shots** ([production/SCENES_AND_SHOTS.md](production/SCENES_AND_SHOTS.md#limitations-stated)): no HDRI
   lighting and no per-object light linking; scenes are grouped by exact equality of the environment's params, and
-  sequences only across cuts; the camera floor fact tests end points only. A character with a generated body, and the
-  plan key, change with `FAE_OUTPUT_DIR`; so do the character contract and shot keys, which name `body.blend` by an
-  absolute path when the output directory is outside the checkout (W24; X19 notes the same for the identity hash of
-  R2g's generated bodies, [production/SCENARIOS.md](production/SCENARIOS.md) §8).
+  sequences only across cuts; the camera floor fact tests end points only.
 - **Level of detail.** Neither renderer has one (`lod-none`): every character is drawn at full detail. The visibility
   plan is computed but not used; the Cycles plan poses a standing proxy; the set and the other characters are not
   occluders; with a level camera, a steep high or low angle gives a farther fitted camera; unfitted samples are listed
@@ -515,9 +550,9 @@ path. The cross-stage list with owners is
   give no verdict until their activation gate is met; an `easeInExpo` dolly gives one rotation-jump finding.
   Gate G-B3 is reported, not enforced.
 - **Characters in production.**
-  - `ensureGeneratedBodies` reuses a body whose files exist; after a change, generate it again with
-    `character generate <spec>` (W12). A geometry change needs a provider version bump, or downstream keys do not see
-    it (W23). An appearance result is reused whatever its generator script says (W20, NEEDS_REPRODUCTION).
+  - A generated body, and every frame drawn with it, is made again after any change of the bytes of its generator's
+    sources (also a comment) or of a MakeHuman file it reads, whether or not the geometry changes. The key of the sources
+    covers the Cycles modules `body_gen.py` imports, `builder.py` among them.
   - Hair and garments of the e2e-01 helmet and hood characters are not at rest (the afro moves up to 4.02 and 3.66 mm
     a frame; the braid at 400 guides in the hood). The hood is a container and its release step is by design. The
     `elMin` jump is open, with no measured effect. In Cycles the belt's vertex count changes on bent frames, the

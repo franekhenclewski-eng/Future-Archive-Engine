@@ -57,6 +57,9 @@ version, never a silent change of `legacy`.
 
 ## B. Foot contact model 3
 
+**Superseded** by locomotion 2.0.0 ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)), which removed the contact
+models; the text below is the decision of its time.
+
 **Technical explanation.** Three.js stance lock for walks and turns, plus held contacts for kneel and crouch, in the
 character controller with IK. Details: docs/FOOT_CONTACT.md.
 

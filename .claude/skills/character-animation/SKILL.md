@@ -203,6 +203,6 @@ spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with
 
 `npx tsx src/cli/lookdev.ts <id> preview S03:0.5 S03:2.5 S03:4.2` — check feet on the floor, no sliding (step
 phase must match travel), arms not intersecting the torso, flashlight beam pointing where the head looks.
-Unit tests in `tests/audio.test.ts` assert that footsteps fall only while walking; `tests/foot-contact.test.ts`
-covers the legacy contact models, `tests/gait-plan.test.ts` the locomotion plan, `tests/contact-metrics.test.ts` the
-foot-contact metrics and `tests/ground.test.ts` the floor data and ground checks.
+Unit tests in `tests/audio.test.ts` assert that footsteps fall only while walking; `tests/gait-plan.test.ts` and
+`tests/gait-transitions.test.ts` cover the locomotion plan, `tests/locomotion-legacy-runtime.test.ts` the pinned legacy walk,
+`tests/contact-metrics.test.ts` and `tests/foot-contact-drawn.test.ts` the foot-contact metrics and `tests/ground.test.ts` the floor data and ground checks.

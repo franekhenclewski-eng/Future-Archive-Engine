@@ -35,7 +35,7 @@ Levels come from `mix` in `src/core/style.ts`:
 | `shot.audio.sfx: [{id, at, gain, duration?}]` | One-shot effects at shot-relative times. |
 | `shot.audio.musicIntensity: 0..1` | Keyframes the music intensity curve (tempo, density, register, riser). |
 | `shot.audio.musicCut: seconds` | Hard music cut (the climax silence); the coda starts after it. |
-| `shot.audio.footsteps: bool` | Footsteps from the walk solver on the set's `footstepSurface`: concrete, snow, tile, metal or gravel. |
+| `shot.audio.footsteps: bool` | Footsteps at the heel strikes of the locomotion plan (`footstepEvents`; the legacy walk solver in a pinned production), on the set's `footstepSurface`: concrete, snow, tile, metal or gravel. |
 | `spec.music.cue / seed` | Which score (below) and its seed. |
 | `shot.narration[].text / spoken / at` | Caption text / text sent to TTS / start time. |
 
@@ -65,7 +65,8 @@ measurably from the others (spectral-centroid tests in `tests/audio-v2.test.ts`)
   - `sea-swell`, `rain-deck`, `control-room-hum`, `biolab-air`, `corridor-machinery`, `dome-interior`,
     `desert-wind`.
 - **Footsteps:** concrete, snow, `footstep-metal`, `footstep-tile`, `footstep-gravel`. They are triggered
-  automatically by the walk solver with per-step variation.
+  automatically by the heel strikes and scuffs of the locomotion plan, turn and balance steps included (a pinned production:
+  by the legacy walk solver), with per-step variation.
 - **Events:**
   - wind gust, static, signal burst/blip, relay click, flashlight click, typing, teleprinter, alarm, device
     charge, impact boom, whiteout ring, sting, sub drop, low whoosh, paper;

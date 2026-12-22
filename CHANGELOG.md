@@ -10,29 +10,128 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ### Locomotion 2.0.0 and the foot-contact check (P0 locomotion)
 
-Stage III Part VI (global stage 4), [ADR-050](docs/production/adr/ADR-050-locomotion-plan.md). Which parts are connected
-to the renderers is in [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md#status).
+Stage III Part VI (global stage 4), [ADR-050](docs/production/adr/ADR-050-locomotion-plan.md). How it works, the measured
+values and what follows in the extension (run gait, steps, slopes, ARCHIVE unpinned) are in
+[docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md).
+
+The plan:
 
 - **One contact-space plan** (`src/engines/character/gait/`, `planShot`): root, footprints, contact windows, foot poses
-  and pelvis of a character in a shot, a pure function of the spec. The validator uses it for every production that is
-  not pinned: speeds outside the walking band, an `end` that cannot be met and a turn toward a moving target are errors;
-  a later arrival is a warning.
+  and pelvis of a character in a shot, a pure function of the spec and of the measured body. The Three.js runtime, the
+  Cycles backend, the footstep audio, the camera that follows a character, the validator and the shot keys read the same
+  plan. The feet no longer slide: the legs are drawn onto planned footprints, not blended from clips.
 - **ARCHIVE 001–003 are pinned to legacy locomotion 1.0.0** (`src/core/locomotion-pin.ts`) and keep its measured foot
-  sliding until the owner decides. Their frames do not change.
-- **New blocking QC check `foot-contact`:** a film fails when a foot is over the owner's limits (drift 5 mm, penetration
-  2 mm, lift 3 mm, IK error 5 mm, no discontinuity, no unexplained lock loss) or when a shot with characters was not
-  measured, not fully measured, or measured with another version of the metrics or for another renderer. For a pinned
-  production it warns and does not block, unless the production was drawn with the plan. `fae approve film` refuses a
-  film with characters whose QC ran before this check existed.
-- **Changed:** locomotion 2.0.0 ignores `animation.contact` (the validator says so; the Three.js controller reads it until
-  it draws the plan); new-production default B is version 2.0.0 and
-  writes nothing; the production plan reports `shots[].animation.locomotion` instead of the contact model; a character
-  contract's `collision.footContact` holds the locomotion label; `fae engines` lists the pin (`character/locomotion`).
+  sliding until the extension unpins them. Their frames do not change.
+- **A walk can change its speed on the way:** `pace: [{ from, speed }]` on a walk action, joined by ramps, without a stop.
+- **The feet answer the acting:** a recoil takes a balance step back and returns, a kneel puts the rear foot on its toes and
+  the knee on the floor, a crouch raises the heels and keeps both ankles within 35°.
+- **Sitting down and getting up are planned.** A `sit` that began or ended inside a shot moved both feet by 0.40 to 0.43 m
+  in one frame. Now both feet stay on their footprints, in both renderers, and a sit that cannot be planned is a
+  validator error that names the fix. Seated feet are planned, held and measured (they were up to 35 mm off in Three.js
+  and 10 mm in the floor in Cycles).
+- **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in
+  one frame), the last turn step pushes off into the walk, and a walk off the body's heading leaves earlier: at once up to
+  60°, after 0.96 s up to 110° (before: 1.9 to 2.9 s).
+- **A swinging foot leaves the floor whatever its pitch.** A step onto or off the toes dragged the toe of the boot along
+  the floor (a kneel 580 to 640 mm); now at most 2.3 mm.
+
+The check:
+
+- **New blocking QC check `foot-contact`** (contact metrics 2.4.0): a film fails when a foot is over the owner's limits (drift
+  5 mm, penetration 2 mm, lift 3 mm, IK error 5 mm, no discontinuity, no unexplained lock loss), when a swinging foot drags
+  over the floor by more than 5 mm, or when a shot with characters was not measured, not fully measured, or measured with
+  another version of the metrics or for another renderer. For a pinned production it warns and does not block, unless
+  the production was drawn with the plan. `fae approve film` refuses a film with characters whose QC ran before this check
+  existed.
+- **It measures the picture.** Vertices of the drawn sole and the drawn ankle are compared with the plan in every frame,
+  in both renderers. A boot drawn beside its leg, slid under a planted skeleton, hidden, transparent, on a layer or in a
+  collection the camera does not see, scaled to nothing or missing is over a limit or "not measured", which fails; so are a
+  knee that points another way than the measured leg allows (5°), a thigh or shin of another length (5 mm), a hip off its
+  plan (5 mm), a missing frame, and a foot outside the floor of the set.
+- **Every rendered shot with characters is measured** (`qc/foot-contact/<quality>/<shot>.json`), a cached one without a
+  current record again without rendering it. A measurement that fails is tried once more, an abort stops it, and a finished
+  render is never lost to it. A Cycles shot is measured from the evaluated scene of its render and again from its kept
+  report when the metrics change.
+- `src/cli/foot-contact.ts` measures 29 staged cases, or the shots of a production (`--project`, `--shot`), with the
+  procedural rig, the identity models or in Blender (`--backend cycles`), against the same limits.
+
+One measured foot, one floor:
+
+- **One measured foot for every reader.** `planShot` loads the measurements itself; before, audio, validator and shot key
+  planned 10 of 96 walks of the measured characters with other steps than the picture (up to one step and 0.34 s in arrival).
+  The plan reads the record of the build that is drawn; a foot of another build is `estimated`, reported by the validator
+  and refused before a render. `fae characters check` lists every stale record, why, and what to run.
+- **Generated bodies are measured** too; they walked on the procedural foot, with the sole up to 23 mm in the floor. The new
+  stage `bodies` (between `preflight` and `runtime`, only for a cast with a generated body) makes and measures the body
+  first; the spec and the preflight are then checked again, so a first run cannot draw what the second refuses.
+- **The ball of the boot no longer slides in heel-off** (up to 9.7 mm before, at most 0.8 mm now): the tread behind the toe
+  line follows the planted toes (`costume.py`; the identity assets change). A kneeling knee rests on what is drawn on it, at
+  -0.1 to +0.8 mm for every library character and the five identity models (before: 5.5 mm over the floor to 20 mm in it).
+- **The floor table has every level the sets draw**, and `tests/floor-parity.test.ts` compares it with rays cast on every
+  set (2 mm).
+- **Paint has no height.** The road and its line, the service track, the deck lines and the drop zone of the platform, the
+  corridor's lines, the biotech laboratory's line and the corridor behind the laboratory's door were drawn 1 to 15 mm over
+  the floor and the corridor's grating 31 mm, so a walk across them was refused or sank into them. They are cut into the
+  floor now, in both renderers. ARCHIVE 001–003, pinned to legacy, draw the same bytes as before. Sets array-exterior,
+  biotech-lab, service-corridor and research-platform 1.1.0.
+- **Nobody stands in the furniture.** The guard of testbed-hybrid-control S01 stood in the star of an operator's stool, where
+  the story generator put every second operator. The floor table has the outlines of what stands on the floor, `fae validate`
+  warns about a foot in one, the generator stages clear of them, and a test looks at the feet and legs of every committed
+  production that is not pinned, and at the room between two characters. The guard moved, and the operators of
+  testbed-production-film S01–S04 and testbed-hybrid-control S03, whose thighs were 7 cm in the desk top, sit on their stool.
+
+Changed and fixed besides:
+
+- **The validator refuses what no feet can carry:** a speed outside the walking band, an `end` that cannot be met, a turn
+  toward a moving target, a walk over a change of level, a kneel or crouch that overlaps another one or a walk, a recoil that
+  begins during a kneel, a kneel shorter than its step back and up again. A later arrival and a balance step without a floor
+  are warnings.
+- **Changed:** locomotion 2.0.0 ignores `animation.contact` (the validator says so); new-production default B is version 2.0.0
+  and writes nothing; the production plan reports `shots[].animation.locomotion` instead of the contact model, and its scene
+  keys follow the locomotion version in its place (`v: 3`); a character contract's `collision.footContact` holds the locomotion
+  label; `fae engines` lists the pin (`character/locomotion`).
 - **Fixed:** the validator accepted `@` names the runtime does not know (`@crate1`) and refused two it does
-  (`@<cast>.handL`, `@<cast>.prop`); a walk on stairs or a slope validated although no gait climbs them; the `point` and
-  `examine` clips depended on the frame rendered before.
+  (`@<cast>.handL`, `@<cast>.prop`); a walk on stairs or a slope validated although no gait climbs them; `point`,
+  `examine` and everything aimed at another character read the pose of the frame rendered before (up to 1.05 m off after a
+  jump in time); the arms swung with the leg of their own side; `look`, `point`, `press` and `reach` during a walk were skipped
+  in Cycles; two members of the cast that are one character with two bodies shared their legs; the record of a frame that
+  differed when it was drawn again was lost when the encode then failed.
+- **Removed:** contact models 2 and 3 of the Three.js runtime and the joint measurement of model 1
+  (`measureFootContact` of the character engine): the contact metrics replace them. Character contract
+  2.0.0.
+- `planShot` keeps its last 64 plans by the hash of their inputs, and the idle sway of a character is sampled once per film:
+  the 39 testbed shots with characters are planned again in 0.7 s instead of 2.2 s
+  ([PERFORMANCE.md](docs/PERFORMANCE.md#the-locomotion-plan-of-a-shot)), and a generated story in about half the time.
 - Motion QC measures planted feet with the same primitives as the production check; its numbers do not change.
-- Engine versions: character 2.10.0 (contract 1.7.0), render 2.7.0 (1.5.0), story 2.7.0, qc 2.6.0 (1.4.0), motion 0.3.0.
+- Every shot key changes once, so cached shots are drawn again: the plan is part of the key, and for ARCHIVE 001–003 the
+  constant name of the pinned locomotion only (their pictures are the same).
+- Engine versions: character 3.0.0 (contract 2.0.0), render 2.7.0 (1.6.0), cycles 0.9.0 (1.2.0; scene contract 2.0.0),
+  story 2.7.0 (1.1.0), audio 2.1.0 (1.1.0), qc 2.6.0 (1.4.0), motion 0.3.0 (1.0.0).
+
+### Part VI close-out: generated bodies and their keys
+
+- **A production no longer uses an outdated generated body** (W12). A body is used only by the generator's own rule: the
+  same request, generator version, Blender, generator sources and asset files. Any other is generated again, and the log
+  and the preflight say why. Before, two existing files were enough. Two runs that need the same body at once (two films
+  that share a character) take turns: one generates it, the other uses it. Before, one of them failed.
+- **The files a body is built from are part of its key** (W21, W22): the MakeHuman files the request reads and the version
+  of the MPFB add-on (`assets.key`).
+- **What is made from a body follows it** (W23). The drawn character names the generator with the keys of its sources and
+  assets, so the identity model, the Blender build cache and the shots are made again with the body. The shot keys of
+  `testbed-generated-body` S02 and S03 change once; no other key does, and none of ARCHIVE 001–003.
+- **No key depends on where the output directory is** (W24). A generated body is recorded under `output/`, and Blender
+  gets `FAE_OUTPUT_DIR`.
+- **An appearance is built again after an edit of its generator** (W20).
+- **Cancelling a run stops the Blender that prepares characters** (W28), at once instead of after up to 30 minutes, and a
+  build stopped while it writes to the build cache no longer leaves its temporary file there for good: the next build that
+  writes to the cache removes it.
+- **Two runs that need the same identity model both get it.** Before, one of them could draw its character procedurally,
+  with only a warning, because the other was building the model.
+- New content keys use the strict canonical encoding, and a test keeps it so (W19). No recorded key changed.
+- The shape, socket and size of an equipment part are in the geometry layer of an appearance (C-24 item 16); appearance
+  0.5.1. Request hashes and look approval keys of appearances change once; no look is approved, and what is built is the same.
+- After this change every generated body, identity model and Cycles shot is made once more: `builder.py` and the generator's
+  inputs changed. The committed measurements are taken again for the same reason.
 
 ### Part VI close-out: records, versions and clean-up
 

@@ -14,7 +14,7 @@ selection).
  projects/<id>/project.json   ──▶   src/core/look/*  (id@version)   ──▶   Three.js runtime (src/engines/render/runtime)
    shot.look, lighting.intent        lighting rigs, PBR presets,            │ describe.ts
    shot.render.backend               atmosphere, camera, grade,             ▼
-   animation.contact, grip           falloff models                       scene contract (src/core/scene-contract.ts, 2.0.0)
+   grip                              falloff models                       scene contract (src/core/scene-contract.ts, 2.0.0)
                                     src/core/style.ts (tokens)              │ render_contract.py (adapter)
                                     config/render.json (profiles)           ▼
                                                                          Cycles (Blender 5.0)
@@ -32,8 +32,8 @@ selection).
 | Explicit renderer overrides | `shot.render.backend` (opt-in, feature flag `cycles.enabled` / `FAE_CYCLES`). A refusal or fallback is logged and shown in QC (`render-backends`). Look fields that only one renderer reads say so (`ambientOcclusion`: Three.js only; `probeCap`: Cycles input only). | met |
 | Colour contract | [COLOR_MANAGEMENT.md](COLOR_MANAGEMENT.md): working space, view transform per look, the shared grade stage (the same math on Cycles frames as in Three.js), `readRgb` semantics, delivery pipelines (`legacy`, `bt709@1.0.0`). | met |
 | Reproducible shot configs | Shot cache key `visualShotKey` (everything that changes pixels). Cycles key: adapter source hash, pinned assets, profile, Blender version. Build cache for the Blender scene build. Benchmark metadata (commit, machine, versions) in every report. | met, with one known non-reproducibility: a fresh Blender build differs in face order (the build cache makes runs reproducible: [PERFORMANCE.md](PERFORMANCE.md)) |
-| Dependency-aware cache invalidation | Three.js: runtime bundle hash, spec fields that reach pixels, cast, contact model, quality tier version (Part 4). Cycles: plus adapter sources, asset pins, profile and Blender major.minor. Each of these is tested to change the key, and spec-only fields (narration, captions) to leave it unchanged. | met |
-| Separation of intent from implementation | The spec states intent: look references, `lighting.intent`, `grip`, `animation.contact`, `render.backend`. The renderers implement it. A creative change is a spec change, never a code default (every new field is optional with no default). | met |
+| Dependency-aware cache invalidation | Three.js: runtime bundle hash, spec fields that reach pixels, cast, the locomotion version and plan, quality tier version (Part 4). Cycles: plus adapter sources, asset pins, profile and Blender major.minor. Each of these is tested to change the key, and spec-only fields (narration, captions) to leave it unchanged. | met |
+| Separation of intent from implementation | The spec states intent: look references, `lighting.intent`, `grip`, `render.backend`. The renderers implement it. A creative change is a spec change, never a code default (every new field is optional with no default). | met |
 | Per-shot renderer selection | `shot.render.backend: "cycles"`. Unsupported features fall back to Three.js with the reason recorded (`cyclesCandidates`). | met |
 
 ## Gaps (measured, documented, not hidden)

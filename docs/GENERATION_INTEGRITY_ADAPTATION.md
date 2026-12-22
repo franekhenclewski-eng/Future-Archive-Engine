@@ -54,7 +54,7 @@ mechanical and is listed in the roadmap; the information is already there.
 
 ### Scene integrity
 
-- **Ground contact:** local ground-height validation and the foot contact models (internal Stage 1).
+- **Ground contact:** local ground-height validation and the floor table of the sets, compared with the drawn ground ([FOOT_CONTACT.md](FOOT_CONTACT.md)).
 - **Shot QC:** classifies frame defects (hard failure, measurable anomaly, artistic, intentional) and changes nothing.
 - **Renderer parity:** checks between Three.js and Cycles (internal Stage 1).
 - **Not checked:** character–set collision and prop placement against set geometry.
@@ -73,7 +73,8 @@ mechanical and is listed in the roadmap; the information is already there.
 
 ### Animation integrity
 
-- **Foot contact:** model 3, with stance lock, turn steps and slide measurement.
+- **Foot contact:** the feet stand on planned footprints and the drawn feet of every shot are measured; a film over a limit
+  fails QC ([FOOT_CONTACT.md](FOOT_CONTACT.md)).
 - **Reach and posture:** reach validation by pose; the seated and lean poses.
 - **Posture:** kept separate from anatomy ([character-system/POSTURE_SYSTEM.md](character-system/POSTURE_SYSTEM.md)).
 - **Generated bodies:** motion for them and grasp approach and release are not built (global stage 4).
