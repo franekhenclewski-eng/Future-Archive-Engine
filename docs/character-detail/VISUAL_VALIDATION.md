@@ -1067,10 +1067,11 @@ the 1.8.0 row. For the turn `detail_views.py` 1.8.0 turns the head bone on the n
 lies on them as in the simulation.
 
 - *Head turn* (frames 20, 29, 36, 40, 49 from the front, 36, 40, 49 from the back). The hair turns with the head and is
-  drawn over the right shoulder of the figure into one lock that hangs on the chest. At frame 29 that lock is longer and more frayed
-  with 1.7.0 (it reaches the ring of the print) than with 1.8.0. At frame 36 it still hangs lower with 1.7.0 and shortens until
-  frame 49; with 1.8.0 it is already close to where it ends. From frame 40 to 49 the two rows change equally little (155
-  pixels of 102 400 by more than 24 levels, in both).
+  drawn over the figure's right shoulder into one lock that hangs on the chest. At frame 29 that lock is frayed in both
+  rows; with 1.7.0 it is torn into pieces and runs out of the picture, with 1.8.0 it is shorter and ends beside the ring
+  of the print. With 1.7.0 it hangs lower at frame 36, is shortest at frame 40 and a little longer again at frame 49; with
+  1.8.0 frames 36, 40 and 49 look the same. Between frames 40 and 49 the two rows change equally little (155 pixels of
+  102 400 by more than 24 levels, in both), and from the back the rows can hardly be told apart.
 - *Hood* (frames 14, 39, then the release at frame 40, 41, 43, 46, 59, from behind). With 1.7.0 the picture changes at once at
   frame 40: the strand pattern at the crown is gone, the sheen moves, and strands splay at the shoulder, and it comes back
   by frame 46. With 1.8.0 frames 39, 40 and 41 look the same (42 and 53 pixels change by more than 24 levels from frame to
