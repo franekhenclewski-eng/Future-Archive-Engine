@@ -687,6 +687,12 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
       ['no schedule of the cast member', measureFootContact({ samples: still, schedules: {}, floor: flat, fps: FPS }), /^c: no contact schedule/],
       ['an empty schedule', measure(still, { cast: 'c', version: '2.0.0', windows: [] }), /c\.L: no stance window/],
       ['no window of one foot', measure(still, { cast: 'c', version: '2.0.0', windows: [win('L', 0, 1, 'stand')] }), /c\.R: no stance window/],
+      ['frames of another time', measureOwn(still.map((s) => ({ ...s, t: Math.max(0, s.t - 1 / FPS) }))), /^c: drawn at another time than that of the frame in frames 1–30 \(30 frames\)$/],
+      [
+        'other sole vertices than the plan follows',
+        measure(samples(30, (side, _t, f) => (side === 'L' ? { ...f, sole: { ...f.sole!, heel: f.sole!.heel.slice(0, 1) } } : f)), standAll(), { reference: still }), // prettier-ignore
+        /^c\.L: no drawn vertices of the sole of the measured boot in frames 0–30/,
+      ],
       ['frames past the schedule', measure(still, standAll(0.5)), /c\.L: frames outside the contact schedule: 16–30 \(15 frames\)/],
       ['a planned body without IK targets', measure(samples(30, (_s, _t, f) => ({ ...f, ankleTarget: null }))), /no IK target or planned point/],
       ['a frame that was not sampled', measure(still.filter((s) => s.frame !== 7)), /no samples of frames 7 /],

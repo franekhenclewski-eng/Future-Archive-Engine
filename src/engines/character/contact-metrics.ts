@@ -587,12 +587,13 @@ function travelAt(a: FootSampleSide, b: FootSampleSide, low: V3): number {
   return Math.hypot(now[k][0] - was[k][0], now[k][2] - was[k][2]) * 1000;
 }
 
-/** The parts of a foot that no drawn vertex shows. */
-function undrawn(f: FootSampleSide): string[] {
+/** The parts of a foot that no drawn vertex shows, or not the vertices that the plan has there (`boot`). */
+function undrawn(f: FootSampleSide, boot?: SolePoints | null): string[] {
   const out: string[] = [];
   if (!f.regionMin.heel || !f.sole?.heel.length || !f.sole.foot.length) out.push('heel');
   if (!f.regionMin.ball || !f.edges) out.push('ball');
   if (!f.regionMin.toe || !f.sole?.toe.length) out.push('toe');
+  if (boot && !out.length && (['heel', 'foot', 'toe'] as const).some((g) => f.sole![g].length !== boot[g].length)) out.push('sole of the measured boot');
   return out;
 }
 
@@ -698,6 +699,9 @@ export function measureFootContact(input: MeasureInput): ContactReport {
     }
     const broken = frames.filter((s) => !finite(s.root) || !Number.isFinite(s.heading)).map((s) => s.frame);
     if (broken.length) unmeasured.push(`${cast}: root or heading is not finite in frames ${frameList(broken)}`);
+    // the plan is read at the time of the sample: a picture of another time would agree with it
+    const elsewhen = frames.filter((s) => !(Math.abs(s.t - s.frame / input.fps) < 1e-6)).map((s) => s.frame);
+    if (elsewhen.length) unmeasured.push(`${cast}: drawn at another time than that of the frame in frames ${frameList(elsewhen)}`);
 
     for (const side of ['L', 'R'] as const) {
       const ws = sideWindows(schedule?.windows ?? [], side);
@@ -727,7 +731,9 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           infinite.push(s.frame);
           continue;
         }
-        for (const part of undrawn(f)) (missingParts.get(part) ?? missingParts.set(part, []).get(part)!).push(s.frame);
+        const want = wanted(s)?.feet[side];
+        const boot = planned && !planned.drawers[s.drawer].foot.sole ? null : want?.sole;
+        for (const part of undrawn(f, boot)) (missingParts.get(part) ?? missingParts.set(part, []).get(part)!).push(s.frame);
         // penetration: the foot point that is deepest under the floor below it, every frame
         const heights = points.map((p) => input.floor(p[0], p[2]));
         if (heights.includes(null)) {
@@ -750,8 +756,6 @@ export function measureFootContact(input: MeasureInput): ContactReport {
         if (ankleMm !== null) ankleErr.push({ v: ankleMm, cast, side, frame: s.frame, t: s.t, point: 'ankle' });
         // a planned body has a target in every frame, also of a swinging foot: without one its steps are not checked
         else if (s.locomotion !== '1.0.0') noPlan.push(s.frame);
-        const want = wanted(s)?.feet[side];
-        const boot = planned && !planned.drawers[s.drawer].foot.sole ? null : want?.sole;
         const offSole = (group: keyof SolePoints, i: number): number => (boot?.[group][i] ? d3(f.sole![group][i], boot[group][i]) * 1000 : 0);
         if (want) {
           // the whole boot and the ankle in it, in a stance and in a swing
