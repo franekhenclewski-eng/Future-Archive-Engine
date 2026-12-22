@@ -27,6 +27,9 @@ interface BlenderPose {
 }
 
 describe.skipIf(!first)('deformation engine on a real rig export', () => {
+  // 0.01 mm holds on the body read here (bench-01-athletic-tall: 0.0078 mm) and on 13 of the 15 others, not on
+  // e2e-02-tall-heavy (0.0227 mm) and testbed-security-heavy (0.0121 mm). There Blender's own two results differ by as
+  // much on vertices with one influence: tests/deformation-skinning.test.ts, last describe, and ADR-016.
   it('dual quaternion skinning reproduces Blender within 0.01 mm in every pose', () => {
     const ex = load();
     const prepared = prepareBody(bodyFromExport(ex));
@@ -35,7 +38,7 @@ describe.skipIf(!first)('deformation engine on a real rig export', () => {
       const { skinned } = skinPose(prepared, config, pose.boneMatrices);
       let worst = 0;
       for (let i = 0; i < skinned.length; i++) worst = Math.max(worst, Math.abs(skinned[i] - pose.blenderDqs[i]));
-      expect(worst, name).toBeLessThan(1e-5);
+      expect(worst, `${first} ${name}`).toBeLessThan(1e-5);
     }
   });
 

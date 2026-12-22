@@ -594,7 +594,7 @@ item. Classes are those of CLAUDE.md ("Graphify findings"). Rows CF1–CF13 are 
 | # | Finding | Class | Evidence | Production reach | Owner, or what settles it |
 |---|---|---|---|---|---|
 | CF1 | H1: the default corrective stack is not temporally stable on real animation (4 of 4 probed steps FAIL; S4n1 PASS) | STILL_OPEN, isolated | CHARACTER_CARRYOVER.md §1; the full e2e-01 track identical to the committed one | none: `PRODUCTION_STAGES_USE_DEFORMATION` is `false` | deformation engine; reported as "isolated and documented", never as passed |
-| CF2 | C5: 90 of 91 garment checks (e2e-02 `sit` 2.07 → 2.42 %) | STILL_OPEN | CHARACTER_CARRYOVER.md §2 | none (`PRODUCTION_STAGES_USE_GARMENT_PHYSICS`) | garment engine |
+| CF2 | C5: 90 of 91 garment checks (e2e-02 `sit` 2.07 → 2.42 %); 89 of 91 since skinning 2.0.0 (e2e-03 `reach` 2.25 %, one vertex over the limit) | STILL_OPEN | CHARACTER_CARRYOVER.md §2; [PART2_INTEGRATION.md](../deformation/PART2_INTEGRATION.md), "Skinning 2.0.0" | none (`PRODUCTION_STAGES_USE_GARMENT_PHYSICS`) | garment engine |
 | CF3 | Braid and afro not at rest: the afro in the e2e-01 helmet (4.02 mm at frame 104) and hood (3.66 mm at 400 guides); the braid at 400 guides in the hood | STILL_OPEN | CHARACTER_CARRYOVER.md §4 | none (`PRODUCTION_STAGES_USE_CHARACTER_DETAIL`) | character-detail engine |
 | CF4 | The hood is a container; its release step on hood down | STILL_OPEN, by design | CHARACTER_CARRYOVER.md §5 | none | a hood garment and the character-detail gate |
 | CF5 | Human visual acceptance of the character detail | STILL_OPEN | CHARACTER_CARRYOVER.md §6 | none | the owner |

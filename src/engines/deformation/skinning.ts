@@ -1,18 +1,23 @@
 /**
  * Skeletal skinning (Stage III Part III, global stage 4): linear blend (LBS), dual quaternion (DQS) and a per-vertex
- * blend of the two (hybrid). Pure and renderer-independent.
+ * blend of the two (hybrid). Pure and renderer-independent. The measured distance from Blender's positions is in
+ * docs/deformation/adr/ADR-016-skinning.md.
  *
- * Both reproduce Blender's armature modifier (`armature_deform.cc`) for a rig posed by rotation and translation only:
- * - LBS: x' = x + Σ wᵢ (Dᵢ x − x) / Σ wᵢ, over the bones with wᵢ > 0; a vertex whose weights sum to 1e-4 or less is
- *   not moved (Blender's `contrib > 0.0001`).
- * - DQS ("preserve volume"): each deform matrix Dᵢ = poseᵢ · restᵢ⁻¹ becomes a unit dual quaternion; they are summed
- *   with weights in the vertex's weight order, a quaternion whose dot product with the running sum is negative entering
- *   with the opposite sign (`add_weighted_dq_dq`), and the sum is normalised and applied (`mul_v3m3_dq`).
+ * Common to every function: bone matrices come from float32 data, so a bone meant to be a rotation and a translation
+ * is orthonormal only to about 1e-5; a rig may also pose a bone with a scale or a shear. The weights of a vertex need
+ * not sum to one; unused slots (index −1) and weights that are not positive are ignored. A vertex whose used weights
+ * sum to 1e-4 or less has no meaningful influence and stays at its bind position. Results are deterministic and the
+ * inputs are not changed (tests/deformation-skinning.test.ts, item by item).
  *
- * Bone scale and float32 shear take Blender's scale path (see boneDualQuaternions): the residual moves the vertex
- * itself and is then dropped, so DQS output equals Blender's to float precision, scaled bones included.
+ * Published methods:
+ * - Linear blend skinning, v' = Σ wᵢ Dᵢ v: the standard method, as stated in section 2 of [K].
+ * - Dual quaternion skinning, [K]: L. Kavan, S. Collins, J. Žára, C. O'Sullivan, "Geometric Skinning with Approximate
+ *   Dual Quaternion Blending", ACM Transactions on Graphics 27(4), 2008. Blend: equation 11; signs: section 4.1;
+ *   normalisation and point transform: section 4, lemma 4; scale and shear in a first, linear phase: section 4.2.
+ * - The rigid part of a bone: polar decomposition, which [K] section 4.2 names for matrices without a joint hierarchy
+ *   (Shoemake & Duff 1992), computed as an eigenvector (see `nearestRotationQuat`).
  */
-import { invert4, mat4FromQuat, mul4, orthogonalizeKeepY, quatFromMat4Blender, type Mat4 } from './math.js';
+import { invert4, mul4, nearestRotationQuat, rotation3FromQuat, transformPoint, type Mat4 } from './math.js';
 
 export const SKINNING_MODES = ['linear', 'dual-quaternion', 'hybrid'] as const;
 export type SkinningMode = (typeof SKINNING_MODES)[number];
@@ -46,261 +51,232 @@ export function deformMatrices(rig: SkinRig, pose: ArrayLike<number>): Float64Ar
   return out;
 }
 
-/** Linear blend skinning of `positions` (armature space, 3 per vertex). */
+/** A vertex whose used weights sum to this or less has no meaningful influence: it stays where it is. */
+const MIN_TOTAL_WEIGHT = 1e-4;
+
+/** The used influences of one vertex: `count` entries of `bone` and `weight`, the weights scaled to sum to one. */
+interface Influences {
+  count: number;
+  bone: Int32Array;
+  weight: Float64Array;
+  /** the entry with the largest weight (the first of equals) */
+  dominant: number;
+}
+
+function newInfluences(stride: number): Influences {
+  return { count: 0, bone: new Int32Array(stride), weight: new Float64Array(stride), dominant: 0 };
+}
+
+/**
+ * Read the influences of vertex `v`. This is the only place that decides what counts: slots without a bone and weights
+ * that are not positive (NaN included) are skipped, and `count` is 0 for a vertex without a meaningful influence.
+ */
+function readInfluences(w: SkinWeights, v: number, boneCount: number, into: Influences): void {
+  let n = 0;
+  let total = 0;
+  into.dominant = 0;
+  for (let slot = v * w.stride, end = slot + w.stride; slot < end; slot++) {
+    const bone = w.index[slot];
+    const weight = w.value[slot];
+    if (bone < 0 || !(weight > 0)) continue;
+    if (bone >= boneCount) throw new Error(`skinning: vertex ${v} refers to bone ${bone} of ${boneCount}`);
+    into.bone[n] = bone;
+    into.weight[n] = weight;
+    if (weight > into.weight[into.dominant]) into.dominant = n;
+    total += weight;
+    n++;
+  }
+  into.count = total > MIN_TOTAL_WEIGHT ? n : 0;
+  for (let i = 0; i < into.count; i++) into.weight[i] /= total;
+}
+
+function checkWeights(w: SkinWeights, vertexCount: number): void {
+  const slots = vertexCount * w.stride;
+  if (!Number.isInteger(vertexCount)) throw new Error('skinning: positions must hold 3 numbers per vertex');
+  if (w.index.length < slots || w.value.length < slots) throw new Error(`skinning: weights for fewer than ${vertexCount} vertices`);
+}
+
+/** Linear blend skinning of `positions` (armature space, 3 per vertex): v' = Σ wᵢ Dᵢ v / Σ wᵢ. */
 export function skinLinear(positions: ArrayLike<number>, w: SkinWeights, D: Float64Array): Float64Array {
-  const nv = positions.length / 3;
-  const out = new Float64Array(positions.length);
-  for (let v = 0; v < nv; v++) {
-    const x = positions[v * 3],
-      y = positions[v * 3 + 1],
-      z = positions[v * 3 + 2];
-    let ax = 0,
-      ay = 0,
-      az = 0,
-      sum = 0;
-    for (let k = 0; k < w.stride; k++) {
-      const b = w.index[v * w.stride + k];
-      const wt = w.value[v * w.stride + k];
-      if (b < 0 || !(wt > 0)) continue;
-      const m = b * 16;
-      ax += wt * (D[m] * x + D[m + 1] * y + D[m + 2] * z + D[m + 3] - x);
-      ay += wt * (D[m + 4] * x + D[m + 5] * y + D[m + 6] * z + D[m + 7] - y);
-      az += wt * (D[m + 8] * x + D[m + 9] * y + D[m + 10] * z + D[m + 11] - z);
-      sum += wt;
-    }
-    if (sum > 1e-4) {
-      out[v * 3] = x + ax / sum;
-      out[v * 3 + 1] = y + ay / sum;
-      out[v * 3 + 2] = z + az / sum;
-    } else {
-      out[v * 3] = x;
-      out[v * 3 + 1] = y;
-      out[v * 3 + 2] = z;
-    }
+  const out = Float64Array.from(positions);
+  const vertexCount = positions.length / 3;
+  checkWeights(w, vertexCount);
+  const inf = newInfluences(w.stride);
+  for (let v = 0; v < vertexCount; v++) {
+    readInfluences(w, v, D.length / 16, inf);
+    if (inf.count > 0) blendAffine(D, 16, inf, positions, v * 3, out);
   }
   return out;
 }
 
+/** out = Σ wᵢ Mᵢ x for the point x at `at`, where Mᵢ is the 3×4 at the start of each `size` numbers of `matrices`. */
+function blendAffine(matrices: Float64Array, size: number, inf: Influences, x: ArrayLike<number>, at: number, out: Float64Array, o = at): void {
+  const px = x[at];
+  const py = x[at + 1];
+  const pz = x[at + 2];
+  let sx = 0;
+  let sy = 0;
+  let sz = 0;
+  for (let i = 0; i < inf.count; i++) {
+    const m = inf.bone[i] * size;
+    const weight = inf.weight[i];
+    sx += weight * (matrices[m] * px + matrices[m + 1] * py + matrices[m + 2] * pz + matrices[m + 3]);
+    sy += weight * (matrices[m + 4] * px + matrices[m + 5] * py + matrices[m + 6] * pz + matrices[m + 7]);
+    sz += weight * (matrices[m + 8] * px + matrices[m + 9] * py + matrices[m + 10] * pz + matrices[m + 11]);
+  }
+  out[o] = sx;
+  out[o + 1] = sy;
+  out[o + 2] = sz;
+}
+
 /**
- * Per-bone dual quaternions as Blender's armature modifier builds them (`mat4_to_dquat`), 8 numbers per bone (real
- * [w, x, y, z] then dual [w, x, y, z]), plus the residual "scale" matrix of bones that take Blender's scale path.
- *
- * Blender takes the scale path when the deform matrix's 3×3 block is not orthonormal to 1e-5 (dot products of its
- * columns), has a negative determinant, or the posed bone's column lengths are off 1 by more than 1e-4 (in length of
- * the deviation vector). Float32 rounding alone makes most deform matrices of a posed rig fail the first test, so this
- * path is the ordinary one, not an exception. On it the posed bone matrix P = D · rest is split into a rotation R₀
- * (P with its Y axis kept and the other two re-orthogonalised, then made a quaternion) and a residual S = R₀⁻¹ · P; the
- * quaternion is taken from R = R₀ · rest⁻¹ and the residual becomes `scale` = rest · S · rest⁻¹ in armature space.
+ * Per-bone transforms for DQS. The deform matrix of each bone is split as D = M · E: first E, what D holds beyond a
+ * rotation and a translation, acting on the bind pose; then the rigid motion M.
  */
 export interface BoneDualQuaternions {
-  dq: Float64Array;
-  /** 16 per bone, row-major; meaningful only where `scaled[b]` is 1 */
-  scale: Float64Array;
-  scaled: Uint8Array;
-}
-
-function columnDot(m: ArrayLike<number>, a: number, b: number): number {
-  return m[a] * m[b] + m[4 + a] * m[4 + b] + m[8 + a] * m[8 + b];
-}
-
-function isOrthonormal3(m: ArrayLike<number>): boolean {
-  for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) if (Math.abs(columnDot(m, i, j)) > 1e-5) return false;
-  for (let i = 0; i < 3; i++) if (Math.abs(columnDot(m, i, i) - 1) > 1e-5) return false;
-  return true;
-}
-
-function det4(m: ArrayLike<number>): number {
-  const a = m;
-  const s0 = a[0] * a[5] - a[4] * a[1],
-    s1 = a[0] * a[6] - a[4] * a[2],
-    s2 = a[0] * a[7] - a[4] * a[3],
-    s3 = a[1] * a[6] - a[5] * a[2],
-    s4 = a[1] * a[7] - a[5] * a[3],
-    s5 = a[2] * a[7] - a[6] * a[3];
-  const c5 = a[10] * a[15] - a[14] * a[11],
-    c4 = a[9] * a[15] - a[13] * a[11],
-    c3 = a[9] * a[14] - a[13] * a[10],
-    c2 = a[8] * a[15] - a[12] * a[11],
-    c1 = a[8] * a[14] - a[12] * a[10],
-    c0 = a[8] * a[13] - a[12] * a[9];
-  return s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
-}
-
-function writeDual(out: Float64Array, o: number, q: readonly number[], tx: number, ty: number, tz: number): void {
-  out[o] = q[0];
-  out[o + 1] = q[1];
-  out[o + 2] = q[2];
-  out[o + 3] = q[3];
-  // dual part: ½ (0, t) q
-  out[o + 4] = -0.5 * (tx * q[1] + ty * q[2] + tz * q[3]);
-  out[o + 5] = 0.5 * (tx * q[0] + ty * q[3] - tz * q[2]);
-  out[o + 6] = 0.5 * (-tx * q[3] + ty * q[0] + tz * q[1]);
-  out[o + 7] = 0.5 * (tx * q[2] - ty * q[1] + tz * q[0]);
-}
-
-/** Dual quaternions of every bone from rest and posed armature-space bone matrices (16 per bone each). */
-export function boneDualQuaternions(rig: SkinRig, pose: ArrayLike<number>): BoneDualQuaternions {
-  const n = rig.bones.length;
-  if (pose.length !== n * 16) throw new Error(`boneDualQuaternions: ${pose.length / 16} pose matrices for ${n} bones`);
-  const dq = new Float64Array(n * 8);
-  const scale = new Float64Array(n * 16);
-  const scaled = new Uint8Array(n);
-  for (let b = 0; b < n; b++) {
-    const rest = rig.rest.subarray(b * 16, b * 16 + 16);
-    const restInv = invert4(rest);
-    const D = mul4(Array.prototype.slice.call(pose, b * 16, b * 16 + 16), restInv);
-    const P = mul4(D, rest);
-    let dev2 = 0;
-    for (let c = 0; c < 3; c++) dev2 += (Math.sqrt(columnDot(P, c, c)) - 1) ** 2;
-    let R: Mat4 = D;
-    if (!isOrthonormal3(D) || det4(D) < 0 || dev2 > 1e-8) {
-      const R0 = mat4FromQuat(quatFromMat4Blender(orthogonalizeKeepY(P)));
-      R0[3] = P[3];
-      R0[7] = P[7];
-      R0[11] = P[11];
-      R = mul4(R0, restInv);
-      const S = mul4(invert4(R0), P);
-      scale.set(mul4(mul4(rest, S), restInv), b * 16);
-      scaled[b] = 1;
-    }
-    writeDual(dq, b * 8, quatFromMat4Blender(R), R[3], R[7], R[11]);
-  }
-  return { dq, scale, scaled };
+  count: number;
+  /** M as a unit dual quaternion q₀ + ε·qε, 8 per bone: q₀ [w, x, y, z], then qε [w, x, y, z] */
+  rigid: Float64Array;
+  /** E as an affine 3×4, row-major, 12 per bone; the identity for a bone that is exactly rigid */
+  stretch: Float64Array;
 }
 
 /**
- * Dual quaternion skinning (Blender's "preserve volume"), from boneDualQuaternions(). A bone on the scale path enters
- * with the translation its residual matrix gives the vertex itself (`add_weighted_dq_dq_pivot`), and the residual is
- * then dropped, as in Blender's ordinary (non-crazyspace) evaluation.
+ * The per-bone transforms from rest and posed armature-space bone matrices (16 per bone each).
+ *
+ * M turns by the rotation nearest to D's 3×3 block and carries the joint (the origin h of the rest matrix) to where D
+ * carries it. With D x = A x + d and A = R·S this makes E x = h + S (x − h): a stretch about the bone's own joint,
+ * which is the local scale of the paper's first phase (section 4.2: rest · S · rest⁻¹). The joint is the natural
+ * centre, because any fixed one, such as the armature origin, would make the skin of a scaled or noisy bone depend on
+ * where that origin happens to be; this split moves with the rig.
+ *
+ * E is computed as M⁻¹ · D with the M that is stored, not from S. M · E = D therefore holds to rounding whatever the
+ * rotation is, and nothing in D is lost.
+ */
+export function boneDualQuaternions(rig: SkinRig, pose: ArrayLike<number>): BoneDualQuaternions {
+  const D = deformMatrices(rig, pose);
+  const count = rig.bones.length;
+  const bones: BoneDualQuaternions = { count, rigid: new Float64Array(count * 8), stretch: new Float64Array(count * 12) };
+  const R = new Float64Array(9);
+  const joint = new Float64Array(3);
+  const t = new Float64Array(3);
+  for (let b = 0; b < count; b++) {
+    const d = D.subarray(b * 16, b * 16 + 16);
+    const [w, x, y, z] = nearestRotationQuat(d);
+    rotation3FromQuat(w, x, y, z, R);
+
+    // Translation of M: t = D h − R h.
+    const hx = rig.rest[b * 16 + 3];
+    const hy = rig.rest[b * 16 + 7];
+    const hz = rig.rest[b * 16 + 11];
+    transformPoint(d, hx, hy, hz, joint);
+    for (let r = 0; r < 3; r++) t[r] = joint[r] - (R[r * 3] * hx + R[r * 3 + 1] * hy + R[r * 3 + 2] * hz);
+
+    // Unit dual quaternion of "rotate by q₀, then translate by t": q₀ + ε·½·t·q₀, t a pure quaternion ([K] eq. 25).
+    const [tx, ty, tz] = t;
+    bones.rigid.set([w, x, y, z, -(tx * x + ty * y + tz * z) / 2, (tx * w + ty * z - tz * y) / 2, (ty * w + tz * x - tx * z) / 2, (tz * w + tx * y - ty * x) / 2], b * 8);
+
+    // E = M⁻¹ · D = [Rᵀ A | Rᵀ (d − t)].
+    for (let r = 0; r < 3; r++)
+      for (let c = 0; c < 4; c++) {
+        let sum = 0;
+        for (let k = 0; k < 3; k++) sum += R[k * 3 + r] * (c < 3 ? d[k * 4 + c] : d[k * 4 + 3] - t[k]);
+        bones.stretch[b * 12 + r * 4 + c] = sum;
+      }
+  }
+  return bones;
+}
+
+/**
+ * b̂ = Σ ± wᵢ q̂ᵢ, the sum of [K] equation 11, not normalised (8 numbers in `out`).
+ *
+ * q̂ and −q̂ are the same motion but blend differently, so each influence takes the sign that makes the dot product of
+ * its q₀ with a pivot's non-negative ([K] section 4.1, algorithm 2). The proof of the paper's lemma 5 holds for any
+ * pivot: if signs exist that suit every pair, these are such signs. The pivot here is the influence with the largest
+ * weight, not the first slot, so the order of the slots does not matter, and where no signs suit every pair the bone
+ * that matters most decides. |b₀| cannot vanish either: b₀ · q₀(pivot) is at least the pivot's weight.
+ */
+function blendRigid(bones: BoneDualQuaternions, inf: Influences, out: Float64Array): void {
+  const { rigid } = bones;
+  const p = inf.bone[inf.dominant] * 8;
+  out.fill(0);
+  for (let i = 0; i < inf.count; i++) {
+    const q = inf.bone[i] * 8;
+    const dot = rigid[p] * rigid[q] + rigid[p + 1] * rigid[q + 1] + rigid[p + 2] * rigid[q + 2] + rigid[p + 3] * rigid[q + 3];
+    const weight = dot < 0 ? -inf.weight[i] : inf.weight[i];
+    for (let k = 0; k < 8; k++) out[k] += weight * rigid[q + k];
+  }
+}
+
+/**
+ * Dual quaternion skinning in two phases: the blended stretch, then the blended rigid motion. A bone that is rigid moves
+ * its vertices rigidly, and a vertex with one influence lands where that bone's D puts it, scale, shear and float32
+ * noise included.
  */
 export function skinDualQuaternion(positions: ArrayLike<number>, w: SkinWeights, bones: BoneDualQuaternions): Float64Array {
-  const { dq, scale, scaled } = bones;
-  const nv = positions.length / 3;
-  const out = new Float64Array(positions.length);
-  for (let v = 0; v < nv; v++) {
-    const x = positions[v * 3],
-      y = positions[v * 3 + 1],
-      z = positions[v * 3 + 2];
-    let w0 = 0,
-      x0 = 0,
-      y0 = 0,
-      z0 = 0,
-      we = 0,
-      xe = 0,
-      ye = 0,
-      ze = 0,
-      sum = 0;
-    for (let k = 0; k < w.stride; k++) {
-      const b = w.index[v * w.stride + k];
-      let wt = w.value[v * w.stride + k];
-      if (b < 0 || !(wt > 0)) continue;
-      sum += wt;
-      const o = b * 8;
-      const qw = dq[o],
-        qx = dq[o + 1],
-        qy = dq[o + 2],
-        qz = dq[o + 3];
-      let ew = dq[o + 4],
-        ex = dq[o + 5],
-        ey = dq[o + 6],
-        ez = dq[o + 7];
-      if (scaled[b]) {
-        const m = b * 16;
-        const dx = scale[m] * x + scale[m + 1] * y + scale[m + 2] * z + scale[m + 3] - x;
-        const dy = scale[m + 4] * x + scale[m + 5] * y + scale[m + 6] * z + scale[m + 7] - y;
-        const dz = scale[m + 8] * x + scale[m + 9] * y + scale[m + 10] * z + scale[m + 11] - z;
-        // + ½ q (0, d): the residual's displacement of this vertex, applied before the rotation
-        ew -= 0.5 * (qx * dx + qy * dy + qz * dz);
-        ex += 0.5 * (qw * dx + qy * dz - qz * dy);
-        ey += 0.5 * (qw * dy + qz * dx - qx * dz);
-        ez += 0.5 * (qw * dz + qx * dy - qy * dx);
-      }
-      if (qw * w0 + qx * x0 + qy * y0 + qz * z0 < 0) wt = -wt;
-      w0 += wt * qw;
-      x0 += wt * qx;
-      y0 += wt * qy;
-      z0 += wt * qz;
-      we += wt * ew;
-      xe += wt * ex;
-      ye += wt * ey;
-      ze += wt * ez;
-    }
-    const len2 = w0 * w0 + x0 * x0 + y0 * y0 + z0 * z0;
-    if (!(sum > 1e-4) || !(len2 > 0)) {
-      out[v * 3] = x;
-      out[v * 3 + 1] = y;
-      out[v * 3 + 2] = z;
-      continue;
-    }
-    // rotation from the unnormalised real part over |q|² (mul_v3m3_dq); Blender first divides the sum by the total
-    // weight, a factor that cancels between numerator and |q|²
-    const r00 = w0 * w0 + x0 * x0 - y0 * y0 - z0 * z0,
-      r01 = 2 * (x0 * y0 - w0 * z0),
-      r02 = 2 * (x0 * z0 + w0 * y0),
-      r10 = 2 * (x0 * y0 + w0 * z0),
-      r11 = w0 * w0 + y0 * y0 - x0 * x0 - z0 * z0,
-      r12 = 2 * (y0 * z0 - w0 * x0),
-      r20 = 2 * (x0 * z0 - w0 * y0),
-      r21 = 2 * (y0 * z0 + w0 * x0),
-      r22 = w0 * w0 + z0 * z0 - x0 * x0 - y0 * y0;
-    // translation 2 · (qe · q̄), vector part
-    const tx = 2 * (-we * x0 + xe * w0 - ye * z0 + ze * y0),
-      ty = 2 * (-we * y0 + xe * z0 + ye * w0 - ze * x0),
-      tz = 2 * (-we * z0 - xe * y0 + ye * x0 + ze * w0);
-    out[v * 3] = (r00 * x + r01 * y + r02 * z + tx) / len2;
-    out[v * 3 + 1] = (r10 * x + r11 * y + r12 * z + ty) / len2;
-    out[v * 3 + 2] = (r20 * x + r21 * y + r22 * z + tz) / len2;
+  const out = Float64Array.from(positions);
+  const vertexCount = positions.length / 3;
+  checkWeights(w, vertexCount);
+  const inf = newInfluences(w.stride);
+  const blended = new Float64Array(8);
+  const x = new Float64Array(3);
+  for (let v = 0; v < vertexCount; v++) {
+    readInfluences(w, v, bones.count, inf);
+    if (inf.count === 0) continue;
+    blendAffine(bones.stretch, 12, inf, positions, v * 3, x, 0);
+    blendRigid(bones, inf, blended);
+    moveRigid(blended, x, out, v * 3);
   }
   return out;
 }
 
 /**
- * Per-vertex rotation of the skinning, row-major 3×3 (9 per vertex): the rotation of the vertex's blended dual
- * quaternion (its normalised real part). It is the rotation DQS applies to that vertex, and the frame in which a
- * rest-space offset of the vertex moves with the pose; identity for a vertex with no weights, or with weights summing to
- * at most 1e-4, which skinDualQuaternion leaves at its bind position.
+ * Move a point by the rigid motion of b̂ / ‖b̂‖ for a dual quaternion b̂ = b₀ + ε·bε that is not normalised.
+ *
+ * With b₀ = a + r and bε = e + s (scalar and vector parts) and n² = |b₀|²:
+ *   rotation     x + (2/n²) · r × (r × x + a x)                 ([K] lemma 4)
+ *   translation  (2/n²) · vec(bε b₀*) = (2/n²) · (a s − e r + r × s)
+ * Dividing by the dual norm only changes the scalar part of bε b₀*, which a translation does not use ([K] section 4).
+ */
+function moveRigid(b: Float64Array, x: Float64Array, out: Float64Array, o: number): void {
+  // Indexed rather than destructured: this runs once per vertex, and destructuring a typed array goes through an iterator.
+  const a = b[0];
+  const rx = b[1];
+  const ry = b[2];
+  const rz = b[3];
+  const e = b[4];
+  const sx = b[5];
+  const sy = b[6];
+  const sz = b[7];
+  const px = x[0];
+  const py = x[1];
+  const pz = x[2];
+  const k = 2 / (a * a + rx * rx + ry * ry + rz * rz);
+  // r × u + (a s − e r) with u = r × x + a x + s gathers both lines under one cross product.
+  const ux = ry * pz - rz * py + a * px + sx;
+  const uy = rz * px - rx * pz + a * py + sy;
+  const uz = rx * py - ry * px + a * pz + sz;
+  out[o] = px + k * (ry * uz - rz * uy + a * sx - e * rx);
+  out[o + 1] = py + k * (rz * ux - rx * uz + a * sy - e * ry);
+  out[o + 2] = pz + k * (rx * uy - ry * ux + a * sz - e * rz);
+}
+
+/**
+ * Per-vertex rotation of the skinning, row-major 3×3 (9 per vertex): that of the blended dual quaternion, without the
+ * stretch of the first phase. The identity for a vertex without a meaningful influence.
  */
 export function vertexRotations(w: SkinWeights, bones: BoneDualQuaternions, vertexCount: number): Float64Array {
-  const { dq } = bones;
+  checkWeights(w, vertexCount);
   const out = new Float64Array(vertexCount * 9);
+  const inf = newInfluences(w.stride);
+  const b = new Float64Array(8);
   for (let v = 0; v < vertexCount; v++) {
-    let w0 = 0,
-      x0 = 0,
-      y0 = 0,
-      z0 = 0,
-      sum = 0;
-    for (let k = 0; k < w.stride; k++) {
-      const b = w.index[v * w.stride + k];
-      let wt = w.value[v * w.stride + k];
-      if (b < 0 || !(wt > 0)) continue;
-      sum += wt;
-      const o = b * 8;
-      if (dq[o] * w0 + dq[o + 1] * x0 + dq[o + 2] * y0 + dq[o + 3] * z0 < 0) wt = -wt;
-      w0 += wt * dq[o];
-      x0 += wt * dq[o + 1];
-      y0 += wt * dq[o + 2];
-      z0 += wt * dq[o + 3];
+    readInfluences(w, v, bones.count, inf);
+    if (inf.count === 0) out[v * 9] = out[v * 9 + 4] = out[v * 9 + 8] = 1;
+    else {
+      blendRigid(bones, inf, b);
+      rotation3FromQuat(b[0], b[1], b[2], b[3], out, v * 9);
     }
-    const l = Math.hypot(w0, x0, y0, z0);
-    const r = v * 9;
-    // the same condition as skinDualQuaternion's: a vertex it does not move keeps its offsets unrotated
-    if (!(sum > 1e-4) || !(l > 0)) {
-      out[r] = out[r + 4] = out[r + 8] = 1;
-      continue;
-    }
-    const a = w0 / l,
-      x = x0 / l,
-      y = y0 / l,
-      z = z0 / l;
-    out[r] = 1 - 2 * (y * y + z * z);
-    out[r + 1] = 2 * (x * y - a * z);
-    out[r + 2] = 2 * (x * z + a * y);
-    out[r + 3] = 2 * (x * y + a * z);
-    out[r + 4] = 1 - 2 * (x * x + z * z);
-    out[r + 5] = 2 * (y * z - a * x);
-    out[r + 6] = 2 * (x * z - a * y);
-    out[r + 7] = 2 * (y * z + a * x);
-    out[r + 8] = 1 - 2 * (x * x + y * y);
   }
   return out;
 }

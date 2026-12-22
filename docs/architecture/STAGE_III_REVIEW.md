@@ -15,7 +15,7 @@ rows (W…) and open findings (CF…) are in [CROSS_STAGE_WEAKNESSES.md](CROSS_S
   | Part | Engine | TypeScript files / lines | Python files / lines | Version (contract) | Decision records |
   |---|---|---|---|---|---|
   | I–II | physics (solver adapter, cloth, garment fit, attachment, foot anchoring) | 40 / 9,097 | 1 / 157 | 0.2.0 (1.0.0) | ADR-001–014, `docs/physics/adr/` |
-  | III | deformation (skinning, correctives, soft tissue, temporal) | 27 / 7,916 | 1 / 202 | 0.4.0 (1.4.0) | ADR-015–028, `docs/deformation/adr/` |
+  | III | deformation (skinning, correctives, soft tissue, temporal) | 27 / 7,916 | 1 / 202 | 0.4.0 (1.4.0); 0.5.0 (2.0.0) since skinning 2.0.0 | ADR-015–028, `docs/deformation/adr/` |
   | IV | motion (rig identity, IK, locomotion, contacts, motion QC) | 20 / 7,485 | 1 / 189 | 0.2.0 (1.0.0) | none of its own; `docs/motion/README.md` |
   | V | character-detail (hair, face, eyes, oral, secondary, timeline) | 33 / 16,868 | 3 / 1,229 | 0.3.0 (2.2.0) | ADR-029–033, `docs/character-detail/adr/` |
 

@@ -15,7 +15,7 @@ export const manifest: EngineManifest = {
   dependsOn: {
     character: '^1.5.0',
     physics: '^1.0.0',
-    deformation: '^1.0.0',
+    deformation: '^2.0.0',
   },
   required: false,
   config: ['FAE_MOTION (disabled | preview | validation; default disabled)'],

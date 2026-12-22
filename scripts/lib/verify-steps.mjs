@@ -363,6 +363,7 @@ export const SKIP_HINTS = Object.freeze({
   'tests/head-export-import.test.ts': 'needs python3',
   'tests/interaction.test.ts': 'needs the MakeHuman skeleton in assets/cache/makehuman (scripts/fetch-makehuman.sh)',
   'tests/deformation-c10.test.ts': 'needs a rig export under output/_deformation/<id>/rig (Blender export)',
+  'tests/deformation-skinning.test.ts': 'needs a rig export under output/_deformation/<id>/rig (Blender export)',
   'tests/physics-garment-regressions.test.ts': 'needs the output/_physics/dressed exports named in the describe title',
   'tests/gltf-import.test.ts': 'needs the dressed character export the test names under output/_characters',
 });

@@ -8,6 +8,23 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Deformation engine 0.5.0: skinning 2.0.0
+
+- **The skinning functions of the deformation engine are written again from the published method**, independent of any
+  other implementation (`src/engines/deformation/skinning.ts`, `math.ts`; Kavan et al. 2008, with the rotation of a bone
+  from its polar decomposition). The engine is validation only: no film, approval or production cache key changes.
+- Positions move by at most 0.023 mm. Against Blender's positions, 14 of the 16 rig exports are within 0.01 mm; the other
+  two are at 0.0121 and 0.0227 mm, where Blender's own linear and dual quaternion results differ by as much on vertices
+  with one influence (ADR-016, amendment, per body).
+- C10 in the mirror: no check changes (DQS alone 326, default stack 379 of 384). C5 in the Part II gate: 89 of 91 instead
+  of 90 of 91. The e2e-03 `reach` collar is one vertex from its limit and fails again; with the old code it failed as
+  well in 11 of 12 runs with the bones moved by up to 0.001 mm (docs/deformation/PART2_INTEGRATION.md).
+- Contract 2.0.0: the exported type `BoneDualQuaternions` has other fields; `motion` and `character-detail` depend on
+  `^2.0.0`. `quatFromMat4Blender` and `orthogonalizeKeepY` are gone; they were not exported from the engine's entry.
+- Tests: new `tests/deformation-skinning.test.ts` (32). The two press-apart tests of `tests/deformation-contact4.test.ts`
+  count triangle pairs deeper than 0.01 mm: on their mirror-symmetric fixture a part of the raw pairs only graze and
+  appear or vanish with the last bit of a position, with the old skinning too.
+
 ### Queue and run options: leftovers of the deep review of pull request 7
 
 - **`fae queue run` names the jobs it cannot settle.** A job recorded running by a queue runner of another PID namespace

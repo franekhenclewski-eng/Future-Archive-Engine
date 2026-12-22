@@ -93,78 +93,6 @@ export function quatFromMat4(m: ArrayLike<number>): Quat {
   return [w / l, x / l, y / l, z / l];
 }
 
-/**
- * Quaternion [w, x, y, z] of a 4×4's 3×3 block the way Blender's armature modifier extracts it (`mat4_to_quat`), so
- * that the engine's dual quaternion skinning matches Blender's to float precision.
- *
- * Provenance. The four cases, their tests on the diagonal and their terms are Mike Day's published method, as quoted
- * at https://math.stackexchange.com/a/3183435. The rest follows `mat4_to_quat` and the functions it calls in
- * Blender 5.0's source step for step: columns normalised (not orthogonalised), the identity for a non-finite
- * determinant, a negative determinant negated, the sign that keeps w non-negative, the order of the operations and
- * their operands, and a renormalisation only when |q|² is off 1 by 6e-4 or more. For a slightly non-orthogonal block
- * (float32 rounding) the result is therefore the same not-quite-unit quaternion Blender gets. So this is not an
- * independent implementation of the published method.
- */
-export function quatFromMat4Blender(m: ArrayLike<number>): Quat {
-  // a[i][j] = column i, row j (Blender's float[3][3] layout), from the row-major 4×4
-  const a = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  for (let c = 0; c < 3; c++) {
-    const l = Math.hypot(m[c], m[4 + c], m[8 + c]);
-    const k = l > 0 ? 1 / l : 0;
-    a[c * 3] = m[c] * k;
-    a[c * 3 + 1] = m[4 + c] * k;
-    a[c * 3 + 2] = m[8 + c] * k;
-  }
-  const det = a[0] * (a[4] * a[8] - a[5] * a[7]) - a[3] * (a[1] * a[8] - a[2] * a[7]) + a[6] * (a[1] * a[5] - a[2] * a[4]);
-  if (!Number.isFinite(det)) a.splice(0, 9, 1, 0, 0, 0, 1, 0, 0, 0, 1);
-  else if (det < 0) for (let i = 0; i < 9; i++) a[i] = -a[i];
-  const A = (i: number, j: number): number => a[i * 3 + j];
-  let w = 0,
-    x = 0,
-    y = 0,
-    z = 0;
-  if (A(2, 2) < 0) {
-    if (A(0, 0) > A(1, 1)) {
-      let s = 2 * Math.sqrt(1 + A(0, 0) - A(1, 1) - A(2, 2));
-      if (A(1, 2) < A(2, 1)) s = -s;
-      x = 0.25 * s;
-      s = 1 / s;
-      w = (A(1, 2) - A(2, 1)) * s;
-      y = (A(0, 1) + A(1, 0)) * s;
-      z = (A(2, 0) + A(0, 2)) * s;
-    } else {
-      let s = 2 * Math.sqrt(1 - A(0, 0) + A(1, 1) - A(2, 2));
-      if (A(2, 0) < A(0, 2)) s = -s;
-      y = 0.25 * s;
-      s = 1 / s;
-      w = (A(2, 0) - A(0, 2)) * s;
-      x = (A(0, 1) + A(1, 0)) * s;
-      z = (A(1, 2) + A(2, 1)) * s;
-    }
-  } else if (A(0, 0) < -A(1, 1)) {
-    let s = 2 * Math.sqrt(1 - A(0, 0) - A(1, 1) + A(2, 2));
-    if (A(0, 1) < A(1, 0)) s = -s;
-    z = 0.25 * s;
-    s = 1 / s;
-    w = (A(0, 1) - A(1, 0)) * s;
-    x = (A(2, 0) + A(0, 2)) * s;
-    y = (A(1, 2) + A(2, 1)) * s;
-  } else {
-    let s = 2 * Math.sqrt(1 + A(0, 0) + A(1, 1) + A(2, 2));
-    w = 0.25 * s;
-    s = 1 / s;
-    x = (A(1, 2) - A(2, 1)) * s;
-    y = (A(2, 0) - A(0, 2)) * s;
-    z = (A(0, 1) - A(1, 0)) * s;
-  }
-  const l2 = w * w + x * x + y * y + z * z;
-  if (Math.abs(l2 - 1) >= 6e-4) {
-    const l = Math.sqrt(l2) || 1;
-    return [w / l, x / l, y / l, z / l];
-  }
-  return [w, x, y, z];
-}
-
 /** Rotation matrix (row-major 4×4, translation 0) of a unit quaternion [w, x, y, z]. */
 export function mat4FromQuat(q: Quat): Mat4 {
   const [w, x, y, z] = q;
@@ -188,42 +116,6 @@ export function mat4FromQuat(q: Quat): Mat4 {
   ]);
 }
 
-/**
- * Orthogonalise a 4×4's 3×3 block keeping the direction of the Y column (a bone's axis), each column keeping its
- * length: Z = normalise(X × Y), X = Y × Z (Blender's `orthogonalize_m4(m, 1)` for the non-degenerate case).
- */
-export function orthogonalizeKeepY(m: ArrayLike<number>): Mat4 {
-  const out = mat4(m);
-  const col = (c: number): number[] => [out[c], out[4 + c], out[8 + c]];
-  const len = (v: number[]): number => Math.hypot(v[0], v[1], v[2]);
-  const cross = (a: number[], b: number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const size = [len(col(0)), len(col(1)), len(col(2))];
-  const yl = size[1] || 1;
-  const Y = col(1).map((v) => v / yl);
-  let X = col(0);
-  let Z: number[];
-  const unit = (v: number[]): number[] => {
-    const l = len(v) || 1;
-    return v.map((e) => e / l);
-  };
-  if (X[0] * Y[0] + X[1] * Y[1] + X[2] * Y[2] < 1) {
-    Z = unit(cross(X, Y));
-    X = cross(Y, Z);
-  } else {
-    Z = col(2);
-    if (Z[0] * Y[0] + Z[1] * Y[1] + Z[2] * Y[2] < 1) {
-      X = unit(cross(Y, Z));
-      Z = cross(X, Y);
-    } else {
-      X = unit(cross(Y, [Y[1], Y[2], Y[0]]));
-      Z = cross(X, Y);
-    }
-  }
-  const cols = [X, Y, Z];
-  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) out[r * 4 + c] = cols[c][r] * size[c];
-  return out;
-}
-
 /** Apply a 4×4 to a point. */
 export function transformPoint(m: ArrayLike<number>, x: number, y: number, z: number, out: number[] | Float64Array, o = 0): void {
   out[o] = m[0] * x + m[1] * y + m[2] * z + m[3];
@@ -241,4 +133,114 @@ export function rotation3Normalized(m: ArrayLike<number>): Float64Array {
     r[6 + c] = m[8 + c] / l;
   }
   return r;
+}
+
+/**
+ * Unit eigenvector of the largest eigenvalue of a symmetric 4×4 matrix, by the cyclic Jacobi method (Jacobi 1846;
+ * Golub & Van Loan, "Matrix Computations", section on Jacobi methods). `s` is overwritten.
+ *
+ * One step turns the basis vectors p and q by an angle θ, p' = c·p − s·q and q' = s·p + c·q, chosen so that the entry
+ * between them vanishes. That entry becomes c·s·(a_pp − a_qq) + (c² − s²)·a_pq; dividing by c² gives, for t = tan θ,
+ * t² + 2τt − 1 = 0 with τ = (a_qq − a_pp) / (2·a_pq). The root of smaller magnitude (|θ| ≤ 45°) makes the sweeps
+ * converge, quadratically once the matrix is nearly diagonal. Repeated eigenvalues are no obstacle.
+ */
+function largestEigenvector4(s: Float64Array): Quat {
+  const basis = mat4(); // columns: the current basis
+  let norm = 0;
+  for (let i = 0; i < 16; i++) norm += s[i] * s[i];
+  const negligible = Math.sqrt(norm) * 2 ** -54;
+
+  for (let sweep = 0, turned = true; turned && sweep < 32; sweep++) {
+    turned = false;
+    for (let p = 0; p < 3; p++)
+      for (let q = p + 1; q < 4; q++) {
+        const apq = s[p * 4 + q];
+        if (Math.abs(apq) <= negligible) continue;
+        turned = true;
+        const tau = (s[q * 5] - s[p * 5]) / (2 * apq);
+        const tan = (tau < 0 ? -1 : 1) / (Math.abs(tau) + Math.sqrt(1 + tau * tau));
+        const cos = 1 / Math.sqrt(1 + tan * tan);
+        const sin = tan * cos;
+        turnColumns(s, p, q, cos, sin);
+        turnRows(s, p, q, cos, sin);
+        s[p * 4 + q] = s[q * 4 + p] = 0;
+        turnColumns(basis, p, q, cos, sin);
+      }
+  }
+
+  let top = 0;
+  for (let i = 1; i < 4; i++) if (s[i * 5] > s[top * 5]) top = i;
+  return [basis[top], basis[4 + top], basis[8 + top], basis[12 + top]];
+}
+
+/** Columns p, q of a 4×4 replaced by cos·p − sin·q and sin·p + cos·q. */
+function turnColumns(m: Float64Array, p: number, q: number, cos: number, sin: number): void {
+  for (let r = 0; r < 16; r += 4) {
+    const a = m[r + p];
+    const b = m[r + q];
+    m[r + p] = cos * a - sin * b;
+    m[r + q] = sin * a + cos * b;
+  }
+}
+
+/** The same for rows p, q. */
+function turnRows(m: Float64Array, p: number, q: number, cos: number, sin: number): void {
+  for (let c = 0; c < 4; c++) {
+    const a = m[p * 4 + c];
+    const b = m[q * 4 + c];
+    m[p * 4 + c] = cos * a - sin * b;
+    m[q * 4 + c] = sin * a + cos * b;
+  }
+}
+
+/**
+ * The rotation nearest to the 3×3 block A of a 4×4, as a unit quaternion [w, x, y, z] with w ≥ 0: the rotation R that
+ * minimises ‖A − R‖ in the Frobenius norm. For det A > 0 it is the orthogonal factor of the polar decomposition
+ * A = R·S with S symmetric positive definite (Higham 1986, "Computing the polar decomposition"; Shoemake & Duff 1992,
+ * "Matrix animation and polar decomposition"), so it does not depend on the coordinate axes.
+ *
+ * It is found directly as a quaternion, the eigenvector method of Horn (1987) and Bar-Itzhack (2000, "New method for
+ * extracting the quaternion from a rotation matrix"). ‖A − R‖² = ‖A‖² + 3 − 2·tr(RᵀA), so R maximises tr(RᵀA). With
+ * q = w + r a unit quaternion, R = (w² − |r|²)·I + 2·r·rᵀ + 2w·[r]ₓ, hence
+ *
+ *   tr(RᵀA) = (w² − |r|²)·tr A + 2·rᵀAr + 2w·(r·c),   c = (a₂₁ − a₁₂, a₀₂ − a₂₀, a₁₀ − a₀₁)
+ *           = qᵀKq,   K = | tr A        cᵀ         |
+ *                         |  c    A + Aᵀ − tr A · I |
+ *
+ * and the maximum over unit q is the eigenvector of the largest eigenvalue of K. For an exact rotation K = 4qqᵀ − I,
+ * whose eigenvalues are 3, −1, −1, −1: the eigenvector is well separated for every angle, half turns included, and no
+ * case distinction on the largest component is needed. Where the nearest rotation is not unique (a block of rank one
+ * or zero) one of them is returned, always the same; a zero block gives the identity.
+ */
+export function nearestRotationQuat(m: ArrayLike<number>): Quat {
+  const [a00, a01, a02, a10, a11, a12, a20, a21, a22] = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]];
+  const trace = a00 + a11 + a22;
+  const cx = a21 - a12;
+  const cy = a02 - a20;
+  const cz = a10 - a01;
+  const xy = a01 + a10;
+  const xz = a02 + a20;
+  const yz = a12 + a21;
+  const [w, x, y, z] = largestEigenvector4(mat4([trace, cx, cy, cz, cx, 2 * a00 - trace, xy, xz, cy, xy, 2 * a11 - trace, yz, cz, xz, yz, 2 * a22 - trace]));
+  // q and −q are the same rotation: the first component that is not zero is made positive.
+  const lead = w || x || y || z;
+  const l = Math.hypot(w, x, y, z) * (lead < 0 ? -1 : 1);
+  return [w / l, x / l, y / l, z / l];
+}
+
+/**
+ * Rotation matrix (row-major 3×3, written at out[o…o+8]) of a quaternion of any non-zero length: the factor 2/|q|²
+ * takes the place of normalising q first.
+ */
+export function rotation3FromQuat(w: number, x: number, y: number, z: number, out: Float64Array, o = 0): void {
+  const k = 2 / (w * w + x * x + y * y + z * z);
+  out[o] = 1 - k * (y * y + z * z);
+  out[o + 1] = k * (x * y - w * z);
+  out[o + 2] = k * (x * z + w * y);
+  out[o + 3] = k * (x * y + w * z);
+  out[o + 4] = 1 - k * (x * x + z * z);
+  out[o + 5] = k * (y * z - w * x);
+  out[o + 6] = k * (x * z - w * y);
+  out[o + 7] = k * (y * z + w * x);
+  out[o + 8] = 1 - k * (x * x + y * y);
 }
