@@ -421,9 +421,9 @@ What cannot be done here, or is not done by either backend (the full list is
   cannot shadow, no subsurface scattering (in either backend), no motion blur, ambient occlusion only at the high
   and final tiers.
 - **What Cycles does not get from the contract:** the S10 exterior sky dome is not exported; the sets' additive haze
-  cones, glow sprites and particles are Three.js only; per-frame post controls (`post.flash`, `post.glitch`,
-  `post.fade`) are not applied to Cycles frames; no image-based lighting from an HDRI and no light linking in the
-  contract (neither backend uses them).
+  cones, glow sprites and particles are Three.js only; no image-based lighting from an HDRI and no light linking in the
+  contract (neither backend uses them). The per-frame post tracks (`post.flash`, `post.glitch`, `post.fade`) are
+  applied to Cycles frames by the shared post stage since backend 0.9.0.
 - **Hair is not compared.** Production characters wear catalogue hair cards; the hair system is not used by any
   production workflow, and no hair appears in a parity pair.
 - **The Blender 5.0.1 visor change is classified, not explained to a line of Blender code** (§4.1).

@@ -19,7 +19,7 @@ How colour travels from a material or a light to the delivered file, in both ren
 |  | `agx` (look): AgXToneMapping | `agx`: AgX, look None (base) | yes (Three.js AgX is the Blender AgX base curve) |
 |  | `neutral` (look): Khronos PBR Neutral | `neutral`: Khronos PBR Neutral | yes |
 | Display encode | sRGB OETF (OutputPass) | sRGB display (view transform output) | yes |
-| Grade | ArchiveGradeShader (display-referred) | legacy: **none**; look: the same math in Node (`src/engines/cycles/grade-stage.ts`) | legacy no; look yes |
+| Grade | ArchiveGradeShader (display-referred) | legacy: **none** but the shot's post tracks (finding 7); look: the same math in Node (`src/engines/cycles/grade-stage.ts`) | legacy no; look yes |
 | Frame file | PNG 8-bit sRGB | PNG 8-bit sRGB | yes |
 | Intermediate MP4 | x264 yuv420p, swscale default matrix (BT.601), untagged | same | yes |
 | Composition | concat/xfade, captions and graphics (libass) on the BT.601 YUV of the intermediates | same | yes |
@@ -48,8 +48,11 @@ How colour travels from a material or a light to the delivered file, in both ren
    pixel. Blender's Glare adds strength × the excess over the threshold. In the reference suite this was the largest
    cause of the look-mode gap (S01 set region Cycles/Three.js 0.27 → 0.77 with the `excess` model). ARCHIVE keeps
    UnrealBloom (its approved look); `tests/look.test.ts` pins the constant to the installed three source.
-7. Per-frame post controls (`post.flash`, `post.glitch`, `post.fade`) are not in the scene contract: the Cycles post
-   stage does not apply them (legacy Cycles frames did not either).
+7. **Post tracks (fixed in Cycles backend 0.9.0).** The Cycles post stage applies `post.flash`, `post.glitch` and
+   `post.fade` frame by frame from the shot's tracks, at the times the Three.js runtime samples them and by the same
+   math (`postControls`, `tests/cycles-post-tracks.test.ts`). A legacy shot with such a track takes them over a grade
+   that changes nothing else (`NO_GRADE`); a shot without one is encoded as before. One difference stays: a flash also
+   raises the bloom in Three.js (+ 1.5 × flash), while the Glare of a Cycles frame keeps its strength.
 
 ## Delivery colour pipelines (Part 3)
 
