@@ -47,7 +47,7 @@ export interface ProceduralBody {
 
 /**
  * Height of the knee joint of a kneeling identity whose record has no `knee`, share of the body's height: what the five
- * exported bodies with their knee guards need is 0.058 to 0.061.
+ * exported bodies with their knee guards need is 0.057 to 0.061 (the estimate is 1.9 mm too low to 5.8 mm too high).
  */
 const IDENTITY_KNEE = 0.06;
 
