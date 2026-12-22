@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { outDir, projectDir } from '../src/core/paths.js';
+import { outDir, paths, projectDir } from '../src/core/paths.js';
 import { summarize, writeReport } from '../src/engines/qc/report.js';
 import { approveFilm } from '../src/cli/commands/approve.js';
 import { catalogueFile, filmOf, resolveStoredPath, storedPath, versionDirOf } from '../src/pipeline/catalogue.js';
@@ -89,6 +89,36 @@ describe('deliver by version: the package', () => {
     // the default is the approved version (not the newer one in review), and the same inputs give the same package
     const again = await deliverVersion(ID);
     expect(again).toMatchObject({ version: 1, package: { reused: true, dir } });
+  }, 60_000);
+
+  // Regression (Graphify review of 3c4d82f, pull request 19): delivery looked for the version in this run's output
+  // directory alone, so a version `fae catalogue verify` finds where it was registered was refused as not present.
+  // Output directories inside the checkout are recorded relative to it; this checkout is the scratch root here.
+  it('delivers a version registered in another output directory of the checkout: its files from there, the package in this one', async () => {
+    root = scratch('fae-dv-');
+    const checkout = paths.root;
+    paths.root = root;
+    try {
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out-repeat'));
+      await register(f, 'final');
+      const vdir = resolveStoredPath(versionDirOf(entry(1))!);
+      const timing = JSON.stringify({ runId: entry(1).runId, lines: [] });
+      fs.writeFileSync(path.join(outDir(ID).base, 'timing.json'), timing);
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+      const r = await deliverVersion(ID, { version: 1, transport: TRANSPORTS.local, context: { ...onTheMac(), outputDir: paths.output } });
+      expect(r).toMatchObject({ version: 1, package: { reused: false }, staged: { transport: 'local' } });
+      expect(path.dirname(r.package.dir)).toBe(path.join(root, 'out', ID, 'delivery'));
+      expect(verifyDelivery(r.package.dir).problems).toEqual([]);
+      const film = `${ID}-v0001-final.mp4`;
+      expect(fs.statSync(path.join(r.package.dir, film)).ino).toBe(fs.statSync(path.join(vdir, film)).ino);
+      expect(fs.readFileSync(path.join(r.package.dir, 'timing.json'), 'utf8'), 'the timing of the run that made it').toBe(timing);
+      // what the catalogue records of the package is found from this run's output directory
+      const d = entry(1).deliveries[0];
+      expect(resolveStoredPath(d.packageDir!)).toBe(r.package.dir);
+      expect((await deliverVersion(ID, { version: 1 })).package).toMatchObject({ reused: true, dir: r.package.dir });
+    } finally {
+      paths.root = checkout;
+    }
   }, 60_000);
 
   it('a second delivery of v1 leaves the first package as it was (inode, mtime, manifest.json sha256); other inputs get a new package beside it', async () => {

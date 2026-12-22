@@ -8,6 +8,16 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 ## Unreleased
 
+### Graphify review of pull request 19 (3c4d82f), which arrived after the merge
+
+- **Versions registered in another output directory can be approved and delivered** (P19-3). `fae catalogue verify`
+  looked for a version in the output directory it was registered in, while `fae approve` and `fae deliver` looked only
+  in the current one and refused the same version as "not present". Both now use the recorded directory
+  (`outputRootOf`); a delivery package is still made in the current output directory.
+- **Pruning and `fae clean` leave the versions of another output directory alone** (same cause, found while fixing it).
+  They counted its drafts towards the ones to keep and marked them not present, although their files stayed on disk.
+- The other two findings are false positives (P19-1, P19-2; evidence in `docs/reviews/GRAPHIFY_LEDGER.md`).
+
 ### Part VI documentation package (work package 11)
 
 Stage III Part VI (global stage 4): the packages on the integration branch that had no entry here yet (WP1, X14, X17,

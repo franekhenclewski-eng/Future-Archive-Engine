@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { outDir } from '../src/core/paths.js';
+import { outDir, paths } from '../src/core/paths.js';
 import { parseArgs } from '../src/cli/args.js';
 import { approveFilm, approveScript, command as approveCommand } from '../src/cli/commands/approve.js';
 import {
@@ -151,6 +151,39 @@ describe('approve film: the version', () => {
     expect(loadRecord(ID).approvals.film).toEqual({ hash: sha(3), by: 'archive-desk', at: r.approval.at, note: 'the cut' });
     expect(productionPhase(loadRecord(ID), undefined, undefined, cat())).toBe('completed');
     expect(fs.existsSync(path.join(outDir(ID).base, DIR_LOCK_FILE))).toBe(false); // the run lock is released
+  }, 60_000);
+
+  // Regression (Graphify review of 3c4d82f, pull request 19): `fae catalogue verify` looks for a version in the output
+  // directory it was registered in, approving looked in this run's alone and called the same film "not present".
+  // Output directories inside the checkout are recorded relative to it; this checkout is the scratch root here.
+  it('finds the film in the output directory the version was registered in, and still checks its bytes there', async () => {
+    const checkout = paths.root;
+    paths.root = root;
+    try {
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out-repeat'));
+      await register('final'); // v1
+      await register('final'); // v2
+      expect(cat().entries.map((e) => e.outputRoot)).toEqual(['out-repeat', 'out-repeat']);
+      const film = (v: number) => resolveStoredPath(filmOf(versionOf(cat(), v)!)!.path);
+      const [v1, v2] = [film(1), film(2)];
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+      expect(fs.existsSync(film(2)), 'not in this run’s output directory').toBe(false);
+      expect(approveFilm(ID, { ...by, version: 2 })).toMatchObject({ version: 2, sha256: sha(2), already: false });
+      expect(statuses()).toEqual({ 1: 'superseded', 2: 'approved' });
+      expect(fs.existsSync(v1) && fs.existsSync(v2)).toBe(true);
+      // the bytes are checked where they are
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out-repeat'));
+      await register('final'); // v3
+      const v3 = film(3);
+      fs.chmodSync(v3, 0o644);
+      fs.appendFileSync(v3, 'x');
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+      expect(() => approveFilm(ID, { ...by, version: 3 })).toThrow(/the film of v0003 changed since it was registered/);
+      fs.rmSync(v3);
+      expect(() => approveFilm(ID, { ...by, version: 3 })).toThrow(/the film of v0003 is not present/);
+    } finally {
+      paths.root = checkout;
+    }
   }, 60_000);
 
   it('approves the version --version names; the version approved before becomes superseded, the slot follows', async () => {

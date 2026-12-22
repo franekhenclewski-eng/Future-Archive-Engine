@@ -965,6 +965,29 @@ describe('pruning', () => {
     expect(fs.readdirSync(outDir(ID).outputs).sort()).toEqual([1, 2, 9].map((n) => versionDirName(n, 'draft')));
   }, 120_000);
 
+  // Regression (Graphify review of 3c4d82f, pull request 19, the same cause in the pruning): the drafts of another output
+  // directory on the same projects tree were counted and marked not present, while their files stayed on disk.
+  it('prunes the versions of this output directory alone: those registered in another keep their bytes and their flags', async () => {
+    const checkout = paths.root;
+    paths.root = root;
+    try {
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out-repeat'));
+      await register(); // v1
+      await register(); // v2
+      const there = outDir(ID).outputs;
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+      await register(); // v3
+      await register(); // v4
+      expect(await pruneVersionBytes(ID, { keep: 1 })).toEqual([3]);
+      const present = Object.fromEntries(cat().entries.map((e) => [e.version, e.outputs.every((o) => o.present)]));
+      expect(present).toEqual({ 1: true, 2: true, 3: false, 4: true });
+      expect(fs.readdirSync(there).sort()).toEqual([1, 2].map((n) => versionDirName(n, 'draft')));
+      expect(fs.readdirSync(outDir(ID).outputs)).toEqual([versionDirName(4, 'draft')]);
+    } finally {
+      paths.root = checkout;
+    }
+  }, 60_000);
+
   it('never prunes a final: finals are archived', async () => {
     for (let v = 1; v <= 7; v++) expect((await register({ quality: 'final' })).pruned).toEqual([]);
     expect(await pruneVersionBytes(ID, { keep: 0 })).toEqual([]);
