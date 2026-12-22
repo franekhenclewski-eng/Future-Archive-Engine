@@ -132,7 +132,7 @@ export interface StepFit {
 /** Phase integration of a walk on a 1 ms grid (deterministic, no fps). */
 export function fitSteps(p: SpeedProfile, cruise: number, ds: number, L: number): StepFit {
   const tLift = Math.min(p.tGo + PLAN_WALK.weightShift, p.tGo + (p.tRest - p.tGo) / 3);
-  const cmin = Math.min(PLAN_WALK.minCadence, cadence(cruise, L));
+  const cmin = Math.min(PLAN_WALK.minCadence, ...[cruise, ...(p.ramps ?? []).map((r) => r.to)].map((v) => cadence(v, L)));
   const dt = 1e-3;
   // past the rest the cadence floor carries the closing step (CLOSING_LEAD < 0)
   const n = Math.max(2, Math.ceil((p.tRest + PHASE_TAIL - tLift) / dt) + 1);

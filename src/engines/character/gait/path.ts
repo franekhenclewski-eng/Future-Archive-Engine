@@ -4,7 +4,8 @@
  * A corner of turning angle Δ ≤ 90° gets a fillet of radius r = stepLength(v′)/maxTurnWalking (the root turns at
  * most maxTurnWalking per step: ω_max = maxTurnWalking·cadence). When the tangent r·tan(Δ/2) exceeds half of an
  * adjacent segment, r shrinks to fit and the walk's cruise is capped so that the corner is still taken at ω_max
- * (`vCap`). Corners above 90° are corner stops (plan.ts splits the walk there).
+ * (`vCap`). Corners above 90° are corner stops (walks.ts splits the walk there). A walk with several speeds has a
+ * radius per corner, for the faster of the speeds on its two sides.
  */
 import { DEG, headingTo, wrap } from './frame.js';
 import { PLAN_WALK, type PlanWalkParams } from './params.js';
@@ -47,16 +48,22 @@ export interface PathPlan {
   cornerCutMax: number;
   /** largest cruise for which every fillet is taken at ≤ ω_max (Infinity without a shrunken fillet) */
   vCap: number;
+  /** path length at each input point (at a fillet: its middle) */
+  at: number[];
 }
 
-/** Filleted path through `points` (all corners ≤ 90°) for fillet radius `radius`; y is the walk's floor height. */
-export function filletPath(points: readonly V3[], radius: number, y: number, L: number, gait: PlanWalkParams = PLAN_WALK): PathPlan {
+/**
+ * Filleted path through `points` (all corners ≤ 90°) for fillet radius `radius`, or `radius(i)` at point i, where the walk
+ * goes `ratio(i)` times its cruise speed; y is the walk's floor height.
+ */
+export function filletPath(points: readonly V3[], radius: number | ((i: number) => number), y: number, L: number, gait: PlanWalkParams = PLAN_WALK, ratio: (i: number) => number = () => 1): PathPlan {
   const pts = cleanPolyline(points);
   const pieces: PlannedPathPiece[] = [];
   let s = 0;
   let cornerCutMax = 0;
   let vCap = Infinity;
   let cur: V3 = [pts[0][0], y, pts[0][2]];
+  const at = [0];
   const line = (to: V3) => {
     const len = Math.hypot(to[0] - cur[0], to[2] - cur[2]);
     if (len > 1e-9) pieces.push({ kind: 'line', s0: s, length: len, from: cur, to: [to[0], y, to[2]] });
@@ -70,15 +77,18 @@ export function filletPath(points: readonly V3[], radius: number, y: number, L: 
     const dIn = [(P[0] - pts[i - 1][0]) / segIn, (P[2] - pts[i - 1][2]) / segIn];
     const dOut = [(pts[i + 1][0] - P[0]) / segOut, (pts[i + 1][2] - P[2]) / segOut];
     const delta = Math.abs(wrap(Math.atan2(dOut[0], dOut[1]) - Math.atan2(dIn[0], dIn[1])));
-    if (delta < 1e-6) continue;
+    if (delta < 1e-6) {
+      at.push(s + Math.hypot(P[0] - cur[0], P[2] - cur[2]));
+      continue;
+    }
     const tanHalf = Math.tan(delta / 2);
     // the tangent may use at most half of each adjacent segment (minus what the previous fillet used)
     const usedIn = Math.hypot(P[0] - cur[0], P[2] - cur[2]);
     const tMax = Math.min(usedIn, segIn / 2, segOut / 2);
-    let r = radius;
+    let r = typeof radius === 'number' ? radius : radius(i);
     if (r * tanHalf > tMax) {
       r = tMax / tanHalf;
-      vCap = Math.min(vCap, speedForStep(r * gait.maxTurnWalking * DEG, L, gait));
+      vCap = Math.min(vCap, speedForStep(r * gait.maxTurnWalking * DEG, L, gait) / ratio(i));
     }
     const T = r * tanHalf;
     const A: V3 = [P[0] - dIn[0] * T, y, P[2] - dIn[1] * T];
@@ -93,12 +103,13 @@ export function filletPath(points: readonly V3[], radius: number, y: number, L: 
     const sweep = wrap(a1 - a0);
     const len = r * Math.abs(sweep);
     pieces.push({ kind: 'arc', s0: s, length: len, center: C, radius: r, a0, sweep, y });
+    at.push(s + len / 2);
     s += len;
     cur = B;
     cornerCutMax = Math.max(cornerCutMax, r * (1 / Math.cos(delta / 2) - 1));
   }
   line(pts[pts.length - 1]);
-  return { pieces, length: s, cornerCutMax, vCap };
+  return { pieces, length: s, cornerCutMax, vCap, at: [...at, s] };
 }
 
 /** Root position and travel heading at arc length s (clamped to the path). */

@@ -167,7 +167,7 @@ export function planShotCharacters(inputs: ReadonlyArray<Omit<PlanInput, 'others
 }
 
 function profileOf(w: PlannedWalk): SpeedProfile {
-  return { tGo: w.tGo, Ta: w.accel, Td: w.decel, vp: w.peak, D: w.length, tRest: w.tArrive };
+  return { tGo: w.tGo, Ta: w.accel, Td: w.decel, vp: w.peak, D: w.length, tRest: w.tArrive, ramps: w.ramps };
 }
 
 /** Root state at t (closed form for position and speed; heading and cycle from their grids). */

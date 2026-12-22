@@ -17,7 +17,7 @@ import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, headingAt, headingRate,
 import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params.js';
 import { cleanPolyline, cornerAngles, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
 import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
-import { makeProfile, sAt, solveArrival, vAt, type SpeedProfile } from './profile.js';
+import { makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile } from './profile.js';
 import { FACING_LEAD, facing, meanFootYaw, stand, turnInPlace, turningActions } from './standing.js';
 import { fitSteps, issue, restore, scheduleWalk, snapshot, type Builder, type WalkPhase } from './steps.js';
 import { pointKey, type Drawer, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
@@ -149,6 +149,9 @@ interface Candidate {
   kappa: number;
 }
 
+/** Double support of a leg: that of its cruise speed; with several speeds, that of their mean. */
+const supportOf = (c: Pick<Candidate, 'cruise' | 'profile'>, L: number): number => doubleSupport(meanCruise(c.profile, c.cruise), L);
+
 /** Cruise reduction and ramp stretch per repair step, and the longest ramps of a short template. */
 const CRUISE_STEP = 0.02;
 const STRETCH_STEP = 0.04;
@@ -157,7 +160,7 @@ const MAX_STRETCH = 2.4;
 /** The solutions of a leg in the order they are tried; κ is not checked here. */
 function* solutions(first: Omit<Candidate, 'steps' | 'kappa'>, lowest: number, L: number, build: (cruise: number, stretch: number) => Omit<Candidate, 'steps' | 'kappa'>): Generator<Candidate> {
   const withSteps = function* (c: Omit<Candidate, 'steps' | 'kappa'>, counts: (natural: number) => number[]): Generator<Candidate> {
-    const fit = fitSteps(c.profile, c.cruise, doubleSupport(c.cruise, L), L);
+    const fit = fitSteps(c.profile, c.cruise, supportOf(c, L), L);
     for (const steps of counts(fit.natural)) if (steps >= 2) yield { ...c, steps, kappa: fit.kappa(steps) };
   };
   yield* withSteps(first, (n) => [n, n + 1, n - 1]);
@@ -171,6 +174,8 @@ interface Leg {
   walkStart: number;
   legacyLength: number;
   authoredSpeed: number;
+  /** further speeds of the leg (m/s), each from one of its points on, in order */
+  pace: Array<{ at: number; speed: number }>;
   arrival: number;
   last: boolean;
   /** when the feet are free for this leg, and the start of the next authored walk */
@@ -195,18 +200,24 @@ function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
   const tGo = turn ? turnInPlace(b, d.heading, pos, leg.start, hp) : leg.start;
   const vTop = froudeSpeedLimit(L);
   const v = clamp(leg.authoredSpeed, PLAN_WALK.minSpeed, vTop);
-  const pathOf = (cruise: number) => filletPath(leg.points, stepLength(cruise, L) / (PLAN_WALK.maxTurnWalking * DEG), pos[1], L);
+  // the speeds of the leg as multiples of its cruise, and the one it has at a corner (the faster of the two sides)
+  const levels = leg.pace.map((p) => ({ at: p.at, ratio: clamp(p.speed, PLAN_WALK.minSpeed, vTop) / v }));
+  const ratioAfter = (i: number) => levels.reduce((r, l) => (l.at <= i ? l.ratio : r), 1);
+  const ratioAt = (i: number) => Math.max(ratioAfter(i - 1), ratioAfter(i));
+  const radius = (cruise: number) => stepLength(cruise, L) / (PLAN_WALK.maxTurnWalking * DEG);
+  const pathOf = (cruise: number) => filletPath(leg.points, levels.length ? (i) => radius(cruise * ratioAt(i)) : radius(cruise), pos[1], L, PLAN_WALK, ratioAt);
+  const levelsOf = (cruise: number, path: PathPlan): SpeedLevel[] => levels.map((l) => ({ s: path.at[l.at], v: cruise * l.ratio }));
   const build = (cruise: number, stretch: number) => {
     const path = pathOf(cruise);
-    return { cruise, path, profile: makeProfile(tGo, path.length, cruise, PLAN_WALK, stretch) };
+    return { cruise, path, profile: makeProfile(tGo, path.length, cruise, PLAN_WALK, stretch, levelsOf(cruise, path)) };
   };
-  let hi = Math.min(PLAN_WALK.arrivalScale[1] * v, vTop);
+  let hi = Math.min(PLAN_WALK.arrivalScale[1] * v, vTop / Math.max(1, ...levels.map((l) => l.ratio)));
   hi = Math.min(hi, pathOf(hi).vCap);
   const lo = Math.min(PLAN_WALK.arrivalScale[0] * v, hi);
   const solve = () =>
     solveArrival(tGo, leg.arrival, lo, hi, (cruise) => {
       const path = pathOf(cruise);
-      return { D: path.length, extra: path };
+      return { D: path.length, levels: levelsOf(cruise, path), extra: path };
     });
   const r1 = leg.last ? solve() : null;
   const first = r1 ? { cruise: r1.cruise, path: r1.extra, profile: r1.profile } : build(hi, 1);
@@ -257,6 +268,15 @@ function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
   }
   const { path, profile, cruise } = kept;
   const shift = leg.last ? profile.tRest - leg.arrival : 0;
+  if (profile.levelShift === null)
+    issue(b, { code: 'pace-room', t: leg.walkStart, detail: `walk at ${leg.walkStart}s (${path.length.toFixed(2)} m) has no room for its changes of speed: they are left out`, value: path.length });
+  else if (profile.levelShift !== undefined && profile.levelShift > 1e-3)
+    issue(b, {
+      code: 'pace-shift',
+      t: leg.walkStart,
+      detail: `walk at ${leg.walkStart}s changes its speed up to ${profile.levelShift.toFixed(2)} m away from the path point it is given at`,
+      value: profile.levelShift,
+    });
   if (path.cornerCutMax > 0.25) issue(b, { code: 'corner-cut', t: leg.start, detail: `walk at ${leg.walkStart}s cuts a corner by ${path.cornerCutMax.toFixed(2)} m`, value: path.cornerCutMax });
   if (Math.abs(shift) > 1e-3)
     issue(b, {
@@ -306,6 +326,7 @@ function planLeg(d: Draft, leg: Leg, repair: boolean, stepped = false): void {
     decel: profile.Td,
     peak: profile.vp,
     length: profile.D,
+    ...(profile.ramps ? { ramps: profile.ramps } : {}),
     legacyLength: leg.legacyLength,
     speed: leg.authoredSpeed,
     y: pos[1],
@@ -377,7 +398,7 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
     const u = (t - tGo) / Math.max(blend, 1e-6);
     return tan(sAt(profile, t)) + off0 * (1 - smoother(u)) + rate * tau * release((t - tGo) / tau);
   };
-  const ds = doubleSupport(c.cruise, b.L);
+  const ds = supportOf(c, b.L);
   // the first swing foot: the side the path first turns toward, else the side of the start offset, else L
   const firstArc = path.pieces.find((p) => p.kind === 'arc');
   const turnSign = firstArc && firstArc.kind === 'arc' ? Math.sign(firstArc.sweep) : Math.abs(off0) > DEG ? -Math.sign(off0) : 0;
@@ -426,18 +447,39 @@ export function planWalks(d: Draft, repair: boolean): void {
     const speed = (w.speed ?? PLAN_DEFAULT_WALK_SPEED) * input.castDef.gait;
     if (speed < PLAN_WALK.minSpeed - 1e-9 || speed > vTop + 1e-9)
       issue(b, { code: 'speed-band', t: w.start, detail: `walk at ${w.start}s: ${speed.toFixed(2)} m/s is outside the walking band [${PLAN_WALK.minSpeed}, ${vTop.toFixed(2)}] m/s`, value: speed });
-    const authored = cleanPolyline([pos, ...w.path!.map((p) => input.points[pointKey(p)])]);
+    const raw = [pos, ...w.path!.map((p) => input.points[pointKey(p)])];
+    const authored = cleanPolyline(raw);
     if (authored.length < 2) continue;
+    // the further speeds by the point of the clean path they start at; one that repeats the speed before it is no change
+    const pace: Array<{ at: number; speed: number }> = [];
+    for (const p of w.pace ?? []) {
+      const v = p.speed * input.castDef.gait;
+      if (v < PLAN_WALK.minSpeed - 1e-9 || v > vTop + 1e-9)
+        issue(b, {
+          code: 'speed-band',
+          t: w.start,
+          detail: `walk at ${w.start}s: ${v.toFixed(2)} m/s from path point ${p.from} is outside the walking band [${PLAN_WALK.minSpeed}, ${vTop.toFixed(2)}] m/s`,
+          value: v,
+        });
+      const at = cleanPolyline(raw.slice(0, p.from + 2)).length - 1;
+      if (at < authored.length - 1 && Math.abs(v - (pace[pace.length - 1]?.speed ?? speed)) > 1e-9) pace.push({ at, speed: v });
+    }
+    const speedAt = (i: number) => pace.reduce((v, p) => (p.at <= i ? p.speed : v), speed);
     const legacyLength = polylineLength(authored);
-    const arrival = w.end ?? w.start + legacyLength / speed + 0.25;
+    const travel = pace.length ? authored.slice(1).reduce((t, p, i) => t + polylineLength([authored[i], p]) / speedAt(i), 0) : legacyLength / speed;
+    const arrival = w.end ?? w.start + travel + 0.25;
     const next = walksIn.find((x) => x.start > w.start)?.start ?? input.horizon;
     const legs = splitAtStops(authored);
+    let first = 0;
     legs.forEach((pts, i) => {
+      const from = first;
+      first += pts.length - 1;
       const start = i === 0 ? Math.max(w.start, cursor) : cursor;
       const points = pts.map((p) => [p[0], pos[1], p[2]] as V3);
       points[0] = pos;
       stand(b, d.heading, pos, cursor, start, false, demand);
-      planLeg(d, { points, walkStart: w.start, legacyLength, authoredSpeed: speed, arrival, last: i === legs.length - 1, start, next }, repair);
+      const legPace = pace.filter((p) => p.at > from && p.at < first).map((p) => ({ at: p.at - from, speed: p.speed }));
+      planLeg(d, { points, walkStart: w.start, legacyLength, authoredSpeed: speedAt(from), pace: legPace, arrival, last: i === legs.length - 1, start, next }, repair);
       const ws = d.walks[d.walks.length - 1];
       cursor = ws.settle;
       pos = ws.to;

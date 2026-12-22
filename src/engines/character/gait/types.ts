@@ -190,6 +190,15 @@ export type PlannedPathPiece =
 
 export type HeadingCurve = GridCurve;
 
+/** A change of speed inside a walk: a raised-cosine ramp from `from` to `to` m/s over T s, begun at time t and path length s. */
+export interface SpeedRamp {
+  t: number;
+  T: number;
+  s: number;
+  from: number;
+  to: number;
+}
+
 /** Hip centre (midpoint of the hip joints) minus the root, world axes, with the pelvis yaw (relative to the root heading) and list. */
 export interface PelvisCurve {
   t0: number;
@@ -219,11 +228,13 @@ export interface PlannedWalk {
   startTurn: number;
   path: PlannedPathPiece[];
   cornerCutMax: number;
-  /** speed profile: raised-cosine ramps (s), the peak speed reached (m/s; < cruise on a walk too short to cruise), total length (m) */
+  /** speed profile: raised-cosine ramps (s), the speed the start ramp reaches (m/s; < cruise on a walk too short to cruise), total length (m) */
   accel: number;
   decel: number;
   peak: number;
   length: number;
+  /** changes of speed on the way (the action's `pace`), in time order; absent on a walk of one speed */
+  ramps?: SpeedRamp[];
   /** authored (legacy) polyline length and speed */
   legacyLength: number;
   speed: number;
@@ -251,7 +262,10 @@ export interface PlanIssue {
     /** the floor under the whole sole is not level, or a swing cannot clear what is under it: the foot cannot be placed */
     | 'uneven-floor'
     /** a planted foot is twisted more than hipTwistMax away from the root heading */
-    | 'hip-twist';
+    | 'hip-twist'
+    /** a change of speed (`pace`) had to move away from its path point (value: metres), or there is no room for it */
+    | 'pace-shift'
+    | 'pace-room';
   t: number;
   detail: string;
   value: number;

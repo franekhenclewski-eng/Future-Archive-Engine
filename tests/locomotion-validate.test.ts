@@ -94,6 +94,87 @@ describe('locomotion validation: unpinned productions are planned', () => {
     expect(locomotionIssues(film((s) => (researcher(s, 'S02').actions[0].end = 2.5))).filter((i) => i.severity !== 'note')).toEqual([]);
   });
 
+  describe('changes of speed inside a walk (`pace`)', () => {
+    /** the researcher of S02 walks 5 m through two path points at 0.8 m/s, changed by `edit` */
+    const paced = (edit: (walk: any) => void) =>
+      film((s) => {
+        const r = researcher(s, 'S02');
+        shot(s, 'S02').duration = 9;
+        r.at = [-3, 0, -5];
+        r.actions = [
+          {
+            clip: 'walk',
+            start: 0,
+            speed: 0.8,
+            path: [
+              [-1.5, 0, -5],
+              [0.5, 0, -5],
+              [2, 0, -5],
+            ],
+          },
+        ];
+        edit(r.actions[0]);
+      });
+    const S02 = (spec: ProductionSpec) => locomotionIssues(spec).filter((i) => i.shot === 'S02' && i.severity !== 'note');
+    const pace =
+      (...p: Array<[number, number]>) =>
+      (w: any) =>
+        (w.pace = p.map(([from, speed]) => ({ from, speed })));
+
+    it('accepts 0.8, 1.2, 0.8 m/s in one walk', () => {
+      const spec = paced(pace([0, 1.2], [1, 0.8]));
+      expect(S02(spec)).toEqual([]);
+      expect(errors(spec).filter((i) => i.shot === 'S02')).toEqual([]);
+    });
+
+    it('refuses a speed outside the band of the character, naming the path point', () => {
+      const e = S02(paced(pace([0, 2.6])));
+      expect(e.filter((i) => i.severity === 'error').map((i) => i.message)).toEqual([
+        expect.stringMatching(/^researcher walks at 2\.39 m\/s from path point 0 on \(walk at 0s\): outside the walking band 0\.30–1\.\d\d m\/s of this character \(there is no run gait\)$/),
+      ]);
+    });
+
+    it('refuses a change without room for its ramp', () => {
+      const e = S02(
+        paced((w) => {
+          w.path = [
+            [-2.6, 0, -5],
+            [-2.2, 0, -5],
+          ];
+          pace([0, 1.3])(w);
+        }),
+      );
+      expect(e.filter((i) => i.severity === 'error').map((i) => i.message)).toEqual([
+        'researcher: walk at 0s (0.80 m) has no room for its changes of speed: they are left out; give them a longer path or fewer speeds',
+      ]);
+    });
+
+    it('refuses a speed from the last point, points that do not increase, pace on another action, and an unknown field', () => {
+      const S = (spec: ProductionSpec) => errors(spec).flatMap((i) => (/pace/.test(i.message) ? [i.message] : []));
+      expect(S(paced(pace([2, 1.1])))).toEqual(['researcher walk at 0s: "pace" from 2: the path has the points 0 to 2, and no speed starts at the last one']);
+      expect(S(paced(pace([1, 1.1], [0, 0.9])))).toEqual(['researcher walk at 0s: the path points of "pace" must increase']);
+      expect(
+        S(
+          paced((w) => {
+            w.clip = 'look';
+            w.target = [0, 1, 0];
+            pace([0, 1])(w);
+          }),
+        ),
+      ).toEqual(['researcher look has a "pace" (only a walk changes its speed)']);
+      expect(() => paced((w) => (w.pace = [{ from: 0, speed: 1, gait: 'run' }]))).toThrow(/gait/);
+    });
+
+    it('refuses pace in a production pinned to legacy locomotion', () => {
+      const a = raw('projects/archive-001-the-last-signal');
+      const w = shot(a, 'S03').characters[0].actions.find((x: any) => x.clip === 'walk');
+      w.pace = [{ from: 0, speed: 1.1 }];
+      expect(locomotionIssues(parseProductionSpec(a)).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
+        'error S03 lead walks with "pace" in a production pinned to legacy locomotion 1.0.0 (legacy walks at one speed)',
+      ]);
+    });
+  });
+
   it('refuses a root-turning action aimed at a moving target; look may follow it', () => {
     const spec = film((s) => {
       const s5 = shot(s, 'S05');

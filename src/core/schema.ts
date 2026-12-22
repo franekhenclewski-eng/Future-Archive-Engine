@@ -154,6 +154,15 @@ export const CharacterAction = z.object({
   path: z.array(PointRef).optional(),
   target: PointRef.optional(),
   speed: z.number().positive().optional(),
+  /**
+   * walk: changes of speed on the way, without a stop (locomotion 2): from path point `from` (an index into `path`) on,
+   * the walk goes `speed` m/s. Indices increase; the last point is the arrival, so no speed starts there. Optional, no
+   * default: existing specs and their hashes are unchanged.
+   */
+  pace: z
+    .array(z.object({ from: z.number().int().min(0), speed: z.number().positive() }).strict())
+    .min(1)
+    .optional(),
   intensity: z.number().min(0).max(1).optional(),
   /** Facial expression while this action runs (visible only when the face is not covered). */
   expression: Expression.optional(),
