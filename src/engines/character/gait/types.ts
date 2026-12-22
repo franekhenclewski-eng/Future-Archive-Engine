@@ -278,7 +278,7 @@ export interface PlanIssue {
     /** a change of speed (`pace`) had to move away from its path point (value: metres), or there is no room for it */
     | 'pace-shift'
     | 'pace-room'
-    /** a kneel or crouch that begins before the character stands, or lasts into its next walk (value: seconds) */
+    /** a kneel or crouch that begins before the character stands, or lasts into its next walk or a sit (value: seconds) */
     | 'acting-walk'
     /** the body moves back over its heels and no level floor behind it takes a balance step (value: metres) */
     | 'no-balance';

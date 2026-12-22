@@ -14,6 +14,7 @@ import { projectDir } from '../src/core/paths.js';
 import { FOOT_CONTACT_LIMITS, measureFootContact } from '../src/engines/character/contact-metrics.js';
 import { contactSchedule, footstepEvents, sampleAt, type CharacterPlan, type Side, type V3 } from '../src/engines/character/gait/index.js';
 import { HIP_ABOVE_SEAT, seatedLegs } from '../src/engines/character/posture.js';
+import { actingEnvelope } from '../src/engines/character/runtime/acting-pelvis.js';
 import { shotLocomotion } from '../src/engines/render/host/render-shot.js';
 import { buildShot, type HarnessCharacter } from './helpers/character-harness.js';
 import { drawnFoot, lowestY } from './helpers/drawn-sole.js';
@@ -165,6 +166,59 @@ describe('seated characters: the plan', () => {
     ).toEqual([]);
     expect(footstepEvents(p).length).toBe(p.walks[0].steps);
     expect(sampleAt(p, 5.5, 'procedural').seated).toBeUndefined();
+  });
+
+  // the join of the seat (standing.ts stand) and the feet that answer an action (acting.ts): neither lane tested both in one shot
+  const acted = (actions: Array<{ clip: string; start: number; end?: number }>) => {
+    const all = actions.map((a) => (a.clip === 'sit' ? { ...a, target: SEAT } : a)) as CharacterPlacement['actions'];
+    const plan = synthetic({ height: H, at: [SEAT[0], 0, SEAT[2]], rotationY: 0.5, horizon: 8, actions: all, acting: actingEnvelope(all, 8, H, 0.3) });
+    return { plan, stances: plan.stances.map((s) => `${s.kind}.${s.side}@${Math.max(0, s.hs).toFixed(1)}`), codes: plan.issues.map((i) => i.code) };
+  };
+
+  it('a recoil, a kneel or a crouch of a sitting character takes no foot off its seated footprint', () => {
+    expect(
+      acted([
+        { clip: 'sit', start: 0 },
+        { clip: 'recoil', start: 3, end: 5 },
+      ]),
+    ).toMatchObject({ stances: ['seated.L@0.0', 'seated.R@0.0'], codes: [] });
+    // regression: the kneel stood the character up at 3 s and moved both feet 0.42 m at once, and no issue said so
+    for (const clip of ['kneel', 'crouch-inspect']) {
+      const { plan, stances, codes } = acted([
+        { clip: 'sit', start: 0 },
+        { clip, start: 3, end: 5 },
+      ]);
+      expect(stances, clip).toEqual(['seated.L@0.0', 'seated.R@0.0']);
+      expect(codes, clip).toEqual(['acting-walk']);
+      expect(plan.issues[0].detail).toBe(`${clip} at 3s overlaps a sit: the seat holds the body`);
+    }
+  });
+
+  it('the feet answer an action before and after a sit as without one', () => {
+    const recoil = { clip: 'recoil', start: 4, end: 6 };
+    expect(acted([{ clip: 'sit', start: 0, end: 2.5 }, recoil]).stances).toEqual(['seated.L@0.0', 'seated.R@0.0', 'stand.L@2.5', 'stand.R@2.5', ...acted([recoil]).stances.slice(2)]);
+    expect(acted([recoil]).stances.slice(2)).toHaveLength(2);
+    expect(
+      acted([
+        { clip: 'sit', start: 0, end: 2.5 },
+        { clip: 'kneel', start: 3.5, end: 6 },
+      ]),
+    ).toMatchObject({ stances: expect.arrayContaining(['kneel.R@3.9']), codes: [] });
+    const before = acted([
+      { clip: 'recoil', start: 0.5, end: 2 },
+      { clip: 'sit', start: 4 },
+    ]);
+    expect(before.stances.slice(-2)).toEqual(['seated.L@4.0', 'seated.R@4.0']);
+    expect(before.stances.filter((s) => s.startsWith('balance'))).toHaveLength(2);
+    // a sit that cuts the recoil short begins at its own time
+    expect(
+      acted([
+        { clip: 'recoil', start: 0.5, end: 3 },
+        { clip: 'sit', start: 2 },
+      ]).stances.slice(-2),
+    ).toEqual(['seated.L@2.0', 'seated.R@2.0']);
+    // only the first sit is planned: in a later one the character stands, and keeps its balance
+    expect(acted([{ clip: 'sit', start: 0, end: 1 }, { clip: 'sit', start: 3 }, recoil]).stances.filter((s) => s.startsWith('balance'))).toHaveLength(2);
   });
 
   it('a seat the feet cannot reach the floor from is a reach issue', () => {

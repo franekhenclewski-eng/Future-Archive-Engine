@@ -12,6 +12,9 @@
  *
  * While a foot steps, and during a whole kneel or crouch, the heading turns only as far as the hips allow: no foot can
  * step then. Every step has the reason `authored-step` (balance) or `kneel-transition`.
+ *
+ * A sitting character (standing.ts `stand`) is held by its seat: no action moves its feet, and a kneel or crouch that
+ * overlaps the sit is an `acting-walk` issue.
  */
 import { DEG, clamp, fwd, leftOf, originAboutPivot, pitchPoint, worldOf } from './frame.js';
 import { headingAt, type HeadingPiece } from './heading.js';
@@ -77,8 +80,11 @@ type Balance = { kind: 'balance'; t0: number; t1: number; back: number; /** from
 type Posture = { kind: 'kneel' | 'crouch'; t0: number; t1: number; action: Action };
 type Hold = Balance | Posture;
 
+/** The time in which the character sits: its seat, as far as a walk has not ended it (standing.ts `stand`). */
+const sitting = (b: Builder): { t0: number; t1: number } => b.seat?.placed ?? b.seat ?? { t0: Infinity, t1: -Infinity };
+
 /** The kneel and crouch actions and the balance windows of the acting envelope that begin inside [t0, t1), in time order. */
-function holdsIn(input: PlanInput, t0: number, t1: number): Hold[] {
+function holdsIn(b: Builder, input: PlanInput, t0: number, t1: number): Hold[] {
   const { actions } = input.placement;
   const holds: Hold[] = [];
   for (const a of actions)
@@ -87,8 +93,8 @@ function holdsIn(input: PlanInput, t0: number, t1: number): Hold[] {
   // the pelvis is over no foot: longer than the slack behind the heels
   const env = input.acting;
   const heel = Math.min(...DRAWER_LIST.map((d) => -input.drawers[d].foot.heelPivot[0]));
-  const busy = (t: number) =>
-    holds.some((h) => h.kind !== 'balance' && t >= h.t0 && t < h.t1) || actions.some((a) => a.clip === 'sit' && a.target !== undefined && t >= a.start && t < (a.end ?? Infinity));
+  const seat = sitting(b);
+  const busy = (t: number) => holds.some((h) => h.kind !== 'balance' && t >= h.t0 && t < h.t1) || (t >= seat.t0 && t < seat.t1);
   let open: Balance | null = null;
   for (let i = Math.max(0, Math.ceil((t0 - env.t0) / env.dt)); i < env.back.length; i++) {
     const t = env.t0 + i * env.dt;
@@ -96,7 +102,7 @@ function holdsIn(input: PlanInput, t0: number, t1: number): Hold[] {
     if (env.back[i] - heel <= BALANCE_SLACK || busy(t)) continue;
     if (!open || t - open.t1 > ACTION_BLEND) {
       // the step belongs to the action that begins the movement
-      const cause = Math.max(t - ACTION_BLEND, ...actions.filter((a) => a.clip !== 'walk' && a.start <= t).map((a) => a.start));
+      const cause = Math.max(t - ACTION_BLEND, t >= seat.t1 ? seat.t1 : 0, ...actions.filter((a) => a.clip !== 'walk' && a.start <= t).map((a) => a.start));
       open = { kind: 'balance', t0: cause, t1: t, back: 0, rise: t };
       holds.push(open);
     }
@@ -286,7 +292,7 @@ function crouch(s: Standing, h: Posture, end: number): void {
 
 /**
  * Standing at `pos` over [t0, t1) as `stand` plans it, with the steps that the actions need (see the head of this file).
- * A kneel or crouch that begins before the character stands, or lasts into the next walk, is an `acting-walk` issue.
+ * A kneel or crouch that begins before the character stands, or lasts into the next walk or a sit, is an `acting-walk` issue.
  */
 export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput, pos: V3, t0: number, t1: number, open: boolean, demand: (t: number) => number): void {
   const go = (plan: (from: number, x: number) => void) => (x: number) => {
@@ -303,11 +309,22 @@ export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput
     free: go((from, x) => stand(b, pieces, pos, from, x, false, demand)),
     held: go((from, x) => holdFeet(b, pieces, from, x, demand)),
   };
-  for (const h of holdsIn(input, t0, t1)) {
+  const seat = sitting(b);
+  for (const h of holdsIn(b, input, t0, t1)) {
     if (Math.max(h.t0, s.t) >= t1) break;
+    if (h.kind !== 'balance' && Math.max(h.t0, seat.t0) < Math.min(h.t1, seat.t1)) {
+      const from = Math.max(h.t0, seat.t0);
+      issue(b, {
+        code: 'acting-walk',
+        t: from,
+        detail: `${h.action.clip} at ${h.action.start}s overlaps a sit: the seat holds the body`,
+        value: Math.min(h.t1, seat.t1, b.horizon) - from,
+      });
+      continue;
+    }
     s.free(h.t0);
     if (h.kind === 'balance') {
-      balance(s, h, t1);
+      balance(s, h, h.t0 < seat.t0 ? Math.min(t1, seat.t0) : t1);
       continue;
     }
     const early = t0 - h.t0;
