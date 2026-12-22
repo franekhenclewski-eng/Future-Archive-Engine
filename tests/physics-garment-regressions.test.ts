@@ -26,6 +26,11 @@ interface C5 {
   limit: number;
   pass: boolean;
 }
+interface ItemRecord {
+  contactInside: { vertices: number; maxMm: number };
+  skinCrossing: { pairs: number };
+  pokeThrough: { vertices: number; maxMm: number; regions: Record<string, number> };
+}
 interface PoseRecord {
   pose: string;
   fingerprint: string;
@@ -33,8 +38,8 @@ interface PoseRecord {
   stats: { converged: boolean; particles: number };
   c5: { before: C5[]; after: C5[] };
   contact: {
-    before: Record<string, { contactInside: { vertices: number; maxMm: number }; pokeThrough: { vertices: number; maxMm: number } }>;
-    after: Record<string, { contactInside: { vertices: number; maxMm: number }; pokeThrough: { vertices: number; maxMm: number } }>;
+    before: Record<string, ItemRecord>;
+    after: Record<string, ItemRecord>;
     equipmentBefore: Record<string, Record<string, { vertices: number; maxMm: number }>>;
     equipmentAfter: Record<string, Record<string, { vertices: number; maxMm: number }>>;
   };
@@ -77,63 +82,52 @@ describe('committed garment regressions (five generated characters, seven poses)
       }
   });
 
-  it('C5 gate checks failing: 27 as handed over, 2 after the fit — and those two are recorded as failing', () => {
-    const before = reg.runs.flatMap((r) => r.poses.flatMap((p) => failing(p.c5.before).map((id) => `${r.character.replace(/-[0-9a-f]{16}$/, '')}:${id}`)));
-    const after = reg.runs.flatMap((r) => r.poses.flatMap((p) => failing(p.c5.after).map((id) => `${r.character.replace(/-[0-9a-f]{16}$/, '')}:${id}`)));
+  it('C5 gate checks failing: 27 as handed over, none after the fit', () => {
+    const before = reg.runs.flatMap((r) => r.poses.flatMap((p) => failing(p.c5.before)));
+    const after = reg.runs.flatMap((r) => r.poses.flatMap((p) => failing(p.c5.after).map((id) => `${r.character}:${id}`)));
     expect(before).toHaveLength(27);
-    expect(after).toEqual(['e2e-02:female_sportsuit01.under.male_worksuit01.sit', 'e2e-03:female_casualsuit01.reach.pokeThrough']);
-    // per character
-    const count = (prefix: string, when: 'before' | 'after') => run(prefix).poses.reduce((n, p) => n + failing(p.c5[when]).length, 0);
-    expect([count('e2e-01', 'before'), count('e2e-01', 'after')]).toEqual([0, 0]);
-    expect([count('e2e-02', 'before'), count('e2e-02', 'after')]).toEqual([15, 1]);
-    expect([count('e2e-03', 'before'), count('e2e-03', 'after')]).toEqual([6, 1]);
-    const helmet = reg.runs.find((r) => r.character.startsWith('e2e-01-helmet-'))!;
-    expect([helmet.poses.reduce((n, p) => n + failing(p.c5.before).length, 0), helmet.poses.reduce((n, p) => n + failing(p.c5.after).length, 0)]).toEqual([6, 0]);
+    expect(after).toEqual([]);
+    // per character, as handed over
+    const count = (r: Regressions['runs'][number]) => r.poses.reduce((n, p) => n + failing(p.c5.before).length, 0);
+    expect(reg.runs.map(count)).toEqual([0, 0, 6, 15, 6]);
+    for (const r of reg.runs) for (const p of r.poses) for (const id of ['G05', 'G06', 'G07']) expect(p.qc.find((q) => q.id === id)!.status, `${r.character} ${p.pose} ${id}`).toBe('pass');
   });
 
-  it('no check that passed as handed over fails after the fit; the two that rose stay far inside the limit', () => {
-    const rose: string[] = [];
-    for (const r of reg.runs)
-      for (const p of r.poses)
-        for (const b of p.c5.before) {
-          const a = p.c5.after.find((x) => x.id === b.id)!;
-          if (b.pass) expect(a.pass).toBe(true);
-          if (a.measured > b.measured + 1e-9) rose.push(`${a.id} ${b.measured.toFixed(4)} → ${a.measured.toFixed(4)}`);
-        }
-    // known and reported (docs/physics/PART2_REGRESSION_REPORT.md), both in the bind pose: 2 of 1691 vertices
-    // (e2e-02, inner layer) and 1 of 178 (e2e-03)
-    expect(rose).toEqual(['female_sportsuit01.under.male_worksuit01.bind 0.0000 → 0.0012', 'female_casualsuit01.bind.pokeThrough 0.0000 → 0.0056']);
+  it('one check is higher after the fit than as handed over, by one vertex and far inside the limit', () => {
+    const rose = reg.runs.flatMap((r) =>
+      r.poses.flatMap((p) => p.c5.before.map((b) => ({ id: b.id, before: b.measured, after: p.c5.after.find((x) => x.id === b.id)!.measured })).filter((c) => c.after > c.before)),
+    );
+    expect(rose).toEqual([{ id: 'female_casualsuit01.bind.pokeThrough', before: 0, after: 0.0056 }]);
   });
 
-  it('remaining failure 1 (collar): e2e-03 reach 2.81 % → 2.25 % against 2 % — improved, still failing, G05 fails', () => {
+  it('collar of e2e-03 in `reach`: 2.81 % as handed over, 0.56 % after against 2 % (2.25 % with fit 1.0.0)', () => {
     const p = pose('e2e-03', 'reach');
-    const b = p.c5.before.find((c) => c.id === 'female_casualsuit01.reach.pokeThrough')!;
-    const a = p.c5.after.find((c) => c.id === 'female_casualsuit01.reach.pokeThrough')!;
-    expect(b.measured).toBeCloseTo(0.0281, 4);
-    expect(a.measured).toBeCloseTo(0.0225, 4);
-    expect(a.pass).toBe(false);
-    expect(p.qc.find((q) => q.id === 'G05')!.status).toBe('fail');
+    const id = 'female_casualsuit01.reach.pokeThrough';
+    expect(p.c5.before.find((c) => c.id === id)!.measured).toBeCloseTo(0.0281, 4);
+    expect(p.c5.after.find((c) => c.id === id)!.measured).toBeCloseTo(0.0056, 4);
   });
 
-  it('remaining failure 2 (inner layer through outer): e2e-02 sit 6.92 % → 2.07 % against 2 % — still failing, G06 fails', () => {
-    const p = pose('e2e-02', 'sit');
-    const id = 'female_sportsuit01.under.male_worksuit01.sit';
-    expect(p.c5.before.find((c) => c.id === id)!.measured).toBeCloseTo(0.0692, 4);
-    expect(p.c5.after.find((c) => c.id === id)!.measured).toBeCloseTo(0.0207, 4);
-    expect(p.c5.after.find((c) => c.id === id)!.pass).toBe(false);
-    expect(p.qc.find((q) => q.id === 'G06')!.status).toBe('fail');
-    // the skin pokes of the same pose are gone
-    expect(p.c5.before.find((c) => c.id === 'female_sportsuit01.sit.pokeThrough')!.measured).toBeCloseTo(0.1522, 4);
-    expect(p.c5.after.find((c) => c.id === 'female_sportsuit01.sit.pokeThrough')!.pass).toBe(true);
+  it('collar of e2e-02: skin at the neck through the inner suit in every pose but `bind`, none through either suit after', () => {
+    const neck = (p: PoseRecord, when: 'before' | 'after', item: string) => p.contact[when][item].pokeThrough.regions.neck01 ?? 0;
+    for (const p of run('e2e-02').poses) {
+      if (p.pose === 'bind') expect(neck(p, 'before', 'female_sportsuit01')).toBe(0);
+      else expect(neck(p, 'before', 'female_sportsuit01'), p.pose).toBeGreaterThan(0);
+      for (const item of ['female_sportsuit01', 'male_worksuit01']) expect(neck(p, 'after', item), `${p.pose} ${item}`).toBe(0);
+    }
   });
 
-  it('inner layer through outer on e2e-02: over the limit in stand, sit and present as handed over, in sit after', () => {
+  it('inner layer through outer on e2e-02: over the limit in stand, sit and present as handed over, in no pose after', () => {
     const id = (p: string) => `female_sportsuit01.under.male_worksuit01.${p}`;
-    const r = run('e2e-02');
-    const before = r.poses.filter((p) => !p.c5.before.find((c) => c.id === id(p.pose))!.pass).map((p) => p.pose);
-    const after = r.poses.filter((p) => !p.c5.after.find((c) => c.id === id(p.pose))!.pass).map((p) => p.pose);
-    expect(before).toEqual(['stand', 'sit', 'present']);
-    expect(after).toEqual(['sit']);
+    const of = (p: PoseRecord, when: 'before' | 'after') => p.c5[when].find((c) => c.id === id(p.pose))!;
+    const over = (when: 'before' | 'after') =>
+      run('e2e-02')
+        .poses.filter((p) => !of(p, when).pass)
+        .map((p) => p.pose);
+    expect(over('before')).toEqual(['stand', 'sit', 'present']);
+    expect(over('after')).toEqual([]);
+    // the pose with the least room: 2.07 % with fit 1.0.0
+    expect(of(pose('e2e-02', 'sit'), 'before').measured).toBeCloseTo(0.0692, 4);
+    expect(of(pose('e2e-02', 'sit'), 'after').measured).toBeCloseTo(0.0124, 4);
   });
 
   it('hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after', () => {
@@ -163,47 +157,21 @@ describe('committed garment regressions (five generated characters, seven poses)
     }
   });
 
-  it('cuff contact on e2e-01 (hand skin inside the cuff, an internal Stage 2 report-only measure) is not claimed fixed', () => {
-    // contactInside counts visible skin inside the garment's volume (here wrist and forearm skin at the cuffs, plus one
-    // leg and one upper-spine vertex); the fit does not move skin.
-    // It is reported as experimental (G12, uncovered skin inside a garment; G08 is experimental here too), never as
-    // a pass.
-    const p = pose('e2e-01', 'present');
-    expect(p.contact.before.male_casualsuit02.contactInside.vertices).toBeGreaterThan(0);
-    expect(p.contact.after.male_casualsuit02.contactInside.vertices).toBeGreaterThan(0);
-    expect(p.qc.find((q) => q.id === 'G12')!.status).toBe('experimental');
-    expect(p.qc.find((q) => q.id === 'G08')!.status).toBe('experimental');
-  });
-
-  it('uncovered skin inside a garment (contactInside, report-only) falls on e2e-03 and rises on three garments', () => {
-    // Not a gate in internal Stage 2 or here, but a measure the fit made worse on some garments: recorded so that any
-    // change is seen (docs/physics/PART2_REGRESSION_REPORT.md, "Uncovered skin inside a garment").
-    const sums: Record<string, [number, number]> = {};
-    for (const r of reg.runs) {
-      const who = r.character.replace(/-[0-9a-f]{6,}$/, '');
-      for (const p of r.poses)
-        for (const g of Object.keys(p.contact.before)) {
-          const k = `${who} ${g}`;
-          const s = (sums[k] ??= [0, 0]);
-          s[0] += p.contact.before[g]!.contactInside.vertices;
-          s[1] += p.contact.after[g]!.contactInside.vertices;
-        }
-    }
-    const moved = Object.fromEntries(Object.entries(sums).filter(([, [b, a]]) => b !== 0 || a !== 0));
-    expect(moved).toEqual({
-      'e2e-01 male_casualsuit02': [33, 37],
-      'e2e-01-field male_casualsuit02': [33, 40],
-      'e2e-01-helmet male_worksuit01': [16, 41],
-      'e2e-02 female_sportsuit01': [2, 3],
-      'e2e-02 male_worksuit01': [24, 63],
-      'e2e-03 female_casualsuit01': [167, 9],
-    });
-    // a pose with any of it, before or after, is reported as experimental (G12), never as a pass
+  it('no visible skin crosses a garment that does not cover it, in any pose: hands go through the openings (G12)', () => {
+    const before = reg.runs.flatMap((r) => r.poses.flatMap((p) => Object.values(p.contact.before).map((c) => c.skinCrossing.pairs)));
+    expect(before.reduce((a, b) => a + b, 0)).toBe(410);
     for (const r of reg.runs)
       for (const p of r.poses) {
-        const any = Object.keys(p.contact.before).some((g) => p.contact.before[g]!.contactInside.vertices + p.contact.after[g]!.contactInside.vertices > 0);
-        expect(p.qc.find((q) => q.id === 'G12')!.status, `${r.character} ${p.pose}`).toBe(any ? 'experimental' : 'pass');
+        for (const [g, c] of Object.entries(p.contact.after)) expect(c.skinCrossing.pairs, `${r.character} ${p.pose} ${g}`).toBe(0);
+        expect(p.qc.find((q) => q.id === 'G12')!.status).toBe('pass');
       }
+  });
+
+  it('the wrist in the cuff of e2e-01 lies behind the opening: counted by contactInside, and no crossing', () => {
+    // the internal Stage 2 count of "skin inside a garment" takes the side of the nearest face, which past a hem says nothing
+    const c = pose('e2e-01', 'present').contact;
+    for (const when of ['before', 'after'] as const) expect(c[when].male_casualsuit02).toMatchObject({ contactInside: { vertices: expect.any(Number) }, skinCrossing: { pairs: 0 } });
+    expect(c.after.male_casualsuit02.contactInside.vertices).toBeGreaterThan(0);
   });
 });
 
@@ -263,22 +231,22 @@ describe.skipIf(!have('e2e-01-field'))('re-run on the export: e2e-01-field (need
 });
 
 describe.skipIf(!have('e2e-03'))('re-run on the export: e2e-03 (needs output/_physics/dressed)', () => {
-  it('stand passes C5 after the fit; reach still fails at the collar with the committed value', () => {
-    const [stand, reach] = rerun('e2e-03', ['stand', 'reach']);
-    expect(stand.c5.before.some((c) => !c.pass)).toBe(true);
-    expect(stand.c5.after.every((c) => c.pass)).toBe(true);
-    expect(stand.stateHash).toBe(pose('e2e-03', 'stand').stateHash);
-    const a = reach.c5.after.find((c) => c.id === 'female_casualsuit01.reach.pokeThrough')!;
-    expect(a.pass).toBe(false);
-    expect(a.measured).toBeCloseTo(0.0225, 4);
+  it('stand and the collar in `reach` pass C5 after the fit, same states as the committed measurement', () => {
+    for (const r of rerun('e2e-03', ['stand', 'reach'])) {
+      expect(r.c5.before.some((c) => !c.pass)).toBe(true);
+      expect(r.c5.after.every((c) => c.pass)).toBe(true);
+      expect(r.stateHash).toBe(pose('e2e-03', r.pose).stateHash);
+    }
   }, 240_000);
 });
 
 describe.skipIf(!have('e2e-02'))('re-run on the export: e2e-02 (needs output/_physics/dressed)', () => {
-  it('two layers: the inner layer is under the outer one in six poses; sit still fails with the committed value', () => {
+  it('two layers and the collar: every check passes in all seven poses, same states as the committed measurement', () => {
     const results = rerun('e2e-02', POSES);
-    const id = (p: string) => `female_sportsuit01.under.male_worksuit01.${p}`;
-    expect(results.filter((r) => !r.c5.after.find((c) => c.id === id(r.pose))!.pass).map((r) => r.pose)).toEqual(['sit']);
-    for (const r of results) expect(r.stateHash).toBe(pose('e2e-02', r.pose).stateHash);
+    expect(results.flatMap((r) => failing(r.c5.after))).toEqual([]);
+    for (const r of results) {
+      expect(r.contact.after.items.female_sportsuit01.pokeThrough.regions.neck01 ?? 0).toBe(0);
+      expect(r.stateHash).toBe(pose('e2e-02', r.pose).stateHash);
+    }
   }, 400_000);
 });

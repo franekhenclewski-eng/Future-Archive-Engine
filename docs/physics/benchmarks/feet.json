@@ -1,6 +1,6 @@
 {
   "schema": "fae.physics.foot-anchoring/1",
-  "engine": "0.2.0",
+  "engine": "0.3.0",
   "environment": {
     "node": "v22.23.5",
     "platform": "linux-x64",
@@ -80,9 +80,9 @@
               "meanConfidence": 0.7776185567010315
             }
           ],
-          "fingerprint": "1b721c4a106e24ff85587441",
+          "fingerprint": "2119cb98f1f087a91cda0b01",
           "stateHash": "f11f810c7a49cc291f7277cd",
-          "wallMs": 575
+          "wallMs": 6785
         },
         {
           "label": "anchored",
@@ -132,9 +132,9 @@
               "meanConfidence": 0.792288659793813
             }
           ],
-          "fingerprint": "2b28d210541f7ce1edb0e25b",
+          "fingerprint": "92bac8b9df2332e319303692",
           "stateHash": "070b2a567349494f0d7ecd31",
-          "wallMs": 419
+          "wallMs": 5384
         }
       ]
     },
@@ -202,9 +202,9 @@
               "meanConfidence": 0.7776185567010315
             }
           ],
-          "fingerprint": "b5ec81cff6c01dc6e1077f84",
+          "fingerprint": "d35faf04c6415462b88c2a80",
           "stateHash": "f11f810c7a49cc291f7277cd",
-          "wallMs": 379
+          "wallMs": 2982
         },
         {
           "label": "anchored",
@@ -254,9 +254,9 @@
               "meanConfidence": 0.792288659793813
             }
           ],
-          "fingerprint": "c0e4153a7ef51a6abe9de0f0",
+          "fingerprint": "eeb262c239988784069d54f2",
           "stateHash": "070b2a567349494f0d7ecd31",
-          "wallMs": 400
+          "wallMs": 3374
         }
       ]
     },
@@ -324,9 +324,9 @@
               "meanConfidence": 0.7814639175257724
             }
           ],
-          "fingerprint": "db5098cfedc0b728ee874fcf",
+          "fingerprint": "c09ca374a7450c50ce84b808",
           "stateHash": "cdb430125678ed47e411e744",
-          "wallMs": 370
+          "wallMs": 2851
         },
         {
           "label": "anchored",
@@ -376,9 +376,9 @@
               "meanConfidence": 0.7921855670103078
             }
           ],
-          "fingerprint": "d2fb949a82c6b98205431f06",
+          "fingerprint": "152c62cc715550461016de44",
           "stateHash": "2581f3e918c6e56f63b3d645",
-          "wallMs": 419
+          "wallMs": 3540
         }
       ]
     },
@@ -446,9 +446,9 @@
               "meanConfidence": 0.7560103092783507
             }
           ],
-          "fingerprint": "4649679896b246c4bf370cf5",
+          "fingerprint": "5f1db55762f757613f8b013d",
           "stateHash": "1d2d1588c3c51ec4113113ed",
-          "wallMs": 407
+          "wallMs": 3475
         },
         {
           "label": "anchored",
@@ -498,9 +498,9 @@
               "meanConfidence": 0.7931030927835038
             }
           ],
-          "fingerprint": "ab2543f9f2bd7f766c9c41ce",
+          "fingerprint": "80d0a761cffeffc1153dbac8",
           "stateHash": "7d686bdefbca5501e5cdbccd",
-          "wallMs": 392
+          "wallMs": 3181
         }
       ]
     },
@@ -568,9 +568,9 @@
               "meanConfidence": 0.8452286902286901
             }
           ],
-          "fingerprint": "d9471788cbac799fefc4e4f2",
+          "fingerprint": "874c208c5f0af232779d5e00",
           "stateHash": "b360348ab68040b2be9ab883",
-          "wallMs": 20
+          "wallMs": 546
         },
         {
           "label": "anchored",
@@ -620,9 +620,9 @@
               "meanConfidence": 0.7896029106029175
             }
           ],
-          "fingerprint": "da79e4dc1feb2c46b0cfe50f",
+          "fingerprint": "815bd37fe6c88165a34d5ac8",
           "stateHash": "af24035f9f4d1fef34872833",
-          "wallMs": 20
+          "wallMs": 235
         }
       ]
     },
@@ -688,9 +688,9 @@
               "meanConfidence": 0.7922307692307761
             }
           ],
-          "fingerprint": "5f55734fc40609af11d64e70",
+          "fingerprint": "7d9e9fd29807b59fe674d6a9",
           "stateHash": "07aeb597c8a6d93022474df1",
-          "wallMs": 20
+          "wallMs": 211
         },
         {
           "label": "anchored",
@@ -740,9 +740,9 @@
               "meanConfidence": 0.7919085239085307
             }
           ],
-          "fingerprint": "8988697c6f3ed97a1dd873a4",
+          "fingerprint": "600b60148212c5373bf67d52",
           "stateHash": "1be77333052d3fb33d0623a3",
-          "wallMs": 21
+          "wallMs": 354
         }
       ]
     },
@@ -839,9 +839,9 @@
               "meanConfidence": 0.7942400000000078
             }
           ],
-          "fingerprint": "11a4f2ed98003a9060c7bf46",
+          "fingerprint": "f35db1fd8487417114e19690",
           "stateHash": "4b8976622686d41ea65e4c2d",
-          "wallMs": 29
+          "wallMs": 241
         },
         {
           "label": "anchored",
@@ -893,9 +893,9 @@
               "meanConfidence": 0.7942400000000078
             }
           ],
-          "fingerprint": "2a70578f3819e122dd07e3c3",
+          "fingerprint": "a387bb36649613393a856d33",
           "stateHash": "6619612eab2aef5e95c50537",
-          "wallMs": 36
+          "wallMs": 436
         }
       ]
     },
@@ -987,9 +987,9 @@
               "meanConfidence": 0.7942400000000078
             }
           ],
-          "fingerprint": "9b212c90803d1d6eb5ee58dd",
+          "fingerprint": "bc3065f6e4eba89fda580c31",
           "stateHash": "4b8976622686d41ea65e4c2d",
-          "wallMs": 24
+          "wallMs": 367
         },
         {
           "label": "anchored",
@@ -1043,9 +1043,9 @@
               "meanConfidence": 0.7942400000000078
             }
           ],
-          "fingerprint": "1e31ef7a6d20b1f5a364022b",
+          "fingerprint": "0cc3ebead144395be98126d9",
           "stateHash": "da8412ba4aff1a3fa83de326",
-          "wallMs": 45
+          "wallMs": 463
         }
       ]
     }

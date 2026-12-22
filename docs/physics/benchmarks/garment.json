@@ -1,6 +1,6 @@
 {
   "schema": "fae.physics.garment-benchmarks/1",
-  "engine": "0.2.0",
+  "engine": "0.3.0",
   "environment": {
     "node": "v22.23.5",
     "platform": "linux-x64",
@@ -36,33 +36,33 @@
         "max": 2136
       },
       "contacts": {
-        "mean": 171,
+        "mean": 169,
         "max": 227
       },
       "sweeps": {
-        "mean": 186,
-        "max": 503
+        "mean": 139,
+        "max": 203
       },
       "rounds": {
-        "mean": 3.4,
-        "max": 13
+        "mean": 2,
+        "max": 5
       },
       "ms": {
-        "mean": 240,
-        "median": 214,
-        "p95": 321,
-        "max": 321,
-        "total": 1677
+        "mean": 4940,
+        "median": 4943,
+        "p95": 7052,
+        "max": 7052,
+        "total": 34579
       },
       "memory": {
-        "peakRssMB": 323,
-        "peakHeapMB": 186
+        "peakRssMB": 592,
+        "peakHeapMB": 350
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 2.4
+        "meanHitMs": 16.9
       },
       "stability": {
         "converged": 7,
@@ -72,9 +72,9 @@
         "of": 7
       },
       "qc": {
-        "pass": 57,
+        "pass": 68,
         "fail": 0,
-        "experimental": 20,
+        "experimental": 9,
         "notMeasured": 0,
         "notApplicable": 14,
         "failed": []
@@ -101,33 +101,33 @@
         "max": 5560
       },
       "contacts": {
-        "mean": 474,
-        "max": 687
+        "mean": 466,
+        "max": 679
       },
       "sweeps": {
-        "mean": 947,
-        "max": 1491
+        "mean": 854,
+        "max": 1480
       },
       "rounds": {
-        "mean": 14.7,
+        "mean": 13.3,
         "max": 28
       },
       "ms": {
-        "mean": 709,
-        "median": 724,
-        "p95": 850,
-        "max": 850,
-        "total": 4960
+        "mean": 10314,
+        "median": 10703,
+        "p95": 12079,
+        "max": 12079,
+        "total": 72201
       },
       "memory": {
-        "peakRssMB": 330,
-        "peakHeapMB": 145
+        "peakRssMB": 657,
+        "peakHeapMB": 251
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 4.4
+        "meanHitMs": 24.6
       },
       "stability": {
         "converged": 7,
@@ -137,14 +137,12 @@
         "of": 7
       },
       "qc": {
-        "pass": 53,
-        "fail": 1,
-        "experimental": 23,
+        "pass": 68,
+        "fail": 0,
+        "experimental": 9,
         "notMeasured": 0,
         "notApplicable": 14,
-        "failed": [
-          "e2e-02-de77c96eab3e0e46/sit/G06"
-        ]
+        "failed": []
       }
     },
     {
@@ -167,33 +165,33 @@
         "max": 2136
       },
       "contacts": {
-        "mean": 185,
-        "max": 236
+        "mean": 191,
+        "max": 245
       },
       "sweeps": {
-        "mean": 186,
-        "max": 503
+        "mean": 305,
+        "max": 343
       },
       "rounds": {
-        "mean": 3.4,
-        "max": 13
+        "mean": 7.9,
+        "max": 9
       },
       "ms": {
-        "mean": 1183,
-        "median": 1163,
-        "p95": 1269,
-        "max": 1269,
-        "total": 8280
+        "mean": 8575,
+        "median": 8286,
+        "p95": 10858,
+        "max": 10858,
+        "total": 60027
       },
       "memory": {
-        "peakRssMB": 343,
-        "peakHeapMB": 138
+        "peakRssMB": 667,
+        "peakHeapMB": 232
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 2.7
+        "meanHitMs": 165
       },
       "stability": {
         "converged": 7,
@@ -203,9 +201,9 @@
         "of": 7
       },
       "qc": {
-        "pass": 71,
+        "pass": 82,
         "fail": 0,
-        "experimental": 20,
+        "experimental": 9,
         "notMeasured": 0,
         "notApplicable": 0,
         "failed": []
@@ -232,33 +230,33 @@
         "max": 5560
       },
       "contacts": {
-        "mean": 492,
-        "max": 701
+        "mean": 486,
+        "max": 702
       },
       "sweeps": {
-        "mean": 950,
-        "max": 1491
+        "mean": 873,
+        "max": 1480
       },
       "rounds": {
-        "mean": 14.7,
+        "mean": 13.6,
         "max": 28
       },
       "ms": {
-        "mean": 1291,
-        "median": 1278,
-        "p95": 1497,
-        "max": 1497,
-        "total": 9035
+        "mean": 13181,
+        "median": 14817,
+        "p95": 16095,
+        "max": 16095,
+        "total": 92268
       },
       "memory": {
-        "peakRssMB": 347,
-        "peakHeapMB": 142
+        "peakRssMB": 696,
+        "peakHeapMB": 395
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 4.5
+        "meanHitMs": 17.1
       },
       "stability": {
         "converged": 7,
@@ -268,15 +266,12 @@
         "of": 7
       },
       "qc": {
-        "pass": 66,
-        "fail": 2,
-        "experimental": 23,
+        "pass": 82,
+        "fail": 0,
+        "experimental": 9,
         "notMeasured": 0,
         "notApplicable": 0,
-        "failed": [
-          "e2e-02-de77c96eab3e0e46/sit/G10",
-          "e2e-02-de77c96eab3e0e46/sit/G11"
-        ]
+        "failed": []
       }
     },
     {
@@ -320,33 +315,33 @@
         "max": 5560
       },
       "contacts": {
-        "mean": 320,
-        "max": 687
+        "mean": 315,
+        "max": 679
       },
       "sweeps": {
-        "mean": 379,
-        "max": 1491
+        "mean": 346,
+        "max": 1480
       },
       "rounds": {
-        "mean": 6.3,
+        "mean": 6.7,
         "max": 28
       },
       "ms": {
-        "mean": 627,
-        "median": 709,
-        "p95": 1213,
-        "max": 1318,
-        "total": 21959
+        "mean": 5311,
+        "median": 5210,
+        "p95": 8078,
+        "max": 9044,
+        "total": 185875
       },
       "memory": {
-        "peakRssMB": 353,
-        "peakHeapMB": 146
+        "peakRssMB": 708,
+        "peakHeapMB": 493
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 35,
         "hitRate": 1,
-        "meanHitMs": 3.4
+        "meanHitMs": 35.7
       },
       "stability": {
         "converged": 35,
@@ -356,15 +351,12 @@
         "of": 35
       },
       "qc": {
-        "pass": 305,
-        "fail": 2,
-        "experimental": 106,
+        "pass": 364,
+        "fail": 0,
+        "experimental": 49,
         "notMeasured": 0,
         "notApplicable": 42,
-        "failed": [
-          "e2e-02-de77c96eab3e0e46/sit/G06",
-          "e2e-03-3a6bf166d5005bfd/reach/G05"
-        ]
+        "failed": []
       }
     },
     {
@@ -387,33 +379,33 @@
         "max": 2136
       },
       "contacts": {
-        "mean": 167,
+        "mean": 165,
         "max": 178
       },
       "sweeps": {
-        "mean": 165,
-        "max": 503
+        "mean": 129,
+        "max": 180
       },
       "rounds": {
-        "mean": 2.7,
-        "max": 13
+        "mean": 1.6,
+        "max": 3
       },
       "ms": {
-        "mean": 211,
-        "median": 195,
-        "p95": 290,
-        "max": 290,
-        "total": 1902
+        "mean": 6040,
+        "median": 6020,
+        "p95": 7751,
+        "max": 7751,
+        "total": 54364
       },
       "memory": {
-        "peakRssMB": 350,
-        "peakHeapMB": 149
+        "peakRssMB": 679,
+        "peakHeapMB": 239
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 9,
         "hitRate": 1,
-        "meanHitMs": 2.5
+        "meanHitMs": 22.6
       },
       "stability": {
         "converged": 9,
@@ -423,14 +415,14 @@
         "of": 9
       },
       "qc": {
-        "pass": 73,
+        "pass": 90,
         "fail": 0,
-        "experimental": 26,
+        "experimental": 9,
         "notMeasured": 0,
         "notApplicable": 18,
         "failed": []
       },
-      "popM": 0.016109783803334717
+      "popM": 0.007015748315773224
     }
   ]
 }

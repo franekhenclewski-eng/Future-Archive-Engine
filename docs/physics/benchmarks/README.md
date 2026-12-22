@@ -10,7 +10,9 @@ Every file has an `environment` block: Node version, platform, CPU count and sol
 files it reads Node v22.23.5, linux-x64, 4 CPUs; the five single-solver files name
 `@dimforge/rapier3d-deterministic-compat` 0.21.0. jolt-vs-rapier.json names both packages (Rapier 0.21.0,
 `jolt-physics` 1.1.2) under `integration.packages`, and records the load average and the commit it measured. The
-three Part II files also record the engine version (`engine`: 0.2.0).
+three Part II files also record the engine version (`engine`: 0.3.0). results.json, garment.json,
+garment-regressions.json and feet.json were measured again for it, beside other work on the same machine: their times
+are not comparable with those of an idle machine.
 
 | file | schema | part | what it holds | written by | read by a test |
 | --- | --- | --- | --- | --- | --- |
@@ -33,15 +35,15 @@ Commands and how to re-run them: [BENCHMARKS.md](../BENCHMARKS.md). Run modes of
   `c5Fraction` 0.02; every C5 check has the limit 0.02; the characters are e2e-01, e2e-01-field, e2e-01-helmet,
   e2e-02 and e2e-03 in this order, each with the poses bind, stand, walk, sit, reach, overhead, present;
 - every pose converged and solved twice to the same state (G13);
-- failing C5 gate checks: 27 as handed over, 2 after the fit, and those two are recorded as failing;
-- no check that passed as handed over fails after the fit; the two that rose stay far inside the limit;
-- the collar case (e2e-03 `reach`, 2.81 % → 2.25 % against 2 %, G05 fails) and the layer case (e2e-02 `sit`, 6.92 % →
-  2.07 % against 2 %, G06 fails);
-- e2e-02 inner layer through outer: over the limit in stand, sit and present as handed over, in sit after;
+- failing C5 gate checks: 27 as handed over, none after the fit;
+- no check that passed as handed over fails after the fit;
+- the collar cases (e2e-03 `reach`, 2.81 % → 0.56 % against 2 %; e2e-02, no neck vertex counted in any pose);
+- e2e-02 inner layer through outer: over the limit in stand, sit and present as handed over, in no pose after (`sit`
+  6.92 % → 1.24 %);
 - e2e-03 `stand` (hip and sleeve pokes): failing as handed over, passing after;
 - wrist device in `present` (e2e-01-field): 1 vertex 3.15 mm in the suit as handed over, clear after; belt radio
   clear in all seven poses and never lifted;
-- the cuff contact on e2e-01 is not claimed fixed.
+- no visible skin crosses a garment that does not cover it, in any pose (G12).
 
 **feet.json** (same file, describe "committed foot anchoring results (four generated bodies)"):
 
