@@ -12,6 +12,7 @@ import { Logger } from '../src/core/logger.js';
 import { outDir, paths, recordedPath } from '../src/core/paths.js';
 import { buildTimeline, type Timeline } from '../src/core/timeline.js';
 import { composeFilm } from '../src/engines/editing/compose.js';
+import type { CheckResult } from '../src/engines/qc/index.js';
 import { makePreviews, summarize, writeReport } from '../src/engines/qc/report.js';
 import { ffmpeg } from '../src/lib/media/ffmpeg.js';
 import { audioReport, deliver, deliveryDirectoryName, limitationsOf, verifyDelivery, writePackagedQcReport } from '../src/pipeline/deliver.js';
@@ -196,7 +197,7 @@ describe('delivery package integrity', () => {
       quality: 'draft',
       stages: {},
       scriptApproved: false,
-      output: { file: film, sha256: fileSha256(film), bytes: fs.statSync(film).size, duration: 6 },
+      output: { file: recordedPath(film), sha256: fileSha256(film), bytes: fs.statSync(film).size, duration: 6 }, // as the register stage records it
       ...over,
     };
     fs.writeFileSync(path.join(paths.projects, ID, 'production.json'), JSON.stringify({ project: ID, approvals: {}, history: [entry] }));
@@ -247,18 +248,22 @@ describe('delivery package integrity', () => {
   it("names the film and the previews in the package's QC report as the package holds them, never by a local path", async () => {
     const film = await run('run A', 'red', 1);
     record('run-a', film);
-    // a check's data that names a file by its absolute path, as the continuity check names its resolution file
+    // a report written before 2026-12-22: a check's data and detail name a file by its absolute path (the continuity check
+    // names its resolution file so)
     const qcJson = path.join(outDir(ID).qc, 'report.json');
     const resolution = { merged: true, file: path.join(outDir(ID).qc, 'continuity.json'), shots: 1 };
     const written = JSON.parse(fs.readFileSync(qcJson, 'utf8'));
-    written.checks.push({ id: 'continuity', title: 'Continuity', status: 'pass', detail: 'merged', data: { resolution } });
+    written.checks.push({ id: 'continuity', title: 'Continuity', status: 'warn', detail: `merged ${resolution.file}`, data: { resolution } });
     fs.writeFileSync(qcJson, JSON.stringify(written, null, 2));
     const qc = JSON.parse(fs.readFileSync(qcJson, 'utf8'));
     expect(qc.file).toBe(recordedPath(film)); // qc/ keeps the report as QC wrote it: deliver checks the film it names
     const { dir } = deliver(ID);
     const json = fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8');
     const md = fs.readFileSync(path.join(dir, 'qc-report.md'), 'utf8');
-    for (const text of [json, md]) expect(text).not.toContain(root);
+    // Regression (review of W27): the README and the manifest quote what the checks say (the film's limitations)
+    const quoting = ['README.md', 'manifest.json'].map((f) => fs.readFileSync(path.join(dir, f), 'utf8'));
+    for (const text of [json, md, ...quoting]) expect(text).not.toContain(root);
+    for (const text of quoting) expect(text).toContain(`QC WARN continuity: merged ./output/${ID}/qc/continuity.json`);
     const rep = JSON.parse(json);
     expect(rep.file).toBe(`${ID}.draft.mp4`);
     expect(fs.existsSync(path.join(dir, rep.file))).toBe(true);
@@ -267,6 +272,7 @@ describe('delivery package integrity', () => {
     // Regression (review of X19 O4): a check's data kept its local paths; the checkout is written `.`
     expect(rep.checks[1].data.resolution).toEqual({ ...resolution, file: `./output/${ID}/qc/continuity.json` });
     rep.checks[1].data.resolution.file = resolution.file;
+    rep.checks[1].detail = `merged ${resolution.file}`;
     expect({ ...rep, file: qc.file, previews: qc.previews }).toEqual(qc); // nothing else changed
     expect(md).toContain(`- File: \`${ID}.draft.mp4\``);
     expect(fs.readFileSync(path.join(outDir(ID).qc, 'report.md'), 'utf8').replace(recordedPath(film), `${ID}.draft.mp4`)).toBe(md);
@@ -302,7 +308,16 @@ describe('delivery package integrity', () => {
   // output directory (another checkout, another machine) was refused: "the QC report is for /the/old/place/…"
   it('delivers a film whose checkout and output directory moved after its run', async () => {
     const film = await run('run A', 'red', 1);
-    record('run-a', film, { output: { file: recordedPath(film), sha256: fileSha256(film), bytes: fs.statSync(film).size, duration: 6 } });
+    record('run-a', film);
+    // Regression (review of W27): QC also names files in a check's detail (a limitation of the package when it warns) and
+    // in its data (the continuity resolution): the package named them by the path of the checkout the film was made in
+    const resolution = { merged: true, file: path.join(outDir(ID).qc, 'continuity.json'), shots: 1 };
+    const checks: CheckResult[] = [
+      { id: 'loudness', title: 'Loudness', status: 'warn', detail: `${film}: too quiet` },
+      { id: 'continuity', title: 'Continuity', status: 'warn', detail: `read ${resolution.file}`, data: { resolution, films: { [film]: 1 } } },
+    ];
+    const previews = { contactSheet: path.join(outDir(ID).qc, 'contact-sheet.jpg') };
+    writeReport(summarize(loadSpec(ID), film, checks, previews, { quality: 'draft', scriptApproved: false, narrationProvider: 'flite', narrationOverride: true }), outDir(ID).qc);
     const moved = `${root}-moved`;
     fs.renameSync(root, moved);
     try {
@@ -310,6 +325,14 @@ describe('delivery package integrity', () => {
       const { dir } = deliver(ID);
       expect(dir.startsWith(moved)).toBe(true);
       expect(verifyDelivery(dir).problems).toEqual([]);
+      // neither the old place nor the new one (it starts with the old one's name) is in any text of the package
+      const texts = fs.readdirSync(dir).filter((f) => /\.(?:json|md|srt)$/.test(f));
+      expect(texts).toEqual(expect.arrayContaining(['README.md', 'audio-report.md', 'manifest.json', 'qc-report.json', 'qc-report.md']));
+      for (const f of texts) expect(fs.readFileSync(path.join(dir, f), 'utf8'), f).not.toContain(root);
+      const qc = JSON.parse(fs.readFileSync(path.join(dir, 'qc-report.json'), 'utf8'));
+      expect(qc.checks[0].detail).toBe(`${ID}.draft.mp4: too quiet`);
+      expect(qc.checks[1].data).toEqual({ resolution: { ...resolution, file: `./output/${ID}/qc/continuity.json` }, films: { [`${ID}.draft.mp4`]: 1 } });
+      expect(fs.readFileSync(path.join(dir, 'README.md'), 'utf8')).toContain(`- QC WARN continuity: read ./output/${ID}/qc/continuity.json`);
       // the report of another film is still refused
       const qcJson = path.join(outDir(ID).qc, 'report.json');
       fs.writeFileSync(qcJson, JSON.stringify({ ...JSON.parse(fs.readFileSync(qcJson, 'utf8')), file: recordedPath(path.join(outDir(ID).final, `${ID}.mp4`)) }));
