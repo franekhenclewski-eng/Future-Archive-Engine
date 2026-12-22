@@ -106,6 +106,7 @@ function moved(f: FootSampleSide, d: V3): FootSampleSide {
     ball: shift(f.ball, d),
     tip: shift(f.tip, d),
     ankle: shift(f.ankle, d),
+    joints: { ...f.joints, toe: shift(f.joints.toe, d) },
     ...movedMesh(f, d),
   };
 }
@@ -651,7 +652,7 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     // the foot of a swinging leg pitches by 5 mm at the tip in one frame: ankle and knee are on plan
     const drawn = plan.map((s) => (s.frame >= 21 ? { ...s, feet: { ...s.feet, L: { ...s.feet.L, tip: shift(s.feet.L.tip, [0, 0.005, 0]) } } } : s));
     expect(measure(drawn, swinging).discontinuities).toEqual([]);
-    expect(measure(drawn, swinging).discontinuityCheck).toEqual({ method: 'frame-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'hip', 'knee'] });
+    expect(measure(drawn, swinging).discontinuityCheck).toEqual({ method: 'frame-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'hip', 'knee', 'boot', 'toe-box'] });
     const r = measure(drawn, swinging, { reference: plan });
     expect(r.discontinuities.map((d) => d.channel)).toEqual(['tip.L']);
     expect(r.discontinuityCheck.method).toBe('plan-steps');
@@ -773,7 +774,18 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
       const r = measureFootContact(input);
       expect(r.discontinuities, plan.cast).toEqual([]);
       expect(r.unmeasured, plan.cast).toEqual([]);
-      expect(r.discontinuityCheck, plan.cast).toEqual({ method: 'plan-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'heel', 'ball', 'tip', 'hip', 'knee'] });
+      expect(r.discontinuityCheck, plan.cast).toEqual({ method: 'plan-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'heel', 'ball', 'tip', 'hip', 'knee', 'boot', 'toe-box'] });
+      // a drawn boot 5 mm off its bone for a while, over a skeleton that stays on the plan
+      const boot = (s: FootContactSample): FootContactSample => ({
+        ...s,
+        feet: {
+          ...s.feet,
+          L: { ...s.feet.L, sole: { ...s.feet.L.sole!, heel: s.feet.L.sole!.heel.map((p) => shift(p, [0, 0.005, 0])), foot: s.feet.L.sole!.foot.map((p) => shift(p, [0, 0.005, 0])) } },
+        },
+      });
+      const loose = measureFootContact({ ...input, samples: drawn.map((s) => (s.t >= 1 && s.t < 1.2 ? boot(s) : s)) });
+      expect(new Set(loose.discontinuities.map((d) => d.channel)), plan.cast).toEqual(new Set(['boot.L']));
+      expect(loose.discontinuities.length, plan.cast).toBe(2);
       // and a jump of 3 mm in the middle of the recoil is found
       const off = drawn.map((s) => (s.t >= 2.05 ? { ...s, root: shift(s.root, [0, 0, 0.003]) } : s));
       expect(

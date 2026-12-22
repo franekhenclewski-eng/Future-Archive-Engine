@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { footSamplesOf } from '../src/engines/render/runtime/feet.js';
 import type { ContactReport } from '../src/engines/character/contact-metrics.js';
+import { contactSchedule } from '../src/engines/character/gait/index.js';
 import { buildShot, type HarnessCharacter } from './helpers/character-harness.js';
 import { moveBoot, runRuntime, type DrawnDefect } from './helpers/runtime-foot-samples.js';
 
@@ -63,6 +64,33 @@ describe('the drawn boots of the procedural rig', () => {
     expect(r.tilt.max).toBeGreaterThan(3);
     expect(r.lift.max).toBeGreaterThan(3);
     expect(r.pass).toBe(false);
+  });
+
+  it('a boot or a toe box that jumps off its bone in the middle of a swing: a discontinuity, the skeleton stays smooth', () => {
+    const swing = contactSchedule(runRuntime(walker(), { until: 3 }).plans.c).windows.find((w) => w.side === 'R' && w.kind === 'swing')!;
+    const m = (swing.t0 + swing.t1) / 2;
+    const jump = (v: [number, number, number], from: 'ankle' | 'toe'): DrawnDefect => {
+      const home = new WeakMap<THREE.Object3D, THREE.Vector3>();
+      return (rig, t) =>
+        rig.joints[`${from}R`].traverse((o) => {
+          if (!(o as THREE.Mesh).isMesh) return;
+          if (!home.has(o)) home.set(o, o.position.clone());
+          o.position.copy(home.get(o)!).add(t >= m && t < swing.t1 ? new THREE.Vector3(...v) : new THREE.Vector3());
+          o.updateMatrixWorld(true);
+        });
+    };
+    const found = (r: ContactReport) => [...new Set(r.discontinuities.map((d) => d.channel))].sort();
+    for (const v of [
+      [0.006, 0, 0],
+      [0, 0.006, 0],
+      [0, 0, 0.006],
+    ] as Array<[number, number, number]>) {
+      const r = run(jump(v, 'ankle'));
+      expect(found(r), `boot ${v}`).toEqual(['boot.R', 'toe-box.R']);
+      expect(r.discontinuities[0].t0, `boot ${v}`).toBeLessThanOrEqual(m);
+      expect(r.pass, `boot ${v}`).toBe(false);
+      expect(found(run(jump(v, 'toe'))), `toe box ${v}`).toEqual(['toe-box.R']);
+    }
   });
 
   it('removed, one foot missing, hidden, only the toe box missing: not measured, never a pass', () => {

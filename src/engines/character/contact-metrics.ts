@@ -216,7 +216,8 @@ export interface FootContactSummary {
  * the discontinuity rule against the plan's own steps, and `unmeasured`.
  * 2.2.0: lift, drift and slide also of drawn sole vertices; a foot without drawn vertices, a foot outside the set's
  * floor and a cast member without a fresh evaluation are `unmeasured`.
- * 2.3.0: swing drag. Up to 2.2.0 a swinging foot was tested for depth only, and one whose toe slid 0.6 m along the floor passed.
+ * 2.3.0: swing drag, and the drawn boot against its bones. Up to 2.2.0 a swinging foot was tested for depth only: one whose
+ * toe slid 0.6 m along the floor passed, and so did a boot that jumped off its bone in mid-swing.
  */
 export const CONTACT_METRICS_VERSION = '2.3.0';
 
@@ -332,8 +333,15 @@ function kneeTurn(f: FootSampleSide): number {
   return wrap(Math.atan2(n[0] - back * u[0], n[2] - back * u[2]) - footYaw(f));
 }
 
-type Channel = { name: string; unit: 'mm' | 'deg'; side: boolean; get: (s: FootContactSample, side: Side) => V3 | number };
-/** Every channel of the discontinuity rule; positions in metres, angles and directions in degrees. */
+/** Three distances as a vector whose change is never longer than the movement behind it (each changes by that much at most). */
+const apart = (...m: V3): V3 => [m[0] / Math.sqrt(3), m[1] / Math.sqrt(3), m[2] / Math.sqrt(3)];
+/** `fixed`: the value does not change in any planned motion; null: nothing is drawn there (which is `unmeasured`). */
+type Channel = { name: string; unit: 'mm' | 'deg'; side: boolean; fixed?: true; get: (s: FootContactSample, side: Side) => V3 | number | null };
+/**
+ * Every channel of the discontinuity rule; positions in metres, angles and directions in degrees. The last two are the
+ * drawn boot against the bones that carry it, as three distances that span space: the other channels are points of the
+ * skeleton, and a stance has its lift and its drift, but a boot that leaves its bone in a swing changes none of them.
+ */
 const CHANNELS: readonly Channel[] = [
   { name: 'root', unit: 'mm', side: false, get: (s) => s.root },
   { name: 'heading', unit: 'deg', side: false, get: (s) => [Math.sin(s.heading) * RAD, 0, Math.cos(s.heading) * RAD] },
@@ -348,10 +356,33 @@ const CHANNELS: readonly Channel[] = [
   { name: 'knee-angle', unit: 'deg', side: true, get: (s, d) => angleOf(sub(s.feet[d].joints.knee, s.feet[d].joints.hip), sub(s.feet[d].joints.ankle, s.feet[d].joints.knee)) },
   { name: 'ankle-angle', unit: 'deg', side: true, get: (s, d) => angleOf(sub(s.feet[d].joints.ankle, s.feet[d].joints.knee), sub(s.feet[d].joints.toe, s.feet[d].joints.ankle)) },
   { name: 'toe-angle', unit: 'deg', side: true, get: (s, d) => angleOf(sub(s.feet[d].joints.toe, s.feet[d].joints.ankle), sub(s.feet[d].tip, s.feet[d].joints.toe)) },
+  {
+    name: 'boot',
+    unit: 'mm',
+    side: true,
+    fixed: true,
+    get: (s, d) => {
+      const { sole, ankle, heel } = s.feet[d];
+      return sole?.heel.length && sole.foot.length ? apart(d3(sole.foot[0], ankle), d3(sole.foot[2], ankle), d3(sole.heel[0], heel)) : null;
+    },
+  },
+  {
+    name: 'toe-box',
+    unit: 'mm',
+    side: true,
+    fixed: true,
+    get: (s, d) => {
+      const { sole, joints, ball } = s.feet[d];
+      return sole?.toe.length ? apart(d3(sole.toe[0], joints.toe), d3(sole.toe[2], joints.toe), d3(sole.toe[0], ball)) : null;
+    },
+  },
 ];
 
 /** Change from a to b (mm or degrees), as a vector for positions and directions. */
-function change(a: V3 | number, b: V3 | number, unit: 'mm' | 'deg'): V3 {
+function change(a: V3 | number, b: V3 | number, unit: 'mm' | 'deg'): V3;
+function change(a: V3 | number | null, b: V3 | number | null, unit: 'mm' | 'deg'): V3 | null;
+function change(a: V3 | number | null, b: V3 | number | null, unit: 'mm' | 'deg'): V3 | null {
+  if (a === null || b === null) return null;
   if (typeof a === 'number' || typeof b === 'number') return [(b as number) - (a as number), 0, 0];
   const k = unit === 'mm' ? 1000 : 1;
   return [(b[0] - a[0]) * k, (b[1] - a[1]) * k, (b[2] - a[2]) * k];
@@ -839,7 +870,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
     discontinuityCheck: input.resample
       ? { method: 'bisection', channels: CHANNELS.map((c) => c.name) }
       : predicted || !byCast.size
-        ? { method: 'frame-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'hip', 'knee'] }
+        ? { method: 'frame-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'hip', 'knee', 'boot', 'toe-box'] }
         : { method: 'plan-steps', channels: CHANNELS.filter((c) => c.unit === 'mm' || c.name === 'heading').map((c) => c.name) },
     rows,
     pass: false,
@@ -886,6 +917,7 @@ function discontinuitiesOf(
       const add = (t0: number, t1: number, jump: number) => out.push({ cast, ...(side ? { side } : {}), channel: name, t0, t1, jump, unit: ch.unit });
       const steps: (V3 | null)[] = frames.map((_, k) => (adjacent(k) ? change(ch.get(frames[k - 1], d), ch.get(frames[k], d), ch.unit) : null));
       const planned = (k: number): V3 | null => {
+        if (ch.fixed) return [0, 0, 0];
         const a = ref(k - 1);
         const b = ref(k);
         return a && b ? change(ch.get(a, d), ch.get(b, d), ch.unit) : null;
