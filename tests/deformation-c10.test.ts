@@ -1,8 +1,10 @@
 /**
- * Deformation engine on real rig exports of generated bodies (Stage III Part III, global stage 4). Needs
- * output/_deformation/<id>/rig/ (`npm run deformation -- export <character dir>`, Blender); every describe here is
- * SKIPPED where no rig export exists (CI). The authoritative C10 stays the Blender measurement
- * (`npm run deformation -- measure`); these tests pin the TypeScript side to it:
+ * Deformation engine on the real rig export of one generated body, bench-01-athletic-tall (Stage III Part III, global
+ * stage 4). Needs output/_deformation/bench-01-athletic-tall/rig/ (`npm run deformation -- export <character dir>`,
+ * Blender); every describe here is SKIPPED where that export does not exist (CI). The body is named, not "the first one
+ * found", because the limits below are those of this body; tests/deformation-skinning.test.ts reads every export. The
+ * authoritative C10 stays the Blender measurement (`npm run deformation -- measure`); these tests pin the TypeScript side
+ * to it:
  *
  * - the engine's dual quaternion skinning reproduces Blender's deformed positions;
  * - the TypeScript C10 mirror reproduces Blender's C10 measures of the same mesh;
@@ -16,9 +18,9 @@ import { c10Checks, type GeneratedDeformation } from '../src/engines/character/s
 import { bodyFromExport, c10Topology, deformPose, deformationConfig, measureC10Pose, prepareBody, readRigExport, skinPose, type RigExport } from '../src/engines/deformation/index.js';
 
 const base = path.join(paths.output, '_deformation');
-const ids = fs.existsSync(base) ? fs.readdirSync(base).filter((id) => fs.existsSync(path.join(base, id, 'rig', 'rig.json'))) : [];
-const first = ids.sort()[0];
-const load = (): RigExport => readRigExport(path.join(base, first, 'rig'));
+const BODY = 'bench-01-athletic-tall';
+const exported = fs.existsSync(path.join(base, BODY, 'rig', 'rig.json'));
+const load = (): RigExport => readRigExport(path.join(base, BODY, 'rig'));
 
 interface BlenderPose {
   foldedFaces: number;
@@ -26,10 +28,10 @@ interface BlenderPose {
   edgeStretch: { min: number; max: number };
 }
 
-describe.skipIf(!first)('deformation engine on a real rig export', () => {
-  // 0.01 mm holds on the body read here (bench-01-athletic-tall: 0.0078 mm) and on 13 of the 15 others, not on
-  // e2e-02-tall-heavy (0.0227 mm) and testbed-security-heavy (0.0121 mm). There Blender's own two results differ by as
-  // much on vertices with one influence: tests/deformation-skinning.test.ts, last describe, and ADR-016.
+describe.skipIf(!exported)('deformation engine on a real rig export', () => {
+  // 0.01 mm holds on the body read here (0.0078 mm) and on 13 of the 15 others, not on e2e-02-tall-heavy (0.0227 mm)
+  // and testbed-security-heavy (0.0121 mm). There Blender's own two results differ by as much on vertices with one
+  // influence: tests/deformation-skinning.test.ts, last describe, and ADR-016.
   it('dual quaternion skinning reproduces Blender within 0.01 mm in every pose', () => {
     const ex = load();
     const prepared = prepareBody(bodyFromExport(ex));
@@ -38,7 +40,7 @@ describe.skipIf(!first)('deformation engine on a real rig export', () => {
       const { skinned } = skinPose(prepared, config, pose.boneMatrices);
       let worst = 0;
       for (let i = 0; i < skinned.length; i++) worst = Math.max(worst, Math.abs(skinned[i] - pose.blenderDqs[i]));
-      expect(worst, `${first} ${name}`).toBeLessThan(1e-5);
+      expect(worst, `${BODY} ${name}`).toBeLessThan(1e-5);
     }
   });
 

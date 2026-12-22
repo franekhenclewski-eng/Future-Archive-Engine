@@ -25,29 +25,33 @@ export function mul4(a: ArrayLike<number>, b: ArrayLike<number>, out: Mat4 = new
   return out;
 }
 
-/** Inverse of a rigid or affine 4×4 (general inverse by cofactors; throws on a singular matrix). */
+/**
+ * Inverse of an affine 4×4, M = [A | t] with the last row 0 0 0 1; any other last row and a singular A are refused.
+ *
+ * y = A x + t gives x = A⁻¹ y − A⁻¹ t. With a₀, a₁, a₂ the rows of A, the columns of A⁻¹ are a₁ × a₂, a₂ × a₀ and a₀ × a₁,
+ * each divided by det A = a₀ · (a₁ × a₂): a cross product is perpendicular to both of its factors, so row i of A times
+ * column j is det A for i = j and 0 for i ≠ j.
+ */
 export function invert4(m: ArrayLike<number>): Mat4 {
-  const a = Array.from(m);
-  const inv = new Float64Array(16);
-  inv[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] + a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
-  inv[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] - a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
-  inv[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] + a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
-  inv[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] - a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
-  inv[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] - a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
-  inv[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] + a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
-  inv[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] - a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
-  inv[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] + a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
-  inv[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] + a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
-  inv[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] - a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
-  inv[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] + a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
-  inv[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] - a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
-  inv[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] - a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
-  inv[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] + a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
-  inv[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] - a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
-  inv[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] + a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
-  const det = a[0] * inv[0] + a[1] * inv[4] + a[2] * inv[8] + a[3] * inv[12];
+  if (m[12] !== 0 || m[13] !== 0 || m[14] !== 0 || m[15] !== 1) throw new Error('invert4: the last row of an affine matrix is 0 0 0 1');
+  const inv = mat4();
+  for (let j = 0; j < 3; j++) {
+    // column j: the cross product of the two rows after row j, in cyclic order
+    const u = ((j + 1) % 3) * 4;
+    const v = ((j + 2) % 3) * 4;
+    for (let r = 0; r < 3; r++) {
+      const p = (r + 1) % 3;
+      const q = (r + 2) % 3;
+      inv[r * 4 + j] = m[u + p] * m[v + q] - m[u + q] * m[v + p];
+    }
+  }
+  const det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8];
   if (!Number.isFinite(det) || Math.abs(det) < 1e-300) throw new Error('invert4: singular matrix');
-  for (let i = 0; i < 16; i++) inv[i] /= det;
+  for (let r = 0; r < 3; r++) {
+    const row = r * 4;
+    for (let c = 0; c < 3; c++) inv[row + c] /= det;
+    inv[row + 3] = -(inv[row] * m[3] + inv[row + 1] * m[7] + inv[row + 2] * m[11]);
+  }
   return inv;
 }
 

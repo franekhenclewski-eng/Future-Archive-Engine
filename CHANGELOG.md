@@ -12,7 +12,8 @@ numbered section means it is not tagged; tags and releases are the owner's.
 
 - **The skinning functions of the deformation engine are written again from the published method**, independent of any
   other implementation (`src/engines/deformation/skinning.ts`, `math.ts`; Kavan et al. 2008, with the rotation of a bone
-  from its polar decomposition). The engine is validation only: no film, approval or production cache key changes.
+  from its polar decomposition; the inverse of a bone matrix from the cross products of its rows). The engine is
+  validation only: no film, approval or production cache key changes.
 - Positions move by at most 0.023 mm. Against Blender's positions, 14 of the 16 rig exports are within 0.01 mm; the other
   two are at 0.0121 and 0.0227 mm, where Blender's own linear and dual quaternion results differ by as much on vertices
   with one influence (ADR-016, amendment, per body).
@@ -21,7 +22,7 @@ numbered section means it is not tagged; tags and releases are the owner's.
   well in 11 of 12 runs with the bones moved by up to 0.001 mm (docs/deformation/PART2_INTEGRATION.md).
 - Contract 2.0.0: the exported type `BoneDualQuaternions` has other fields; `motion` and `character-detail` depend on
   `^2.0.0`. `quatFromMat4Blender` and `orthogonalizeKeepY` are gone; they were not exported from the engine's entry.
-- Tests: new `tests/deformation-skinning.test.ts` (32). The two press-apart tests of `tests/deformation-contact4.test.ts`
+- Tests: new `tests/deformation-skinning.test.ts` (35). The two press-apart tests of `tests/deformation-contact4.test.ts`
   count triangle pairs deeper than 0.01 mm: on their mirror-symmetric fixture a part of the raw pairs only graze and
   appear or vanish with the last bit of a position, with the old skinning too.
 

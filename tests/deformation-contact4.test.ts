@@ -57,8 +57,8 @@ const at = (deg: number): CorrectionSample => correctionAt(prepared, v4, legsIn(
 /**
  * Self-intersecting triangle pairs of the thigh fixture that are deeper than 0.01 mm. The two tubes mirror each other and
  * meet in a plane, so a part of the raw pairs only graze, and the last bit of a position decides whether they count: a
- * change of 1e-15 m in the bone translations moves the raw count at 7° between 42 → 5 and 52 → 15 (measured, with
- * skinning 1.0.0 and 2.0.0 alike). The deeper pairs are the same for every such change.
+ * change of 1e-15 m in the bone translations moves the raw count at 7° between 42 → 5 and 56 → 16 (measured, with
+ * skinning 1.0.0 and 2.0.0). The deeper pairs are the same for every such change.
  */
 function deepPairs(X: ArrayLike<number>): number {
   const { tris } = prepared.topo;
@@ -276,11 +276,11 @@ describe('skin-contact 4.1.0 (experimental: smoothed partner normals)', () => {
   it('with normalSweeps 0 gives 4.0.0 bit for bit (both pinned to the bits of the 4.0.0 code before 4.1.0 existed)', () => {
     // recorded with skin-contact 4.0.0 at f4f8f9c, before 4.1.0 was added to contact4.ts, on skinning 2.0.0 (with
     // skinning 1.0.0 it gives 8bba9bfaaf64c8ab065ac5a2: the positions differ by up to 6e-12 mm)
-    expect(fixtureHash(v4)).toBe('b55655b96f69d4807070d031');
-    expect(fixtureHash(v41({ normalSweeps: 0 }))).toBe('b55655b96f69d4807070d031');
+    expect(fixtureHash(v4)).toBe('49efc397e23d7246887d1cda');
+    expect(fixtureHash(v41({ normalSweeps: 0 }))).toBe('49efc397e23d7246887d1cda');
     // one sweep (the default) changes the output; pinned so a later change to 4.1.0 is seen (skinning 1.0.0:
     // 8532f28be1d17ff4e23fd13c)
-    expect(fixtureHash(v41())).toBe('9f8128dc76ae491ea9963b31');
+    expect(fixtureHash(v41())).toBe('77b4d38c02b5bcf8c4e7cc14');
   });
 
   it('refuses a normalSweeps that is not a whole number from 0 to 16, and 4.0.0 refuses the option', () => {

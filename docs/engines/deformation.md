@@ -127,10 +127,10 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   outside the measured range, and a run refused rather than reported as corrected.
 - `tests/deformation-broadphase.test.ts`: the grid broad phase of `selfIntersectingPairs` returns exactly the
   brute-force pairs, with and without a vertex filter.
-- `tests/deformation-c10.test.ts` (3): on a real rig export, DQS within 0.01 mm of Blender (the first export; per body in
-  [ADR-016](../deformation/adr/ADR-016-skinning.md)), the C10 mirror against
-  Blender's measures, and the corrected `sit` pose passing C10 with the production rule. SKIPPED where no rig export
-  exists in `output/_deformation/` (CI).
+- `tests/deformation-c10.test.ts` (3): on the real rig export of one named body, bench-01-athletic-tall, DQS within
+  0.01 mm of Blender (per body in [ADR-016](../deformation/adr/ADR-016-skinning.md)), the C10 mirror against Blender's
+  measures, and the corrected `sit` pose passing C10 with the production rule. SKIPPED where that rig export does not
+  exist in `output/_deformation/` (CI).
 
 ## Changelog
 
