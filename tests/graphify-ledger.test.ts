@@ -226,7 +226,16 @@ describe('Graphify ledger: the real file and the format rules', () => {
           .sort(),
       );
     expect(m.reviews.filter((v) => v.severity).length).toBeGreaterThan(0);
-    expect(L.metrics(m).highRisk.open).toContain('P13-2');
+    // P13-2 has its P1 only in the Severity line of its review: accepted, it is an accepted high risk; before the decision
+    // that accepted it, it was an open one. The second reading takes the state note out, so no row has to stay open for it.
+    const highRiskOf = (t: string) => L.metrics(L.model(t, () => null)).highRisk;
+    const undecided = text
+      .split('\n')
+      .map((l) => (l.startsWith('| P13-2 |') ? l.replace(/ State: ACCEPTED_RISK at `[0-9a-f]+` \([^|]*?\) \|/, ' |') : l))
+      .join('\n');
+    expect(undecided).not.toBe(text);
+    expect([highRiskOf(text).open.includes('P13-2'), highRiskOf(text).accepted.includes('P13-2')]).toEqual([false, true]);
+    expect([highRiskOf(undecided).open.includes('P13-2'), highRiskOf(undecided).accepted.includes('P13-2')]).toEqual([true, false]);
     // negative control: without its Severity line, a review of pull request 18 is refused under the ledger's requirements
     const line = m.reviews.find((v) => v.sha === '81af4c7')?.severity?.line ?? 0;
     expect(line).toBeGreaterThan(0);
