@@ -4,6 +4,7 @@
  *  - cyclesBlockers(spec, shot): why a shot cannot use this backend (validator and runner);
  *  - buildSceneContract(...): scene.json + set.glb for one shot, from the Three.js runtime;
  *  - renderShotCycles(...): render one shot in Blender into the same intermediate MP4 the Three.js backend makes;
+ *  - measureKeptCyclesFeet(...): the foot contact of a finished shot, from the samples its report kept;
  *  - findBlender / detectHardware / chooseDevice: locate Blender, list CPU/GPU devices, pick one;
  *  - profileFor / renderSize: render profiles from config/render.json;
  *  - ensureIdentityAsset / identityAsset: the builder's skinned model + reference measurements per identity.
@@ -13,7 +14,7 @@ export { cyclesBlockers, buildSceneContract, resolveCharacters, UnsupportedShotE
 export { loadBlenderEnv, blenderForRole, BLENDER_ROLES, BlenderEnvConfig, type BlenderRole } from './blender-env.js';
 export { findBlender, detectHardware, chooseDevice, runBlender, parseBlenderVersion, versionAtLeast, GPU_PREFERENCE, PY_DIR, type BlenderInstall, type HardwareReport } from './blender.js';
 export { profileFor, renderSize, cyclesLadderIssues, type RunQuality } from './profiles.js';
-export { renderShotCycles, type CyclesShotResult } from './render-shot.js';
+export { renderShotCycles, measureKeptCyclesFeet, footContactWarning, FOOT_WARNING, type CyclesShotResult } from './render-shot.js';
 export { CYCLES_ENTRY, cyclesSourceFiles, cyclesSourceHash, cyclesAssetPinsHash, cyclesAdapterFacts, contractForReuse, cyclesReuseKey } from './fingerprint.js';
 export {
   ensureIdentityAsset,

@@ -20,6 +20,8 @@ import type { RuntimeSession } from '../src/engines/render/host/index.js';
 import type { QualityProfile } from '../src/engines/render/index.js';
 import { renderShotCycles } from '../src/engines/cycles/render-shot.js';
 import { profileFor, renderSize } from '../src/engines/cycles/profiles.js';
+import { cyclesBackend, type CyclesShotPlan } from '../src/pipeline/render-backends/cycles.js';
+import type { ShotRenderRequest } from '../src/pipeline/render-backends/index.js';
 import { FLUSH_EVERY_FRAMES, FRAME_ATTEMPTS, FRAME_MANIFEST, FrameFailedError, FrameKeyMismatchError, FrameRangeError, frameName, readManifest } from '../src/lib/media/frames.js';
 
 /** what the stubbed scene build writes into scene.json (a change of it is a change of the render's inputs) */
@@ -289,6 +291,43 @@ describe('Cycles kept frames with a stand-in Blender', () => {
     // the files of frames 2 and 4 differ (their render time), their pictures do not
     for (const f of [2, 4]) expect(after.frames[frameName(f)].sha256).not.toBe(before.frames[frameName(f)].sha256);
     for (const f of [0, 1, 5, 11]) expect(after.frames[frameName(f)]).toEqual(before.frames[frameName(f)]);
+  });
+
+  it.skipIf(!HAS_FFMPEG)('the encode of that re-render fails: the retry of the run still records the frame whose picture changed, once', async () => {
+    const dir = path.join(tmp, `case-${++cases}`);
+    const events: Record<string, unknown>[] = [];
+    const state = { project: spec.id, shots: {}, stages: {} };
+    // the attempts of one run share its state, and each has a copy of its context (stages/render.ts)
+    const attempt = (runTag: string, o: { frameRange?: { first: number; last: number }; encodeFails?: boolean } = {}) =>
+      cyclesBackend.render(
+        {
+          ctx: { spec, opts: { quality: 'draft' }, dirs: { base: dir }, quality, state },
+          shotId: 'S01',
+          shot,
+          timing,
+          session: {} as RuntimeSession,
+          outFile: path.join(dir, 'shots', 'draft', 'S01.mp4'),
+          runTag,
+          log: quietLog(),
+          onFrame: () => undefined,
+          blender: (f: () => Promise<unknown>) => f(),
+          event: (e: Record<string, unknown>) => events.push(e),
+          verify: async () => {
+            if (o.encodeFails) throw new Error('rendered file failed verification: 11 frames, expected 12');
+          },
+          ...(o.frameRange ? { frameRange: o.frameRange } : {}),
+        } as unknown as ShotRenderRequest,
+        { backend: 'cycles', blender: { path: bin, version: '5.0.1' }, device: 'CPU', profile: { name: 'draft' }, salt: {} } as unknown as CyclesShotPlan,
+      );
+    blender();
+    await attempt('run-1');
+    blender({ changed: [3] });
+    await expect(attempt('run-2', { frameRange: { first: 2, last: 4 }, encodeFails: true })).rejects.toThrow(/failed verification/);
+    // the retry draws the range again: frame 3 is now the same as the one it replaced, which was the changed one
+    const st = await attempt('run-2', { frameRange: { first: 2, last: 4 } });
+    expect(st.frameSet!.nondeterministic).toEqual([3]);
+    expect(events).toEqual([{ type: 'frames.nondeterministic', shot: 'S01', backend: 'cycles', frames: [3] }]);
+    expect((await attempt('run-2', { frameRange: { first: 2, last: 4 } })).frameSet!.nondeterministic).toBeUndefined();
   });
 
   it('a selected-frame re-render of a set that is not complete outside the range is refused before Blender starts', async () => {

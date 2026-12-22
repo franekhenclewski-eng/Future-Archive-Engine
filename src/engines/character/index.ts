@@ -26,6 +26,8 @@ export {
   type FootContactSample,
   type FootContactSummary,
 } from './contact-metrics.js';
+/** A measurement in words: its values with their limits, and why it does not pass (film check and Cycles warning). */
+export { CONTACT_VALUES, contactValueText, footContactIssues, type ContactValue } from './contact-text.js';
 export type { ContactSchedule, ContactWindow } from './gait/types.js';
 /** Reference measurements of the cinematic identities (measurements.json) and the leg chain staging reads from them. */
 export { MEASUREMENTS_FILE, MeasurementsFile, ReferenceMeasurements, legChainFor, loadMeasurements, referenceMeasurements, staleMeasurements } from './measurements.js';

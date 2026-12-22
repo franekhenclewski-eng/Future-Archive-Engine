@@ -385,7 +385,8 @@ export async function renderStage(ctx: RunContext, overrides: Partial<RenderStag
       const dropSession = () => void pool.discard(0);
       ctx.signal?.addEventListener('abort', dropSession, { once: true });
       try {
-        const footContact = await deps.measureShot(ctx, id, await pool.get(0), backends.shots[id], { key: keys[id], models: modelsOf(id), log: wlog, backends: deps.backends });
+        const session = backendOfShot(id).feetFromKept ? undefined : await pool.get(0);
+        const footContact = await deps.measureShot(ctx, id, session, backends.shots[id], { key: keys[id], models: modelsOf(id), log: wlog, backends: deps.backends });
         if (!footContact) continue;
         qShots[id] = { ...st!, footContact };
         saveState(state);
