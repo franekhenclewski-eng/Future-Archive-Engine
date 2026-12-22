@@ -48,8 +48,9 @@ renderer ratio moves towards 1 without the medium, the medium is the cause. Runs
 
 **Findings.**
 
-- **S08: the steam is the whole gap** (measured with one of the two rims behind the set's west wall in Cycles; with
-  both inside the room see [REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)). Without
+- **S08: the steam is the whole gap** (measured with one of the two rims behind the set's west wall in Cycles. With
+  both inside the room, 2026-12-22, it still is: look frame / figure / set 3.21 / 2.54 / 3.52 in steam, 0.99 / 0.93 /
+  1.01 in clear air, [REFERENCE_SCENES.md](REFERENCE_SCENES.md#rigs-inside-the-rooms-s04-s05-s08-s11)). Without
   the medium the renderers agree within 0.76–1.09. With it Cycles is 2.2× brighter: its volume scatters the two
   strong rims towards the camera (anisotropy 0.7, forward glow), while Three.js has no in-scattering. Its additive
   shaft cones have a constant brightness: they do not scale with the light's intensity (`runtime/look.ts shaft`: colour × strength × 0.05).
