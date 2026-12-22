@@ -103,6 +103,31 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
     expect(Math.max(...h.slice(1).map((v, i) => Math.abs(v - h[i])))).toBeLessThan(0.2);
   });
 
+  it('keeps the heading unwrapped across ±π (a walk facing -z that turns past it), on whole frames and subframes', () => {
+    // facing -z is heading π; the second leg heads to atan2(-0.8, -1.2) = -2.55 rad, i.e. π + 0.59 unwrapped
+    const { spec, shotIndex } = labShot(
+      [
+        {
+          clip: 'walk',
+          start: 0.3,
+          path: [
+            [1.6, 0, 0.6],
+            [0.8, 0, -0.6],
+          ],
+          speed: 1.0,
+        },
+      ],
+      { at: [1.6, 0, 2.6], rotationY: Math.PI },
+    );
+    for (const spf of [1, MOTION_BLUR_SAMPLES]) {
+      const [c] = resolveCharacters(spec, spec.shots[shotIndex], framesOf(spec, shotIndex), { samplesPerFrame: spf });
+      const h = c.locomotion.frames.map((e) => e.heading);
+      expect(Math.max(...h.slice(1).map((v, i) => Math.abs(v - h[i]))), `spf ${spf}`).toBeLessThan(0.2);
+      expect(h[h.length - 1], `spf ${spf}`).toBeGreaterThan(Math.PI + 0.4);
+      expect(h[h.length - 1], `spf ${spf}`).toBeLessThan(Math.PI + 0.8);
+    }
+  });
+
   it('resolves `@` targets as the runtime does, and refuses character and moving targets', () => {
     const tb = load('testbeds', 'testbed-hybrid-control');
     const s = clone(tb.shots.find((x) => x.characters.length)!);
