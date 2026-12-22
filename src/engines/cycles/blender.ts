@@ -125,6 +125,14 @@ const executableFile = (p: string) => {
   }
 };
 
+/**
+ * setpriv's arguments that run `command` with a parent-death signal, and only while this process lives. The kernel
+ * sends the signal for a parent that ends after it was set; a parent that ended before that is noticed by the shell,
+ * which starts with the signal already set: its parent is then no longer this process, and it ends without running
+ * anything. Both execute the next program in their own place, so the pid stays the one that was started.
+ */
+const boundToStarter = (command: string[]): string[] => ['--pdeathsig', 'KILL', '--', '/bin/sh', '-c', '[ "$PPID" = "$0" ] && exec "$@"', String(process.pid), ...command];
+
 /** `setpriv` (util-linux) when it can set a parent-death signal here, found once per process; null elsewhere. */
 let setpriv: string | null | undefined;
 function parentDeathWrapper(): string | null {
@@ -132,7 +140,7 @@ function parentDeathWrapper(): string | null {
   setpriv = null;
   if (process.platform !== 'linux') return setpriv;
   const found = [...(process.env.PATH ?? '').split(path.delimiter), '/usr/bin', '/bin'].map((dir) => dir && path.join(dir, 'setpriv')).find((p) => p && executableFile(p));
-  if (found && spawnSync(found, ['--pdeathsig', 'KILL', '--', 'true'], { stdio: 'ignore', timeout: 10_000 }).status === 0) setpriv = found;
+  if (found && spawnSync(found, boundToStarter(['true']), { stdio: 'ignore', timeout: 10_000 }).status === 0) setpriv = found;
   return setpriv;
 }
 
@@ -141,17 +149,21 @@ function parentDeathWrapper(): string | null {
  * (runBlender) stop Blender when this process ends normally, but nothing runs when it is killed with SIGKILL
  * (`kill -9`, the OOM killer): Blender went on as an orphan and drew one more frame (X19 run R2: 7-10 s, one
  * unrecorded frame). On Linux, `setpriv --pdeathsig KILL` sets Blender's parent-death signal and then executes Blender
- * in its own place (the same pid, arguments and environment), so the kernel kills Blender as soon as the thread that
- * started it ends, however it ends. Without setpriv (not Linux, or an old util-linux), or for a program that is not an
- * executable file (the spawn error stays the one it was), Blender is started directly, as before.
+ * in its own place (the same pid and arguments), so the kernel kills Blender as soon as the thread that started it
+ * ends, however it ends; when this process ended before the signal was set, no Blender starts (boundToStarter). Without
+ * setpriv (not Linux, or an old util-linux), or for a program that is not an executable file (the spawn error stays the
+ * one it was), Blender is started directly, as before.
  */
 function blenderCommand(bin: string, args: string[]): [string, string[]] {
   const wrapper = parentDeathWrapper();
-  return wrapper && executableFile(bin) ? [wrapper, ['--pdeathsig', 'KILL', '--', bin, ...args]] : [bin, args];
+  return wrapper && executableFile(bin) ? [wrapper, boundToStarter([bin, ...args])] : [bin, args];
 }
 
 /**
- * Run a Python script in background Blender; `onLine` sees every stdout line as it arrives.
+ * Run a Python script in background Blender; `onLine` sees every stdout line as it arrives. `blend` is opened before the
+ * script runs (none: Blender's factory scene), `threads` limits Blender's threads (none: Blender's choice). The one
+ * place that starts Blender for work: a Blender started any other way outlives a killed runner
+ * (tests/cycles-abort.test.ts).
  *
  * `signal` stops Blender: when it aborts while Blender runs, Blender is sent SIGTERM, and SIGKILL if it is still running
  * BLENDER_KILL_GRACE_MS later; the run resolves once Blender has ended, with `aborted: true` (never a rejection: the
@@ -162,11 +174,12 @@ export function runBlender(
   bin: string,
   script: string,
   args: string[],
-  opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number; env?: NodeJS.ProcessEnv; signal?: AbortSignal } = {},
+  opts: { log?: Logger; onLine?: (line: string) => void; timeoutMs?: number; env?: NodeJS.ProcessEnv; signal?: AbortSignal; blend?: string; threads?: number } = {},
 ): Promise<BlenderRun> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return resolve({ code: -1, lines: [], aborted: true });
-    const [command, argv] = blenderCommand(bin, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', script, '--', ...args]);
+    const open = [...(opts.blend ? [opts.blend] : []), ...(opts.threads ? ['-t', String(opts.threads)] : [])];
+    const [command, argv] = blenderCommand(bin, ['-b', '--factory-startup', ...open, '--python-exit-code', '1', '--python', script, '--', ...args]);
     const child = spawn(command, argv, { env: { ...blenderEnv(), ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
     // a background Blender outlives its parent unless told otherwise: stop it when this process exits
     // (on exit, and on SIGINT/SIGTERM, which otherwise end Node without running exit handlers; a SIGKILL of this

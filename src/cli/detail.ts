@@ -43,10 +43,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { paths } from '../core/paths.js';
 import { loadRenderConfig } from '../core/config.js';
-import { findBlender } from '../engines/cycles/index.js';
+import { findBlender, runBlender } from '../engines/cycles/index.js';
 import { characterSystem } from '../engines/character/index.js';
 import { readRgb } from '../lib/media/image.js';
 import { bench } from './detail-bench.js';
@@ -121,17 +120,12 @@ function blenderBin(): string {
 }
 
 /** Runs a detail script on a .blend (opened read-only: the scripts never save). Throws with the script's error line. */
-function runOnBlend(bin: string, blend: string, script: string, args: string[], threads: number): number {
+async function runOnBlend(bin: string, blend: string, script: string, args: string[], threads: number): Promise<number> {
   const t0 = Date.now();
-  const r = spawnSync(bin, ['-b', '--factory-startup', blend, '-t', String(threads), '--python-exit-code', '1', '--python', path.join(SCRIPTS, script), '--', 'x', ...args], {
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-    env: { ...process.env, EGL_PLATFORM: process.env.EGL_PLATFORM ?? 'surfaceless' },
-  });
-  const lines = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.split('\n');
-  if (r.status !== 0) {
-    const err = lines.filter((l) => l.startsWith('FAE_')).join('\n') || lines.slice(-20).join('\n');
-    throw new Error(`detail: ${script} failed (exit ${r.status}) on ${blend}\n${err}`);
+  const r = await runBlender(bin, path.join(SCRIPTS, script), ['x', ...args], { blend, threads });
+  if (r.code !== 0) {
+    const err = r.lines.filter((l) => l.startsWith('FAE_')).join('\n') || r.lines.slice(-20).join('\n');
+    throw new Error(`detail: ${script} failed (exit ${r.signal ?? r.code}) on ${blend}\n${err}`);
   }
   return (Date.now() - t0) / 1000;
 }
@@ -155,7 +149,7 @@ async function headExport(c: Cli): Promise<void> {
     const blend = blendOf(p);
     const name = path.basename(path.dirname(blend));
     const out = path.join(outDir, `${name}.json`);
-    const s = runOnBlend(bin, blend, 'head_export.py', config ? [out, path.resolve(config)] : [out], Number(c.options.get('threads') ?? 3));
+    const s = await runOnBlend(bin, blend, 'head_export.py', config ? [out, path.resolve(config)] : [out], Number(c.options.get('threads') ?? 3));
     console.log(`${name}: ${path.relative(paths.root, out)} (${s.toFixed(1)} s)`);
   }
 }
@@ -165,7 +159,7 @@ async function views(c: Cli): Promise<void> {
   if (!p || !plan || !out) throw new Error('usage: views <dressed dir|dressed.blend> <plan.json> <out dir>');
   requireWritingMode(c);
   fs.mkdirSync(out, { recursive: true });
-  const s = runOnBlend(blenderBin(), blendOf(p), 'detail_views.py', [path.resolve(plan), path.resolve(out)], Number(c.options.get('threads') ?? 3));
+  const s = await runOnBlend(blenderBin(), blendOf(p), 'detail_views.py', [path.resolve(plan), path.resolve(out)], Number(c.options.get('threads') ?? 3));
   console.log(`views: ${out} (${s.toFixed(1)} s)`);
 }
 
