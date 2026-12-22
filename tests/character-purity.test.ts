@@ -17,8 +17,8 @@ function worldOf(rig: ReturnType<typeof build>['rig'], joint: 'wristR' | 'wristL
 }
 
 /** Largest wrist / head distance (mm) between sequential and fresh evaluation, and whether every rig state is equal. */
-function sequentialVsFresh(c: HarnessCharacter) {
-  const seq = build(c, { contact: 1 });
+function sequentialVsFresh(c: HarnessCharacter, mode: 'plan' | 'legacy') {
+  const seq = build(c, { locomotion: mode });
   const recorded: Array<{ hash: string; w: Record<string, THREE.Vector3> }> = [];
   for (let f = 0; f < FRAMES; f++) {
     seq.step(f / FPS);
@@ -27,7 +27,7 @@ function sequentialVsFresh(c: HarnessCharacter) {
   let worst = 0;
   let unequal = 0;
   for (let f = 0; f < FRAMES; f += 3) {
-    const fresh = build(c, { contact: 1 });
+    const fresh = build(c, { locomotion: mode });
     fresh.step(f / FPS);
     for (const j of ['wristR', 'wristL', 'head'] as const) worst = Math.max(worst, worldOf(fresh.rig, j).distanceTo(recorded[f].w[j]) * 1000);
     if (stateHash(rigState(fresh.rig)) !== recorded[f].hash) unequal++;
@@ -54,16 +54,17 @@ const walkAfter = (first: CharacterPlacement['actions'][number]): HarnessCharact
   },
 });
 
-describe('runtime controller purity (M5): sequential == fresh', () => {
-  it('point, then walk: the arm target comes from the current frame', () => {
-    const r = sequentialVsFresh(walkAfter({ clip: 'point', start: 0.2, end: 2.0, target: [1.2, 1.4, 2.0] }));
-    expect(r.worstMm).toBe(0);
-    expect(r.unequal).toBe(0);
-  });
+for (const mode of ['plan', 'legacy'] as const)
+  describe(`runtime controller purity (M5), locomotion ${mode}: sequential == fresh`, () => {
+    it('point, then walk: the arm target comes from the current frame', () => {
+      const r = sequentialVsFresh(walkAfter({ clip: 'point', start: 0.2, end: 2.0, target: [1.2, 1.4, 2.0] }), mode);
+      expect(r.worstMm).toBe(0);
+      expect(r.unequal).toBe(0);
+    });
 
-  it('examine, then walk: the eyes are read from the current frame', () => {
-    const r = sequentialVsFresh(walkAfter({ clip: 'examine', start: 0.2, end: 2.0 }));
-    expect(r.worstMm).toBe(0);
-    expect(r.unequal).toBe(0);
+    it('examine, then walk: the eyes are read from the current frame', () => {
+      const r = sequentialVsFresh(walkAfter({ clip: 'examine', start: 0.2, end: 2.0 }), mode);
+      expect(r.worstMm).toBe(0);
+      expect(r.unequal).toBe(0);
+    });
   });
-});

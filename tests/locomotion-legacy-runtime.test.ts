@@ -40,7 +40,7 @@ describe('legacyHeadingAt is the heading the legacy runtime draws', () => {
     const shot = spec.shots.find((s) => s.id === 'S06')!;
     const targets: Record<string, [number, number, number]> = { '@unit7.core': [0, 1.5, -2.6] };
     const chars = shot.characters.map((c) => ({ character: characters[spec.cast.find((m) => m.id === c.cast)!.character], placement: c }));
-    const { rigs, step } = buildShot(chars, { envId: shot.environment.template, contact: 1, fps: spec.format.fps, targets });
+    const { rigs, step } = buildShot(chars, { envId: shot.environment.template, locomotion: 'legacy', fps: spec.format.fps, targets });
     let worst = 0;
     for (let f = 0; f <= Math.round(shot.duration * spec.format.fps); f++) {
       const t = f / spec.format.fps;

@@ -41,7 +41,7 @@ export function recordLegacyCase(project: string, shotId: string): LegacyRecord 
   const fps = spec.format.fps;
   const envId = shot.environment.template;
   const chars = shot.characters.map((c) => ({ character: characters[spec.cast.find((m) => m.id === c.cast)!.character], placement: c as CharacterPlacement }));
-  const { rigs, step } = buildShot(chars, { envId, contact: 1, fps, targets: TARGETS });
+  const { rigs, step } = buildShot(chars, { envId, locomotion: 'legacy', fps, targets: TARGETS });
   const last = Math.round(shot.duration * fps);
   const frames = new Set<number>();
   for (let f = 0; f <= last; f += 3) frames.add(f);

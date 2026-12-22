@@ -8,6 +8,7 @@ import type { ShotSpec, Track, Vec3 } from '../../../core/schema.js';
 import { prng, sampleTrack } from '../../../core/math.js';
 import { environments, resolveAnchor } from '../library/catalog.js';
 import type { CharacterDef } from '../../character/characters.js';
+import type { CharacterPlan } from '../../character/gait/types.js';
 import { MaterialLibrary } from './materials.js';
 import type { ResolvedLook } from '../../../core/look/index.js';
 
@@ -40,10 +41,18 @@ export interface RuntimeShot {
   post?: 'full' | 'raw' | 'shadow-plate' | 'matte' | 'ungraded';
   /** look components of the shot (spec `look`, src/core/look); absent = the production look, unchanged */
   look?: ResolvedLook;
-  /** foot contact model (spec animation.contact); absent = 1, legacy */
-  contact?: 2 | 3;
+  /** locomotion of the shot (render/host buildPayload → character/locomotion-shot.ts planShot): the contact-space
+   *  plan 2.0.0 of every character, or legacy 1.0.0 (no plans) for a production pinned in src/core/locomotion-pin.ts */
+  locomotion: RuntimeLocomotion;
   /** parity lighting experiments only (src/cli/parity.ts --lighting); never set by a production render */
   experiment?: LightingExperiment;
+}
+
+/** The locomotion part of the payload (plans by cast id; plain JSON, `sampleAt` reads them in the browser). */
+export interface RuntimeLocomotion {
+  version: '2.0.0' | '1.0.0';
+  mode: 'plan' | 'legacy';
+  plans: Record<string, CharacterPlan>;
 }
 
 /** One cause isolated on the Three.js side of a parity lighting experiment (doc 09 §9.2.6). */
