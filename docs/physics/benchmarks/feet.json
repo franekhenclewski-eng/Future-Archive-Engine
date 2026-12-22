@@ -139,6 +139,193 @@
       ]
     },
     {
+      "id": "e2e-01-standard-walk",
+      "source": "3 steps of the motion engine's walk (1.2 m), the pelvis and legs kinematic, the feet, the body above and a 0.25 kg part on the belt simulated",
+      "intervals": [
+        {
+          "foot": "L",
+          "fromS": 0.05,
+          "untilS": 0.2916666666666667
+        },
+        {
+          "foot": "R",
+          "fromS": 0.05,
+          "untilS": 0.7375
+        },
+        {
+          "foot": "L",
+          "fromS": 0.8041666666666667,
+          "untilS": 1.2208333333333334
+        },
+        {
+          "foot": "R",
+          "fromS": 1.2958333333333334
+        },
+        {
+          "foot": "L",
+          "fromS": 1.7208333333333334
+        }
+      ],
+      "runs": [
+        {
+          "label": "original",
+          "anchors": 0,
+          "P02": {
+            "status": "pass",
+            "measured": "resting 0.12 mm, peak 2.34 mm",
+            "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
+          },
+          "P10": {
+            "status": "fail",
+            "measured": "max planted slide 1200.2 mm",
+            "threshold": "≤ 10 mm"
+          },
+          "failed": [
+            "P10"
+          ],
+          "feet": [
+            {
+              "foot": "L",
+              "maxPenetrationM": 0.0023737025583457777,
+              "finalPenetrationM": 0.00008445067262389735,
+              "maxDriftM": 0.0001506647638938678,
+              "driftRateMS": 0.00010243496695333786,
+              "timeInState": {
+                "planted": 1.4708333333333334,
+                "walking": 0.8124999999999999,
+                "running": 0,
+                "lifting": 0.21666666666666667,
+                "sliding": 0,
+                "passive": 0
+              },
+              "meanConfidence": 0.8216838602329488
+            },
+            {
+              "foot": "R",
+              "maxPenetrationM": 0.0022998663061375053,
+              "finalPenetrationM": 0.00008840191985836666,
+              "maxDriftM": 0.000023683093875403307,
+              "driftRateMS": 0.000012519697202856376,
+              "timeInState": {
+                "planted": 1.8916666666666664,
+                "walking": 0.4333333333333334,
+                "running": 0,
+                "lifting": 0.17500000000000004,
+                "sliding": 0,
+                "passive": 0
+              },
+              "meanConfidence": 0.8117554076539157
+            }
+          ],
+          "fingerprint": "458c58f2de8d18491a974f95",
+          "stateHash": "201a72433ac18bfb3db47524",
+          "wallMs": 7253,
+          "checks": [
+            {
+              "id": "F01",
+              "name": "sole under the ground",
+              "status": "pass",
+              "measured": "at the end 0.09 mm, deepest 2.37 mm",
+              "threshold": "at rest ≤ 5.00 mm (P02)"
+            },
+            {
+              "id": "F02",
+              "name": "drift within a stance",
+              "status": "pass",
+              "measured": "0.15 mm",
+              "threshold": "≤ 10.00 mm (P10)"
+            },
+            {
+              "id": "F03",
+              "name": "released foot follows the animation",
+              "status": "pass",
+              "measured": "0.24 mm from its track; lowest while the animation has it above 2 cm: 17.87 mm",
+              "threshold": "≤ 10.00 mm from its track and off the ground"
+            }
+          ],
+          "partDriftM": 0.0000021847888669166297
+        },
+        {
+          "label": "anchored",
+          "anchors": 10,
+          "P02": {
+            "status": "pass",
+            "measured": "resting 0.04 mm, peak 1.26 mm",
+            "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
+          },
+          "P10": {
+            "status": "fail",
+            "measured": "max planted slide 1200.2 mm",
+            "threshold": "≤ 10 mm"
+          },
+          "failed": [
+            "P10"
+          ],
+          "feet": [
+            {
+              "foot": "L",
+              "maxPenetrationM": 0.00038226639548304825,
+              "finalPenetrationM": 2.628268337776657e-7,
+              "maxDriftM": 0.00010128506241513178,
+              "driftRateMS": 0.00006925474353171403,
+              "timeInState": {
+                "planted": 1.4583333333333333,
+                "walking": 0.8208333333333332,
+                "running": 0,
+                "lifting": 0.21666666666666667,
+                "sliding": 0.004166666666666874,
+                "passive": 0
+              },
+              "meanConfidence": 0.8272645590682247
+            },
+            {
+              "foot": "R",
+              "maxPenetrationM": 0.0012595373514966424,
+              "finalPenetrationM": 2.745675175084422e-7,
+              "maxDriftM": 0.000021280155510946256,
+              "driftRateMS": 0.000011224697412367256,
+              "timeInState": {
+                "planted": 1.8958333333333333,
+                "walking": 0.44583333333333336,
+                "running": 0,
+                "lifting": 0.15833333333333333,
+                "sliding": 0,
+                "passive": 0
+              },
+              "meanConfidence": 0.8134758735440988
+            }
+          ],
+          "fingerprint": "ec964b7c29d57537dc9ef403",
+          "stateHash": "5022d5336eee6e03450d39af",
+          "wallMs": 5252,
+          "checks": [
+            {
+              "id": "F01",
+              "name": "sole under the ground",
+              "status": "pass",
+              "measured": "at the end 0.00 mm, deepest 1.26 mm",
+              "threshold": "at rest ≤ 5.00 mm (P02)"
+            },
+            {
+              "id": "F02",
+              "name": "drift within a stance",
+              "status": "pass",
+              "measured": "0.10 mm",
+              "threshold": "≤ 10.00 mm (P10)"
+            },
+            {
+              "id": "F03",
+              "name": "released foot follows the animation",
+              "status": "pass",
+              "measured": "0.27 mm from its track; lowest while the animation has it above 2 cm: 18.47 mm",
+              "threshold": "≤ 10.00 mm from its track and off the ground"
+            }
+          ],
+          "partDriftM": 0.0000021847888669166297
+        }
+      ]
+    },
+    {
       "id": "e2e-01-standard-field",
       "source": "pose-holding ragdoll of the generated body, 4 s",
       "intervals": [
@@ -383,6 +570,193 @@
       ]
     },
     {
+      "id": "e2e-02-tall-heavy-walk",
+      "source": "3 steps of the motion engine's walk (1.2 m), the pelvis and legs kinematic, the feet, the body above and a 0.25 kg part on the belt simulated",
+      "intervals": [
+        {
+          "foot": "L",
+          "fromS": 0.05,
+          "untilS": 0.30416666666666664
+        },
+        {
+          "foot": "R",
+          "fromS": 0.05,
+          "untilS": 0.7708333333333334
+        },
+        {
+          "foot": "L",
+          "fromS": 0.8375,
+          "untilS": 1.2875
+        },
+        {
+          "foot": "R",
+          "fromS": 1.3541666666666667
+        },
+        {
+          "foot": "L",
+          "fromS": 1.7958333333333334
+        }
+      ],
+      "runs": [
+        {
+          "label": "original",
+          "anchors": 0,
+          "P02": {
+            "status": "pass",
+            "measured": "resting 0.03 mm, peak 1.59 mm",
+            "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
+          },
+          "P10": {
+            "status": "fail",
+            "measured": "max planted slide 1200.1 mm",
+            "threshold": "≤ 10 mm"
+          },
+          "failed": [
+            "P10"
+          ],
+          "feet": [
+            {
+              "foot": "L",
+              "maxPenetrationM": 0.0016046501634025406,
+              "finalPenetrationM": 0.00009383412935489235,
+              "maxDriftM": 0.00014275539536233187,
+              "driftRateMS": 0.00009517026357488792,
+              "timeInState": {
+                "planted": 1.4958333333333331,
+                "walking": 0.8375000000000001,
+                "running": 0,
+                "lifting": 0.24583333333333351,
+                "sliding": 0.004166666666666652,
+                "passive": 0
+              },
+              "meanConfidence": 0.8302801932367183
+            },
+            {
+              "foot": "R",
+              "maxPenetrationM": 0.0015315237375529544,
+              "finalPenetrationM": 0.0000940939670482227,
+              "maxDriftM": 0.000010182713958679624,
+              "driftRateMS": 0.000005210770469260362,
+              "timeInState": {
+                "planted": 1.9541666666666666,
+                "walking": 0.4625000000000001,
+                "running": 0,
+                "lifting": 0.16666666666666674,
+                "sliding": 0,
+                "passive": 0
+              },
+              "meanConfidence": 0.8135330112721472
+            }
+          ],
+          "fingerprint": "9f8f65b3d4b42e9efacd13f9",
+          "stateHash": "2e1c1fe6899dd1c216660b29",
+          "wallMs": 3692,
+          "checks": [
+            {
+              "id": "F01",
+              "name": "sole under the ground",
+              "status": "pass",
+              "measured": "at the end 0.09 mm, deepest 1.60 mm",
+              "threshold": "at rest ≤ 5.00 mm (P02)"
+            },
+            {
+              "id": "F02",
+              "name": "drift within a stance",
+              "status": "pass",
+              "measured": "0.14 mm",
+              "threshold": "≤ 10.00 mm (P10)"
+            },
+            {
+              "id": "F03",
+              "name": "released foot follows the animation",
+              "status": "pass",
+              "measured": "0.21 mm from its track; lowest while the animation has it above 2 cm: 15.16 mm",
+              "threshold": "≤ 10.00 mm from its track and off the ground"
+            }
+          ],
+          "partDriftM": 0.0000025008382875477596
+        },
+        {
+          "label": "anchored",
+          "anchors": 10,
+          "P02": {
+            "status": "pass",
+            "measured": "resting 0.02 mm, peak 1.44 mm",
+            "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
+          },
+          "P10": {
+            "status": "fail",
+            "measured": "max planted slide 1200.1 mm",
+            "threshold": "≤ 10 mm"
+          },
+          "failed": [
+            "P10"
+          ],
+          "feet": [
+            {
+              "foot": "L",
+              "maxPenetrationM": 0.0014423426710613377,
+              "finalPenetrationM": 3.0817169018038104e-7,
+              "maxDriftM": 0.00005873889779002598,
+              "driftRateMS": 0.000039050790774532505,
+              "timeInState": {
+                "planted": 1.5041666666666669,
+                "walking": 0.4500000000000001,
+                "running": 0.38749999999999996,
+                "lifting": 0.24166666666666664,
+                "sliding": 0,
+                "passive": 0
+              },
+              "meanConfidence": 0.8335458937198112
+            },
+            {
+              "foot": "R",
+              "maxPenetrationM": 0.0013842180829300287,
+              "finalPenetrationM": 3.548807116712793e-7,
+              "maxDriftM": 0.000023363445974645763,
+              "driftRateMS": 0.000011930270284925496,
+              "timeInState": {
+                "planted": 1.9583333333333333,
+                "walking": 0.09166666666666673,
+                "running": 0.37083333333333335,
+                "lifting": 0.16249999999999998,
+                "sliding": 0,
+                "passive": 0
+              },
+              "meanConfidence": 0.8144460547504079
+            }
+          ],
+          "fingerprint": "02608897a75f90d32d6c4715",
+          "stateHash": "87f31ecf6a361da62c4df8d6",
+          "wallMs": 2667,
+          "checks": [
+            {
+              "id": "F01",
+              "name": "sole under the ground",
+              "status": "pass",
+              "measured": "at the end 0.00 mm, deepest 1.44 mm",
+              "threshold": "at rest ≤ 5.00 mm (P02)"
+            },
+            {
+              "id": "F02",
+              "name": "drift within a stance",
+              "status": "pass",
+              "measured": "0.06 mm",
+              "threshold": "≤ 10.00 mm (P10)"
+            },
+            {
+              "id": "F03",
+              "name": "released foot follows the animation",
+              "status": "pass",
+              "measured": "0.26 mm from its track; lowest while the animation has it above 2 cm: 15.73 mm",
+              "threshold": "≤ 10.00 mm from its track and off the ground"
+            }
+          ],
+          "partDriftM": 0.0000025008382875477596
+        }
+      ]
+    },
+    {
       "id": "e2e-03-senior-petite",
       "source": "pose-holding ragdoll of the generated body, 4 s",
       "intervals": [
@@ -501,6 +875,198 @@
           "fingerprint": "ab2543f9f2bd7f766c9c41ce",
           "stateHash": "7d686bdefbca5501e5cdbccd",
           "wallMs": 392
+        }
+      ]
+    },
+    {
+      "id": "e2e-03-senior-petite-walk",
+      "source": "4 steps of the motion engine's walk (1.2 m), the pelvis and legs kinematic, the feet, the body above and a 0.25 kg part on the belt simulated",
+      "intervals": [
+        {
+          "foot": "L",
+          "fromS": 0.05,
+          "untilS": 0.2916666666666667
+        },
+        {
+          "foot": "R",
+          "fromS": 0.05,
+          "untilS": 0.7041666666666667
+        },
+        {
+          "foot": "L",
+          "fromS": 0.7666666666666667,
+          "untilS": 1.1541666666666666
+        },
+        {
+          "foot": "R",
+          "fromS": 1.225,
+          "untilS": 1.6083333333333334
+        },
+        {
+          "foot": "L",
+          "fromS": 1.6791666666666667
+        },
+        {
+          "foot": "R",
+          "fromS": 2.066666666666667
+        }
+      ],
+      "runs": [
+        {
+          "label": "original",
+          "anchors": 0,
+          "P02": {
+            "status": "pass",
+            "measured": "resting 0.09 mm, peak 2.22 mm",
+            "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
+          },
+          "P10": {
+            "status": "fail",
+            "measured": "max planted slide 1200.1 mm",
+            "threshold": "≤ 10 mm"
+          },
+          "failed": [
+            "P10"
+          ],
+          "feet": [
+            {
+              "foot": "L",
+              "maxPenetrationM": 0.002184033705847733,
+              "finalPenetrationM": 0.00007762231579471444,
+              "maxDriftM": 0.0011537664675799516,
+              "driftRateMS": 0.000623657550043217,
+              "timeInState": {
+                "planted": 1.8333333333333333,
+                "walking": 0.6958333333333334,
+                "running": 0,
+                "lifting": 0.3208333333333332,
+                "sliding": 0.01666666666666683,
+                "passive": 0
+              },
+              "meanConfidence": 0.8179970972423797
+            },
+            {
+              "foot": "R",
+              "maxPenetrationM": 0.0022412093601405763,
+              "finalPenetrationM": 0.00006308942460726483,
+              "maxDriftM": 0.00004124951210101774,
+              "driftRateMS": 0.000022246927874706194,
+              "timeInState": {
+                "planted": 1.8541666666666667,
+                "walking": 0.75,
+                "running": 0,
+                "lifting": 0.26249999999999996,
+                "sliding": 0,
+                "passive": 0
+              },
+              "meanConfidence": 0.8231567489114637
+            }
+          ],
+          "fingerprint": "d31c2c8c96a753c26b60c297",
+          "stateHash": "7c0dfc1c8aee19c435b076e1",
+          "wallMs": 3694,
+          "checks": [
+            {
+              "id": "F01",
+              "name": "sole under the ground",
+              "status": "pass",
+              "measured": "at the end 0.08 mm, deepest 2.24 mm",
+              "threshold": "at rest ≤ 5.00 mm (P02)"
+            },
+            {
+              "id": "F02",
+              "name": "drift within a stance",
+              "status": "pass",
+              "measured": "1.15 mm",
+              "threshold": "≤ 10.00 mm (P10)"
+            },
+            {
+              "id": "F03",
+              "name": "released foot follows the animation",
+              "status": "pass",
+              "measured": "0.18 mm from its track; lowest while the animation has it above 2 cm: 17.13 mm",
+              "threshold": "≤ 10.00 mm from its track and off the ground"
+            }
+          ],
+          "partDriftM": 0.00000206565155061229
+        },
+        {
+          "label": "anchored",
+          "anchors": 12,
+          "P02": {
+            "status": "pass",
+            "measured": "resting 0.09 mm, peak 1.43 mm",
+            "threshold": "resting ≤ 5 mm; peak ≤ 20 mm (warn)"
+          },
+          "P10": {
+            "status": "fail",
+            "measured": "max planted slide 1200.1 mm",
+            "threshold": "≤ 10 mm"
+          },
+          "failed": [
+            "P10"
+          ],
+          "feet": [
+            {
+              "foot": "L",
+              "maxPenetrationM": 0.0008389288767177774,
+              "finalPenetrationM": 5.409050153407091e-7,
+              "maxDriftM": 0.00029541606146103353,
+              "driftRateMS": 0.00016004481885022133,
+              "timeInState": {
+                "planted": 1.8375,
+                "walking": 0.6916666666666668,
+                "running": 0,
+                "lifting": 0.3291666666666665,
+                "sliding": 0.008333333333333526,
+                "passive": 0
+              },
+              "meanConfidence": 0.8187953555878086
+            },
+            {
+              "foot": "R",
+              "maxPenetrationM": 0.0014276966718472037,
+              "finalPenetrationM": 0.000001381318921784766,
+              "maxDriftM": 0.0000462129661322088,
+              "driftRateMS": 0.00002486796383795989,
+              "timeInState": {
+                "planted": 1.8583333333333334,
+                "walking": 0.7541666666666667,
+                "running": 0,
+                "lifting": 0.25416666666666665,
+                "sliding": 0,
+                "passive": 0
+              },
+              "meanConfidence": 0.8262583454281547
+            }
+          ],
+          "fingerprint": "f23738f54a49e9952a518532",
+          "stateHash": "b4115e143c47a21a32c364db",
+          "wallMs": 2529,
+          "checks": [
+            {
+              "id": "F01",
+              "name": "sole under the ground",
+              "status": "pass",
+              "measured": "at the end 0.00 mm, deepest 1.43 mm",
+              "threshold": "at rest ≤ 5.00 mm (P02)"
+            },
+            {
+              "id": "F02",
+              "name": "drift within a stance",
+              "status": "pass",
+              "measured": "0.30 mm",
+              "threshold": "≤ 10.00 mm (P10)"
+            },
+            {
+              "id": "F03",
+              "name": "released foot follows the animation",
+              "status": "pass",
+              "measured": "0.14 mm from its track; lowest while the animation has it above 2 cm: 17.71 mm",
+              "threshold": "≤ 10.00 mm from its track and off the ground"
+            }
+          ],
+          "partDriftM": 0.00000206565155061229
         }
       ]
     },

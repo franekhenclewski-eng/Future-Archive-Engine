@@ -29,6 +29,8 @@ import {
   type FootTracks,
   type PhysicsWorldInput,
 } from '../src/engines/physics/index.js';
+import { GAITS, footSoles, neutralStance, partDrift, planFootsteps, ragdollWalk, stanceParams, synthesizeLocomotion } from '../src/engines/motion/index.js';
+import { fixtureSkeleton } from './motion-fixture.js';
 
 const fixture = (id: string): PhysicsWorldInput => JSON.parse(fs.readFileSync(`tests/fixtures/physics/ragdoll-hold-${id}.json`, 'utf8'));
 const FEET = { L: 'foot.L', R: 'foot.R', ground: 'ground' };
@@ -229,6 +231,43 @@ describe('release', () => {
     const c = await footAnchorComparison(world, LOADED_FEET, { tracks });
     expect(footChecks(c.world, c.anchored, LOADED_FEET, tracks).find((x) => x.id === 'F03')!.status).toBe('not-applicable');
   }, 60_000);
+});
+
+describe('a walk on the ragdoll', () => {
+  // until now only a standing ragdoll and a box foot under a moving box had been measured; here the walk of the motion
+  // engine moves the pelvis and the legs of the generated body's ragdoll, and the feet, the body above and a part on
+  // the belt follow by physics (src/engines/motion/ragdoll-walk.ts)
+  it.each(['e2e-01-standard', 'e2e-03-senior-petite'] as const)(
+    '%s: each foot is anchored while it stands and let go when it steps: F01–F03 and P02 pass, the part stays on',
+    async (id) => {
+      const { skel, ground } = fixtureSkeleton(id);
+      const sp = stanceParams(skel, ground);
+      const soles = footSoles(skel, ground);
+      const stand = neutralStance(skel, sp, { x: 0, y: 0, heading: 0 });
+      const plan = planFootsteps(sp, stand.feet, { x: 0, y: -0.9, heading: 0 }, GAITS.walk);
+      const frames = synthesizeLocomotion(skel, sp, plan, soles, { fps: 60, base: stand.pose });
+      const w = ragdollWalk(skel, ground, soles, frames, fixture(id), { fps: 60, settleS: 0.25 });
+      const c = await footAnchorComparison(w.world, w.feet, { tracks: w.tracks });
+      // both feet step, so each is anchored at least twice, and no anchor outlasts its stance: a lift ends the interval
+      for (const s of ['L', 'R'] as const) {
+        const own = c.intervals.filter((i) => i.foot === s);
+        expect(own.length).toBeGreaterThanOrEqual(2);
+        for (const step of plan.steps.filter((q) => q.side === s)) expect(own.some((i) => i.fromS < step.land - 0.02 && (i.untilS ?? Infinity) > step.lift + 0.02)).toBe(false);
+      }
+      const checks = footChecks(c.world, c.anchored, w.feet, w.tracks);
+      expect(
+        checks.map((x) => `${x.id}:${x.status}`),
+        checks.map((x) => x.measured).join(' | '),
+      ).toEqual(['F01:pass', 'F02:pass', 'F03:pass']);
+      expect(c.anchored.p02.status, c.anchored.p02.measured).toBe('pass');
+      // P10 compares with the first stance, so it reads every stride as sliding (docs/physics/FOOT_ANCHORING.md); it is
+      // the only failure
+      expect(c.anchored.failed).toEqual(['P10']);
+      // the acceptance limit of an attachment (src/engines/physics, `validation.maxDriftM`)
+      expect(partDrift(w.part, c.anchored.result.samples)).toBeLessThan(0.001);
+    },
+    300_000,
+  );
 });
 
 describe('determinism and resume with windowed joints', () => {
