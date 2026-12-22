@@ -32,6 +32,7 @@ import type { ProductionSpec } from '../core/schema.js';
 import { renderScript } from '../engines/story/index.js';
 import {
   filmOf,
+  outputRootOf,
   readCatalogue,
   recordDelivery,
   resolveStoredPath,
@@ -585,7 +586,8 @@ function packageOfVersion(id: string, spec: ProductionSpec, record: ProductionRe
       return [f, fs.existsSync(file) ? fs.readFileSync(file) : null];
     }),
   );
-  const timingFile = path.join(o.base, 'timing.json');
+  // the timing of the run that made the version is beside its version directories (<output>/<id>/outputs/<version>)
+  const timingFile = path.join(vdir, '..', '..', 'timing.json');
   const timing = fs.existsSync(timingFile) ? fs.readFileSync(timingFile) : null;
   const timingOfRun = timing && (JSON.parse(timing.toString('utf8')) as { runId?: string }).runId === entry.runId ? timing : null;
   // what the package is made of: a package built from the same inputs is the same package (and is reused)
@@ -835,9 +837,11 @@ export async function deliverVersion(id: string, o: VersionDeliveryOptions = {})
     }
     const film = filmOf(entry);
     const stored = versionDirOf(entry);
-    assertVersionCommandAllowed('deliver', entry, { present: !!film && !!stored && fs.existsSync(resolveStoredPath(film.path)) });
+    // the version is read where it was registered (as `fae catalogue verify` looks for it); its package is made here
+    const from = outputRootOf(entry);
+    assertVersionCommandAllowed('deliver', entry, { present: !!film && !!stored && fs.existsSync(resolveStoredPath(film.path, from)) });
     if (!stored) throw new Error(`${versionTag(entry.version)} of ${id} has no version directory (backfilled from production.json): it cannot be delivered by version`);
-    const vdir = resolveStoredPath(stored);
+    const vdir = resolveStoredPath(stored, from);
     // the version directory is the source of the package: it must still be what was registered
     const check = verifyDelivery(vdir);
     const registered = fs.existsSync(path.join(vdir, 'manifest.json')) && fileSha256(path.join(vdir, 'manifest.json')) === entry.manifestSha256;

@@ -135,7 +135,8 @@ parser both use.
   their threads, posted on 2026-12-18, use them. P16-n are the findings of pull request 16, numbered the same way; our
   comment on that pull request uses them. P17-n are the findings of pull request 17, numbered the same way; our
   comment on that pull request uses them. P18-n are the findings of pull request 18, numbered by this ledger in the
-  order of Graphify's reviews and of each review's list; our comment on that pull request uses them.
+  order of Graphify's reviews and of each review's list; our comment on that pull request uses them. P19-n are the
+  findings of pull request 19, numbered the same way; our comment on that pull request uses them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
@@ -147,7 +148,8 @@ parser both use.
   quoted as they read at `46cbd1e`; those in review 14 and in the "Later" evidence, as they read at `1ec0dc8`; those in
   review 15, as they read at `2fbd3d9`; those in review 16, as they read at `162e088`; those of pull requests 11 to 14,
   as they read at `f13564f`; those of pull request 16, as they read at `274657e`; those of pull request 17, as they read
-  at `2c2bb85`; those of pull request 18, as they read at `beb086d` (review 4: at `229c526`). A probe test kept in a scratch copy, not committed, is named as such.
+  at `2c2bb85`; those of pull request 18, as they read at `beb086d` (review 4: at `229c526`);
+  those of pull request 19, as they read at `54055b8`. A probe test kept in a scratch copy, not committed, is named as such.
 - **Thread**: the inline review thread (`r…`), the pull request comment that classified a summary finding, the pull
   request description that recorded the outcome, or "summary only" when the finding was only in Graphify's summary
   and no reply answered it.
@@ -180,7 +182,7 @@ each `Later:` note in order, the latest deciding, and then each `State:` note th
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
   `9aa19c5`) and reviews 1 to 7 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`, `0a66ef9`,
-  `12505af`). Pull request 19 was merged with no review (see its section);
+  `12505af`) and review 1 of PR #19 (`3c4d82f`), which arrived after its merge (see its section);
   "Metrics" below counts their findings and rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
@@ -200,26 +202,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 60; coverage complete 7, partial 25, unknown 28; status completed 44, unfinished 16 |
-| Pull requests with no review recorded | 2, 8, 9, 10, 19 |
-| Findings as Graphify counted them | 242 = 226 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 205 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 159: 112 real defects, 41 false claims, 6 unconfirmed |
-| Decided claims that held | 112 of 153 (73 %) |
-| Claims by state | DETECTED 6, TRIAGED 10, FIXED 23, VERIFIED 79, FALSE_POSITIVE 41 |
-| Rows by state | DETECTED 6, TRIAGED 10, FIXED 27, VERIFIED 86, FALSE_POSITIVE 76 |
+| Reviews recorded | 61; coverage complete 7, partial 26, unknown 28; status completed 45, unfinished 16 |
+| Pull requests with no review recorded | 2, 8, 9, 10 |
+| Findings as Graphify counted them | 245 = 229 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 208 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 161: 113 real defects, 42 false claims, 6 unconfirmed |
+| Decided claims that held | 113 of 155 (73 %) |
+| Claims by state | DETECTED 6, TRIAGED 10, FIXED 23, VERIFIED 80, FALSE_POSITIVE 42 |
+| Rows by state | DETECTED 6, TRIAGED 10, FIXED 27, VERIFIED 87, FALSE_POSITIVE 78 |
 | Open | 16 claims, 16 rows, 40 findings as Graphify counted them |
-| New in pull request 18 | 17 claims (17 rows) |
+| New in pull request 19 | 2 claims (3 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
-| Verified fixes | 79 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 10 by a State note naming the commit the test fails at, 0 by a later complete review |
+| Verified fixes | 80 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 11 by a State note naming the commit the test fails at, 0 by a later complete review |
 | Fixed, not verified | 14 claims, and 9 cleanup claims with no test that fails before the cleanup |
-| False positives | 41 claims (76 rows) |
-| Repeat rows, not counted again | 46 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 30, SIMILAR_DIFFERENT_CAUSE 3 |
+| False positives | 42 claims (78 rows) |
+| Repeat rows, not counted again | 47 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 3 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 928 of 5348 (17 %) in 34 reviews |
+| Files inspected, where a review gives both counts | 992 of 5456 (18 %) in 35 reviews |
 | Outstanding high-risk (P0, P1) | open 2, accepted 0; open with unknown severity 7 |
-| Evidence of rows | test 114, test-missing 0, test-file 29, typecheck 4, probe 24, none 34 |
+| Evidence of rows | test 117, test-missing 0, test-file 29, typecheck 4, probe 24, none 34 |
 
 - Open high-risk: P13-2, R8-P1-production-447.
 - Accepted risks: none.
@@ -244,7 +246,7 @@ with it.
 | Claim (own words) | Where | Raised as | Classification | Why it does not hold | Pinning test | Relation |
 |---|---|---|---|---|---|---|
 | A background process that stays in the command's own process group and holds its output makes `run` wait for it (for ever with no limit; until the limit, then `timedOut`, with one) | `scripts/lib/verify-run.mjs`, `run` (`afterExit`) | R16-4, P15-1, P15-9 | FALSE_POSITIVE (P15-1 checked at `abe5aa0`; P15-9 also DUPLICATE of P15-1, checked at `dfce8ea`) | Such a process is part of the command: what it writes later is the command's output, and while it runs the command has not finished. With no limit `run` waits for it, as Node's `close` event does; with one, the limit ends the whole group and the result says `timedOut`. Only a process that left the group is not waited for (the one-second grace of `af42a6d`). | `tests/verify.test.ts` "a command that exits while a process of its own group holds the output waits for that process, and the limit ends it" | same claim |
-| A path next to a space is not redacted, because the `String.raw` boundary class is read as a backslash and an `s` | `src/core/paths.ts`, `BEFORE` / `AFTER` | G7-13, G7-21, G7-25, G7-26, G7-27, G7-31, G7-32, G7-38, G7-45, G7-46, R14-7, R14-3 (R14-6 reads `\x1b` the same wrong way) | FALSE_POSITIVE (each repeat also DUPLICATE of the earlier ones) | `String.raw` keeps a backslash and an `s`, which `new RegExp` reads as the whitespace class; the real function redacts paths before and after a space at each reviewed commit. | `tests/local-paths.test.ts` "writes the home directory as ~" and "writes the checkout as `.`, wherever it appears in a tool message" | same claim |
+| A path next to a space is not redacted, because the `String.raw` boundary class is read as a backslash and an `s` | `src/core/paths.ts`, `BEFORE` / `AFTER` / `PATH_START` | G7-13, G7-21, G7-25, G7-26, G7-27, G7-31, G7-32, G7-38, G7-45, G7-46, R14-7, R14-3, P19-2 (R14-6 reads `\x1b` the same wrong way) | FALSE_POSITIVE (each repeat also DUPLICATE of the earlier ones) | `String.raw` keeps a backslash and an `s`, which `new RegExp` reads as the whitespace class; the real function redacts paths before and after a space at each reviewed commit. | `tests/local-paths.test.ts` "writes the home directory as ~" and "writes the checkout as `.`, wherever it appears in a tool message" | same claim |
 | `redact` misses a path at a space, quote, full stop or JSON escape, because its boundary pattern is mis-escaped | `scripts/lib/verify-steps.mjs`, `redact` | G7-20, G7-33, G7-34, G7-36, G7-43, G7-44 | FALSE_POSITIVE as to the cause; G7-33 also had a real symptom in the JSON report (fixed in `99a6250`) | The pattern comes from a normal string literal whose doubled backslashes become one, so the classes mean what they should; the real `redact` redacts each example. | `tests/verify.test.ts` "redacts the repository and home paths, longest first, only at path boundaries" | same claim |
 | Two machines with the same host name (`vm`) take over each other's live run lock because their boot ids differ | `src/pipeline/dir-lock.ts`, `fromAnotherBoot` / `staleDirLock` | C-21, PR7-3, S11-1, R12-3, R13-1, R16-5 | FALSE_POSITIVE (PR7-3 also DUPLICATE of C-21, classified at `1ec0dc8`; R16-5 also DUPLICATE of C-21, checked at `162e088`) | The lock contract tells hosts apart by host name and requires machines that share a directory to have different ones; within it the boot rule only takes the lock of a machine that has booted since. | `tests/dir-lock-boot.test.ts` "counts an owner of this host name from another boot as ended, even with a live pid and start time" | same claim |
 | A browser close that fails in the render retry handler hides the render error and ends the retries | `src/pipeline/stages/render.ts`, `renderOne` | G7-17, R12-5 | FALSE_POSITIVE (R12-5 also DUPLICATE of G7-17) | `RuntimeSession.close()` catches the browser's rejection, so it never rejects. | `tests/runtime-session.test.ts` "resolves when the browser's close rejects (a browser that has crashed or is already closed)" | same claim |
@@ -272,12 +274,35 @@ with it.
 
 Stage III Part VI (global stage 4), second intermediate pull request: the WP11 activation, the X19 and X20 evidence,
 scenarios G and H, and the Graphify error management extension. Merged at head
-`3c4d82f895549869d2187bb70520dfe810e01b41` (merge commit `23f4012`) with no Graphify review: missing, not passed. The
-`graphify-labs` check suite on that head stayed queued and never started a check run, and the review requests of
-2026-12-22 (comments 7940373635 and 7941248517) got no answer. The owner allowed that one merge without the review
+`3c4d82f895549869d2187bb70520dfe810e01b41` (merge commit `23f4012`) before any Graphify review: at the merge the
+`graphify-labs` check suite on that head had stayed queued with no check run, and the review requests of 2026-12-22
+(comments 7940373635 and 7941248517) had no answer. The owner allowed that one merge without the review
 ([comment 7941346088](https://github.com/franekhenclewski-eng/future-archive-engine/pull/19#issuecomment-7941346088));
-the permission does not extend to any later pull request. Graphify has therefore inspected none of its changes, and
-the absence of findings here says nothing about them. No findings.
+the permission does not extend to any later pull request. The review arrived about an hour and a half after that
+comment. It is partial, and one of its three findings is a real defect that `main` has since the merge; the fix is in
+pull request 20.
+
+### Review 1 of `3c4d82f`
+
+Reviewed SHA `3c4d82f895549869d2187bb70520dfe810e01b41`, submitted on 2026-12-22 at 09:04 UTC. Summary review
+6456548844, no inline review; check run 157506144583 ("Graphify", success): 3/5, "review before merging", high impact;
+formal verification 0 of 2 changed functions verified (2 vacuous). The review calls itself "Partly reviewed": it
+inspected 64 of 108 changed source files, 44 were not read (`src/pipeline/preflight.ts` and
+`src/engines/render/host/render-shot.ts` among them), the diffs of 2 were too long to show in full
+(`scripts/lib/graphify-ledger.mjs` and its test), and 108 files that are not source code were not reviewed. Tests were
+not run by Graphify, and its code graph was that of `23f4012`. The coupling hotspots that the check lists are
+pre-existing and not counted as findings. Graphify reported 3 findings (3 P2 bugs in the check run, "Risk" in the
+summary review). Test titles of this review are quoted as they read at `54055b8`.
+
+Coverage: status completed; scope whole; changed 108; inspected 64; not inspected 44; non-source 108; complete no; findings 3 (3 P2 bugs); re-checked unknown; not re-checked unknown; re-raised none; source check run 157506144583, summary review 6456548844, ledger prose (scope as the first review of the pull request, and re-raised).
+
+Severity: P19-1 P2, P19-2 P2, P19-3 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P19-1 | `scripts/lib/graphify-ledger.mjs`:846, `lifecycleProblems` | An `ACCEPTED_RISK` note that names a decision record is accepted without checking that the record is tracked when the caller leaves out `ctx.tracked` | FALSE_POSITIVE | Every caller that decides anything passes the tracked files: `ledgerProblems` builds `{ tracked: files, ...ctx }` from its required `files` argument, and `check` and `report` in `scripts/graphify.mjs` pass `tracked` from `git ls-files`; the comment on `ctx` says that every member is optional, for a pure call without git. A probe at `1c2cf91`, where the file is the same (kept in a scratch copy, not committed): this ledger with a note naming a docs file that does not exist gives one problem through `ledgerProblems` and through `lifecycleProblems` with `tracked`, none only when a caller leaves `tracked` out, which no caller outside the tests does. `tests/graphify-ledger.test.ts` "ACCEPTED_RISK names a decision on this repository or a tracked decision record" | summary only | n/a |
+| P19-2 | `src/core/paths.ts`:276, `PATH_START` | The path-start pattern never matches whitespace or a digit, because `String.raw` is read as keeping a backslash and a letter, so a path after a space is not seen as one | FALSE_POSITIVE; DUPLICATE of G7-13 | `new RegExp` reads the two characters backslash and `s` as the whitespace class, and backslash and `d` as the digit class (Graphify's own doubt: "the pattern was not run"). A probe at `1c2cf91`, where the file is the same: the pattern finds the path in "error at /srv/x/y" at index 9 and none in `s3://bucket/key`. With the pattern changed to what the finding describes (both backslashes doubled), two tests fail: `tests/local-paths.test.ts` "cuts a long word with no path in it, never one with a path: that is left out whole" and "a long token with a slash where no path starts (base64, a URL) keeps its start and its end" | summary only | n/a |
+| P19-3 | `src/pipeline/catalogue.ts`:555, `outputRootOf` | A version registered in another output directory is found by `fae catalogue verify` but cannot be approved or delivered, because those two look in the current output directory | STILL_OPEN State: VERIFIED at `a1762e2` (`tests/deliver-version.test.ts` "delivers a version registered in another output directory of the checkout: its files from there, the package in this one" fails at `1c2cf91`) | Real, and documented as a limit in ADR-040 since `12cf7e3`, which gave only `verify` the recorded directory. The same cause made the pruning and `fae clean` count the versions of another output directory and mark them not present while their files stayed on disk. All four now use the recorded directory: `approve` and `deliver` read the version there, and the pruning and `fae clean` handle only the versions registered in the current one; fixed in `54055b8`. Four regression tests fail on the old code: `tests/approve-version.test.ts` "finds the film in the output directory the version was registered in, and still checks its bytes there", `tests/deliver-version.test.ts` "delivers a version registered in another output directory of the checkout: its files from there, the package in this one", `tests/catalogue.test.ts` "prunes the versions of this output directory alone: those registered in another keep their bytes and their flags", `tests/clean.test.ts` "plans the versions of this output directory alone, not those registered in another one of the checkout" Later, at `a1762e2`: each of the four tests was run by `npm run graphify -- verify` at `1c2cf91`, where it fails for this cause ("deliver: the film of version 1 is not present"), and at `a1762e2`, where it passes | summary only | n/a |
 
 ## Pull request 18
 
@@ -1364,7 +1389,8 @@ C-23, PR7-5, PR7-6, PR7-7 and S11-8 are still without their text. No finding of 
 P18-1 to P18-7, P18-9 to P18-12 and P18-17 are each fixed with a regression test, P18-13 is a corrected description
 with a test that pins the kept behaviour, P18-8, P18-14, P18-15 and P18-16 are false positives (P18-14 with a test
 that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18-14 have our replies and are resolved
-(2026-12-20); P18-11 to P18-13 and P18-15 to P18-17 have no inline thread.
+(2026-12-20); P18-11 to P18-13 and P18-15 to P18-17 have no inline thread. No finding of pull request 19 entered this
+list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|

@@ -130,18 +130,25 @@ export class ProjectBusyError extends Error {
 
 /**
  * Refuse options a run could not honour, before anything is recorded: a stop stage the runner cannot stop after (it
- * would run on to the end: at final quality, to a registered film awaiting approval), and shots the spec does not have
- * (none of them would be rendered, and the run would still end stopped, as if they had been: a typo, or `fae resume` of
- * a run whose shot has been removed from the spec since).
+ * would run on to the end: at final quality, to a registered film awaiting approval), and shots the spec does not have,
+ * to render (`--shot`) or to force (`--force=`): none of them would be rendered (again), and the run would still end
+ * stopped, as if they had been (a typo, or `fae resume` of a run whose shot has been removed from the spec since).
  */
-function assertRunnable(projectId: string, opts: Pick<RunOptions, 'stopAfter' | 'only'>): void {
+function assertRunnable(projectId: string, opts: Pick<RunOptions, 'stopAfter' | 'only' | 'force'>): void {
   if (opts.stopAfter !== undefined && !canStopAfter(opts.stopAfter)) throw new PermanentError(`--stop-after ${opts.stopAfter}: a run can stop only after ${STOP_STAGES.join(', ')}`);
-  if (opts.only === undefined) return;
-  if (!opts.only.length) throw new PermanentError('--shot: no shot given');
-  if (opts.only.some((s) => !s)) throw new PermanentError(`--shot ${opts.only.join(',')}: an empty shot id (a stray comma?)`);
+  const lists: [string, string[]][] = [];
+  if (opts.only !== undefined) lists.push(['--shot ', opts.only]);
+  if (Array.isArray(opts.force)) lists.push(['--force=', opts.force]);
+  if (!lists.length) return;
+  for (const [option, ids] of lists) {
+    if (!ids.length) throw new PermanentError(`${option.trim()}: no shot given`);
+    if (ids.some((s) => !s)) throw new PermanentError(`${option}${ids.join(',')}: an empty shot id (a stray comma?)`);
+  }
   const shots = loadSpec(projectId).shots.map((s) => s.id);
-  const unknown = opts.only.filter((s) => !shots.includes(s));
-  if (unknown.length) throw new PermanentError(`--shot ${unknown.join(',')}: no such shot in ${projectId} (its shots: ${shots.join(', ')})`);
+  for (const [option, ids] of lists) {
+    const unknown = ids.filter((s) => !shots.includes(s));
+    if (unknown.length) throw new PermanentError(`${option}${unknown.join(',')}: no such shot in ${projectId} (its shots: ${shots.join(', ')})`);
+  }
 }
 
 /** The run was aborted: its cancel request (`cancel`), or its caller's signal. Permanent: an aborted stage is not retried. */
@@ -162,7 +169,7 @@ export class RunAbortedError extends PermanentError {
  * holds it. A lock left by a run whose process has ended is taken over. output/<id>/ belongs to one projects tree
  * (bindOutputOrigin): a run of the same id from another tree (a scratch copy under FAE_PROJECTS_DIR) is refused before
  * it starts. A retired production is refused, and so are options the run could not honour: a stop stage it cannot stop
- * after (STOP_STAGES) and shots the spec does not have; nothing is recorded for them.
+ * after (STOP_STAGES) and shots (to render or to force) the spec does not have; nothing is recorded for them.
  *
  * The run's status changes only through the lifecycle's transitions (lifecycle.ts): it starts running and ends
  * stopped, succeeded or awaiting-approval (with its completion evidence, else failed), failed, interrupted or cancelled.

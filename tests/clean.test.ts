@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ORIGIN_FILE, outDir } from '../src/core/paths.js';
+import { ORIGIN_FILE, outDir, paths } from '../src/core/paths.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { QUALITY, QUALITY_VERSIONS, profileHash } from '../src/engines/render/index.js';
 import { payloadHashOf } from '../src/engines/render/host/index.js';
@@ -403,6 +403,27 @@ describe('versions and outbox', () => {
     await cleanProject(ID, { categories: all('versions'), keep: 0 });
     expect(fs.readdirSync(outDir(ID).outputs).sort()).toEqual([dirOf(1), dirOf(2), dirOf(5, 'final')].map((d) => path.basename(d)).sort());
   }, 120_000);
+
+  // Regression (Graphify review of 3c4d82f, pull request 19, the same cause here): a plan listed the drafts registered in
+  // another output directory at paths of this one, and applying it marked them not present
+  it('plans the versions of this output directory alone, not those registered in another one of the checkout', async () => {
+    const checkout = paths.root;
+    paths.root = root;
+    try {
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out-repeat'));
+      await register(); // v1
+      vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'out'));
+      await register(); // v2
+      await register(); // v3
+      const plan = await planClean(ID, { categories: all('versions'), keep: 1 });
+      expect([plan.remove.map((i) => i.version), plan.keep.map((i) => i.version)]).toEqual([[2], [3]]);
+      const r = await cleanProject(ID, { categories: all('versions'), keep: 1 });
+      expect([r.removed.map((i) => i.version), r.errors]).toEqual([[2], []]);
+      expect(versionOf(readCatalogue(ID), 1)!.outputs.every((o) => o.present)).toBe(true);
+    } finally {
+      paths.root = checkout;
+    }
+  }, 60_000);
 
   it('removes an orphan version directory only when confirmed (--yes), never adopting it', async () => {
     await register();

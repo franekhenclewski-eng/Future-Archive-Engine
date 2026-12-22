@@ -569,6 +569,9 @@ export function outputRootOf(e: Pick<CatalogueEntry, 'outputRoot'>): string {
   }
 }
 
+/** Whether version `e` was registered in this run's output directory: only such versions are pruned or cleaned here. */
+export const registeredHere = (e: Pick<CatalogueEntry, 'outputRoot'>): boolean => outputRootOf(e) === paths.output;
+
 /** A version number as a command gives it: `7`, `v7` or `v0007`. */
 export function parseVersion(text: string | undefined): number {
   const m = /^v?(\d+)$/i.exec(String(text ?? '').trim());
@@ -1023,7 +1026,8 @@ async function buildVersion(input: RegisterInput, version: number, tmp: string, 
  * Prune the bytes of old versions: per quality other than final, the newest `keep` versions (DRAFT_HISTORY_KEEP) keep
  * their directory; an older one that is not pinned (pinned: approved, or delivered) is marked not present under the
  * record lock, then its directory is removed. Finals are never pruned (they are archived), nor is a backfilled entry
- * (it has no version directory). Returns the pruned versions.
+ * (it has no version directory), nor a version registered in another output directory (it is neither counted here nor
+ * changed: each output directory prunes its own). Returns the pruned versions.
  */
 export async function pruneVersionBytes(id: string, o: { keep?: number } = {}): Promise<number[]> {
   const keep = o.keep ?? DRAFT_HISTORY_KEEP;
@@ -1032,7 +1036,7 @@ export async function pruneVersionBytes(id: string, o: { keep?: number } = {}): 
   const victims: number[] = [];
   for (const q of QUALITIES) {
     if (q === 'final') continue;
-    const held = cat.entries.filter((e) => e.quality === q && versionDirOf(e) && e.outputs.some((x) => x.present)).sort((a, b) => b.version - a.version);
+    const held = cat.entries.filter((e) => e.quality === q && versionDirOf(e) && registeredHere(e) && e.outputs.some((x) => x.present)).sort((a, b) => b.version - a.version);
     victims.push(
       ...held
         .slice(keep)

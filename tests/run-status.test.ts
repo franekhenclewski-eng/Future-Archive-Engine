@@ -423,6 +423,28 @@ describe('run status', () => {
     expect(lastEntry()).toMatchObject({ status: 'stopped', options: { only: ['S02'], stopAfter: 'render' } });
   });
 
+  // Regression (found next to SC-3 and SC-6 of the deep review of pull request 7): `render X --force=s05` forced
+  // nothing, as no shot has that id, and the run still ended stopped, as if the shot had been rendered again.
+  it('refuses forced shots the spec does not have, before it records anything', async () => {
+    fakePipeline({ evidence: true });
+    await expect(runPipeline(ID, { quality: 'draft', force: ['S01', 's02'], stopAfter: 'render', log: quiet() })).rejects.toThrow(`--force=s02: no such shot in ${ID} (its shots: S01, S02, S03)`);
+    await expect(runPipeline(ID, { quality: 'draft', force: ['S01', ''], stopAfter: 'render', log: quiet() })).rejects.toThrow('--force=S01,: an empty shot id (a stray comma?)');
+    expect(fake.calls).toEqual([]);
+    expect(loadRecord(ID).history).toEqual([]);
+    for (const force of [['S02'], true] as const) {
+      const res = await runPipeline(ID, { quality: 'draft', force: force as true | string[], stopAfter: 'render', log: quiet() });
+      expect(res.status).toBe('stopped');
+    }
+  });
+
+  // LC-11 of the deep review of pull request 7: a project id that is a path made its run directory outside output/
+  it('refuses a project id that is a path, and creates nothing for it', async () => {
+    const outside = path.join(path.dirname(outDir(ID).base), '..', 'fae-outside-x');
+    const id = path.relative(path.dirname(outDir(ID).base), outside);
+    for (const opts of [{}, { only: ['S01'] }, { force: ['S01'] }]) await expect(runPipeline(id, { quality: 'draft', log: quiet(), ...opts })).rejects.toThrow(/project id|not a valid/i);
+    expect(fs.existsSync(outside)).toBe(false);
+  });
+
   // Review fix: when the signal handler could record a cancelled run only in its journal (the record lock stayed held),
   // the next run applied the journal but lost who cancelled the run and why.
   it('records an earlier run its journal says was cancelled, with who cancelled it, when the next run starts', async () => {
