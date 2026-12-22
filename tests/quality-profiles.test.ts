@@ -98,14 +98,26 @@ describe('quality profiles: cache keys', () => {
     const { visualShotKey } = await import('../src/pipeline/cache.js');
     const { hashJson } = await import('../src/pipeline/production.js');
     const before = visualShotKey(spec, 'S03', 'rt', 'final');
-    // the key as it was computed before tier versions existed (Part 3): no profile field
+    // the key as it was computed before tier versions existed (Part 3): no profile field; since locomotion 2.0.0 (design
+    // D10) a production pinned to legacy locomotion, as ARCHIVE 001 is, carries `loco: { v: '1.0.0' }`
     const { buildTimeline } = await import('../src/core/timeline.js');
     const idx = spec.shots.findIndex((s) => s.id === 'S03');
     const visual: Record<string, unknown> = { ...spec.shots[idx] };
     for (const k of ['beat', 'description', 'narration', 'audio', 'overlays', 'story', 'transitionOut']) delete visual[k];
     const { characters } = await import('../src/engines/character/index.js');
     const cast = spec.shots[idx].characters.map((c) => characters[spec.cast.find((m) => m.id === c.cast)?.character ?? ''] ?? c.cast);
-    const legacy = hashJson({ v: 2, visual, renderFrames: buildTimeline(spec).shots[idx].renderFrames, cast, runtimeHash: 'rt', quality: 'final', fps: spec.format.fps, seed: spec.seed, idx });
+    const legacy = hashJson({
+      v: 2,
+      visual,
+      renderFrames: buildTimeline(spec).shots[idx].renderFrames,
+      cast,
+      runtimeHash: 'rt',
+      quality: 'final',
+      fps: spec.format.fps,
+      seed: spec.seed,
+      idx,
+      loco: { v: '1.0.0' },
+    });
     expect(before).toBe(legacy);
     vi.resetModules();
     vi.doMock('../src/engines/render/index.js', async (orig) => ({ ...(await orig<object>()), QUALITY_VERSIONS: { ...QUALITY_VERSIONS, final: '1.1.0' } }));

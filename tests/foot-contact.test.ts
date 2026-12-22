@@ -109,4 +109,19 @@ describe('locomotion in the payload (contact models retired)', () => {
     expect([p.locomotion.version, p.locomotion.mode]).toEqual(['2.0.0', 'plan']);
     expect(Object.keys(p.locomotion.plans).sort()).toEqual(spec.shots[i].characters.map((c) => c.cast).sort());
   });
+
+  it('keys (design D10): the plan is in the key of an unpinned shot, legacy 1.0.0 in a pinned one; the retired contact model only counts when pinned', () => {
+    const pinned = loadArchive001();
+    const unpinned = parseProductionSpec({ ...clone(pinned), id: 'archive-copy-unpinned' });
+    const i = pinned.shots.findIndex((s) => s.characters.length > 0);
+    const k = (x: typeof pinned, idx = i) => visualShotKey(x, x.shots[idx].id, 'r', 'preview');
+    // the same shot, pinned or not: the runtime draws different locomotion, so the keys differ (the id is not in the key)
+    expect(k(unpinned)).not.toBe(k(pinned));
+    // the plan ignores the retired contact model, so the key does too
+    const contact3 = parseProductionSpec({ ...clone(unpinned), animation: { contact: 3 } });
+    expect(k(contact3)).toBe(k(unpinned));
+    // a shot without characters still carries the (empty) plan entry and changes only with the pin
+    const empty = pinned.shots.findIndex((s) => s.characters.length === 0);
+    if (empty >= 0) expect(k(unpinned, empty)).not.toBe(k(pinned, empty));
+  });
 });

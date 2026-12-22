@@ -341,10 +341,14 @@ describe('what X9 does not change: testbed-generated-body (values computed at pa
 
   it('visualShotKey of every shot (fixed runtime hash, every quality)', () => {
     const got = Object.fromEntries(testbed.shots.map((s) => [s.id, (['draft', 'preview', 'final'] as const).map((q) => visualShotKey(testbed, s.id, 'x9-fixed-runtime', q))]));
+    // locomotion 2.0.0 (design D10) added the `loco` entry, the one intended key change since 204d120; without it the
+    // keys were S01 b88f6f6fcd07b598 8058d205013b9ad2 8a98fd202de29aae, S02 b9cc926cf233ac98 a2211ad0add9fac5
+    // 14a31a01e361406c, S03 627d105336356ef2 852909517062d82e c52a85ea78b2bd13 (stripping `loco` from the key gives them
+    // back; checked when the entry was added)
     expect(got).toEqual({
-      S01: ['b88f6f6fcd07b598', '8058d205013b9ad2', '8a98fd202de29aae'],
-      S02: ['b9cc926cf233ac98', 'a2211ad0add9fac5', '14a31a01e361406c'],
-      S03: ['627d105336356ef2', '852909517062d82e', 'c52a85ea78b2bd13'],
+      S01: ['0c93191f0e64f8ad', '01615519eb32173e', 'aeef21faaf6fc308'],
+      S02: ['54ec883c5b3a789d', 'a6183d97d832d32e', '3af2dce6bebac333'],
+      S03: ['2cafd7e15ea892a3', 'c60e51b06a2a35f7', '75165cbc55bf3a84'],
     });
   });
 });

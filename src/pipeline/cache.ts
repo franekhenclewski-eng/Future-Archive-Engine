@@ -14,7 +14,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import type { ProductionSpec } from '../core/schema.js';
 import { buildTimeline } from '../core/timeline.js';
-import { castCharacter } from '../engines/character/index.js';
+import { castCharacter, planShot } from '../engines/character/index.js';
 import { run } from '../lib/media/ffmpeg.js';
 import { QUALITY_VERSIONS, type QualityName } from '../engines/render/index.js';
 import { fileSha256, hashJson } from './production.js';
@@ -39,11 +39,15 @@ export function visualShotKey(spec: ProductionSpec, shotId: string, runtimeHash:
   // of existing films are unchanged)
   const cast = shot.characters.map((c) => castCharacter(spec, c.cast) ?? c.cast);
   // the runtime seed depends on the shot index (buildPayload)
-  // the contact model only when it is not the legacy one, so keys of existing films are unchanged
-  const contact = spec.animation?.contact === 2 || spec.animation?.contact === 3 ? { contact: spec.animation.contact } : {};
+  // locomotion (design D10): the per-cast plans the runtime draws, hashed here because the runtime bundle hash does not
+  // capture the node-side planner; a production pinned to legacy 1.0.0 has no plan. The retired `animation.contact`
+  // model only still counts for a pinned production (its keys stay as they were); the plan ignores it.
+  const plan = planShot(spec, idx);
+  const loco = plan.mode === 'plan' ? { v: plan.version, plans: hashJson(plan.plans) } : { v: plan.version };
+  const contact = plan.mode === 'legacy' && (spec.animation?.contact === 2 || spec.animation?.contact === 3) ? { contact: spec.animation.contact } : {};
   // the quality profile's version only once it is not 1.0.0 (a changed tier re-renders; existing keys unchanged)
   const profile = QUALITY_VERSIONS[quality] !== '1.0.0' ? { profile: QUALITY_VERSIONS[quality] } : {};
-  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, ...contact, ...profile };
+  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, ...contact, loco, ...profile };
   return hashJson(backend ? { ...base, backend } : base);
 }
 
