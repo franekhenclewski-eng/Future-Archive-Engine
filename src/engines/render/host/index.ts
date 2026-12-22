@@ -3,6 +3,7 @@ export {
   RuntimeSession,
   renderShot,
   renderShotFrames,
+  measureFeet,
   buildPayload,
   payloadHashOf,
   canaryFrame,

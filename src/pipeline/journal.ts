@@ -277,7 +277,7 @@ export function buildRenderReport(i: RenderReportInput): RenderReport {
     'transfer seconds are not part of a run: they are recorded with each delivery receipt in the catalogue',
     'peak memory is the sum of the resident memory of the run process and its children, sampled every 2 s: a peak between samples is missed, and shared pages are counted once per process',
     "a job's peak memory is the whole process tree while it ran, shared with the jobs that ran beside it",
-    'frames discarded are, for a shot rendered in this run, the frame files its backend deleted before the render (its last attempt only), else those the plan found stale or not resumable',
+    'frames discarded are, for a shot rendered in this run, the frame files its backend deleted before or during the render (its last attempt only), else those the plan found stale or not resumable',
     'peak disk use is the drop in free space on the output disk while the run ran: other writers on the same disk count too',
     'CPU time of child processes counts only those that ended and were waited for: the processes a browser starts (renderer, GPU) count only as far as the browser waited for them, so a browser render is undercounted',
   ];

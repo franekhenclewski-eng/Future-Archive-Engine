@@ -14,6 +14,7 @@ import { runSyncExitHooks } from '../src/core/exit-hooks.js';
 import { outDir, paths } from '../src/core/paths.js';
 import type { ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
+import { CONTACT_METRICS_VERSION, type FootContactSummary } from '../src/engines/character/index.js';
 import { QUALITY } from '../src/engines/render/index.js';
 import type { RuntimeSession } from '../src/engines/render/host/index.js';
 import type { ShotBackend } from '../src/pipeline/backends.js';
@@ -101,6 +102,18 @@ function scratchRun(opts: Partial<RunOptions> = {}, signal?: AbortSignal) {
   return { ctx, log };
 }
 
+/** A current foot-contact record that passed. */
+const FEET: FootContactSummary = {
+  version: CONTACT_METRICS_VERSION,
+  backend: 'threejs',
+  locomotion: '2.0.0',
+  pass: true,
+  maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0 },
+  discontinuities: 0,
+  unexplainedLockLoss: 0,
+  freshMismatchMm: 0,
+};
+
 const CYCLES: ShotBackend = {
   backend: 'cycles',
   blender: { path: '/opt/blender-under-test/blender', version: '5.0.1' },
@@ -135,12 +148,15 @@ function world(
     closeFails?: boolean;
     /** the frames an attempt reports, in order (default: every frame of the shot) */
     frames?: (shot: string, attempt: number, total: number) => number[];
+    /** the foot contact of a cached shot measured again (default: a current record that passed) */
+    measure?: (shot: string) => FootContactSummary | undefined;
   } = {},
 ) {
   const started: string[] = [];
   const sessions: FakeSession[] = [];
   const problems: string[] = [];
   const verified: string[] = [];
+  const measured: string[] = [];
   const signals: AbortSignal[] = [];
   const held = new Map<string, { resolve: () => void; reject: (e: Error) => void }>();
   const opening: Array<() => void> = [];
@@ -167,6 +183,12 @@ function world(
       const shot = path.basename(file, '.mp4');
       verified.push(shot);
       return o.verify?.(shot) ?? null;
+    },
+    measureShot: async (_ctx, id, session) => {
+      const s = session as unknown as FakeSession;
+      if (s.closed || s.failed) problems.push(`${id} was measured in a session that is ${s.closed ? 'closed' : 'failed'}`);
+      measured.push(id);
+      return o.measure ? o.measure(id) : FEET;
     },
     memory: () => o.memory ?? 64_000,
     cpus: () => o.cpus ?? 4,
@@ -222,6 +244,7 @@ function world(
     sessions,
     problems,
     verified,
+    measured,
     signals,
     held,
     peak,
@@ -316,6 +339,67 @@ describe('render stage on the job graph', () => {
       etaBasis: 'measured this run (162 frames)',
     });
     expect(j.progress.shots.S03).toEqual({ state: 'done', done: 72, total: 72, reused: 0, attempts: 1 });
+  });
+
+  it('measures the feet of a cached shot without a current record again, and renders nothing for it (H7)', async () => {
+    const cached = (ctx: RunContext, feet: Record<string, FootContactSummary | undefined>) => {
+      ctx.state.shots.draft = Object.fromEntries(
+        Object.entries(feet).map(([id, footContact]) => [
+          id,
+          {
+            key: visualShotKey(ctx.spec, id, RUNTIME, 'draft'),
+            file: shotFile(ctx.dirs.shots, 'draft', id),
+            frames: ctx.timeline.shots.find((t) => t.id === id)!.renderFrames,
+            seconds: 1,
+            msPerFrame: 18,
+            errors: 0,
+            renderedAt: '2026-12-01T00:00:00.000Z',
+            sha256: `recorded-${id}`,
+            ...(footContact ? { footContact } : {}),
+          },
+        ]),
+      );
+    };
+    // S01 has no record (its measurement failed after the render), S02 one of older metrics, S03 no characters
+    {
+      const { ctx } = scratchRun({ workers: 1 });
+      cached(ctx, { S01: undefined, S02: { ...FEET, version: '2.1.0' }, S03: undefined });
+      const w = world();
+      await renderStage(ctx, w.deps);
+      expect(w.started).toEqual([]);
+      expect([...w.measured].sort()).toEqual(['S01', 'S02']);
+      const st = loadState(ID).shots.draft;
+      expect(st.S01).toMatchObject({ sha256: 'recorded-S01', footContact: { version: CONTACT_METRICS_VERSION, pass: true } });
+      expect(st.S02).toMatchObject({ sha256: 'recorded-S02', footContact: { version: CONTACT_METRICS_VERSION } });
+      expect(st.S03?.footContact).toBeUndefined();
+      expect(w.sessions.every((s) => s.closed)).toBe(true);
+      expect(w.problems).toEqual([]);
+    }
+    // a current record: neither measured nor a browser opened for it
+    {
+      const { ctx } = scratchRun({ workers: 1 });
+      cached(ctx, { S01: FEET, S02: FEET, S03: undefined });
+      const w = world();
+      await renderStage(ctx, w.deps);
+      expect(w.measured).toEqual([]);
+      expect(w.sessions).toEqual([]);
+    }
+    // it fails again: the stage ends well, the file and its record stay, QC will say that the feet were not measured
+    {
+      const { ctx, log } = scratchRun({ workers: 1 });
+      cached(ctx, { S01: undefined, S02: FEET, S03: undefined });
+      const w = world({
+        measure: () => {
+          throw new Error('Target page, context or browser has been closed');
+        },
+      });
+      expect(await renderStage(ctx, w.deps)).toHaveLength(3);
+      expect(w.measured).toEqual(['S01']);
+      expect(ctx.state.shots.draft!.S01).toMatchObject({ sha256: 'recorded-S01' });
+      expect(ctx.state.shots.draft!.S01!.footContact).toBeUndefined();
+      expect(log.records.find((r) => r.msg === 'the foot contact of a cached shot was not measured')?.data).toMatchObject({ shot: 'S01', error: 'Target page, context or browser has been closed' });
+      expect(w.sessions.every((s) => s.closed)).toBe(true);
+    }
   });
 
   it('reuses a cached shot only while its file still verifies; a forced shot is not even checked', async () => {
