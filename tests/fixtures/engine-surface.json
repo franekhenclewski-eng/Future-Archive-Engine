@@ -38,7 +38,7 @@
       }
     },
     "render": {
-      "contract": "1.4.0",
+      "contract": "1.5.0",
       "entries": {
         "src/engines/render/host/index.ts": [
           "CHROMIUM_ARGS",
@@ -77,6 +77,8 @@
           "QualityProfile",
           "SetFloor",
           "Surface",
+          "TargetContext",
+          "TargetResolution",
           "WORKER_MEMORY_MB",
           "assertDeliveryProfile",
           "environments",
@@ -89,7 +91,8 @@
           "profileHash",
           "props",
           "qualityLadderIssues",
-          "resolveAnchor"
+          "resolveAnchor",
+          "resolveTarget"
         ]
       }
     },
@@ -102,6 +105,7 @@
           "BoardFace",
           "CHARACTER_PRODUCTION_SCHEMA",
           "CharacterDef",
+          "CharacterPlan",
           "CharacterProductionContract",
           "CharacterRefusal",
           "CinematicIdentityRecord",
@@ -132,10 +136,13 @@
           "Outfit",
           "PRODUCTION_RENDERERS_DRAW_APPEARANCE",
           "PRODUCTION_RIG_BONES",
+          "PlanSample",
+          "PlanShotOptions",
           "REACH_LEAN",
           "RigIssue",
           "STEP_LENGTH",
           "SeatedLegs",
+          "ShotPlans",
           "Substitution",
           "TABLET_GRIPS",
           "TORSO_PITCH_PER_LEAN",
@@ -151,8 +158,11 @@
           "characters",
           "cinematicIdentities",
           "cinematicIdentitiesJson",
+          "contactSchedule",
           "digitContact",
           "evaluateLocomotion",
+          "floorSampler",
+          "footstepEvents",
           "footstepTimes",
           "gaitParams",
           "generatedBodyDir",
@@ -166,13 +176,19 @@
           "manifest",
           "measureFootContact",
           "nearestFace",
+          "planInputs",
+          "planShot",
+          "planShotCharacters",
           "reachLean",
           "reachLeanFactor",
           "readAppearanceFile",
           "rigIssues",
           "rigRequirementHash",
+          "rootAt",
+          "sampleAt",
           "seatedLegs",
           "seatedShoulder",
+          "speedBand",
           "stableJson",
           "tabletGrip",
           "withGeneratedBody"

@@ -149,7 +149,7 @@ flowchart LR
   engines_audio --> engines_render
   engines_audio --> integrations_models
   engines_character --> core_generation
-  engines_character -. type .-> engines_character_runtime
+  engines_character --> engines_character_runtime
   engines_character --> engines_character_system
   engines_character --> engines_render
   engines_character_detail --> core_generation

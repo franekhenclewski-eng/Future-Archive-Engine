@@ -537,3 +537,67 @@ export function resolveAnchor(envId: string, ref: Vec3 | string): Vec3 {
   if (!a) throw new Error(`Unknown anchor "${ref}" in environment "${envId}"`);
   return a;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// `@` targets (shared contract with the runtime's ctx.targets: render/runtime/props.ts, environments/*, and the
+// character runtime). The validator refuses a target this table cannot resolve; the locomotion plan turns the root
+// toward static targets, follows cast targets through the other characters' root tracks, and never turns the root
+// toward a moving one.
+
+/** Prop target points: offset in the prop's frame (rotated by rotationY, scaled), or a world offset from its origin. */
+export const PROP_TARGETS: Record<string, Record<string, { local?: Vec3; world?: Vec3 }>> = {
+  unit7: { '': { world: [0, 1.0, 0] }, core: { local: [0, 1.38, 0] }, plate: { local: [0, 0.22, 0.5] } },
+  'teleprinter-note': { '': { local: [0, 0, 0] } },
+};
+
+/** Environment targets: a fixed world point, or moving (its position is known only to the runtime). */
+export const ENV_TARGETS: Record<string, Record<string, { at: Vec3 } | { moving: true }>> = {
+  observatory: { 'telescope.eyepiece': { at: [0, 1.4, 1.2] } },
+  'array-exterior': { 'array.dish': { moving: true } },
+  'research-platform': { probe: { moving: true } },
+};
+
+/** Parts of a character a target may name (`@cast`, `@cast.head`, …; `.prop` only while holding something). */
+export const CAST_TARGET_PARTS = ['', 'head', 'eyes', 'hand', 'handL', 'feet', 'prop'] as const;
+
+export type TargetResolution = { kind: 'static'; position: Vec3 } | { kind: 'cast'; cast: string } | { kind: 'moving'; ref: string };
+
+export interface TargetContext {
+  props: ReadonlyArray<{ id: string; asset: string; at: Vec3 | string; rotationY?: number; scale?: number }>;
+  /** the cast members placed in the shot, with what they hold */
+  cast: ReadonlyArray<{ cast: string; holding?: string }>;
+}
+
+/**
+ * Resolve an `@` target of a shot (anchors and literal points resolve with `resolveAnchor`). Throws with the reason when
+ * nothing in the shot or the set provides it — the runtime would throw "Unknown target" at that frame.
+ */
+export function resolveTarget(envId: string, ref: string, ctx: TargetContext): TargetResolution {
+  if (!ref.startsWith('@')) return { kind: 'static', position: resolveAnchor(envId, ref) };
+  const name = ref.slice(1);
+  const env = ENV_TARGETS[envId]?.[name];
+  if (env) return 'moving' in env ? { kind: 'moving', ref } : { kind: 'static', position: env.at };
+  const dot = name.indexOf('.');
+  const [id, part] = dot < 0 ? [name, ''] : [name.slice(0, dot), name.slice(dot + 1)];
+  const member = ctx.cast.find((c) => c.cast === id);
+  if (member) {
+    if (!(CAST_TARGET_PARTS as readonly string[]).includes(part)) throw new Error(`"${ref}": a character target is @${id} or @${id}.{${CAST_TARGET_PARTS.filter(Boolean).join(',')}}`);
+    if (part === 'prop' && (member.holding ?? 'none') === 'none') throw new Error(`"${ref}": ${id} holds nothing`);
+    return { kind: 'cast', cast: id };
+  }
+  const prop = ctx.props.find((p) => p.id === id);
+  if (prop) {
+    const t = PROP_TARGETS[prop.asset]?.[part];
+    if (!t) {
+      const parts = Object.keys(PROP_TARGETS[prop.asset] ?? {});
+      throw new Error(`"${ref}": prop ${id} (${prop.asset}) has ${parts.length ? `the targets ${parts.map((p) => (p ? `@${id}.${p}` : `@${id}`)).join(', ')}` : 'no target points'}`);
+    }
+    const at = resolveAnchor(envId, prop.at);
+    const s = prop.scale ?? 1;
+    const r = prop.rotationY ?? 0;
+    if (t.world) return { kind: 'static', position: [at[0] + t.world[0], at[1] + t.world[1], at[2] + t.world[2]] };
+    const [x, y, z] = t.local!;
+    return { kind: 'static', position: [at[0] + s * (x * Math.cos(r) + z * Math.sin(r)), at[1] + s * y, at[2] + s * (-x * Math.sin(r) + z * Math.cos(r))] };
+  }
+  throw new Error(`"${ref}" is not in this shot (no cast member, prop or ${envId} target of that name)`);
+}

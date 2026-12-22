@@ -5,8 +5,11 @@
 export { manifest } from './manifest.js';
 export { characters, OUTFIT_BASES, HEADGEAR, GEAR, type CharacterDef, type Outfit } from './characters.js';
 export { evaluateLocomotion, footstepTimes, STEP_LENGTH, DEFAULT_WALK_SPEED } from './locomotion.js';
-/** The gait parameters and timing of the locomotion plan (motion's planFootsteps re-exports them). */
+/** Locomotion 2.0.0: the contact-space plan (pure) and the plans of a shot (docs/FOOT_CONTACT.md). */
+export { planShot, planInputs, floorSampler, type ShotPlans, type PlanShotOptions } from './locomotion-shot.js';
+/** The gait parameters and timing of the plan (motion's planFootsteps re-exports them). */
 export * as gaitParams from './gait/params.js';
+export { planShotCharacters, sampleAt, rootAt, footstepEvents, contactSchedule, speedBand, type CharacterPlan, type PlanSample } from './gait/index.js';
 export { identityHash, stableJson, cinematicIdentities, cinematicIdentitiesJson, IDENTITIES_FILE, type CinematicIdentityRecord } from './identity.js';
 export { seatedLegs, seatedShoulder, HIP_ABOVE_SEAT, REACH_LEAN, reachLean, reachLeanFactor, TORSO_PITCH_PER_LEAN, leanedShoulderOffset, type LegChain, type SeatedLegs } from './posture.js';
 export { measureFootContact, type FootSample, type FootContactResult } from './foot-contact.js';

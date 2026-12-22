@@ -4,7 +4,18 @@
  * the catalog never loads a browser driver. Contract: see manifest.ts.
  */
 export { manifest } from './manifest.js';
-export { environments, props, resolveAnchor, POST_CONTROLS, type EnvironmentEntry, type PropEntry, type FootstepSurface } from './library/catalog.js';
+export {
+  environments,
+  props,
+  resolveAnchor,
+  resolveTarget,
+  POST_CONTROLS,
+  type EnvironmentEntry,
+  type PropEntry,
+  type FootstepSurface,
+  type TargetResolution,
+  type TargetContext,
+} from './library/catalog.js';
 export { LAB_CONSOLE, LAB_LAYOUT_VERSION, labSurfaces, type Surface } from './library/layouts/lab-interior.js';
 export { FLOORS, floorAt, inShape, type SetFloor, type FloorHere } from './library/floors.js';
 export {

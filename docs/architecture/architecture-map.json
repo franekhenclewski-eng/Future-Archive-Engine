@@ -114,7 +114,7 @@
         "ts"
       ],
       "engine": "character",
-      "production": "types-only",
+      "production": "loaded",
       "bundle": true
     },
     {
@@ -475,6 +475,7 @@
       "from": "engines/character",
       "to": "engines/character/runtime",
       "kinds": [
+        "value",
         "type"
       ]
     },
@@ -1189,7 +1190,7 @@
       "stages": [
         "I"
       ],
-      "contract": "1.4.0",
+      "contract": "1.5.0",
       "required": true,
       "dependsOn": {
         "character": "^1.0.0"
