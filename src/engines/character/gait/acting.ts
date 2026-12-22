@@ -21,7 +21,7 @@ import { ACTION_BLEND, PLAN_WALK, actionWeight } from './params.js';
 import { envAt, hipJoints, kneeOf, standingHeight } from './pelvis.js';
 import { TURN_ROLL, TURN_TOE_OFF, holdFeet, stand } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, other, riseFrom, type Builder } from './steps.js';
-import type { Drawer, FootGeometry, Footprint, PlanInput, ReasonCode, Side, V3 } from './types.js';
+import type { Drawer, FootGeometry, Footprint, PlanInput, PlannedWalk, ReasonCode, Side, V3 } from './types.js';
 
 type Action = PlanInput['placement']['actions'][number];
 
@@ -257,13 +257,23 @@ function balance(s: Standing, h: Balance, t1: number): void {
   b.windows.push({ t0: home, t1: s.t, kind: 'acting', reason: 'authored-step' });
 }
 
-/** The rear foot back onto its toes, the knee down, and up again before the action ends. */
+/** The rear foot back onto its toes, the knee down, and up again before the action ends (`kneel-room` when it has no time for that). */
 function kneel(s: Standing, h: Posture, end: number): void {
   const { b, input, pieces, pos } = s;
   const lift = liftAt(b, REAR, s.t);
   const land = lift + KNEEL_SWING;
   const full = Math.max(land, s.t + ACTION_BLEND);
   const rise = Math.max(end - ACTION_BLEND, land);
+  const need = land + ACTION_BLEND;
+  if (h.t1 <= end && end < b.horizon && need - end > 1e-6) {
+    const after = lift - TURN_ROLL - h.t0 > 1e-6 ? ', with the step before it' : '';
+    issue(b, {
+      code: 'kneel-room',
+      t: h.t0,
+      detail: `kneel at ${h.action.start}s: stepping back onto the knee and up again take ${(need - h.t0).toFixed(2)} s${after}: let it end at ${(Math.ceil(need * 100 - 1e-6) / 100).toFixed(2)}s or later`,
+      value: need - end,
+    });
+  }
   s.held(end);
   const { print, pitch } = kneelPrint(b, input, pos, headingAt(pieces, Math.min(full + 0.5, rise)), full);
   step(b, REAR, print, lift, land, 'kneel', 'kneel-transition', pitch);
@@ -291,8 +301,44 @@ function crouch(s: Standing, h: Posture, end: number): void {
 }
 
 /**
+ * The actions that cannot be drawn although the character stands where they are planned: a kneel or crouch that begins
+ * before the one before it has ended (the feet would answer one after the other, the body both at once), a recoil that
+ * begins during a kneel (it throws the body back off the knee it rests on), and a kneel or crouch that begins and ends
+ * inside a walk.
+ */
+export function issuePostures(b: Builder, input: PlanInput, walks: ReadonlyArray<Pick<PlannedWalk, 'start' | 'tArrive'>>): void {
+  const s2 = (t: number) => `${t.toFixed(2)}s`;
+  const postures = holdsIn(input, 0, b.horizon).filter((h): h is Posture => h.kind !== 'balance');
+  const overlap = (a: Action, before: readonly Posture[]) => {
+    const p = before.reduce<Posture | null>((m, x) => (m && m.t1 >= x.t1 ? m : x), null);
+    if (!p || p.t1 - a.start <= 1e-6) return;
+    const until = p.t1 === Infinity ? 'that has no end' : `the character stands up from that at ${s2(p.t1)}`;
+    issue(b, {
+      code: 'acting-walk',
+      t: a.start,
+      detail: `${a.clip} at ${a.start}s overlaps the ${p.action.clip} at ${p.action.start}s: ${until}`,
+      value: Math.min(p.t1, a.end ?? Infinity, b.horizon) - a.start,
+    });
+  };
+  postures.forEach((h, i) => {
+    overlap(h.action, postures.slice(0, i));
+    const at = `${h.action.clip} at ${h.action.start}s overlaps a walk`;
+    const walk = walks.find((w) => h.t0 >= w.start && h.t1 <= w.tArrive);
+    if (walk && !b.issues.some((x) => x.code === 'acting-walk' && x.detail.startsWith(at)))
+      issue(b, { code: 'acting-walk', t: h.t0, detail: `${at}: the character walks from ${s2(walk.start)} to ${s2(walk.tArrive)}`, value: h.t1 - h.t0 });
+  });
+  for (const a of input.placement.actions)
+    if (a.clip === 'recoil')
+      overlap(
+        a,
+        postures.filter((h) => h.kind === 'kneel' && h.t0 <= a.start),
+      );
+}
+
+/**
  * Standing at `pos` over [t0, t1) as `stand` plans it, with the steps that the actions need (see the head of this file).
- * A kneel or crouch that begins before the character stands, or lasts into the next walk, is an `acting-walk` issue.
+ * A kneel or crouch that begins before the character stands, or lasts into the next walk, is an `acting-walk` issue
+ * (`issuePostures` finds the ones that no standing sees).
  */
 export function standActing(b: Builder, pieces: HeadingPiece[], input: PlanInput, pos: V3, t0: number, t1: number, open: boolean, demand: (t: number) => number): void {
   const go = (plan: (from: number, x: number) => void) => (x: number) => {

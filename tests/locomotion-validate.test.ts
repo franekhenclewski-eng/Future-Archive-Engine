@@ -211,6 +211,50 @@ describe('locomotion validation: unpinned productions are planned', () => {
       );
     });
 
+    // regression: only an overlap that reached into the standing before or after the walk was seen
+    it('refuses a kneel or a crouch that begins and ends while the character walks', () => {
+      const walk = { clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 4]] };
+      for (const clip of ['kneel', 'crouch-inspect'])
+        expect(S05(lab([0, 0, 0], [walk, { clip, start: 2, end: 3.5 }])), clip).toEqual([
+          expect.stringMatching(new RegExp(`^error: researcher: ${clip} at 2s overlaps a walk: the character walks from 0\\.\\d\\ds to \\d\\.\\d\\ds$`)),
+        ]);
+    });
+
+    // regression: the feet were planned for one after the other and the body was drawn in both at once: the kneeling
+    // knee went up to 0.96 m through the floor and jumped
+    it('refuses a kneel or a crouch that begins before the one before it has ended', () => {
+      const pair = (a: string, b: string, start: number) => S05(lab([0, 0, 1.5], [{ clip: a, start: 1, end: 4 }, { clip: b, start, end: start + 2 }])); // prettier-ignore
+      for (const [a, b] of [
+        ['kneel', 'kneel'],
+        ['kneel', 'crouch-inspect'],
+        ['crouch-inspect', 'kneel'],
+        ['crouch-inspect', 'crouch-inspect'],
+      ]) {
+        expect(pair(a, b, 3), `${a}, ${b}`).toEqual([`error: researcher: ${b} at 3s overlaps the ${a} at 1s: the character stands up from that at 4.00s`]);
+        expect(pair(a, b, 4), `${a}, then ${b}`).toEqual([]);
+      }
+    });
+
+    // regression: the body was thrown back off the knee it rests on: the knee flipped by 876 mm, the leg went 323 mm into the floor
+    it('refuses a recoil that begins during a kneel; one before it, after it or in a crouch is drawn', () => {
+      const thrown = (clip: string, start: number) => S05(lab([0, 0, 1.5], [{ clip, start: 1.5, end: 3.4 }, { clip: 'recoil', start, end: start + 0.6 }].sort((a, b) => a.start - b.start))); // prettier-ignore
+      for (const start of [1.5, 2, 3]) expect(thrown('kneel', start)).toEqual([`error: researcher: recoil at ${start}s overlaps the kneel at 1.5s: the character stands up from that at 3.40s`]);
+      for (const start of [1, 3.4]) expect(thrown('kneel', start), `at ${start}`).toEqual([]);
+      expect(thrown('crouch-inspect', 2)).toEqual([]);
+    });
+
+    // regression: in a chain of short kneels the rear foot was still on its way when the body was already down
+    it('refuses a kneel that ends before the foot has stepped back and the knee is down, and names the time it needs', () => {
+      const kneels = (...ends: number[]) => S05(lab([0, 0, 1.5], ends.map((end, k) => ({ clip: 'kneel', start: 1 + 2 * k, end })))); // prettier-ignore
+      expect(kneels(1.8)).toEqual([]);
+      expect(kneels(1.5, 4)).toEqual(['error: researcher: kneel at 1s: stepping back onto the knee and up again take 0.80 s: let it end at 1.80s or later']);
+      // the foot that a recoil put back is still returning
+      const late = S05(lab([0, 0, 1.5], [{ clip: 'recoil', start: 1, end: 2.4 }, { clip: 'kneel', start: 2.4, end: 3.2 }])); // prettier-ignore
+      expect(late).toEqual([
+        expect.stringMatching(/^error: researcher: kneel at 2\.4s: stepping back onto the knee and up again take \d\.\d\d s, with the step before it: let it end at 3\.\d\ds or later$/),
+      ]);
+    });
+
     // regression: a sit that began or ended inside a shot cut the pose, and nothing said so
     it('accepts a sit inside a shot, refuses one that cannot be planned and names the fix, and warns when a walk cuts it short', () => {
       const seat = [0, 0.5, 0.5];

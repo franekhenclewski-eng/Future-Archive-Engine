@@ -45,15 +45,15 @@ checks a production run adds (computed outside this engine): `tests/character-qc
 ## Changelog
 
 - 2.6.0 + contract 1.4.0 — Stage III Part VI (global stage 4), P0 locomotion: the `foot-contact` check, called by the QC
-  stage on every film for both renderers. It fails and blocks a value over the owner's limits
-  (`FOOT_CONTACT_LIMITS`), a discontinuity, an unexplained lock loss, a difference between sequential and single-frame
-  renders, a shot with characters that has no measurement, a measurement by other metrics (`CONTACT_METRICS_VERSION`) or
-  for another renderer than the one that drew the shot, and anything the measurement could not see (the detail names
-  it); it warns without blocking for a production pinned to legacy locomotion, and fails one that was drawn with the
-  plan. `runChecks` adds the warning `frames-deterministic`
-  when a shot's record names frames that drew differently when they were rendered again; a film without one has no
-  such line. The coverage map names it for contact discontinuities and for feet against the floor. New
-  dependency: character.
+  stage on every film for both renderers. It fails and blocks a value over the owner's limits (`FOOT_CONTACT_LIMITS`),
+  a discontinuity (also of a boot or toe box that leaves its bone), an unexplained lock loss, a difference between
+  sequential and single-frame renders, a swinging foot that is dragged over the floor (5 mm, contact metrics 2.3.0), a
+  shot with characters that has no measurement, a measurement by other metrics (`CONTACT_METRICS_VERSION`) or for
+  another renderer than the one that drew the shot, and anything the measurement could not see (the detail names it);
+  it warns without blocking for a production pinned to legacy locomotion, and fails one that was drawn with the plan.
+  `runChecks` adds the warning `frames-deterministic` when a shot's record names frames that drew differently when
+  they were rendered again; a film without one has no such line. The coverage map names it for contact discontinuities
+  and for feet against the floor. New dependency: character.
 - 2.5.0 — Stage III Part VI (global stage 4). Contract unchanged (the new exports are additive).
   - WP6 (ADR-039): one `validateVideo` of the film gives the facts the `format`, `duration`, `decode` and
     `av-container` checks read, and each keeps its own rule; the `shots` check reads each intermediate's frame count the
