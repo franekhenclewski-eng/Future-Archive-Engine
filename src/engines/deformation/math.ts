@@ -220,16 +220,6 @@ export function orthogonalizeKeepY(m: ArrayLike<number>): Mat4 {
   return out;
 }
 
-/** Largest deviation of the 3×3 block's column lengths from 1 (bone scale in a deform matrix). */
-export function scaleDeviation(m: ArrayLike<number>): number {
-  let worst = 0;
-  for (let c = 0; c < 3; c++) {
-    const l = Math.hypot(m[c], m[4 + c], m[8 + c]);
-    worst = Math.max(worst, Math.abs(l - 1));
-  }
-  return worst;
-}
-
 /** Apply a 4×4 to a point. */
 export function transformPoint(m: ArrayLike<number>, x: number, y: number, z: number, out: number[] | Float64Array, o = 0): void {
   out[o] = m[0] * x + m[1] * y + m[2] * z + m[3];

@@ -25,7 +25,7 @@ import { outDir, paths, projectDir } from '../core/paths.js';
 import { tempOwner, writeFileAtomic } from '../core/atomic-write.js';
 import type { DeliveryColor } from '../core/delivery.js';
 import type { EncoderInfo } from '../lib/media/ffmpeg.js';
-import { bootId, bootsDiffer, dirLockOwnerEnded, ownerOfThisBoot, tryDirLockSync, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
+import { bootId, bootsDiffer, dirLockOwnerEnded, ownerOfThisBoot, withDirLockShort, withDirLockSync, DirLockTimeoutError, type DirLockOwner } from './dir-lock.js';
 import { catalogueFile, emptyCatalogue, readCatalogue, type CatalogueFile } from './catalogue.js';
 
 export interface Approval {
@@ -615,12 +615,6 @@ export function updateRecordsSync<T>(id: string, mutate: (record: ProductionReco
   return withDirLockSync(dir, () => applyUpdate(id, mutate), { maxWaitMs: opts.maxWaitMs ?? 2_000, pollMs: opts.pollMs ?? 20 });
 }
 
-/** updateRecords once, now, if nobody holds the record lock: `{ taken: false }` at once otherwise. */
-export function tryUpdateRecordsSync<T>(id: string, mutate: (record: ProductionRecord, catalogue: CatalogueFile) => T): { taken: true; value: T } | { taken: false } {
-  const r = tryDirLockSync(ensureRecordLockDir(id), () => applyUpdate(id, mutate));
-  return r.taken ? r : { taken: false };
-}
-
 /**
  * Record how run `runId` ended from a signal or exit handler: in production.json through updateRecordsSync (`apply`
  * changes the record), or, when the record lock stays held past the bound, in the run's journal
@@ -647,8 +641,4 @@ export async function approve(id: string, what: 'script' | 'film', hash: string,
     rec.approvals[what] = { hash, by, at: new Date().toISOString(), note };
     return structuredClone(rec);
   });
-}
-
-export function isScriptApproved(spec: ProductionSpec): boolean {
-  return loadRecord(spec.id).approvals.script?.hash === scriptHash(spec);
 }

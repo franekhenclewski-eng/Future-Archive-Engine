@@ -131,8 +131,6 @@ export const LOOK_ARTIFACT_DOMAIN: Record<ComponentMeta['kind'], Domain> = {
   look: 'post',
 };
 
-export const lookArtifactKey = (c: ComponentMeta) => artifactKey({ domain: LOOK_ARTIFACT_DOMAIN[c.kind], id: c.id, version: c.version });
-
 /**
  * A published look component as an artefact record: authored, immutable (its content hash is its input), depending
  * on the components it names. Something built with a preset (a dressed character's surfaces) lists this key, so a new

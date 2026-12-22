@@ -18,8 +18,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ProductionSpec } from '../core/schema.js';
-import { buildTimeline, type Timeline } from '../core/timeline.js';
+import { buildTimeline } from '../core/timeline.js';
 import { Logger } from '../core/logger.js';
 import { bindOutputOrigin, headAndTail, outDir, projectDir, withoutLocalPaths } from '../core/paths.js';
 import { QUALITY, QUALITY_VERSIONS, assertDeliveryProfile, profileHash } from '../engines/render/index.js';
@@ -648,8 +647,4 @@ async function runLocked(projectId: string, opts: RunOptions & RunControl, lock:
     await log.close();
   }
   return res;
-}
-
-export function timelineOf(spec: ProductionSpec): Timeline {
-  return buildTimeline(spec);
 }
