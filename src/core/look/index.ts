@@ -85,15 +85,17 @@ for (const l of [...LOOK_PRESETS]) {
 }
 
 /**
- * 1.1.0: the rigs whose 1.0.0 put a light above a ceiling of the library (rooms.ts), with those lights lower and
- * nearer. The illuminance at the aim point is the same by construction; the cone is wider and the source smaller in
- * proportion, so the lit circle at the subject and the softness of the shadow stay. What changes is the falloff (a
- * nearer light favours the head over the feet and the figure over the room) and, for two keys, the elevation. 1.0.0
- * stays published unchanged.
+ * 1.1.0: the rigs whose 1.0.0 put a light outside the rooms of the library (rooms.ts) for a subject in the middle of
+ * the lowest and narrowest one, the 3 m high and 3.2 m wide corridor, seen along it: those lights stand nearer. The
+ * illuminance at the aim point is the same by construction; the cone is wider and the source smaller in proportion, so
+ * the lit circle at the subject and the softness of the shadow stay. What changes is the falloff (a nearer light favours
+ * the head over the feet and the figure over the room) and, for two keys, the elevation. 1.0.0 stays published
+ * unchanged. The rims of backlight-rim are the exception: they stood inside the corridor, but 2.2 m to the side of a
+ * figure seen from an angle, so a figure 1.4 m from a wall lost one in Cycles (testbed-cinematic-reference S08).
  * They are here and not in lighting.ts because that file is part of the browser runtime, whose bundle hash is in the key
  * of every Three.js shot: a new rig must not render every film again.
  */
-const LOWERED_RIGS: Array<{ id: string; why: string; lights: Record<number, Partial<RigLight>> }> = [
+const NEARER_RIGS: Array<{ id: string; why: string; lights: Record<number, Partial<RigLight>> }> = [
   {
     id: 'laboratory',
     why: 'key and rim below a 3 m ceiling (key 3.19 → 2.81 m, rim 3.07 → 2.78 m).',
@@ -102,15 +104,25 @@ const LOWERED_RIGS: Array<{ id: string; why: string; lights: Record<number, Part
   { id: 'industrial', why: 'key below the ceiling (4.74 → 2.81 m).', lights: { 0: { elevation: 50, distance: 1.9, angle: 53, radius: 0.02 } } },
   { id: 'emergency', why: 'key below the ceiling (4.17 → 2.74 m); above it, Cycles never lit the figure red.', lights: { 0: { elevation: 60, distance: 1.6, angle: 58, radius: 0.03 } } },
   { id: 'warm-interior', why: 'rim below a 3 m ceiling (3.28 → 2.76 m).', lights: { 2: { distance: 2.2, angle: 32, radius: 0.06 } } },
-  { id: 'high-contrast', why: 'key below a 3 m ceiling (3.36 → 2.78 m).', lights: { 0: { distance: 2.5, angle: 37, radius: 0.015 } } },
+  {
+    id: 'high-contrast',
+    why: 'key below a 3 m ceiling and inside a 3.2 m wide room (3.36 → 2.38 m high, 2.77 → 1.42 m to the side).',
+    lights: { 0: { distance: 1.8, angle: 46, radius: 0.01 } },
+  },
+  { id: 'low-key', why: 'key inside a 3.2 m wide room (2.34 → 1.40 m to the side); outside, Cycles never lit the figure with it.', lights: { 0: { distance: 1.5, angle: 44, radius: 0.036 } } },
+  {
+    id: 'backlight-rim',
+    why: 'rims 1.5 instead of 2.6 m from the subject, for a figure near a wall.',
+    lights: { 0: { distance: 1.7, angle: 35.5, radius: 0.028 }, 1: { distance: 1.7, angle: 35.5, radius: 0.028 } },
+  },
 ];
-for (const { id, why, lights } of LOWERED_RIGS) {
+for (const { id, why, lights } of NEARER_RIGS) {
   const old = LIGHTING_RIGS.find((r) => r.id === id && r.version === '1.0.0')!;
   LIGHTING_RIGS.push({ ...old, version: '1.1.0', description: `${old.description} 1.1.0: ${why}`, lights: old.lights.map((l, i) => ({ ...l, ...lights[i] })) });
 }
 
 /**
- * 1.2.0: every preset whose rig has a 1.1.0 (its lights below the lowest ceiling) is its 1.1.0 pointing at
+ * 1.2.0: every preset whose rig has a 1.1.0 (its lights inside every room of the library) is its 1.1.0 pointing at
  * that rig; nothing else changes. 1.0.0 and 1.1.0 stay published unchanged.
  */
 for (const l of LOOK_PRESETS.filter((p) => p.version === '1.1.0')) {
@@ -119,7 +131,7 @@ for (const l of LOOK_PRESETS.filter((p) => p.version === '1.1.0')) {
   LOOK_PRESETS.push({
     ...l,
     version: '1.2.0',
-    description: `${l.description} 1.2.0: rig lights below the ceiling (rig ${r11}).`,
+    description: `${l.description} 1.2.0: rig lights inside the room (rig ${r11}).`,
     dependencies: l.dependencies.map((d) => (d === l.lighting ? r11 : d)),
     lighting: r11,
   });

@@ -9,6 +9,10 @@ type V = [number, number, number];
 /** The rig's placed lights (not the sun: a direction, no place) for a subject at `at`, seen along +z. */
 const placed = (rig: LightingRig, at: V = [0, 0, 0]) => resolveRig(rig, at, [at[0], at[1] + 1.5, at[2] + 4]).filter((l) => l.type !== 'directional');
 const lowest = Math.min(...Object.values(ROOMS).flatMap((rs) => rs.map((r) => r.height)));
+/** from the middle of the narrowest room to its wall; placed() looks along the room */
+const narrowest = Math.min(...Object.values(ROOMS).flatMap((rs) => rs.map((r) => Math.min(r.x[1] - r.x[0], r.z[1] - r.z[0]) / 2)));
+/** outside the lowest and narrowest room: a wall blocks only a light that casts shadows (rect fills do not, in either renderer) */
+const outsideRooms = (l: ReturnType<typeof placed>[number]) => l.position[1] >= lowest || (l.castShadow && Math.abs(l.position[0]) >= narrowest);
 const newest = [...new Set(LIGHTING_RIGS.map((r) => r.id))].map((id) => lighting.latest(id)!);
 
 describe('rigs and rooms', () => {
@@ -29,13 +33,14 @@ describe('rigs and rooms', () => {
     expect(Object.keys(ROOMS).length).toBe(4);
   });
 
-  it('every light of the newest version of every rig stands between the floor and the lowest ceiling', () => {
-    expect(lowest).toBe(3);
+  it('every light of the newest version of every rig stands inside the lowest and narrowest room', () => {
+    expect([lowest, narrowest]).toEqual([3, 1.6]);
     for (const rig of newest)
       for (const l of placed(rig)) {
         expect(l.position[1], `${refOf(rig)} ${l.role}`).toBeGreaterThan(0);
         // 0.1 m for the fixtures that hang from the ceiling
         expect(l.position[1], `${refOf(rig)} ${l.role}`).toBeLessThan(lowest - 0.1);
+        expect(outsideRooms(l), `${refOf(rig)} ${l.role}`).toBe(false);
       }
     // the raised floors (tiers, platforms) lift the rig with its subject
     for (const [set, rooms] of Object.entries(ROOMS))
@@ -43,13 +48,13 @@ describe('rigs and rooms', () => {
         for (const rig of newest) for (const l of placed(rig, [0, level.y, 0])) expect(l.position[1], `${set} ${level.name}: ${refOf(rig)} ${l.role}`).toBeLessThan(rooms[0].height);
   });
 
-  it('1.1.0 lowers exactly the 1.0.0 lights above the lowest ceiling, with the same light on the subject', () => {
-    const above = LIGHTING_RIGS.filter((r) => r.version === '1.0.0').flatMap((r) =>
+  it('1.1.0 moves the 1.0.0 lights outside that room, with the same light on the subject', () => {
+    const outside = LIGHTING_RIGS.filter((r) => r.version === '1.0.0').flatMap((r) =>
       placed(r)
-        .filter((l) => l.position[1] >= lowest)
+        .filter(outsideRooms)
         .map((l) => `${r.id} ${l.role}`),
     );
-    expect(above).toEqual(['laboratory key', 'laboratory rim', 'industrial key', 'emergency key', 'warm-interior rim', 'high-contrast key']);
+    expect(outside).toEqual(['laboratory key', 'laboratory rim', 'industrial key', 'emergency key', 'warm-interior rim', 'high-contrast key', 'low-key key']);
     const moved: string[] = [];
     for (const rig of LIGHTING_RIGS.filter((r) => r.version === '1.1.0')) {
       const old = lighting.require(`${rig.id}@1.0.0`);
@@ -65,12 +70,13 @@ describe('rigs and rooms', () => {
         expect(Math.abs(l.radius! / l.distance / (o.radius! / o.distance) - 1), `${rig.id} ${l.role}`).toBeLessThan(0.15);
       });
     }
-    expect(moved).toEqual(above);
+    // and the two rims of backlight-rim, which a figure near a wall lost in Cycles (S08 below)
+    expect(moved).toEqual([...outside, 'backlight-rim rim', 'backlight-rim rim']);
   });
 
-  it('1.2.0 looks are their 1.1.0 with the lowered rig, and the newest look of every id uses the newest rig', () => {
+  it('1.2.0 looks are their 1.1.0 with the 1.1.0 rig, and the newest look of every id uses the newest rig', () => {
     const v12 = LOOK_PRESETS.filter((l) => l.version === '1.2.0');
-    expect(v12.map((l) => l.id).sort()).toEqual(['emergency-alert', 'industrial-dust', 'lab-clean', 'noir-contrast', 'warm-interior']);
+    expect(v12.map((l) => l.id).sort()).toEqual(['emergency-alert', 'industrial-dust', 'lab-clean', 'low-key-mystery', 'noir-contrast', 'rim-silhouette', 'warm-interior']);
     for (const l of v12) {
       const old = looks.require(`${l.id}@1.1.0`);
       expect(l.lighting).toBe(old.lighting.replace('@1.0.0', '@1.1.0'));

@@ -51,21 +51,28 @@ builders), and `fae validate` warns about every rig light that stands outside th
 distance and the side. It says nothing where only the runtime can tell: an anchor as the subject or the camera, a set
 without a listed room.
 
-Five rigs of 1.0.0 put lights above a ceiling of the library (3.0 m corridor, 3.2 m biotech lab, 3.6 m lab, 4.5 m
-control centre). Their 1.1.0 stands below 2.9 m over the subject's floor:
+The measure is the lowest and narrowest room of the library, the service corridor (3.0 m high, 3.2 m wide), with the
+subject in its middle and the camera along it. Six rigs of 1.0.0 put lights outside it (the first six of the table);
+their 1.1.0 keeps every light below 2.9 m and inside the walls:
 
-| Rig 1.1.0 | Light | Height over the subject's floor, 1.0.0 → 1.1.0 |
-|---|---|---|
-| `emergency` | key | 4.17 → 2.74 m |
-| `industrial` | key | 4.74 → 2.81 m |
-| `laboratory` | key; rim | 3.19 → 2.81 m; 3.07 → 2.78 m |
-| `high-contrast` | key | 3.36 → 2.78 m |
-| `warm-interior` | rim | 3.28 → 2.76 m |
+| Rig 1.1.0 | Light | Height over the subject's floor, 1.0.0 → 1.1.0 | To the side of the subject |
+|---|---|---|---|
+| `emergency` | key | 4.17 → 2.74 m | 0.51 → 0.40 m |
+| `industrial` | key | 4.74 → 2.81 m | 1.84 → 1.06 m |
+| `laboratory` | key; rim | 3.19 → 2.81 m; 3.07 → 2.78 m | 0.65 → 0.52 m; 0.84 → 0.70 m |
+| `high-contrast` | key | 3.36 → 2.38 m | 2.77 → 1.42 m |
+| `low-key` | key | 2.21 → 1.86 m | 2.34 → 1.40 m |
+| `warm-interior` | rim | 3.28 → 2.76 m | 0.59 → 0.44 m |
+| `backlight-rim` | both rims | 2.85 → 2.20 m | 1.30 → 0.74 m |
+
+The rims of `backlight-rim` stood inside the corridor, but 2.2 m to the side of a figure seen from 30° off: S08, a
+figure 1.4 m from a wall, lost one of them in Cycles. They now stand 1.5 instead of 2.6 m from the subject.
 
 Illuminance at the aim point, colour, lit circle and apparent source size stay. Two keys come in flatter (`emergency`
 60° instead of 70° up, `industrial` 50° instead of 58°), the other directions stay. The nearer light falls off faster,
-so the head gains over the feet and the figure over the room. The looks that use these rigs have a 1.2.0 that points at the 1.1.0 rig. Older versions stay published unchanged for the
-specs that pin them. A wall is a matter of staging: a rig cannot know it, the validator can.
+so the head gains over the feet and the figure over the room. The looks that use these rigs have a 1.2.0 that points at
+the 1.1.0 rig. Older versions stay published unchanged for the specs that pin them. A subject near a wall is a matter of
+staging: a rig cannot know it, the validator can.
 
 ## Per-light diagnostics
 

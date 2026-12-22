@@ -13,21 +13,21 @@ Every component carries a manifest (`src/core/look/manifest.ts`): `id`, `version
 renderer support per backend (`native` | `approximate` | `none`) with a one-line note, and `status`
 (`stable` | `experimental`).
 
-| Kind | File | Library 1.0.0 (1.1.0 additions in brackets) |
+| Kind | File | Library 1.0.0 (later additions in brackets) |
 |---|---|---|
-| lighting rig | `src/core/look/lighting.ts` | laboratory, industrial, emergency, cold-scifi, warm-interior, high-contrast, low-key, exterior, backlight-rim, practicals |
+| lighting rig | `src/core/look/lighting.ts` | laboratory, industrial, emergency, cold-scifi, warm-interior, high-contrast, low-key, exterior, backlight-rim, practicals (library 1.2.0: laboratory, industrial, emergency, warm-interior, high-contrast, low-key and backlight-rim 1.1.0, whose lights stand inside the rooms of the library, in `src/core/look/index.ts`) |
 | PBR material | `src/core/look/materials.ts` | 6 metals, 6 glasses, suit fabric, canvas, rubber, glossy polymer, matte plastic, carbon fibre, composite, concrete, wall paint, glazed ceramic, epoxy floor, powder coat, organic specimen |
 | atmosphere | `src/core/look/atmosphere.ts` | clear, lab-haze, industrial-dust, smoke, steam, exterior-perspective, volumetric-shafts |
 | camera | `src/core/look/camera.ts` | documentary-s35, cinema-ff-prime, vintage-anamorphic-look, clean-reference (+ composition presets) |
 | grade | `src/core/look/grade.ts` | archive-legacy (stable), neutral-reference, cinematic-neutral, teal-amber, cold-scifi, warm-interior, bleach-bypass (1.1.0: the last five with the calibrated bloom model `excess`) |
 | falloff (Part 4) | `src/core/look/falloff.ts` | authored (stable, the legacy behaviour), physical (experimental) |
 | bloom clamp (internal Stage 1 D3, global stage 1) | `src/core/look/bloom-clamp.ts` | glint-clamp (experimental; ceiling 128, Three.js only) |
-| look preset | `src/core/look/index.ts` | lab-clean, industrial-dust, emergency-alert, cold-scifi, warm-interior, noir-contrast, low-key-mystery, exterior-day, rim-silhouette, practical-glow, measurement (1.1.0: all but `measurement`, pointing at the 1.1.0 grades) |
+| look preset | `src/core/look/index.ts` | lab-clean, industrial-dust, emergency-alert, cold-scifi, warm-interior, noir-contrast, low-key-mystery, exterior-day, rim-silhouette, practical-glow, measurement (1.1.0: all but `measurement`, pointing at the 1.1.0 grades; 1.2.0: lab-clean, industrial-dust, emergency-alert, warm-interior, noir-contrast, low-key-mystery and rim-silhouette, pointing at the 1.1.0 rigs) |
 
 ## Using it in a production
 
 ```json
-{ "look": { "preset": "lab-clean@1.1.0" },
+{ "look": { "preset": "lab-clean@1.2.0" },
   "shots": [ { "id": "S04", "look": { "grade": "teal-amber@1.1.0", "subject": "@researcher" } } ] }
 ```
 
@@ -36,7 +36,8 @@ renderer support per backend (`native` | `approximate` | `none`) with a one-line
 - References are exact versions. `npm run fae -- validate <id>` refuses unknown references (and lists the versions
   that exist) and refuses experimental components in ARCHIVE productions (`archive-NNN-…`).
 - `subject` (anchor, `@target` or coordinates) is what the rig is placed around; default: the first character, else
-  the camera target. The rig is placed from the camera at the start of the shot.
+  the camera target. The rig is placed from the camera at the start of the shot. The validator warns when a rig light
+  lands outside the room of an interior set ([LIGHTING.md](LIGHTING.md#rigs-and-rooms)).
 - `ambientOcclusion` (optional, no default) replaces the rig's Three.js ambient factor `threejsOcclusion`: a number
   in (0, 1], or `"set@1.0.0"` for the value measured for the shot's environment (`src/core/look/occlusion.ts`,
   [LIGHTING.md](LIGHTING.md#ambient-calibration-part-3)). It needs a lighting rig, changes only Three.js (Cycles
@@ -66,7 +67,9 @@ renderer support per backend (`native` | `approximate` | `none`) with a one-line
 - Scene contract 1.2.0 (looks), 1.3.0 (tablet `grip`) and 1.4.0 (light `decay`, falloff contract) add optional fields only; the Cycles adapter reads them only
   when present.
 - Use the newest version of a component in new work. 1.1.0 grades and looks differ from 1.0.0 only by the calibrated
-  bloom (`model: 'excess'`, [REFERENCE_SCENES.md](REFERENCE_SCENES.md)); 1.0.0 stays available for specs that pin it.
+  bloom (`model: 'excess'`, [REFERENCE_SCENES.md](REFERENCE_SCENES.md)); 1.1.0 rigs differ from 1.0.0 only by where
+  one or two of their lights stand, and 1.2.0 looks from 1.1.0 only by the rig ([LIGHTING.md](LIGHTING.md#rigs-and-rooms)).
+  Older versions stay available for specs that pin them.
 
 ## Data flow
 
