@@ -20,7 +20,8 @@ export const CHARACTER_PRODUCTION_SCHEMA = 'fae.character.production/1' as const
 /**
  * The bones of the MakeHuman default skeleton that the Blender modules of a production run address by name: the
  * modules a Cycles shot (render_contract.py) and an identity model (identity_asset.py) run, among them
- * src/engines/cycles/blender/{acting,locomotion,pose,grip,costume,secondary}.py. A rig without one of them fails inside
+ * src/engines/cycles/blender/{acting,legs,locomotion,pose,grip,costume,secondary}.py (legs.py: the toe bone whose head
+ * is the MTP joint). A rig without one of them fails inside
  * Blender, mid-render; `rigIssues` refuses it before anything is built. Derived from the Python sources and held equal
  * to them by tests/character-production-rig.test.ts.
  */
@@ -85,6 +86,8 @@ export const PRODUCTION_RIG_BONES: readonly string[] = Object.freeze([
   'spine03',
   'spine04',
   'spine05',
+  'toe3-1.L',
+  'toe3-1.R',
   'upperarm01.L',
   'upperarm01.R',
   'upperarm02.L',

@@ -20,7 +20,7 @@ import { PY_DIR, runBlender } from './blender.js';
 import { blenderForRole } from './blender-env.js';
 
 /** Python sources that change the character's geometry, rig or materials (not the shot adapter). */
-export const IDENTITY_SOURCES = ['identity_asset.py', 'builder.py', 'mh.py', 'costume.py', 'materials.py', 'pose.py', 'acting.py', 'identities.json'];
+export const IDENTITY_SOURCES = ['identity_asset.py', 'builder.py', 'mh.py', 'costume.py', 'materials.py', 'pose.py', 'acting.py', 'legs.py', 'identities.json'];
 
 /**
  * Hash of the builder sources and the production Blender pin (config/blender.json). The pin is part of it because a
