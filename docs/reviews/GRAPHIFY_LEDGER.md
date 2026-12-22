@@ -136,7 +136,8 @@ parser both use.
   comment on that pull request uses them. P17-n are the findings of pull request 17, numbered the same way; our
   comment on that pull request uses them. P18-n are the findings of pull request 18, numbered by this ledger in the
   order of Graphify's reviews and of each review's list; our comment on that pull request uses them. P19-n are the
-  findings of pull request 19, numbered the same way; our comment on that pull request uses them.
+  findings of pull request 19, numbered the same way; our comment on that pull request uses them. P23-n are the
+  findings of pull request 23, numbered the same way; our replies in their threads use them.
 - **Where**: the file and line at the reviewed SHA, and the symbol.
 - **Classification**: as recorded in our replies on GitHub. "not recorded" means no reply gave one; the bracket says
   what is on record instead. Local drafts that were never posted are not cited as classifications. A `Later:` note is
@@ -177,13 +178,13 @@ each `Later:` note in order, the latest deciding, and then each `State:` note th
 
 ## Scope
 
-- The reviews of pull requests 1 to 21: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
+- The reviews of pull requests 1 to 23: up to review 16 of PR #7 (`162e088`), reviews 1 to 6 of PR #15 (`33b17ff`,
   `2c4e2de`, `a8e926d`, `87b7248`, `dfec797`, `366fa70`), the reviews of Dependabot's pull requests 10 to 14 (`f2cdd18`,
   `bb34f81`, `332ef59`, `3b72502`, `1490009`, and of pull requests 12 to 14 again after their rebase: `5fabd7e`,
   `7111574`, `2ae3a84`) reviews 1 and 2 of PR #16 (`7aed1d0`, `8fd26e6`) and reviews 1 and 2 of PR #17 (`2c2bb85`,
   `9aa19c5`) and reviews 1 to 7 of PR #18 (`81af4c7`, `87449b1`, `1e26298`, `98971f4`, `d273efd`, `0a66ef9`,
   `12505af`) and review 1 of PR #19 (`3c4d82f`), which arrived after its merge (see its section), and the reviews of
-  PR #20 and PR #21;
+  PR #20 to PR #23;
   "Metrics" below counts their findings and rows. A row is one distinct finding (a row whose text is
   lost may hold a group); a repeat of it in a later review of the same pull request is named in that review's header and
   in the row.
@@ -203,31 +204,31 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 64; coverage complete 10, partial 26, unknown 28; status completed 48, unfinished 16 |
+| Reviews recorded | 65; coverage complete 11, partial 26, unknown 28; status completed 49, unfinished 16 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 245 = 229 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 208 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 161: 113 real defects, 42 false claims, 6 unconfirmed |
-| Decided claims that held | 113 of 155 (73 %) |
-| Claims by state | DETECTED 6, TRIAGED 2, FIXED 24, VERIFIED 80, ACCEPTED_RISK 7, FALSE_POSITIVE 42 |
-| Rows by state | DETECTED 6, TRIAGED 2, FIXED 28, VERIFIED 87, ACCEPTED_RISK 7, FALSE_POSITIVE 78 |
+| Findings as Graphify counted them | 250 = 234 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 213 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 166: 115 real defects, 45 false claims, 6 unconfirmed |
+| Decided claims that held | 115 of 160 (72 %) |
+| Claims by state | DETECTED 6, TRIAGED 2, FIXED 25, VERIFIED 80, ACCEPTED_RISK 8, FALSE_POSITIVE 45 |
+| Rows by state | DETECTED 6, TRIAGED 2, FIXED 29, VERIFIED 87, ACCEPTED_RISK 8, FALSE_POSITIVE 81 |
 | Open | 8 claims, 8 rows, 29 findings as Graphify counted them |
-| New in pull request 19 | 2 claims (3 rows) |
+| New in pull request 23 | 5 claims (5 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 80 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 11 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 14 claims, and 10 cleanup claims with no test that fails before the cleanup |
-| False positives | 42 claims (78 rows) |
+| Fixed, not verified | 15 claims, and 10 cleanup claims with no test that fails before the cleanup |
+| False positives | 45 claims (81 rows) |
 | Repeat rows, not counted again | 47 |
-| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 3 |
+| Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 5 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1016 of 5480 (19 %) in 38 reviews |
+| Files inspected, where a review gives both counts | 1092 of 5556 (20 %) in 39 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 7 |
-| Evidence of rows | test 117, test-missing 0, test-file 29, typecheck 4, probe 24, none 34 |
+| Evidence of rows | test 120, test-missing 0, test-file 29, typecheck 4, probe 26, none 34 |
 
 - Open high-risk: R8-P1-production-447.
-- Accepted risks: P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
+- Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
 - Reopened: none.
-- Fixed, not verified: P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
+- Fixed, not verified: P23-1, P18-12, P18-13, P18-7, R10, G7-10, G7-6, G7-7, G7-8, C-11, C-12, C-13, C-14, H4-3, H4-4.
 - Regression test no longer found: none.
 
 <!-- graphify-metrics:end -->
@@ -270,6 +271,33 @@ with it.
 | A lock entry with `bundleDependencies: true` makes `new Set` throw, so the npm lock check reports that the gate needs an update for this npm instead of its findings | `scripts/lib/deps-checks.mjs`, `npmLockProblems` | R14-4, R15-1, R16-3 | FALSE_POSITIVE (R15-1 also DUPLICATE of R14-4; R16-3 also DUPLICATE of R14-4 and R15-1, checked at `162e088`) | npm's arborist normalises the lock entry when it builds the node: `true` becomes the names of the entry's dependencies before `new Set` reads it. A probe with npm 10.9.9 gives `["b"]` and both per-edge findings, at `1ec0dc8`, at `59c1b09` and at `162e088`: no later dependency is skipped. | `tests/deps-report.test.ts` "a lock entry with bundleDependencies: true is read as npm reads it, every dependency bundled, and the other edges are still judged" | same claim |
 | The secret scan F12 is not required in the full tier, so the local verdict can pass without it | `scripts/lib/verify-steps.mjs`, `STEPS` (F12) | G7-9, R16-1 | FALSE_POSITIVE (R16-1 also DUPLICATE of G7-9, checked at `162e088`) | Intended and documented (`docs/TESTING.md`, F12 row): F12 needs a gitleaks binary, so a checkout without one could never pass if it were required; CI's `secret-scan` job is required; a leak that F12 finds fails the local verdict, required or not. | `tests/verify.test.ts` "the full tier requires the gates CI runs, and never requires a render, gitleaks, CI or Graphify" | same claim |
 | A Dependabot npm update leaves the generated inventory in `docs/DEPENDENCIES.md` stale, so the dependency gate fails CI before `npm ci` | `package.json` (the generated part of `docs/DEPENDENCIES.md`, compared by `node scripts/deps-report.mjs --check`) | P11-2, P12-1, P13-1 and P14-1 | STILL_OPEN at each reviewed head (each pull request's own rows, so none is a DUPLICATE; P11-2 fixed in `f13564f`; P12-1, P13-1 and P14-1 raised again at the rebased heads `5fabd7e`, `7111574` and `2ae3a84`, each a DUPLICATE of its pull request's row) | It holds: Dependabot changes `package.json` and the lock but does not run `node scripts/deps-report.mjs --write`, and CI runs the full gate, which compares the document, before `npm ci`. Every Dependabot npm pull request fails there until its inventory is regenerated, and the red gate hides the typecheck and the tests, which CI never reaches. An update that is taken carries its regenerated inventory, as `f13564f` does for prettier, tsx and vite. | `tests/deps-report.test.ts` "--check-lock is the check without the document: a stale docs/DEPENDENCIES.md fails --check and passes --check-lock" | separate defects |
+
+## Pull request 23
+
+Stage III Part VI (global stage 4), close-out batch 1: records and versions, media and Blender processes, light rigs that
+stay inside the room, the skinning functions of the deformation engine written again, and the CI package installs.
+
+### Review 1 of `e67657f`
+
+Reviewed SHA `e67657f18fc9b1807c59183a578ec02b52cf003c`, submitted on 2026-12-22 at 15:54 UTC and complete at 15:56 UTC.
+Summary review 6463440591 with four inline threads (review 6463458684); check run 157795527046 ("Graphify", success):
+3/5, "Review before merging", high impact. It inspected 76 of 76 changed source files; 67 files that are not source code
+were not reviewed, tests were not run and no changed code was formally proven. Graphify reported 5 findings (5 P2 bugs in
+the check run, one of them preexisting; four "Risk" and one "Nit" in the summary review). CI on this head failed for a
+reason of its own: `tests/stage-numbering.test.ts` refused the headers of two deformation tests, corrected in the commit
+that fixes P23-1. Test titles of this review are quoted as they read at `1b6d109`.
+
+Coverage: status completed; scope whole; changed 76; inspected 76; not inspected 0; non-source 67; complete yes; findings 5 (5 P2 bugs, 1 of them preexisting); re-checked unknown; not re-checked unknown; re-raised none; source check run 157795527046, summary review 6463440591, ledger prose (scope as the first review of the pull request, and re-raised), Graphify coverage flag complete.
+
+Severity: P23-1 P2, P23-2 P2, P23-3 P2, P23-4 P2, P23-5 P2.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P23-1 | `src/pipeline/dir-lock.ts`:440, `withDirLock` | `withDirLock` takes the option `movedTo` and ignores it, so a run that renames the directory it locked leaves the lock in the new place | STILL_OPEN; SIMILAR to G7-19 | Reproduced: a run under `withDirLock` that renames its directory leaves `.run.lock` in the new one. No command was affected: the two callers that pass `movedTo` use the synchronous variants, which release it there. Every variant now releases through one function; fixed in `1b6d109`. `tests/dir-lock.test.ts` "releases the lock where the run moved the directory, whichever variant takes it" fails on the old code | [r5019939724](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019939724) | yes |
+| P23-2 | `src/pipeline/dir-lock.ts`:201, `staleDirLock` | On a host with no kernel boot id and no readable process start time (macOS), a lock left before a reboot whose pid now belongs to another live process is waited for instead of taken over | STILL_OPEN; SIMILAR to C14, R13-1, R6 and C-9 State: ACCEPTED_RISK at `1b6d109` (a decision of record: `docs/production/adr/ADR-044-pipeline-seams.md`, "Lock owners and boots") | It holds, and it is the direction chosen on purpose: a boot time is read off the wall clock, so taking it as proof of a reboot let a clock step take a live lock (R12-2). R6, C-9 and R13-1 are about a PID namespace, a zombie and a shared host name. Waiting is safe, and the message names the file to remove. This pull request does not change the behaviour (on `main` the same condition was in `fromAnotherBoot`). `tests/dir-lock-boot.test.ts` "never takes a live holder for one of an earlier boot when only the boot time differs (no kernel boot id, a clock step)" pins it | [r5019940137](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019940137) | yes |
+| P23-3 | `src/core/look/index.ts`:128, `LOOK_PRESETS` | A look whose grade has no 1.1.0 (noir-contrast is named) never gets the rig with its lights inside the room | FALSE_POSITIVE | The premise is wrong: `bleach-bypass`, the grade of noir-contrast, has a 1.1.0. Listed at `e67657f`: each of the seven looks whose rig has a 1.1.0 has a 1.2.0 that uses it, noir-contrast@1.2.0 among them; the other looks use rigs that needed no 1.1.0. The 1.0.0 and 1.1.0 looks keep their rig on purpose, since a published version never changes. `tests/look-rooms.test.ts` "1.2.0 looks are their 1.1.0 with the 1.1.0 rig, and the newest look of every id uses the newest rig" fails if a look is left out | [r5019940157](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019940157) | yes |
+| P23-4 | `src/pipeline/renderer-comparison.ts`:642, `measure` | A reference scene that the run did not fully measure counts as a pass in a property row, while the step summary calls the scene incomplete | FALSE_POSITIVE | `compareToReference` gives a deviation for every region and metric of the reference that the run lacks, and `reference-library check` prints each of them. A probe at `e67657f` (kept in a scratch copy, not committed) with a scene whose face was not measured: the property on the face reads not-run, and only the one on the body, which was measured and is within its limits, reads pass; a property on a region that the reference does not have reads not-run. The step is incomplete because the scene is, so the two do not disagree | summary only | n/a |
+| P23-5 | `src/engines/cycles/blender.ts`:159, `blenderCommand` | A Blender given as a bare program name starts without the parent-death signal, so it can outlive a killed runner | FALSE_POSITIVE | No caller passes a bare name. Every path comes from `findBlender` or from a pinned install directory: `findBlender` refuses an explicit choice that is not an existing file, and joins each `PATH` directory with the name. A probe at `e67657f` (kept in a scratch copy, not committed): `FAE_BLENDER=blender` and `cycles.blender: blender` both give no Blender ("does not exist"), and one found on `PATH` comes back with its directory | [r5019940180](https://github.com/franekhenclewski-eng/future-archive-engine/pull/23#discussion_r5019940180) | yes |
 
 ## Pull request 22
 
@@ -1452,7 +1480,9 @@ with a test that pins the kept behaviour, P18-8, P18-14, P18-15 and P18-16 are f
 that pins the correct behaviour), and the inline threads of P18-8, P18-9 and P18-14 have our replies and are resolved
 (2026-12-20); P18-11 to P18-13 and P18-15 to P18-17 have no inline thread. No finding of pull request 19 entered this
 list: P19-1 and P19-2 are false positives and P19-3 is fixed with regression tests (2026-12-22); none has a thread.
-C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22).
+C14, a cleanup, is applied in `0bd03ce`, so it has left this list (2026-12-22). No finding of pull request 23 entered
+this list: P23-1 is fixed with a regression test, P23-2 is a recorded decision (ADR-044), and P23-3 to P23-5 are false
+positives.
 
 | ID | Pull request | Reviewed | Why it is open | What closes it |
 |---|---|---|---|---|
