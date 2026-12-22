@@ -19,6 +19,7 @@ import { identityHash, type CharacterDef } from '../character/index.js';
 import { PY_DIR, runBlender } from './blender.js';
 import { blenderForRole } from './blender-env.js';
 import { identityKnee } from './identity-knee.js';
+import { identitySole } from './identity-sole.js';
 
 /** Python sources that change the character's geometry, rig or materials (not the shot adapter). */
 export const IDENTITY_SOURCES = ['identity_asset.py', 'builder.py', 'mh.py', 'costume.py', 'materials.py', 'pose.py', 'acting.py', 'legs.py', 'identities.json'];
@@ -78,16 +79,19 @@ export function identityAssetReady(a: IdentityAsset): boolean {
 }
 
 /**
- * Add the front of the bent knee (identity-knee.ts) to an asset's measurements. It is read from the finished model, not
- * by the builder, so an asset that was built before gets it too, without Blender.
+ * Add to an asset's measurements what is read from the finished model, not by the builder: the front of the bent knee
+ * (identity-knee.ts), the soles and the direction of the knees (identity-sole.ts). An asset that was built before gets
+ * them too, without Blender.
  */
-function recordKnee(dir: string): void {
+export function recordFromModel(dir: string): void {
   const file = path.join(dir, 'measurements.json');
   const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
   const glb = path.join(dir, 'model.glb');
-  const knee = identityKnee(glb, fs.readFileSync(glb));
-  if (JSON.stringify(doc.measurements.knee) === JSON.stringify(knee)) return;
-  doc.measurements.knee = knee;
+  const bytes = fs.readFileSync(glb);
+  const { foot } = doc.measurements;
+  const read = { knee: identityKnee(glb, bytes), ...(foot ? identitySole(glb, bytes, foot) : {}) };
+  if (Object.entries(read).every(([k, v]) => JSON.stringify(doc.measurements[k]) === JSON.stringify(v))) return;
+  Object.assign(doc.measurements, read);
   fs.writeFileSync(`${file}.partial-${process.pid}`, JSON.stringify(doc, null, 2));
   fs.renameSync(`${file}.partial-${process.pid}`, file);
 }
@@ -97,7 +101,7 @@ export async function ensureIdentityAsset(def: CharacterDef, blender: string, lo
   if (!def.cinematic) throw new Error(`${def.id} has no cinematic identity`);
   const a = identityAsset(def);
   if (identityAssetReady(a)) {
-    recordKnee(a.dir);
+    recordFromModel(a.dir);
     return a;
   }
   const tmp = `${a.dir}.partial-${process.pid}`;
@@ -119,7 +123,7 @@ export async function ensureIdentityAsset(def: CharacterDef, blender: string, lo
     fs.rmSync(tmp, { recursive: true, force: true });
     throw new Error(`identity asset ${def.id}: blender exit ${run.code}: ${outputTail(run.lines.slice(-10).join(' | '), 1200, ' | ')}`);
   }
-  recordKnee(tmp);
+  recordFromModel(tmp);
   fs.rmSync(a.dir, { recursive: true, force: true });
   fs.renameSync(tmp, a.dir);
   log?.info('identity asset built', { identity: def.id, seconds: Math.round((Date.now() - t0) / 1000), bytes: fs.statSync(a.glb).size });

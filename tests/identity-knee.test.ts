@@ -59,7 +59,7 @@ describe('identityKnee', () => {
   });
 });
 
-describe('an identity asset records its knee', () => {
+describe('an identity asset records its knee and its soles', () => {
   const before = process.env.FAE_OUTPUT_DIR;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-knee-'));
   beforeAll(() => {
@@ -76,12 +76,12 @@ describe('an identity asset records its knee', () => {
     const a = identityAsset(def);
     fs.mkdirSync(a.dir, { recursive: true });
     fs.writeFileSync(a.glb, skinnedGlb(skinnedModel()));
-    const { knee: _knee, ...built } = SKINNED_MEASUREMENTS;
+    const { knee: _knee, sole, kneeOut, ...built } = SKINNED_MEASUREMENTS;
     fs.writeFileSync(a.measurements, JSON.stringify({ id: def.id, measurements: built }));
     const log = {} as Logger;
     await ensureIdentityAsset(def, '/no/blender', log);
     const knee = outline(skinnedModel());
-    expect(JSON.parse(fs.readFileSync(a.measurements, 'utf8'))).toEqual({ id: def.id, measurements: { ...built, knee } });
+    expect(JSON.parse(fs.readFileSync(a.measurements, 'utf8'))).toEqual({ id: def.id, measurements: { ...built, knee, sole, kneeOut } });
     // an asset that has it is left alone
     const { mtimeMs, ino } = fs.statSync(a.measurements);
     await ensureIdentityAsset(def, '/no/blender', log);

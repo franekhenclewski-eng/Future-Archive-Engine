@@ -237,6 +237,20 @@ describe('the identity drawer uses the measured foot', () => {
 });
 
 describe('cyclesFootContact: the drawn feet against the plan', () => {
+  type V = [number, number, number];
+  type Foot = FootContactSample['feet']['L'];
+  /** Change both feet of a sample. */
+  const legs = (s: FootContactSample, change: (f: Foot) => Partial<Foot>): FootContactSample => ({ ...s, feet: { L: { ...s.feet.L, ...change(s.feet.L) }, R: { ...s.feet.R, ...change(s.feet.R) } } });
+  /** What a sample has of the drawn boot, moved by `by`. */
+  const picture = (f: Foot, by: (p: V, f: Foot) => V = (p) => p): Partial<Foot> => {
+    const m = (p: V): V => by(p, f);
+    const { regionMin: r, sole: s } = f;
+    const sole = { heel: s!.heel.map(m), foot: s!.foot.map(m), toe: s!.toe.map(m) };
+    return { regionMin: { heel: m(r.heel!), ball: m(r.ball!), toe: m(r.toe!) }, meshMin: m(f.meshMin!), sole, edges: { medial: sole.toe[0], lateral: sole.toe[1] }, outline: f.outline?.map(m) };
+  };
+  /** The boots moved over a skeleton that stays on the plan. */
+  const boots = (s: FootContactSample, by: (p: V, f: Foot) => V): FootContactSample => legs(s, (f) => picture(f, by));
+
   /** Feet "drawn" exactly on the plan's points, with the given per-frame offset of the left foot. */
   function drawn(slide: (f: number) => number): { raw: Record<string, FootContactSample[]>; plans: ShotPlans; fps: number; env: string } {
     const { spec, shotIndex } = labShot([{ clip: 'walk', start: 0.3, path: [[1.6, 0, 2.8]], speed: 1.2 }]);
@@ -266,9 +280,11 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
     const d = drawn(() => 0);
     const r = cyclesFootContact(d.raw, d.plans, d.env, d.fps, d.raw[Object.keys(d.raw)[0]].length);
     expect(r.ikError.max).toBeLessThan(1e-6);
-    expect(r.drift.max).toBeLessThan(1e-6);
     // the measured foot is no ideal plate: as the heel starts to lift, the foot segment's low point dips 0.24 mm under the
-    // floor ahead of the bend line. The measurement reports exactly what the plan draws, and nothing more
+    // floor ahead of the bend line, and the tread vertex nearest to the heel pivot is 3 mm in front of it, so the heel roll
+    // moves it by half a millimetre. The measurement reports exactly what the plan draws, and nothing more
+    expect(r.drift.worst?.point).toBe('heel (drawn heel:1)');
+    expect(r.drift.max).toBeLessThan(0.6);
     const drawnLow = Math.min(...Object.values(d.raw).flatMap((list) => list.flatMap((s) => [s.feet.L.meshMin![1], s.feet.R.meshMin![1]])));
     expect(r.penetration.max).toBeCloseTo(-drawnLow * 1000, 6);
     expect(r.penetration.max).toBeLessThan(0.3);
@@ -280,7 +296,7 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
   it('takes a knee that turns with its foot, while the body turns over it, for smooth, and finds its pop', () => {
     // as both renderers draw a leg (legs.py, runtime/legs.ts): the knee points along the sole, `out` degrees outwards; the
     // toe joint of a built body is about 15 mm beside the axis of its foot, so the line from the ankle to it turns at heel-off
-    const knees = (actions: unknown[], out: number, pop = 0) => {
+    const knees = (actions: unknown[], out: number, pop = 0, longer = 0) => {
       const { spec, shotIndex } = labShot(actions);
       const plans = planShot(spec, shotIndex);
       const { cast } = spec.shots[shotIndex].characters[0];
@@ -298,13 +314,13 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
           const aside = qRotate(quat, [side === 'L' ? 0.015 : -0.015, 0, 0]);
           const turned = ((side === 'L' ? 1 : -1) * (out + (f > 30 ? pop : 0)) * Math.PI) / 180;
           const knee = kneeOf(j.hip, j.ankle, thigh, shin, Math.atan2(along[0], along[2]) + turned);
+          if (longer) knee[1] += longer; // (the thigh shorter and the shin longer)
           return { ...s.feet[side], joints: { ...j, knee, toe: add3(j.toe, aside) } };
         };
         return { ...s, feet: { L: leg('L'), R: leg('R') } };
       });
-      return cyclesFootContact({ [cast]: drawn }, plans, spec.shots[shotIndex].environment.template, fps, frames).discontinuities.map(
-        (d) => `${d.channel} ${d.jump.toFixed(1)} mm at ${d.t1.toFixed(2)} s`,
-      );
+      const r = cyclesFootContact({ [cast]: drawn }, plans, spec.shots[shotIndex].environment.template, fps, frames);
+      return { pops: r.discontinuities.map((d) => `${d.channel} ${d.jump.toFixed(1)} mm at ${d.t1.toFixed(2)} s`), unmeasured: r.unmeasured, pass: r.pass };
     };
     const corner = [
       {
@@ -323,8 +339,88 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
       { clip: 'walk', start: 0.3, speed: 1.25, path: [[1.6, 0, 3]] },
       { clip: 'point', start: 1, end: 2.8, target: [4.2, 1.2, 4.5] },
     ];
-    for (const actions of [corner, turn, point]) for (const out of [0, 10]) expect(knees(actions, out)).toEqual([]);
-    expect(knees(corner, 10, 5).length).toBeGreaterThan(0);
+    for (const actions of [corner, turn, point]) for (const out of [0, 10]) expect(knees(actions, out).pops).toEqual([]);
+    expect(knees(corner, 10, 5).pops.length).toBeGreaterThan(0);
+    // regression: a knee that is wrong in every frame was its own reference. This body's rest knees point 9.5 degrees
+    // inwards: Three.js draws them along the foot and Blender at the rest direction, and neither is a finding
+    for (const out of [0, -9.5]) expect(knees(corner, out)).toEqual({ pops: [], unmeasured: [], pass: true });
+    for (const out of [40, 90, 180, -90]) {
+      const r = knees(corner, out);
+      expect(r.pops, `${out}`).toEqual([]);
+      expect(r.unmeasured, `${out}`).toEqual(
+        ['L', 'R'].map((s) => expect.stringMatching(new RegExp(`\\.${s}: not the knee of the measured leg \\(-?${Math.abs(out)}° outwards of the foot, the leg has -10 to 0°\\)`))),
+      );
+      expect(r.pass, `${out}`).toBe(false);
+    }
+    // and so were its bones: a shin that is 20 mm too long in every frame
+    const long = knees(turn, 0, 0, 0.02);
+    expect(long.pops).toEqual([]);
+    expect(long.unmeasured.join()).toMatch(/L: not the shin of the measured leg \(\+\d+\.\d mm\)/);
+    expect(long.pass).toBe(false);
+  });
+
+  /**
+   * Regression: up to metrics 2.3.0 a boot was known by its own path, and one that is wrong in every frame passed. The feet
+   * of the plan on the measured body of the operator, each picture wrong from the first frame to the last.
+   */
+  it.each<[string, (s: FootContactSample, at: (f: number) => FootContactSample) => FootContactSample]>([
+    ['the boots 60 mm beside the leg', (s) => boots(s, (p) => add3(p, [0.06, 0, 0]))],
+    ['the boots 200 mm beside the leg', (s) => boots(s, (p) => add3(p, [0.2, 0, 0]))],
+    [
+      'the boots turned by 3 degrees',
+      (s) => boots(s, (p, f) => add3(f.ankle, qRotate([0, Math.sin(Math.PI / 120), 0, Math.cos(Math.PI / 120)], [p[0] - f.ankle[0], p[1] - f.ankle[1], p[2] - f.ankle[2]]))),
+    ],
+    ['the boots a tenth too large', (s) => boots(s, (p, f) => [f.ankle[0] + 1.1 * (p[0] - f.ankle[0]), p[1], f.ankle[2] + 1.1 * (p[2] - f.ankle[2])])],
+    // the walk goes along +z: the mirror image of a boot has its sides, not its ends, the wrong way round
+    ['mirrored boots', (s) => boots(s, (p, f) => [2 * f.ankle[0] - p[0], p[1], p[2]])],
+    ['the left boot on the right leg and the right one on the left', (s) => ({ ...s, feet: { L: { ...s.feet.L, ...picture(s.feet.R) }, R: { ...s.feet.R, ...picture(s.feet.L) } } })],
+    ['the boots frozen where they stood', (s, at) => ({ ...s, feet: { L: { ...s.feet.L, ...picture(at(0).feet.L) }, R: { ...s.feet.R, ...picture(at(0).feet.R) } } })],
+    ['the boots a frame late', (s, at) => ({ ...s, feet: { L: { ...s.feet.L, ...picture(at(s.frame - 1).feet.L) }, R: { ...s.feet.R, ...picture(at(s.frame - 1).feet.R) } } })],
+    ['the whole body a frame late', (s, at) => ({ ...at(s.frame - 1), frame: s.frame, t: s.t })],
+    ['the whole body two frames late', (s, at) => ({ ...at(s.frame - 2), frame: s.frame, t: s.t })],
+    ['the ankles 10 mm off over soles that stand right', (s) => legs(s, (f) => ({ ankle: add3(f.ankle, [0, 0.01, 0]), joints: { ...f.joints, ankle: add3(f.ankle, [0, 0.01, 0]) } }))],
+    ['one boot missing', (s) => ({ ...s, feet: { ...s.feet, R: { ...s.feet.R, sole: null, edges: null, meshMin: null, regionMin: { heel: null, ball: null, toe: null } } } })],
+  ])('%s', (_what, wrong) => {
+    const { raw, plans, fps, env } = drawn(() => 0);
+    const [[cast, list]] = Object.entries(raw);
+    const at = (f: number) => list[Math.max(0, f)];
+    const r = cyclesFootContact({ [cast]: list.map((s) => wrong(s, at)) }, plans, env, fps, list.length);
+    expect(r.pass).toBe(false);
+    if (_what === 'one boot missing') expect(r.unmeasured.join()).toMatch(/R: no drawn vertices of the heel/);
+    else expect(r.ikError.max).toBeGreaterThan(5);
+  });
+
+  it('the boots of another character: every pair of measured bodies whose soles differ by more than the limit', () => {
+    const { raw, plans, fps, env } = drawn(() => 0);
+    const [[cast, list]] = Object.entries(raw);
+    const plan = plans.plans[cast];
+    const { characters: own, generated } = loadMeasurements();
+    const passes: string[] = [];
+    for (const [id, c] of [...Object.entries(own), ...Object.entries(generated)]) {
+      const { foot, sole } = c.metres;
+      const other = { ...plan, drawers: { ...plan.drawers, identity: { ...plan.drawers.identity, foot: { ...plan.drawers.identity.foot, ankle: foot!.ankleSole, sole } } } };
+      const r = cyclesFootContact({ [cast]: list.map((s) => ({ ...s, feet: plannedSample(other, s.t, s.frame, 'identity', 'cycles').feet })) }, plans, env, fps, list.length);
+      const groups = ['heel', 'foot', 'toe'] as const;
+      const mine = plan.drawers.identity.foot.sole!;
+      const apart =
+        Math.max(...(['L', 'R'] as const).flatMap((s) => groups.flatMap((g) => sole![s][g].map((p, i) => Math.hypot(p[0] - mine[s][g][i][0], p[1] - mine[s][g][i][1], p[2] - mine[s][g][i][2]))))) *
+        1000;
+      expect(r.ikError.max, id).toBeGreaterThan(apart - 0.01);
+      if (r.pass) passes.push(id);
+    }
+    // a boot of nearly the same size is inside the limit of 5 mm; the researcher's and the wider ones are not
+    expect(passes).toContain('operator-ops11');
+    expect(passes).not.toContain('researcher-hb04');
+  });
+
+  it("feet outside the set's floor are not measured: no height there, not height 0", () => {
+    const { raw, plans, fps, env } = drawn(() => 0);
+    const [[cast, list]] = Object.entries(raw);
+    const away = (p: V): V => [p[0] + 500, p[1], p[2]];
+    const r = cyclesFootContact({ [cast]: list.map((s) => legs(boots(s, away), (f) => ({ heel: away(f.heel), ball: away(f.ball), tip: away(f.tip) }))) }, plans, env, fps, list.length);
+    expect(r.unmeasured).toContainEqual(expect.stringMatching(/\.L: outside the set's floor in frames 0–/));
+    expect(r.penetration.n).toBe(0);
+    expect(r.pass).toBe(false);
   });
 
   it('fails a foot that slides 1 mm per frame (drift, IK error and lock loss reported)', () => {
