@@ -36,7 +36,16 @@ function near({ shape: s }: SetObject, x: number, z: number): boolean {
   return Math.hypot(x - cx, z - cz) < r + REACH;
 }
 
-export function furnitureIssues(spec: ProductionSpec, opts: { pins?: readonly string[]; skip?: ReadonlySet<string> } = {}): Issue[] {
+export interface FurnitureIssueOptions {
+  /** the pinned productions (default: LEGACY_LOCOMOTION_PRODUCTIONS) */
+  pins?: readonly string[];
+  /** shots not to look at (they have errors that make them unrenderable) */
+  skip?: ReadonlySet<string>;
+  /** plans that `locomotionIssues` made of this spec, by shot index; a shot without one is planned here */
+  plans?: ReadonlyMap<number, Record<string, CharacterPlan>>;
+}
+
+export function furnitureIssues(spec: ProductionSpec, opts: FurnitureIssueOptions = {}): Issue[] {
   const pins = opts.pins ?? LEGACY_LOCOMOTION_PRODUCTIONS;
   if (locomotionModeFor(spec.id, pins) === 'legacy') return [];
   const out: Issue[] = [];
@@ -46,7 +55,7 @@ export function furnitureIssues(spec: ProductionSpec, opts: { pins?: readonly st
     if (opts.skip?.has(shot.id) || !shot.characters.length || !objects) return;
     let plans: Record<string, CharacterPlan>;
     try {
-      plans = planShot(spec, i, { pins }).plans;
+      plans = opts.plans?.get(i) ?? planShot(spec, i, { pins }).plans;
     } catch {
       return; // reported by the locomotion rules
     }

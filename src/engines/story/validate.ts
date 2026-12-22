@@ -297,8 +297,11 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
   issues.push(...groundIssues(spec));
   // locomotion 2.0.0: every shot that is otherwise renderable is planned as rendering plans it (notes are for reports)
   const blocked = new Set(issues.filter((i) => i.severity === 'error').map((i) => i.shot ?? '*'));
-  if (!blocked.has('*')) issues.push(...locomotionIssues(spec, { skip: blocked }).filter((i): i is Issue => i.severity !== 'note'));
-  if (!blocked.has('*')) issues.push(...furnitureIssues(spec, { skip: blocked })); // feet in what stands on the set's floor
+  if (!blocked.has('*')) {
+    const plans = new Map(); // planned once, read by both
+    issues.push(...locomotionIssues(spec, { skip: blocked, plans }).filter((i): i is Issue => i.severity !== 'note'));
+    issues.push(...furnitureIssues(spec, { skip: blocked, plans })); // feet in what stands on the set's floor
+  }
 
   // ---------------------------------------------------------------- look library (src/core/look): references, ARCHIVE protection
   const looks = lookIssues(spec.id, spec.look, spec.shots);
