@@ -11,7 +11,8 @@
  *
  * Pure: imports the character engine and src/core only. Not imported by the render runtime (the bundle is unchanged).
  */
-import { hash16, type GateRecord } from '../../core/generation/artifact.js';
+import { hashOf } from '../../core/canonical.js';
+import type { GateRecord } from '../../core/generation/artifact.js';
 import type { LocomotionLabel } from '../../core/locomotion-pin.js';
 import type { CharacterDef } from './characters.js';
 import { identityHash } from './identity.js';
@@ -113,7 +114,7 @@ export function rigIssues(bones: Iterable<string>): RigIssue[] {
 }
 
 /** Hash of the required bone list (recorded with each rig check, so a changed requirement is visible in a record). */
-export const rigRequirementHash = (): string => hash16(PRODUCTION_RIG_BONES);
+export const rigRequirementHash = (): string => hashOf('stable-strict', PRODUCTION_RIG_BONES, 16);
 
 /**
  * The configuration key of a cast member: what the production renderers draw for it, nothing else. It changes exactly
@@ -122,7 +123,7 @@ export const rigRequirementHash = (): string => hash16(PRODUCTION_RIG_BONES);
  * The renderer-side salts (identity-model asset name, Cycles sources) stay in the shot key and in `renderers`.
  */
 export function characterContractKey(drawn: CharacterDef): string {
-  return hash16({ schema: CHARACTER_PRODUCTION_SCHEMA, identity: identityHash(drawn) });
+  return hashOf('stable-strict', { schema: CHARACTER_PRODUCTION_SCHEMA, identity: identityHash(drawn) }, 16);
 }
 
 /**

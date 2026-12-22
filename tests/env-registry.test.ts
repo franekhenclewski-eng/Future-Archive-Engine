@@ -174,7 +174,7 @@ describe('environment variables: every FAE_* name the code reads is registered (
 
   it('finds the reads of each form in the tree (TypeScript properties, helpers, run-mode names; Python)', () => {
     const at = (name: string) => uses.filter((u) => u.name === name && u.kind === 'read').map((u) => u.at.replace(/:\d+$/, ''));
-    expect(at('FAE_MAKEHUMAN_DIR')).toEqual(expect.arrayContaining(['src/pipeline/makehuman.ts', 'src/engines/cycles/blender/mh.py']));
+    expect(at('FAE_MAKEHUMAN_DIR')).toEqual(expect.arrayContaining(['src/engines/character/system/generation-inputs.ts', 'src/engines/cycles/blender/mh.py']));
     expect(at('FAE_OUTPUT_DIR')).toContain('src/core/paths.ts');
     expect(at('FAE_FFMPEG')).toContain('src/lib/media/ffmpeg.ts');
     expect(at('FAE_MOTION')).toEqual(expect.arrayContaining(['src/engines/motion/modes.ts', 'src/engines/motion/manifest.ts']));

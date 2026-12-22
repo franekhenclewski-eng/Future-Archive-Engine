@@ -472,11 +472,11 @@ measured in it, `validate` and `preflight` run again on that foot.
 - `shot-qc.ts` — shot QC as a production check: hard failures block readiness, declared intentional effects are
   listed (decisions D2, D6; [SHOT_QC.md](SHOT_QC.md)).
 - `body-generation.ts` — runs the body generator in Blender, caches by request hash, generator and Blender
-  version and, since Part VI X9, the provider's script and the Python modules it imports (`source.key` beside
-  `result.json`, `generatorSourceKey`), checks `--repeat` determinism, and writes `report.json` with the C1, C4 and
-  C10 verdicts.
+  version, the provider's script and the Python modules it imports (`source.key` beside `result.json`,
+  `generatorSourceKey`) and the MakeHuman files and add-on version a body is built from (`assets.key`,
+  `bodyAssetsKey`), checks `--repeat` determinism, and writes `report.json` with the C1, C4 and C10 verdicts.
 - `generated-bodies.ts` — in the stage `bodies` and before the identity models: generates each cast member's body that
-  is missing, measures its legs and feet for the locomotion plan and refuses one that fails C1 or C4 ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
+  is missing or was made from something else (the reuse rule of `body-generation.ts`), measures its legs and feet for the locomotion plan and refuses one that fails C1 or C4 ([character-system/GENERATED_BODIES_IN_PRODUCTION.md](character-system/GENERATED_BODIES_IN_PRODUCTION.md)).
 - `run-context.ts` — the run's contracts: `STAGES`, its options, its result and the `RunContext` every stage module
   works on (each stage reads what earlier stages left there and adds its own: `characters` from the render stage,
   `continuity` from QC).

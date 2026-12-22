@@ -30,9 +30,17 @@ import {
 // the shot keys below are read with a fixed locomotion plan: the plan has its own tests, and its hash changes with every
 // change of the planner or of a measured body
 const locomotion = vi.hoisted(() => ({ fixed: false }));
+/** Whether castCharacter leaves the keys of a body's inputs (`+<source key>.<assets key>`) out of the generator it records. */
+const drawn = vi.hoisted(() => ({ withoutInputKeys: false }));
 vi.mock('../src/engines/character/index.js', async (original) => {
   const real = await original<typeof import('../src/engines/character/index.js')>();
-  return { ...real, planShot: ((...a) => (locomotion.fixed ? { version: '2.0.0', mode: 'plan', plans: {}, unresolved: [] } : real.planShot(...a))) as typeof real.planShot };
+  const castCharacter: typeof real.castCharacter = (...a) => {
+    const def = real.castCharacter(...a);
+    const g = def?.cinematic?.generated;
+    if (!g || !drawn.withoutInputKeys) return def;
+    return { ...def, cinematic: { ...def.cinematic!, generated: { ...g, generator: g.generator.replace(/\+.*$/, '') } } };
+  };
+  return { ...real, castCharacter, planShot: ((...a) => (locomotion.fixed ? { version: '2.0.0', mode: 'plan', plans: {}, unresolved: [] } : real.planShot(...a))) as typeof real.planShot };
 });
 
 const GEN_DIR = path.join(paths.root, 'src/engines/character/generation/blender');
@@ -341,13 +349,15 @@ describe('what X9 does not change: testbed-generated-body (values computed at pa
           return [m.id, [generatedBodyRef(m.body!).requestHash, fp.identity, fp.spec, lookApprovalKey(raw, appearance)]];
         }),
     );
+    // the look keys were 8494e3d9b3f0ee37 and 203f2871df87cf54 until appearance 0.5.0: they name the appearance version,
+    // and 0.5.1 changed nothing else in them
     expect(got).toEqual({
-      operator: ['f56baecc404eaba0', '8e02f5d1ef60a52d', '5c707ea94f80a2ee', '8494e3d9b3f0ee37'],
-      security: ['0e1c8e2afb406ad4', '39fff6f2023d0c33', 'a39e36ef23993923', '203f2871df87cf54'],
+      operator: ['f56baecc404eaba0', '8e02f5d1ef60a52d', '5c707ea94f80a2ee', '33c0d015c0f744aa'],
+      security: ['0e1c8e2afb406ad4', '39fff6f2023d0c33', 'a39e36ef23993923', 'b3ce18c8a330a9d2'],
     });
   });
 
-  it('visualShotKey of every shot (fixed runtime hash and locomotion plan, every quality)', () => {
+  it('visualShotKey of every shot (fixed runtime hash and locomotion plan, every quality), the keys of the body inputs aside', () => {
     const keys = () => Object.fromEntries(testbed.shots.map((s) => [s.id, (['draft', 'preview', 'final'] as const).map((q) => visualShotKey(testbed, s.id, 'x9-fixed-runtime', q))]));
     // locomotion 2.0.0 (design D10) added the `loco` entry, the one intended key change since 204d120; without it the
     // keys were S01 b88f6f6fcd07b598 8058d205013b9ad2 8a98fd202de29aae, S02 b9cc926cf233ac98 a2211ad0add9fac5
@@ -361,9 +371,15 @@ describe('what X9 does not change: testbed-generated-body (values computed at pa
     };
     locomotion.fixed = true;
     try {
+      // the drawn character records the keys of the generator's sources and assets, which move the shots that show a
+      // generated body and no other (tests/generated-body-reuse.test.ts); they are the only thing that did
+      const own = keys();
+      expect(testbed.shots.filter((s) => own[s.id]!.every((k, i) => k !== FIXED[s.id]![i])).map((s) => s.id)).toEqual(['S02', 'S03']);
+      drawn.withoutInputKeys = true;
       expect(keys()).toEqual(FIXED);
     } finally {
       locomotion.fixed = false;
+      drawn.withoutInputKeys = false;
     }
     // the plan is part of every key
     for (const [id, own] of Object.entries(keys())) expect(own.filter((k, i) => k === FIXED[id][i])).toEqual([]);

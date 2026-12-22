@@ -386,6 +386,8 @@ export interface DirLockOptions {
   pollMs?: number;
   /** how long it waits at most before failing with the holder named (ms) */
   maxWaitMs?: number;
+  /** ends the wait (withDirLock): the abort reason is thrown and the lock is not taken; `run` hears of it by itself */
+  signal?: AbortSignal;
   /**
    * hears that the run waits, for a holder that has not ended: once for the first such holder it reads, and once before
    * that for a lock it cannot read (undefined)
@@ -423,6 +425,7 @@ export async function withDirLock<T>(dir: string, run: (owner: DirLockOwner) => 
   /** what onWait has heard: nothing yet, a lock it could not read, or a holder */
   let told: 'nothing' | 'unreadable' | 'holder' = 'nothing';
   for (;;) {
+    opts.signal?.throwIfAborted();
     if (createWhole(file, file, me)) {
       ours.add(me.token);
       break;
@@ -483,7 +486,7 @@ export function tryDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, 
  * fails with a DirLockTimeoutError naming the holder. A lock this thread already holds is never taken here (it waits,
  * then fails): the holder cannot release it while this thread blocks.
  */
-export function withDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Omit<DirLockOptions, 'onWait'> = {}): T {
+export function withDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Omit<DirLockOptions, 'onWait' | 'signal'> = {}): T {
   const pollMs = opts.pollMs ?? 20;
   const maxWaitMs = opts.maxWaitMs ?? 2_000;
   const elapsed = elapsedSince();
@@ -501,7 +504,7 @@ export function withDirLockSync<T>(dir: string, run: (owner: DirLockOwner) => T,
  * (default 30 s), then failing with a DirLockTimeoutError naming the holder. For short synchronous work under a lock
  * (a record update): the lock is held only within one synchronous call.
  */
-export async function withDirLockShort<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Omit<DirLockOptions, 'onWait'> = {}): Promise<T> {
+export async function withDirLockShort<T>(dir: string, run: (owner: DirLockOwner) => T, opts: Omit<DirLockOptions, 'onWait' | 'signal'> = {}): Promise<T> {
   const pollMs = opts.pollMs ?? 20;
   const maxWaitMs = opts.maxWaitMs ?? 30_000;
   const elapsed = elapsedSince();

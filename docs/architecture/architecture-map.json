@@ -469,7 +469,8 @@
       "from": "engines/character",
       "to": "core/generation",
       "kinds": [
-        "value"
+        "value",
+        "type"
       ]
     },
     {

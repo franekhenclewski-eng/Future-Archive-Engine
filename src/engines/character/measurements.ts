@@ -14,6 +14,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { paths } from '../../core/paths.js';
 import { PROPORTIONS } from './body-geometry.js';
+import { generatedBlendFile } from './cast.js';
 import { characters, type CharacterDef } from './characters.js';
 import { DEG } from './gait/frame.js';
 import type { FootGeometry, MeasuredLeg } from './gait/index.js';
@@ -128,7 +129,7 @@ function recordIn(def: CharacterDef, file: MeasurementsFile): Measured | undefin
 
 /** The file a generated body is measured into when a production prepares it (src/pipeline/generated-bodies.ts). */
 export function bodyMeasurementsFile(blend: string): string {
-  return path.join(path.dirname(path.resolve(paths.root, blend)), path.basename(MEASUREMENTS_FILE));
+  return path.join(path.dirname(generatedBlendFile(blend)), path.basename(MEASUREMENTS_FILE));
 }
 
 /** The record beside a generated body. A file that cannot be read is no measurement: the next run measures it again. */

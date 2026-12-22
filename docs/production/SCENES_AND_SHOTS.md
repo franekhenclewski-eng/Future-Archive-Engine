@@ -56,10 +56,9 @@ the validation-only engines that would (the job model has no simulation kind, `J
 
 `planJson(plan)` is the plan as JSON (two-space indent, trailing newline). It is byte-identical for one spec: the values
 copied from the spec are written with sorted keys, so the key order of the spec file does not matter. Paths are relative
-to the project's output folder (`<output>/<id>`), never absolute, so the JSON holds no machine path. One value follows
-the output folder: the `identity` of a cast member with a generated body (`cast[].body`) is the hash the scene contract
-records, and that hash includes where the body file lies under the output folder (`cinematic.generated.blend`), so it,
-and the `planKey` over it, change with `FAE_OUTPUT_DIR`. The scene keys leave that location out.
+to the project's output folder (`<output>/<id>`), never absolute, so the JSON holds no machine path. No key follows
+`FAE_OUTPUT_DIR`. The `identity` of a cast member with a generated body (`cast[].body`), and with it the scene keys and
+the `planKey`, follows the generator's sources and asset files: a body made from other files is another body.
 
 Every value is a `Planned` record: `{ value, source, from, reason?, note? }`.
 
@@ -133,13 +132,13 @@ settings equal `QUALITY`, the Cycles render size equals `renderSize(profileFor(â
 
 | Key | Covers | Changes when |
 |---|---|---|
-| `sceneKey` | the scene's environment (template, params, set version); per shot, its visual fields (the shot without `NON_VISUAL_SHOT_FIELDS`: beat, description, narration, audio, overlays, story, transition), its index in the film (the runtime seed follows it) and the frames it renders (`renderFrames`: a dissolve or dip adds a rendered handle); each cast member it shows as drawn (character id, the drawn character without the location of a generated body file, body and appearance files); the production's look, contact model, size, fps and seed | a visual edit of one of its shots (a transition only through the handle it renders), of a cast member it shows, or of a production-wide visual setting; a shot's move to another place in the film; never a narration, caption, overlay, audio, description, beat or cast-role edit, and never the output folder |
+| `sceneKey` | the scene's environment (template, params, set version); per shot, its visual fields (the shot without `NON_VISUAL_SHOT_FIELDS`: beat, description, narration, audio, overlays, story, transition), its index in the film (the runtime seed follows it) and the frames it renders (`renderFrames`: a dissolve or dip adds a rendered handle); each cast member it shows as drawn (character id, the drawn character, body and appearance files); the production's look, contact model, size, fps and seed | a visual edit of one of its shots (a transition only through the handle it renders), of a cast member it shows, or of a production-wide visual setting; a shot's move to another place in the film; never a narration, caption, overlay, audio, description, beat or cast-role edit, and never the output folder |
 | `planKey` | the whole plan: spec hash, quality, backends, every scene, sequence and shot entry | any of those |
 | `specHash` | the whole spec (`scriptHash`) | any edit |
 
 The scene key is a configuration record, not a render-cache key: shot caching stays `visualShotKey`
-(`src/pipeline/cache.ts`), which also covers the runtime bundle and the tier. Both keys use the hash the spec hash uses
-(`hashJson`, 16 hex of SHA-256).
+(`src/pipeline/cache.ts`), which also covers the runtime bundle and the tier. Both keys are 16 hex of SHA-256 over the
+strict canonical encoding ([ADR-049](adr/ADR-049-canonical-hashing.md)): a number that is not finite throws.
 
 ## Limitations, stated
 

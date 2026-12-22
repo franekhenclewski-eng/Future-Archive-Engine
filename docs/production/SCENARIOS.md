@@ -284,8 +284,9 @@ the built rigs: researcher (library) 1.66 m, shoulder half-width 0.161 m, reach 
 0.227 m, 0.749 m against the library operator's 0.210 m and 0.736 m (+8 % shoulders, +1.8 % reach); security
 generated 1.84 m, 0.222 m, 0.751 m against 0.216 m and 0.756 m. Drawn identity hashes: operator `13965862acf4c922`,
 security `67bb19d60bad06e2`. In this run only the operator's body fails C10 against its reference (reported, not
-refused). A generated body's identity hash depends on the output directory (the same claim as W24 in
-[../architecture/CROSS_STAGE_WEAKNESSES.md](../architecture/CROSS_STAGE_WEAKNESSES.md)).
+refused). At the commit of this run a generated body's identity hash depended on the output directory; it no longer does
+(W24 in [../architecture/CROSS_STAGE_WEAKNESSES.md](../architecture/CROSS_STAGE_WEAKNESSES.md)), so both hashes above
+belong to this record only.
 
 ## 9. R4: motion reference, seated still, tablet grip (scenarios B, D)
 

@@ -12,7 +12,18 @@ import { Logger } from '../src/core/logger.js';
 import { paths } from '../src/core/paths.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
-import { castCharacter, footstepEvents, loadMeasurements, planInputs, planShot, sampleAt, staleMeasurements, type CharacterDef, type ShotPlans } from '../src/engines/character/index.js';
+import {
+  castCharacter,
+  footstepEvents,
+  generatedBodyRef,
+  loadMeasurements,
+  planInputs,
+  planShot,
+  sampleAt,
+  staleMeasurements,
+  type CharacterDef,
+  type ShotPlans,
+} from '../src/engines/character/index.js';
 import { planCacheStats, PLANS_KEPT } from '../src/engines/character/locomotion-shot.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { shotFootsteps } from '../src/engines/audio/footsteps.js';
@@ -263,7 +274,7 @@ describe('the record of the build that is drawn is the one the plan stands on', 
     expect(foot()).toMatchObject({ source: 'estimated', ankle: committed.metres.foot!.ankleSole });
     expect(said(spec)).toContainEqual(expect.stringMatching(/^cast "operator": .* \(measured on another build of the character than the one that is drawn\): a run makes and measures the body/));
 
-    const beside = path.join(path.dirname(path.resolve(paths.root, g.blend)), 'measurements.json');
+    const beside = path.join(generatedBodyRef(spec.cast.find((m) => m.id === 'operator')!.body!).dir, 'measurements.json');
     fs.mkdirSync(path.dirname(beside), { recursive: true });
     const fresh = structuredClone(committed);
     fresh.asset = identityAssetName(def);

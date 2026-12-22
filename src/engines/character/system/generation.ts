@@ -34,6 +34,8 @@ export interface BodyProvider {
   licence: string;
   /** environment for the Blender process (`~` = the home directory) */
   env?: Record<string, string>;
+  /** the Blender add-on the script runs: the `env` variable naming the extensions directory, and its manifest in there */
+  addonManifest?: readonly [variable: string, file: string];
 }
 
 export const BODY_PROVIDERS: Record<string, BodyProvider> = {
@@ -58,6 +60,7 @@ export const BODY_PROVIDERS: Record<string, BodyProvider> = {
     capabilities: ['macro'],
     licence: 'FAE adapter code; MPFB 2.0.18 add-on GPL-3.0-or-later, installed outside the repository (scripts/setup-mpfb.sh), never committed',
     env: { BLENDER_USER_EXTENSIONS: '~/.cache/fae/blender-extensions' },
+    addonManifest: ['BLENDER_USER_EXTENSIONS', 'user_default/mpfb/blender_manifest.toml'],
   },
 };
 

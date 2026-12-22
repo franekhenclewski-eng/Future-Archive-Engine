@@ -880,13 +880,16 @@ describe('render stage on the job graph', () => {
     }
   });
 
-  it('prepares the characters in one call, with the plan, the shots of the run and the registry; records it in the run', async () => {
-    const { ctx } = scratchRun({ workers: 1, only: ['S01', 'S02'] });
+  it('prepares the characters in one call, with the plan, the shots of the run, the registry and the abort signal; records it in the run', async () => {
+    const { ctx } = scratchRun({ workers: 1, only: ['S01', 'S02'] }, new AbortController().signal);
     const calls: CharacterPreparationOptions[] = [];
     const w = world({ backends: (spec) => Object.fromEntries(spec.shots.map((s) => [s.id, s.id === 'S02' ? CYCLES : ({ backend: 'threejs' } as ShotBackend)])) });
     await renderStage(ctx, { ...w.deps, prepareCharacters: (spec, o) => (calls.push(o), prepareCharacters(spec, o)) });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ quality: 'draft', only: ['S01', 'S02'], backends: ctx.backends });
+    // with the run's abort signal, so a cancelled run stops the Blender that generates a body or builds a model
+    expect(calls[0].signal).toBeInstanceOf(AbortSignal);
+    expect(calls[0].signal).toBe(ctx.signal);
     // the registry decides which backend draws the shared identity models (Three.js does, Cycles builds its own)
     expect([calls[0].drawsModels!('S01'), calls[0].drawsModels!('S02')]).toEqual([true, false]);
     expect(ctx.characters?.record).toMatchObject({ schema: CHARACTER_PREPARATION_SCHEMA, project: ID, quality: 'draft', backends: 'plan', shots: ['S01', 'S02'], refusals: [] });

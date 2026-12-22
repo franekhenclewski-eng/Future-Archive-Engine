@@ -10,6 +10,7 @@
  * ~6 MB per identity and is never committed (docs/ASSET_STRATEGY.md); the measurements are, as
  * src/engines/character/measurements.json (`fae characters measure`).
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { outputTail, paths } from '../../core/paths.js';
@@ -59,16 +60,19 @@ export function recordFromModel(dir: string): void {
   fs.renameSync(`${file}.partial-${process.pid}`, file);
 }
 
-/** Build the asset with Blender unless it exists. Written to a temporary directory and renamed when complete. */
-export async function ensureIdentityAsset(def: CharacterDef, blender: string, log?: Logger): Promise<IdentityAsset> {
+/**
+ * Build the asset with Blender unless it exists. Written to a temporary directory and renamed when complete. `signal`
+ * stops the Blender that builds it: the temporary directory is removed and the abort reason is thrown. Two runs that
+ * need the same asset may build it at once: each build has its own directory, and the asset finished first stays.
+ */
+export async function ensureIdentityAsset(def: CharacterDef, blender: string, log?: Logger, signal?: AbortSignal): Promise<IdentityAsset> {
   if (!def.cinematic) throw new Error(`${def.id} has no cinematic identity`);
   const a = identityAsset(def);
   if (identityAssetReady(a)) {
     recordFromModel(a.dir);
     return a;
   }
-  const tmp = `${a.dir}.partial-${process.pid}`;
-  fs.rmSync(tmp, { recursive: true, force: true });
+  const tmp = `${a.dir}.partial-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   const t0 = Date.now();
   log?.info('building identity asset', { identity: def.id, asset: a.name });
   // a generated body is not in identities.json: the record goes with the call (the shot adapter does the same)
@@ -81,14 +85,15 @@ export async function ensureIdentityAsset(def: CharacterDef, blender: string, lo
   }
   const run = await runBlender(blender, path.join(PY_DIR, 'identity_asset.py'), args, {
     onLine: (l) => /^(Traceback|Error)/.test(l) && log?.warn('blender', { line: l.slice(0, 300) }),
+    signal,
   });
   if (run.code !== 0 || !fs.existsSync(path.join(tmp, 'model.glb'))) {
     fs.rmSync(tmp, { recursive: true, force: true });
+    if (run.aborted) signal!.throwIfAborted();
     throw new Error(`identity asset ${def.id}: blender exit ${run.code}: ${outputTail(run.lines.slice(-10).join(' | '), 1200, ' | ')}`);
   }
   recordFromModel(tmp);
-  fs.rmSync(a.dir, { recursive: true, force: true });
-  fs.renameSync(tmp, a.dir);
+  publish(tmp, a);
   log?.info('identity asset built', { identity: def.id, seconds: Math.round((Date.now() - t0) / 1000), bytes: fs.statSync(a.glb).size });
   // keep the asset just built even if the sources changed during the build (its name was fixed when it started;
   // recomputing it here once deleted the model this very run was about to serve)
@@ -104,10 +109,24 @@ export function pruneSuperseded(def: CharacterDef, keep: string, root = IDENTITY
   return pruned;
 }
 
+/** Move a finished build to its place. A complete asset there (another run built it meanwhile) stays: a shot may read it. */
+function publish(built: string, a: IdentityAsset): void {
+  try {
+    fs.renameSync(built, a.dir); // fails when files are there
+  } catch {
+    if (identityAssetReady(a)) {
+      fs.rmSync(built, { recursive: true, force: true });
+      return;
+    }
+    fs.rmSync(a.dir, { recursive: true, force: true });
+    fs.renameSync(built, a.dir);
+  }
+}
+
 /**
  * Complete assets of the same identity that the current definition and builder no longer produce (~6 MB each).
  * They are a rebuildable cache, never an approved output; a shot rendered from one keeps its own cache key.
- * Partial builds (`.partial-<pid>`) are left to their process.
+ * Partial builds (`.partial-<pid>-<random>`) are left to their process.
  */
 export function staleIdentityAssets(def: CharacterDef, root = IDENTITY_ASSET_ROOT(), current = identityAssetName(def)): string[] {
   if (!fs.existsSync(root)) return [];

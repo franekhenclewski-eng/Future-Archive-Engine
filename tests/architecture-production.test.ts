@@ -17,6 +17,9 @@
  * 3. Python edges. Blender scripts reach other engines' folders through sys.path and module names, which the TypeScript
  *    architecture test (tests/architecture.test.ts) cannot see. Every such edge, with the modules it carries, is
  *    declared in PYTHON_EDGES.
+ * 4. Content keys. A new key uses the encoding ADR-049 prescribes, `hashOf('stable-strict', …)`. The modules in
+ *    RECORDED_KEYS had keys in one of the two lenient encodings before that rule and must keep their bytes; no other
+ *    module calls those encodings (W19).
  *
  * The engine-specific word checks stay where they are (tests/physics-garment-pipeline.test.ts,
  * tests/deformation-engine.test.ts, tests/character-detail-boundary.test.ts); this file is the general rule.
@@ -467,6 +470,36 @@ function pythonViolations(found: PyEdge[], declared: Record<string, { modules: s
 
 /* ------------------------------------------------------------------------------------------------------- tests */
 
+/* -------------------------------------------------------------------------------------------------- 4. content keys */
+
+/** The modules whose recorded keys (or their one definition) are in a lenient encoding (ADR-049, "Which encoding a new key uses"). */
+const RECORDED_KEYS = [
+  'src/core/generation/artifact.ts',
+  'src/core/look/index.ts',
+  'src/engines/character/look-approval.ts',
+  'src/engines/character/system/appearance.ts',
+  'src/engines/character/system/asset-registry.ts',
+  'src/engines/character/system/fingerprint.ts',
+  'src/engines/character/system/grasp.ts',
+  'src/engines/character/system/variants.ts',
+  'src/engines/render/host/render-shot.ts',
+  'src/engines/render/profiles.ts',
+  'src/pipeline/cache.ts',
+  'src/pipeline/production.ts',
+  'src/pipeline/reference-library.ts',
+  'src/pipeline/render-backends/threejs.ts',
+];
+
+/** Modules outside `recorded` that call a lenient encoding (hashJson, hash16, hashOf of 'sorted' or 'stable'), and rows that no longer hold. */
+function lenientKeyViolations(files: Source[], recorded: readonly string[]): string[] {
+  const calls = (text: string) => /^(?!\s*(?:\/?\*|\/\/)).*(?:\b(?:hashJson|hash16)\(|\bhashOf\(\s*'(?:sorted|stable)')/m.test(text);
+  const lenient = files.filter((f) => calls(f.text)).map((f) => f.file);
+  return [
+    ...lenient.filter((f) => !recorded.includes(f)).map((f) => `${f} makes a key in a lenient encoding: use hashOf('stable-strict', …) (ADR-049)`),
+    ...recorded.filter((f) => !lenient.includes(f)).map((f) => `${f} makes no key in a lenient encoding any more: remove it from RECORDED_KEYS`),
+  ];
+}
+
 describe('architecture: what a production reaches', () => {
   const g = sourceGraph();
   const entries = productionEntries();
@@ -517,6 +550,10 @@ describe('architecture: what a production reaches', () => {
     expect(edges.length).toBeGreaterThan(0);
     expect(pythonViolations(edges, PYTHON_EDGES)).toEqual([]);
   });
+
+  it('a content key made since ADR-049 is in the strict canonical encoding (W19)', () => {
+    expect(lenientKeyViolations(sourceFiles('src', ['.ts']), RECORDED_KEYS)).toEqual([]);
+  });
 });
 
 describe('architecture guards: negative controls (synthetic trees)', () => {
@@ -565,6 +602,21 @@ describe('architecture guards: negative controls (synthetic trees)', () => {
     expect(closureViolations(otherTarget, [N(ENTRY)], ENGINES_X, declared)).toHaveLength(1);
     const otherFile = tree({ [ENTRY]: [edge('src/pipeline/other.ts')], 'src/pipeline/other.ts': [edge('src/engines/alpha/index.ts', { dynamic: true })] });
     expect(closureViolations(otherFile, [N(ENTRY)], ENGINES_X, declared)).toHaveLength(1);
+  });
+
+  it('a new key in a lenient encoding fails, a comment about one does not, and a stale row fails (W19)', () => {
+    const src = (name: string, text: string): Source => ({ file: `src/${name}.ts`, text });
+    const files = [
+      src('recorded', "export const k = (v: unknown) => hashOf('sorted', v, 16);"),
+      src('strict', "/** not `hash16(v)` */\nexport const k = hashOf('stable-strict', v, 16);\n// hashJson(v)"),
+      src('a', 'const k = {\n  key: hashJson(body),\n};'),
+      src('b', "const k = hashOf(\n  'stable',\n  v);"),
+    ];
+    expect(lenientKeyViolations(files, ['src/recorded.ts', 'src/strict.ts'])).toEqual([
+      "src/a.ts makes a key in a lenient encoding: use hashOf('stable-strict', …) (ADR-049)",
+      "src/b.ts makes a key in a lenient encoding: use hashOf('stable-strict', …) (ADR-049)",
+      'src/strict.ts makes no key in a lenient encoding any more: remove it from RECORDED_KEYS',
+    ]);
   });
 
   it('the old preflight import (preflight → appearance) fails the harness rule (the W3 repair)', () => {

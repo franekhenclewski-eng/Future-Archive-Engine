@@ -49,6 +49,7 @@ import {
 import { ENGINES } from '../src/pipeline/engines.js';
 import type { EngineManifest } from '../src/core/engine.js';
 import { clone, loadArchive001 } from './helpers.js';
+import { writeGeneratedBody } from './helpers/generated-body.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 const testbed = (id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(REPO, 'testbeds', id, 'project.json'), 'utf8')));
@@ -84,6 +85,8 @@ beforeEach(() => {
   out = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-char-prep-'));
   makehuman = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-char-mh-'));
   vi.stubEnv('FAE_OUTPUT_DIR', out);
+  // the bodies here are placeholders: no Blender of this machine may be started to measure one
+  vi.stubEnv('FAE_BLENDER', path.join(out, 'no-such-blender'));
   vi.stubEnv('FAE_MAKEHUMAN_DIR', makehuman);
 });
 afterEach(() => {
@@ -98,10 +101,9 @@ function writeSkeleton(drop: string[] = []) {
   fs.writeFileSync(path.join(makehuman, 'default.mhskel'), JSON.stringify({ name: 'fixture', bones }));
 }
 
-/** A generated body as the generator leaves it: report.json (gates, geometry hash) and, unless `blend` is false, body.blend. */
+/** A generated body as the generator leaves it, with these gates and geometry hash (after writeSkeleton: the skeleton is one of the files it is built from). */
 function writeBody(spec: string, o: { c1?: boolean; c4?: boolean; c10?: boolean; blend?: boolean; geometryHash?: string } = {}) {
   const ref = generatedBodyRef(spec);
-  fs.mkdirSync(ref.dir, { recursive: true });
   const gate = (pass: boolean) => ({ pass, checks: [] });
   const report = {
     c1: gate(o.c1 ?? true),
@@ -110,9 +112,7 @@ function writeBody(spec: string, o: { c1?: boolean; c4?: boolean; c10?: boolean;
     result: { geometryHash: o.geometryHash ?? `geo-${ref.requestHash}` },
     artifact: { domain: 'character-body', id: ref.id, version: '1.5.0' },
   };
-  fs.writeFileSync(path.join(ref.dir, 'report.json'), JSON.stringify(report));
-  if (o.blend ?? true) fs.writeFileSync(ref.blend, 'blend placeholder');
-  return ref;
+  return writeGeneratedBody(spec, report, { blend: o.blend });
 }
 
 const contractOf = (p: CharacterPreparation, cast: string) => p.contracts.find((c) => c.identity.cast === cast)!;
@@ -220,9 +220,9 @@ describe('character production contract: states needs-generation → ready → r
   });
 
   it('prepareCharacters with ready bodies and identity models off: contracts ready, nothing built, stand-ins recorded, nothing thrown', async () => {
+    writeSkeleton();
     writeBody(OPERATOR_BODY);
     writeBody(SECURITY_BODY);
-    writeSkeleton();
     const before = filesUnder(out);
     const p = await prepareCharacters(testbed('testbed-generated-body'), OFF);
     expect(filesUnder(out)).toEqual(before);
@@ -253,9 +253,9 @@ describe('character production contract: states needs-generation → ready → r
   });
 
   it('with the backend plan given: a Cycles shot draws the cinematic build and needs the rig; no stand-in for it', async () => {
+    writeSkeleton();
     writeBody(OPERATOR_BODY);
     writeBody(SECURITY_BODY);
-    writeSkeleton();
     const p = await prepareCharacters(testbed('testbed-generated-body'), { ...OFF, backends: { shots: { S01: { backend: 'cycles' }, S02: { backend: 'threejs' }, S03: { backend: 'threejs' } } } });
     expect(p.record.backends).toBe('plan');
     expect(contractOf(p, 'researcher').usedBy).toEqual([{ shot: 'S01', backend: 'cycles', representation: 'cinematic-build' }]);
@@ -387,9 +387,9 @@ describe('character production: refusals name the cast member, the field and the
 
   for (const c of CASES)
     it(`${c.name}: refused by inspection, thrown by preparation before anything is built`, async () => {
+      if (!c.setup || c.field !== 'rig') writeSkeleton();
       writeBody(OPERATOR_BODY);
       writeBody(SECURITY_BODY);
-      if (!c.setup || c.field !== 'rig') writeSkeleton();
       c.setup?.();
       const opts = { ...OFF, ...(c.approvals ? { approvals: c.approvals() } : {}) };
       const spec = c.spec();
@@ -514,9 +514,9 @@ describe('character production: multiple configurations', () => {
 
 describe('character production: isolation', () => {
   it('the library, the appearance catalogue and the sockets are byte-equal before and after; returned records are frozen and not shared', async () => {
+    writeSkeleton();
     writeBody(OPERATOR_BODY);
     writeBody(SECURITY_BODY);
-    writeSkeleton();
     const snap = () => JSON.stringify({ characters, APPEARANCE_CATALOG, APPEARANCE_SOCKETS, sockets: cs.SOCKETS, TABLET_GRIPS });
     const before = snap();
     const libraryFrozen = Object.isFrozen(characters['operator-ops11']) || Object.isFrozen(characters['operator-ops11'].outfit.gear);

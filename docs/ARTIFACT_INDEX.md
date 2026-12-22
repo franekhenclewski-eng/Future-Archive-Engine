@@ -70,7 +70,9 @@ immutable (tests/look.test.ts), so a preset's record never goes `stale`.
 
 The appearance record's inputs also carry the two fingerprint layers (`layer:geometry`, `layer:look`;
 docs/character-system/MATERIAL_ARCHITECTURE.md). The index can then tell a recolour, which changes only the look
-layer, from a refit.
+layer, from a refit. Since appearance 0.5.1 the shape, socket and size of an equipment part are in the geometry layer
+(before, they were in neither) and its material presets in the look layer. A record of a dressing with equipment made
+before 0.5.1 therefore has another geometry layer than the same dressing recorded today.
 
 ## What it does not do yet
 

@@ -79,8 +79,9 @@ describe('cast appearance (D7) and look approval (D8)', () => {
   it('wear is part of the key: an approval of the clean look does not count once wear is raised (wear is drawn)', () => {
     const character = JSON.parse(fs.readFileSync(BODY, 'utf8'));
     const clean = lookApprovalKey(character, LOOK as never);
-    // the key of a clean look is the one it had before wear was in the key: no wear and wear 0 are the same look
-    expect(clean).toBe('33c3c2a548549218');
+    // the key of a clean look has no wear in it: no wear and wear 0 are the same look. It was 33c3c2a548549218 until
+    // appearance 0.5.0; the key names the appearance version, and 0.5.1 changed nothing else in it
+    expect(clean).toBe('51d841873d79977b');
     expect(lookApprovalKey(character, { ...LOOK, wear: 0 } as never)).toBe(clean);
     const worn = lookApprovalKey(character, { ...LOOK, wear: 0.5 } as never);
     expect(worn).not.toBe(clean);

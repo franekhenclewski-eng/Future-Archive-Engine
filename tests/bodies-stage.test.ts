@@ -21,12 +21,12 @@ import { validateSpec } from '../src/engines/story/index.js';
 import { loadRecord } from '../src/pipeline/production.js';
 import { runPipeline } from '../src/pipeline/runner.js';
 
-const { calls, measured } = vi.hoisted(() => ({ calls: [] as string[], measured: { write: undefined as undefined | (() => void) } }));
+const { calls, measured } = vi.hoisted(() => ({ calls: [] as string[], measured: { write: undefined as undefined | ((signal?: AbortSignal) => unknown) } }));
 
 vi.mock('../src/lib/media/ffmpeg.js', async (original) => ({ ...(await original<object>()), hasFfmpeg: async () => true }));
 vi.mock('../src/pipeline/generated-bodies.js', async (original) => ({
   ...(await original<object>()),
-  ensureGeneratedBodies: async () => (calls.push('generate and measure'), measured.write?.(), []),
+  ensureGeneratedBodies: async (_spec: unknown, _log: unknown, signal?: AbortSignal) => (calls.push('generate and measure'), await measured.write?.(signal), []),
 }));
 vi.mock('../src/pipeline/stages/preflight.js', async (original) => ({ ...(await original<object>()), preflightStage: async () => void calls.push('preflight'), preflightDetail: () => undefined }));
 vi.mock('../src/pipeline/stages/prepare.js', async (original) => {
@@ -85,7 +85,8 @@ afterEach(() => {
 });
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-const run = (opts: { stopAfter?: 'validate' | 'preflight' | 'render' } = {}) => runPipeline(ID, { quality: 'draft', stopAfter: 'render', log: new Logger('bodies', { quiet: true }), ...opts });
+const run = (opts: { stopAfter?: 'validate' | 'preflight' | 'render'; signal?: AbortSignal } = {}) =>
+  runPipeline(ID, { quality: 'draft', stopAfter: 'render', log: new Logger('bodies', { quiet: true }), ...opts });
 const stages = () => loadRecord(ID).history.at(-1)!.stages;
 
 describe('the first run of a generated body that no committed spec names', () => {
@@ -134,6 +135,20 @@ describe('the first run of a generated body that no committed spec names', () =>
     expect((await run()).status).toBe('stopped');
     expect(calls).not.toContain('generate and measure');
     expect(Object.keys(stages())).toEqual(['validate', 'script-approval', 'preflight', 'runtime', 'framing', 'render']);
+  });
+
+  it('a run stopped while the body is made stops the generation too, and draws nothing', async () => {
+    film(1.2);
+    const stop = new AbortController();
+    let heard = false;
+    measured.write = (signal) => {
+      stop.abort(new Error('stopped by the test'));
+      heard = signal?.aborted ?? false;
+      signal?.throwIfAborted();
+    };
+    expect((await run({ signal: stop.signal })).status).toBe('interrupted');
+    expect(heard, 'the generation did not hear of it').toBe(true);
+    expect(calls).toEqual(['validate', 'preflight', 'generate and measure']);
   });
 
   it('a body that cannot be measured (no Blender) keeps the estimate: nothing is repeated, and the figure is the procedural one', async () => {

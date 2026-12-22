@@ -41,11 +41,11 @@ export function measuredCharacters(specs = specsWithBodies()): CharacterDef[] {
   return [...seen.values()];
 }
 
-/** Measure characters on their identity assets (Blender builds the missing ones, one at a time). */
-export async function measure(defs: readonly CharacterDef[], blender: string, log?: Logger): Promise<MeasurementsFile> {
+/** Measure characters on their identity assets (Blender builds the missing ones, one at a time; `signal` stops it). */
+export async function measure(defs: readonly CharacterDef[], blender: string, log?: Logger, signal?: AbortSignal): Promise<MeasurementsFile> {
   const out = { $comment: COMMENT, schema: 1, pose: '', characters: {} as Record<string, unknown>, generated: {} as Record<string, unknown> };
   for (const def of defs) {
-    const asset = await ensureIdentityAsset(def, blender, log);
+    const asset = await ensureIdentityAsset(def, blender, log, signal);
     const doc = JSON.parse(fs.readFileSync(asset.measurements, 'utf8'));
     if (doc.identityHash !== identityHash(def)) throw new Error(`${asset.measurements}: identity hash ${doc.identityHash}, expected ${identityHash(def)}`);
     out.pose = doc.referencePose;

@@ -37,7 +37,7 @@ contract is in it (the tests check that the library's colours, names and descrip
 | Section | What it holds | Where the referenced data lives |
 |---|---|---|
 | `identity` | cast id, library character id, `identityHash` of the drawn definition, `character@<engine version>` | `src/engines/character/characters.ts`, `src/engines/character/cast.ts` (`castCharacter`) |
-| `body` | Three.js: the procedural library body. Cinematic: `none` (Three.js only), `makehuman-macro` (library build) or `generated` with the spec path, request hash, generator (`mh-skeletal@1.5.0`), state on disk (`ready`, `to-generate`, `unreadable`: the spec or the generator's report cannot be read; the request only when the spec can be), geometry hash and artefact id when the report exists | `src/pipeline/generated-bodies.ts` (`inspectGeneratedBody`), the body's `report.json` |
+| `body` | Three.js: the procedural library body. Cinematic: `none` (Three.js only), `makehuman-macro` (library build) or `generated` with the spec path, request hash, generator (`mh-skeletal@1.5.0`), state on disk (`ready`: the generator's reuse rule accepts the body, `to-generate`, `unreadable`: the spec or the report of an accepted body cannot be read; the request only when the spec can be), geometry hash and artefact id when it is ready | `src/pipeline/generated-bodies.ts` (`inspectGeneratedBody`), the body's `report.json` |
 | `rig` | Three.js: the procedural runtime rig. Cinematic: the skeleton source (`makehuman:default.mhskel`) and its hash, the requirement (72 bones, hash of the list) and the check: `pass`, `fail`, `not-checked` (skeleton not installed) or `not-needed` (no Blender build for this member in this run) | [Rig compatibility](#rig-compatibility) |
 | `animation` | the clips the run's shots give the member, the Cycles blockers per shot, the motion engine reference | `src/engines/cycles/contract.ts` (`cyclesBlockers`) |
 | `deformation` | `renderer-native` skinning, no correctives; the deformation engine reference | `src/engines/deformation/` (validation only) |
@@ -80,15 +80,21 @@ the render stage, which finds them ready and builds the identity models.
 
 `prepareCharacters` keeps the render stage's order: the cast checks, the rig check, the gates of every generated
 body that is ready and a generation report that cannot be read first (a refusal stops the run before anything is built), then `ensureGeneratedBodies` when a cast
-member has a body, then `prepareIdentityModels` when a shot of the run is drawn by Three.js. A ready body whose report
-fails C1 or C4 is final (`ensureGeneratedBodies` would not regenerate it), so it is refused at once; with the render
-stage's order alone, the bodies of the cast members before it would be generated first. A failing report without
-`body.blend` is left to `ensureGeneratedBodies`, which regenerates it, as today, and its refusal becomes a
-`cast[].body` refusal. Any failure that is not a refusal (no Blender, a crashed generation) is passed on unchanged.
+member has a body, then `prepareIdentityModels` when a shot of the run is drawn by Three.js. A body is ready when the
+generator would use it again (the same request, generator version, Blender, generator sources and asset files:
+[GENERATED_BODIES_IN_PRODUCTION.md](../character-system/GENERATED_BODIES_IN_PRODUCTION.md), step 3). A ready body whose
+report fails C1 or C4 is final (`ensureGeneratedBodies` would not regenerate it), so it is refused at once; with the
+render stage's order alone, the bodies of the cast members before it would be generated first. The report of any other
+body is not read: it belongs to a body the run makes again, and a refusal of the new one becomes a `cast[].body`
+refusal. Two runs that need the same body take turns: one generates it, the other waits and uses it. An abort of the
+run ends that wait or stops the Blender of either step, and the abort reason is thrown. Any failure that is not a refusal
+(no Blender, a crashed generation) is passed on unchanged.
 
-`inspectCharacters` does not probe Blender: with identity models on it names the model a run would use and says
-whether it is built (`modelReady`); a run without a usable Blender would then stand the member in procedurally, and
-the preparation record says so.
+`inspectCharacters` generates and builds nothing. For a generated body on disk the reuse rule compares the Blender it was
+made with: an explicit one (`FAE_BLENDER`, `cycles.blender`) is started with `--version` for each such body (1.7 s
+measured), the pinned one is known without a start. It does not look for a Blender that could build an identity model:
+with identity models on it names the model a run would use and says whether it is built (`modelReady`); a run without a
+usable Blender would then stand the member in procedurally, and the preparation record says so.
 
 ## Refusals
 
@@ -144,15 +150,13 @@ not passed); a skeleton that lacks a required bone, or cannot be read, is a refu
 ## Keys
 
 The contract key is a hash of the schema and the `identityHash` of the drawn definition (`castCharacter`): the library
-entry, its cinematic build, the generated body request. It changes exactly when the character part of `visualShotKey`
+entry, its cinematic build, the generated body's request and the keys of the generator's sources and asset files. It changes exactly when the character part of `visualShotKey`
 (`src/pipeline/cache.ts`) changes, since both hash the same definition; the tests hold "contract key differs ⇔ shot key
 differs" over a set of variants. The renderer-side salts (the identity model name, the Cycles adapter sources) stay in
 the shot key and in `renderers`. An appearance is not in the key: it is refused and never drawn.
 
-The drawn definition names the generated body's `body.blend` by its path: relative to the checkout for an output
-directory inside it (the default `output/`), absolute otherwise. A run whose `FAE_OUTPUT_DIR` lies outside the
-checkout therefore has other shot keys and contract keys than one inside it, for the same body; this is today's shot
-key behaviour, which the contract key follows.
+The drawn definition names the generated body's `body.blend` as `output/_characters/…` wherever `FAE_OUTPUT_DIR` puts
+the output directory, so the contract keys and the shot keys do not depend on it.
 
 The character-detail switch (`FAE_CHARACTER_DETAIL=validation`) changes no contract and no key.
 

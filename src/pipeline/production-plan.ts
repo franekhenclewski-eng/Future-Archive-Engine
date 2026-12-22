@@ -26,7 +26,7 @@ import path from 'node:path';
 import type { PointRef, ProductionSpec, ShotSpec } from '../core/schema.js';
 import { QC_DECLARABLE_CHECKS } from '../core/schema.js';
 import { buildTimeline, type TimelineShot } from '../core/timeline.js';
-import { sortedJson } from '../core/canonical.js';
+import { hashOf, sortedJson } from '../core/canonical.js';
 import { lensGrammar } from '../core/style.js';
 import { locomotionLabel, type LocomotionLabel } from '../core/locomotion-pin.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
@@ -39,7 +39,7 @@ import { NOT_AUTOMATED, VIDEO_CHECKS } from '../engines/qc/index.js';
 import { backendChecks, cyclesCandidates } from './backends.js';
 import { NON_VISUAL_SHOT_FIELDS } from './cache.js';
 import { BRIEF_COVERAGE, PREFLIGHT_CHECKS } from './preflight.js';
-import { hashJson, scriptHash } from './production.js';
+import { scriptHash } from './production.js';
 import { frameModeOf, threeFramesDir } from './shot-render.js';
 import { finalFileOf } from './stages/compose.js';
 import { shotFile } from './state.js';
@@ -298,17 +298,8 @@ function drawnCharacter(spec: ProductionSpec, shot: string, field: string, castI
   }
 }
 
-/**
- * A drawn character without the place of its generated body file: that file lies under the output folder
- * (cinematic.generated.blend), so the same spec planned with another FAE_OUTPUT_DIR would otherwise give another scene
- * key. Its content is still covered (the body request hash and the generator).
- */
-function portableCharacter(def: CharacterDef): unknown {
-  const generated = def.cinematic?.generated;
-  if (!generated) return def;
-  const { blend: _location, ...content } = generated;
-  return { ...def, cinematic: { ...def.cinematic, generated: content } };
-}
+/** The plan's content keys (`sceneKey`, `planKey`), in the encoding of a new key (ADR-049). */
+const contentKey = (v: unknown): string => hashOf('stable-strict', v, 16);
 
 /** Shot ids are the plan's keys: two shots with one id would be filed under one scene and sequence. */
 function requireUniqueIds(spec: ProductionSpec): void {
@@ -360,13 +351,13 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
     const n = (perTemplate.get(template) ?? 0) + 1;
     perTemplate.set(template, n);
     const cast = [...new Set(shots.flatMap((s) => s.characters.map((c) => c.cast)))];
-    // each cast member as drawn: the library character (a generated body changes it, its file location does not), the
-    // body and appearance files
+    // each cast member as drawn: the library character (a generated body changes it; what it records of that body does
+    // not depend on where the output folder is), the body and appearance files
     const members = cast.map((id) => {
       const where = shots.find((s) => s.characters.some((c) => c.cast === id))!.id;
       const def = drawnCharacter(spec, where, 'characters.cast', id);
       const m = spec.cast.find((x) => x.id === id)!;
-      return { id, character: m.character, drawn: portableCharacter(def), body: m.body ?? null, appearance: m.appearance ?? null };
+      return { id, character: m.character, drawn: def, body: m.body ?? null, appearance: m.appearance ?? null };
     });
     const looks = shots.flatMap((s) => Object.values(shotLook(spec, s)?.refs ?? {}).filter((r): r is string => typeof r === 'string'));
     const environment = { template, params: sortedCopy(shots[0].environment.params), version: env.version };
@@ -374,7 +365,7 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
     // seed follows it) and the frames each renders (a transition's handle is rendered), the cast they show and the
     // production's visual settings (look, contact model, size and fps, seed). Not a render-cache key: visualShotKey
     // stays that.
-    const sceneKey = hashJson({
+    const sceneKey = contentKey({
       v: 2,
       environment,
       shots: shots.map((s) => {
@@ -581,12 +572,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
       return {
         cast: c.cast,
         character: member.character,
-        identity: planned(
-          identityHash(def),
-          'derived',
-          'identityHash(castCharacter) (src/engines/character)',
-          member.body ? { note: 'with a generated body this hash includes where the body file lies under the output folder, as the scene contract records it; the scene key leaves that out' } : {},
-        ),
+        identity: planned(identityHash(def), 'derived', 'identityHash(castCharacter) (src/engines/character)'),
         body: member.body ? planned(member.body, 'spec', `cast[${c.cast}].body`) : none('spec', `cast[${c.cast}].body`, 'no generated body: the library body'),
         appearance: member.appearance ? planned(member.appearance, 'spec', `cast[${c.cast}].appearance`) : none('spec', `cast[${c.cast}].appearance`, 'no production appearance'),
         at: sortedCopy(c.at),
@@ -789,7 +775,7 @@ export function productionPlan(spec: ProductionSpec, opts: PlanOptions): Product
     sequences,
     shots,
   };
-  return deepFreeze({ ...body, planKey: hashJson(body) });
+  return deepFreeze({ ...body, planKey: contentKey(body) });
 }
 
 /** The plan as JSON text (two-space indent, trailing newline): byte-identical for one spec. */

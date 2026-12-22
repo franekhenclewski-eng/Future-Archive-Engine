@@ -183,8 +183,7 @@ is the hardware, the approval for paid infrastructure and, for Omniverse, the US
 4. The production plan (`src/pipeline/production-plan.ts`, printed by `fae production-plan`) names the source of a
    Cycles shot's kept-frame folder as the Cycles backend (`src/pipeline/render-backends/cycles.ts`) instead of
    `renderOneShot`, because the work folder is now set there. For a shot that Cycles would draw, that text and so the
-   printed `planKey` change; nothing stores `planKey`, and it already follows `FAE_OUTPUT_DIR`
-   (docs/production/SCENES_AND_SHOTS.md).
+   printed `planKey` change; nothing stores `planKey` (docs/production/SCENES_AND_SHOTS.md).
 5. `renderOneShot` fails a shot (a `PermanentError`) when the backend's result names another file than `request.outFile`.
    Both backends return the shot file (tested through the stage with a third backend).
 6. The render stage hands its registry (`RenderStageDeps.backends`) to `planBackends`. With the default dependencies

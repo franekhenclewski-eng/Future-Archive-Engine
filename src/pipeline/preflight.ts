@@ -900,14 +900,16 @@ export async function preflight(
             detail: `cannot be generated: the MakeHuman CC0 assets the generator reads are missing in ${assets.dir} (${assets.missing.join(', ')})`,
             remedy: 'scripts/fetch-makehuman.sh (fetches them into assets/cache/makehuman), or FAE_MAKEHUMAN_DIR=<a directory that has them>',
           });
-        else
+        else {
+          const again = r.because && r.because !== 'no earlier result' ? `: ${r.because}` : '';
           add({
             id: 'characters.bodies',
             area: 'characters',
             severity: 'info',
             subject: m.id,
-            detail: 'will be generated and measured in stage bodies (Blender role generation), then the spec is checked again on its measured foot',
+            detail: `will be generated and measured in stage bodies (Blender role generation), then the spec is checked again on its measured foot${again}`,
           });
+        }
       } else if (r.c10Fails) add({ id: 'characters.bodies', area: 'characters', severity: 'warn', subject: m.id, detail: 'C10 fails against its reference (reported, not refused)' });
       else add({ id: 'characters.bodies', area: 'characters', severity: 'info', subject: m.id, detail: 'generated; C1 and C4 pass' });
     }

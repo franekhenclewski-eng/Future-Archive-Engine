@@ -162,6 +162,8 @@ export interface CharacterPreparationOptions {
   env?: NodeJS.ProcessEnv;
   /** look approvals (config/characters/look-approvals.json when absent) */
   approvals?: LookApprovals;
+  /** the run's abort signal: it stops the Blender that generates a body or builds a model, and its reason is thrown */
+  signal?: AbortSignal;
 }
 
 export interface PreparationRecord {
@@ -583,7 +585,7 @@ export async function prepareCharacters(spec: ProductionSpec, opts: CharacterPre
   // the render stage's order: generated bodies first (a body the gates refuse stops the run), then the identity models
   if (spec.cast.some((m) => m.body))
     try {
-      await ensureGeneratedBodies(spec, log);
+      await ensureGeneratedBodies(spec, log, opts.signal);
     } catch (e) {
       // ensureGeneratedBodies' own refusal of a regenerated body becomes a refusal; any other failure is passed on
       const failing = [...inspectBodies(spec)].flatMap(([cast, b]) =>
@@ -594,7 +596,7 @@ export async function prepareCharacters(spec: ProductionSpec, opts: CharacterPre
       if (failing.length) throw new CharacterPreparationError(spec.id, failing);
       throw e;
     }
-  const { models, skipped } = run.needModels ? await prepareIdentityModels(spec, log, run.env) : { models: {}, skipped: {} };
+  const { models, skipped } = run.needModels ? await prepareIdentityModels(spec, log, run.env, opts.signal) : { models: {}, skipped: {} };
   const prep = preparation(spec, opts, run, { mode: 'prepare', bodies: inspectBodies(spec), models, skipped, bodiesReady: true });
   if (prep.record.refusals.length) throw new CharacterPreparationError(spec.id, prep.record.refusals);
   return prep;

@@ -13,15 +13,21 @@ import { parseProductionSpec } from '../src/core/schema.js';
 import { castCharacter, cinematicFootSource, generatedBodyRef, identityHash, loadMeasurements } from '../src/engines/character/index.js';
 import { identityAsset, identityAssetName } from '../src/engines/cycles/index.js';
 import { ensureGeneratedBodies } from '../src/pipeline/generated-bodies.js';
+import { writeGeneratedBody } from './helpers/generated-body.js';
 
-// the front of the knee is read from the model: a placeholder has none
-const { KNEE } = vi.hoisted(() => ({
-  KNEE: [
-    [0, 0.06],
-    [0.1, 0.05],
-  ] as Array<[number, number]>,
-}));
+// the front of the knee and the soles are read from the model: a placeholder has none
+const { KNEE, SOLES } = vi.hoisted(() => {
+  const boot = { heel: Array(2).fill([0.02, 0, -0.07]), foot: Array(4).fill([0.02, 0, 0.1]), toe: Array(4).fill([0.02, 0, 0.18]) } as Record<string, Array<[number, number, number]>>;
+  return {
+    KNEE: [
+      [0, 0.06],
+      [0.1, 0.05],
+    ] as Array<[number, number]>,
+    SOLES: { sole: { L: boot, R: boot }, kneeOut: { L: 1, R: 2 } },
+  };
+});
 vi.mock('../src/engines/cycles/identity-knee.js', () => ({ identityKnee: () => KNEE }));
+vi.mock('../src/engines/cycles/identity-sole.js', () => ({ identitySole: () => SOLES }));
 
 const raw = JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-generated-body', 'project.json'), 'utf8'));
 let out: string;
@@ -41,10 +47,7 @@ beforeEach(() => {
   for (const m of s.cast) delete m.body;
   s.cast.find((m: { id: string }) => m.id === 'operator').body = file;
   spec = parseProductionSpec(s);
-  const ref = generatedBodyRef(file);
-  fs.mkdirSync(ref.dir, { recursive: true });
-  fs.writeFileSync(ref.blend, 'BLENDER placeholder');
-  fs.writeFileSync(path.join(ref.dir, 'report.json'), JSON.stringify({ c1: { pass: true }, c4: { pass: true } }));
+  writeGeneratedBody(file, { c1: { pass: true }, c4: { pass: true } });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -84,7 +87,7 @@ describe('measuring a generated body', () => {
     buildAsset(0.111);
     expect(await prepare()).toEqual([]);
     expect(ankleOf(file())).toBe(0.111);
-    expect(loadMeasurements(file()).generated[key()]).toMatchObject({ asset: identityAssetName(def()), metres: { knee: KNEE } });
+    expect(loadMeasurements(file()).generated[key()]).toMatchObject({ asset: identityAssetName(def()), metres: { knee: KNEE, ...SOLES } });
     expect(cinematicFootSource(def())).toBe('measured');
   });
 

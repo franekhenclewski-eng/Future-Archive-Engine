@@ -48,11 +48,28 @@ describe('equipment in the appearance spec (0.4.x)', () => {
     expect(r.equipment![0]!.visor!.preset).toBe(VISOR_DEFAULT_PRESET);
     expect(r.equipment![1]!.visor).toBeUndefined();
     expect(r.requestHash).not.toBe(plain.requestHash);
-    // the equipment's presets are dependencies of the appearance record; its look layer moves, its geometry layer not
+    // the equipment's presets are dependencies of the appearance record; parts added move both layers
     expect(appearanceMaterials(r).map((m) => `${m.id}@${m.version}`)).toEqual(expect.arrayContaining([EQUIPMENT_DEFAULT_PRESET, VISOR_DEFAULT_PRESET, 'polymer-glossy@1.0.0']));
     const items = { male_worksuit01: { geometryHash: 'g' } } as never;
-    expect(appearanceLayers(r, { items }).geometry).toBe(appearanceLayers(plain, { items }).geometry);
+    expect(appearanceLayers(r, { items }).geometry).not.toBe(appearanceLayers(plain, { items }).geometry);
     expect(appearanceLayers(r, { items }).look).not.toBe(appearanceLayers(plain, { items }).look);
+  });
+
+  it('a part of another shape, size or socket is another geometry with the same look; another preset is the reverse', () => {
+    const result = { items: { male_worksuit01: { geometryHash: 'g' } } } as never;
+    const layers = (change: object, i = 1) => appearanceLayers(appearanceRequest({ id: 'x', items: ITEMS, equipment: KIT.map((e, k) => (k === i ? { ...e, ...change } : e)) }, BODY), result);
+    const kit = layers({});
+    for (const change of [{ shape: 'cylinder' }, { size: [0.07, 0.11, 0.035] }, { socket: 'belt-right' }]) {
+      expect(layers(change).geometry, JSON.stringify(change)).not.toBe(kit.geometry);
+      expect(layers(change).look, JSON.stringify(change)).toBe(kit.look);
+    }
+    for (const [change, i] of [
+      [{ preset: EQUIPMENT_DEFAULT_PRESET }, 1],
+      [{ preset: 'polymer-glossy@1.0.0' }, 0],
+    ] as const) {
+      expect(layers(change, i).geometry, JSON.stringify(change)).toBe(kit.geometry);
+      expect(layers(change, i).look, JSON.stringify(change)).not.toBe(kit.look);
+    }
   });
 
   it('checks the presentation pose too', () => {

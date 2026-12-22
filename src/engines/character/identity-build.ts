@@ -62,12 +62,9 @@ export function identityAssetBase(def: CharacterDef): string {
 }
 
 /**
- * The name of the character's build. The place of a generated body's file is left out of the identity in it: that file
- * lies under the output folder (cinematic.generated.blend), and the same body in another output folder is the same build.
- * The committed measurements name the build they were taken from, whatever folder it was in.
+ * The name of the character's build. A generated body is in it by its request and by the sources and assets it was made
+ * from, never by the output folder it lies in (cast.ts), so the committed measurements name one build on every machine.
  */
 export function identityAssetName(def: CharacterDef, sourceHash = identitySourceHash()): string {
-  const g = def.cinematic?.generated;
-  const placeless = g ? { ...def, cinematic: { ...def.cinematic!, generated: { ...g, blend: '' } } } : def;
-  return `${identityAssetBase(def)}-${identityHash(placeless)}-${sourceHash}`;
+  return `${identityAssetBase(def)}-${identityHash(def)}-${sourceHash}`;
 }

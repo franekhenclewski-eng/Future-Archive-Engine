@@ -26,7 +26,7 @@ export async function bodiesStage(ctx: RunContext, prepare: typeof prepareCharac
   const feet = () => Object.fromEntries(bodies.map((id) => [id, cinematicFootSource(castCharacter(spec, id)!)]));
   const before = feet();
   // the bodies alone: the identity models are built in the render stage, for the shots that draw them
-  await prepare(spec, { quality: opts.quality, only: opts.only, log, drawsModels: () => false });
+  await prepare(spec, { quality: opts.quality, only: opts.only, log, drawsModels: () => false, signal: ctx.signal });
   const after = feet();
   const measured = bodies.filter((id) => before[id] !== 'measured' && after[id] === 'measured');
   if (measured.length) log.info('the feet of generated bodies are measured: the spec and the preflight are checked again on them', { cast: measured });
