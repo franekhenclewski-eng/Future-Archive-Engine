@@ -74,7 +74,6 @@ export interface RetitleResult {
   moved: string[];
 }
 
-/** The catalogue files a production may have: beside its record, and in its output directory (a protected production). */
 /** The production that the last run in an output directory was of (its state.json); undefined when nothing tells. */
 function ranFor(outputDir: string): unknown {
   try {
@@ -84,6 +83,7 @@ function ranFor(outputDir: string): unknown {
   }
 }
 
+/** The catalogue files a production may have: beside its record, and in its output directory (a protected production). */
 const cataloguesOf = (dir: string, outputDir: string) => [path.join(dir, 'catalogue.json'), path.join(outputDir, 'catalogue.local.json')].filter((f) => fs.existsSync(f));
 
 /**

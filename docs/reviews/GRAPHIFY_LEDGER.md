@@ -204,26 +204,26 @@ reviews the changed files of one pull request: no figure here describes the whol
 
 | Measure | Value |
 |---|---|
-| Reviews recorded | 66; coverage complete 11, partial 27, unknown 28; status completed 50, unfinished 16 |
+| Reviews recorded | 67; coverage complete 11, partial 28, unknown 28; status completed 51, unfinished 16 |
 | Pull requests with no review recorded | 2, 8, 9, 10 |
-| Findings as Graphify counted them | 250 = 234 in rows + 16 repeats whose row is elsewhere in the same pull request |
-| Rows | 213 (5 of them hold 26 findings whose text is lost) |
-| Distinct claims | 166: 115 real defects, 45 false claims, 6 unconfirmed |
-| Decided claims that held | 115 of 160 (72 %) |
-| Claims by state | DETECTED 6, TRIAGED 2, FIXED 24, VERIFIED 81, ACCEPTED_RISK 8, FALSE_POSITIVE 45 |
-| Rows by state | DETECTED 6, TRIAGED 2, FIXED 28, VERIFIED 88, ACCEPTED_RISK 8, FALSE_POSITIVE 81 |
+| Findings as Graphify counted them | 251 = 235 in rows + 16 repeats whose row is elsewhere in the same pull request |
+| Rows | 214 (5 of them hold 26 findings whose text is lost) |
+| Distinct claims | 167: 116 real defects, 45 false claims, 6 unconfirmed |
+| Decided claims that held | 116 of 161 (72 %) |
+| Claims by state | DETECTED 6, TRIAGED 2, FIXED 25, VERIFIED 81, ACCEPTED_RISK 8, FALSE_POSITIVE 45 |
+| Rows by state | DETECTED 6, TRIAGED 2, FIXED 29, VERIFIED 88, ACCEPTED_RISK 8, FALSE_POSITIVE 81 |
 | Open | 8 claims, 8 rows, 29 findings as Graphify counted them |
-| New in pull request 23 | 5 claims (5 rows) |
+| New in pull request 23 | 6 claims (6 rows) |
 | Reopened | 0 rows now; 0 rows ever recorded a recurrence |
 | Verified fixes | 81 claims; rows: 76 by a regression test found at HEAD (pull requests 1–17, no recorded pre-fix run), 12 by a State note naming the commit the test fails at, 0 by a later complete review |
-| Fixed, not verified | 14 claims, and 10 cleanup claims with no test that fails before the cleanup |
+| Fixed, not verified | 14 claims, and 11 cleanup claims with no test that fails before the cleanup |
 | False positives | 45 claims (81 rows) |
 | Repeat rows, not counted again | 47 |
 | Rows linked to another row, by relation | RECURRING 0, UNRESOLVED_REPEAT 10, STALE_OR_DUPLICATE_REPORT 31, SIMILAR_DIFFERENT_CAUSE 5 |
 | Awaiting reproduction | 6 rows holding 27 findings |
-| Files inspected, where a review gives both counts | 1096 of 5560 (20 %) in 40 reviews |
+| Files inspected, where a review gives both counts | 1130 of 5594 (20 %) in 41 reviews |
 | Outstanding high-risk (P0, P1) | open 1, accepted 1; open with unknown severity 7 |
-| Evidence of rows | test 120, test-missing 0, test-file 29, typecheck 4, probe 26, none 34 |
+| Evidence of rows | test 120, test-missing 0, test-file 29, typecheck 4, probe 26, none 35 |
 
 - Open high-risk: R8-P1-production-447.
 - Accepted risks: P23-2, P14-2, P14-1, P13-2, P13-1, P12-2, P12-1, P11-1.
@@ -276,6 +276,26 @@ with it.
 
 Stage III Part VI (global stage 4), close-out batch 1: records and versions, media and Blender processes, light rigs that
 stay inside the room, the skinning functions of the deformation engine written again, and the CI package installs.
+
+### Review 3 of `bbf1064`
+
+Reviewed SHA `bbf106461258a59c3d103fe976dba70306353f14`, requested in our comment 7966033048 on 2026-12-22 at 20:12 UTC
+and complete at 20:19 UTC. No inline review; summary review 6463440591, rewritten for this commit (its `commit_id` still
+names `e67657f`): "Nothing blocking", 4/5, one optional nit; check run 157997400449 ("Graphify", success): 4/5, "Looks
+safe to merge", high impact. Graphify reported 1 finding (1 cleanup suggestion). It looked for new problems only in what
+was pushed since `94140eb`: 34 of 34 changed files inspected, 55 changed files that were unchanged since then not
+reviewed again, 69 non-source files not reviewed. Tests were not run by Graphify. Its formal verification tried 3 changed functions and
+proved none: two could not be compared, and for `ffmpegNeeds` it found an input with another answer than before, which is
+the change this pull request makes on purpose (a missing ProRes encoder leaves out the master instead of refusing the
+film; `tests/preflight.test.ts`). CI on this head passed in both runs.
+
+Coverage: status completed; scope incremental since `94140eb`; changed 34; inspected 34; not inspected 0; non-source 69; complete no; findings 1 (1 cleanup suggestion); re-checked unknown; not re-checked unknown; re-raised none; source check run 157997400449, summary review 6463440591.
+
+Severity: P23-6 cleanup.
+
+| ID | Where | Finding (own words) | Classification | Evidence | Thread | Resolved |
+|---|---|---|---|---|---|---|
+| P23-6 | `src/pipeline/identity.ts`:77, `ranFor` | Two doc comments stand above `ranFor`; the first one describes `cataloguesOf`, which has none | STILL_OPEN (cleanup) | It holds: `b88d723` put `ranFor` between the comment and its function. Only a comment is misplaced and nothing behaves differently, so no test can fail on it. Fixed in `6678a9e`: the comment stands on `cataloguesOf` again | summary only | n/a |
 
 ### Review 2 of `94140eb`
 
