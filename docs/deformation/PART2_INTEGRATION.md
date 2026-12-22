@@ -201,6 +201,31 @@ it; the Part IV brief forbids both ("Do not optimize H1 by simply reducing the c
 Part II's garment engine"). The threshold stays 2 %. Status: a pre-existing Part II failure, made worse by the
 correction (2.07 → 2.42 %), less than in Part III (2.90 %).
 
+### Skinning 2.0.0 (Part VI, global stage 4)
+
+Part VI wrote the skinning functions again ([ADR-016](adr/ADR-016-skinning.md), amendment); positions move by at most
+0.023 mm. The gate was run again with the same five dressed exports, the same rules and the same default stack. Record:
+`docs/deformation/benchmarks/part2-gate-skinning2.json`. The control run (`--correctives none`) equals
+`part2-identity.json` byte for byte.
+
+| C5 value (limit 0.02) | registry | skinning 1.0.0 | skinning 2.0.0 |
+| --- | --- | --- | --- |
+| checks passing | 89 of 91 | 90 of 91 | 89 of 91 |
+| e2e-02 `sit`, inner layer through outer layer | 0.0207 | 0.0242 (fails) | 0.0231 (fails) |
+| e2e-02 `present`, inner layer through outer layer | 0.0077 | 0.0053 | 0.0065 |
+| e2e-03 `reach`, collar poke-through | 0.0225 | 0.0169 (passes) | **0.0225 (fails)** |
+| e2e-03 `walk` poke-through | 0.0112 | 0.0056 | 0 |
+
+The other 87 checks are equal; no check that passed in the registry fails; G07 and G13 pass in 35 of 35 poses, and no
+garment QC check that passed in the registry stops passing.
+
+**The `reach` collar never passed safely.** The check counts vertices: 3 of 178 pass, 4 of 178 fail. The bone positions
+of the pose were moved at random by up to 0.001 mm per coordinate, 12 times, and the gate run on each (a session
+script, not a command of the engine): with skinning 1.0.0 the check fails in 11 of the 12 runs, with 2.0.0 in 11 of 12
+as well. The pass recorded in Part IV was one of the few passing cases, and the check is counted as failing from here
+on. The e2e-02 `sit` check fails in every such run, 8 for each version (0.0237 to 0.0254 with 1.0.0, 0.0231 to 0.0254
+with 2.0.0).
+
 ### Foot anchoring re-run (I5)
 
 Part III did not re-run the foot anchoring, arguing only that the correction on the feet is 0.00 mm. Part IV re-ran it

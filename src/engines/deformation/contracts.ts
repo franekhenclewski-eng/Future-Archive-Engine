@@ -36,7 +36,7 @@ export const CorrectiveSpecSchema = z.object({
 export type CorrectiveSpec = z.infer<typeof CorrectiveSpecSchema>;
 
 export const DeformationConfigSchema = z.object({
-  /** skinning the correctives were made for and run on; 'dual-quaternion' reproduces Blender's "preserve volume" */
+  /** skinning the correctives were made for and run on; 'dual-quaternion' is within 0.023 mm of Blender's "preserve volume" */
   skinning: z.enum(SKINNING_MODES).default('dual-quaternion'),
   /** per-vertex DQS weight for 'hybrid' (1 = DQS), by body part; unspecified parts use `hybridDefault` */
   hybridByPart: z.record(z.string(), z.number().min(0).max(1)).default({}),

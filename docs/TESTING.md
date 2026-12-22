@@ -211,12 +211,12 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
 A vitest filter matches file names as substrings, so an area command can also pick a file of another area. The
 counts are what `npx vitest list --filesOnly <filters>` listed for each command when the table was last updated
 (Stage III Part VI (global stage 4), WP11, which added `tests/scenario-g-recovery.test.ts`; package X19 then added
-`tests/cycles-contract-scope.test.ts`): 250 files in all. All files: `npm test`.
+`tests/cycles-contract-scope.test.ts`, and skinning 2.0.0 `tests/deformation-skinning.test.ts`): 251 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|
 | Physics (garment contact, feet, equipment, Rapier, Jolt) | `npx vitest run physics` | 9 |
-| Deformation (skinning, correctives, contact) | `npx vitest run deformation` | 9 |
+| Deformation (skinning, correctives, contact) | `npx vitest run deformation` | 10 |
 | Motion (rig, locomotion, blending, QC, reference scenario) | `npx vitest run motion` | 7 |
 | Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 17 |
 | Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 31 |

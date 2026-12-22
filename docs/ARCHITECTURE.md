@@ -260,7 +260,7 @@ See [physics/BODY_GARMENT_COLLISION.md](physics/BODY_GARMENT_COLLISION.md).
 Stage III Parts III–IV, opt-in: no production stage calls it, its run modes default to `disabled`, and production use is
 refused ([deformation/FEATURE_FLAGS.md](deformation/FEATURE_FLAGS.md)). Production skinning is unchanged.
 
-- `skinning.ts` (LBS, Blender's preserve-volume DQS with its scale path, hybrid), `math.ts`, `fk.ts` (forward
+- `skinning.ts` (LBS, DQS in two phases: stretch, then rigid motion; hybrid), `math.ts`, `fk.ts` (forward
   kinematics in Blender's convention), `topology.ts`, `tri-intersect.ts` (exact triangle–triangle test).
 - `rig-export.ts` reads rig exports written by `blender/rig_tool.py export` (Blender, read-only on the character);
   `rig_tool.py measure` measures engine positions with the generator's unchanged C10 function.

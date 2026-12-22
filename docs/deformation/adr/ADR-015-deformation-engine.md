@@ -43,7 +43,9 @@ Alternative 3.
 ## Evidence
 
 - The engine's dual quaternion skinning reproduces Blender's within 0.01 mm in every pose
-  (`tests/deformation-c10.test.ts`, skipped in CI where no rig export exists).
+  (`tests/deformation-c10.test.ts`, skipped in CI where no rig export exists). Measured with skinning 1.0.0; with 2.0.0
+  it holds on 14 of the 16 rig exports, and the other two are at 0.0121 and 0.0227 mm
+  ([ADR-016](ADR-016-skinning.md), amendment).
 - The physics engine is untouched: the Part II gate with zero correction reproduces every committed garment
   fingerprint and state hash ([PART2_INTEGRATION.md](../PART2_INTEGRATION.md)).
 
