@@ -19,7 +19,7 @@
 import { DEG, clamp, fwd, leftOf, originAboutPivot, pitchPoint, worldOf } from './frame.js';
 import { headingAt, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, PLAN_WALK, actionWeight } from './params.js';
-import { envAt, hipJoints, kneeHeight, kneeOf, standingHeight } from './pelvis.js';
+import { envAt, hipJoints, kneeOf, standingHeight } from './pelvis.js';
 import { TURN_ROLL, TURN_TOE_OFF, holdFeet, stand } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, other, riseFrom, type Builder } from './steps.js';
 import type { Drawer, FootGeometry, Footprint, PlanInput, ReasonCode, Side, V3 } from './types.js';
@@ -185,11 +185,10 @@ function kneelPrint(b: Builder, input: PlanInput, pos: V3, yaw: number, full: nu
   const pitch = Math.min(...DRAWER_LIST.map((d) => input.drawers[d].foot.toeLimit));
   const [oz, oy] = originAboutPivot(foot.mtp, -pitch);
   const [az, ay] = pitchPoint(0, foot.ankle, -pitch);
-  const knee = kneeHeight(leg, H);
-  const rise = standingHeight(input.drawers.procedural, b.hw) - envAt(input.acting, 'drop', full) - knee;
+  const rise = standingHeight(input.drawers.procedural, b.hw) - envAt(input.acting, 'drop', full) - leg.knee;
   // the thigh from the hip down to the knee on the floor (a little forward), the shin from there back and up to the ankle
   const thigh = Math.sqrt(Math.max(0, leg.thigh ** 2 - rise ** 2));
-  const shin = Math.sqrt(Math.max(0, leg.shin ** 2 - (oy + ay - knee) ** 2));
+  const shin = Math.sqrt(Math.max(0, leg.shin ** 2 - (oy + ay - leg.knee) ** 2));
   return { print: behind(b, REAR, pos, yaw, KNEEL_BACK * H - thigh + shin + oz + az), pitch };
 }
 
@@ -272,7 +271,7 @@ function kneel(s: Standing, h: Posture, end: number): void {
   s.held(end);
   const { print, pitch } = kneelPrint(b, input, pos, headingAt(pieces, Math.min(full + 0.5, rise)), full);
   step(b, REAR, print, lift, land, 'kneel', 'kneel-transition', pitch);
-  b.kneels.push({ side: REAR, full, back: KNEEL_BACK * input.body.height, weight: (x) => actionWeight(h.action, x) });
+  b.kneels.push({ side: REAR, full, until: Math.max(full, rise), back: KNEEL_BACK * input.body.height, weight: (x) => actionWeight(h.action, x) });
   if (h.t1 > end || end > b.horizon) return;
   const up = rise + TURN_ROLL / 2;
   step(b, REAR, footprintAt(b, REAR, pos, headingAt(pieces, end)), up, up + KNEEL_SWING, 'balance', 'kneel-transition');

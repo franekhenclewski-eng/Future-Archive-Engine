@@ -42,17 +42,12 @@ export async function prepareIdentityModels(spec: ProductionSpec, log: Logger, e
       continue;
     }
     const def = castCharacter(spec, c)!;
-    const ready = identityAsset(def);
-    if (identityAssetReady(ready)) {
-      out.models[c] = ready.name;
-      continue;
-    }
-    if (!found.install) {
+    if (!found.install && !identityAssetReady(identityAsset(def))) {
       out.skipped[c] = 'identity model not built and no usable Blender to build it';
       continue;
     }
     try {
-      out.models[c] = (await ensureIdentityAsset(def, found.install.path, log)).name;
+      out.models[c] = (await ensureIdentityAsset(def, found.install?.path ?? '', log)).name;
     } catch (e) {
       out.skipped[c] = `identity model build failed: ${(e as Error).message.slice(0, 300)}`;
     }

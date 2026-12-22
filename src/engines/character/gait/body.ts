@@ -6,8 +6,8 @@
  * envelope that must never go below the floor). The identity drawer uses measured leg numbers; its foot is the
  * procedural boot scaled to the measured ankle height ('estimated') until the identity asset records its own foot.
  */
-import { BOOT, PROPORTIONS, TOE_JOINT, bootWidth, hipShare, kneeFront } from '../body-geometry.js';
-import { DEG, pitchPoint } from './frame.js';
+import { BOOT, PROPORTIONS, TOE_JOINT, bootWidth, hipShare, kneeOutline, kneelingKnee } from '../body-geometry.js';
+import { DEG, originAboutPivot, pitchPoint } from './frame.js';
 import { PLAN_WALK } from './params.js';
 import type { DrawerGeometry, FootGeometry, GaitBody, LegGeometry } from './types.js';
 
@@ -46,10 +46,15 @@ export interface ProceduralBody {
 }
 
 /**
- * Front of an identity's bent knee, share of its height: the trousers stand 92 to 97 mm in front of the knee joint on the
- * five exported identities (0.049 to 0.057 of the height, the skin 57 to 65 mm). Not measured per identity.
+ * Height of the knee joint of a kneeling identity whose record has no `knee`, share of the body's height: what the five
+ * exported bodies with their knee guards need is 0.058 to 0.061.
  */
-const IDENTITY_KNEE = 0.052;
+const IDENTITY_KNEE = 0.06;
+
+/** Height of the ankle joint over the floor when the foot stands on its toes, the heel as high as they allow (a kneel). */
+export function ankleOnToes(foot: FootGeometry, pitch = foot.toeLimit): number {
+  return originAboutPivot(foot.mtp, -pitch)[1] + pitchPoint(0, foot.ankle, -pitch)[1];
+}
 
 /** The procedural rig's leg and boot (runtime/character.ts buildRig, runtime/outfits.ts shoe), metres. */
 export function proceduralGeometry(b: ProceduralBody): DrawerGeometry {
@@ -57,13 +62,6 @@ export function proceduralGeometry(b: ProceduralBody): DrawerGeometry {
   const P = PROPORTIONS;
   const ankle = P.ankle * H;
   const w = bootWidth(H, b.outfitBase);
-  const leg: LegGeometry = {
-    hipHeight: (P.pelvis + P.hipY) * H,
-    hipHalfWidth: hipShare(b.frame, b.build) * H,
-    thigh: P.thigh * H,
-    shin: P.shin * H,
-    knee: kneeFront(H, b.build, b.outfitBase, b.kneePads),
-  };
   // sole frame: y measured up from the sole plane (the ankle joint is at y = ankle)
   const sole = BOOT.sole;
   const soleRear = (sole.z - sole.d / 2) * H;
@@ -116,6 +114,13 @@ export function proceduralGeometry(b: ProceduralBody): DrawerGeometry {
     envelope: { foot: footPts, toe: toePts },
     source: 'procedural',
   };
+  const leg: LegGeometry = {
+    hipHeight: (P.pelvis + P.hipY) * H,
+    hipHalfWidth: hipShare(b.frame, b.build) * H,
+    thigh: P.thigh * H,
+    shin: P.shin * H,
+    knee: kneelingKnee(kneeOutline(H, b.build, b.outfitBase, b.kneePads), P.shin * H, ankleOnToes(g)),
+  };
   return { leg, foot: g };
 }
 
@@ -144,6 +149,8 @@ export interface MeasuredLeg {
   hipHalfWidth: number;
   /** the identity's own foot (identity asset, rest pose, sole frame): used as it is, 'measured' */
   foot?: Omit<FootGeometry, 'source'>;
+  /** the front of the identity's bent knee with its knee guard, [up along the shin, forward] of the knee joint (m) */
+  knee?: Array<[number, number]>;
 }
 
 /**
@@ -153,12 +160,12 @@ export interface MeasuredLeg {
  */
 export function identityGeometry(procedural: DrawerGeometry, measured: MeasuredLeg | null): DrawerGeometry {
   if (!measured) return { leg: { ...procedural.leg }, foot: { ...procedural.foot, source: 'procedural-fallback' } };
-  return {
-    leg: { hipHeight: measured.hipHeight, hipHalfWidth: measured.hipHalfWidth, thigh: measured.thigh, shin: measured.shin, knee: (IDENTITY_KNEE * procedural.leg.thigh) / PROPORTIONS.thigh },
-    foot: measured.foot
-      ? { ...measured.foot, envelope: { foot: [...measured.foot.envelope.foot], toe: [...measured.foot.envelope.toe] }, source: 'measured' }
-      : scaleFoot(procedural.foot, measured.ankleHeight, 'estimated'),
-  };
+  const { hipHeight, hipHalfWidth, thigh, shin } = measured;
+  const foot: FootGeometry = measured.foot
+    ? { ...measured.foot, envelope: { foot: [...measured.foot.envelope.foot], toe: [...measured.foot.envelope.toe] }, source: 'measured' }
+    : scaleFoot(procedural.foot, measured.ankleHeight, 'estimated');
+  const knee = measured.knee ? kneelingKnee(measured.knee, shin, ankleOnToes(foot)) : (IDENTITY_KNEE * procedural.leg.thigh) / PROPORTIONS.thigh;
+  return { leg: { hipHeight, hipHalfWidth, thigh, shin, knee }, foot };
 }
 
 /** The gait body (one footprint plan for both drawers): leg length from the leg chain the stager uses. */

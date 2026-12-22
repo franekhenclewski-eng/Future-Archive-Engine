@@ -124,7 +124,7 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   if (sat) pelvisIn.seat = { ...sat, hipY: b.seat!.y + HIP_ABOVE_SEAT * body.height };
   for (const w of DRAWERS) {
     const ctx: FootContext = { stances: b.stances, foot: input.drawers[w].foot, pitch: pushOff[w] };
-    const res = buildPelvis(pelvisIn, input.drawers[w], ctx, body.height);
+    const res = buildPelvis(pelvisIn, input.drawers[w], ctx);
     pelvis[w] = res.curve;
     reach[w] = { maxDropFrac: res.maxDrop / body.height, maxPushOff: Math.max(0, ...pushOff[w].toeOff), minMargin: res.minMargin };
     if (res.unreachable.length)

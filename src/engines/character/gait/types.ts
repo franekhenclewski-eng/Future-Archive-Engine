@@ -49,8 +49,8 @@ export interface LegGeometry {
   hipHalfWidth: number;
   thigh: number;
   shin: number;
-  /** the front of the bent knee from the knee joint (m), as drawn: a kneeling knee joint is this high over the floor */
-  knee?: number;
+  /** height of the knee joint over the floor (m) when the drawn knee rests on it, in a kneel on the toes */
+  knee: number;
 }
 
 /** Sole frame of the rest foot, metres; points are [z, y] pairs (x = 0). */

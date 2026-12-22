@@ -3,7 +3,7 @@
  *
  *   output/_assets/identities/<identity>-<identityHash>-<sourceHash>/
  *     model.glb          skinned model (body, costume, helmet) in the reference pose P0, shared material spec
- *     measurements.json  reference measurements taken in P0 (identity_asset.py)
+ *     measurements.json  reference measurements taken in P0 (identity_asset.py) and the bent knee (identity-knee.ts)
  *
  * The directory name is the cache key: a changed definition (identity hash) or a changed builder (source hash of
  * the Python files that shape the character) makes a new asset; nothing is overwritten. The GLB is ~6 MB per
@@ -18,6 +18,7 @@ import type { Logger } from '../../core/logger.js';
 import { identityHash, type CharacterDef } from '../character/index.js';
 import { PY_DIR, runBlender } from './blender.js';
 import { blenderForRole } from './blender-env.js';
+import { identityKnee } from './identity-knee.js';
 
 /** Python sources that change the character's geometry, rig or materials (not the shot adapter). */
 export const IDENTITY_SOURCES = ['identity_asset.py', 'builder.py', 'mh.py', 'costume.py', 'materials.py', 'pose.py', 'acting.py', 'legs.py', 'identities.json'];
@@ -69,11 +70,29 @@ export function identityAssetReady(a: IdentityAsset): boolean {
   return fs.existsSync(a.glb) && fs.existsSync(a.measurements);
 }
 
+/**
+ * Add the front of the bent knee (identity-knee.ts) to an asset's measurements. It is read from the finished model, not
+ * by the builder, so an asset that was built before gets it too, without Blender.
+ */
+function recordKnee(dir: string): void {
+  const file = path.join(dir, 'measurements.json');
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const glb = path.join(dir, 'model.glb');
+  const knee = identityKnee(glb, fs.readFileSync(glb));
+  if (JSON.stringify(doc.measurements.knee) === JSON.stringify(knee)) return;
+  doc.measurements.knee = knee;
+  fs.writeFileSync(`${file}.partial-${process.pid}`, JSON.stringify(doc, null, 2));
+  fs.renameSync(`${file}.partial-${process.pid}`, file);
+}
+
 /** Build the asset with Blender unless it exists. Written to a temporary directory and renamed when complete. */
 export async function ensureIdentityAsset(def: CharacterDef, blender: string, log?: Logger): Promise<IdentityAsset> {
   if (!def.cinematic) throw new Error(`${def.id} has no cinematic identity`);
   const a = identityAsset(def);
-  if (identityAssetReady(a)) return a;
+  if (identityAssetReady(a)) {
+    recordKnee(a.dir);
+    return a;
+  }
   const tmp = `${a.dir}.partial-${process.pid}`;
   fs.rmSync(tmp, { recursive: true, force: true });
   const t0 = Date.now();
@@ -93,6 +112,7 @@ export async function ensureIdentityAsset(def: CharacterDef, blender: string, lo
     fs.rmSync(tmp, { recursive: true, force: true });
     throw new Error(`identity asset ${def.id}: blender exit ${run.code}: ${outputTail(run.lines.slice(-10).join(' | '), 1200, ' | ')}`);
   }
+  recordKnee(tmp);
   fs.rmSync(a.dir, { recursive: true, force: true });
   fs.renameSync(tmp, a.dir);
   log?.info('identity asset built', { identity: def.id, seconds: Math.round((Date.now() - t0) / 1000), bytes: fs.statSync(a.glb).size });

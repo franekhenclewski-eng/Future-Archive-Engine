@@ -63,6 +63,11 @@ export const ReferenceMeasurements = z.object({
   foot: MeasuredFoot.optional(),
   /** the rest-pose leg the Cycles adapter solves on: joint distances, hip height above the sole plane (metres) */
   restLeg: z.object({ hipHeight: z.number().positive(), hipHalfWidth: z.number().positive(), thigh: z.number().positive(), shin: z.number().positive() }).optional(),
+  /**
+   * the front of the bent knee with the suit and the knee guard, [up along the shin, forward] of the knee joint (metres;
+   * cycles identity-knee.ts, read from the finished model): the locomotion plan kneels on it (gait/body.ts)
+   */
+  knee: z.array(SolePoint).min(1).max(24).optional(),
 });
 export type ReferenceMeasurements = z.infer<typeof ReferenceMeasurements>;
 

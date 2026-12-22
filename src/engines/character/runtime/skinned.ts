@@ -28,7 +28,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { JointName } from './clips.js';
 import type { HandRig } from './hand.js';
 import { rotateTo, solveTwoBone } from './ik.js';
-import type { DrawerGeometry, PlanSample } from '../gait/types.js';
+import { kneeOf } from '../gait/pelvis.js';
+import type { DrawerGeometry, PlanSample, V3 } from '../gait/types.js';
 
 export { solveTwoBone };
 
@@ -146,6 +147,12 @@ export class SkinnedIdentity {
   private refRelQ = new Map<THREE.Bone, THREE.Quaternion>();
   /** plan mode: the foot and the toes of each side in the bind pose */
   private readonly bindFoot: Record<'L' | 'R', { foot: BindRest; toes: BindRest[] }>;
+  /**
+   * Plan mode: the lower bones of the thigh and the shin as the bind pose holds them in their parents. P0 stretches the
+   * thigh (each of its two bones hangs straight down), by 3 to 6 mm on the library's identities; the plan and the Cycles
+   * adapter (legs.py) use the thigh of the bind pose, so a leg left in P0 bends its knee up to 9 mm too low in a kneel.
+   */
+  private readonly bindLimb = new Map<THREE.Bone, THREE.Quaternion>();
   private pelvisRest = new THREE.Vector3();
   private ankleOffset: Record<'L' | 'R', THREE.Vector3> = { L: new THREE.Vector3(), R: new THREE.Vector3() };
   private propK?: { group: THREE.Object3D; side: 'L' | 'R'; k: THREE.Matrix4 };
@@ -191,6 +198,11 @@ export class SkinnedIdentity {
     const rootInv = rig.root.getWorldQuaternion(new THREE.Quaternion()).invert();
     for (const b of this.bones) this.refRelQ.set(b, relQuat(b, rootInv));
     this.bindFoot = { L: this.bindOf('L', rootInv), R: this.bindOf('R', rootInv) };
+    for (const name of ['upperleg02.L', 'upperleg02.R', 'lowerleg02.L', 'lowerleg02.R']) {
+      const bone = this.byName.get(name);
+      const [m, parent] = [bone && this.bindMatrix(bone), bone && this.bindMatrix(bone.parent as THREE.Bone)];
+      if (m && parent) this.bindLimb.set(bone!, new THREE.Quaternion().setFromRotationMatrix(parent.invert().multiply(m)));
+    }
     const link = (src: THREE.Object3D, boneName: string) => {
       const bone = this.byName.get(boneName);
       if (!bone) return;
@@ -221,20 +233,22 @@ export class SkinnedIdentity {
     }
   }
 
-  /** The foot and toe bones of one side in the bind pose (glTF inverse bind matrices, relative to the model). */
+  /** A bone's matrix in the bind pose, relative to the model (its glTF inverse bind matrix; undefined: no skin has it). */
+  private bindMatrix(b: THREE.Bone): THREE.Matrix4 | undefined {
+    let m: THREE.Matrix4 | undefined;
+    this.model.traverse((o) => {
+      const { skeleton } = o as THREE.SkinnedMesh;
+      const i = m || !skeleton ? -1 : skeleton.bones.indexOf(b);
+      if (i >= 0) m = skeleton.boneInverses[i].clone().invert();
+    });
+    return m;
+  }
+
+  /** The foot and toe bones of one side in the bind pose. */
   private bindOf(side: 'L' | 'R', rootInv: THREE.Quaternion) {
     const model = relQuat(this.model, rootInv);
-    const bind = (b: THREE.Bone): THREE.Matrix4 | undefined => {
-      let m: THREE.Matrix4 | undefined;
-      this.model.traverse((o) => {
-        const { skeleton } = o as THREE.SkinnedMesh;
-        const i = m || !skeleton ? -1 : skeleton.bones.indexOf(b);
-        if (i >= 0) m = skeleton.boneInverses[i].clone().invert();
-      });
-      return m;
-    };
     const foot = this.byName.get(`foot.${side}`)!;
-    const footM = bind(foot);
+    const footM = this.bindMatrix(foot);
     if (!footM) throw new Error(`identity model: no skin is bound to foot.${side}`);
     const ankle = new THREE.Vector3().setFromMatrixPosition(footM);
     const rest = (bone: THREE.Bone, m: THREE.Matrix4): BindRest => ({
@@ -245,7 +259,7 @@ export class SkinnedIdentity {
     const toes: BindRest[] = [];
     for (const name of TOE_BONES(side)) {
       const toe = this.byName.get(name);
-      const m = toe && bind(toe);
+      const m = toe && this.bindMatrix(toe);
       if (m) toes.push(rest(toe, m));
     }
     return { foot: rest(foot, footM), toes };
@@ -265,7 +279,7 @@ export class SkinnedIdentity {
     rig.root.updateMatrixWorld(true);
     const rootQ = rig.root.getWorldQuaternion(new THREE.Quaternion());
     const rootInv = rootQ.clone().invert();
-    this.rotations(rootInv);
+    this.rotations(rootInv, this.bindLimb);
     // pelvis: the model's hip centre (the two thigh heads) on the identity pelvis of the plan
     const root = this.byName.get('root')!;
     root.position.copy(this.refPos.get(root)!);
@@ -282,7 +296,7 @@ export class SkinnedIdentity {
       const f = sample.feet[side];
       const sole = new THREE.Quaternion(f.sole.quat[0], f.sole.quat[1], f.sole.quat[2], f.sole.quat[3]);
       const target = new THREE.Vector3(f.ankleTarget[0], f.ankleTarget[1], f.ankleTarget[2]);
-      this.twoBone(`upperleg01.${side}`, `lowerleg01.${side}`, `foot.${side}`, target, 1, new THREE.Vector3(0, 0, 1).applyQuaternion(sole).setY(0));
+      this.planLeg(side, f.ankleTarget, new THREE.Vector3(0, 0, 1).applyQuaternion(sole), rootQ);
       // in the bind pose the sole frame is the root frame, so the foot's wanted world rotation is sole · rel(foot, bind)
       const { foot, toes } = this.bindFoot[side];
       const achieved = foot.bone.getWorldPosition(new THREE.Vector3());
@@ -384,12 +398,12 @@ export class SkinnedIdentity {
     this.carryProp();
   }
 
-  /** Every mapped bone takes its driver joint's rotation delta (rel to the root); unmapped bones keep P0. */
-  private rotations(rootInv: THREE.Quaternion) {
+  /** Every mapped bone takes its driver joint's rotation delta (rel to the root); unmapped bones keep P0, or `rest`. */
+  private rotations(rootInv: THREE.Quaternion, rest?: ReadonlyMap<THREE.Bone, THREE.Quaternion>) {
     for (const b of this.bones) {
       const d = this.drives.get(b);
       if (!d) {
-        b.quaternion.copy(this.refLocal.get(b)!);
+        b.quaternion.copy(rest?.get(b) ?? this.refLocal.get(b)!);
         continue;
       }
       const delta = relQuat(d.src, rootInv, new THREE.Quaternion()).multiply(_q2.copy(d.restSrc).invert());
@@ -473,6 +487,25 @@ export class SkinnedIdentity {
     const world = rootQ.clone().multiply(want);
     b.quaternion.copy(b.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world));
     b.updateMatrixWorld(true);
+  }
+
+  /**
+   * One leg of the plan: the knee where the plan has it (kneeOf: bent towards `forward`, the way the foot points), the
+   * ankle on its target. The shin turns about its own axis with the driver's shin, so the front of the knee faces the
+   * way it bends.
+   */
+  private planLeg(side: 'L' | 'R', ankle: V3, forward: THREE.Vector3, rootQ: THREE.Quaternion) {
+    const upper = this.byName.get(`upperleg01.${side}`)!;
+    const mid = this.byName.get(`lowerleg01.${side}`)!;
+    const end = this.byName.get(`foot.${side}`)!;
+    const at = (b: THREE.Bone) => b.getWorldPosition(new THREE.Vector3());
+    const [hip, knee] = [at(upper), at(mid)];
+    const thigh = knee.sub(hip);
+    const to = new THREE.Vector3(...kneeOf([hip.x, hip.y, hip.z], ankle, Math.atan2(forward.x, forward.z), thigh.length(), at(end).distanceTo(at(mid))));
+    rotateTo(upper, thigh, to.sub(hip), 1);
+    this.restore(`lowerleg01.${side}`, rootQ);
+    const from = at(mid);
+    rotateTo(mid, at(end).sub(from), new THREE.Vector3(...ankle).sub(from), 1);
   }
 
   /**

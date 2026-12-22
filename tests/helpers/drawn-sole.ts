@@ -104,5 +104,16 @@ export function soleOf(rig: RigLike, side: Side, tol = 1e-3): Record<keyof Drawn
   return { foot: rest.foot.map((v) => v[1] - low < tol), toe: rest.toe.map((v) => v[1] - low < tol) };
 }
 
+/** The world vertices of one drawn leg without its foot: the trousers, the cap, folds, ribs and pads of the knee, or an identity's suit and guards. */
+export function drawnLeg(rig: RigLike, side: Side): V3[] {
+  rig.root.updateMatrixWorld(true);
+  const skinned = skinnedOf(rig);
+  if (!skinned) return [...meshVertices(rig.joints[`hip${side}`]), ...meshVertices(rig.joints[`knee${side}`])];
+  const leg = new RegExp(`^(upper|lower)leg0\\d\\.?${side}$`);
+  const out = skinnedVertices(skinned.model, leg);
+  skinned.model.traverse((o) => void (leg.test(o.name) && out.push(...meshVertices(o))));
+  return out;
+}
+
 /** Lowest height of a set of vertices (m). */
 export const lowestY = (vs: readonly V3[]): number => vs.reduce((m, v) => Math.min(m, v[1]), Infinity);

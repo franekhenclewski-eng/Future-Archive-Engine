@@ -238,19 +238,20 @@ export function buildPayload(
 }
 
 /**
- * The legs of an identity model as its asset build measured them in P0, the pose the runtime draws them from, and its
- * foot, measured with the sole level (`measurements.json` next to the GLB the runtime loads; identity_asset.py). The
- * plan rolls that foot over the floor, so an asset without one is refused: with a foot scaled from the procedural boot
- * the planned toe joints lay 100 mm in front of the drawn ones and the toes hovered 50 mm up in every push-off.
+ * The legs of an identity model as its asset build measured them in the bind pose, whose thigh and shin the runtime
+ * draws, its foot, measured with the sole level, and the front of its bent knee (`measurements.json` next to the GLB the
+ * runtime loads; identity_asset.py, identity-knee.ts). The plan rolls that foot over the floor, so an asset without one
+ * is refused: with a foot scaled from the procedural boot the planned toe joints lay 100 mm in front of the drawn ones
+ * and the toes hovered 50 mm up in every push-off.
  */
 export function modelLegs(name: string): MeasuredLeg {
   const file = path.join(IDENTITY_ASSETS(), name, 'measurements.json');
   const m = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as { measurements?: Partial<ReferenceMeasurements> }).measurements : undefined;
-  const { hipHeight, thigh, shin, hipHalfWidth, foot } = m ?? {};
-  if (!hipHeight || !thigh || !shin || !hipHalfWidth || !foot)
+  const { restLeg, foot, knee } = m ?? {};
+  if (!restLeg || !foot)
     throw new Error(`identity asset ${name}: its measurements.json has no measured leg and foot for the locomotion plan; delete the asset folder, the next render builds it again`);
   const { ankleSole: ankle, heelPivot, mtp, ball, tip, halfWidth, toeLimit, envelope } = foot;
-  return { hipHeight, thigh, shin, hipHalfWidth, ankleHeight: ankle, foot: { ankle, heelPivot, mtp, ball, tip, halfWidth, toeLimit, envelope } };
+  return { ...restLeg, ankleHeight: ankle, foot: { ankle, heelPivot, mtp, ball, tip, halfWidth, toeLimit, envelope }, ...(knee ? { knee } : {}) };
 }
 
 /**

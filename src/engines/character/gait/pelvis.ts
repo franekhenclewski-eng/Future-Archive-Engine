@@ -13,7 +13,6 @@
  */
 import { DEG, GRID_DT, dist3, fwd, gridCount, leftOf, originAboutPivot, pitchPoint, r6, smoother, worldOf } from './frame.js';
 import { footPoseAt, type FootContext } from './foot.js';
-import { KNEE_CAP } from '../body-geometry.js';
 import { LEG_REACH, PELVIS_DROP_WINDOW, PLAN_WALK } from './params.js';
 import type { Builder } from './steps.js';
 import type { DrawerGeometry, PelvisCurve, PelvisEnvelope, Side, V3 } from './types.js';
@@ -42,9 +41,10 @@ export interface PelvisInputs {
 
 /** A kneel (acting.ts): while it holds, the pelvis is `back` behind the root and as high as the kneeling knee needs. */
 export interface Kneel {
-  /** the side whose knee is on the floor, and a time at which the pose is complete */
+  /** the side whose knee is on the floor, and the time from which and until which the pose is complete */
   side: Side;
   full: number;
+  until: number;
   back: number;
   /** share of the pose at time t */
   weight: (t: number) => number;
@@ -74,9 +74,6 @@ export function standingHeight(geo: DrawerGeometry, halfWidth: number, reach = b
   const lateral = Math.abs(geo.leg.hipHalfWidth - halfWidth);
   return Math.min(geo.leg.hipHeight, geo.foot.ankle + Math.sqrt(Math.max(0, reach * reach - lateral * lateral))) - 0.003;
 }
-
-/** Height of the knee joint over the floor when the character kneels on it (m). */
-export const kneeHeight = (leg: DrawerGeometry['leg'], H: number): number => leg.knee ?? KNEE_CAP * H;
 
 /** The knee joint of a leg from `hip` to `ankle`, bent toward the foot's forward direction, as both renderers solve it (runtime/legs.ts, legs.py). */
 export function kneeOf(hip: V3, ankle: V3, footYaw: number, thigh: number, shin: number): V3 {
@@ -193,16 +190,19 @@ function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t
   return { seated, ox, oz, yaw, list, want, reachable, beyond, ankles };
 }
 
-/** How much lower than its clip the pelvis of this drawer must be for its kneeling knee to rest on the floor (m; < 0: higher). */
-function kneelFall(k: Kneel, inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, H: number): number {
-  const heading = inp.heading(k.full);
-  const s = hipStateAt(inp, geo, feet, k.full, heading);
-  const root = inp.root(k.full);
-  const foot = footPoseAt(feet, k.side, k.full);
+/**
+ * How much lower than its clip the pelvis of this drawer must be at time t of the complete pose for its kneeling knee to
+ * rest on the floor (m; < 0: higher). It changes while the body turns to a target over the foot that holds.
+ */
+function kneelFall(k: Kneel, inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t: number): number {
+  const heading = inp.heading(t);
+  const s = hipStateAt(inp, geo, feet, t, heading);
+  const root = inp.root(t);
+  const foot = footPoseAt(feet, k.side, t);
   const footYaw = feet.stances[foot.stance!].footprint.yaw;
   const over = (y: number): number => {
     const hip = hipJoints([root[0] + s.ox, root[1] + y, root[2] + s.oz], heading, s.yaw, s.list, geo.leg.hipHalfWidth)[k.side];
-    return kneeOf(hip, foot.ankleTarget, footYaw, geo.leg.thigh, geo.leg.shin)[1] - root[1] - kneeHeight(geo.leg, H);
+    return kneeOf(hip, foot.ankleTarget, footYaw, geo.leg.thigh, geo.leg.shin)[1] - root[1] - geo.leg.knee;
   };
   let hi = s.want + 0.2;
   while (hi > 0.05 && over(hi - 0.01) > 0) hi -= 0.01;
@@ -228,9 +228,13 @@ export function reachDrop(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCont
   return drop;
 }
 
-export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, height: number): PelvisResult {
+export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext): PelvisResult {
   const n = gridCount(inp.horizon);
-  const falls = inp.kneels?.map((k) => kneelFall(k, inp, geo, feet, height)) ?? [];
+  // (on the way down and up, the pose of the first and of the last complete instant)
+  const falls = (inp.kneels ?? []).map((k) => {
+    const [down, up] = [k.full, k.until].map((t) => kneelFall(k, inp, geo, feet, t));
+    return (t: number) => (t <= k.full ? down : t >= k.until ? up : kneelFall(k, inp, geo, feet, t));
+  });
   const x: number[] = [];
   const y: number[] = [];
   const z: number[] = [];
@@ -243,7 +247,7 @@ export function buildPelvis(inp: PelvisInputs, geo: DrawerGeometry, feet: FootCo
   const sits: boolean[] = [];
   for (let i = 0; i < n; i++) {
     const t = i * GRID_DT;
-    const s = hipStateAt(inp, geo, feet, t, inp.heading(t), falls);
+    const s = hipStateAt(inp, geo, feet, t, inp.heading(t), falls.map((f) => f(t))); // prettier-ignore
     sits.push(s.seated);
     if (s.beyond) unreachable.push(t);
     x.push(s.ox);

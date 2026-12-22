@@ -10,6 +10,8 @@
  *    was tilted) and RC-6 (each toe turned about its own joint, not about the line the plan bends the foot at);
  *  - a swinging foot leaves the floor, whatever its pitch: a step onto or off the toes dragged the toe of the boot up to
  *    0.64 m along the floor;
+ *  - the knee of a kneel rests on the floor with what is drawn around it (trousers, folds, ribs, pads, guards), also
+ *    while the body turns to a target at the side;
  *  - the host gives the plan the measured foot of the model each cast member is drawn with (RC-1, RC-8).
  */
 import fs from 'node:fs';
@@ -24,7 +26,7 @@ import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js
 import { proceduralGeometry, type FootPose, type Side, type V3 } from '../src/engines/character/gait/index.js';
 import { modelLegs, shotLocomotion } from '../src/engines/render/host/render-shot.js';
 import { build, buildShot, type HarnessCharacter } from './helpers/character-harness.js';
-import { drawnFoot, lowestY, restFoot, soleOf } from './helpers/drawn-sole.js';
+import { drawnFoot, drawnLeg, lowestY, restFoot, soleOf } from './helpers/drawn-sole.js';
 import { SKINNED_LEG, SKINNED_MEASUREMENTS, skinnedModel } from './helpers/skinned-rig.js';
 
 const SIDES = ['L', 'R'] as const satisfies readonly Side[];
@@ -219,6 +221,64 @@ describe('a swinging foot leaves the floor', () => {
   });
 });
 
+describe('the drawn knee of a kneel rests on the floor', () => {
+  /** lowest vertex of the kneeling leg over the floor (mm): in the whole action, and the range while the pose holds */
+  const knee = (character: string, target?: V3, o: Parameters<typeof buildShot>[1] = {}) => {
+    const s = buildShot([{ character, placement: { cast: 'c', at: [0, 0, 0], actions: [{ clip: 'kneel', start: 0.5, end: 4, ...(target ? { target } : {}) }] } }], { horizon: 5, ...o });
+    const out = { lowest: Infinity, hold: [Infinity, -Infinity], issues: s.ctx.payload.locomotion!.plans.c.issues.map((i) => i.code) };
+    for (let f = 0; f <= 4.5 * 30; f++) {
+      s.step(f / 30);
+      const y = lowestY(drawnLeg(s.rigs[0], 'R')) * 1000;
+      out.lowest = Math.min(out.lowest, y);
+      if (f > 1 * 30 && f < 3.5 * 30) out.hold = [Math.min(out.hold[0], y), Math.max(out.hold[1], y)];
+    }
+    return out;
+  };
+  /** never deeper than the owner's limit, and no gap that shows under a knee that carries the body */
+  const rests = (k: ReturnType<typeof knee>) => {
+    expect(k.lowest).toBeGreaterThan(-FOOT_CONTACT_LIMITS.penetrationMm);
+    expect(k.hold[0]).toBeGreaterThan(-FOOT_CONTACT_LIMITS.penetrationMm);
+    expect(k.hold[1]).toBeLessThan(FOOT_CONTACT_LIMITS.liftMm);
+  };
+
+  // regression: the plan knew the knee cap only; the folds of the trousers and the ribs of a biosuit went 6 to 11 mm into
+  // the floor, and a knee pad stood 5.5 mm over it
+  it.each(Object.keys(characters))('%s', { timeout: 60_000 }, (id) => rests(knee(id)));
+
+  // regression: the height of the pelvis was the one of the first complete instant; the body turned on over the planted
+  // toes and pushed the knee 10 to 13 mm into the floor (target on the left) or lifted it 4 to 9 mm (on the right)
+  it.each([
+    ['on the left', [1.5, 0.1, 0.3]],
+    ['on the right', [-1.5, 0.1, 0.3]],
+  ] as Array<[string, V3]>)('while the body turns to a target %s', { timeout: 60_000 }, (_, target) => {
+    for (const id of ['ana-petrov', 'kaito-reyes']) rests(knee(id, target));
+    rests(knee('operator-hale', target, { models: { c: skinnedModel() }, measurements: { c: SKINNED_LEG } }));
+  });
+
+  // regression: a share of the body's height for every identity; the knee guard went 14 to 20 mm into the floor
+  it('a skinned identity model with a knee guard', { timeout: 60_000 }, () => {
+    const k = knee('operator-hale', undefined, { models: { c: skinnedModel() }, measurements: { c: SKINNED_LEG } });
+    rests(k);
+    // the guard is what touches: the plan knows its outline to the millimetre
+    expect(k.hold[0]).toBeCloseTo(0, 0);
+    expect(k.hold[1]).toBeCloseTo(0, 0);
+  });
+
+  // regression: the runtime left the two thigh bones stretched into one line, as the asset's reference pose has them
+  it('a skinned identity model bends its knee where the plan has it', { timeout: 60_000 }, () => {
+    const model = skinnedModel();
+    const s = buildShot([{ character: 'operator-hale', placement: { cast: 'c', at: [0, 0, 0], actions: [{ clip: 'kneel', start: 0.5, end: 4 }] } }], {
+      horizon: 5,
+      models: { c: model },
+      measurements: { c: SKINNED_LEG },
+    });
+    s.step(2);
+    s.rigs[0].root.updateMatrixWorld(true);
+    const joint = model.getObjectByName('lowerleg01R')!.matrixWorld.elements;
+    expect(joint[13] * 1000).toBeCloseTo(s.ctx.payload.locomotion!.plans.c.drawers.identity.leg.knee * 1000, 1);
+  });
+});
+
 describe('the host plans each cast member with the foot of its own model', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-model-legs-'));
   const before = process.env.FAE_OUTPUT_DIR;
@@ -230,8 +290,8 @@ describe('the host plans each cast member with the foot of its own model', () =>
   };
   beforeAll(() => {
     process.env.FAE_OUTPUT_DIR = root;
-    asset('tall', { ...leg, foot, hipHeight: 1.03 });
-    asset('short', { ...leg, hipHeight: 0.97, foot: { ...foot, ankleSole: 0.099 } });
+    asset('tall', { ...leg, foot, restLeg: { ...leg.restLeg, hipHeight: 1.03 } });
+    asset('short', { ...leg, restLeg: { ...leg.restLeg, hipHeight: 0.97 }, foot: { ...foot, ankleSole: 0.099 } });
     asset('no-foot', leg);
     asset('no-file', null);
   });
@@ -253,7 +313,7 @@ describe('the host plans each cast member with the foot of its own model', () =>
     });
   };
 
-  it('takes the leg and the foot from the measurements of the asset, with the ankle above the level sole', () => {
+  it('takes the leg of the bind pose, the foot with its ankle above the level sole and the knee from the measurements of the asset', () => {
     expect(modelLegs('tall')).toEqual({ ...SKINNED_LEG, hipHeight: 1.03 });
   });
 

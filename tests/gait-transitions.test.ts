@@ -598,7 +598,7 @@ describe('kneeling and crouching', () => {
     const height = def?.height ?? 1.75;
     const m = def && referenceMeasurements(def)!;
     const { ankleSole, ...foot } = m?.foot ?? { ankleSole: 0 };
-    const identity = m && ({ hipHeight: m.hipHeight, hipHalfWidth: m.hipHalfWidth, thigh: m.thigh, shin: m.shin, ankleHeight: ankleSole, foot: { ...foot, ankle: ankleSole } } as MeasuredLeg);
+    const identity = m && ({ ...m.restLeg, ankleHeight: ankleSole, foot: { ...foot, ankle: ankleSole }, knee: m.knee } as MeasuredLeg);
     return synthetic({ actions, height, horizon, identity, acting: actingEnvelope(actions, horizon, height, 0.3) });
   };
   /** ball and tip of a measured foot stand up to 0.2 mm over its heel (measurements.json) */
@@ -613,7 +613,7 @@ describe('kneeling and crouching', () => {
     expect(p.stances.map((s) => `${s.kind} ${s.side}${s.contact === 'toes' ? ' toes' : ''}`)).toEqual(['stand L', 'stand R', 'kneel R toes', 'balance R']);
     expect(p.stances[2].reason).toBe('kneel-transition');
     for (const d of DRAWERS) {
-      const floorKnee = p.drawers[d].leg.knee!;
+      const floorKnee = p.drawers[d].leg.knee;
       for (let t = 1; t <= 3.5; t += 0.05) {
         const rear = legAt(p, t, d, 'R');
         const front = legAt(p, t, d, 'L');

@@ -36,13 +36,51 @@ export function hipShare(frame: number, build: number): number {
 /** Looseness of the trousers over the leg, per outfit base (runtime/outfits.ts FIT). */
 export const LEG_FIT: Record<string, number> = { 'expedition-parka': 1.08, biosuit: 1.1, 'lab-coat': 1.06, 'tech-uniform': 1.1, civilian: 1.02 };
 
-/** Radius of the knee cap on the knee joint, and the front of a hard knee pad over it (runtime/outfits.ts). */
-export const KNEE_CAP = 0.04;
-export const KNEE_PAD = 0.075;
+/**
+ * What runtime/outfits.ts draws around the knee joint, in the joint frame, as fractions of H. The radii of the cap, the
+ * folds and the ribs grow with the girth and the looseness of the trousers. A fold is a ring around the shin: its depth
+ * is its size from front to back as a share of the width.
+ */
+export const KNEE = {
+  cap: 0.04,
+  /** the folds of the trousers: `lift` over the joint, less the share `along` of the shin */
+  folds: { radius: 0.0435, tube: 0.004, depth: 0.95, along: [0.04, 0.1], lift: 0.01 },
+  /** the ribs of a biosuit: `top` over the joint, less `below` */
+  ribs: { radius: 0.043, tube: 0.0045, depth: 0.9, top: 0.02, below: [0, 0.035, 0.07] },
+  /** the hard pad of the gear 'knee-pads': half an ellipsoid that opens to the front (scale: across, forward, up), centre */
+  pad: { radius: 0.045, scale: [0.9, 1, 0.55] as [number, number, number], y: -0.015, z: 0.03 },
+} as const;
 
-/** The front of the bent knee from the knee joint (m): how high the joint is over the floor when the character kneels on it. */
-export function kneeFront(H: number, build: number, outfitBase: string, kneePads = false): number {
-  return H * (kneePads ? KNEE_PAD : KNEE_CAP * girth(build) * (LEG_FIT[outfitBase] ?? 1));
+/** The front of the drawn knee in the shin's sagittal plane: [up along the shin, forward] of the knee joint (m). */
+export function kneeOutline(H: number, build: number, outfitBase: string, kneePads = false): Array<[number, number]> {
+  const loose = girth(build) * (LEG_FIT[outfitBase] ?? 1);
+  const out: Array<[number, number]> = [];
+  const { cap, folds, ribs, pad } = KNEE;
+  const ring = (r: { radius: number; tube: number; depth: number }, y: number, cos: number, sin: number) => out.push([(y + r.tube * sin) * H, (r.radius * loose + r.tube * cos) * r.depth * H]);
+  for (let deg = -90; deg <= 90; deg += 10) {
+    const cos = Math.cos((deg * Math.PI) / 180);
+    const sin = Math.sin((deg * Math.PI) / 180);
+    out.push([cap * loose * sin * H, cap * loose * cos * H]);
+    for (const k of folds.along) ring(folds, folds.lift - k * PROPORTIONS.shin, cos, sin);
+    if (outfitBase === 'biosuit') for (const k of ribs.below) ring(ribs, ribs.top - k, cos, sin);
+    if (kneePads) out.push([(pad.y + pad.radius * pad.scale[2] * sin) * H, (pad.z + pad.radius * pad.scale[1] * cos) * H]);
+  }
+  return out;
+}
+
+/**
+ * How high the knee joint is over the floor when the character kneels on it: the front of the knee (`outline`, see
+ * kneeOutline) touches the floor and the shin goes up from there to an ankle at the height `ankle`.
+ */
+export function kneelingKnee(outline: ReadonlyArray<[number, number]>, shin: number, ankle: number): number {
+  let knee = 0;
+  // the tilt of the shin depends on the height of the knee, a little: the iteration settles within a few steps
+  for (let i = 0; i < 12; i++) {
+    const sin = Math.min(1, Math.max(-1, (ankle - knee) / shin));
+    const cos = Math.sqrt(1 - sin * sin);
+    knee = Math.max(...outline.map(([y, z]) => y * sin + z * cos));
+  }
+  return knee;
 }
 
 /** The toe (MTP) joint relative to the ankle joint, fractions of H: [x, y, z] (runtime/character.ts buildRig). */
