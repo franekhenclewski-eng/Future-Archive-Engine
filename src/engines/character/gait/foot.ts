@@ -148,3 +148,20 @@ export function footPointsOf(pose: Pick<FootPose, 'sole' | 'toe'>, g: FootGeomet
   }
   return { heel: onFoot(g.heelPivot[0], g.heelPivot[1]), ball: onToe(g.ball[0], g.ball[1]), tip: onToe(g.tip[0], g.tip[1]), ankle: onFoot(0, g.ankle), mtp, footLow, toeLow };
 }
+
+/**
+ * World points of the drawn foot's outline at a pose: both envelopes at both side edges of the sole. Every point is
+ * tested against the floor under itself (floors have levels), so this is not only the lowest point.
+ */
+export function footOutline(pose: Pick<FootPose, 'sole' | 'toe'>, g: FootGeometry): V3[] {
+  const q = pose.sole.quat;
+  const o = pose.sole.origin;
+  const qt = qMulXyzw(q, qPitch(pose.toe));
+  const mtp = add3(o, qRotate(q, [0, g.mtp[1], g.mtp[0]]));
+  const out: V3[] = [];
+  for (const x of [-g.halfWidth, g.halfWidth]) {
+    for (const [z, y] of g.envelope.foot) out.push(add3(o, qRotate(q, [x, y, z])));
+    for (const [z, y] of g.envelope.toe) out.push(add3(mtp, qRotate(qt, [x, y - g.mtp[1], z - g.mtp[0]])));
+  }
+  return out;
+}

@@ -264,9 +264,40 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
     expect(bare.lockLoss.explained).toEqual([]);
     const sched: ContactSchedule = { cast: 'c', version: '2.0.0', windows: [win('L', 0, 1, 'stand', 'turn-step'), win('R', 0, 1, 'stand')] };
     const why = measure(samples(20, slide), sched);
-    expect(why.lockLoss.unexplained.filter((l) => l.side === 'L')).toEqual([]);
-    expect(why.lockLoss.explained.every((l) => l.reason === 'turn-step')).toBe(true);
+    const left = (kind: string) => why.lockLoss.unexplained.filter((l) => l.side === 'L' && l.kind === kind);
+    expect(left('slide')).toEqual([]);
     expect(why.lockLoss.explained.length).toBeGreaterThan(0);
+    expect(why.lockLoss.explained.every((l) => l.reason === 'turn-step' && l.kind === 'slide')).toBe(true);
+    // the plan contains the step: being off the plan is not explained by it (K7)
+    expect(left('plan').length).toBeGreaterThan(0);
+  });
+
+  it('a reason explains only the kinds of loss it can cause, and only from the schedule (K7)', () => {
+    const reasoned = (reason?: ContactWindow['reason']): ContactSchedule => ({ cast: 'c', version: '2.0.0', windows: [win('L', 0, 1, 'stand', reason), win('R', 0, 1, 'stand')] });
+    // a foot 80 mm under the floor and off its plan, in a turn step's window
+    const sunk = measure(
+      samples(20, (side, _t, f) => (side === 'L' ? moved(f, [0, -0.08, 0]) : f)),
+      reasoned('turn-step'),
+    );
+    expect(sunk.lockLoss.explained).toEqual([]);
+    expect(new Set(sunk.lockLoss.unexplained.map((l) => l.kind))).toEqual(new Set(['sink', 'plan']));
+    // a 3 mm-per-frame slide in a window without a reason; the measured body claims one
+    const claim =
+      (reason: ContactWindow['reason'], miss: number): Edit =>
+      (side, t, f) => {
+        if (side !== 'L') return f;
+        const m = moved(f, [0, 0, 0.003 * Math.min(1, Math.round(t * FPS))]);
+        return { ...m, miss, plan: { ...f.plan, reason } };
+      };
+    const claimed = measure(samples(20, claim('turn-step', 0)));
+    expect(claimed.lockLoss.explained).toEqual([]);
+    expect(claimed.lockLoss.unexplained.some((l) => l.kind === 'slide')).toBe(true);
+    expect(claimed.pass).toBe(false);
+    // a leg that cannot reach explains a loss of the size of its miss, not a larger one
+    expect(measure(samples(20, claim('out-of-reach', 0))).lockLoss.explained).toEqual([]);
+    const missed = measure(samples(20, claim('out-of-reach', 0.003)));
+    expect(missed.lockLoss.unexplained).toEqual([]);
+    expect(missed.lockLoss.explained.some((l) => l.kind === 'slide' && l.reason === 'out-of-reach')).toBe(true);
   });
 
   it('freshMismatchMm compares sequential and fresh evaluation of the same frames', () => {
@@ -301,5 +332,148 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
       report: 'qc/foot-contact/S01.json',
     });
     expect(r.limits).toEqual(FOOT_CONTACT_LIMITS);
+  });
+});
+
+describe('no bypass: whole stances, whole feet, every channel, nothing unmeasured', () => {
+  it('drift keeps its entry over the sub-phases of a stance: +4 mm to −4 mm over HS-FF and FF-HO is 8 mm (K3)', () => {
+    const windows = [win('L', 0, 0.5, 'HS-FF'), win('L', 0.5, 1, 'FF-HO'), win('R', 0, 1, 'stand')];
+    const slide: Edit = (side, t, f) => {
+      if (side !== 'L') return f;
+      const m = moved(f, [0, 0, 0.004 - 0.008 * t]);
+      return { ...m, plan: { ...f.plan, phase: t < 0.5 ? 'HS' : 'FF' } };
+    };
+    const r = measure(samples(30, slide), { cast: 'c', version: '2.0.0', windows });
+    expect(r.ikError.max).toBeCloseTo(4, 6); // within its limit: only drift sees this slide
+    expect(r.drift.max).toBeCloseTo(8, 6);
+    expect(r.drift.worst).toMatchObject({ point: 'heel', side: 'L', frame: 30 });
+    expect(r.pass).toBe(false);
+  });
+
+  it('the frame at a sub-phase boundary still has a previous frame: a 3 mm slide there is a lock loss (K3)', () => {
+    const windows = [win('L', 0, 0.49, 'FF-HO'), win('L', 0.49, 1, 'HO-TO'), win('R', 0, 1, 'stand')];
+    const r = measure(
+      samples(30, (side, t, f) => (side === 'L' && t >= 0.49 ? moved(f, [0.003, 0, 0]) : f)),
+      { cast: 'c', version: '2.0.0', windows },
+    );
+    expect(r.lockLoss.unexplained.filter((l) => l.kind === 'slide').map((l) => [l.point, l.frame])).toEqual([['ball', 15]]);
+  });
+
+  it('a swing ends the stance: the next landing has its own entry', () => {
+    const windows = [win('L', 0, 0.3, 'stand'), win('L', 0.3, 0.7, 'swing'), win('L', 0.7, 1, 'stand'), win('R', 0, 1, 'stand')];
+    const r = measure(
+      samples(30, (side, t, f) => {
+        if (side !== 'L' || t <= 0.3) return f;
+        const m = moved(f, [0, t < 0.7 ? 0.03 : 0, 0.5]);
+        return {
+          ...m,
+          ankleTarget: m.ankle,
+          joints: { ...f.joints, hip: shift(f.joints.hip, [0, 0, 0.5]), knee: shift(f.joints.knee, [0, 0, 0.5]), ankle: m.ankle },
+          plan: { ...f.plan, heel: m.heel, ball: m.ball, tip: m.tip },
+        };
+      }),
+      { cast: 'c', version: '2.0.0', windows },
+    );
+    expect(r.drift.max).toBe(0);
+  });
+
+  it('penetration is the depth of the deepest point under the floor below it, not of the lowest point (K2)', () => {
+    // a platform 0.12 m high from z = 0.2: the tip stands in it, the lowest points of the foot do not
+    const step = (_x: number, z: number) => (z >= 0.2 ? 0.12 : 0);
+    const low: Edit = (_s, _t, f) => ({ ...f, regionMin: { heel: f.heel, ball: f.ball, toe: f.ball }, meshMin: f.ball });
+    const r = measureFootContact({ samples: samples(10, low), schedules: { c: standAll() }, floor: step, fps: FPS });
+    expect(r.penetration.max).toBeCloseTo(120, 6);
+    // the drawn outline is tested too: a sole edge 5 mm in a kerb beside the foot
+    const kerb = (x: number) => (x > 0.14 ? 0.005 : 0);
+    const edge: Edit = (side, _t, f) => (side === 'L' ? { ...f, outline: [[0.145, 0, 0.1]] } : f);
+    expect(measureFootContact({ samples: samples(10, edge), schedules: { c: standAll() }, floor: kerb, fps: FPS }).penetration.max).toBeCloseTo(5, 6);
+    expect(measureFootContact({ samples: samples(10), schedules: { c: standAll() }, floor: kerb, fps: FPS }).penetration.max).toBe(0);
+  });
+
+  it('without resampling (Cycles) a knee pop, a pelvis jump and a root jump are discontinuities (K4)', () => {
+    const at = (edit: (s: FootContactSample) => FootContactSample) => measure(samples(40).map((s) => (s.frame >= 21 ? edit(s) : s)));
+    const feet = (s: FootContactSample, e: (f: FootSampleSide) => FootSampleSide) => ({ ...s, feet: { L: e(s.feet.L), R: e(s.feet.R) } });
+    const pop = at((s) => ({ ...s, feet: { ...s.feet, L: { ...s.feet.L, joints: { ...s.feet.L.joints, knee: [0.13, 0.5, 0.02] } } } }));
+    expect(pop.discontinuities.map((d) => d.channel)).toEqual(['knee.L']);
+    expect(pop.discontinuities[0].jump).toBeCloseTo(30, 0);
+    expect(pop.pass).toBe(false);
+    expect(at((s) => ({ ...s, root: [0.05, 0, 0] })).discontinuities).toMatchObject([{ channel: 'root', unit: 'mm' }]);
+    const hips = at((s) => feet(s, (f) => ({ ...f, joints: { ...f.joints, hip: shift(f.joints.hip, [0, -0.02, 0]) } })));
+    expect(hips.discontinuities.map((d) => d.channel)).toEqual(expect.arrayContaining(['pelvis', 'hip.L', 'hip.R']));
+    // one frame off and back is caught as well
+    const blip = measure(samples(40).map((s) => (s.frame === 21 ? { ...s, root: [0.05, 0, 0] } : s)));
+    expect(blip.discontinuities.map((d) => d.channel)).toContain('root');
+  });
+
+  it('with the plan as reference every position is compared with the planned step (K4)', () => {
+    const plan = samples(40);
+    const swinging = { ...standAll(), windows: [win('L', 0, 2, 'swing'), win('R', 0, 2, 'stand')] };
+    // the foot of a swinging leg pitches by 5 mm at the tip in one frame: ankle and knee are on plan
+    const drawn = plan.map((s) => (s.frame >= 21 ? { ...s, feet: { ...s.feet, L: { ...s.feet.L, tip: shift(s.feet.L.tip, [0, 0.005, 0]) } } } : s));
+    expect(measure(drawn, swinging).discontinuities).toEqual([]);
+    expect(measure(drawn, swinging).discontinuityCheck).toEqual({ method: 'frame-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'hip', 'knee'] });
+    const r = measure(drawn, swinging, { reference: plan });
+    expect(r.discontinuities.map((d) => d.channel)).toEqual(['tip.L']);
+    expect(r.discontinuityCheck.method).toBe('plan-steps');
+  });
+
+  it('with resampling a root jump is found in the root channel (K4)', () => {
+    const root = (t: number): V3 => [0, 0, t + (t >= 0.51 ? 0.05 : 0)];
+    const s = samples(30).map((x) => ({ ...x, root: root(x.t) }));
+    const r = measure(s, standAll(), { resample: (t) => [{ ...s[0], frame: -1, t, root: root(t) }] });
+    expect(r.discontinuities.map((d) => d.channel)).toEqual(['root']);
+    expect(r.discontinuities[0].t0).toBeLessThan(0.51);
+    expect(r.discontinuities[0].jump).toBeCloseTo(50, 0);
+  });
+
+  it('what is not measured does not pass: no samples, no schedule, frames outside it, no IK data, values that are not finite (K6)', () => {
+    const still = samples(30);
+    expect(measure(still).unmeasured).toEqual([]);
+    const cases: Array<[string, ReturnType<typeof measure>, RegExp]> = [
+      ['no samples', measure([]), /no samples/],
+      [
+        'a cast member that is scheduled but not sampled',
+        measureFootContact({ samples: still, schedules: { c: standAll(), d: { ...standAll(), cast: 'd' } }, floor: flat, fps: FPS }),
+        /^d: scheduled/,
+      ],
+      ['no schedule of the cast member', measureFootContact({ samples: still, schedules: {}, floor: flat, fps: FPS }), /^c: no contact schedule/],
+      ['an empty schedule', measure(still, { cast: 'c', version: '2.0.0', windows: [] }), /c\.L: no stance window/],
+      ['no window of one foot', measure(still, { cast: 'c', version: '2.0.0', windows: [win('L', 0, 1, 'stand')] }), /c\.R: no stance window/],
+      ['frames past the schedule', measure(still, standAll(0.5)), /c\.L: frames outside the contact schedule: 16–30 \(15 frames\)/],
+      ['a planned body without IK targets', measure(samples(30, (_s, _t, f) => ({ ...f, ankleTarget: null }))), /no IK target or planned point/],
+      ['a frame that was not sampled', measure(still.filter((s) => s.frame !== 7)), /no samples of frames 7 /],
+      ['a floor without a height', measureFootContact({ samples: still, schedules: { c: standAll() }, floor: () => NaN, fps: FPS }), /not finite/],
+      ['a joint that is not finite', measure(samples(30, (side, _t, f) => (side === 'R' ? { ...f, joints: { ...f.joints, knee: [NaN, 0, 0] } } : f))), /c\.R: values that are not finite/],
+    ];
+    for (const [what, r, message] of cases) {
+      expect(r.pass, what).toBe(false);
+      expect(
+        r.unmeasured.some((u) => message.test(u)),
+        `${what}: ${r.unmeasured.join(' | ')}`,
+      ).toBe(true);
+      expect(summarize(r, { backend: 'threejs', locomotion: '2.0.0', report: 'x.json' }).unmeasured, what).toEqual(r.unmeasured);
+    }
+    // the legacy body has no leg IK: only its IK error is n/a
+    const legacy = still.map((s) => ({ ...s, locomotion: '1.0.0' as const, feet: { L: { ...s.feet.L, ankleTarget: null }, R: { ...s.feet.R, ankleTarget: null } } }));
+    expect(measure(legacy).unmeasured).toEqual([]);
+  });
+
+  it('an ankle off its target while the sole is on plan is a foot-geometry-mismatch warning, not a pass criterion (K5)', () => {
+    const r = measure(samples(30, (side, t, f) => (side === 'L' ? { ...f, ankle: shift(f.ankle, [0, 0, t < 0.5 ? 0.01 : 0.008]) } : f)));
+    expect(r.warnings).toMatchObject([{ code: 'foot-geometry-mismatch', cast: 'c', side: 'L', frame: 0, frames: 31 }]);
+    expect(r.warnings[0].valueMm).toBeCloseTo(10, 6);
+    expect(r.pass).toBe(true);
+    expect(measure(samples(30, (_s, _t, f) => ({ ...f, ankle: shift(f.ankle, [0, 0, 0.0019]) }))).warnings).toEqual([]);
+  });
+
+  it('tilt is the roll of the sole (medial and lateral edge); heel against ball is pitch (K12)', () => {
+    const edges =
+      (roll: number): Edit =>
+      (side, _t, f) => ({ ...f, heel: shift(f.heel, [0, 0.003, 0]), edges: { medial: [0, 0, 0.17], lateral: [side === 'L' ? 0.15 : -0.15, roll, 0.17] } });
+    const flatFoot = measure(samples(10, edges(0)));
+    expect([flatFoot.tilt.max, flatFoot.tilt.n]).toEqual([0, 22]);
+    expect(flatFoot.pitch.max).toBeCloseTo(3, 6);
+    expect(measure(samples(10, edges(0.0025))).tilt.max).toBeCloseTo(2.5, 6);
+    expect(measure(samples(10)).tilt.n).toBe(0);
   });
 });

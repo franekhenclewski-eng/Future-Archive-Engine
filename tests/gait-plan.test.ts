@@ -115,6 +115,22 @@ describe('stance: footprints are fixed, the six metrics are zero on the plan', (
     expectClean(plan);
   });
 
+  it('the frame-step rule of a backend that cannot resample finds no discontinuity in the plan at 24, 25, 30 or 60 fps', () => {
+    for (const plan of [straight(4, 1.0, 0.5), straight(6, 1.4, 0.5), synthetic(CORNER_100), synthetic(TURN_IN_PLACE), synthetic(S06)])
+      for (const fps of [24, 25, 30, 60])
+        for (const d of DRAWERS) {
+          const samples = planSamples(plan, fps, d);
+          for (const reference of [undefined, samples]) {
+            const r = measureFootContact({ samples, schedules: { [plan.cast]: contactSchedule(plan) }, floor: () => 0, fps, reference });
+            expect(r.discontinuities, `${d} at ${fps} fps`).toEqual([]);
+            expect(r.pass).toBe(true);
+          }
+          // a shot that starts and ends inside the motion (the first and last steps have neighbours on one side only)
+          const cut = samples.filter((x) => x.t >= 2.1 && x.t <= 3.6);
+          expect(measureFootContact({ samples: cut, schedules: { [plan.cast]: contactSchedule(plan) }, floor: () => 0, fps }).discontinuities, `${d} at ${fps} fps, cut`).toEqual([]);
+        }
+  });
+
   it('stance origins never move between heel strike and toe off, and the stances of a side never overlap', () => {
     const plan = synthetic(CORNER_62);
     for (const side of ['L', 'R'] as const) {
