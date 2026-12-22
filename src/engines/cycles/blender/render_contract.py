@@ -357,13 +357,13 @@ def stand(rig, c, t, gaze, scan):
         pose.apply_grip(rig, c['_arm'])  # reading grip: the arm keeps its solved posture
 
 
-def use_hand(rig, c, t, arm, sitting, contact_log):
+def use_hand(rig, c, t, arm, seat, contact_log):
     """Put the acting hand on its target over the posed upper body, standing, seated or walking alike (as the arm IK of
     the Three.js rig follows every pose layer). The constraints it adds are baked by the caller."""
     kind, a, tgt, w = arm
     # reach lean, as the Three.js rig does (posture.ts reachLean): towards a target beyond comfortable reach
     lean = w * acting.reach_lean(math.hypot(tgt.x - rig.location.x, tgt.y - rig.location.y), c['height'])
-    acting.lean_torso(rig, lean, seated=sitting)
+    acting.lean_torso(rig, lean, seat)
     s = side_of(rig, tgt)
     if c.get('_grip') and s == 'L':
         s = 'R'  # the left hand holds the tablet: the free hand acts
@@ -395,7 +395,7 @@ def use_hand(rig, c, t, arm, sitting, contact_log):
     hand = (bones[f'finger2-3.{s}'].tail_local - bones[f'lowerarm02.{s}'].tail_local).length  # wrist → index tip, rest pose
     limit = acting.arm_length(rig, s) + hand
     # a key low in front is out of reach from an upright torso: bend until the shoulder is within reach
-    acting.lean_to_reach(rig, s, goal, limit, seated=sitting)
+    acting.lean_to_reach(rig, s, goal, limit, seat)
     reach = (goal - acting.shoulder_world(rig, s)).length
     if reach > limit and f"{c['cast']}:{kind}" not in REACH_WARNED:
         REACH_WARNED.add(f"{c['cast']}:{kind}")
@@ -484,7 +484,7 @@ def build_character(c, fps, contact_log):
         bf = e['f'] + 1
         prev_h = legs.place(rig, rest, e['root'], e['heading'], e['pelvis'], prev_h)
         bpy.context.view_layer.update()
-        sitting = bool(e.get('seated'))
+        seat = e.get('seat', 0.0)
         w = _smooth(e['speed'] / WALK_UPPER_FULL) if cruise > 0 else 0.0
         gaze, scan, arm = intent(rig, c, t)
         idle_pose = None
@@ -501,9 +501,11 @@ def build_character(c, fps, contact_log):
                                   prop_grip=c.get('_grip'), prop_pose=c.get('_arm'), gaze=gaze)
             if idle_pose is not None:
                 legs.apply_locals(rig, idle_pose, legs.pose_locals(rig), w)
+        # sitting down and getting up, the trunk leans over the feet (gait/sitting.ts)
+        acting.lean_torso(rig, e.get('lean', 0.0), seat)
         if arm is not None:
-            use_hand(rig, c, t, arm, sitting, contact_log)
-        if sitting:
+            use_hand(rig, c, t, arm, seat, contact_log)
+        if e.get('seated'):
             seated_frames.append(e['f'])
         for s in 'LR':
             ft = e['feet'][s]

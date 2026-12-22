@@ -118,10 +118,25 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
       expect(e.root[1] + e.pelvis.offset[1]).toBeGreaterThan(seat);
       for (const side of ['L', 'R'] as const) expect(e.feet[side].contact).toEqual(expect.arrayContaining(['heel', 'ball']));
     }
+    expect(c.locomotion.frames.every((e) => e.seat === 1 && e.lean === undefined)).toBe(true);
     // a standing character has no such field
     const { spec: lab, shotIndex: i } = labShot([{ clip: 'idle', start: 0 }]);
     const [stands] = resolveCharacters(lab, lab.shots[i], 4);
-    expect(stands.locomotion.frames.some((e) => 'seated' in e)).toBe(false);
+    expect(stands.locomotion.frames.some((e) => 'seated' in e || 'seat' in e || 'lean' in e)).toBe(false);
+  });
+
+  it('carries the weight of the seat and the lean of the trunk while a character sits down and gets up', () => {
+    const { spec, shotIndex } = labShot([{ clip: 'sit', start: 0.4, end: 3.4, target: [1.6, 0.51, 1.0] }], { at: [1.6, 0, 1.42] });
+    const [c] = resolveCharacters(spec, spec.shots[shotIndex], framesOf(spec, shotIndex));
+    const { frames } = c.locomotion;
+    const seat = frames.map((e) => e.seat ?? 0);
+    expect([seat[0], Math.max(...seat), seat[seat.length - 1]]).toEqual([0, 1, 0]);
+    expect(frames.filter((e) => e.seated).length).toBeGreaterThan(15);
+    expect(frames.filter((e) => e.seated).every((e) => e.seat === 1)).toBe(true);
+    const between = frames.filter((e) => (e.seat ?? 0) > 0.05 && e.seat! < 0.95);
+    expect(between.length).toBeGreaterThan(10);
+    for (const e of between) expect(e.lean, `frame ${e.f}`).toBeGreaterThan(0.02);
+    expect(Math.max(...seat.slice(1).map((v, i) => Math.abs(v - seat[i])))).toBeLessThan(0.1);
   });
 
   it('Blender eases actions in and out by the time of the Three.js rig', () => {

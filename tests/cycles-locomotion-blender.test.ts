@@ -197,6 +197,18 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     expect(Math.sqrt(apart.reduce((m, a) => m + a * a, 0) / apart.length), `degrees from the Three.js head: ${apart.map((a) => a.toFixed(1)).join(' ')}`).toBeLessThanOrEqual(3);
   }, 960_000);
 
+  it('a character sits down and gets up over feet that stay on their footprints', () => {
+    // from the floor point under the seat: two steps out, down, up, two steps back
+    const { spec, shotIndex } = lab(6, { cast: 'researcher', at: [1.6, 0, 1.0], actions: [{ clip: 'sit', start: 0.3, end: 4.2, target: [1.6, 0.51, 1.0] }] });
+    const b = bake(spec, shotIndex);
+    expectContact(b);
+    const seated = b.report.motion.researcher.legs.seatedFrames;
+    expect(seated).toBeGreaterThan(15);
+    expect(seated).toBeLessThan(b.frames - 60);
+    // the head follows the plan's curve: no frame moves it by more than a tenth of the way down
+    expect(Math.max(...b.drawn.researcher.head.slice(1).map((h, i) => Math.abs(h.pitch - b.drawn.researcher.head[i].pitch)))).toBeLessThan(6);
+  }, 960_000);
+
   it('a seated character sits on the seat with its soles on the floor, in every frame', () => {
     const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-seated-posture', 'project.json'), 'utf8')));
     const b = bake(

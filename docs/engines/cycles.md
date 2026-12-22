@@ -157,7 +157,8 @@ plan's toe angle. A target beyond the leg is reported as a miss (`motion.<cast>.
 hidden. Keys are LINEAR, with each bone's quaternion kept in the hemisphere of its previous key. Under contract 2
 `acting.idle2` no longer shifts the pelvis (contrapposto) or poses the free leg: the plan's pelvis already carries the
 idle and acting offsets. A seated character (`seated: true` in a sample) is drawn like any other: the plan rests its
-pelvis on the seat and puts its feet on seated footprints.
+pelvis on the seat and puts its feet on seated footprints. A character that sits down or gets up is drawn from the same
+plan: `seat` (the weight on the seat, 0 to 1) and `lean` (rad) of the frame give the trunk its share, as in Three.js.
 
 **Actions during a walk.** The head and the hands follow their targets over the standing, seated or walking body with one
 envelope, that of the Three.js runtime (`actionWeight` in `gait/params.ts`: 0.4 s in, 0.4 s out, held to the end of the
@@ -293,10 +294,13 @@ docs/character-visual/07-production-integration.md.
   `restLeg`, `cyclesFootContact` on synthetic perfect and sliding feet, the character plan's root track, the schema refusing a 1.x `track`, rounding.
 - `tests/cycles-locomotion-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/legs_selftest.py` on two body proportions (researcher, security: rest identity, exact IK, toe bend,
-  out-of-reach miss, measurement, the vertices the probe follows), and three bake-only runs of `render_contract.py`
+  out-of-reach miss, measurement, the vertices the probe follows), and four bake-only runs of `render_contract.py`
   (`tests/blender/drawn_probe.py` follows the evaluated boots and the head): a walk with a 90° corner, a walk with a
-  look (the head against its target and against the Three.js controller) and a seated shot. Each is measured with the
-  foot-contact metrics against every P0 limit, and the tread that touches the floor may not travel more than 5 mm.
+  look (the head against its target and against the Three.js controller), a character that sits down and gets up again and
+  a seated shot. Each is measured with the foot-contact metrics against every P0 limit, and the tread that touches the
+  floor may not travel more than 5 mm.
+- `tests/sole-rule.test.ts` (python3 with numpy, no Blender; skipped without them): `chooseVertices` of the Three.js
+  runtime (`runtime/feet.ts`) and `sole_vertices` of `contact_probe.py` name the same vertices of a foot.
 
 ## Changelog
 

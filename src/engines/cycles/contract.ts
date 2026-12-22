@@ -102,6 +102,8 @@ export function locomotionFrames(plan: CharacterPlan, frames: number, fps: numbe
         speed: r7(Math.max(0, s.speed)),
         walking: s.walking,
         ...(s.seated ? { seated: true as const } : {}),
+        ...(s.seat ? { seat: r7(s.seat) } : {}),
+        ...(s.lean ? { lean: r7(s.lean) } : {}),
       });
     }
   return out;

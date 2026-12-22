@@ -455,19 +455,20 @@ def reach_lean(distance, height):
     return min(1.0, max(0.0, x)) * REACH_LEAN_MAX
 
 
-def lean_torso(rig, lean, seated=False):
-    """Pitch the torso forward by a reach lean, split as the Three.js rig does (character.ts): standing spine 0.6,
-    chest 0.25, hip flexion 0.35 (the pelvis tips, the legs stay); seated spine 0.95, chest 0.25."""
+def lean_torso(rig, lean, seat=0.0):
+    """Pitch the torso forward by a lean, split as the Three.js rig does (character.ts): standing spine 0.6, chest 0.25,
+    hip flexion 0.35 (the pelvis tips, the legs stay); seated spine 0.95, chest 0.25. `seat` is how much of the body the
+    seat carries (the plan's weight: between 0 and 1 while it sits down or gets up)."""
     if lean <= 0:
         return
     deg = math.degrees(lean)
-    pose.rot(rig, 'spine03', (1, 0, 0), deg * (0.95 if seated else 0.6))
+    pose.rot(rig, 'spine03', (1, 0, 0), deg * (0.6 + 0.35 * seat))
     pose.rot(rig, 'spine01', (1, 0, 0), deg * 0.25)
-    if not seated:
-        pose.rot(rig, 'spine05', (1, 0, 0), deg * 0.35)
+    if seat < 1:
+        pose.rot(rig, 'spine05', (1, 0, 0), deg * 0.35 * (1 - seat))
 
 
-def lean_to_reach(rig, s, goal, limit, seated=False, step_deg=2.0, max_deg=30.0, margin=0.93):
+def lean_to_reach(rig, s, goal, limit, seat=0.0, step_deg=2.0, max_deg=30.0, margin=0.93):
     """Bend the torso forward (lean_torso, in steps) until the shoulder is within `margin` x `limit` (arm + hand) of
     `goal`: a key low on a desk in front of a standing figure is out of the arm's reach from an upright torso
     (testbed-hybrid-control S03: 75 mm short). Returns the extra lean in degrees (0 when already in reach)."""
@@ -476,6 +477,6 @@ def lean_to_reach(rig, s, goal, limit, seated=False, step_deg=2.0, max_deg=30.0,
         bpy.context.view_layer.update()
         if (goal - shoulder_world(rig, s)).length <= margin * limit:
             break
-        lean_torso(rig, math.radians(step_deg), seated=seated)
+        lean_torso(rig, math.radians(step_deg), seat)
         applied += step_deg
     return applied

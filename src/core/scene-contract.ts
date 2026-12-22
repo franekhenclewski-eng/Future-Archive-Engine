@@ -163,6 +163,10 @@ export const LocomotionFrame = z.object({
   walking: z.boolean(),
   /** the character sits: its pelvis rests on the seat, its feet are on the seated footprints (absent: it does not) */
   seated: z.literal(true).optional(),
+  /** how much of the body the seat carries (1: it sits; less while it sits down or gets up; absent: none) */
+  seat: z.number().min(0).max(1).optional(),
+  /** forward lean of the trunk over the feet while it sits down or gets up (rad; absent: none) */
+  lean: z.number().min(0).optional(),
 });
 export type LocomotionFrame = z.infer<typeof LocomotionFrame>;
 
