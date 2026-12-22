@@ -79,22 +79,21 @@ const cataloguesOf = (dir: string, outputDir: string) => [path.join(dir, 'catalo
 
 /**
  * Do `steps`, which hand what undoes each of them to `done`: when one fails, those done are undone, the last one first,
- * and it fails as that step did (saying so when something could not be undone).
+ * and it fails as that step did. It stops at one that cannot be undone, and says so: the steps before that one stay done,
+ * as they would after a kill.
  */
 function allOrNothing<T>(steps: (done: (undo: () => void) => void) => T): T {
   const undo: Array<() => void> = [];
   try {
     return steps((u) => void undo.unshift(u));
   } catch (e) {
-    const left = undo.flatMap((u) => {
+    for (const u of undo)
       try {
         u();
-        return [];
       } catch (f) {
-        return [(f as Error).message];
+        throw new Error(`${(e as Error).message}; and what was done before it could not be undone (${(f as Error).message}): run the command again to finish it`, { cause: e });
       }
-    });
-    throw left.length ? new Error(`${(e as Error).message}; not everything done before it could be undone: ${left.join('; ')}`, { cause: e }) : e;
+    throw e;
   }
 }
 

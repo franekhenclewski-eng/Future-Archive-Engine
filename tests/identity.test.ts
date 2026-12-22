@@ -223,7 +223,7 @@ describe('project identity', () => {
           renameSync(from, to);
         });
         try {
-          expect(rename).toThrow(/^no space left on device; not everything done before it could be undone: no space left on device/);
+          expect(rename).toThrow(/^no space left on device; and what was done before it could not be undone \(no space left on device\): run the command again/);
         } finally {
           spy.mockRestore();
         }
