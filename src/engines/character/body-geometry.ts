@@ -98,8 +98,12 @@ export const BOOT = {
   heel: { radius: 0.5, length: 0.075, yOfAnkle: -0.55, z: 0.035, squash: 0.62 },
   /** sole box on the ankle: size [width·wScale, h, d], centre [0, −ankle + y, z] */
   sole: { wScale: 1.02, h: 0.013, d: 0.125, y: 0.0065, z: 0.03 },
-  /** shaft cylinder on the ankle: radii, height (tall or short boots), centre y = yOfAnkle·ankle + height/2 */
-  shaft: { rTop: 0.03, rBottom: 0.033, tall: 0.085, short: 0.035, yOfAnkle: -0.3 },
+  /**
+   * The shaft goes with the shin (it is on the knee joint), from the ankle joint up to the height of a tall or a short
+   * boot; a ball of the radius rBottom on the ankle joint closes it below, whatever the angle of the foot. A shaft that is
+   * rigid with the foot stands up from it, empty, while the shin leans 36 to 54 degrees out of it (steps, push-off of a run).
+   */
+  shaft: { rTop: 0.03, rBottom: 0.0325, tall: 0.0715, short: 0.0215 },
   /** toe cap ellipsoid on the toe joint: radius = width·radius, scale, centre */
   toeCap: { radius: 0.52, scale: [1, 0.62, 1.15] as [number, number, number], y: 0.012, z: 0.012 },
   /** toe sole box on the toe joint: size [width·wScale, h, d], centre [0, y, z] */

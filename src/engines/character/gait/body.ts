@@ -70,8 +70,6 @@ export function proceduralGeometry(b: ProceduralBody): DrawerGeometry {
   const heel = BOOT.heel;
   const r = w * heel.radius;
   const hc = { z: heel.z * H, y: ankle * (1 + heel.yOfAnkle), half: (heel.length * H) / 2, ry: r * heel.squash };
-  const shaftY = ankle * (1 + BOOT.shaft.yOfAnkle);
-  const shaftR = BOOT.shaft.rBottom * H;
   const foot: Array<[number, number]> = [
     [soleRear, 0],
     [soleFront, 0],
@@ -80,8 +78,8 @@ export function proceduralGeometry(b: ProceduralBody): DrawerGeometry {
     // heel capsule: the rear and front caps (ellipses) and the straight sides
     ...ellipse(hc.z - hc.half, hc.y, r, hc.ry, 16, Math.PI / 2, (3 * Math.PI) / 2),
     ...ellipse(hc.z + hc.half, hc.y, r, hc.ry, 16, -Math.PI / 2, Math.PI / 2),
-    [-shaftR, shaftY],
-    [shaftR, shaftY],
+    // the ball of the ankle joint that closes the shaft below (its lower half)
+    ...ellipse(0, ankle, BOOT.shaft.rBottom * H, BOOT.shaft.rBottom * H, 6, Math.PI, 2 * Math.PI),
   ];
   // the toe segment hangs on the MTP joint (TOE_JOINT, ankle frame) → sole frame
   const mtp: [number, number] = [TOE_JOINT[2] * H, ankle + TOE_JOINT[1] * H];
