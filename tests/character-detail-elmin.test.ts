@@ -173,7 +173,8 @@ describe('elMin: the radius of a radial surface goes on below its lowest grid ro
 });
 
 // measured with collision 1.6.0, groom 1.4.2 and hair dynamics 1.8.0 (the grooms the same as with 1.5.1 / 1.4.1; the turn
-// 40 037 in the band with dynamics 1.7.0, 1.8.0's air drag moves the hair); a change of any of them may move these
+// 40 037 in the band with dynamics 1.7.0: 1.8.0's drag, pull limit and follow-the-leader move the hair); a change of any
+// of them may move these
 const EXPOSURE_GROOM: Record<string, { head: ElMinExposure; torso: ElMinExposure }> = {
   long: { head: { points: 9600, inBand: 3299, inside: 0, maxDisplacementMm: 0 }, torso: { points: 9600, inBand: 25, inside: 0, maxDisplacementMm: 0 } },
   braid: { head: { points: 9600, inBand: 3566, inside: 0, maxDisplacementMm: 0 }, torso: { points: 9600, inBand: 0, inside: 0, maxDisplacementMm: 0 } },
@@ -181,4 +182,4 @@ const EXPOSURE_GROOM: Record<string, { head: ElMinExposure; torso: ElMinExposure
   bob: { head: { points: 6400, inBand: 538, inside: 0, maxDisplacementMm: 0 }, torso: { points: 6400, inBand: 0, inside: 0, maxDisplacementMm: 0 } },
   afro: { head: { points: 12800, inBand: 0, inside: 0, maxDisplacementMm: 0 }, torso: { points: 12800, inBand: 0, inside: 0, maxDisplacementMm: 0 } },
 };
-const EXPOSURE_TURN: ElMinExposure = { points: 120000, inBand: 40116, inside: 0, maxDisplacementMm: 0 };
+const EXPOSURE_TURN: ElMinExposure = { points: 120000, inBand: 39680, inside: 0, maxDisplacementMm: 0 };

@@ -28,6 +28,7 @@ import { bindChildren, groomPreset, growGroom, type Groom, type GroomContext } f
 import { representationForLevel } from '../src/engines/character-detail/hair/representations.js';
 import { sequenceStrands } from '../src/engines/character-detail/hair/pipeline.js';
 import {
+  PULL_SPEED,
   HAIR_DYNAMICS_1_2_BEHAVIOUR,
   HAIR_DYNAMICS_1_3_BEHAVIOUR,
   HAIR_DYNAMICS_DEFAULTS,
@@ -55,9 +56,9 @@ import { GAITS, planFootsteps, synthesizeLocomotion } from '../src/engines/motio
 
 /** the solver alone: without the rule that holds a strand at rest (1.8.0), so a test sees that it comes to rest by itself */
 const CREEP = { rest: 'creep' as const };
-/** the solve of 1.7.0: the controls that show what 1.7.0's own parameters are needed for run on it (1.8.0's grooves and the
- * drag of the air bring those cases to rest as well) */
-const SOLVE_1_7 = { ...CREEP, grooves: 'leave' as const, fallSpeed: null };
+/** the solve of 1.7.0: the controls that show what 1.7.0's own parameters are needed for run on it (1.8.0's grooves, the
+ * drag of the air, the limit of the rest pull and ftlVelocity 0.8 bring those cases to rest as well) */
+const SOLVE_1_7 = { ...CREEP, grooves: 'leave' as const, fallSpeed: null, pullSpeed: null, ftlVelocity: 0 };
 
 const measure = (name: string, v: Record<string, unknown>): void => console.info(`HAIR-MEASURE ${JSON.stringify({ test: name, ...v })}`);
 const mm = (m: number): number => Math.round(m * 1e5) / 100;
@@ -698,8 +699,9 @@ describe('hair dynamics (§7 named tests)', () => {
     for (let f = 5; f < head.length; f++) d.frame(f);
     const ms = (performance.now() - t0) / (head.length - 5);
     const st = d.stats();
-    // positions, positions one substep earlier and the rest anchors (1.8.0), and a rest count per strand
-    const perCheckpoint = 3 * 400 * 12 * 3 * 8 + 400;
+    // positions, positions one substep earlier and the rest anchors, a rest count per strand and the frame whose load they
+    // rest under (1.8.0)
+    const perCheckpoint = 3 * 400 * 12 * 3 * 8 + 400 + 8;
     expect(st.checkpointBytes).toBe(st.checkpoints * perCheckpoint);
     expect(ms).toBeLessThan(250);
     measure('performance', {
@@ -1265,14 +1267,14 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
     expect(() => turn('fc-bad', g, { frictionContact: 'middle' as 'first' })).toThrow(/frictionContact/);
   });
 
-  it("a head turn on the neck with the shoulders still: dynamic follow-the-leader (ftlVelocity, opt-in) settles the hair on the shoulders at 1, and at 0.8 only with gravityInBody 'relative' (bounded with the default 'full')", () => {
+  it("a head turn on the neck with the shoulders still: dynamic follow-the-leader (ftlVelocity, opt-in up to 1.7.0) settles the hair on the shoulders at 1, and at 0.8 only with gravityInBody 'relative' (bounded with the default 'full')", () => {
     // 70° yaw over frames 4–16, then still until frame 47; the shoulders stay at the rest pose
     const head = Array.from({ length: 48 }, (_, f) => rotZ(70 * Math.min(1, Math.max(0, (f - 4) / 12))));
     const body = rigidBody(head.map(() => I));
     const g = groomOf('long');
-    // compared without the drag of the air (1.8.0, which settles this hair by itself: the test of 1.8.0 below)
+    // compared on the solve of 1.7.0 (1.8.0 settles this hair by itself: the test of 1.8.0 below)
     const late = (params: Partial<HairDynamicsParams>): { max: number; last: number } => {
-      const d = new HairDynamics(sequence(`neck-turn-${JSON.stringify(params)}`, g, head, { body, params: { fallSpeed: null, ...params } }));
+      const d = new HairDynamics(sequence(`neck-turn-${JSON.stringify(params)}`, g, head, { body, params: { ...SOLVE_1_7, ...params } }));
       let prev = d.frame(27).positions,
         max = 0,
         last = 0;
@@ -1296,16 +1298,16 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
       lastFrameMm: { skip: mm(skip.last), pull: mm(pull.last), dftl08relative: mm(dftl.last), dftl08: mm(dftlFull.last), dftl1: mm(dftl1.last) },
     });
     // measured: from frame 28 at most 142.6 mm a frame with the defaults, 158.8 mm with the ≤ 1.4.0 pull, 14.4 mm with
-    // ftlVelocity 1 (last frame 12.5 / 15.0 / 0.5 mm), 0.8 in between (measure line). The default leaves most of the
-    // motion: dynamic follow-the-leader is what settles it, and it is opt-in (a hood going up does not hold with it:
-    // module comment 7). Round R2 (gravityInBody 'full', the hair whose rest lies in a still shoulder falls onto it):
+    // ftlVelocity 1 (last frame 12.5 / 15.0 / 0.5 mm), 0.8 in between (measure line). The default of 1.7.0 left most of
+    // the motion: dynamic follow-the-leader is what settled it, and it was opt-in until 1.8.0 (module comment 7). Round R2
+    // (gravityInBody 'full', the hair whose rest lies in a still shoulder falls onto it):
     // defaults 107.3 mm, last frame 3.6 mm; ftlVelocity 1 15.6 / 0.5 mm; ftlVelocity 0.8 72.4 / 1.7 mm instead of
     // 18.1 / 0.6 mm with 'relative' (frames 48–89 at most 1.45 mm a frame, at rest at frame 89): with ftlVelocity 0.8
     // the late motion is worse, a known regression of that opt-in setting (docs/KNOWN_LIMITATIONS.md). Round T (default
     // frictionDepth 'normal'; 'pull' now runs with 'normal' too): the same numbers to 0.01 mm (skip 107.3 / 3.6, pull 158.8
     // / 15.0, 0.8 'relative' 18.1 / 0.6, 0.8 'full' 72.4 / 1.7, 1 15.4 / 0.5 mm)
     expect(HAIR_DYNAMICS_DEFAULTS.bendingInBody).toBe('skip');
-    expect(HAIR_DYNAMICS_DEFAULTS.ftlVelocity).toBe(0);
+    expect(HAIR_DYNAMICS_DEFAULTS.ftlVelocity).toBe(0.8);
     expect(skip.max).toBeLessThan(pull.max);
     expect(dftl1.max).toBeLessThan(0.2 * pull.max);
     expect(dftl1.last).toBeLessThan(0.001);
@@ -1334,7 +1336,8 @@ describe('hair dynamics 1.5.0: friction at one contact, non-finite pre-roll', ()
   });
 });
 
-// 1.6.0: with dynamic follow-the-leader (ftlVelocity > 0, opt-in; default 0) the settled start is a fixed point of the step
+// 1.6.0: with dynamic follow-the-leader (ftlVelocity > 0; opt-in up to 1.7.0, default 0.8 since 1.8.0) the settled start
+// is a fixed point of the step
 describe('hair dynamics 1.6.0: a settled start with dynamic follow-the-leader', () => {
   it('with dynamic follow-the-leader a tilted head (hair on the shoulders; an afro in a helmet) starts at rest: the pre-roll keeps the rest velocity (settle().velocity)', () => {
     // at rest each point keeps its share of its child's length correction as velocity (P ≠ Q). 1.5.0 (ftlVelocity opt-in)
@@ -1363,13 +1366,14 @@ describe('hair dynamics 1.6.0: a settled start with dynamic follow-the-leader', 
       expect(kept, c.style).toBeGreaterThan(1e-6);
       expect(m.move, c.style).toBeLessThan(0.00001);
     }
-    // ftlVelocity 0 (the default) has no rest velocity
+    // ftlVelocity 0 has no rest velocity
     const g = groomOf('long');
     const plain = new HairDynamics(
       sequence(
         'dftl-rest-off',
         g,
         Array.from({ length: 3 }, () => rotAbout([1, 0, 0], 30)),
+        { params: { ftlVelocity: 0 } },
       ),
     );
     expect(plain.definition.settle().velocity.every((v) => v === 0)).toBe(true);
@@ -1379,7 +1383,7 @@ describe('hair dynamics 1.6.0: a settled start with dynamic follow-the-leader', 
     const g = groomOf('short', { guides: 60 });
     const head = Array.from({ length: 3 }, () => I);
     expect(() => new HairDynamics(sequence('dftl-damp1', g, head, { params: { settleDamping: 1, ftlVelocity: 0.8 } }))).toThrow(/settleDamping must be < 1/);
-    expect(() => new HairDynamics(sequence('dftl-damp1-off', g, head, { params: { settleDamping: 1 } }))).not.toThrow();
+    expect(() => new HairDynamics(sequence('dftl-damp1-off', g, head, { params: { settleDamping: 1, ftlVelocity: 0 } }))).not.toThrow();
   });
 });
 
@@ -1718,6 +1722,39 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
     TIMEOUT,
   );
 
+  it(
+    'a head that sways a little (0.2 mm and 0.3°) does not move hair at rest in it; a nod of 2° does (a hold that needed the head equal bit for bit left the braid going round, 69 µm a frame)',
+    () => {
+      const N = 60;
+      // the body sways with the head; from frame 40 on the head nods
+      const head = Array.from({ length: N }, (_, f) => {
+        const w = Math.sin((2 * Math.PI * f) / 60);
+        const nod = f < 40 ? 0 : 2 * Math.min(1, (f - 40) / 10);
+        return rotAbout([1, 0, 0], -20 + 0.3 * w + nod, { ...I, origin: [0.0002 * w, 0, 1.6] });
+      });
+      const d = new HairDynamics(sequence('rest-sway', braid(), head, { equipment: worn }));
+      const inHead = (a: number, b: number): number => {
+        let m = 0;
+        for (let f = a; f < b; f++) {
+          const P = d.frame(f).local,
+            Q = d.frame(f - 1).local;
+          for (let i = 0; i < P.length; i += 3) m = Math.max(m, Math.hypot(P[i] - Q[i], P[i + 1] - Q[i + 1], P[i + 2] - Q[i + 2]));
+        }
+        return m;
+      };
+      const sway = inHead(1, 40),
+        nod = inHead(40, N);
+      measure('rest-sway', { swayUm: sway * 1e6, nodUm: nod * 1e6 });
+      expect(sway).toBeLessThan(1e-9);
+      expect(nod).toBeGreaterThan(1e-5);
+      // and the guides went with the head
+      const A = d.frame(15).positions,
+        B = d.frame(39).positions;
+      expect(Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2])).toBeGreaterThan(1e-5);
+    },
+    TIMEOUT,
+  );
+
   it('the hold is a parameter: in the key, off in the 1.2 and 1.3 presets, and nothing at rest without it', () => {
     const head = Array.from({ length: 3 }, () => I);
     const key = (params: Partial<HairDynamicsParams>): string => new HairDynamics(sequence('rest-key', groomOf('short'), head, { params })).simulation.key;
@@ -1726,13 +1763,15 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
       ['rest', 'creep'],
       ['grooves', 'leave'],
       ['fallSpeed', null],
+      ['pullSpeed', null],
+      ['ftlVelocity', 0],
       ['release', 'restart'],
     ] as const) {
       expect(HAIR_DYNAMICS_1_3_BEHAVIOUR[k]).toBe(v);
       expect(HAIR_DYNAMICS_1_2_BEHAVIOUR[k]).toBe(v);
       expect(HAIR_DYNAMICS_DEFAULTS[k]).not.toBe(v);
       expect(key({ [k]: v }), k).not.toBe(defaults);
-      expect(() => key({ [k]: k === 'fallSpeed' ? 0 : 'other' } as unknown as Partial<HairDynamicsParams>), k).toThrow(new RegExp(`${k} must be`));
+      expect(() => key({ [k]: k === 'fallSpeed' || k === 'pullSpeed' ? 0 : 'other' } as unknown as Partial<HairDynamicsParams>), k).toThrow(new RegExp(`${k} must be`));
     }
     const d = new HairDynamics(sequence('rest-off', groomOf('short'), head, { params: CREEP }));
     expect(d.definition.settle().still.some((x) => x !== 0)).toBe(false);
@@ -1745,16 +1784,32 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
     ['the body-aware hood', worn],
   ] as const)
     it(
-      `a hard single-frame jolt (30° … 90° pitch and 10 cm in one frame), ${item}: the segment error stays within 1 %`,
+      `a hard single-frame jolt (30° … 90° about any axis and 10 cm in one frame), ${item}: the segment error stays within 1 %`,
       () => {
         const g = groomOf('long');
         const worst: Record<string, number> = {};
-        for (const deg of [30, 45, 60, 75, 90, -60]) {
-          const head = Array.from({ length: 30 }, (_, f) => (f >= 10 ? rotAbout([1, 0, 0], deg, { ...I, origin: [0, 0.1, 1.6] }) : I));
-          const d = new HairDynamics(sequence(`hard-jolt-${item}-${deg}`, g, head, equipment ? { equipment } : {}));
+        // rolled −45° or −60° a point ended inside the neck's far side, where neither contact line lies at its length (1.30 and
+        // 2.25 %, with and without the hood)
+        for (const [turn, axis, deg, frames] of [
+          ['pitch 30', [1, 0, 0], 30, 30],
+          ['pitch 45', [1, 0, 0], 45, 30],
+          ['pitch 60', [1, 0, 0], 60, 30],
+          ['pitch 75', [1, 0, 0], 75, 30],
+          ['pitch 90', [1, 0, 0], 90, 30],
+          ['pitch -60', [1, 0, 0], -60, 30],
+          ['yaw -60', [0, 0, 1], -60, 14],
+          ['yaw -45', [0, 0, 1], -45, 14],
+          ['yaw -30', [0, 0, 1], -30, 14],
+          ['yaw 60', [0, 0, 1], 60, 14],
+          ['roll 60', [0, 1, 0], 60, 14],
+          ['roll -45', [0, 1, 0], -45, 14],
+          ['roll -60', [0, 1, 0], -60, 14],
+        ] as [string, V3, number, number][]) {
+          const head = Array.from({ length: frames }, (_, f) => (f >= 10 ? rotAbout(axis, deg, { ...I, origin: [0, 0.1, 1.6] }) : I));
+          const d = new HairDynamics(sequence(`hard-jolt-${item}-${turn}`, g, head, equipment ? { equipment } : {}));
           const r = run(d, g);
-          worst[deg] = r.lengthError;
-          expect(r.clipInside, `${deg}`).toBe(0);
+          worst[turn] = r.lengthError;
+          expect(r.clipInside, turn).toBe(0);
         }
         measure('hard-jolt', { item, maxLengthError: worst });
         expect(Math.max(...Object.values(worst))).toBeLessThanOrEqual(0.01);
@@ -1762,7 +1817,33 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
       TIMEOUT,
     );
 
-  it('after a head turn with the shoulders still the hair on them comes to rest: the drag of the air (≤ 1.7.0: 3.6 mm in the last frame, a tip whipping round at 107 mm a frame)', () => {
+  it(
+    'hair wedged where the walls leave it no room (a hood that presses into the head, pitched 90° in one frame) does not go on jumping, and its segments stay within 1 %',
+    () => {
+      // the groom grown without the shoulders, so that the hood holds it against them
+      const g = growGroom(groomPreset('long', { guides: 60 }), { scalp: SCALP, head: HEAD, colliders: [NECK] });
+      const head = Array.from({ length: 80 }, (_, f) => (f >= 10 ? rotAbout([1, 0, 0], 90, { ...I, origin: [0, 0.1, 1.6] }) : I));
+      const hood = hoodContainer(SCALP.cranium, SCALP.landmarks.browFrontY);
+      const d = new HairDynamics(sequence('wedged', g, head, { equipment: { initial: [{ id: 'hood', kind: 'hood', up: true }], containers: { hood } } }));
+      let prev = d.frame(39).positions,
+        late = 0,
+        off = 0;
+      for (let f = 10; f < 40; f++) off = Math.max(off, lengthError(d.frame(f).positions, g.strands.segment, g.strands.points));
+      for (let f = 40; f < head.length; f++) {
+        const P = d.frame(f).positions;
+        for (let i = 0; i < P.length; i += 3) late = Math.max(late, Math.hypot(P[i] - prev[i], P[i + 1] - prev[i + 1], P[i + 2] - prev[i + 2]));
+        off = Math.max(off, lengthError(P, g.strands.segment, g.strands.points));
+        prev = P;
+      }
+      measure('wedged', { from40Mm: mm(late), maxLengthError: off });
+      // a point without a way out where it was put was put somewhere else, for ever: 195 mm a frame, 7.9 %
+      expect(late).toBeLessThan(0.025);
+      expect(off).toBeLessThanOrEqual(0.01);
+    },
+    TIMEOUT,
+  );
+
+  it('after a head turn with the shoulders still the hair on them comes to rest: the drag of the air, a limited rest pull, dynamic follow-the-leader (≤ 1.7.0: 3.6 mm in the last frame, a tip whipping round at 107 mm a frame)', () => {
     // 70° yaw over frames 4–16, then still until frame 47; the shoulders stay at the rest pose
     const head = Array.from({ length: 48 }, (_, f) => rotZ(70 * Math.min(1, Math.max(0, (f - 4) / 12))));
     const body = rigidBody(head.map(() => I));
@@ -1772,35 +1853,87 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
       return { from28: most(m, 28), last: m[47] };
     };
     const now = late({}),
-      before = late({ fallSpeed: null });
+      before = late(SOLVE_1_7);
     measure('neck-turn-drag', { from28Mm: { now: mm(now.from28), before: mm(before.from28) }, lastMm: { now: mm(now.last), before: mm(before.last) } });
     expect(now.last).toBeLessThan(0.002);
     expect(before.last).toBeGreaterThan(0.002);
     expect(now.from28).toBeLessThan(before.from28);
   });
 
-  for (const style of ['long', 'afro'] as const)
+  // these four cases stay under it; it is no bound of the solver: a lock drawn over the shoulder along itself unrolls at its
+  // end, and the length correction moves that end faster than any pull (e2e-02 pitched −39°: 150 mm in one frame, 1.7.0: 211)
+  for (const [name, axis, deg, guides] of [
+    ['pitched −40°', [1, 0, 0], -40, 100],
+    ['pitched −35°', [1, 0, 0], -35, 200],
+    ['rolled 40°', [0, 1, 0], 40, 100],
+    ['yawed 70°', [0, 0, 1], 70, 100],
+  ] as [string, V3, number, number][])
     it(
-      `a hood that goes down moves no guide point more in a frame than it did going up (${style}; ≤ 1.7.0: 36–49 mm at once in the frame of its release)`,
+      `once the head (${name} in half a second, the shoulders still, ${guides} guides) stands, no lock moves a quarter faster than the rest pull may speed it up (PULL_SPEED), and the hair comes to rest (without a limit it threw locks off the shoulders at 86–126 mm a frame)`,
+      () => {
+        const N = 130;
+        const head = Array.from({ length: N }, (_, f) => {
+          const t = Math.min(1, Math.max(0, (f - 10) / 15));
+          return rotAbout(axis, deg * t * t * (3 - 2 * t));
+        });
+        const g = groomOf('long', { guides });
+        const d = new HairDynamics(sequence(`neck-${name}`, g, head, { body: rigidBody(head.map(() => I)) }));
+        const m = moves(d);
+        measure('neck-turn-speed', {
+          name,
+          guides,
+          turnMm: mm(most(m, 10, 26)),
+          after: { '26-49': mm(most(m, 26, 50)), '50-79': mm(most(m, 50, 80)), '80-109': mm(most(m, 80, 110)), '110-129': mm(most(m, 110)) },
+        });
+        // 66.7 mm a frame is the limit of the pull; the lock's own weight comes on top of it
+        expect(most(m, 26)).toBeLessThanOrEqual((1.25 * PULL_SPEED.value) / 30);
+        expect(most(m, 120)).toBeLessThan(0.0005);
+      },
+      TIMEOUT,
+    );
+
+  it(
+    'a lock in the groove between the neck and a shoulder comes to rest there (pitched −36° on the neck in half a second): it does not go on jumping from one end of the groove to the other (up to 292 mm a frame, still 85 to 104 frames after the head stood)',
+    () => {
+      const N = 130;
+      const head = Array.from({ length: N }, (_, f) => {
+        const t = Math.min(1, Math.max(0, (f - 10) / 15));
+        return rotAbout([1, 0, 0], -36 * t * t * (3 - 2 * t));
+      });
+      // grown without the shoulders, so that more of the hair has to find a place on them
+      const g = growGroom(groomPreset('long', { guides: 100 }), { scalp: SCALP, head: HEAD, colliders: [NECK] });
+      const m = moves(new HairDynamics(sequence('groove-ends', g, head, { body: rigidBody(head.map(() => I)) })));
+      measure('groove-ends', { '26-49': mm(most(m, 26, 50)), '50-79': mm(most(m, 50, 80)), '80-109': mm(most(m, 80, 110)), '110-129': mm(most(m, 110)) });
+      expect(most(m, 110)).toBeLessThan(0.0005);
+    },
+    TIMEOUT,
+  );
+
+  for (const [style, guides] of [
+    ['long', 100],
+    ['afro', 60],
+  ] as const)
+    it(
+      `a hood that goes down moves no guide point more in a frame than it did going up (${style}, ${guides} guides; ≤ 1.7.0: 36–49 mm at once in the frame of its release)`,
       () => {
         const ON = 2,
-          OFF = 40,
-          N = 90;
+          OFF = 34,
+          N = 80;
         const head = Array.from({ length: N }, () => I);
         const events: EquipmentEvent[] = [
           { frame: ON, item: { id: 'hood', kind: 'hood', up: true }, id: 'hood' },
           { frame: OFF, item: { id: 'hood', kind: 'hood', up: false }, id: 'hood' },
         ];
-        const g = groomOf(style);
-        const d = new HairDynamics(sequence(`hood-down-${style}`, g, head, { equipment: { events, containers: { hood: HOOD } } }));
+        const g = groomOf(style, { guides });
+        const d = new HairDynamics(sequence(`hood-down-${style}-${guides}`, g, head, { equipment: { events, containers: { hood: HOOD } } }));
         const m = moves(d);
         const up = most(m, ON, OFF),
           down = most(m, OFF);
-        measure('hood-down', { style, upMm: mm(up), downMm: mm(down), releaseFrameMm: mm(m[OFF]), lastMm: mm(m[N - 1]) });
+        measure('hood-down', { style, guides, upMm: mm(up), downMm: mm(down), releaseFrameMm: mm(m[OFF]), lastMm: mm(m[N - 1]) });
         expect(up).toBeGreaterThan(0);
         expect(down).toBeLessThanOrEqual(up);
         // the wall it leaves by is gone in the end: the hair is back where hair without a hood hangs, and still
-        const free = new HairDynamics(sequence(`hood-never-${style}`, g, head));
+        const free = new HairDynamics(sequence(`hood-never-${style}-${guides}`, g, head));
         expect(strandDeviation(d.frame(N - 1).local, free.frame(N - 1).local, g.strands.points).max).toBeLessThan(0.01);
         expect(m[N - 1]).toBeLessThan(0.0005);
         // the children leave it with their guides: no container in one frame and none in the next
@@ -1811,6 +1944,38 @@ describe('hair dynamics 1.8.0: rest, grooves, air drag, eased release', () => {
         expect(slack(OFF - 1)).toBeCloseTo(HOOD.radii[0], 6);
         for (let f = OFF; f < OFF + HAIR_DYNAMICS_DEFAULTS.containFrames; f++) expect(slack(f)).toBeGreaterThanOrEqual(slack(f - 1) - 1e-9);
         expect(slack(OFF + HAIR_DYNAMICS_DEFAULTS.containFrames)).toBe(0);
+      },
+      TIMEOUT,
+    );
+
+  for (const [from, to] of [
+    ['hood', 'helmet'],
+    ['helmet', 'hood'],
+  ] as const)
+    it(
+      `one item taken off and another put on in the same frame (${from} → ${to}) moves an afro no more in a frame than taking the first one off or putting the second one on (the hair used to spring out between the two walls, 20–31 mm at once)`,
+      () => {
+        const SWAP = 5,
+          N = 40;
+        const head = Array.from({ length: N }, () => I);
+        const item = (id: 'hood' | 'helmet'): EquipmentEvent['item'] => (id === 'hood' ? { id, kind: 'hood', up: true } : { id, kind: 'helmet' });
+        const g = groomOf('afro', { guides: 60 });
+        const largest = (id: string, initial: 'hood' | 'helmet' | null, events: EquipmentEvent[]): { most: number; swap: number; contained: boolean } => {
+          const d = new HairDynamics(sequence(id, g, head, { equipment: { initial: initial ? [item(initial)!] : [], events, containers: { hood: HOOD, helmet: HELMET } } }));
+          const m = moves(d);
+          return { most: most(m, 1), swap: m[SWAP], contained: d.contained(N - 1, 1e-9) };
+        };
+        const swapped = largest(`swap-${from}-${to}`, from, [
+          { frame: SWAP, item: null, id: from },
+          { frame: SWAP, item: item(to), id: to },
+        ]);
+        const off = largest(`swap-off-${from}`, from, [{ frame: SWAP, item: null, id: from }]);
+        const on = largest(`swap-on-${to}`, null, [{ frame: SWAP, item: item(to), id: to }]);
+        measure('item-swap', { from, to, swapMm: mm(swapped.most), swapFrameMm: mm(swapped.swap), offMm: mm(off.most), onMm: mm(on.most) });
+        expect(swapped.contained).toBe(true);
+        expect(swapped.most).toBeLessThanOrEqual(Math.max(off.most, on.most));
+        // the frame of the change is the slowest of the way, not a jump
+        expect(swapped.swap).toBeLessThan(0.005);
       },
       TIMEOUT,
     );

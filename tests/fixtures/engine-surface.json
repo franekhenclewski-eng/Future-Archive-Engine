@@ -1454,6 +1454,7 @@
           "PER_STATE_FACES",
           "PRODUCTION_STAGES_USE_CHARACTER_DETAIL",
           "PROXY_FIXTURE_PARTS",
+          "PULL_SPEED",
           "PX_PER_FEATURE",
           "PartialCoverage",
           "Pixels",
