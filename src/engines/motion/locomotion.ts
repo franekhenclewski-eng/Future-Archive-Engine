@@ -77,6 +77,9 @@ export const WALK_LEGS = {
   /** the foot is flat this share of a step after its landing (theirs has 8 % of its pitch left at 0.2 of a step, half at
    * 0.09): a slower one shortens the leg under the advancing hips, and the knee folds up to 14.9° in a frame (theirs 12.2°) */
   footFlat: 0.2,
+  /** the heel rises to this share of its full pitch before the closing step, which goes half as far: at the whole of it the
+   * knee of a short leg folded 15.6° in a frame before the only full step of a walk was over */
+  closingPush: 0.9,
   /** the front knee gives after the landing: the hips are lowest `at` this time after it, `drop` lower (theirs 0.08–0.18) */
   loading: { at: 0.14, drop: 0.007 },
   /** knee (degrees) of the planted leg from `by` this time after its landing on (their least 2.5, at most 18): it
@@ -86,8 +89,9 @@ export const WALK_LEGS = {
   behind: 0.012,
   /** the hips rise this fast at most from one walking step to the next, share of √(g · leg) (HIP_VERTICAL_SPEED at the ends) */
   rise: 0.033,
-  /** a foot that swings out of reach comes back to its landing place with this acceleration at most, m/s² */
-  landing: 3,
+  /** a foot that swings out of reach comes back to its landing place with this acceleration at most, m/s²: at a run's 3 the
+   * hips of a walk came down so long before a landing of the longest steps that the planted knee folded 31° and popped back */
+  landing: { walk: 8, run: 3 },
   /** SWING_REACH_SOFTNESS of a walk: the knee stops straightening at the end of a swing over a longer way */
   swingSoftness: 0.04,
   /** TOE_RELEASE of a walk: toes bent by its higher heel straighten over a longer share of the swing, as slowly as before */
@@ -104,8 +108,11 @@ export const MAX_STANCE_PIVOT = 45;
 export const STANCE_PIVOT_PITCH = 22;
 /** solves at most this many times to put the loaded pivot of a planted foot back where the clamped ankle moved it from */
 export const PIVOT_HOLD_ITERATIONS = 8;
-/** Neither hip joint falls or rises faster than this (m/s) in the plan of a walk and of a run. */
-export const HIP_VERTICAL_SPEED = { walk: { fall: 0.35, rise: 0.19 }, run: { fall: 1.2, rise: 1.2 } } as const;
+/**
+ * Neither hip joint falls or rises faster than this (m/s) in the plan of a walk and of a run. A walk needs its rise at the
+ * ends: at 0.19 the hips were not up again as the closing foot of a walk of the longest steps landed (knee 24.3°).
+ */
+export const HIP_VERTICAL_SPEED = { walk: { fall: 0.35, rise: 0.25 }, run: { fall: 1.2, rise: 1.2 } } as const;
 /** The time (s) the plan of the hips takes to go from falling to rising at those speeds. */
 export const HIP_TURN = { walk: PELVIS_DROP_WINDOW, run: 0.17 } as const;
 
@@ -214,32 +221,49 @@ export function planFootsteps(sp: StanceParams, start: Record<Side, FootPlacemen
     let n = 1;
     const total = (m: number): number => Array.from({ length: m }, (_, i) => lenOf(paceOf(i + 1, m))).reduce((a, b) => a + b, 0);
     while (total(n) < D - 1e-9) n++;
-    // n steps cover D; spread the remainder over them in proportion to their lengths
-    const fit = D / total(n);
-    const landAt: number[] = [];
-    for (let k = 1, u = 0; k <= n; k++) landAt.push((u += lenOf(paceOf(k, n)) * fit));
     // lead with the foot on the outside of the coming turn so the first stride opens toward it; default left
-    let side: Side = wrapAngle(goal.heading - along) < -10 * DEG ? 'R' : 'L';
-    let h = heading();
-    for (let k = 1; k <= n; k++) {
-      // ease the heading toward the path, and over the last two steps toward the goal heading
-      const want = k >= n - 1 ? goal.heading : along;
-      h += clamp(wrapAngle(want - h), -gait.maxTurnWalking * DEG, gait.maxTurnWalking * DEG);
-      const u = landAt[k - 1];
-      const c: [number, number] = [cs[0] + dir[0] * u, cs[1] + dir[1] * u];
-      const kind: Footstep['kind'] = k === 1 ? 'start' : 'step';
-      const pace = paceOf(k, n);
+    const lead: Side = wrapAngle(goal.heading - along) < -10 * DEG ? 'R' : 'L';
+    /** Where m steps set the feet down: they cover D, the remainder spread over them in proportion to their lengths. */
+    const landings = (m: number): Array<{ side: Side; to: FootPlacement; pace: number }> => {
+      const fit = D / total(m);
+      let h = heading(),
+        u = 0;
+      return Array.from({ length: m }, (_, i) => {
+        // ease the heading toward the path, and over the last two steps toward the goal heading
+        const want = i >= m - 2 ? goal.heading : along;
+        h += clamp(wrapAngle(want - h), -gait.maxTurnWalking * DEG, gait.maxTurnWalking * DEG);
+        const side: Side = (i % 2 === 0) === (lead === 'L') ? 'L' : 'R',
+          pace = paceOf(i + 1, m);
+        u += lenOf(pace) * fit;
+        return { side, to: placementAt([cs[0] + dir[0] * u, cs[1] + dir[1] * u], h, side, half), pace };
+      });
+    };
+    // feet turned out of the path are apart along it too: a walk takes one step more where one of its steps would be longer
+    // than the longest of the gait (at 40° it was 0.87 of the leg instead of 0.72, the hips came down further for it, and
+    // the closing foot landed on a knee of 24°)
+    const longest = (m: number): number => {
+      let from = feet[lead === 'L' ? 'R' : 'L'];
+      return Math.max(
+        ...landings(m).map(({ to }) => {
+          const ahead = (to.x - from.x) * dir[0] + (to.y - from.y) * dir[1];
+          from = to;
+          return ahead;
+        }),
+      );
+    };
+    while (!ramped && D / n > stepLength / 2 && longest(n) > stepLength + 1e-9) n++;
+    landings(n).forEach(({ side, to, pace }, i) => {
       const gk = blendGait(gait, pace);
       const tk = (gk.stepRatio * L) / Math.sqrt(gk.froude * G * L);
       const swk = tk * (1 - gk.doubleSupport),
         dsk = tk * gk.doubleSupport;
       // the first step is half a stride's travel for the foot (it starts beside the other)
-      push(side, placementAt(c, h, side, half), kind, k === 1 ? swk * 0.85 : swk, k === n ? Math.max(dsk, 0.1) : dsk, pace);
-      side = side === 'L' ? 'R' : 'L';
-    }
+      push(side, to, i === 0 ? 'start' : 'step', i === 0 ? swk * 0.85 : swk, i === n - 1 ? Math.max(dsk, 0.1) : dsk, pace);
+    });
     // closing step: the trailing foot beside the leading one
     const gw = blendGait(gait, 0);
     const tw = (gw.stepRatio * L) / Math.sqrt(gw.froude * G * L);
+    const side: Side = steps[steps.length - 1].side === 'L' ? 'R' : 'L';
     push(side, placementAt([gx, gy], heading(), side, half), 'stop', tw * (1 - gw.doubleSupport) * 0.85, 0.25, 0);
   }
   turnInPlace(goal.heading);
@@ -369,7 +393,14 @@ export function footStateAt(plan: FootstepPlan, side: Side, t: number, offsets: 
     const rollOn = big ? Math.min(roll, i + 1 < steps.length ? (steps[i + 1].lift - s.land) / 2 : Infinity) : 0;
     // a foot rolls less at both ends of a step shorter than the walkers' (a start or a closing step is half a stride)
     const far = plan.gait.kind === 'walk' ? Math.min(1, Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y) / (WALK_LEGS.shortestStep * sp.legLength * (s.kind === 'step' ? 2 : 1))) : 1;
-    const offPitch = big && rollOff > 0 ? g.toeOff * DEG * far * (s.kind === 'start' ? 0.6 : 1) * Math.min(1, rollOff / rise) ** (plan.gait.kind === 'walk' ? 2 : 1) : 0;
+    const offPitch =
+      big && rollOff > 0
+        ? g.toeOff *
+          DEG *
+          far *
+          (s.kind === 'start' ? 0.6 : s.kind === 'stop' && plan.gait.kind === 'walk' ? WALK_LEGS.closingPush : 1) *
+          Math.min(1, rollOff / rise) ** (plan.gait.kind === 'walk' ? 2 : 1)
+        : 0;
     const onPitch = big && rollOn > 0 ? g.heelStrike * DEG * far * (s.kind === 'stop' ? 0.4 : 1) * Math.min(1, rollOn / roll) : 0;
     const fromX = footTransform(offsets[side], s.from, floor);
     const toX = footTransform(offsets[side], s.to, floor);
@@ -652,17 +683,23 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
         };
         let leg = straight(ankleAt);
         // the heel of a walk is up as far as a straight leg needs it: without this the hips, planned for a flat foot,
-        // are too low once the ankle's limit lifts the heel, and the knee folds
+        // are too low once the ankle's limit lifts the heel, and the knee folds. The schedule takes over from that need as
+        // a smooth maximum of the two (of the fourth order): at a plain one the heel rose six times as fast from one
+        // sample to the next, and the knee of the standing leg folded 13.5° in the frame after 0.3°
         const h = feet[s].heelOff;
         if (h && h.pitch >= 0 && h.full > 0) {
-          let pitch = h.pitch;
+          const roll = (pitch: number): void => {
+            feet[s] = { ...feet[s], xform: heelOffTransform(h, pivots[s], feet[s].placement.heading, pitch), phase: 'heel-off', heelOff: { ...h, pitch } };
+            leg = straight((ankleAt = feet[s].xform.t));
+          };
+          if (h.pitch > 0) roll(0);
+          let needed = 0;
           for (let k = 0; k < EXTRA_ROLL_ITERATIONS; k++) {
             const over = ankleFlexFor(skel, leg.p, axes.get(`foot.${s}`)!, feet[s].xform.q) - WALK_LEGS.rollFrom;
             if (over <= 0.05) break;
-            pitch += over * DEG;
-            feet[s] = { ...feet[s], xform: heelOffTransform(h, pivots[s], feet[s].placement.heading, pitch), phase: 'heel-off', heelOff: { ...h, pitch } };
-            leg = straight((ankleAt = feet[s].xform.t));
+            roll((needed += over * DEG));
           }
+          if (h.pitch > 0) roll(Math.sqrt(Math.sqrt(needed ** 4 + h.pitch ** 4)));
         }
         // an ankle at a limit is moved to keep the pivot of the foot in its place (`stand`): the leg has to reach that far
         for (let k = 0; k < PIVOT_HOLD_ITERATIONS && leg.res.orientationError > 0; k++) {
@@ -671,7 +708,7 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
           leg = straight((ankleAt = add(ankleAt, off)));
         }
       }
-      need = Math.max(need, drop(ankleAt) - (st ? WALK_LEGS.landing * (st.land - t) ** 2 : 0));
+      need = Math.max(need, drop(ankleAt) - (st ? WALK_LEGS.landing[plan.gait.kind] * (st.land - t) ** 2 : 0));
     }
     return { t, g, r, pose, feet, fwd, sep, need, hipZ: SIDES.map((s) => wH[jointBone(skel, `thigh.${s}`)].t[2]) };
   };

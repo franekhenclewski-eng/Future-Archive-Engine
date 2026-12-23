@@ -155,8 +155,10 @@ const WALKERS = {
 
 describe.each(BODIES)('the walk of %s', (id) => {
   // straight ahead, to the table of the reference scenario (the body passes obliquely over the foot that turned least),
-  // to a goal at 40°, on a curve, from the table to the counter (three turn-in-place pairs, then three steps), and one
-  // whose first step leaves with the foot that turned last, 0.12 s after it landed
+  // to a goal at 40°, on a curve, from the table to the counter (three turn-in-place pairs, then three steps), one
+  // whose first step leaves with the foot that turned last, 0.12 s after it landed, and walks of the longest steps the
+  // gait takes, straight and at 40° (their hips come down furthest and have the least time to come up again), and of one
+  // shorter step, before which the heel of the standing foot takes over from the need of its leg as the other foot lands
   const walks: Record<string, (fps?: number) => Go> = {
     straight: (fps) => go(body(id), 'walk', { x: 0, y: -4, heading: 0 }, undefined, fps),
     'to the table': (fps) => go(body(id), 'walk', { x: 0.294, y: -1.001, heading: 0 }, { x: -0.6, y: 0.4, heading: 0 }, fps),
@@ -164,6 +166,15 @@ describe.each(BODIES)('the walk of %s', (id) => {
     'on a curve': (fps) => go(body(id), 'walk', { x: 1.2, y: -3, heading: 0.9 }, undefined, fps),
     'after turning in place': (fps) => go(body(id), 'walk', { x: 0.951, y: -0.606, heading: Math.PI / 2 }, { x: 0.294, y: -1.001, heading: 0 }, fps),
     'off the foot that turned last': (fps) => go(body(id), 'walk', { x: 0.35, y: 0.7, heading: 1.37 }, { x: -0.8, y: -0.5, heading: 0.4 }, fps),
+    'one step of the longest': (fps) => go(body(id), 'walk', longest(1), undefined, fps),
+    'one shorter step': (fps) => go(body(id), 'walk', longest(0.86), undefined, fps),
+    'three of the longest': (fps) => go(body(id), 'walk', longest(3), undefined, fps),
+    'as far as four of the longest, diagonal': (fps) => go(body(id), 'walk', longest(4, 40), undefined, fps),
+  };
+  const longest = (steps: number, degrees = 0) => {
+    const d = steps * GAITS.walk.stepRatio * body(id).sp.legLength - 1e-6,
+      a = (degrees * Math.PI) / 180;
+    return { x: d * Math.sin(a), y: -d * Math.cos(a), heading: 0 };
   };
   /** joints and hips of a walk between the frames of a track */
   const FINE = 120;
@@ -234,6 +245,22 @@ describe.each(BODIES)('the walk of %s', (id) => {
     },
     120_000,
   );
+
+  it('takes no step longer along its way than the longest of the gait, straight on or up to 50° off the heading it starts and ends with', () => {
+    const b = body(id);
+    for (const degrees of [-50, -40, -20, 0, 20, 40, 50])
+      for (const steps of [0.9, 1, 2, 3.5, 4]) {
+        const goal = longest(steps, degrees);
+        const plan = planFootsteps(b.sp, neutralStance(b.skel, b.sp, { x: 0, y: 0, heading: 0 }).feet, goal, GAITS.walk);
+        const way = Math.hypot(goal.x, goal.y);
+        const on = { ...plan.start };
+        for (const { index, side, kind, to } of plan.steps) {
+          const other = on[side === 'L' ? 'R' : 'L'];
+          if (kind !== 'turn') expect(((to.x - other.x) * goal.x + (to.y - other.y) * goal.y) / way, `${degrees}°, ${steps} steps, step ${index}`).toBeLessThanOrEqual(plan.stepLength + 1e-6);
+          on[side] = to;
+        }
+      }
+  });
 
   it('stands on soft knees: 8° bent as asked, where 16–18° were (the feet came under the hips, the hips stayed at the height of a rest pose with feet apart)', () => {
     const b = body(id);
