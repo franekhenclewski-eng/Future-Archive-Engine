@@ -104,7 +104,8 @@ dispatch exists for HEAD or a scratch-copy film was produced; Flite narration in
 
 In a git worktree the git-ignored caches of the main checkout are absent. The tests that need the MakeHuman assets then
 skip: one in `tests/interaction.test.ts` and, where Blender is installed, two in `tests/cycles-blender5.test.ts`, one in
-`tests/appearance-delete-verts.test.ts`, the one in `tests/cycles-abort-blender.test.ts`, both in
+`tests/appearance-delete-verts.test.ts`, the ones in `tests/cycles-abort-blender.test.ts` and
+`tests/cycles-acting-blender.test.ts`, those of `tests/cycles-locomotion-blender.test.ts`, both in
 `tests/character-production-blender.test.ts` and the heavy one in `tests/character-sequence-blender.test.ts` (which
 needs Chromium too); and F7 blocks a pass when Blender code changed. Point them at the main checkout's copy (read
 only): `FAE_MAKEHUMAN_DIR=<main checkout>/assets/cache/makehuman npm run -s verify`.
@@ -119,8 +120,8 @@ the gate, from the runner's list below or from the skip hints.
 
 Blender-dependent validation is a runner of its own, not a verify step: `npx tsx scripts/blender-validation.mjs`
 ([production/BLENDER_VALIDATION.md](production/BLENDER_VALIDATION.md)). It makes the artefacts that gated tests read,
-runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: eleven
-files, 25 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
+runs every gated vitest file with the JSON reporter (`GATED_FILES` in `scripts/lib/blender-validation.mjs`: twelve
+files, 27 gated tests), where a skipped test is `not-run`, then the PoC adapter tests and the C10 measures. Exit 0 when
 every item passed, 1 when one failed, 2 when one did not run; the report is
 `output/_blender-validation/<run>/report.json`.
 CI has no Blender: the tests that start it skip there.
@@ -195,12 +196,13 @@ list equal to them) skip in `static-and-unit` and run in `integration-render`, i
 
 ## Quick tier and focused runs
 
-- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 25 heavy files listed in `tests/tiers.json`, each with
+- `npm run test:quick` (`FAE_TEST_TIER=quick`) leaves out the 26 heavy files listed in `tests/tiers.json`, each with
   its reason: eight that took 10 s or more each in CI run 49382085660, the two Blender-gated files from before Part VI,
-  seven of Part VI that skip in CI's unit job, `tests/floating-promises.test.ts`, which type-checks the whole program,
+  eight of Part VI that skip in CI's unit job, `tests/floating-promises.test.ts`, which type-checks the whole program,
   and seven of locomotion 2.0.0 that plan or measure many shots (`tests/gait-plan.test.ts`,
   `tests/gait-transitions.test.ts`, `tests/story-framing.test.ts`, `tests/floor-parity.test.ts`,
-  `tests/foot-contact-drawn.test.ts`, `tests/locomotion-runtime.test.ts`, `tests/cast-clear-of-set.test.ts`). Four of the seven start Blender (`tests/cycles-abort-blender.test.ts`,
+  `tests/foot-contact-drawn.test.ts`, `tests/locomotion-runtime.test.ts`, `tests/cast-clear-of-set.test.ts`). Five of the
+  eight start Blender (`tests/cycles-abort-blender.test.ts`, `tests/cycles-acting-blender.test.ts`,
   `tests/character-production-blender.test.ts`, `tests/cycles-locomotion-blender.test.ts` and the whole of
   `tests/character-sequence-blender.test.ts`), and three need Chromium (`tests/continuity-runtime.test.ts`, about
   34–41 s locally, `tests/pipeline-run.test.ts`, about 150 s, and `tests/scenario-g-recovery.test.ts`, 10 to 13 minutes,
@@ -232,7 +234,7 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 `tests/cycles-contract-scope.test.ts`, skinning 2.0.0 `tests/deformation-skinning.test.ts`, the CI package script
 `tests/ci-packages.test.ts`, and the close-out of 2026-12-22 `tests/character-sequence-args.test.ts`,
 `tests/cli-engines.test.ts`, `tests/deformation-rig-export.test.ts`, `tests/floating-promises.test.ts` and
-`tests/look-rooms.test.ts`; counted again after locomotion 2.0.0 joined): 291 files in all. All files: `npm test`.
+`tests/look-rooms.test.ts`; counted again after locomotion 2.0.0 and the Cycles close-out joined): 293 files in all. All files: `npm test`.
 
 | Area | Focused command | Files |
 |---|---|---|
@@ -243,7 +245,7 @@ counts are what `npx vitest list --filesOnly <filters>` listed for each command 
 | Character detail (face, eyes, mouth, hair, dynamics, LOD) | `npx vitest run character-detail` | 17 |
 | Character system (bodies, appearance, identity, assets, grasp) | `npx vitest run appearance identity body cast-body character-system character-variants character-posture character-e2e character-artifacts asset-registry asset-manifest grasp grip interaction posture faces gltf-import exchange` | 35 |
 | Audio and narration | `npx vitest run audio voice narration-qc sound-picture` | 7 |
-| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 25 |
+| Rendering, look and Cycles | `npx vitest run cycles look lighting falloff inscatter shadow-plate probe-cap occlusion optics` | 27 |
 | Pipeline, delivery and encode | `npx vitest run pipeline run-lifecycle queue deliver draft-history encode dir-lock` | 19 |
 | Story, spec and editing | `npx vitest run validate story generator storyboard timeline editing catalog cli-args` | 14 |
 | QC | `npx vitest run qc readiness parity visual-quality framing` | 21 |
