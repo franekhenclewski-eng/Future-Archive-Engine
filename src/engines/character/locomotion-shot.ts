@@ -45,7 +45,7 @@ export interface PlanShotOptions {
 export function floorSampler(envId: string, seed?: number): FloorSampler {
   return (x, z) => {
     const f = floorAt(envId, x, z, seed);
-    return { y: f.y, level: f.surface, single: !f.range || f.range[0] === f.range[1], ...(f.slope ? { slope: f.slope } : {}) };
+    return { y: f.y, level: f.surface, single: !f.range || f.range[0] === f.range[1], ...(f.slope ? { slope: f.slope } : {}), ...(f.steps ? { steps: f.steps } : {}) };
   };
 }
 

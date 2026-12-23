@@ -26,12 +26,13 @@ describe('floor data', () => {
     expect(floorAt('control-center', 0, 7).y).toBeNull(); // behind the south wall, not at the door
     expect(floorAt('control-center', 2, 7)).toMatchObject({ y: 0.7, surface: 'entrance landing' });
     expect(floorAt('observatory', 1.5, 0)).toMatchObject({ y: 0.6, surface: 'observing platform' });
-    // every tread has its own height, and nothing between two of them is accepted
+    // every tread has its own height, and nothing between two of them is accepted; its steps are 1 m wide and go along z
+    const steps = (z: number) => ({ at: [0, expect.closeTo(z, 9)], width: 1, heading: 0 });
     expect([2.9, 2.65, 2.35, 2.05].map((z) => floorAt('observatory', 0, z))).toEqual([
       { y: 0, surface: 'floor', range: [0, 0] },
-      { y: 0.2, surface: 'platform steps, tread 1', range: [0.2, 0.2], flight: [0, 0.6] },
-      { y: 0.4, surface: 'platform steps, tread 2', range: [0.4, 0.4], flight: [0, 0.6] },
-      { y: 0.6, surface: 'platform steps, tread 3', range: [0.6, 0.6], flight: [0, 0.6] },
+      { y: 0.2, surface: 'platform steps, tread 1', range: [0.2, 0.2], flight: [0, 0.6], steps: steps(2.65) },
+      { y: 0.4, surface: 'platform steps, tread 2', range: [0.4, 0.4], flight: [0, 0.6], steps: steps(2.35) },
+      { y: 0.6, surface: 'platform steps, tread 3', range: [0.6, 0.6], flight: [0, 0.6], steps: steps(2.05) },
     ]);
     expect(floorAt('control-center', 7.2, -3.8)).toMatchObject({ surface: 'steps to +0.35, tread 1' });
     expect(floorAt('control-center', 7.2, -3.8).y).toBeCloseTo(0.175, 9);

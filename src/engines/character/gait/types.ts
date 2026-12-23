@@ -108,6 +108,8 @@ export interface FloorSample {
   single: boolean;
   /** open ground (dunes, not a built floor): its rise per metre toward +x and toward +z; [0, 0] where it is level */
   slope?: [number, number];
+  /** on a tread: the middle of its width, its width (m) and the line its steps go along, up or down (rad, 0 = along z) */
+  steps?: { at: [number, number]; width: number; heading: number };
 }
 export type FloorSampler = (x: number, z: number) => FloorSample;
 

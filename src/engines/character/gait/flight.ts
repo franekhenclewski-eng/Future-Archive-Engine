@@ -99,6 +99,21 @@ function levelsAlong(floor: FloorSampler, a: V3, h: number, len: number, off: nu
   return out.filter((l, i) => i === 0 || i === out.length - 1 || l.s1 - l.s0 >= TREAD_MIN);
 }
 
+/**
+ * The width (m) of the steps of a walk of which only a part goes over them, because its path leaves them at the side; null
+ * when all lines of the feet stay inside that width (a walk along the steps), or the floor does not know its steps.
+ */
+function leftWidth(floor: FloorSampler, a: V3, h: number, lines: ReadonlyArray<{ off: number; risers: readonly Riser[] }>): number | null {
+  const [F, Lv] = [fwd(h), leftOf(h)];
+  const at = (s: number, off: number): [number, number] => [a[0] + F[0] * s + Lv[0] * off, a[2] + F[2] * s + Lv[2] * off];
+  const all = lines.flatMap((x) => x.risers);
+  const ends = [Math.min(...all.map((r) => r.from)), Math.max(...all.map((r) => r.to))];
+  const steps = lines.flatMap(({ off, risers }) => risers.map((r) => floor(...at(r.to + 1e-3, off)).steps)).find((x) => x !== undefined);
+  if (!steps) return null;
+  const across = ([x, z]: [number, number]) => (x - steps.at[0]) * Math.cos(steps.heading) - (z - steps.at[1]) * Math.sin(steps.heading);
+  return lines.some((l) => ends.some((s) => Math.abs(across(at(s, l.off))) > steps.width / 2)) ? steps.width : null;
+}
+
 /** The flights of one straight segment of a walk, or why its steps cannot be walked. */
 export function flightsOn(floor: FloorSampler, a: V3, b: V3, hw: number, L: number, foot: Reach): { flights: Flight[]; refused?: { why: string; value: number } } {
   const h = headingTo(a, b);
@@ -117,10 +132,16 @@ export function flightsOn(floor: FloorSampler, a: V3, b: V3, hw: number, L: numb
   // steps that only some of these lines cross are passed at their side: the feet clear them or not (floor.ts)
   if (risers.some((r) => !r.length)) return { flights: [] };
   const middle = risers[1];
-  if (risers.some((r) => r.length !== middle.length || r.some((x, i) => Math.abs(x.dy - middle[i].dy) > LEVEL_EPS))) return refuse('walks along the steps, not up or down over them');
+  /** refused for `why`, or for the cause of it where the path leaves the steps at their side */
+  const refuseSteps = (why: string, value = 0) => {
+    const width = leftWidth(floor, a, h, lines.map((l, i) => ({ off: l.off, risers: risers[i] }))); // prettier-ignore
+    if (width === null) return refuse(why, value);
+    return refuse(`leaves the width of the steps it goes over: they are ${width.toFixed(2)} m wide, and both feet have to stay on them (${(2 * edge).toFixed(2)} m)`, width);
+  };
+  if (risers.some((r) => r.length !== middle.length || r.some((x, i) => Math.abs(x.dy - middle[i].dy) > LEVEL_EPS))) return refuseSteps('walks along the steps, not up or down over them');
   const [outerL, outerR] = [risers[lines.findIndex((l) => l.off === edge)], risers[lines.findIndex((l) => l.off === -edge)]];
   const skew = Math.max(...middle.map((_r, i) => Math.atan2(Math.abs(outerL[i].from - outerR[i].from), 2 * edge))) / DEG;
-  if (skew > PLAN_STEPS.maxSkew) return refuse(`crosses the steps at ${skew.toFixed(0)}° from straight up or down (at most ${PLAN_STEPS.maxSkew}°)`, skew);
+  if (skew > PLAN_STEPS.maxSkew) return refuseSteps(`crosses the steps at ${skew.toFixed(0)}° from straight up or down (at most ${PLAN_STEPS.maxSkew}°)`, skew);
   const highest = Math.max(...middle.map((r) => Math.abs(r.dy)));
   if (highest > PLAN_STEPS.maxRiser + LEVEL_EPS) return refuse(`has a riser of ${(highest * 1000).toFixed(0)} mm in its way (a step is at most ${PLAN_STEPS.maxRiser * 1000} mm)`, highest);
 
@@ -151,7 +172,7 @@ export function flightsOn(floor: FloorSampler, a: V3, b: V3, hw: number, L: numb
         const share = Math.min(...soles.map((f) => (Math.min(x + f.tip, e[i + 1].from) - Math.max(x - f.heel, e[i].to)) / (f.tip + f.heel)));
         const held = x + ball[0] >= e[i].to + NOSING && x + ball[1] <= e[i + 1].from - NOSING;
         if (share < PLAN_STEPS.minShare || !held)
-          return refuse(
+          return refuseSteps(
             `has a tread of ${((e[i + 1].from - e[i].to) * 1000).toFixed(0)} mm in its way: it holds ${(Math.max(0, share) * 100).toFixed(0)} % of the sole (at least ${PLAN_STEPS.minShare * 100} %, and its ball)`,
             share,
           );

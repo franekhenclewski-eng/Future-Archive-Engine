@@ -193,6 +193,20 @@ describe('steps that are refused, each with its reason', () => {
     expect(wrong(walk([-2, 0, 0.02], [[2, 0, 0.02]], (x, z) => up(x, z))).length).toBeGreaterThan(0);
   });
 
+  // regression: the same words as for a walk along the steps, which says nothing of what to change
+  it('a walk partly beside a flight: the width of the steps, and what the feet need', () => {
+    const floor = floorSampler('control-center'); // steps 0.9 m wide with their side beams, x 6.75 to 7.65
+    const across = /^walk at 0s leaves the width of the steps it goes over: they are 0\.87 m wide, and both feet have to stay on them \(0\.29 m\)$/;
+    const said1 = (from: V3, to: V3) => said(walk(from, [to], floor));
+    // off the flight at its side, on the way up and down; and one foot beside it all the way
+    expect(said1([6.4, 0, -5], [7, 0.35, -2.4])).toEqual([expect.stringMatching(across)]);
+    expect(said1([7, 0.35, -2.4], [6.4, 0, -5])).toEqual([expect.stringMatching(across)]);
+    expect(said1([6.8, 0, -5], [6.8, 0.35, -2.4])).toEqual([expect.stringMatching(across)]);
+    expect(said1([7.2, 0, -5], [7.2, 0.35, -2.4])).toEqual([]);
+    // steps without sides: along them, one foot over an edge that the other never meets
+    expect(said(walk([-0.6, 0, -0.35], [[0.6, 0, 0.35]], up)).join()).not.toMatch(/leaves the width/);
+  });
+
   it('a walk that starts, ends or turns on the steps', () => {
     expect(said(walk([0, 0.17, 0.15], [[0, 0.51, 3]], up))).toEqual(['walk at 0s starts on the steps, or too close to them for a whole foot']);
     expect(said(walk([0, 0, -2], [[0, 0.34, 0.35]], up))).toEqual(['walk at 0s ends or turns on the steps, or too close to them for a whole foot']);

@@ -312,10 +312,19 @@ export interface FloorHere {
   /** on a tread: from the foot of its flight to the top (a walk of legacy locomotion climbs them in a straight line) */
   flight?: [number, number];
   /** open ground only (`SetFloor.ground`): its rise per metre toward +x and toward +z; [0, 0] where it is level */
+  /** on a tread: the middle of its width, its width (m) and the line its steps go along, up or down (rad, 0 = along z) */
+  steps?: { at: [number, number]; width: number; heading: number };
   slope?: [number, number];
 }
 
 /** The floor under (x, z) in set `envId`; `seed` of the shot (core/math.ts shotSeed): the open ground of a set has no height without it. */
+/** Where a tread is across its steps: a turned rectangle, or a box, whose steps go along z (observatory). */
+function acrossOf(s: Shape): FloorHere['steps'] {
+  if ('turned' in s) return { at: [s.turned[0], s.turned[1]], width: s.turned[2], heading: s.turned[4] };
+  if ('box' in s) return { at: [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2], width: s.box[2] - s.box[0], heading: 0 };
+  return undefined;
+}
+
 export function floorAt(envId: string, x: number, z: number, seed?: number): FloorHere {
   const f = FLOORS[envId] ?? {};
   if (f.ground && seed !== undefined) {
@@ -328,12 +337,33 @@ export function floorAt(envId: string, x: number, z: number, seed?: number): Flo
   for (const l of f.levels ?? []) if (l.y >= y && inShape(l.shape, x, z)) ((y = l.y), (surface = l.name));
   let flight: [number, number] | undefined;
   for (const { name, treads } of f.stairs ?? [])
+  let steps: FloorHere['steps'];
     treads.forEach((tread, i) => {
       if (tread.y < y || !inShape(tread.shape, x, z)) return;
       ((y = tread.y), (surface = `${name}, tread ${i + 1}`));
       flight = [treads[0].y - (treads.length > 1 ? treads[1].y - treads[0].y : treads[0].y), treads[treads.length - 1].y];
     });
-  return { y, surface, range: [y, y], ...(flight ? { flight } : {}) };
+      steps = acrossOf(tread.shape);
+  return { y, surface, range: [y, y], ...(flight ? { flight } : {}), ...(steps ? { steps } : {}) };
+}
+
+/**
+ * Where a prop placed at a point of set `envId` rests: on open ground its height counts from the drawn ground under it and it
+ * lies along that ground's slope (rise per metre toward +x and +z). Unchanged and upright on a built floor, and without `seed`
+ * (of the shot: the open ground has no height without it).
+ */
+export function restingPlace(envId: string, at: Vec3, seed?: number): { at: Vec3; slope: [number, number] } {
+  const { y, slope } = floorAt(envId, at[0], at[2], seed);
+  return slope && y !== null ? { at: [at[0], at[1] + y, at[2]], slope } : { at, slope: [0, 0] };
+}
+
+/** A vector of something that lies along ground of this slope: turned as the ground's normal is from the vertical. */
+export function alongSlope([x, y, z]: Vec3, [sx, sz]: readonly [number, number]): Vec3 {
+  const up = 1 / Math.hypot(sx, 1, sz);
+  const [nx, nz] = [-sx * up, -sz * up];
+  // (about the level line across the slope, k = (nz, 0, -nx) of length sin of the angle: Rodrigues)
+  const k = (nz * x - nx * z) / (1 + up);
+  return [x * up + nx * y + nz * k, up * y - nx * x - nz * z, z * up + nz * y - nx * k];
 }
 
 /** What stands on the floor of set `envId` at (x, z); null: there is room for a shoe. */
