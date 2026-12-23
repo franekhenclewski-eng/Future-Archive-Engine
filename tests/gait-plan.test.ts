@@ -739,11 +739,13 @@ describe('floor heights and levels', () => {
     // these walks past the tank plinth had no issue and a foot up to 5.8 mm in its corner
     const lab = floorSampler('biotech-lab');
     const past = (height: number, at: V3, to: V3) => synthetic({ height, gait: 0.95, at, actions: [{ clip: 'walk', start: 0, speed: 1.1, path: [to] }], horizon: 5, floor: lab });
-    const over = past(1.7, [4.06, 0, -5.017], [5.693, 0, -6.651]);
-    expect(codesAt(over)).toEqual([]);
-    expect(over.stances.some((s) => s.swing && s.swing.floorMax === 0.12)).toBe(true);
-    expect(deepestLine(over, lab)).toBeLessThan(1e-3);
-    expect(codesAt(past(1.75, [3.89, 0, -4.847], [5.693, 0, -6.651]))).toEqual(['uneven-floor']);
+    for (const over of [past(1.7, [4.06, 0, -5.017], [5.693, 0, -6.651]), past(1.75, [3.89, 0, -4.847], [5.693, 0, -6.651])]) {
+      expect(codesAt(over)).toEqual([]);
+      expect(over.stances.some((s) => s.swing && s.swing.floorMax === 0.12)).toBe(true);
+      expect(deepestLine(over, lab)).toBeLessThan(1e-3);
+    }
+    // started 28 mm further back, a foot comes down where the corner is
+    expect(codesAt(past(1.75, [3.87, 0, -4.827], [5.693, 0, -6.651]))).toEqual(['uneven-floor']);
   });
 
   it('a post beside the path is seen whatever its place under the foot (30 mm wide, 50 mm high)', () => {

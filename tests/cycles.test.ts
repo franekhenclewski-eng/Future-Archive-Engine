@@ -30,7 +30,7 @@ import { clone, loadArchive001 } from './helpers.js';
 import { pinned } from './helpers/pinned.js';
 
 const TESTBED = 'testbed-hybrid-control';
-const loadTestbed = (): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(TESTBED), 'project.json'), 'utf8')));
+const loadTestbed = (id = TESTBED): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(id), 'project.json'), 'utf8')));
 /** The testbed with S01 and S02 naming no backend (they take backends.default) and S03 asking for Three.js. */
 const inheritsDefault = (): ProductionSpec => {
   const s = clone(loadTestbed());
@@ -542,17 +542,23 @@ describe('backend QC checks', () => {
 
 describe('staging: reach', () => {
   /** The testbed with the operator of S03 on his feet at the desk, as he was staged until he got his stool. */
-  const standingPress = (): ProductionSpec => {
+  const standingPress = (clip: 'press' | 'operate' = 'press'): ProductionSpec => {
     const s = clone(loadTestbed());
     const op = s.shots[2].characters.find((c) => c.cast === 'operator')!;
     op.at = [0.8, 0, -4.45];
     op.actions = op.actions.filter((a) => a.clip !== 'sit');
-    op.actions.find((a) => a.clip === 'press')!.target = [0.8, 0.815, -4.83];
+    Object.assign(
+      op.actions.find((a) => a.clip === 'press')!,
+      { clip, target: [0.8, 0.815, -4.83] },
+    );
     return s;
   };
 
+  /** S03 alone: the operator of S01 stands at a desk that he does not reach, which has a test of its own. */
+  const deskIssues = (s: ProductionSpec) => reachIssues(s).filter((i) => i.shot === 'S03');
+
   it('a standing press on a 0.79 m desk is out of reach with the measured rig, as the Cycles adapter reported', () => {
-    const issues = reachIssues(standingPress());
+    const issues = deskIssues(standingPress());
     // S03: the adapter measured the target 0.74 m from the shoulder against a 0.74 m reach and drew the fingertip
     // 75 mm short; the validator must not call that reachable
     expect(issues).toHaveLength(1);
@@ -565,14 +571,25 @@ describe('staging: reach', () => {
     const op = s.shots[2].characters.find((c) => c.cast === 'operator')!;
     const press = op.actions.find((a) => a.clip === 'press')!;
     press.target = [0.8, 1.15, -4.85];
-    expect(reachIssues(s)).toEqual([]);
+    expect(deskIssues(s)).toEqual([]);
     op.at = [0.8, 0, -3.9];
-    expect(reachIssues(s)).toHaveLength(1);
+    expect(deskIssues(s)).toHaveLength(1);
+  });
+
+  it('two hands that operate a panel are checked like one that presses a key', () => {
+    const issues = deskIssues(standingPress('operate'));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: 'warning', shot: 'S03' });
+    expect(issues[0].message).toMatch(/operator \(1\.79 m\): operate target is 0\.7\d m .* reaches about 0\.74 m — the shoulder is 0\.6\d m above it, too low to reach standing/);
+    // S01 of this testbed, 0.6 m in front of a panel at 0.84 m: drawn up to 76 mm short of it, and nobody said so
+    expect(reachIssues(loadTestbed()).map((i) => [i.shot, /operate target is 0\.\d+ m/.test(i.message)])).toEqual([['S01', true]]);
+    // each hand works 15 cm beside the point, in front of its own shoulder: the seated operator reaches 0.74 m to it
+    expect(reachIssues(loadTestbed('testbed-production-film'))).toEqual([]);
   });
 
   it('the seated operator of the testbed reaches the key', () => {
     expect(loadTestbed().shots[2].characters.some((c) => c.actions.some((a) => a.clip === 'sit'))).toBe(true);
-    expect(reachIssues(loadTestbed())).toEqual([]);
+    expect(deskIssues(loadTestbed())).toEqual([]);
   });
 
   it('uses the neutral-pose reference measurements per identity', () => {

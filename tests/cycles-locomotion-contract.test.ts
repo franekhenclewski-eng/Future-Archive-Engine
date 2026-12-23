@@ -370,7 +370,7 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
         const s = plannedSample(plan, f / fps, f, 'identity', 'cycles');
         const { feet } = sampleAt(plan, f / fps, 'identity');
         const leg = (side: 'L' | 'R') => {
-          const j = { ...s.feet[side].joints, hip: add3(s.feet[side].joints.hip, [beside, 0, 0]) };
+          const j = { ...s.feet[side].joints, hip: add3(s.feet[side].joints.hip, [0.8 * beside, -0.6 * beside, 0]) };
           const { quat } = feet[side].sole;
           const along = qRotate(quat, [0, 0, 1]);
           const aside = qRotate(quat, [side === 'L' ? 0.015 : -0.015, 0, 0]);
@@ -419,7 +419,8 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
     expect(long.pops).toEqual([]);
     expect(long.unmeasured.join()).toMatch(/L: not the shin of the measured leg \(\+\d+\.\d mm\)/);
     expect(long.pass).toBe(false);
-    // and so was the body over them: a pelvis 30 mm beside its plan, on legs that are whole and feet that stand right
+    // and so was the body over them: a pelvis 30 mm beside its plan (and lower: straight legs reach no hip that is only beside
+    // it), on legs that are whole and feet that stand right
     const aside = knees(corner, 0, 0, 0, 0.03);
     expect(aside.pops).toEqual([]);
     expect(aside.unmeasured).toEqual(['L', 'R'].map((s) => expect.stringMatching(new RegExp(`\\.${s}: not the hip of the plan \\(30\\.0 mm off\\)`))));

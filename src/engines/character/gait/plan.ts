@@ -12,7 +12,7 @@ import { footPoseAt, heldBy, isStandKind, type FootContext } from './foot.js';
 import { HIP_TWIST_MAX, hipTwist } from './heading.js';
 import { froudeSpeedLimit, PLAN_WALK, SIT_LEAN } from './params.js';
 import { rootOn } from './path.js';
-import { buildPelvis, raisePushOff, seatAt, type PelvisInputs } from './pelvis.js';
+import { buildPelvis, pushOffOf, seatAt, type PelvisInputs } from './pelvis.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import { paceAt } from './run.js';
 import { sitsOf } from './sitting.js';
@@ -54,6 +54,7 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
     stances: [],
     toeOff: [],
     heelStrike: [],
+    heel: [],
     last: { L: -1, R: -1 },
     issues: [],
     windows: [],
@@ -120,9 +121,12 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   const pelvis = {} as CharacterPlan['pelvis'];
   const reach = {} as Record<Drawer, ReachReport>;
   const pushOff = {} as CharacterPlan['pushOff'];
-  const toeOff = DRAWERS.map((w) => raisePushOff(b, input.drawers[w], pelvisInputs(d)));
-  leadHeels(b, toeOff);
-  DRAWERS.forEach((w, i) => (pushOff[w] = { toeOff: toeOff[i].map(r6), heelStrike: b.heelStrike.map(r6) }));
+  const pitches = DRAWERS.map((w) => pushOffOf(b, input.drawers[w], pelvisInputs(d)));
+  leadHeels(
+    b,
+    pitches.map((p) => p.toeOff),
+  );
+  DRAWERS.forEach((w, i) => (pushOff[w] = { toeOff: pitches[i].toeOff.map(r6), heelStrike: b.heelStrike.map(r6), rise: pitches[i].rise.map(r6) }));
   placeFeet(b, input.drawers, pushOff);
   const pelvisIn: PelvisInputs = { ...pelvisInputs(d), heading: (t: number) => heading[Math.round(t / GRID_DT)] };
   for (const w of DRAWERS) {

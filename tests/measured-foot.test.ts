@@ -94,13 +94,21 @@ describe('every reader plans the same measured foot', () => {
   });
 
   it('the validator reports a stride the drawn legs cannot reach', () => {
-    // operator 2.2 m at 1.6 and 1.8 m/s: the pelvis drop of the measured legs is 4.1 and 4.9 % of the height (limit 4 %);
-    // the procedural leg reaches further (3.1 %), so the validator passed walks that Blender drew with a crouch
+    const check = (cast: string, len: number, speed: number) => {
+      const { spec, i } = walk(cast, len, speed);
+      const { identity, procedural } = planShot(spec, i).plans[cast].reach;
+      return { identity: identity.maxDropFrac, procedural: procedural.maxDropFrac, errors: strideErrors(locomotionIssues(spec)) };
+    };
+    // operator 1.6 m at 1.8 m/s: the pelvis drop of the procedural legs is 4.2 % of the height (limit 4 %), that of the measured legs 3.7 %
+    const far = check('operator', 1.6, 1.8);
+    expect(far.procedural).toBeGreaterThan(0.041);
+    expect(far.identity).toBeLessThan(0.039);
+    expect(far.errors).toEqual([expect.stringMatching(/needs a pelvis drop of 4\.\d % of the height to reach its footprints \(limit 4 %\)/)]);
+    // regression: at 2.2 m the hips of the half seated walk came down by 4.1 and 4.9 %; on straight legs both feet are in reach
     for (const speed of [1.6, 1.8]) {
-      const { spec, i } = walk('operator', 2.2, speed);
-      expect(planShot(spec, i).plans.operator.reach.identity.maxDropFrac, `${speed} m/s`).toBeGreaterThan(0.04);
-      expect(planShot(spec, i).plans.operator.reach.procedural.maxDropFrac, `${speed} m/s`).toBeLessThan(0.04);
-      expect(locomotionIssues(spec).filter((x) => x.shot === 'S04' && x.severity === 'error').length, `${speed} m/s`).toBeGreaterThan(0);
+      const near = check('operator', 2.2, speed);
+      expect(Math.max(near.identity, near.procedural), `${speed} m/s`).toBeLessThan(0.039);
+      expect(near.errors, `${speed} m/s`).toEqual([]);
     }
   });
 
@@ -129,6 +137,11 @@ describe('every reader plans the same measured foot', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+/** The errors of shot S04, as messages. */
+function strideErrors(issues: ReturnType<typeof locomotionIssues>): string[] {
+  return issues.filter((x) => x.shot === 'S04' && x.severity === 'error').map((x) => x.message);
+}
 
 /** The modules with another committed measurements file (every module that reads it loaded afresh). */
 async function withMeasurements(edit: (file: ReturnType<typeof loadMeasurements>) => void) {
@@ -167,6 +180,36 @@ describe('the shot key contains the measured geometry of the cast it uses', () =
     // the resting toe envelope too: the ground clearance of the drawn sole depends on it
     const [op3] = await key((f) => (f.characters[operator].metres.foot!.tip[0] += 0.004));
     expect(op3).not.toBe(op);
+  });
+});
+
+describe('the validator checks the measured legs, not only the procedural ones', () => {
+  afterEach(() => {
+    vi.doUnmock('node:fs');
+    vi.resetModules();
+  });
+
+  it('refuses a stride that only the measured legs cannot reach (it passed walks that Blender drew with a crouch)', async () => {
+    const { spec, i } = walk('researcher', 1.4, 1.6);
+    const id = spec.cast.find((m) => m.id === 'researcher')!.character;
+    /** the same walk with measured legs whose thigh and shin are `cut` metres shorter */
+    const check = async (cut: number) => {
+      await withMeasurements((f) => {
+        f.characters[id].metres.restLeg!.thigh -= cut;
+        f.characters[id].metres.restLeg!.shin -= cut;
+      });
+      const engine = await import('../src/engines/character/index.js');
+      const story = await import('../src/engines/story/locomotion.js');
+      const { identity, procedural } = engine.planShot(spec, i).plans.researcher.reach;
+      return { identity: identity.maxDropFrac, procedural: procedural.maxDropFrac, errors: strideErrors(story.locomotionIssues(spec)) };
+    };
+    const own = await check(0);
+    expect(Math.max(own.identity, own.procedural)).toBeLessThan(0.039);
+    expect(own.errors).toEqual([]);
+    const short = await check(0.05);
+    expect(short.identity).toBeGreaterThan(0.041);
+    expect(short.procedural).toBeLessThan(0.039);
+    expect(short.errors).toEqual([expect.stringMatching(/needs a pelvis drop of 4\.\d % of the height/)]);
   });
 });
 

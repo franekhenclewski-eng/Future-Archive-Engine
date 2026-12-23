@@ -24,7 +24,7 @@ import { groundCurve, isLevel } from './ground.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
 import { PLAN_RUN, PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength, type PlanWalkParams } from './params.js';
 import { bodyTurn, cleanPolyline, cornerAngles, cornerStops, filletPath, polylineLength, rootOn, type PathPlan } from './path.js';
-import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
+import { pushOffOf, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { lastSpeed, levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile, type SpeedZone } from './profile.js';
 import { gaitChanges, mixedCadence, paceAt, runLimits, runSpeedOnArc, runStep, runSupport } from './run.js';
 import { reportUnplanned, standSitting, type Sit } from './sitting.js';
@@ -124,7 +124,7 @@ export function pelvisInputs(d: Draft): PelvisInputs {
 }
 
 /** The push-off and heel-strike pitches of the draft for one drawer. */
-const pitchOf = (d: Draft, w: Drawer, inp = pelvisInputs(d)): PitchCurve => ({ toeOff: raisePushOff(d.b, d.input.drawers[w], inp), heelStrike: d.b.heelStrike });
+const pitchOf = (d: Draft, w: Drawer, inp = pelvisInputs(d)): PitchCurve => pushOffOf(d.b, d.input.drawers[w], inp);
 
 /** Largest pelvis drop for reach over [t0, t1], both drawers, as a share of the height; every `stride`-th grid instant. */
 function dropOver(d: Draft, t0: number, t1: number, stride: number): number {

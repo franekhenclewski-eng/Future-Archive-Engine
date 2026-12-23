@@ -8,7 +8,7 @@
  * The floor is asked while the plan is built only: footprints and swing clearances are stored in the plan.
  */
 import { DEG, fwd, headingTo, leftOf, printHeight, printQuat, wrap } from './frame.js';
-import { footOutlineOf, footPoseAt, type FootOutline } from './foot.js';
+import { footOutlineOf, footPoseAt, stepsOver, swingBump, type FootOutline } from './foot.js';
 import { FIT, MAX_TILT } from './ground.js';
 import { PLAN_STEPS, PLAN_WALK } from './params.js';
 import { issue, type Builder } from './steps.js';
@@ -30,9 +30,6 @@ const EDGE_GAP = 1e-3;
 /** Timings over the ground that a swing to a higher or a lower level may have (foot.ts). */
 const RISING = [0, 0.1, 0.2, 0.3, 0.4].map((xzFrom) => (xzFrom ? { xzFrom } : {}));
 const FALLING = [1, 0.9, 0.8, 0.7].map((xzTo) => (xzTo < 1 ? { xzTo } : {}));
-
-/** The clearance bump of a swing (foot.ts footPoseAt). */
-const bumpOf = (u: number): number => 16 * u * u * (1 - u) * (1 - u);
 
 const mm = (m: number): string => `${(m * 1000).toFixed(0)} mm`;
 
@@ -225,11 +222,12 @@ function swing(b: Builder, st: Stance, nx: Stance, drawn: Drawn, report = true):
   const clear = (N: number, into: NonNullable<Stance['swing']>): boolean => {
     for (let round = 0; ; round++) {
       let need = 0;
+      const over = stepsOver(st, nx);
       for (const d of DRAWERS) {
         const poses = Array.from({ length: N + 1 }, (_, k) => drawn.pose(d, st.side, st.to + (T * k) / N));
         for (let k = 1; k < N; k++) {
           if (!near(poses[k])) continue;
-          const bump = bumpOf(k / N);
+          const bump = swingBump(st, nx, k / N);
           const foot = drawn.profile(d, poses[k], halfStep(poses[k - 1], poses[k + 1]));
           let depth = 0;
           const meet = (y: number | null, low: number) => {
@@ -249,6 +247,8 @@ function swing(b: Builder, st: Stance, nx: Stance, drawn: Drawn, report = true):
           if (depth > LEVEL_EPS || bump > 0.1) need = Math.max(need, depth / bump);
         }
       }
+      into.floorMax = top;
+      if (stepsOver(st, nx) !== over) continue; // it meets a raised floor: it steps over it, look again
       if (need <= 1e-6) return true;
       if (into.clearance + need > max || round === 8) return false;
       into.clearance += need + 1e-6;
@@ -292,7 +292,7 @@ function swingOverGround(b: Builder, st: Stance, nx: Stance, drawn: Drawn, T: nu
     let need = 0;
     for (const d of DRAWERS)
       for (let k = 1; k < N; k++) {
-        const bump = bumpOf(k / N);
+        const bump = swingBump(st, nx, k / N);
         const foot = drawn.profile(d, drawn.pose(d, st.side, st.to + (T * k) / N));
         let depth = -Infinity;
         for (const [x, z] of placesUnder(foot)) {

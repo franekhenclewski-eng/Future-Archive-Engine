@@ -14,7 +14,7 @@ import { smoothstep } from '../../../core/math.js';
 import { DEG, GRID_DT, headingTo, smoother, unwrapNear, wrap } from './frame.js';
 import { isStandKind } from './foot.js';
 import { CARRY, FOLLOW, FOLLOW_TIMES, HIP_TWIST_PLAN, RATE_DT, carriedTo, evenTurn, headingAt, headingRate, openTurn, release, type HeadingPiece } from './heading.js';
-import { ACTION_BLEND, NON_TURNING_CLIPS, PLAN_WALK, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
+import { ACTION_BLEND, NON_TURNING_CLIPS, PLAN_WALK, STEP_CLEARANCE, TURN_PAIR_GAPS, actionWeight, turnSwingTime, turnTimeOf } from './params.js';
 import { addStance, issue, liftStance, other, riseFrom, standPrint, type Builder } from './steps.js';
 import { pointKey, type Action, type PlanInput, type ResolvedTarget, type RootTrack, type Side, type V3 } from './types.js';
 
@@ -40,13 +40,16 @@ function flatBeforeStep(b: Builder, i: number): number | null {
   return Math.min(st.ho, Math.max(st.ff, ...(st.raise ?? []).map((r) => r.t3)));
 }
 
+/** Whether stance i lifts into a step in place: its heel rises with the quintic, from rest to rest (foot.ts). */
+export const stepsInPlace = (b: Builder, i: number): boolean => flatBeforeStep(b, i) !== null;
+
 /** The highest push-off pitch (rad) that the heel of stance i has time to rise to. */
 export function highestHeel(b: Builder, i: number): number {
   const flat = flatBeforeStep(b, i);
   return flat === null ? Infinity : HEEL_RATE * (b.stances[i].to - flat);
 }
 
-/** Heels that rise further than the gait lifts them (raisePushOff; `pitch`: per drawer) begin earlier, for both drawers at once. */
+/** Heels that rise further than the gait lifts them (pelvis.ts pushOffOf; `pitch`: per drawer) begin earlier, for both drawers at once. */
 export function leadHeels(b: Builder, pitch: ReadonlyArray<readonly number[]>): void {
   b.stances.forEach((st, i) => {
     const up = Math.max(...pitch.map((p) => p[i]));
@@ -134,7 +137,7 @@ export function turnPair(b: Builder, pos: V3, t: number, to: number): number {
   const from = meanFootYaw(b, to);
   const first: Side = wrap(to - from) > 0 ? 'L' : 'R';
   const sw = turnSwingTime(b.L, PLAN_WALK);
-  const clearance = 0.5 * PLAN_WALK.clearance * b.L;
+  const clearance = 0.5 * STEP_CLEARANCE * b.L;
   let lift = t + TURN_ROLL;
   for (const side of [first, other(first)]) {
     const i = b.last[side];

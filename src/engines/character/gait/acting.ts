@@ -17,7 +17,7 @@
  */
 import { DEG, clamp, fwd, leftOf, onPrint, originAboutPivot, pitchPoint, worldOf } from './frame.js';
 import { headingAt, type HeadingPiece } from './heading.js';
-import { ACTION_BLEND, PLAN_WALK, actionWeight } from './params.js';
+import { ACTION_BLEND, STEP_CLEARANCE, actionWeight } from './params.js';
 import { envAt, hipJoints, kneeOf, standingHeight } from './pelvis.js';
 import { TURN_ROLL, TURN_TOE_OFF, holdFeet, stand } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, other, riseFrom, type Builder } from './steps.js';
@@ -131,7 +131,7 @@ function step(b: Builder, side: Side, print: Footprint, lift: number, hs: number
       kind,
       contact: toes > 0 ? 'toes' : 'sole',
       reason,
-      swing: { clearance: 0.5 * PLAN_WALK.clearance * b.L, floorMax: print.origin[1] },
+      swing: { clearance: 0.5 * STEP_CLEARANCE * b.L, floorMax: print.origin[1] },
       ...(toes > 0 ? { raise: [{ t0: hs, t1: hs, t2: end, t3: end, pitch: toes }] } : {}),
     },
     0,

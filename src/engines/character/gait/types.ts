@@ -275,6 +275,8 @@ export interface PelvisCurve {
 export interface PitchCurve {
   toeOff: number[];
   heelStrike: number[];
+  /** share of its rise in which the heel of a walker doubles its pitch; 0: it rises with the quintic smootherstep (foot.ts) */
+  rise: number[];
 }
 
 /**

@@ -60,6 +60,19 @@ const S04 = (spec: ProductionSpec) => spec.shots.findIndex((s) => s.id === 'S04'
 const footOf = (spec: ProductionSpec) => planShot(spec, S04(spec)).plans.operator.drawers.identity.foot.source;
 const errors = (spec: ProductionSpec) => validateSpec(spec).filter((i) => i.severity === 'error');
 
+/** What generating and measuring leave beside the body: the committed record of the athletic operator, its thigh and shin `cut` metres shorter. */
+function measure(cut = 0): void {
+  const def = castCharacter(film(1.4), 'operator')!;
+  const [, committed] = Object.entries(loadMeasurements().generated).find(([k]) => k.startsWith(`${def.id}-gen-`))!;
+  const record = structuredClone(committed);
+  record.metres.restLeg!.thigh -= cut;
+  record.metres.restLeg!.shin -= cut;
+  const ref = generatedBodyRef(bodyFile);
+  fs.mkdirSync(ref.dir, { recursive: true });
+  const generated = { [`${def.id}-gen-${ref.requestHash}`]: { ...record, asset: identityAssetName(def) } };
+  fs.writeFileSync(path.join(ref.dir, 'measurements.json'), JSON.stringify({ $comment: '', schema: 1, pose: 'P0', characters: {}, generated }));
+}
+
 beforeEach(() => {
   vi.stubEnv('FAE_PROJECTS_DIR', path.join(root, 'projects'));
   vi.stubEnv('FAE_OUTPUT_DIR', path.join(root, 'output'));
@@ -70,14 +83,7 @@ beforeEach(() => {
   athletic.body.muscularity = 0.68;
   fs.writeFileSync(bodyFile, JSON.stringify(athletic));
   calls.length = 0;
-  measured.write = () => {
-    const def = castCharacter(film(1.4), 'operator')!;
-    const [, record] = Object.entries(loadMeasurements().generated).find(([k]) => k.startsWith(`${def.id}-gen-`))!;
-    const ref = generatedBodyRef(bodyFile);
-    fs.mkdirSync(ref.dir, { recursive: true });
-    const generated = { [`${def.id}-gen-${ref.requestHash}`]: { ...record, asset: identityAssetName(def) } };
-    fs.writeFileSync(path.join(ref.dir, 'measurements.json'), JSON.stringify({ $comment: '', schema: 1, pose: 'P0', characters: {}, generated }));
-  };
+  measured.write = () => measure();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -91,7 +97,7 @@ const stages = () => loadRecord(ID).history.at(-1)!.stages;
 
 describe('the first run of a generated body that no committed spec names', () => {
   it('stops before anything is drawn when the measured legs cannot make a walk that the estimate allowed', async () => {
-    const write = measured.write!;
+    // the operator's own measured legs reach further than the estimate, so this body turns out shorter in the leg
     const spec = film(1.4);
     // before the body exists: planned on the procedural foot, no error, and the validator says that this is an estimate
     expect(footOf(spec)).toBe('procedural-fallback');
@@ -99,7 +105,7 @@ describe('the first run of a generated body that no committed spec names', () =>
     expect(validateSpec(spec).map((i) => i.message)).toContainEqual(
       expect.stringMatching(/^cast "operator": the foot of its generated body .* is only estimated here \(never measured\): a run makes and measures the body/),
     );
-    measured.write = () => (write(), film(1.4));
+    measured.write = () => (measure(0.1), film(1.4));
     const r = await run();
     expect(r.status).toBe('failed');
     expect(calls).toEqual(['validate', 'preflight', 'generate and measure', 'validate']);
