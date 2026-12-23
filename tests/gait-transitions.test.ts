@@ -699,6 +699,29 @@ describe('kneeling and crouching', () => {
     expectClean(p, soleOf(p));
   });
 
+  // regression: at the instant a heel begins to rise the plan still said heel and ball while its own schedule said ball and tip.
+  // A frame on that instant (a crouch that starts on a whole second) had no planned tip, and the check refused the shot
+  it.each(bodies)('%s steps up to a thing in two steps and crouches: the plan and its schedule agree on the points that hold, at every boundary', (body) => {
+    const p = plan(body, [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 0.5]] } as SyntheticOpts['actions'][number], { clip: 'crouch-inspect', start: 4, end: 6 }], 9);
+    // a foot that made the first step of the walk crouches: flat, it holds by the heel and the ball only
+    expect(p.stances.filter((s) => s.raise).map((s) => s.kind)).toEqual(['start', 'closing']);
+    const windows = contactSchedule(p).windows;
+    for (const d of DRAWERS)
+      for (const w of windows)
+        for (const t of [w.t0, w.t1]) {
+          // where two windows meet the later one counts, and a contact before a swing
+          const held = windows.filter((x) => x.side === w.side && t >= x.t0 && t <= x.t1 && x.active.length).at(-1);
+          if (held) expect(Object.keys(sampleAt(p, t, d).feet[w.side].planned).sort(), `${d} ${w.side} ${t}s ${held.kind}`).toEqual([...held.active].sort());
+        }
+    // a frame falls on the instant: 4 s at 24, 25, 30 and 60 fps
+    for (const d of DRAWERS)
+      for (const fps of [24, 25, 30, 60]) {
+        const r = measureFootContact({ samples: planSamples(p, fps, d), schedules: { [p.cast]: contactSchedule(p) }, floor: () => 0, fps, resample: (t) => [planSample(p, t, -1, d)] });
+        expect(r.unmeasured, `${d} ${fps} fps`).toEqual(unmeasuredBody(p, d));
+        expect(r.pass, `${d} ${fps} fps`).toBe(!r.unmeasured.length);
+      }
+  });
+
   it('a kneel or crouch that overlaps a walk is reported', () => {
     const walk = (start: number) => ({ clip: 'walk', start, speed: 1, path: [[0, 0, 2]] }) as SyntheticOpts['actions'][number];
     for (const clip of ['kneel', 'crouch-inspect'] as const) {

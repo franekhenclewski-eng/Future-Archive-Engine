@@ -54,6 +54,12 @@ export function raiseAt(st: Stance, t: number): number {
   return up;
 }
 
+/**
+ * Whether a stance stands on its ball and tip at t, as contactSchedule (plan.ts) says: from the instant the heel begins to
+ * rise, where its pitch is still 0, up to the instant it is down again.
+ */
+const isRaised = (st: Stance, t: number): boolean => (st.raise ?? []).some((r) => t >= r.t0 && t < r.t3);
+
 /** Planned world positions of the contact points of a footprint. */
 export function plannedPoints(st: Stance, g: FootGeometry): Record<ContactPoint, V3> {
   const fp = st.footprint;
@@ -105,8 +111,8 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
       const theta = pitch.heelStrike[i] * (1 - smoother(u));
       return { ...poseFrom({ origin: pivoted(st, g.heelPivot, theta), yaw: fp.yaw, theta, toe: 0 }, g), phase: 'HS', stance: i, contact: ['heel'], reason: st.reason, planned: { heel: planned.heel } };
     }
-    const up = raiseAt(st, t);
-    if (up > 0 && (t < st.ho || st.to <= st.ho))
+    if (isRaised(st, t) && (t < st.ho || st.to <= st.ho)) {
+      const up = raiseAt(st, t);
       return {
         ...poseFrom({ origin: pivoted(st, g.mtp, -up), yaw: fp.yaw, theta: -up, toe: up }, g),
         phase: 'stand',
@@ -114,6 +120,7 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
         contact: ['ball', 'tip'],
         planned: { ball: planned.ball, tip: planned.tip },
       };
+    }
     if (t < st.ho || st.to <= st.ho) {
       const stand = isStandKind(st.kind);
       const contact: ContactPoint[] = stand ? ['heel', 'ball', 'tip'] : ['heel', 'ball'];

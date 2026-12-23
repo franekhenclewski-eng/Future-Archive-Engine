@@ -95,6 +95,7 @@ body does:
 | swing | the foot travels to the next footprint with zero speed at both ends; its lowest point rises over the floor by the clearance of the step, whatever the foot's pitch | none |
 
 A planted foot never pivots: its yaw is fixed from heel strike to toe off, and the hips take the turn of the body.
+Where two phases meet, the later one counts, in the plan and in its contact schedule alike.
 
 **A heel takes its time to rise.** A walk gives the heel a share of the stance. Before a step in place (a turn step, a step
 to or from a seat, a balance step, the step into a kneel) the heel rises 8° in 60 ms. When the leg must reach a foot that the
@@ -483,7 +484,8 @@ Unpinning means removing the production from the list, a new render and a new ap
   to it.
 - The plan looks at the floor under the feet, not at the set around the body. A character that starts on the floor point
   under its seat draws its legs through the chair until it has stepped out; a crouch closer than about half a metre to the
-  riser of a higher floor puts a knee into it (27 mm in one random shot). The validator does not report either.
+  riser of a higher floor puts a knee into it (27 mm in one random shot), and the hem of a coat goes into the edge of the
+  next level when its wearer stands just in front of it (37 mm in another). The validator does not report any of these.
 - Errors inside the 5 mm of the IK limit pass by definition: a boot turned by about 1°, scaled by 2 %, that lags by
   less than 5 mm, or that belongs to a body with nearly the same boot.
 - The limit holds for the followed vertices of the sole. A boot that is rolled about its long axis by about 3° moves

@@ -56,6 +56,8 @@ The check:
   current record again without rendering it. A measurement that fails is tried once more, an abort stops it, and a finished
   render is never lost to it. A Cycles shot is measured from the evaluated scene of its render and again from its kept
   report when the metrics change.
+- **A crouch on a whole frame is measured.** At the instant a heel begins to rise the plan said heel and ball and its contact
+  schedule ball and tip: a crouch after a walk of one or two steps, on a frame of the film, was "not measured" and failed.
 - `src/cli/foot-contact.ts` measures 29 staged cases, or the shots of a production (`--project`, `--shots`), with the
   procedural rig, the identity models or in Blender (`--backend cycles`), against the same limits.
 
