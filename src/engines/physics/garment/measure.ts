@@ -10,9 +10,11 @@
  *   point's normal. It is stricter where the skin has left its own patch of cloth and does not count a vertex only
  *   because another sheet of the same garment came nearer. Reported beside C5, never instead of it;
  * - `layerPoke` — an inner garment's vertices outside the garment over it by more than the tolerance;
- * - `skinCrossing` — visible skin this garment does not cover that crosses it: pairs of a skin triangle and a cloth
- *   triangle that pass through each other. Skin that goes through an opening of the garment (a hand out of a cuff)
- *   crosses nothing, so any pair is a defect;
+ * - `skinCrossing` — visible skin that crosses the garment: pairs of a skin triangle and a cloth triangle that pass
+ *   through each other. Every triangle of visible skin counts that is not covered at all three corners, so the skin
+ *   under a hem is in it as well as the skin beyond (`openSkin`); a triangle covered at all three is C5's, vertex by
+ *   vertex. Skin that goes through an opening of the garment (a hand out of a cuff) crosses nothing, so any pair is a
+ *   defect;
  * - `contactInside` — visible skin this garment does not cover on the inner side of its nearest face, more than the
  *   tolerance and less than 4 cm from it, over the garment surface. Information, not a defect: skin behind an opening
  *   (the wrist in a cuff) has that sign too, however far it is from the cloth;
@@ -22,6 +24,18 @@ import { MeshBvh, crossingTriangles, triNormal, type TriMesh } from './mesh.js';
 import { bodyMesh, toMesh, type DressedPoses } from './dressed.js';
 
 const REACH = 0.04;
+
+/**
+ * The skin triangles that may not cross a garment (`skinCrossing`): seen, and not covered at all three corners. The
+ * measurement and the last step of the fit (project.ts) both ask here, so that one corrects what the other counts.
+ */
+export function openSkin(tris: ArrayLike<number>, visible: ArrayLike<boolean | number>, cover: Iterable<number>): (tri: number) => boolean {
+  const under = new Set(cover);
+  return (t) => {
+    const at = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]];
+    return at.every((v) => visible[v]) && !at.every((v) => under.has(v));
+  };
+}
 
 export interface PokeResult {
   vertices: number;
@@ -176,9 +190,8 @@ export function measurePose(d: DressedPoses, pose: string, o: PoseOverride = {})
       }
     }
     depths.sort((a, b) => a - b);
-    // visible skin this garment does not cover, through it
-    const bare = (t: number) => d.body.tris[t].every((v) => d.body.visible[v] && !coverSet.has(v));
-    const cross = crossingTriangles(skin, bvh, bare);
+    // visible skin through the garment
+    const cross = crossingTriangles(skin, bvh, openSkin(skin.mesh.tris, d.body.visible, cov));
     out.items[id] = {
       covered: cov.length,
       pokeThrough: { vertices: poke.length, maxMm: mm(pokeMax), regions: regionsOf(d, poke), which: poke },

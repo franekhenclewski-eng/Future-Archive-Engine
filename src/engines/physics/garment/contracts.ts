@@ -313,7 +313,10 @@ export interface ContactDiagnostic {
   depthBeforeM: number;
   /** remaining penetration after the solve, m */
   depthAfterM: number;
-  /** consecutive solves of one system (frames of a sequence) in which this particle was in contact; 1 the first time */
+  /**
+   * consecutive solves of one system in which this particle was in contact; 1 the first time. Always 1 in a frame of a
+   * motion: its result may not depend on the frames solved before it.
+   */
   durationSteps: number;
   /** the region allows contact here (a cuff, a waistband) */
   intentional: boolean;

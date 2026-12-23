@@ -191,7 +191,9 @@ export function runDressed(d: DressedPoses, o: GarmentRunOptions): GarmentRun | 
     const t0 = performance.now();
     const posed = posedParts(d, parts, pose);
     const ids = Object.keys(d.items);
-    const support = o.sequence ? keySupport({ first: 0, last: d.poses.length - 1 }, d.poses.indexOf(pose)).map((k) => ({ pose: d.poses[k.frame], weight: k.weight })) : undefined;
+    const support = o.sequence
+      ? keySupport({ first: 0, last: d.poses.length - 1 }, d.poses.indexOf(pose), sys.fit.options.motionSpacing).map((k) => ({ pose: d.poses[k.frame], weight: k.weight }))
+      : undefined;
     const fingerprint = support ? sha256(canonicalJson(support.map((k) => ({ weight: k.weight, key: keyFingerprint(k.pose) })))).slice(0, 24) : keyFingerprint(pose);
     const file = path.join(dir, `${pose}.${fingerprint}.json`);
     if (useCache && mode.writes) {

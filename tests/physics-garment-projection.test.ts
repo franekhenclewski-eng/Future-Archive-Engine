@@ -1,6 +1,7 @@
 /**
  * The last step of the garment fit (src/engines/physics/garment/project.ts) and the measurements that judge it, on
- * small synthetic cases that need no character data: a collar beside a neck, a fold between two limbs, a cuff.
+ * small synthetic cases that need no character data: a collar beside a neck, a fold between two limbs, a cuff, a hem, an
+ * arm that lies in the side of the chest, a fingertip under a coarse cloth; and the same as the frames of a motion.
  *
  * Every case is solved twice, with and without the last step: without it (`rounds: 0`) the result is that of garment
  * fit 1.0.0, one height per particle, and the case fails its check.
@@ -114,18 +115,46 @@ function dressed(body: { bind: Sheet; pose: V3[]; dom: (v: number) => string; vi
   });
 }
 
+/**
+ * The collar between a lump of the neck and a fingertip: in the pose two vertices of the neck stand 5 mm through the
+ * collar, few enough for the C5 check to pass, and a finger ends 3 mm behind it at the same place. Clearing the two takes
+ * the collar onto the finger.
+ */
+function pinched(): DressedPoses {
+  const shoulder = sheet([0, -0.05, 0], [0.1, 0, 0], [0, 0.1, 0], 20, 20),
+    neck = sheet([0, -0.05, 0], [0, 0.1, 0], [0, 0, 0.1], 41, 41),
+    finger: Sheet = { positions: [[0.028, 0.0013, 0.0107], [0.08, 0.0033, 0.0117], [0.08, 0.0023, 0.0087]], tris: [[0, 1, 2]] }; // prettier-ignore
+  const body = join(shoulder, neck, finger);
+  const wall = sheet([0.025, -0.04, 0.003], [0, 0.08, 0], [0, 0, 0.017], 8, 2);
+  const bind = { ...body, positions: move(body, (p, v) => (body.part[v] === 2 ? [p[0], p[1], p[2] + 0.3] : p)) };
+  const pose = move(body, (p, v) => (body.part[v] === 1 && Math.hypot(p[1], p[2] - 0.01) < 0.002 ? [0.03, p[1], p[2]] : p));
+  return dressed({ bind, pose, dom: (v) => ['clavicle.L', 'neck01', 'finger2-3.L'][body.part[v]] }, [{ id: 'collar', layer: 'mid', bind: wall, pose: wall.positions }]);
+}
+
+/** the poses of an export as the frames of a motion, in this order */
+function film(d: DressedPoses, ...through: string[]): DressedPoses {
+  const of = (p: Record<string, number[]>) => ({ bind: p.bind, ...Object.fromEntries(through.map((name, i) => [`f${i}`, p[name]])) });
+  return {
+    ...d,
+    poses: through.map((_, i) => `f${i}`),
+    body: { ...d.body, positions: of(d.body.positions) },
+    items: Object.fromEntries(Object.entries(d.items).map(([id, it]) => [id, { ...it, positions: of(it.positions) }])),
+  };
+}
+
 const move = (s: Sheet, by: (p: V3, v: number) => V3): V3[] => s.positions.map((p, v) => by(p, v).map((x) => Math.round(x * 1e6) / 1e6) as V3);
 /** the height fit alone, as garment fit 1.0.0 had it */
 const HEIGHTS_ONLY = { fit: { projection: { ...DEFAULT_FIT_OPTIONS.projection, rounds: 0 } } };
 
 /**
  * A collar: a shoulder (floor, facing up) and a neck (wall, facing +x). The collar stands 25 mm off the neck and 20 mm
- * high, so its own skin is the shoulder. In the pose the neck moves through it: only a sideways move clears that.
+ * high, so its own skin is the shoulder. In the pose the neck moves `by` towards it, 5 mm through it unless told
+ * otherwise: only a sideways move clears that.
  */
-function collar(): DressedPoses {
+function collar(by = 0.03): DressedPoses {
   const body = join(sheet([0, -0.05, 0], [0.1, 0, 0], [0, 0.1, 0], 20, 20), sheet([0, -0.05, 0], [0, 0.1, 0], [0, 0, 0.1], 20, 20));
   const wall = sheet([0.025, -0.04, 0.003], [0, 0.08, 0], [0, 0, 0.017], 8, 2);
-  return dressed({ bind: body, pose: move(body, (p, v) => (body.part[v] === 1 ? [p[0] + 0.03, p[1], p[2]] : p)), dom: (v) => (body.part[v] === 1 ? 'neck01' : 'clavicle.L') }, [
+  return dressed({ bind: body, pose: move(body, (p, v) => (body.part[v] === 1 ? [p[0] + by, p[1], p[2]] : p)), dom: (v) => (body.part[v] === 1 ? 'neck01' : 'clavicle.L') }, [
     { id: 'collar', layer: 'mid', bind: wall, pose: wall.positions },
   ]);
 }
@@ -164,17 +193,70 @@ function cuff(through: boolean): DressedPoses {
 }
 
 /**
- * A hem: a sleeve of ten long edges round an arm that widens past it. In the pose the sleeve has slid down to the wide
- * part: its particles stand over the skin, the chords between them cut through it.
+ * A hem: a sleeve of five long edges round an arm that widens past it. In the pose the sleeve has slid down to the wide
+ * part: its particles stand over the skin, the chords between them cut through it, deeper than a height is raised for.
  */
 function hem(): DressedPoses {
   const arm = ring((z) => 0.02 + 0.6 * Math.max(0, z - 0.06), 0, 0.12, 32, 24),
-    sleeve = ring(() => 0.024, 0, 0.06, 10, 4);
+    sleeve = ring(() => 0.024, 0, 0.06, 5, 4);
   return dressed({ bind: arm, pose: arm.positions, dom: (v) => (arm.positions[v][2] > 0.07 ? 'wrist.L' : 'lowerarm02.L') }, [
     { id: 'sleeve', layer: 'mid', bind: sleeve, pose: move(sleeve, (p) => [p[0], p[1], p[2] + 0.014]) },
   ]);
 }
 
+/**
+ * The rim of a sleeve over the wrist: the last row of cloth ends 3 mm past the last ring of skin it covers, and the wrist
+ * past that ring is 9 mm wider in the pose. Every skin triangle the cloth crosses there has one or two covered corners.
+ */
+function rim(): DressedPoses {
+  const arm = ring(() => 0.02, 0, 0.12, 32, 8),
+    sleeve = ring(() => 0.024, 0, 0.053, 8, 4);
+  const pose = move(arm, (p) => (p[2] > 0.05 ? [p[0] * 1.45, p[1] * 1.45, p[2]] : p));
+  return dressed({ bind: arm, pose, dom: (v) => (arm.positions[v][2] > 0.05 ? 'wrist.L' : 'lowerarm02.L') }, [{ id: 'sleeve', layer: 'mid', bind: sleeve, pose: sleeve.positions }]);
+}
+
+/**
+ * An arm in the side of the chest: the skin of the arm, seen and not covered, comes through the cloth over the chest and
+ * lies up to 3 mm under the chest's own skin. Above that skin there is no place where the cloth does not cut the arm.
+ */
+function sunkArm(): DressedPoses {
+  const chest = sheet([0, 0, 0], [0.1, 0, 0], [0, 0.1, 0], 20, 20),
+    arm = sheet([0.02, 0.02, 0.04], [0, 0.06, 0], [0.06, 0, 0], 12, 24),
+    cloth = sheet([0.005, 0.005, 0.003], [0.09, 0, 0], [0, 0.09, 0], 18, 18);
+  const body = join(chest, arm);
+  const pose = move(body, (p, v) => (body.part[v] ? [p[0], p[1], -0.003 + 25 * ((p[0] - 0.05) ** 2 + (p[1] - 0.05) ** 2)] : p));
+  return dressed({ bind: body, pose, dom: (v) => (body.part[v] ? 'upperarm02.L' : 'spine02') }, [{ id: 'shirt', layer: 'mid', bind: cloth, pose: cloth.positions }]);
+}
+
+/** Skin under cloth in cells of 30 mm, with one skin vertex (a fingertip) 12 mm up through the middle of a face. */
+function spike(): DressedPoses {
+  const skin = sheet([0, 0, 0], [0.12, 0, 0], [0, 0.12, 0], 24, 24),
+    cloth = sheet([0, 0, 0.004], [0.12, 0, 0], [0, 0.12, 0], 4, 4);
+  const up = skin.positions.findIndex((p) => Math.hypot(p[0] - 0.04, p[1] - 0.04) < 1e-9);
+  return dressed({ bind: skin, pose: move(skin, (p, v) => (v === up ? [p[0], p[1], 0.012] : p)), dom: () => 'spine02' }, [{ id: 'shirt', layer: 'mid', bind: cloth, pose: cloth.positions }]);
+}
+
+/**
+ * A fingertip over the hem of a coarse cloth: it comes in from above, goes through the last face 17 mm before the hem and
+ * ends 6 mm beyond it, 4 mm under the cloth. No edge of the cloth is in the finger and no end of the finger is over the face.
+ */
+function fingertip(): DressedPoses {
+  const skin = sheet([0, 0, 0], [0.12, 0, 0], [0, 0.12, 0], 24, 24),
+    cloth = sheet([0, 0.012, 0.012], [0.08, 0, 0], [0, 0.08, 0], 2, 2);
+  const [root, tip]: V3[] = [
+    [0.02, 0.045, 0.02],
+    [0.086, 0.045, 0.008],
+  ];
+  const around = Array.from({ length: 6 }, (_, k) => (k * Math.PI) / 3);
+  const finger: Sheet = {
+    positions: [tip, ...around.map((w) => [root[0], root[1] + 0.002 * Math.cos(w), root[2] + 0.002 * Math.sin(w)] as V3)],
+    tris: around.map((_, k) => [0, 1 + k, 1 + ((k + 1) % 6)]),
+  };
+  const body = join(skin, finger);
+  // in bind the finger is far from the cloth
+  const bind = { ...body, positions: move(body, (p, v) => (body.part[v] === 1 ? [p[0], p[1], p[2] + 0.3] : p)) };
+  return dressed({ bind, pose: body.positions, dom: (v) => (body.part[v] === 1 ? 'finger2-3.L' : 'spine02') }, [{ id: 'shirt', layer: 'mid', bind: cloth, pose: cloth.positions }]);
+}
 const heights = (d: DressedPoses) => solveDressedPose(d, buildDressedSystem(d, HEIGHTS_ONLY), 'pose');
 const fitted = (d: DressedPoses) => solveDressedPose(d, buildDressedSystem(d), 'pose');
 type Solved = ReturnType<typeof fitted>;
@@ -219,6 +301,65 @@ describe('the projection step', () => {
     expect(failing(after)).toEqual([]);
   });
 
+  // Regression (review of this step): a skin triangle with one or two covered corners, the ones a hem lies on, was
+  // neither corrected nor counted: 651 pairs were left on the five exported characters while the check passed
+  it('clears the skin on the border of what the garment covers too, and the check counts it', () => {
+    const d = rim();
+    const under = new Set(d.items.sleeve.cover);
+    // counted without the engine's own measure: every pair, with how many corners of its skin triangle are covered
+    const pairs = (r: Solved) => {
+      const cloth = new MeshBvh({ positions: r.positions.sleeve, tris: Uint32Array.from(d.items.sleeve.tris.flat()) });
+      return crossingTriangles(new MeshBvh(toMesh(d.body.tris, d.body.positions.pose)), cloth).map(([t]) => d.body.tris[t].filter((v) => under.has(v)).length);
+    };
+    const before = heights(d);
+    expect(pairs(before).length).toBeGreaterThan(20);
+    expect(new Set(pairs(before))).toEqual(new Set([1, 2]));
+    expect(before.after.items.sleeve.skinCrossing.pairs).toBe(pairs(before).length);
+    expect(gate(before, 'G12')).toBe('fail');
+
+    const after = fitted(d);
+    expect(pairs(after)).toEqual([]);
+    expect(failing(after)).toEqual([]);
+  });
+
+  it('takes the cloth under its own skin where another part of the body lies in it, no deeper, and says so', () => {
+    const before = heights(sunkArm());
+    expect(gate(before, 'G12')).toBe('fail');
+    expect(before.stats.garments.shirt.bodyOverlap).toBe(0);
+
+    const after = fitted(sunkArm());
+    expect(gate(after, 'G12')).toBe('pass');
+    expect(gate(after, 'G05')).toBe('pass');
+    // 3 mm of arm in the chest and the 0.5 mm the two are parted by; the cloth beside the arm stays over the skin
+    const z = Array.from(after.positions.shirt).filter((_, k) => k % 3 === 2);
+    expect(Math.min(...z)).toBeLessThan(-0.003);
+    expect(Math.min(...z)).toBeGreaterThan(-0.0036);
+    expect(after.stats.garments.shirt.bodyOverlap).toBe(z.filter((h) => h < -0.00077).length);
+    // reported as a place where the body leaves no room, and not counted as cloth that was left in the skin
+    expect(gate(after, 'G04')).toBe('experimental');
+    expect(gate(after, 'G03')).toBe('pass');
+  });
+
+  it('faceRiseM: a face is raised over the skin under it by the sagitta of its chord, not after a point that stands out of it', () => {
+    const rise = (faceRiseM?: number) => {
+      const d = spike();
+      const fit = { ...HEIGHTS_ONLY.fit, ...(faceRiseM === undefined ? {} : { faceRiseM }) };
+      return solveDressedPose(d, buildDressedSystem(d, { fit }), 'pose').stats.garments.shirt.maxDisplacementM;
+    };
+    expect(DEFAULT_FIT_OPTIONS.faceRiseM).toBe(0.003);
+    expect(rise()).toBeCloseTo(0.003, 6);
+    expect(rise(0.006)).toBeCloseTo(0.006, 6);
+  });
+
+  it('moves a face from under a finger that goes through it and ends beside it', () => {
+    expect(gate(heights(fingertip()), 'G12')).toBe('fail');
+    const after = fitted(fingertip());
+    expect(after.stats.projection!.crossingsBefore).toBeGreaterThan(0);
+    expect(after.stats.projection!.crossingsAfter).toBe(0);
+    expect(gate(after, 'G12')).toBe('pass');
+    expect(after.stats.garments.shirt.maxDisplacementM).toBeLessThan(0.007);
+  });
+
   it('changes nothing where nothing is wrong, and hides nothing where it cannot help', () => {
     // a hand in the opening of its cuff
     const free = fitted(cuff(false));
@@ -229,6 +370,26 @@ describe('the projection step', () => {
     expect(stuck.stats.projection!.rounds).toBe(DEFAULT_FIT_OPTIONS.projection.rounds);
     expect(stuck.stats.projection!.crossingsAfter).toBeGreaterThan(0);
     expect(gate(stuck, 'G12')).toBe('fail');
+  });
+
+  it('takes no cloth across the skin beside it to clear a few vertices that the check allows', () => {
+    // Regression (a motion of e2e-02): the kept state had fewer counted vertices and five crossing pairs where there was
+    // none before, so G12 failed in a frame that had passed it
+    // the heights are not the case here: the lump would take the collar down with them
+    const solve = (projection = {}) =>
+      solveDressedPose(
+        pinched(),
+        buildDressedSystem(pinched(), { fit: { enable: { ...DEFAULT_FIT_OPTIONS.enable, gaps: false }, projection: { ...DEFAULT_FIT_OPTIONS.projection, ...projection } } }),
+        'pose',
+      );
+    const before = solve({ rounds: 0 });
+    expect(before.c5After[0].measured).toBeGreaterThan(0);
+    expect(gate(before, 'G05')).toBe('pass');
+    expect(gate(before, 'G12')).toBe('pass');
+    const after = solve();
+    expect(after.stats.projection!.rounds).toBeGreaterThan(0);
+    expect(gate(after, 'G12')).toBe('pass');
+    expect(gate(after, 'G05')).toBe('pass');
   });
 
   it('leaves pinned particles where they are', () => {
@@ -249,6 +410,36 @@ describe('the projection step', () => {
 
   it('gives the same result for the same input', () => {
     expect(fitted(hem()).positions).toEqual(fitted(hem()).positions);
+  });
+});
+
+describe('a frame of a motion', () => {
+  /** every frame of a motion, blended from the solutions around it */
+  const frames = (d: DressedPoses) => {
+    const sys = buildDressedSystem(d);
+    const at = (i: number) => ({ body: d.body.positions[d.poses[i]], targets: Object.fromEntries(Object.entries(d.items).map(([id, it]) => [id, it.positions[d.poses[i]]])) });
+    const motion = sys.fit.motion({ first: 0, last: d.poses.length - 1, at });
+    return d.poses.map((pose, i) => solveDressedPose(d, sys, pose, [], undefined, motion(i)));
+  };
+  const failed = (r: Solved) =>
+    garmentQc(r)
+      .filter((q) => q.status === 'fail')
+      .map((q) => q.id);
+  const still = (n: number) => Array.from({ length: n }, () => 'bind');
+
+  // Regression (review of the blend): a defect that lasts one frame has little weight in the blend of that frame, so the
+  // blended cloth was left in the skin (G03), outside it (G05) or across it (G12) although the frame's own solution passes
+  it.each([
+    ['a neck 10 mm through a collar', () => collar(0.035)],
+    ['a hem on a wider arm', hem],
+    ['the rim of a sleeve on a wider wrist', rim],
+    ['two folds through each other', fold],
+    ['an arm in the side of the chest', sunkArm],
+  ])('passes the checks its own solution passes: %s', (_, make) => {
+    const d = film(make(), ...still(4), 'pose', ...still(4));
+    const alone = solveDressedPose(d, buildDressedSystem(d), 'f4');
+    expect(failed(alone)).toEqual([]);
+    expect(frames(d).map(failed)).toEqual(d.poses.map(() => []));
   });
 });
 

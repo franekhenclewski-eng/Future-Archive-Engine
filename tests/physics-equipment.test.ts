@@ -179,6 +179,52 @@ describe('a rigid part against cloth', () => {
     for (const id of ['G05', 'G10', 'G11']) expect(qc(r, id).status, id).toBe('pass');
   });
 
+  // Regression (review of the case above): on e2e-01-field the cuff was pressed up to 9.4 mm at a wrist device that stood
+  // clear of it. The corner was measured along the skin's normal; the last face of a hem can turn under, and then a corner
+  // on its outer side is below it that way
+  it('a part beside a hem that turns under, clear of the cloth: nothing is pressed', () => {
+    const nx = 7,
+      ny = 6;
+    // cloth 10 mm over flat skin up to x = 60 mm; its last row turns back to x = 55 mm, 2 mm over the skin
+    const cloth = {
+      positions: Array.from({ length: (nx + 1) * (ny + 1) }, (_, v) => {
+        const [i, j] = [v % (nx + 1), Math.floor(v / (nx + 1))];
+        return i < nx ? [i * 0.01, (j / ny - 0.5) * 0.06, 0.01] : [0.055, (j / ny - 0.5) * 0.06, 0.002];
+      }).flat(),
+      tris: Array.from({ length: nx * ny }, (_, c) => {
+        const a = Math.floor(c / nx) * (nx + 1) + (c % nx);
+        return [
+          [a, a + 1, a + nx + 2],
+          [a, a + nx + 2, a + nx + 1],
+        ];
+      }).flat(),
+    };
+    const n = 20;
+    const skin = {
+      positions: Array.from({ length: (n + 1) ** 2 }, (_, v) => [((v % (n + 1)) / n) * 0.12, (Math.floor(v / (n + 1)) / n - 0.5) * 0.12, 0]).flat(),
+      tris: Array.from({ length: n * n }, (_, c) => {
+        const a = Math.floor(c / n) * (n + 1) + (c % n);
+        return [
+          [a, a + 1, a + n + 2],
+          [a, a + n + 2, a + n + 1],
+        ];
+      }).flat(),
+    };
+    const nb = skin.positions.length / 3;
+    const both = (positions: number[]) => ({ bind: positions, still: positions });
+    const d = parseDressed({
+      ...base,
+      poses: ['bind', 'still'],
+      body: { tris: skin.tris, dom: Array(nb).fill('wrist.L'), visible: Array(nb).fill(true), positions: both(skin.positions) },
+      items: { shirt: { ...base.items.shirt, cover: [], coverItems: {}, tris: cloth.tris, positions: both(cloth.positions) } },
+    });
+    const beside = withSurfacePart(d, { id: 'box', at: [0.071, 0, 0], sizeM: [0.006, 0.02, 0.006], on: 'skin' });
+    const r = solve(beside, { box: { region: 'wrist.L' } });
+    expect(count(r, 'before', 'box')).toBe(0);
+    expect(r.stats.garments.shirt.raisedByEquipment).toBe(0);
+    expect(r.garments.shirt.positions).toEqual(runDressed(d, { mode: { requested: 'validation' }, root, cache: false, poses: ['still'] })!.poses[0].result.garments.shirt.positions);
+  });
+
   it('a covered part: the garment stated to pass over it is raised over it', () => {
     const d = onSkin();
     const off = solve(d, { device: { region: 'wrist.L', coveredBy: ['shirt'], collisionBehavior: 'none' } });
