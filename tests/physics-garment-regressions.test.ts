@@ -93,11 +93,11 @@ describe('committed garment regressions (five generated characters, seven poses)
     for (const r of reg.runs) for (const p of r.poses) for (const id of ['G05', 'G06', 'G07']) expect(p.qc.find((q) => q.id === id)!.status, `${r.character} ${p.pose} ${id}`).toBe('pass');
   });
 
-  it('one check is higher after the fit than as handed over, by one vertex and far inside the limit', () => {
+  it('no check is higher after the fit than as handed over', () => {
     const rose = reg.runs.flatMap((r) =>
       r.poses.flatMap((p) => p.c5.before.map((b) => ({ id: b.id, before: b.measured, after: p.c5.after.find((x) => x.id === b.id)!.measured })).filter((c) => c.after > c.before)),
     );
-    expect(rose).toEqual([{ id: 'female_casualsuit01.bind.pokeThrough', before: 0, after: 0.0056 }]);
+    expect(rose).toEqual([]);
   });
 
   it('collar of e2e-03 in `reach`: 2.81 % as handed over, 0.56 % after against 2 % (2.25 % with fit 1.0.0)', () => {
@@ -127,7 +127,7 @@ describe('committed garment regressions (five generated characters, seven poses)
     expect(over('after')).toEqual([]);
     // the pose with the least room: 2.07 % with fit 1.0.0
     expect(of(pose('e2e-02', 'sit'), 'before').measured).toBeCloseTo(0.0692, 4);
-    expect(of(pose('e2e-02', 'sit'), 'after').measured).toBeCloseTo(0.0124, 4);
+    expect(of(pose('e2e-02', 'sit'), 'after').measured).toBeCloseTo(0.0083, 4);
   });
 
   it('hip and sleeve pokes on e2e-03 (stand): failing as handed over, passing after', () => {
@@ -157,9 +157,10 @@ describe('committed garment regressions (five generated characters, seven poses)
     }
   });
 
-  it('no visible skin crosses a garment that does not cover it, in any pose: hands go through the openings (G12)', () => {
+  it('no open skin crosses a garment in any pose, the border of the cover included: hands go through the openings (G12)', () => {
     const before = reg.runs.flatMap((r) => r.poses.flatMap((p) => Object.values(p.contact.before).map((c) => c.skinCrossing.pairs)));
-    expect(before.reduce((a, b) => a + b, 0)).toBe(410);
+    // 410 of triangles with no covered corner, 953 of triangles with one or two
+    expect(before.reduce((a, b) => a + b, 0)).toBe(410 + 953);
     for (const r of reg.runs)
       for (const p of r.poses) {
         for (const [g, c] of Object.entries(p.contact.after)) expect(c.skinCrossing.pairs, `${r.character} ${p.pose} ${g}`).toBe(0);
@@ -167,11 +168,47 @@ describe('committed garment regressions (five generated characters, seven poses)
       }
   });
 
-  it('the wrist in the cuff of e2e-01 lies behind the opening: counted by contactInside, and no crossing', () => {
+  it('G08 says where a count rose: the skin behind an opening (contactInside), never a poke, a layer or a crossing', () => {
+    const rose = reg.runs.flatMap((r) => r.poses.map((p) => p.qc.find((q) => q.id === 'G08')!)).filter((q) => q.status !== 'pass');
+    expect(rose.length).toBeGreaterThan(0);
+    for (const q of rose) {
+      expect(q.status).toBe('experimental');
+      for (const part of q.measured.split('; ')) expect(part).toMatch(/^\w+ skin inside \d+ → \d+$/);
+    }
+  });
+
+  it('the wrist in the cuff of e2e-01 lies behind the opening: counted by contactInside, and no crossing after', () => {
     // the internal Stage 2 count of "skin inside a garment" takes the side of the nearest face, which past a hem says nothing
     const c = pose('e2e-01', 'present').contact;
-    for (const when of ['before', 'after'] as const) expect(c[when].male_casualsuit02).toMatchObject({ contactInside: { vertices: expect.any(Number) }, skinCrossing: { pairs: 0 } });
+    expect(c.before.male_casualsuit02.skinCrossing.pairs).toBe(8); // the rim of the cuff in the wrist, as exported
+    expect(c.after.male_casualsuit02.skinCrossing.pairs).toBe(0);
     expect(c.after.male_casualsuit02.contactInside.vertices).toBeGreaterThan(0);
+  });
+});
+
+describe('committed garment benchmarks (docs/physics/benchmarks/garment.json)', () => {
+  const bench = JSON.parse(fs.readFileSync('docs/physics/benchmarks/garment.json', 'utf8')) as {
+    engine: string;
+    cases: Array<{ id: string; poses: number; popM?: number; qc: { fail: number; failed: string[] }; stability: { converged: number; settled: number; repeatable: number; of: number } }>;
+  };
+  const motions = bench.cases.filter((c) => /^g\d-sequence/.test(c.id));
+
+  it('were measured with this engine version; every pose of every case converged, settled and passes every check', () => {
+    expect(bench.engine).toBe(manifest.version);
+    for (const c of bench.cases) {
+      expect(c.qc.failed, c.id).toEqual([]);
+      expect(c.stability, c.id).toMatchObject({ converged: c.poses, settled: c.poses, repeatable: c.poses, of: c.poses });
+    }
+  });
+
+  it('motions of three characters: no check fails in any frame, and the pop of g6 is at most half of the 16.11 mm of Part II', () => {
+    expect(motions.map((c) => [c.id, c.poses])).toEqual([
+      ['g6-sequence', 9],
+      ['g7-sequence-loose', 17],
+      ['g8-sequence-layers', 9],
+      ['g9-sequence-second', 25],
+    ]);
+    expect(motions[0].popM!).toBeLessThanOrEqual(0.01611 / 2);
   });
 });
 

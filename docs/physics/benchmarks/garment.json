@@ -36,33 +36,33 @@
         "max": 2136
       },
       "contacts": {
-        "mean": 169,
-        "max": 227
+        "mean": 173,
+        "max": 234
       },
       "sweeps": {
-        "mean": 139,
-        "max": 203
+        "mean": 154,
+        "max": 217
       },
       "rounds": {
-        "mean": 2,
-        "max": 5
+        "mean": 2.6,
+        "max": 6
       },
       "ms": {
-        "mean": 4940,
-        "median": 4943,
-        "p95": 7052,
-        "max": 7052,
-        "total": 34579
+        "mean": 4797,
+        "median": 4433,
+        "p95": 7996,
+        "max": 7996,
+        "total": 33577
       },
       "memory": {
-        "peakRssMB": 592,
-        "peakHeapMB": 350
+        "peakRssMB": 602,
+        "peakHeapMB": 279
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 16.9
+        "meanHitMs": 19.3
       },
       "stability": {
         "converged": 7,
@@ -72,9 +72,9 @@
         "of": 7
       },
       "qc": {
-        "pass": 68,
+        "pass": 65,
         "fail": 0,
-        "experimental": 9,
+        "experimental": 12,
         "notMeasured": 0,
         "notApplicable": 14,
         "failed": []
@@ -101,33 +101,33 @@
         "max": 5560
       },
       "contacts": {
-        "mean": 466,
-        "max": 679
+        "mean": 485,
+        "max": 698
       },
       "sweeps": {
-        "mean": 854,
-        "max": 1480
+        "mean": 843,
+        "max": 984
       },
       "rounds": {
-        "mean": 13.3,
-        "max": 28
+        "mean": 14.4,
+        "max": 24
       },
       "ms": {
-        "mean": 10314,
-        "median": 10703,
-        "p95": 12079,
-        "max": 12079,
-        "total": 72201
+        "mean": 14687,
+        "median": 16520,
+        "p95": 18239,
+        "max": 18239,
+        "total": 102809
       },
       "memory": {
-        "peakRssMB": 657,
-        "peakHeapMB": 251
+        "peakRssMB": 735,
+        "peakHeapMB": 407
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 24.6
+        "meanHitMs": 13.7
       },
       "stability": {
         "converged": 7,
@@ -137,9 +137,9 @@
         "of": 7
       },
       "qc": {
-        "pass": 68,
+        "pass": 63,
         "fail": 0,
-        "experimental": 9,
+        "experimental": 14,
         "notMeasured": 0,
         "notApplicable": 14,
         "failed": []
@@ -165,33 +165,33 @@
         "max": 2136
       },
       "contacts": {
-        "mean": 191,
-        "max": 245
+        "mean": 187,
+        "max": 243
       },
       "sweeps": {
-        "mean": 305,
-        "max": 343
+        "mean": 154,
+        "max": 217
       },
       "rounds": {
-        "mean": 7.9,
-        "max": 9
+        "mean": 2.6,
+        "max": 6
       },
       "ms": {
-        "mean": 8575,
-        "median": 8286,
-        "p95": 10858,
-        "max": 10858,
-        "total": 60027
+        "mean": 9014,
+        "median": 9301,
+        "p95": 11218,
+        "max": 11218,
+        "total": 63095
       },
       "memory": {
-        "peakRssMB": 667,
-        "peakHeapMB": 232
+        "peakRssMB": 712,
+        "peakHeapMB": 187
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 165
+        "meanHitMs": 18.5
       },
       "stability": {
         "converged": 7,
@@ -201,9 +201,9 @@
         "of": 7
       },
       "qc": {
-        "pass": 82,
+        "pass": 79,
         "fail": 0,
-        "experimental": 9,
+        "experimental": 12,
         "notMeasured": 0,
         "notApplicable": 0,
         "failed": []
@@ -230,33 +230,33 @@
         "max": 5560
       },
       "contacts": {
-        "mean": 486,
-        "max": 702
+        "mean": 504,
+        "max": 718
       },
       "sweeps": {
-        "mean": 873,
-        "max": 1480
+        "mean": 851,
+        "max": 1000
       },
       "rounds": {
-        "mean": 13.6,
-        "max": 28
+        "mean": 14.4,
+        "max": 24
       },
       "ms": {
-        "mean": 13181,
-        "median": 14817,
-        "p95": 16095,
-        "max": 16095,
-        "total": 92268
+        "mean": 15492,
+        "median": 14968,
+        "p95": 22471,
+        "max": 22471,
+        "total": 108447
       },
       "memory": {
-        "peakRssMB": 696,
-        "peakHeapMB": 395
+        "peakRssMB": 735,
+        "peakHeapMB": 310
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 7,
         "hitRate": 1,
-        "meanHitMs": 17.1
+        "meanHitMs": 16.9
       },
       "stability": {
         "converged": 7,
@@ -266,9 +266,9 @@
         "of": 7
       },
       "qc": {
-        "pass": 82,
+        "pass": 77,
         "fail": 0,
-        "experimental": 9,
+        "experimental": 14,
         "notMeasured": 0,
         "notApplicable": 0,
         "failed": []
@@ -315,33 +315,33 @@
         "max": 5560
       },
       "contacts": {
-        "mean": 315,
-        "max": 679
+        "mean": 321,
+        "max": 698
       },
       "sweeps": {
-        "mean": 346,
-        "max": 1480
+        "mean": 324,
+        "max": 984
       },
       "rounds": {
-        "mean": 6.7,
-        "max": 28
+        "mean": 6.2,
+        "max": 24
       },
       "ms": {
-        "mean": 5311,
-        "median": 5210,
-        "p95": 8078,
-        "max": 9044,
-        "total": 185875
+        "mean": 6525,
+        "median": 5560,
+        "p95": 14426,
+        "max": 17844,
+        "total": 228362
       },
       "memory": {
-        "peakRssMB": 708,
-        "peakHeapMB": 493
+        "peakRssMB": 748,
+        "peakHeapMB": 359
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 35,
         "hitRate": 1,
-        "meanHitMs": 35.7
+        "meanHitMs": 20.9
       },
       "stability": {
         "converged": 35,
@@ -351,9 +351,9 @@
         "of": 35
       },
       "qc": {
-        "pass": 364,
+        "pass": 347,
         "fail": 0,
-        "experimental": 49,
+        "experimental": 66,
         "notMeasured": 0,
         "notApplicable": 42,
         "failed": []
@@ -379,33 +379,33 @@
         "max": 2136
       },
       "contacts": {
-        "mean": 165,
-        "max": 178
+        "mean": 169,
+        "max": 183
       },
       "sweeps": {
-        "mean": 129,
-        "max": 180
+        "mean": 149,
+        "max": 170
       },
       "rounds": {
-        "mean": 1.6,
+        "mean": 2.1,
         "max": 3
       },
       "ms": {
-        "mean": 6040,
-        "median": 6020,
-        "p95": 7751,
-        "max": 7751,
-        "total": 54364
+        "mean": 4882,
+        "median": 4464,
+        "p95": 8358,
+        "max": 8358,
+        "total": 43934
       },
       "memory": {
-        "peakRssMB": 679,
-        "peakHeapMB": 239
+        "peakRssMB": 740,
+        "peakHeapMB": 326
       },
       "cache": {
         "firstRunHits": 0,
         "secondRunHits": 9,
         "hitRate": 1,
-        "meanHitMs": 22.6
+        "meanHitMs": 45.2
       },
       "stability": {
         "converged": 9,
@@ -415,14 +415,211 @@
         "of": 9
       },
       "qc": {
-        "pass": 90,
+        "pass": 89,
         "fail": 0,
-        "experimental": 9,
+        "experimental": 10,
         "notMeasured": 0,
         "notApplicable": 18,
         "failed": []
       },
-      "popM": 0.007015748315773224
+      "popM": 0.0035670910156806847
+    },
+    {
+      "id": "g7-sequence-loose",
+      "title": "pose sequence: 17 frames blended stand → walk → reach, loose garment",
+      "characters": [
+        "e2e-03-3a6bf166d5005bfd"
+      ],
+      "garments": 2,
+      "layersInOrder": [
+        [
+          "shoes06",
+          "female_casualsuit01"
+        ]
+      ],
+      "equipmentParts": 0,
+      "poses": 17,
+      "particles": {
+        "mean": 2197,
+        "max": 2197
+      },
+      "contacts": {
+        "mean": 606,
+        "max": 628
+      },
+      "sweeps": {
+        "mean": 261,
+        "max": 322
+      },
+      "rounds": {
+        "mean": 7.9,
+        "max": 20
+      },
+      "ms": {
+        "mean": 9920,
+        "median": 6806,
+        "p95": 17643,
+        "max": 26672,
+        "total": 168633
+      },
+      "memory": {
+        "peakRssMB": 726,
+        "peakHeapMB": 236
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 17,
+        "hitRate": 1,
+        "meanHitMs": 48.4
+      },
+      "stability": {
+        "converged": 17,
+        "settled": 17,
+        "repeatable": 17,
+        "nonFinite": 0,
+        "of": 17
+      },
+      "qc": {
+        "pass": 151,
+        "fail": 0,
+        "experimental": 36,
+        "notMeasured": 0,
+        "notApplicable": 34,
+        "failed": []
+      },
+      "popM": 0.009851502583204526
+    },
+    {
+      "id": "g8-sequence-layers",
+      "title": "pose sequence: 9 frames blended stand → sit, two garment layers",
+      "characters": [
+        "e2e-02-de77c96eab3e0e46"
+      ],
+      "garments": 3,
+      "layersInOrder": [
+        [
+          "shoes02",
+          "female_sportsuit01",
+          "male_worksuit01"
+        ]
+      ],
+      "equipmentParts": 0,
+      "poses": 9,
+      "particles": {
+        "mean": 5560,
+        "max": 5560
+      },
+      "contacts": {
+        "mean": 548,
+        "max": 698
+      },
+      "sweeps": {
+        "mean": 950,
+        "max": 1032
+      },
+      "rounds": {
+        "mean": 18.2,
+        "max": 20
+      },
+      "ms": {
+        "mean": 16976,
+        "median": 14599,
+        "p95": 41479,
+        "max": 41479,
+        "total": 152782
+      },
+      "memory": {
+        "peakRssMB": 808,
+        "peakHeapMB": 415
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 9,
+        "hitRate": 1,
+        "meanHitMs": 48.8
+      },
+      "stability": {
+        "converged": 9,
+        "settled": 9,
+        "repeatable": 9,
+        "nonFinite": 0,
+        "of": 9
+      },
+      "qc": {
+        "pass": 75,
+        "fail": 0,
+        "experimental": 24,
+        "notMeasured": 0,
+        "notApplicable": 18,
+        "failed": []
+      },
+      "popM": 0.016715194680798504
+    },
+    {
+      "id": "g9-sequence-second",
+      "title": "pose sequence: the 25 frames of a second at 24 frames per second, stand → sit, two garment layers",
+      "characters": [
+        "e2e-02-de77c96eab3e0e46"
+      ],
+      "garments": 3,
+      "layersInOrder": [
+        [
+          "shoes02",
+          "female_sportsuit01",
+          "male_worksuit01"
+        ]
+      ],
+      "equipmentParts": 0,
+      "poses": 25,
+      "particles": {
+        "mean": 5560,
+        "max": 5560
+      },
+      "contacts": {
+        "mean": 541,
+        "max": 698
+      },
+      "sweeps": {
+        "mean": 960,
+        "max": 1156
+      },
+      "rounds": {
+        "mean": 19,
+        "max": 32
+      },
+      "ms": {
+        "mean": 18552,
+        "median": 17672,
+        "p95": 23713,
+        "max": 50368,
+        "total": 463801
+      },
+      "memory": {
+        "peakRssMB": 828,
+        "peakHeapMB": 458
+      },
+      "cache": {
+        "firstRunHits": 0,
+        "secondRunHits": 25,
+        "hitRate": 1,
+        "meanHitMs": 46.5
+      },
+      "stability": {
+        "converged": 25,
+        "settled": 25,
+        "repeatable": 25,
+        "nonFinite": 0,
+        "of": 25
+      },
+      "qc": {
+        "pass": 208,
+        "fail": 0,
+        "experimental": 67,
+        "notMeasured": 0,
+        "notApplicable": 50,
+        "failed": []
+      },
+      "popM": 0.019840225102433183
     }
   ]
 }
