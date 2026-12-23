@@ -225,9 +225,9 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     });
     const said = `between the renderers: elbows ${apart.bend.toFixed(1)} degrees, trunk ${apart.lean.toFixed(1)} degrees, wrists ${(apart.ahead * 1000).toFixed(0)} mm`;
     console.log(said);
-    expect(apart.bend, said).toBeLessThanOrEqual(10);
+    expect(apart.bend, said).toBeLessThanOrEqual(5);
     expect(apart.lean, said).toBeLessThanOrEqual(5);
-    expect(apart.ahead, said).toBeLessThanOrEqual(0.1);
+    expect(apart.ahead, said).toBeLessThanOrEqual(0.03);
     expectContact(b);
   }, 960_000);
 
