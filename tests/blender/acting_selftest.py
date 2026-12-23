@@ -17,6 +17,8 @@ read from the keyed animation after the build, frame by frame, as a render reads
   one_hand          a character that turns past straight ahead keeps the hand it started with
   overlapping       of two actions that overlap in one hand the later takes it along, and a look takes the head along
   hands_clear       the drawn hands and forearms stay off the drawn trunk, hips and thighs: idle, walk, point and press
+  chest_clear       and off the trunk and the helmet at a target in front of the chest, where the forearm crosses it
+  high_target       a trunk leans towards a target over its shoulder no further than that brings the shoulder nearer
   recoil_clear      the arms thrown up in a recoil come up over its frames and stay out of the helmet
   finger_hinge      every bend of the fingers goes towards the palm, not sideways across the hand
   belt_topology     the belt has one vertex count however the waist, the pelvis and the thighs bend it (CF7)
@@ -321,6 +323,47 @@ def hands_clear():
             at(f)
             arms_off_body(f'frame {f} of the {name}', 'R')
     return f"arms {math.degrees(math.atan(0.12 + RIG.get('hang', 0.0))):.0f} degrees out"
+
+
+@test
+def chest_clear():
+    # the middle of the body and to both sides of it, from the height of the belt to that of the eyes, at arm's length and near
+    spots = [(0.0, 1.3, 0.55), (0.0, 1.1, 0.4), (0.0, 1.5, 0.5), (-0.1, 1.3, 0.45), (-0.05, 1.5, 0.55), (0.1, 1.3, 0.5), (0.0, 0.95, 0.4)]
+    for kind in ('press', 'reach', 'point'):
+        for spot in spots:
+            _, log = shot(0.1, [{'type': kind, 'start': -1.0, 'target': target(*spot)[0]}])
+            at(1)
+            parts = surfaces()
+            for s in 'LR':
+                cut = {k: len(parts[s].overlap(parts[k])) for k in ('body', 'helmet')}
+                assert not any(cut.values()), f'{kind} at {spot}: arm {s} cuts {cut} (pairs of triangles)'
+            assert max(log, default=0.0) < 0.001, f'{kind} at {spot}: the finger misses by {1000 * max(log):.1f} mm'
+    return f'{len(spots)} places, pressed, reached for and pointed at'
+
+
+@test
+def high_target():
+    # from a kneel: its trunk is bowed already
+    kneel = {'type': 'kneel', 'start': -2.0}
+    shot(0.1, [kneel])
+    at(0)
+    limit = acting.tip_reach(RIG, 'R', acting.PRESS_FLEX)
+    top = acting.shoulder_world(RIG, 'R')
+    msg = []
+    for forward, up in ((1.0, 0.4), (1.1, 0.35), (1.05, 0.5)):  # in arms' lengths
+        shot(0.1, [kneel])
+        at(0)
+        goal = top + Vector((0.05, -forward * limit, up * limit))
+        lean, reach = acting.lean_to_reach(RIG, 'R', goal, limit, 0.0)
+        less = acting.lean_to_reach(RIG, 'R', goal, limit, max(0.0, lean - math.radians(5)), max_deg=0.0)[1]
+        msg.append(f'{math.degrees(lean):.0f} degrees, the last 5 of them {1000 * (less - reach):.0f} mm')
+        assert less > reach + 0.005, f'a target {forward} forward and {up} up: {msg[-1]} nearer'
+        shot(0.1, [kneel, {'type': 'press', 'start': -1.0, 'target': [goal.x, goal.z, -goal.y]}])
+        at(1)
+        parts = surfaces()
+        cut = len(parts['R'].overlap(parts['helmet']))
+        assert not cut, f'a target {forward} forward and {up} up: the arm cuts the helmet, {cut} pairs of triangles'
+    return '; '.join(msg)
 
 
 @test

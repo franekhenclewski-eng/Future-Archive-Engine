@@ -247,6 +247,9 @@ Changed and fixed besides:
   and the hand that acts could change over. Two arm actions that overlap changed the hand and the head over in one
   frame too, and the head turned over above a key out of reach. The lean and the hand of an action are now found once,
   the arm is solved in closed form on every frame, and everything comes in and goes with the action.
+- **The arm of a press in front of the chest goes around the suit.** At a button on the middle line, 0.55 m away, the forearm
+  went up to 2 cm into the chest pack, standing or seated. And a trunk leans towards a high target only as far as that brings
+  the shoulder nearer; it went on to its limit, and the arm of a kneeling character through the helmet.
 - **The belt keeps one vertex count** however the waist bends it, so a frame corresponds to the next vertex for
   vertex.
 - **The fingers of a Cycles character bend about their joints.** They swung sideways, across each other: in the

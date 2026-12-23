@@ -171,6 +171,11 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   48 mm (a pointing arm within 1.7°; 160 casts of two or three characters). The two hands have no fixed meeting place, only
   each other, so six passes do not end exactly; more passes come closer but make the hands jerk when the reach begins.
   Hands that are out of each other's reach stop where the arms end. For a handshake give both a fixed point.
+- In Cycles an arm goes around the trunk, the thighs and the helmet to its target, but a target can leave no way. A character
+  that kneels bows forward: a key straight in front of the face, 0.45 to 0.65 m ahead at the height of the helmet, has the
+  helmet in the way however the elbow turns (the hand 0.1 m to the side of the middle is clear, three identities), and a target
+  between the knees of a crouch or inside the helmet is reached through them. Nothing warns of it: look at the frame. Standing
+  and seated, none of 600 and 72 targets 0.3 to 0.6 m ahead is reached through the body (five bodies and one).
 - An arm that points is aimed along the line from shoulder to wrist. Its elbow keeps a small bend, so the forearm alone is
   2 to 5° off that line, also for a target that stands still.
 - In the films pinned to legacy locomotion a hand can jump, also when an arm action takes the arm of another one over: 58 to

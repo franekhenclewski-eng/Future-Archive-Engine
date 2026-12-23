@@ -324,8 +324,8 @@ docs/character-visual/07-production-integration.md.
   low key and a reach during a turn in which no bone end goes 60 mm in a frame, two actions that overlap, an arm that
   comes up to point without a jump, a head that does not turn over above a low key and looks behind over one shoulder, a
   breath without a hitch, typing at 60 frames a second, one warning for a target out of reach, hands and arms that stay out of the body
-  in the idle, the walk, a press and a pointing gesture and out of the helmet in a recoil, the belt's vertex count however the
-  waist bends, fingers that bend about their hinge, the carried board within 5° of plumb with the drawn fingers and thumb
+  in the idle, the walk, a press and a pointing gesture, at targets in front of the chest and at a high one from a kneel, and
+  out of the helmet in a recoil, the belt's vertex count however the waist bends, fingers that bend about their hinge, the carried board within 5° of plumb with the drawn fingers and thumb
   on it and the wrist within 15° of straight, and the drawn palm and fingers within 0 to 3 mm of the board that is read from.
 - `tests/cycles-post-tracks.test.ts` (no Blender): the post tracks on frames of a stand-in Blender.
 - `tests/sole-rule.test.ts` (python3 with numpy, no Blender; skipped without them): `chooseVertices`
@@ -344,7 +344,8 @@ docs/character-visual/07-production-integration.md.
     closed form on every frame (`acting.put_tip`: from the elbow to the fingertip the forearm and the hand are one bone) and
     goes there joint by joint, by the action's weight, as a pointing arm does. The hand reaches in line with its forearm.
   - **One warning for an action that misses**, with the most that it misses, from 5 mm (the limit of an IK contact) instead of
-    3 cm. An arm that cannot get there keeps its elbow bent.
+    3 cm. An arm that cannot get there keeps its elbow bent, and the trunk leans no further than that brings the shoulder
+    nearer (`acting.lean_to_reach`): past that the shoulder only sinks, and the helmet of a kneeling character came in the way.
   - **Actions that overlap hand over.** The trunk leans for all of them in one, each action takes the arm by its weight from
     where the one before has it, and the head goes from one target to the next the same way.
   - **The head keeps to its target.** `gaze.py` has the rule of the Three.js rig (`character/gaze.ts`): straight ahead between
@@ -352,6 +353,8 @@ docs/character-visual/07-production-integration.md.
     for the lean to a key, so the face stays on it.
   - **A deep lean** (more than the common rule's) turns the trunk as well, the shoulder of the reaching arm forward and its
     elbow out: arm and helmet stay apart, and the hand reaches farther.
+  - **The elbow goes out for a target in front of the chest** (`ACROSS`), standing, seated, kneeling and crouching: the forearm
+    of a hanging elbow went through the chest pack and the suit, up to 2 cm deep, at a button 0.55 m in front.
   - **A kneel and a crouch keep their free hand on its thigh** while the trunk leans over it, and the hips stay down under the
     actions of the hands (the shared plan). The knees bend in the plane of the plan (`legs.py`), as in Three.js.
   - **One breath of 2.6 s**, walking or standing. Its period followed the speed, and the phase jumped with it.

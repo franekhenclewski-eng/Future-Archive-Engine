@@ -540,6 +540,9 @@ def use_hands(rig, c, t, arms, look, seat, contact_log):
 
 # how far the forearm turns the palm down for a touch (degrees from the skeleton's rest, acting.put_tip)
 TOUCH_PRONATE = 18.0
+# a goal this far from the shoulder towards the middle of the body (m) begins to send the elbow out, and one that far has it
+# out; a goal that bends the arm counts for more: ACROSS_NEAR for each length of the arm that it is nearer than its reach
+ACROSS, ACROSS_NEAR = (0.0, 0.14), 0.35
 
 
 def touch(rig, s, kind, goal, dip, w, lean, most):
@@ -557,8 +560,13 @@ def touch(rig, s, kind, goal, dip, w, lean, most):
     # the elbow back and down, and out to the side the lower the goal is and the deeper the trunk leans: nearer to the body,
     # the forearm brushed the hip of the suit and the helmet of a head that had come down beside it. At the shoulder's height
     # the elbow hangs
-    low = max(0.0, min(1.0, (acting.shoulder_world(rig, s).z - goal.z - 0.1) / 0.4))
+    shoulder = acting.shoulder_world(rig, s)
+    low = max(0.0, min(1.0, (shoulder.z - goal.z - 0.1) / 0.4))
     out = 0.05 + 0.35 * acting.deep_reach(lean) + 0.75 * low
+    # and out for a goal in front of the chest: there the forearm of a hanging elbow went through the suit
+    way = rig.matrix_world.to_3x3().normalized().transposed() @ (goal - shoulder)
+    across = -k * way.x + ACROSS_NEAR * max(0.0, 1 - way.length / acting.tip_reach(rig, s, HAND_SHAPE[kind]))
+    out += max(0.0, 1.0 - out) * acting.ease((across - ACROSS[0]) / (ACROSS[1] - ACROSS[0]))
     pole = rig.matrix_world @ (rig.data.bones[f'upperarm01.{s}'].head_local + Vector((out * k, 0.35, -0.5)))
     acting.put_tip(rig, s, goal, pole, TOUCH_PRONATE, most)
     if w < 1.0:

@@ -5,7 +5,7 @@
  * tests/blender/acting_selftest.py builds the operator once and keys short shots with render_contract.build_character: two
  * keys low in front, a target straight behind, a pointing arm, a turn past straight ahead, two actions that overlap, a recoil and both tablet grips.
  * It reads the keyed frames as a render does: no bone end jumps, the fingertip meets the key, the acting hand stays the
- * acting hand, the hands stay off the thighs, the arms of a recoil out of the helmet, the fingers bend about their hinge,
+ * acting hand, the hands stay off the thighs and off a chest they reach past, the arms of a recoil out of the helmet, the fingers bend about their hinge,
  * the belt keeps its vertices, the carried board stands upright and the drawn hand holds both boards.
  */
 import { spawnSync } from 'node:child_process';
@@ -40,6 +40,8 @@ describe.skipIf(!ready)('acting in Blender', () => {
       'one_hand',
       'overlapping',
       'hands_clear',
+      'chest_clear',
+      'high_target',
       'recoil_clear',
       'finger_hinge',
       'belt_topology',
@@ -47,7 +49,7 @@ describe.skipIf(!ready)('acting in Blender', () => {
       'read_contact',
     ])
       expect(out, out.slice(-4000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
-    expect(out).toContain('FAE_ACTING_SELFTEST OK 15/15');
+    expect(out).toContain('FAE_ACTING_SELFTEST OK 17/17');
     expect(r.status).toBe(0);
   }, 1_200_000);
 });
