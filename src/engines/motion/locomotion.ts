@@ -824,7 +824,7 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
     const { pose, feet } = place(t);
     lower(pose, t);
     stand(pose, s, feet[s]);
-    return { scheduled: feet[s].xform, real: worldTransforms(skel, pose)[jointBone(skel, `foot.${s}`)] };
+    return { scheduled: footStateAt(plan, s, t, offsets, pivots, floor, sp).xform, real: worldTransforms(skel, pose)[jointBone(skel, `foot.${s}`)] };
   };
   const ends = plan.steps.map((step) => ({ off: planted(step.lift - 1e-6, step.side), on: planted(step.land, step.side) }));
   const moved = (x: Xform, { scheduled, real }: { scheduled: Xform; real: Xform }, share: number): Xform =>

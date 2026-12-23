@@ -324,21 +324,20 @@ describe.each(BODIES)('the walk of %s', (id) => {
 
 describe.each(['e2e-01-standard', 'e2e-03-senior-petite'] as const)('between the frames of a track (240 fps), %s', (id) => {
   const FINE = 240;
-  const goals: Record<GaitKind, [Place, Place]> = {
-    walk: [
-      { x: 0.294, y: -1.001, heading: 0 },
-      { x: -0.6, y: 0.4, heading: 0 },
-    ],
-    run: [
-      { x: 0, y: -4, heading: 0 },
-      { x: 0, y: 0, heading: 0 },
-    ],
+  const START = { x: 0, y: 0, heading: 0 };
+  const STRAIGHT = { x: 0, y: -4, heading: 0 };
+  /** the way, and how far a foot may jump, mm: the straight walk jumped 1.4 mm where the need of a straight leg took over */
+  const cases: Record<string, { gait: GaitKind; goal: Place; start: Place; jump: number }> = {
+    walk: { gait: 'walk', goal: { x: 0.294, y: -1.001, heading: 0 }, start: { x: -0.6, y: 0.4, heading: 0 }, jump: 1 },
+    'straight walk': { gait: 'walk', goal: STRAIGHT, start: START, jump: 1 },
+    run: { gait: 'run', goal: STRAIGHT, start: START, jump: 3 },
   };
-  it.each(['walk', 'run'] as const)(
+  it.each(Object.keys(cases))(
     'the %s: no foot jumps as it lands or lifts, the pelvis does not jump at a lift, and the hips are where they are at 30 fps',
-    (gait) => {
+    (which) => {
       const b = body(id);
-      const g = go(b, gait, ...goals[gait], FINE);
+      const { gait, goal, start, jump: most } = cases[which];
+      const g = go(b, gait, goal, start, FINE);
       /** how far a point's step into sample f is from the mean of the steps before and after it, mm */
       const jump = (at: V3[], f: number) => {
         const step = (k: number) => sub(at[k], at[k - 1]);
@@ -350,7 +349,7 @@ describe.each(['e2e-01-standard', 'e2e-03-senior-petite'] as const)('between the
           const at = g.world.map((w) => xApply(w[jointBone(b.skel, `foot.${s}`)], point));
           for (let f = 2; f < at.length - 1; f++) {
             const [was, is] = [f - 1, f].map((k) => g.frames[k].feet[s].phase);
-            if ((was === null) !== (is === null)) expect(jump(at, f), `${s} ${name} ${was ?? 'swing'} > ${is ?? 'swing'} at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(3);
+            if ((was === null) !== (is === null)) expect(jump(at, f), `${s} ${name} ${was ?? 'swing'} > ${is ?? 'swing'} at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(most);
           }
         }
       }
@@ -358,7 +357,7 @@ describe.each(['e2e-01-standard', 'e2e-03-senior-petite'] as const)('between the
       const turn = (f: number) => (qAngle(qMul(g.world[f][pelvis].q, qConj(g.world[f - 1][pelvis].q))) * 180) / Math.PI;
       for (let f = 2; f < g.world.length - 1; f++) expect(Math.abs(turn(f) - (turn(f - 1) + turn(f + 1)) / 2), `pelvis at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(0.3);
       // one track frame is 8 of these samples
-      const coarse = go(b, gait, ...goals[gait]);
+      const coarse = go(b, gait, goal, start);
       const hip = (w: Xform[]) => ((w[jointBone(b.skel, 'thigh.L')].t[2] + w[jointBone(b.skel, 'thigh.R')].t[2]) / 2) * 1000;
       coarse.world.forEach((w, f) => expect(Math.abs(hip(w) - hip(g.world[f * (FINE / FPS)] ?? g.world[g.world.length - 1])), `hips, frame ${f}`).toBeLessThanOrEqual(12));
     },
