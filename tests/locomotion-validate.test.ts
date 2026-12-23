@@ -217,6 +217,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
         const s5 = shot(s, 'S05');
         s5.environment.template = template;
         s5.duration = duration;
+        if (template === 'service-corridor') s5.lighting.preset = 'normal';
         s5.characters = [{ ...s5.characters[0], at, rotationY: Math.PI, holding: 'none', grip: undefined, actions: [{ clip: 'walk', start: 0, ...action }] }];
       });
     const S05 = (spec: ProductionSpec) => locomotionIssues(spec).flatMap((i) => (i.shot === 'S05' && i.severity !== 'note' ? [`${i.severity}: ${i.message}`] : []));

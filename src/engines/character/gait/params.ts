@@ -288,8 +288,8 @@ export const PLAN_RUN = {
   cadenceBlend: 0.6,
   /**
    * Height of the pelvis over its standing height, mean of a flight's lift-off and landing (share of the leg length; the legs
-   * then take from it what they cannot reach), and how much lower it lands than it leaves the ground: 1 is a flight that
-   * only falls, 0 one that lands as high as it left.
+   * then take from it what they cannot reach), and how much lower it lands than it leaves the ground, at most: 1 is a flight
+   * that only falls, 0 one that lands as high as it left. (`runBob` takes less where the ground would have to pull.)
    */
   rise: 0.01,
   landingBelow: 0.9,
