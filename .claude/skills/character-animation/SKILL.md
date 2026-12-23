@@ -139,13 +139,16 @@ Status table. What matters when staging:
 - A walk comes to rest at path length / speed + 0.25 s, or at the action's `end`. `fae validate` warns when the walk is
   too short for its speed and arrives later.
 - Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
-  band). There is no run, and no walk on slopes.
+  band). There is no run.
 - Steps are walked, one foot on each (risers up to 0.2 m, treads that hold the ball of the foot): the aisles of the
   control centre, the telescope of the observatory, the stairs of the research platform, the edge of the laboratory's
   platform. Walk straight at them, give the start and the end of the walk at the heights of their floors, and leave about
   0.5 m of level floor before the first and behind the last step. Each tread takes about 0.6 s, whatever the speed of
   the walk; give the shot the time (`fae validate` names the arrival). A corner, a stop or a second character on the
   steps does not work.
+- The dunes of `station-exterior` (outside the flat pad, 15 m around the station) carry a character, standing, walking,
+  turning or kneeling, up to 8° steep. Keep `at` and the path points at height 0 there: the ground is drawn from the
+  shot's seed, and the plan puts the feet and the body on it. The slope of the first 90 m is below 6°.
 - One walk can change its speed on the way, without a stop: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from
   point 1 of `path` on. The change is a ramp of 0.5 to 0.9 s around that point, so leave about 0.6 m on both sides. Two
   walks one after the other stop between them.

@@ -7,10 +7,11 @@ import { issuePostures } from './acting.js';
 import { DEG, GRID_DT, gridAt, gridCount, r6, unwrapNear } from './frame.js';
 import { placeFeet } from './floor.js';
 import { climbAt } from './flight.js';
+import { soleExtent } from './ground.js';
 import { footPoseAt, heldBy, isStandKind, type FootContext } from './foot.js';
 import { HIP_TWIST_MAX, hipTwist } from './heading.js';
 import { froudeSpeedLimit, PLAN_WALK, SIT_LEAN } from './params.js';
-import { pathAt } from './path.js';
+import { rootOn } from './path.js';
 import { buildPelvis, raisePushOff, seatAt, type PelvisInputs } from './pelvis.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import { sitsOf } from './sitting.js';
@@ -48,6 +49,7 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
     L: body.legLength,
     hw: body.stanceHalfWidth,
     floor: input.floor,
+    sole: soleExtent(DRAWERS.map((w) => input.drawers[w].foot)),
     stances: [],
     toeOff: [],
     heelStrike: [],
@@ -186,16 +188,16 @@ export function rootAt(plan: CharacterPlan, t: number): RootState {
     if (t < w.start) break;
     const pr = profileOf(w);
     if (t <= w.tGo) {
-      position = pathAt(w.path, 0).p;
+      position = rootOn(w.path, w.ground, 0);
       break;
     }
     if (t < w.tArrive) {
-      position = climbAt(pathAt(w.path, sAt(pr, t)).p, w.climb, t);
+      position = climbAt(rootOn(w.path, w.ground, sAt(pr, t)), w.climb, t);
       speed = vAt(pr, t);
       walking = true;
       break;
     }
-    position = climbAt(pathAt(w.path, w.length).p, w.climb, t);
+    position = climbAt(rootOn(w.path, w.ground, w.length), w.climb, t);
   }
   return { position, heading: gridAt(plan.heading.t0, plan.heading.dt, plan.heading.v, t), walking, speed, cyclePhase: gridAt(plan.cycle.t0, plan.cycle.dt, plan.cycle.v, t) };
 }

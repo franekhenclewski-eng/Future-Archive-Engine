@@ -15,7 +15,7 @@ import { PLAN_STEPS, PLAN_WALK } from './params.js';
 import { sAt, type SpeedProfile, type SpeedZone } from './profile.js';
 import type { StepFit } from './steps.js';
 import { LEVEL_EPS } from './sweep.js';
-import { DRAWERS, type Climb, type Drawer, type DrawerGeometry, type FloorSampler, type PlannedPathPiece, type Side, type V3 } from './types.js';
+import { DRAWERS, type Climb, type Drawer, type DrawerGeometry, type FloorSample, type FloorSampler, type PlannedPathPiece, type Side, type V3 } from './types.js';
 
 export interface Flight {
   /** floor heights and level names, from before the first riser, over the treads, to after the last riser */
@@ -76,18 +76,19 @@ interface Riser {
 function levelsAlong(floor: FloorSampler, a: V3, h: number, len: number, off: number): Level[] {
   const [F, Lv] = [fwd(h), leftOf(h)];
   const at = (s: number) => floor(a[0] + F[0] * s + Lv[0] * off, a[2] + F[2] * s + Lv[2] * off);
-  const same = (p: number | null, q: number | null) => (p === null || q === null ? p === q : Math.abs(p - q) <= LEVEL_EPS);
+  // (open ground has a slope and no levels: its height changes without an edge)
+  const same = (p: FloorSample, q: FloorSample) => (p.y === null || q.y === null ? p.y === q.y : Math.abs(p.y - q.y) <= LEVEL_EPS || !!(p.slope && q.slope));
   const n = Math.max(1, Math.ceil(len / SAMPLE));
   let prev = at(0);
   const out: Level[] = [{ y: prev.y, level: prev.level, s0: 0, s1: len }];
   for (let i = 1; i <= n; i++) {
     const s = (len * i) / n;
     const here = at(s);
-    if (!same(here.y, prev.y)) {
+    if (!same(here, prev)) {
       let [lo, hi] = [(len * (i - 1)) / n, s];
       for (let k = 0; k < 10; k++) {
         const m = (lo + hi) / 2;
-        if (same(at(m).y, prev.y)) lo = m;
+        if (same(at(m), prev)) lo = m;
         else hi = m;
       }
       out[out.length - 1].s1 = lo;

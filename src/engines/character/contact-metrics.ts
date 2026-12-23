@@ -47,11 +47,10 @@ export const DISCONTINUITY = { jumpMm: 1, jumpDeg: 0.5, bisectTo: 1e-4, frameSte
 export const FOOT_GEOMETRY_MM = 2;
 
 /**
- * How far a drawn leg may be from the measured leg of its body: the direction of the knee from its foot, on either side of
- * the range between the sole (where Three.js aims it) and the measured rest direction (which Blender keeps) in degrees, and
- * the length of the thigh and the shin and the place of the hip (mm, the limit of the IK error). A healthy knee stays within
- * 1 degree of its own of the two and a healthy bone and hip within 0.1 mm, in walks, turns, kneels, crouches, sits and
- * recoils of every measured body.
+ * How far a drawn leg may be from the leg of the plan: the direction of the knee from its foot in degrees (the plan bends it
+ * over the foot, gait/pelvis.ts kneeOf, and both renderers do), and the length of the thigh and the shin and the place of the
+ * hip (mm, the limit of the IK error). A healthy knee stays within 1 degree and a healthy bone and hip within 0.1 mm, in walks,
+ * turns, kneels, crouches, sits and recoils of every measured body.
  */
 export const KNEE_DEG = 5;
 export const LEG_MM = 5;
@@ -181,7 +180,7 @@ export interface ContactReport {
   /** roll of the sole about its long axis during flat stance: height difference of its edges (companion: each edge is
    *  also a sole vertex, whose height counts as lift) */
   tilt: Distribution;
-  /** height difference of heel and ball during flat stance (pitch about the lateral axis; companion, not gating) */
+  /** difference of the heights of heel and ball above the floor under them during flat stance (pitch about the lateral axis; companion, not gating) */
   pitch: Distribution;
   ikError: Distribution;
   ankleError: Distribution;
@@ -228,6 +227,8 @@ export interface FootContactSummary {
  * is not the measured one is `unmeasured`. Up to 2.3.0 a boot drawn 200 mm beside its leg in every frame passed.
  * 2.5.0: a foot on a tread that is shorter than its sole: the drawn sole vertices that the plan has over the tread are on it,
  * those that it has over the edge are not. Up to 2.4.0 every one of them had to be on the floor below it.
+ * 2.5.0: the knee is the plan's in both renderers. Up to 2.4.0 it could also point where the knee of the measured body stands
+ * at rest, 6 to 18 degrees beside the foot, as Blender drew it. `pitch` is read over the floor under the heel and the ball.
  */
 export const CONTACT_METRICS_VERSION = '2.5.0';
 
@@ -685,8 +686,8 @@ export function measureFootContact(input: MeasureInput): ContactReport {
     const wanted = (s: FootContactSample): FootContactSample | undefined => (planned ? plannedAt(planned, s) : refs.get(`${cast}:${s.frame}`));
     if (schedule && !other && schedule.version !== '1.0.0') {
       if (!planned && !input.reference) unmeasured.push(`${cast}: the schedule carries no plan to compare the drawn boots with`);
-      const bodies = planned ? [...new Set(frames.map((s) => s.drawer))].filter((d) => !planned.drawers[d].foot.sole || !planned.drawers[d].leg.kneeOut) : [];
-      for (const d of bodies) unmeasured.push(`${cast}: the ${d} body was measured without its sole and knees (npm run fae -- characters measure)`);
+      const bodies = planned ? [...new Set(frames.map((s) => s.drawer))].filter((d) => !planned.drawers[d].foot.sole) : [];
+      for (const d of bodies) unmeasured.push(`${cast}: the ${d} body was measured without its sole (npm run fae -- characters measure)`);
     }
     const broken = frames.filter((s) => !finite(s.root) || !Number.isFinite(s.heading)).map((s) => s.frame);
     if (broken.length) unmeasured.push(`${cast}: root or heading is not finite in frames ${frameList(broken)}`);
@@ -711,7 +712,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       const infinite: number[] = [];
       const noPlan: number[] = [];
       const geometry: Array<{ frame: number; t: number; v: number }> = [];
-      const knees: Array<{ frame: number; out: number; range: [number, number] }> = [];
+      const knees: Array<{ frame: number; out: number }> = [];
       const bones: Array<{ frame: number; mm: number; name: string }> = [];
       const hips: Array<{ frame: number; mm: number }> = [];
       for (const s of frames) {
@@ -757,17 +758,15 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           row.ikErrorMm = worst.v;
         }
         const leg = planned?.drawers[s.drawer].leg;
-        if (leg?.kneeOut) {
+        if (leg) {
           const out = kneeTurn(f) * RAD * (side === 'L' ? 1 : -1);
-          const range: [number, number] = [Math.min(0, leg.kneeOut[side] * RAD), Math.max(0, leg.kneeOut[side] * RAD)];
-          if (Math.max(range[0] - out, out - range[1]) > KNEE_DEG) knees.push({ frame: s.frame, out, range });
-        }
-        if (leg)
+          if (Math.abs(out) > KNEE_DEG) knees.push({ frame: s.frame, out });
           for (const [name, mm] of [
             ['thigh', (d3(f.joints.hip, f.joints.knee) - leg.thigh) * 1000],
             ['shin', (d3(f.joints.knee, f.joints.ankle) - leg.shin) * 1000],
           ] as const)
             if (Math.abs(mm) > LEG_MM) bones.push({ frame: s.frame, mm, name });
+        }
         if (want) {
           const mm = d3(f.joints.hip, want.joints.hip) * 1000;
           if (mm > LEG_MM) hips.push({ frame: s.frame, mm });
@@ -862,9 +861,9 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           prev = now;
           if (onPlan && ankleMm !== null && ankleMm > FOOT_GEOMETRY_MM) geometry.push({ frame: s.frame, t: s.t, v: ankleMm });
           if (isFlat(w)) {
-            pitch.push({ v: Math.abs(f.heel[1] - f.ball[1]) * 1000, cast, side, frame: s.frame, t: s.t, point: 'heel-ball' });
+            const above = (p: V3) => p[1] - input.floor(p[0], p[2])!;
+            pitch.push({ v: Math.abs(above(f.heel) - above(f.ball)) * 1000, cast, side, frame: s.frame, t: s.t, point: 'heel-ball' });
             if (f.edges) {
-              const above = (p: V3) => p[1] - input.floor(p[0], p[2])!;
               tilt.push({ v: Math.abs(above(f.edges.medial) - above(f.edges.lateral)) * 1000, cast, side, frame: s.frame, t: s.t, point: 'medial-lateral' });
             }
           }
@@ -876,10 +875,8 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       if (offFloor.length) unmeasured.push(`${cast}.${side}: outside the set's floor in frames ${frameList(offFloor)}`);
       if (infinite.length) unmeasured.push(`${cast}.${side}: values that are not finite in frames ${frameList(infinite)}`);
       if (knees.length) {
-        const { out, range } = knees.reduce((a, b) => (Math.abs(b.out) > Math.abs(a.out) ? b : a));
-        unmeasured.push(
-          `${cast}.${side}: not the knee of the measured leg (${out.toFixed(0)}° outwards of the foot, the leg has ${range.map((v) => v.toFixed(0)).join(' to ')}°) in frames ${frameList(knees.map((k) => k.frame))}`,
-        );
+        const { out } = knees.reduce((a, b) => (Math.abs(b.out) > Math.abs(a.out) ? b : a));
+        unmeasured.push(`${cast}.${side}: not the knee of the plan (${out.toFixed(0)}° outwards of the foot) in frames ${frameList(knees.map((k) => k.frame))}`);
       }
       for (const name of ['thigh', 'shin']) {
         const own = bones.filter((b) => b.name === name);
@@ -985,7 +982,7 @@ function discontinuitiesOf(
   const bones = {} as Record<Side, { thigh: number; shin: number }>;
   for (const d of ['L', 'R'] as const)
     bones[d] = { thigh: median(frames.map((s) => d3(s.feet[d].joints.hip, s.feet[d].joints.knee))), shin: median(frames.map((s) => d3(s.feet[d].joints.knee, s.feet[d].joints.ankle))) };
-  // and the way it points from its foot is the body's own (from 10° inwards to 18° outwards on a cinematic body in Blender)
+  // and the way it points from its foot is taken as it is drawn (measureFootContact says whether it is the plan's)
   const outwards = {} as Record<Side, number>;
   for (const d of ['L', 'R'] as const) outwards[d] = median(frames.map((s) => kneeTurn(s.feet[d])).filter(Number.isFinite));
   const allowedKnee = (s: FootContactSample, d: Side): V3 => {

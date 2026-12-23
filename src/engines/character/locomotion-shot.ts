@@ -14,9 +14,9 @@
 import crypto from 'node:crypto';
 import type { CharacterPlacement, ProductionSpec, Vec3 } from '../../core/schema.js';
 import { shotEndSeconds } from '../../core/timeline.js';
-import { hashString } from '../../core/math.js';
+import { hashString, shotSeed } from '../../core/math.js';
 import { LEGACY_LOCOMOTION_PRODUCTIONS, locomotionModeFor, locomotionVersionFor } from '../../core/locomotion-pin.js';
-import { floorAt } from '../render/library/floors.js';
+import { FLOORS, floorAt } from '../render/library/floors.js';
 import { resolveAnchor, resolveTarget, type TargetContext, type TargetResolution } from '../render/library/catalog.js';
 import { castCharacter } from './cast.js';
 import { measuredLegFor } from './measurements.js';
@@ -37,11 +37,15 @@ export interface PlanShotOptions {
   pins?: readonly string[];
 }
 
-/** The floor of a set as the plan reads it: height, level name, and false at the edge between two levels (a range of heights). */
-export function floorSampler(envId: string): FloorSampler {
+/**
+ * The floor of a set as the plan reads it: height, level name, false at the edge between two levels (a range of heights), and the
+ * slope of open ground. `seed` of the shot (core/math.ts shotSeed): open ground is drawn from it; without one a set has only what is
+ * the same in every shot.
+ */
+export function floorSampler(envId: string, seed?: number): FloorSampler {
   return (x, z) => {
-    const f = floorAt(envId, x, z);
-    return { y: f.y, level: f.surface, single: !f.range || f.range[0] === f.range[1] };
+    const f = floorAt(envId, x, z, seed);
+    return { y: f.y, level: f.surface, single: !f.range || f.range[0] === f.range[1], ...(f.slope ? { slope: f.slope } : {}) };
   };
 }
 
@@ -84,14 +88,16 @@ export const planCacheStats = (): { built: number; kept: number } => ({ built, k
 /**
  * The plans of one shot, built once per different input. The key is the hash of everything the first pass of the plan
  * reads: the inputs of every character (placement, body, drawers with the measured foot, points, targets, acting,
- * heading, horizon) and the set, whose floor is a function of its name. Later passes only extend the horizon, from the
+ * heading, horizon) and the set, whose floor is a function of its name and, where it has open ground, of the shot's seed. Later passes only extend the horizon, from the
  * same values. The plan is shared by every caller, so its inputs are copies (inputsUntil: a spec edited afterwards does
  * not reach it) and it is frozen (a caller that writes to it throws instead of changing another's feet).
  */
 function plansOf(spec: ProductionSpec, shotIndex: number): PlannedShot {
   const horizon = shotEndSeconds(spec, shotIndex) + HORIZON_MARGIN;
   const first = inputsUntil(spec, shotIndex, horizon);
-  const text = JSON.stringify([spec.shots[shotIndex].environment.template, first]); // (a function has no JSON: the floor is left out)
+  const set = spec.shots[shotIndex].environment.template;
+  const ground = FLOORS[set]?.ground ? [shotSeed(spec.seed, shotIndex)] : [];
+  const text = JSON.stringify([set, ...ground, first]); // (a function has no JSON: the floor is left out)
   const key = crypto.createHash('sha256').update(text).digest('hex');
   let found = kept.get(key);
   if (found) kept.delete(key);
@@ -121,7 +127,7 @@ export function planInputs(spec: ProductionSpec, shotIndex: number): ShotInputs 
 function inputsUntil(spec: ProductionSpec, shotIndex: number, horizon: number): ShotInputs {
   const shot = spec.shots[shotIndex];
   const envId = shot.environment.template;
-  const floor = floorSampler(envId);
+  const floor = floorSampler(envId, shotSeed(spec.seed, shotIndex));
   const unresolved: ShotPlans['unresolved'] = [];
   const ctx: TargetContext = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })) };
   const inputs = shot.characters.map((c) => {

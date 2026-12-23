@@ -150,10 +150,9 @@ record of its own, by character and body request: in the same file for the bodie
 reads it from `model.glb` (the rigid guards on the shin bone, the trousers skinned to a kneeling leg), and
 `ensureIdentityAsset` adds it to the asset's `measurements.json` as `knee`, also for an asset built before, without Blender.
 `identity-sole.ts` adds, in the same way, where the sole vertices that the foot-contact metrics follow lie on each boot
-(`sole`) and how far each knee points outwards of its foot (`kneeOut`): the plan carries them, so a drawn boot or knee of
-either renderer is compared with the measured body and never with itself. Neither file is one of `IDENTITY_SOURCES`: a
-change of them changes no asset name. The plan reads the record of the current build (`asset`, the name of the
-identity asset), beside the body or committed. A record of another build gives its numbers with the mark `estimated`; a record of another identity hash or one without the foot gives
+(`sole`): the plan carries them, so a drawn boot of either renderer is compared with the measured body and never with
+itself. Neither file is one of `IDENTITY_SOURCES`: a change of them changes no asset name. The plan reads the record of
+the current build (`asset`, the name of the identity asset), beside the body or committed. A record of another build gives its numbers with the mark `estimated`; a record of another identity hash or one without the foot gives
 no measurement (`procedural-fallback`). The validator warns about both, `prepareCharacters` refuses to draw a cinematic
 body on them, this adapter adds a warning for a tool that does, and Blender's ±2 mm cross-check of the built rig against
 the contract geometry warns `leg-geometry-mismatch` / `foot-geometry-mismatch`.
@@ -161,11 +160,11 @@ the contract geometry warns `leg-geometry-mismatch` / `foot-geometry-mismatch`.
 **Blender (`legs.py`).** Per sample: the armature object on the plan's pelvis (rotation heading + pelvis yaw about Z and
 the pelvis list; the rest hip centre on root + pelvis offset); the upper body from the acting library while standing
 and from `locomotion.walk_upper` while walking, blended by speed; then both legs solved analytically onto their ankle
-targets (`upperleg01`/`lowerleg01`, the `…02` twist bones at rest, the knee in the plane of the rest knee turned by the
-sole yaw), the foot set to the plan's sole orientation, and the proximal toe bones turned about the MTP line by the
-plan's toe angle. A target beyond the leg is reported as a miss (`motion.<cast>.legs.maxMissMm` and a warning), never
-hidden. Keys are LINEAR, with each bone's quaternion kept in the hemisphere of its previous key. Under contract 2
-`acting.idle2` no longer shifts the pelvis (contrapposto) or poses the free leg: the plan's pelvis already carries the
+targets (`upperleg01`/`lowerleg01`, the `…02` twist bones at rest, the knee bent over the foot in the upright plane of the
+plan, `kneeOf` in `gait/pelvis.ts`, as the Three.js runtime does), the foot set to the plan's sole orientation, and the
+proximal toe bones turned about the MTP line by the plan's toe angle. A target beyond the leg is reported as a miss
+(`motion.<cast>.legs.maxMissMm` and a warning), never hidden. Keys are LINEAR, with each bone's quaternion kept in the
+hemisphere of its previous key. Under contract 2 `acting.idle2` no longer shifts the pelvis (contrapposto) or poses the free leg: the plan's pelvis already carries the
 idle and acting offsets. A seated character (`seated: true` in a sample) is drawn like any other: the plan rests its
 pelvis on the seat and puts its feet on seated footprints. A character that sits down or gets up is drawn from the same
 plan: `seat` (the weight on the seat, 0 to 1) and `lean` (rad) of the frame give the trunk its share, as in Three.js.
@@ -320,7 +319,7 @@ docs/character-visual/07-production-integration.md.
   (`character/gait/sole.ts`, for the Three.js runtime and `identity-sole.ts`) and `sole_vertices` of `contact_probe.py`
   name the same vertices of a foot, and `in_picture` of `contact_probe.py` gives no vertex of an object that Cycles does
   not draw (hidden, unseen by the camera, in a hidden collection, scaled to nothing, transparent).
-- `tests/identity-sole.test.ts`: the soles and the knee directions read from a model, and the record of every measured body.
+- `tests/identity-sole.test.ts`: the soles read from a model, and the record of every measured body.
 
 ## Changelog
 

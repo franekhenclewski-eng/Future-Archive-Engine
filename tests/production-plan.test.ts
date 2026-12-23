@@ -11,8 +11,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { loadRenderConfig } from '../src/core/config.js';
+import { shotSeed } from '../src/core/math.js';
 import { outDir } from '../src/core/paths.js';
-import { QUALITY, QUALITY_ORDER, QUALITY_VERSIONS } from '../src/engines/render/index.js';
+import { QUALITY, QUALITY_ORDER, QUALITY_VERSIONS, floorAt } from '../src/engines/render/index.js';
 import { profileFor, renderSize } from '../src/engines/cycles/index.js';
 import { NOT_AUTOMATED, VIDEO_CHECKS } from '../src/engines/qc/index.js';
 import { BRIEF_COVERAGE, PREFLIGHT_CHECKS } from '../src/pipeline/preflight.js';
@@ -408,6 +409,25 @@ describe('camera facts', () => {
     expect(dolly.value?.below).toBe(false);
     expect(dolly.value?.points.map((p) => p.at)).toEqual(['from.position']);
     expect(dolly.value?.untested).toEqual(['to.position: on a runtime target']);
+  });
+
+  it('an end point in the dunes is compared with the ground of its own shot (regression: it was outside the walkable area)', () => {
+    const raw = read(TEMPORAL);
+    const shot = { ...raw.shots[0], environment: { template: 'station-exterior', params: {} }, lighting: { preset: 'night' }, props: [], characters: [], tracks: {} };
+    const ground = [0, 1].map((i) => floorAt('station-exterior', -4, 12, shotSeed(raw.seed, i)).y!);
+    expect(Math.abs(ground[0] - ground[1])).toBeGreaterThan(0.02);
+    const facts = (above: number) => {
+      raw.shots = [0, 1].map((i) => ({ ...shot, id: `S0${i + 1}`, camera: { size: 'wide', lens: 28, rig: { type: 'static', position: [-4, ground[i] + above, 12], target: [0, 1, 0] } } }));
+      return plan(raw).shots.map((s) => s.camera.value.belowFloor.value!);
+    };
+    for (const [above, below] of [
+      [0.01, false],
+      [-0.01, true],
+    ] as const)
+      facts(above).forEach((f, i) => {
+        expect(f.below).toBe(below);
+        expect(f.points).toEqual([expect.objectContaining({ at: 'position', surface: 'ground', floor: expect.closeTo(ground[i], 4) })]);
+      });
   });
 
   it("an end point on a prop's fixed target is tested where the prop stands", () => {

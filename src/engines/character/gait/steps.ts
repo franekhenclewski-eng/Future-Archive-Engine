@@ -9,13 +9,14 @@
  * `footUnderHip` fraction of its stance, ± stanceHalfWidth along the left vector of its yaw.
  */
 import { DEG, clamp, fwd, leftOf, unwrapNear, wrap } from './frame.js';
+import { layOnGround, type SoleExtent } from './ground.js';
 import { PLAN_STEPS, PLAN_WALK, ROLL_WINDOW, cadence } from './params.js';
 import { pathAt } from './path.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import { LEVEL_EPS } from './sweep.js';
 import type { Lock, PlacedFlight } from './flight.js';
 import type { Kneel } from './pelvis.js';
-import type { CharacterPlan, FloorSampler, PlanIssue, PlannedPathPiece, PlannedSit, Side, Stance, V3 } from './types.js';
+import type { CharacterPlan, FloorSampler, Footprint, PlanIssue, PlannedPathPiece, PlannedSit, Side, Stance, V3 } from './types.js';
 
 /**
  * Steps between the closing foot's heel strike and the root's rest: 0, the closing foot lands as the root comes to rest
@@ -33,6 +34,8 @@ export interface Builder {
   L: number;
   hw: number;
   floor: FloorSampler;
+  /** the sole that a footprint on open ground carries (ground.ts) */
+  sole: SoleExtent;
   stances: Stance[];
   toeOff: number[];
   heelStrike: number[];
@@ -81,13 +84,17 @@ export function issue(b: Builder, i: PlanIssue): void {
   if (!b.issues.some((x) => x.code === i.code && Math.abs(x.t - i.t) < 1e-9 && x.detail === i.detail)) b.issues.push(i);
 }
 
-/** A footprint at `pos` for `side` with yaw `yaw`, at the floor's height (floor.ts checks the floor under the whole sole). */
-export function footprintAt(b: Builder, side: Side, pos: V3, yaw: number) {
+/**
+ * A footprint at `pos` for `side` with yaw `yaw`, at the floor's height (floor.ts checks the floor under the whole sole), or on the plane
+ * of open ground. `foot`: the yaw of the foot, when it stands beside a root of another one.
+ */
+export function footprintAt(b: Builder, side: Side, pos: V3, yaw: number, foot = yaw): Footprint {
   const l = leftOf(yaw);
   const x = pos[0] + l[0] * b.hw * sideSign(side);
   const z = pos[2] + l[2] * b.hw * sideSign(side);
   const f = b.floor(x, z);
-  return { side, origin: [x, f.y ?? pos[1], z] as V3, yaw, level: f.level };
+  const print: Footprint = { side, origin: [x, f.y ?? pos[1], z], yaw: foot, level: f.level };
+  return f.slope ? layOnGround(b.floor, print, b.sole) : print;
 }
 
 /** The balance step that `side` still stands on, behind the root. */
@@ -275,8 +282,7 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
     const ho = closing ? never(b) : Math.max(hs + roll, to - Math.max(roll, 0.45 * (to - hs)));
     const pr = prints[k - 1];
     const lateral = closing ? (prints[steps - 2].yaw + unwrapNear(prints[steps - 1].yaw, prints[steps - 2].yaw)) / 2 : pr.yaw;
-    const fp = footprintAt(b, side, pr.pos, lateral);
-    fp.yaw = pr.yaw;
+    const fp = footprintAt(b, side, pr.pos, lateral, pr.yaw);
     // (the floor under the sole's origin may still be the step before: the print has the level its ball stands on)
     if (pr.lock) Object.assign(fp, { origin: [fp.origin[0], pr.lock.placed.flight.y[pr.lock.j], fp.origin[2]], level: pr.lock.placed.flight.level[pr.lock.j] });
     // over steps the foot lands flat on a higher level, and on its ball on a lower one

@@ -12,7 +12,7 @@
  * HIP_ABOVE_SEAT), without gait, acting or reach drop; on the way there and back it is a blend of the two by the seat
  * weight. A seat from which a leg cannot reach its footprint is unreachable.
  */
-import { DEG, GRID_DT, dist3, fwd, gridCount, leftOf, originAboutPivot, pitchPoint, r6, smoother, worldOf } from './frame.js';
+import { DEG, GRID_DT, dist3, fwd, gridCount, leftOf, onPrint, originAboutPivot, pitchPoint, r6, smoother } from './frame.js';
 import { footPoseAt, type FootContext } from './foot.js';
 import { LEG_REACH, PELVIS_DROP_WINDOW, PLAN_WALK } from './params.js';
 import type { Builder } from './steps.js';
@@ -37,6 +37,8 @@ export interface PelvisInputs {
   acting: PelvisEnvelope;
   kneels?: Kneel[];
   sits?: readonly PlannedSit[];
+  /** height of open ground; null on a built floor, whose level is that of the root */
+  ground?: (x: number, z: number) => number | null;
 }
 
 /**
@@ -134,7 +136,7 @@ export function raisePushOff(b: Builder, geo: DrawerGeometry, headingAt: (t: num
     const ankleAt = (theta: number): V3 => {
       const [oz, oy] = originAboutPivot(geo.foot.mtp, -theta);
       const [az, ay] = pitchPoint(0, geo.foot.ankle, -theta);
-      return worldOf(st.footprint.origin, st.footprint.yaw, oz + az, oy + ay);
+      return onPrint(st.footprint, oz + az, oy + ay);
     };
     const fits = (theta: number) => dist3(hip, ankleAt(theta)) <= reach;
     if (fits(base)) return base;
@@ -219,7 +221,8 @@ function kneelFall(k: Kneel, inp: PelvisInputs, geo: DrawerGeometry, feet: FootC
   const footYaw = feet.stances[foot.stance!].footprint.yaw;
   const over = (y: number): number => {
     const hip = hipJoints([root[0] + s.ox, root[1] + y, root[2] + s.oz], heading, s.yaw, s.list, geo.leg.hipHalfWidth)[k.side];
-    return kneeOf(hip, foot.ankleTarget, footYaw, geo.leg.thigh, geo.leg.shin)[1] - root[1] - geo.leg.knee;
+    const knee = kneeOf(hip, foot.ankleTarget, footYaw, geo.leg.thigh, geo.leg.shin);
+    return knee[1] - (inp.ground?.(knee[0], knee[2]) ?? root[1]) - geo.leg.knee;
   };
   let hi = s.want + 0.2;
   while (hi > 0.05 && over(hi - 0.01) > 0) hi -= 0.01;

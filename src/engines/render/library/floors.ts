@@ -22,8 +22,11 @@
  *            whole of its star, a module on stilts with every stilt. The validator warns of a foot in one
  *            (src/engines/story/furniture.ts) and the story generator puts nobody there. Walls, doors in them, and what
  *            is placed by the film's seed (the antennas) or at its props are not here
+ *   ground   open terrain around `area`, drawn from the shot's seed (terrain.ts): with the seed the whole of it is floor,
+ *            with a height and a slope at every point; without one only `area` is, which is level whatever the seed
  */
 import { flightLength, stairTreads, type Flight } from './stairs.js';
+import { groundAt, stationTerrain, type Terrain } from './terrain.js';
 
 export type Shape =
   | { box: [x0: number, z0: number, x1: number, z1: number] }
@@ -54,6 +57,7 @@ export interface SetFloor {
   levels?: Level[];
   stairs?: Stairs[];
   objects?: SetObject[];
+  ground?: (seed: number) => Terrain;
 }
 
 const box = (name: string, ...b: [x0: number, z0: number, x1: number, z1: number]): SetObject => ({ name, shape: { box: b } });
@@ -269,6 +273,7 @@ export const FLOORS: Record<string, SetFloor> = {
   // starts up to 2.8 m further in, so 15 m are level whatever the seed
   'station-exterior': {
     area: [{ disc: [0, -20, 15] }],
+    ground: stationTerrain,
     objects: [
       ...stilts(2, -23.4, 9, 4.2, 0),
       ...stilts(-7.5, -24.8, 7, 4.2, 0.18),
@@ -306,11 +311,17 @@ export interface FloorHere {
   range: [number, number] | null;
   /** on a tread: from the foot of its flight to the top (a walk of legacy locomotion climbs them in a straight line) */
   flight?: [number, number];
+  /** open ground only (`SetFloor.ground`): its rise per metre toward +x and toward +z; [0, 0] where it is level */
+  slope?: [number, number];
 }
 
-/** The floor under (x, z) in set `envId`. */
-export function floorAt(envId: string, x: number, z: number): FloorHere {
+/** The floor under (x, z) in set `envId`; `seed` of the shot (core/math.ts shotSeed): the open ground of a set has no height without it. */
+export function floorAt(envId: string, x: number, z: number, seed?: number): FloorHere {
   const f = FLOORS[envId] ?? {};
+  if (f.ground && seed !== undefined) {
+    const g = groundAt(f.ground(seed), x, z);
+    if (g) return { y: g.y, surface: 'ground', range: [g.y, g.y], slope: g.slope };
+  }
   if (f.area && !f.area.some((s) => inShape(s, x, z))) return { y: null, surface: 'outside the set', range: null };
   let y = 0;
   let surface = 'floor';

@@ -50,12 +50,6 @@ export interface LegGeometry {
   shin: number;
   /** height of the knee joint over the floor (m) when the drawn knee rests on it, in a kneel on the toes */
   knee: number;
-  /**
-   * How far the knee of the undeformed leg points outwards of its foot (rad). A renderer that keeps the rest direction of
-   * the knee (Blender, legs.py) draws it there, one that aims it along the sole (Three.js) at 0: a drawn knee outside of
-   * the two is wrong (contact-metrics.ts). Absent: the body was measured before this was.
-   */
-  kneeOut?: Record<Side, number>;
 }
 
 /**
@@ -112,6 +106,8 @@ export interface FloorSample {
   y: number | null;
   level: string;
   single: boolean;
+  /** open ground (dunes, not a built floor): its rise per metre toward +x and toward +z; [0, 0] where it is level */
+  slope?: [number, number];
 }
 export type FloorSampler = (x: number, z: number) => FloorSample;
 
@@ -167,6 +163,11 @@ export interface Footprint {
   origin: V3;
   yaw: number;
   level: string;
+  /**
+   * The plane of open ground under the whole sole, as the foot lies on it (rad): pitch (> 0: it rises toward the toes) and
+   * roll (> 0: toward the character's left). Absent on a level floor.
+   */
+  tilt?: [number, number];
 }
 
 export interface Stance {
@@ -325,6 +326,8 @@ export interface PlannedWalk {
   y: number;
   /** the changes of the root's height on the way over steps, in time order; absent on a walk on one level */
   climb?: Climb[];
+  /** open ground: root height over the path length (t0 and dt in metres); absent on a level floor (gait/ground.ts) */
+  ground?: GridCurve;
   /** first lift, cadence scale of the step fit, number of footprints */
   tLift: number;
   cadenceScale: number;
@@ -346,6 +349,8 @@ export interface PlanIssue {
     | 'moving-target'
     /** the floor under the whole sole is not level, or a swing cannot clear what is under it: the foot cannot be placed */
     | 'uneven-floor'
+    /** a footprint on open ground steeper than a foot can lie on (value: degrees) */
+    | 'steep'
     /** a planted foot is twisted more than hipTwistMax away from the root heading */
     | 'hip-twist'
     /** a change of speed (`pace`) had to move away from its path point (value: metres), or there is no room for it */

@@ -790,7 +790,7 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
       expect(r.discontinuities, plan.cast).toEqual([]);
       // (the sole of a body that nobody measured is not known, which is said)
       const { sole } = plan.drawers.identity.foot;
-      expect(r.unmeasured, plan.cast).toEqual(sole ? [] : [`${plan.cast}: the identity body was measured without its sole and knees (npm run fae -- characters measure)`]);
+      expect(r.unmeasured, plan.cast).toEqual(sole ? [] : [`${plan.cast}: the identity body was measured without its sole (npm run fae -- characters measure)`]);
       expect(r.ikError.max, plan.cast).toBeLessThan(1e-9);
       expect(r.discontinuityCheck, plan.cast).toEqual({ method: 'plan-steps', channels: ['root', 'heading', 'pelvis', 'ankle', 'heel', 'ball', 'tip', 'hip', 'knee', 'boot', 'toe-box'] });
       // a drawn boot 5 mm off its bone for a while, over a skeleton that stays on the plan

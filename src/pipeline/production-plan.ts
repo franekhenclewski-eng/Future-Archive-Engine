@@ -27,6 +27,7 @@ import type { PointRef, ProductionSpec, ShotSpec } from '../core/schema.js';
 import { QC_DECLARABLE_CHECKS } from '../core/schema.js';
 import { buildTimeline, type TimelineShot } from '../core/timeline.js';
 import { hashOf, sortedJson } from '../core/canonical.js';
+import { shotSeed } from '../core/math.js';
 import { lensGrammar } from '../core/style.js';
 import { locomotionLabel, locomotionVersionFor, type LocomotionLabel } from '../core/locomotion-pin.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
@@ -463,7 +464,7 @@ function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V
 
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
-function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | undefined): CameraPlan {
+function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | undefined, seed: number): CameraPlan {
   const S = `shots[${shot.id}].camera`;
   const cam = shot.camera;
   const range = lensGrammar[cam.size];
@@ -475,10 +476,10 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
     const untested = ends.runtime.map((at) => `${at}: on a runtime target`);
     const points: Array<{ at: string; point: V3; floor: number; surface: string; below: boolean }> = [];
     for (const { at, point: p } of ends.points) {
-      const f = floorAt(shot.environment.template, p[0], p[2]);
+      const f = floorAt(shot.environment.template, p[0], p[2], seed);
       // outside the walkable area there is no floor to compare with: the point is named, not judged
       if (f.range === null || f.y === null) untested.push(`${at}: outside the set's walkable area`);
-      else points.push({ at, point: p.map(r4) as V3, floor: f.y, surface: f.surface, below: p[1] < f.range[0] });
+      else points.push({ at, point: p.map(r4) as V3, floor: r4(f.y), surface: f.surface, below: p[1] < f.range[0] });
     }
     belowFloor = points.length
       ? planned({ below: points.some((p) => p.below), points: points.map(({ below: _b, ...rest }) => rest), untested }, 'derived', 'floorAt (src/engines/render/library/floors.ts)', {
@@ -651,7 +652,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
           note: 'the spec chooses no material: the set and each prop asset carry their own, drawn with the look library PBR presets',
         },
       ),
-      camera: planned(cameraPlan(shot, quality, look), 'spec', `${S}.camera`),
+      camera: planned(cameraPlan(shot, quality, look, shotSeed(spec.seed, index)), 'spec', `${S}.camera`),
       lighting: planned(
         {
           preset: shot.lighting.preset,

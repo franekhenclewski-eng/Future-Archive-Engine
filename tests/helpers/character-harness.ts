@@ -57,8 +57,11 @@ export interface HarnessOpts {
   horizon?: number;
   /** measured identity legs by cast id (else the identity drawer is the procedural fallback) */
   measurements?: Record<string, MeasuredLeg>;
-  /** the identity model that draws a character, by cast id (helpers/skinned-rig.ts, or a loaded GLB) */
-  models?: Record<string, THREE.Group>;
+  /** the identity model that draws a character, by cast id (helpers/skinned-rig.ts, or a loaded GLB); a function when
+   *  more than one rig is built from the options (runRuntime): a rig takes its model over */
+  models?: Record<string, THREE.Group | (() => THREE.Group)>;
+  /** the shot's seed: a set with open ground has the ground of that seed (floors.ts) */
+  seed?: number;
   /** plans built before (harnessPlans of the same characters and options): reused instead of planning again */
   plans?: Record<string, CharacterPlan>;
   /** the spec's `animation.contact` as the payload carried it before locomotion 2.0.0 (the old runtime chose its foot
@@ -78,7 +81,7 @@ export function harnessPlans(chars: HarnessCharacter[], o: HarnessOpts = {}): Re
     }
     return resolveAnchor(envId, ref) as V3;
   };
-  const floor = floorSampler(envId);
+  const floor = floorSampler(envId, o.seed);
   const inputs: Array<Omit<PlanInput, 'others'>> = chars.map((c) => {
     const def = typeof c.character === 'string' ? characters[c.character] : c.character;
     const placement = { holding: 'none', rotationY: 0, ...c.placement } as CharacterPlacement;
@@ -139,7 +142,7 @@ export function buildShot(chars: HarnessCharacter[], o: HarnessOpts = {}) {
       quality: { shadowMapSize: 512 },
       fps: o.fps ?? 30,
     },
-    models: new Map(Object.entries(o.models ?? {})),
+    models: new Map(Object.entries(o.models ?? {}).map(([cast, m]) => [cast, typeof m === 'function' ? m() : m])),
     materials: { surface: mat, plain: mat, emissive: mat },
     shadows: <T>(x: T) => x,
     targets,

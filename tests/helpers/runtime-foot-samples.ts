@@ -73,7 +73,7 @@ export function runRuntime(chars: HarnessCharacter[], o: HarnessOpts & { from?: 
     pose(probe, t);
     return footSamplesOf(probe.rigs, t * fps, t, geometry);
   };
-  const floor = floorSampler(envId);
+  const floor = floorSampler(envId, o.seed);
   const schedules = Object.fromEntries(Object.entries(plans).map(([cast, p]) => [cast, contactSchedule(p)]));
   const report = measureFootContact({
     samples,

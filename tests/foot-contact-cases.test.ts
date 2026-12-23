@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CASES, casesNamed, exported, main, refusals, specFor, subjectsOf, table, type Row } from '../src/cli/foot-contact.js';
 import { loadSpec } from '../src/pipeline/production.js';
+import { shotSeed } from '../src/core/math.js';
 import { floorAt } from '../src/engines/render/index.js';
 import { planShot, type ContactReport } from '../src/engines/character/index.js';
 
@@ -20,16 +21,22 @@ describe('foot-contact cases', () => {
     expect(refusals(spec)).toEqual([]);
     const { template } = spec.shots[0].environment;
     const [x, y, z] = c.place?.at ?? [0, 0, 0.6];
-    expect(floorAt(template, x, z).y).toBe(y);
+    const seed = shotSeed(spec.seed, 0);
+    const open = floorAt(template, x, z, seed).slope !== undefined;
+    expect(open ? 0 : floorAt(template, x, z).y).toBe(y);
     const plan = Object.values(planShot(spec, 0).plans)[0];
     // later arrivals and slow turns are warnings of the validator; a floor the set does not have is not
-    expect(plan.issues.filter((i) => ['off-floor', 'stairs', 'uneven-floor'].includes(i.code))).toEqual([]);
+    expect(plan.issues.filter((i) => ['off-floor', 'stairs', 'uneven-floor', 'steep'].includes(i.code))).toEqual([]);
     expect(plan.stances.length).toBeGreaterThan(0);
-    // on the level it stands on, or, over steps, on every level between the first and the last
-    const path = (c.actions.find((a) => a.clip === 'walk')?.path ?? []) as Array<[number, number, number]>;
+    const { footprints, path } = {
+      footprints: plan.stances.map((s) => s.footprint.origin),
+      path: (c.actions.find((a) => a.clip === 'walk')?.path ?? []) as Array<[number, number, number]>,
+    };
+    // on the drawn ground of the dunes; else on the level it stands on, or, over steps, on every level between the first and the last
+    for (const o of footprints) expect(Math.abs(o[1] - floorAt(template, o[0], o[2], seed).y!)).toBeLessThan(open ? 2.5e-3 : 1e-6);
     const last = path.at(-1)?.[1] ?? y;
-    for (const s of plan.stances) expect(s.footprint.origin[1]).toBeCloseTo(floorAt(template, s.footprint.origin[0], s.footprint.origin[2]).y!, 6);
-    const heights = new Set(plan.stances.map((s) => Math.round(s.footprint.origin[1] * 1000)));
+    const heights = new Set(footprints.map((o) => Math.round(o[1] * 1000)));
+    if (open) return;
     if (last === y) expect(heights).toEqual(new Set([Math.round(y * 1000)]));
     else expect(heights.size).toBe(1 + Number(/(\d) ×/.exec(c.name)?.[1] ?? 1));
   });

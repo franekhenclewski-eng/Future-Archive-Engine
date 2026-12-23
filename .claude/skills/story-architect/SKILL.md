@@ -83,5 +83,5 @@ validate.
   or platform, floating or outside the set, and warns about a foot in the furniture
   ("has a foot in the stool of the set"): move the character, or seat them on it. A walk may change its level over the
   steps of a set (control centre at x ±7.2, telescope, research platform), straight on, with its points at the heights of
-  the floors; slopes are not walkable. Entrances from off screen are valid only through a door, whose approach is part of the
-  floor data.
+  the floors. The dunes of `station-exterior` are walkable; heights stay 0 there. Entrances from off screen are valid only
+  through a door, whose approach is part of the floor data.
