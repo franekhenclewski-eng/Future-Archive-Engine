@@ -73,6 +73,33 @@ export function soleQuat(h: number, theta: number): Quat {
   return qMulXyzw(qYaw(h), qPitch(theta));
 }
 
+/** Roll quaternion: φ > 0 lifts the left side (+x toward +y), a rotation of φ about the sole frame's +z (forward) axis. */
+export function qRoll(phi: number): Quat {
+  return [0, 0, Math.sin(phi / 2), Math.cos(phi / 2)];
+}
+
+/** Where a foot stands: its sole-frame origin, yaw and, on open ground, the tilt of the plane it lies in (types.ts Footprint). */
+export type Print = { origin: V3; yaw: number; tilt?: readonly [number, number] };
+
+/** World orientation of a foot on a print, pitched by θ about its own lateral axis. The yaw stays that of its forward axis. */
+export function printQuat(p: Print, theta: number): Quat {
+  if (!p.tilt) return soleQuat(p.yaw, theta);
+  return qMulXyzw(qMulXyzw(soleQuat(p.yaw, p.tilt[0]), qRoll(p.tilt[1])), qPitch(theta));
+}
+
+/** World position of the point (forward f, up u, left x) of a print's own frame. */
+export function onPrint(p: Print, f: number, u: number, x = 0): V3 {
+  return p.tilt ? add3(p.origin, qRotate(printQuat(p, 0), [x, u, f])) : worldOf(p.origin, p.yaw, f, u, x);
+}
+
+/** Height of the plane of a print under or over a place of the ground. */
+export function printHeight(p: Print, x: number, z: number): number {
+  if (!p.tilt) return p.origin[1];
+  const [F, Lv] = [fwd(p.yaw), leftOf(p.yaw)];
+  const [dx, dz] = [x - p.origin[0], z - p.origin[2]];
+  return p.origin[1] + (dx * F[0] + dz * F[2]) * Math.tan(p.tilt[0]) + ((dx * Lv[0] + dz * Lv[2]) * Math.tan(p.tilt[1])) / Math.cos(p.tilt[0]);
+}
+
 /** A sagittal point (z, y) of a frame pitched by θ, in the yawed frame's (forward, up) coordinates. */
 export function pitchPoint(z: number, y: number, theta: number): [number, number] {
   const c = Math.cos(theta);

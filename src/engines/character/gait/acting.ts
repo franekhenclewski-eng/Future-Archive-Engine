@@ -15,7 +15,7 @@
  *
  * This is for a character on its feet: a sit (sitting.ts) holds the body, and no action moves the feet then.
  */
-import { DEG, clamp, fwd, leftOf, originAboutPivot, pitchPoint, worldOf } from './frame.js';
+import { DEG, clamp, fwd, leftOf, onPrint, originAboutPivot, pitchPoint, worldOf } from './frame.js';
 import { headingAt, type HeadingPiece } from './heading.js';
 import { ACTION_BLEND, PLAN_WALK, actionWeight } from './params.js';
 import { envAt, hipJoints, kneeOf, standingHeight } from './pelvis.js';
@@ -138,13 +138,13 @@ function step(b: Builder, side: Side, print: Footprint, lift: number, hs: number
   );
 }
 
-/** Whether the floor under a footprint is one level at the height of `y` (floor.ts checks every part of it at the end). */
+/** Whether the floor under a footprint is one level at the height of `y`, or open ground (floor.ts checks every part of it at the end). */
 function level(b: Builder, f: Footprint, foot: FootGeometry, y: number): boolean {
   return [foot.heelPivot[0], 0, foot.tip[0]].every((z) =>
     [-foot.halfWidth, foot.halfWidth].every((x) => {
       const p = worldOf(f.origin, f.yaw, z, 0, x);
       const s = b.floor(p[0], p[2]);
-      return s.y !== null && s.single && Math.abs(s.y - y) < 1e-3;
+      return s.y !== null && s.single && (!!s.slope || Math.abs(s.y - y) < 1e-3);
     }),
   );
 }
@@ -200,10 +200,10 @@ function crouchPitch(b: Builder, input: PlanInput, pos: V3, yaw: number, t: numb
       const bend = (pitch: number): number => {
         const [oz, oy] = originAboutPivot(foot.mtp, -pitch);
         const [az, ay] = pitchPoint(0, foot.ankle, -pitch);
-        const ankle = worldOf(fp.origin, fp.yaw, oz + az, oy + ay);
+        const ankle = onPrint(fp, oz + az, oy + ay);
         const knee = kneeOf(hips[s], ankle, fp.yaw, leg.thigh, leg.shin);
         const u = fwd(fp.yaw);
-        return Math.atan2((knee[0] - ankle[0]) * u[0] + (knee[2] - ankle[2]) * u[2], knee[1] - ankle[1]) - pitch;
+        return Math.atan2((knee[0] - ankle[0]) * u[0] + (knee[2] - ankle[2]) * u[2], knee[1] - ankle[1]) - pitch + (fp.tilt?.[0] ?? 0);
       };
       while (need < foot.toeLimit && bend(need) > MAX_DORSIFLEXION * DEG) need += 0.25 * DEG;
     }

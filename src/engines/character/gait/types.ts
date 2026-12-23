@@ -112,6 +112,8 @@ export interface FloorSample {
   y: number | null;
   level: string;
   single: boolean;
+  /** open ground (dunes, not a built floor): its rise per metre toward +x and toward +z; [0, 0] where it is level */
+  slope?: [number, number];
 }
 export type FloorSampler = (x: number, z: number) => FloorSample;
 
@@ -167,6 +169,11 @@ export interface Footprint {
   origin: V3;
   yaw: number;
   level: string;
+  /**
+   * The plane of open ground under the whole sole, as the foot lies on it (rad): pitch (> 0: it rises toward the toes) and
+   * roll (> 0: toward the character's left). Absent on a level floor.
+   */
+  tilt?: [number, number];
 }
 
 export interface Stance {
@@ -305,6 +312,8 @@ export interface PlannedWalk {
   speed: number;
   /** root height on the walk's level */
   y: number;
+  /** open ground: root height over the path length (t0 and dt in metres); absent on a level floor (gait/ground.ts) */
+  ground?: GridCurve;
   /** first lift, cadence scale of the step fit, number of footprints */
   tLift: number;
   cadenceScale: number;
@@ -326,6 +335,8 @@ export interface PlanIssue {
     | 'moving-target'
     /** the floor under the whole sole is not level, or a swing cannot clear what is under it: the foot cannot be placed */
     | 'uneven-floor'
+    /** a footprint on open ground steeper than a foot can lie on (value: degrees) */
+    | 'steep'
     /** a planted foot is twisted more than hipTwistMax away from the root heading */
     | 'hip-twist'
     /** a change of speed (`pace`) had to move away from its path point (value: metres), or there is no room for it */

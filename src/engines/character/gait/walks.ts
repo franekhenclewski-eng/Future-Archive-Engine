@@ -13,15 +13,16 @@
  */
 import { DEG, clamp, headingTo, smoother, wrap } from './frame.js';
 import type { FootContext } from './foot.js';
+import { groundCurve } from './ground.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
 import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params.js';
-import { bodyTurn, cleanPolyline, cornerStops, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
+import { bodyTurn, cleanPolyline, cornerStops, filletPath, polylineLength, rootOn, type PathPlan } from './path.js';
 import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile } from './profile.js';
 import { reportUnplanned, standSitting, type Sit } from './sitting.js';
 import { FACING_LEAD, facing, meanFootYaw, turnInPlace, turnIntoWalk, turningActions } from './standing.js';
 import { fitSteps, issue, restore, scheduleWalk, snapshot, standsBehind, type Builder, type WalkPhase } from './steps.js';
-import { pointKey, type Drawer, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
+import { pointKey, type Drawer, type GridCurve, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
 
 /** Authored walk speed when a walk has none (m/s): the legacy DEFAULT_WALK_SPEED (character/locomotion.ts). */
 export const PLAN_DEFAULT_WALK_SPEED = 1.0;
@@ -30,6 +31,8 @@ export interface WalkState {
   start: number;
   profile: SpeedProfile;
   pieces: PlannedPathPiece[];
+  /** root height along the path on open ground */
+  ground?: GridCurve;
   from: V3;
   to: V3;
   phase: WalkPhase;
@@ -58,7 +61,7 @@ export function rootOf(d: Draft, t: number): V3 {
   for (const w of d.walks) {
     if (t < w.start) break;
     if (t <= w.profile.tGo) return w.from;
-    if (t < w.profile.tRest) return pathAt(w.pieces, sAt(w.profile, t)).p;
+    if (t < w.profile.tRest) return rootOn(w.pieces, w.ground, sAt(w.profile, t));
     p = w.to;
   }
   return p;
@@ -93,6 +96,10 @@ export function pelvisInputs(d: Draft): PelvisInputs {
     acting: d.input.acting,
     kneels: d.b.kneels,
     sits: d.b.sits,
+    ground: (x, z) => {
+      const f = d.b.floor(x, z);
+      return f.slope ? f.y : null;
+    },
   };
 }
 
@@ -331,14 +338,14 @@ function planLeg(d: Draft, leg: Leg, repair: boolean): void {
   const prints = b.stances.filter((s) => s.hs >= tGo && s.hs <= profile.tRest + 1e-9).map((s) => s.footprint);
   const heights = prints.map((f) => f.origin[1]);
   const rise = heights.length ? Math.max(...heights) - Math.min(...heights) : 0;
-  if (rise > 1e-3)
+  const ws = d.walks[d.walks.length - 1];
+  if (rise > 1e-3 && !ws.ground && !prints.some((f) => f.tilt))
     issue(b, {
       code: 'stairs',
       t: leg.walkStart,
       detail: `walk at ${leg.walkStart}s changes floor height by ${(rise * 1000).toFixed(0)} mm (${[...new Set(prints.map((f) => f.level))].join(', ')})`,
       value: rise,
     });
-  const ws = d.walks[d.walks.length - 1];
   d.planned.push({
     start: leg.start,
     tGo,
@@ -358,6 +365,7 @@ function planLeg(d: Draft, leg: Leg, repair: boolean): void {
     legacyLength: leg.legacyLength,
     speed: leg.authoredSpeed,
     y: pos[1],
+    ...(ws.ground ? { ground: ws.ground } : {}),
     tLift: ws.phase.tLift,
     cadenceScale: ws.phase.kappa,
     steps: ws.phase.steps,
@@ -440,12 +448,14 @@ function layLeg(d: Draft, leg: Leg, c: Candidate, blend: number, tau: number, cl
   const rear = standsBehind(b, 'L') ? 1 : standsBehind(b, 'R') ? -1 : 0;
   // (a start turn of more than one step opens toward it, whatever comes later)
   const turnSign = rear || (Math.abs(off0) > PLAN_WALK.maxTurnWalking * DEG ? byOffset : byArc || byOffset);
+  const ground = groundCurve(b.floor, path.pieces, path.length);
   const ws: WalkState = {
     start: leg.start,
     profile,
     pieces: path.pieces,
+    ...(ground ? { ground } : {}),
     from: leg.points[0],
-    to: pathAt(path.pieces, path.length).p,
+    to: rootOn(path.pieces, ground, path.length),
     phase: undefined as unknown as WalkPhase,
     ds,
     firstSide: turnSign < 0 ? 'R' : 'L',

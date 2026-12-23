@@ -9,7 +9,7 @@ import { palette } from '../../../../core/style.js';
 import { prng } from '../../../../core/math.js';
 import { bbox, cylinder, lathe, mergeStatic, mesh, worldBox } from '../geometry.js';
 import { glowSprite, lightCone, particleField, setConeOpacity } from '../atmosphere.js';
-import { noiseField } from '../textures.js';
+import { stationTerrain } from '../../library/terrain.js';
 
 const PRESETS: Record<string, Record<string, number>> = {
   night: { snow: 0.55, wind: 0.35, beacon: 1, windowLight: 1, aurora: 0 },
@@ -56,25 +56,13 @@ function skyDome(ctx: BuildContext) {
   return uniforms;
 }
 
+/** The ground: the heights of library/terrain.ts, which the floor table gives to feet. */
 function terrain(ctx: BuildContext) {
-  const size = 360;
-  const seg = 180;
-  const geo = new THREE.PlaneGeometry(size, size, seg, seg);
+  const { size, cells, heights } = stationTerrain(ctx.payload.seed);
+  const geo = new THREE.PlaneGeometry(size, size, cells, cells);
   geo.rotateX(-Math.PI / 2);
-  const nf = noiseField(128, ctx.payload.seed + 5, 4, 4, 0.5);
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const u = Math.floor(((x / size + 0.5) * 127 + 128) % 128);
-    const v = Math.floor(((z / size + 0.5) * 127 + 128) % 128);
-    const dist = Math.hypot(x, z + 20);
-    // flatten the station pad, raise dunes and distant ridges
-    const flat = Math.min(1, Math.max(0, (dist - 18) / 30));
-    const dune = (nf[v * 128 + u] - 0.5) * 2.2 + Math.sin(x * 0.08 + z * 0.03) * 0.35;
-    const ridge = Math.max(0, dist - 90) * 0.06;
-    pos.setY(i, dune * flat + ridge * (0.5 + nf[(u * 7) % 128] * 0.8));
-  }
+  for (let i = 0; i < pos.count; i++) pos.setY(i, heights[i]);
   geo.computeVertexNormals();
   const mat = ctx.materials.surface('snow', { repeat: [60, 60] });
   const m = new THREE.Mesh(geo, mat);

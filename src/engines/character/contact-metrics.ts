@@ -178,7 +178,7 @@ export interface ContactReport {
   /** roll of the sole about its long axis during flat stance: height difference of its edges (companion: each edge is
    *  also a sole vertex, whose height counts as lift) */
   tilt: Distribution;
-  /** height difference of heel and ball during flat stance (pitch about the lateral axis; companion, not gating) */
+  /** difference of the heights of heel and ball above the floor under them during flat stance (pitch about the lateral axis; companion, not gating) */
   pitch: Distribution;
   ikError: Distribution;
   ankleError: Distribution;
@@ -850,9 +850,9 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           prev = now;
           if (onPlan && ankleMm !== null && ankleMm > FOOT_GEOMETRY_MM) geometry.push({ frame: s.frame, t: s.t, v: ankleMm });
           if (isFlat(w)) {
-            pitch.push({ v: Math.abs(f.heel[1] - f.ball[1]) * 1000, cast, side, frame: s.frame, t: s.t, point: 'heel-ball' });
+            const above = (p: V3) => p[1] - input.floor(p[0], p[2])!;
+            pitch.push({ v: Math.abs(above(f.heel) - above(f.ball)) * 1000, cast, side, frame: s.frame, t: s.t, point: 'heel-ball' });
             if (f.edges) {
-              const above = (p: V3) => p[1] - input.floor(p[0], p[2])!;
               tilt.push({ v: Math.abs(above(f.edges.medial) - above(f.edges.lateral)) * 1000, cast, side, frame: s.frame, t: s.t, point: 'medial-lateral' });
             }
           }

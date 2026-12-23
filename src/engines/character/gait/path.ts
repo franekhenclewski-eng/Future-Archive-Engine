@@ -8,9 +8,9 @@
  * (`cornerStops`; walks.ts splits the walk there). A walk with several speeds has a radius per corner, for the faster of
  * the speeds on its two sides.
  */
-import { DEG, headingTo, unwrapNear, wrap } from './frame.js';
+import { DEG, gridAt, headingTo, unwrapNear, wrap } from './frame.js';
 import { PLAN_WALK, type PlanWalkParams } from './params.js';
-import type { PlannedPathPiece, V3 } from './types.js';
+import type { GridCurve, PlannedPathPiece, V3 } from './types.js';
 
 const G = 9.81;
 
@@ -152,6 +152,12 @@ export function bodyTurn(pieces: readonly PlannedPathPiece[], ref: number, ease:
     return [{ s0: pc.s0, s1, rate: pc.sweep / pc.length, in: Math.min(w, pc.s0), out: Math.min(w, end - s1) }];
   });
   return (s) => arcs.reduce((h, a) => h + a.rate * (easedRamp(s - a.s0, a.in) - easedRamp(s - a.s1, a.out)), h0);
+}
+
+/** Root position at arc length s of a walk; its height on open ground is that of `ground` (gait/ground.ts). */
+export function rootOn(pieces: readonly PlannedPathPiece[], ground: GridCurve | undefined, s: number): V3 {
+  const { p } = pathAt(pieces, s);
+  return ground ? [p[0], gridAt(ground.t0, ground.dt, ground.v, s), p[2]] : p;
 }
 
 /** Root position and travel heading at arc length s (clamped to the path). */

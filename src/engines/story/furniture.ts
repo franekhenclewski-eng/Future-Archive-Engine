@@ -10,6 +10,7 @@
  * testbed-hybrid-control S01 stood in the star of an operator's stool.
  */
 import type { ProductionSpec } from '../../core/schema.js';
+import { shotSeed } from '../../core/math.js';
 import { shotEndSeconds } from '../../core/timeline.js';
 import { locomotionModeFor, LEGACY_LOCOMOTION_PRODUCTIONS } from '../../core/locomotion-pin.js';
 import { footOutline, planShot, sampleAt, type CharacterPlan } from '../character/index.js';
@@ -76,7 +77,7 @@ export function furnitureIssues(spec: ProductionSpec, opts: FurnitureIssueOption
             for (const [x, y, z] of footOutline(feet[side], plan.drawers[drawer].foot)) {
               const object = around.find((o) => inShape(o.shape, x, z))?.name;
               if (!object || found.has(object)) continue;
-              const floor = floorAt(envId, x, z).range;
+              const floor = floorAt(envId, x, z, shotSeed(spec.seed, i)).range;
               if (!floor || y > floor[1] + SHOE) continue;
               found.add(object);
               out.push({ severity: 'warning', shot: shot.id, message: `character ${cast} has a foot in the ${object} of the set at (${x.toFixed(2)}, ${z.toFixed(2)}), ${t.toFixed(1)}s` });

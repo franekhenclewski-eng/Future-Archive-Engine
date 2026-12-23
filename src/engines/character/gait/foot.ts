@@ -15,7 +15,7 @@
  * the whole foot is lifted by the clearance bump 16u²(1−u)²: the clearance is the height of the lowest point of the
  * drawn foot, whatever its pitch. (A bump of the origin alone is used up by a raised heel, and the toe drags.)
  */
-import { add3, originAboutPivot, pitchPoint, qMulXyzw, qPitch, qRotate, smoother, soleQuat, softMax, unwrapNear, worldOf, lerp } from './frame.js';
+import { add3, lerp, onPrint, originAboutPivot, pitchPoint, printHeight, printQuat, qMulXyzw, qPitch, qRotate, smoother, softMax, unwrapNear, type Print } from './frame.js';
 import { TOE_RELEASE } from './params.js';
 import type { ContactPoint, FootGeometry, FootPose, PitchCurve, Side, Stance, V3 } from './types.js';
 
@@ -58,28 +58,26 @@ export function raiseAt(st: Stance, t: number): number {
 export function plannedPoints(st: Stance, g: FootGeometry): Record<ContactPoint, V3> {
   const fp = st.footprint;
   return {
-    heel: worldOf(fp.origin, fp.yaw, g.heelPivot[0], g.heelPivot[1]),
-    ball: worldOf(fp.origin, fp.yaw, g.ball[0], g.ball[1]),
-    tip: worldOf(fp.origin, fp.yaw, g.tip[0], g.tip[1]),
+    heel: onPrint(fp, g.heelPivot[0], g.heelPivot[1]),
+    ball: onPrint(fp, g.ball[0], g.ball[1]),
+    tip: onPrint(fp, g.tip[0], g.tip[1]),
   };
 }
 
-interface Posed {
-  origin: V3;
-  yaw: number;
+interface Posed extends Print {
   theta: number;
   toe: number;
 }
 
 function poseFrom(p: Posed, g: FootGeometry): Pick<FootPose, 'sole' | 'toe' | 'ankleTarget'> {
   const [az, ay] = pitchPoint(0, g.ankle, p.theta);
-  return { sole: { origin: p.origin, quat: soleQuat(p.yaw, p.theta) }, toe: p.toe, ankleTarget: worldOf(p.origin, p.yaw, az, ay) };
+  return { sole: { origin: p.origin, quat: printQuat(p, p.theta) }, toe: p.toe, ankleTarget: onPrint(p, az, ay) };
 }
 
 /** World sole origin of a footprint pivoted by θ about the sole-frame point `pivot`. */
 function pivoted(st: Stance, pivot: [number, number], theta: number): V3 {
   const [oz, oy] = originAboutPivot(pivot, theta);
-  return worldOf(st.footprint.origin, st.footprint.yaw, oz, oy);
+  return onPrint(st.footprint, oz, oy);
 }
 
 /** Lowest world height of the foot's envelope (foot and toe segments) at a pose. */
@@ -103,12 +101,12 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
     if (t < st.ff && st.ff > st.hs) {
       const u = (t - st.hs) / (st.ff - st.hs);
       const theta = pitch.heelStrike[i] * (1 - smoother(u));
-      return { ...poseFrom({ origin: pivoted(st, g.heelPivot, theta), yaw: fp.yaw, theta, toe: 0 }, g), phase: 'HS', stance: i, contact: ['heel'], reason: st.reason, planned: { heel: planned.heel } };
+      return { ...poseFrom({ ...fp, origin: pivoted(st, g.heelPivot, theta), theta, toe: 0 }, g), phase: 'HS', stance: i, contact: ['heel'], reason: st.reason, planned: { heel: planned.heel } };
     }
     const up = raiseAt(st, t);
     if (up > 0 && (t < st.ho || st.to <= st.ho))
       return {
-        ...poseFrom({ origin: pivoted(st, g.mtp, -up), yaw: fp.yaw, theta: -up, toe: up }, g),
+        ...poseFrom({ ...fp, origin: pivoted(st, g.mtp, -up), theta: -up, toe: up }, g),
         phase: 'stand',
         stance: i,
         contact: ['ball', 'tip'],
@@ -118,12 +116,12 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
       const stand = isStandKind(st.kind);
       const contact: ContactPoint[] = stand ? ['heel', 'ball', 'tip'] : ['heel', 'ball'];
       const pl: FootPose['planned'] = stand ? planned : { heel: planned.heel, ball: planned.ball };
-      return { ...poseFrom({ origin: [...fp.origin] as V3, yaw: fp.yaw, theta: 0, toe: 0 }, g), phase: stand ? 'stand' : 'FF', stance: i, contact, planned: pl };
+      return { ...poseFrom({ ...fp, origin: [...fp.origin] as V3, theta: 0, toe: 0 }, g), phase: stand ? 'stand' : 'FF', stance: i, contact, planned: pl };
     }
     const u = Math.min(1, (t - st.ho) / (st.to - st.ho));
     const theta = -pitch.toeOff[i] * smoother(u);
     return {
-      ...poseFrom({ origin: pivoted(st, g.mtp, theta), yaw: fp.yaw, theta, toe: -theta }, g),
+      ...poseFrom({ ...fp, origin: pivoted(st, g.mtp, theta), theta, toe: -theta }, g),
       phase: 'HO',
       stance: i,
       contact: ['ball', 'tip'],
@@ -147,9 +145,12 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   const bump = 16 * u * u * (1 - u) * (1 - u);
   const clearance = nx.swing?.clearance ?? 0;
   const origin: V3 = [lerp(oTO[0], oHS[0], q), lerp(oTO[1], oHS[1], q) + clearance * bump, lerp(oTO[2], oHS[2], q)];
-  const floor = lerp(st.footprint.origin[1], nx.footprint.origin[1], q);
+  // (on open ground the plane under the foot turns from the one print's into the other's)
+  const floor = lerp(printHeight(st.footprint, oTO[0], oTO[2]), printHeight(nx.footprint, oHS[0], oHS[2]), q);
+  const [a, b] = [st.footprint.tilt, nx.footprint.tilt];
+  const tilt = a || b ? { tilt: [lerp(a?.[0] ?? 0, b?.[0] ?? 0, q), lerp(a?.[1] ?? 0, b?.[1] ?? 0, q)] as const } : {};
   const corr = softMax(0, floor + clearance * bump - envelopeLow(g, origin, theta, toe), 0.004 * bump);
-  return { ...poseFrom({ origin: add3(origin, [0, corr, 0]), yaw, theta, toe }, g), phase: 'swing', stance: null, contact: [], reason: nx.reason, planned: {} };
+  return { ...poseFrom({ origin: add3(origin, [0, corr, 0]), yaw, ...tilt, theta, toe }, g), phase: 'swing', stance: null, contact: [], reason: nx.reason, planned: {} };
 }
 
 /**

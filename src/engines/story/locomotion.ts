@@ -5,7 +5,8 @@
  *
  *   error    a walk speed outside the character's walking band; a walk on stairs or a slope (no stair gait exists);
  *            a foot that cannot be placed: a footprint or a swing over no floor, a level edge under a sole or in the
- *            way of a swing; a walk `end` the plan cannot meet; a walk that arrives after the shot ends
+ *            way of a swing, open ground steeper than a foot lies on (8°) or creased under a sole; a walk `end` the plan
+ *            cannot meet; a walk that arrives after the shot ends
  *            where legacy arrived inside it; a root-turning action aimed at a moving target; a walk whose steps the
  *            legs cannot reach without crouching (a pelvis drop above maxDropFrac), or that no number of steps fits; a
  *            heading further from a planted foot than the hip turns (hipTwistMax); a change of speed (`pace`) without
@@ -125,6 +126,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             break;
           case 'off-floor':
           case 'uneven-floor':
+          case 'steep':
           case 'hip-twist':
             push('error', `${cast}: ${iss.detail}`);
             break;
