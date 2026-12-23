@@ -421,7 +421,7 @@ describe('the measured foot of a generated body on the join with the locomotion 
   const leg = (s: ProductionSpec, cast: string) => measuredLegFor(castCharacter(s, cast)!);
   const libraryLeg = (s: ProductionSpec, cast: string) => {
     const { otherBuild: _, ...own } = measuredLegFor(characters[s.cast.find((m) => m.id === cast)!.character])!;
-    return { ...own, foot: { ...own.foot, sole: expect.anything() }, knee: expect.any(Array), kneeOut: expect.anything() };
+    return { ...own, foot: { ...own.foot, sole: expect.anything() }, knee: expect.any(Array) };
   };
   const measured = () => blender.runs().filter((r) => r.script === 'identity_asset.py').length;
 

@@ -105,9 +105,7 @@ export function planSamples(plan: CharacterPlan, fps: number, drawer: Drawer, un
 }
 
 /** What the metrics cannot measure of a plan's own samples: the drawn boot of a body whose sole nobody measured. */
-export const unmeasuredBody = (plan: CharacterPlan, d: Drawer): string[] => {
-  const { foot, leg } = plan.drawers[d];
-  return foot.sole && leg.kneeOut ? [] : [`${plan.cast}: the ${d} body was measured without its sole and knees (npm run fae -- characters measure)`];
-};
+export const unmeasuredBody = (plan: CharacterPlan, d: Drawer): string[] =>
+  plan.drawers[d].foot.sole ? [] : [`${plan.cast}: the ${d} body was measured without its sole (npm run fae -- characters measure)`];
 
 export { contactSchedule };

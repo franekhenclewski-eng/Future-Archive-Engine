@@ -342,14 +342,14 @@ describe('cyclesFootContact: the drawn feet against the plan', () => {
     ];
     for (const actions of [corner, turn, point]) for (const out of [0, 10]) expect(knees(actions, out).pops).toEqual([]);
     expect(knees(corner, 10, 5).pops.length).toBeGreaterThan(0);
-    // regression: a knee that is wrong in every frame was its own reference. This body's rest knees point 9.5 degrees
-    // inwards: Three.js draws them along the foot and Blender at the rest direction, and neither is a finding
-    for (const out of [0, -9.5]) expect(knees(corner, out)).toEqual({ pops: [], unmeasured: [], pass: true });
-    for (const out of [40, 90, 180, -90]) {
+    expect(knees(corner, 0)).toEqual({ pops: [], unmeasured: [], pass: true });
+    // regressions: a knee that is wrong in every frame was its own reference; and one that points where the knees of this
+    // body stand at rest, 9.5 degrees inwards, was accepted: Blender drew it there, up to 65 mm beside the plan
+    for (const out of [-9.5, 40, 90, 180, -90]) {
       const r = knees(corner, out);
       expect(r.pops, `${out}`).toEqual([]);
       expect(r.unmeasured, `${out}`).toEqual(
-        ['L', 'R'].map((s) => expect.stringMatching(new RegExp(`\\.${s}: not the knee of the measured leg \\(-?${Math.abs(out)}° outwards of the foot, the leg has -10 to 0°\\)`))),
+        ['L', 'R'].map((s) => expect.stringMatching(new RegExp(`\\.${s}: not the knee of the plan \\(-?${Math.abs(out) === 9.5 ? '(9|10)' : Math.abs(out)}° outwards of the foot\\)`))),
       );
       expect(r.pass, `${out}`).toBe(false);
     }

@@ -44,8 +44,7 @@ export function identityAssetReady(a: IdentityAsset): boolean {
 
 /**
  * Add to an asset's measurements what is read from the finished model, not by the builder: the front of the bent knee
- * (identity-knee.ts), the soles and the direction of the knees (identity-sole.ts). An asset that was built before gets
- * them too, without Blender.
+ * (identity-knee.ts) and the soles (identity-sole.ts). An asset that was built before gets them too, without Blender.
  */
 export function recordFromModel(dir: string): void {
   const file = path.join(dir, 'measurements.json');

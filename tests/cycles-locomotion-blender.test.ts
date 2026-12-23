@@ -17,14 +17,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PY_DIR, bakeContract, findBlender } from '../src/engines/cycles/index.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { PY_DIR, bakeContract, ensureIdentityAsset, findBlender } from '../src/engines/cycles/index.js';
+import { locomotionFrames } from '../src/engines/cycles/contract.js';
 import { cyclesFootContact } from '../src/engines/cycles/render-shot.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { paths } from '../src/core/paths.js';
 import { actionWeight } from '../src/engines/character/gait/params.js';
-import { characters } from '../src/engines/character/index.js';
-import { build, THREE } from './helpers/character-harness.js';
+import { castCharacter, characters, planShot, type ShotPlans } from '../src/engines/character/index.js';
+import { footSamplesOf } from '../src/engines/render/runtime/feet.js';
+import { build, buildShot, THREE } from './helpers/character-harness.js';
 
 const cfg = loadRenderConfig();
 const blender = findBlender(cfg, process.env, 'production').install;
@@ -45,6 +48,7 @@ function run(args: string[], timeout: number, env: NodeJS.ProcessEnv = {}) {
 interface Drawn {
   sole: Record<'L' | 'R', Array<{ frames: [number, number]; mm05: number; mm2: number }>>;
   lowest: Record<'L' | 'R', number[]>;
+  knee: Record<'L' | 'R', number[]>;
   head: Array<{ yaw: number; pitch: number }>;
 }
 
@@ -52,7 +56,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   for (const identity of ['researcher-hb04', 'security-sec02'])
     it(`solves both legs onto the plan exactly: ${identity}`, () => {
       const { status, out } = run(['--python', path.join(paths.root, 'tests', 'blender', 'legs_selftest.py'), '--', identity], 280_000);
-      for (const t of ['rest_identity', 'ik_exact', 'toe_bend', 'out_of_reach', 'measure', 'sole_samples', 'not_in_picture']) expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
+      for (const t of ['rest_stance', 'ik_exact', 'toe_bend', 'out_of_reach', 'measure', 'sole_samples', 'not_in_picture']) expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
       expect(out).toContain('FAE_LEGS_SELFTEST OK 7/7');
       expect(status).toBe(0);
     }, 300_000);
@@ -69,9 +73,8 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   }
 
   /** render_contract.py without a render, plus the evaluated soles and the head (tests/blender/drawn_probe.py). */
-  function bake(spec: ProductionSpec, shotIndex: number) {
+  function bake(spec: ProductionSpec, shotIndex: number, { contract, plans } = bakeContract(spec, shotIndex)) {
     const shot = spec.shots[shotIndex];
-    const { contract, plans } = bakeContract(spec, shotIndex);
     const { fps, frames, characters: cast } = contract;
     expect(cast.map((c) => c.locomotion.geometry.foot.source)).toEqual(cast.map(() => 'measured'));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fae-cycles-legs-'));
@@ -90,7 +93,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
         footContact: Parameters<typeof cyclesFootContact>[0];
       };
       const drawn = JSON.parse(fs.readFileSync(at('report.json.drawn.json'), 'utf8')) as Record<string, Drawn>;
-      return { frames, fps, characters: cast, plans, report, drawn, contact: cyclesFootContact(report.footContact, plans, shot.environment.template, fps, frames) };
+      return { frames, fps, characters: cast, plans, report, drawn, contact: cyclesFootContact(report.footContact, plans, shot.environment.template, fps, frames, contract.seed) };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -127,14 +130,68 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     }
   }
 
-  it('the drawn feet of a walk with a corner meet the P0 limits (bake-only, evaluated rig and mesh)', () => {
+  /**
+   * The hips, knees and ankles that Blender drew against those that the Three.js runtime draws from the same plan with the same
+   * body (its identity model). Regression: Blender bent the knee in the plane of the rest knee, 6 to 18 degrees beside
+   * the foot, and drew it 59 mm (the walk below) and 148 mm (the kneel) away from the knee of the plan and of Three.js.
+   */
+  async function expectOneLeg(spec: ProductionSpec, shotIndex: number, b: ReturnType<typeof bake>) {
+    const c = spec.shots[shotIndex].characters[0];
+    const def = castCharacter(spec, c.cast)!;
+    const { glb } = await ensureIdentityAsset(def, blender!.path);
+    const bytes = new Uint8Array(fs.readFileSync(glb));
+    const { scene } = await new GLTFLoader().parseAsync(bytes.buffer, '');
+    const three = buildShot([{ character: def, placement: c }], { plans: b.plans.plans, models: { [c.cast]: scene }, envId: spec.shots[shotIndex].environment.template, fps: b.fps });
+    const apart = { hip: 0, knee: 0, ankle: 0 };
+    for (const s of b.report.footContact[c.cast]) {
+      three.step(s.t);
+      const [other] = footSamplesOf(three.rigs, s.frame, s.t);
+      expect(other.drawer).toBe('identity');
+      for (const side of ['L', 'R'] as const)
+        for (const j of ['hip', 'knee', 'ankle'] as const) {
+          const [p, q] = [s.feet[side].joints[j], other.feet[side].joints[j]];
+          apart[j] = Math.max(apart[j], Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) * 1000);
+        }
+    }
+    const said = `mm between the renderers: hip ${apart.hip.toFixed(2)}, knee ${apart.knee.toFixed(2)}, ankle ${apart.ankle.toFixed(2)}`;
+    console.log(`${c.cast}: ${said}`);
+    for (const mm of Object.values(apart)) expect(mm, said).toBeLessThanOrEqual(1);
+  }
+
+  it('the drawn feet of a walk with a corner meet the P0 limits (bake-only, evaluated rig and mesh), and its legs are those of Three.js', async () => {
     // the researcher walks 2.2 m, a 90° corner, 1.6 m, at 1.1 m/s: start, turn and stop in one shot
     const path_ = [
       [-0.6, 0, 1.2],
       [1.0, 0, 1.2],
     ];
     const { spec, shotIndex } = lab(4.5, { cast: 'researcher', at: [-0.6, 0, -1.0], actions: [{ clip: 'walk', start: 0.3, speed: 1.1, path: path_ }] });
-    expectContact(bake(spec, shotIndex));
+    const b = bake(spec, shotIndex);
+    await expectOneLeg(spec, shotIndex, b);
+    expectContact(b);
+  }, 960_000);
+
+  it('a held kneel rests its knee guard on the floor, on the legs of Three.js', async () => {
+    // the acting library of Blender may have no kneel for the upper body: the shot is that of a standing character, on the
+    // legs and the pelvis of the plan that kneels
+    const at = { cast: 'researcher', at: [1.6, 0, 1.0] };
+    const { spec, shotIndex } = lab(3.5, { ...at, actions: [{ clip: 'kneel', start: 0.3 }] });
+    const plans = planShot(spec, shotIndex) as ShotPlans;
+    const plan = plans.plans.researcher;
+    const { contract } = bakeContract(lab(3.5, { ...at, actions: [] }).spec, shotIndex);
+    const loco = contract.characters[0].locomotion;
+    loco.frames = locomotionFrames(plan, contract.frames, contract.fps, loco.samplesPerFrame);
+    const b = bake(spec, shotIndex, { contract, plans });
+    await expectOneLeg(spec, shotIndex, b);
+    expectContact(b);
+    const rear = plan.stances.find((s) => s.kind === 'kneel' && s.raise)!;
+    const hips = loco.frames.map((f) => f.pelvis.offset[1]);
+    const low = b.drawn.researcher.knee[rear.side].filter((_, f) => hips[f] < Math.min(...hips) + 0.0005);
+    expect(low.length).toBeGreaterThan(20);
+    // regression: the knee guard hovered 21 mm over the floor
+    const said = `lowest of the kneeling leg: ${Math.min(...low)} to ${Math.max(...low)} mm`;
+    console.log(said);
+    expect(Math.min(...low), said).toBeGreaterThanOrEqual(-2);
+    expect(Math.max(...low), said).toBeLessThanOrEqual(3);
   }, 960_000);
 
   it('a walking character looks at its target as in the Three.js runtime, and its boots do not scrub', () => {
