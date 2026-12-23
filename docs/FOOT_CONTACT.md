@@ -479,7 +479,9 @@ Unpinning means removing the production from the list, a new render and a new ap
   left, the trousers twist at the knee and dip up to 4.0 mm into the floor for the first 0.2 s. An identity without guards
   needs its outline taken over the twist as well.
 - Kneeling bends the ankle of the rear foot by about 50°, near what a real ankle can do.
-- Cycles refuses recoil, kneel and crouch-inspect (`SUPPORTED_ACTIONS`): these poses are drawn by Three.js only.
+- Cycles draws the kneel, the crouch and the recoil with the same feet, but its knee keeps the direction it has at rest
+  ([Known limitations](KNOWN_LIMITATIONS.md)). `operate`, `examine` and `startle` are drawn by Three.js only
+  (`SUPPORTED_ACTIONS`).
 - While an action holds the feet, the body turns in the 0.4 s blend of the action: its turning rate then changes by up to
   about 37°/s from one frame to the next at 30 fps, against 20°/s in walks and turns in place.
 - A character sits down with its back to the seat and does not turn while it sits. A `turn` before the sit brings the back
