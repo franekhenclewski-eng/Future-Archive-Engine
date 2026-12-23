@@ -36,7 +36,9 @@ def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_li
     lst = math.degrees(pelvis_list)
     lean_fwd = 2.5 * vn + 3.0 * max(-1.0, min(1.0, accel / 1.2))
     lean_turn = -math.degrees(turn) * 0.12 * vn
-    breath = math.sin(2 * math.pi * t / (4.0 if vn < 0.25 else 2.6))
+    # one period at every speed: another one below some speed threw the head 12 mm into the frame that crossed it (the breath of
+    # a body at rest is the idle's, which render_contract blends in as the walk slows down)
+    breath = math.sin(2 * math.pi * t / 2.6)
     # the chest: back to the travel direction over the pelvis yaw, then a counter-rotation (shoulders opposite to the
     # hips); upright over the pelvis list (the object rolls by -list about Y)
     pose.rot(rig, 'spine04', (0, 0, 1), -yaw)

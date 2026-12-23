@@ -11,6 +11,10 @@ Per cast member:
   lowest       every frame: the lowest vertex of each boot above the floor (mm; below 0 = in the floor)
   knee         every frame: the lowest vertex each knee draws (the thigh, the upper shin, the guard) above the floor (mm)
   head         every frame: yaw of the head from the character's heading (degrees, > 0 = to the left) and its pitch (> 0 = up)
+  headAt       every frame: where the head joint is (mm, world)
+  elbow, tip   every frame, per side: where the elbow and the tip of the index finger are (mm, world)
+  cuts         with FAE_PROBE_HANDS=n, every n-th frame, per side: how many pairs of triangles the drawn hand and forearm share
+               with the drawn trunk, hips, thighs and helmet
 """
 import json
 import math
@@ -21,10 +25,12 @@ import bpy
 from mathutils import Vector
 
 PY_DIR = os.environ.get('FAE_CYCLES_PY_DIR') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'engines', 'cycles', 'blender')
-sys.path.insert(0, os.path.abspath(PY_DIR))
+sys.path[:0] = [os.path.abspath(PY_DIR), os.path.dirname(os.path.abspath(__file__))]
 import render_contract  # noqa: E402
+from drawn_parts import drawn_parts  # noqa: E402  (beside this file)
 
 REPORT = sys.argv[sys.argv.index('--') + 1:][2]
+HANDS = int(os.environ.get('FAE_PROBE_HANDS', '0'))
 BANDS = {'mm05': 0.0005, 'mm2': 0.002}
 KNEE = {s: {f'{b}.{s}' for b in ('upperleg01', 'upperleg02', 'lowerleg01')} for s in 'LR'}
 bake = render_contract.bake_foot_contact
@@ -84,6 +90,7 @@ def probe(contract, rigs):
         rest = rig.data.bones['head'].matrix_local.to_3x3().inverted() @ Vector((0, -1, 0))  # the face, in the head bone
         knees = {s: knee_of(rig, s) for s in 'LR'}
         paths, low, knee, head = {'L': [], 'R': []}, {'L': [], 'R': []}, {'L': [], 'R': []}, []
+        head_at, elbow, tip, cuts = [], {'L': [], 'R': []}, {'L': [], 'R': []}, {'L': {}, 'R': {}}
         for e in frames:
             sc.frame_set(int(e['f']) + 1)
             dg = bpy.context.evaluated_depsgraph_get()
@@ -101,6 +108,17 @@ def probe(contract, rigs):
             face = (rig.matrix_world @ rig.evaluated_get(dg).pose.bones['head'].matrix).to_3x3() @ rest
             yaw = math.atan2(face.x, -face.y) - e['heading']
             head.append({'yaw': round(math.degrees(math.atan2(math.sin(yaw), math.cos(yaw))), 3), 'pitch': round(math.degrees(math.atan2(face.z, math.hypot(face.x, face.y))), 3)})
+            bones = rig.evaluated_get(dg).pose.bones
+            mm = [[round(1000 * v, 2) for v in rig.matrix_world @ p] for p in
+                  (bones['head'].head, *(q for s in 'LR' for q in (bones[f'lowerarm01.{s}'].head, bones[f'finger2-3.{s}'].tail)))]
+            head_at.append(mm[0])
+            for s, at in (('L', mm[1:3]), ('R', mm[3:5])):
+                elbow[s].append(at[0])
+                tip[s].append(at[1])
+            if HANDS and int(e['f']) % HANDS == 0:
+                parts = drawn_parts(rig)
+                for s in 'LR':
+                    cuts[s][int(e['f'])] = sum(len(parts[s].overlap(parts[k])) for k in ('body', 'helmet'))
         stances = {'L': [], 'R': []}
         for s in 'LR':
             i = 0
@@ -111,7 +129,7 @@ def probe(contract, rigs):
                 if j > i:
                     stances[s].append({'frames': [int(frames[i]['f']), int(frames[j - 1]['f'])], **{k: travel(paths[s][i:j], b) for k, b in BANDS.items()}})
                 i = j + 1
-        out[c['cast']] = {'sole': stances, 'lowest': low, 'knee': knee, 'head': head}
+        out[c['cast']] = {'sole': stances, 'lowest': low, 'knee': knee, 'head': head, 'headAt': head_at, 'elbow': elbow, 'tip': tip, 'cuts': cuts}
     return out
 
 
