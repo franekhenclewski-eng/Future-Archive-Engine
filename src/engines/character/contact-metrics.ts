@@ -17,6 +17,9 @@
  * | swing drag            | 5 mm  | horizontal travel of a swinging foot with its lowest drawn point < 1 mm over the floor, per swing: from each frame to the next one when it is that low in both, of the sole or bone point nearest to the lowest one (the limit is the one of the drift: a foot that slides on the floor slides, whatever the plan calls it) |
  * | unexplained lock loss | 0     | a stance frame > 3 mm above or > 2 mm below the floor, > 2 mm horizontal per frame, or > 5 mm from plan, without a reason code on its own foot and window that can explain this kind of loss (EXPLAINS) |
  *
+ * On a tread that is shorter than the sole (ContactWindow.onTread) the vertices that the plan has over the edge are not on the
+ * floor: they have no lift and no drift. Their place, their depth and their distance from the plan are measured as ever.
+ *
  * A pass needs measurements: whatever could not be measured (no samples, a cast member or a foot without a schedule,
  * frames outside it or not sampled, a schedule of another locomotion model, values that are not finite, a foot without
  * drawn vertices, a foot outside the set's floor, no IK data on a planned body, a planned body whose schedule has no plan
@@ -223,8 +226,10 @@ export interface FootContactSummary {
  * toe slid 0.6 m along the floor passed, and so did a boot that jumped off its bone in mid-swing.
  * 2.4.0: the IK error also of the drawn sole and of the ankle, in every frame, against the plan of the schedule; a leg that
  * is not the measured one is `unmeasured`. Up to 2.3.0 a boot drawn 200 mm beside its leg in every frame passed.
+ * 2.5.0: a foot on a tread that is shorter than its sole: the drawn sole vertices that the plan has over the tread are on it,
+ * those that it has over the edge are not. Up to 2.4.0 every one of them had to be on the floor below it.
  */
-export const CONTACT_METRICS_VERSION = '2.4.0';
+export const CONTACT_METRICS_VERSION = '2.5.0';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // primitives (shared with motion/qc.ts)
@@ -789,6 +794,12 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           }
           const now = new Map<string, V3>();
           let onPlan = true;
+          // on a tread: whether the plan has a sole vertex over it, and the height of the tread also just outside its edge
+          const tread = w.onTread && w.footprint ? w.footprint.origin[1] : null;
+          const overTread = (p: V3 | undefined): boolean => {
+            const y = p ? input.floor(p[0], p[2]) : null;
+            return y !== null && Math.abs(y - tread!) <= 1e-3;
+          };
           for (const pt of w.active) {
             const p = f[pt];
             if (!entry.has(pt) && w.kind === 'HS-FF' && pt === 'heel') landing.push({ v: 0, cast, side, frame: s.frame, t: s.t, point: pt });
@@ -798,12 +809,13 @@ export function measureFootContact(input: MeasureInput): ContactReport {
             let above = -Infinity;
             let below = -Infinity;
             const at = { drift: pt as string, lift: pt as string, skate: pt as string };
-            for (const [name, q] of [[pt, p] as [string, V3], ...soleOf(f, w, pt)]) {
+            const drawn = soleOf(f, w, pt).filter(([, , group, i]) => tread === null || !want?.sole || overTread(want.sole[group][i]));
+            for (const [name, q] of [[pt, p] as [string, V3], ...drawn]) {
               const who = name === pt ? pt : `${pt} (drawn ${name})`;
               if (!entry.has(name)) entry.set(name, q);
               const d = d3(q, entry.get(name)!) * 1000;
               if (d > dr) ((dr = d), (at.drift = who));
-              const h = (q[1] - input.floor(q[0], q[2])!) * 1000;
+              const h = (q[1] - (tread !== null && overTread(f.plan[pt]) ? tread : input.floor(q[0], q[2])!)) * 1000;
               if (h > above) ((above = h), (at.lift = who));
               below = Math.max(below, -h);
               const pv = prev.get(name);
