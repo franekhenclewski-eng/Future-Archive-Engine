@@ -73,8 +73,12 @@ describe('motion QC thresholds', () => {
   it('documents every threshold and marks the provisional ones', () => {
     for (const k of Object.keys(MOTION_QC_THRESHOLDS)) expect(MOTION_QC_THRESHOLD_NOTES[k as keyof typeof MOTION_QC_THRESHOLDS]?.note.length).toBeGreaterThan(10);
     expect(Object.keys(MOTION_QC_THRESHOLD_NOTES).sort()).toEqual(Object.keys(MOTION_QC_THRESHOLDS).sort());
-    // what captured walking and running cannot judge: depth in the floor, reaching, touching and objects
-    expect([...MOTION_QC_PROVISIONAL].sort()).toEqual(['contactSkinMm', 'contactToleranceMm', 'objectStillMm', 'penetrationErrorMm', 'penetrationWarnMm', 'supportToleranceMm']);
+    // only two rest on something other than a starting value: the anatomy model's tolerance and floating point. A
+    // comparison with captured motion is no calibration: it must not take a threshold off this list by itself
+    expect(Object.keys(MOTION_QC_THRESHOLDS).filter((k) => !(MOTION_QC_PROVISIONAL as readonly string[]).includes(k))).toEqual(['limitWarnDeg', 'attachmentErrorMm']);
+    // what captured walking and running can say something about names its comparison
+    const compared = Object.entries(MOTION_QC_THRESHOLD_NOTES).filter(([, v]) => /compared/.test(v.note));
+    expect(compared.map(([k]) => k)).toEqual(['slideWarnMm', 'slideErrorMm', 'driftWarnMm', 'driftErrorMm', 'limitErrorDeg', 'popRatio', 'popMinDeg', 'popNeighbours', 'rootSpeedErrorMps']);
     expect(MOTION_QC_THRESHOLDS).toMatchObject({
       slideWarnMm: 2,
       slideErrorMm: 5,
