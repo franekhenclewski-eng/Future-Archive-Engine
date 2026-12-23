@@ -130,6 +130,11 @@ made stays as it was.
     (`recoverRaisedAt`).
   - **Recorded** as `carryRaiseMm` in the `carry-walk` measures and as a note of the track.
 - **The carried cup is measured against the surface** (`cupClearanceMm` of `carry-walk`): the stage fails when the cup enters it.
+  - **The cup decides.** In the grips of the three bodies every finger stays 9 to 30 mm above the cup's base, so a surface
+    that the cup clears is clear of the hand too. A hand that does enter a surface fails the stage (next item).
+- **The hand is measured against both surfaces on every stage** (`handIntoSurfaceMm`, at most 1 mm). Before, the lift and the
+  carry walk reported 0 without measuring, and the other stages knew only the surface they work at. A surface close beside
+  another can therefore fail `recover`: the way back to the standing pose does not go round it.
 - A body that carries the cup above the top does none of this.
 
 ## Primitives (`PRIMITIVES` in `interaction.ts`)
