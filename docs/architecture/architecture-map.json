@@ -1279,7 +1279,7 @@
       "stages": [
         "III"
       ],
-      "contract": "2.1.0",
+      "contract": "2.2.0",
       "required": false,
       "dependsOn": {},
       "activation": {

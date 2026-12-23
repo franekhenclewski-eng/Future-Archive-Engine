@@ -14,7 +14,7 @@
  *   npm run deformation -- psd <id> [--write docs/deformation/benchmarks/pose-space.json]
  *   npm run deformation -- part2 <dressed.json>… [--correctives default|none] [--write docs/deformation/benchmarks/part2-gate.json]
  *   npm run deformation -- diagnose <id>… [--run <run dir>] [--write <file>]
- *   npm run deformation -- track <id>… [--correctives …] [--options <json>] [--temporal per-pose|key-blend] [--every 1] [--limit N] [--pairs] [--output-pairs] [--output-contact] [--watch v,v…] [--write <file>]
+ *   npm run deformation -- track <id>… [--correctives …] [--options <json>] [--temporal per-pose|path-envelope|key-blend] [--every 1] [--limit N] [--pairs] [--output-pairs] [--output-contact] [--watch v,v…] [--write <file>]
  *   npm run deformation -- bisect <id>:<frame>… [--t0 0] [--t1 1] [--halvings 24] [--correctives …] [--options <json>] [--write <file>]
  *   npm run deformation -- substep <id>:<frame>… [--t0 0] [--t1 1] [--k 16] [--correctives …] [--options <json>] [--write <file>]
  *   npm run deformation -- gain <id>:<frame>:<t>… [--delta 1e-3] [--correctives …] [--options <json>] [--write <file>]
@@ -63,7 +63,8 @@
  * h1       the H1 criterion (docs/deformation/TEMPORAL.md §10.1) at the named frame steps.
  *
  * --temporal says how the correction behaves in time on a track (track, bisect, substep, gain, h1): per-pose (default)
- * solves it at every instant, key-blend solves it at whole frames and blends those.
+ * solves it at every instant, path-envelope solves it at whole frames and keeps its change from frame to frame inside a budget
+ * of the skin's own motion, key-blend solves it at whole frames and blends those.
  * --correctives takes ids or id@version (e.g. tension-relax,skin-contact@3.0.0); --options is a JSON object
  * {"<id>": {…options}} merged into the named correctives' options.
  */

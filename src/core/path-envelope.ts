@@ -2,9 +2,9 @@
  * Displacements in time that never change faster than a budget (Stage III Part VI, global stage 4).
  *
  * A solver that treats every film frame alone (the contact correction of the skin) can give two neighbouring frames two
- * displacements that are far apart: the change shows as a pop. Here a frame keeps its own displacement, bit for bit, unless
- * a neighbour's longer one could not be reached from it (or left again) within the budget of the steps between them. Only
- * there the longer one is led in and out, along the shortest way that the budgets allow.
+ * displacements that are far apart: the change shows as a pop. Here a frame keeps its own displacement, bit for bit,
+ * unless a neighbour's longer one could not be reached from it (or left again) within the budget of the steps between
+ * them. Only there the longer one is led in and out, along the shortest way that the budgets allow.
  *
  * Every point on its own, c(f) being its own displacement at whole frame f:
  *
@@ -13,9 +13,9 @@
  *    counted;
  *  - frames joined by budgets of 0 stand still: they are one frame, the first of them. (A held pose still moves by the
  *    last bits of its arithmetic, some 1e-16 m; its budget is 0.);
- *  - an anchor is a frame n that keeps its own c(n): |c(n) − c(m)| ≤ d(n, m) for every frame m with a longer displacement;
- *    of two equally long ones the earlier counts as the longer. A frame at d ≥ |c(n)| + reach cannot break this, because
- *    no displacement is longer than `reach`; one that is, in a frame read, is reported in `tooLong`;
+ *  - an anchor is a frame n that keeps its own c(n): |c(n) − c(m)| ≤ d(n, m) for every frame m with a longer
+ *    displacement; of two equally long ones the earlier counts as the longer. A frame at d ≥ |c(n)| + reach cannot break
+ *    this, because no displacement is longer than `reach`; one that is, in a frame read, is reported in `tooLong`;
  *  - a gap is what lies between two neighbouring anchors A and B, with q the path between them and p the shortest own
  *    displacement in the gap (the first of equals). The displacement walks from A towards p for a length λ·|A − p| at one
  *    unit of length for a unit of path, arrives at B in the same way over λ·|B − p|, and takes the straight line between
@@ -24,12 +24,12 @@
  *  - at an end of the track a gap has one anchor: from it towards p at one unit of length for a unit of path, then p.
  *
  * What a caller can rely on:
- *  - no step changes a displacement by more than its budget (to rounding, 1e-17 m). Two anchors keep it because the shorter
- *    was tested against the longer, and no part of the way through a gap is faster than its path;
+ *  - no step changes a displacement by more than its budget (to rounding, 1e-17 m). Two anchors keep it because the
+ *    shorter was tested against the longer, and no part of the way through a gap is faster than its path;
  *  - no change at all where the budget is 0;
  *  - where every step within reach keeps its budget, the result is the frame's own displacement bit for bit;
- *  - displacements along one direction: the result is the smallest function that keeps the budgets and is nowhere shorter than
- *    a frame's own, max over m of |c(m)| − d(f, m). Where the direction turns it can fall short of the frame's own;
+ *  - displacements along one direction: the result is the smallest function that keeps the budgets and is nowhere shorter
+ *    than a frame's own, max over m of |c(m)| − d(f, m). Where the direction turns it can fall short of the frame's own;
  *  - no state and no lag: the result depends on the track alone, so frames can be made in any order and one at a time.
  *
  * `first` and `last` belong to the track (the whole motion), not to the frames that happen to be rendered.
@@ -53,6 +53,8 @@ export interface EnvelopeOptions {
 
 export interface EnvelopeFrame {
   displacement: Float64Array;
+  /** the frame whose own displacements this one starts from: itself, or the first of the run it stands still in */
+  standsFor: number;
   /** points that do not have their own displacement, and the largest distance from it (m) */
   raised: number;
   most: number;
@@ -215,6 +217,6 @@ export function pathEnvelope(track: EnvelopeTrack, options: EnvelopeOptions): (f
       }
       if (points) tooLong.push({ frame: f, points, longest: top });
     }
-    return { displacement, raised, most, reads, tooLong };
+    return { displacement, standsFor: here.frame, raised, most, reads, tooLong };
   };
 }

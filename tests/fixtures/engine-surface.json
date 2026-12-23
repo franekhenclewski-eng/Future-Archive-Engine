@@ -561,7 +561,7 @@
       }
     },
     "deformation": {
-      "contract": "2.1.0",
+      "contract": "2.2.0",
       "entries": {
         "src/engines/deformation/index.ts": [
           "BODY_PARTS",
@@ -653,6 +653,7 @@
           "MEASURED_RANGE_SLACK",
           "MeshTopology",
           "OutputContactFrame",
+          "PATH_ENVELOPE",
           "POSE_SPACE_ID",
           "POSE_SPACE_SCHEMA",
           "POSE_SPACE_VERSION",
@@ -692,6 +693,7 @@
           "TensionRelaxResult",
           "TrackDeformation",
           "TrackDeformer",
+          "TrackKey",
           "TrackOptions",
           "TrackReport",
           "TrackStep",

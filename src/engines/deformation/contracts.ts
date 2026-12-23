@@ -36,12 +36,12 @@ export const CorrectiveSpecSchema = z.object({
 export type CorrectiveSpec = z.infer<typeof CorrectiveSpecSchema>;
 
 /**
- * How the correction behaves in time on a track (temporal-blend.ts): 'per-pose' solves it afresh at every instant,
- * 'key-blend' (opt-in) solves it at whole frames and blends those. A single pose (`deformPose`) is the same under both.
- * The blend is not the default: on a whole motion track it did not meet the rule written for it (docs/deformation/TEMPORAL.md
- * §11.2).
+ * How the correction behaves in time on a track (temporal-blend.ts): 'per-pose' solves it afresh at every instant;
+ * 'path-envelope' (opt-in) solves it at whole frames and lets it change by no more than a share of the skin's own motion
+ * in a step; 'key-blend' (opt-in) solves it at whole frames and blends those, and did not meet the rule written for a
+ * mode over time (docs/deformation/TEMPORAL.md §11.2). A single pose (`deformPose`) is the same under all of them.
  */
-export const TEMPORAL_MODES = ['per-pose', 'key-blend'] as const;
+export const TEMPORAL_MODES = ['per-pose', 'key-blend', 'path-envelope'] as const;
 
 export const DeformationConfigSchema = z.object({
   /** skinning the correctives were made for and run on; 'dual-quaternion' is within 0.023 mm of Blender's "preserve volume" */

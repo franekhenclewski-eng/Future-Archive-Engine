@@ -101,14 +101,14 @@ describe('skin-contact 2.1.0: 2.0.0 with the head pinned', () => {
 
   it('adding the experimental versions (2.1.0, 4.1.0) changes no existing configuration fingerprint', () => {
     // The additions are new corrective versions with fingerprints of their own; the engine and skinning versions are
-    // hashed into every configuration fingerprint. Values of engine 0.6.0 with skinning 2.0.0 and the default of ADR-051.
-    // This code gives the values of engine 0.5.0 for `s40` and `none` (dad55e0e890b3962dd6965c8, caa12cc1ef0a9ad42dd79e98)
-    // while the manifest says 0.5.0: only the default stack changed.
+    // hashed into every configuration fingerprint. Values of engine 0.7.0 with skinning 2.0.0 and the default of ADR-052.
+    // This code gives the values of engine 0.6.0 for `s40` and `none` (96cf7fc2099bdfc00beafcdf, 20525582c41d863d2064eaa4)
+    // while the manifest says 0.6.0: only the default stack changed.
     expect({
       default: configFingerprint(deformationConfig({})),
       s40: configFingerprint(deformationConfig({ correctives: [{ id: 'skin-contact', version: '4.0.0' }] })),
       none: configFingerprint(deformationConfig({ correctives: [] })),
-    }).toEqual({ default: '89215d6234963de8d64e0451', s40: '96cf7fc2099bdfc00beafcdf', none: '20525582c41d863d2064eaa4' });
+    }).toEqual({ default: 'a2fc30e2f5607ff07cc5fe78', s40: '2159ab750ab7977828e85e11', none: '95f4c955b73d7ea760782ca5' });
     expect(configFingerprint(contact('2.1.0'))).not.toBe(configFingerprint(contact('2.0.0')));
   });
 

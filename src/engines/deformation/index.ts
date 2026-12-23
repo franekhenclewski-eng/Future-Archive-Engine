@@ -127,8 +127,8 @@ export {
 export { bodyFromExport, modelFingerprints, runDeformation, runFingerprint, type DeformationRun } from './run.js';
 /** Benchmarks and measurements run by the CLI (src/cli/deformation.ts); not used by any production path. */
 export { benchSkinning, interpolatePose, jointBench, jointBenchStacks, jumpProbe, perfScaling, psdExperiment, seededRandom, subdivideBody, temporalSequence, trainingGrid } from './experiments.js';
-/** The correction as a function of time: what a consumer that deforms a moving body calls (Part VI, ADR-051). */
-export { TEMPORAL_BLEND_VERSION, blendFrames, trackDeformer, type PoseTrack, type TrackDeformation, type TrackDeformer } from './temporal-blend.js';
+/** The correction as a function of time: what a consumer that deforms a moving body calls (Part VI, ADR-051 and ADR-052). */
+export { PATH_ENVELOPE, TEMPORAL_BLEND_VERSION, blendFrames, trackDeformer, type PoseTrack, type TrackDeformation, type TrackDeformer, type TrackKey } from './temporal-blend.js';
 export { contactDepth, windingAt, type ContactDepth } from './contact-depth.js';
 /** Temporal probes (Part V, H1): track continuity, bisection, sub-step path and gain; read-only measurements. */
 export {

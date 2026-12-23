@@ -418,11 +418,14 @@ export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
 };
 
 /**
- * The default corrective stack (engine 0.6.0, ADR-051), in the versions without yes-or-no decisions:
+ * The default corrective stack (engine 0.6.0, ADR-051; stage 2 as in engine 0.7.0, ADR-052), in the versions without
+ * yes-or-no decisions:
  *
  * 1. `tension-relax` 2.0.0 at the hips and lower spine (its own default) and at the shoulder;
  * 2. `tension-relax` 2.0.0 at the base of the thumb, where the skinning alone presses the skin of the hand into itself.
- *    Three iterations: with the usual 120 one of the sixteen bodies fails its `walk` pairs (403, limit 401);
+ *    Three iterations: with the usual 120 one of the sixteen bodies fails its `walk` pairs (403, limit 401). Stretched
+ *    skin only: in a held grip the ball of the thumb is squeezed, and evening that out pushed it into the skin beside it
+ *    (264 pairs inside the hands of e2e-02 instead of 257; 255 without);
  * 3. `joint-volume` 1.1.0 at the shoulder, on skin that stage 1 has evened out: without stage 1 any gain folds a face on
  *    one of the bodies. The gain is the largest in steps of 0.05 with which no C10 check that passed before fails;
  * 4. `skin-contact` 2.1.0.
@@ -430,12 +433,12 @@ export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
  * No stage moves a vertex of the head (neck, head, jaw, eyes, face).
  *
  * On a track the stack is solved for every pose on its own, and the contact stage then moves deep sliding contact up to
- * about 35 times faster than the skin (docs/deformation/TEMPORAL.md §9.1). `temporal: 'key-blend'` (temporal-blend.ts) is
- * the opt-in remedy; it is not the default because it missed the rule of §11.1.
+ * about 35 times faster than the skin (docs/deformation/TEMPORAL.md §9.1). `temporal: 'path-envelope'`
+ * (temporal-blend.ts) is the opt-in remedy.
  */
 export const DEFAULT_CORRECTIVES: CorrectiveSpec[] = [
   { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: { bones: [...DEFAULT_TENSION_RELAX2.bones, 'clavicle', 'shoulder01', 'upperarm01'] } },
-  { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: { bones: ['finger1-1', 'finger1-2', 'metacarpal1'], iterations: 3 } },
+  { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: { bones: ['finger1-1', 'finger1-2', 'metacarpal1'], iterations: 3, strain: 'stretch' } },
   { id: JOINT_VOLUME_ID, version: JOINT_VOLUME11_VERSION, enabled: true, options: { joints: ['shoulder'], gain: 0.4 } },
   { id: CONTACT_ID, version: CONTACT21_VERSION, enabled: true, options: {} },
 ];
