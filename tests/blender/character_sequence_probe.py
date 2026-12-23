@@ -28,9 +28,11 @@ modifiers) in topologyChanges.
 
 Carried or not (probe 2.0.0, CF11): the bone step is read at the bones' heads and tails, and a part beyond the last bone
 point (a sole, a knee guard) turns on a longer lever than any of them, so a large step alone does not say that a part
-left its bones. For every drawn vertex the probe therefore also computes the step its own bones would give it rigidly
-(carried_steps: the largest over the bones that carry it, from its rest position), and names per frame the largest step
-of a vertex that moved further than that (strayStep: 0 when every vertex was carried). The parts of a hinge that
+left its bones. For every drawn vertex the probe therefore also computes the step that the one bone it belongs to would
+give it alone, as a rigid part of that bone (carried_steps, from its rest position), and names per frame the largest step
+of a vertex that moved further than that (strayStep: 0 when every vertex was carried). The bone it belongs to is the one
+with most of its weight, if that is the bone nearest to it at rest or one joined to it, else the nearest: a weight on a
+wrong bone, small or large, moves the vertex away from its bone and does not excuse it. The parts of a hinge that
 secondary.py swings are carried by a pendulum, not by bones alone: they are measured by the hinge's angle step against
 the bone (swingDeg) and its limit, the largest step a swing of secondary.MAX_DEG at secondary.FREQ_HZ makes in a frame.
 
@@ -55,10 +57,10 @@ import render_contract as rc  # noqa: E402
 
 # 1.1.0: measures what a render draws (render-visible meshes, curves and text, at the render's subdivision levels);
 # 1.0.0 measured every mesh below the rig at the viewport's levels, including the render-hidden body. 2.0.0: the step the
-# own bones of a vertex give it (carried, stray), the swing of hinged parts, and the bone of the largest bone step
+# bone of a vertex gives it (carried, stray), the swing of hinged parts, and the bone of the largest bone step
 PROBE_VERSION = '2.0.0'
-# a vertex is carried when its step is at most this many times the largest rigid step of its own bones: thickness, bevel
-# and subdivision follow the armature, so an evaluated vertex is an average of carried ones, not one of them
+# a vertex is carried when its step is at most this many times the rigid step of its bone: thickness, bevel and subdivision
+# follow the armature, so an evaluated vertex is an average of carried ones, not one of them
 CARRY_TOLERANCE = 1.02
 CARRY_FLOOR = 1e-5  # metres: float32 vertex positions a few metres from the origin
 
@@ -163,52 +165,78 @@ def bone_worlds(rig, deps):
     return rm @ np.array([np.array(pb.matrix) for pb in re.pose.bones], dtype=np.float64)
 
 
+def nearest_bones(rest, segments):
+    """Index of the bone segment nearest to each rest position. segments: m x 2 x 3 (head, tail)."""
+    head, along = segments[:, 0], segments[:, 1] - segments[:, 0]
+    out = np.empty(len(rest), dtype=np.int32)
+    for i in range(0, len(rest), 8192):
+        d = rest[i:i + 8192, None, :] - head
+        u = np.clip((d * along).sum(axis=2) / np.maximum((along * along).sum(axis=1), 1e-12), 0, 1)
+        out[i:i + 8192] = np.argmin(np.linalg.norm(d - u[:, :, None] * along, axis=2), axis=1)
+    return out
+
+
 def carriers(rig, objs):
-    """What carries each drawn object, read once in the rest pose: [(bones, rest)] with bones an n x k array of bone
-    indices (the vertex groups with a weight; padded by repeating the first) and rest the n x 3 rest positions in the
-    world, for the parts its armature deforms and the parts parented to a bone. None for a swinging part, which has its
-    own limit (swingDeg); no bones (0 columns) for a part that no bone carries: any step of it counts as stray."""
+    """What carries each drawn object, read once in the rest pose: [(bone, rest)] with bone the index of the bone each
+    vertex belongs to and rest the n x 3 rest positions in the world, for the parts its armature deforms and the parts
+    parented to a bone. The bone of a deformed vertex is the one with most of its weight when that is the nearest to it (of
+    the bones that carry any of the character's skin or clothes) or a parent or child of the nearest; otherwise the
+    nearest, whatever its weights say. None for a swinging part, which has its own limit (swingDeg); bone None for a part
+    that no bone carries: any step of it counts as stray."""
     index = {b.name: i for i, b in enumerate(rig.pose.bones)}
     before = rig.data.pose_position
     rig.data.pose_position = 'REST'
     bpy.context.view_layer.update()
     deps = bpy.context.evaluated_depsgraph_get()
     rest_bones = bone_worlds(rig, deps)
-    out = []
+    rm = np.array(rig.evaluated_get(deps).matrix_world, dtype=np.float64)
+    ends = np.array([[tuple(b.bone.head_local), tuple(b.bone.tail_local)] for b in rig.pose.bones], dtype=np.float64) @ rm[:3, :3].T + rm[:3, 3]
+    joined = np.eye(len(index), dtype=bool)
+    for b in rig.pose.bones:
+        if b.parent:
+            joined[index[b.name], index[b.parent.name]] = joined[index[b.parent.name], index[b.name]] = True
+    out, weighted, used = [], {}, set()
     for o in objs:
+        if hinge_of(o, rig):
+            out.append(None)
+            continue
         oe = o.evaluated_get(deps)
         me = oe.to_mesh(preserve_all_data_layers=True, depsgraph=deps)
         co = np.empty(len(me.vertices) * 3, dtype=np.float32)
         me.vertices.foreach_get('co', co)
         m = np.array(oe.matrix_world, dtype=np.float64)
         rest = co.astype(np.float64).reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
-        bones = None if hinge_of(o, rig) else np.empty((len(rest), 0), dtype=np.int32)
-        if bones is not None:
-            if o.type == 'MESH' and any(x.type == 'ARMATURE' and x.object == rig for x in o.modifiers):
-                names = [index.get(g.name) for g in o.vertex_groups]
-                own = [[names[g.group] for g in v.groups if g.weight > 0 and names[g.group] is not None] for v in me.vertices]
-                k = max((len(x) for x in own), default=0)
-                if k and all(own):
-                    bones = np.array([x + [x[0]] * (k - len(x)) for x in own], dtype=np.int32)
-            elif o.parent == rig and o.parent_type == 'BONE':
-                bones = np.full((len(rest), 1), index[o.parent_bone], dtype=np.int32)
+        bone = None
+        if o.type == 'MESH' and any(x.type == 'ARMATURE' and x.object == rig for x in o.modifiers):
+            names = [index.get(g.name) for g in o.vertex_groups]
+            most = []
+            for v in me.vertices:
+                weights = [(g.weight, names[g.group]) for g in v.groups if g.weight > 0 and names[g.group] is not None]
+                used.update(b for _, b in weights)
+                most.append(max(weights, default=(0, -1))[1])
+            if most and min(most) >= 0:
+                weighted[len(out)] = np.array(most, dtype=np.int32)
+        elif o.parent == rig and o.parent_type == 'BONE':
+            bone = np.full(len(rest), index[o.parent_bone], dtype=np.int32)
         oe.to_mesh_clear()
-        out.append(None if bones is None else (bones, rest))
+        out.append((bone, rest))
+    used = np.array(sorted(used), dtype=np.int32)
+    for i, most in weighted.items():
+        near = used[nearest_bones(out[i][1], ends[used])]
+        out[i] = (np.where(joined[most, near], most, near), out[i][1])
     rig.data.pose_position = before
     bpy.context.view_layer.update()
     return out, np.linalg.inv(rest_bones)
 
 
 def carried_steps(carrier, prev, now):
-    """Per vertex, the largest step one of its own bones gives it as a rigid part of that bone. prev, now: the bones'
-    world matrices times their inverse rest matrices (n_bones x 4 x 4) at the two frames."""
-    bones, rest = carrier
-    delta = (now - prev)[:, :3, :]  # the step of a point fixed to the bone is linear in its rest position
-    best = np.zeros(len(rest))
-    for k in range(bones.shape[1]):
-        d = delta[bones[:, k]]
-        best = np.maximum(best, np.linalg.norm(np.einsum('nij,nj->ni', d[:, :, :3], rest) + d[:, :, 3], axis=1))
-    return best
+    """Per vertex, the step its bone gives it as a rigid part of that bone. prev, now: the bones' world matrices times their
+    inverse rest matrices (n_bones x 4 x 4) at the two frames."""
+    bone, rest = carrier
+    if bone is None:
+        return np.zeros(len(rest))
+    d = (now - prev)[bone, :3, :]  # the step of a point fixed to the bone is linear in its rest position
+    return np.linalg.norm(np.einsum('nij,nj->ni', d[:, :, :3], rest) + d[:, :, 3], axis=1)
 
 
 def hinge_turns(rig, objs, deps):

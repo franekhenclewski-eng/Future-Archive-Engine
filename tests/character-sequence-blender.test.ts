@@ -81,22 +81,22 @@ describe('character sequence probe: the pre-registered rule', () => {
     expect(v.characters[0].reason).toMatch(/frame 3: aSuit vertex 4242 moved 12.1 mm/);
   });
 
-  it('a vertex on a long lever passes when its own bones carry it, a stretched one fails even when a carried one moves further (CF11)', () => {
+  it('a vertex on a long lever passes when its bone carries it, a stretched one fails even when a carried one moves further (CF11)', () => {
     // frame 2: a sole vertex moves 1.5 times the largest bone step, as its bone turns it
     const lever = { vertexStep: [0.01, 0.015, 0.01, 0.01], vertexAt: Array(4).fill(['aSole', 11]) as Array<[string, number]> };
-    // a report that does not say what the bones carry (probe 1.x): the step counts
+    // a report that does not say what its bone gives a vertex (probe 1.x): the step counts
     expect(sequenceVerdict(report(5, [character(5, {}, lever)])).status).toBe('FAIL');
     const carried = { ...lever, vertexCarried: [0.01, 0.015, 0.01, 0.01], strayStep: [0, 0, 0, 0], strayAt: Array(4).fill(null), strayCarried: Array(4).fill(null) };
     const v = sequenceVerdict(report(5, [character(5, {}, carried)]));
     expect(v.status).toBe('PASS');
     expect(v.characters[0]).toMatchObject({ largestFactor: 1.5, rigidFactor: 1.2, violations: [] });
-    expect(v.characters[0].reason).toMatch(/largest factor 1.5 over the helmet's 1.2, on vertices their own bones carry/);
-    // in the same frame a suit vertex moves 13 mm where its bones give it 9 mm: hidden behind the sole's larger step
+    expect(v.characters[0].reason).toMatch(/largest factor 1.5 over the helmet's 1.2, on vertices that their bone carries/);
+    // in the same frame a suit vertex moves 13 mm where its bone gives it 9 mm: hidden behind the sole's larger step
     const stretched = { ...carried, strayStep: [0, 0.013, 0, 0], strayAt: [null, ['aSuit', 42], null, null] as Array<[string, number] | null>, strayCarried: [null, 0.009, null, null] };
     const f = sequenceVerdict(report(5, [character(5, {}, stretched)]));
     expect(f.status).toBe('FAIL');
     expect(f.characters[0].violations).toEqual([{ frame: 2, vertexStepMm: 13, boneStepMm: 10, factor: 1.3, object: 'aSuit', vertex: 42, carriedMm: 9 }]);
-    expect(f.characters[0].reason).toMatch(/aSuit vertex 42 moved 13 mm against a bone step of 10 mm \(its own bones carry it 9 mm\)/);
+    expect(f.characters[0].reason).toMatch(/aSuit vertex 42 moved 13 mm against a bone step of 10 mm \(its bone carries it 9 mm\)/);
     // a stray step within the helmet's factor is within the rule, as it always was
     expect(sequenceVerdict(report(5, [character(5, {}, { ...stretched, strayStep: [0, 0.012, 0, 0] })])).status).toBe('PASS');
   });
@@ -193,10 +193,11 @@ describe.skipIf(!blender)('character sequence probe: what it measures, on the pr
       'the_digest_follows_the_curve_and_the_text',
       'a_long_lever_is_carried',
       'a_stretched_vertex_strays',
+      'a_weight_on_a_wrong_bone_strays',
       'a_swinging_part_is_measured_by_its_hinge',
     ])
       expect(out, out.slice(-3000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
-    expect(out).toContain('FAE_PROBE_SELFTEST OK 6/6');
+    expect(out).toContain('FAE_PROBE_SELFTEST OK 7/7');
     expect(r.status).toBe(0);
   }, 120_000);
 });

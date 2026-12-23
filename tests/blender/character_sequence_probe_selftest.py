@@ -10,7 +10,7 @@ armature and hidden from the render (the MakeHuman body under the suit), a suit 
 Subdivision Surface at viewport level 0 and render level 1, a hose (a bevelled curve) and a marking (text) rigidly
 parented to a bone, and a mesh that belongs to no character. For the steps, the bone turns between two frames, with a
 guard far beyond its tail (a longer lever than any bone point), a suit whose shape key pulls one corner away from the
-bone, and a pouch under a hinge that turns on its own (secondary.hinge_parts).
+bone, a pouch under a hinge that turns on its own (secondary.hinge_parts), and a suit with weights on a wrong bone.
 """
 import math
 import os
@@ -189,6 +189,56 @@ def a_stretched_vertex_strays():
     # the guard still makes the largest step of all: a rule that looked at that vertex alone would miss the suit
     assert s['vertexAt'][0] == 'Guard' and s['vertexStep'] > s['strayStep'], s
     return f"suit {s['strayStep'] * 1000:.1f} mm, its bone gives {s['strayCarried'] * 1000:.1f} mm"
+
+
+def misweighted(weight):
+    """Three bones in a chain, of which the last turns 10 degrees; a small suit beside the first one has `weight` of its
+    skin weight on the last. The statistics of the step between the two frames."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    arm = bpy.data.armatures.new('RigData')
+    rig = bpy.data.objects.new('Rig', arm)
+    bpy.context.scene.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    last = None
+    for i, name in enumerate('abc'):
+        b = arm.edit_bones.new(name)
+        b.head, b.tail, b.parent = (0, 0, i), (0, 0, i + 1), last
+        last = b
+    bpy.ops.object.mode_set(mode='OBJECT')
+    suit = cube('Suit')
+    suit.location = (0, 0, 0.5)
+    suit.parent = rig
+    for name, w in (('a', 1 - weight), ('c', weight)):
+        if w > 0:
+            suit.vertex_groups.new(name=name).add(list(range(8)), w, 'REPLACE')
+    suit.modifiers.new('Armature', 'ARMATURE').object = rig
+    boot = cube('Boot')  # rightly on the first bone, so that it is one of those that carry clothes
+    boot.parent = rig
+    boot.location = (0, 0, 0.2)
+    boot.vertex_groups.new(name='a').add(list(range(8)), 1.0, 'REPLACE')
+    boot.modifiers.new('Armature', 'ARMATURE').object = rig
+    pb = rig.pose.bones['c']
+    pb.rotation_mode = 'XYZ'
+    for f, deg in ((1, 0), (2, 10)):
+        pb.rotation_euler = (math.radians(deg), 0, 0)
+        pb.keyframe_insert('rotation_euler', frame=f)
+    bpy.context.scene.frame_set(1)
+    stats = {'c': probe.new_stats()}
+    probe.pass_in_order([('c', rig)], [0, 1], stats)
+    return {k: v[0] if v else None for k, v in stats['c'].items()}
+
+
+@test
+def a_weight_on_a_wrong_bone_strays():
+    out = []
+    for weight in (0.4, 0.6, 1.0):
+        s = misweighted(weight)
+        # the suit follows a bone it does not lie at, by less than that bone turns it: the bone it lies at stands still
+        assert s['strayAt'] is not None and s['strayAt'][0] == 'Suit', (weight, s)
+        assert s['strayStep'] > 0.09 and s['strayCarried'] < 1e-6, (weight, s)
+        out.append(f"{weight:.0%}: {s['strayStep'] * 1000:.1f} mm")
+    return ', '.join(out)
 
 
 @test

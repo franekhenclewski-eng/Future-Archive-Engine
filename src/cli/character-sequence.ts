@@ -54,10 +54,11 @@ export interface ProbeCharacter {
     rootStep: number[];
     helmetStep: number[];
     /**
-     * Probe 2.0.0: the step the vertex of `vertexStep` would make as a rigid part of its own bones; the largest step of a
-     * vertex that moved further than its own bones carry it (0: every vertex was carried), with the vertex and what its
-     * bones gave it; the largest turn of a swinging part's hinge against its bone (degrees; belt pouches, secondary.py);
-     * and the bone point of `boneStep`. Absent in older reports: then every step counts as not carried.
+     * Probe 2.0.0: the step the vertex of `vertexStep` would make as a rigid part of the one bone it belongs to (the bone
+     * with most of its weight, if the vertex lies at it or at a joined one, else the nearest); the largest step of a vertex
+     * that moved further than its bone carries it (0: every vertex was carried), with the vertex and what its bone gave it;
+     * the largest turn of a swinging part's hinge against its bone (degrees; belt pouches, secondary.py); and the bone point
+     * of `boneStep`. Absent in older reports: then every step counts as not carried.
      */
     vertexCarried?: Array<number | null>;
     strayStep?: number[];
@@ -119,10 +120,11 @@ const mm = (m: number): number => Math.round(m * 1e6) / 1000;
  * The pre-registered rule (docs/production/CHARACTER_CARRYOVER.md): PASS when the three passes agree bit for bit at
  * every frame and no adjacent-frame vertex step is larger than the largest bone step of that frame by a factor above
  * the one measured on a rigid part of the same character (its helmet: the largest helmet step / bone step of the
- * shot), unless the vertex was carried: it moved no further than its own bones give it as a rigid part (CF11: bone steps
- * are read at heads and tails, and a sole or a knee guard beyond the last of them turns on a longer lever than the
- * helmet). A part that swings on a hinge (a belt pouch, secondary.py) is not carried by bones alone: its hinge may turn
- * by at most what a swing of its amplitude at its natural frequency turns in a frame (CF10).
+ * shot), unless the vertex was carried: it moved no further than the one bone it belongs to gives it as a rigid part (CF11:
+ * bone steps are read at heads and tails, and a sole or a knee guard beyond the last of them turns on a longer lever than
+ * the helmet; a weight on a bone the vertex does not lie at never excuses a step). A part that swings on a hinge (a belt
+ * pouch, secondary.py) is not carried by bones alone: its hinge may turn by at most what a swing of its amplitude at its
+ * natural frequency turns in a frame (CF10).
  *
  * Frames whose bones are at rest (bone step below STILL_STEP_M) need a vertex step below it too. A failure names the
  * frame and the vertex; nothing is smoothed. An object whose evaluated vertex count changes between two frames has no
@@ -221,7 +223,7 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
       return {
         ...base,
         status: 'FAIL',
-        reason: `${violations.length} step(s) over the rule; first at frame ${v.frame}: ${v.object} vertex ${v.vertex} moved ${v.vertexStepMm} mm against a bone step of ${v.boneStepMm} mm${v.carriedMm === undefined ? '' : ` (its own bones carry it ${v.carriedMm} mm)`}`,
+        reason: `${violations.length} step(s) over the rule; first at frame ${v.frame}: ${v.object} vertex ${v.vertex} moved ${v.vertexStepMm} mm against a bone step of ${v.boneStepMm} mm${v.carriedMm === undefined ? '' : ` (its bone carries it ${v.carriedMm} mm)`}`,
       };
     }
     if (swingViolations.length)
@@ -231,7 +233,7 @@ export function sequenceVerdict(report: ProbeReport): SequenceVerdict {
         reason: `a swinging part turns ${swingViolations[0].deg}° at frame ${swingViolations[0].frame}, more than its swing can in a frame (${deg(swingLimit)}°); ${swingViolations.length} frame(s)`,
       };
     if (rigid === null) return { ...base, status: 'NOT TESTED', reason: 'identical in all three passes; no rigid helmet part to measure the step rule against' };
-    const within = largestFactor <= rigid ? `within the helmet's ${base.rigidFactor}` : `over the helmet's ${base.rigidFactor}, on vertices their own bones carry`;
+    const within = largestFactor <= rigid ? `within the helmet's ${base.rigidFactor}` : `over the helmet's ${base.rigidFactor}, on vertices that their bone carries`;
     return { ...base, status: 'PASS', reason: `identical in all three passes; largest factor ${base.largestFactor} ${within}` };
   });
   const status = characters.some((c) => c.status === 'FAIL') ? 'FAIL' : characters.length && characters.every((c) => c.status === 'PASS') ? 'PASS' : 'NOT TESTED';
