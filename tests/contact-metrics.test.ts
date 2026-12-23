@@ -350,7 +350,7 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
     const r = measureOwn(samples(10));
     const s = summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'qc/foot-contact/S01.json' });
     expect(s).toEqual({
-      version: '2.4.0',
+      version: '2.5.0',
       backend: 'cycles',
       locomotion: '2.0.0',
       pass: true,
