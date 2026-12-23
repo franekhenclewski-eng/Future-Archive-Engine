@@ -229,6 +229,29 @@ export const PLAN_WALK: PlanWalkParams = {
   scuffBelow: 0.15,
 };
 
+/**
+ * Steps (gait/flight.ts): one print per tread. Going up its tip is `tipGap` before the next riser, going down its heel is
+ * `heelGap` in front of the riser behind it, as far as the whole foot is kept from a riser before and after the steps. Speed
+ * and landing are design values, chosen so that knee bend, pelvis drop and swing height stay inside the walk's own limits
+ * for boots of 285 to 343 mm on treads of 0.27 to 0.3 m: one tread takes `treadTime`, the foot lands flat going up and on
+ * its ball, the heel `landing` degrees up, going down.
+ */
+export const PLAN_STEPS = {
+  tipGap: 0.015,
+  heelGap: 0.012,
+  treadTime: 0.58,
+  landing: 12,
+  /** the highest riser (m), the largest angle (degrees) between the walk and the way up, the least share of a sole on its tread */
+  maxRiser: 0.2,
+  maxSkew: 15,
+  minShare: 0.6,
+  /** a print before or after the steps may be further from them than its nearest place, up to a step this many times the longest of the flight */
+  reach: 1.25,
+  /** the body rises over the step after a foot landed on a higher tread, and goes down before one lands on a lower tread (steps from its heel strike) */
+  rise: [0, 1],
+  fall: [-0.75, 0.25],
+} as const;
+
 /** Froude number of speed v for leg length L. */
 export function froude(v: number, L: number): number {
   return (v * v) / (G * L);

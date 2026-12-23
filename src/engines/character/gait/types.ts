@@ -186,8 +186,17 @@ export interface Stance {
   reason?: ReasonCode;
   /** index of this side's next stance (the swing after `to` lands there), null when the foot never lifts again */
   next: number | null;
-  /** swing into this stance: clearance (m), raised as far as the floor under the swing needs, and the highest floor under it (m) */
-  swing?: { clearance: number; floorMax: number };
+  /**
+   * A foot on a tread (flight.ts): which of its points have the tread under them. The others hang over its edge: they are no
+   * contact points. Absent: the whole sole is on the floor.
+   */
+  support?: Record<ContactPoint, boolean>;
+  /**
+   * Swing into this stance: clearance (m), raised as far as the floor under the swing needs, and the highest floor under it
+   * (m). To another level it also has its own timing over the ground: the foot is at rest there until the share `xzFrom` of
+   * the swing, and from the share `xzTo` on (absent: 0 and 1).
+   */
+  swing?: { clearance: number; floorMax: number; xzFrom?: number; xzTo?: number };
   /** heel raised about the MTP line while planted (a crouch, or a kneel on the toes): foot.ts poses it, so both renderers draw it */
   raise?: HeelRaise[];
 }
@@ -210,6 +219,8 @@ export interface ContactWindow {
   /** every listed point must hold (the 'all' rule) */
   active: ContactPoint[];
   footprint: Footprint | null;
+  /** part of the sole hangs over the edge of the tread it stands on (Stance.support): what does has nothing to hold it */
+  onTread?: true;
   reason?: ReasonCode;
 }
 
@@ -281,6 +292,13 @@ export interface PlannedSit {
   to: [number, number];
 }
 
+/** A change of the root's height during a walk: `dy` m from t0 to t1. */
+export interface Climb {
+  t0: number;
+  t1: number;
+  dy: number;
+}
+
 export interface PlannedWalk {
   start: number;
   tGo: number;
@@ -303,8 +321,10 @@ export interface PlannedWalk {
   /** authored (legacy) polyline length and speed */
   legacyLength: number;
   speed: number;
-  /** root height on the walk's level */
+  /** root height on the walk's level, or, with `climb`, on the one it starts from */
   y: number;
+  /** the changes of the root's height on the way over steps, in time order; absent on a walk on one level */
+  climb?: Climb[];
   /** first lift, cadence scale of the step fit, number of footprints */
   tLift: number;
   cadenceScale: number;

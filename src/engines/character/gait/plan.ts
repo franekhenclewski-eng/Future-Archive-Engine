@@ -6,7 +6,8 @@
 import { issuePostures } from './acting.js';
 import { DEG, GRID_DT, gridAt, gridCount, r6, unwrapNear } from './frame.js';
 import { placeFeet } from './floor.js';
-import { footPoseAt, isStandKind, type FootContext } from './foot.js';
+import { climbAt } from './flight.js';
+import { footPoseAt, heldBy, isStandKind, type FootContext } from './foot.js';
 import { HIP_TWIST_MAX, hipTwist } from './heading.js';
 import { froudeSpeedLimit, PLAN_WALK, SIT_LEAN } from './params.js';
 import { pathAt } from './path.js';
@@ -189,12 +190,12 @@ export function rootAt(plan: CharacterPlan, t: number): RootState {
       break;
     }
     if (t < w.tArrive) {
-      position = pathAt(w.path, sAt(pr, t)).p;
+      position = climbAt(pathAt(w.path, sAt(pr, t)).p, w.climb, t);
       speed = vAt(pr, t);
       walking = true;
       break;
     }
-    position = pathAt(w.path, w.length).p;
+    position = climbAt(pathAt(w.path, w.length).p, w.climb, t);
   }
   return { position, heading: gridAt(plan.heading.t0, plan.heading.dt, plan.heading.v, t), walking, speed, cyclePhase: gridAt(plan.cycle.t0, plan.cycle.dt, plan.cycle.v, t) };
 }
@@ -249,18 +250,18 @@ export function contactSchedule(plan: CharacterPlan): ContactSchedule {
   };
   plan.stances.forEach((s, i) => {
     if (s.ff > s.hs) push({ side: s.side, t0: s.hs, t1: s.ff, stance: i, kind: 'HS-FF', active: ['heel'], footprint: s.footprint, ...(s.reason ? { reason: s.reason } : {}) });
-    const stand = isStandKind(s.kind);
-    const flat = (t0: number, t1: number) =>
-      push({ side: s.side, t0, t1, stance: i, kind: stand ? 'stand' : 'FF-HO', active: stand ? ['heel', 'ball', 'tip'] : ['heel', 'ball'], footprint: s.footprint });
+    const onTread = s.support ? { onTread: true as const } : {};
+    const flat = (t0: number, t1: number) => push({ side: s.side, t0, t1, stance: i, kind: isStandKind(s.kind) ? 'stand' : 'FF-HO', active: heldBy(s), footprint: s.footprint, ...onTread });
+    const onToes = heldBy(s, ['ball', 'tip']);
     // a raised heel is off the floor on purpose: the ball and the tip hold meanwhile
     let from = s.ff;
     for (const r of [...(s.raise ?? [])].sort((a, b) => a.t0 - b.t0)) {
       flat(from, r.t0);
-      push({ side: s.side, t0: r.t0, t1: Math.min(r.t3, s.to), stance: i, kind: 'stand', active: ['ball', 'tip'], footprint: s.footprint });
+      push({ side: s.side, t0: r.t0, t1: Math.min(r.t3, s.to), stance: i, kind: 'stand', active: onToes, footprint: s.footprint, ...onTread });
       from = r.t3;
     }
     flat(from, s.ho);
-    if (s.to > s.ho) push({ side: s.side, t0: s.ho, t1: s.to, stance: i, kind: 'HO-TO', active: ['ball', 'tip'], footprint: s.footprint });
+    if (s.to > s.ho) push({ side: s.side, t0: s.ho, t1: s.to, stance: i, kind: 'HO-TO', active: onToes, footprint: s.footprint, ...onTread });
     if (s.next !== null) {
       const nx = plan.stances[s.next];
       push({ side: s.side, t0: s.to, t1: nx.hs, stance: null, kind: 'swing', active: [], footprint: null, ...(nx.reason ? { reason: nx.reason } : {}) });

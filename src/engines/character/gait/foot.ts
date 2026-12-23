@@ -7,10 +7,12 @@
  * | HO→TO  | footprint · R(MTP line, −θ_TO·e)                  | β = θ_TO·e (planted)  | ball, tip      |
  * e = quintic smootherstep, so every boundary is C1 and the active points do not move within their window.
  * A stance with a raised heel (`raise`: a crouch, a kneel on the toes) is posed like HO→TO at the pitch of raiseAt, with
- * the ball and the tip active; a foot can also land raised and leave from there.
+ * the ball and the tip active; a foot can also land raised and leave from there. On a tread that is shorter than the sole
+ * (`support`) only the points that the tread holds are active.
  *
  * Swing (u ∈ [0, 1] from toe off to the next heel strike, q = quintic): horizontal lerp of the sole origin, pitch and yaw
- * lerp, toe released over the first half. Vertically the origin is lerped, a C1 soft-max correction (zero width at both
+ * lerp, toe released over the first half. To another level the horizontal lerp has its own time (`xzFrom` to `xzTo` of the
+ * swing, floor.ts): up, the foot rises before it goes over the step; down, it is over its place before it comes down to it. Vertically the origin is lerped, a C1 soft-max correction (zero width at both
  * ends) raises the path until every envelope point (foot and toe segments) is at or above the floor, and on top of that
  * the whole foot is lifted by the clearance bump 16u²(1−u)²: the clearance is the height of the lowest point of the
  * drawn foot, whatever its pitch. (A bump of the origin alone is used up by a raised heel, and the toe drags.)
@@ -41,6 +43,14 @@ const STAND_KINDS: ReadonlySet<Stance['kind']> = new Set(['stand', 'closing', 't
 
 /** Whether the flat window of a stance is a whole-sole standing window (heel, ball and tip) rather than a walking FF. */
 export const isStandKind = (k: Stance['kind']): boolean => STAND_KINDS.has(k);
+
+/** The points that hold while the whole sole is down: on a tread that does not hold the heel, the ball and the tip. Of any points, those that `st.support` has. */
+export function heldBy(st: Pick<Stance, 'kind' | 'support'>, points?: readonly ContactPoint[]): ContactPoint[] {
+  const flat: readonly ContactPoint[] = isStandKind(st.kind) ? ['heel', 'ball', 'tip'] : st.support?.heel === false ? ['ball', 'tip'] : ['heel', 'ball'];
+  return (points ?? flat).filter((p) => st.support?.[p] ?? true);
+}
+
+const pick = (planned: Record<ContactPoint, V3>, points: readonly ContactPoint[]): FootPose['planned'] => Object.fromEntries(points.map((p) => [p, planned[p]]));
 
 /** Heel raise (rad, ≥ 0) of a planted stance at t (types.ts HeelRaise). */
 export function raiseAt(st: Stance, t: number): number {
@@ -106,19 +116,24 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
       return { ...poseFrom({ origin: pivoted(st, g.heelPivot, theta), yaw: fp.yaw, theta, toe: 0 }, g), phase: 'HS', stance: i, contact: ['heel'], reason: st.reason, planned: { heel: planned.heel } };
     }
     const up = raiseAt(st, t);
+    const onToes = heldBy(st, ['ball', 'tip']);
     if (up > 0 && (t < st.ho || st.to <= st.ho))
       return {
         ...poseFrom({ origin: pivoted(st, g.mtp, -up), yaw: fp.yaw, theta: -up, toe: up }, g),
         phase: 'stand',
         stance: i,
-        contact: ['ball', 'tip'],
-        planned: { ball: planned.ball, tip: planned.tip },
+        contact: onToes,
+        planned: pick(planned, onToes),
       };
     if (t < st.ho || st.to <= st.ho) {
-      const stand = isStandKind(st.kind);
-      const contact: ContactPoint[] = stand ? ['heel', 'ball', 'tip'] : ['heel', 'ball'];
-      const pl: FootPose['planned'] = stand ? planned : { heel: planned.heel, ball: planned.ball };
-      return { ...poseFrom({ origin: [...fp.origin] as V3, yaw: fp.yaw, theta: 0, toe: 0 }, g), phase: stand ? 'stand' : 'FF', stance: i, contact, planned: pl };
+      const contact = heldBy(st);
+      return {
+        ...poseFrom({ origin: [...fp.origin] as V3, yaw: fp.yaw, theta: 0, toe: 0 }, g),
+        phase: isStandKind(st.kind) ? 'stand' : 'FF',
+        stance: i,
+        contact,
+        planned: pick(planned, contact),
+      };
     }
     const u = Math.min(1, (t - st.ho) / (st.to - st.ho));
     const theta = -pitch.toeOff[i] * smoother(u);
@@ -126,8 +141,8 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
       ...poseFrom({ origin: pivoted(st, g.mtp, theta), yaw: fp.yaw, theta, toe: -theta }, g),
       phase: 'HO',
       stance: i,
-      contact: ['ball', 'tip'],
-      planned: { ball: planned.ball, tip: planned.tip },
+      contact: onToes,
+      planned: pick(planned, onToes),
     };
   }
   // swing from st (toe off) to its next stance (heel strike)
@@ -146,7 +161,9 @@ export function footPoseAt(ctx: FootContext, side: Side, t: number): FootPose {
   const toe = thTO * (1 - smoother(Math.min(1, u / TOE_RELEASE))) + (up > 0 ? up * smoother((u - 1 + TOE_RELEASE) / TOE_RELEASE) : 0);
   const bump = 16 * u * u * (1 - u) * (1 - u);
   const clearance = nx.swing?.clearance ?? 0;
-  const origin: V3 = [lerp(oTO[0], oHS[0], q), lerp(oTO[1], oHS[1], q) + clearance * bump, lerp(oTO[2], oHS[2], q)];
+  const { xzFrom = 0, xzTo = 1 } = nx.swing ?? {};
+  const over = xzFrom > 0 || xzTo < 1 ? smoother((u - xzFrom) / (xzTo - xzFrom)) : q;
+  const origin: V3 = [lerp(oTO[0], oHS[0], over), lerp(oTO[1], oHS[1], q) + clearance * bump, lerp(oTO[2], oHS[2], over)];
   const floor = lerp(st.footprint.origin[1], nx.footprint.origin[1], q);
   const corr = softMax(0, floor + clearance * bump - envelopeLow(g, origin, theta, toe), 0.004 * bump);
   return { ...poseFrom({ origin: add3(origin, [0, corr, 0]), yaw, theta, toe }, g), phase: 'swing', stance: null, contact: [], reason: nx.reason, planned: {} };

@@ -3,13 +3,15 @@
  *
  * A corner of turning angle Δ ≤ 90° gets a fillet of radius r = stepLength(v′)/maxTurnWalking (the root turns at
  * most maxTurnWalking per step: ω_max = maxTurnWalking·cadence). When the tangent r·tan(Δ/2) exceeds half of an
- * adjacent segment, r shrinks to fit and the walk's cruise is capped so that the corner is still taken at ω_max
- * (`vCap`). Corners above 90° are corner stops, and so are those whose fillet could only be walked below minSpeed
- * (`cornerStops`; walks.ts splits the walk there). A walk with several speeds has a radius per corner, for the faster of
- * the speeds on its two sides.
+ * adjacent segment, or the room beside a flight of steps (flight.ts), r shrinks to fit and the walk goes round the corner so
+ * slowly that it is still taken at ω_max (`slow`; the straights keep their speed). A smaller fillet would let the straights
+ * be walked faster and still arrive later: the arc takes more than they save. Corners above 90° are corner stops, and so
+ * are those whose fillet could only be walked below minSpeed (`cornerStops`; walks.ts splits the walk there). A walk with
+ * several speeds has a radius per corner, for the faster of the speeds on its two sides.
  */
 import { DEG, headingTo, unwrapNear, wrap } from './frame.js';
 import { PLAN_WALK, type PlanWalkParams } from './params.js';
+import type { SpeedZone } from './profile.js';
 import type { PlannedPathPiece, V3 } from './types.js';
 
 const G = 9.81;
@@ -45,14 +47,15 @@ export function speedForStep(sl: number, L: number, gait: PlanWalkParams = PLAN_
 
 /**
  * Whether the walk stops at each interior vertex and turns on the spot: the corner is sharper than cornerStopAbove, or its
- * segments are so short that the largest fillet that fits (tangents up to half of each) is too tight for minSpeed.
+ * segments are so short that the largest fillet that fits (tangents up to half of each, and up to `room[i]` at the interior
+ * vertex i) is too tight for minSpeed.
  */
-export function cornerStops(points: readonly V3[], L: number, gait: PlanWalkParams = PLAN_WALK): boolean[] {
+export function cornerStops(points: readonly V3[], L: number, room: readonly number[] = [], gait: PlanWalkParams = PLAN_WALK): boolean[] {
   return cornerAngles(points).map((angle, i) => {
     if (Math.abs(angle) > gait.cornerStopAbove * DEG) return true;
     if (Math.abs(angle) < 1e-6) return false;
     const [a, p, b] = points.slice(i, i + 3);
-    const tangent = Math.min(Math.hypot(p[0] - a[0], p[2] - a[2]), Math.hypot(b[0] - p[0], b[2] - p[2])) / 2;
+    const tangent = Math.min(Math.hypot(p[0] - a[0], p[2] - a[2]) / 2, Math.hypot(b[0] - p[0], b[2] - p[2]) / 2, room[i] ?? Infinity);
     const radius = tangent / Math.tan(Math.abs(angle) / 2);
     return speedForStep(radius * gait.maxTurnWalking * DEG, L, gait) < gait.minSpeed;
   });
@@ -62,24 +65,27 @@ export interface PathPlan {
   pieces: PlannedPathPiece[];
   length: number;
   cornerCutMax: number;
-  /** largest cruise for which every fillet is taken at ≤ ω_max (Infinity without a shrunken fillet) */
-  vCap: number;
+  /** the arcs of the fillets that had to shrink, with the speed at which each is taken at ω_max */
+  slow: SpeedZone[];
   /** path length at each input point (at a fillet: its middle) */
   at: number[];
+  /** per segment between two input points: the path length at its straight part, less the distance from its first point */
+  offset: number[];
 }
 
 /**
- * Filleted path through `points` (all corners ≤ 90°) for fillet radius `radius`, or `radius(i)` at point i, where the walk
- * goes `ratio(i)` times its cruise speed; y is the walk's floor height.
+ * Filleted path through `points` (all corners ≤ 90°) for fillet radius `radius`, or `radius(i)` at point i; the tangents at
+ * the interior vertex i (points[i + 1]) are at most `room[i]` long. y is the walk's floor height at its start.
  */
-export function filletPath(points: readonly V3[], radius: number | ((i: number) => number), y: number, L: number, gait: PlanWalkParams = PLAN_WALK, ratio: (i: number) => number = () => 1): PathPlan {
+export function filletPath(points: readonly V3[], radius: number | ((i: number) => number), y: number, L: number, room: readonly number[] = [], gait: PlanWalkParams = PLAN_WALK): PathPlan {
   const pts = cleanPolyline(points);
   const pieces: PlannedPathPiece[] = [];
   let s = 0;
   let cornerCutMax = 0;
-  let vCap = Infinity;
+  const slow: SpeedZone[] = [];
   let cur: V3 = [pts[0][0], y, pts[0][2]];
   const at = [0];
+  const offset: number[] = [];
   const line = (to: V3) => {
     const len = Math.hypot(to[0] - cur[0], to[2] - cur[2]);
     if (len > 1e-9) pieces.push({ kind: 'line', s0: s, length: len, from: cur, to: [to[0], y, to[2]] });
@@ -93,6 +99,7 @@ export function filletPath(points: readonly V3[], radius: number | ((i: number) 
     const dIn = [(P[0] - pts[i - 1][0]) / segIn, (P[2] - pts[i - 1][2]) / segIn];
     const dOut = [(pts[i + 1][0] - P[0]) / segOut, (pts[i + 1][2] - P[2]) / segOut];
     const delta = Math.abs(wrap(Math.atan2(dOut[0], dOut[1]) - Math.atan2(dIn[0], dIn[1])));
+    offset.push(s - (cur[0] - pts[i - 1][0]) * dIn[0] - (cur[2] - pts[i - 1][2]) * dIn[1]);
     if (delta < 1e-6) {
       at.push(s + Math.hypot(P[0] - cur[0], P[2] - cur[2]));
       continue;
@@ -100,12 +107,10 @@ export function filletPath(points: readonly V3[], radius: number | ((i: number) 
     const tanHalf = Math.tan(delta / 2);
     // the tangent may use at most half of each adjacent segment (minus what the previous fillet used)
     const usedIn = Math.hypot(P[0] - cur[0], P[2] - cur[2]);
-    const tMax = Math.min(usedIn, segIn / 2, segOut / 2);
+    const tMax = Math.min(usedIn, segIn / 2, segOut / 2, room[i - 1] ?? Infinity);
     let r = typeof radius === 'number' ? radius : radius(i);
-    if (r * tanHalf > tMax) {
-      r = tMax / tanHalf;
-      vCap = Math.min(vCap, speedForStep(r * gait.maxTurnWalking * DEG, L, gait) / ratio(i));
-    }
+    const shrunken = r * tanHalf > tMax;
+    if (shrunken) r = tMax / tanHalf;
     const T = r * tanHalf;
     const A: V3 = [P[0] - dIn[0] * T, y, P[2] - dIn[1] * T];
     const B: V3 = [P[0] + dOut[0] * T, y, P[2] + dOut[1] * T];
@@ -120,12 +125,16 @@ export function filletPath(points: readonly V3[], radius: number | ((i: number) 
     const len = r * Math.abs(sweep);
     pieces.push({ kind: 'arc', s0: s, length: len, center: C, radius: r, a0, sweep, y });
     at.push(s + len / 2);
+    if (shrunken) slow.push({ s0: s, s1: s + len, v: speedForStep(r * gait.maxTurnWalking * DEG, L, gait) });
     s += len;
     cur = B;
     cornerCutMax = Math.max(cornerCutMax, r * (1 / Math.cos(delta / 2) - 1));
   }
-  line(pts[pts.length - 1]);
-  return { pieces, length: s, cornerCutMax, vCap, at: [...at, s] };
+  const end = pts[pts.length - 1];
+  const before = pts[pts.length - 2];
+  if (before) offset.push(s - Math.hypot(end[0] - before[0], end[2] - before[2]) + Math.hypot(end[0] - cur[0], end[2] - cur[2]));
+  line(end);
+  return { pieces, length: s, cornerCutMax, slow, at: [...at, s], offset };
 }
 
 /** The ramp max(0, x) averaged over a Hann window of half-width w: its slope rises from 0 to 1 over [−w, w], smoothly. */
