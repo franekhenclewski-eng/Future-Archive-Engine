@@ -139,7 +139,10 @@ Status table. What matters when staging:
 - A walk comes to rest at path length / speed + 0.25 s, or at the action's `end`. `fae validate` warns when the walk is
   too short for its speed and arrives later.
 - Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
-  band). There is no run, and no walk on stairs or slopes.
+  band). There is no run, and no walk on stairs.
+- The dunes of `station-exterior` (outside the flat pad, 15 m around the station) carry a character, standing, walking,
+  turning or kneeling, up to 8° steep. Keep `at` and the path points at height 0 there: the ground is drawn from the
+  shot's seed, and the plan puts the feet and the body on it. The slope of the first 90 m is below 6°.
 - One walk can change its speed on the way, without a stop: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from
   point 1 of `path` on. The change is a ramp of 0.5 to 0.9 s around that point, so leave about 0.6 m on both sides. Two
   walks one after the other stop between them.
@@ -166,7 +169,7 @@ ARCHIVE 001–003). Name the grip whenever a shot may render in Cycles and the g
 
 **Ground height.** `fae validate` checks every character's `at` and walk path against the set's floor data
 (`render/library/floors.ts`): it reports a character inside a raised tier or platform, floating above the floor,
-outside the set, or walking through a level change, on stairs or on a slope. Put `at[1]` at the floor height of the
+outside the set, or walking through a level change or on stairs. Put `at[1]` at the floor height of the
 surface the character stands on (control centre tier B 0.35, tier C 0.7; observatory platform 0.6). It also warns
 "has a foot in the <object> of the set" when a planted or low foot is in a stool, desk, rack or crate of the set
 (`objects` of the same table): move the mark, never the furniture of a shared set. A leg or body against a desk top, the

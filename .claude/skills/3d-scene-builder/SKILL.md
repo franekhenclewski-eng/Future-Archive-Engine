@@ -31,6 +31,8 @@ vice versa.
      goes into `levels`, and every object that stands on the floor into `objects` with its outline and a plain name
      ("stool", "crate"): the validator then warns when a character is staged in it, and the story generator keeps clear.
      `tests/floor-parity.test.ts` compares both with the drawn set and names what is missing or misplaced.
+   - Open ground (dunes) is a pure height function in `library/terrain.ts`, `ground(seed)` of the set's floor entry. The
+     mesh is built from the same function, so a foot stands on the drawn triangles (`tests/open-ground.test.ts`).
 3. Drive animation through the control bus: `ctx.controls.define('lab.power', 1)` and read
    `ctx.controls.get(...)` inside `ctx.onUpdate((t) => …)`. Never use wall-clock time or `Math.random()` —
    use `t` and `ctx.rand`.

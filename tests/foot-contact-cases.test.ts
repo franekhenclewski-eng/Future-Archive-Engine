@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CASES, casesNamed, exported, main, refusals, specFor, subjectsOf, table, type Row } from '../src/cli/foot-contact.js';
 import { loadSpec } from '../src/pipeline/production.js';
+import { shotSeed } from '../src/core/math.js';
 import { floorAt } from '../src/engines/render/index.js';
 import { planShot, type ContactReport } from '../src/engines/character/index.js';
 
@@ -20,12 +21,17 @@ describe('foot-contact cases', () => {
     expect(refusals(spec)).toEqual([]);
     const { template } = spec.shots[0].environment;
     const [x, y, z] = c.place?.at ?? [0, 0, 0.6];
-    expect(floorAt(template, x, z).y).toBe(y);
+    const seed = shotSeed(spec.seed, 0);
+    const open = floorAt(template, x, z, seed).slope !== undefined;
+    expect(open ? 0 : floorAt(template, x, z).y).toBe(y);
     const plan = Object.values(planShot(spec, 0).plans)[0];
     // later arrivals and slow turns are warnings of the validator; a floor the set does not have is not
-    expect(plan.issues.filter((i) => ['off-floor', 'stairs', 'uneven-floor'].includes(i.code))).toEqual([]);
+    expect(plan.issues.filter((i) => ['off-floor', 'stairs', 'uneven-floor', 'steep'].includes(i.code))).toEqual([]);
     expect(plan.stances.length).toBeGreaterThan(0);
-    for (const s of plan.stances) expect(s.footprint.origin[1]).toBe(y);
+    for (const { footprint: f } of plan.stances) {
+      if (open) expect(Math.abs(f.origin[1] - floorAt(template, f.origin[0], f.origin[2], seed).y!)).toBeLessThan(2.5e-3);
+      else expect(f.origin[1]).toBe(y);
+    }
   });
 
   it('has raised floors at both heights of the control centre', () => {

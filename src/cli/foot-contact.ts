@@ -10,8 +10,8 @@
  * (src/engines/character/contact-metrics.ts; render/host/foot-contact.ts): stance drift ≤ 5 mm, penetration ≤ 2 mm,
  * stance lift ≤ 3 mm, IK contact error ≤ 5 mm, no discontinuity, no unexplained lock loss, sequential = fresh. Cases:
  * standing, walking, turning in place, reach leans, backward movement, interaction, held tablet, crouch, kneel, raised
- * floors, headings and transitions. A case whose spec the validator refuses is not measured: its plan would be one that
- * no film can have.
+ * floors, open ground, headings and transitions. A case whose spec the validator refuses is not measured: its plan
+ * would be one that no film can have.
  *
  * `--project` measures the shots with characters of a production or testbed as it is on disk instead of the cases.
  * `--models`: Three.js draws the cinematic identities from their shared model (built with Blender when missing).
@@ -47,7 +47,7 @@ type P3 = [number, number, number];
 interface Place {
   env: string;
   preset: string;
-  /** on the drawn floor of the set (floorAt) */
+  /** on the drawn floor of the set (floorAt); on open ground at its nominal height, 0 */
   at: P3;
 }
 
@@ -66,6 +66,8 @@ const LAB: Place = { env: 'lab-interior', preset: 'work', at: [0, 0, 0.6] };
 /** The raised floors of the control centre: tier B between two desk rows, and tier C behind the last one. */
 const TIER_B: Place = { env: 'control-center', preset: 'operations', at: [0, 0.35, -2.4] };
 const TIER_C: Place = { env: 'control-center', preset: 'operations', at: [0, 0.7, 2.8] };
+/** The dunes outside the station, at its anchor `ridge`. */
+const RIDGE: Place = { env: 'station-exterior', preset: 'night', at: [-4, 0, 12] };
 /** A point `d` m ahead of the character of `place` at height y above its floor, for heading h. */
 const ahead = (place: Place, h: number, d: number, y: number): P3 => [place.at[0] + Math.sin(h) * d, place.at[1] + y, place.at[2] + Math.cos(h) * d];
 /** The path from the place through points (x, z) relative to it. */
@@ -125,6 +127,10 @@ export const CASES: readonly Case[] = [
       { clip: 'press', start: 2.3, target: [0, 1.1, 2.05] },
     ],
   },
+  { name: 'stand (idle), dunes', place: RIDGE, heading: 0.4, actions: [] },
+  { name: 'walk 3.6 m, dunes', place: RIDGE, duration: 5, actions: [{ clip: 'walk', start: 0.3, path: path3(RIDGE, [1, 3.5]) }] },
+  { name: 'turn 180°, dunes', place: RIDGE, duration: 4, actions: [{ clip: 'turn', start: 0.3, target: ahead(RIDGE, Math.PI, 2.6, 1.5) }] },
+  { name: 'kneel, dunes', place: RIDGE, actions: [{ clip: 'kneel', start: 0.3 }] },
 ];
 
 /** The cases whose name contains `text` (every case without one). */
