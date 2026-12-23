@@ -53,10 +53,6 @@ def zup(v):
     return Vector((v[0], -v[2], v[1]))
 
 
-def yup(v):
-    return [v[0], v[2], -v[1]]
-
-
 def quat_matrix(q):
     """3x3 rotation of a contract quaternion [x, y, z, w] (y-up)."""
     return Quaternion((q[3], q[0], q[1], q[2])).to_matrix()

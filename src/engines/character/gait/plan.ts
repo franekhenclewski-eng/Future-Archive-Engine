@@ -271,11 +271,6 @@ export function contactSchedule(plan: CharacterPlan): ContactSchedule {
   return { cast: plan.cast, version: plan.version, windows, plan };
 }
 
-/** Per drawer: the largest pelvis drop for reach (share of H), the largest push-off pitch (rad), the smallest reach margin (m). */
-export function reachReport(plan: CharacterPlan): Record<Drawer, ReachReport> {
-  return plan.reach;
-}
-
 /** Steady straight-walk speed limit of a body: the fastest walk whose reach drop stays ≤ maxDropFrac·H for both drawers. */
 export function speedBand(input: Pick<PlanInput, 'body' | 'drawers' | 'castDef'>): { min: number; max: number } {
   const L = input.body.legLength;

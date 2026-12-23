@@ -8,7 +8,6 @@ import { parseProductionSpec } from '../src/core/schema.js';
 import {
   FOOT_CONTACT_LIMITS,
   distribution,
-  driftFromEntry,
   measureFootContact,
   penetrationOf,
   plannedError,
@@ -125,14 +124,7 @@ function movedMesh(f: FootSampleSide, d: V3): Pick<FootSampleSide, 'regionMin' |
 }
 
 describe('primitives', () => {
-  it('driftFromEntry, skateSeries, penetrationOf and plannedError', () => {
-    expect(
-      driftFromEntry([
-        [0, 0, 0],
-        [0.003, 0, 0.004],
-        [0, 0, 0],
-      ]),
-    ).toEqual([0, 0.005, 0]);
+  it('skateSeries, penetrationOf and plannedError', () => {
     expect(
       skateSeries([
         [0, 0, 0],
