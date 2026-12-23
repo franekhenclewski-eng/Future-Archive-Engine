@@ -296,8 +296,8 @@ Changed and fixed besides:
 - **The arm of a press in front of the chest goes around the suit.** At a button on the middle line, 0.55 m away, the forearm
   went up to 2 cm into the chest pack, standing or seated. And a trunk leans towards a high target only as far as that brings
   the shoulder nearer; it went on to its limit, and the arm of a kneeling character through the helmet.
-- **A face over a bent trunk looks as far down as its hand.** It was held at 40° under the horizon, so over a crouch that presses a
-  low key it looked 22 to 28° too high; the limit counts from the trunk now.
+- **A face over a kneel or a crouch looks down to its hand.** It was held at 40° under the horizon, so over a crouch that presses a
+  low key it looked 22 to 28° too high; the limit counts from the trunk that the posture bends now.
 - **The belt keeps one vertex count** however the waist bends it, so a frame corresponds to the next vertex for
   vertex.
 - **The fingers of a Cycles character bend about their joints.** They swung sideways, across each other: in the
