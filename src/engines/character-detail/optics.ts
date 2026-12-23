@@ -2,7 +2,7 @@
  * How much light a covering material lets through, as the renderer draws it (Stage III Part V, global stage 4;
  * §3 and §5; docs/character-detail/VISUAL_VALIDATION.md, "Helmet").
  *
- * Why this exists: the look preset `glass-visor` declares `transmission: 0.25`, and reading that number as "a quarter
+ * Why this exists: the look preset `glass-visor@1.0.0` declares `transmission: 0.25`, and reading that number as "a quarter
  * of the light passes" makes the face behind a closed visor look visible (through-transparent). The e2e-01-helmet
  * renders show nothing of the face, at any light, even in an eye close-up. In a Principled BSDF (Cycles; Three.js
  * MeshPhysicalMaterial behaves the same way here):
@@ -10,7 +10,7 @@
  *  - `transmission` is the share of that dielectric part that transmits;
  *  - the transmitted light is tinted by the base colour (Principled has no separate transmission colour);
  *  - each interface reflects the Fresnel fraction R0 = ((n − 1) / (n + 1))² at normal incidence.
- * glass-visor: (1 − 0.65) × 0.25 × luminance(#3a2c12 linear) 0.027 × (1 − 0.051) ≈ 0.0023 for one surface, and the
+ * glass-visor@1.0.0: (1 − 0.65) × 0.25 × luminance(#3a2c12 linear) 0.027 × (1 − 0.051) ≈ 0.0023 for one surface, and the
  * square of that for a solidified shell, whose two surfaces a line of sight crosses (5e-6): effectively opaque. The
  * renderer evaluates the BSDF at each surface it hits, so the metallic share, the transmission weight, the tint and
  * the Fresnel loss all apply at both (1.0.0 applied the first two once: fixed in 1.1.0).

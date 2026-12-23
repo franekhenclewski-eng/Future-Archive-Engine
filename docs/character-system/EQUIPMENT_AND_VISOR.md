@@ -36,7 +36,7 @@ asset is used, and none of it is a production design (owner decision O2/O4). It 
   5 mm–0.5 m.
 - `helmet` takes no socket or size: it is fitted to the head. There is at most one helmet, and never together with a
   headwear item.
-- Presets are look-library materials. The defaults are `equipment-powdercoat` and, for the visor, `glass-visor`.
+- Presets are look-library materials. The defaults are `equipment-powdercoat` and, for the visor, `glass-visor@1.0.0`.
 
 The validator refuses an unknown shape, socket or preset; a size out of range; a visor on anything but a helmet; and
 two helmets. A request without equipment hashes as before the field existed.
@@ -155,7 +155,7 @@ Part III sockets:
 Reading the renders (`dressed_head.png`, `dressed_side.png`):
 
 - **The fit is right.** The shell clears the hair everywhere and the visor clears the nose and brow.
-- **The visor hides the face.** This is the preset, not a defect: `glass-visor` is gold-coated and dark from
+- **The visor hides the face.** This is the preset, not a defect: `glass-visor@1.0.0` is gold-coated and dark from
   outside, by design. For a shot where the face must read, `glass-visor@1.1.0` is the choice. Which visor
   a production uses is an appearance decision (O4).
 - **The nape is open.** The rim is at −0.45 rad all round, so from the side the neck shows under the back of the

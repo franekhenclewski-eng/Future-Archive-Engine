@@ -60,7 +60,7 @@ base colour too.
 | metal | metal-brushed, metal-polished, metal-anodized, metal-scratched | equipment (wrist device, chest light) |
 | paint | metal-painted, metal-worn, paint-wall | environments |
 | coating | floor-epoxy, equipment-powdercoat | equipment default, helmet shell |
-| glass | glass-clear, glass-tinted, glass-visor, glass-reflective, glass-frosted, glass-layered | helmet visor (glass-visor) |
+| glass | glass-clear, glass-tinted, glass-visor, glass-reflective, glass-frosted, glass-layered | helmet visor (glass-visor@1.0.0) |
 | composite | carbon-fibre, composite-panel | available for equipment |
 | mineral | concrete, ceramic-glazed | environments |
 | mechanical | mechanical-assembly | equipment class default |
