@@ -1,14 +1,12 @@
 /**
- * The correction of a moving body (temporal-blend.ts; docs/deformation/TEMPORAL.md §11 and §12): the two ways to make it
- * from the corrections of whole frames, the path envelope (the default) and the opt-in blend. The fixture brings a forearm
- * against the trunk, slides it along itself and takes it away again: deep sliding contact, on which a correction solved
- * for every pose changes much faster than the skin moves (the cause of H1 on the motion tracks, §9.1). The numbers beside
- * the limits were measured on this fixture.
+ * The correction of a moving body (temporal-blend.ts; docs/deformation/TEMPORAL.md §12): the path envelope over the
+ * corrections of whole frames. The fixture brings a forearm against the trunk, slides it along itself and takes it away
+ * again: deep sliding contact, on which a correction solved for every pose changes much faster than the skin moves (the
+ * cause of H1 on the motion tracks, §9.1). The numbers beside the limits were measured on this fixture.
  */
 import { describe, expect, it } from 'vitest';
 import {
   PATH_ENVELOPE,
-  blendFrames,
   contactDepth,
   deformPose,
   deformTrack,
@@ -22,19 +20,15 @@ import {
   type PoseTrack,
   type TrackReport,
 } from '../src/engines/deformation/index.js';
+import { prng } from '../src/core/math.js';
+import { motionNear } from '../src/engines/deformation/near-motion.js';
 import { meshTopology } from '../src/engines/deformation/topology.js';
 import { bendStackParts, forearmAt, forearmIn, headForearmBody, neckForearmBody, withStackParts } from './deformation-head-fixture.js';
 
 const body = prepareBody(withStackParts(neckForearmBody('torso')));
-const config = deformationConfig({ temporal: 'key-blend' });
-/** the default of engine 0.5.0, solved for every pose */
-const before = deformationConfig({
-  temporal: 'per-pose',
-  correctives: [
-    { id: 'tension-relax', version: '2.0.0' },
-    { id: 'skin-contact', version: '2.0.0' },
-  ],
-});
+/** the default stack, solved for every pose on its own, and as it is by default */
+const own = deformationConfig({ temporal: 'per-pose' }),
+  envelope = deformationConfig({});
 
 const LAST = 24,
   APART = -8,
@@ -69,17 +63,14 @@ const largest = (a: ArrayLike<number>, b?: ArrayLike<number>): number => {
 };
 
 describe('H1: the correction of a moving body inside a budget of the motion of the skin (path envelope)', () => {
-  /** the default stack, solved for every pose on its own, and as it is by default */
-  const own = deformationConfig({ temporal: 'per-pose' }),
-    envelope = deformationConfig({});
   /** the same motion, held for six frames in the middle of the contact */
   const HELD = [9, 15] as const;
   const holding: PoseTrack = { first: 0, last: LAST + HELD[1] - HELD[0], bonesAt: (t) => press.bonesAt(t <= HELD[0] ? t : Math.max(HELD[0], t - (HELD[1] - HELD[0]))) };
 
-  it('is the default on a track, and the other modes change nothing but time', () => {
+  it('is the default on a track, and solving every pose on its own changes nothing but time', () => {
     expect(envelope.temporal).toBe('path-envelope');
     expect(own.correctives).toEqual(envelope.correctives);
-    expect(config.correctives).toEqual(envelope.correctives);
+    expect(() => deformationConfig({ temporal: 'key-blend' as never })).toThrow('temporal');
   });
 
   it('passes the H1 criterion where the same corrections, solved for every pose, fail it', () => {
@@ -103,20 +94,79 @@ describe('H1: the correction of a moving body inside a budget of the motion of t
     expect(before.outputContactSummary!.maxMm).toBeGreaterThan(0.2);
   }, 120_000);
 
-  it('stands still with the skin: no bit of the correction changes in a hold, where the blend over time still moves it', () => {
-    const at = (c: DeformationConfig): Float64Array[] => {
-      const d = trackDeformer(body, c, holding);
-      return Array.from({ length: HELD[1] - HELD[0] + 1 }, (_, i) => d.at(HELD[0] + i).correction);
-    };
-    const held = at(envelope),
-      blended = at(config);
+  it('stands still with the skin: no bit of the correction changes in a hold, and a held pose has its own solve at any time', () => {
+    const d = trackDeformer(body, envelope, holding);
+    const held = Array.from({ length: HELD[1] - HELD[0] + 1 }, (_, i) => d.at(HELD[0] + i).correction);
     expect(largest(held[0])).toBeGreaterThan(0.002);
     for (const c of held) expect(same(c, held[0])).toBe(true);
-    // the skin moves by nothing at all in these steps
-    expect(1000 * Math.max(...blended.slice(1).map((c, i) => largest(c, blended[i])))).toBeGreaterThan(5);
     // into the hold, out of it, and the steps beside those
     for (const f of [9, 10, 15, 16]) expect(h1At(envelope, holding, f), `step ${f}`).toMatchObject({ pass: true });
+    const pose = forearmAt(PRESSED, 0),
+      alone = deformPose(body, envelope, { name: 'held', boneMatrices: pose }),
+      still = trackDeformer(body, envelope, { first: 0, last: 9, bonesAt: () => pose });
+    for (const t of [0, 4, 4.3, 9]) expect(same(still.at(t).positions, alone.positions), `t ${t}`).toBe(true);
   }, 120_000);
+
+  /** The forearm comes to 4.5 mm into the trunk, backs to 3 mm and stays; from frame 8 on hip, shoulder and thumb bend, and it does not. */
+  const elsewhere: PoseTrack = { first: 0, last: 26, bonesAt: (t) => bendStackParts(forearmAt([0, 2, 4, 4.5, 3][Math.min(t, 4)], 0), 4 * Math.min(5, Math.max(0, t - 7))) };
+  const inContact = (v: number): boolean => /^(spine01|neck01|lowerarm01)/.test(body.body.labels[v]);
+  /** the largest change over the vertices of the contact, from one set of positions to the next (mm) */
+  const contactChange = (a: Float64Array, b: Float64Array): number => {
+    let most = 0;
+    for (let v = 0; v < body.body.labels.length; v++) if (inContact(v)) most = Math.max(most, 1000 * largest(a.subarray(3 * v, 3 * v + 3), b.subarray(3 * v, 3 * v + 3)));
+    return most;
+  };
+
+  it('does not let go of skin that stands still when another part of the body starts to move', () => {
+    const d = trackDeformer(body, envelope, elsewhere),
+      solved = trackDeformer(body, own, elsewhere);
+    const frames = Array.from({ length: 20 }, (_, i) => d.at(7 + i));
+    const off = frames.map((x) => contactChange(x.correction, solved.at(x.t).correction));
+    // the fixture asks for it: at frame 7 the contact has a correction that is not its own any more, 5 mm from it
+    expect(off[0]).toBeGreaterThan(4);
+    // neither the skin of the contact nor its own solve moves, the body does
+    for (const f of [8, 9, 10]) {
+      expect(contactChange(frames[f - 7].skinned, frames[f - 8].skinned)).toBeLessThan(1e-9);
+      expect(contactChange(solved.at(f).correction, solved.at(f - 1).correction)).toBe(0);
+      expect(1000 * largest(frames[f - 7].skinned, frames[f - 8].skinned)).toBeGreaterThan(5);
+    }
+    const steps = frames.slice(1).map((x, i) => contactChange(x.correction, frames[i].correction));
+    // engine 0.7.0 before the budget was one of the vertex: 5.0 mm in the step into frame 8
+    expect(Math.max(...steps)).toBeLessThan(1000 * PATH_ENVELOPE.stillM + 1e-6);
+    // it is let go, slowly, while the body moves (5 steps), and not at all when all of it stands still again
+    expect(off.at(-1)!).toBeCloseTo(off[0] - 5 * 0.25, 3);
+    expect(Math.max(...steps.slice(5))).toBe(0);
+  }, 60_000);
+
+  it('gives every vertex a budget of the motion near it, never above that of the body or the cap', () => {
+    const { share, capM, nearM, stillM } = PATH_ENVELOPE;
+    let over = -Infinity,
+      smallest = Infinity;
+    for (const track of [press, elsewhere]) {
+      const d = trackDeformer(body, envelope, track);
+      let last = d.at(track.first);
+      for (let f = track.first + 1; f <= track.last; f++) {
+        const now = d.at(f),
+          near = motionNear(last.skinned, now.skinned, nearM),
+          whole = largest(now.skinned, last.skinned);
+        near.forEach((x, v) => {
+          const budget = Math.min(capM, share * whole, Math.max(share * x, stillM));
+          smallest = Math.min(smallest, budget);
+          over = Math.max(over, largest(now.correction.subarray(3 * v, 3 * v + 3), last.correction.subarray(3 * v, 3 * v + 3)) - budget);
+        });
+        last = now;
+      }
+    }
+    expect(smallest).toBe(0);
+    expect(over).toBeLessThan(1e-12);
+  }, 60_000);
+
+  it('hands out arrays of its own: what a caller writes into a result does not show in a later one', () => {
+    const d = trackDeformer(body, envelope, press),
+      want = new Map([9.5, 10, 10.5].map((t) => [t, d.at(t).positions]));
+    for (const array of ['correction', 'skinned', 'positions'] as const) d.at(10)[array].fill(1);
+    for (const [t, positions] of want) expect(same(d.at(t).positions, positions), `t ${t}`).toBe(true);
+  }, 60_000);
 
   it('gives the same bits in any order, from a cold start and for a frame alone, and the straight line between two frames', () => {
     const inOrder = trackDeformer(body, envelope, press);
@@ -148,7 +198,7 @@ describe('H1: the correction of a moving body inside a budget of the motion of t
     expect(() => d.at(NaN)).toThrow('finite');
     const one = trackDeformer(body, envelope, { first: 3, last: 3, bonesAt: () => press.bonesAt(10) });
     expect(same(one.at(3).positions, deformPose(body, envelope, { name: 'one', boneMatrices: press.bonesAt(10) }).positions)).toBe(true);
-    expect(one.at(3).keys).toMatchObject([{ frame: 3, weight: 1, outOfRange: [], envelope: { raised: 0, mostMm: 0, reads: [3] } }]);
+    expect(one.at(3).keys).toMatchObject([{ frame: 3, weight: 1, outOfRange: [], envelope: { raised: 0, mostMm: 0 } }]);
   }, 60_000);
 
   it('has a fingerprint of every pose of the track, because which of them shape a frame depends on the solves', () => {
@@ -159,7 +209,7 @@ describe('H1: the correction of a moving body inside a budget of the motion of t
     for (const f of [0, 9, 10, 11, LAST]) expect(at(envelope, 10, changed(f)), `frame ${f}`).not.toBe(mine);
     expect(at(envelope, 10, { ...press, last: LAST - 1 })).not.toBe(mine);
     expect(at(envelope, 10.5)).not.toBe(mine);
-    expect(new Set([mine, at(own, 10), at(config, 10)]).size).toBe(3);
+    expect(at(own, 10)).not.toBe(mine);
     expect(at(own, 10, changed(11))).toBe(at(own, 10));
   });
 });
@@ -189,78 +239,24 @@ describe('the thumb stage of the default stack', () => {
   });
 });
 
-describe('H1: the correction of a moving body, blended over time', () => {
-  it('passes the H1 criterion where the default of engine 0.5.0 fails it', () => {
-    const step = (c: DeformationConfig, f: number) => {
-      const d = trackDeformer(body, c, press);
-      return h1Step((t) => trackCorrectionAt(d, f - 1 + t)).verdict;
-    };
-    // the two worst frame steps of the old default: it changes 22 and 28 times faster than the skin, the blend 0.75 and 0.62
-    for (const f of [10, 15]) {
-      expect(step(before, f).failed, `0.5.0, step ${f}`).toEqual(expect.arrayContaining(['subStepRatio', 'relativeGain']));
-      expect(step(config, f), `blended, step ${f}`).toMatchObject({ pass: true, failed: [] });
-    }
-  }, 120_000);
-
-  it('changes at most 0.7 times as much from frame to frame, and lets no contact back in', () => {
-    const old = run(before),
-      now = run(config);
-    // 8.09 → 5.51 mm
-    expect(now.summary.changeMm.max).toBeLessThan(0.7 * old.summary.changeMm.max);
-    // 12.28 → 9.84 pairs, 0.11 → 0 mm
-    expect(now.outputPairsMean!.all).toBeLessThanOrEqual(old.outputPairsMean!.all);
-    expect(now.outputContactSummary!.maxMm).toBeLessThanOrEqual(old.outputContactSummary!.maxMm);
-    expect(old.outputContactSummary!.maxMm).toBeGreaterThan(0.05);
-  }, 120_000);
-});
-
-describe('the blend over time', () => {
-  it('gives a held pose its own correction, bit for bit, at any time', () => {
-    const held = forearmAt(PRESSED, 0);
-    const alone = deformPose(body, config, { name: 'held', boneMatrices: held });
-    expect(alone.maxCorrection).toBeGreaterThan(0.002);
-    const d = trackDeformer(body, config, { first: 0, last: 9, bonesAt: () => held });
-    for (const t of [0, 4, 4.3, 9]) expect(same(d.at(t).positions, alone.positions), `t ${t}`).toBe(true);
-  });
-
-  it('gives the same bits in any order, from a cold start and for a frame alone', () => {
-    const inOrder = trackDeformer(body, config, press);
-    const frames = [7, 8, 9, 9.5, 10, 11, 12];
-    const wanted = new Map(frames.map((t) => [t, inOrder.at(t).positions]));
-    const backwards = trackDeformer(body, config, press);
-    for (const t of [...frames].reverse()) expect(same(backwards.at(t).positions, wanted.get(t)!), `backwards, t ${t}`).toBe(true);
-    for (const t of [8, 9.5]) expect(same(trackDeformer(body, config, press).at(t).positions, wanted.get(t)!), `alone, t ${t}`).toBe(true);
-  }, 60_000);
-
-  it('gives a contact of a single frame its whole correction, and prepares the frames beside it', () => {
-    // a plain average of the frame and its neighbours would give 2/3 of it, and leave the forearm a third as deep in
-    const tap: PoseTrack = { first: 0, last: 9, bonesAt: (t) => forearmAt(t === 5 ? PRESSED : APART, 0) };
-    const own = deformPose(body, config, { name: 'tap', boneMatrices: tap.bonesAt(5) });
-    const d = trackDeformer(body, config, tap);
-    expect(same(d.at(5).positions, own.positions)).toBe(true);
-    const top = (t: number): number => Math.max(...d.at(t).correction.map(Math.abs));
-    expect([3, 4, 5, 6, 7].map((t) => +(top(t) / top(5)).toFixed(6))).toEqual([0.166667, 0.833333, 1, 0.833333, 0.166667]);
-    expect([2, 8].map(top)).toEqual([0, 0]);
-  });
-
-  it('stays inside the track: its ends and a track of one frame', () => {
-    expect(blendFrames(press, 0)).toEqual([0, 1, 2]);
-    expect(blendFrames(press, 10)).toEqual([8, 9, 10, 11, 12]);
-    expect(blendFrames(press, 10.5)).toEqual([8, 9, 10, 11, 12, 13]);
-    expect(blendFrames(press, LAST)).toEqual([LAST - 2, LAST - 1, LAST]);
-    const one = trackDeformer(body, config, { first: 3, last: 3, bonesAt: () => press.bonesAt(10) });
-    expect(same(one.at(3).positions, deformPose(body, config, { name: 'one', boneMatrices: press.bonesAt(10) }).positions)).toBe(true);
-  });
-
-  it('has a fingerprint of everything that shapes a frame, and of nothing else', () => {
-    const at = (c: DeformationConfig, t: number, track: PoseTrack = press) => trackDeformer(body, c, track).fingerprintAt(t);
-    const changed = (frame: number): PoseTrack => ({ ...press, bonesAt: (t) => (t === frame ? forearmAt(3, 3) : press.bonesAt(t)) });
-    const mine = at(config, 10);
-    expect(at(config, 10)).toBe(mine);
-    for (const f of [8, 9, 10, 11, 12]) expect(at(config, 10, changed(f)), `frame ${f} shapes frame 10`).not.toBe(mine);
-    for (const f of [7, 13]) expect(at(config, 10, changed(f)), `frame ${f} does not`).toBe(mine);
-    expect(at({ ...config, temporal: 'per-pose' }, 10)).not.toBe(mine);
-    expect(at({ ...config, temporal: 'per-pose' }, 10, changed(11))).toBe(at({ ...config, temporal: 'per-pose' }, 10));
+describe('motionNear', () => {
+  it('is the largest motion within the distance in either pose, as a search over all pairs finds it', () => {
+    const next = prng(7),
+      n = 400,
+      near = 0.05;
+    const a = Float64Array.from({ length: 3 * n }, () => 0.4 * (next() - 0.5));
+    // most stand still; the rest move by up to 60 mm, so that some have their neighbours in one pose only
+    const moves = Array.from({ length: n }, () => (next() < 0.7 ? 0 : 0.03 * next()));
+    const b = a.map((x, i) => x + moves[Math.floor(i / 3)] * 2 * (next() - 0.5));
+    const at = (X: Float64Array, v: number): Float64Array => X.subarray(3 * v, 3 * v + 3);
+    const motion = Array.from({ length: n }, (_, v) => largest(at(a, v), at(b, v)));
+    const want = motion.map((_, v) => Math.max(...motion.filter((_, w) => [a, b].some((X) => largest(at(X, v), at(X, w)) <= near))));
+    const got = motionNear(a, b, near);
+    expect(Math.max(...got.map((x, v) => Math.abs(x - want[v])))).toBeLessThan(1e-15);
+    expect(want.filter((x, v) => x > motion[v]).length).toBeGreaterThan(200);
+    // with `enough` a vertex may stop at any motion that is at least that
+    const enough = 0.01;
+    motionNear(a, b, near, enough).forEach((x, v) => expect(Math.min(x, enough), `vertex ${v}`).toBe(Math.min(got[v], enough)));
   });
 });
 

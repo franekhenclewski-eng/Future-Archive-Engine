@@ -8,14 +8,13 @@
  *
  * Every point on its own, c(f) being its own displacement at whole frame f:
  *
- *  - budget of the step f − 1 → f: b(f) = min(share · motion(f), cap), rounded down to a multiple of 2^-40 (1e-12 m).
- *    Sums of such numbers are exact, so the path d(f, g) = Σ b between two frames has the same bits from wherever it is
- *    counted;
- *  - frames joined by budgets of 0 stand still: they are one frame, the first of them. (A held pose still moves by the
- *    last bits of its arithmetic, some 1e-16 m; its budget is 0.);
+ *  - b(f) is the point's budget of the step f − 1 → f, rounded down to a multiple of 2^-40 (1e-12 m). Sums of such numbers
+ *    are exact, so the path d(f, g) = Σ b between two frames has the same bits from wherever it is counted;
+ *  - a step on which every point's budget is 0 stands still: its frame has the displacements of the frame before and is not
+ *    asked for its own. (A held pose still moves by the last bits of its arithmetic, some 1e-16 m; its budget is 0.);
  *  - an anchor is a frame n that keeps its own c(n): |c(n) − c(m)| ≤ d(n, m) for every frame m with a longer
- *    displacement; of two equally long ones the earlier counts as the longer. A frame at d ≥ |c(n)| + reach cannot break
- *    this, because no displacement is longer than `reach`; one that is, in a frame read, is reported in `tooLong`;
+ *    displacement; of two equally long ones the earlier counts as the longer. So of frames with no budget between them the
+ *    longest displacement stands for all;
  *  - a gap is what lies between two neighbouring anchors A and B, with q the path between them and p the shortest own
  *    displacement in the gap (the first of equals). The displacement walks from A towards p for a length λ·|A − p| at one
  *    unit of length for a unit of path, arrives at B in the same way over λ·|B − p|, and takes the straight line between
@@ -27,53 +26,44 @@
  *  - no step changes a displacement by more than its budget (to rounding, 1e-17 m). Two anchors keep it because the
  *    shorter was tested against the longer, and no part of the way through a gap is faster than its path;
  *  - no change at all where the budget is 0;
- *  - where every step within reach keeps its budget, the result is the frame's own displacement bit for bit;
+ *  - a point that keeps its budget on every step has its own displacement on every frame, bit for bit;
  *  - displacements along one direction: the result is the smallest function that keeps the budgets and is nowhere shorter
  *    than a frame's own, max over m of |c(m)| − d(f, m). Where the direction turns it can fall short of the frame's own;
- *  - no state and no lag: the result depends on the track alone, so frames can be made in any order and one at a time.
+ *  - no lag, and no order: the result depends on the track alone. A budget can be so small for so long that a frame far
+ *    away counts, so the whole track is read once, when the first frame is asked for.
  *
  * `first` and `last` belong to the track (the whole motion), not to the frames that happen to be rendered.
  */
 import type { KeyRange } from './key-blend.js';
 
 export interface EnvelopeTrack extends KeyRange {
-  /** the displacements of whole frame f, 3 numbers a point (m); the same values whenever it is asked, never written to */
-  own(f: number): Float64Array;
-  /** the motion that the budget of the step f − 1 → f is a share of (m) */
-  motion(f: number): number;
-}
-
-export interface EnvelopeOptions {
-  share: number;
-  /** largest budget of a step (m) */
-  cap: number;
-  /** no displacement is longer than this (m); how far a frame looks depends on it */
-  reach: number;
+  /** the displacements of whole frame f, 3 numbers a point (m); asked at most once a frame, in order, and not kept */
+  own(f: number): ArrayLike<number>;
+  /** each point's budget of the step f − 1 → f (m); asked once a step, before `own(f)`, and not kept */
+  budget(f: number): ArrayLike<number>;
 }
 
 export interface EnvelopeFrame {
+  /** a new array for every call */
   displacement: Float64Array;
-  /** the frame whose own displacements this one starts from: itself, or the first of the run it stands still in */
+  /** the frame whose own displacements this one starts from: itself, or the last before it that does not stand still */
   standsFor: number;
   /** points that do not have their own displacement, and the largest distance from it (m) */
   raised: number;
   most: number;
-  /** the frames whose own displacements were read, ascending */
-  reads: number[];
-  /** frames read that hold displacements longer than `reach`: how many points, and the longest (m) */
-  tooLong: Array<{ frame: number; points: number; longest: number }>;
 }
 
 const GRID = 2 ** 40;
 
 type Vec3 = [number, number, number];
-const at = (c: Float64Array, i: number): Vec3 => [c[i], c[i + 1], c[i + 2]];
 const length = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
 const apart = (a: Vec3, b: Vec3): number => length(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const mix = (a: Vec3, b: Vec3, s: number): Vec3 => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
 
 /** The way through a gap: at path s from anchor A and u from anchor B, by way of p. One anchor is missing at an end of the track. */
 function gapPoint(A: Vec3 | null, B: Vec3 | null, p: Vec3, s: number, u: number): Vec3 {
+  if (A && s === 0) return A;
+  if (B && u === 0) return B;
   if (!A || !B) {
     const only = (A ?? B) as Vec3,
       walked = A ? s : u,
@@ -91,132 +81,118 @@ function gapPoint(A: Vec3 | null, B: Vec3 | null, p: Vec3, s: number, u: number)
   return mix(mix(A, p, lambda), mix(B, p, lambda), (s - lambda * a) / (path - lambda * a - lambda * b));
 }
 
-/** A frame that others are compared with (of a run that stands still, its first), and its signed path from the frame asked for. */
-interface Stop {
-  frame: number;
-  path: number;
+/** One point over the whole track: its own displacements and the path up to each frame. A frame that keeps its own gives the same array back. */
+function pointEnvelope(own: readonly Vec3[], path: Float64Array): Vec3[] {
+  const frames = own.length,
+    size = own.map((c) => length(...c)),
+    longest = Math.max(...size);
+  const isAnchor = (n: number): boolean => {
+    for (const side of [-1, 1])
+      for (let m = n + side; m >= 0 && m < frames; m += side) {
+        const d = Math.abs(path[m] - path[n]);
+        // from here on no displacement is long enough to be out of reach
+        if (d >= size[n] + longest) break;
+        if (size[m] < size[n] || (size[m] === size[n] && m > n)) continue;
+        if (apart(own[n], own[m]) > d) return false;
+      }
+    return true;
+  };
+  const out: Vec3[] = [];
+  let before = -1;
+  while (out.length < frames) {
+    let next = out.length;
+    while (next < frames && !isAnchor(next)) next++;
+    if (next > out.length) {
+      let shortest = out.length;
+      for (let n = shortest + 1; n < next; n++) if (size[n] < size[shortest]) shortest = n;
+      for (let n = out.length; n < next; n++)
+        out.push(gapPoint(before < 0 ? null : own[before], next < frames ? own[next] : null, own[shortest], before < 0 ? 0 : path[n] - path[before], next < frames ? path[next] - path[n] : 0));
+    }
+    if (next < frames) out.push(own[next]);
+    before = next;
+  }
+  return out;
+}
+
+/** The displacements of a frame that are not 0: points in ascending order, 3 values each. */
+interface Sparse {
+  points: number[];
+  values: number[];
 }
 
 /** The function f → displacements at whole frame f of the track. */
-export function pathEnvelope(track: EnvelopeTrack, options: EnvelopeOptions): (frame: number) => EnvelopeFrame {
-  const { first, last } = track,
-    { share, cap, reach } = options;
+export function pathEnvelope(track: EnvelopeTrack): (frame: number) => EnvelopeFrame {
+  const { first, last } = track;
   if (!Number.isInteger(first) || !Number.isInteger(last) || last < first) throw new Error(`path envelope: the track needs whole frames first ≤ last, got ${first}..${last}`);
-  if (!(share >= 0) || !(cap >= 0) || !(reach > 0)) throw new Error(`path envelope: share and cap must not be negative and reach must be above 0, got ${share}, ${cap} and ${reach}`);
-  // numbers of the track, remembered; nothing kept from one frame to the next shapes a result
-  const budgets = new Map<number, number>();
-  const budget = (f: number): number => {
-    let b = budgets.get(f);
-    if (b === undefined) budgets.set(f, (b = Math.floor(Math.min(share * track.motion(f), cap) * GRID) / GRID));
-    return b;
-  };
-  const standsFor = (f: number): number => {
-    while (f > first && budget(f) === 0) f--;
-    return f;
+
+  const read = (): { size: number; standsFor: number[]; own: Sparse[]; raised: Sparse[] } => {
+    const standsFor: number[] = [],
+      own: Sparse[] = [],
+      budgets: Float64Array[] = [],
+      over = new Set<number>();
+    let before = new Float64Array(0);
+    for (let f = first; f <= last; f++) {
+      const i = f - first;
+      const budget = f > first ? Float64Array.from(track.budget(f), (b) => Math.floor(b * GRID) / GRID) : new Float64Array(0);
+      budgets.push(budget);
+      if (f > first && budget.every((b) => b === 0)) {
+        standsFor.push(standsFor[i - 1]);
+        own.push(own[i - 1]);
+        continue;
+      }
+      standsFor.push(f);
+      const now = Float64Array.from(track.own(f));
+      if (f > first && 3 * budget.length !== now.length) throw new Error(`path envelope: frame ${f} has ${now.length / 3} points and ${budget.length} budgets`);
+      const points: number[] = [],
+        values: number[] = [];
+      for (let k = 0; k < now.length; k += 3) {
+        if (now[k] !== 0 || now[k + 1] !== 0 || now[k + 2] !== 0) {
+          points.push(k / 3);
+          values.push(now[k], now[k + 1], now[k + 2]);
+        }
+        if (f > first && length(now[k] - before[k], now[k + 1] - before[k + 1], now[k + 2] - before[k + 2]) > budget[k / 3]) over.add(k / 3);
+      }
+      own.push({ points, values });
+      before = now;
+    }
+    // Only a point with a step over its budget can have a frame that is no anchor: along steps that keep their budgets the
+    // triangle inequality keeps the budget between any two frames.
+    const work = [...over].sort((a, b) => a - b);
+    const raised: Sparse[] = own.map(() => ({ points: [], values: [] }));
+    const tracks = own.map((o) => {
+      const at = new Map(o.points.map((p, k) => [p, k]));
+      return work.map((p): Vec3 => {
+        const k = at.get(p);
+        return k === undefined ? [0, 0, 0] : [o.values[3 * k], o.values[3 * k + 1], o.values[3 * k + 2]];
+      });
+    });
+    work.forEach((p, w) => {
+      const path = new Float64Array(own.length);
+      for (let i = 1; i < path.length; i++) path[i] = path[i - 1] + budgets[i][p];
+      const mine = tracks.map((t) => t[w]);
+      pointEnvelope(mine, path).forEach((x, i) => {
+        if (apart(x, mine[i]) === 0) return;
+        raised[i].points.push(p);
+        raised[i].values.push(...x);
+      });
+    });
+    return { size: before.length, standsFor, own, raised };
   };
 
+  let known: ReturnType<typeof read> | undefined;
   return (frame) => {
     if (!Number.isInteger(frame) || frame < first || frame > last) throw new Error(`path envelope: frame ${frame} is not a whole frame of ${first}..${last}`);
-    const read = new Map<number, Float64Array>();
-    const own = (f: number): Float64Array => {
-      let c = read.get(f);
-      if (!c) read.set(f, (c = track.own(f)));
-      return c;
-    };
-    const here: Stop = { frame: standsFor(frame), path: 0 };
-    const before: Stop[] = [here],
-      after: Stop[] = [here];
-    /** stop n counted from the frame asked for: 0 is itself, negative before it, positive after it; null beyond the track */
-    const stop = (n: number): Stop | null => {
-      const list = n < 0 ? before : after;
-      while (list.length <= Math.abs(n)) {
-        const from = list[list.length - 1];
-        if (n < 0) {
-          if (from.frame <= first) return null;
-          list.push({ frame: standsFor(from.frame - 1), path: from.path - budget(from.frame) });
-        } else {
-          let f = from.frame + 1;
-          while (f <= last && budget(f) === 0) f++;
-          if (f > last) return null;
-          list.push({ frame: f, path: from.path + budget(f) });
-        }
-      }
-      return list[Math.abs(n)];
-    };
-    const isAnchor = (n: number, i: number): boolean => {
-      const me = stop(n) as Stop,
-        c = own(me.frame),
-        mine = length(c[i], c[i + 1], c[i + 2]);
-      for (const side of [-1, 1])
-        for (let m = n + side; ; m += side) {
-          const other = stop(m);
-          if (!other) break;
-          const d = Math.abs(other.path - me.path);
-          if (d >= mine + reach) break;
-          const o = own(other.frame),
-            theirs = length(o[i], o[i + 1], o[i + 2]);
-          if (theirs < mine || (theirs === mine && m > n)) continue;
-          if (length(c[i] - o[i], c[i + 1] - o[i + 1], c[i + 2] - o[i + 2]) > d) return false;
-        }
-      return true;
-    };
-
-    const mine = own(here.frame);
-    // Only a point with a step over its budget among the stops in reach can be no anchor here: along steps that keep their
-    // budgets the triangle inequality keeps the budget between any two of them.
-    const work = new Uint8Array(mine.length / 3);
-    let longest = 0;
-    for (let i = 0; i < mine.length; i += 3) longest = Math.max(longest, length(mine[i], mine[i + 1], mine[i + 2]));
-    for (const side of [-1, 1])
-      for (let n = side, from = here; ; n += side) {
-        const to = stop(n);
-        if (!to || Math.abs(to.path) >= longest + reach) break;
-        const a = own(from.frame),
-          b = own(to.frame),
-          d = Math.abs(to.path - from.path);
-        for (let i = 0; i < mine.length; i += 3) if (length(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]) > d) work[i / 3] = 1;
-        from = to;
-      }
-
-    const displacement = mine.slice();
-    let raised = 0,
-      most = 0;
-    for (let i = 0; i < mine.length; i += 3) {
-      if (!work[i / 3] || isAnchor(0, i)) continue;
-      let l = -1,
-        r = 1;
-      while (stop(l) && !isAnchor(l, i)) l--;
-      while (stop(r) && !isAnchor(r, i)) r++;
-      let shortest = Infinity,
-        p: Vec3 = [0, 0, 0];
-      for (let n = l + 1; n < r; n++) {
-        const c = at(own((stop(n) as Stop).frame), i),
-          s = length(...c);
-        if (s < shortest) {
-          shortest = s;
-          p = c;
-        }
-      }
-      const A = stop(l),
-        B = stop(r);
-      const x = gapPoint(A && at(own(A.frame), i), B && at(own(B.frame), i), p, A ? -A.path : 0, B ? B.path : 0);
-      displacement.set(x, i);
-      raised++;
-      most = Math.max(most, apart(x, at(mine, i)));
-    }
-    const reads = [...read.keys()].sort((a, b) => a - b);
-    const tooLong: EnvelopeFrame['tooLong'] = [];
-    for (const f of reads) {
-      const c = own(f);
-      let points = 0,
-        top = 0;
-      for (let i = 0; i < c.length; i += 3) {
-        const s = length(c[i], c[i + 1], c[i + 2]);
-        if (s > reach) points++;
-        if (s > top) top = s;
-      }
-      if (points) tooLong.push({ frame: f, points, longest: top });
-    }
-    return { displacement, standsFor: here.frame, raised, most, reads, tooLong };
+    const { size, standsFor, own, raised } = (known ??= read()),
+      i = frame - first,
+      displacement = new Float64Array(size);
+    const set = (s: Sparse): void => s.points.forEach((p, k) => displacement.set(s.values.slice(3 * k, 3 * k + 3), 3 * p));
+    set(own[i]);
+    let most = 0;
+    raised[i].points.forEach((p, k) => {
+      const v = raised[i].values;
+      most = Math.max(most, length(v[3 * k] - displacement[3 * p], v[3 * k + 1] - displacement[3 * p + 1], v[3 * k + 2] - displacement[3 * p + 2]));
+    });
+    set(raised[i]);
+    return { displacement, standsFor: standsFor[i], raised: raised[i].points.length, most };
   };
 }

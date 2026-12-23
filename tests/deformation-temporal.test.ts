@@ -214,37 +214,30 @@ describe('H1: the default correctives are continuous in the pose', () => {
     }).toEqual({ contact: 'e877c82bc8e624660d6fbddf', tension: '8924c9bc0c8610f67e056523' });
   });
 
-  it('the default stack, alone, on a track and blended over time, gives the recorded bits, every stage at work (determinism pin)', () => {
-    // As above, for the whole default stack of engine 0.6.0, for a pose and blended over time: a forearm in contact with
-    // the trunk, and the hip, shoulder and thumb of the fixture bent so that each stage has something to correct. Recorded
-    // on x86-64 with Node 22, and the same with Node 24, without AVX and FMA, and in V8's interpreter; another CPU
-    // architecture has not been measured. The solvers use only the operations IEEE 754 rounds exactly plus Math functions
-    // that an engine may round differently, so a mismatch elsewhere is possible.
+  it('the default stack, alone and on a track, gives the recorded bits, every stage at work (determinism pin)', () => {
+    // As above, for the whole default stack, for a pose and on a track: a forearm in contact with the trunk, and the hip,
+    // shoulder and thumb of the fixture bent so that each stage has something to correct. Recorded on x86-64 with Node 22,
+    // and the same with Node 24, without AVX and FMA, and in V8's interpreter; another CPU architecture has not been
+    // measured. The solvers use only the operations IEEE 754 rounds exactly plus Math functions that an engine may round
+    // differently, so a mismatch elsewhere is possible.
     const body = prepareBody(withStackParts(neckForearmBody('torso')));
-    const at = (t: number): Float64Array => bendStackParts(forearmAt(8 * Math.sin((Math.PI * t) / 8), 6 * t), 15 * t);
-    const config = deformationConfig({ temporal: 'key-blend' });
-    const pose = deformPose(body, config, { name: 'f5', boneMatrices: at(5) });
+    const at = (t: number, degrees: number): Float64Array => bendStackParts(forearmAt(8 * Math.sin((Math.PI * t) / 8), 6 * t), degrees * t);
+    const own = deformationConfig({});
+    const pose = deformPose(body, own, { name: 'f5', boneMatrices: at(5, 15) });
     expect(pose.correctives.map((c) => c.movedVertices > 0)).toEqual([true, true, true, true]);
-    const track = trackDeformer(body, config, { first: 0, last: 8, bonesAt: at });
-    expect({ pose: bits(pose.positions), frame: bits(track.at(5).positions), between: bits(track.at(4.25).positions) }).toEqual({
-      pose: '97c3ef8d6672f1b9600ae5f6',
-      frame: '9f7c6da8655ad7662c0d29bb',
-      between: '82cfd992f268baf17e0cc44c',
-    });
+    expect(bits(pose.positions)).toBe('97c3ef8d6672f1b9600ae5f6');
     // The path envelope, on the same motion bent by 4° a frame instead of 15°: there the thumb ring has squeezed skin as well, so the
     // option that engine 0.7.0 gave the thumb stage shows (`strain: 'stretch'`; the bits of the pose above did not change with it).
-    const gentle = (t: number): Float64Array => bendStackParts(forearmAt(8 * Math.sin((Math.PI * t) / 8), 6 * t), 4 * t);
-    const own = deformationConfig({});
     const both = structuredClone(own);
     both.correctives[1].options.strain = 'both';
-    const envelope = trackDeformer(body, own, { first: 0, last: 8, bonesAt: gentle });
-    expect(envelope.at(5).keys[0].envelope!.raised).toBe(3);
+    const envelope = trackDeformer(body, own, { first: 0, last: 8, bonesAt: (t) => at(t, 4) });
+    expect(envelope.at(5).keys[0].envelope!.raised).toBe(24);
     expect({
-      pose: bits(deformPose(body, own, { name: 'f5', boneMatrices: gentle(5) }).positions),
-      withBoth: bits(deformPose(body, both, { name: 'f5', boneMatrices: gentle(5) }).positions),
+      pose: bits(deformPose(body, own, { name: 'f5', boneMatrices: at(5, 4) }).positions),
+      withBoth: bits(deformPose(body, both, { name: 'f5', boneMatrices: at(5, 4) }).positions),
       frame: bits(envelope.at(5).positions),
       between: bits(envelope.at(4.25).positions),
-    }).toEqual({ pose: '4a6524ad09cb62a77c1dbb5e', withBoth: '67dac74ecfff252b25abd354', frame: '0ea2abce64d2d21903a22248', between: 'f8ce94a9131dcd0188ef44b5' });
+    }).toEqual({ pose: '4a6524ad09cb62a77c1dbb5e', withBoth: '67dac74ecfff252b25abd354', frame: '16fa743f725775dff687874d', between: 'b50ab8dfe3f517ba2f5eb5d7' });
   });
 
   it("skin-contact 2.1.0's head pin leaves 2.0.0's bits where no head vertex is involved (this fixture has none)", () => {

@@ -434,7 +434,7 @@ export const CORRECTIVES: Readonly<Record<string, CorrectiveImpl>> = {
  *
  * Solved for every pose of a track on its own, the contact stage moves deep sliding contact up to about 35 times faster
  * than the skin (docs/deformation/TEMPORAL.md §9.1). `temporal: 'path-envelope'` (temporal-blend.ts), the default on a
- * track, keeps that change inside a budget of the skin's own motion (§12).
+ * track, keeps that change inside a budget of the motion of the skin (§12).
  */
 export const DEFAULT_CORRECTIVES: CorrectiveSpec[] = [
   { id: TENSION_RELAX_ID, version: TENSION_RELAX2_VERSION, enabled: true, options: { bones: [...DEFAULT_TENSION_RELAX2.bones, 'clavicle', 'shoulder01', 'upperarm01'] } },

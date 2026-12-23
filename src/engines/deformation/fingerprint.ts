@@ -9,7 +9,7 @@
  * - pose: the posed bone matrices.
  *
  * On a track whose corrections are made from whole frames, the poses of those frames belong to it too: temporal-blend.ts
- * adds them and the mode; `config.temporal` is not in `configFingerprint`, because a single pose is the same under all.
+ * adds them and the mode; `config.temporal` is not in `configFingerprint`, because a single pose is the same under both.
  *
  * Names, labels for display, the character id, appearance (garments, hair, colours), output paths and the run mode are
  * not inputs and never invalidate a result. Numbers are hashed as float64 bit patterns, so equal fingerprints mean bit-equal
