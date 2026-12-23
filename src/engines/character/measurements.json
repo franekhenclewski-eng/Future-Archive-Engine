@@ -5,7 +5,7 @@
   "characters": {
     "researcher-hb04": {
       "identityHash": "7fa5cfbfb26981a9",
-      "asset": "researcher-hb04-7fa5cfbfb26981a9-13fdd46398be",
+      "asset": "researcher-hb04-7fa5cfbfb26981a9-49b65995f83a",
       "blender": "5.0.1",
       "metres": {
         "height": 1.66,
@@ -310,7 +310,7 @@
     },
     "operator-ops11": {
       "identityHash": "80648a59827ca124",
-      "asset": "operator-ops11-80648a59827ca124-13fdd46398be",
+      "asset": "operator-ops11-80648a59827ca124-49b65995f83a",
       "blender": "5.0.1",
       "metres": {
         "height": 1.79,
@@ -603,7 +603,7 @@
     },
     "security-sec02": {
       "identityHash": "510b5206c66c40c5",
-      "asset": "security-sec02-510b5206c66c40c5-13fdd46398be",
+      "asset": "security-sec02-510b5206c66c40c5-49b65995f83a",
       "blender": "5.0.1",
       "metres": {
         "height": 1.84,
@@ -902,7 +902,7 @@
   "generated": {
     "operator-ops11-gen-f56baecc404eaba0": {
       "identityHash": "80648a59827ca124",
-      "asset": "operator-ops11-gen-f56baecc-e2f60401da9b80e4-13fdd46398be",
+      "asset": "operator-ops11-gen-f56baecc-6b60e4143e7efdc7-49b65995f83a",
       "blender": "5.0.1",
       "metres": {
         "height": 1.79,
@@ -1199,7 +1199,7 @@
     },
     "security-sec02-gen-0e1c8e2afb406ad4": {
       "identityHash": "510b5206c66c40c5",
-      "asset": "security-sec02-gen-0e1c8e2a-a688baf41f10c161-13fdd46398be",
+      "asset": "security-sec02-gen-0e1c8e2a-3b5d3d502a9a5e56-49b65995f83a",
       "blender": "5.0.1",
       "metres": {
         "height": 1.84,
