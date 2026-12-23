@@ -258,6 +258,8 @@ export interface PelvisCurve {
 export interface PitchCurve {
   toeOff: number[];
   heelStrike: number[];
+  /** share of its rise in which the heel doubles its pitch */
+  rise: number[];
 }
 
 /**

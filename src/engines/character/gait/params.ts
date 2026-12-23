@@ -198,14 +198,19 @@ export interface PlanWalkParams extends GaitParams {
   scuffBelow: number;
 }
 
+/**
+ * The plan's walk. `toeOff`, `heelStrike`, `bob`, `pelvisRotation` and `pelvisList` come with the shared type and move the motion engine's walk only: the
+ * plan has laws of the speed for them (below). `heelStrike` is also the pitch at which a heel's pivot is measured (body.ts, HS_DEG in legs.py).
+ */
 export const PLAN_WALK: PlanWalkParams = {
   ...GAITS.walk,
+  clearance: 0.021,
   maxTurnWalking: 30,
   stepExponent: 0.3,
   dsExponent: -0.15,
   dsMin: 0.15,
   dsMax: 0.4,
-  footUnderHip: 0.35,
+  footUnderHip: 0.408,
   rampScale: 0.7,
   rampMin: 0.5,
   rampMax: 0.9,
@@ -262,6 +267,75 @@ export function rampTime(v: number, gait: PlanWalkParams = PLAN_WALK): number {
 export function froudeSpeedLimit(L: number, gait: PlanWalkParams = PLAN_WALK): number {
   return Math.min(gait.maxSpeed, Math.sqrt(gait.maxFroude * G * L));
 }
+
+/** A leg of the plan is stretched to at most this share of its chain (knee 5 degrees): recorded walkers' supporting knee is 2 to 6. */
+export const PLAN_REACH = 0.999;
+/**
+ * The knee of a walker takes the load after the landing (recorded, 860 legs: 16 to 18 degrees around Froude 0.2, 8.8 at 0.02, 22 at 0.33). The plan
+ * bends it 2 degrees further than the median: the pelvis then rises and falls as far as that of walkers. Most at `peak` of the stance, straight
+ * again at `end` of it; it begins to give before the landing (`start`), so that the swinging leg is not stretched and stopped.
+ */
+export const loadingBend = (fr: number): number => 19.5 * Math.pow(Math.max(fr, 0) / 0.2, 0.48);
+export const LOADING = { start: -0.12, peak: 0.21, end: 0.7 } as const;
+/** The pelvis is turned upward with at most this acceleration (m/s²): recorded 2.9 (Froude 0.07) to 6.5 (0.35). */
+export const pelvisRise = (fr: number): number => 4.8 * Math.sqrt(Math.max(fr, 0.07) / 0.2);
+/** Standing still, a leg is this share of its chain long (knee 10 degrees). */
+export const STAND_REACH = 0.9962;
+/** Half width of the Hann average that rounds the top of its arcs (s): the hips turn downward with less than 0.6 g, also where a character steps back from its seat. */
+export const PELVIS_ROUND = 0.08;
+
+/**
+ * Pitch of the foot of recorded walkers (Fukuchi, Fukuchi and Duarte 2018; 860 legs, 0.36 to 2.3 m/s), degrees, by the Froude
+ * number of the moment: at its landing, as the other foot lands, and as it leaves the floor. The push-off is the median. The landing is flatter
+ * than the median (21.6 at Froude 0.175), inside the recorded range at every speed: a drawn sole is round where a heel first touches, and
+ * its tread moves 2 x 2.155 mm x sin(pitch / 2) while the foot turns down about the plan's heel point; the gate of the Blender path
+ * (tests/cycles-locomotion-contract.test.ts) allows it 0.6 mm at Froude 0.2. Above that speed it rises faster, back towards the median.
+ */
+export const strikePitch = (fr: number): number => 17.3 * Math.pow(Math.max(fr, 0) / 0.2, fr > 0.2 ? 0.42 : 0.31);
+/** the least pitch of a heel as the other foot lands (the lower edge of the same recordings: 1.6 at Froude 0.11, 5.5 at 0.18, 7.4 at 0.37) */
+export const heelRiseLeast = (fr: number): number => 7.5 * (Math.max(fr, 0) / 0.2) * Math.min(1, Math.max(fr, 0) / 0.18);
+export const pushOffPitch = (fr: number): number => 49 * Math.pow(Math.max(fr, 0) / 0.2, 0.28);
+/** Clearance of the steps that are no walk (turning, kneeling and sitting down), share of the leg length: that of the clip, not of a walker's low swing. */
+export const STEP_CLEARANCE = GAITS.walk.clearance;
+/**
+ * Speed of the toe joint through a swing: its largest from `up` to `down` (shares of the swing), and `end` of it at the landing. The way it makes is that
+ * of the quicker walkers of the recordings: a boot is longer than a foot, and on the median way the knee folds late. A foot slower than the body
+ * at its landing (`end` under 0.3) waits ahead of it, and the hips dip for the stretched leg.
+ */
+export const SWING_SPEED = { up: 0.51, down: 0.64, end: 0.3 } as const;
+/**
+ * A swinging foot is lifted over the first millimetre of its way and set down over the last three (m): no part of its turning sole
+ * goes 5 mm within 1 mm of the floor (swing drag).
+ */
+export const LIP = { height: 0.0018, up: 0.001, down: 0.003 } as const;
+/**
+ * Shape of a swinging foot's clearance over the bump 16u²(1-u)² (foot.ts swingBump): 1 is the bump itself, 3 has 90 % of its height at 0.24
+ * of the swing instead of 0.39. It is `up` early, to be over a raised floor, and comes `down` with the bump, so that the leg can straighten.
+ */
+export const CLEARANCE_POWER = { up: 3, down: 1 } as const;
+/**
+ * The same for a swing that meets a floor higher than both its footprints: the foot goes up, over and down again. The recorded swing is low
+ * and carries the toes early, so it stepped over fewer raised floors than before (0 of 24 places at 80 mm instead of 4). Any `up` of 4 to 8 with
+ * `down` 2 to 2.5 steps over the same heights as before; which places of a path are refused moves with the footfall.
+ */
+export const STEP_OVER_POWER = { up: 4, down: 2.5 } as const;
+/** The foot has its landing pitch at this share of the swing (recorded 0.9 to 0.95): later, the knee folds late; earlier, it stops half way and bends again before the landing. */
+export const PITCH_READY = 0.84;
+/** The toes of a swinging foot are back in line over this share of the swing (the motion engine has its own, `TOE_RELEASE`): longer, a long boot hangs from its toe and the knee folds late. */
+export const TOE_BACK = 0.3;
+/** Share of its rise in which a heel doubles its pitch (recorded 0.06 to 0.24; `least` and `most` are its bounds), and the rate of its turn at the lift, push-offs per swing. */
+export const HEEL_HALF = { least: 0.09, usual: 0.16, most: 0.35, turn: 4.7 } as const;
+/** The heel begins to rise this share of the stance before the toe leaves the floor. */
+export const HEEL_OFF = 0.6;
+/** The foot is flat this long after its landing: share of a step, at most (s). */
+export const HEEL_ROLL = { ofStep: 0.17, max: 0.18 } as const;
+/** Rounding of the lowest point of a swinging foot where the toe hands over to the heel (m). */
+export const FOOT_ROUND = 0.03;
+/** Forefoot (ankle to toe joint) of the recorded walkers, share of the leg length: a longer one rises its heel by less. */
+export const FOREFOOT = 0.153;
+/** list and yaw of the pelvis, degrees at Froude 0.2 and the share of the cycle after the foot's landing where its side is highest and furthest ahead */
+export const PELVIS_LIST = { deg: 3.1, at: 1 / 6, third: 0.45, exp: 0.45 } as const;
+export const PELVIS_YAW = { deg: 5.8, at: 0.12, exp: 0.4 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // actions (shared with the runtime controller, runtime/acting-pelvis.ts)

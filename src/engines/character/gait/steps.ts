@@ -9,7 +9,7 @@
  * `footUnderHip` fraction of its stance, ± stanceHalfWidth along the left vector of its yaw.
  */
 import { DEG, clamp, fwd, leftOf, unwrapNear, wrap } from './frame.js';
-import { PLAN_WALK, ROLL_WINDOW, cadence } from './params.js';
+import { HEEL_OFF, HEEL_ROLL, PLAN_WALK, ROLL_WINDOW, cadence, froude, heelRiseLeast, pushOffPitch, strikePitch } from './params.js';
 import { pathAt } from './path.js';
 import { sAt, vAt, type SpeedProfile } from './profile.js';
 import type { Kneel } from './pelvis.js';
@@ -34,6 +34,8 @@ export interface Builder {
   stances: Stance[];
   toeOff: number[];
   heelStrike: number[];
+  /** when the other foot lands while this heel rises, and the least pitch (rad) it has then; null: no such moment */
+  heel: Array<{ t: number; least: number } | null>;
   last: Record<Side, number>;
   issues: PlanIssue[];
   windows: CharacterPlan['windows'];
@@ -49,13 +51,14 @@ export interface Builder {
 }
 
 /** A copy of the builder's state, to undo a trial walk with `restore`. */
-export type Snapshot = Pick<Builder, 'stances' | 'toeOff' | 'heelStrike' | 'last' | 'issues' | 'windows'>;
+export type Snapshot = Pick<Builder, 'stances' | 'toeOff' | 'heelStrike' | 'heel' | 'last' | 'issues' | 'windows'>;
 
 export function snapshot(b: Snapshot): Snapshot {
   return {
     stances: b.stances.map((s) => ({ ...s, footprint: { ...s.footprint }, ...(s.swing ? { swing: { ...s.swing } } : {}), ...(s.raise ? { raise: s.raise.map((r) => ({ ...r })) } : {}) })),
     toeOff: [...b.toeOff],
     heelStrike: [...b.heelStrike],
+    heel: [...b.heel],
     last: { ...b.last },
     issues: [...b.issues],
     windows: [...b.windows],
@@ -106,6 +109,7 @@ export function addStance(b: Builder, st: Omit<Stance, 'next'>, heelStrike: numb
   b.stances.push({ ...st, ho, to: Math.max(st.to, ho), next: null });
   b.toeOff.push(0);
   b.heelStrike.push(heelStrike);
+  b.heel.push(null);
   const prev = b.last[st.side];
   if (prev >= 0) b.stances[prev].next = i;
   b.last[st.side] = i;
@@ -215,11 +219,15 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
   // the standing feet lift: the first swing foot over the weight shift, the other at φ = 1
   const stand1 = b.last[s1];
   const stand2 = b.last[s2];
-  const thTO = PLAN_WALK.toeOff * DEG;
-  const thHS = PLAN_WALK.heelStrike * DEG;
-  liftStance(b, stand1, riseFrom(b, b.stances[stand1].side, p.tGo), tLift, thTO);
+  const pitchAt = (law: (fr: number) => number, t: number): number => law(froude(vAt(p, t), L)) * DEG;
+  /** the heel of stance i rises while the other foot lands at `t` */
+  const heelUp = (i: number, t: number): void => {
+    b.heel[i] = { t, least: pitchAt(heelRiseLeast, t) };
+  };
+  liftStance(b, stand1, riseFrom(b, b.stances[stand1].side, p.tGo), tLift, pitchAt(pushOffPitch, tLift));
   const to2 = tOf(1);
-  liftStance(b, stand2, Math.max(p.tGo, to2 - Math.max(0.12, 0.45 * (to2 - tLift))), to2, thTO);
+  liftStance(b, stand2, Math.max(p.tGo, to2 - Math.max(0.12, HEEL_OFF * (to2 - tLift))), to2, pitchAt(pushOffPitch, to2));
+  heelUp(stand2, tOf(1 - ds));
   let prevYaw = b.stances[stand2].footprint.yaw;
   const maxStep = PLAN_WALK.maxTurnWalking * DEG;
   const clampYaw = (want: number, prev: number) => prev + clamp(wrap(want - prev), -maxStep, maxStep);
@@ -253,8 +261,9 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
     const to = closing ? never(b) : tOf(k + 1);
     const stepT = Math.max(1e-3, tOf(k + 1 - ds) - hs);
     const roll = Math.min(ROLL_WINDOW.max, ROLL_WINDOW.ofStep * stepT);
-    const ff = hs + roll;
-    const ho = closing ? never(b) : Math.max(ff, to - Math.max(roll, 0.45 * (to - hs)));
+    // (a foot that ends the walk is set down slower: what follows, a turn, begins once it is flat)
+    const ff = hs + (closing ? roll : Math.min(HEEL_ROLL.max, HEEL_ROLL.ofStep * stepT));
+    const ho = closing ? never(b) : Math.max(ff, to - Math.max(roll, HEEL_OFF * (to - hs)));
     const pr = prints[k - 1];
     const lateral = closing ? (prints[steps - 2].yaw + unwrapNear(prints[steps - 1].yaw, prints[steps - 2].yaw)) / 2 : pr.yaw;
     const fp = footprintAt(b, side, pr.pos, lateral);
@@ -272,9 +281,11 @@ export function scheduleWalk(b: Builder, geom: WalkGeometry, fit: StepFit, steps
         contact: 'sole',
         swing: { clearance, floorMax: fp.origin[1] },
       },
-      thHS,
+      pitchAt(strikePitch, hs),
     );
-    if (!closing) b.toeOff[i] = thTO;
+    if (closing) continue;
+    b.toeOff[i] = pitchAt(pushOffPitch, to);
+    heelUp(i, tOf(k + 1 - ds));
   }
   return { tLift, kappa, steps, phi, tOf };
 }

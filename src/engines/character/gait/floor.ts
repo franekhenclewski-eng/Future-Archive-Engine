@@ -6,7 +6,7 @@
  * The floor is asked while the plan is built only: footprints and swing clearances are stored in the plan.
  */
 import { headingTo, soleQuat, wrap } from './frame.js';
-import { footOutlineOf, footPoseAt, type FootOutline } from './foot.js';
+import { footOutlineOf, footPoseAt, stepsOver, swingBump, type FootOutline } from './foot.js';
 import { PLAN_WALK } from './params.js';
 import { issue, type Builder } from './steps.js';
 import { LEVEL_EPS, footProfile, lowestPlaces, regionOf, scanFloor, undersideOver, type FloorPoint, type FloorScan, type FootProfile } from './sweep.js';
@@ -23,9 +23,6 @@ const SWING_INSTANTS = [48, 720] as const;
 const FOOT_REACH = { length: 0.25, width: 0.06 } as const;
 /** Half the spacing of the points along a floor edge (m): the least by which a swinging foot is widened. */
 const EDGE_GAP = 1e-3;
-
-/** The clearance bump of a swing (foot.ts footPoseAt). */
-const bumpOf = (u: number): number => 16 * u * u * (1 - u) * (1 - u);
 
 const mm = (m: number): string => `${(m * 1000).toFixed(0)} mm`;
 
@@ -150,11 +147,12 @@ function swing(b: Builder, st: Stance, nx: Stance, drawn: Drawn): void {
   let off = false;
   for (let round = 0; ; round++) {
     let need = 0;
+    const over = stepsOver(st, nx);
     for (const d of DRAWERS) {
       const poses = Array.from({ length: N + 1 }, (_, k) => drawn.pose(d, st.side, st.to + (T * k) / N));
       for (let k = 1; k < N; k++) {
         if (!near(poses[k])) continue;
-        const bump = bumpOf(k / N);
+        const bump = swingBump(k / N, over);
         const foot = drawn.profile(d, poses[k], halfStep(poses[k - 1], poses[k + 1]));
         let depth = 0;
         const meet = (y: number | null, low: number) => {
@@ -176,6 +174,7 @@ function swing(b: Builder, st: Stance, nx: Stance, drawn: Drawn): void {
     }
     nx.swing.floorMax = top;
     if (round === 0 && off) issue(b, { code: 'off-floor', t: Math.max(0, st.to), detail: `${at} over a place outside the set's floor`, value: 0 });
+    if (stepsOver(st, nx) !== over) continue; // it meets a raised floor: it steps over it, look again
     if (need <= 1e-6) return;
     if (nx.swing.clearance + need > max || round === 8) {
       issue(b, { code: 'uneven-floor', t: Math.max(0, st.to), detail: `${at} into a floor ${mm(top - base)} higher that it cannot clear`, value: top - base });

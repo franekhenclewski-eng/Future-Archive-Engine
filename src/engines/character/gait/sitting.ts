@@ -25,7 +25,7 @@ import { seatedLegs, type LegChain } from '../posture.js';
 import { standActing } from './acting.js';
 import { DEG, fwd, leftOf, unwrapNear } from './frame.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, headingAt, headingRate, release, type HeadingPiece } from './heading.js';
-import { ACTION_BLEND, PLAN_WALK, SIT_BLEND, SIT_BLEND_FAST, turnSwingTime } from './params.js';
+import { ACTION_BLEND, PLAN_WALK, SIT_BLEND, SIT_BLEND_FAST, STEP_CLEARANCE, turnSwingTime } from './params.js';
 import { TURN_HEEL_STRIKE, TURN_ROLL, TURN_TOE_OFF } from './standing.js';
 import { addStance, footprintAt, issue, liftStance, never, restore, riseFrom, snapshot, type Builder } from './steps.js';
 import { pointKey, type Action, type Footprint, type PlanInput, type Side, type V3 } from './types.js';
@@ -135,7 +135,7 @@ function lay(b: Builder, steps: readonly Step[], kind: 'seated' | 'balance', str
         kind,
         contact: 'sole',
         reason: 'authored-step',
-        swing: { clearance: PLAN_WALK.clearance * b.L, floorMax: print.origin[1] },
+        swing: { clearance: STEP_CLEARANCE * b.L, floorMax: print.origin[1] },
       },
       strike,
     );

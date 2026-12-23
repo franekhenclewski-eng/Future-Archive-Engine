@@ -16,7 +16,7 @@ import type { FootContext } from './foot.js';
 import { CARRY, FOLLOW_TIMES, HIP_TWIST_PLAN, carriedTo, follow, headingAt, headingRate, hipTwist, release, type HeadingPiece } from './heading.js';
 import { PLAN_WALK, doubleSupport, froudeSpeedLimit, stepLength } from './params.js';
 import { bodyTurn, cleanPolyline, cornerStops, filletPath, pathAt, polylineLength, type PathPlan } from './path.js';
-import { raisePushOff, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
+import { pushOffOf, reachDrop, type CycleState, type PelvisInputs } from './pelvis.js';
 import { levelAt, makeProfile, meanCruise, sAt, solveArrival, vAt, type SpeedLevel, type SpeedProfile } from './profile.js';
 import { reportUnplanned, standSitting, type Sit } from './sitting.js';
 import { FACING_LEAD, facing, meanFootYaw, turnInPlace, turnIntoWalk, turningActions } from './standing.js';
@@ -101,7 +101,7 @@ function dropOver(d: Draft, t0: number, t1: number, stride: number): number {
   const inp = pelvisInputs(d);
   let drop = 0;
   for (const g of Object.values(d.input.drawers) as Array<PlanInput['drawers'][Drawer]>) {
-    const feet: FootContext = { stances: d.b.stances, foot: g.foot, pitch: { toeOff: raisePushOff(d.b, g, inp.heading, inp.root), heelStrike: d.b.heelStrike } };
+    const feet: FootContext = { stances: d.b.stances, foot: g.foot, pitch: pushOffOf(d.b, g, inp.heading, inp.root) };
     drop = Math.max(drop, reachDrop(inp, g, feet, t0, t1, stride));
   }
   return drop / d.input.body.height;
