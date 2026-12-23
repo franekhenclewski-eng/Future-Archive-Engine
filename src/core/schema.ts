@@ -155,7 +155,7 @@ export const CharacterAction = z.object({
   target: PointRef.optional(),
   speed: z.number().positive().optional(),
   /**
-   * walk: changes of speed on the way, without a stop (locomotion 2): from path point `from` (an index into `path`) on,
+   * walk: changes of speed on the way, without a stop (locomotion 2): from path point `from` (an index into `path`, 0: its first point) on,
    * the walk goes `speed` m/s. Indices increase; the last point is the arrival, so no speed starts there. Optional, no
    * default: existing specs and their hashes are unchanged.
    */

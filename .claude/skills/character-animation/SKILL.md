@@ -141,8 +141,8 @@ Status table. What matters when staging:
 - Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
   band). There is no run, and no walk on stairs or slopes.
 - One walk can change its speed on the way, without a stop: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from
-  point 1 of `path` on. The change is a ramp of 0.5 to 0.9 s around that point, so leave about 0.6 m on both sides. Two
-  walks one after the other stop between them.
+  the second point of `path` on (`from` counts the listed points from 0). The change is a ramp of 0.5 to 0.9 s around
+  that point, so leave about 0.6 m on both sides. Two walks one after the other stop between them.
 - Up to 90° a corner is walked as an arc; a sharper corner, or one between segments too short for an arc, is a stop and
   a turn. A tight arc slows the whole leg of the walk: give a corner room.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with

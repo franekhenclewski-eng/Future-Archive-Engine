@@ -109,10 +109,11 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
 
 - **Speed.** `speed` × the character's `gait` (as legacy). Step length and cadence follow the speed and the leg length
   (Froude scaling, calibrated in the motion engine: `gait/params.ts`). The walk accelerates and decelerates. One walk
-  can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from point 1 of `path` on (0 is
-  the start). The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around the path point, the arrival rule
-  scales them together, and the cadence follows. A walk without `pace`, or with the same speed at every point, has one
-  speed.
+  can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from the second point listed in
+  `path` on. `from` counts the listed points from 0, and the place where the character stands is not one of them: up to the
+  first `from` the walk goes at `speed`. The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around the path
+  point, the arrival rule scales them together, and the cadence follows. A walk without `pace`, or with the same speed at
+  every point, has one speed.
 - **Arrival.** The body comes to rest when legacy arrived (path length / speed + 0.25 s), or at the action's `end` when
   it has one. To pay for the acceleration, the cruise speed may change by up to 15 %; if that is not enough, the
   arrival moves and the validator says by how much.
