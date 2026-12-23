@@ -279,8 +279,9 @@ const chair: PropBuilder = (ctx, p) => {
   }
   ctx.shadows(g);
   if (!p.params.tipped) return g;
-  // on its side, on its lowest point; the group outside it is the prop, which placeProp puts where the spec has it
-  g.rotation.z = Math.PI / 2;
+  // on its side, on a foot and the edge of its back (3.7 degrees beyond lying straight); the group outside it is the prop, which placeProp
+  // puts where the spec has it
+  g.rotation.z = Math.PI / 2 + 0.0645;
   g.position.y = -new THREE.Box3().setFromObject(g, true).min.y;
   return new THREE.Group().add(g);
 };
