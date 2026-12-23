@@ -3,7 +3,8 @@
  *
  *   - the height function is the drawn mesh: the same vertices as before it was one, and the triangles between them;
  *   - a footprint lies in the plane of the ground under its sole, up to 8 degrees, and is refused where it cannot;
- *   - the feet that the runtime draws meet the owner's limits against that ground, for three seeds, standing and walking.
+ *   - the feet that the runtime draws meet the owner's limits against that ground, for three seeds, standing and walking, and on
+ *     ground of 7.9 degrees, uphill, downhill and across.
  *
  * Regression: the set had no floor outside its level pad, so every character at the anchor `ridge` was refused
  * ("stands outside the set's floor"), and a flat sole there is up to 7 mm out of level.
@@ -150,40 +151,62 @@ const SCENARIOS: Array<[name: string, at: V3, actions: Actions, until: number]> 
   ['kneels', RIDGE, [{ clip: 'kneel', start: 0.3, end: 3.5 }], 5],
 ];
 
-describe.each(SEEDS)('the drawn feet at the ridge, seed %i', (seed) => {
+/** The feet that the runtime draws, on the procedural rig and on a skinned model: the six owner limits, and every vertex of the boots. */
+function expectDrawnWithin(seed: number, name: string, at: V3, actions: Actions, until: number, rotationY?: number): void {
   const ground = floorSampler(SET, seed);
-  it.each(SCENARIOS)('%s: the six owner limits, and every vertex of the boots', { timeout: 180_000 }, (name, at, actions, until) => {
-    for (const models of [undefined, { a: skinnedModel }]) {
-      const opts = { envId: SET, seed, fps: 30, ...(models ? { models, measurements: { a: SKINNED_LEG } } : {}) };
-      const chars = [{ character: 'operator-hale', placement: { cast: 'a', at, actions } as CharacterPlacement }];
-      const { report: r, plans } = runRuntime(chars, { ...opts, until });
-      const where = `${name} (${models ? 'model' : 'procedural'})`;
-      expect(
-        plans.a.issues.filter((i) => !['arrival-shift', 'turn-slow'].includes(i.code)),
-        where,
-      ).toEqual([]);
-      expect(
-        plans.a.stances.some((s) => s.footprint.tilt),
-        where,
-      ).toBe(true);
-      expect(r.unmeasured, where).toEqual([]);
-      expect(r.drift.n * r.ikError.n, where).toBeGreaterThan(0);
-      expect(r.drift.max, where).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.driftMm);
-      expect(r.penetration.max, where).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.penetrationMm);
-      expect(r.lift.max, where).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
-      expect(r.ikError.max, where).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.ikErrorMm);
-      expect(r.discontinuities, where).toEqual([]);
-      expect(r.lockLoss.unexplained, where).toEqual([]);
-      expect(r.pass, where).toBe(true);
-      // the metrics look at chosen points of a boot: here is every vertex of it, over the ground under that vertex
-      const s = buildShot(chars, { ...opts, plans });
-      let low = Infinity;
-      for (let f = 0; f <= until * 30; f += 2) {
-        s.step(f / 30);
-        for (const side of SIDES) for (const v of Object.values(drawnFoot(s.rigs[0], side)).flat()) low = Math.min(low, v[1] - ground(v[0], v[2]).y!);
-      }
-      expect(low * -1000, `${where}: into the ground`).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.penetrationMm);
+  for (const models of [undefined, { a: skinnedModel }]) {
+    const opts = { envId: SET, seed, fps: 30, ...(models ? { models, measurements: { a: SKINNED_LEG } } : {}) };
+    const chars = [{ character: 'operator-hale', placement: { cast: 'a', at, ...(rotationY === undefined ? {} : { rotationY }), actions } as CharacterPlacement }];
+    const { report: r, plans } = runRuntime(chars, { ...opts, until });
+    const where = `${name} (${models ? 'model' : 'procedural'})`;
+    expect(
+      plans.a.issues.filter((i) => !['arrival-shift', 'turn-slow'].includes(i.code)),
+      where,
+    ).toEqual([]);
+    expect(
+      plans.a.stances.some((s) => s.footprint.tilt),
+      where,
+    ).toBe(true);
+    expect(r.unmeasured, where).toEqual([]);
+    expect(r.drift.n * r.ikError.n, where).toBeGreaterThan(0);
+    expect(r.drift.max, where).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.driftMm);
+    expect(r.penetration.max, where).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.penetrationMm);
+    expect(r.lift.max, where).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
+    expect(r.ikError.max, where).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.ikErrorMm);
+    expect(r.discontinuities, where).toEqual([]);
+    expect(r.lockLoss.unexplained, where).toEqual([]);
+    expect(r.pass, where).toBe(true);
+    // the metrics look at chosen points of a boot: here is every vertex of it, over the ground under that vertex
+    const s = buildShot(chars, { ...opts, plans });
+    let low = Infinity;
+    for (let f = 0; f <= until * 30; f += 2) {
+      s.step(f / 30);
+      for (const side of SIDES) for (const v of Object.values(drawnFoot(s.rigs[0], side)).flat()) low = Math.min(low, v[1] - ground(v[0], v[2]).y!);
     }
+    expect(low * -1000, `${where}: into the ground`).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.penetrationMm);
+  }
+}
+
+describe.each(SEEDS)('the drawn feet at the ridge, seed %i', (seed) => {
+  it.each(SCENARIOS)('%s: the six owner limits, and every vertex of the boots', { timeout: 180_000 }, (name, at, actions, until) => {
+    expectDrawnWithin(seed, name, at, actions, until);
+  });
+});
+
+describe('the drawn feet on the steepest ground that a foot stands on', () => {
+  // the ridge is only 1 to 1.4 degrees steep; here the ground rises 7.9 degrees (seed 1001), and both walks leave it over its edges
+  const STEEP: V3 = [100.6, 0, -46.7];
+  const { slope: rise } = groundAt(stationTerrain(1001), STEEP[0], STEEP[2])!;
+  const up = Math.atan2(rise[0], rise[1]);
+  const to = (h: number): V3 => [STEEP[0] + 1.6 * Math.sin(h), 0, STEEP[2] + 1.6 * Math.cos(h)];
+  it.each([
+    ['walks up', up, [{ clip: 'walk', start: 0.3, path: [to(up)] }]],
+    ['walks down', up + Math.PI, [{ clip: 'walk', start: 0.3, path: [to(up + Math.PI)] }]],
+    ['walks across', up + Math.PI / 2, [{ clip: 'walk', start: 0.3, path: [to(up + Math.PI / 2)] }]],
+    ['turns round', up, [{ clip: 'turn', start: 0.3, target: to(up + Math.PI) }]],
+  ] as Array<[string, number, Actions]>)('%s: the six owner limits, and every vertex of the boots', { timeout: 180_000 }, (name, heading, actions) => {
+    expect(Math.atan(Math.hypot(...rise)) / DEG).toBeGreaterThan(7.8);
+    expectDrawnWithin(1001, name, STEEP, actions, 4, heading);
   });
 });
 
