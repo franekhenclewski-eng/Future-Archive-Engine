@@ -32,8 +32,13 @@ const SIDES = ['L', 'R'] as const;
 /** the segments of the ragdoll that follow the walk, and the joint of the rig each belongs to */
 const DRIVEN: Record<string, CanonicalJoint> = { pelvis: 'pelvis', 'thigh.L': 'thigh.L', 'thigh.R': 'thigh.R', 'shank.L': 'shin.L', 'shank.R': 'shin.R' };
 
-/** The toes: share of the foot's mass, thickness (m), and the spring at the ball (N·m/rad, N·m·s/rad): design values. */
-const TOES = { mass: 0.2, height: 0.024, stiffness: 2, damping: 0.16 };
+/**
+ * The toes: share of the foot's mass, thickness (m), and the spring at the ball (N·m/rad, N·m·s/rad): design values. The
+ * damping lets them straighten at the pace of the walk's own: half way 0.12 s after the lift (0.325 of a swing of
+ * 0.33–0.385 s, WALK_LEGS.toeRelease). At 0.16 they were back in half that time and pushed the tip onto the floor, which
+ * a foot that has just lifted dragged along for up to 21 mm.
+ */
+const TOES = { mass: 0.2, height: 0.024, stiffness: 2, damping: 0.34 };
 
 /** the physics position of a point of the motion world, and a rotation */
 const toP = (v: V3, floor: number): V3 => [v[0], v[2] - floor, -v[1]];
