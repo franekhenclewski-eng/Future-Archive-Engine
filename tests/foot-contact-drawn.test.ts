@@ -9,6 +9,7 @@ import { footSamplesOf } from '../src/engines/render/runtime/feet.js';
 import { measureFootContact, type ContactReport } from '../src/engines/character/contact-metrics.js';
 import { contactSchedule } from '../src/engines/character/gait/index.js';
 import { buildShot, type HarnessCharacter } from './helpers/character-harness.js';
+import { drawnKnees, kneesOffPlan } from './helpers/recorded-walkers.js';
 import { moveBoot, runRuntime, type DrawnDefect } from './helpers/runtime-foot-samples.js';
 import { SKINNED_LEG, skinnedModel } from './helpers/skinned-rig.js';
 
@@ -351,5 +352,33 @@ describe('the drawn boots of a skinned identity', () => {
     const r = walk(undefined, hide, 0.5);
     expect(r.unmeasured).toContainEqual(expect.stringMatching(/^c\.L: no drawn vertices of the heel/));
     expect(r.pass).toBe(false);
+  });
+});
+
+describe('the drawn knees of a walk at 1 m/s', () => {
+  // (beside the platform of the set: on the flat floor)
+  const walk = (character: string, model?: 'identity', defect?: DrawnDefect) => {
+    const c: HarnessCharacter = { character, placement: { cast: 'c', at: [2.5, 0, -3], actions: [{ clip: 'walk', start: 0.3, speed: 0.9, path: [[2.5, 0, 2]] }] } };
+    const models = Object.defineProperty({}, 'c', { enumerable: true, get: skinnedModel }) as Record<string, THREE.Group>;
+    const { samples, plans } = runRuntime([c], { until: 6.2, freshEvery: 1000, defect, ...(model && { models, measurements: { c: SKINNED_LEG } }) });
+    expect(Math.abs(plans.c.walks[0].cruise - 1)).toBeLessThan(0.1);
+    return { ...drawnKnees(samples, plans.c, 1), off: kneesOffPlan(samples, plans.c) };
+  };
+
+  it.each<[string, string, 'identity'?]>([
+    ['a procedural figure', 'operator-hale'],
+    ['an identity model', 'operator-ops11', 'identity'],
+  ])('are the planned ones from the start to the stop, inside the range of recorded walkers: %s', (_what, character, model) => {
+    const { compared, outside, off } = walk(character, model);
+    expect(off).toEqual([]);
+    expect(compared).toBeGreaterThan(5);
+    expect(outside).toEqual([]);
+  });
+
+  it('bent 15 degrees further than the leg was solved are found', () => {
+    // (as the walk of locomotion 2.0.0 was drawn up to its first correction: half seated between its feet)
+    const { off, outside } = walk('operator-hale', undefined, (rig) => (['L', 'R'] as const).forEach((s) => rig.joints[`knee${s}`].rotateX(Math.PI / 12)));
+    expect(off.length).toBeGreaterThan(300);
+    expect(outside.length).toBeGreaterThan(3);
   });
 });

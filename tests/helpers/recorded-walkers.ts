@@ -17,6 +17,7 @@
  * ground, the height of the pelvis from the mean of its four markers. Standing: both legs of the 42 static trials. One leg length, 1.91 m
  * in the file, was read as 0.91.
  */
+import type { FootContactSample } from '../../src/engines/character/contact-metrics.js';
 import { DEG } from '../../src/engines/character/gait/frame.js';
 import { hipJoints, sampleAt, type CharacterPlan, type Drawer, type Side, type V3 } from '../../src/engines/character/gait/index.js';
 
@@ -168,4 +169,42 @@ export function steadySteps(plan: CharacterPlan): WalkStep[] {
     const length = Math.abs(ahead * Math.cos(s.footprint.yaw) + across * Math.sin(s.footprint.yaw));
     return [{ side: s.side, at: { land: s.hs, alone: before.to, other: other.hs, lift: s.to, next: next.hs }, length }];
   });
+}
+
+/** The bend of a knee that a renderer drew, degrees. An angle, not a place: in Blender the leg bends in the plane of the body's own rest knee. */
+function drawnKnee(s: FootContactSample, side: Side): number {
+  const { hip, knee, ankle } = s.feet[side].joints;
+  const apart = (a: V3, b: V3) => Math.hypot(...a.map((v, i) => v - b[i]));
+  return kneeBend(apart(hip, ankle), apart(hip, knee), apart(knee, ankle));
+}
+
+/** The drawn knees (a renderer's foot-contact samples) that are bent by more than 0.5 degrees otherwise than in the plan. */
+export function kneesOffPlan(samples: FootContactSample[], plan: CharacterPlan): string[] {
+  return samples.flatMap((s) =>
+    (['L', 'R'] as const).flatMap((side) => {
+      const [drawn, planned] = [drawnKnee(s, side), plannedLeg(plan, s.t, side, s.drawer).knee];
+      return Math.abs(drawn - planned) <= 0.5 ? [] : [`${side}, frame ${s.frame}: ${drawn.toFixed(2)} degrees, planned ${planned.toFixed(2)}`];
+    }),
+  );
+}
+
+/**
+ * The drawn knees of a walk at a recorded speed, as each foot lands and in the middle of its single support (the nearest frame): how many were
+ * compared, and which are bent by an angle that no recorded walker had.
+ */
+export function drawnKnees(samples: FootContactSample[], plan: CharacterPlan, speed: number): { compared: number; outside: string[] } {
+  const { land, middle } = RECORDED_WALKS.find((w) => w.speed === speed)!.values as Record<WalkMeasure, Recorded>;
+  const seen = steadySteps(plan).flatMap(({ side, at }) =>
+    (
+      [
+        ['at the landing', at.land, land],
+        ['in the middle of single support', (at.alone + at.other) / 2, middle],
+      ] as const
+    ).map(([what, when, range]) => {
+      const s = samples.reduce((a, b) => (Math.abs(b.t - when) < Math.abs(a.t - when) ? b : a));
+      const drawn = drawnKnee(s, side);
+      return drawn >= range[0] && drawn <= range[4] ? '' : `${side} ${what}, frame ${s.frame}: ${drawn.toFixed(2)} degrees, recorded ${range[0]} to ${range[4]}`;
+    }),
+  );
+  return { compared: seen.length, outside: seen.filter(Boolean) };
 }
