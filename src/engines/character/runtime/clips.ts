@@ -171,10 +171,11 @@ export function walkClip(phase: number, speed: number, t: number, seed = 0): Pos
 /**
  * The upper body of a run (degrees), in both renderers: locomotion.py RUN_UPPER has the same numbers
  * (tests/cycles-locomotion-contract.test.ts). `arm`: swing of the upper arm to each side of the line of the trunk, opposite to
- * the leg; `elbow`: its bend with the arm at the back and at the front; `inward`: the arms swing towards the middle in front;
- * `curl`: closing of the hand (0 as it hangs in a walk, 1 a fist).
+ * the leg; `elbow`: its bend with the arm at the back and at the front; `inward`: the arms swing towards the middle in front.
+ * The hands stay as they hang in a walk: closed fingers beside a thumb that cannot lie down on them (hand.ts) are a thumbs-up
+ * on an arm that is held up.
  */
-export const RUN_UPPER = { lean: 8, arm: 30, elbow: [70, 95], inward: 12, curl: 0.45 } as const;
+export const RUN_UPPER = { lean: 8, arm: 30, elbow: [70, 95], inward: 12 } as const;
 
 /**
  * The upper body of a run at cycle phase `phase` of the plan (0 = left heel strike, where the right arm is in front). The
@@ -199,8 +200,6 @@ export function runClip(phase: number, t: number, seed = 0): Pose {
   p.r.shoulderR = Rt.shoulder;
   p.r.elbowL = L.elbow;
   p.r.elbowR = Rt.elbow;
-  p.handL = blendHand(GRIPS.relaxed, GRIPS.fist, R.curl);
-  p.handR = blendHand(GRIPS.relaxed, GRIPS.fist, R.curl);
   // the head keeps its direction against the chest, and looks ahead over the lean
   p.r.neck[1] = -p.r.chest[1] * 0.6;
   p.r.head[1] = -p.r.chest[1] * 0.3 + fbm1(t * 0.4, seed + 3) * 0.03;

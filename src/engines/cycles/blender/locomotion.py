@@ -22,7 +22,7 @@ import pose
 
 ARM_SWING = 17.0  # degrees at the cruise speed
 # The upper body of a run (degrees), the numbers of the Three.js rig (character/runtime/clips.ts RUN_UPPER: what each is)
-RUN_UPPER = {'lean': 8, 'arm': 30, 'elbow': [70, 95], 'inward': 12, 'curl': 0.45}
+RUN_UPPER = {'lean': 8, 'arm': 30, 'elbow': [70, 95], 'inward': 12}
 
 
 def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_list=0.0, prop_arm=None, prop_grip=None, prop_pose=None,
@@ -93,4 +93,4 @@ def walk_upper(rig, t, phase, vn, accel=0.0, turn=0.0, pelvis_yaw=0.0, pelvis_li
             if pace > 0:
                 pose.rot(rig, f'upperarm01.{f}', (0, 0, 1), (-1.0 if f == 'L' else 1.0) * pace * RUN_UPPER['inward'])
             pose.rot(rig, f'lowerarm01.{f}', (1, 0, 0), -fold)
-            pose.relax_hand(rig, f, curl=walk * (0.75 + 0.1 * vn) + pace * (1.0 + 2.0 * RUN_UPPER['curl']))
+            pose.relax_hand(rig, f, curl=0.75 + 0.1 * vn)

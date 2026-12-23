@@ -73,6 +73,8 @@ describe('animation clips', () => {
     expect([left, right].map((p) => deg(p.r.shoulderL[0]))).toEqual([expect.closeTo(30, 6), expect.closeTo(-30, 6)]);
     expect([left, right].map((p) => -deg(p.r.elbowR[0]))).toEqual([expect.closeTo(RUN_UPPER.elbow[1], 6), expect.closeTo(RUN_UPPER.elbow[0], 6)]);
     expect(deg(left.r.spine[0])).toBeCloseTo(RUN_UPPER.lean, 6);
+    // regression: half closed fingers beside the thumb, which stands up, made a thumbs-up of every forward swing
+    for (const hand of [left.handL, left.handR, right.handL, right.handR]) expect(hand).toEqual(GRIPS.relaxed);
     // the arms of the walk swing on the same side at the same phase of the plan (character.ts: a quarter cycle on), so the
     // blend over a change of gait does not turn them round
     expect(Math.sign(walkClip(0.25, 1.4, 0).r.shoulderR[0] - 0.04)).toBe(-1);
