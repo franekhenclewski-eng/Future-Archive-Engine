@@ -161,7 +161,7 @@ describe('steady steps lie inside the range of recorded walkers', () => {
 
 describe('a straight leg is not thrown forward', () => {
   const to = (deg: number): V3 => [2 * Math.sin(deg * DEG), 1.5, 2 * Math.cos(deg * DEG)];
-  // the largest change of a knee's turn from one frame to the next (degrees, 30 fps). A recorded walker's knee changes by up to 19 at its landing
+  // the largest change of a knee's turn from one frame to the next (degrees, 30 fps); those of recorded walkers change by up to 24 (turn30)
   for (const [name, action, most] of [
     ['a turn', { clip: 'turn', start: 0.5, end: 4, target: to(90) }, 8],
     ['a turn about', { clip: 'turn', start: 0.5, end: 4, target: to(-150) }, 8],
