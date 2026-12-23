@@ -350,7 +350,8 @@ docs/character-visual/07-production-integration.md.
     where the one before has it, and the head goes from one target to the next the same way.
   - **The head keeps to its target.** `gaze.py` has the rule of the Three.js rig (`character/gaze.ts`): straight ahead between
     the shoulders, and for a target behind over one shoulder, which a gaze keeps from its start to its end. The neck makes up
-    for the lean to a key, so the face stays on it.
+    for the lean to a key, so the face stays on it. How far down it lets the head look (40°) counts from the trunk: held under
+    the horizon, the face of a crouch that presses a low key looked 22 to 28° over its own hand.
   - **A deep lean** (more than the common rule's) turns the trunk as well, the shoulder of the reaching arm forward and its
     elbow out: arm and helmet stay apart, and the hand reaches farther.
   - **The elbow goes out for a target in front of the chest** (`ACROSS`), standing, seated, kneeling and crouching: the forearm
