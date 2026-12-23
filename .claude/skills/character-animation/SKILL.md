@@ -6,7 +6,6 @@ description: Define recurring characters and stage their actions (walks, work, r
 # Character animation
 
 Files: `src/engines/character/characters.ts` (library), `src/engines/character/gait/` (the locomotion plan),
-`src/engines/character/locomotion.ts` (the legacy walk solver, shared with the footstep audio),
 `src/engines/character/runtime/character.ts` (rig + clips).
 
 ## Consistency model
@@ -117,8 +116,7 @@ towards the camera. Standing, nobody reaches that key: the thighs are at the des
 ends inside the shot is drawn as a movement: it sits down from `start` on (0.8 s) and is up again at `end`, with both feet
 on their footprints. From in front of the seat it needs no step; from the point under the seat it takes two small steps
 out and two back (about 1 s each way). Its back must be to the seat. A shot may have several sits, and walks between
-them; an `error` of `fae validate` that begins with `sit at` names the time or the place that is missing. A production
-pinned to legacy locomotion still cuts between standing and sitting. Seat height comes from the target's y (the catalog's
+them; an `error` of `fae validate` that begins with `sit at` names the time or the place that is missing. Seat height comes from the target's y (the catalog's
 `seatHeight` on `stool` 0.65 m and `office-chair` 0.51 m). One shared solver (`seatedLegs`, TS and
 `acting.py:seated_legs`, golden-value tested in both) sets hip height 0.048 × H above the seat, thigh pitch and shin
 tilt; staging warns when the feet would hang (seat too high), when it becomes a squat (too low), or when a seat prop
@@ -174,9 +172,9 @@ Status table. What matters when staging:
   rest, end it before the next one starts, and keep 0.6 m of level floor behind a recoil or kneel. One at a time: a kneel
   or crouch must not overlap another one, a recoil must not begin during a kneel, and a kneel needs 0.8 s (more right after
   a step or another posture). The validator refuses the rest and names the time that would do.
-- Do not write `animation.contact`: the plan ignores it.
-- Every production is drawn with locomotion 2.0.0, ARCHIVE 001–003 too. Their finished films were made before that and keep
-  their sliding feet until a new final is rendered. Put no production on the pin (`src/core/locomotion-pin.ts`).
+- Write no `animation` block: the contact models it chose are gone, and `fae validate` refuses the spec and says so.
+- Every production is drawn with locomotion 2.0.0, ARCHIVE 001–003 too; there is no other walk and no switch. The finished films
+  of ARCHIVE 001–003 were made before that and keep their sliding feet until a new final is rendered.
 - Never tune step length, speed or a limit to pass the `foot-contact` check. Find the cause.
 
 **Tablet grip.** `grip: "read" | "carry"` next to `holding: "tablet"` (or clipboard) selects how it is held, in both
@@ -223,5 +221,6 @@ spotlight (control `<cast>.flashlight` 0/1) — use it in dark presets, aim with
 `npx tsx src/cli/lookdev.ts <id> preview S03:0.5 S03:2.5 S03:4.2` — check feet on the floor, no sliding (step
 phase must match travel), arms not intersecting the torso, flashlight beam pointing where the head looks.
 Unit tests in `tests/audio.test.ts` assert that footsteps fall only while walking; `tests/gait-plan.test.ts` and
-`tests/gait-transitions.test.ts` cover the locomotion plan, `tests/locomotion-legacy-runtime.test.ts` the pinned legacy walk,
+`tests/gait-transitions.test.ts` cover the locomotion plan, `tests/gait-knees.test.ts` the walk against recorded walkers,
+`tests/gait-steps.test.ts`, `tests/gait-run.test.ts` and `tests/open-ground.test.ts` steps, runs and dunes,
 `tests/contact-metrics.test.ts` and `tests/foot-contact-drawn.test.ts` the foot-contact metrics and `tests/ground.test.ts` the floor data and ground checks.

@@ -11,8 +11,7 @@ numbered section means it is not tagged; tags and releases are the owner's.
 ### Locomotion 2.0.0 and the foot-contact check (P0 locomotion)
 
 Stage III Part VI (global stage 4), [ADR-050](docs/production/adr/ADR-050-locomotion-plan.md). How it works, the measured
-values and what follows in the extension (run gait, steps, slopes, ARCHIVE unpinned) are in
-[docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md).
+values and what changed in ARCHIVE 001–003 are in [docs/FOOT_CONTACT.md](docs/FOOT_CONTACT.md).
 
 The plan:
 
@@ -20,9 +19,40 @@ The plan:
   and pelvis of a character in a shot, a pure function of the spec and of the measured body. The Three.js runtime, the
   Cycles backend, the footstep audio, the camera that follows a character, the validator and the shot keys read the same
   plan. The feet no longer slide: the legs are drawn onto planned footprints, not blended from clips.
-- **ARCHIVE 001–003 are pinned to legacy locomotion 1.0.0** (`src/core/locomotion-pin.ts`) and keep its measured foot
-  sliding until the extension unpins them. Their frames do not change.
-- **A walk can change its speed on the way:** `pace: [{ from, speed }]` on a walk action, joined by ramps, without a stop.
+- **ARCHIVE 001–003 walk on locomotion 2.0.0.** Their specs, and what was approved of them, stay as they are; every shot has a new
+  key. The films rendered before keep their old feet until they are rendered again. In the 15 shots with characters the soles of the
+  boots drifted up to 419 mm, were up to 126 mm in the floor and 70 mm over it, and jumped in the three shots with walks; now drift,
+  penetration, lift and IK error are 0.00 mm, with no jump and no lost lock.
+- **Legacy locomotion 1.0.0 is removed.** No production used it any more, so the old walk solver, its controller, the leg motion of its
+  clip, the list of pinned productions and the older geometry that the sets kept for them are gone. Keys, poses, messages and
+  step sounds of all 14 committed specs are the same without it (60 shots, 1325 frames, 0 mm). A spec with an `animation` block, which
+  chose a contact model that is gone too, is refused with a message that says to delete the block.
+- **People walk on straight legs.** The planned knee never came under 20° and was bent by 29 to 34° as the foot landed: the figures
+  walked half seated. Now the knee at every named moment of the stride, the pitch of the foot, the height of the pelvis, the speed of
+  the knee and how suddenly it turns lie inside the range of 42 recorded walkers for all 15 figures, from the slowest to the fastest
+  walk; the one exception, slow walks of about 0.6 to 0.8 m/s, is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md). Standing
+  people are 11 to 13 mm taller and stand on knees of 10 to 11° (was 22°). No figure walks slower than before; the fastest walk is
+  1.52 to 1.80 m/s (was 1.30 to 1.80). Both renderers draw the planned knees within 0.5°. Before a step in place, a kneel and a
+  crouch the knee of the straight leg is not thrown forward in one frame: the heel takes 0.16 s to rise, and the hips leave the
+  standing height more slowly.
+- **Characters run.** `gait: "run"` on a walk action or on an entry of its `pace`, from the top of the walk to 3 m/s. A run starts and
+  stops as a walk, changes its gait where people do, has a flight in every step, and its pelvis falls and springs by the forces of a
+  run. Cadence, contact time and joint angles are fitted to published measurements
+  ([FOOT_CONTACT.md, Runs](docs/FOOT_CONTACT.md#runs)). Before, the fastest legal speed was a brisk walk. Both renderers draw one plan
+  and one upper body; the feet stay inside the owner's limits in both. A step of a run sounds as one contact, louder and shorter.
+- **Steps.** A character walks up and down the tiers of the control centre, the steps of the observatory, the stairs of the research
+  platform and the edges of the laboratory's and the biotech laboratory's platforms, one foot on each tread, inside the owner's limits
+  in both renderers. Before, the swinging heel went 57 mm through the edge of the laboratory's platform, and later the validator
+  refused every such walk. The ankles bend no further than people's (planted 48.3° in the first version, 26.7° now on the drawn
+  identities; in the air 51.6° and 22.9°).
+- **Slopes.** A character can stand, walk, turn and kneel in the dunes of the station exterior, up to 8 degrees steep, in both
+  renderers. The ground is one pure function of the shot's seed for the picture, the plan, the validator and the metrics, and every
+  footprint lies in the plane of the ground under it. Before, the validator refused every place outside the pad. Props on open ground
+  stand on it, along its slope.
+- **A walk can change its speed on the way:** `pace: [{ from, speed }]` on a walk action, joined by ramps, without a stop. A tight
+  corner slows a walk down only around itself, not the whole walk (1.2 m + 3 m with a 90° corner at 1.42 m/s: 7.7 s late before,
+  2.8 s now). A walk that the cut ends on its way keeps the speed it was given; it cruised up to 12 % faster to keep an arrival that
+  nobody sees (ARCHIVE 001 S03, 003 S01).
 - **The feet answer the acting:** a recoil takes a balance step back and returns, a kneel puts the rear foot on its toes and
   the knee on the floor, a crouch raises the heels and keeps both ankles within 35°.
 - **Sitting down and getting up are planned.** A `sit` that began or ended inside a shot moved both feet by 0.40 to 0.43 m
@@ -44,8 +74,7 @@ The check:
 - **New blocking QC check `foot-contact`** (contact metrics 2.7.0): a film fails when a foot is over the owner's limits (drift
   5 mm, penetration 2 mm, lift 3 mm, IK error 5 mm, no discontinuity, no unexplained lock loss), when a swinging foot drags
   over the floor by more than 5 mm, or when a shot with characters was not measured, not fully measured, or measured with
-  another version of the metrics or for another renderer. For a pinned production it warns and does not block, unless
-  the production was drawn with the plan. `fae approve film` refuses a film with characters whose QC ran before this check
+  another version of the metrics, for another renderer or with another locomotion. `fae approve film` refuses a film with characters whose QC ran before this check
   existed.
 - **It measures the picture.** Vertices of the drawn sole and the drawn ankle are compared with the plan in every frame,
   in both renderers. A boot drawn beside its leg, slid under a planted skeleton, hidden, transparent, on a layer or in a
@@ -59,8 +88,11 @@ The check:
   report when the metrics change.
 - **A crouch on a whole frame is measured.** At the instant a heel begins to rise the plan said heel and ball and its contact
   schedule ball and tip: a crouch after a walk of one or two steps, on a frame of the film, was "not measured" and failed.
-- `src/cli/foot-contact.ts` measures 29 staged cases, or the shots of a production (`--project`, `--shots`), with the
-  procedural rig, the identity models or in Blender (`--backend cycles`), against the same limits.
+- **A flight cannot hide a missing footprint** (contact metrics 2.6.0): a schedule that had lost a stance passed every limit, because
+  nothing had to hold. Now a time without a stance has to be a flight of the plan, and in a flight the drawn body has to fall.
+- `src/cli/foot-contact.ts` measures 42 staged cases, or the shots of a production (`--project`, `--shots`), with the
+  procedural rig, the identity models or in Blender (`--backend cycles`, 39 of them), against the same limits, and refuses a case that
+  the planner refuses.
 
 One measured foot, one floor:
 
@@ -76,47 +108,61 @@ One measured foot, one floor:
   -0.1 to +0.8 mm for every library character and the five identity models (before: 5.5 mm over the floor to 20 mm in it).
 - **The floor table has every level the sets draw**, and `tests/floor-parity.test.ts` compares it with rays cast on every
   set (2 mm).
+- **The drawn steps are the ones the feet stand on.** The runtime's stairs and the floor table read one table. That closed a gap of
+  5 cm between the top tread and the tier in the control centre, took a 2 cm lip out of its aisles, brought the last step of the
+  observatory out to the round edge of its platform (it ended 5 cm behind it), and moved the stairs of the research platform out of the
+  laboratory module's wall and from under a railing; its anchor `stairsBottom` is at their foot now.
+- **The sets give way to the cast.** The laboratory's door stands open beside its approach, the control room's entrance is where people
+  come in (x = 2, on the top tier) with a passage behind it, the outer desks of its row C stand 35 cm further out, and a stool that
+  nobody sits on is pushed aside for who stands in its place. Before, five ARCHIVE shots walked or stood in them. The tipped chair
+  lies on the floor, on a foot and the edge of its back; it was drawn 28 cm inside it (ARCHIVE 001 S10 shows it).
+- **Characters keep their shadow** wherever they walk in the corridor, on the platform and in the observatory: the shadow maps go to the
+  lamps over them.
 - **Paint has no height.** The road and its line, the service track, the deck lines and the drop zone of the platform, the
   corridor's lines, the biotech laboratory's line and the corridor behind the laboratory's door were drawn 1 to 15 mm over
   the floor and the corridor's grating 31 mm, so a walk across them was refused or sank into them. They are cut into the
-  floor now, in both renderers. ARCHIVE 001–003, pinned to legacy, draw the same bytes as before. Sets array-exterior,
+  floor now, in both renderers. Sets array-exterior,
   biotech-lab, service-corridor and research-platform 1.1.0.
 - **Nobody stands in the furniture.** The guard of testbed-hybrid-control S01 stood in the star of an operator's stool, where
   the story generator put every second operator. The floor table has the outlines of what stands on the floor, `fae validate`
   warns about a foot in one, the generator stages clear of them, and a test looks at the feet and legs of every committed
-  production that is not pinned, and at the room between two characters. The guard moved, and the operators of
+  production, and at the room between two characters. The guard moved, and the operators of
   testbed-production-film S01–S04 and testbed-hybrid-control S03, whose thighs were 7 cm in the desk top, sit on their stool.
 
 Changed and fixed besides:
 
-- **The validator refuses what no feet can carry:** a speed outside the walking band, an `end` that cannot be met, a turn
-  toward a moving target, a walk over a change of level, a kneel or crouch that overlaps another one or a walk, a recoil that
+- **The validator refuses what no feet can carry:** a speed outside the band of its gait, an `end` that cannot be met, a turn
+  toward a moving target, steps and slopes that no foot stands on, a walk that arrives after the shot for the time its steps, its
+  corners or its run take (the error names both times), a kneel or crouch that overlaps another one or a walk, a recoil that
   begins during a kneel, a kneel shorter than its step back and up again. A later arrival and a balance step without a floor
   are warnings.
-- **Changed:** locomotion 2.0.0 ignores `animation.contact` (the validator says so); new-production default B is version 2.0.0
+- **Changed:** new-production default B is version 2.0.0
   and writes nothing; the production plan reports `shots[].animation.locomotion` instead of the contact model, and its scene
   keys follow the locomotion version in its place (`v: 3`); a character contract's `collision.footContact` holds the locomotion
-  label; `fae engines` lists the pin (`character/locomotion`).
+  label.
 - **Fixed:** the validator accepted `@` names the runtime does not know (`@crate1`) and refused two it does
-  (`@<cast>.handL`, `@<cast>.prop`); a walk on stairs or a slope validated although no gait climbs them; `point`,
+  (`@<cast>.handL`, `@<cast>.prop`); a walk on stairs validated although no gait climbed them (now one does); a
+  walk without an arrival of its own was reported as late against "its authored" arrival; `point`,
   `examine` and everything aimed at another character read the pose of the frame rendered before (up to 1.05 m off after a
-  jump in time); the arms swung with the leg of their own side; `look`, `point`, `press` and `reach` during a walk were skipped
+  jump in time); the arms swung with the leg of their own side; the shin stood
+  36 to 54° beside the boot of the procedural figure on steps and in a run; in Cycles the front forearm of every walk was up to 28°
+  further forward than in Three.js and the wrists 41 mm from theirs, and the knee bent 6 to 18° beside the foot (one knee now, that of
+  the plan); the camera facts of the production plan reported a camera over the dunes as outside the walkable area; `look`, `point`, `press` and `reach` during a walk were skipped
   in Cycles; two members of the cast that are one character with two bodies shared their legs; the record of a frame that
   differed when it was drawn again was lost when the encode then failed; in Cycles the finger of a seated operator stopped
   up to 28.4 mm from the key it pressed (`testbed-hybrid-control` S03; now 0.4 mm).
 - **Removed:** contact models 2 and 3 of the Three.js runtime and the joint measurement of model 1
-  (`measureFootContact` of the character engine): the contact metrics replace them. Character contract
-  2.0.0.
+  (`measureFootContact` of the character engine): the contact metrics replace them. The exports of the legacy walk
+  (`evaluateLocomotion`, `footstepTimes` and what belongs to them). Character contract 2.0.0.
 - `planShot` keeps its last 64 plans by the hash of their inputs, and the idle sway of a character is sampled once per film:
   the 39 testbed shots with characters are planned again in 0.7 s instead of 2.2 s
   ([PERFORMANCE.md](docs/PERFORMANCE.md#the-locomotion-plan-of-a-shot)), and a generated story in about half the time.
 - Motion QC measures planted feet with the same primitives as the production check; its numbers do not change.
-- Every shot key changes once, so cached shots are drawn again: the plan is part of the key, and for ARCHIVE 001–003 the
-  constant name of the pinned locomotion only (their pictures are the same). With that entry left out, the 608 shot keys of
+- Every shot key changes once, so cached shots are drawn again: the plan is part of the key. With that entry left out, the 608 shot keys of
   the 13 specs are those of before, except in the two edited testbeds (`testbed-hybrid-control`, `testbed-production-film`)
   and in `testbed-generated-body` S02 and S03 (W23, below).
-- Engine versions: character 3.0.0 (contract 2.0.0), render 2.7.0 (1.6.0), cycles 0.10.0 (1.2.0; scene contract 2.0.0),
-  story 2.7.0 (1.1.0), audio 2.1.0 (1.1.0), qc 2.6.0 (1.4.0), motion 0.3.0 (1.0.0).
+- Engine versions: character 3.0.0 (contract 2.0.0), render 2.7.0 (1.7.0), cycles 0.10.0 (1.2.0; scene contract 2.1.0),
+  story 2.7.0 (1.2.0), audio 2.1.0 (1.1.0), qc 2.6.0 (1.4.0), motion 0.3.0 (1.0.0).
 
 ### Part VI close-out: generated bodies and their keys
 
