@@ -347,14 +347,15 @@ def posture_bend(c, t):
     return sum(action_weight(a, t) * max(0.0, math.degrees(sum(acting.POSTURES[a['type']]['spine']))) for a in c['actions'] if a['type'] in acting.POSTURES)
 
 
-def intent(rig, c, t, eyes, leaned=0.0):
+def intent(rig, c, t, eyes):
     """What the character's actions ask of its head and hands at time t: (gaze, scan, arms). gaze: (yaw, pitch, weight),
     the turn of the head towards its targets, each times its weight (degrees, in the rig's frame), from a head at `eyes`
     (eyes_of); scan: the yaw of `look-around`; arms: [(kind, action, target, weight)] of the acting hands, in the order the
-    actions start. How far down the neck lets it look counts from the trunk: over one that a posture bends, or that has leaned
-    (by `leaned` degrees), a face looks down by that much more. (Held 40 degrees under the horizon, the face of a deep crouch
-    looked 22 to 28 degrees over its own hand.)"""
-    low = LOOK_PITCH + posture_bend(c, t) + leaned
+    actions start. How far down the neck lets it look counts from the trunk that a kneel or a crouch bends: there a face looks
+    down by that much more. (Held 40 degrees under the horizon, the face of a crouch looked 22 to 28 degrees over its own
+    hand. A lean to a hand adds nothing: it comes and goes in the 0.4 s of the reach, and a face that looked further down
+    while the trunk goes down moved the head by more than 60 mm in a frame.)"""
+    low = LOOK_PITCH + posture_bend(c, t)
     yaw = pitch = scan = held = 0.0
     arms, looks = [], []
     for a in sorted(c['actions'], key=lambda a: a['start']):
@@ -500,11 +501,11 @@ def raise_head(rig, c, t, look, chest, kept):
     makes up for that much of it whole, as it comes, and for the rest by the weight of the gaze. (Bent along with the trunk,
     the face of a character that reached far down looked at the floor, 50 to 70 degrees below the key, and the helmet came
     down onto the forearm.)"""
-    now = chest_turn(rig)
-    leaned = now @ chest.inverted()
+    yaw, pitch, held = intent(rig, c, t, eyes_of(rig))[0]
+    leaned = chest_turn(rig) @ chest.inverted()
     axis, lean = (leaned if leaned.w >= 0 else -leaned).to_axis_angle()
-    bent, bends = (math.degrees(math.atan2(-up.y, up.z)) for up in (q @ Vector((0, 0, 1)) for q in (chest, now)))
-    yaw, pitch, held = intent(rig, c, t, eyes_of(rig), max(0.0, bends - bent))[0]
+    up = chest @ Vector((0, 0, 1))
+    bent = math.degrees(math.atan2(-up.y, up.z))
     back = max(0.0, min(math.degrees(lean) * (kept + (1.0 - kept) * held), NECK_BACK - bent * held + pitch))
     for b, f in pose.NECK:
         pose.rot(rig, b, axis, -back * f)
