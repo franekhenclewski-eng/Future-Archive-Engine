@@ -178,6 +178,8 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   and seated, none of 600 and 72 targets 0.3 to 0.6 m ahead is reached through the body (five bodies and one).
 - An arm that points is aimed along the line from shoulder to wrist. Its elbow keeps a small bend, so the forearm alone is
   2 to 5° off that line, also for a target that stands still.
+- A pointing arm is stretched, in both renderers: the finger ends about 0.7 m from the shoulder, past a target that is nearer.
+  Use `press` or `reach` for something within the arm's length.
 - In the films pinned to legacy locomotion a hand can jump, also when an arm action takes the arm of another one over: 58 to
   110 mm in one instant in ARCHIVE 001 S03 and S09 and 003 S01, and 1.0 m in 001 S06, where the body stops and turns in one
   frame. Under the locomotion plan an arm goes from one action to the next by their weights: over every shot of the committed

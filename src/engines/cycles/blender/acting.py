@@ -761,9 +761,10 @@ def lean_torso(rig, lean, seat=0.0, turn=0.0):
         pose.twist(rig, 'spine03', turn)
 
 
-# how much of its reach an arm stretches before the trunk leans further than brings the shoulder nearer (share of the reach),
-# and what a deeper bow has to win for a target that stays out of reach (m)
-STRETCHED, WORTH = 0.975, 0.005
+# how much of its reach an arm stretches before the trunk leans on (share of the reach); what a deeper bow has to win (m), so
+# that it does not come to its nearest by degrees that win nothing (the arm of a kneeling character touched the helmet then);
+# and the share of the reach within which the fingertip still arrives, 4 mm short at most (SOFT_REACH)
+STRETCHED, WORTH, SURE = 0.975, 0.005, 0.995
 
 
 def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=35.0, margin=0.93):
@@ -800,7 +801,7 @@ def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=35.0, margin=0.93
                 a += third
         hi, d = b, distance(b)
         if d > near:
-            near = max(STRETCHED * limit, d + (WORTH if d > limit else 0.0))
+            near = d + WORTH if d > limit else max(STRETCHED * limit, d, min(d + WORTH, SURE * limit))
         for _ in range(12):  # to 0.01 degrees
             mid = (lo + hi) / 2
             dm = distance(mid)
