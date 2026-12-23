@@ -201,6 +201,9 @@ Results (2026-12-07, same set-up as above): Cycles 78.5 s for eight frames, Thre
 - **F08.** The board lies on the fingers. The palm is 30 mm below it (the contract's measured gap: the fingers carry
   the board). The screen faces up and towards the character.
 - **Not checked visually at this size:** contact of the individual finger pads.
+- **Since Part VI of global stage 4** both grips close on the drawn hand and the carried board hangs plumb from a straight
+  wrist ([TABLET_GRIP.md](../TABLET_GRIP.md#part-vi-the-cycles-grips-on-the-drawn-hand)), so a new run of F07 and F08
+  looks different. The numbers above are those of this run.
 
 ## Final Part V
 

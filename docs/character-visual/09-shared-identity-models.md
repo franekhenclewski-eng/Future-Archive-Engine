@@ -500,8 +500,8 @@ fingers on their own (`relax_hand`). Measured on operator OPS-11 in the carry po
 board's face): index 75.7 mm, middle 44.6, ring 17.8, little −6.2 (through the board), thumb 111 mm. The hand did
 not hold the board at all (sheet: `docs/character-visual/hands-grip-point.jpg`, left column).
 
-Now **grip first** (`acting.hold_tablet`): the fingers take a holding pose; the board's plane is fitted to their
-pads (least squares, then rolled about the finger axis to the support plane with the smallest total gap); each
+Then **grip first** (`acting.hold_tablet`, as it was until Part VI): the fingers take a holding pose; the board's plane is
+fitted to their pads (least squares, then rolled about the finger axis to the support plane with the smallest total gap); each
 finger flexes at its knuckle until its pad touches the back face (never through it); the top edge sits just
 below the knuckle crease; the thumb wraps over the edge onto the front face (cyclic coordinate descent), and if a
 thumb joint would pass through the board the edge moves below it. The board is parented to metacarpal3 in that
@@ -516,14 +516,24 @@ mesh. The Cycles report records the gaps per cast (`motion.<cast>.grip`).
 
 **The hinge of the fingers** (Part VI, global stage 4). The two fingers did not close because they were bent about the
 wrong axis: `mh.py` rolls every finger bone so that its **Z** is the normal of the plane the finger bends in, and the
-adapter turned the fingers about **X**, which swings them sideways towards the thumb (the middle finger's tip goes 0.98 of
-its way along the line from the little to the index finger and 0.15 out of the palm). `acting.FINGER_BEND` is the hinge
-the tablet grips use now: every finger meets the board within 0.5 mm, and the board that hangs at the side is plumb
-([TABLET_GRIP.md](../TABLET_GRIP.md#part-vi-the-cycles-grips-on-the-drawn-hand)). The relaxed hand (`pose.relax_hand`)
-and the hands of `press` and `point`, which go on top of it, still turn about X. That is why the fingers of a relaxed hand
-cross each other: 649 pairs of triangles of two digits in the operator's glove, 110 with the hinge. It is not changed
-here: every frame with an idle hand and the measured poses of the generated bodies (C10) change with it, and the curl of
-the two gestures has to be set again for the hinge.
+adapter turned the fingers about **X**, which swings them sideways towards the thumb (the middle finger's tip goes 0.98
+of its way along the line from the little to the index finger and 0.15 out of the palm). `pose.FINGER_BEND` is the hinge
+that every hand uses now: the tablet grips, whose fingers meet the drawn board
+([TABLET_GRIP.md](../TABLET_GRIP.md#part-vi-the-cycles-grips-on-the-drawn-hand)), the relaxed hand (`pose.relax_hand`),
+and the hands of `press` and `point`. The curls of the two gestures were set for the wrong axis and added to whatever
+curl the hand had; they are poses now (`PRESS_FLEX`, `POINT_FLEX`), to which the hand goes by the action's weight. In
+the operator's gloves the pairs of triangles of two digits that cut each other go from 649 to 110 (relaxed), 864 to 350
+(press) and 726 to 408 (point). `finger_hinge` in `tests/blender/acting_selftest.py` holds the axis: no finger leaves
+the plane it bends in by more than 3°. The measured poses of the generated bodies use `relax_hand` too, on a body
+without clothes: with the arms at the 0.13 of `pose.arms_down` the hanging hand lies in the thigh and 68 of the 72 C10
+checks of the three e2e bodies pass, at 0.2 all 72.
+
+**Where the hands hang** (Part VI). Bent about their hinge, the fingers of a hanging hand point at the thigh, and at the
+arms' old 7° from plumb they went 34 to 79 mm into the suits (bent sideways: 0 to 59 mm). `acting.hang_width` measures the
+drawn character once when it is built and holds its arms as far out as leaves 20 mm between the body and every vertex of
+hands and forearms: 14.6° for the operator and the security officer, 18.8° for the researcher, whose hips are wider. The
+idle, the walk and the carried board use it (`rig['hang']`). An arm that acts goes around the body on its way
+(`acting.swing_out`), and the elbow of a press points out the more the lower its key is.
 
 Three.js holds a tablet differently (palm up on the forearm, `character.ts`): the two backends do **not** stage a
 held tablet the same way. Not changed here: the Three.js pose is what the ARCHIVE films show.
