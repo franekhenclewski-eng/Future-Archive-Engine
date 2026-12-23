@@ -14,9 +14,9 @@ stored C10 runs, from [benchmarks/c10.json](benchmarks/c10.json). Results are in
 
 **Part VI (engine 0.6.0).** The default stack has four stages and never moves the head
 ([ADR-051](adr/ADR-051-default-stack-and-opt-in-blend.md); section "The default stack of engine 0.6.0" below). On a
-track the corrections are solved at whole frames and, since engine 0.7.0, may change only within a budget of the skin's own
-motion ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md), [TEMPORAL.md §12](TEMPORAL.md)). Solving every
-pose on its own and blending over time are options.
+track the corrections are solved at whole frames and, since engine 0.7.0, may change only within a budget of the
+motion of the skin near each vertex ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md), [TEMPORAL.md
+§12](TEMPORAL.md)). Solving every pose on its own is an option.
 
 **Part IV.** The default stack until engine 0.5.0 was `tension-relax` 2.0.0 then `skin-contact` 2.0.0: the same
 purposes as 1.0.0 without the yes-or-no decisions that made 1.0.0 jump between neighbouring poses

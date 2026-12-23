@@ -201,7 +201,7 @@ The test does not cover broken JSON, a missing `positions.bin` or a `positions.b
 | `TENSION_RELAX_VERSION` | 1.0.0 (selectable) | `correctives/tension-relax.ts` | the same |
 | `CONTACT_VERSION` | 1.0.0 (selectable) | `correctives/contact.ts` | the same |
 | `JOINT_VOLUME11_VERSION`, `JOINT_VOLUME_VERSION` | 1.1.0 (default, at the shoulder), 1.0.0 (opt-in) | `correctives/joint-volume.ts` | the same |
-| `TEMPORAL_BLEND_VERSION` | 2.0.0 (1.0.0: `key-blend` alone) | `temporal-blend.ts` | in the fingerprint of a frame of a track (`fingerprintAt`) in every mode but `per-pose`: with the poses of the frames blended (`key-blend`), or with `PATH_ENVELOPE` and one digest of every pose of the track (`path-envelope`), because which frames shape a frame depends on the solves. A changed pose anywhere in the shot therefore gives every frame of it a new fingerprint |
+| `TEMPORAL_BLEND_VERSION` | 3.0.0 (1.0.0: `key-blend` alone; 2.0.0: `path-envelope` with one budget for the whole body; 3.0.0: a budget for each vertex, `key-blend` removed) | `temporal-blend.ts` | in the fingerprint of a frame of a track (`fingerprintAt`) with `path-envelope`: with `PATH_ENVELOPE` and one digest of every pose of the track, because which frames shape a frame depends on the solves. A changed pose anywhere in the shot therefore gives every frame of it a new fingerprint |
 | `POSE_SPACE_VERSION` | 1.0.0 | `correctives/pose-space.ts` | the same |
 | `TEMPORAL_PROBE_VERSION` | 1.2.0 (1.1.0 adds the H1 criterion, 1.2.0 the track's mode in time and the contact depth of the output) | `temporal-probe.ts` | in no fingerprint (pure probes over computed tracks) |
 | `RIG_EXPORT_SCHEMA` | `fae.deformation.rig-export/1` | `rig-export.ts` | in no fingerprint |
@@ -261,8 +261,9 @@ not use the character's appearance fingerprint or request hash.
   not returned.
 - `positions.bin` and the bytes `hashNumbers` hashes are in the machine's native byte order, which no file records.
 - Equality across machines: the default stack's bits are pinned on a small body (`tests/deformation-temporal.test.ts`,
-  "determinism pin"), which CI repeats on a second x86-64 machine with the same major Node.js version. On this machine the
-  three values of the pin and four poses of real bodies (e2e-03 `P0` and `overhead`, e2e-02 `sit` and `reach`) have the
-  same bits on Node.js 22.23.5 and 24.22.3 (V8 12.4 and 13.6), with the AVX, FMA and BMI instructions of the CPU switched
-  off, and with V8's interpreter alone (a session script). Another CPU architecture, and the real bodies on a second
-  machine: NOT VERIFIED.
+  "determinism pin"), which CI repeats on a second x86-64 machine with the same major Node.js version. On this machine
+  the three values of the pin and four poses of real bodies (e2e-03 `P0` and `overhead`, e2e-02 `sit` and `reach`)
+  have the same bits on Node.js 22.23.5 and 24.22.3 (V8 12.4 and 13.6), with the AVX, FMA and BMI instructions of the
+  CPU switched off, and with V8's interpreter alone (a session script). With engine 0.7.0 the same holds for the
+  envelope: the pin's frame and time between two frames, and frames 24, 25, 25.5 and 26 of a track of frames 22 to 27
+  of e2e-03. Another CPU architecture, and the real bodies on a second machine: NOT VERIFIED.

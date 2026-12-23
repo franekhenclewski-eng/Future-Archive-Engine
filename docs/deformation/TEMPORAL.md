@@ -42,13 +42,15 @@ non-head vertices also differ, by up to 1.9247 mm); making it the default is an 
 every pose. The correctives were also evaluated at whole frames only and blended over time. Four variants of that blend
 were judged by a rule committed before any whole track was run, and none passes it: the best lowers the largest change per
 frame by about a third, but it adds contact pairs on two of three bodies and moves the correction where the skin stands
-still. It is opt-in (`--temporal key-blend`). H1 stays **FAIL**.
+still. It was opt-in in 0.6.0 (`--temporal key-blend`) and is removed in 0.7.0. With 0.6.0 H1 stays **FAIL**.
 
-**Part VI, second attempt (§12).** Engine 0.7.0 keeps the correction solved for each frame and only limits how fast it may
-change: from one frame to the next by at most 0.8 of the skin's largest motion, and at most 8 mm. By the same rule, unchanged,
-the first candidate passes on all three tracks: the largest change falls from 12.96, 25.85 and 17.48 mm to 8.00 mm with no more
-contact pairs, depth or folds. It is the default on a track, and **H1 passes** there. Between two frames contact is not solved
-(§12.6).
+**Part VI, second attempt (§12).** Engine 0.7.0 keeps the correction solved for each frame and only limits how fast it
+may change: from one frame to the next by at most 0.8 of the skin's largest motion, and at most 8 mm. By the same
+rule, unchanged, the first candidate passes on all three tracks: the largest change falls from 12.96, 25.85 and 17.48
+mm to 8.00 mm with no more contact pairs, depth or folds, and **H1 passes** there. A review found that its one budget
+for the whole body lets a correction go on skin that stands still while another limb moves (§12.8). Candidate 4 gives
+every vertex the budget of the skin within 50 mm of it, passes the same rule and is the default on a track (§12.9).
+Large steps are smaller, hardly fewer, and between two frames contact is not solved (§12.6).
 
 - Commands:
   - `npm run deformation -- temporal e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite --write docs/deformation/benchmarks/temporal.json`;
@@ -1679,7 +1681,7 @@ the second solve wins back only part of it.
 ### 11.3 What this means for the default
 
 By the rule, the default is solved for every pose as before, and the envelope blend stays opt-in: `config.temporal`
-`'key-blend'`, `--temporal key-blend`.
+`'key-blend'`, `--temporal key-blend`. (Engine 0.7.0 removed that mode, once §12 had a default that passes the rule.)
 
 What the blend was built for is still open. On the default of engine 0.6.0, solved per pose, the largest change per
 frame is the one of 0.5.0, because the contact solver behind it is the same apart from the head: 12.96, 25.85 and 17.48
@@ -1852,9 +1854,10 @@ that instant leaves 2 pairs and no depth. The line causes it, not the envelope.
 
 ### 12.5 Result: candidate 1 passes on all three bodies
 
-Candidate 1 was run on every frame of the three tracks, e2e-03 first, and meets every clause of §11.1 on each body. By the
-rule it becomes the default, and candidates 2 and 3 were not run. The yardstick was solved and judged again with the same
-code. Data: `benchmarks/motion-track-part6b.json` (every frame).
+Candidate 1 was run on every frame of the three tracks, e2e-03 first, and meets every clause of §11.1 on each body. By
+the rule it becomes the default, and candidates 2 and 3 were not run. The yardstick was solved and judged again with
+the same code. Data: `benchmarks/motion-track-part6b.json` (every frame). The numbers of this section are those of
+candidate 1. A review of it led to candidate 4 (§12.8), which has taken its place; its numbers are in §12.9.
 
 **e2e-03** (434 frames)
 
@@ -1898,6 +1901,21 @@ e2e-02 they fall, 77,890 → 75,397), folds 6403 → 6941, 7940 → 8198 and 12,
 The largest change is the cap itself on all three bodies: the budget holds the correction there, the contact would still
 change faster.
 
+**Large steps are smaller, not fewer.** A jump that is held to 8 mm a step takes several steps. So there are more
+steps above 5 mm than with the yardstick, although none is above 8 mm any more, and some frames that stood still
+between two jumps now move. Steps of a track whose largest change is above the value, yardstick → candidate 1:
+
+| body | above 1 mm | above 2 mm | above 5 mm | above 7 mm | above 8 mm | mean change, mm |
+| --- | --- | --- | --- | --- | --- | --- |
+| e2e-02 | 165 → 169 | 98 → 99 | 48 → 50 | 29 → 33 | 22 → 0 | 1.739 → 1.511 |
+| e2e-03 | 70 → 78 | 36 → 39 | 15 → 18 | 6 → 9 | 6 → 0 | 0.689 → 0.717 |
+| e2e-01 | 110 → 115 | 56 → 61 | 18 → 18 | 8 → 8 | 7 → 0 | 0.861 → 0.893 |
+
+The steps that grew most are those beside a jump: e2e-03 frame 27 from 0.62 to 8.00 mm and frame 24 from 2.13 to 8.00
+mm, e2e-02 frame 441 from 0 to 5.27 mm and frame 24 from 5.47 to 8.00 mm. Most of the additional steps of 1 to 4 mm on
+e2e-01 (frames 105 to 108, 411) and e2e-03 (frames 100 to 103, 399, 409) are also there when the stack is solved for
+every pose: they come from the stages that engine 0.6.0 added, not from the envelope.
+
 **Shorter corrections.** Of the 901 corrections of single vertices that the envelope changes on the three tracks, 890 become
 longer and 11 shorter, all of these on e2e-02 (frames 17, 25 to 28 and 117), by at most 3.63 mm (frame 28: 23.13 → 19.50 mm).
 There the direction of the push turns within a few frames, and the way between two anchors is a straight line. Pairs, depth
@@ -1926,7 +1944,7 @@ with the yardstick (379). In Blender the three e2e bodies pass 72 of 72 (the rul
 
 Between two whole frames nothing is solved: the correction is the straight line between theirs. A contact that opens and
 closes inside one frame is missed. Measured at the fastest place of the tracks, where the legs of e2e-03 pass each other
-(pairs outside the hands / deepest contact):
+(pairs outside the hands / deepest contact; candidates 1 and 4 have the same corrections in frames 23 to 27):
 
 | instant (frame) | the default, straight line | solved at that instant | skin without any correction |
 | --- | --- | --- | --- |
@@ -1934,20 +1952,36 @@ closes inside one frame is missed. Measured at the fastest place of the tracks, 
 | 25.5 | 93 / 3.57 mm | 2 / 0 mm | 189 / 16.14 mm |
 | 26.5 | 2 / 0 mm | 2 / 0 mm | 64 / 1.71 mm |
 
-No clause of the rule judges this, and `key-blend` has the same gap. A film whose frames are the frames of the track shows
-none of it. A renderer that samples between frames for motion blur would, for a fraction of one exposure. If that is ever
-needed, the track has to be solved at the rate of the samples: the envelope works on whole frames of whatever rate it is given.
+No clause of the rule judges this. A film whose frames are the frames of the track shows none of it. A renderer that
+samples between frames for motion blur would, for a fraction of one exposure.
 
-### 12.7 Status after the second attempt
+**The way out is measured: give the track at the rate of the samples.** The envelope works on whole frames of whatever
+rate it is given. With frames 14 to 36 of e2e-03 given at 60 instead of 30 samples a second, the committed default
+solves the samples between the film frames too (candidate 4 of §12.8; the rate is the caller's `bonesAt`, no code
+changes):
+
+| instant (film frame) | track at 30 a second | track at 60 a second |
+| --- | --- | --- |
+| 24.5 | 31 / 1.93 mm | 2 / 0 mm |
+| 25.5 | 93 / 3.57 mm | 2 / 0 mm |
+| all 45 samples of the window | | at most 12 / 0.01 mm |
+
+It has a price. The cap counts for a step of the track, so two steps lie between two film frames there: the correction
+changes by up to 8.00 mm a sample and 16.00 mm a film frame (17.48 mm with the yardstick), and there are twice as many
+solves. So this is right for a renderer that samples the motion inside an exposure, and not for one picture per frame.
+No renderer reads corrected skin yet; the one that will has to choose the rate.
+
+### 12.7 Status
 
 | criterion | engine 0.6.0 | engine 0.7.0 |
 | --- | --- | --- |
-| H1 | FAIL for the default | **PASS** for the default (`temporal: 'path-envelope'`) on the three tracks of the reference scenario: §10.1 at every probed step, 3b on every step, and the frame-level clauses of §11.1. `per-pose` is still FAIL |
+| H1 | FAIL for the default | **PASS** for the default (`temporal: 'path-envelope'`) on the three tracks of the reference scenario: §10.1 at every probed step, 3b on every step, and the frame-level clauses of §11.1, first with candidate 1 (§12.5), now with candidate 4 (§12.9). `per-pose` is still FAIL |
 | H2 | PASS for the probed steps; the micrometre jump of `tension-relax` 2.0.0 remains | PASS on a track: nothing is solved between frames, so the jump of 1.5 to 7.7 µm cannot occur there. Poses solved one by one still have it; it is far below a pixel |
 | H3 | PASS (one machine) | PASS; any order, a cold start and a track made backwards give the same bits, and a test pins them |
 
-What H1 does not say: it holds for one scenario on three bodies at one frame rate. The step limit holds for any motion, by
-construction; that the pairs, the depth and the folds do not rise with it is measured on these tracks only.
+What H1 does not say: it holds for one scenario on three bodies at one frame rate, and large steps are smaller, hardly
+fewer (§12.9). The step limit holds for any motion, by construction; that the pairs, the depth and the folds do not
+rise with it is measured on these tracks only.
 
 The thighs of the generated bodies overlap by 17 to 38 mm in the walk, because the gait takes its step width from the skeleton
 ([motion/README.md](../motion/README.md)). The contact corrective takes that up, and with the envelope it does so without a
@@ -1955,42 +1989,107 @@ jump. The overlap of the gait itself is unchanged.
 
 ### 12.8 A budget for each vertex: candidate 4 (written before it was run on a whole track)
 
-**What an independent review found.** Clause 5's step 3b asks that the largest change of a step is at most the largest motion of the
-skin, and the budget of candidate 1 is a share of that same number: the largest motion of *any* vertex. A correction that was led on
-while the skin around it stopped is therefore let go as soon as another limb starts. On e2e-02 the walk ends at frame 117
-and the arm starts at frame 130: in the steps into frames 130 and 131 vertices of the pelvis and the left thigh change by up to
-1.08 and 1.52 mm, 2.60 mm together, while neither the skin around them nor their own solve moves at all. No clause of §11.1
-sees it. e2e-01 and e2e-03 have no such step.
+**What an independent review found.** Clause 5's step 3b asks that the largest change of a step is at most the largest
+motion of the skin, and the budget of candidate 1 is a share of that same number: the largest motion of *any* vertex.
+A correction that was led on while the skin around it stopped is therefore let go as soon as another limb starts. On
+e2e-02 the walk ends at frame 117 and the arm starts at frame 130: in the steps into frames 130 and 131 vertices of
+the pelvis and the left thigh change by up to 1.08 and 1.52 mm, 2.60 mm together, while neither the skin around them
+nor their own solve moves at all. No clause of §11.1 sees it. e2e-01 and e2e-03 have no such step.
 
-**Candidate 4: the envelope of candidate 1 with a budget for every vertex.** Everything of §12.3 stays (stack, holds, anchors, gaps,
-ends, the line between frames) except step 1. With M_f the largest motion of any vertex in the step f − 1 → f (m_f of §12.3) and N_f(v)
-the largest motion of any vertex that is within 50 mm of v in one of the two poses, the budget of v is
+**Candidate 4: the envelope of candidate 1 with a budget for every vertex.** Everything of §12.3 stays (stack, holds,
+anchors, gaps, ends, the line between frames) except step 1. With M_f the largest motion of any vertex in the step f −
+1 → f (m_f of §12.3) and N_f(v) the largest motion of any vertex that is within 50 mm of v in one of the two poses,
+the budget of v is
 
 b_f(v) = min(8 mm, 0.8 · M_f, max(0.8 · N_f(v), 0.25 mm)), rounded down to a multiple of 2⁻⁴⁰ m.
 
-- *Near* is 50 mm because a correction measures the way out of a contact: the other side lies within the length of the correction, and
-  the longest correction of the three tracks is 38 mm.
+- *Near* is 50 mm because a correction measures the way out of a contact: the other side lies within the length of the
+  correction, and the longest correction of the three tracks is 38 mm.
 - *0.25 mm* is what a vertex may change while the skin near it stands still and the body moves elsewhere. Without it a
-  led-on correction stays until this part of the body moves again. It is a tenth of what the review found in two frames, spread over
-  the frames that follow.
+  led-on correction stays until this part of the body moves again. It is a tenth of what the review found in two
+  frames, spread over the frames that follow.
 - *0.8 · M_f* keeps 3b and the holds as they are: a pose that stands still changes nothing.
 
-A frame far away can now shape a frame (a vertex with 0.25 mm a step needs 20 frames for 5 mm), so step 3's "frames with d(n, m) ≥ r_n +
-50 mm need no look" becomes r_n + the longest correction of that vertex on the track, and the whole track is solved before the
-first result.
+A frame far away can now shape a frame (a vertex with 0.25 mm a step needs 20 frames for 5 mm), so step 3's "frames
+with d(n, m) ≥ r_n + 50 mm need no look" becomes r_n + the longest correction of that vertex on the track, and the
+whole track is solved before the first result.
 
-**Order and rule.** It comes after candidates 1 to 3. The rule of §11.1 and the criterion of §10.1 apply word for word. One
-demand is added for this candidate alone: no vertex changes by 0.3 mm or more in a step in which nothing within 50 mm of it moves by a
-fifth of that change. If candidate 4 meets all of it on all three bodies it takes the place of candidate 1 as the default. If
-it misses anything, candidate 1 stays and what the review found is recorded as its limitation.
+**Order and rule.** It comes after candidates 1 to 3. The rule of §11.1 and the criterion of §10.1 apply word for
+word. One demand is added for this candidate alone: no vertex changes by 0.3 mm or more in a step in which nothing
+within 50 mm of it moves by a fifth of that change. If candidate 4 meets all of it on all three bodies it takes the
+place of candidate 1 as the default. If it misses anything, candidate 1 stays and what the review found is recorded as
+its limitation.
 
-**Known when it was written:** windows of the same three tracks (e2e-02 f10–65, f100–160, f425–445; e2e-03 f10–60, f390–415; e2e-01
-f10–40, f400–430), made from the stored solves of candidate 1. In them candidate 4 has at most as many pairs, at most the depth and
-at most the folds of candidate 1, and no step that breaks the added demand (candidate 1 has two). Two variants were dropped there: the
-share of the near motion alone (no 0.25 mm) froze 79 vertices of e2e-02 by up to 5.27 mm through the whole arm act, and 0.5 mm
-instead of 0.25 mm left nine steps of 0.50 mm. No candidate-4 run of a whole track exists yet.
+**Known when it was written:** windows of the same three tracks (e2e-02 f10–65, f100–160, f425–445; e2e-03 f10–60,
+f390–415; e2e-01 f10–40, f400–430), made from the stored solves of candidate 1. In them candidate 4 has at most as
+many pairs, at most the depth and at most the folds of candidate 1, and no step that breaks the added demand
+(candidate 1 has two). Two variants were dropped there: the share of the near motion alone (no 0.25 mm) froze 79
+vertices of e2e-02 by up to 5.27 mm through the whole arm act, and 0.5 mm instead of 0.25 mm left nine steps of 0.50
+mm. No candidate-4 run of a whole track exists yet.
 
-**Expected.** Clause 1: 8.00 mm on all three bodies (proven: b ≤ 8 mm, and reached). 3b and holds: proven (b ≤ 0.8 · M_f). Clauses 2
-to 4: at or slightly below candidate 1. Clause 5: as candidate 1, because between frames the correction is the same straight line; the
-steps at the cap are the same or fewer. Price: more vertices are led on for longer, on e2e-02 f100–160 526 instead of 67
-vertex-frames, by up to 5.46 instead of 3.74 mm.
+**Expected.** Clause 1: 8.00 mm on all three bodies (proven: b ≤ 8 mm, and reached). 3b and holds: proven (b ≤ 0.8 ·
+M_f). Clauses 2 to 4: at or slightly below candidate 1. Clause 5: as candidate 1, because between frames the
+correction is the same straight line; the steps at the cap are the same or fewer. Price: more vertices are led on for
+longer, on e2e-02 f100–160 526 instead of 67 vertex-frames, by up to 5.46 instead of 3.74 mm.
+
+### 12.9 Result: candidate 4 passes on all three bodies and is the default
+
+Every frame of the three tracks, judged by the clauses of §11.1 on unrounded numbers, together with the yardstick and
+candidate 1. The solves are those of §12.5: candidate 4 changes no stage, only the budget.
+
+| | largest change, mm | pairs | outside the hands | depth, mm | depth, sum | folds | steps above 3b | clauses missed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| e2e-03, yardstick | 17.48 (f25) | 21955 | 372 | 1.709 | 8.8249 | 7526 | 0 | — |
+| e2e-03, candidate 1 | 8.00 (f25) | 19571 | 372 | 1.709 | 8.8249 | 6941 | 0 | none |
+| e2e-03, candidate 4 | 8.00 (f25) | 19571 | 372 | 1.709 | 8.8249 | 6941 | 0 | none |
+| e2e-02, yardstick | 25.85 (f28) | 76199 | 5723 | 4.093 | 23.2431 | 13164 | 2 | — |
+| e2e-02, candidate 1 | 8.00 (f16) | 75397 | 5718 | 4.093 | 23.0128 | 12580 | 0 | none |
+| e2e-02, candidate 4 | 8.00 (f25) | 75369 | 5690 | 4.093 | 20.2861 | 12563 | 0 | none |
+| e2e-01, yardstick | 12.96 (f27) | 57979 | 1483 | 4.559 | 26.3656 | 8259 | 0 | — |
+| e2e-01, candidate 1 | 8.00 (f26) | 53180 | 1479 | 4.559 | 26.3605 | 8198 | 0 | none |
+| e2e-01, candidate 4 | 8.00 (f26) | 53183 | 1482 | 4.559 | 26.2836 | 8198 | 0 | none |
+
+- **Clause 5.** Step 3b holds on every step of all three tracks. The criterion of §10.1 was run at every step within
+  0.01 mm of the largest change of a track and at the points of §9: 40 steps, all PASS (8, 25 and 7 on e2e-03, e2e-02
+  and e2e-01), with a share of 0.0625, path over net 1, a sub-step ratio of at most 0.35 and a relative gain of at
+  most 0.35.
+- **Clause 6.** No vertex of the head has a correction on any frame.
+- **The added demand.** No vertex changes by 0.3 mm or more in a step in which nothing within 50 mm of it moves by a
+  fifth of that: 0 steps on all three tracks (candidate 1: 2, frames 130 and 131 of e2e-02). Skin that stands still
+  lets a correction go, by at most 0.25 mm a step, in 33 steps of e2e-02 and 4 of e2e-01. The review's own test is
+  narrower, it looks at a vertex and its direct neighbours only. It finds one place left, frame 50 of e2e-02: one
+  vertex of the pelvis changes by 1.42 mm while it moves by 0.10 mm, because the thigh 50 mm from it moves by 1.78 mm.
+  There the solve of the single pose jumps by 3.1 mm from frame 50 to 51, and the envelope makes two steps of it.
+- **Equal bits.** On e2e-03 the committed `trackDeformer` was run on the whole track as a caller runs it: all 434
+  frames have the bits of the judged corrections. The fixture of the pin, and three frames and a time between two of
+  them at its fastest step (a track of frames 22 to 27), come out the same on Node.js 22 and 24, without AVX and FMA,
+  and in V8's interpreter.
+- **What came out otherwise than expected.** On e2e-01 candidate 4 has 3 pairs more than candidate 1 over the track (9
+  more at frames 186, 278 and 279, 6 fewer at frame 308); it stays below the yardstick there. On e2e-02 it has less
+  depth than expected: a correction that is let go more slowly keeps the thighs apart at frames 114, 116 and 117,
+  where the solve of the single pose leaves contacts of up to 1.59 mm.
+
+By the rule of §12.8 candidate 4 takes the place of candidate 1 as the default (`TEMPORAL_BLEND_VERSION` 3.0.0).
+
+**Large steps**, as in §12.5, yardstick → candidate 4:
+
+| body | above 1 mm | above 2 mm | above 5 mm | above 7 mm | above 8 mm | mean change, mm |
+| --- | --- | --- | --- | --- | --- | --- |
+| e2e-02 | 165 → 165 | 98 → 96 | 48 → 43 | 29 → 28 | 22 → 0 | 1.739 → 1.443 |
+| e2e-03 | 70 → 78 | 36 → 39 | 15 → 17 | 6 → 9 | 6 → 0 | 0.689 → 0.713 |
+| e2e-01 | 110 → 115 | 56 → 58 | 18 → 17 | 8 → 8 | 7 → 0 | 0.861 → 0.878 |
+
+So on e2e-02 no class of steps has grown, and on e2e-03 three more steps lie between 7 and 8 mm (frames 24, 27 and 43,
+beside jumps that are led in and out).
+
+**Where it acts.** 13 of 434 frames (141 vertex-frames), 103 of 466 (1626) and 38 of 446 (149) on e2e-03, e2e-02 and
+e2e-01; the largest difference from the frame's own correction is 9.48, 18.57 and 4.96 mm, at the thighs in the walk.
+Of the 1,916 corrections 1,899 became longer; the other 17 are shorter by at most 3.63 mm. The price is a correction
+that no contact asks for any more: on e2e-02 the walk ends at frame 117 with up to 43 vertices of the pelvis and the
+thighs led on, by up to 5.46 mm. They are let go in 32 frames, by 0.25 mm a frame while only the arm moves. A quarter
+of a millimetre is a quarter of a pixel where a standing figure fills a picture 1920 pixels high. Candidate 1 had let
+the last 2.60 mm go in two frames.
+
+Looked at, flat-shaded, from the front and from the back, frames 116, 118, 122, 130, 140 and 150 of e2e-02: what is
+led on lies in the crease between the left thigh and the trunk. It can be seen beside the pose solved alone as a
+slightly wider crease in frames 118 to 130 and not at all in frame 150.

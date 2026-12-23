@@ -53,13 +53,16 @@ to 24.5 % of its volume instead of 27.9 to 42.6 %. **H1 stays FAIL:** a blend of
 rule committed before the runs, and is opt-in ([TEMPORAL.md](TEMPORAL.md) §11). Statements in the other documents about
 "the default stack" that name no version mean the stack of their part.
 
-**The correction stays inside a budget of the skin's motion (Part VI, engine 0.7.0).** On a track every frame keeps the
-correction solved for its pose unless it would change by more than 0.8 of what the skin moves in that step, or by more than
-8 mm; only there it is led in and out ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md)). The largest change
-from frame to frame falls from 12.96, 25.85 and 17.48 mm to 8.00 mm on the three e2e bodies, with no more contact pairs,
-depth or folds than the stack of 0.5.0. **H1 passes for the default** on these three tracks, by the rule that the blend of
-0.6.0 had missed ([TEMPORAL.md](TEMPORAL.md) §12). The thumb stage works on stretched skin only, which takes the additional
-pairs out of the held grip of e2e-02. Contact between two frames is not solved (§12.6). The engine stays disabled by default.
+**The correction stays inside a budget of the skin's motion (Part VI, engine 0.7.0).** On a track every frame keeps
+the correction solved for its pose unless it would change by more than 0.8 of what the skin within 50 mm of that
+vertex moves in that step (0.25 mm where that is less, and nothing at all while the whole body stands still), or by
+more than 8 mm; only there it is led in and out ([ADR-052](adr/ADR-052-correction-within-a-budget-of-the-motion.md)).
+The largest change from frame to frame falls from 12.96, 25.85 and 17.48 mm to 8.00 mm on the three e2e bodies, with
+no more contact pairs, depth or folds than the stack of 0.5.0. **H1 passes for the default** on these three tracks, by
+the rule that the blend of 0.6.0 had missed ([TEMPORAL.md](TEMPORAL.md) §12). The thumb stage works on stretched skin
+only, which takes the additional pairs out of the held grip of e2e-02. The jumps are spread over several frames, so
+large steps are smaller but hardly fewer (§12.9), and contact between two frames is not solved (§12.6). The engine
+stays disabled by default.
 
 ## Documents
 
@@ -128,7 +131,8 @@ export their rigs again before any of these commands has input.
 
 ## Where Part III stopped
 
-The brief's six classes, plus "Measured and failing"; details and evidence in [PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md).
+The brief's six classes, plus "Measured and failing", with what Part VI (engines 0.6.0 and 0.7.0) changed in them;
+details and evidence in [PART3_ACCEPTANCE_CHECKLIST.md](PART3_ACCEPTANCE_CHECKLIST.md).
 
 - **Implemented and tested:** CPU skinning (LBS, DQS, hybrid), with DQS matching Blender's to
   float32 rounding (≤ 0.001 mm on the three e2e bodies, with skinning 1.0.0; 2.0.0 per body in [ADR-016](adr/ADR-016-skinning.md); LBS and the hybrids are not compared with a Blender counterpart); the C10 mirror; `tension-relax` and
@@ -137,15 +141,20 @@ The brief's six classes, plus "Measured and failing"; details and evidence in [P
 - **Implemented but experimental:** the default corrective stack itself (opt-in, not used by production); the
   `pose-space` corrective (`--psd`).
 - **Benchmarked but not selected:** LBS, hybrid and per-part hybrid as the corrective base; pose-space correctives as
-  a replacement for the solvers; extending the relaxation to the shoulder.
+  a replacement for the solvers. (Extending the relaxation to the shoulder was in this class; it is part of the
+  default stack since engine 0.6.0.)
 - **Prepared but not integrated:** the output contract for renderers (no renderer reads it); `production-opt-in`
   mode (refused while `PRODUCTION_STAGES_USE_DEFORMATION` is false).
 - **Deferred:** renderer integration and delivery format (Part VI); muscle and soft-tissue simulation; facial
   deformation; the brief's S3-6 to S3-9.
-- **Not verified:** cross-machine determinism; GPU or real-time cost; morphologies outside the sixteen bodies; rigs
-  with other bone names; foot anchoring re-run on the corrected body.
-- **Measured and failing:** temporal continuity of the default stack (H1, [TEMPORAL.md](TEMPORAL.md)); the fix was
-  handed to Part IV and reached in Part VI (engine 0.7.0, §12).
+- **Not verified:** determinism on another CPU architecture, and of the real bodies on a second machine (the default
+  stack on a small body is pinned and CI repeats it, [CACHE.md](CACHE.md)); GPU or real-time cost; morphologies
+  outside the sixteen bodies; rigs with other bone names; foot anchoring re-run on the corrected body.
+- **Measured and failing:** three of the 384 C10 checks, all on bench bodies ([CORRECTIVES.md](CORRECTIVES.md), "What
+  still fails"), and two of the 91 C5 checks of the Part II gate ([PART2_INTEGRATION.md](PART2_INTEGRATION.md)).
+- **Failing at the end of Part III, passing now:** temporal continuity of the default stack (H1). It passes since
+  engine 0.7.0 on the three measured tracks ([TEMPORAL.md](TEMPORAL.md) §12); solved for every pose on its own
+  (`--temporal per-pose`) it still fails.
 
 *Part V benchmark files.* `motion-track-part5.json` and `motion-track-h1.json` were measured on the motion engine's
 tracks of their time; their e2e-02 and e2e-03 tracks (`5d8dcaa8…`, `4ca140fb…`) stopped at `grasp-choice`. Each file

@@ -2,21 +2,23 @@
 
 **Purpose.** FAE's own character deformation layer for generated bodies: linear and dual quaternion skinning on CPU, a
 hybrid of the two, a TypeScript mirror of the C10 deformation measures, a versioned corrective stack (tension
-relaxation, joint volume, skin contact, and experimental pose-space correctives interpolated by RBF), corrections that stay
-inside a budget of the skin's own motion on a track, per-corrective diagnostics, out-of-range detection, deformation fingerprints, a
-result store and the deformation output contract. Part VI (0.6.0) made a new default of it: hips, shoulder, thumb and
-contacts, never moving the head; a blend of the corrections over time is opt-in, because it missed the rule set for it
-([ADR-051](../deformation/adr/ADR-051-default-stack-and-opt-in-blend.md), [TEMPORAL.md
-§11](../deformation/TEMPORAL.md)). 0.7.0 passes that rule with a path envelope, the default on a track: H1 passes on the three
-measured tracks ([ADR-052](../deformation/adr/ADR-052-correction-within-a-budget-of-the-motion.md), §12). What follows is the history before it. Part IV removed the yes-or-no decisions from
-the default correctives (`tension-relax` 2.0.0, `skin-contact` 2.0.0; on the motion engine's tracks the correction
-changes far faster than the skin, H1 FAIL for animation, [TEMPORAL.md §8.9](../deformation/TEMPORAL.md); Part V measured
-the cause, §9.1), added an opt-in joint-volume corrective and checks that refuse a body the engine was not measured on.
-Part V measured the cause (the default `skin-contact` is continuous, but its iterated pair search amplifies the skin's
-motion up to 35×), added an experimental volumetric `skin-contact` 3.0.0 without iteration (not the default: C10 337 of
-384) and pure temporal probes, and set the boundary that keeps corrected positions out of the `character-detail`
-engine's input (it reads none; `skin-contact` 2.0.0 can move head vertices, 2.1.0 pins them, [TEMPORAL.md
-§10.13](../deformation/TEMPORAL.md)) ([TEMPORAL.md §9](../deformation/TEMPORAL.md),
+relaxation, joint volume, skin contact, and experimental pose-space correctives interpolated by RBF), corrections that
+stay inside a budget of the motion of the skin near them on a track, per-corrective diagnostics, out-of-range
+detection, deformation fingerprints, a result store and the deformation output contract. Part VI (0.6.0) made a new
+default of it: hips, shoulder, thumb and contacts, never moving the head; a blend of the corrections over time missed
+the rule set for it and was removed in 0.7.0 ([ADR-051](../deformation/adr/ADR-051-default-stack-and-opt-in-blend.md),
+[TEMPORAL.md §11](../deformation/TEMPORAL.md)). 0.7.0 passes that rule with a path envelope, the default on a track:
+H1 passes on the three measured tracks
+([ADR-052](../deformation/adr/ADR-052-correction-within-a-budget-of-the-motion.md), §12). What follows is the history
+before it. Part IV removed the yes-or-no decisions from the default correctives (`tension-relax` 2.0.0, `skin-contact`
+2.0.0; on the motion engine's tracks the correction changes far faster than the skin, H1 FAIL for animation,
+[TEMPORAL.md §8.9](../deformation/TEMPORAL.md); Part V measured the cause, §9.1), added an opt-in joint-volume
+corrective and checks that refuse a body the engine was not measured on. Part V measured the cause (the default
+`skin-contact` is continuous, but its iterated pair search amplifies the skin's motion up to 35×), added an
+experimental volumetric `skin-contact` 3.0.0 without iteration (not the default: C10 337 of 384) and pure temporal
+probes, and set the boundary that keeps corrected positions out of the `character-detail` engine's input (it reads
+none; `skin-contact` 2.0.0 can move head vertices, 2.1.0 pins them, [TEMPORAL.md §10.13](../deformation/TEMPORAL.md))
+([TEMPORAL.md §9](../deformation/TEMPORAL.md),
 [ADR-028](../deformation/adr/ADR-028-volumetric-contact-and-safe-boundary.md)). Full documentation:
 [docs/deformation/README.md](../deformation/README.md).
 
@@ -58,7 +60,7 @@ prints the switch, the state now, whether a production consumes the engine and t
 | `correctionAt`, `deformTrack`, `bisectStep`, `subStepPath`, `correctionGain`, `vertexDistance`, `maxVertexDelta`, `regionCorrection`, `partMask`, `summariseSteps`, `TEMPORAL_PROBE_VERSION`, `H1_CRITERION`, `h1Step`, `h1StepVerdict` | temporal probes (`temporal-probe.ts`): pure functions of the poses they are given, no state |
 | `tensionRelax`, `DEFAULT_TENSION_RELAX`, `resolveContacts`, `DEFAULT_CONTACT` | the 1.0.0 correctives, kept selectable by version for comparison ([TEMPORAL.md](../deformation/TEMPORAL.md)) |
 | `jointVolume`, `DEFAULT_JOINT_VOLUME`, `JOINT_REGIONS`, `volumeAbout`, `jointPatchData`, `fadeFromHead`, `vertexNormals` | corrective `joint-volume` 1.1.0 (default, stage 3, at the shoulder) and 1.0.0 (opt-in): restores the volume lost about a joint centre (shoulder, elbow, wrist, fingers, knee) |
-| `trackDeformer`, `blendFrames`, `PATH_ENVELOPE`, `TEMPORAL_MODES`, `TEMPORAL_BLEND_VERSION` and types | a body along a track: skin posed at the time asked for, corrections solved at whole frames and kept inside a budget of the skin's motion (default; `src/core/path-envelope.ts`), solved per instant, or solved at whole frames and blended (`src/core/key-blend.ts`); `temporal-blend.ts`; `fingerprintAt` covers every pose used |
+| `trackDeformer`, `PATH_ENVELOPE`, `TEMPORAL_MODES`, `TEMPORAL_BLEND_VERSION` and types | a body along a track: skin posed at the time asked for, corrections solved at whole frames and kept inside a budget of the motion of the skin near each vertex (default; `src/core/path-envelope.ts`, `near-motion.ts`; the first result solves the whole track), or solved per instant; every result has arrays of its own; `temporal-blend.ts`; `fingerprintAt` covers every pose used |
 | `contactDepth`, `windingAt` | how deep the skin lies inside itself (`contact-depth.ts`) |
 | `bodySupport`, `unsupportedReason`, `bodyMeasures`, `hierarchyProblems`, `MEASURED_BODY_RANGE`, `assertSupported` | support checks (`support.ts`): rig identity, hierarchy and the measured body range; an unsupported body is refused, never silently corrected |
 | `trainPoseSpace`, `evaluatePoseSpace`, `poseFeatures` | corrective `pose-space` 1.0.0 (experimental) |
@@ -84,8 +86,9 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   set from the environment ([FEATURE_FLAGS.md](../deformation/FEATURE_FLAGS.md)).
 - Config (`DeformationConfigSchema`): `skinning` (`dual-quaternion` default, `linear`, `hybrid`), `hybridDefault` and
   `hybridByPart`, `correctives` (id, version, enabled, options; default: the four stages of `DEFAULT_CORRECTIVES`),
-  `temporal` (`path-envelope` default, `per-pose`, `key-blend`), `quality`. Unknown correctives, versions and options are refused, and so is an option value of another kind than
-  the corrective's default (a string for a number, a non-finite number); ranges are not checked.
+  `temporal` (`path-envelope` default, `per-pose`), `quality`. Unknown correctives, versions and options are refused,
+  and so is an option value of another kind than the corrective's default (a string for a number, a non-finite
+  number); ranges are not checked.
 - Results: `output/_deformation/<character>/runs/<mode>-<fingerprint>/` (`deformation.json`, `positions.bin`,
   `positions.json`), `latest-run.txt`; rig exports in `output/_deformation/<character>/rig/`
   ([CACHE.md](../deformation/CACHE.md)).
@@ -121,14 +124,15 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   3.0.0 — registration (not in the default stack), continuity under halving steps, bounded gain, no hidden state;
   4.1.0's defaults, its refusals of bad `normalSweeps` values, its output with `normalSweeps` 0 pinned to 4.0.0's bits;
   `tension-relax` 2.0.0's output pinned to the bits before the `tensionRelaxCore` refactor; the H1 criterion helpers.
-- `tests/deformation-track.test.ts` (19): a forearm that slides along the trunk. The path envelope (default): H1 passes where the
-  same corrections solved for every pose fail it, the change stays inside the budget and no contact comes in, no bit
-  changes in a hold, any order, a cold start and a frame alone give the same bits, the ends, the fingerprint. The opt-in blend: the
-  change falls to at most 0.7 of 0.5.0's, with fewer pairs and less depth, and the same bit-for-bit checks. The contact depth
-  measure.
-- `tests/path-envelope.test.ts` (9): `src/core/path-envelope.ts` on random corrections: the step limit for any input, no change in a hold,
-  the definition written down again without shortcuts gives the same bits, a frame inside the budget keeps its own value, the smallest
-  envelope where the corrections have one direction, any order, the ends of a track, and the refusals.
+- `tests/deformation-track.test.ts` (16): a forearm that slides along the trunk. H1 passes where the same corrections
+  solved for every pose fail it, the change stays inside the budget of each vertex and no contact comes in, no bit
+  changes in a hold, a contact that stands still is not let go when another part of the body starts to move, a caller
+  that writes into a result changes no later one, any order, a cold start and a frame alone give the same bits, the
+  ends, the fingerprint. `motionNear` against a search over all pairs. The contact depth measure.
+- `tests/path-envelope.test.ts` (9): `src/core/path-envelope.ts` on random corrections with a budget for each point:
+  the step limit for any input, no change where the budget is 0, the definition written down again without shortcuts
+  gives the same bits, a frame inside the budget keeps its own value, the smallest envelope where the corrections have
+  one direction, any order, the ends of a track, and the refusals.
 - `tests/deformation-head-boundary.test.ts` (12; fixtures in `tests/deformation-head-fixture.ts`: a forearm tube
   pressed into a head tube, and a connected neck tube with torso and head rings): `skin-contact` 2.1.0, 3.0.0, 4.0.0 and 4.1.0, alone and after `tension-relax` (2.0.0 for 2.1.0,
   3.0.0 for 4.x), move no head vertex while the forearm is within reach, nor does the default stack; `skin-contact` 2.0.0 does move
@@ -151,13 +155,15 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
 
 ## Changelog
 
-- 0.7.0, contract 2.2.0 (additive) — Stage III Part VI, [ADR-052](../deformation/adr/ADR-052-correction-within-a-budget-of-the-motion.md):
-  `config.temporal` has the value `path-envelope` and it is the default: on a track a vertex's correction changes from
-  frame to frame by at most 0.8 of the largest motion of the skin and at most 8 mm, and not at all in a hold; every frame
-  that keeps this on its own keeps its correction bit for bit. H1 passes on the three measured tracks. The thumb stage of the
-  default stack works on stretched skin only (`strain: 'stretch'`). A single pose is solved as before but for the thumb
-  stage. The behaviour of 0.6.0 stays selectable: `--temporal per-pose`, and `strain: 'both'` for the thumb stage in the
-  configuration.
+- 0.7.0, contract 2.2.0 — Stage III Part VI,
+  [ADR-052](../deformation/adr/ADR-052-correction-within-a-budget-of-the-motion.md): `config.temporal` has the value
+  `path-envelope` and it is the default: on a track a vertex's correction changes from frame to frame by at most 0.8
+  of the largest motion of the skin within 50 mm of it (0.25 mm where that is less), at most 8 mm, and not at all in a
+  hold; every frame that keeps this on its own keeps its correction bit for bit. H1 passes on the three measured
+  tracks. The value `key-blend` and `blendFrames` of 0.6.0 are gone; no released version had them. The thumb stage of
+  the default stack works on stretched skin only (`strain: 'stretch'`). A single pose is solved as before but for the
+  thumb stage. The behaviour of 0.6.0 stays selectable: `--temporal per-pose`, and `strain: 'both'` for the thumb
+  stage in the configuration.
 - 0.6.0, contract 2.1.0 (additive) — Stage III Part VI, [ADR-051](../deformation/adr/ADR-051-default-stack-and-opt-in-blend.md):
   a new default stack (`tension-relax` 2.0.0 at hips and shoulders and again at the thumb, `joint-volume` 1.1.0 at the
   shoulder, `skin-contact` 2.1.0) that never moves the head; `joint-volume` 1.1.0, whose weights fade to zero at the head;

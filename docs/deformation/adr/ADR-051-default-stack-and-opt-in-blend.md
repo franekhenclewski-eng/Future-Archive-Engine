@@ -1,13 +1,14 @@
 # ADR-051. A new default skin correction; a blend over time stays opt-in
 
-**Status.** Accepted for the deformation engine (opt-in, disabled by default, refused for productions).
-An engineering decision of the stage's close-out; the owner was not asked about it on its own, and switching the engine on
-for productions remains the owner's decision.
-Stage III Part VI (global stage 4), engine 0.6.0. Amends [ADR-027](ADR-027-joint-volume-and-support.md) (`joint-volume`
-was not in the default stack) and [ADR-028](ADR-028-volumetric-contact-and-safe-boundary.md) (`skin-contact` 2.1.0 is in
-the default stack; its alternative 1, smoothing the correction over time, was measured and is opt-in). Amended by
-[ADR-052](ADR-052-correction-within-a-budget-of-the-motion.md) (engine 0.7.0): on a track the default is a path envelope,
-which passes H1, and the thumb stage works on stretched skin only.
+**Status.** Accepted for the deformation engine (opt-in, disabled by default, refused for productions). An engineering
+decision of the stage's close-out; the owner was not asked about it on its own, and switching the engine on for
+productions remains the owner's decision. Stage III Part VI (global stage 4), engine 0.6.0. Amends
+[ADR-027](ADR-027-joint-volume-and-support.md) (`joint-volume` was not in the default stack) and
+[ADR-028](ADR-028-volumetric-contact-and-safe-boundary.md) (`skin-contact` 2.1.0 is in the default stack; its
+alternative 1, smoothing the correction over time, was measured and is opt-in). Amended by
+[ADR-052](ADR-052-correction-within-a-budget-of-the-motion.md) (engine 0.7.0): on a track the default is a path
+envelope, which passes H1, the thumb stage works on stretched skin only, and the blend of this record is removed
+(`src/core/key-blend.ts` stays; the cloth reads it).
 
 ## Problem
 
