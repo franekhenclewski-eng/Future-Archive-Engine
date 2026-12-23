@@ -34,7 +34,7 @@ import { QUALITY } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt, measureShotFeet } from '../engines/render/host/index.js';
 import { FOOT_CONTACT_LIMITS, type ContactReport } from '../engines/character/index.js';
 import { bakeShotFeet, cyclesBlockers, findBlender } from '../engines/cycles/index.js';
-import { validateSpec } from '../engines/story/index.js';
+import { locomotionIssues, validateSpec } from '../engines/story/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
 import { loadSpec } from '../pipeline/production.js';
 
@@ -107,10 +107,10 @@ export const CASES: readonly Case[] = [
   { name: 'kneel, raised floor +0.35 m', place: TIER_B, heading: Math.PI / 2, actions: [{ clip: 'kneel', start: 0.3 }] },
   { name: 'crouch-inspect, raised floor +0.7 m', place: TIER_C, actions: [{ clip: 'crouch-inspect', start: 0.3 }] },
   // over steps: a print on every tread, in both directions
-  { name: 'steps up, 2 × 175 mm (floor to tier B)', place: AISLE, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [AISLE.at, [7.2, 0.35, -2.4]] }] },
-  { name: 'steps down, 2 × 175 mm (tier C to tier B)', place: AISLE_TOP, heading: Math.PI, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [AISLE_TOP.at, [7.2, 0.35, -2]] }] },
-  { name: 'steps up, 3 × 200 mm (to the telescope)', place: TELESCOPE_FOOT, heading: Math.PI, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [TELESCOPE_FOOT.at, TELESCOPE.at] }] },
-  { name: 'steps down, 3 × 200 mm (from the telescope)', place: TELESCOPE, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [TELESCOPE.at, TELESCOPE_FOOT.at] }] },
+  { name: 'steps up, 2 × 175 mm (floor to tier B)', place: AISLE, duration: 5.5, actions: [{ clip: 'walk', start: 0.3, path: [AISLE.at, [7.2, 0.35, -2.4]] }] },
+  { name: 'steps down, 2 × 175 mm (tier C to tier B)', place: AISLE_TOP, heading: Math.PI, duration: 5.5, actions: [{ clip: 'walk', start: 0.3, path: [AISLE_TOP.at, [7.2, 0.35, -2]] }] },
+  { name: 'steps up, 3 × 200 mm (to the telescope)', place: TELESCOPE_FOOT, heading: Math.PI, duration: 5.5, actions: [{ clip: 'walk', start: 0.3, path: [TELESCOPE_FOOT.at, TELESCOPE.at] }] },
+  { name: 'steps down, 3 × 200 mm (from the telescope)', place: TELESCOPE, duration: 5.5, actions: [{ clip: 'walk', start: 0.3, path: [TELESCOPE.at, TELESCOPE_FOOT.at] }] },
   { name: 'step up, 120 mm (onto the laboratory platform)', heading: Math.PI, duration: 4, actions: [{ clip: 'walk', start: 0.3, path: [LAB.at, LAB_PLATFORM.at] }] },
   { name: 'step down, 120 mm (off the laboratory platform)', place: LAB_PLATFORM, duration: 4, actions: [{ clip: 'walk', start: 0.3, path: [LAB_PLATFORM.at, LAB.at] }] },
   // runs: from standing to standing, and between two walks in one action
@@ -191,11 +191,16 @@ export function specFor(c: Case): ProductionSpec {
   return parseProductionSpec(raw);
 }
 
-/** What the validator has against a shot (errors only; the length of a whole film is not a case's). */
-export const refusals = (spec: ProductionSpec, shotId = spec.shots[0].id): string[] =>
-  validateSpec(spec)
-    .filter((i) => i.severity === 'error' && i.shot === shotId)
-    .map((i) => i.message);
+/**
+ * What the validator has against a shot (errors only; the length of a whole film is not a case's). Its locomotion rules are
+ * asked directly: `validateSpec` leaves them out of a spec with an error of the whole film, and a film of one shot has some.
+ */
+export function refusals(spec: ProductionSpec, shotId = spec.shots[0].id): string[] {
+  const of = (issues: ReadonlyArray<{ severity: string; shot?: string; message: string }>) => issues.filter((i) => i.severity === 'error' && i.shot === shotId).map((i) => i.message);
+  const own = of(validateSpec(spec));
+  // (a shot with an error of its own may be one that cannot be planned)
+  return own.length ? own : of(locomotionIssues(spec, { skip: new Set(spec.shots.filter((s) => s.id !== shotId).map((s) => s.id)) }));
+}
 
 /** One shot to measure. */
 export interface Subject {

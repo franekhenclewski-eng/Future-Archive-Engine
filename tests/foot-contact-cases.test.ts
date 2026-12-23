@@ -53,6 +53,15 @@ describe('foot-contact cases', () => {
     expect(refusals(lab).join()).toMatch(/floats 0\.40 m above the floor/);
   });
 
+  // regression: a film of one shot has errors of the whole film, with which validateSpec leaves the locomotion rules out: every
+  // walk was "accepted", also these, and four cases over steps ended before their last step was measured
+  it('refuses a case with a walk that nobody walks, or that arrives after the shot', () => {
+    const level = (duration: number, walk: Record<string, unknown>) => specFor({ name: 'x', duration, actions: [{ clip: 'walk', start: 0.3, path: [[0, 0, 0.6], [0, 0, 3.8]], ...walk }] }); // prettier-ignore
+    expect(refusals(level(4.5, { speed: 5 }))).toEqual([expect.stringMatching(/walks at 5\.\d\d m\/s .*outside the walking band/)]);
+    const steps = CASES.find((c) => c.name.startsWith('steps up, 2 × 175'))!;
+    expect(refusals(specFor({ ...steps, duration: 4.5 }))).toEqual([expect.stringMatching(/walk arrives at 4\.\d\ds, after the shot ends \(4\.50s\)/)]);
+  });
+
   it('a --case that matches nothing ends with exit code 2 and the list of cases, before a browser opens', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await main(['--case', 'no such case'])).toBe(2);
