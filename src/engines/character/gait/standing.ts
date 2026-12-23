@@ -31,6 +31,13 @@ export const TURN_ROLL = 0.06;
  */
 const HEEL_RATE = TURN_TOE_OFF / TURN_ROLL;
 
+/**
+ * A heel takes at least this long (s) to rise before a step in place, where its stance has the time, and it goes on turning through the lift like
+ * that of a walk. Risen in TURN_ROLL, from rest to rest, it kicks the knee of a straight leg forward by 7 cm and stops it again before the
+ * foot has left the floor.
+ */
+const HEEL_LEAD = 0.16;
+
 /** Since when stance i stands flat, or down on its heel again, before it lifts; null when it lifts into a walk or never. */
 function flatBeforeStep(b: Builder, i: number): number | null {
   const st = b.stances[i];
@@ -39,8 +46,15 @@ function flatBeforeStep(b: Builder, i: number): number | null {
   return Math.min(st.ho, Math.max(st.ff, ...(st.raise ?? []).map((r) => r.t3)));
 }
 
-/** Whether stance i lifts into a step in place: its heel rises with the quintic, from rest to rest (foot.ts). */
-export const stepsInPlace = (b: Builder, i: number): boolean => flatBeforeStep(b, i) !== null;
+/**
+ * The least share of its rise in which the heel of stance i may double its `pitch` before a step in place, so that it turns through the lift no
+ * faster than a turn step's heel; 0: it has too little time to rise, and goes from rest to rest with the quintic (foot.ts). Null: no step in place.
+ */
+export function heelHalfInPlace(b: Builder, i: number, pitch: number): number | null {
+  if (flatBeforeStep(b, i) === null) return null;
+  const time = b.stances[i].to - b.stances[i].ho;
+  return time < HEEL_LEAD / 2 ? 0 : (Math.LN2 * pitch) / (1.2 * HEEL_RATE * time);
+}
 
 /** The highest push-off pitch (rad) that the heel of stance i has time to rise to. */
 export function highestHeel(b: Builder, i: number): number {
@@ -48,12 +62,12 @@ export function highestHeel(b: Builder, i: number): number {
   return flat === null ? Infinity : HEEL_RATE * (b.stances[i].to - flat);
 }
 
-/** Heels that rise further than the gait lifts them (pelvis.ts pushOffOf; `pitch`: per drawer) begin earlier, for both drawers at once. */
+/** The heels of the steps in place begin to rise early enough for their pitch (pelvis.ts pushOffOf; `pitch`: per drawer), for both drawers at once. */
 export function leadHeels(b: Builder, pitch: ReadonlyArray<readonly number[]>): void {
   b.stances.forEach((st, i) => {
     const up = Math.max(...pitch.map((p) => p[i]));
     const flat = flatBeforeStep(b, i);
-    if (flat !== null && up > b.toeOff[i]) st.ho = Math.max(flat, Math.min(st.ho, st.to - up / HEEL_RATE));
+    if (flat !== null && st.to > st.ho) st.ho = Math.max(flat, Math.min(st.ho, st.to - Math.max(HEEL_LEAD, up / HEEL_RATE)));
   });
 }
 

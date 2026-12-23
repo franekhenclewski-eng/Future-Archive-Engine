@@ -209,16 +209,15 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 - A walk too short to absorb its acceleration arrives later than path length / speed + 0.25 s, up to 0.27 s in the committed testbeds; the
   validator reports it.
 - A walk that starts more than 110° off the body's heading turns on the spot for 1.9 to 2.9 s first.
-- On its way to a key 0.8 m high the researcher's forearm touches the side of her suit by 1 mm in two frames in Cycles.
 - Two characters that reach for each other's hands come within 68 mm of where each hand should be, half of them within
   48 mm (a pointing arm within 1.7°; 160 casts of two or three characters). The two hands have no fixed meeting place, only
   each other, so six passes do not end exactly; more passes come closer but make the hands jerk when the reach begins.
   Hands that are out of each other's reach stop where the arms end. For a handshake give both a fixed point.
 - An arm that points is aimed along the line from shoulder to wrist. Its elbow keeps a small bend, so the forearm alone is
   2 to 5° off that line, also for a target that stands still.
-- The hand can jump when an arm action starts while another one still runs, or when a kneel or an arm action ends: by up to
-  377 mm in one instant in testbed-production-film S04 and S05, 209 mm in ARCHIVE 001 S06. It comes from the arm clips, not
-  from the locomotion plan. The foot-contact check does not look at arms.
+- The foot-contact check does not look at arms. From one action to the next an arm goes by their weights, without a jump
+  (`tests/character-takeover.test.ts`): over every shot of the 14 committed productions no wrist goes more than 37 mm in 1/240 s, and
+  that in the recoil of ARCHIVE 001 S09.
 - Bodies are not checked against the set by the validator: legs can pass through a chair or the riser of a higher floor
   ([FOOT_CONTACT.md](FOOT_CONTACT.md#known-limits)). Its furniture warning (`src/engines/story/furniture.ts`) knows the set and
   the feet. Legs against furniture, the props of a shot and two characters too close to each other are looked at only by

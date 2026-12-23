@@ -386,7 +386,7 @@ A discontinuity is looked for in the root, the heading, the pelvis and, per leg,
 of the sole, the drawn boot against its ankle and heel (`boot`) and the drawn toe box against the toe joint (`toe-box`).
 The last two hold also in a swing, where no contact window looks at the boot. Without samples between the frames (Cycles)
 a knee is compared with the knee that the drawn hip and ankle allow. It points where the sole of its foot points, as in
-both renderers; the bone lengths and the outward angle from the foot are the body's own (medians over the drawn frames).
+both renderers; the bone lengths are the body's own (medians over the drawn frames).
 
 **The drawn boot is not its own reference.** Drift, lift, penetration and jumps compare a boot with the floor and with its
 own path, so a boot that is drawn 200 mm beside its leg in every frame has none of them. Since metrics 2.4.0 each followed
@@ -402,6 +402,11 @@ not measured, and neither is a sole of another number of followed vertices than 
 that leg is wrong in every frame. So the knee has to bend over its foot within 5 degrees, where the plan and both
 renderers put it (`kneeOf`), the thigh and the shin have to be as long as measured to 5 mm, and the hip has to be within
 5 mm of the hip of the plan. Else the report names the leg as not measured and fails.
+
+**The knee of a kneel is a contact too** (since metrics 2.7.0). In every frame the drawn knee has to be where the plan has it:
+its distance counts as an IK error, 5 mm. While the plan has the knee on the floor (the outline that the body draws around the
+knee less than 0.5 mm above it), the drawn knee is judged as a planted foot is: by its drift from where it came down, its lift
+and its penetration. A kneel whose feet stood still passed before, whatever its knee did.
 
 **Not measured is not a pass.** Whatever cannot be measured is listed in the report (`unmeasured`), and a report with
 such an entry does not pass: a foot or a region without drawn vertices, a cast member of the shot or a frame that the

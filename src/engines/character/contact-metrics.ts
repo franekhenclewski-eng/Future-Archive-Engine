@@ -541,7 +541,9 @@ function plannedSteps(plan: CharacterPlan, s: PlanSample, frame: number, drawer:
     const rest = g.sole?.[side] ?? plate(g, side);
     const sole = { heel: rest.heel.map(onFoot), foot: rest.foot.map(onFoot), toe: rest.toe.map(onToe) };
     const joints = { hip: hips[side], knee: hips[side], ankle: f.ankleTarget, toe: p.mtp };
-    joints.knee = kneeOf(joints.hip, joints.ankle, footYaw(p), geo.leg.thigh, geo.leg.shin);
+    // where both renderers bend it (runtime/legs.ts, legs.py): the axis of the sole, which the line to the ball leaves when the toes are bent on a side slope
+    const ahead = qRotate(f.sole.quat, [0, 0, 1]);
+    joints.knee = kneeOf(joints.hip, joints.ankle, Math.atan2(ahead[0], ahead[2]), geo.leg.thigh, geo.leg.shin);
     feet[side] = {
       heel: p.heel,
       ball: p.ball,

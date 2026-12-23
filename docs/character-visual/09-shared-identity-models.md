@@ -575,7 +575,7 @@ golden values in `tests/posture.test.ts` and `test_reach_lean` in the Blender su
 
 - Three.js uses it with unchanged numbers (same expression order, so the ARCHIVE films do not change);
 - Blender: `acting.reach_lean` + `acting.lean_torso` (standing: spine 0.6, chest 0.25, pelvis 0.35 of the lean;
-  seated: spine 0.95, chest 0.25), applied for point/press/reach/type in `render_contract.act`;
+  seated: spine 0.95, chest 0.25), applied for point/press/reach/type in `render_contract.use_hands`;
 - staging measures from the leaned shoulders (`leanedShoulderOffset`) and says so in the warning ("leaning 14°").
 
 **Calibrated by measurement (2026-12-05).** The first model pitched a rigid torso by the sum of the split
@@ -595,15 +595,21 @@ frames of every such shot, possibly ARCHIVE shots, so it needs the user's go-ahe
 
 testbed-hybrid-control S03: the operator stands 0.38 m from a desk key 0.815 m high. Blender pressed with the arm
 alone from an upright torso: the fingertip stopped 71–75 mm short ("out of reach by 1 cm") and the head looked
-ahead, while Three.js bent over the key and looked at it. Now `render_contract.act`, for press/type/reach:
+ahead, while Three.js bent over the key and looked at it. Now `render_contract.reach_leans` and `use_hands`, for
+press/type/reach:
 
-- bends the torso (`acting.lean_to_reach`, at most 30°) until the shoulder is within
-  0.93 × (arm + hand) of the key — 0.97 left the arm nearly straight and the contact solver 8.4 mm off. The lean is found
-  whole and comes in with the action's weight (in steps of 2° at every weight it was all there on the first frame). Since
-  cycles 0.9.0 the hand counts at the angle it is posed at (`acting.hand_reach`), not in line with the forearm: from a
-  stool the same operator stopped 28.4 mm short of the key, now 0.4 mm;
-- turns the head towards the key (+10 cm) with the action's weight when no `look` is active, as the Three.js rig's
-  gaze does.
+- bend the torso (`acting.lean_to_reach`, up to 35° more than the rule above gives) until the shoulder is within
+  0.93 × (arm + hand) of the key. The lean is found once for the action, on the body as it stands, sits, kneels or crouches
+  while the action holds, and comes and goes with the action's weight. (Found anew in every frame, against a crouch that was
+  itself still coming, it went to its limit and back, and the head with it 40 to 89 mm in a frame.) The reach is that of the
+  straight arm with the hand in line with it, in the hand shape of the action (`acting.tip_reach`);
+- put the fingertip on the key in closed form (`acting.put_tip`), with the elbow in one plane: no steps towards the key, so
+  the elbow does not change over from one frame to the next near a straight arm;
+- in a lean deeper than the rule above gives, turn the trunk by up to 15° so that the shoulder of the reaching arm comes
+  forward, and hold its elbow out: the arm passes under the helmet instead of through it, and reaches farther. An arm that
+  cannot reach the key stays 5 % short of straight for the same reason;
+- turn the head towards the key (+10 cm) with the action's weight, as the Three.js rig's gaze does. The neck makes up for
+  the lean, by up to 60°, so the face stays on the key: bent along with the trunk it looked at the floor.
 
 `test_press_reaches_low_key`: 71.1 mm before, 1.4 mm after; head 192 mm lower. The typing test
 (`test_interaction_contact`, 1.1/1.8/1.6 mm) is unchanged. No ARCHIVE shot uses the Cycles backend, so no film

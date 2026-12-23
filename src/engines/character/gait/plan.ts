@@ -121,11 +121,13 @@ function planWith(input: PlanInput, repair: boolean): CharacterPlan {
   const pelvis = {} as CharacterPlan['pelvis'];
   const reach = {} as Record<Drawer, ReachReport>;
   const pushOff = {} as CharacterPlan['pushOff'];
-  const pitches = DRAWERS.map((w) => pushOffOf(b, input.drawers[w], pelvisInputs(d)));
+  const pitchesNow = () => DRAWERS.map((w) => pushOffOf(b, input.drawers[w], pelvisInputs(d)));
   leadHeels(
     b,
-    pitches.map((p) => p.toeOff),
+    pitchesNow().map((p) => p.toeOff),
   );
+  // (how a heel rises follows from when it begins to)
+  const pitches = pitchesNow();
   DRAWERS.forEach((w, i) => (pushOff[w] = { toeOff: pitches[i].toeOff.map(r6), heelStrike: b.heelStrike.map(r6), rise: pitches[i].rise.map(r6) }));
   placeFeet(b, input.drawers, pushOff);
   const pelvisIn: PelvisInputs = { ...pelvisInputs(d), heading: (t: number) => heading[Math.round(t / GRID_DT)] };

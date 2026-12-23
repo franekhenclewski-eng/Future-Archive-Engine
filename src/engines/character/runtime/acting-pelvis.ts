@@ -4,9 +4,10 @@
  * takes them as its `acting` input, so the contract pelvis already contains them and no renderer adds them twice.
  *
  * The clip layering is the controller's (runtime/character.ts onUpdate): idle, then every action in start order,
- * blended by its weight, but a kneel and a crouch keep the hips from the actions of the hands. The reach lean and the seated layer are not part of the envelope (the plan places the seated
- * pelvis itself).
+ * blended by its weight, but a kneel and a crouch keep the hips from the actions of the hands (POSTURES). The reach lean and the seated
+ * layer are not part of the envelope (the plan places the seated pelvis itself).
  */
+import { lerp } from '../../../core/math.js';
 import type { CharacterAction } from '../../../core/schema.js';
 import { ACTION_BLEND, actionWeight } from '../gait/params.js';
 import type { PelvisEnvelope } from '../gait/types.js';
@@ -59,8 +60,11 @@ function clipPose(a: CharacterAction, t: number, seed: number): { pose: C.Pose; 
  * The postures that say where the hips are. What the hands and the head do meanwhile leaves them there (their clips are those
  * of a standing body: a press in a crouch stood the character up and sat it down again, and one in a kneel pulled the knee
  * 15 mm over the floor). Only a recoil throws the body out of them.
+ * Into them and out of them the hips go more slowly at the standing end than the weight of the action: the knee of a straight leg bends with
+ * the square root of the way of the hips, and it would be thrown forward in one frame.
  */
 const POSTURES: ReadonlySet<CharacterAction['clip']> = new Set(['kneel', 'crouch-inspect']);
+const POSTURE_EASE = 1.5;
 
 /** The casts whose idle offsets are kept: every plan of a cast member samples the same ones, and they took half of its time. */
 const IDLE_KEPT = 64;
@@ -97,8 +101,11 @@ export function actingEnvelope(actions: readonly CharacterAction[], horizon: num
       const w = weightOf(a, i * dt);
       if (w <= 0) continue;
       const c = clipPose(a, i * dt, seed);
+      if (!c) continue;
       const own = POSTURES.has(a.clip);
-      if (c) o = C.blendOffsets(o, c.pose, w * c.scale * (own || a.clip === 'recoil' ? 1 : 1 - held));
+      const part = w * c.scale * (own || a.clip === 'recoil' ? 1 : 1 - held);
+      const drop = lerp(o.drop, c.pose.drop, own ? Math.pow(w, POSTURE_EASE) : part);
+      o = { ...C.blendOffsets(o, c.pose, part), drop };
       if (own) held = Math.max(held, w);
     }
     env.drop.push(o.drop * H);

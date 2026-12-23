@@ -311,16 +311,20 @@ docs/character-visual/07-production-integration.md.
 - `tests/cycles-locomotion-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/legs_selftest.py` on two body proportions (researcher, security: rest identity, exact IK, toe bend,
   out-of-reach miss, measurement, the vertices the probe follows, also of boots that are drawn beside their legs, and seven
-  ways to hide the boots, after which nothing is measured), and six bake-only runs of `render_contract.py`
+  ways to hide the boots, after which nothing is measured), and twelve bake-only runs of `render_contract.py`
   (`tests/blender/drawn_probe.py` follows the evaluated boots, the knees and the head): a walk with a 90° corner, a walk with a
   look (the head against its target and against the Three.js controller), a character that sits down and gets up again,
   a seated shot, a press from a stool (the fingertip against the key), and a kneel, a crouch and a recoil in one shot, whose
   drawn knees are followed too. Each is measured with the foot-contact metrics against every P0 limit, and the tread that
-  touches the floor may not travel more than 5 mm.
+  touches the floor may not travel more than 5 mm. Then a kneel with two presses and a reach around it and a crouch with a press, on the three
+  identity models and on two generated bodies (every fingertip within 5 mm, the planted knee on the floor, the face on the target, the
+  arms out of the thighs, the trunk and the helmet), and the presses of a kneel and of a crouch at 60 frames a second, in which
+  no elbow, fingertip or head may jump.
 - `tests/cycles-acting-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/acting_selftest.py` keys short shots of the operator and reads them back frame by frame: a press on a
   low key and a reach during a turn in which no bone end goes 60 mm in a frame, two actions that overlap, an arm that
-  comes up to point without a jump, a head that does not turn over above a low key, hands and arms that stay out of the body
+  comes up to point without a jump, a head that does not turn over above a low key and looks behind over one shoulder, a
+  breath without a hitch, typing at 60 frames a second, one warning for a target out of reach, hands and arms that stay out of the body
   in the idle, the walk, a press and a pointing gesture and out of the helmet in a recoil, the belt's vertex count however the
   waist bends, fingers that bend about their hinge, the carried board within 5° of plumb with the drawn fingers and thumb
   on it and the wrist within 15° of straight, and the drawn palm and fingers within 0 to 3 mm of the board that is read from.
@@ -333,22 +337,25 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
-- 0.10.0 — close-out of global stage 4 (Part VI). Contract unchanged. Three.js frames do not change; every Cycles frame
-  with a character does, through the belt.
-  - **No jumps in the acting.** The lean towards a low key is found whole and comes in with the action
-    (`lean_to_reach`), the fingertip is put on its goal at every weight of a press, reach or type and not only at the
-    last, a pointing arm goes to its solved pose joint by joint, and the hand that starts an action keeps it. The largest
-    way of a bone end in one frame of `testbed-hybrid-control` S03: operator 145 → 54 mm, security 1179 → 145 mm (the arm
-    that comes up to point: 1.5 times the even share of its way, as the ease gives).
-  - The two fixes of the fingertip that met here are one: the reach is measured in the hand shape of the action, at the angle
-    the hand has to the forearm (`acting.hand_reach`), the lean brings the shoulder within it, and `acting.contact` keeps
-    the wrist where the fingertip came nearest.
-  - **Actions that overlap hand over.** The trunk leans once, as far as the action asks that needs most of it; each action
-    takes the arm by its weight from where the one before has it, and the head goes from one target to the next the same
-    way. Only the last arm action of a frame counted before, so the hand and the head changed over in one frame (411 mm for
-    a fingertip).
-  - **The head keeps to its target.** The look at the hand is taken from where the eyes are before the body leans to the key;
-    from the leaning head, a key that is out of reach passed under the chin and the head turned over (138° in one frame).
+- 0.10.0 — close-out of global stage 4 (Part VI). Contract still 1.2.0, not released yet, with two more names:
+  `GRADE_SOURCES` and `gradeSourceHash`, the post stage of a graded shot, which is in the key of that shot now. Three.js
+  frames do not change; every Cycles frame with a character does, through the belt.
+  - **No jumps in the acting.** The hand of a press, reach or type and the lean that brings its shoulder within reach are
+    found once per action, before the first frame is keyed (`reach_leans`), and come in and go with it; the arm is solved in
+    closed form on every frame (`acting.put_tip`: from the elbow to the fingertip the forearm and the hand are one bone) and
+    goes there joint by joint, by the action's weight, as a pointing arm does. The hand reaches in line with its forearm.
+  - **One warning for an action that misses**, with the most that it misses, from 5 mm (the limit of an IK contact) instead of
+    3 cm. An arm that cannot get there keeps its elbow bent.
+  - **Actions that overlap hand over.** The trunk leans for all of them in one, each action takes the arm by its weight from
+    where the one before has it, and the head goes from one target to the next the same way.
+  - **The head keeps to its target.** `gaze.py` has the rule of the Three.js rig (`character/gaze.ts`): straight ahead between
+    the shoulders, and for a target behind over one shoulder, which a gaze keeps from its start to its end. The neck makes up
+    for the lean to a key, so the face stays on it.
+  - **A deep lean** (more than the common rule's) turns the trunk as well, the shoulder of the reaching arm forward and its
+    elbow out: arm and helmet stay apart, and the hand reaches farther.
+  - **A kneel and a crouch keep their free hand on its thigh** while the trunk leans over it, and the hips stay down under the
+    actions of the hands (the shared plan). The knees bend in the plane of the plan (`legs.py`), as in Three.js.
+  - **One breath of 2.6 s**, walking or standing. Its period followed the speed, and the phase jumped with it.
   - **One vertex count for the belt**: its rim is bevelled by edge weight, not by the angle of the bent band.
   - **Every finger bends about its hinge** (`pose.FINGER_BEND`): the relaxed hand, the hands of a press and of a pointing arm
     and both tablet grips. They swung sideways before, across each other

@@ -11,7 +11,8 @@
  *     (cyclesFootContact → measureContact) and on the tread of the boots (drawn_probe.py): the P0 limits hold on the
  *     drawn rig and mesh, the knees are bent as planned and, on a steady walk, as those of recorded walkers, and the head
  *     turns to the target while the character walks; so do a kneel, a crouch and a recoil, whose drawn knees never go
- *     through the floor;
+ *     through the floor, and a kneel and a crouch in which the hands work, on every body that Cycles draws: the knee stays on
+ *     the floor, the free hand out of the legs, and nothing jumps;
  *   - the same on a run: its flights are flights, and its arms, trunk and legs are those of the Three.js runtime.
  * The contract side of the same path runs everywhere: tests/cycles-locomotion-contract.test.ts.
  */
@@ -30,6 +31,7 @@ import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js
 import { actionWeight } from '../src/engines/character/gait/params.js';
 import { castCharacter, characters } from '../src/engines/character/index.js';
 import { footSamplesOf } from '../src/engines/render/runtime/feet.js';
+import { ensureGeneratedBodies } from '../src/pipeline/generated-bodies.js';
 import { build, buildShot, THREE } from './helpers/character-harness.js';
 import { drawnKnees, kneesOffPlan } from './helpers/recorded-walkers.js';
 
@@ -54,8 +56,14 @@ interface Drawn {
   lowest: Record<'L' | 'R', number[]>;
   knee: Record<'L' | 'R', number[]>;
   head: Array<{ yaw: number; pitch: number }>;
-  upper: Array<Record<string, [number, number, number]>>;
+  upper: Array<Record<string, Vec>>;
+  headAt: Vec[];
+  elbow: Record<'L' | 'R', Vec[]>;
+  tip: Record<'L' | 'R', Vec[]>;
+  cuts: Record<'L' | 'R', Record<string, number>>;
 }
+
+type Vec = [number, number, number];
 
 describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   for (const identity of ['researcher-hb04', 'security-sec02'])
@@ -66,9 +74,13 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       expect(status).toBe(0);
     }, 300_000);
 
-  /** The tablet-grip testbed's lab (flat floor away from the receiver platform) with one character. */
-  function lab(duration: number, character: Record<string, unknown>): { spec: ProductionSpec; shotIndex: number } {
-    const raw = JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-tablet-grip', 'project.json'), 'utf8'));
+  const testbed = (id: string) => JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', id, 'project.json'), 'utf8'));
+
+  /** The tablet-grip testbed's lab (flat floor away from the receiver platform) with one character, or its generated body. */
+  function lab(duration: number, character: Record<string, unknown>, { generated = false, fps = 30 } = {}): { spec: ProductionSpec; shotIndex: number } {
+    const raw = testbed('testbed-tablet-grip');
+    raw.format.fps = fps;
+    if (generated) raw.cast = testbed('testbed-generated-body').cast;
     const shotIndex = raw.shots.findIndex((s: { id: string }) => s.id === 'S04');
     const shot = raw.shots[shotIndex];
     shot.duration = duration;
@@ -77,8 +89,11 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     return { spec: parseProductionSpec(raw), shotIndex };
   }
 
-  /** render_contract.py without a render, plus the evaluated soles and the head (tests/blender/drawn_probe.py). */
-  function bake(spec: ProductionSpec, shotIndex: number) {
+  /**
+   * render_contract.py without a render, plus the evaluated soles and the head (tests/blender/drawn_probe.py). hands: every
+   * so many frames, which triangles of the hands and forearms go through the body.
+   */
+  function bake(spec: ProductionSpec, shotIndex: number, hands = 0) {
     const { contract, plans } = bakeContract(spec, shotIndex);
     const shot = spec.shots[shotIndex];
     const { fps, frames, characters: cast } = contract;
@@ -89,7 +104,8 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       fs.writeFileSync(at('scene.json'), JSON.stringify(contract));
       const { status, out } = run(['--python', path.join(paths.root, 'tests', 'blender', 'drawn_probe.py'), '--', at('scene.json'), at('frames'), at('report.json')], 900_000, {
         FAE_CYCLES_BAKE_ONLY: '1',
-        FAE_CYCLES_PY_DIR: PY_DIR,
+        FAE_CYCLES_PY_DIR: process.env.FAE_CYCLES_PY_DIR ?? PY_DIR,
+        FAE_PROBE_HANDS: String(hands),
       });
       expect(out, out.slice(-3000)).toContain('FAE_DONE bake-only');
       expect(status).toBe(0);
@@ -308,7 +324,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   }, 960_000);
 
   it('a seated character sits on the seat with its soles on the floor, in every frame', () => {
-    const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-seated-posture', 'project.json'), 'utf8')));
+    const spec = parseProductionSpec(testbed('testbed-seated-posture'));
     const b = bake(
       spec,
       spec.shots.findIndex((s) => s.id === 'S03'),
@@ -323,7 +339,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
   it('the fingertip of a seated operator meets the key in every frame of the press', () => {
     // testbed-hybrid-control S03: from the stool the arm is all but straight and the hand bends back from the forearm. The
     // wrist was moved by the whole error of the fingertip every time, which swung to and fro there: 28.4 mm from the key
-    const spec = parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, 'testbeds', 'testbed-hybrid-control', 'project.json'), 'utf8')));
+    const spec = parseProductionSpec(testbed('testbed-hybrid-control'));
     const b = bake(
       spec,
       spec.shots.findIndex((s) => s.id === 'S03'),
@@ -352,5 +368,108 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     const held = (d: number[]) => d.slice(Math.round(1.6 * b.fps), Math.round(2.4 * b.fps));
     expect(Math.max(...held(knee.R)), 'right knee, mm above the floor').toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
     expect(Math.min(...held(knee.L)), 'left knee, mm above the floor').toBeGreaterThan(200);
+  }, 960_000);
+
+  /** The frames before `end` (s) in which the hips are at their lowest: the kneel is all the way down. */
+  const downFrames = (b: ReturnType<typeof bake>, end: number) => {
+    const hips = b.characters[0].locomotion.frames.slice(0, Math.round(end * b.fps)).map((f) => f.pelvis.offset[1]);
+    return hips.flatMap((h, f) => (h < Math.min(...hips) + 0.0005 ? [f] : []));
+  };
+
+  it.each([
+    ['researcher', 'its own body', false],
+    ['operator', 'its own body', false],
+    ['security', 'its own body', false],
+    ['operator', 'a generated body', true],
+    ['security', 'a generated body', true],
+  ])(
+    '%s with %s reaches around from a kneel and a crouch: the knee on the floor, the arms out of legs, trunk and helmet',
+    async (cast, _body, generated) => {
+      const actions = [
+        { clip: 'kneel', start: 0.2, end: 6.2 },
+        { clip: 'press', start: 1.2, end: 2.6, target: [1.5, 0.65, 1.6] },
+        { clip: 'reach', start: 2.8, end: 4.2, target: [1.85, 0.7, 1.5] },
+        { clip: 'press', start: 4.4, end: 5.8, target: [1.05, 0.8, 1.2] },
+        { clip: 'crouch-inspect', start: 6.8, end: 9.4, target: [1.6, 0.3, 1.7] },
+        { clip: 'press', start: 7.8, end: 9.0, target: [1.5, 0.5, 1.55] },
+      ];
+      const { spec, shotIndex } = lab(9.8, { cast, at: [1.6, 0, 1.0], actions }, { generated });
+      // generated and measured once; what is on disk is used again
+      if (generated) await ensureGeneratedBodies({ ...spec, cast: spec.cast.filter((c) => c.id === cast) });
+      const b = bake(spec, shotIndex, 5);
+      expectContact(b); // and no warning: every target is within the 5 mm of a contact
+      const { knee, cuts, head, headAt } = b.drawn[cast];
+      const down = downFrames(b, 6.2);
+      expect(down.length).toBeGreaterThan(100);
+      // regression: Blender aimed the knee over the foot of a body turned to its target, not of the plan's: the guard that rests
+      // on the floor went 9 mm into it, or 41 mm above it
+      const low = down.map((f) => knee.R[f]);
+      const said = `lowest of the kneeling leg: ${Math.min(...low)} to ${Math.max(...low)} mm`;
+      console.log(`${cast}: ${said}, fingertip ${b.report.contactMaxMm} mm`);
+      expect(Math.min(...low), said).toBeGreaterThanOrEqual(-FOOT_CONTACT_LIMITS.penetrationMm);
+      expect(Math.max(...low), said).toBeLessThanOrEqual(FOOT_CONTACT_LIMITS.liftMm);
+      // regression: bent along with the trunk that leans to the target, the face looked at the floor, 50 to 70 degrees below it
+      for (const { start, end, target } of actions.filter((a) => a.clip === 'press' || a.clip === 'reach')) {
+        const f = Math.round(((start + end) / 2) * b.fps);
+        const [x, y, z] = headAt[f].map((mm) => mm / 1000);
+        // Blender's axes: the target's z is -y there. The eyes follow the hand, 10 cm over it (render_contract.intent)
+        const down = (Math.atan2(target![1] + 0.1 - z, Math.hypot(target![0] - x, target![2] + y)) * 180) / Math.PI;
+        console.log(`${cast} at ${f / b.fps} s: the face ${head[f].pitch} degrees up, its target ${down.toFixed(1)}`);
+        expect(Math.abs(head[f].pitch - down), `the face at ${f / b.fps} s: ${head[f].pitch} degrees up, its target ${down.toFixed(1)}`).toBeLessThan(20);
+      }
+      // regressions: the free hand went through the raised thigh with it, the acting arm through the helmet, and the sleeve of a
+      // crouching researcher into her chest module
+      expect(Object.keys(cuts.L).length).toBeGreaterThan(50);
+      const through = (['L', 'R'] as const).flatMap((s) => Object.entries(cuts[s]).filter(([, n]) => n > 0));
+      expect(through, 'frames and pairs of triangles of an arm and the body or the helmet').toEqual([]);
+    },
+    960_000,
+  );
+
+  it('a press from a kneel and from a crouch moves the arms and the head without a jump, at 60 frames a second', () => {
+    const { spec, shotIndex } = lab(
+      7,
+      {
+        cast: 'operator',
+        at: [1.6, 0, 1.0],
+        actions: [
+          { clip: 'kneel', start: 0.2, end: 3.2 },
+          { clip: 'press', start: 1.2, end: 2.6, target: [1.45, 0.6, 1.65] },
+          { clip: 'crouch-inspect', start: 3.8, end: 6.6, target: [1.6, 0.3, 1.7] },
+          { clip: 'press', start: 4.8, end: 6.0, target: [1.5, 0.5, 1.55] },
+        ],
+      },
+      { fps: 60 },
+    );
+    const b = bake(spec, shotIndex);
+    expectContact(b);
+    expect(b.report.contactMaxMm!).toBeLessThanOrEqual(5);
+    const { elbow, tip, headAt } = b.drawn.operator;
+    /** The largest change of a point's step from one frame to the next (mm), and the frame it comes into. */
+    const jerk = (p: Vec[], from: number, to: number) => {
+      let worst = { mm: 0, frame: 0 };
+      for (let f = Math.max(2, Math.round(from * b.fps)); f < Math.min(p.length, Math.round(to * b.fps)); f++) {
+        const mm = Math.hypot(...[0, 1, 2].map((i) => p[f][i] - 2 * p[f - 1][i] + p[f - 2][i]));
+        if (mm > worst.mm) worst = { mm, frame: f };
+      }
+      return worst;
+    };
+    // regressions: the elbow of the pressing arm changed over in one frame (74 mm); the trunk lurched towards the key and back,
+    // the head with it 40 to 89 mm in a frame of 1/24 s, as the press began and ended
+    for (const [name, p, limit] of [
+      ['left elbow', elbow.L, 12],
+      ['right elbow', elbow.R, 12],
+      ['left fingertip', tip.L, 12],
+      ['right fingertip', tip.R, 12],
+      ['head', headAt, 8],
+    ] as const)
+      for (const [from, to] of [
+        [0.9, 2.8],
+        [4.5, 6.2],
+      ]) {
+        const { mm, frame } = jerk(p, from, to);
+        console.log(`${name} ${from}-${to} s: ${mm.toFixed(1)} mm into frame ${frame}`);
+        expect(mm, `${name}, its step changes by ${mm.toFixed(1)} mm into frame ${frame}`).toBeLessThanOrEqual(limit);
+      }
   }, 960_000);
 });
