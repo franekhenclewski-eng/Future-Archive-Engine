@@ -428,10 +428,11 @@ def touch(rig, s, kind, goal, dip, w, contact_log):
     # wrist start: 10 cm back towards the body and 10 cm up, in the character's frame (the rig faces -Y locally), so
     # it holds for any heading; contact() then moves it until the fingertip is on the goal
     wrist = goal + rig.matrix_world.to_3x3().normalized() @ Vector((-0.02 * k, 0.1, 0)) + Vector((0, 0, 0.1))
-    # the elbow out to the side as well as back and down, and the arm around the body on its way: straight back and
-    # straight there, the forearm went through the side of the suit
+    # the elbow back and down, and out to the side the lower the goal is, and the arm around the body on its way: straight
+    # back and straight there, the forearm went through the hip of the suit. At the shoulder's height the elbow hangs
     acting.swing_out(rig, s, acting.TOUCH_SWING, w)
-    tgt_e = acting.arm_ik(rig, s, wrist, (0.5 * k, 0.35, -0.5), 'TmpReach', pole_angle=acting.POLE_TOWARDS)
+    low = max(0.0, min(1.0, (acting.shoulder_world(rig, s).z - wrist.z) / 0.4))
+    tgt_e = acting.arm_ik(rig, s, wrist, ((0.05 + 0.45 * low) * k, 0.35, -0.5), 'TmpReach', pole_angle=acting.POLE_TOWARDS)
     if kind == 'reach':
         acting.shape_fingers(rig, s, acting.REACH_FLEX, w)
         pose.thumb_in(rig, s, 0.6 * w)
