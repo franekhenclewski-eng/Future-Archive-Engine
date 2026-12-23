@@ -48,10 +48,11 @@ checks a production run adds (computed outside this engine): `tests/character-qc
   stage on every film for both renderers. It fails and blocks a value over the owner's limits (`FOOT_CONTACT_LIMITS`),
   a discontinuity (also of a boot or toe box that leaves its bone), an unexplained lock loss, a difference between
   sequential and single-frame renders, a swinging foot that is dragged over the floor (5 mm), a boot, an ankle or a
-  leg that is not drawn where the plan has it on the measured body (contact metrics 2.4.0), a
+  leg that is not drawn where the plan has it on the measured body (contact metrics 2.7.0), a
+  planned flight that is not one, a time without a stance that is no planned flight, a
   shot with characters that has no measurement, a measurement by other metrics (`CONTACT_METRICS_VERSION`) or for
-  another renderer than the one that drew the shot, and anything the measurement could not see (the detail names it);
-  it warns without blocking for a production pinned to legacy locomotion, and fails one that was drawn with the plan.
+  another renderer than the one that drew the shot, a shot drawn with another locomotion than 2.0.0, and anything the
+  measurement could not see (the detail names it).
   `runChecks` adds the warning `frames-deterministic` when a shot's record names frames that drew differently when
   they were rendered again; a film without one has no such line. The coverage map names it for contact discontinuities
   and for feet against the floor. New dependency: character.

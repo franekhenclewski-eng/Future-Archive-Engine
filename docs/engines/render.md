@@ -63,7 +63,7 @@ end the process.
 ## Cache
 
 Shot key = visual fields of the shot + render frames + cast definitions + **bundle hash** + quality + seed + the
-shot's locomotion (`loco`: the version, and for a planned shot the hash of its plans; design D10).
+shot's locomotion (`loco`: the version and the hash of its plans; design D10).
 The bundle hash is taken from the built files, so edits that do not change the bundle (comments, Node-only core
 modules) do not re-render anything; narration/caption/sound edits never re-render.
 
@@ -75,8 +75,7 @@ modules) do not re-render anything; narration/caption/sound edits never re-rende
 `tests/runtime-session.test.ts` (`RuntimeSession.open` closes the browser when a step after the launch fails).
 Locomotion and foot contact: `tests/locomotion-runtime.test.ts` and `tests/locomotion-determinism-runtime.test.ts`
 (the plan controller on the Node character harness: the six metrics against the owner limits, sequential against
-fresh evaluation over start and fps), `tests/locomotion-legacy-runtime.test.ts` (the frozen legacy controller of
-pinned productions), `tests/foot-contact-host.test.ts` (`measureShotFeet`, the batched bisection, the `footContact`
+fresh evaluation over start and fps), `tests/foot-contact-host.test.ts` (`measureShotFeet`, the batched bisection, the `footContact`
 record of `renderShotFrames`), `tests/foot-contact-drawn.test.ts` (the metrics on the drawn feet: a correct walk passes;
 raised, sliding, tilted, missing or hidden feet fail), `tests/foot-contact-cases.test.ts` (the cases of
 `src/cli/foot-contact.ts`), `tests/character-purity.test.ts`. The floor table: `tests/ground.test.ts` and
@@ -86,14 +85,13 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
 ## Changelog
 
 - 2.7.0 + contract 1.7.0 — locomotion 2.0.0 (design D1–D10, ADR-050). Contract 1.7.0 adds `objectsIn`.
-  - The runtime payload carries `locomotion: { version, mode, plans }` (`shotLocomotion`, from `planShot` of the
-    character engine, with the measured legs of identity models). In `plan` mode `runtime/character.ts` draws each
-    planned character from its plan (`sampleAt`): root, pelvis and both two-segment feet; `runtime/legs.ts` reaches
+  - The runtime payload carries `locomotion: { version, plans }` (`shotLocomotion`, from `planShot` of the
+    character engine, with the measured legs of identity models). `runtime/character.ts` draws each
+    character from its plan (`sampleAt`): root, pelvis and both two-segment feet; `runtime/legs.ts` reaches
     the planned ankle and ball analytically (hip–knee–ankle in the plane of the planned knee, clamped at
-    the leg's reach), so the planted foot stays where the plan put it. A production pinned to legacy locomotion
-    (`src/core/locomotion-pin.ts`) is drawn by `runtime/legacy-controller.ts`, the 1.0.0 controller frozen as it was
-    (its frames are unchanged). The planted-foot IK of contact models 2 and 3 (`runtime/contact.ts`) is removed; the
-    payload field `contact` is no longer read.
+    the leg's reach), so the planted foot stays where the plan put it. The controller of legacy locomotion 1.0.0 and the planted-foot IK
+    of contact models 2 and 3 are removed, and the payload has no field `contact` any more. A set has one geometry: what it kept as it
+    was for the films on the old walk went with that walk.
   - The camera follows `rootAt` of the plan for a tracked character (`runtime/camera.ts`).
   - `FAE.feet(frames)` v2 (`runtime/feet.ts`): heel, ball, toe tip and the sole frame of both feet, for the procedural
     rig and for identity models, with the planned contact window, at any time including sub-frames. What it reports is
@@ -117,8 +115,7 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     the drop zone of the research platform, the corridor's lines, the biotech laboratory's line and the floor behind the
     laboratory's door are cut into the floor instead of lying 1 to 15 mm over it (`runtime/geometry.ts` `levelFloor`:
     one surface, one material per patch, no overlap, so nothing flickers, and Cycles gets the same mesh), and the
-    corridor's grating is let into it (its bars were 31 mm over it). A production that is pinned to legacy
-    (`ctx.pinnedSet`) keeps the old geometry, byte for byte. `tests/floor-flush.test.ts` walks across and along every
+    corridor's grating is let into it (its bars were 31 mm over it). `tests/floor-flush.test.ts` walks across and along every
     one of them within the owner's limits. In the biotech laboratory the desk's stool stands clear of the operator's
     place. Environment versions: array exterior, biotech laboratory, service corridor and research platform 1.1.0.
   - Steps have one table (`library/stairs.ts`): the control centre's aisles, the telescope's steps and the stairs of the
@@ -126,12 +123,16 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     control centre ended 5 cm in front of the tier, whose metal edge went on across the aisle as a 2 cm lip; the last step
     of the telescope ended 5 cm before the round edge of its platform; the stairs of the research platform came down in the
     laboratory module's wall and under a railing. The treads of the control centre are 0.30 m deep (0.27 m), because the
-    boots of the two largest identities had their ball on the edge of a shorter one. A pinned production keeps the old
-    geometry (`ctx.pinnedSet`). `tests/floor-parity.test.ts` holds every tread to the picture.
+    boots of the two largest identities had their ball on the edge of a shorter one. `tests/floor-parity.test.ts` holds every tread to
+    the picture.
   - The floor table (`library/floors.ts`) has every level that is left: the pad of the station exterior, the chamfers of
     the laboratory's platform and the control centre's tiers, and the ring around the observatory's dome slot. Beyond
     its area a set has no floor: `floorAt` gives null, and the foot metrics report such a foot as not measured.
     `tests/floor-parity.test.ts` casts rays down on every built set and holds the table to 2 mm.
+  - The ground of the station exterior is a pure function of the shot's seed (`library/terrain.ts`); the mesh is built from it
+    (the same vertices as before, bit for bit) and `floorAt(env, x, z, seed)` reads it on the drawn triangles, with its
+    slope. Without a seed the set has its pad only. `shotSeed` (`src/core/math.ts`) is the one formula for the seed of a
+    shot; `noiseField` moved there from `runtime/textures.ts`, which still exports it.
   - The floor table also has the outlines of what stands on the floor (`objects`, `objectAt`): desks, stools, racks,
     crates, railings, stilts. The same test holds them to the drawn sets both ways. `fae validate` warns about a foot in
     one of them (`story/furniture.ts`), the story generator stages nobody there, and
@@ -148,8 +149,7 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     whatever the shot showed, and a runner at the other end of the corridor cast no shadow. `tests/set-shadows.test.ts`.
   - A prop on open ground stands on the drawn ground and leans with it; its height counts from there, in the runtime and for
     `@prop` targets (`tests/open-ground.test.ts`). It kept its height over the level of the pad and hovered over a dune.
-  - Shot keys gain `loco` (see Cache): every key of a shot of a planned production changes once; a pinned
-    production's keys change once by the constant `loco: { v: '1.0.0' }`.
+  - Shot keys gain `loco` (see Cache): every key of a shot changes once.
 - 2.6.1 — Stage III Part VI (global stage 4), WP11 (ADR-037, activation of `frames.persist`). Contract unchanged.
   `renderShot` streams a shot into ffmpeg with the encoder arguments of the encode from kept frames
   (`deterministicIntermediateArgs` of `src/lib/media/encode-frames.ts`: x264's threaded lookahead off and, on an

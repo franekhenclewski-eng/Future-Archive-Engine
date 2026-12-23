@@ -14,7 +14,7 @@ The lens grammar per shot size lives in `style.ts` (`lensGrammar`) and is checke
 | `dolly` | `from {position,target}`, `to {...}`, `easing` | Push-ins on discovery, slides along sets |
 | `crane` | like dolly (default easing `easeInOutSine`) | Establishing, "rise to reveal" |
 | `orbit` | `center`, `radius`, `height`, `fromAngle`, `toAngle`, `targetHeight`, `easing` | Unease; circling the anomaly |
-| `track` | `subject` (cast id), `offset`, `targetOffset`, `lag` | Following a walking character (the root of the locomotion plan the character is drawn on; in a pinned production the legacy root path) |
+| `track` | `subject` (cast id), `offset`, `targetOffset`, `lag` | Following a walking character (the root of the locomotion plan the character is drawn on) |
 | `pov` | `subject`, `lookAt` | A character's look |
 
 Points can be vectors, set anchors (`"console"`, `"platform"`) or targets (`"@unit7.core"`, `"@lead.head"`).

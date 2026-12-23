@@ -120,8 +120,7 @@ Dependants declare ranges against `contract`. `src/core/engine.ts` checks them i
   character-detail run only in a mode asked for with a command's `--mode` or their variable (`FAE_GARMENT_PHYSICS`,
   `FAE_DEFORMATION`, `FAE_MOTION`, `FAE_CHARACTER_DETAIL`; default `disabled`), through one resolver
   (`src/core/run-mode.ts`); no production consumes them (`production: false`). `npm run fae -- engines` prints each
-  engine's switch and its state now. A production can also be pinned to an older behaviour by name, in code:
-  `src/core/locomotion-pin.ts` keeps ARCHIVE 001–003 on legacy locomotion (switch `production-pin`).
+  engine's switch and its state now.
 - **What a run records:** each production history entry stores the version of every engine, the git commit and the
   runtime bundle hash.
 
@@ -180,8 +179,6 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   each engine's `modes.ts` defines its modes and calls it before any work.
 - `canonical.ts` — the canonical JSON encodings and content hashes every stored hash depends on (ADR-049, Part VI X8;
   golden vectors in `tests/canonical.test.ts`).
-- `locomotion-pin.ts` — the productions that keep legacy locomotion 1.0.0 (ARCHIVE 001–003) and the one reader of that
-  list (ADR-050); the locomotion extension empties it.
 - `atomic-write.ts` — atomic file writes (a temporary `.<name>.<tag>.fae-tmp` beside the target, then a rename).
 - `exit-hooks.ts` — synchronous exit hooks, run before a signal handler ends the process, given the reason it ends (a
   frame manifest's last records, the render jobs' end in the run journal).
@@ -195,6 +192,8 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
 - `library/catalog.ts` — the **contract between story and renderer**: environments (anchors such as `console`,
   `platform`, `door`; animatable controls such as `lab.power`, `lab.alarm`; lighting presets), props and their
   controls, post controls. Shared by the validator (Node) and the runtime (browser).
+- `library/floors.ts` — the floor table of every set: levels, open ground, what stands on it, and `objectsIn`, what stands on the floor
+  of a set in one shot. `library/stairs.ts` and `library/terrain.ts` are the steps and the dunes that are drawn from the same numbers.
 - `runtime/` — browser code bundled by Vite. `main.ts` exposes `window.FAE.load(payload)` and
   `window.FAE.render(frame)`. Per frame: evaluate the **control bus** (every keyframe track `scope.control`
   resolved against preset defaults) → run updaters (lights, screens, particles, characters, props) → camera rig
@@ -218,18 +217,15 @@ topic ──▶ pickWorld + rankStructures ─▶ composeFilm ×3 (stage tables)
   id from the cast; changing a definition invalidates exactly the shots they appear in.
 - `gait/` — locomotion 2.0.0 (ADR-050): the pure contact-space plan of one character in one shot (`planCharacter`,
   `sampleAt`, `contactSchedule`, `footstepEvents`, `speedBand`). It imports only itself, `core/math.ts` and the body
-  geometry (`tests/gait-purity.test.ts`). `params.ts` holds the gait parameters the motion engine shares, `sitting.ts`
-  plans the sits, `acting.ts` what the feet do for a recoil, a kneel or a crouch.
+  geometry (`tests/gait-purity.test.ts`). `params.ts` holds the gait parameters the motion engine shares, `run.ts` the
+  run, `flight.ts` the steps, `ground.ts` open ground, `sitting.ts` plans the sits, `acting.ts` what the feet do for a recoil, a kneel
+  or a crouch.
 - `locomotion-shot.ts` — `planShot` resolves a spec into the plan's input in Node (floor, targets, body, acting, shot
-  length) and plans every character; a production pinned in `src/core/locomotion-pin.ts` gets no plan. Consumers and
-  limits: [FOOT_CONTACT.md](FOOT_CONTACT.md).
+  length) and plans every character. Consumers and limits: [FOOT_CONTACT.md](FOOT_CONTACT.md).
 - `body-geometry.ts` — the leg and foot geometry of a drawn body, without three. `measurements.ts` loads the measured
   bodies (`measurements.json`); `src/pipeline/reference-measurements.ts` re-exports it.
 - `contact-metrics.ts` — the foot-contact metrics and the owner's limits (`FOOT_CONTACT_LIMITS`), used by motion QC and
   production QC.
-- `locomotion.ts` — legacy locomotion 1.0.0: pure functions for walking along paths (ramped speed, heading, step
-  phase) that drive the rig in the browser and the footstep sounds in Node, and `legacyContactSchedule`, the contact
-  windows of that walk for the metrics.
 - `runtime/character.ts` — procedural rig (joint hierarchy, lathe/tube body parts), clips (idle, walk, type,
   reach, recoil, stare, crouch-inspect), 0.4 s cross-fades, look-at layer, held props (flashlight with light).
 - `system/` — internal Stage 2 (global stage 3) universal character system (spec, proportions, building blocks,

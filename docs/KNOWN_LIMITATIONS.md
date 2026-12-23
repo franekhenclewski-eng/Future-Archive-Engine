@@ -155,30 +155,61 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 
 ## Characters and animation
 
-- **ARCHIVE 001–003 keep legacy locomotion 1.0.0 and its foot sliding** until the locomotion extension unpins them: a
-  planted foot drifts 94–180 mm in their walks and 236–386 mm in their recoil shots; 001 S06 has one-frame ankle jumps
-  of up to 281 mm. QC warns about it on every run and does not block
-  ([FOOT_CONTACT.md](FOOT_CONTACT.md#the-extension-run-steps-slopes-archive-unpinned)).
-- Locomotion 2.0.0 has no gait for stairs or slopes and no run yet; the validator refuses them until the extension
-  brings them. No action may turn the body toward a target that moves (the dish of the array exterior, the probe of the
-  research platform); looking at it is allowed.
-- A tight corner sets the speed of the whole leg of a walk: 2 m + 2 m with a 90° corner at 1.42 m/s is walked at 0.89 m/s
-  and arrives 1.6 s later. The validator reports the shift.
-- A walk too short to absorb its acceleration arrives later than legacy, up to 0.27 s in the committed testbeds; the
+- **Films of ARCHIVE 001–003 that were rendered before 2026-12-23 show the old walk.** Their specs are drawn with locomotion 2.0.0
+  now, and every shot has a new key, but a film changes only when it is rendered again: until then a planted foot drifts 94–180 mm in
+  its walks and 236–386 mm in their recoil shots ([FOOT_CONTACT.md](FOOT_CONTACT.md#legacy-locomotion-100)).
+- **Steps are walked one foot on each, straight on, at the pace of the steps:** about 0.6 s for each tread, whatever the speed
+  of the walk. The validator refuses, with its reason: a riser above 200 mm, a tread that does not hold the ball of the foot
+  and 60 % of the sole, steps crossed at more than 15°, a walk that starts, turns, stops or acts on them, less than about
+  0.45 m of level floor before and behind them, and up and down again without a place to stand. The largest boots (343 mm)
+  need treads of 0.27 m or more. Nobody holds a railing: the arms swing as on a level floor.
+- **On steps an ankle bends as far as people's, not less:** planted up to 26° going up and 35° going down (people at their own
+  speed: 18.5 ± 3.8° and 30.6 ± 7.3°, Lewis et al. 2015).
+- **A run** (`gait: "run"`) needs a level floor, at least 2.5 m, and a start and a stop as a walk; the validator refuses it on
+  steps, on open ground and above 3 m/s. It comes to rest 1.3 to 1.6 s after path length / speed. A running corner is a wide arc
+  (it cuts a right angle by 0.4 to 0.8 m; the validator warns). One style of running for everyone: heel first, upright, arms at the
+  side, open hands; no sprint, and what a hand holds is carried as in a walk. Its numbers are fitted to people on level ground, not
+  to a recording of the characters of the library.
+- **Slopes: open ground up to 8 degrees.** The dunes of the station exterior carry a character: each footprint lies in the
+  plane of the drawn ground under it. Steeper ground, and an edge between two triangles that a stiff sole cannot follow
+  within 1.5 mm into the ground and 2.5 mm over it, is refused (`steep`, `uneven-floor`). Up to 90 m from the station the
+  dunes are at most 6 degrees steep; the ridges beyond them (12 to 23 degrees) are not walkable. The gait is that of a level
+  floor: the body neither leans into the hill nor changes its speed or step length. No set has a ramp.
+- The ground of the station exterior is drawn from the shot's seed, so two shots have different dunes, and a character at
+  the same place stands at another height (at `ridge` up to 0.35 m between seeds). Its anchors keep the height 0, and the
+  story composer stages its characters on the pad.
+- No action may turn the body toward a target that moves (the dish of the array exterior, the probe of the research platform); looking
+  at it is allowed.
+- A tight corner slows a walk down around itself, to at most 30° of turn in a step. Between two short stretches there is no
+  room to be fast again: 2 m + 2 m with a 90° corner at 1.42 m/s reaches 0.99 m/s and arrives 1.5 s later; with 3 m on one
+  side it reaches its speed. The validator reports the shift and the speed at the corner.
+- **The walk against 42 recorded walkers.** Fifteen figures (ten built by code, the measured legs of five identity models) were
+  compared at 14 speeds from 0.31 to 1.80 m/s, each with the walkers within 0.12 m/s of it: 3734 comparisons, 34 outside, all at
+  0.63 m/s. The count holds for these speeds and windows: **between about 0.57 and 0.8 m/s** the steps are too short (0.39 to 0.46 m;
+  walkers from 0.46), up to 0.7 m/s the pelvis rises too little (11.9 to 14.7 mm; walkers from 14.8), and up to 0.65 m/s some figures
+  take up to 7 steps a minute too many and bend the knee by up to 1° too much as the foot lifts. Few people were recorded there. The
+  old walk had the same step. Inside the range, but off its middle 90 % (663 of 3734): the straightest supporting knee from 1.3 m/s on
+  (10 to 20°, 95 % of the walkers under 9 to 12°), the knee as the foot lands from 1.3 m/s on (10 to 14°), and the pitch of the foot
+  at its landing (13 to 15° at usual speeds, 95 % of the walkers over 15). The sole of a drawn boot is round at the heel: landing
+  steeper, its tread slides. Between those moments the supporting knee opens later than in any recorded walk: at 41 to 42 % of the
+  cycle it is up to 2.4° softer than the softest walker at 1.3 m/s and 4.6° at the fastest walk. Nobody recorded a walk slower than
+  0.36 m/s; the slowest here, 0.31, is compared with walks up to 0.5.
+- **Starts, stops, corners, turns, seats and kneels have no recordings.** Against straight walkers: a knee turns by up to 675°/s in
+  one or two fast steps from standing, 725 at a corner taken at full speed (walkers up to 704) and 920 in a step over a kerb of 60 mm
+  and 1010 over a plinth of 120; at a corner the rear knee is bent by up to 22° at the usual speed, 28° at a fast one and 32° at full
+  speed as the other foot lands (walkers up to 19.6 and 21.6; before the legs were straight: 47 and 59°).
+- **How suddenly a knee turns outside a steady walk** (largest change of its turn from one frame to the next, 30 fps; recorded walks
+  up to 24°): a turn on the spot 6°, a crouch 7°, a kneel 10°, the step that brings the foot back after a recoil 17 to 21°.
+- **A low swing steps over a raised floor at some places only.** A strip 60 mm deep and 30 or 60 mm high is refused by the validator
+  (`uneven-floor`) at 66 and 73 of 96 places of the footfall.
+- **Hands reach 6 to 11 mm less far down than before the legs were straight.** A standing figure is 11 to 13 mm taller, and a character
+  does not bend into a target. Where the arm was already too short, it is by that much shorter: the operator at the 0.84 m desk of
+  `testbed-hybrid-control` S01, 0.6 m in front of it, keeps its fingertips up to 76 mm from the panel in Three.js. The validator says
+  so (press, reach, type and `operate`).
+- A walk too short to absorb its acceleration arrives later than path length / speed + 0.25 s, up to 0.27 s in the committed testbeds; the
   validator reports it.
 - A walk that starts more than 110° off the body's heading turns on the spot for 1.9 to 2.9 s first.
-- **A held kneel in Cycles has its knee above the floor.** Cycles draws the kneel, the crouch and the recoil since
-  2026-12-22, with both feet within the limits ([FOOT_CONTACT.md](FOOT_CONTACT.md#measured)). In Three.js the knee rests on
-  the floor within 1 mm of the drawn trousers, pads or guards. `legs.py` bends the knee in the plane of the rest knee, 6° to
-  18° off the foot's direction, so the same pelvis height leaves the drawn knee guard above the floor: 21.4 mm for the
-  researcher, 9.6 mm for the operator and the security officer, 7.7 and 4.9 mm for the two generated bodies of
-  `testbed-generated-body` (2026-12-23, 30 fps, the same before and after a walk).
 - On its way to a key 0.8 m high the researcher's forearm touches the side of her suit by 1 mm in two frames in Cycles.
-- **The two renderers bend an identity model's knee in different planes.** Three.js aims it over the foot, as the plan does;
-  Blender keeps the angle that the knee and the foot have at rest (10° inwards for the operator and the security officer, 18°
-  outwards for the researcher). On the same plan the hips, ankles and soles are drawn at the same place, within 0.01 mm; the
-  knees are up to 65 mm apart in a walk (testbed-hybrid-control S02), 70 mm on a seat (testbed-seated-posture S03) and 13 mm
-  where a generated body stands. The foot-contact check accepts both directions.
 - Two characters that reach for each other's hands come within 68 mm of where each hand should be, half of them within
   48 mm (a pointing arm within 1.7°; 160 casts of two or three characters). The two hands have no fixed meeting place, only
   each other, so six passes do not end exactly; more passes come closer but make the hands jerk when the reach begins.
@@ -195,17 +226,16 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   set.
 - A foot on a loose cable of the laboratory (1 to 6 cm thick), on the red strip at the observatory's wall or in the thin
   film of water on the deck of the research platform (4 mm, transparent) is not held against it: they are dressing and
-  water, not floor, and the validator does not warn about them. No committed production that is not pinned puts a foot on a
-  cable.
+  water, not floor, and the validator does not warn about them. No committed production puts a foot on a cable.
 - Nobody can press a key of the control room's desks while standing: with the thighs clear of the desk top the hand ends
   6 cm short. Seat the operator on the stool (testbed-production-film S03).
-- ARCHIVE 002 and 003 stage a second character in an operator's stool, ARCHIVE 001 S03 walks two people through the open
-  leaf of the entrance door, and ARCHIVE 003 S01 and S05 have a leg in a railing and in a desk
-  ([list](FOOT_CONTACT.md#furniture)). They stay as they are while the films are pinned.
-- The station exterior has a floor only on its pad (15 m around the station). Its anchors `center` and `ridge` lie on the
-  terrain outside it, where the table has no height, so no character can stand there until the extension brings slopes.
-- Nothing is drawn behind the entrance doors of the biotech laboratory and the control centre, where characters wait out
-  of the picture; the floor table gives the height of the room there.
+- **Two staged shots of ARCHIVE have two people in each other's way**, in the films rendered before and now alike. In 002 S03 and
+  003 S03 the elbow of the lead sweeps through the tablet of the second operator in the first 0.4 s, and in 003 S03 the board stays
+  13 mm in his sleeve. `tests/cast-clear-of-set.test.ts` names both; every other pair of characters keeps 10 cm.
+- An operator's stool that nobody sits on stands 65 cm further aside in a shot in which a character starts within 10 cm of its rim. A
+  character that only walks through its place does not move it, and the validator warns about it.
+- Nothing is drawn behind the entrance door of the biotech laboratory, where characters wait out of the picture; the floor table gives
+  the height of the room there.
 - **The committed measurements follow the character builder by hand.** A change of an identity source, also by a merge,
   makes them stale; a run with a cinematic body is then refused until `npm run fae -- characters measure` has run in Blender
   and the file is committed. This is on purpose: CI and every machine must plan on the same feet.
@@ -215,8 +245,7 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   (`frames-deterministic`) on the film. It is the sign of an effect that depends on the frames before it.
 - Cycles production acting (`acting.py`, `locomotion.walk_upper`) draws the upper body with its own acting library.
   The root, the pelvis, the legs and the time an action takes effect (`actionWeight`) follow the shared locomotion
-  plan (scene contract 2.0.0, `legs.py`), also for a seated character. A production pinned to legacy locomotion is not
-  rendered by Cycles. Only parity renders draw the whole Three.js pose.
+  plan (scene contract 2.1.0, `legs.py`), also for a seated character. Only parity renders draw the whole Three.js pose.
 - Heel-off at the toe bend: the plan pitches the foot about the MTP joint, 53–58 mm above the sole plane, so the tread
   just behind the toe line still travels backwards while it lifts: at most 0.8 mm in Blender while within 0.5 mm of the
   floor and 2.6 mm while within 2 mm (three identities, evaluated mesh; 9.7 and 15.4 mm before the tread was given to the

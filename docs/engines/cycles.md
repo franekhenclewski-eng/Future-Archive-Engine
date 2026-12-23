@@ -14,7 +14,7 @@ and the run logs why. ARCHIVE 001–003 do not ask for it.
 spec + shot (render.backend = "cycles", or none and backends.default = "cycles")
   │  Three.js runtime: load the shot, FAE.sample(frame) for every frame, FAE.exportSet(0)
   ▼
-scene.json (src/core/scene-contract.ts, v2.0.0) + set.glb          ← one resolution of the shot, renderer-neutral
+scene.json (src/core/scene-contract.ts, v2.1.0) + set.glb          ← one resolution of the shot, renderer-neutral
   │  blender -b --python src/engines/cycles/blender/render_contract.py -- scene.json frames/ report.json
   ▼
 frames/f0000.png … + report.json (device, per-frame seconds, identity hashes, footContact, warnings)
@@ -37,7 +37,7 @@ What comes from where:
 
 | Export | Meaning |
 |---|---|
-| `cyclesBlockers(spec, shot)` | why a shot cannot use this backend (no cinematic build, an action or prop not implemented, a production pinned to legacy locomotion, a target on a character or a moving target) |
+| `cyclesBlockers(spec, shot)` | why a shot cannot use this backend (no cinematic build, an action or prop not implemented, a target on a character or a moving target) |
 | `buildSceneContract(...)` | write `scene.json` + `set.glb` for one shot |
 | `renderShotCycles(...)` | render one shot to the intermediate MP4; returns the Blender report and the foot-contact summary |
 | `findBlender`, `detectHardware`, `chooseDevice` | locate Blender (`FAE_BLENDER`, config, PATH, `/opt/blender-*`), list CPU/GPU devices, pick one |
@@ -126,15 +126,16 @@ The adapter skips the `identities.json` comparison for it (a generated body is n
 ## Locomotion
 
 Cycles draws **locomotion 2.0.0 only**: the contact-space plan of the character engine
-(`src/engines/character/gait`, `planShot`), the same plan the Three.js legs, the footstep audio and QC read. There is
-no run gait in production: every plan is a walk (with starts, stops, turns and the idle stance). A production pinned to
-legacy locomotion (ARCHIVE 001–003, `locomotionModeFor`) is refused by `cyclesBlockers` and renders in Three.js.
+(`src/engines/character/gait`, `planShot`), the same plan the Three.js legs, the footstep audio and QC read. A run
+is part of the plan like a walk: the root, the feet and the pelvis need nothing of their own in Blender, and `walk_upper`
+mixes the arms and the trunk of a run into those of a walk by `pace`.
 
-**Contract.** `resolveCharacters` calls `planShot` and writes, per character, `locomotion` (scene contract 2.0.0):
+**Contract.** `resolveCharacters` calls `planShot` and writes, per character, `locomotion` (scene contract 2.1.0):
 `version`, `drawer: 'identity'`, `samplesPerFrame` (1, or `MOTION_BLUR_SAMPLES` = 4 when the profile or the look's
 shutter turns motion blur on; then `f` is fractional), `frames` (one `sampleAt(plan, f / fps, 'identity')` per sample,
 spec y-up, rounded to 1e-7: root, unwrapped heading, pelvis offset/yaw/list, each foot's sole origin and quaternion,
-toe angle, ankle target, phase, contact points and reason, cycle phase, speed, walking) and `geometry` (the drawer's
+toe angle, ankle target, phase, contact points and reason, cycle phase, speed, walking, `pace` where the character runs or changes its
+gait (absent: 0)) and `geometry` (the drawer's
 leg and foot). The 1.x `track` is gone. Action targets go through `resolveTarget`: a static `@` target such as
 `@unit7.core` resolves as in the runtime; a target on a character or a moving target is refused ("runtime-only
 (Three.js)"). `turn` is a supported action: the upper body is idle, the root and legs come from the plan.
@@ -301,9 +302,9 @@ docs/character-visual/07-production-integration.md.
   `test_parity_passes_restore` from `tests.py` (about 2 min), and `render_contract.py` on a 12-frame contract with the
   walking researcher of the hybrid testbed's S02 (one frame, draft profile, about 1 min): the legs are solved with the
   measured foot and no miss, and the report holds the drawn feet of every frame.
-- `tests/cycles-locomotion-contract.test.ts` (CI, no Blender): scene contract 2.0.0 — the `locomotion` block equals
+- `tests/cycles-locomotion-contract.test.ts` (CI, no Blender): scene contract 2.1.0 — the `locomotion` block equals
   `sampleAt` of the shot's plan, subframes with motion blur, several walks and a turn in one shot, `@` targets (static
-  resolved; character and moving targets refused), a production pinned to legacy locomotion refused, `legs.py`'s
+  resolved; character and moving targets refused), `legs.py`'s
   heel-strike and toe-limit constants and `ACTION_BLEND` equal the plan's, seated samples, the measured foot of every
   cinematic identity (none for a stale identity hash, in any cast order), every identity record carries `foot` and
   `restLeg`, `cyclesFootContact` on synthetic perfect and sliding feet, the character plan's root track, the schema refusing a 1.x `track`, rounding.
@@ -372,8 +373,11 @@ docs/character-visual/07-production-integration.md.
   `render_contract.py` refuses a contract of another major version. Blender draws both legs onto the plan with
   `legs.py` (analytic two-bone IK, the plan's sole orientation, toe bend about the MTP line, measured feet);
   `locomotion.py` keeps only the walking upper body (its footstep planner moved to the PoC as `locomotion_v1.py`);
-  `idle2` no longer moves the pelvis or the free leg under contract 2. Several walks and a turn per shot are drawn; a
-  production pinned to legacy locomotion is refused. Every frame's drawn feet are measured with the CORE metrics
+  `idle2` no longer moves the pelvis or the free leg under contract 2. Several walks and a turn per shot are drawn. Scene
+  contract 2.1.0: `LocomotionFrame.pace`, optional; a scene without it is drawn as before, and the fingerprint keeps only the contract's
+  major, so finished shots without a run stay valid. `legs.py` bends the knee in the plane of the plan instead of that of the rest
+  knee: the drawn knee moves, hips, ankles and feet do not. The identity assets keep their geometry; their names change with
+  `legs.py`. `bakeShotFeet` uses the seed of the shot (it was the constant 1). Every frame's drawn feet are measured with the CORE metrics
   (`report.footContact`, `foot-contact.json`, a warning outside the P0 limits). The identity asset version is 4 (the
   measurements carry each identity's rest foot and leg) and `PRODUCTION_RIG_BONES` includes `toe3-1.L/R`. The
   engine depends on contract ^2.0.0 of the character engine. A seated character stands on the planned footprints of its seat (`LocomotionFrame.seated`; `acting.py` no longer

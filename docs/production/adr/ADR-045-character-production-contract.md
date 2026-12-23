@@ -82,8 +82,7 @@ that tell configurations apart (§3.3). The pieces exist but were never joined p
   The render stage still makes its one call and finds the bodies ready.
 - `prepareCharacters` refuses a cinematic body that a shot would draw (Cycles, or the identity model in Three.js) while its
   foot is not measured on the current build, before any shot renders. The Three.js runtime refuses the same thing in the
-  browser, for the tools that do not go through the preparation. A production pinned to legacy locomotion has no plan and
-  is not concerned.
+  browser, for the tools that do not go through the preparation.
 - A new section or a changed meaning is a new schema version (`fae.character.production/2`); a reference that changes
   version changes the record, not the schema.
 - A bone a Blender module starts to address must be added to `PRODUCTION_RIG_BONES` in the same change, or the rig test

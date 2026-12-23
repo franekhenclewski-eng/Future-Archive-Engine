@@ -36,7 +36,7 @@ simulated ragdoll whose proxy feet sink into and creep over the ground. The two 
 | remedy | locomotion 2.0.0: the legs reach the planned foot (`src/engines/character/runtime/legs.ts`, `src/engines/cycles/blender/legs.py`) | ground anchors: spherical joints that exist while a foot is planted (`src/engines/physics/foot-contact.ts`) |
 | expected contact comes from | the contact windows of the locomotion plan (`contactSchedule`) | the animation's foot track, classified into six states |
 | measured by | `src/cli/foot-contact.ts` and every rendered shot (drift, penetration, lift, IK error, discontinuities, lock loss; `FOOT_CONTACT_LIMITS`) | P02, P10 (Part I, unchanged) and F01–F03 |
-| switched on by | the default (locomotion 2.0.0) for every production not pinned to legacy locomotion (`src/core/locomotion-pin.ts`) | running the physics engine (`npm run physics -- feet`) |
+| switched on by | always: locomotion 2.0.0 is the walk of every production | running the physics engine (`npm run physics -- feet`) |
 | reaches a render | yes | no |
 
 ## Why the feet sank and crept

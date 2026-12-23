@@ -82,7 +82,7 @@ Details that follow from the code:
   tracks, the state is read on the last editorial frame of a shot and the first frame of the next (the plan's
   definition), so a cast member who walks on through a cut moves one frame's distance between the two (4.7 cm at
   1.4 m/s and 30 fps, close to the 5 cm limit). No spec of the repository walks through a cut of a sequence today
-  (`evaluateLocomotion` over every spec, read in the X12 review). A pose that is not finite is named as not measured.
+  (the root of every walk of every spec, read in the X12 review). A pose that is not finite is named as not measured.
 - **Generated bodies.** The Cycles adapter draws the generated body of a cast member (`castCharacter`). The Three.js
   runtime draws the library character (`buildPayload`) unless the run gives it the shared identity model built from
   `castCharacter` (`FAE_CINEMATIC_IDENTITIES`, `prepareIdentityModels` in `src/pipeline/identity-models.ts`); the

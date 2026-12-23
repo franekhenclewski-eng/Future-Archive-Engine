@@ -88,7 +88,7 @@ Inside a `spec` value, a field that is not written in the spec carries its own s
 | materials (§5.1) | `materials` | derived | the set template and each prop asset carry their own; the look library's PBR presets draw them (the spec chooses no material) |
 | camera (§5.1, §5.2) | `camera` | spec | `shots[].camera`; profile from `resolveLook`; lens grammar from `lensGrammar` in `src/core/style.ts`; floor fact from `floorAt` |
 | lighting (§5.1, §5.2) | `lighting` | spec | `shots[].lighting`; preset description from the catalog; look references from `resolveLook` |
-| animation references (§5.1, §5.2) | `animation` | spec | actions per character, tracks (control, keys, first and last key time), the locomotion version (`locomotionLabel` in `src/core/locomotion-pin.ts`: `locomotion 2.0.0 (plan)`, or `legacy 1.0.0 (pinned)`) |
+| animation references (§5.1, §5.2) | `animation` | spec | actions per character, tracks (control, keys, first and last key time), the locomotion version (`LOCOMOTION_LABEL` in `src/engines/character/gait/types.ts`: `locomotion 2.0.0 (plan)`) |
 | frame range (§5.1, §5.2) | `frameRange` | derived | `buildTimeline` (`src/core/timeline.ts`): start frame, frames, rendered frames, handle, start and end seconds |
 | FPS (§5.2) | `fps` | spec | `format.fps` |
 | resolution (§5.2) | `resolution` | derived | render size: `QUALITY[q]` for Three.js, `renderSize` of the Cycles profile for Cycles; intermediate: `QUALITY[q]`; delivery: `format` |

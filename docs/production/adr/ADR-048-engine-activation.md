@@ -90,6 +90,14 @@ production leaves it only with a new render and a new approval. The first list i
 (`src/core/locomotion-pin.ts`). `activationReport` lists it as the row `character/locomotion`, switch `production-pin`.
 It is not an `activation` kind of a manifest: the character engine itself stays `always`.
 
+*Amendment (2026-12-23): the sixth mechanism is removed.* ARCHIVE 001–003, the only productions on the list, are drawn with
+locomotion 2.0.0, and the list, its module, the row `character/locomotion` and the switch `production-pin` are gone with the legacy
+walk ([ADR-050](ADR-050-locomotion-plan.md), decision 26). The five mechanisms of the table are all there are. The rule that a
+production left the list only "with a new render and a new approval" was not kept to the letter: no spec changed, so what was
+approved stands, and the films are rendered again when they are next produced. The session decided this under the owner's
+instruction of 2026-12-22 to close every item of the stage with full autonomy; it is not an answer of the owner. A later need to
+keep an older behaviour for a named production needs a decision of its own.
+
 ## The activation path, and the gate document of each engine
 
 Every validation-only engine and feature reaches production the same way. Nothing on this path is taken in Part VI.

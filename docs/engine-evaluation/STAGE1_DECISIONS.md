@@ -28,9 +28,9 @@ into project.json**: the spec stays the single source of truth, and a later chan
 existing production. `--defaults=A,F` picks options and `--defaults=none` applies none. An explicit value in the
 spec always wins.
 
-**Note (2026-12-22).** Option B is version 2.0.0 and writes nothing: locomotion 2.0.0 is on for every production that
-is not pinned, and it ignores `animation.contact` ([ADR-050](../production/adr/ADR-050-locomotion-plan.md)). A spec that
-records B 1.0.0 stays valid. The table below is the decision as it was taken.
+**Note (2026-12-22).** Option B is version 2.0.0 and writes nothing: locomotion 2.0.0 is on for every production
+([ADR-050](../production/adr/ADR-050-locomotion-plan.md)). A spec that records B 1.0.0 stays valid without the `animation` block
+that B 1.0.0 wrote; with it, the spec is refused with a message that says to delete the block (2026-12-23). The table below is the decision as it was taken.
 
 **Note (2026-12-20).** `fae new` now applies `new-production@1.2.0`, options A–H. Version 1.2.0 adds option H, the
 film's embedded metadata (`delivery.metadata: "fae-tags@1.0.0"`,

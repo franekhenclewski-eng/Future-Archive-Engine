@@ -5,12 +5,13 @@ blocks.
 
 - [Status](#status)
 - [Limits](#limits)
-- [Locomotion 2.0.0](#locomotion-200): the contact-space plan every production uses, unless it is pinned
+- [Locomotion 2.0.0](#locomotion-200): the contact-space plan every production uses: [walks](#walks), [steps](#steps),
+  [runs](#runs), [acting and sitting](#standing-and-acting), [open ground and targets](#floor-and-targets)
 - [Metrics](#metrics) and [reason codes](#reason-codes)
 - [Measured](#measured)
 - [Production QC: foot-contact](#production-qc-foot-contact)
-- [Legacy locomotion 1.0.0](#legacy-locomotion-100): what the pinned productions keep, and how much it slides
-- [The extension: run, steps, slopes, ARCHIVE unpinned](#the-extension-run-steps-slopes-archive-unpinned)
+- [ARCHIVE 001–003 on locomotion 2.0.0](#archive-001003-on-locomotion-200)
+- [Legacy locomotion 1.0.0](#legacy-locomotion-100): what ARCHIVE 001–003 were made with, and how much it slid
 - [Known limits](#known-limits)
 - [History: contact models 1, 2 and 3](#history-contact-models-1-2-and-3)
 - [Physics foot anchoring](#physics-foot-anchoring-separate)
@@ -21,12 +22,14 @@ Decision record: [ADR-050](production/adr/ADR-050-locomotion-plan.md).
 
 | Part | Where | State |
 |---|---|---|
-| the plan | `src/engines/character/gait/`, `src/engines/character/locomotion-shot.ts` | on for every production that is not pinned |
+| the plan | `src/engines/character/gait/`, `src/engines/character/locomotion-shot.ts` | on for every production |
 | the validator's locomotion and furniture rules | `src/engines/story/locomotion.ts`, `src/engines/story/furniture.ts` | on |
-| the metrics | `src/engines/character/contact-metrics.ts` | version 2.4.0; motion QC uses the same primitives |
+| the metrics | `src/engines/character/contact-metrics.ts` | version 2.7.0; motion QC uses the same primitives |
 | the QC check | `src/engines/qc/foot-contact-check.ts` | on, blocking |
 | drawing the plan and measuring the drawn feet | the Three.js runtime (`runtime/legs.ts`, `runtime/feet.ts`, `host/foot-contact.ts`) and the Blender adapter (`legs.py`, `contact_probe.py`) | on; every rendered shot with characters keeps its measurement |
-| run, steps, slopes, ARCHIVE 001–003 unpinned | none yet | follows in the [extension](#the-extension-run-steps-slopes-archive-unpinned) |
+| steps (tiers, platforms, stairs) | `gait/flight.ts`, both renderers | on, [Steps](#steps) |
+| the run | `gait/run.ts`, both renderers | on, [Runs](#runs) |
+| slopes (open ground up to 8 degrees) | `gait/ground.ts`, both renderers | on, [Floor and targets](#floor-and-targets) |
 
 A shot that has no measurement fails the QC check ("no foot-contact measurement"). That is intended: a film whose feet
 nobody measured is not a pass.
@@ -51,8 +54,8 @@ They are not tuned to a result. A film over a limit is fixed at the cause.
 One pure plan per character and shot (`planShot`, `planCharacter`) is the single source of truth for the root, the
 footprints, the contact windows, the foot poses and the pelvis. Everything that needs the walk reads it: the validator,
 both renderers, footstep sounds, camera tracks, continuity, the shot key and QC. The plan decides *where each foot
-stands and when*; the legs follow by IK. Legacy did the reverse: it moved the root and swung the legs independently, so
-a planted foot slid by the difference.
+stands and when*; the legs follow by IK. [Legacy locomotion](#legacy-locomotion-100) did the reverse: it moved the root
+and swung the legs independently, so a planted foot slid by the difference.
 
 **A pure function.** `gait/` reads only its `PlanInput`: no fps, clock, cache, file, DOM or three
 (`tests/gait-purity.test.ts`). `planShot` (Node) resolves the spec into that input: the floor of the set, the points
@@ -109,20 +112,27 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
 
 ### Walks
 
-- **Speed.** `speed` × the character's `gait` (as legacy). Step length and cadence follow the speed and the leg length
+- **Speed.** `speed` × the character's `gait`. Step length and cadence follow the speed and the leg length
   (Froude scaling, calibrated in the motion engine: `gait/params.ts`). The walk accelerates and decelerates. One walk
   can change its speed on the way: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from the second point listed in
   `path` on. `from` counts the listed points from 0, and the place where the character stands is not one of them: up to the
   first `from` the walk goes at `speed`. The levels are joined by raised-cosine ramps of 0.5 to 0.9 s around the path
   point, the arrival rule scales them together, and the cadence follows. A walk without `pace`, or with the same speed at
   every point, has one speed.
-- **Arrival.** The body comes to rest when legacy arrived (path length / speed + 0.25 s), or at the action's `end` when
-  it has one. To pay for the acceleration, the cruise speed may change by up to 15 %; if that is not enough, the
-  arrival moves and the validator says by how much.
+- **Arrival.** The body comes to rest at path length / speed + 0.25 s after the start, as the specs were timed before
+  locomotion 2.0.0, or at the action's `end` when it has one. To pay for the acceleration, the cruise speed may change by up to
+  15 %; if that is not enough, the arrival moves and the validator says by how much. A walk over steps, or one with a run in it,
+  has no such arrival to keep: it takes the time its steps need, and only an authored `end` is held (or refused with the
+  earliest one that is possible). One that arrives after the shot although its speeds alone would not is an error that names both
+  times. A walk that the end of the shot cuts on its way, without an `end`, has no arrival to keep either: it cruises at the speed
+  it was given, so at the cut the character is where the shot was framed for (`shotEnd` of the plan's input).
 - **Corners** up to 90° are walked as an arc of at most 30° per step. A sharper corner, and one whose segments are so
-  short that the arc could only be walked below 0.3 m/s, is a stop, a turn on the spot and a new start. A tight arc sets
-  the speed of the whole leg of the walk. The body eases into and out of the arc: its turning rate rises and falls over
-  0.2 s instead of jumping at the ends of the arc.
+  short that the arc could only be walked below 0.3 m/s, is a stop, a turn on the spot and a new start. A tight arc
+  slows the walk down around itself (`SpeedZone` in `gait/profile.ts`): the ramps of `pace` lead into the arc and out of it, and
+  the straights before and after it are walked at their own speed as far as they have room for the ramps (1.2 m + 3 m with a 90°
+  corner at 1.42 m/s reaches its speed and arrives 2.8 s late; when the arc set the speed of the whole walk, it was walked at
+  0.38 m/s and arrived 7.7 s late). The body eases into and out of the arc: its turning rate rises and falls over 0.2 s instead of
+  jumping at the ends of the arc.
 - **Turns.** A walk that starts up to 60° off the body's heading turns in its first steps. Beyond that the body turns
   first, in pairs of turn steps (0.96 s each), only as far as the first steps cannot: one pair up to 110°, two up to
   160°, then three. The last turn step pushes off into the walk. An action with a target turns the body (every clip
@@ -130,7 +140,100 @@ toes slides, sinks and jumps nowhere, so none of its values sees it.
   target that begins within 0.5 s after the walk begins before the walk ends, so the closing step already turns. The
   hips never twist more than 35° against a planted foot; the validator reports a plan that would.
 - **Speed band.** Each character has one, from 0.3 m/s to the fastest walk its legs reach (at most 1.8 m/s). A faster
-  speed is refused until the run gait of the extension exists.
+  speed is a run and has to say so: [Runs](#runs).
+- **Straight legs.** No height of the hips is authored. The pitch of the foot, its place under the hip and the bend of the loaded
+  knee follow recorded walkers (Fukuchi, Fukuchi and Duarte 2018), the figure's own leg gives the height, and the pelvis is the
+  highest smooth curve over the whole plan that both legs reach (`leastDrop` in `gait/pelvis.ts`). The knee at every named moment
+  of the stride lies inside the range of 42 people (`tests/gait-knees.test.ts`); where a walk is at the edge of that range is in
+  [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+
+### Steps
+
+A walk may change its level: over the edge of a platform or tier, or up and down a flight of steps
+(`src/engines/character/gait/flight.ts`).
+
+- **One table.** The treads that a set draws are the ones the feet stand on: `src/engines/render/library/stairs.ts` gives
+  base, rise and depth to the runtime's `stairs()` and to the floor table. `tests/floor-parity.test.ts` holds each tread to the
+  picture, and the way from the last tread onto the upper floor to be without a gap, a lip or a railing.
+- **One print on every tread**, and a whole print before the first riser and behind the last. A tread is shorter than a boot
+  (0.30 m against 285 to 343 mm). Up, the tip is 15 mm in front of the next riser and the heel hangs back over the edge; down,
+  the heel is 12 mm in front of the riser behind it and the toes hang over. The ball is always on the tread, at least 60 % of
+  the sole with it. A stance says what it stands on (`Stance.support`): a point over the edge bears nothing and is no contact.
+- **The phase is fitted, not the prints.** The steps fix where the prints are. The walk takes a whole number of steps
+  before, between and behind them, at a cadence within 15 % of its own.
+- **The pace of the steps:** one tread in 0.58 s, about 0.5 m/s, with ramps before and after (the same speed zones as at a
+  corner). It follows from the treads, not from the authored speed.
+- **The swing has its own timing** (`Stance.swing`, `xzFrom` and `xzTo`): up, the foot rises first and moves forward late; down,
+  it is over the next tread before it goes down. The planner takes the lowest swing that clears every edge under the way of the
+  whole sole. Its toes hang down in the middle of it (`Stance.swing.tuck`).
+- **The ankles bend as far as people's.** Over steps the shin leans far forward: going down over the foot that is left behind,
+  going up over the foot that lands ahead. So a foot lands on its ball in both directions, the heel 24° up on the way up and 12°
+  on the way down; it leaves its level early, with the heel rising to 35° or 52°; and the body is on its way up before the foot
+  lands (`PLAN_STEPS`: `landing`, `pushOff`, `tuck`, `rise`). The test holds planted and swinging ankles to 26.1° up and 35° down:
+  the mean and two standard deviations of 30 people on steps of 200 by 255 mm at their own speed (18.5 ± 3.8° up, 30.6 ± 7.3°
+  down; Lewis et al. 2015, *J. Electromyogr. Kinesiol.* 25:982-989, doi:10.1016/j.jelekin.2015.07.011), and going down no more
+  than the `MAX_DORSIFLEXION` of a crouch.
+- **Which swing a step takes.** A step on one level, and one on open ground, swings as recorded people do (low, the toe joint
+  carried forward, `swingShare`). A step to another level and a step of a run have no recording: they keep their own swing
+  (`ownSwing` in `gait/foot.ts`; the higher clearance `STEP_CLEARANCE` or `PLAN_RUN.clearance`) and the smooth push-off. Every
+  walking swing is lifted over the first millimetre of its way and set down over the last three (`LIP`); on open ground, where a
+  print may lie up to 1.5 mm in the ground, by as much more (`FIT.into`).
+- **The pelvis climbs step by step** (`PlannedWalk.climb`): up from before a foot lands on the higher tread, down from three
+  quarters of a step before one lands on the lower tread, so that the leading leg reaches it. The height and its speed are
+  continuous.
+- **Refused, with the reason in the message:** see [What the validator reports](#what-the-validator-reports).
+
+### Runs
+
+A walk action runs where it says so: `gait: "run"` on the action, or on an entry of its `pace`. Without the field it is a walk,
+also in a `pace` entry after a run (`src/engines/character/gait/run.ts`, numbers in `PLAN_RUN`, `gait/params.ts`).
+
+```json
+{ "clip": "walk", "start": 0, "speed": 1.35, "path": [[0, 0, 0.2], [0, 0, -8.4], [0, 0, -11.8]],
+  "pace": [{ "from": 0, "speed": 2.5, "gait": "run" }, { "from": 1, "speed": 1.35 }] }
+```
+
+- **Speeds.** From the top of the character's own walking band to 3 m/s, so that no speed between the two is refused. The slowest
+  run is 1.36 to 1.48 m/s, by the length of the legs; one that is given slower is run at that speed.
+- **The steps** are those of a schedule with negative double support: a running foot lands after the other one has left the floor.
+  At 2.5 m/s a character of 1.75 m takes 2.69 steps/s, with 0.29 s on the floor and 0.09 s in the air.
+- **From walk to run and back.** A body at rest cannot take off, so a run begins and ends as a walk. The gait changes at a heel
+  strike, where the change of speed passes Froude number 0.42 (1.96 m/s for that character), as people do. Over the steps around
+  it the double support goes, for example, from 0.20 through 0.06 to -0.10 and -0.17: no step is exactly between the two. A run has
+  at least two flights and two walking steps after them; a path without room for that is refused.
+- **The body falls and springs.** In a flight the pelvis moves on a parabola of 9.81 m/s². In a stance the floor pushes it back
+  up, with half a sine of force; contact and flight time give the bounce, 84 to 97 mm at 2.5 m/s. The floor never pulls. Height and
+  speed are continuous at every landing and lift-off.
+- **The feet** land on the heel, 12° of knee bend, and hold their footprints as in a walk. The limits are the same.
+- **The upper body** changes with one number of the plan, `pace` (0 a walk, 1 a run): 8° of lean, bent elbows, arms that swing 30°
+  against the legs. Both renderers read it, with the same numbers (`RUN_UPPER` in `runtime/clips.ts` and `locomotion.py`).
+- **Sound.** One contact for each running step, louder and shorter than a walking one.
+- **Refused:** a run on steps or over ground that is not level (the pad of the station is), outside its band, or without room.
+
+Cadence and contact time are fitted to published measurements of people on level ground, the joint angles to published curves; the
+run they are held to is in `tests/gait-run.test.ts`:
+
+| At 2.5 m/s | Measured on people | The plan (1.60 / 1.75 / 1.90 m) |
+|---|---|---|
+| cadence | 2.69 ± 0.15 steps/s (Fukuchi et al. 2017) | 2.85 / 2.69 / 2.52 steps/s |
+| contact | 279 ± 24 ms (Patoz et al. 2022) | 267 / 293 / 298 ms |
+| flight | 92 ms (Patoz et al. 2022) | 84 / 86 / 83 ms |
+| time on the floor, share of the cycle | 0.377 (Patoz), 0.39 (Fukuchi), 0.41 at 2.3 m/s (Van der Meulen et al. 2024) | 0.38 to 0.39 |
+| knee at the landing | 11° (3 to 18°) | 12° |
+| knee, most in the stance | 43° (36 to 52°) | 49 to 52° |
+| knee at the lift-off | 15° (8 to 23°) | 15 to 23° |
+| knee, most in the swing | 92° (78 to 107°) | 97 to 98° |
+| ankle, most bent | 23° (18 to 27°, highest 29°) | 30° |
+| highest push of the floor, body weights | 2.30 (2.11 to 2.53) | 2.6 to 2.7 |
+| change of gait | up at 1.93 ± 0.14 m/s, down at 1.85 ± 0.10 m/s | 1.88 / 1.96 / 2.05 m/s |
+
+Ranges in brackets are the 5th to 95th percentile of 62 legs, read from the published curves of Fukuchi et al. Two values of the
+plan lie above them, both from legs that are bent a little more under the body than the median runner's: the ankle by 1 to 3° and
+the push of the floor by 0.1 to 0.2 body weights.
+
+Sources: Fukuchi R. K., Fukuchi C. A., Duarte M. 2017, *PeerJ* 5:e3298 (data: figshare 4543435); Patoz A. et al. 2022, *Front.
+Physiol.* 13:1044363; Van der Meulen E. et al. 2024, *J. Hum. Kinet.* 94:37-45; change of gait: PMC3778697. Numbers were read from
+the papers; no data file of theirs is in the repository.
 
 ### Standing and acting
 
@@ -170,12 +273,24 @@ stepped back and the knee is down, 0.4 s up again), longer when the foot is stil
 
 ### Floor and targets
 
-- Footprints stand on the floor of the set (`floorAt`), raised levels included. Stairs and slopes are refused until the
-  gait for them exists (the [extension](#the-extension-run-steps-slopes-archive-unpinned)).
+- Footprints stand on the floor of the set (`floorAt`), raised levels included. A walk over steps: [Steps](#steps).
+- **Open ground** (`ground` of a floor entry; the dunes of `station-exterior`) is a pure function of the shot's seed
+  (`src/engines/render/library/terrain.ts`), read on the drawn triangles; the mesh is built from the same numbers. A
+  footprint there carries the plane of the ground under the whole sole (`Footprint.tilt`, pitch and roll, at most 8
+  degrees), and `gait/ground.ts` lays it so that the worst point of the sole is as near to the ground as a flat sole can
+  be. Heel strike, heel-off and the raised heel turn about axes in that plane. The swing goes from one plane to the next
+  and clears the ground under it, and the root follows the ground, averaged over 0.4 m of the path. On a level floor nothing
+  of this exists and the plan is byte for byte the one without it.
 - Paint has no height. Roads, lines, zones and the corridor's grating are cut into the floor of the set (`levelFloor`,
   `src/engines/render/runtime/geometry.ts`), so a foot stands on a line as on the floor beside it, in Three.js and in
-  Cycles. Only a production pinned to legacy still draws them 1 to 31 mm over the floor. What stays higher than the floor
-  is a real step or an object: tiers and their edges, platforms, plinths, the station's pad.
+  Cycles. What stays higher than the floor is a real step or an object: tiers and their edges, platforms, plinths,
+  the station's pad.
+- **What gives way to a character.** `objectsIn` (`src/engines/render/library/floors.ts`) is the furniture of a set in one shot: a
+  stool of the control room that nobody sits on is drawn 65 cm further aside for a character whose place in the shot is within
+  10 cm of its rim. The picture and the validator ask the same function. The laboratory's door stands open beside its approach
+  (`LAB_DOOR`), and the entrance of the control room slides open for who comes through it.
+- **Props on open ground** stand on the drawn ground under them and lie along its slope; the height in a spec counts from there. The
+  same for a target point of the prop (`@crate.top`), so the plan, the validator, Three.js and Cycles look at one place.
 - The whole sole is checked against that floor, not single points: planted soles as a polygon, and a swinging foot along
   its way (`gait/sweep.ts`), so a foot that passes through a plinth, a step or a post is an error.
 - An `@` target means the same place in every consumer, through one function (`resolveTarget`,
@@ -201,50 +316,40 @@ and drifted 54 to 63 mm, and the planted sole stood 18 mm too high.
 
 ### What the validator reports
 
-`fae validate` plans every shot of a production that is not pinned with `planShot` and reports (`locomotionIssues`,
+`fae validate` plans every shot with `planShot` and reports (`locomotionIssues`,
 `groundIssues`, `furnitureIssues`):
 
 | Severity | Finding |
 |---|---|
-| error | a speed outside the character's band; a `pace` speed outside the band, or without room for its ramp; a walk on stairs or a slope, or off the floor; a foot on an uneven place or through a part of the set; a foot beyond the leg's reach; hips twisted more than 35°; an `end` that cannot be met; a walk that arrives after the shot where legacy arrived inside it; an action that turns the body toward a moving target; a kneel or crouch that overlaps a walk, a sit or another kneel or crouch; a recoil that begins during a kneel; a kneel too short to step back and up again; a sit without the time to sit down and get up again, without a seat point, or with a seat that is not behind the character |
-| warning | an arrival moved by more than one frame; a corner cut by more than 0.25 m; turn steps slower than the turn; a change of speed more than 0.25 m from its path point; a recoil with no level floor behind it for the balance step; a sit that begins later or ends earlier than authored, by more than one frame, because the character still walks or has to walk off; a cinematic body without a current measured foot; a foot in something that stands on the floor of the set |
-| note | a cruise speed changed by more than 2 %; `animation.contact`, which locomotion 2.0.0 ignores |
+| error | a speed outside the band of its gait, on the action or in `pace`; a `pace` speed without room for its ramp; a run on steps or on ground that is not level, or without room for two flights; a walk over steps or with a run in it that arrives after the shot although its speeds alone would not; a walk off the floor; steps that cannot be walked: a riser above 200 mm, a tread that holds too little of the sole, steps crossed at more than 15°, a walk that starts, turns, stops or acts on them, too little room before or behind them, up and down again without a place to stand, a walk that leaves a flight at its side (the text names the way the steps go, their middle and how wide they are for both feet); a foot on open ground steeper than 8 degrees; a foot on an uneven place or through a part of the set; a foot beyond the leg's reach; hips twisted more than 35°; an `end` that cannot be met; a walk that arrives after the shot although path length / speed + 0.25 s is inside it; an action that turns the body toward a moving target; a kneel or crouch that overlaps a walk, a sit or another kneel or crouch; a recoil that begins during a kneel; a kneel too short to step back and up again; a sit without the time to sit down and get up again, without a seat point, or with a seat that is not behind the character |
+| warning | an arrival moved by more than one frame; for a walk over steps or with a run in it also how much later than its speeds alone it arrives, with the reason: the slowest speed at a corner, or how long the character stands between two parts of the way; a corner cut by more than 0.25 m; turn steps slower than the turn; a change of speed more than 0.25 m from its path point; a recoil with no level floor behind it for the balance step; a sit that begins later or ends earlier than authored, by more than one frame, because the character still walks or has to walk off; a cinematic body without a current measured foot; a foot in something that stands on the floor of the set |
+| note | a cruise speed changed by more than 2 % |
 
 The message of a refused sit, kneel or crouch names what it needs: the earliest `end`, the earliest start of the next
 walk, the time at which the character has stood up, or the place to stand.
 
-Schema and story rules refuse a `pace` that is not on a walk, whose points do not increase, that starts at the last
-point, or in a production pinned to legacy locomotion. A pinned production gets one more locomotion rule:
-`animation.contact` 2 or 3 is an error, because legacy keeps model 1. The ground rules, the one against walks on stairs
-and slopes included, apply to every production.
+Schema and story rules refuse a `pace` that is not on a walk, whose points do not increase, or that starts at the last point.
+The ground rules apply to every production: every point of a path has to be on the floor there, a tread included.
 
 ### Furniture
 
 The floor table (`src/engines/render/library/floors.ts`) also has the outline of what stands on each set's floor: desks,
 stools, racks, crates, railings, stilts. `fae validate` warns when a planned foot is in one of them, with the name and the
 place; the story generator stages nobody there. `tests/floor-parity.test.ts` holds the outlines to the drawn sets, and
-`tests/cast-clear-of-set.test.ts` looks at every committed production that is not pinned: no foot, shin or standing thigh
-is in anything drawn, set or props, and two characters stay 5 cm apart or more.
+`tests/cast-clear-of-set.test.ts` looks at every committed production: no foot, shin or standing thigh
+is in anything drawn, set or props, and two characters stay 5 cm apart or more. The two shots of ARCHIVE in which two people are
+in each other's way are named in that test ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).
 
-In the pinned films the check finds (reported, not changed):
-
-| Shot | Finding |
-|---|---|
-| ARCHIVE 001 S03 | lead (from 1.4 s) and tech (from 2.5 s) walk through the open leaf of the entrance door at (-2.25, -9.1) |
-| ARCHIVE 002 S03 | tech stands in the star of the stool at (0.78, -4.08) |
-| ARCHIVE 003 S01 | a shin of the tech goes through the railing at (2.06, 5.98), 1.1 s |
-| ARCHIVE 003 S03 | tech stands in the star of the stool at (0.69, -4.05) |
-| ARCHIVE 003 S05 | a foot and the leg of the lead are in the side panel and top of a desk at (2.86, 1.27) |
-
-An ARCHIVE film that is unpinned gets the validator's warning for the feet among them; moving the character is part of
-unpinning it, in the extension.
+ARCHIVE 001–003 went through five things that are drawn, once their feet were on the plan. Their specs are protected, so the sets
+gave way: the laboratory's door stands open beside its approach (001 S03); the control room's entrance is where the shots, the
+floor table and the lamp over it have it, at x = 2 on the top tier, with a passage behind it (003 S01); the outer desks of its row
+C stand 35 cm further out (003 S05); and a stool that nobody sits on is pushed aside (002 S03, 003 S03).
 
 ## Metrics
 
-`measureFootContact` (`src/engines/character/contact-metrics.ts`, version 2.4.0) reads, per frame and foot, what is
+`measureFootContact` (`src/engines/character/contact-metrics.ts`, version 2.7.0) reads, per frame and foot, what is
 drawn, and compares it with the contact windows of the plan (`contactSchedule`), not with what the renderer thinks it
-did. For a pinned production the windows come from the legacy clip (`legacyContactSchedule` in
-`src/engines/character/locomotion.ts`). It reads two kinds of points, and each metric takes the worst of both:
+did. It reads two kinds of points, and each metric takes the worst of both:
 
 - **drawn vertices of the sole:** two under the heel, four under the foot and four under the toe, medial and lateral,
   the same ones in every frame. They are the corners of the tread, found on the undeformed boot from the plane it rests
@@ -252,7 +357,12 @@ did. For a pinned production the windows come from the legacy clip (`legacyConta
   `src/engines/cycles/blender/contact_probe.py` is the same rule, `tests/sole-rule.test.ts`). A boot that is mounted
   raised, tilted or pitched is therefore sampled at the same places as a correct one, and the metrics see where it is
   drawn. The lowest vertex of the heel, ball and toe regions gives the penetration;
-- **heel, ball and toe tip:** points fixed to the drawn foot bone and to the model's own toe bone.
+- **on a tread that is shorter than the sole** (`ContactWindow.onTread`) the sole vertices that the plan has over the edge are not
+  on the floor: they have no lift and no drift. Which ones they are is read from the plan, never from the drawn boot, and their
+  place, their depth and their distance from the plan are measured as ever;
+- **heel, ball and toe tip:** points fixed to the drawn foot bone and to the model's own toe bone;
+- **the knee** that the plan has on the floor (a kneel): a contact with the limits of a foot. In every frame the drawn knee is
+  compared with the plan's.
 
 | Metric | Definition |
 |---|---|
@@ -260,9 +370,14 @@ did. For a pinned production the windows come from the legacy clip (`legacyConta
 | swing drag | how far a swinging foot slides along the floor: the path of its lowest sole point over consecutive frames in which it is less than 1 mm above the floor, per swing; limit: the 5 mm of the stance drift |
 | ground penetration | how deep a drawn foot goes below the floor, over all frames, swings included |
 | unintended stance lift | height above the floor of a planted point or of a sole vertex under it; every one that should hold must hold |
-| IK foot-contact error | 3-D distance from where the plan puts it, for every frame: the ankle, every followed vertex of the drawn sole (in a swing too) and each planted point; legacy has no leg IK, so no value |
+| IK foot-contact error | 3-D distance from where the plan puts it, for every frame: the ankle, the knee, every followed vertex of the drawn sole (in a swing too) and each planted point |
 | sudden discontinuity | a jump of more than 1 mm or 0.5° that remains when time is narrowed to 0.1 ms; a renderer that cannot be sampled between frames is judged against the planned step instead (2 mm) |
 | unexplained lock loss | a planted point or sole vertex more than 3 mm above or 2 mm below the floor, moving more than 2 mm in a frame, or more than 5 mm from its plan, without a reason code on its own foot and window |
+
+The 2 mm of the planned step are a rule for planned motion, not for people: of 250 recorded walks the path of the pelvis breaks it
+in 230 at 24 fps and in 7 at 60 (a foot is stopped by the floor within one frame). No detector can pass those walks and still find
+every injected jump of the same size: a walk that breaks the rule at one frame is a walk that passes it with a jump injected there.
+A schedule that carries its plan is compared with the step of the plan itself, so the rule does not judge it.
 
 The six other values are the owner's limits; the swing drag applies the owner's drift limit to the foot that no contact
 window covers: a foot that is dragged was invisible to the other values, because a swing has no point that must hold.
@@ -284,17 +399,28 @@ is off while the sole is right. The plan is read at the time of the frame, so a 
 not measured, and neither is a sole of another number of followed vertices than the body has.
 
 **The leg is the measured one.** The knee is judged by its steps against the leg it is drawn with, which says nothing when
-that leg is wrong in every frame. So the direction of the knee from its foot has to lie within 5° of the range between the
-sole (where Three.js aims it) and the direction the knee has at rest (which Blender keeps, `kneeOut` in
-`measurements.json`: 6° to 10° inwards for the operator and the security officer, 18° outwards for the researcher), the
-thigh and the shin have to be as long as measured to 5 mm, and the hip has to be within 5 mm of the hip of the plan. Else
-the report names the leg as not measured and fails.
+that leg is wrong in every frame. So the knee has to bend over its foot within 5 degrees, where the plan and both
+renderers put it (`kneeOf`), the thigh and the shin have to be as long as measured to 5 mm, and the hip has to be within
+5 mm of the hip of the plan. Else the report names the leg as not measured and fails.
 
 **Not measured is not a pass.** Whatever cannot be measured is listed in the report (`unmeasured`), and a report with
 such an entry does not pass: a foot or a region without drawn vertices, a cast member of the shot or a frame that the
 samples lack, a foot outside the floor of the set, a character without a contact schedule, a discontinuity that could
 not be narrowed down, a comparison frame that is missing. The cast and the number of frames come from the shot, not
 from what the page returned.
+
+**A flight is measured, and never an excuse.** While both feet are off the floor there is no point that must hold, so drift, lift and
+lock have nothing to say there; penetration, drag, jumps and the distance from the plan are measured as in any other frame. The
+report has a section `flights`: how many the plan has, and which of them are not one:
+
+- `grounded`: a drawn foot is on the floor during it;
+- `fall`: the drawn pelvis does not fall at 9.81 m/s² within 5 %, read from samples between the frames;
+- `off-plan`: the drawn hips do not keep their distance from the pelvis of the plan within 1 mm. It covers a renderer that cannot be
+  sampled between frames (Cycles).
+
+The other way round, a time in which no foot has a stance has to be a planned flight: a schedule that has lost a stance has nothing
+to hold and would pass every other limit. The report names the time and does not pass ("no foot has a stance in 3.18-3.57 s, and
+the plan has no flight there").
 
 **A boot that is not in the picture has no vertices.** Three.js: the object or anything above it is hidden, the camera
 does not see its layer, it is scaled to nothing, its material is not visible, writes no colour or has no opacity, or its
@@ -321,11 +447,14 @@ stands on. `tests/floor-parity.test.ts` holds the table to the picture: it build
 transects of its walkable area and requires the drawn ground within 2 mm of the table. Outside the table there is no
 floor to measure against: `floorAt` gives null and the foot is reported as not measured.
 
+Open ground has its own test (`tests/open-ground.test.ts`): the height function against rays on the built mesh, for three
+seeds. A height, a lift and a penetration are always read over the floor under the point itself, so the limits mean the
+same on a slope; the pitch of a foot is read against the plane of its footprint.
+
 ### Reason codes
 
 A foot may leave its lock only for a listed reason, on its own foot and window: `turn-step`, `authored-step`,
-`kneel-transition`, `out-of-reach`. The legacy schedule uses `start-step` and `settle`, and only on swings: a legacy
-stance never excuses a slide. An explained loss is still counted in drift, lift, penetration and IK error. The plan gives
+`kneel-transition`, `out-of-reach`. An explained loss is still counted in drift, lift, penetration and IK error. The plan gives
 `authored-step` to a balance step and to the steps in front of a seat, and `kneel-transition` to the steps into and out of
 a kneel.
 
@@ -345,17 +474,18 @@ summary goes into the shot's record.
 ### The command-line tool
 
 ```bash
-npx tsx src/cli/foot-contact.ts [--backend threejs|cycles] [--models] [--legacy] [--json out.json]
+npx tsx src/cli/foot-contact.ts [--backend threejs|cycles] [--models] [--json out.json]
                                 [--case <substring> | --project <id> [--shots S01,S02]]
 ```
 
-It measures 29 staged cases with the metrics above: standing, walks, turns, reaches, a held tablet, startle, recoil,
+It measures 42 staged cases with the metrics above: standing, walks, turns, reaches, a held tablet, startle, recoil,
 crouch, kneel, headings and transitions in the laboratory, and six of them on the raised tiers of the control centre
-(+0.35 m and +0.70 m). `--project` measures the shots with characters of a production or testbed as it is on disk instead.
+(+0.35 m and +0.70 m); six over steps, up and down two of 175 mm, three of 200 mm and one of 120 mm; a run at 2.5 and at
+3 m/s over 10 m, and a walk, run and walk over 15 m in the service corridor; and four in the dunes of the station exterior
+(standing, a walk up the hill, a half turn, a kneel). `--project` measures the shots with characters of a production or testbed as it is on disk instead.
 `--models` draws the cinematic identities from their shared model; `--backend cycles` lets Blender build and key the
 characters and reads the evaluated feet of every frame, without a picture (`bakeShotFeet`, `src/engines/cycles/bake.ts`),
-and lists what Cycles does not draw; `--legacy` measures each case with the frozen legacy controller as well. It exits 1
-when a 2.0.0 case is over a limit or not measured, and 2 when it measured nothing: no case of that name, or a case that the
+and lists what Cycles does not draw. It exits 1 when a case is over a limit or not measured, and 2 when it measured nothing: no case of that name, or a case that the
 validator refuses.
 
 ## Measured
@@ -395,8 +525,7 @@ reads the measurement the render backend recorded with each shot; a shot reused 
 
 | Result | When |
 |---|---|
-| fail, blocks production | a value over a limit or not a number; a discontinuity, an unexplained lock loss or a sequential/fresh difference; a record that says it failed; legacy motion in a production that is not pinned, or the plan in a pinned one; **a shot with characters and no measurement, or one of other metrics than the current version**, or for another renderer than the one that drew the shot; anything the measurement could not see (the detail names the first three) |
-| warn, does not block | a production pinned to legacy locomotion, with its values, or with the shots nobody measured |
+| fail, blocks production | a value over a limit or not a number; a discontinuity, an unexplained lock loss or a sequential/fresh difference; a record that says it failed; a planned flight that is not one, or a time without a stance that is no planned flight; a shot drawn with another locomotion than 2.0.0; **a shot with characters and no measurement, or one of other metrics than the current version**, or for another renderer than the one that drew the shot; anything the measurement could not see (the detail names the first three) |
 | pass | every shot with a character is measured and within the limits, or no shot shows a character |
 
 The check judges the values itself; it does not trust the record's own verdict. The remedy for a failed measurement is to
@@ -409,16 +538,53 @@ a retry, or the next run after one that failed in the encoder, does not reuse th
 (QC `frames-deterministic`).
 
 A final film with characters whose QC ran before this check existed (QC engine before 2.6.0) cannot be approved: it has
-to be produced again. Pinned productions and films without characters are not affected.
+to be produced again. Films without characters are not affected.
+
+## ARCHIVE 001–003 on locomotion 2.0.0
+
+The three specs are the ones they were, and so is what was approved of them. The key of every shot changed, those without a
+character included: the key names the locomotion version, the plans and the runtime. A film rendered before 2026-12-23 shows the old
+walk until it is rendered again. What changes in the 15 shots with characters:
+
+- the feet no longer slide, in walks, turns and acting (reading, typing, recoil);
+- the walks accelerate and brake. The one that arrives in its shot (001 S06) keeps its arrival time and cruises 15 % faster for it;
+  those of 001 S03 and 003 S01, which the cut ends on their way, keep their speed and are within 0.2 m of where they were at the cut;
+- 001 S06 turns toward the core during its last step instead of snapping 35.5° in one frame;
+- the small turns of 001 S04, S08 and S09 (up to 17°) stay in the hips;
+- in the three recoil shots (001 S09, 002 S08, 003 S08) both characters take one step back; nothing stands behind them;
+- no shot has a turn step or a later arrival;
+- the sets: see [Furniture](#furniture); the steps of the control room and the observatory are the ones the feet stand on
+  ([Steps](#steps)).
+
+Foot contact of the drawn boots, Three.js, preview 540 by 960, every frame at 30 fps, metrics 2.6.0, maximum / 95th percentile in mm.
+"Before" is legacy locomotion 1.0.0. With locomotion 2.0.0 drift, penetration, lift and IK error are 0.00 in all 15 shots, without a
+jump and without an unexplained lock loss; the largest swing drag is 0.57 mm.
+
+| Shot | Drift before | Penetration before | Lift before | Jumps before | Lock losses before (frames of a foot) |
+|---|---|---|---|---|---|
+| 001 S03 | 168.92 / 151.35 | 80.04 / 67.09 | 70.10 / 41.93 | 190 | 760 |
+| 001 S04 | 99.48 / 99.48 | 14.16 / 13.98 | 12.08 / 10.52 | 0 | 1184 |
+| 001 S06 | 236.48 / 209.78 | 71.67 / 56.87 | 33.46 / 18.23 | 78 | 918 |
+| 001 S08 | 99.48 / 89.03 | 25.01 / 14.03 | 14.52 / 10.58 | 0 | 1334 |
+| 001 S09 | 418.81 / 416.93 | 126.42 / 126.42 | 12.08 / 0.89 | 0 | 657 |
+| 002 S03 | 23.39 / 23.39 | 12.66 / 12.49 | 10.81 / 9.42 | 0 | 690 |
+| 002 S04 | 23.39 / 23.39 | 10.13 / 9.86 | 4.71 / 1.33 | 0 | 93 |
+| 002 S06 | 23.34 / 23.29 | 10.13 / 6.32 | 4.71 / 0.07 | 0 | 63 |
+| 002 S07 | 102.69 / 96.91 | 24.26 / 23.30 | 10.31 / 8.32 | 0 | 705 |
+| 002 S08 | 353.50 / 351.89 | 118.27 / 118.27 | 10.81 / 0.00 | 0 | 568 |
+| 003 S01 | 190.43 / 162.40 | 76.04 / 67.32 | 51.04 / 38.52 | 141 | 592 |
+| 003 S03 | 23.67 / 23.67 | 13.32 / 13.15 | 11.37 / 9.90 | 0 | 693 |
+| 003 S05 | 23.67 / 23.67 | 10.23 / 9.98 | 4.75 / 1.35 | 0 | 93 |
+| 003 S07 | 23.62 / 23.57 | 10.23 / 6.46 | 4.75 / 0.12 | 0 | 63 |
+| 003 S08 | 357.57 / 355.94 | 119.63 / 119.63 | 11.37 / 0.00 | 0 | 570 |
 
 ## Legacy locomotion 1.0.0
 
-ARCHIVE 001–003 are pinned to it (`LEGACY_LOCOMOTION_PRODUCTIONS`, `src/core/locomotion-pin.ts`): the protected
-productions keep the pipeline they were made with until the [extension](#the-extension-run-steps-slopes-archive-unpinned)
-unpins them. The pin is the only switch: no environment variable or configuration key selects legacy. Pinned productions
-stay byte-identical (`tests/locomotion-legacy-runtime.test.ts`: per-frame joint transforms of four ARCHIVE shots).
+ARCHIVE 001–003 were made with it. It was removed on 2026-12-23, when no production used it any more: the walk solver, its
+controller, the leg motion of its walk clip, and the list of productions that kept it. No environment variable, configuration key or
+field of a spec brings it back. The films of the three that were rendered before stay as they are until they are rendered again.
 
-**Until then ARCHIVE 001–003 keep their measured foot sliding.** Measured on the legacy code, contact model 1:
+**What it slid**, measured on the legacy code, contact model 1:
 
 | Where | What | Measured |
 |---|---|---|
@@ -433,38 +599,19 @@ stay byte-identical (`tests/locomotion-legacy-runtime.test.ts`: per-frame joint 
 
 Method: every frame of the shot at 30 fps, joint positions from the runtime's foot sampler of that time, during the
 contact the clip itself declares. These are joints, not the boot mesh, so the 2 mm penetration limit is not decided by
-them. `npx tsx src/cli/foot-contact.ts --legacy` measures the drawn boots of the legacy controller on the staged cases.
-
-## The extension: run, steps, slopes, ARCHIVE unpinned
-
-This package covers walking, turning, sitting and acting on level floors. Its next package, the extension, follows in
-the same part of the stage and brings:
-
-- a run gait with walk-run transitions (a speed over the band is refused until then);
-- steps up and down, and slopes (a walk on them is refused until then);
-- ARCHIVE 001–003 unpinned and drawn with locomotion 2.0.0, and then the legacy controller removed.
-
-Until ARCHIVE is unpinned nothing changes in the three films, and QC warns "pinned to legacy locomotion 1.0.0" on every
-run. What will change on screen, from the plan of the same specs:
-
-- the feet no longer slide, in walks, turns and acting (reading, typing, recoil);
-- the walks keep their arrival times, but accelerate, brake and cruise faster: 001 S03 +10 % and +12 %, 001 S06 +15 %,
-  003 S01 +9 % and +8 %;
-- 001 S06 turns toward the core during its last step instead of snapping 35.5° in one frame;
-- the small turns of 001 S04, S08 and S09 (up to 17°) stay in the hips;
-- in the three recoil shots (001 S09, 002 S08, 003 S08) both characters take one step back;
-- no ARCHIVE shot gets a turn step or a later arrival.
-
-Unpinning means removing the production from the list, a new render and a new approval of each film.
+them, and the values are smaller than those of the drawn boots [above](#archive-001003-on-locomotion-200).
 
 ## Known limits
 
-- No stairs or slopes and no run yet: the validator refuses them; they follow in the extension.
-- Short walks can arrive later than legacy (up to 0.27 s in the committed testbeds: production-film S02, tablet-grip
+- On steps the swing of an ascent uses up to all of the clearance it may have (0.2 of the leg). There is no reserve for a
+  higher riser or a longer boot; both are refused.
+- Open ground up to 8 degrees; the body does not lean into the hill.
+- Short walks can arrive later than path length / speed + 0.25 s (up to 0.27 s in the committed testbeds: production-film S02, tablet-grip
   S04, temporal-reference S01).
 - A walk that starts more than 110° off the body's heading leaves later than 1.2 s: after 1.9 s up to 160° and after
   2.9 s beyond, because each pair of turn steps turns 50° in 0.96 s.
-- Near the top of the speed band the pelvis drops so that the legs reach, which looks slightly crouched.
+- Near the top of the speed band the pelvis drops by up to 4 % of the height so that the legs reach; a walk that needs more is refused
+  or slowed down.
 - The `identity` drawer uses the leg and the foot measured on the built identity or generated body. Any change of a source
   of the identity build (`IDENTITY_SOURCES` in `src/engines/character/identity-build.ts`: the Blender modules of the
   character and the exported identities; also the Blender version of the `production` role) makes the committed
@@ -482,8 +629,7 @@ Unpinning means removing the production from the list, a new render and a new ap
   left, the trousers twist at the knee and dip up to 4.0 mm into the floor for the first 0.2 s. An identity without guards
   needs its outline taken over the twist as well.
 - Kneeling bends the ankle of the rear foot by about 50°, near what a real ankle can do.
-- Cycles draws the kneel, the crouch and the recoil with the same feet, but its knee keeps the direction it has at rest
-  ([Known limitations](KNOWN_LIMITATIONS.md)). `operate`, `examine` and `startle` are drawn by Three.js only
+- `operate`, `examine` and `startle` are drawn by Three.js only
   (`SUPPORTED_ACTIONS`).
 - While an action holds the feet, the body turns in the 0.4 s blend of the action: its turning rate then changes by up to
   about 37°/s from one frame to the next at 30 fps, against 20°/s in walks and turns in place.
@@ -501,12 +647,11 @@ Unpinning means removing the production from the list, a new render and a new ap
   same picture, and the measure says so.
 - The measure follows the sole, the ankle and the leg bones. A shaft or an upper that is drawn away from a sole that is
   right, or a second boot beside the right one, is not a matter of foot contact and is left to the visual check.
-- A production pinned to legacy locomotion has no plan of its feet, so its boots are compared with the clip's windows only.
 
 ## History: contact models 1, 2 and 3
 
 Before locomotion 2.0.0 the Three.js controller had three contact models, chosen with `animation.contact` in the spec.
-Model 1 is what legacy locomotion still does. Models 2 and 3 were optional, no film used them, and they are removed.
+Model 1 is what legacy locomotion did. Models 2 and 3 were optional and no film used them. All three are removed.
 
 | Model | Idea | Largest drift, mm (2026-12-06, 28 cases) |
 |---|---|---|
@@ -522,8 +667,8 @@ first. Locking a clip that does not match the root cannot be repaired by a stron
 
 ![walk then turn, model 3 before (top) and after (bottom) its fix, t = 2.2, 2.6, 3.0, 3.6 s](foot-contact/model3-walk-turn-fix.jpg)
 
-`animation.contact` still parses, so old specs stay valid; the plan ignores it. New-production default B wrote it (1.0.0)
-and now writes nothing (2.0.0): [STAGE1_DECISIONS.md §D1](engine-evaluation/STAGE1_DECISIONS.md#d1-new-production-defaults).
+The field is gone from the spec. A spec that still has an `animation` block is refused, with a message that says to delete the
+block. New-production default B wrote it (1.0.0) and now writes nothing (2.0.0): [STAGE1_DECISIONS.md §D1](engine-evaluation/STAGE1_DECISIONS.md#d1-new-production-defaults).
 
 ## Physics foot anchoring (separate)
 

@@ -264,8 +264,8 @@ maintenance or clarity only.
 
 - **Class:** fragmented implementations; technical debt that limits future development; systems that technically work
   but are architecturally suboptimal.
-- **Evidence (read, all files exist at the head):** locomotion in `src/engines/character/locomotion.ts` (Three.js and
-  footstep audio), `src/engines/cycles/blender/locomotion.py` and `src/engines/cycles/blender/acting.py` (Cycles
+- **Evidence (read at the time; the first file is removed since):** locomotion in the character engine's own `locomotion.ts` (Three.js
+  and footstep audio), `src/engines/cycles/blender/locomotion.py` and `src/engines/cycles/blender/acting.py` (Cycles
   production shots, 1,032 lines together), `src/engines/motion/locomotion.ts` (validation); IK in
   `src/engines/character/runtime/ik.ts` and `src/engines/motion/ik.ts`; grasp in
   `src/engines/character/runtime/grip-fit.ts`, `src/engines/cycles/blender/grip.py`,
@@ -277,7 +277,8 @@ maintenance or clarity only.
   camera tracks, continuity, the validator and QC. The gait parameters exist once (`gait/params.ts`; the motion engine
   re-exports them), and production QC and motion QC measure feet with the same primitives (`contact-metrics.ts`).
 - **Remaining:** the upper body has two acting libraries (`runtime/clips.ts`, `acting.py`), and IK and grasp still exist
-  per engine (DF1). The legacy walk goes when the locomotion extension has unpinned ARCHIVE 001–003.
+  per engine (DF1). The legacy walk is removed since
+  2026-12-23 (ADR-050, decision 26).
 - **Status:** PARTIAL (DF1 for the rest).
 
 ### W14 — Stage III results are outside internal Stage 2's artefact record

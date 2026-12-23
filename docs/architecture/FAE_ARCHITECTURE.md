@@ -288,8 +288,7 @@ What the map shows *(measured: map, `stageDependencies`)*:
   production (ARCHIVE 001–003) refuses every run mode but `disabled`. What the code declares is the manifests'
   activation (ADR-048): whether a production consumes a run-mode engine (`production` in its manifest) and whether a
   feature is on (`PRODUCTION_RENDERERS_DRAW_APPEARANCE`) are constants, so changing either is a code change with a
-  version bump (`fae engines` says so for the feature). Which productions keep legacy locomotion is a
-  constant too (`src/core/locomotion-pin.ts`, ADR-050). *(read: ADR-048, `src/pipeline/engines.ts`, `activationReport`;
+  version bump (`fae engines` says so for the feature). *(read: ADR-048, `src/pipeline/engines.ts`, `activationReport`;
   measured: map, `engines[].activation`)*
 
 ## Critical integration boundaries

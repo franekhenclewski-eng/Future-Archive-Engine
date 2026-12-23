@@ -212,7 +212,7 @@ the newest final in review (with none in review, the approved version, which cha
   progress refuses the command, naming the run;
 - status `review` (an approved version reports its approval again and changes nothing);
 - final quality; QC not failed; production readiness not blocked; no creative review that requested changes;
-- for a film with characters that is not pinned to legacy locomotion: a verdict of QC 2.6.0 or later, the first with the
+- for a film with characters: a verdict of QC 2.6.0 or later, the first with the
   `foot-contact` check ([FOOT_CONTACT.md](../../FOOT_CONTACT.md#production-qc-foot-contact));
 - a passing validation of the film, and the film on disk with the registered SHA-256.
 

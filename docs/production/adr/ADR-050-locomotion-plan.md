@@ -1,8 +1,8 @@
 # ADR-050. Locomotion 2.0.0: one contact-space plan for every renderer
 
 **Status.** Accepted. Stage III Part VI (global stage 4), P0 locomotion package: the plan is drawn and measured in both
-renderers ([FOOT_CONTACT.md, Status](../../FOOT_CONTACT.md#status)). The run gait, steps, slopes and the unpinning of
-ARCHIVE 001–003 [follow in the extension](#what-follows-in-the-extension).
+renderers ([FOOT_CONTACT.md, Status](../../FOOT_CONTACT.md#status)). The run, steps, open ground and ARCHIVE 001–003 on this
+plan were [added by the extension](#what-the-extension-added), and legacy locomotion 1.0.0 is removed (decision 26).
 
 ## Problem
 
@@ -58,7 +58,8 @@ The causes are structural:
    to `gait/params.ts` with the same values, and the motion engine re-exports them. They are character-engine code now.
    The motion engine's gate (`production: false`, [ADR-048](ADR-048-engine-activation.md)) still governs motion tracks
    and nothing here: production does not run the motion engine. `planFootsteps`, `footStateAt` and `stance.ts` stay
-   there. The plan walks tighter corners than `GAITS.walk` (30° per step instead of 20°, `PLAN_WALK`).
+   there. The plan walks tighter corners than `GAITS.walk` (30° per step instead of 20°, `PLAN_WALK`). The run of the plan has
+   its own numbers (`PLAN_RUN`): `GAITS.run` stays with the motion engine.
 5. **Targets.** Props and sets publish their target points in the asset catalogue, and `resolveTarget` is the only
    resolver. A part that moves is marked `moving`; no action may turn the body toward it. A target on another character
    (`@cast`, `@cast.handL`, `@cast.prop`) is read from that character's pose at the same time t. The runtime reads all of
@@ -68,12 +69,16 @@ The causes are structural:
    it is drawn. The number is fixed, not a tolerance, so the picture stays a function of time.
 6. **Arrival.** The body comes to rest when legacy arrived (path length / speed + 0.25 s), so cuts and actions keep
    their timing. The cruise speed may change by up to 15 % to pay for the acceleration; beyond that the arrival moves
-   and the validator reports the shift. An authored `end` wins.
+   and the validator reports the shift. An authored `end` wins. A walk over steps has no legacy arrival to keep; it takes the time
+   of its steps. Neither has a walk with a run in it. A walk that the end of the shot cuts on its way keeps its speed instead
+   (since 2026-12-23): with the raised cruise the lead of ARCHIVE 003 S01 was 0.3 m further on at the cut and his hands had left the
+   picture.
 7. **Turning.** Without a turn before the walk, the initial heading is the one legacy drew on the walk's first frame. Up
    to 20° stay in the hips; more needs turn steps. A walk itself turns up to 60° in its first steps, so a start further
    off its heading steps only for the rest.
 8. **Speed changes inside a walk.** `pace` gives a walk more than one speed. The profile keeps closed forms for position
    and speed, so the footprints stay a pure function of the spec; two walks in a row would stop between them.
+   An entry may change the gait too (decision 20).
 9. **The feet answer the acting.** The pelvis envelope of the clips decides when the hips leave the support; the plan then
    steps (`authored-step`), kneels (`kneel-transition`) or raises the heels. The rear footprint of a kneel and the heel
    raise of a crouch follow from the leg geometry, not from authored numbers. A clip gets the lower pelvis of its pose from
@@ -90,31 +95,79 @@ The causes are structural:
     run. Where two of them would need the feet at once (two kneels, a recoil on the knee, a kneel inside a walk) no plan can
     agree with the picture, so the validator refuses the spec and names the time that would do, instead of drawing a
     compromise.
-12. **Refused, not approximated:** what the plan has no gait for (stairs, slopes, a run, until the extension brings them)
-    and speeds outside the character's band are validator errors. An identity model without a current measured foot is
+12. **Refused, not approximated:** what the plan has no gait for (steps that a foot cannot stand on, open ground steeper than 8
+    degrees, a run on steps, on open ground or faster than 3 m/s) and speeds outside the band of their gait are validator errors. An identity model without a current measured foot is
     refused too.
 13. **One measure.** `contact-metrics.ts` holds the metric definitions and the owner's limits. Production QC and motion
     QC use the same primitives. The measure compares the drawn feet with the plan's schedule, never with flags the
     renderer reports about itself. The measured points are drawn: vertices of the sole chosen once on the undeformed boot,
     and points fixed to the drawn foot and toe bones. The plan carries the measured sole and knee of each body, and the
-    measure compares the drawn boot, ankle and knee with them (metrics 2.4.0): what a renderer draws is never its own
+    measure compares the drawn boot, ankle and knee with them (metrics 2.7.0): what a renderer draws is never its own
     reference. What is not drawn, not sampled or not on a floor of the set is reported as not measured and does not pass.
     The floor is the floor table of the set, held to the drawn ground by a ray test. A swing has its own gate, the drag:
     the owner's limits name the planted foot, and a foot that slides in its swing is the same defect on screen. It uses the
-    owner's 5 mm, no new number.
-14. **On by default, gated by QC.** Locomotion 2.0.0 is not an option in a spec: every production that is not pinned
+    owner's 5 mm, no new number. A flight is measured, not excused: the drawn pelvis has to fall, and a time without a stance has
+    to be a planned flight. A knee on the floor is a contact like a foot.
+14. **On by default, gated by QC.** Locomotion 2.0.0 is not an option in a spec: every production
     uses it. The `foot-contact` QC check blocks a film over a limit, and also a film with characters that nobody
     measured.
 15. **The pin.** `LEGACY_LOCOMOTION_PRODUCTIONS` (`src/core/locomotion-pin.ts`) names the productions that keep
     legacy 1.0.0: ARCHIVE 001–003, equal to the protected productions (`tests/locomotion-pin.test.ts`). Legacy is kept
     unchanged for them only, and byte-exact fixtures guard it. No environment variable or configuration key selects a
-    version.
+    version. *Emptied on 2026-12-23:* the three ARCHIVE specs are drawn with 2.0.0. No spec changed, so no approval did; what the
+    cast went through in the sets was fixed in the sets (decision 24). The list and its module are gone since (decision 26).
 16. **Keys.** The render cache must depend on the plan, because the plan is computed in Node and is not in the runtime
-    bundle: an unpinned shot's key covers the locomotion version and the hash of its plans (the hash includes the measured
-    leg and foot), a pinned shot's key only version 1.0.0. The keys of every shot change once. Nothing else moved them: of
+    bundle: a shot's key covers the locomotion version and the hash of its plans (the hash includes the measured
+    leg and foot). While productions were pinned, a pinned shot's key covered only version 1.0.0. The keys of every shot change once. Nothing else moved them: of
     the 608 shot keys of the 13 specs, all are the keys of before when the locomotion entry is left out of the key, except
     those of the specs this stage edited (`testbed-hybrid-control`, `testbed-production-film`) and of the two generated
     bodies (`testbed-generated-body` S02 and S03), whose keys now name what the bodies are made from.
+17. **Slopes.** Open ground is a pure function of the shot's seed on the drawn triangles, not on the noise. The plane under
+    the sole belongs to the footprint, so both renderers get it through the quaternion of the sole and the contract does not
+    change. The plane is fitted to the whole sole with the smallest largest distance, not taken from the slope at one point:
+    a sole of 285 mm spans several triangles of a 2 m grid at their edges.
+18. **One bending plane of the knee.** The plan's: upright, through hip and ankle, bent toward the horizontal direction of the
+    foot (`kneeOf`). `legs.py` used the plane of the model's rest knee, 6 to 18 degrees beside the foot, so one plan was drawn
+    with two knees and the height of a kneel was right in one renderer only. The measured direction of the rest knee
+    (`kneeOut`) is gone from the plan, the measurements and the metrics, and with it the range that the metrics had to allow.
+19. **Steps.** The treads have one table that the set is drawn from and the feet stand on. The steps fix the prints; the
+    phase of the walk, its speed and the height of the root follow from them. A stance on a tread names the points it stands on,
+    and the metrics read what hangs over an edge from the plan, never from the picture: a boot that is drawn over the edge
+    although the plan has it on the tread is still a lifted boot. The control centre's treads are 0.30 m deep instead of
+    0.27 m: on 0.27 m the ball of the two largest identities (boots of 334 and 343 mm) was on the rounded edge.
+    **Speed zones.** A stretch of a walk that has to be slower, a flight of steps or a tight corner, is a zone of the speed
+    profile with ramps on both sides. One mechanism serves `pace`, steps and corners; the arrival rule scales the free
+    stretches only.
+20. **The run is the walk's schedule with negative double support.** No second scheduler, no second planner: footprints, contact
+    windows, foot poses and the reach of the legs come from the code of the walk, and a walk without a run keeps its plan byte for
+    byte. A run says so in the spec (`gait`): a speed alone does not choose a gait, because a typing error would make a person run.
+    It starts and ends as a walk, and changes where people change.
+21. **The pelvis of a run follows from forces, not from a curve that looks like one.** Gravity in the flight, half a sine of push in
+    the stance; contact and flight times give the height. The numbers of `PLAN_RUN` are fitted to published measurements, which the
+    tests hold it to. `GAITS.run` of the motion engine (a slow cadence, validation only) is not used and not changed.
+22. **Both renderers blend the upper body by one number of the plan** (`pace`, scene contract 2.1.0, optional). A renderer never
+    decides that a character runs.
+23. **Ankles over steps are held to people, not to the level walk.** The steps fix prints and pelvis, so the ankle takes what is
+    left: up to 46.5° on the drawn identities, more than an ankle bends. The free quantities are when and how high a heel rises, how a
+    foot lands, how it hangs in the air and when the body climbs; they are chosen so that the ankle stays inside the range measured on
+    people (Lewis et al. 2015). Rejected: a lower limit in the metrics (it would only have named the defect), a longer tread (the
+    treads are the set's).
+24. **The set gives way, not the protected spec.** Where an ARCHIVE shot went through a door, a wall, a desk or a stool, the picture
+    disagreed with the floor table or with what a room does (a door stands open for who walks through it, a stool is moved). What
+    depends on the shot is one function for the picture and the validator (`objectsIn`).
+25. **Shadow maps follow the action.** A set has as many shadow-casting lamps as before (the GPU's budget), but they are the ones that
+    light the ground under the characters most. A boot on the floor without a shadow reads as a boot in the air, whatever the contact
+    metrics say.
+26. **Legacy locomotion is removed** (2026-12-23). When the list of decision 15 was empty, nothing called the old walk any more. The
+    list and its module, the walk solver, the frozen controller, the leg motion of the walk clip, the legacy contact windows of the
+    metrics, the older geometry that the sets kept for the pinned films and the pinned rows of the QC check and the validator went in
+    one change. The session took this decision under the owner's instruction of 2026-12-22 to close every item of the stage with full
+    autonomy; the owner was not asked about it separately. It was proved before and after on the 14 committed specs: the keys of all
+    their shots, every joint of every character (60 shots, 1325 frames, largest difference 0 mm), the messages of the validator, the
+    step sounds and the camera tracks are the same. What the tests of the legacy walk described as defects is tested against the plan.
+    `animation.contact` had no reader left: a spec that has an `animation` block is refused with a message that says to delete it.
+    Rejected: to keep the controller for the films rendered before. They exist as files, no command can reproduce their feet from the
+    approved specs any more, and a second walk that nothing uses would have to follow every change of the runtime.
 
 ## What this does not decide
 
@@ -127,24 +180,28 @@ The causes are structural:
 - The largest values of this plan, over the staged cases and the seated testbed in both renderers, against the limits:
   [FOOT_CONTACT.md, Measured](../../FOOT_CONTACT.md#measured). What legacy slides:
   [Legacy locomotion 1.0.0](../../FOOT_CONTACT.md#legacy-locomotion-100).
-- Unpinned walks look different: they accelerate and brake, and cruise up to 15 % faster for the same arrival.
-- The plan ignores `animation.contact`, and legacy keeps model 1, so the field no longer chooses anything. New-production
-  default B is version 2.0.0 and writes nothing. Contact models 2 and 3 are removed.
-- Specs that legacy drew and this plan refuses (walks on stairs, `run` speeds, a body turned toward a moving part) fail
+- Walks look different from the legacy ones: they accelerate and brake, and cruise up to 15 % faster where they have to arrive at the
+  same time.
+- **The pelvis follows from the legs.** (2026-12-23) No height is authored: recorded laws give the angles of the foot and the bend of
+  the loaded knee, the figure's own leg gives the height, and the pelvis is the highest curve over the whole plan that both legs reach
+  and that turns upward no faster than recorded walkers. Rejected: a recorded pelvis height laid over the walk (one of the two legs
+  came out too short), a hard least knee of 4° (the knee stops there within a frame), a table per figure. The frame-step rule of the
+  contact metrics was examined and not changed.
+- New-production default B is version 2.0.0 and writes nothing. The contact models 1, 2 and 3 are removed, and the field that chose
+  them with them.
+- Specs that legacy drew and this plan refuses (speeds above the walk without `gait: "run"`, a body turned toward a moving part) fail
   validation instead of sliding.
 - Between a recoil, kneel or crouch and a walk the feet need time: a kneel or crouch that overlaps a walk is refused.
 - Arms and chest swing a quarter cycle after the leg phase of the plan (`cyclePhase + 0.25`), which puts the opposite hand
   forward at heel strike. The clip library counts its phase from mid-stance, the plan from heel strike.
-- The ground of a set is one level surface per walkable area: what is painted is part of it (`levelFloor`), what has a
+- The ground of a set is one level surface per walkable area, or open ground (`FloorSample.slope`), a pure function of the shot's seed
+  that the mesh is built from: what is painted is part of it (`levelFloor`), what has a
   height is in the floor table as a level or as an object. A new set that lays a plane over its floor fails
   `tests/floor-parity.test.ts`.
 - The motion engine depends on the character engine for the gait parameters, as it already did for the grasp solver.
-- Two walk implementations exist while a production is pinned. The legacy one is removed when the pin list is empty.
+- One walk implementation exists. The motion engine's own (validation only) shares its gait parameters.
 
-## What follows in the extension
+## What the extension added
 
-The next package of this stage part, the locomotion extension, adds what this one leaves out: a run gait with walk-run
-transitions, steps up and down, slopes, and ARCHIVE 001–003 unpinned and drawn with locomotion 2.0.0, after which the
-legacy controller is removed. Until then the three films stay on legacy locomotion 1.0.0 with the sliding measured above.
-What will change on screen, and the measured values of the films as they are:
-[FOOT_CONTACT.md](../../FOOT_CONTACT.md#the-extension-run-steps-slopes-archive-unpinned).
+The run, steps, open ground and ARCHIVE 001–003 on this plan: decisions 17 to 25; the removal of the legacy walk: decision 26. What
+changed in the three films: [FOOT_CONTACT.md](../../FOOT_CONTACT.md#archive-001003-on-locomotion-200).

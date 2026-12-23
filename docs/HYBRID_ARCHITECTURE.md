@@ -14,7 +14,7 @@ selection).
  projects/<id>/project.json   ──▶   src/core/look/*  (id@version)   ──▶   Three.js runtime (src/engines/render/runtime)
    shot.look, lighting.intent        lighting rigs, PBR presets,            │ describe.ts
    shot.render.backend               atmosphere, camera, grade,             ▼
-   grip                              falloff models                       scene contract (src/core/scene-contract.ts, 2.0.0)
+   grip                              falloff models                       scene contract (src/core/scene-contract.ts, 2.1.0)
                                     src/core/style.ts (tokens)              │ render_contract.py (adapter)
                                     config/render.json (profiles)           ▼
                                                                          Cycles (Blender 5.0)
@@ -25,7 +25,7 @@ selection).
 
 | Requirement (§3.1) | Implementation | State |
 |---|---|---|
-| Shared contracts | Scene contract `SCENE_CONTRACT_VERSION` 2.0.0 (zod schema, `src/core/scene-contract.ts`). It carries the set GLB, lights (with group, radius, decay), materials, cameras, poses, look and, per character, the shared locomotion plan (locomotion 2.0.0, drawer `identity`) sampled per frame: root, heading, pelvis and each foot's sole frame, toe angle, ankle target, phase and contact points. 1.x versions added optional fields only; 2.0.0 replaced the 1.x root `track` with that `locomotion` block, so both renderers draw one plan of the feet. | met |
+| Shared contracts | Scene contract `SCENE_CONTRACT_VERSION` 2.1.0 (zod schema, `src/core/scene-contract.ts`). It carries the set GLB, lights (with group, radius, decay), materials, cameras, poses, look and, per character, the shared locomotion plan (locomotion 2.0.0, drawer `identity`) sampled per frame: root, heading, pelvis and each foot's sole frame, toe angle, ankle target, phase and contact points. 1.x versions added optional fields only; 2.0.0 replaced the 1.x root `track` with that `locomotion` block, so both renderers draw one plan of the feet. | met |
 | Adapters | Three.js → contract: `runtime/describe.ts`. Contract → Cycles: `cycles/blender/render_contract.py`. The adapter reports what it cannot reproduce (`falloff`, warnings) instead of approximating silently. | met |
 | Versioned scene configs | The spec is versioned by its hash (approval binds to it). Look components are `id@version` with content snapshots (`snapshots.json`). Quality tiers are versioned (`quality-snapshots.json`). | met |
 | Shared camera, light and material definitions | Look library: camera profiles, lighting rigs, PBR presets, atmosphere, grade (`src/core/look`). Each component's manifest states per-renderer support (`native` / `approximate` / `none`). | met; set lights authored in the sets are exported, not shared definitions (see gaps) |
