@@ -117,12 +117,13 @@ def read_tablet(rig, s, name='Tablet'):
     down = rig.matrix_world.to_3x3().inverted() @ (u if u.cross(out).dot(n) < 0 else -u)
 
     def turn_to(turn):
-        for i, deg in turn.items():
-            pose.pb(rig, f'finger{i}-1.{s}').rotation_quaternion = bases[i]
+        for i in range(1, 6):
+            base = f'finger{i}-1.{s}'
+            pose.pb(rig, base).rotation_quaternion = bases[i]
             if i == 1:
-                pose.rot(rig, f'finger1-1.{s}', tuple(down), deg)
+                pose.rot(rig, base, tuple(down), turn[i])
             else:
-                pose.rot_local(rig, f'finger{i}-1.{s}', FINGER_BEND, deg)
+                pose.rot_local(rig, base, FINGER_BEND, turn[i])
 
     # the board comes down onto the palm with every digit out of its way; then each finger turns up to its first contact
     # and the thumb as far as it stays free. They take the skin of the palm along (about a millimetre), so the board goes
