@@ -16,7 +16,7 @@
  * In a run (run.ts) the bob is the flight and the spring of the stances, and the drop is planned over a whole step on both
  * sides, so that it is the same through a flight: the pelvis falls as a free body.
  */
-import { DEG, GRID_DT, clamp, dist3, fwd, gridCount, leftOf, onPrint, originAboutPivot, pitchPoint, r6, smoother, softMax } from './frame.js';
+import { DEG, GRID_DT, clamp, dist3, fwd, gridCount, leftOf, onPrint, originAboutPivot, pitchPoint, r6, smoother } from './frame.js';
 import { footPoseAt, ownSwing, stanceIndexAt, type FootContext } from './foot.js';
 import { FOREFOOT, HEEL_HALF, LEG_REACH, LOADING, PELVIS_LIST, PELVIS_ROUND, PELVIS_YAW, PLAN_REACH, PLAN_RUN, PLAN_WALK, STAND_REACH, loadingBend, pelvisRise, walkFroude } from './params.js';
 import { runCadence, runLimits } from './run.js';
@@ -130,16 +130,36 @@ export function hipJoints(centre: V3, heading: number, yaw: number, list: number
 }
 
 /** Where the hips are off the root (world axes) at t and heading h, `sway` beside where the acting has them, and the sit of that moment. */
-function hipPlace(inp: PelvisInputs, t: number, h: number, sway = 0): { x: number; z: number; sit: ReturnType<typeof seatAt> } {
+function hipPlace(inp: PelvisInputs, hipHalfWidth: number, t: number, h: number, sway = 0): { x: number; z: number; sit: ReturnType<typeof seatAt> } {
   const sit = inp.sits?.length ? seatAt(inp.sits, t) : null;
   const stands = 1 - (sit?.weight ?? 0);
+  const place = actingPlace(inp, t, h, stands, sway);
+  let x = (sit?.x ?? 0) + place.x;
+  let z = (sit?.z ?? 0) + place.z;
+  // a body that turns to its target on the floor turns about the hip of the knee it rests on: about the root, it pulled the
+  // knee 15 mm over the floor
+  for (const k of inp.kneels ?? []) {
+    const w = k.weight(t) * stands;
+    if (w <= 0) continue;
+    const from = inp.heading(k.full);
+    const down = actingPlace(inp, k.full, from, stands);
+    const [a, b] = [leftOf(from), leftOf(h)];
+    const arm = k.side === 'L' ? hipHalfWidth : -hipHalfWidth;
+    x += w * (down.x + arm * (a[0] - b[0]) - x);
+    z += w * (down.z + arm * (a[2] - b[2]) - z);
+  }
+  return { x, z, sit };
+}
+
+/** Where the acting has the hips off the root at t and heading h (world axes), `stands` of it. */
+function actingPlace(inp: PelvisInputs, t: number, h: number, stands: number, sway = 0): { x: number; z: number } {
   let back = envAt(inp.acting, 'back', t);
   for (const k of inp.kneels ?? []) back += k.back * k.weight(t);
   back *= stands;
   const side = (envAt(inp.acting, 'side', t) + sway) * stands;
   const F = fwd(h);
   const l = leftOf(h);
-  return { x: (sit?.x ?? 0) - F[0] * back + l[0] * side, z: (sit?.z ?? 0) - F[2] * back + l[2] * side, sit };
+  return { x: -F[0] * back + l[0] * side, z: -F[2] * back + l[2] * side };
 }
 
 /** World ankle of a foot that stands on footprint `st`, turned by `theta` about the sole-frame point `pivot`. */
@@ -178,7 +198,7 @@ export function pushOffOf(b: Builder, geo: DrawerGeometry, inp: PelvisInputs): P
   const hipsAt = (t: number) => {
     const root = inp.root(t);
     const heading = inp.heading(t);
-    const place = hipPlace(inp, t, heading);
+    const place = hipPlace(inp, geo.leg.hipHalfWidth, t, heading);
     return hipJoints([root[0] + place.x, root[1] + h0, root[2] + place.z], heading, 0, 0, geo.leg.hipHalfWidth);
   };
   /** how high a leg lets its hip be */
@@ -263,7 +283,7 @@ function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t
   const sway = cy ? ((mixed(PLAN_WALK.sway, PLAN_RUN.sway) * inp.L) / 2) * w * Math.cos(left) : 0;
   const yaw = cy ? DEG * mixed(PELVIS_YAW.deg * Math.pow(fr / 0.2, PELVIS_YAW.exp) * Math.cos(step - 2 * Math.PI * PELVIS_YAW.at), (PLAN_RUN.pelvisRotation / 2) * w * Math.cos(step)) : 0;
   const list = cy ? DEG * mixed(PELVIS_LIST.deg * Math.pow(fr / 0.2, PELVIS_LIST.exp) * (Math.cos(la) + PELVIS_LIST.third * Math.cos(3 * la)), (PLAN_RUN.pelvisList / 2) * w * Math.cos(left)) : 0;
-  const { x: ox, z: oz, sit } = hipPlace(inp, t, h, sway);
+  const { x: ox, z: oz, sit } = hipPlace(inp, geo.leg.hipHalfWidth, t, h, sway);
   const seat = sit?.weight ?? 0;
   const fall = (inp.kneels ?? []).reduce((sum, k, i) => sum + (falls[i] ?? 0) * k.weight(t), 0);
   const h0 = mixed(
@@ -346,6 +366,9 @@ function smoothDrop(excess: readonly number[], window: number): number[] {
   });
 }
 
+/** Half the width (m) of the soft maximum with which the legs take over from the clip. Out of it the drop is exactly 0: a body that kneels does not creep. */
+const CLIP_ROUND = 0.002;
+
 /**
  * The least smooth drop (m) that is never below `excess` (what the legs cannot reach; < 0: spare height). Its upper envelope by
  * parabolas, max over s of excess(s) - rise(s)/2 * (t - s)^2, is the least curve above it whose pelvis is accelerated upward by
@@ -375,7 +398,8 @@ export function leastDrop(excess: readonly number[], rise: readonly number[]): n
   const lifted = env.map((e, i) => {
     let r = 0;
     for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) r = Math.max(r, rise[j]);
-    return softMax(0, e + (r / 2) * spread, 0.002);
+    const x = e + (r / 2) * spread;
+    return x < CLIP_ROUND ? Math.max(0, x + CLIP_ROUND) ** 2 / (4 * CLIP_ROUND) : x;
   });
   return env.map((_, i) => {
     let s = 0;

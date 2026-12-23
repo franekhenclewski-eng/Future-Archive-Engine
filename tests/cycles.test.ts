@@ -517,6 +517,13 @@ describe('backend QC checks', () => {
     expect(by['cycles-adapter'].status).toBe('warn');
   });
 
+  // regression: 10 mm, twice the owner's limit for an IK contact, passed: an operator pressed 8.6 mm beside the button
+  it('hands reach their targets within the limit of every IK contact, 5 mm', () => {
+    const status = (contactMaxMm: number) =>
+      backendChecks(spec, { S03: { backend: 'cycles', cycles: { identities: hashes('S03'), contactMaxMm, warnings: [] } } }).find((c) => c.id === 'cycles-contact')!.status;
+    expect([status(5), status(5.1), status(8.6)]).toEqual(['pass', 'warn', 'warn']);
+  });
+
   it('a film without Cycles gets only the backend summary', () => {
     expect(backendChecks(loadArchive001(), {}).map((c) => [c.id, c.status])).toEqual([['render-backends', 'pass']]);
   });

@@ -17,7 +17,7 @@ export { findBlender, detectHardware, chooseDevice, runBlender, parseBlenderVers
 export { profileFor, renderSize, cyclesLadderIssues, type RunQuality } from './profiles.js';
 export { renderShotCycles, measureKeptCyclesFeet, footContactWarning, FOOT_WARNING, type CyclesShotResult } from './render-shot.js';
 export { bakeContract, bakeShotFeet } from './bake.js';
-export { CYCLES_ENTRY, cyclesSourceFiles, cyclesSourceHash, cyclesAssetPinsHash, cyclesAdapterFacts, contractForReuse, cyclesReuseKey } from './fingerprint.js';
+export { CYCLES_ENTRY, cyclesSourceFiles, cyclesSourceHash, cyclesAssetPinsHash, cyclesAdapterFacts, GRADE_SOURCES, gradeSourceHash, contractForReuse, cyclesReuseKey } from './fingerprint.js';
 export {
   ensureIdentityAsset,
   staleIdentityAssets,
