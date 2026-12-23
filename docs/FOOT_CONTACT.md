@@ -95,7 +95,8 @@ body does:
 | swing | the foot travels to the next footprint with zero speed at both ends; its lowest point rises over the floor by the clearance of the step, whatever the foot's pitch | none |
 
 A planted foot never pivots: its yaw is fixed from heel strike to toe off, and the hips take the turn of the body.
-Where two phases meet, the later one counts, in the plan and in its contact schedule alike.
+Where two phases of a stance meet, the later one counts; the instants at which a foot lands and lifts belong to the stance.
+The plan and its contact schedule agree on both.
 
 **A heel takes its time to rise.** A walk gives the heel a share of the stance. Before a step in place (a turn step, a step
 to or from a seat, a balance step, the step into a kneel) the heel rises 8° in 60 ms. When the leg must reach a foot that the
