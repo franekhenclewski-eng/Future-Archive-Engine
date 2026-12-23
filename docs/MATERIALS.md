@@ -1,7 +1,7 @@
 # PBR material presets
 
 Look library ([LOOK_LIBRARY.md](LOOK_LIBRARY.md)), `src/core/look/materials.ts`. One renderer-neutral definition per
-surface, published as `id@version` (all 1.0.0, experimental). Existing sets and characters keep their own materials
+surface, published as `id@version` (all 1.0.0 and experimental, except `glass-visor`, which has a 1.0.0 and a 1.1.0). Existing sets and characters keep their own materials
 (`src/engines/render/runtime/textures.ts`, the character builder): presets are opt-in for new props and sets.
 
 ## Definition

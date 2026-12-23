@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { combinedTransmission, coverOptics, fresnel0, presetOptics } from '../src/engines/character-detail/optics.js';
 
@@ -59,4 +60,12 @@ describe('effective transmission of a cover (Part V §3, §5)', () => {
     expect(c.metalness).toBe(0);
     expect(c.transmission).toBe(1);
   });
+
+  // regression: the list named bare ids, so the see-through visor hid the opaque one that helmets default to
+  it('`detail optics` lists both versions of the visor', () => {
+    const r = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/detail.ts', 'optics'], { encoding: 'utf8', timeout: 60_000 });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/^glass-visor@1\.0\.0 .* 0\.000005199$/m);
+    expect(r.stdout).toMatch(/^glass-visor@1\.1\.0 .* 0\.8836$/m);
+  }, 70_000);
 });
