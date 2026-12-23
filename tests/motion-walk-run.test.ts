@@ -1,16 +1,28 @@
 // The walk and the run of the motion engine on the three end-to-end bodies (Stage III Part VI (global stage 4),
 // close-out): the contact point of a planted foot stays where it was planted, whatever the direction of the step; both
-// hips and both knees move within the walk's bounds; the run stays inside what 31 people do at 2.5 m/s. The bounds of the run
-// are observed ranges, not tolerances of this engine: docs/motion/README.md, "The run", names the data set, how each
-// was measured, and what the run does not meet.
+// hips and both knees move within the walk's bounds; a foot leaves and meets the ground without a jump at any frame rate.
+// The walk's landing place, toe-off and planted knee, and the bounds of the run, are what 42 people walking and 31 people
+// running do, not tolerances of this engine: docs/motion/README.md, "Locomotion" and "The run", names the data sets, how
+// each number was measured, and what the walk and the run do not meet.
 import { describe, expect, it } from 'vitest';
 import { fixtureSkeleton, type RigFixtureId } from './motion-fixture.js';
 import { neutralStance, stanceParams, type StanceParams } from '../src/engines/motion/stance.js';
 import { jointAxes, measureJoint } from '../src/engines/motion/anatomy.js';
 import { jointBone, worldTransforms, type Side, type Skeleton } from '../src/engines/motion/skeleton.js';
 import { footSoles, solePoints, type FootSole } from '../src/engines/motion/balance.js';
-import { dist, qAngle, qConj, qMul, xApply, type V3, type Xform } from '../src/engines/motion/math.js';
-import { GAITS, calmHips, planFootsteps, rootTrajectory, solePivots, synthesizeLocomotion, type FootstepPlan, type GaitKind, type LocomotionFrame } from '../src/engines/motion/locomotion.js';
+import { add, dist, qAngle, qConj, qMul, scale, sub, xApply, type V3, type Xform } from '../src/engines/motion/math.js';
+import {
+  GAITS,
+  calmHips,
+  planFootsteps,
+  rootTrajectory,
+  solePivots,
+  synthesizeLocomotion,
+  type Footstep,
+  type FootstepPlan,
+  type GaitKind,
+  type LocomotionFrame,
+} from '../src/engines/motion/locomotion.js';
 
 const SIDES: Side[] = ['L', 'R'];
 const FPS = 30;
@@ -38,10 +50,10 @@ interface Go {
   world: Xform[][];
 }
 type Place = { x: number; y: number; heading: number };
-function go(b: Body, gait: GaitKind, goal: Place, start: Place = { x: 0, y: 0, heading: 0 }): Go {
+function go(b: Body, gait: GaitKind, goal: Place, start: Place = { x: 0, y: 0, heading: 0 }, fps = FPS): Go {
   const st = neutralStance(b.skel, b.sp, start);
   const plan = planFootsteps(b.sp, st.feet, goal, GAITS[gait]);
-  const frames = synthesizeLocomotion(b.skel, b.sp, plan, b.soles, { fps: FPS, base: st.pose });
+  const frames = synthesizeLocomotion(b.skel, b.sp, plan, b.soles, { fps, base: st.pose });
   return { plan, frames, world: frames.map((f) => worldTransforms(b.skel, f.pose)) };
 }
 
@@ -90,6 +102,35 @@ function kneeStep(b: Body, g: Go): number {
 /** Deepest point of either sole under the floor, mm. */
 const sink = (b: Body, g: Go): number => Math.max(0, ...g.world.flatMap((w) => SIDES.flatMap((s) => solePoints(b.skel, w, b.soles[s]).map((p) => -p[2] * 1000))));
 
+/** The steps with a stance after them that the walk itself makes: landed after the start step, lifted before the closing one. */
+function stances(plan: FootstepPlan): Array<{ on: Footstep; other: Footstep; off: Footstep }> {
+  return plan.steps.flatMap((on) => {
+    const other = plan.steps[on.index + 1],
+      off = plan.steps.find((q) => q.index > on.index && q.side === on.side);
+    return on.kind === 'step' && other && off?.kind === 'step' ? [{ on, other, off }] : [];
+  });
+}
+
+/** Elevation of a foot's heel over its ball, degrees (negative: toes up). */
+function footPitch(b: Body, w: Xform[], s: Side): number {
+  const p = solePivots(b.soles[s]);
+  const [heel, ball] = [p.heel, p.ball].map((q) => xApply(w[jointBone(b.skel, `foot.${s}`)], q));
+  return (Math.atan2(heel[2] - ball[2], Math.hypot(ball[0] - heel[0], ball[1] - heel[1])) * 180) / Math.PI;
+}
+
+// Observed on both legs of 42 people walking overground at their own comfortable pace: Fukuchi, Fukuchi and Duarte (2018),
+// PeerJ 6:e4640, and its data set (docs/motion/README.md, "Locomotion").
+const WALKERS = {
+  /** share of the way from ankle to ankle that lies ahead of the hips as a foot lands */
+  ahead: [0.378, 0.577],
+  /** heel over ball at 62 % of the cycle, where the foot lifts, degrees */
+  toeOff: [33.5, 71.8],
+  /** toes up as the foot lands, degrees */
+  heelStrike: [12.8, 29.2],
+  /** largest knee flexion at 62 % of the cycle, degrees */
+  stanceKnee: 51.0,
+} as const;
+
 describe.each(BODIES)('the walk of %s', (id) => {
   // straight ahead, to the table of the reference scenario (the body passes obliquely over the foot that turned least)
   // and to a goal at 40°
@@ -99,7 +140,7 @@ describe.each(BODIES)('the walk of %s', (id) => {
     diagonal: () => go(body(id), 'walk', { x: 1.6, y: -1.9, heading: 0 }),
   };
   it.each(Object.keys(walks))(
-    '%s: the loaded pivot stays, the hips move at most 12 mm and the knees turn at most 15° a frame, no sole is 5 mm under the floor',
+    '%s: the loaded pivot stays, a landed ball only comes down, the hips move at most 12 mm and the knees turn at most 15° a frame, no sole is 5 mm under the floor',
     (which) => {
       const b = body(id);
       const g = walks[which]();
@@ -108,8 +149,83 @@ describe.each(BODIES)('the walk of %s', (id) => {
       expect(hipStep(b, g)).toBeLessThanOrEqual(12);
       expect(kneeStep(b, g)).toBeLessThanOrEqual(15);
       expect(sink(b, g)).toBeLessThan(5);
+      // up to 0.4.0's first version a foot landing ahead of a low pelvis slapped down (24 → 7 mm) and rose again (10 mm)
+      for (const s of SIDES) {
+        const ball = g.world.map((w) => xApply(w[jointBone(b.skel, `foot.${s}`)], solePivots(b.soles[s]).ball)[2] * 1000);
+        for (let f = 1; f < ball.length; f++) if (g.frames[f].feet[s].phase && g.frames[f - 1].feet[s].phase) expect(ball[f] - ball[f - 1], `${s} ball, frame ${f}`).toBeLessThanOrEqual(0.5);
+      }
     },
     120_000,
+  );
+
+  it('straight on, a foot lands as far ahead, tilts as far at both ends and bends the planted knee no more than 42 walkers do', () => {
+    const b = body(id);
+    const g = walks.straight();
+    const axes = jointAxes(b.skel);
+    const frame = (t: number) => Math.round(t * FPS);
+    const all = stances(g.plan);
+    expect(all.length).toBeGreaterThanOrEqual(3);
+    for (const { on, off } of all) {
+      const w = g.world[frame(on.land)];
+      const y = (j: 'thigh' | 'foot', s: Side) => w[jointBone(b.skel, `${j}.${s}`)].t[1];
+      const other: Side = on.side === 'L' ? 'R' : 'L';
+      const hips = (y('thigh', 'L') + y('thigh', 'R')) / 2;
+      const ahead = (y('foot', on.side) - hips) / (y('foot', on.side) - y('foot', other));
+      expect(ahead, `step ${on.index}`).toBeGreaterThanOrEqual(WALKERS.ahead[0]);
+      expect(ahead, `step ${on.index}`).toBeLessThanOrEqual(WALKERS.ahead[1]);
+      const strike = Math.max(...[Math.floor(on.land * FPS), Math.ceil(on.land * FPS)].map((f) => -footPitch(b, g.world[f], on.side)));
+      expect(strike, `step ${on.index}`).toBeGreaterThanOrEqual(WALKERS.heelStrike[0]);
+      expect(strike, `step ${on.index}`).toBeLessThanOrEqual(WALKERS.heelStrike[1]);
+      const lift = Math.max(...[Math.floor(off.lift * FPS), Math.ceil(off.lift * FPS)].map((f) => footPitch(b, g.world[f], on.side)));
+      expect(lift, `step ${on.index}`).toBeGreaterThanOrEqual(WALKERS.toeOff[0]);
+      expect(lift, `step ${on.index}`).toBeLessThanOrEqual(WALKERS.toeOff[1]);
+      const planted = g.world.filter((_, f) => f >= on.land * FPS && f <= off.lift * FPS);
+      expect(Math.max(...planted.map((q) => measureJoint(b.skel, q, axes.get(`shin.${on.side}`)!).flex)), `stance knee after step ${on.index}`).toBeLessThanOrEqual(WALKERS.stanceKnee);
+    }
+  }, 120_000);
+});
+
+describe.each(['e2e-01-standard', 'e2e-03-senior-petite'] as const)('between the frames of a track (240 fps), %s', (id) => {
+  const FINE = 240;
+  const goals: Record<GaitKind, [Place, Place]> = {
+    walk: [
+      { x: 0.294, y: -1.001, heading: 0 },
+      { x: -0.6, y: 0.4, heading: 0 },
+    ],
+    run: [
+      { x: 0, y: -4, heading: 0 },
+      { x: 0, y: 0, heading: 0 },
+    ],
+  };
+  it.each(['walk', 'run'] as const)(
+    'the %s: no foot jumps as it lands or lifts, the pelvis does not jump at a lift, and the hips are where they are at 30 fps',
+    (gait) => {
+      const b = body(id);
+      const g = go(b, gait, ...goals[gait], FINE);
+      /** how far a point's step into sample f is from the mean of the steps before and after it, mm */
+      const jump = (at: V3[], f: number) => {
+        const step = (k: number) => sub(at[k], at[k - 1]);
+        return dist(step(f), scale(add(step(f - 1), step(f + 1)), 0.5)) * 1000;
+      };
+      for (const s of SIDES) {
+        const p = solePivots(b.soles[s]);
+        for (const [name, point] of Object.entries({ heel: p.heel, ball: p.ball })) {
+          const at = g.world.map((w) => xApply(w[jointBone(b.skel, `foot.${s}`)], point));
+          for (let f = 2; f < at.length - 1; f++) {
+            const [was, is] = [f - 1, f].map((k) => g.frames[k].feet[s].phase);
+            if ((was === null) !== (is === null)) expect(jump(at, f), `${s} ${name} ${was ?? 'swing'} > ${is ?? 'swing'} at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(3);
+          }
+        }
+      }
+      const pelvis = jointBone(b.skel, 'pelvis');
+      const turn = (f: number) => (qAngle(qMul(g.world[f][pelvis].q, qConj(g.world[f - 1][pelvis].q))) * 180) / Math.PI;
+      for (let f = 2; f < g.world.length - 1; f++) expect(Math.abs(turn(f) - (turn(f - 1) + turn(f + 1)) / 2), `pelvis at ${g.frames[f].t.toFixed(3)} s`).toBeLessThanOrEqual(0.3);
+      // one track frame is 8 of these samples
+      const coarse = go(b, gait, ...goals[gait]);
+      const hip = (w: Xform[]) => ((w[jointBone(b.skel, 'thigh.L')].t[2] + w[jointBone(b.skel, 'thigh.R')].t[2]) / 2) * 1000;
+      coarse.world.forEach((w, f) => expect(Math.abs(hip(w) - hip(g.world[f * (FINE / FPS)] ?? g.world[g.world.length - 1])), `hips, frame ${f}`).toBeLessThanOrEqual(12));
+    },
+    240_000,
   );
 });
 
@@ -133,7 +249,8 @@ describe('the height of the hips in the plan', () => {
 });
 
 // Observed over 31 runners at 2.5 m/s: Fukuchi, Fukuchi and Duarte (2017), PeerJ 5:e3298, and its data set
-// (docs/motion/README.md, "The run").
+// (docs/motion/README.md, "The run"). A pair is the whole range; a single number is the largest of any runner, and nothing
+// is said below it: the run's hips and knees change less in a frame than the calmest of the 31 (27.1 mm, 18.2°).
 const RUNNERS = {
   /** largest change of the height of a hip joint in 1/30 s, mm */
   hipStep: 42.4,
@@ -154,7 +271,7 @@ const RUNNERS = {
 describe.each(BODIES)('the run of %s', (id) => {
   // 10 m has eight or more steps at full pace on every body; 4 m is mostly start and stop
   it.each([10, 4])(
-    '%d m: inside the observed range of 31 runners at 2.5 m/s, on pivots that stay',
+    '%d m: cadence, flight, landing place and pelvis range inside those of 31 runners at 2.5 m/s, hips and knees not above any, on pivots that stay',
     (metres) => {
       const b = body(id);
       const g = go(b, 'run', { x: 0, y: -metres, heading: 0 });

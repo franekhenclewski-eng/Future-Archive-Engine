@@ -117,7 +117,7 @@ describe('cup scenario: determinism', () => {
     // shows the same bits on a second machine with the same Node major version. If it fails, the track is
     // machine-dependent: record that (docs/motion/README.md) instead of updating the hash.
     const { r } = run('reference', referenceCupSpec());
-    expect(trackHash(r.track)).toBe('59d5b36b6921708b61d99662');
+    expect(trackHash(r.track)).toBe('591fac828c2bbd5531540503');
   });
 });
 

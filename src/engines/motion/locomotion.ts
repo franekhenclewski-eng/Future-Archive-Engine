@@ -12,9 +12,9 @@
  * Every foot plant is recorded with its phases (flat, heel-off about the ball, heel strike / lowering about the
  * heel), so motion QC can check sliding on the contact point that is actually loaded.
  */
-import { DEG, add, clamp, dot, lerp3, normalize, qAxisAngle, qHeading, qMul, qRotate, qSlerp, scale, smootherstep, smoothstep, sub, wrapAngle, type Q, type V3, type Xform } from './math.js';
+import { DEG, add, clamp, dot, lerp3, normalize, qAxisAngle, qConj, qHeading, qMul, qRotate, qSlerp, scale, smootherstep, smoothstep, sub, wrapAngle, type Q, type V3, type Xform } from './math.js';
 import { hasJoint, jointBone, worldTransforms, type CanonicalJoint, type MotionPose, type Side, type Skeleton } from './skeleton.js';
-import { addJoint, jointAxes, measureJoint, type JointAxes } from './anatomy.js';
+import { addJoint, jointAxes, limitsFor, measureJoint, type JointAxes } from './anatomy.js';
 import { solveTwoBone, rotateRootAbout, hipAxis, setBoneWorldRotation, kneePole } from './ik.js';
 import { footOffsets, footTransform, leftOf, rotateAbout, type FootPlacement, type StanceParams } from './stance.js';
 import type { FootSole } from './balance.js';
@@ -27,33 +27,47 @@ const G = 9.81;
 import { gaitParams } from '../character/index.js';
 export type GaitKind = gaitParams.GaitKind;
 export type GaitParams = gaitParams.GaitParams;
-export const { blendGait, MAX_STANCE_DORSIFLEXION, LEG_REACH, SWING_REACH_SOFTNESS, PELVIS_DROP_WINDOW, ROLL_WINDOW, TOE_RELEASE, EXTRA_ROLL_ITERATIONS } = gaitParams;
+export const { MAX_STANCE_DORSIFLEXION, LEG_REACH, SWING_REACH_SOFTNESS, PELVIS_DROP_WINDOW, ROLL_WINDOW, TOE_RELEASE, EXTRA_ROLL_ITERATIONS } = gaitParams;
 const { TURN_PAIR_GAPS, swingTime, turnSwingTime } = gaitParams;
 
 /**
- * The gaits of this engine: the shared walk, and a run of its own. The shared run steps 1.25 leg lengths, 115–130 steps
- * a minute at 2.2–2.4 m/s; its stance is long, its feet leave the ground nearly flat and its flight is short. These
- * values keep the run inside what 31 runners do at 2.5 m/s: Fukuchi, Fukuchi and Duarte (2017), PeerJ 5:e3298 and its
- * data set (docs/motion/README.md, "The run", has every bound and how it was measured).
+ * The gaits of this engine. Its walk is the shared one with a higher heel at the lift: 42 people walking at their own
+ * pace leave the ground with the foot 34–72° down at the toes, the shared walk at 22°, which made the heel come down
+ * again before the lift and the knee straighten under it. Its run is its own: the shared run steps 1.25 leg lengths,
+ * 115–130 steps a minute at 2.2–2.4 m/s; its stance is long, its feet leave the ground nearly flat and its flight is
+ * short. These values keep cadence, flight, landing place and pelvis range inside what 31 runners do at 2.5 m/s, and
+ * hip, knee and stance knee not above any of them. Walkers: Fukuchi, Fukuchi and Duarte (2018), PeerJ 6:e4640; runners:
+ * the same authors (2017), PeerJ 5:e3298; both with their data sets (docs/motion/README.md, "Locomotion", "The run").
  */
 export const GAITS: Record<gaitParams.GaitKind, GaitParams> = {
-  ...gaitParams.GAITS,
+  walk: { ...gaitParams.GAITS.walk, toeOff: 35 },
   run: { ...gaitParams.GAITS.run, stepRatio: 0.92, doubleSupport: -0.35, toeOff: 50, heelStrike: 20, bob: 0.085 },
 };
+/** The parameters of a step at `pace` (Footstep.pace): a run starts and stops through the shared walk, a walk is itself throughout. */
+export const blendGait = (gait: GaitParams, pace: number): GaitParams => (gait.kind === 'walk' ? gait : gaitParams.blendGait(gait, pace));
 /** The share of its stance a run covers before the pelvis is over the foot (the same runners: 0.25–0.35, median 0.31). */
 export const RUN_LANDING_AHEAD = 0.31;
 /** Dorsiflexion (degrees) of a planted ankle past which a runner's heel rises (the same runners reach 18–29). */
 export const RUN_STANCE_DORSIFLEXION = 20;
 
 /**
- * A planted foot whose next step leaves at an angle to it turns about its ball as the heel rises, toward that step, by
- * at most this much (degrees); the whole turn is reached with the scheduled heel-off pitch.
+ * How much longer than ROLL_WINDOW the heel of a gait takes to rise to its toe-off pitch: the higher heel of this
+ * engine's walk rises over the second half of the stance, as people's does, no faster a frame than the shared 22° did.
  */
-export const MAX_STANCE_PIVOT = 35;
+export const HEEL_RISE = { walk: 1.5, run: 1 } as const;
+/**
+ * A planted foot whose next step leaves at an angle to it turns about its ball as the heel rises, toward that step, by
+ * at most this much (degrees). The whole turn is reached with a heel rise of STANCE_PIVOT_PITCH degrees, or with the
+ * scheduled one if that is less.
+ */
+export const MAX_STANCE_PIVOT = 45;
+export const STANCE_PIVOT_PITCH = 22;
 /** solves at most this many times to put the loaded pivot of a planted foot back where the clamped ankle moved it from */
 export const PIVOT_HOLD_ITERATIONS = 8;
 /** Neither hip joint rises or falls faster than this (m/s) in the plan of a walk and of a run. */
 export const HIP_VERTICAL_SPEED = { walk: 0.35, run: 1.2 } as const;
+/** That speed is the mean over this time (s), one frame of a 30 fps track, so a plan is the same at any frame rate. */
+export const HIP_SPEED_WINDOW = 1 / 30;
 
 /** Pace of the plan at time t, linear between the middles of consecutive steps' swings (continuous in t). */
 export function paceAt(plan: FootstepPlan, t: number): number {
@@ -219,7 +233,7 @@ export interface FootState {
 export interface HeelOff {
   /** the foot flat on its placement */
   flat: Xform;
-  /** radians: the scheduled pitch at this time and at the lift, and the turn that goes with the pitch at the lift */
+  /** radians: the scheduled pitch at this time and at the lift (at the landing), and the turn that goes with the pitch at the lift */
   pitch: number;
   full: number;
   turn: number;
@@ -253,8 +267,8 @@ export function rollAxis(x: Xform, line: V3, heading: number): V3 {
 const SIDES: readonly Side[] = ['L', 'R'];
 const UP: V3 = [0, 0, 1];
 
-/** How far (radians) a foot has turned on its ball at a heel rise of `pitch` radians: with the pitch, all of it at the lift's. */
-const turnAt = (h: HeelOff, pitch: number): number => (h.turn !== 0 && h.full > 0 ? h.turn * Math.min(1, pitch / h.full) : 0);
+/** How far (radians) a foot has turned on its ball at a heel rise of `pitch` radians. */
+const turnAt = (h: HeelOff, pitch: number): number => (h.turn !== 0 && h.full > 0 ? h.turn * Math.min(1, pitch / Math.min(h.full, STANCE_PIVOT_PITCH * DEG)) : 0);
 
 /** A foot with its heel raised by `pitch` (radians) about the ball line and turned with it. The ball stays. */
 export function heelOffTransform(h: HeelOff, pivots: SolePivots, heading: number, pitch: number): Xform {
@@ -300,6 +314,7 @@ export function footStateAt(plan: FootstepPlan, side: Side, t: number, offsets: 
   const steps = plan.steps.filter((s) => s.side === side);
   let placement = plan.start[side];
   const roll = Math.min(ROLL_WINDOW.max, plan.stepTime * ROLL_WINDOW.ofStep);
+  const rise = roll * HEEL_RISE[plan.gait.kind];
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i];
     const g = blendGait(plan.gait, s.pace);
@@ -307,9 +322,9 @@ export function footStateAt(plan: FootstepPlan, side: Side, t: number, offsets: 
     // a stance shorter than two rolls (e.g. the first walking step right after turning in place) is shared between
     // the previous landing's roll and this heel-off: each gets half, and its pitch shrinks with its window, so the
     // heel never has to rise (or come down) faster than a full roll would make it
-    const rollOff = Math.min(roll, i > 0 ? (s.lift - steps[i - 1].land) / 2 : s.lift);
+    const rollOff = Math.min(rise, i > 0 ? (s.lift - steps[i - 1].land) / 2 : s.lift);
     const rollOn = Math.min(roll, i + 1 < steps.length ? (steps[i + 1].lift - s.land) / 2 : Infinity);
-    const offPitch = big && rollOff > 0 ? g.toeOff * DEG * (s.kind === 'start' ? 0.6 : 1) * Math.min(1, rollOff / roll) : 0;
+    const offPitch = big && rollOff > 0 ? g.toeOff * DEG * (s.kind === 'start' ? 0.6 : 1) * Math.min(1, rollOff / rise) : 0;
     const onPitch = big && rollOn > 0 ? g.heelStrike * DEG * (s.kind === 'stop' ? 0.5 : 1) * Math.min(1, rollOn / roll) : 0;
     const fromX = footTransform(offsets[side], s.from, floor);
     const toX = footTransform(offsets[side], s.to, floor);
@@ -339,7 +354,13 @@ export function footStateAt(plan: FootstepPlan, side: Side, t: number, offsets: 
     if (t < s.land + rollOn) {
       const u = smootherstep((t - s.land) / rollOn);
       const pitch = -onPitch * (1 - u);
-      return { xform: rotateAbout(toX, heelOf(toX), heelAxis, pitch), phase: onPitch > 0 ? 'heel-strike' : 'flat', placement: s.to, step: null, heelOff: { flat: toX, pitch, full: 0, turn: 0 } };
+      return {
+        xform: rotateAbout(toX, heelOf(toX), heelAxis, pitch),
+        phase: onPitch > 0 ? 'heel-strike' : 'flat',
+        placement: s.to,
+        step: null,
+        heelOff: { flat: toX, pitch, full: -onPitch, turn: 0 },
+      };
     }
     placement = s.to;
   }
@@ -355,8 +376,13 @@ export interface RootSample {
   /** height offset from the stance height (bob), metres; lateral sway, metres (positive: to the left) */
   bob: number;
   sway: number;
-  /** step phase 0–1 of the swinging foot, and which foot swings (null in double support) */
+  /** step phase 0–1 of the swinging foot, and which foot swings (null in double support; the later step in a flight) */
   swing: { side: Side; u: number } | null;
+  /**
+   * list of the pelvis as a share of the gait's (positive: the left hip lower): it drops on the swinging side and is
+   * level at both ends of a swing. In a flight both feet swing and both count, so the pelvis does not jump at a lift
+   */
+  list: number;
 }
 
 /** Catmull–Rom through key points with clamped ends (zero velocity at the first and last key). */
@@ -382,7 +408,7 @@ function catmull(keys: Array<{ t: number; v: number[] }>, t: number): number[] {
 }
 
 /**
- * Root (pelvis) trajectory: a clamped spline through the midpoints between the feet after each landing (and the
+ * Root (pelvis) trajectory: a clamped spline through the midpoints between the feet at each landing (and the
  * start), so the body travels at the gait's speed and starts and stops with zero velocity; sway toward the stance
  * foot in single support; bob lowest in double support.
  */
@@ -400,17 +426,18 @@ export function rootTrajectory(plan: FootstepPlan, sp: StanceParams): (t: number
     const m = mid();
     // unwrap the heading against the previous key
     m[2] = keys[keys.length - 1].v[2] + wrapAngle(m[2] - keys[keys.length - 1].v[2]);
-    // a run lands each foot only a little ahead of the pelvis (RUN_LANDING_AHEAD), not half a step
+    // a walker's hips are midway between the feet as a foot lands: over 42 people 0.38–0.58 of the way from ankle to
+    // ankle lies ahead of them, median 0.48 (docs/motion/README.md, "Locomotion"). A run lands each foot only a little
+    // ahead of the pelvis (RUN_LANDING_AHEAD)
     const next = plan.steps[s.index + 1];
-    const gap = next ? next.lift - s.land : 0;
-    if (gap < 0) {
+    if (next && next.lift < s.land) {
       // the pelvis covers (1 + doubleSupport) of a step in stance; the feet's midpoint is half a step behind the foot
       const gk = blendGait(plan.gait, s.pace);
       const ahead = (0.5 - RUN_LANDING_AHEAD * (1 + gk.doubleSupport)) * gk.stepRatio * sp.legLength;
       m[0] += Math.sin(s.to.heading) * ahead;
       m[1] -= Math.cos(s.to.heading) * ahead;
     }
-    keys.push({ t: s.land + Math.max(0, gap) / 2, v: m });
+    keys.push({ t: s.land, v: m });
   }
   keys.push({ t: plan.duration, v: keys[keys.length - 1].v });
   // keys must be increasing in time
@@ -424,11 +451,16 @@ export function rootTrajectory(plan: FootstepPlan, sp: StanceParams): (t: number
   return (t: number): RootSample => {
     const [x, y, heading] = catmull(keys, t);
     let sway = 0,
-      bob = 0;
+      bob = 0,
+      list = 0;
     let swing: RootSample['swing'] = null;
     for (const s of plan.steps) {
       const g = blendGait(plan.gait, s.pace);
-      if (t >= s.lift && t <= s.land) swing = { side: s.side, u: (t - s.lift) / (s.land - s.lift) };
+      if (t >= s.lift && t <= s.land) {
+        const u = (t - s.lift) / (s.land - s.lift);
+        swing = { side: s.side, u };
+        list += (s.side === 'L' ? 1 : -1) * Math.sin(Math.PI * u);
+      }
       // sway toward the stance foot, ramping in over the preceding double support and out over the following one
       const ramp = Math.min(0.15, Math.max(Math.abs(s.land - s.lift) * Math.abs(g.doubleSupport), 0.08));
       const a = s.lift - ramp,
@@ -452,7 +484,7 @@ export function rootTrajectory(plan: FootstepPlan, sp: StanceParams): (t: number
       const u = Math.abs(t - d.t) / (near || far ? Math.abs((near ?? far).t - d.t) : plan.stepTime);
       if (u < 0.5) bob -= d.depth * Math.cos(Math.PI * u) ** 2;
     }
-    return { t, x, y, heading, bob, sway, swing };
+    return { t, x, y, heading, bob, sway, swing, list };
   };
 }
 
@@ -497,16 +529,13 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
   const baseHeading = Math.atan2(baseLateral[1], baseLateral[0]);
   const toesBone = { L: hasJoint(skel, 'toes.L') ? jointBone(skel, 'toes.L') : -1, R: hasJoint(skel, 'toes.R') ? jointBone(skel, 'toes.R') : -1 };
   const frames: LocomotionFrame[] = [];
-  // extra heel roll (degrees) the last stance frame of each foot needed beyond the schedule, carried into its swing
-  const lastExtra = { L: 0, R: 0 } as Record<Side, number>;
   const n = Math.round(plan.duration * fps);
   // the knee keeps a little bend: a leg reaches at most this fraction of its hip → knee → ankle length
   const reachOf = (s: Side, w: readonly Xform[]): number => (segLen(skel, w, `thigh.${s}`, `shin.${s}`) + segLen(skel, w, `shin.${s}`, `foot.${s}`)) * LEG_REACH;
   const softK = SWING_REACH_SOFTNESS * sp.legLength;
   // pass 1: the pelvis placed on the root trajectory (sway, bob, rotation, list) and the scheduled feet, and how far
   // the pelvis would have to come down for each leg to reach its foot
-  const placed = Array.from({ length: n + 1 }, (_, f) => {
-    const t = f / fps;
+  const place = (t: number) => {
     const g = blendGait(plan.gait, paceAt(plan, t));
     const r = root(t);
     const pose: MotionPose = { root: { q: [...opts.base.root.q], t: [...opts.base.root.t] }, local: opts.base.local.map((q) => [...q] as typeof q) };
@@ -523,11 +552,7 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
     const hc = hipAxis(skel, worldTransforms(skel, pose)).centre;
     // left foot ahead → left hip forward: a turn to the right
     rotateRootAbout(pose, hc, qHeading(-g.pelvisRotation * DEG * sep));
-    if (r.swing) {
-      // list: the pelvis drops on the swinging side in single support
-      const k = r.swing.side === 'L' ? 1 : -1;
-      rotateRootAbout(pose, hc, qAxisAngle(fwd, -k * g.pelvisList * DEG * Math.sin(Math.PI * r.swing.u)));
-    }
+    if (r.list !== 0) rotateRootAbout(pose, hc, qAxisAngle(fwd, -g.pelvisList * DEG * r.list));
     // a swinging foot counts only as it comes down to land (weight rising over the last 40 % of the swing), so the
     // pelvis does not sink to chase a foot in the air; whatever is left out of reach shortens the swing instead
     const wH = worldTransforms(skel, pose);
@@ -542,7 +567,8 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
       if (horiz < maxReach) need = Math.max(need, weight * Math.max(0, hip[2] - a[2] - Math.sqrt(maxReach * maxReach - horiz * horiz)));
     }
     return { t, g, r, pose, feet, fwd, sep, need, hipZ: SIDES.map((s) => wH[jointBone(skel, `thigh.${s}`)].t[2]) };
-  });
+  };
+  const placed = Array.from({ length: n + 1 }, (_, f) => place(f / fps));
   // the pelvis comes down early and smoothly: the need's running maximum over ±W, averaged with a Hann window of the
   // same half-width, is never below the need at any frame and changes by at most about max(need)/W per frame — a
   // landing foot that needs the pelvis 4 cm lower no longer pulls it down in one frame (a knee pop on the other leg)
@@ -560,25 +586,93 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
     return sum / wsum;
   });
   // the bob, the drop and the list together must not throw the hips up and down: see calmHips
+  const lag = Math.max(1, Math.round(fps * HIP_SPEED_WINDOW));
   const calm = calmHips(
     placed.map((p, f) => p.hipZ.map((z) => z - drops[f])),
-    HIP_VERTICAL_SPEED[plan.gait.kind] / fps,
+    (HIP_VERTICAL_SPEED[plan.gait.kind] * lag) / fps,
     Math.max(1, Math.round((plan.stepTime * fps) / 2)),
+    lag,
   );
+  /** The pelvis brought down by what is planned for time t (between two frames: in proportion). */
+  const lower = (pose: MotionPose, t: number): void => {
+    const f = Math.min(n, Math.floor(t * fps + 1e-9)),
+      u = clamp(t * fps - f, 0, 1),
+      drop = (drops[f] + calm[f]) * (1 - u) + (u > 0 ? (drops[Math.min(n, f + 1)] + calm[Math.min(n, f + 1)]) * u : 0);
+    if (drop > 0) pose.root = { q: pose.root.q, t: [pose.root.t[0], pose.root.t[1], pose.root.t[2] - drop] };
+  };
+  // the knee tracks over the foot, so it turns with the foot
+  const solve = (pose: MotionPose, s: Side, x: Xform, position = x.t) => solveTwoBone(skel, pose, 'leg', s, { position, orientation: x.q, pole: kneePole(skel, s, x, axes) }, axes);
+  // a planted foot whose ankle would pass its stance dorsiflexion rolls onto its ball instead (heel off): the
+  // extra pitch is a continuous function of the leg's geometry, so the heel rises smoothly as the body passes.
+  // Only the flexion the foot asks for counts: the eversion of a body passing obliquely grows with the roll
+  const stand = (pose: MotionPose, s: Side, planted: FootState) => {
+    let foot = planted,
+      res = solve(pose, s, foot.xform),
+      extra = 0;
+    const ankle = axes.get(`foot.${s}`)!;
+    const h: HeelOff = foot.heelOff ?? { flat: foot.xform, pitch: 0, full: 0, turn: 0 };
+    // a foot that lands on its heel may use the ankle's whole range; the stance's own limit comes in as it comes flat
+    const onHeel = foot.phase === 'heel-strike' && h.full !== 0 ? h.pitch / h.full : 0;
+    const most = maxStanceFlex + (limitsFor(ankle).flex[1] - maxStanceFlex) * onHeel;
+    for (let k = 0; k < EXTRA_ROLL_ITERATIONS; k++) {
+      const over = ankleFlexFor(skel, pose, ankle, foot.xform.q) - most;
+      if (over <= 0.05) break;
+      extra += over;
+      const pitch = h.pitch + extra * DEG;
+      // a landing foot still on its heel comes down sooner; past flat it rolls onto the ball
+      foot =
+        pitch < 0
+          ? { ...foot, xform: heelStrikeTransform(h, pivots[s], foot.placement.heading, pitch) }
+          : { ...foot, xform: heelOffTransform(h, pivots[s], foot.placement.heading, pitch), phase: 'heel-off' };
+      res = solve(pose, s, foot.xform);
+    }
+    // an ankle at a limit leaves the foot turned about the ankle, which would swing the loaded pivot off its place:
+    // move the ankle instead, so the heel of a landing foot and the ball of any other planted foot stay
+    if (res.orientationError > 0) {
+      const pivot = foot.phase === 'heel-strike' ? pivots[s].heel : pivots[s].ball;
+      const at = apply(foot.xform, pivot);
+      let position = foot.xform.t;
+      for (let k = 0; k < PIVOT_HOLD_ITERATIONS; k++) {
+        const off = sub(at, apply(worldTransforms(skel, pose)[jointBone(skel, `foot.${s}`)], pivot));
+        if (Math.hypot(off[0], off[1], off[2]) < 1e-5) break;
+        position = add(position, off);
+        res = solve(pose, s, foot.xform, position);
+      }
+    }
+    return { foot, res, extra };
+  };
+  // where the planted foot of each step really is as it lifts and as it lands: the schedule, or beside it by what the
+  // ankle's limits make of it. The swing leaves from the one and arrives at the other (below), so the foot does not
+  // jump between its schedule and its place on the ground
+  const planted = (t: number, s: Side): { scheduled: Xform; real: Xform } => {
+    const { pose, feet } = place(t);
+    lower(pose, t);
+    stand(pose, s, feet[s]);
+    return { scheduled: feet[s].xform, real: worldTransforms(skel, pose)[jointBone(skel, `foot.${s}`)] };
+  };
+  const ends = plan.steps.map((step) => ({ off: planted(step.lift - 1e-6, step.side), on: planted(step.land, step.side) }));
+  const moved = (x: Xform, { scheduled, real }: { scheduled: Xform; real: Xform }, share: number): Xform =>
+    share > 0 ? { q: qMul(qSlerp([1, 0, 0, 0], qMul(real.q, qConj(scheduled.q)), share), x.q), t: add(x.t, scale(sub(real.t, scheduled.t), share)) } : x;
   for (let f = 0; f <= n; f++) {
     const { t, g, r, pose, feet, sep } = placed[f];
-    const drop = drops[f] + calm[f];
-    if (drop > 0) pose.root = { q: pose.root.q, t: [pose.root.t[0], pose.root.t[1], pose.root.t[2] - drop] };
+    lower(pose, t);
     for (const s of ['L', 'R'] as const) {
-      if (feet[s].step === null) continue;
+      const st = feet[s].step !== null ? plan.steps[feet[s].step!] : null;
+      if (!st) continue;
+      const u = (t - st.lift) / (st.land - st.lift);
+      const { off, on } = ends[st.index];
+      feet[s] = { ...feet[s], xform: moved(moved(feet[s].xform, off, 1 - smootherstep(u / 0.3)), on, smoothstep(u)) };
       const w = worldTransforms(skel, pose);
       const hip = w[jointBone(skel, `thigh.${s}`)].t;
       const d = sub(feet[s].xform.t, hip);
       const l = Math.hypot(d[0], d[1], d[2]);
       const maxReach = reachOf(s, w);
       // out of reach: the foot is pulled in along the hip → foot line, eased over the last `softK` of the reach so the
-      // knee straightens smoothly instead of stopping dead on the limit
-      const lim = l > maxReach - softK ? maxReach - softK + softK * (1 - Math.exp(-(l - (maxReach - softK)) / softK)) : l;
+      // knee straightens smoothly instead of stopping dead on the limit. A planted foot is never pulled in, so the
+      // easing comes in after the lift and is gone at the landing
+      const soft = softK * smootherstep(Math.min(u, 1 - u) / 0.25);
+      const over = l - (maxReach - soft);
+      const lim = over <= 0 ? l : maxReach - (soft > 1e-9 ? soft * Math.exp(-over / soft) : 0);
       if (lim < l) feet[s] = { ...feet[s], xform: { q: feet[s].xform.q, t: add(hip, scale(d, lim / l)) } };
     }
     // trunk counter-rotation and arm swing (each arm forward when the opposite foot is ahead)
@@ -593,57 +687,21 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
     for (const s of ['L', 'R'] as const) {
       const step = feet[s].step !== null ? plan.steps[feet[s].step!] : null;
       const u = step ? (t - step.lift) / (step.land - step.lift) : 1;
-      // early swing continues from the stance's last extra roll, fading it out
-      if (step && lastExtra[s] > 0) {
-        const fade = 1 - smootherstep(u / 0.3);
-        if (fade > 0)
-          feet[s] = { ...feet[s], xform: rotateAbout(feet[s].xform, apply(feet[s].xform, pivots[s].ball), rollAxis(feet[s].xform, pivots[s].ballLine, step.from.heading), lastExtra[s] * fade * DEG) };
-      }
-      // the knee tracks over the foot, so it turns with the foot
-      const solve = (x: Xform, position = x.t) => solveTwoBone(skel, pose, 'leg', s, { position, orientation: x.q, pole: kneePole(skel, s, x, axes) }, axes);
-      let res = solve(feet[s].xform);
-      // a planted foot whose ankle would pass its stance dorsiflexion rolls onto its ball instead (heel off): the
-      // extra pitch is a continuous function of the leg's geometry, so the heel rises smoothly as the body passes.
-      // Only the flexion the foot asks for counts: the eversion of a body passing obliquely grows with the roll
-      if (!step) {
-        lastExtra[s] = 0;
-        const h: HeelOff = feet[s].heelOff ?? { flat: feet[s].xform, pitch: 0, full: 0, turn: 0 };
-        for (let k = 0; k < EXTRA_ROLL_ITERATIONS; k++) {
-          const over = ankleFlexFor(skel, pose, axes.get(`foot.${s}`)!, feet[s].xform.q) - maxStanceFlex;
-          if (over <= 0.05) break;
-          lastExtra[s] += over;
-          const pitch = h.pitch + lastExtra[s] * DEG;
-          // a landing foot still on its heel comes down sooner; past flat it rolls onto the ball
-          feet[s] =
-            pitch < 0
-              ? { ...feet[s], xform: heelStrikeTransform(h, pivots[s], feet[s].placement.heading, pitch) }
-              : { ...feet[s], xform: heelOffTransform(h, pivots[s], feet[s].placement.heading, pitch), phase: 'heel-off' };
-          res = solve(feet[s].xform);
-        }
-      }
-      // an ankle at a limit leaves the foot turned about the ankle, which would swing the loaded pivot off its place:
-      // move the ankle instead, so the heel of a landing foot and the ball of any other planted foot stay
-      if (!step && res.orientationError > 0) {
-        const pivot = feet[s].phase === 'heel-strike' ? pivots[s].heel : pivots[s].ball;
-        const at = apply(feet[s].xform, pivot);
-        let position = feet[s].xform.t;
-        for (let k = 0; k < PIVOT_HOLD_ITERATIONS; k++) {
-          const off = sub(at, apply(worldTransforms(skel, pose)[jointBone(skel, `foot.${s}`)], pivot));
-          if (Math.hypot(off[0], off[1], off[2]) < 1e-5) break;
-          position = add(position, off);
-          res = solve(feet[s].xform, position);
-        }
-      }
+      let res,
+        extra = 0;
+      if (step) res = solve(pose, s, feet[s].xform);
+      else ({ foot: feet[s], res, extra } = stand(pose, s, feet[s]));
       shortfall[s] = res.shortfall;
       // toes stay flat on the ground while the heel is up (the toe joint extends) and turn with the foot
-      if (toesBone[s] >= 0 && (feet[s].phase === 'heel-off' || (step && u < TOE_RELEASE))) {
+      if (toesBone[s] < 0) continue;
+      if (feet[s].phase === 'heel-off' || (step && u < TOE_RELEASE)) {
         const flat = footTransform(offsets[s], step ? step.from : feet[s].placement, floor);
-        const turn = step ? stancePivot(step) : feet[s].heelOff ? turnAt(feet[s].heelOff!, feet[s].heelOff!.pitch + lastExtra[s] * DEG) : 0;
+        const turn = step ? stancePivot(step) : feet[s].heelOff ? turnAt(feet[s].heelOff!, feet[s].heelOff!.pitch + extra * DEG) : 0;
         const flatToes = qMul(turn !== 0 ? qMul(qHeading(turn), flat.q) : flat.q, skel.restLocal[toesBone[s]].q);
         const w = worldTransforms(skel, pose);
         const onFloor = toesOnFloor(flatToes, w[toesBone[s]].t, soles[s].local[4], floor);
         // in early swing the toes leave the ground: from flat back to the foot's own rest bend
-        const q = step ? qSlerp(onFloor, w[toesBone[s]].q, smootherstep(u / TOE_RELEASE)) : onFloor;
+        const q = step ? toesOnFloor(qSlerp(onFloor, w[toesBone[s]].q, smootherstep(u / TOE_RELEASE)), w[toesBone[s]].t, soles[s].local[4], floor) : onFloor;
         setBoneWorldRotation(skel, pose, w, toesBone[s], q);
       }
     }
@@ -670,13 +728,13 @@ function ankleFlexFor(skel: Skeleton, pose: MotionPose, ankle: JointAxes, q: Q):
 }
 
 /**
- * How much lower (metres, per frame) the hips have to be planned so that neither joint moves more than `maxRise` in a
- * frame. The rise of the hips above their low envelope (the running minimum over ±half a step, averaged over half of
+ * How much lower (metres, per frame) the hips have to be planned so that neither joint moves more than `maxRise` in
+ * `lag` frames. The rise of the hips above their low envelope (the running minimum over ±half a step, averaged over half of
  * that, so it is never above them) is scaled by one factor for the whole plan, the largest that keeps the limit: the
  * curve keeps its shape, where a slope limit would cut corners into it, and both ends of the plan stay where they are.
  * What the envelope itself does is not limited: a plan stands at both ends, and its envelope follows whole steps.
  */
-export function calmHips(hipZ: ReadonlyArray<readonly number[]>, maxRise: number, halfStep: number): number[] {
+export function calmHips(hipZ: ReadonlyArray<readonly number[]>, maxRise: number, halfStep: number, lag = 1): number[] {
   const n = hipZ.length - 1;
   const mid = hipZ.map((z) => z.reduce((sum, v) => sum + v, 0) / z.length);
   const half = (f: number): number => Math.min(halfStep, f, n - f);
@@ -693,10 +751,10 @@ export function calmHips(hipZ: ReadonlyArray<readonly number[]>, maxRise: number
     return sum / wsum;
   });
   let k = 1;
-  for (let f = 1; f <= n; f++) {
-    const rise = mid[f] - base[f] - (mid[f - 1] - base[f - 1]);
+  for (let f = lag; f <= n; f++) {
+    const rise = mid[f] - base[f] - (mid[f - lag] - base[f - lag]);
     for (let i = 0; i < hipZ[f].length; i++) {
-      const rest = hipZ[f][i] - hipZ[f - 1][i] - rise;
+      const rest = hipZ[f][i] - hipZ[f - lag][i] - rise;
       if (Math.abs(rest + rise) > maxRise && rise !== 0) k = Math.min(k, Math.max(0, ((rise > 0 ? maxRise : -maxRise) - rest) / rise));
     }
   }
