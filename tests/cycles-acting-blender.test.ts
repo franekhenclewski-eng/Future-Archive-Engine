@@ -2,10 +2,11 @@
  * The acting of a standing character in Blender (acting.py, grip.py, render_contract.py), on the production Blender with
  * the MakeHuman assets; skipped without them (CI has neither). Run under the heavy lane: one Blender at a time.
  *
- * tests/blender/acting_selftest.py builds the operator once and keys short shots with render_contract.build_character: a
- * key low in front, a pointing arm, a turn past straight ahead, and both tablet grips. It reads the keyed frames as a
- * render does: no bone end jumps, the fingertip meets the key, the acting hand stays the acting hand, the belt keeps its
- * vertices, the carried board stands upright and the drawn hand holds the board that is read from.
+ * tests/blender/acting_selftest.py builds the operator once and keys short shots with render_contract.build_character: two
+ * keys low in front, a pointing arm, a turn past straight ahead, two actions that overlap, a recoil and both tablet grips.
+ * It reads the keyed frames as a render does: no bone end jumps, the fingertip meets the key, the acting hand stays the
+ * acting hand, the hands stay off the thighs, the arms of a recoil out of the helmet, the fingers bend about their hinge,
+ * the belt keeps its vertices, the carried board stands upright and the drawn hand holds both boards.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -28,8 +29,9 @@ describe.skipIf(!ready)('acting in Blender', () => {
       env: { ...process.env, EGL_PLATFORM: 'surfaceless', FAE_MAKEHUMAN_DIR: MAKEHUMAN },
     });
     const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
-    for (const t of ['press_low_key', 'point_steady', 'one_hand', 'belt_topology', 'carry_upright', 'read_contact']) expect(out, out.slice(-4000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
-    expect(out).toContain('FAE_ACTING_SELFTEST OK 6/6');
+    for (const t of ['press_low_key', 'eyes_low_key', 'point_steady', 'one_hand', 'overlapping', 'hands_clear', 'recoil_clear', 'finger_hinge', 'belt_topology', 'carry_upright', 'read_contact'])
+      expect(out, out.slice(-4000)).toMatch(new RegExp(`^PASS ${t}\\b`, 'm'));
+    expect(out).toContain('FAE_ACTING_SELFTEST OK 11/11');
     expect(r.status).toBe(0);
   }, 1_200_000);
 });

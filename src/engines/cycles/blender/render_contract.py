@@ -290,10 +290,11 @@ def side_of(rig, target):
     return 'L' if local.x > SIDE_AHEAD else 'R'  # the rig faces -Y; its left is +X
 
 
-def look_angles(rig, target):
-    """Yaw/pitch (degrees, pose.look convention) that turn the head towards a world point."""
+def look_angles(rig, target, eyes=None):
+    """Yaw/pitch (degrees, pose.look convention) that turn the head towards a world point. eyes: where the head is, in the
+    rig's frame (default: where it is posed)."""
     bpy.context.view_layer.update()
-    head = rig.matrix_world @ rig.pose.bones['head'].head
+    head = rig.matrix_world @ (rig.pose.bones['head'].head if eyes is None else eyes)
     d = rig.matrix_world.inverted().to_3x3() @ (target - head)
     yaw = math.degrees(math.atan2(d.x, -d.y))
     pitch = -math.degrees(math.atan2(d.z, math.hypot(d.x, d.y)))
@@ -320,37 +321,32 @@ def action_weight(a, t):
 
 
 def intent(rig, c, t):
-    """What the character's actions ask of its head and hands at time t: (gaze, scan, arm). gaze: (yaw, pitch, weight),
+    """What the character's actions ask of its head and hands at time t: (gaze, scan, arms). gaze: (yaw, pitch, weight),
     the turn of the head towards its targets, each times its weight (degrees, in the rig's frame); scan: the yaw of
-    `look-around`; arm: (kind, action, target, weight) of the acting hand, or None."""
-    yaw = pitch = scan = 0.0
-    held = 0.0  # weight of the targets
-    arm = None
-    looking = False
-    for a in c['actions']:
+    `look-around`; arms: [(kind, action, target, weight)] of the acting hands, in the order the actions start."""
+    yaw = pitch = scan = held = 0.0
+    arms, looks, free = [], [], 1.0
+    for a in sorted(c['actions'], key=lambda a: a['start']):
         w = action_weight(a, t)
         if w <= 0:
             continue
         tgt = zup(a['target']) if a.get('target') else None
         kind = a['type']
-        looks = kind in ('look', 'kneel', 'crouch-inspect')
-        looking = looking or looks or kind == 'look-around'
-        if looks and tgt is not None:
-            y, p = look_angles(rig, tgt)
-            yaw += y * w
-            pitch += p * w
-            held = min(1.0, held + w)
-        elif kind == 'look-around':
+        if kind in ('look', 'kneel', 'crouch-inspect', 'look-around'):
+            free *= 1.0 - w
+            if tgt is not None and kind != 'look-around':
+                looks.append((tgt, w))
+        if kind == 'look-around':
             scan += 35 * math.sin(2 * math.pi * (t - a['start']) / 3.2) * w
         elif kind in ('point', 'press', 'reach', 'type') and tgt is not None:
-            arm = (kind, a, tgt, w)
-    if arm is not None and arm[0] in ('press', 'type', 'reach') and not looking:
-        # the eyes follow the hand to the key, as the Three.js rig's gaze does (character.ts want(target))
-        y, p = look_angles(rig, arm[2] + Vector((0, 0, 0.1)))
-        yaw += y * arm[3]
-        pitch += p * arm[3]
-        held = arm[3]
-    return (yaw, pitch, held), scan, arm
+            arms.append((kind, a, tgt, w))
+    # the eyes follow the hand to the key, as the Three.js rig's gaze does (character.ts want(target)), as far as no action
+    # takes them elsewhere; of targets whose actions overlap, the later one takes the head over by its weight
+    follow = [(tgt + Vector((0, 0, 0.1)), w * free) for kind, _, tgt, w in arms if kind != 'point']
+    for tgt, w in follow + looks:
+        y, p = look_angles(rig, tgt, c.get('_eyes'))
+        yaw, pitch, held = yaw + (y - yaw) * w, pitch + (p - pitch) * w, held + (1.0 - held) * w
+    return (yaw, pitch, held), scan, arms
 
 
 def stand(rig, c, t, gaze, scan):
@@ -363,7 +359,7 @@ def stand(rig, c, t, gaze, scan):
         w = action_weight(a, t) if a['type'] in acting.POSTURES else 0.0
         if w > 0:
             before = legs.pose_locals(rig)
-            acting.posture(rig, a['type'], t - a['start'], t, gaze[0] + scan, gaze[1], gaze[2], carrying='_grip' in c)
+            acting.posture(rig, a['type'], t, gaze[0] + scan, gaze[1], gaze[2], carrying='_grip' in c)
             legs.apply_locals(rig, before, legs.pose_locals(rig), w)
     if c.get('_grip'):
         pose.apply_grip(rig, c['_grip'])  # the holding hand keeps exactly its solved grip
@@ -371,24 +367,8 @@ def stand(rig, c, t, gaze, scan):
         pose.apply_grip(rig, c['_arm'])  # reading grip: the arm keeps its solved posture
 
 
-def use_hand(rig, c, t, arm, seat, contact_log):
-    """Put the acting hand on its target over the posed upper body, standing, seated or walking alike (as the arm IK of
-    the Three.js rig follows every pose layer). The constraints it adds are baked by the caller."""
-    kind, a, tgt, w = arm
-    # reach lean, as the Three.js rig does (posture.ts reachLean): towards a target beyond comfortable reach
-    lean = acting.reach_lean(math.hypot(tgt.x - rig.location.x, tgt.y - rig.location.y), c['height'])
-    # the hand nearer to the target when the action starts keeps it: chosen anew on every frame, it changed over in one
-    # frame when the character had turned to its target
-    s = a.setdefault('_hand', side_of(rig, tgt))
-    if c.get('_grip') and s == 'L':
-        s = 'R'  # the left hand holds the tablet: the free hand acts
-    k = 1 if s == 'L' else -1
-    if kind == 'point':
-        acting.lean_torso(rig, w * lean, seat)
-        ext = acting.point_at(rig, s, tgt, w)
-        if w > 0.99:
-            POINT_LOG.append((acting.pointing_error_deg(rig, s, tgt), ext))
-        return
+def reach_goal(c, kind, a, tgt, t):
+    """Where the fingertip of a press, a type or a reach is at time t, and how far a key is down (0..1)."""
     goal = tgt.copy()
     dip = 0.0
     if kind in ('press', 'type'):
@@ -402,22 +382,57 @@ def use_hand(rig, c, t, arm, seat, contact_log):
                 if kind == 'type':
                     goal = tgt + Vector(((-0.02, 0.02, 0.0)[i % 3], (0.0, 0.015, -0.01)[i % 3], 0))
         goal = goal + Vector((0, 0, 0.03 * (1 - dip) - 0.003 * dip))
+    return goal, dip
+
+
+def use_hands(rig, c, t, arms, seat, contact_log):
+    """Put the acting hands on their targets over the posed upper body, standing, seated or walking alike (as the arm IK of
+    the Three.js rig follows every pose layer). The trunk leans once, as far as the action that needs most of it asks at its
+    weight; then each action takes its arm over by its weight, from where the ones before it have it: of two actions that
+    overlap in one hand, the later one takes the hand along. The constraints of the last one are baked by the caller."""
+    moves, lean = [], 0.0
+    for kind, a, tgt, w in arms:
+        # reach lean, as the Three.js rig does (posture.ts reachLean): towards a target beyond comfortable reach
+        bend = acting.reach_lean(math.hypot(tgt.x - rig.location.x, tgt.y - rig.location.y), c['height'])
+        # the hand nearer to the target when the action starts keeps it: chosen anew on every frame, it changed over in one
+        # frame when the character had turned to its target
+        s = a.setdefault('_hand', side_of(rig, tgt))
+        if c.get('_grip') and s == 'L':
+            s = 'R'  # the left hand holds the tablet: the free hand acts
+        goal, dip = reach_goal(c, kind, a, tgt, t)
+        if kind != 'point':
+            limit = acting.arm_length(rig, s) + acting.hand_length(rig, s, acting.REACH_FLEX if kind == 'reach' else acting.PRESS_FLEX)
+            # a key low in front is out of reach from an upright torso: bend until the shoulder is within reach. The whole
+            # lean is found first and comes in with the action
+            bend, reach = acting.lean_to_reach(rig, s, goal, limit, bend, seat)
+            if reach > limit and f"{c['cast']}:{kind}" not in REACH_WARNED:
+                REACH_WARNED.add(f"{c['cast']}:{kind}")
+                warn(f"{c['cast']}: {kind} target is {reach:.2f} m from the shoulder, the arm reaches {limit:.2f} m — out of reach by {100 * (reach - limit):.0f} cm")
+        lean = max(lean, w * bend)
+        moves.append((kind, s, tgt, w, goal, dip))
+    acting.lean_torso(rig, lean, seat)
+    for i, (kind, s, tgt, w, goal, dip) in enumerate(moves):
+        if i:
+            legs.apply_locals(rig, legs.pose_locals(rig))  # the pose of the actions before, their constraints baked
+        if kind == 'point':
+            ext = acting.point_at(rig, s, tgt, w)
+            if w > 0.99:
+                POINT_LOG.append((acting.pointing_error_deg(rig, s, tgt), ext))
+        else:
+            touch(rig, s, kind, goal, dip, w, contact_log)
+
+
+def touch(rig, s, kind, goal, dip, w, contact_log):
+    """The fingertip of hand `s` goes to `goal` by the action's weight."""
+    k = 1 if s == 'L' else -1
     # wrist start: 10 cm back towards the body and 10 cm up, in the character's frame (the rig faces -Y locally), so
     # it holds for any heading; contact() then moves it until the fingertip is on the goal
     wrist = goal + rig.matrix_world.to_3x3().normalized() @ Vector((-0.02 * k, 0.1, 0)) + Vector((0, 0, 0.1))
-    bones = rig.data.bones
-    hand = (bones[f'finger2-3.{s}'].tail_local - bones[f'lowerarm02.{s}'].tail_local).length  # wrist → index tip, rest pose
-    limit = acting.arm_length(rig, s) + hand
-    # a key low in front is out of reach from an upright torso: bend until the shoulder is within reach. The whole lean
-    # is found first and comes in with the action
-    lean, reach = acting.lean_to_reach(rig, s, goal, limit, lean, seat)
-    acting.lean_torso(rig, w * lean, seat)
-    if reach > limit and f"{c['cast']}:{kind}" not in REACH_WARNED:
-        REACH_WARNED.add(f"{c['cast']}:{kind}")
-        warn(f"{c['cast']}: {kind} target is {reach:.2f} m from the shoulder, the arm reaches {limit:.2f} m — out of reach by {100 * (reach - limit):.0f} cm")
-    tgt_e = acting.arm_ik(rig, s, wrist, (0.05 * k, 0.35, -0.5), 'TmpReach', pole_angle=acting.POLE_TOWARDS)
+    # the elbow out to the side as well as back and down: straight back, the forearm went through the side of the suit
+    tgt_e = acting.arm_ik(rig, s, wrist, (0.35 * k, 0.35, -0.5), 'TmpReach', pole_angle=acting.POLE_TOWARDS)
     if kind == 'reach':
-        pose.relax_hand(rig, s, curl=0.35 * w, thumb=0.6 * w)
+        acting.shape_fingers(rig, s, acting.REACH_FLEX, w)
+        pose.thumb_in(rig, s, 0.6 * w)
     else:
         acting.press_hand(rig, s, w * (0.85 + 0.15 * dip))
     # where the arm ends is solved on every frame of the action, and the arm goes there by the action's weight: a
@@ -471,6 +486,7 @@ def build_character(c, fps, contact_log):
              f"(plan foot: {geo['foot'].get('source')})")
     f0 = frames[0]
     legs.place(rig, rest, f0['root'], f0['heading'], f0['pelvis'])
+    rig['hang'] = acting.hang_width(rig)
     pose.reset(rig)
     bpy.context.view_layer.update()
     carry = c['holding'] == 'tablet'
@@ -481,7 +497,8 @@ def build_character(c, fps, contact_log):
         c['_grip_gaps'] = gaps
     elif carry:
         # grip first: the board is placed from the posed hand and the hand keeps that grip on every frame
-        _board, c['_grip'], gaps = acting.hold_tablet(rig, 'L', hang=True)
+        acting.hang_arm(rig, 'L')
+        _board, c['_grip'], gaps = acting.hold_tablet(rig, 'L')
         print(f"FAE_GRIP {c['cast']} " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
         c['_grip_gaps'] = gaps
     # the walk's upper body needs the speed relative to the cruise, the acceleration and the turn ahead
@@ -509,7 +526,7 @@ def build_character(c, fps, contact_log):
         bpy.context.view_layer.update()
         seat = e.get('seat', 0.0)
         w = _smooth(e['speed'] / WALK_UPPER_FULL) if cruise > 0 else 0.0
-        gaze, scan, arm = intent(rig, c, t)
+        gaze, scan, arms = intent(rig, c, t)
         idle_pose = None
         if w < 1.0:
             stand(rig, c, t, gaze, scan)
@@ -526,8 +543,12 @@ def build_character(c, fps, contact_log):
                 legs.apply_locals(rig, idle_pose, legs.pose_locals(rig), w)
         # sitting down and getting up, the trunk leans over the feet (gait/sitting.ts)
         acting.lean_torso(rig, e.get('lean', 0.0), seat)
-        if arm is not None:
-            use_hand(rig, c, t, arm, seat, contact_log)
+        # the next frame looks from here, as the Three.js rig does: over a low key the reach lean takes the head past the
+        # key, and a gaze measured from there turned from one shoulder to the other on every frame
+        bpy.context.view_layer.update()
+        c['_eyes'] = rig.pose.bones['head'].head.copy()
+        if arms:
+            use_hands(rig, c, t, arms, seat, contact_log)
         if e.get('seated'):
             seated_frames.append(e['f'])
         for s in 'LR':

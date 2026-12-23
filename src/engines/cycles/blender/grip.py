@@ -12,56 +12,14 @@ from mathutils import Matrix, Vector
 
 import costume
 import pose
-from acting import FINGER_BEND, TABLET_SIZE, _finger_axis, _hand_bones, _palmar, _parent_keep_world, _world, turn_palm
+from acting import CONTACT, TABLET_SIZE, _drawn_hand, _finger_axis, _hand_bones, _palmar, _parent_keep_world, _world, turn_palm
 
 # reading grip (character/interaction.ts "read"): the wrist in front of the body, forearm forward, palm up
 READ_WRIST = (0.03, -0.34, -0.25)    # wrist target from the shoulder, rig frame (model faces -Y), x mirrored per side
 READ_FLEX = {2: (8, 4, 2), 3: (7, 4, 2), 4: (8, 5, 2), 5: (10, 6, 3)}
 FLEX_RANGE = (-30.0, 45.0)  # degrees a finger may turn at its base from READ_FLEX, extended to flexed
 THUMB_RANGE = (60.0, 0.0)   # degrees the thumb may turn down at its base, out of the way to as it was
-CONTACT = 0.0003            # m: a finger this close under the board touches it
 THUMB_FREE = 0.005          # m between the thumb and the board (the thumb of the contract is free)
-
-
-def _drawn_hand(rig, s):
-    """The drawn hand `s` (its glove or its skin): a function that gives the surface as posed now, a list of n x 3 arrays
-    of world points: the palm with its heel and the ball of the thumb (MakeHuman's finger1-1 is the thumb's metacarpal),
-    the thumb and fingers 2 to 5, each vertex with the bone that carries most of it."""
-    palm = ('wrist', 'metacarpal1', 'metacarpal2', 'metacarpal3', 'metacarpal4', 'finger1-1')
-    of_bone = {f'finger{i}-{j}.{s}': i for i in range(1, 6) for j in (1, 2, 3)} | {f'{b}.{s}': 0 for b in palm}
-    parts = []
-    for o in bpy.data.objects:
-        if o.type != 'MESH' or o.hide_render or not o.vertex_groups.get(f'finger3-3.{s}'):
-            continue
-        if not any(m.type == 'ARMATURE' and m.object == rig for m in o.modifiers):
-            continue
-        names = {g.index: g.name for g in o.vertex_groups if g.name in rig.data.bones}
-        dg = bpy.context.evaluated_depsgraph_get()
-        ev = o.evaluated_get(dg)
-        me = ev.to_mesh(preserve_all_data_layers=True, depsgraph=dg)
-        digit = np.full(len(me.vertices), -1)
-        for v in me.vertices:
-            own = max((g for g in v.groups if g.group in names), key=lambda g: g.weight, default=None)
-            digit[v.index] = of_bone.get(names[own.group], -1) if own else -1
-        ev.to_mesh_clear()
-        parts.append((o, digit))
-
-    def surface():
-        pose._upd()
-        dg = bpy.context.evaluated_depsgraph_get()
-        by_digit = [[] for _ in range(6)]
-        for o, digit in parts:
-            ev = o.evaluated_get(dg)
-            me = ev.to_mesh()
-            co = np.empty(len(me.vertices) * 3, dtype=np.float32)
-            me.vertices.foreach_get('co', co)
-            ev.to_mesh_clear()
-            m = np.array(ev.matrix_world, dtype=np.float64)
-            co = co.astype(np.float64).reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
-            for d in range(6):
-                by_digit[d].append(co[digit == d])
-        return [np.concatenate(x) for x in by_digit]
-    return surface
 
 
 def read_tablet(rig, s, name='Tablet'):
@@ -83,7 +41,7 @@ def read_tablet(rig, s, name='Tablet'):
         pose.pb(rig, n).rotation_quaternion = (1, 0, 0, 0)
     for i, flex in READ_FLEX.items():
         for j, deg in zip((1, 2, 3), flex):
-            pose.rot_local(rig, f'finger{i}-{j}.{s}', FINGER_BEND, deg)
+            pose.rot_local(rig, f'finger{i}-{j}.{s}', pose.FINGER_BEND, deg)
     pose.thumb_in(rig, s, 0.15)
     pose._upd()
     up = Vector((0, 0, 1))
@@ -123,7 +81,7 @@ def read_tablet(rig, s, name='Tablet'):
             if i == 1:
                 pose.rot(rig, base, tuple(down), turn[i])
             else:
-                pose.rot_local(rig, base, FINGER_BEND, turn[i])
+                pose.rot_local(rig, base, pose.FINGER_BEND, turn[i])
 
     # the board comes down onto the palm with every digit out of its way; then each finger turns up to its first contact
     # and the thumb as far as it stays free. They take the skin of the palm along (about a millimetre), so the board goes
