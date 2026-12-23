@@ -50,7 +50,7 @@ export interface PoseTrack extends KeyRange {
   bonesAt(t: number): ArrayLike<number>;
 }
 
-/** The arrays are the caller's own: writing into them changes no other result. */
+/** The arrays and reports are the caller's own: writing into them changes no other result. */
 export interface TrackDeformation {
   t: number;
   /** skinned positions at t, and the correction added to them (m, 3 per vertex) */
@@ -122,7 +122,7 @@ export function trackDeformer(prepared: PreparedBody, config: DeformationConfig,
   const keyOf = (frame: number, weight: number, e: EnvelopeFrame): TrackKey => ({
     frame,
     weight,
-    ...(reports.get(e.standsFor) as Report),
+    ...structuredClone(reports.get(e.standsFor) as Report),
     envelope: { raised: e.raised, mostMm: e.most * 1000 },
   });
   let poses: string | undefined;

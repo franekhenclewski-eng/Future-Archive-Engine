@@ -165,7 +165,13 @@ describe('H1: the correction of a moving body inside a budget of the motion of t
     const d = trackDeformer(body, envelope, press),
       want = new Map([9.5, 10, 10.5].map((t) => [t, d.at(t).positions]));
     for (const array of ['correction', 'skinned', 'positions'] as const) d.at(10)[array].fill(1);
+    const [key] = d.at(10).keys,
+      report = structuredClone(key);
+    key.correctives[0].ms += 1;
+    key.correctives.pop();
+    key.outOfRange.push('written by the caller');
     for (const [t, positions] of want) expect(same(d.at(t).positions, positions), `t ${t}`).toBe(true);
+    expect(d.at(10).keys).toEqual([report]);
   }, 60_000);
 
   it('gives the same bits in any order, from a cold start and for a frame alone, and the straight line between two frames', () => {
