@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "id": "testbed-locomotion-extended",
+  "archiveNumber": 910,
+  "title": "Testbed Locomotion Extended",
+  "topic": "Technical test scene: walks over the steps of the sets, up and down",
+  "logline": "Crew members walk over steps. Not a film of the series.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "minDuration": 5,
+    "maxDuration": 45
+  },
+  "concept": {
+    "title": "Testbed Locomotion Extended",
+    "premise": "A controlled scene for walks that change their level.",
+    "hook": "A crew member walks down a flight of steps.",
+    "twist": "Two renderers, one plan of the feet.",
+    "ending": "The contacts are compared."
+  },
+  "setting": {
+    "location": "Control centre, observatory and signal laboratory (procedural)",
+    "era": "2031",
+    "description": "The steps of three sets under their work lighting, used as neutral technical ground."
+  },
+  "cast": [
+    {
+      "id": "researcher",
+      "character": "researcher-hb04",
+      "role": "Researcher"
+    },
+    {
+      "id": "operator",
+      "character": "operator-ops11",
+      "role": "Operator"
+    }
+  ],
+  "voice": {
+    "provider": "flite",
+    "voice": "slt",
+    "rate": 1,
+    "treatment": "documentary"
+  },
+  "music": {
+    "cue": "quiet-hours",
+    "seed": 9
+  },
+  "seed": 910,
+  "shots": [
+    {
+      "id": "S01",
+      "beat": "hook",
+      "duration": 4.5,
+      "description": "Steps down: the operator walks from tier C to tier B of the control centre, one print on every tread; side view of legs and steps.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Testbed Control",
+          "target": "STEPS / TEST",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [7.2, 0.7, 0.5],
+          "rotationY": 3.1416,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "walk",
+              "start": 0,
+              "path": [[7.2, 0.35, -2]]
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 28,
+        "rig": {
+          "type": "static",
+          "position": [4.6, 1.25, -1.9],
+          "target": [7.2, 0.95, -0.6]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    },
+    {
+      "id": "S02",
+      "beat": "development",
+      "duration": 4.8,
+      "description": "Steps up: the researcher walks from the floor of the control centre onto tier B; side view of legs and steps.",
+      "environment": {
+        "template": "control-center",
+        "params": {
+          "centre": "Testbed Control",
+          "target": "STEPS / TEST",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [7.2, 0, -4.7],
+          "rotationY": 0,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "walk",
+              "start": 0,
+              "path": [[7.2, 0.35, -2.3]]
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 24,
+        "rig": {
+          "type": "static",
+          "position": [4.6, 0.95, -4.9],
+          "target": [7.2, 0.7, -3.35]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "operations",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    },
+    {
+      "id": "S03",
+      "beat": "climax",
+      "duration": 4.5,
+      "description": "Steps up: the operator climbs the three steps to the telescope of the observatory; the heels hang back over the edges.",
+      "environment": {
+        "template": "observatory",
+        "params": {}
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "operator",
+          "at": [0, 0, 4],
+          "rotationY": 3.1416,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "walk",
+              "start": 0,
+              "path": [[0, 0.6, 1.62]]
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 28,
+        "rig": {
+          "type": "static",
+          "position": [2.9, 1.0, 3.9],
+          "target": [0, 0.75, 2.5]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "observing",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    },
+    {
+      "id": "S04",
+      "beat": "resolution",
+      "duration": 3.5,
+      "description": "One step down: the researcher walks off the platform of the laboratory.",
+      "environment": {
+        "template": "lab-interior",
+        "params": {
+          "station": "Steps",
+          "originYear": "2031",
+          "clock": "03:00"
+        }
+      },
+      "props": [],
+      "characters": [
+        {
+          "cast": "researcher",
+          "at": [0, 0.12, -1.5],
+          "rotationY": 0,
+          "holding": "none",
+          "expression": "neutral",
+          "actions": [
+            {
+              "clip": "walk",
+              "start": 0,
+              "path": [[0, 0, 0.6]]
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "size": "wide",
+        "lens": 28,
+        "rig": {
+          "type": "static",
+          "position": [2.6, 0.95, 1],
+          "target": [0, 0.75, -0.7]
+        },
+        "handheld": 0,
+        "roll": 0,
+        "dof": "off"
+      },
+      "lighting": {
+        "preset": "work",
+        "exposure": 1.2
+      },
+      "tracks": {},
+      "narration": [],
+      "audio": {
+        "ambience": ["lab-room-tone"],
+        "sfx": [],
+        "musicIntensity": 0.2,
+        "footsteps": true
+      },
+      "overlays": [],
+      "transitionOut": {
+        "type": "cut",
+        "duration": 0
+      },
+      "render": {
+        "backend": "threejs"
+      }
+    }
+  ]
+}
