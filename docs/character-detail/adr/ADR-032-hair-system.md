@@ -304,32 +304,55 @@ replaces the statements above about cases that do not come to rest, the jolt, th
 item comes off; those describe 1.7.0 and earlier.
 
 - **Rest (`rest: 'hold'`).** Decision: a strand none of whose points left a ball of 1 mm for 15 frames is at rest and is
-  held bit for bit until the head, a body capsule or the worn item changes, or there is wind; the pre-roll of the
-  settled start uses the same rule from its frame 60 on. Why not a tighter solve: what is left of the per-substep
-  corrections against a wall kept strands creeping (0.3 µm a frame, until one slipped out under a helmet's edge) or
-  cycling for ever, and every solver change tried in rounds R to T moved the cycle to another case. Static friction is
-  what holds real hair there. Consequence: a creep slower than 1 mm in 15 frames under a still head is not simulated.
+  held in the head frame while what drives it stays what it came to rest under: the apparent gravity in the head frame
+  within 0.1 m/s² and the body around the head within 0.25 mm (`REST`), no wind, no item going on or off. The pre-roll of
+  the settled start uses the same rule from its frame 60 on, and its report says where that was needed. Why not a tighter
+  solve: what is left of the per-substep corrections against a wall kept strands creeping (0.3 µm a frame, until one
+  slipped out under a helmet's edge) or cycling for ever, and every solver change tried in rounds R to T moved the cycle
+  to another case. Static friction is what holds real hair there. A first version of the rule compared the head bit for
+  bit, so a sway of 0.001 mm brought the cycle back. Consequences: a creep slower than 1 mm in 15 frames under a still
+  head is not simulated; the hold does not mend the solve. With the changes below the braid no longer cycles in a
+  sequence without it, but it still does in the pre-roll, and an afro in a helmet still slips by up to 4.0 mm a frame.
 - **Grooves (`grooves: 'solve'`).** Decision: a point that touches two colliders and is left off its segment length goes
-  onto the line where their two tangent planes meet. The proposed cause, too few substeps, was wrong: 3 to 8 substeps
-  give 2.95 % at 60° and 6.5 % at 75° where 2 give 2.83 %.
-- **Air (`fallSpeed`, 1 m/s).** Decision: a drag that grows with the square of the speed relative to the head. The
-  proposed way, an `ftlVelocity` per style, was not used: it slows the hair by giving corrections back as velocity, it
-  keeps an afro under a hood moving, and the whip is at 5–6 m/s, where air is what stops real hair. The value is an
-  estimate from the drag of a cylinder (`AIR_DRAG`), not a measurement.
+  onto the line where their two tangent planes meet, at the end nearer to where it was. (Taking the end with the smaller
+  error, as the first version did, let a lock jump from end to end for ever, 98 to 170 mm a frame.) Where that end is no
+  place either, the walls close in front of the point and it stays where it was before the substep, carried by the head.
+  Only a point that has no way out there either and is more than 0.5 % off its length (`GROOVE.astray`) starts elsewhere:
+  from the direction its segment has in the groom, then from 26 fixed directions (`WAYS`). Such a start is a jump; without
+  the bound, hair wedged in a hood that leaves it no room jumped for ever (170 to 195 mm a frame). The proposed cause of
+  the error, too few substeps, was wrong: 3 to 8 substeps give 2.95 % at 60° and 6.5 % at 75° where 2 give 2.83 %.
+- **Whip (`fallSpeed` 1 m/s, `pullSpeed` 2 m/s, `ftlVelocity` 0.8).** Decision: a drag that grows with the square of the
+  speed relative to the head; a rest pull that speeds a point up to 2 m/s at most, where it grew with the distance from
+  the rest without end (10 g for a lock lying 26 cm away); and dynamic follow-the-leader by default, so that the length
+  correction does not put energy in. The drag alone left peaks of 80 to 130 mm a frame. Both speeds are estimates
+  (`AIR_DRAG`, `PULL_SPEED`), not measurements. The proposed way, an `ftlVelocity` per style, is not needed: the case that
+  kept it opt-in, an afro moving on under a hood, comes to rest with the other two. While a hood goes up the velocity is
+  held back, but not what the length correction hands back: a point at rest has that too. The price is a larger single step
+  of some afros while the hood goes up (60 guides: e2e-01 13.2 → 18.4 mm, the test fixture 13.0 → 11.8; helmet, 100
+  guides, 6.2 → 8.0); long hair is unchanged. Handing it back only as the wall closes gave 12.7, 14.8 and 7.4 mm and more
+  motion after it.
 - **Release (`release: 'eased'`).** Decision: a hood that goes down and a helmet that comes off leave the way the hood
-  goes on, over `containFrames` frames from the hair as it is. The result now depends on the hair at the moment of
-  release, so the earlier rule "the result does not depend on how long the item was worn" holds only for 'restart'.
+  goes on, over `containFrames` frames from the hair as it is, and the strands go back at the same pace; where another
+  item goes on in that time, the wall is the new item's and the pace stays. The result now depends on the hair at the
+  moment of release, so the earlier rule "the result does not depend on how long the item was worn" holds only for 'restart'.
 - **Radial surfaces (collision 1.6.0).** Below its lowest grid row a radial solid fades out straight down instead of
   ending at the row: the radius jumped there by up to 158 mm (head) and 225.5 mm (torso). A container's wall still ends
   there (`'cut'`). No groom changes ([VISUAL_VALIDATION.md](../VISUAL_VALIDATION.md#close-out-hair-dynamics-180)).
   The one case of round T that only `gravityInBody: 'full'` brought to rest (long hair, rolled −30°, shoulder radius
   0.075, 'push') was this jump: it moved 4.07 mm a frame and rests with collision 1.6.0 on 1.7.0's solver.
-- **Still open.** The hood is a container and not a garment (production hair stays the catalogue cards, which wear a
-  hood as a rigid cap that hides them). After some neck motions of 40° with the shoulders still a lock leaves the
-  shoulder late and swings on past a second. The afro leaves a hood with single steps of up to 16 mm (it
-  went up with 29 mm); with 60 or 100 guides that step can be larger than the largest one going up (15.1 against
-  13.0 mm: traced to a folded strand tip that springs free at the edge of the face opening). Hair pressed against a wall is at rest
-  because it is held. The look items of the rounds above are unchanged.
+- **Presets.** With the six old values ('creep', 'leave', no air, no limit, `ftlVelocity` 0, 'restart') the solver gives
+  1.7.0's results bit for bit on the same collision version (22 sequences). Collision 1.6.0 is not a parameter, so a
+  preset gives other positions than on 1.5.1 where a one-frame jolt puts points into a head below its lowest grid row.
+- **Still open.** The hood is a container and not a garment (production hair stays the catalogue cards, which wear a hood
+  as a rigid cap that hides them): it does not follow the neck, so a head that pitches 40° in it with the shoulders still
+  pulls the hair below its collar into it, up to 297 mm in a frame (1.7.0: 282 mm). After some neck motions a single lock
+  slips off the shoulder late and goes back at 2 m/s; three of 24 motions have one in or near frame 49 and are worse in
+  that frame than 1.7.0. A lock drawn over the shoulder along itself still whips at its end, which the speed limit of the
+  pull does not reach because the segment lengths move it: e2e-02 pitched −39° has 150 mm in one frame (1.7.0: 211).
+  Hair wedged without room (a hood made from the cranium that presses into the head, pitched 90°
+  with the body in one frame) keeps moving, now and then up to 21 mm in a frame, and does not come to rest. Hair pressed against a wall is
+  at rest because it is held, not because the solver settles it.
+  The look items of the rounds above are unchanged.
 
 ## Review
 

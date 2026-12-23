@@ -95,7 +95,10 @@ provisional 22–38 mm, in `eyes.aperture` and `face.distance.eyeWidth`). The li
 small head: its width is 0.39 of the distance between the pupils, 0.38 on e2e-01 and e2e-02. The diagonal states are PARTIAL
 where the skin meets the eye in new triangles: 10 up and 26 down on e2e-01, 20 and 18 on e2e-02, 0 and 10 on e2e-03
 (the profile's sweep keeps the lid lining clear for yaw and pitch alone). No lid comes closer than 0.46 mm, and at most
-two pixels of skin (0.02 mm deep) show through the cornea.
+two pixels of skin (0.02 mm deep) show through the cornea. A sweep that also turns the eye about both axes together (a
+profile `face-eye-oral@1.5.0`: 1.4.0 with a grid of yaw 10° and 20° with pitch 7.5° and 15°) brings all twelve to PASS on
+the three heads built with it, with no new triangle and no other check changed (253 PASS, the two eye-width FAILs of
+e2e-03); it belongs to the generator's own files.
 
 ## Limitations
 

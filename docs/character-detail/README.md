@@ -11,14 +11,16 @@ criteria; H1 FAIL for the default deformation stack (this engine reads no correc
 depend on it). Engine 0.4.0 / contract 2.3.0; hair dynamics 1.8.0, collision 1.6.0, groom 1.4.2, torso 1.1.1,
 representations 1.5.0, hair pipeline 1.2.0, secondary 1.2.0, `head_export.py` 1.4.0, `detail_views.py` 1.8.0,
 `HAIR_RENDER_CALIBRATION` 1.2.0. The measurements of the Part V rounds are those of the versions they name.
-Fixed since Part V: hair at rest on a still head in every style and item measured, the segment error after a jolt, the
-whip of long hair after a head turn, the jump when a hood or helmet comes off (hair dynamics 1.8.0), the jump of a
-radial surface at its lowest row (collision 1.6.0), the diagonal gazes (`head_export.py` 1.4.0). Fixed in the Part V
-rounds: the hood-up jump (round G), the hood collar flips (round M), the collar exit inside the container (rounds Q and
-Q2), the hood's wall below the head (round S); with the opt-in face profiles, e2e-01's red band nasal of the iris and
-the lash specks. Open: L0 child motion during the hood-up transition, the late swing after some neck motions, the hood
-is a container and not a garment, the afro L3 shape and card look, the side-view recess nasal of the iris (shallower,
-not closed), the lookUp lash-root line, e2e-03's eye width. Register: [CARRYOVER.md](CARRYOVER.md).
+Fixed since Part V: hair at rest on a still and on a nearly still head in every style and item measured, the segment
+error after a jolt, the whip of long hair after a head turn, the jump when a hood or helmet comes off (hair dynamics
+1.8.0), the jump of a radial surface at its lowest row (collision 1.6.0), the missing diagonal gazes (`head_export.py`
+1.4.0 poses them, and they are checked). Fixed in the Part V rounds: the hood-up jump (round G), the hood collar flips
+(round M), the collar exit inside the container (rounds Q and Q2), the hood's wall below the head (round S); with the
+opt-in face profiles, e2e-01's red band nasal of the iris and the lash specks. Open: L0 child motion during the hood-up
+transition, single locks that slip off the shoulder late after some neck motions, the hood is a rigid container and not
+a garment (it does not follow the neck), no person has judged the animated hair, the afro L3 shape and card look, the
+side-view recess nasal of the iris (shallower, not closed), the lookUp lash-root line, 10 of the 12 diagonal gazes of
+the three e2e heads (PARTIAL with `face-eye-oral@1.4.0`), e2e-03's eye width. Register: [CARRYOVER.md](CARRYOVER.md).
 
 - [CARRYOVER.md](CARRYOVER.md): what Parts I–IV left open, the class of each item, what Part V did with it, and
   what Part V found outside its own code.

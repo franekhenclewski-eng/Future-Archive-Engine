@@ -1000,60 +1000,98 @@ hood is a collision container from the head surface, not a garment's inner surfa
 
 ### Close-out: hair dynamics 1.8.0
 
-Dynamics 1.8.0, collision 1.6.0 and groom 1.4.2 against 1.7.0 / 1.5.1 / 1.4.1 (commit 112647e), e2e-01 head export or the
-test fixture. Session scripts, not committed; the committed tests named here reproduce what they assert.
+Dynamics 1.8.0, collision 1.6.0 and groom 1.4.2 against 1.7.0 / 1.5.1 / 1.4.1 (commit 112647e), the head exports of
+the e2e characters or the test fixture. Session scripts, not committed; the committed tests named here reproduce what
+they assert.
 
 **At rest on a still head** (largest move of any guide point per frame from frame 1; the matrix of
-[CHARACTER_CARRYOVER.md](../production/CHARACTER_CARRYOVER.md) section 4, run again with 1.8.0): 0 in all 28 cases (braid and afro; no item, helmet and
-hood; 100 and 400 guides; the e2e-01 exports and the test fixture, the fixture's hood also pitched −10°), and every
-pre-roll converges, after 1 to 112 frames. With 1.7.0 seven of them moved up to 4.0 mm a frame. Also 0: long and short
-hair at 400 guides in the CLI's e2e-01 hood; long hair, a ponytail and a braid in the fixture's hood pitched −30° … −20°
-or rolled 30°.
+[CHARACTER_CARRYOVER.md](../production/CHARACTER_CARRYOVER.md) section 4): 0 in all 28 cases (braid and afro; no item,
+helmet and hood; 100 and 400 guides; the e2e-01 exports and the test fixture, the fixture's hood also pitched −10°),
+and every pre-roll converges, after 1 to 95 frames. With 1.7.0 seven of them moved up to 4.0 mm a frame. In eight cases
+(the braid in the hood at 400 guides, on e2e-01 also at 100; the afro in the e2e-01 helmet and hood) the pre-roll ends
+after 61 to 95 frames by the hold, not by the solve.
 
-**Jolts** (long hair, one frame of the given pitch and 10 cm, worst segment length error, percent; 100 guides, test fixture):
+The hold compares what drives the hair with what it came to rest under, with a tolerance (`REST`: 0.1 m/s² of apparent
+gravity in the head frame, 0.25 mm of the body around it). A head that sways by 0.001 mm or 0.2 mm (one cycle in 2 s)
+wakes nothing: 0 in every frame for the braid in the fixture's hood (400 guides, pitched −10°), the afro in the e2e-01
+hood (100 guides) and the afro in the e2e-01-helmet helmet (100 and 400 guides) (1.7.0: up to 0.97 mm, 3.7 mm and 4.0
+mm a frame). Under a head that moves more than the tolerance every strand is stepped again. Under a nod of ±1° in 2 s
+the braid follows the head, at most 0.2 mm a frame in the head frame (1.7.0: it goes round its cycle of 3 frames, 0.97
+mm). The afro in the e2e-01-helmet helmet (100 guides) then lets single strands slip, one at a time, by 1 to 4 mm a
+frame for 2 to 6 frames, 14 of them in 5 s; with 1.7.0, whose pre-roll had run its full 600 frames, one such slip (4.0
+mm) and four below 0.5 mm. The median strand moves the same (1.0 and 0.8 mm in all).
 
-| | 30° | 45° | 60° | 75° | 90° | −60° |
-| --- | --- | --- | --- | --- | --- | --- |
-| no item, 1.7.0 → 1.8.0 | 0.001 → 0 | 0.586 → 0 | 2.832 → 0.013 | 0.031 → 0.006 | 0.095 → 0 | 0.001 → 0 |
-| surface hood | 1.337 → 0.078 | 0.586 → 0 | 2.663 → 0.013 | 0.001 → 0.006 | 0.088 → 0 | 0 → 0 |
-| hood from the cranium (tighter than the head) | 32.8 → 0.090 | 45.0 → 0.099 | 6.36 → 0.088 | 47.1 → 0.193 | 74.0 → 0.192 | 3.66 → 0.078 |
+**Jolts** (long hair, one frame of the given turn and 10 cm; worst segment length error over 40 frames, percent). 14
+turns: pitch 30°, 60°, 75°, 90°, −60°; roll (about the head's y axis at rest) 45°, 60°, −30°, −45°, −60°; yaw 45°, 90°,
+−45°, −60°. The fixture's hair is grown against the shoulders or without them, so that more of it has to find a place
+on them; the hood from the cranium presses into the head, and the CLI does not build it.
 
-The grooves alone, without the drag of the air (`fallSpeed: null`), leave at most 0.084 % (surface hood) and 1.742 %
-(cranium hood). At 400 guides
-(same order): no item and the surface hood (the larger of the two) 0.262, 4.629, 0.246, 3.205, 3.412 and 1.354 → at most 0.045; the cranium hood
-86.6, 33.2, 63.4, 110.7, 78.6 and 33.5 → 0.54, 0.63, 0.71, **1.36**, 0.73 and 0.06: above 1 % at 75°, in a hood that
-presses into the head and that the CLI does not build. Nine frames after the 90° jolt long hair still moves 84 mm a frame
-at 400 guides in the surface hood (1.7.0: 12 mm); after the other angles at most 6.1 mm.
+| | no item | surface hood | hood from the cranium |
+| --- | --- | --- | --- |
+| fixture, 100 guides, 1.7.0 (9 turns) → 1.8.0 | 2.83 → 0.021 | 2.66 → 0.021 | 80.2 → 0.39 |
+| fixture grown without the shoulders, 100 guides | 67.4 → 0.057 | 22.0 → 0.099 | 128.5 → 0.50 |
+| e2e-01, 100 guides | 0.72 → 0.029 | 34.8 → 0.003 | |
+| fixture, 400 guides, 1.8.0 (8 turns) | 0.067 | 0.067 | 0.50 |
+| fixture grown without the shoulders, 400 guides (7 turns) | 0.091 | 0.091 | 0.50 |
+| e2e-01, 400 guides (7 turns) | 0.073 | 0.073 | |
 
-**After a neck motion with the shoulders still** (e2e-01 long, 400 guides, 15 frames of motion from frame 10; mm a frame):
+Every value is under 1 %. (The first version of the close-out left 1.36 % in the cranium hood at 400 guides and 2.25 %
+after a roll of −60°.) Thirty frames after the jolt a lock can still slip off a shoulder, up to 74 mm in a frame
+(fixture without the shoulders in the groom, pitched 45°; 1.7.0: up to 160 mm); followed for 120 frames, two such cases
+came to rest. In the cranium hood, which leaves the hair no room, it does not quite come to rest (up to 54 mm in the
+last frame).
 
-| | f26–35 | f36–49 | f40–49 | f45–49 | f49 | f89 |
-| --- | --- | --- | --- | --- | --- | --- |
-| yaw 70° (`head-turn`), 1.7.0 | 164.5 | 100.8 | 29.4 | 13.9 | 7.4 | |
-| yaw 70°, 1.8.0 | 109.7 | 83.1 | 10.3 | 5.6 | 1.7 | 0 |
-| pitch +40° | 30.6 | 48.4 | 11.1 | 2.9 | 1.9 | 0 |
-| pitch −40° | 126.7 | 131.7 | 99.4 | 71.4 | 12.7 | 0.11 |
-| roll +40° | 64.5 | 81.9 | 81.9 | 65.6 | 15.3 | 1.16 |
-| roll −40° | 47.9 | 83.3 | 83.3 | 83.3 | 34.3 | 0.59 |
+**After a neck motion with the shoulders still** (long hair, 400 guides, 15 frames of motion from frame 10; head export
+e2e-01 / e2e-02 / e2e-03). In each cell, 1.7.0 → 1.8.0: the largest move a frame in frames 26–49, in frame 49, in
+frames 60–69 (mm), and the frame from which no point moves 0.5 mm. The roll is about the world's y axis or about the
+head's own, which the rest pose tips forward; the two differ enough that a figure of one says nothing about the other.
 
-The peaks that remain are single locks that leave the shoulder and fall: 83 mm a frame is 2.5 m/s, what a tip reaches
-after a free fall of 32 cm. Rolled −40° such a lock leaves later than with 1.7.0, so frame 49 is worse there (12.2 mm).
+| | e2e-01 | e2e-02 | e2e-03 |
+| --- | --- | --- | --- |
+| yaw 70° (`head-turn`) | 164, 7.4, 1.4, f67 → 68, 2.0, 0.4, f58 | 158, 11, 1.1, f65 → 69, 4.5, 0.4, f60 | 161, 50, 108, f99 → 71, 6.7, 66, f83 |
+| pitch +40° | 84, 4.4, 0.9, f62 → 63, 1.6, 0.4, f58 | 6.9, 0.2, 0.1, f43 → 6.5, 0.5, 0.2, f49 | 6.6, 0.1, 0.1, f43 → 6.2, 0.1, 0.0, f40 |
+| pitch −40° | 231, 58, 8.0, f82 → 76, 65, 2.0, f67 | 196, 36, 10, f91 → 98, 61, 1.1, f64 | 214, 99, 98, f130 → 82, 63, 9.5, f75 |
+| pitch −35° | 226, 127, 62, f86 → 72, 66, 65, f79 | 182, 102, 38, f84 → 76, 68, 2.9, f72 | 223, 124, 62, f89 → 14, 0.4, 0.3, f44 |
+| roll +40°, world axis | 95, 24, 19, f100 → 58, 13, 3.0, f68 | 54, 26, 16, f99 → 15, 0.3, 0.1, f47 | 54, 4.4, 1.7, f69 → 12, 0.7, 0.0, f50 |
+| roll −40°, world axis | 63, 21, 16, f97 → 15, 0.3, 0.0, f45 | 34, 12, 7.0, f91 → 12, 0.3, 0.2, f45 | 34, 4.2, 1.9, f73 → 12, 0.3, 0.1, f44 |
+| roll +40°, head axis | 120, 30, 5.7, f84 → 67, 67, 0.7, f62 | 50, 26, 14, f94 → 14, 0.3, 0.1, f47 | 195, 28, 25, f89 → 57, 7.9, 0.2, f58 |
+| roll −40°, head axis | 104, 12, 26, f87 → 14, 8.2, 7.3, f68 | 31, 9.1, 5.2, f91 → 12, 0.3, 0.2, f45 | 80, 5.9, 1.3, f70 → 13, 0.1, 0.0, f40 |
 
-**Hood up at frame 10, down at frame 40** (e2e-01, 400 guides; largest guide step, mm a frame):
+Over the 24 motions the largest move after the head has stopped falls from 231 to 98 mm a frame (mean of the maxima of
+frames 26–35: 106 to 36 mm) and is smaller in every one of them; the hair rests from frame 57 on average instead of 83,
+from frame 83 at the latest (1.7.0: one motion still moves in frame 130). What is left is single locks: they lie on the
+shoulder, held by friction, slip off it late and go back at the speed of the limit (2 m/s, 67 mm a frame). Where such a
+lock slips in or near frame 49, that one frame is worse than with 1.7.0: e2e-01 pitched −40° and rolled +40° about the
+head's axis, e2e-02 pitched −40°. e2e-02 pitched +40°, which hardly moves, rests six frames later. The limit is one of
+the pull and not of the hair: a lock drawn over the shoulder along itself unrolls at its end faster. The 24 motions
+have none (at most 98 mm), but a finer sweep of e2e-02 (pitched −36°, −37°, −39°, −41° and −42°) has 150 mm in one
+frame at −39° (1.7.0: 211); the other four stay under 84 (180 to 212).
+
+**Hood up at frame 10, down at frame 40** (e2e-01; largest guide step, mm a frame):
 
 | | going up | release frame | going down, largest | f59 |
 | --- | --- | --- | --- | --- |
-| long, 1.7.0 | 4.1 | 52.7 | 52.7 | 0.6 |
-| long, 1.8.0 | 4.1 | 0.3 | 3.3 (f45) | 0.05 |
-| afro, 1.7.0 | 29.1 | 36.2 | 36.2 | 0 |
-| afro, 1.8.0 | 29.1 | 2.4 | 16.0 (f43) | 0.003 |
+| long, 400 guides, 1.7.0 | 4.1 | 52.7 | 52.7 | 0.6 |
+| long, 400 guides, 1.8.0 | 4.3 | 0.2 | 1.4 (f47) | 0.05 |
+| afro, 400 guides, 1.7.0 | 29.1 | 36.2 | 36.2 | 0 |
+| afro, 400 guides, 1.8.0 | 29.1 | 0.5 | 4.1 (f47) | 0.001 |
+| afro, 100 guides, 1.8.0 | 11.5 | 0.5 | 4.0 (f47) | 0.001 |
+| afro, 60 guides, 1.8.0 (test fixture: 11.8, 0.5, 3.9) | 18.4 | 0.5 | 4.0 (f47) | 0.001 |
+| afro, helmet of e2e-01-helmet, 100 guides, 1.8.0 | 8.0 | 0.6 | 4.8 (f48) | 0.001 |
 
-The children (100 guides × 8) go down with at most 8.9 mm (long) and 14.9 mm (afro) a frame, less than up (10.5 and
-15.5 mm); with 1.7.0 they jumped 29.7 and 35.9 mm. With fewer guides three afro cases go down
-with slightly more than up: the e2e-01 hood 12.8 mm (up 11.4) and the helmet 6.8 mm (up 6.2) at 100 guides, the fixture
-hood 15.1 mm (up 13.0) at 60. That step is the folded tip of one strand that springs free at the edge of the face opening
-(frame 43: 5 of the 1920 guide points over 5 mm, the tip 26 mm from its rest before and 11 mm after); a release two or
-three times as long only moves it (13.9 and 11.6 mm).
+Every case goes down with less than it went up. Going up, some afros take a larger single step than with 1.7.0 (60
+guides 13.2 → 18.4 mm on e2e-01, 13.0 → 11.8 on the fixture; helmet 6.2 → 8.0; ADR-032 has the reason). (The first
+version of the release let an afro go with one step of 12.8 to 16.0 mm at the edge of the face opening, more than up
+with 60 and 100 guides.)
+
+The children (100 guides × 8) go down with at most 7.7 mm (long) and 10.9 mm (afro) a frame, less than up (10.6 and
+14.9 mm); with 1.7.0 they jumped 29.7 and 35.9 mm. They still move more than their guides.
+
+**One item for another** (e2e-01-helmet head, afro, 60 guides, still head, the change in frame 20): 0.5 to 0.6 mm in
+the frame of the change; after it at most 5.1 mm a frame from the hood to the helmet and 12.5 mm from the helmet to the
+hood, 5.7 and 17.7 mm where the second item comes 5 frames later. The second item going on by itself moves more (helmet
+7.2, hood 18.4 mm). The first version of the release let the hair spring out between the two walls, 20 to 31 mm in one
+frame. Long hair: at most 2.4 mm.
 
 **Collision 1.6.0 and groom 1.4.2.** The seven styles on the five e2e head exports, and with the fixture torso, are
 bit-identical with collision 1.5.1 and 1.6.0. The largest step of `radialRadius` across the lowest grid row is below
@@ -1070,12 +1108,15 @@ lies on them as in the simulation.
   drawn over the figure's right shoulder into one lock that hangs on the chest. At frame 29 that lock is frayed in both
   rows; with 1.7.0 it is torn into pieces and runs out of the picture, with 1.8.0 it is shorter and ends beside the ring
   of the print. With 1.7.0 it hangs lower at frame 36, is shortest at frame 40 and a little longer again at frame 49; with
-  1.8.0 frames 36, 40 and 49 look the same. Between frames 40 and 49 the two rows change equally little (155 pixels of
-  102 400 by more than 24 levels, in both), and from the back the rows can hardly be told apart.
+  1.8.0 it hangs slightly lower at frame 36 than at 40, and frames 40 and 49 look the same. Between frames 36 and 49, 607
+  pixels of 102 400 change by more than 24 levels with 1.7.0 and 413 with 1.8.0; between frames 40 and 49 the two rows
+  change equally little (155 and 185), and from the back they can hardly be told apart.
 - *Hood* (frames 14, 39, then the release at frame 40, 41, 43, 46, 59, from behind). With 1.7.0 the picture changes at once at
   frame 40: the strand pattern at the crown is gone, the sheen moves, and strands splay at the shoulder, and it comes back
-  by frame 46. With 1.8.0 frames 39, 40 and 41 look the same (42 and 53 pixels change by more than 24 levels from frame to
-  frame, 721 and 654 with 1.7.0), and no later frame shows a step. The hood itself is a container and is not drawn.
+  by frame 46. With 1.8.0 frames 39, 40 and 41 look the same (57 and 129 pixels change by more than 24 levels from frame to
+  frame, 721 and 654 with 1.7.0); the hair then loosens over frames 43 to 59 without a visible step. At
+  frame 59 it is not back exactly where it was before the hood: 305 pixels differ from frame 14 (75 with 1.7.0). The hood
+  itself is a container and is not drawn.
 - *Not right in either row:* the turned hair ends in a pointed, horn-like lock on the shoulder instead of spreading; one
   pair of thin strands hangs alone across the chest; the hair in front of the neck is thin enough to show the skin; the hair
   reads as a smooth cap with a bright strip of light at the parting. Single frames at 320 px were looked at, not a film; no
