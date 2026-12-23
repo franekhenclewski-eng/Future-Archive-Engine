@@ -34,8 +34,9 @@ const specs = committed.filter((spec) => locomotionModeFor(spec.id) === 'plan');
 /** Two suits closer than this look as if they touch (m). */
 const APART = 0.05;
 /**
- * Two approved shots are staged closer: the second operator holds his tablet beside the elbow of the first, as in the
- * finished films (12 mm at 0.3 s, then 19 to 25 mm; with locomotion 2 it is 12 mm, then 23 to 37 mm). They never touch.
+ * Two shots of the protected films are staged closer: the second operator holds his tablet beside the elbow of the first,
+ * as with the earlier locomotion (12 mm at 0.3 s, then 19 to 25 mm; with locomotion 2 it is 12 mm, then 23 to 37 mm).
+ * They never touch.
  */
 const STAGED = new Map(['archive-002-the-unsent-reply S03', 'archive-003-the-third-signature S03'].map((shot) => [shot, 0.003]));
 
