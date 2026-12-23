@@ -14,6 +14,7 @@ import type { BuildContext } from '../context.js';
 import { clamp, fbm1 } from '../../../../core/math.js';
 import { bbox, levelFloor, mesh, tube, worldPlane, type FloorPatch } from '../geometry.js';
 import { lightCone, setConeOpacity } from '../atmosphere.js';
+import { flightLength, flightSteps, STRINGER, type Flight } from '../../library/stairs.js';
 
 export type Wall = 'n' | 's' | 'e' | 'w';
 export interface Opening {
@@ -279,18 +280,17 @@ export function railing(ctx: BuildContext, mat: THREE.Material, points: Array<[n
   return g;
 }
 
-/** Straight stair flight (steps + stringers) from a base point along a heading. */
-export function stairs(ctx: BuildContext, mat: THREE.Material, base: [number, number, number], heading: number, rise: number, width = 1.0) {
-  const steps = Math.round(rise / 0.18);
+/** Straight stair flight (steps + stringers) from its base up: the treads of library/stairs.ts, which feet stand on. */
+export function stairs(ctx: BuildContext, mat: THREE.Material, { base, heading, rise, width, run }: Flight) {
   const g = new THREE.Group();
   g.position.set(...base);
   g.rotation.y = heading;
-  const run = 0.27;
-  for (let i = 0; i < steps; i++) g.add(bbox(width, 0.04, run + 0.02, mat, [0, (i + 1) * (rise / steps) - 0.02, (i + 0.5) * run], 0.005));
-  const len = Math.hypot(steps * run, rise);
+  for (const s of flightSteps(rise, run)) g.add(bbox(width, 0.04, s.to - s.from, mat, [0, s.y - 0.02, (s.from + s.to) / 2], 0.005));
+  const ahead = flightLength(rise, run);
+  const len = Math.hypot(ahead, rise);
   for (const s of [-1, 1]) {
-    const str = bbox(0.03, 0.22, len, mat, [(s * width) / 2, rise / 2, (steps * run) / 2], 0.004);
-    str.rotation.x = -Math.atan2(rise, steps * run);
+    const str = bbox(STRINGER, 0.22, len, mat, [(s * width) / 2, rise / 2, ahead / 2], 0.004);
+    str.rotation.x = -Math.atan2(rise, ahead);
     g.add(str);
   }
   ctx.shadows(g);

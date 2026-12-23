@@ -8,7 +8,8 @@
  *           there cannot be measured. Omitted = unbounded
  *   levels  raised surfaces at their own height; where several overlap the highest wins (a tier on a tier), and of two
  *           at one height the later; a surface at y = 0 has a name and no height (the corridor's grating)
- *   stairs  footprints where any height between `from` and `to` is a step (a walk changes level here)
+ *   stairs  flights of steps: every tread is a level of its own, at its exact height (stairs.ts, the same table the
+ *           builders draw), and a walk changes level over them (character/gait/flight.ts)
  *
  * The heights are those the pictures show, because the foot-contact limits are millimetres (docs/FOOT_CONTACT.md): the
  * values are the builders' own (cited per set), and tests/floor-parity.test.ts casts rays on every built set and
@@ -22,6 +23,8 @@
  *            (src/engines/story/furniture.ts) and the story generator puts nobody there. Walls, doors in them, and what
  *            is placed by the film's seed (the antennas) or at its props are not here
  */
+import { flightLength, stairTreads, type Flight } from './stairs.js';
+
 export type Shape =
   | { box: [x0: number, z0: number, x1: number, z1: number] }
   | { disc: [cx: number, cz: number, r: number] }
@@ -37,9 +40,8 @@ export interface Level {
 
 export interface Stairs {
   name: string;
-  from: number;
-  to: number;
-  shape: Shape;
+  /** from the lowest up */
+  treads: Array<{ y: number; shape: Shape }>;
 }
 
 export interface SetObject {
@@ -74,6 +76,22 @@ export const CONTROL_TIERS: Array<{ z: number; y: number }> = [
 /** a tier platform starts this far in front of its desk row (control.ts) */
 export const CONTROL_TIER_LEAD = 1.4;
 
+/** The aisles beside the desk rows (x of their middle), and the width of the steps in them. */
+export const CONTROL_AISLES = [-7.2, 7.2];
+const AISLE_STEPS = 0.9;
+/** The steps in both aisles up to the tier `i` of CONTROL_TIERS: the last tread ends at the edge of the tier (control.ts draws these). */
+export const controlSteps = (i: number): Flight[] => {
+  const [below, { z, y }] = [CONTROL_TIERS[i - 1], CONTROL_TIERS[i]];
+  const rise = y - below.y;
+  return CONTROL_AISLES.map((x) => ({ base: [x, below.y, z - CONTROL_TIER_LEAD - flightLength(rise)], heading: 0, rise, width: AISLE_STEPS }));
+};
+/** The metal edge along the front of a tier, [x from, x to]: it is open where the steps arrive, or everyone would trip over it. */
+export const CONTROL_EDGES: Array<[number, number]> = [
+  [-8, CONTROL_AISLES[0] - AISLE_STEPS / 2],
+  [CONTROL_AISLES[0] + AISLE_STEPS / 2, CONTROL_AISLES[1] - AISLE_STEPS / 2],
+  [CONTROL_AISLES[1] + AISLE_STEPS / 2, 8],
+];
+
 const controlFloor = (): SetFloor => {
   const tiers = CONTROL_TIERS.slice(1);
   const top = tiers[tiers.length - 1].y;
@@ -83,13 +101,13 @@ const controlFloor = (): SetFloor => {
     levels: [
       ...tiers.map(({ z, y }, i) => ({ name: `tier ${'BC'[i]}`, y, shape: { box: [-8, z - CONTROL_TIER_LEAD, 8, 6] } as Shape })),
       // the metal edge along the front of each tier: 6 cm deep, 2 cm above it
-      ...tiers.map(({ z, y }, i) => ({ name: `edge of tier ${'BC'[i]}`, y: y + 0.02, shape: { box: [-8, z - CONTROL_TIER_LEAD, 8, z - CONTROL_TIER_LEAD + 0.06] } as Shape })),
+      ...tiers.flatMap(({ z, y }, i) =>
+        CONTROL_EDGES.map(([x0, x1]) => ({ name: `edge of tier ${'BC'[i]}`, y: y + 0.02, shape: { box: [x0, z - CONTROL_TIER_LEAD, x1, z - CONTROL_TIER_LEAD + 0.06] } as Shape })),
+      ),
       { name: 'entrance landing', y: top, shape: { box: [1.2, 6, 2.8, 10] } },
     ],
-    // steps at both aisles (x = ±7.2, 0.9 wide), two risers in front of each tier edge
-    stairs: tiers.flatMap(({ z, y }) =>
-      [-7.2, 7.2].map((x) => ({ name: `steps to +${y}`, from: y - 0.35, to: y, shape: { box: [x - 0.45, z - CONTROL_TIER_LEAD - 0.6, x + 0.45, z - CONTROL_TIER_LEAD] } as Shape })),
-    ),
+    // steps in both aisles, two risers in front of each tier edge
+    stairs: tiers.flatMap(({ y }, i) => controlSteps(i + 1).map((f) => ({ name: `steps to +${y}`, treads: stairTreads(f) }))),
     objects: [
       ...CONTROL_TIERS.flatMap(({ z }) => [-4.4, 0, 4.4].flatMap((x) => [...desk(x, z, 3.2), stool(x - 0.8, z + 0.85), stool(x + 0.8, z + 0.85)])),
       ...tiers.map(({ z }) => box('railing', -6.63, z - CONTROL_TIER_LEAD + 0.055, 6.63, z - CONTROL_TIER_LEAD + 0.105)),
@@ -97,6 +115,17 @@ const controlFloor = (): SetFloor => {
     ],
   };
 };
+
+/**
+ * The steps up to the observing platform (observatory.ts draws these): solid blocks from the floor up, south of it. Each is
+ * 0.3 m deep in front of the next; the last one is level with the platform and fills in its round edge.
+ */
+export const OBSERVATORY_STEPS: Array<{ y: number; z: [number, number] }> = [
+  { y: 0.2, z: [2.5, 2.8] },
+  { y: 0.4, z: [2.2, 2.5] },
+  { y: 0.6, z: [1.9, 2.2] },
+];
+export const OBSERVATORY_STEP_WIDTH = 1;
 
 /** observatory.ts: 20 straight lengths of railing on the platform, from 0.5 rad beside the steps around to the other side */
 function observatoryRailing(): SetObject[] {
@@ -107,6 +136,9 @@ function observatoryRailing(): SetObject[] {
     return turned('railing', r * Math.sin(mid), r * Math.cos(mid), 4.2 * Math.sin(step / 2), 0.05, mid);
   });
 }
+/** platform.ts: the walkway along the front of the laboratory module's upper level, and the stairs up to its front edge */
+export const RIG_WALKWAY = { x: [-11.15, -0.85] as [number, number], z: [-7.95, -6.95] as [number, number], y: 3.17 };
+export const RIG_STAIRS: Flight = { base: [-1.4, 0, RIG_WALKWAY.z[1] + flightLength(RIG_WALKWAY.y)], heading: Math.PI, rise: RIG_WALKWAY.y, width: 0.9 };
 /** exterior.ts module(): six stilts under each module of the station */
 function stilts(cx: number, cz: number, w: number, d: number, turn: number): SetObject[] {
   return [0.4 - w / 2, 0, w / 2 - 0.4].flatMap((x) =>
@@ -184,7 +216,7 @@ export const FLOORS: Record<string, SetFloor> = {
   observatory: {
     area: [{ ring: [0, 0, 1.2, 6.99] }],
     levels: [{ name: 'observing platform', y: 0.6, shape: { ring: [0, 0, 1.2, 2.195] } }],
-    stairs: [{ name: 'platform steps', from: 0, to: 0.6, shape: { box: [-0.5, 1.85, 0.5, 2.75] } }],
+    stairs: [{ name: 'platform steps', treads: OBSERVATORY_STEPS.map(({ y, z: [z0, z1] }) => ({ y, shape: { box: [-OBSERVATORY_STEP_WIDTH / 2, z0, OBSERVATORY_STEP_WIDTH / 2, z1] } })) }],
     objects: [
       ...desk(-4.4, 4.4, 2.8, -Math.PI / 4),
       stool(-3.75, 3.75),
@@ -196,11 +228,14 @@ export const FLOORS: Record<string, SetFloor> = {
   },
   // platform.ts: main deck y = 0, x ∈ [-12,12], z ∈ [-14,10], its painted lines flush; open sea 16 m below. The film of rain
   // water 4 mm over the deck is transparent and no surface to stand on: a sole goes through it
+  // The stairs along the module's east end lead up to the walkway of its upper level. Of the walkway only the place where
+  // they arrive is floor here: the rest of it is a roof over the deck in front of the module's door
   'research-platform': {
     area: [{ box: [-12, -14, 12, 10] }],
+    levels: [{ name: 'upper walkway', y: RIG_WALKWAY.y, shape: { box: [RIG_STAIRS.base[0] - RIG_STAIRS.width / 2, RIG_WALKWAY.z[0], RIG_WALKWAY.x[1], RIG_WALKWAY.z[1]] } }],
+    stairs: [{ name: 'stairs of the module', treads: stairTreads(RIG_STAIRS) }],
     objects: [
       box('laboratory module', -11, -14, -1, -7.88),
-      box('stairs of the module', -1.87, -8, -0.91, -7.76),
       disc('crane', 8, -9, 1),
       box('probe cradle', -0.6, 7, 0.6, 8.2),
       ...[-1.8, 1.8].map((x) => box('A-frame', x - 0.13, 8.72, x + 0.13, 9.1)),
@@ -267,8 +302,10 @@ export interface FloorHere {
   y: number | null;
   /** name of the raised level, or 'floor' */
   surface: string;
-  /** heights accepted here: [y, y] on a level, the step range on stairs */
+  /** heights accepted here: [y, y] on a level and on a tread */
   range: [number, number] | null;
+  /** on a tread: from the foot of its flight to the top (a walk of legacy locomotion climbs them in a straight line) */
+  flight?: [number, number];
 }
 
 /** The floor under (x, z) in set `envId`. */
@@ -278,15 +315,14 @@ export function floorAt(envId: string, x: number, z: number): FloorHere {
   let y = 0;
   let surface = 'floor';
   for (const l of f.levels ?? []) if (l.y >= y && inShape(l.shape, x, z)) ((y = l.y), (surface = l.name));
-  let lo = y;
-  let hi = y;
-  for (const s of f.stairs ?? [])
-    if (inShape(s.shape, x, z)) {
-      lo = Math.min(lo, s.from);
-      hi = Math.max(hi, s.to);
-      surface = s.name;
-    }
-  return { y, surface, range: [lo, hi] };
+  let flight: [number, number] | undefined;
+  for (const { name, treads } of f.stairs ?? [])
+    treads.forEach((tread, i) => {
+      if (tread.y < y || !inShape(tread.shape, x, z)) return;
+      ((y = tread.y), (surface = `${name}, tread ${i + 1}`));
+      flight = [treads[0].y - (treads.length > 1 ? treads[1].y - treads[0].y : treads[0].y), treads[treads.length - 1].y];
+    });
+  return { y, surface, range: [y, y], ...(flight ? { flight } : {}) };
 }
 
 /** What stands on the floor of set `envId` at (x, z); null: there is room for a shoe. */

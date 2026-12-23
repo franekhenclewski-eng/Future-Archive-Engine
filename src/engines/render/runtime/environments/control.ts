@@ -17,7 +17,7 @@ import { particleField } from '../atmosphere.js';
 import { ceilingRig, doorway, practicalLamp, railing, room, stairs, wallPoint } from '../kit/architecture.js';
 import { controlDesk, drawMonitors, ledField, monitor, monitorWall, place, serverRack, sign, stool, toWorld, type MonitorHandle } from '../kit/equipment.js';
 import { createScreen } from '../screens.js';
-import { CONTROL_TIERS, CONTROL_TIER_LEAD } from '../../library/floors.js';
+import { CONTROL_EDGES, CONTROL_TIERS, CONTROL_TIER_LEAD, controlSteps } from '../../library/floors.js';
 
 const X: [number, number] = [-8, 8];
 const Z: [number, number] = [-10, 6];
@@ -72,10 +72,11 @@ export function buildControlCenter(ctx: BuildContext) {
     const plat = mesh(new THREE.BoxGeometry(16, y, depth), tierMat, [0, y / 2, z0 + depth / 2]);
     plat.receiveShadow = true;
     scene.add(plat);
-    scene.add(bbox(16, 0.04, 0.06, edgeMat, [0, y, z0 + 0.03], 0.004));
+    // (the sets of the pinned films, ctx.pinnedSet, have the edge across the aisles too, and steps 27 cm deep that end 5 cm in front of it)
+    for (const [x0, x1] of ctx.pinnedSet ? [[-8, 8]] : CONTROL_EDGES) scene.add(bbox(x1 - x0, 0.04, 0.06, edgeMat, [(x0 + x1) / 2, y, z0 + 0.03], 0.004));
     scene.add(mesh(new THREE.BoxGeometry(16, 0.015, 0.01), stripMat, [0, y - 0.06, z0 - 0.002]));
     // steps at both aisles
-    for (const sx of [-7.2, 7.2]) stairs(ctx, edgeMat, [sx, y - 0.35, z0 - 0.6], 0, 0.35, 0.9);
+    for (const f of controlSteps(i)) stairs(ctx, edgeMat, ctx.pinnedSet ? { ...f, run: 0.27 } : f);
     railing(
       ctx,
       M.plain('ctlRailing', { color: '#2b2f33', roughness: 0.35, metalness: 0.7 }),

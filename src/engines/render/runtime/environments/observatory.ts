@@ -16,6 +16,7 @@ import { glowSprite, lightCone, particleField, setConeOpacity } from '../atmosph
 import { doorway, practicalLamp, railing } from '../kit/architecture.js';
 import { controlDesk, drawMonitors, gasCylinders, place, serverRack, sign, stool, telescope, toolCart, toWorld, ledField } from '../kit/equipment.js';
 import { skyDome } from '../kit/sky.js';
+import { OBSERVATORY_STEPS, OBSERVATORY_STEP_WIDTH } from '../../library/floors.js';
 
 const R = 7;
 const WALL = 3.2;
@@ -158,7 +159,9 @@ export function buildObservatory(ctx: BuildContext) {
   }
   railing(ctx, M.plain('obsRailing', { color: '#3b3f42', roughness: 0.4, metalness: 0.6 }), railPts, 0.95);
   const stepsMat = M.plain('platTop', { color: '#2c2f32', roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide });
-  for (let i = 0; i < 3; i++) scene.add(ctx.shadows(bbox(1.0, 0.2, 0.3, stepsMat, [0, 0.1 + i * 0.2, 2.6 - i * 0.3], 0.01)));
+  // (the set of the pinned films has them 5 cm further in, the middle tread under the edge of the platform)
+  const pinnedBy = ctx.pinnedSet ? 0.05 : 0;
+  for (const { y, z } of OBSERVATORY_STEPS) scene.add(ctx.shadows(bbox(OBSERVATORY_STEP_WIDTH, 0.2, z[1] - z[0], stepsMat, [0, y - 0.1, (z[0] + z[1]) / 2 - pinnedBy], 0.01)));
 
   const desk = controlDesk(ctx, 2.8, ['starcam', 'telemetry', 'terminal'], text, { rand });
   const deskPos: [number, number, number] = [-4.4, 0, 4.4];

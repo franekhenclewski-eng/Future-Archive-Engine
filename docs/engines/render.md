@@ -121,6 +121,13 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     (`ctx.pinnedSet`) keeps the old geometry, byte for byte. `tests/floor-flush.test.ts` walks across and along every
     one of them within the owner's limits. In the biotech laboratory the desk's stool stands clear of the operator's
     place. Environment versions: array exterior, biotech laboratory, service corridor and research platform 1.1.0.
+  - Steps have one table (`library/stairs.ts`): the control centre's aisles, the telescope's steps and the stairs of the
+    research platform are drawn from the treads that the floor table gives to the feet. Up to here the last tread of the
+    control centre ended 5 cm in front of the tier, whose metal edge went on across the aisle as a 2 cm lip; the last step
+    of the telescope ended 5 cm before the round edge of its platform; the stairs of the research platform came down in the
+    laboratory module's wall and under a railing. The treads of the control centre are 0.30 m deep (0.27 m), because the
+    boots of the two largest identities had their ball on the edge of a shorter one. A pinned production keeps the old
+    geometry (`ctx.pinnedSet`). `tests/floor-parity.test.ts` holds every tread to the picture.
   - The floor table (`library/floors.ts`) has every level that is left: the pad of the station exterior, the chamfers of
     the laboratory's platform and the control centre's tiers, and the ring around the observatory's dome slot. Beyond
     its area a set has no floor: `floorAt` gives null, and the foot metrics report such a foot as not measured.

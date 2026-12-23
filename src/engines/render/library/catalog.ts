@@ -348,7 +348,7 @@ export const environments: Record<string, EnvironmentEntry> = {
       moduleDoor: [-6, 0, -7.9],
       moduleFront: [-6, 0, -6.6],
       upperWalkway: [-6, 3.17, -7.45],
-      stairsBottom: [-1.4, 0, -4.9],
+      stairsBottom: [-1.4, 0, -1.3],
       crane: [8, 0, -9],
       aFrame: [0, 0, 9.2],
       cradle: [0, 0, 7.6],
