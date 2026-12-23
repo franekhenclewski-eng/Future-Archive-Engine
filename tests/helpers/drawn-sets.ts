@@ -48,6 +48,8 @@ export interface DrawnSet {
   hits(x: number, z: number, from: number): DrawnHit[];
   /** the material of an opaque object with the point inside it; null: the point is in the open */
   inside(x: number, y: number, z: number): string | null;
+  /** the material of the first opaque surface on the straight line from `a` to `b`; null: `b` is seen from `a` */
+  between(a: readonly [number, number, number], b: readonly [number, number, number]): string | null;
 }
 
 /**
@@ -123,6 +125,22 @@ class Triangles {
       }
   }
 
+  /** The material of the first triangle that the line from `a` to `b` crosses. */
+  first(a: THREE.Vector3, b: THREE.Vector3): string | null {
+    const ray = new THREE.Ray(a, b.clone().sub(a).normalize());
+    const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+    const hit = new THREE.Vector3();
+    let near = a.distanceTo(b);
+    let material: string | null = null;
+    for (let id = 0; id < this.material.length; id++) {
+      corners.forEach((c, k) => c.fromArray(this.at, id * 9 + k * 3));
+      if (!ray.intersectTriangle(...corners, false, hit) || a.distanceTo(hit) >= near) continue;
+      near = a.distanceTo(hit);
+      material = this.material[id];
+    }
+    return material;
+  }
+
   /** The surfaces under (x, z), below `from`, the highest first. */
   under(x: number, z: number, from: number): DrawnHit[] {
     const hits: DrawnHit[] = [];
@@ -184,5 +202,9 @@ export async function drawnSet(envId: string, seed = 7001, { pinned = false, pro
     const materials = [mesh.material].flat();
     if (mesh.isMesh && !materials.every((x) => x.transparent)) drawn.add(mesh, materials[0].name);
   });
-  return { hits: (x, z, from) => drawn.under(x, z, from), inside: (x, y, z) => drawn.inside(x, y, z) };
+  return {
+    hits: (x, z, from) => drawn.under(x, z, from),
+    inside: (x, y, z) => drawn.inside(x, y, z),
+    between: (a, b) => drawn.first(new THREE.Vector3(...a), new THREE.Vector3(...b)),
+  };
 }
