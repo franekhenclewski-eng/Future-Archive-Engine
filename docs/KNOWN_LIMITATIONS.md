@@ -167,27 +167,17 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 - A walk too short to absorb its acceleration arrives later than legacy, up to 0.27 s in the committed testbeds; the
   validator reports it.
 - A walk that starts more than 110° off the body's heading turns on the spot for 1.9 to 2.9 s first.
-- **A held kneel in Cycles has its knee above the floor.** Cycles draws the kneel, the crouch and the recoil since
-  2026-12-22, with both feet within the limits ([FOOT_CONTACT.md](FOOT_CONTACT.md#measured)). In Three.js the knee rests on
-  the floor within 1 mm of the drawn trousers, pads or guards. `legs.py` bends the knee in the plane of the rest knee, 6° to
-  18° off the foot's direction, so the same pelvis height leaves the drawn knee guard above the floor: 21.4 mm for the
-  researcher, 9.6 mm for the operator and the security officer, 7.7 and 4.9 mm for the two generated bodies of
-  `testbed-generated-body` (2026-12-23, 30 fps, the same before and after a walk).
-- On its way to a key 0.8 m high the researcher's forearm touches the side of her suit by 1 mm in two frames in Cycles.
-- **The two renderers bend an identity model's knee in different planes.** Three.js aims it over the foot, as the plan does;
-  Blender keeps the angle that the knee and the foot have at rest (10° inwards for the operator and the security officer, 18°
-  outwards for the researcher). On the same plan the hips, ankles and soles are drawn at the same place, within 0.01 mm; the
-  knees are up to 65 mm apart in a walk (testbed-hybrid-control S02), 70 mm on a seat (testbed-seated-posture S03) and 13 mm
-  where a generated body stands. The foot-contact check accepts both directions.
 - Two characters that reach for each other's hands come within 68 mm of where each hand should be, half of them within
   48 mm (a pointing arm within 1.7°; 160 casts of two or three characters). The two hands have no fixed meeting place, only
   each other, so six passes do not end exactly; more passes come closer but make the hands jerk when the reach begins.
   Hands that are out of each other's reach stop where the arms end. For a handshake give both a fixed point.
 - An arm that points is aimed along the line from shoulder to wrist. Its elbow keeps a small bend, so the forearm alone is
   2 to 5° off that line, also for a target that stands still.
-- The hand can jump when an arm action starts while another one still runs, or when a kneel or an arm action ends: by up to
-  377 mm in one instant in testbed-production-film S04 and S05, 209 mm in ARCHIVE 001 S06. It comes from the arm clips, not
-  from the locomotion plan. The foot-contact check does not look at arms.
+- In the films pinned to legacy locomotion a hand can jump, also when an arm action takes the arm of another one over: 58 to
+  110 mm in one instant in ARCHIVE 001 S03 and S09 and 003 S01, and 1.0 m in 001 S06, where the body stops and turns in one
+  frame. Under the locomotion plan an arm goes from one action to the next by their weights: over every shot of the committed
+  productions that are not pinned, no hand goes more than 4.3 mm in 1/960 s (`tests/character-takeover.test.ts`; it was 377 mm
+  in testbed-production-film S04 and S05). The foot-contact check does not look at arms.
 - Bodies are not checked against the set by the validator: legs can pass through a chair or the riser of a higher floor
   ([FOOT_CONTACT.md](FOOT_CONTACT.md#known-limits)). Its furniture warning (`src/engines/story/furniture.ts`) knows the set and
   the feet. Legs against furniture, the props of a shot and two characters too close to each other are looked at only by

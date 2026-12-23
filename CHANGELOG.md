@@ -41,7 +41,7 @@ The plan:
 
 The check:
 
-- **New blocking QC check `foot-contact`** (contact metrics 2.4.0): a film fails when a foot is over the owner's limits (drift
+- **New blocking QC check `foot-contact`** (contact metrics 2.7.0): a film fails when a foot is over the owner's limits (drift
   5 mm, penetration 2 mm, lift 3 mm, IK error 5 mm, no discontinuity, no unexplained lock loss), when a swinging foot drags
   over the floor by more than 5 mm, or when a shot with characters was not measured, not fully measured, or measured with
   another version of the metrics or for another renderer. For a pinned production it warns and does not block, unless
@@ -50,8 +50,9 @@ The check:
 - **It measures the picture.** Vertices of the drawn sole and the drawn ankle are compared with the plan in every frame,
   in both renderers. A boot drawn beside its leg, slid under a planted skeleton, hidden, transparent, on a layer or in a
   collection the camera does not see, scaled to nothing or missing is over a limit or "not measured", which fails; so are a
-  knee that points another way than the measured leg allows (5°), a thigh or shin of another length (5 mm), a hip off its
-  plan (5 mm), a missing frame, and a foot outside the floor of the set.
+  knee that does not stand over its foot (5°) or is not where the plan has it (5 mm), a kneeling knee over or in the floor, a
+  thigh or shin of another length (5 mm), a hip off its plan (5 mm), a missing frame, and a foot outside the floor of the
+  set.
 - **Every rendered shot with characters is measured** (`qc/foot-contact/<quality>/<shot>.json`), a cached one without a
   current record again without rendering it. A measurement that fails is tried once more, an abort stops it, and a finished
   render is never lost to it. A Cycles shot is measured from the evaluated scene of its render and again from its kept
@@ -244,9 +245,8 @@ Changed and fixed besides:
 - **A character in a Cycles shot no longer jumps.** The lean towards a low key was applied whole on the first frame of
   the action, the fingertip was put on its goal only at the last, a pointing arm turned its elbow over in one frame,
   and the hand that acts could change over. Two arm actions that overlap changed the hand and the head over in one
-  frame too, and the head turned over above a key out of reach. In `testbed-hybrid-control` S03 the operator's largest
-  step of a bone end in one frame goes from 145 to 54 mm and the security officer's from 1179 to 145 mm (the arm that
-  comes up to point).
+  frame too, and the head turned over above a key out of reach. The lean and the hand of an action are now found once,
+  the arm is solved in closed form on every frame, and everything comes in and goes with the action.
 - **The belt keeps one vertex count** however the waist bends it, so a frame corresponds to the next vertex for
   vertex.
 - **The fingers of a Cycles character bend about their joints.** They swung sideways, across each other: in the

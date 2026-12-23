@@ -23,7 +23,7 @@ Decision record: [ADR-050](production/adr/ADR-050-locomotion-plan.md).
 |---|---|---|
 | the plan | `src/engines/character/gait/`, `src/engines/character/locomotion-shot.ts` | on for every production that is not pinned |
 | the validator's locomotion and furniture rules | `src/engines/story/locomotion.ts`, `src/engines/story/furniture.ts` | on |
-| the metrics | `src/engines/character/contact-metrics.ts` | version 2.4.0; motion QC uses the same primitives |
+| the metrics | `src/engines/character/contact-metrics.ts` | version 2.7.0; motion QC uses the same primitives |
 | the QC check | `src/engines/qc/foot-contact-check.ts` | on, blocking |
 | drawing the plan and measuring the drawn feet | the Three.js runtime (`runtime/legs.ts`, `runtime/feet.ts`, `host/foot-contact.ts`) and the Blender adapter (`legs.py`, `contact_probe.py`) | on; every rendered shot with characters keeps its measurement |
 | run, steps, slopes, ARCHIVE 001–003 unpinned | none yet | follows in the [extension](#the-extension-run-steps-slopes-archive-unpinned) |
@@ -241,7 +241,7 @@ unpinning it, in the extension.
 
 ## Metrics
 
-`measureFootContact` (`src/engines/character/contact-metrics.ts`, version 2.4.0) reads, per frame and foot, what is
+`measureFootContact` (`src/engines/character/contact-metrics.ts`, version 2.7.0) reads, per frame and foot, what is
 drawn, and compares it with the contact windows of the plan (`contactSchedule`), not with what the renderer thinks it
 did. For a pinned production the windows come from the legacy clip (`legacyContactSchedule` in
 `src/engines/character/locomotion.ts`). It reads two kinds of points, and each metric takes the worst of both:
@@ -271,7 +271,7 @@ A discontinuity is looked for in the root, the heading, the pelvis and, per leg,
 of the sole, the drawn boot against its ankle and heel (`boot`) and the drawn toe box against the toe joint (`toe-box`).
 The last two hold also in a swing, where no contact window looks at the boot. Without samples between the frames (Cycles)
 a knee is compared with the knee that the drawn hip and ankle allow. It points where the sole of its foot points, as in
-both renderers; the bone lengths and the outward angle from the foot are the body's own (medians over the drawn frames).
+both renderers; the bone lengths are the body's own (medians over the drawn frames).
 
 **The drawn boot is not its own reference.** Drift, lift, penetration and jumps compare a boot with the floor and with its
 own path, so a boot that is drawn 200 mm beside its leg in every frame has none of them. Since metrics 2.4.0 each followed
@@ -284,11 +284,15 @@ is off while the sole is right. The plan is read at the time of the frame, so a 
 not measured, and neither is a sole of another number of followed vertices than the body has.
 
 **The leg is the measured one.** The knee is judged by its steps against the leg it is drawn with, which says nothing when
-that leg is wrong in every frame. So the direction of the knee from its foot has to lie within 5° of the range between the
-sole (where Three.js aims it) and the direction the knee has at rest (which Blender keeps, `kneeOut` in
-`measurements.json`: 6° to 10° inwards for the operator and the security officer, 18° outwards for the researcher), the
-thigh and the shin have to be as long as measured to 5 mm, and the hip has to be within 5 mm of the hip of the plan. Else
-the report names the leg as not measured and fails.
+that leg is wrong in every frame. So the knee has to point where the sole of its foot points, within 5°, as the plan and
+both renderers bend it (since metrics 2.5.0; Blender kept the direction that the knee of the model has at rest before, 6° to
+18° beside the foot), the thigh and the shin have to be as long as measured to 5 mm, and the hip has to be within 5 mm of the
+hip of the plan. Else the report names the leg as not measured and fails.
+
+**The knee of a kneel is a contact too** (since metrics 2.7.0). In every frame the drawn knee has to be where the plan has it:
+its distance counts as an IK error, 5 mm. While the plan has the knee on the floor (the outline that the body draws around the
+knee less than 0.5 mm above it), the drawn knee is judged as a planted foot is: by its drift from where it came down, its lift
+and its penetration. A kneel whose feet stood still passed before, whatever its knee did.
 
 **Not measured is not a pass.** Whatever cannot be measured is listed in the report (`unmeasured`), and a report with
 such an entry does not pass: a foot or a region without drawn vertices, a cast member of the shot or a frame that the
