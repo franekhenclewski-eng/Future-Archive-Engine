@@ -198,7 +198,7 @@ export function steadySteps(plan: CharacterPlan): WalkStep[] {
   });
 }
 
-/** The bend of a knee that a renderer drew, degrees. An angle, not a place: in Blender the leg bends in the plane of the body's own rest knee. */
+/** The bend of a knee that a renderer drew, degrees, from the three joints of the drawn leg. */
 function drawnKnee(s: FootContactSample, side: Side): number {
   const { hip, knee, ankle } = s.feet[side].joints;
   const apart = (a: V3, b: V3) => Math.hypot(...a.map((v, i) => v - b[i]));

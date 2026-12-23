@@ -220,10 +220,9 @@ describe('the six metrics', () => {
     expect(ok.ikError.violations).toBe(0);
   });
 
-  it('a legacy schedule (no leg IK: ankleTarget null) reports no IK error', () => {
+  it('a body without IK targets has no IK error, and does not pass for it', () => {
     const r = measure(samples(30, (_s, _t, f) => ({ ...f, ankleTarget: null })));
-    expect(r.ikError.n).toBe(0);
-    expect(r.ankleError.n).toBe(0);
+    expect([r.ikError.n, r.ankleError.n, r.pass]).toEqual([0, 0, false]);
   });
 });
 
@@ -668,6 +667,7 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
 
   it('what is not measured does not pass: no samples, no schedule, frames outside it, no IK data, values that are not finite (K6)', () => {
     const still = samples(30);
+    const bare = samples(30, (_s, _t, f) => ({ ...f, ankleTarget: null }));
     expect(measureOwn(still).unmeasured).toEqual([]);
     const cases: Array<[string, ReturnType<typeof measure>, RegExp]> = [
       ['no samples', measure([]), /no samples/],
@@ -686,7 +686,8 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
         /^c\.L: no drawn vertices of the sole of the measured boot in frames 0–30/,
       ],
       ['frames past the schedule', measure(still, standAll(0.5)), /c\.L: frames outside the contact schedule: 16–30 \(15 frames\)/],
-      ['a planned body without IK targets', measure(samples(30, (_s, _t, f) => ({ ...f, ankleTarget: null }))), /no IK target or planned point/],
+      ['a planned body without IK targets', measure(bare), /no IK target or planned point/],
+      ['the same of another locomotion: no version may go without them', measure(bare.map((s) => ({ ...s, locomotion: '3.0.0' })), { ...standAll(), version: '3.0.0' }), /no IK target or planned point/], // prettier-ignore
       ['a frame that was not sampled', measure(still.filter((s) => s.frame !== 7)), /no samples of frames 7 /],
       ['a schedule without the plan, and no planned samples', measure(still), /^c: the schedule carries no plan to compare the drawn boots with$/],
       ['a floor without a height', measureFootContact({ samples: still, schedules: { c: standAll() }, floor: () => NaN, fps: FPS }), /not finite/],
@@ -700,9 +701,6 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
       ).toBe(true);
       expect(summarize(r, { backend: 'threejs', locomotion: '2.0.0', report: 'x.json' }).unmeasured, what).toEqual(r.unmeasured);
     }
-    // the legacy body has no leg IK: only its IK error is n/a
-    const legacy = still.map((s) => ({ ...s, locomotion: '1.0.0' as const, feet: { L: { ...s.feet.L, ankleTarget: null }, R: { ...s.feet.R, ankleTarget: null } } }));
-    expect(measure(legacy, { ...standAll(), version: '1.0.0' }).unmeasured).toEqual([]);
   });
 
   it('a swinging foot without an IK target, frames cut off the ends and a schedule of another locomotion model do not pass (K6)', () => {
@@ -721,9 +719,8 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     expect(measureOwn(still.slice(3), standAll(), { frames: 31 }).unmeasured).toEqual(['c: no samples of frames 0–2 (3 frames)']);
     expect(measureOwn(still.slice(0, -2), standAll(), { frames: 31 }).unmeasured).toEqual(['c: no samples of frames 29–30 (2 frames)']);
 
-    const legacy = still.map((s) => ({ ...s, locomotion: '1.0.0' as const, feet: { L: { ...s.feet.L, ankleTarget: null }, R: { ...s.feet.R, ankleTarget: null } } }));
-    const other = measure(legacy);
-    expect(other.unmeasured).toEqual(['c: drawn with locomotion 1.0.0, scheduled with 2.0.0']);
+    const other = measureOwn(still.map((s) => ({ ...s, locomotion: '3.0.0' })));
+    expect(other.unmeasured).toEqual(['c: drawn with locomotion 3.0.0, scheduled with 2.0.0']);
     expect(other.pass).toBe(false);
   });
 
