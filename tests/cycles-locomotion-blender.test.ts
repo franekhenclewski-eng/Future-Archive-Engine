@@ -25,6 +25,7 @@ import { SceneContract, SCENE_CONTRACT_VERSION } from '../src/core/scene-contrac
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { paths } from '../src/core/paths.js';
+import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
 import { actionWeight } from '../src/engines/character/gait/params.js';
 import { characters, type ShotPlans } from '../src/engines/character/index.js';
 import { build, THREE } from './helpers/character-harness.js';
@@ -237,8 +238,10 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     const b = bake(spec, shotIndex);
     expectContact(b);
     const { knee } = b.drawn.operator;
-    for (const side of ['L', 'R'] as const) expect(Math.min(...knee[side]), side).toBeGreaterThanOrEqual(-2);
-    // held, the kneel rests on the right knee: its guard is within a finger's breadth of the floor, the left one stands
+    for (const side of ['L', 'R'] as const) expect(Math.min(...knee[side]), side).toBeGreaterThanOrEqual(-FOOT_CONTACT_LIMITS.penetrationMm);
+    // held, the kneel rests on the right knee and the left one stands. The right guard was measured 5.7 to 9.6 mm above the
+    // floor on 2026-12-22: over the 3 mm (liftMm) of a boot, which the leg solver has yet to reach. The 12 mm are no
+    // acceptance limit but that measurement with a margin, so that it does not get worse unseen
     const held = (d: number[]) => d.slice(Math.round(1.6 * b.fps), Math.round(2.4 * b.fps));
     expect(Math.max(...held(knee.R)), 'right knee, mm above the floor').toBeLessThanOrEqual(12);
     expect(Math.min(...held(knee.L)), 'left knee, mm above the floor').toBeGreaterThan(200);
