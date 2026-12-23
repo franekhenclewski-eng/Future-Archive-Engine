@@ -217,9 +217,8 @@ function* solutions(first: Course, lowest: number, L: number, build: (cruise: nu
 
 interface Leg {
   points: V3[];
-  /** the authored walk: its start, length, effective speed and arrival target (null: a walk over steps, with a run in it, or cut on its way, takes the time it takes without an `end`) */
+  /** the authored walk: its start, effective speed and arrival target (null: a walk over steps, with a run in it, or cut on its way, takes the time it takes without an `end`) */
   walkStart: number;
-  legacyLength: number;
   authoredSpeed: number;
   /** the leg starts with a run */
   run: boolean;
@@ -476,7 +475,6 @@ function planLeg(d: Draft, leg: Leg, repair: boolean): void {
     peak: profile.vp,
     length: profile.D,
     ...(profile.ramps ? { ramps: profile.ramps } : {}),
-    legacyLength: leg.legacyLength,
     speed: leg.authoredSpeed,
     y: pos[1],
     ...(ws.climb ? { climb: ws.climb } : {}),
@@ -688,12 +686,11 @@ export function planWalks(d: Draft, repair: boolean): void {
     }
     const levelFrom = (i: number) => pace.reduce((l, p) => (p.at <= i ? p : l), { speed, run });
     const speedAt = (i: number) => levelFrom(i).speed;
-    const legacyLength = polylineLength(authored);
     const { steps, room, refused } = stepsOn(authored, d);
     for (const r of refused) issue(b, { code: 'stairs', t: w.start, detail: `walk at ${w.start}s ${r.why}`, value: r.value });
     const ground = run || pace.some((p) => p.run) ? noRunOver(steps.length, authored, b, reachOf(input.drawers).half) : null;
     if (ground) issue(b, { code: 'run-ground', t: w.start, detail: `walk at ${w.start}s runs over ${ground}: a run needs a level floor`, value: 0 });
-    const travel = pace.length ? authored.slice(1).reduce((t, p, i) => t + polylineLength([authored[i], p]) / speedAt(i), 0) : legacyLength / speed;
+    const travel = pace.length ? authored.slice(1).reduce((t, p, i) => t + polylineLength([authored[i], p]) / speedAt(i), 0) : polylineLength(authored) / speed;
     const asked = w.start + travel + 0.25;
     // nobody sees the arrival of a walk that is cut on its way: it keeps its speed, and with it its place at the cut
     const cut = asked > (input.shotEnd ?? Infinity) + 1e-3;
@@ -713,7 +710,6 @@ export function planWalks(d: Draft, repair: boolean): void {
       const leg: Leg = {
         points,
         walkStart: w.start,
-        legacyLength,
         authoredSpeed: speedAt(from),
         run: !ground && levelFrom(from).run,
         pace: ground ? legPace.map((p) => ({ ...p, run: false })) : legPace,

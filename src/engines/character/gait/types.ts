@@ -353,8 +353,7 @@ export interface PlannedWalk {
   length: number;
   /** changes of speed on the way (the action's `pace`), in time order; absent on a walk of one speed */
   ramps?: SpeedRamp[];
-  /** authored (legacy) polyline length and speed */
-  legacyLength: number;
+  /** the speed the action asks for at the start of the walk (m/s) */
   speed: number;
   /** root height on the walk's level, or, with `climb`, on the one it starts from */
   y: number;
