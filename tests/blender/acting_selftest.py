@@ -330,7 +330,8 @@ def chest_clear():
     # the middle of the body and to both sides of it, from the height of the belt to that of the eyes, at arm's length and near
     spots = [(0.0, 1.3, 0.55), (0.0, 1.1, 0.4), (0.0, 1.5, 0.5), (-0.1, 1.3, 0.45), (-0.05, 1.5, 0.55), (0.1, 1.3, 0.5), (0.0, 0.95, 0.4)]
     for kind in ('press', 'reach', 'point'):
-        for spot in spots:
+        for x, y, z in spots:
+            spot = (x, y, z + 1.0 if kind == 'point' else z)  # what is pointed at is farther than the stretched arm
             _, log = shot(0.1, [{'type': kind, 'start': -1.0, 'target': target(*spot)[0]}])
             at(1)
             parts = surfaces()

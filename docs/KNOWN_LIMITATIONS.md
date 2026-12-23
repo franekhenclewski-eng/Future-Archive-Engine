@@ -220,6 +220,8 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
   and seated, none of 600 and 72 targets 0.3 to 0.6 m ahead is reached through the body (five bodies and one).
 - An arm that points is aimed along the line from shoulder to wrist. Its elbow keeps a small bend, so the forearm alone is
   2 to 5° off that line, also for a target that stands still.
+- A pointing arm is stretched, in both renderers: the finger ends about 0.7 m from the shoulder, past a target that is nearer.
+  Use `press` or `reach` for something within the arm's length.
 - The foot-contact check does not look at arms. From one action to the next an arm goes by their weights, without a jump
   (`tests/character-takeover.test.ts`): over every shot of the 14 committed productions no wrist goes more than 37 mm in 1/240 s, and
   that in the recoil of ARCHIVE 001 S09.
