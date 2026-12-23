@@ -78,9 +78,10 @@ export const WALK_LEGS = {
    * the knee over a heel that rose with it, 32° deep and out again within two frames */
   rollFrom: 12,
   dorsiflexion: 18,
-  /** the foot is flat this share of a step after its landing (theirs has 8 % of its pitch left at 0.2 of a step, half at
-   * 0.09): a slower one shortens the leg under the advancing hips, and the knee folds up to 14.9° in a frame (theirs 12.2°) */
-  footFlat: 0.2,
+  /** the foot is flat this share of a step after its landing, half way at 0.09 as theirs (which has 8 % of its pitch left at
+   * 0.2): a slower one shortens the leg under the advancing hips, and the knee folds up to 14.9° in a frame (theirs 12.2°);
+   * at 0.2 it still popped as the longest steps of a short leg landed */
+  footFlat: 0.18,
   /** the heel rises to this share of its full pitch before the closing step, which goes half as far: at the whole of it the
    * knee of a short leg folded 15.6° in a frame before the only full step of a walk was over */
   closingPush: 0.9,
@@ -267,8 +268,11 @@ export function planFootsteps(sp: StanceParams, start: Record<Side, FootPlacemen
     // closing step: the trailing foot beside the leading one
     const gw = blendGait(gait, 0);
     const tw = (gw.stepRatio * L) / Math.sqrt(gw.froude * G * L);
-    const side: Side = steps[steps.length - 1].side === 'L' ? 'R' : 'L';
-    push(side, placementAt([gx, gy], heading(), side, half), 'stop', tw * (1 - gw.doubleSupport) * 0.85, 0.25, 0);
+    // it turns to the goal's heading, not to the middle between the feet it closes: that left the body up to 8° off its goal
+    const { side: front, to } = steps[steps.length - 1];
+    const facing = to.heading + clamp(wrapAngle(goal.heading - to.heading), -gait.maxTurnWalking * DEG, gait.maxTurnWalking * DEG);
+    const side: Side = front === 'L' ? 'R' : 'L';
+    push(side, placementAt([gx, gy], facing, side, half), 'stop', tw * (1 - gw.doubleSupport) * 0.85, 0.25, 0);
   }
   turnInPlace(goal.heading);
   // settle

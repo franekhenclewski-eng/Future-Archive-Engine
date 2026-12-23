@@ -170,7 +170,7 @@ describe.each(BODIES)('the walk of %s', (id) => {
     'one shorter step': (fps) => go(body(id), 'walk', longest(0.86), undefined, fps),
     'three of the longest': (fps) => go(body(id), 'walk', longest(3), undefined, fps),
     'as far as four of the longest, diagonal': (fps) => go(body(id), 'walk', longest(4, 40), undefined, fps),
-    'to the side, 49° off the way the body faces': (fps) => go(body(id), 'walk', longest(4.3, 49), undefined, fps),
+    'to the side, 49° off the way the body faces': (fps) => go(body(id), 'walk', longest(4.6, 49), undefined, fps),
   };
   const longest = (steps: number, degrees = 0) => {
     const d = steps * GAITS.walk.stepRatio * body(id).sp.legLength - 1e-6,
@@ -260,6 +260,15 @@ describe.each(BODIES)('the walk of %s', (id) => {
           if (kind !== 'turn') expect(((to.x - other.x) * goal.x + (to.y - other.y) * goal.y) / way, `${degrees}°, ${steps} steps, step ${index}`).toBeLessThanOrEqual(plan.stepLength + 1e-6);
           on[side] = to;
         }
+      }
+  });
+
+  it('ends with both feet at the heading of the goal, wherever within 40° it comes from', () => {
+    const b = body(id);
+    for (const degrees of [-40, -30, -10, 0, 10, 30, 40])
+      for (const steps of [0.5, 1, 2, 3, 4, 5]) {
+        const { end } = planFootsteps(b.sp, neutralStance(b.skel, b.sp, { x: 0, y: 0, heading: 0 }).feet, longest(steps, degrees), GAITS.walk);
+        for (const s of SIDES) expect((Math.abs(end[s].heading) * 180) / Math.PI, `${degrees}°, ${steps} steps, ${s} foot`).toBeLessThanOrEqual(0.01);
       }
   });
 
