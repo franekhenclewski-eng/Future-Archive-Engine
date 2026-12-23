@@ -67,6 +67,14 @@ other work (load above 40 on 4 vCPU, which raises CPU time too), the first call 
 | the same shot again, before the plan was kept | 26 ms | 141 ms | 452 ms | 2.2 s |
 | the same shot again | 11 ms | 43 ms | 62 ms | 0.7 s |
 
+Measured again on 2026-12-23 with the steps, the run, the open ground and the straight walk joined, the same way (load 10 to
+17; three processes, which agree within 10 %), on the 45 testbed shots with characters:
+
+| `planShot` | median | 90 % | max | all 45 shots |
+|---|---|---|---|---|
+| first call | 28 ms | 450 ms | 985 ms (`testbed-locomotion-extended` S01, a walk down two steps) | 5.4 s |
+| the same shot again | 0.5 ms | 3 ms | 10 ms | 0.06 s |
+
 A repeated call still resolves the inputs (floor, anchors, targets), because their hash decides. The design's guess of 50 ms per shot
 holds for a character that stands or sits, not for a walk: what counts is that a film of ten shots plans in a few seconds at
 most, once, against minutes of rendering.
