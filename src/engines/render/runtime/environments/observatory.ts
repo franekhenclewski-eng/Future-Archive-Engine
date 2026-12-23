@@ -217,9 +217,13 @@ export function buildObservatory(ctx: BuildContext) {
     scene.add(lamp);
     return { l, lamp };
   });
-  work[0].l.castShadow = true;
-  work[0].l.shadow.mapSize.setScalar(ctx.payload.quality.shadowMapSize);
-  work[0].l.shadow.bias = -0.0003;
+  const [workKey] = ctx.shadowCasters(
+    work.map((w) => w.l),
+    1,
+  );
+  workKey.castShadow = true;
+  workKey.shadow.mapSize.setScalar(ctx.payload.quality.shadowMapSize);
+  workKey.shadow.bias = -0.0003;
   // starlight through the slit: very faint cold key from the slit direction
   const starKey = new THREE.DirectionalLight(palette.coldMoon, 0);
   starKey.position.set(0, 20, -12);

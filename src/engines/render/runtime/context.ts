@@ -178,6 +178,38 @@ export class BuildContext {
     this.updaters.push(fn);
   }
 
+  /** Where the characters of the shot stand and walk (m), a point every half metre; none in a shot without characters. */
+  get action(): THREE.Vector3[] {
+    return this.shot.characters.flatMap((c) => {
+      const path = [c.at, ...c.actions.flatMap((a) => (a.clip === 'walk' ? (a.path ?? []) : []))].map((p) => this.anchor(p));
+      return path.flatMap((p, i) => {
+        const from = path[Math.max(0, i - 1)];
+        const n = Math.max(1, Math.ceil(from.distanceTo(p) / 0.5));
+        return Array.from({ length: i ? n : 1 }, (_, k) => from.clone().lerp(p, (k + 1) / n));
+      });
+    });
+  }
+
+  /**
+   * The `n` of a set's equal lamps that carry the shadow maps: those that light the ground the characters stand and walk on
+   * most, so that their feet have a shadow to stand on. The first ones in a shot without characters, and in a pinned set.
+   */
+  shadowCasters(lamps: readonly THREE.SpotLight[], n: number): THREE.SpotLight[] {
+    const points = this.pinnedSet ? [] : this.action;
+    if (!points.length) return lamps.slice(0, n);
+    const lit = (l: THREE.SpotLight) => {
+      const axis = l.target.position.clone().sub(l.position).normalize();
+      return points.reduce((sum, p) => {
+        const ray = p.clone().sub(l.position);
+        const d = ray.length();
+        const cone = THREE.MathUtils.smoothstep(axis.dot(ray.divideScalar(d)), Math.cos(l.angle), Math.cos(l.angle * (1 - l.penumbra)));
+        return sum + (cone * Math.max(0, -ray.y)) / Math.max(0.1, d) ** l.decay;
+      }, 0);
+    };
+    const light = new Map(lamps.map((l) => [l, lit(l)]));
+    return [...lamps].sort((a, b) => light.get(b)! - light.get(a)!).slice(0, n);
+  }
+
   get environment() {
     return environments[this.envId];
   }

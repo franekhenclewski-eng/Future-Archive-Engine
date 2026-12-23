@@ -303,25 +303,17 @@ export function buildPlatform(ctx: BuildContext) {
 
   // ------------------------------------------------------------------ lights
   const floods: Array<{ l: THREE.SpotLight; lamp: THREE.Mesh; cone: THREE.Mesh }> = [];
-  const sms = ctx.payload.quality.shadowMapSize;
-  for (const [x, z, tx, tz, shadow] of [
-    [-11.5, 9.5, -2, 4, true],
-    [11.5, 9.5, 2, 5, false],
-    [11.5, -6, 4, 0, false],
-    [-0.8, -7.8, -2, 2, false],
+  for (const [x, z, tx, tz] of [
+    [-11.5, 9.5, -2, 4],
+    [11.5, 9.5, 2, 5],
+    [11.5, -6, 4, 0],
+    [-0.8, -7.8, -2, 2],
   ] as const) {
     const h = 6;
     scene.add(ctx.shadows(cylinder(0.08, h, mastMat, [x, h / 2, z], 8)));
     const l = new THREE.SpotLight(palette.sodiumAmber, 0, 32, 0.65, 0.7, 1.4);
     l.position.set(x, h, z);
     l.target.position.set(tx, 0, tz);
-    if (shadow) {
-      l.castShadow = true;
-      l.shadow.mapSize.setScalar(sms);
-      l.shadow.bias = -0.0004;
-      l.shadow.normalBias = 0.03;
-      l.shadow.camera.far = 40;
-    }
     scene.add(l, l.target);
     const lamp = mesh(new THREE.BoxGeometry(0.5, 0.35, 0.25), M.emissive(`flood${x}${z}`, '#ffd59a', 0), [x, h, z]);
     lamp.lookAt(tx, 0, tz);
@@ -332,6 +324,16 @@ export function buildPlatform(ctx: BuildContext) {
     cone.rotateX(-Math.PI / 2);
     scene.add(cone);
     floods.push({ l, lamp, cone });
+  }
+  for (const l of ctx.shadowCasters(
+    floods.map((f) => f.l),
+    1,
+  )) {
+    l.castShadow = true;
+    l.shadow.mapSize.setScalar(ctx.payload.quality.shadowMapSize);
+    l.shadow.bias = -0.0004;
+    l.shadow.normalBias = 0.03;
+    l.shadow.camera.far = 40;
   }
   const moon = new THREE.DirectionalLight(palette.coldMoon, 0.6);
   moon.position.set(-30, 40, -20);

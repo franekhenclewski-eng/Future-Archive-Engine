@@ -406,8 +406,6 @@ export function ceilingRig(
   const panels: Array<{ m: THREE.MeshStandardMaterial; seed: number }> = [];
   const lights: THREE.SpotLight[] = [];
   const cones: THREE.Mesh[] = [];
-  const sms = ctx.payload.quality.shadowMapSize;
-  let shadowed = 0;
   positions.forEach(([x, z], i) => {
     ctx.scene.add(bbox(pw + 0.06, 0.08, pl + 0.06, housing, [x, height - 0.04, z], 0.01));
     const m = new THREE.MeshStandardMaterial({ color: '#222', emissive: color, emissiveIntensity: 0 });
@@ -417,14 +415,6 @@ export function ceilingRig(
       const l = new THREE.SpotLight(color, 0, 14, opts.angle ?? 1.2, 0.95, 1.5);
       l.position.set(x, height - 0.15, z);
       l.target.position.set(x * 0.9, 0, z);
-      if (shadowed < (opts.shadows ?? 1)) {
-        shadowed++;
-        l.castShadow = true;
-        l.shadow.mapSize.setScalar(sms);
-        l.shadow.bias = -0.0003;
-        l.shadow.normalBias = 0.02;
-        l.shadow.radius = 4;
-      }
       ctx.scene.add(l, l.target);
       lights.push(l);
     }
@@ -435,6 +425,13 @@ export function ceilingRig(
       cones.push(c);
     }
   });
+  for (const l of ctx.shadowCasters(lights, opts.shadows ?? 1)) {
+    l.castShadow = true;
+    l.shadow.mapSize.setScalar(ctx.payload.quality.shadowMapSize);
+    l.shadow.bias = -0.0003;
+    l.shadow.normalBias = 0.02;
+    l.shadow.radius = 4;
+  }
   return {
     lights,
     update(t, power, flicker) {
