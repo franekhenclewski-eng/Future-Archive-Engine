@@ -761,10 +761,18 @@ def lean_torso(rig, lean, seat=0.0, turn=0.0):
         pose.twist(rig, 'spine03', turn)
 
 
+# how much of its reach an arm stretches before the trunk leans further than brings the shoulder nearer (share of the reach),
+# and what a deeper bow has to win for a target that stays out of reach (m)
+STRETCHED, WORTH = 0.975, 0.005
+
+
 def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=35.0, margin=0.93):
     """The forward lean (rad, as lean_torso takes it) that brings the shoulder within `margin` x `limit` (arm + hand) of
     `goal`: `lean` itself when that is enough, otherwise the least more, up to `max_deg`. A key low on a desk in front
     of a standing figure is out of the arm's reach from an upright torso (testbed-hybrid-control S03: 75 mm short).
+    Where no lean does that, the least one that comes as near as the arm needs, or as any. (It went to its limit then: past
+    the lean that is nearest, the shoulder goes down more than forward, and the helmet came between the arm and a target at
+    its height.)
     Returns the lean and the shoulder's distance from the goal at it. The pose is left as it was: the caller gives the
     lean its weight. (Bent here in steps of 2 degrees, at any weight of the action, the trunk took the whole lean in the
     first frame of the reach.)"""
@@ -783,15 +791,23 @@ def lean_to_reach(rig, s, goal, limit, lean, seat=0.0, max_deg=35.0, margin=0.93
     if d <= near:
         hi = lo
     else:
-        d = distance(hi)
-        if d <= near:
-            for _ in range(12):  # to 0.01 degrees
-                mid = (lo + hi) / 2
-                dm = distance(mid)
-                if dm > near:
-                    lo = mid
-                else:
-                    hi, d = mid, dm
+        a, b = lo, hi  # the lean that comes nearest: the distance falls to it and rises after it
+        for _ in range(16 if max_deg > 0 else 0):
+            third = (b - a) / 3
+            if distance(a + third) <= distance(b - third):
+                b -= third
+            else:
+                a += third
+        hi, d = b, distance(b)
+        if d > near:
+            near = max(STRETCHED * limit, d + (WORTH if d > limit else 0.0))
+        for _ in range(12):  # to 0.01 degrees
+            mid = (lo + hi) / 2
+            dm = distance(mid)
+            if dm > near:
+                lo = mid
+            else:
+                hi, d = mid, dm
     for bn, q in held.items():
         pose.pb(rig, bn).rotation_quaternion = q
     bpy.context.view_layer.update()

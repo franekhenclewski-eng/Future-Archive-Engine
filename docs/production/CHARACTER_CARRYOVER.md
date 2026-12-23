@@ -544,7 +544,7 @@ C10 was measured or changed here.
   | S03 security, now | 145.2 (frame 43) | 145.7 | 1.004 (1.496) | 0.56° | PASS |
 
   The probe's three passes (in order, in random order, after a rebuild) are the same bit for bit in both shots.
-  `tests/blender/acting_selftest.py` (`tests/cycles-acting-blender.test.ts`) holds each fix by itself (fifteen checks,
+  `tests/blender/acting_selftest.py` (`tests/cycles-acting-blender.test.ts`) holds each fix by itself (seventeen checks,
   eleven at the time; each was seen to fail on the code before its fix). The 145 mm of the security officer are the arm that comes up to
   point: its fastest frame is 1.55 times the even share of its way, as the ease gives.
 - **Gate.** None exists for this path: the Cycles backend flag is the only switch. Before Cycles draws characters in
