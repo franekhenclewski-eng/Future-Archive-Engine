@@ -839,7 +839,10 @@ export function synthesizeLocomotion(skel: Skeleton, sp: StanceParams, plan: Foo
         const turn = step ? stancePivot(step) : feet[s].heelOff ? turnAt(feet[s].heelOff!, feet[s].heelOff!.pitch + extra * DEG) : 0;
         const flatToes = qMul(turn !== 0 ? qMul(qHeading(turn), flat.q) : flat.q, skel.restLocal[toesBone[s]].q);
         const w = worldTransforms(skel, pose);
-        const onFloor = toesOnFloor(flatToes, w[toesBone[s]].t, soles[s].local[4], floor);
+        // the foot of a walk goes on turning over its ball after the lift, which brings the toe joint down: the tip rises
+        // with the ball, or it would scrape along the floor (41–108 mm of it)
+        const risen = step && plan.gait.kind === 'walk' ? Math.max(0, apply(w[jointBone(skel, `foot.${s}`)], pivots[s].ball)[2] - floor) : 0;
+        const onFloor = toesOnFloor(flatToes, w[toesBone[s]].t, soles[s].local[4], floor + risen);
         // in early swing the toes leave the ground: from flat back to the foot's own rest bend
         const q = step ? toesOnFloor(qSlerp(onFloor, w[toesBone[s]].q, smootherstep(u / release)), w[toesBone[s]].t, soles[s].local[4], floor) : onFloor;
         setBoneWorldRotation(skel, pose, w, toesBone[s], q);

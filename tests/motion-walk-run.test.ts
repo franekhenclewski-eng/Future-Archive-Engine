@@ -218,6 +218,23 @@ describe.each(BODIES)('the walk of %s', (id) => {
     240_000,
   );
 
+  it.each(['straight', 'diagonal', 'on a curve'])(
+    '%s: the toe tip leaves the floor with the ball: it is 2 mm up within 10 mm of its way and clears the floor through the middle of the swing',
+    (which) => {
+      const b = body(id);
+      const g = walks[which](240);
+      for (const { index, side, lift, land } of g.plan.steps) {
+        const [from, to] = [Math.ceil(lift * 240), Math.floor(land * 240)];
+        const tip = g.world.slice(from, to + 1).map((w) => xApply(w[jointBone(b.skel, `toes.${side}`)], b.soles[side].local[4]));
+        const up = tip.findIndex((p) => p[2] >= 0.002);
+        expect(Math.hypot(tip[up][0] - tip[0][0], tip[up][1] - tip[0][1]) * 1000, `scrape after the lift, step ${index}`).toBeLessThanOrEqual(10);
+        const middle = tip.slice(Math.round(0.15 * tip.length), Math.round(0.85 * tip.length));
+        expect(Math.min(...middle.map((p) => p[2])) * 1000, `lowest in the middle of the swing, step ${index}`).toBeGreaterThanOrEqual(5);
+      }
+    },
+    120_000,
+  );
+
   it('stands on soft knees: 8° bent as asked, where 16–18° were (the feet came under the hips, the hips stayed at the height of a rest pose with feet apart)', () => {
     const b = body(id);
     const w = worldTransforms(b.skel, neutralStance(b.skel, b.sp, { x: 0, y: 0, heading: 0 }).pose);
