@@ -79,7 +79,9 @@ The causes are structural:
    raise of a crouch follow from the leg geometry, not from authored numbers. A clip gets the lower pelvis of its pose from
    the plan; `legs.ts` and `legs.py` draw the raise through the ankle target, the sole and the toe of the sample and need no
    code of their own for it. What depends on the heading (the pelvis height of a kneel, the heel raise of a crouch) is
-   solved over the whole hold, not at one instant: the body still turns then.
+   solved over the whole hold, not at one instant: the body still turns then. A heel rises at one rate before every step in
+   place (8° in 60 ms); one that must rise further begins earlier. The plan bounds this and tests hold it: the contact
+   metrics have no limit for the speed of a heel, because it is a matter of looks and not of contact.
 10. **Sitting is a movement of the plan.** Every `sit` with a fixed seat gives seated footprints, the steps to them and
     back, and one weight of the seat (0 to 1), which the pelvis curve, the split of a forward lean and the seated pose all
     follow. The weight changes only while both feet stand. A sit that does not fit is refused with the numbers that would
