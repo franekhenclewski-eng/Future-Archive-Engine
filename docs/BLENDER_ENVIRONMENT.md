@@ -105,9 +105,10 @@ entirely in Three.js: the pin change cannot change their frames. Their specs and
 **The renderer record on 5.0.1 (Stage III Part VI, global stage 4)** is
 [production/RENDERERS.md](production/RENDERERS.md): Cycles 5.0.1 costs the same per frame as 4.5.17 within about 8 %
 (§5.2), the scene-build cache works as before (§5.3), the twelve reference scenes still match the library (§4.2), and
-three head-luminance parity gaps of `testbed-hybrid-control` grew because 5.0.1 draws the helmet heads darker (§4.1):
-classified as a difference of the production Blender version, its cause inside Blender not identified, and re-recorded
-with that cause; no limit moved.
+three head-luminance parity gaps of `testbed-hybrid-control` came out larger on 5.0.1 (§4.1). The versions draw the helmet
+heads the same: converged pictures agree within 1 %, and so do previews on one noise pattern within 2 %. They choose
+different patterns by default, and 16 samples leave the head of a single preview frame uncertain by up to a quarter; the
+adapter now names the pattern. No limit moved.
 
 ## Body generator under both versions
 

@@ -20,7 +20,7 @@
       "metric": "headLuminanceRatio",
       "value": 2.5,
       "run": "20261218-214709",
-      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); on Blender 5.0.1 the helmet's visor highlights are softer and dimmer and its glossy dome darker than on 4.5.17 (Cycles head 0.87x, rest of the figure 0.99x, same commit and scene contract): the same commit rendered with 4.5.17 gives 2.170 (recorded 2.17, run 20261206-064000)",
+      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); the ratio of one preview frame also carries the noise of the visor's small reflections at 16 samples: the same commit rendered with Blender 4.5.17, which chose another noise pattern, gives 2.170 (run 20261206-064000: 2.17), and the versions agree within 2 % on one pattern",
       "doc": "docs/production/RENDERERS.md#41-known-parity-gaps"
     },
     {
@@ -53,7 +53,7 @@
       "metric": "headLuminanceRatio",
       "value": 2.398,
       "run": "20261218-214709",
-      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); on Blender 5.0.1 the helmet's visor highlights are softer and dimmer and its glossy dome darker than on 4.5.17 (Cycles head 0.87x, rest of the figure 0.99x, same commit and scene contract): the same commit rendered with 4.5.17 gives 2.078 (recorded 2.078, run 20261206-064000)",
+      "cause": "the walking figure's head is lit mostly by unoccluded Three.js ambient (hemisphere + probe); the ratio of one preview frame also carries the noise of the visor's small reflections at 16 samples: the same commit rendered with Blender 4.5.17, which chose another noise pattern, gives 2.078 (run 20261206-064000: 2.078), and the versions agree within 2 % on one pattern",
       "doc": "docs/production/RENDERERS.md#41-known-parity-gaps"
     },
     {
@@ -108,7 +108,7 @@
       "metric": "headLuminanceRatio",
       "value": 1.617,
       "run": "20261218-214709",
-      "cause": "the seated figures' heads are lit mostly by unoccluded Three.js ambient (without it the pair is 1.00: parity --lighting, noambient); on Blender 5.0.1 Cycles draws these heads 0.98x as bright as 4.5.17 (same commit and scene contract), which moves the ratio from 1.579 (inside the limit 1.6 on 4.5.17) to 1.617",
+      "cause": "the seated figures' heads are lit mostly by unoccluded Three.js ambient (without it the pair is 1.00: parity --lighting, noambient); the same commit rendered with Blender 4.5.17 gives 1.579 (inside the limit 1.6): the versions chose different noise patterns, and one preview frame carries that noise (Cycles heads 0.98x)",
       "doc": "docs/production/RENDERERS.md#41-known-parity-gaps"
     }
   ]

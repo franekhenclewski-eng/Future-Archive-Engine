@@ -9,7 +9,8 @@
  *   - render_contract.py in bake-only mode (FAE_CYCLES_BAKE_ONLY=1: build, key, read the evaluated feet; no render) on a
  *     walk with a 90° corner, a walk with a look at a target and a seated character, measured with the CORE metrics
  *     (cyclesFootContact → measureContact) and on the tread of the boots (drawn_probe.py): the P0 limits hold on the
- *     drawn rig and mesh, and the head turns to the target while the character walks.
+ *     drawn rig and mesh, and the head turns to the target while the character walks; so do a kneel, a crouch and a
+ *     recoil, whose drawn knees never go through the floor.
  * The contract side of the same path runs everywhere: tests/cycles-locomotion-contract.test.ts.
  */
 import { spawnSync } from 'node:child_process';
@@ -22,6 +23,7 @@ import { cyclesFootContact } from '../src/engines/cycles/render-shot.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { paths } from '../src/core/paths.js';
+import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
 import { actionWeight } from '../src/engines/character/gait/params.js';
 import { characters } from '../src/engines/character/index.js';
 import { build, THREE } from './helpers/character-harness.js';
@@ -45,6 +47,7 @@ function run(args: string[], timeout: number, env: NodeJS.ProcessEnv = {}) {
 interface Drawn {
   sole: Record<'L' | 'R', Array<{ frames: [number, number]; mm05: number; mm2: number }>>;
   lowest: Record<'L' | 'R', number[]>;
+  knee: Record<'L' | 'R', number[]>;
   head: Array<{ yaw: number; pitch: number }>;
 }
 
@@ -207,5 +210,27 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     expectContact(b);
     expect(b.report.contactMaxMm).not.toBeNull();
     expect(b.report.contactMaxMm!).toBeLessThanOrEqual(2);
+  }, 960_000);
+
+  it('a kneel, a crouch and a recoil keep the feet on their footprints and the drawn knees out of the floor', () => {
+    const { spec, shotIndex } = lab(8, {
+      cast: 'operator',
+      at: [1.6, 0, 1.0],
+      actions: [
+        { clip: 'kneel', start: 0.4, end: 2.8 },
+        { clip: 'crouch-inspect', start: 3.6, end: 5.4, target: [1.6, 0.1, 2.0] },
+        { clip: 'recoil', start: 6.4 },
+      ],
+    });
+    const b = bake(spec, shotIndex);
+    expectContact(b);
+    const { knee } = b.drawn.operator;
+    for (const side of ['L', 'R'] as const) expect(Math.min(...knee[side]), side).toBeGreaterThanOrEqual(-FOOT_CONTACT_LIMITS.penetrationMm);
+    // held, the kneel rests on the right knee and the left one stands. The right guard was measured 5.7 to 9.6 mm above the
+    // floor on 2026-12-22: over the 3 mm (liftMm) of a boot, which the leg solver has yet to reach. The 12 mm are no
+    // acceptance limit but that measurement with a margin, so that it does not get worse unseen
+    const held = (d: number[]) => d.slice(Math.round(1.6 * b.fps), Math.round(2.4 * b.fps));
+    expect(Math.max(...held(knee.R)), 'right knee, mm above the floor').toBeLessThanOrEqual(12);
+    expect(Math.min(...held(knee.L)), 'left knee, mm above the floor').toBeGreaterThan(200);
   }, 960_000);
 });

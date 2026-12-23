@@ -54,12 +54,12 @@ Python (Blender) modules in `src/engines/cycles/blender/`:
 | `builder.py` | build a character from its identity record (`identities.json`, generated from the library) |
 | `mh.py` | MakeHuman CC0 body + 163-bone rig, scaled to the identity's height before the rig is fitted |
 | `costume.py`, `materials.py` | sealed-suit costume system (presets, gloves, folds, helmets) and procedural materials |
-| `pose.py`, `acting.py` | bone helpers; acting library (idle, arm IK with fingertip contact, press, point, tablet carry); under contract 2 `idle2` leaves the pelvis and the legs to the plan |
+| `pose.py`, `acting.py` | bone helpers; acting library (idle, arm IK with fingertip contact, press, point, tablet carry, the upper body of a kneel, a crouch and a recoil); under contract 2 `idle2` leaves the pelvis and the legs to the plan |
 | `legs.py` | the locomotion plan on the rig: armature on the plan's pelvis (unwrapped heading), analytic two-bone IK of each leg onto its ankle target, the foot on the plan's sole orientation, the toes bent about the MTP line; LINEAR keys with quaternion hemisphere continuity; `measure` (the rig's rest foot and leg, for `measurements.json` and the ±2 mm cross-check) |
 | `contact_probe.py` | `ContactProbe`: the evaluated feet the foot-contact metrics read (bone points, lowest vertex per region, the followed vertices of the drawn tread by the rule of `render/runtime/feet.ts`); not an identity-asset source |
 | `locomotion.py` | `walk_upper`: the upper body of a walk (chest counter-rotation, lean, arm swing, the prop arm and grip, the head on its target), driven by the plan's cycle phase and speed |
 | `anim_compat.py` | F-curves of an action on every Blender the adapter accepts: the channelbag of the assigned slot on a slotted action (Blender 4.4+; 5.0 removed `Action.fcurves`), `Action.fcurves` on a legacy one. Every other script reads F-curves through it (`render_contract.py`, `parity.py`, the PoC's `scenes.py` and `locomotion_v1.py`); [BLENDER_ENVIRONMENT.md](../BLENDER_ENVIRONMENT.md) |
-| `grip.py` | the reading tablet grip (`character/interaction.ts` "read"); kept out of `acting.py` so it is not an identity-asset source |
+| `grip.py` | the reading tablet grip (`character/interaction.ts` "read"), fitted to the drawn hand; kept out of `acting.py` so it is not an identity-asset source |
 | `secondary.py` | secondary motion of costume parts (belt pouches swing as damped pendulums driven by the keyed animation); Cycles only, the identity asset is unchanged |
 | `hardware.py` | device probe (`FAE_HARDWARE {json}`) and device set-up |
 | `parity.py` | cross-renderer parity passes (`own`/`shared` pose, `frame`/`plate`/`matte` mode, lighting modifiers); loaded by name only when `FAE_PARITY_PASSES` is set, so it is outside the production cache key. Never used by a production render |
@@ -297,7 +297,7 @@ docs/character-visual/07-production-integration.md.
 - `tests/cycles-blender5.test.ts`: Blender 5 compatibility. Everywhere, CI included: no Python file of the repository
   (adapter, other Blender scripts, PoC) reads `.fcurves` outside `anim_compat.py`; `Action.fcurves` is gone in Blender
   5.0. With the production Blender installed (skipped otherwise): `tests/blender/anim_compat.py` (slotted actions, per
-  slot, a Blender without `is_action_layered`; no assets, seconds) and, with the MakeHuman assets,
+  slot, a Blender without `is_action_layered`; no assets, seconds), the sampling pattern that `configure` leaves, and, with the MakeHuman assets,
   `test_version_compatibility`, `test_locomotion_drive_partial_walk` (the PoC planner, `locomotion_v1.py`) and
   `test_parity_passes_restore` from `tests.py` (about 2 min), and `render_contract.py` on a 12-frame contract with the
   walking researcher of the hybrid testbed's S02 (one frame, draft profile, about 1 min): the legs are solved with the
@@ -311,11 +311,20 @@ docs/character-visual/07-production-integration.md.
 - `tests/cycles-locomotion-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
   `tests/blender/legs_selftest.py` on two body proportions (researcher, security: rest identity, exact IK, toe bend,
   out-of-reach miss, measurement, the vertices the probe follows, also of boots that are drawn beside their legs, and seven
-  ways to hide the boots, after which nothing is measured), and five bake-only runs of `render_contract.py`
-  (`tests/blender/drawn_probe.py` follows the evaluated boots and the head): a walk with a 90° corner, a walk with a
+  ways to hide the boots, after which nothing is measured), and six bake-only runs of `render_contract.py`
+  (`tests/blender/drawn_probe.py` follows the evaluated boots, the knees and the head): a walk with a 90° corner, a walk with a
   look (the head against its target and against the Three.js controller), a character that sits down and gets up again,
-  a seated shot and a press from a stool (the fingertip against the key). Each is measured with the foot-contact metrics against every P0 limit, and the tread that touches the
-  floor may not travel more than 5 mm.
+  a seated shot, a press from a stool (the fingertip against the key), and a kneel, a crouch and a recoil in one shot, whose
+  drawn knees are followed too. Each is measured with the foot-contact metrics against every P0 limit, and the tread that
+  touches the floor may not travel more than 5 mm.
+- `tests/cycles-acting-blender.test.ts` (the production Blender with the MakeHuman assets; skipped otherwise):
+  `tests/blender/acting_selftest.py` keys short shots of the operator and reads them back frame by frame: a press on a
+  low key and a reach during a turn in which no bone end goes 60 mm in a frame, two actions that overlap, an arm that
+  comes up to point without a jump, a head that does not turn over above a low key, hands and arms that stay out of the body
+  in the idle, the walk, a press and a pointing gesture and out of the helmet in a recoil, the belt's vertex count however the
+  waist bends, fingers that bend about their hinge, the carried board within 5° of plumb with the drawn fingers and thumb
+  on it and the wrist within 15° of straight, and the drawn palm and fingers within 0 to 3 mm of the board that is read from.
+- `tests/cycles-post-tracks.test.ts` (no Blender): the post tracks on frames of a stand-in Blender.
 - `tests/sole-rule.test.ts` (python3 with numpy, no Blender; skipped without them): `chooseVertices`
   (`character/gait/sole.ts`, for the Three.js runtime and `identity-sole.ts`) and `sole_vertices` of `contact_probe.py`
   name the same vertices of a foot, and `in_picture` of `contact_probe.py` gives no vertex of an object that Cycles does
@@ -324,6 +333,37 @@ docs/character-visual/07-production-integration.md.
 
 ## Changelog
 
+- 0.10.0 — close-out of global stage 4 (Part VI). Contract unchanged. Three.js frames do not change; every Cycles frame
+  with a character does, through the belt.
+  - **No jumps in the acting.** The lean towards a low key is found whole and comes in with the action
+    (`lean_to_reach`), the fingertip is put on its goal at every weight of a press, reach or type and not only at the
+    last, a pointing arm goes to its solved pose joint by joint, and the hand that starts an action keeps it. The largest
+    way of a bone end in one frame of `testbed-hybrid-control` S03: operator 145 → 54 mm, security 1179 → 145 mm (the arm
+    that comes up to point: 1.5 times the even share of its way, as the ease gives).
+  - The two fixes of the fingertip that met here are one: the reach is measured in the hand shape of the action, at the angle
+    the hand has to the forearm (`acting.hand_reach`), the lean brings the shoulder within it, and `acting.contact` keeps
+    the wrist where the fingertip came nearest.
+  - **Actions that overlap hand over.** The trunk leans once, as far as the action asks that needs most of it; each action
+    takes the arm by its weight from where the one before has it, and the head goes from one target to the next the same
+    way. Only the last arm action of a frame counted before, so the hand and the head changed over in one frame (411 mm for
+    a fingertip).
+  - **The head keeps to its target.** The look at the hand is taken from where the eyes are before the body leans to the key;
+    from the leaning head, a key that is out of reach passed under the chin and the head turned over (138° in one frame).
+  - **One vertex count for the belt**: its rim is bevelled by edge weight, not by the angle of the bent band.
+  - **Every finger bends about its hinge** (`pose.FINGER_BEND`): the relaxed hand, the hands of a press and of a pointing arm
+    and both tablet grips. They swung sideways before, across each other
+    ([character-visual/09 §9.8](../character-visual/09-shared-identity-models.md)).
+  - **Hands hang beside the suit and not in it**: the arms are held out by what the character wears
+    (`acting.hang_width`), and an arm goes around the body on its way to a target.
+  - **Tablet grips**: the carried board hangs plumb from a neutral wrist, the board that is read from lies on the palm, and
+    the fingers and the thumb touch both on the drawn glove ([TABLET_GRIP.md](../TABLET_GRIP.md)).
+  - **`kneel`, `crouch-inspect` and `recoil`** are drawn: the pelvis, the legs and the feet are the shared plan's, the
+    upper body has the numbers of the Three.js clips, except that the arms of a `recoil` stay clear of the helmet (the
+    clip raises both gloves into it). A shot with one of them is no longer refused.
+  - The post tracks of a shot (`post.flash`, `post.glitch`, `post.fade`) reach the Cycles frames
+    ([COLOR_MANAGEMENT.md](../COLOR_MANAGEMENT.md)).
+  - The sampling pattern is named instead of left to the Blender version ([RENDERERS.md §4.1](../production/RENDERERS.md)).
+  - While the poses are keyed, what the character wears is out of the scene's evaluation: the same keys, much sooner.
 - 0.9.0 — P0 locomotion (global stage 4, Part VI). **Scene contract 2.0.0** (breaking): each character carries the
   shared locomotion plan (`locomotion`, see [Locomotion](#locomotion)) instead of the 1.x root `track`;
   `render_contract.py` refuses a contract of another major version. Blender draws both legs onto the plan with

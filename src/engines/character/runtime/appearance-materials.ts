@@ -123,6 +123,7 @@ export function convertAppearanceMaterials(root: THREE.Object3D, surfaces: Recor
         p.transparent = true;
         p.depthWrite = false;
       }
+      if (s.opacity !== undefined) p.opacity = s.opacity;
       p.userData = { ...src.userData };
       done.set(src, { name: src.name, surface: ref, cls: src.userData.fae_class as string | undefined, alpha: s.alpha, physical: true });
       return p;
@@ -134,3 +135,6 @@ export function convertAppearanceMaterials(root: THREE.Object3D, surfaces: Recor
   });
   return [...done.values()];
 }
+
+/** Whether a converted mesh shades what is behind it. A thin sheet (the see-through visor) does not, as in Cycles. */
+export const castsShadow = (mesh: THREE.Mesh): boolean => [mesh.material].flat().some((m) => m.opacity === 1);

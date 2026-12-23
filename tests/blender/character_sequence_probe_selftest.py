@@ -8,8 +8,11 @@ test; exit 1 on any failure.
 The synthetic character is built the way costume.py builds the cinematic identity's parts: a body mesh deformed by the
 armature and hidden from the render (the MakeHuman body under the suit), a suit deformed by the armature with a
 Subdivision Surface at viewport level 0 and render level 1, a hose (a bevelled curve) and a marking (text) rigidly
-parented to a bone, and a mesh that belongs to no character.
+parented to a bone, and a mesh that belongs to no character. For the steps, the bone turns between two frames, with a
+guard far beyond its tail (a longer lever than any bone point), a suit whose shape key pulls one corner away from the
+bone, a pouch under a hinge that turns on its own (secondary.hinge_parts), and a suit with weights on a wrong bone.
 """
+import math
 import os
 import sys
 import traceback
@@ -132,6 +135,130 @@ def the_digest_follows_the_curve_and_the_text():
     step = float(np.max(np.linalg.norm(w1[i] - w0[i], axis=1)))
     assert step > 0.01, step
     return f'hose step {step * 1000:.1f} mm'
+
+
+def turning(pull=0.0, swing=0.0):
+    """The character with its bone turning 10 degrees about X from frame 0 to frame 1; `pull`: metres that the suit's
+    shape key moves one corner by at frame 1; `swing`: degrees the pouch's hinge turns against the bone. The statistics
+    of the in-order pass over both frames."""
+    rig, objs = character()
+    guard = cube('Guard')
+    guard.parent, guard.parent_type, guard.parent_bone = rig, 'BONE', 'b'
+    guard.location = (0, 2, 0)  # three metres from the bone's head
+    hinge = bpy.data.objects.new('PouchHinge', None)
+    bpy.context.scene.collection.objects.link(hinge)
+    hinge.parent, hinge.parent_type, hinge.parent_bone = rig, 'BONE', 'b'
+    pouch = cube('Pouch')
+    pouch.parent = hinge
+    pouch.location = (0, 0, -0.1)
+    suit = objs['Suit']
+    suit.shape_key_add(name='Basis')
+    key = suit.shape_key_add(name='pull')
+    key.data[7].co = key.data[7].co + key.data[7].co.normalized() * pull
+    pb = rig.pose.bones['b']
+    pb.rotation_mode = 'XYZ'
+    for f, k in ((1, 0.0), (2, 1.0)):
+        pb.rotation_euler = (math.radians(10) * k, 0, 0)
+        pb.keyframe_insert('rotation_euler', frame=f)
+        hinge.delta_rotation_euler = (math.radians(swing) * k, 0, 0)
+        hinge.keyframe_insert('delta_rotation_euler', frame=f)
+        key.value = k
+        key.keyframe_insert('value', frame=f)
+    bpy.context.scene.frame_set(1)
+    probe.use_render_settings(probe.drawn_objects(rig))
+    stats = {'c': probe.new_stats()}
+    probe.pass_in_order([('c', rig)], [0, 1], stats)
+    return {k: v[0] if v else None for k, v in stats['c'].items()}
+
+
+@test
+def a_long_lever_is_carried():
+    s = turning()
+    # the guard moves three times as far as the bone's tail, exactly as its bone turns it: no vertex strays
+    assert s['vertexAt'][0] == 'Guard' and s['vertexStep'] > 2.5 * s['boneStep'], s
+    assert abs(s['vertexCarried'] - s['vertexStep']) < 1e-5, s
+    assert s['strayStep'] == 0 and s['strayAt'] is None, s
+    assert s['boneAt'] == 'b tail' and s['swingDeg'] < 1e-3, s
+    return f"guard {s['vertexStep'] * 1000:.1f} mm, bone {s['boneStep'] * 1000:.1f} mm"
+
+
+@test
+def a_stretched_vertex_strays():
+    s = turning(pull=0.6)
+    assert s['strayAt'][0] == 'Suit' and s['strayStep'] > 0.2 and s['strayCarried'] < 0.1, s
+    # the guard still makes the largest step of all: a rule that looked at that vertex alone would miss the suit
+    assert s['vertexAt'][0] == 'Guard' and s['vertexStep'] > s['strayStep'], s
+    return f"suit {s['strayStep'] * 1000:.1f} mm, its bone gives {s['strayCarried'] * 1000:.1f} mm"
+
+
+def weighted(turns, weight, at=0.5):
+    """Three bones in a chain, a, b and c, of which `turns` turns 10 degrees; a small suit `at` metres up the chain has
+    `weight` of its skin weight on that bone and the rest on the first. The statistics of the step between the two frames."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    arm = bpy.data.armatures.new('RigData')
+    rig = bpy.data.objects.new('Rig', arm)
+    bpy.context.scene.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    last = None
+    for i, name in enumerate('abc'):
+        b = arm.edit_bones.new(name)
+        b.head, b.tail, b.parent = (0, 0, i), (0, 0, i + 1), last
+        last = b
+    bpy.ops.object.mode_set(mode='OBJECT')
+    suit = cube('Suit')
+    suit.location = (0, 0, at)
+    suit.parent = rig
+    for name, w in (('a', 1 - weight), (turns, weight)):
+        if w > 0:
+            suit.vertex_groups.new(name=name).add(list(range(8)), w, 'REPLACE')
+    suit.modifiers.new('Armature', 'ARMATURE').object = rig
+    boot = cube('Boot')  # rightly on the first bone, so that it is one of those that carry clothes
+    boot.parent = rig
+    boot.location = (0, 0, 0.2)
+    boot.vertex_groups.new(name='a').add(list(range(8)), 1.0, 'REPLACE')
+    boot.modifiers.new('Armature', 'ARMATURE').object = rig
+    pb = rig.pose.bones[turns]
+    pb.rotation_mode = 'XYZ'
+    for f, deg in ((1, 0), (2, 10)):
+        pb.rotation_euler = (math.radians(deg), 0, 0)
+        pb.keyframe_insert('rotation_euler', frame=f)
+    bpy.context.scene.frame_set(1)
+    stats = {'c': probe.new_stats()}
+    probe.pass_in_order([('c', rig)], [0, 1], stats)
+    return {k: v[0] if v else None for k, v in stats['c'].items()}
+
+
+@test
+def a_weight_on_a_wrong_bone_strays():
+    out = []
+    for weight in (0.4, 0.6, 1.0):
+        s = weighted('c', weight)
+        # the suit follows a bone it does not lie at, by less than that bone turns it: the bone it lies at stands still
+        assert s['strayAt'] is not None and s['strayAt'][0] == 'Suit', (weight, s)
+        assert s['strayStep'] > 0.09 and s['strayCarried'] < 1e-6, (weight, s)
+        out.append(f"{weight:.0%}: {s['strayStep'] * 1000:.1f} mm")
+    return ', '.join(out)
+
+
+@test
+def skin_at_a_joint_is_carried():
+    out = []
+    for weight in (0.3, 0.7):
+        # above the joint of the first two bones, weighted to both: it moves further than the one that stands still gives it
+        s = weighted('b', weight, at=1.3)
+        assert s['vertexStep'] > 0.02 and s['strayStep'] == 0, (weight, s)
+        out.append(f"{weight:.0%}: {s['vertexStep'] * 1000:.1f} mm, carried {s['vertexCarried'] * 1000:.1f} mm")
+    return ', '.join(out)
+
+
+@test
+def a_swinging_part_is_measured_by_its_hinge():
+    s = turning(swing=4)
+    assert abs(s['swingDeg'] - 4) < 0.01 and s['strayStep'] == 0, s
+    limit = probe.swing_limit_deg(30)
+    assert 4.1 < limit < 4.3, limit  # 5 degrees at 4 Hz: 125.7 degrees per second
+    return f"{s['swingDeg']:.2f} deg of at most {limit:.2f}"
 
 
 print(f'FAE_PROBE_SELFTEST {"OK" if all(results) else "FAILED"} {sum(results)}/{len(results)}', flush=True)

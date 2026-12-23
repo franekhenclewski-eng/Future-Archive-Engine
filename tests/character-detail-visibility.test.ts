@@ -271,6 +271,10 @@ describe('coverage: what each worn item covers', () => {
     // a clear-glass visor is see-through: both surfaces of the shell, 0.96² (Fresnel at n = 1.5)
     const clear = coverageFromAppearance({ equipment: [{ id: 'helmet', shape: 'helmet', visorPreset: 'glass-clear@1.0.0' }] });
     expect(clear.items[0]).toEqual({ id: 'helmet', kind: 'helmet', visor: 'clear', transmission: 0.9216 });
+    // the thin-sheet visor as well; a helmet that names no visor keeps the dark one of 1.0.0
+    const sheet = coverageFromAppearance({ equipment: [{ id: 'helmet', shape: 'helmet', visorPreset: 'glass-visor@1.1.0' }] });
+    expect(sheet.items[0]).toEqual({ id: 'helmet', kind: 'helmet', visor: 'clear', transmission: 0.8836 });
+    expect(coverageFromAppearance({ equipment: [{ id: 'helmet', shape: 'helmet' }] }).items[0]).toMatchObject({ visor: 'opaque' });
     expect(a.hair).toEqual({ id: 'ponytail01', style: 'ponytail' });
     expect(a.notes.some((n) => n.startsWith('radio:'))).toBe(true);
     expect(hairStyleOfItem('short02')).toBe('short');

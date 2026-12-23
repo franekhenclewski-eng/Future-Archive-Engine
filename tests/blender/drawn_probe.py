@@ -9,6 +9,7 @@ Per cast member:
   sole.{L,R}   each stance (the frames the plan does not call a swing): its frames and how far a tread vertex travels
                over the floor while it is within 0.5 mm / 2 mm of it (mm, the worst vertex, from its first contact)
   lowest       every frame: the lowest vertex of each boot above the floor (mm; below 0 = in the floor)
+  knee         every frame: the lowest vertex each knee draws (the thigh, the upper shin, the guard) above the floor (mm)
   head         every frame: yaw of the head from the character's heading (degrees, > 0 = to the left) and its pitch (> 0 = up)
 """
 import json
@@ -25,6 +26,7 @@ import render_contract  # noqa: E402
 
 REPORT = sys.argv[sys.argv.index('--') + 1:][2]
 BANDS = {'mm05': 0.0005, 'mm2': 0.002}
+KNEE = {s: {f'{b}.{s}' for b in ('upperleg01', 'upperleg02', 'lowerleg01')} for s in 'LR'}
 bake = render_contract.bake_foot_contact
 
 
@@ -53,6 +55,24 @@ def tread_of(rig, ob):
     return [i for i, h in enumerate(z) if h < min(z) + 0.0015]
 
 
+def knee_of(rig, s):
+    """What the knee of side s draws: per evaluated object, its vertices whose strongest bone is the thigh or the upper
+    shin. Shapes that bend with the leg keep their vertices, so the choice at rest holds in every frame."""
+    out = []
+    dg = bpy.context.evaluated_depsgraph_get()
+    for o in bpy.data.objects:
+        if o.type != 'MESH' or o.hide_render or o.parent != rig:
+            continue
+        me = o.evaluated_get(dg).data
+        names = {g.index: g.name for g in o.vertex_groups if g.name in rig.data.bones}
+        if o.parent_type == 'BONE' and o.parent_bone in KNEE[s]:  # a rigid part: the guard
+            out.append((o, range(len(me.vertices))))
+        elif set(names.values()) & KNEE[s]:
+            own = [max((g for g in v.groups if g.group in names), key=lambda g: g.weight, default=None) for v in me.vertices]
+            out.append((o, [i for i, g in enumerate(own) if g is not None and names[g.group] in KNEE[s]]))
+    return out
+
+
 def probe(contract, rigs):
     sc = bpy.context.scene
     out = {}
@@ -62,7 +82,8 @@ def probe(contract, rigs):
         tread = {s: tread_of(rig, o) for s, o in soles.items()}
         frames = [e for e in c['locomotion']['frames'] if float(e['f']).is_integer()]
         rest = rig.data.bones['head'].matrix_local.to_3x3().inverted() @ Vector((0, -1, 0))  # the face, in the head bone
-        paths, low, head = {'L': [], 'R': []}, {'L': [], 'R': []}, []
+        knees = {s: knee_of(rig, s) for s in 'LR'}
+        paths, low, knee, head = {'L': [], 'R': []}, {'L': [], 'R': []}, {'L': [], 'R': []}, []
         for e in frames:
             sc.frame_set(int(e['f']) + 1)
             dg = bpy.context.evaluated_depsgraph_get()
@@ -72,6 +93,11 @@ def probe(contract, rigs):
                 w = [ev.matrix_world @ v.co for v in ev.data.vertices]
                 low[s].append(round((min(p.z for p in w) - floor) * 1000, 3))
                 paths[s].append([(w[i].x, w[i].z - floor, w[i].y) for i in tread[s]])
+                z = []
+                for k, own in knees[s]:
+                    ev = k.evaluated_get(dg)
+                    z += [(ev.matrix_world @ ev.data.vertices[i].co).z for i in own]
+                knee[s].append(round((min(z) - floor) * 1000, 3))
             face = (rig.matrix_world @ rig.evaluated_get(dg).pose.bones['head'].matrix).to_3x3() @ rest
             yaw = math.atan2(face.x, -face.y) - e['heading']
             head.append({'yaw': round(math.degrees(math.atan2(math.sin(yaw), math.cos(yaw))), 3), 'pitch': round(math.degrees(math.atan2(face.z, math.hypot(face.x, face.y))), 3)})
@@ -85,7 +111,7 @@ def probe(contract, rigs):
                 if j > i:
                     stances[s].append({'frames': [int(frames[i]['f']), int(frames[j - 1]['f'])], **{k: travel(paths[s][i:j], b) for k, b in BANDS.items()}})
                 i = j + 1
-        out[c['cast']] = {'sole': stances, 'lowest': low, 'head': head}
+        out[c['cast']] = {'sole': stances, 'lowest': low, 'knee': knee, 'head': head}
     return out
 
 
