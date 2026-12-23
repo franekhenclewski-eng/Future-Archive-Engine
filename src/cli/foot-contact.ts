@@ -10,7 +10,7 @@
  * (src/engines/character/contact-metrics.ts; render/host/foot-contact.ts): stance drift ≤ 5 mm, penetration ≤ 2 mm,
  * stance lift ≤ 3 mm, IK contact error ≤ 5 mm, no discontinuity, no unexplained lock loss, sequential = fresh. Cases:
  * standing, walking, turning in place, reach leans, backward movement, interaction, held tablet, crouch, kneel, raised
- * floors, steps up and down, open ground, headings and transitions. A case whose spec the validator refuses is not
+ * floors, steps up and down, runs, open ground, headings and transitions. A case whose spec the validator refuses is not
  * measured: its plan would be one that no film can have.
  *
  * `--project` measures the shots with characters of a production or testbed as it is on disk instead of the cases.
@@ -72,6 +72,8 @@ const AISLE_TOP: Place = { env: 'control-center', preset: 'operations', at: [7.2
 const TELESCOPE: Place = { env: 'observatory', preset: 'observing', at: [0, 0.6, 1.62] };
 const TELESCOPE_FOOT: Place = { env: 'observatory', preset: 'observing', at: [0, 0, 4] };
 const LAB_PLATFORM: Place = { env: 'lab-interior', preset: 'work', at: [0, 0.12, -1.5] };
+/** The long level floor of the service corridor: room for a run. */
+const CORRIDOR: Place = { env: 'service-corridor', preset: 'normal', at: [0, 0, 3] };
 /** The dunes outside the station, at its anchor `ridge`. */
 const RIDGE: Place = { env: 'station-exterior', preset: 'night', at: [-4, 0, 12] };
 /** A point `d` m ahead of the character of `place` at height y above its floor, for heading h. */
@@ -111,6 +113,27 @@ export const CASES: readonly Case[] = [
   { name: 'steps down, 3 × 200 mm (from the telescope)', place: TELESCOPE, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [TELESCOPE.at, TELESCOPE_FOOT.at] }] },
   { name: 'step up, 120 mm (onto the laboratory platform)', heading: Math.PI, duration: 4, actions: [{ clip: 'walk', start: 0.3, path: [LAB.at, LAB_PLATFORM.at] }] },
   { name: 'step down, 120 mm (off the laboratory platform)', place: LAB_PLATFORM, duration: 4, actions: [{ clip: 'walk', start: 0.3, path: [LAB_PLATFORM.at, LAB.at] }] },
+  // runs: from standing to standing, and between two walks in one action
+  { name: 'run 2.5 m/s, 10 m', place: CORRIDOR, heading: Math.PI, duration: 6.5, actions: [{ clip: 'walk', start: 0.3, speed: 2.5, gait: 'run', path: path3(CORRIDOR, [0, -10]) }] },
+  { name: 'run 3 m/s, 10 m', place: CORRIDOR, heading: Math.PI, duration: 6, actions: [{ clip: 'walk', start: 0.3, speed: 3, gait: 'run', path: path3(CORRIDOR, [0, -10]) }] },
+  {
+    name: 'walk, run 2.5 m/s and walk, 15 m',
+    place: CORRIDOR,
+    heading: Math.PI,
+    duration: 10,
+    actions: [
+      {
+        clip: 'walk',
+        start: 0.3,
+        speed: 1.35,
+        path: path3(CORRIDOR, [0, -3], [0, -11], [0, -15]),
+        pace: [
+          { from: 1, speed: 2.5, gait: 'run' },
+          { from: 2, speed: 1.35 },
+        ],
+      },
+    ],
+  },
   { name: 'walk 1.6 m, diagonal (45°)', heading: Math.PI / 4, actions: [{ clip: 'walk', start: 0.3, path: path3(LAB, [1.13, 1.13]) }] },
   { name: 'walk 3.2 m (long)', duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: path3(LAB, [0, 3.2]) }] },
   { name: 'walk with a bend (two segments)', duration: 4, actions: [{ clip: 'walk', start: 0.3, path: path3(LAB, [0, 1], [1.2, 1.8]) }] },
@@ -213,6 +236,7 @@ export function table(rows: readonly Row[]): string[] {
     out.push(
       `${r.case.padEnd(42)} ${r.locomotion.padEnd(6)} ${d(x.drift)} ${d(x.penetration)} ${d(x.lift)} ${d(x.ikError)} ${x.drag.max.toFixed(2).padStart(5)} ${String(x.discontinuities.length).padStart(4)} ${String(x.lockLoss.unexplained.length).padStart(4)} ${x.freshMismatchMm.toFixed(2).padStart(5)}  ${x.pass ? 'pass' : 'FAIL'}`,
     );
+    for (const f of x.flights.faults) out.push(`    flight ${f.t0.toFixed(2)}–${f.t1.toFixed(2)} s: ${f.kind} ${f.value.toFixed(2)}`);
     for (const u of x.unmeasured) out.push(`    not measured: ${u}`);
   }
   return out;
@@ -234,6 +258,7 @@ export const exported = (rows: readonly Row[]) => ({
     lift: r.report.lift,
     ikError: r.report.ikError,
     drag: r.report.drag,
+    flights: r.report.flights,
     skate: r.report.skate,
     tilt: r.report.tilt,
     discontinuities: r.report.discontinuities,

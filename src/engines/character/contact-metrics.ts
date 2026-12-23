@@ -17,6 +17,11 @@
  * | swing drag            | 5 mm  | horizontal travel of a swinging foot with its lowest drawn point < 1 mm over the floor, per swing: from each frame to the next one when it is that low in both, of the sole or bone point nearest to the lowest one (the limit is the one of the drift: a foot that slides on the floor slides, whatever the plan calls it) |
  * | unexplained lock loss | 0     | a stance frame > 3 mm above or > 2 mm below the floor, > 2 mm horizontal per frame, or > 5 mm from plan, without a reason code on its own foot and window that can explain this kind of loss (EXPLAINS) |
  *
+ * In a flight of a run (PlannedRun.flights) no point is active: drift, lift and lock loss say nothing there, and only the depth and
+ * the distance from the plan are measured. So that this never hides a schedule that misses a stance, the times without any stance
+ * have to be the planned flights, and in each of them no foot is drawn on the floor and the pelvis falls as a free body
+ * (`flights`, FLIGHT_FALL).
+ *
  * On a tread that is shorter than the sole (ContactWindow.onTread) the vertices that the plan has over the edge are not on the
  * floor: they have no lift and no drift. Their place, their depth and their distance from the plan are measured as ever.
  *
@@ -42,6 +47,15 @@ export const LOCK_LOSS = { aboveMm: 3, belowMm: 2, slideMm: 2, planMm: 5 } as co
 /** A swinging foot whose lowest drawn point is lower than this over the floor is on it: its travel there is swing drag (mm). */
 export const DRAG_CLEARANCE_MM = 1;
 export const DISCONTINUITY = { jumpMm: 1, jumpDeg: 0.5, bisectTo: 1e-4, frameStepMm: 2 } as const;
+
+/**
+ * The fall of the pelvis in a flight (m/s²) and the share by which it may differ from that, in the plan and where the
+ * backend draws any time asked for; at the frames of every backend the drawn hips keep their distance from the pelvis of the
+ * plan, within `planMm`.
+ */
+export const FLIGHT_FALL = { g: 9.81, share: 0.05, planMm: 1 } as const;
+/** A foot is off the floor (DRAG_CLEARANCE_MM) in a flight, but for this time at both its ends (s). */
+const FLIGHT_EDGE = 0.01;
 
 /** Largest distance between the drawn ankle and its IK target while the active points are on plan (mm, design D14). */
 export const FOOT_GEOMETRY_MM = 2;
@@ -155,6 +169,18 @@ export interface ContactWarning {
   frames: number;
 }
 
+/**
+ * A planned flight in which the pelvis does not fall as a free body (value: its acceleration, m/s²), the drawn hips leave the
+ * pelvis of the plan (value: by how much, mm), or a foot is drawn on the floor (value: its height, mm).
+ */
+export interface FlightFault {
+  cast: string;
+  t0: number;
+  t1: number;
+  kind: 'fall' | 'off-plan' | 'grounded';
+  value: number;
+}
+
 export interface FrameRow {
   cast: string;
   side: Side;
@@ -187,6 +213,8 @@ export interface ContactReport {
   landingSkate: Distribution;
   discontinuities: Discontinuity[];
   lockLoss: { unexplained: LockLossFrame[]; explained: LockLossFrame[] };
+  /** the flights of the runs in the sampled time, and what is wrong with them */
+  flights: { planned: number; faults: FlightFault[] };
   freshMismatchMm: number;
   /** what could not be measured; anything here fails the report */
   unmeasured: string[];
@@ -206,6 +234,8 @@ export interface FootContactSummary {
   maxMm: { drift: number; penetration: number; lift: number; ikError: number; drag: number };
   discontinuities: number;
   unexplainedLockLoss: number;
+  /** present with a run: its flights, and how many faults they have (0 to pass) */
+  flights?: { planned: number; faults: number };
   freshMismatchMm: number;
   /** present when something could not be measured (the shot then does not pass) */
   unmeasured?: string[];
@@ -229,8 +259,10 @@ export interface FootContactSummary {
  * those that it has over the edge are not. Up to 2.4.0 every one of them had to be on the floor below it.
  * 2.5.0: the knee is the plan's in both renderers. Up to 2.4.0 it could also point where the knee of the measured body stands
  * at rest, 6 to 18 degrees beside the foot, as Blender drew it. `pitch` is read over the floor under the heel and the ball.
+ * 2.6.0: the flights of a run. Up to 2.5.0 a time without a stance of either foot was no finding: a schedule that lost one
+ * passed, because nothing is active in the air.
  */
-export const CONTACT_METRICS_VERSION = '2.5.0';
+export const CONTACT_METRICS_VERSION = '2.6.0';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // primitives (shared with motion/qc.ts)
@@ -579,6 +611,25 @@ function travelAt(a: FootSampleSide, b: FootSampleSide, low: V3): number {
   return Math.hypot(now[k][0] - was[k][0], now[k][2] - was[k][2]) * 1000;
 }
 
+/** Times in [from, to] in which neither foot has a stance window. */
+function airborne(ws: readonly ContactWindow[], from: number, to: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let end = from;
+  for (const w of ws.filter((x) => x.active.length).sort((a, b) => a.t0 - b.t0)) {
+    if (w.t0 > end + 1e-6 && w.t0 <= to) out.push([end, w.t0]);
+    end = Math.max(end, w.t1);
+  }
+  if (to > end + 1e-6) out.push([end, to]);
+  return out;
+}
+
+/** Acceleration of the pelvis in a flight (m/s²) from its height at three times of it; null: not drawn there yet. */
+function fallOf([t0, t1]: readonly [number, number], heightAt: (t: number) => number | null): number | null {
+  const h = 0.35 * (t1 - t0);
+  const y = [-1, 0, 1].map((k) => heightAt((t0 + t1) / 2 + k * h));
+  return y.some((v) => v === null) ? null : (y[0]! - 2 * y[1]! + y[2]!) / (h * h);
+}
+
 /** The parts of a foot that no drawn vertex shows, or not the vertices that the plan has there (`boot`). */
 function undrawn(f: FootSampleSide, boot?: SolePoints | null): string[] {
   const out: string[] = [];
@@ -636,6 +687,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
   const rows: FrameRow[] = [];
   const unmeasured: string[] = [];
   const warnings: ContactWarning[] = [];
+  const flights: ContactReport['flights'] = { planned: 0, faults: [] };
   const byCast = new Map<string, FootContactSample[]>();
   for (const s of input.samples) {
     const list = byCast.get(s.cast);
@@ -695,6 +747,32 @@ export function measureFootContact(input: MeasureInput): ContactReport {
     const elsewhen = frames.filter((s) => !(Math.abs(s.t - s.frame / input.fps) < 1e-6)).map((s) => s.frame);
     if (elsewhen.length) unmeasured.push(`${cast}: drawn at another time than that of the frame in frames ${frameList(elsewhen)}`);
 
+    // the times without a stance are the planned flights, and no others (legacy: its windows leave the time between two of them open)
+    const seen: [number, number] = [frames[0].t, frames[frames.length - 1].t];
+    const planFlights = (planned?.walks ?? []).flatMap((w) => w.run?.flights ?? []).filter(([t0, t1]) => t1 > seen[0] && t0 < seen[1]);
+    /** the lowest drawn foot point over the floor per frame (mm) */
+    const clear = new Map<number, number>();
+    if (schedule && schedule.version !== '1.0.0' && broken.length === 0) {
+      flights.planned += planFlights.length;
+      const air = airborne(schedule.windows, ...seen);
+      const lost = air.filter(([a, b]) => !planFlights.some(([t0, t1]) => a >= t0 - 1e-6 && b <= t1 + 1e-6));
+      if (lost.length)
+        unmeasured.push(
+          `${cast}: no foot has a stance in ${lost
+            .slice(0, 3)
+            .map(([a, b]) => `${a.toFixed(2)}–${b.toFixed(2)} s`)
+            .join(', ')}, and the plan has no flight there`,
+        );
+      const stood = planFlights.filter(([t0, t1]) => !air.some(([a, b]) => a <= Math.max(t0, seen[0]) + 1e-6 && b >= Math.min(t1, seen[1]) - 1e-6));
+      if (stood.length)
+        unmeasured.push(
+          `${cast}: a foot has a stance during the flight at ${stood
+            .slice(0, 3)
+            .map(([a]) => `${a.toFixed(2)} s`)
+            .join(', ')}`,
+        );
+    }
+
     for (const side of ['L', 'R'] as const) {
       const ws = sideWindows(schedule?.windows ?? [], side);
       if (schedule && !ws.some((x) => x.w.active.length)) unmeasured.push(`${cast}.${side}: no stance window in the schedule`);
@@ -743,6 +821,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
           infinite.push(s.frame);
           continue;
         }
+        clear.set(s.frame, Math.min(clear.get(s.frame) ?? Infinity, -depth));
         pen.push({ v: Math.max(0, depth), cast, side, frame: s.frame, t: s.t, point: 'foot' });
         row.penetrationMm = Math.max(0, depth);
         const ankleMm = f.ankleTarget ? d3(f.ankle, f.ankleTarget) * 1000 : null;
@@ -897,6 +976,27 @@ export function measureFootContact(input: MeasureInput): ContactReport {
         if (k >= 0 && k + 1 < frames.length) l.v = Math.hypot(frames[k + 1].feet[side].heel[0] - frames[k].feet[side].heel[0], frames[k + 1].feet[side].heel[2] - frames[k].feet[side].heel[2]) * 1000;
       }
     }
+    for (const [t0, t1] of planFlights) {
+      const low = Math.min(...frames.filter((s) => s.t > t0 + FLIGHT_EDGE && s.t < t1 - FLIGHT_EDGE).map((s) => clear.get(s.frame) ?? Infinity));
+      if (low <= DRAG_CLEARANCE_MM) flights.faults.push({ cast, t0, t1, kind: 'grounded', value: low });
+      const ofPlan = (t: number) => {
+        const s = sampleAt(planned!, t, frames[0].drawer);
+        return s.root[1] + s.pelvis.offset[1];
+      };
+      // (the mean of the drawn hips: the pelvis)
+      const hips = (s: FootContactSample) => (s.feet.L.joints.hip[1] + s.feet.R.joints.hip[1]) / 2;
+      const off = frames.filter((s) => s.t >= t0 && s.t <= t1).map((s) => (hips(s) - ofPlan(s.t)) * 1000);
+      const spread = Math.max(...off) - Math.min(...off);
+      if (off.length > 1 && !(spread <= FLIGHT_FALL.planMm)) flights.faults.push({ cast, t0, t1, kind: 'off-plan', value: spread });
+      if (t0 < seen[0] || t1 > seen[1]) continue;
+      const drawn = (t: number) => {
+        const s = resample(t, cast);
+        return s && hips(s);
+      };
+      const falls = [fallOf([t0, t1], ofPlan), ...(input.resample ? [fallOf([t0, t1], drawn)] : [])].filter((a): a is number => a !== null);
+      const fall = falls.find((a) => !(Math.abs(a + FLIGHT_FALL.g) <= FLIGHT_FALL.share * FLIGHT_FALL.g));
+      if (fall !== undefined) flights.faults.push({ cast, t0, t1, kind: 'fall', value: fall });
+    }
     if (!unmeasured.some((u) => u.startsWith(cast) && u.includes('not finite'))) disc.push(...discontinuitiesOf(cast, frames, refs, input.resample ? resample : null));
   }
 
@@ -943,6 +1043,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
     landingSkate: distribution(landing, null),
     discontinuities: disc,
     lockLoss: { unexplained, explained },
+    flights,
     freshMismatchMm,
     unmeasured,
     warnings,
@@ -963,6 +1064,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
     report.ikError.violations === 0 &&
     disc.length <= L.discontinuities &&
     unexplained.length <= L.unexplainedLockLoss &&
+    flights.faults.length === 0 &&
     freshMismatchMm === 0;
   return report;
 }
@@ -1063,6 +1165,7 @@ export function summarize(r: ContactReport, meta: { backend: 'threejs' | 'cycles
     maxMm: { drift: r.drift.max, penetration: r.penetration.max, lift: r.lift.max, ikError: r.ikError.max, drag: r.drag.max },
     discontinuities: r.discontinuities.length,
     unexplainedLockLoss: r.lockLoss.unexplained.length,
+    ...(r.flights.planned ? { flights: { planned: r.flights.planned, faults: r.flights.faults.length } } : {}),
     freshMismatchMm: r.freshMismatchMm,
     ...(r.unmeasured.length ? { unmeasured: r.unmeasured } : {}),
     ...(r.warnings.length ? { warnings: r.warnings } : {}),

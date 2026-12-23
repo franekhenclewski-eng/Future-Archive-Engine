@@ -92,9 +92,15 @@ describe('foot-contact cases', () => {
       discontinuities: [],
       lockLoss: { unexplained: [], explained: [] },
       freshMismatchMm: 0,
+      flights: { planned: 0, faults: [] },
     } as unknown as ContactReport;
     const rows: Row[] = [{ case: 'stand (idle)', backend: 'threejs', locomotion: '2.0.0', report, samples: 90, subFrames: 0 }];
     expect(table(rows).join('\n')).toMatch(/stand \(idle\).*FAIL\n {4}not measured: operator\.R: no drawn vertices of the toe/);
     expect(exported(rows).rows[0]).toMatchObject({ pass: false, unmeasured: report.unmeasured });
+    // and each flight of a run that is not one
+    const fault = { cast: 'operator', t0: 1.25, t1: 1.34, kind: 'grounded', value: 0.4 };
+    const run = [{ ...rows[0], case: 'run', report: { ...report, unmeasured: [], flights: { planned: 9, faults: [fault] } } as unknown as ContactReport }];
+    expect(table(run).join('\n')).toMatch(/run.*FAIL\n {4}flight 1\.25–1\.34 s: grounded 0\.40/);
+    expect(exported(run).rows[0]).toMatchObject({ flights: { planned: 9, faults: [fault] } });
   });
 });

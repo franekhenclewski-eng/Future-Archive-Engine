@@ -84,8 +84,8 @@ describe('every reader plans the same measured foot', () => {
     expect(planShot(spec, i).plans[cast].stances).toEqual(plan.stances);
     expect(shotFootsteps(spec, i, shot.duration)[cast]).toEqual(
       footstepEvents(plan)
-        .map((e) => e.t)
-        .filter((t) => t >= 0 && t <= shot.duration),
+        .map((e) => ({ t: e.t }))
+        .filter(({ t }) => t >= 0 && t <= shot.duration),
     );
     const three = shotLocomotion(spec, i).plans[cast];
     expect(three.stances).toEqual(plan.stances);
