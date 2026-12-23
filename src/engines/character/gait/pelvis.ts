@@ -117,16 +117,36 @@ export function hipJoints(centre: V3, heading: number, yaw: number, list: number
 }
 
 /** Where the hips are off the root (world axes) at t and heading h, `sway` beside where the acting has them, and the sit of that moment. */
-function hipPlace(inp: PelvisInputs, t: number, h: number, sway = 0): { x: number; z: number; sit: ReturnType<typeof seatAt> } {
+function hipPlace(inp: PelvisInputs, hipHalfWidth: number, t: number, h: number, sway = 0): { x: number; z: number; sit: ReturnType<typeof seatAt> } {
   const sit = inp.sits?.length ? seatAt(inp.sits, t) : null;
   const stands = 1 - (sit?.weight ?? 0);
+  const place = actingPlace(inp, t, h, stands, sway);
+  let x = (sit?.x ?? 0) + place.x;
+  let z = (sit?.z ?? 0) + place.z;
+  // a body that turns to its target on the floor turns about the hip of the knee it rests on: about the root, it pulled the
+  // knee 15 mm over the floor
+  for (const k of inp.kneels ?? []) {
+    const w = k.weight(t) * stands;
+    if (w <= 0) continue;
+    const from = inp.heading(k.full);
+    const down = actingPlace(inp, k.full, from, stands);
+    const [a, b] = [leftOf(from), leftOf(h)];
+    const arm = k.side === 'L' ? hipHalfWidth : -hipHalfWidth;
+    x += w * (down.x + arm * (a[0] - b[0]) - x);
+    z += w * (down.z + arm * (a[2] - b[2]) - z);
+  }
+  return { x, z, sit };
+}
+
+/** Where the acting has the hips off the root at t and heading h (world axes), `stands` of it. */
+function actingPlace(inp: PelvisInputs, t: number, h: number, stands: number, sway = 0): { x: number; z: number } {
   let back = envAt(inp.acting, 'back', t);
   for (const k of inp.kneels ?? []) back += k.back * k.weight(t);
   back *= stands;
   const side = (envAt(inp.acting, 'side', t) + sway) * stands;
   const F = fwd(h);
   const l = leftOf(h);
-  return { x: (sit?.x ?? 0) - F[0] * back + l[0] * side, z: (sit?.z ?? 0) - F[2] * back + l[2] * side, sit };
+  return { x: -F[0] * back + l[0] * side, z: -F[2] * back + l[2] * side };
 }
 
 /**
@@ -145,7 +165,7 @@ export function raisePushOff(b: Builder, geo: DrawerGeometry, inp: PelvisInputs)
     if (base <= 0 || st.next === null || st.contact === 'toes' || (st.kind === 'turn' && b.stances[st.next].kind === 'turn')) return base;
     const root = inp.root(st.to);
     const heading = inp.heading(st.to);
-    const place = hipPlace(inp, st.to, heading);
+    const place = hipPlace(inp, geo.leg.hipHalfWidth, st.to, heading);
     const hip = hipJoints([root[0] + place.x, root[1] + h0, root[2] + place.z], heading, 0, 0, geo.leg.hipHalfWidth)[st.side];
     const ahead = fwd(st.footprint.yaw);
     if ((hip[0] - st.footprint.origin[0]) * ahead[0] + (hip[2] - st.footprint.origin[2]) * ahead[2] <= 0) return base;
@@ -196,7 +216,7 @@ function hipStateAt(inp: PelvisInputs, geo: DrawerGeometry, feet: FootContext, t
   const sway = cy ? ((PLAN_WALK.sway * inp.L) / 2) * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
   const yaw = cy ? (PLAN_WALK.pelvisRotation / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiRightHS)) : 0;
   const list = cy ? (PLAN_WALK.pelvisList / 2) * DEG * w * Math.cos(Math.PI * (cy.phi - cy.phiLeftMid)) : 0;
-  const { x: ox, z: oz, sit } = hipPlace(inp, t, h, sway);
+  const { x: ox, z: oz, sit } = hipPlace(inp, geo.leg.hipHalfWidth, t, h, sway);
   const seat = sit?.weight ?? 0;
   const fall = (inp.kneels ?? []).reduce((sum, k, i) => sum + (falls[i] ?? 0) * k.weight(t), 0);
   const upright = h0 + bob - envAt(inp.acting, 'drop', t) + envAt(inp.acting, 'bob', t) - fall;

@@ -552,6 +552,47 @@ describe('a body that moves off its feet', () => {
     expect([...steps]).toEqual(expect.arrayContaining(['turn->balance.R', 'balance->turn.R']));
   });
 
+  // the push-off that brings a hip nearer to its foot is capped by the time the heel has to rise (highestHeel): without the
+  // cap the heel of the balance foot rose at 4.7 m/s here, and no other test noticed
+  it('the heel that rises for the reach of the leg does not snap off the floor either', () => {
+    const actions = [
+      { clip: 'walk', start: 0.655, speed: 1, path: [[-1.2724, 0, 1.45106]] },
+      { clip: 'recoil', start: 2.4544, end: 3.6607 },
+      { clip: 'turn', start: 4.1584, target: [0.60286, 1.5, -1.90698] },
+      { clip: 'turn', start: 5.1994, target: [1.45508, 1.5, 1.37213] },
+    ] as SyntheticOpts['actions'];
+    const plan = synthetic({ actions, horizon: 14, acting: actingEnvelope(actions, 14, 1.75, 0.3) });
+    for (const d of DRAWERS) for (const r of heelRiseSpeeds(plan, d)) if (/->(balance|turn)/.test(r.step)) expect(r.speed, `${d} ${r.step} at ${r.at.toFixed(2)}s`).toBeLessThan(STEP_HEEL_SPEED);
+  });
+
+  // regression: the clips of the hands and the head are those of a standing body, and took the hips along
+  it.each(['press', 'reach', 'type', 'point', 'look', 'look-around', 'examine', 'startle'] as const)('a crouching character stays down while it does something else: %s', (clip) => {
+    const crouch = { clip: 'crouch-inspect', start: 0.2, end: 3.2 } as SyntheticOpts['actions'][number];
+    const alone = synthetic(acted([crouch]));
+    const both = synthetic(acted([crouch, { clip, start: 1.2, end: 2.6, target: [0, 0.5, 0.55] } as SyntheticOpts['actions'][number]]));
+    for (const d of DRAWERS) for (let t = 0.6; t < 2.8; t += 0.1) expect(sampleAt(both, t, d).pelvis.offset[1], `${d} ${t.toFixed(1)}s`).toBeCloseTo(sampleAt(alone, t, d).pelvis.offset[1], 3);
+  });
+
+  // regression: the body turned to its target about the root, and pulled the knee it rests on up to 15 mm over the floor
+  it.each([
+    ['ahead', 0.05, 0.55],
+    ['to the left', 0.4, 0.4],
+    ['to the right', -0.4, 0.4],
+    ['far to the right', -0.6, -0.1],
+  ])('a kneeling character keeps its knee where it is while a hand reaches %s', (_, x, z) => {
+    const actions = [
+      { clip: 'kneel', start: 0.3, end: 4 },
+      { clip: 'press', start: 1.2, end: 2.8, target: [x, 0.6, z] },
+    ] as SyntheticOpts['actions'];
+    const plan = synthetic({ ...acted(actions), horizon: 7 });
+    for (const d of DRAWERS) {
+      const knees: V3[] = [];
+      for (let t = 0.75; t <= 3.55; t += 0.05) knees.push(planSample(plan, t, 0, d).feet.R.joints.knee);
+      expect(Math.max(...knees.map((k) => Math.hypot(k[0] - knees[0][0], k[1] - knees[0][1], k[2] - knees[0][2]) * 1000)), `${d}, mm`).toBeLessThan(0.5);
+    }
+    expectClean(plan);
+  });
+
   it('a walk out of a recoil begins with the foot that stands behind', () => {
     for (const side of [1, -1]) {
       const plan = synthetic(acted([{ clip: 'recoil', start: 0.5, end: 2.2 }, { clip: 'walk', start: 2.1, speed: 1, path: [[0.8 * side, 0, 2.5]] } as SyntheticOpts['actions'][number]]));
