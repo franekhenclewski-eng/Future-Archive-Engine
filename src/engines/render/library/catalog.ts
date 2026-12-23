@@ -195,7 +195,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   'control-center': {
     id: 'control-center',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'ctl',
     description:
       'Monitoring / mission control room: a curved wall of monitors around a large live map, three tiers of ' + 'operator desks facing it, server racks along the west wall, dim downlights.',
@@ -294,7 +294,7 @@ export const environments: Record<string, EnvironmentEntry> = {
   },
   observatory: {
     id: 'observatory',
-    version: '1.0.0',
+    version: '1.1.0',
     scope: 'obs',
     description:
       'Astronomical observatory dome at night: telescope on a pier with an observing platform, rotating dome with an ' +

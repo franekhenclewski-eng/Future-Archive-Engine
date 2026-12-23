@@ -115,7 +115,8 @@ One measured foot, one floor:
 - **The sets give way to the cast.** The laboratory's door stands open beside its approach, the control room's entrance is where people
   come in (x = 2, on the top tier) with a passage behind it, the outer desks of its row C stand 35 cm further out, and a stool that
   nobody sits on is pushed aside for who stands in its place. Before, five ARCHIVE shots walked or stood in them. The tipped chair
-  lies on the floor, on a foot and the edge of its back; it was drawn 28 cm inside it (ARCHIVE 001 S10 shows it).
+  lies on the floor, on a foot and the edge of its back; it was drawn 28 cm inside it (ARCHIVE 001 S10 shows it). Sets lab-interior,
+  control-center and observatory 1.1.0.
 - **Characters keep their shadow** wherever they walk in the corridor, on the platform and in the observatory: the shadow maps go to the
   lamps over them.
 - **Paint has no height.** The road and its line, the service track, the deck lines and the drop zone of the platform, the

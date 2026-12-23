@@ -117,7 +117,8 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     one surface, one material per patch, no overlap, so nothing flickers, and Cycles gets the same mesh), and the
     corridor's grating is let into it (its bars were 31 mm over it). `tests/floor-flush.test.ts` walks across and along every
     one of them within the owner's limits. In the biotech laboratory the desk's stool stands clear of the operator's
-    place. Environment versions: array exterior, biotech laboratory, service corridor and research platform 1.1.0.
+    place. Environment versions: every set but the station exterior is 1.1.0, for
+    this, for its steps or for its doors and furniture (below).
   - Steps have one table (`library/stairs.ts`): the control centre's aisles, the telescope's steps and the stairs of the
     research platform are drawn from the treads that the floor table gives to the feet. Up to here the last tread of the
     control centre ended 5 cm in front of the tier, whose metal edge went on across the aisle as a 2 cm lip; the last step

@@ -8,7 +8,7 @@
  */
 import type { Vec3 } from '../../../../core/schema.js';
 
-export const LAB_LAYOUT_VERSION = '1.0.0';
+export const LAB_LAYOUT_VERSION = '1.1.0';
 
 /** Console desk against the left wall (x = desk depth, z = desk length). */
 export const LAB_CONSOLE = {
