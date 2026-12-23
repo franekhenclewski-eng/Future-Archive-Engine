@@ -139,12 +139,21 @@ Status table. What matters when staging:
 - A walk comes to rest at path length / speed + 0.25 s, or at the action's `end`. `fae validate` warns when the walk is
   too short for its speed and arrives later.
 - Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
-  band). There is no run.
+  band).
+- A run is a walk action with `"gait": "run"`, from the top of the walking band to 3 m/s: `{ "clip": "walk", "start": 0,
+  "speed": 2.5, "gait": "run", "path": [[0, 0, -8]] }`. A character starts and stops running as a walk, so give it room:
+  2.5 m is the shortest run, and about 5 m shows more than two or three steps in the air. It comes to rest 1.3 to 1.6 s
+  after path length / speed; `fae validate` refuses a run that arrives after the shot for that reason, and names the time.
+- A change between walk and run is an entry of `pace` with its own `gait`: `"speed": 1.3, "pace": [{ "from": 0, "speed":
+  2.5, "gait": "run" }, { "from": 1, "speed": 1.3 }]` walks, runs from the first path point on and walks again from the
+  second. An entry without `gait` is a walk: it does not take over the run of the action.
+- A run needs a level floor: no steps, no dunes. It takes a corner as a wide arc that cuts it by 0.4 to 0.8 m (`fae validate`
+  warns); give a running corner at least 3 m on both sides. A camera that follows a run at 2.5 m/s has to be a `track` rig.
 - Steps are walked, one foot on each (risers up to 0.2 m, treads that hold the ball of the foot): the aisles of the
   control centre, the telescope of the observatory, the stairs of the research platform, the edge of the laboratory's
   platform. Walk straight at them, give the start and the end of the walk at the heights of their floors, and leave about
   0.5 m of level floor before the first and behind the last step. Each tread takes about 0.6 s, whatever the speed of
-  the walk; give the shot the time (`fae validate` names the arrival). A corner, a stop or a second character on the
+  the walk; give the shot the time (`fae validate` refuses a walk that arrives after it, and names the arrival). A corner, a stop or a second character on the
   steps does not work.
 - The dunes of `station-exterior` (outside the flat pad, 15 m around the station) carry a character, standing, walking,
   turning or kneeling, up to 8° steep. Keep `at` and the path points at height 0 there: the ground is drawn from the
