@@ -595,9 +595,17 @@ def test_press_reaches_low_key():
     head0 = (rig.matrix_world @ rig.pose.bones['head'].tail).copy()
     log = []
     t = 0.9  # the press moment (start + 0.5 s), full weight
-    gaze, scan, arms = rc.intent(rig, c, t)
-    rc.stand(rig, c, t, gaze, scan)
-    rc.use_hands(rig, c, t, arms, False, log)
+    eyes = rc.eyes_of(rig)
+
+    def body(_i):
+        """As build_character poses it: the standing body without its acting hands, off a seat."""
+        gaze, scan, arms = rc.intent(rig, c, t, eyes)
+        rc.stand(rig, c, t, gaze, scan)
+        return 0.0, arms, gaze
+
+    rc.reach_leans(rig, c, [t], lambda i: body(i)[0])
+    seat, arms, gaze = body(0)
+    rc.use_hands(rig, c, t, arms, gaze, seat, log)
     bpy.context.view_layer.update()
     ev = rig.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
     head1 = rig.matrix_world @ ev['head'].tail
