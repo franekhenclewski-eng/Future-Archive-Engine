@@ -341,8 +341,8 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const standPick = standPointFor(spec.pickFrom, spec.cupAt, side, shoulderHalf * R.shoulderInline, clearFor(spec.pickFrom, spec.cupAt));
   const placeAt: [number, number] = spec.placeAt ?? nearestTopPoint(spec.placeOn, cupStart.t, R.placeMargin);
   const standPlace = standPointFor(spec.placeOn, placeAt, side, shoulderHalf * R.shoulderInline, clearFor(spec.placeOn, placeAt));
-  const obstaclesPick = [(p: V3) => surfaceSdf(spec.pickFrom, p, floor)];
-  const obstaclesPlace = [(p: V3) => surfaceSdf(spec.placeOn, p, floor)];
+  // every stage keeps the hand out of both surfaces: the other one may stand right beside the one it works at
+  const surfaces = [spec.pickFrom, spec.placeOn].map((s) => (p: V3) => surfaceSdf(s, p, floor));
 
   // ---- walk to the table ----
   const plan1: FootstepPlan = planFootsteps(sp, rest0.feet, standPick, GAITS.walk);
@@ -379,7 +379,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     heading: standPick.heading,
     anchors: anchors1,
     axesMap: axes,
-    obstacles: obstaclesPick,
+    obstacles: surfaces,
     lifts: [0, 0.015],
     yawsDeg: AXIALLY_SYMMETRIC.has(cup.id) ? [0, -20, 20] : [0],
     // 1.1.0: the open hand's slide onto the grip and the balance at the grip are part of the choice, and a body that
@@ -546,7 +546,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   // middle finger (a hand that stays clear is left exactly as it was)
   const slide = preGraspSlide(skel, stand1, hand, bodyPick, anchors1, graspWrist, { heading: standPick.heading, poleLocal, axesMap: axes, backOff: R.backOff });
   for (const p of slide.poses) for (const [b, q] of openL) p.local[b] = [...q] as Q;
-  const moved = adductOutOfSupport(skel, slide.poses, hand, obstaclesPick);
+  const moved = adductOutOfSupport(skel, slide.poses, hand, surfaces);
   adducted = moved;
   adductedFingers = FINGERS.filter((d) => moved[d].adducted > 0);
   if (adductedFingers.length) {
@@ -609,7 +609,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     for (let i = 0; i < nA; i++) {
       const u = (i + 1) / nA;
       poses.push(
-        armFrame(stand1, bodyPick, ramp(u, 0, 1), anchors1, standPick.heading, arcWrist(startWrist, preWrist, arc, u), ramp(u, 0, 0.5), { a: relaxed, b: openL, w: ramp(u, 0.2, 0.9) }, obstaclesPick),
+        armFrame(stand1, bodyPick, ramp(u, 0, 1), anchors1, standPick.heading, arcWrist(startWrist, preWrist, arc, u), ramp(u, 0, 0.5), { a: relaxed, b: openL, w: ramp(u, 0.2, 0.9) }, surfaces),
       );
     }
     return { arc, poses, obstacleMm: maxObstacleMm, wristDeg: maxWristErrDeg, wristMm: maxWristErrMm };
@@ -644,7 +644,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   // pre-grasp: hold the open hand backed off along the palm normal
   resetErr();
   f0 = frames.length;
-  for (let i = 0; i < n(T.preGrasp); i++) push(armFrame(stand1, bodyPick, 1, anchors1, standPick.heading, preWrist, 1, { a: openL, b: openL, w: 1 }, obstaclesPick), planted, cupStart);
+  for (let i = 0; i < n(T.preGrasp); i++) push(armFrame(stand1, bodyPick, 1, anchors1, standPick.heading, preWrist, 1, { a: openL, b: openL, w: 1 }, surfaces), planted, cupStart);
   stage(
     'pre-grasp',
     true,
@@ -660,7 +660,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const nC = n(T.contact);
   let pen = 0;
   for (let i = 0; i < nC; i++) {
-    const p = armFrame(stand1, bodyPick, 1, anchors1, standPick.heading, lineWrist(preWrist, graspWrist, (i + 1) / nC), 1, { a: openL, b: openL, w: 1 }, obstaclesPick);
+    const p = armFrame(stand1, bodyPick, 1, anchors1, standPick.heading, lineWrist(preWrist, graspWrist, (i + 1) / nC), 1, { a: openL, b: openL, w: 1 }, surfaces);
     pen = Math.max(pen, ...Object.values(measureHand(skel, worldTransforms(skel, p), hand, grip.object.shape, cupStart)).map((c) => c.penetration));
     push(p, planted, cupStart);
   }
@@ -687,8 +687,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   resetErr();
   f0 = frames.length;
   const nCl = n(T.closure);
-  for (let i = 0; i < nCl; i++)
-    push(armFrame(stand1, bodyPick, 1, anchors1, standPick.heading, graspWrist, 1, { a: openL, b: closedL, w: smootherstep((i + 1) / nCl) }, obstaclesPick), planted, cupStart);
+  for (let i = 0; i < nCl; i++) push(armFrame(stand1, bodyPick, 1, anchors1, standPick.heading, graspWrist, 1, { a: openL, b: closedL, w: smootherstep((i + 1) / nCl) }, surfaces), planted, cupStart);
   const gripFrame = frames.length - 1;
   const wGrip = worldTransforms(skel, frames[gripFrame]);
   const contactsNow = measureHand(skel, wGrip, hand, grip.object.shape, cupStart);
@@ -760,20 +759,22 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   for (let i = 0; i < nL; i++) {
     const u = (i + 1) / nL;
     const target = u < 0.4 ? lineWrist(graspWrist, liftTop, u / 0.4) : arcWrist(liftTop, carryWrist!, 0, (u - 0.4) / 0.6);
-    const p = armFrame(stand1, bodyPick, 1 - ramp(u, 0.2, 1), anchors1, standPick.heading, target, 1, { a: closedL, b: closedL, w: 1 }, []);
+    const p = armFrame(stand1, bodyPick, 1 - ramp(u, 0.2, 1), anchors1, standPick.heading, target, 1, { a: closedL, b: closedL, w: 1 }, surfaces);
     const cp = xMul(worldTransforms(skel, p)[hand.wrist], offset);
     for (const q of cylinderBase(cp, radius, halfH)) if (u > 0.3) minLiftClear = Math.min(minLiftClear, surfaceSdf(spec.pickFrom, q, floor));
     push(p, planted, cp);
   }
   {
-    const ok = maxWristErrDeg <= 5 && maxWristErrMm <= 2;
+    const ok = maxWristErrDeg <= 5 && maxWristErrMm <= 2 && maxObstacleMm <= 1;
     stage(
       'lift',
       true,
       f0,
       frames.length - 1,
       ok ? 'done' : 'failed',
-      ok ? `cup lifted ${(R.liftHeight * 1000).toFixed(0)} mm and brought to the carry pose` : `wrist ${maxWristErrDeg.toFixed(1)}° / ${maxWristErrMm.toFixed(1)} mm off (the cup tilts with it)`,
+      ok
+        ? `cup lifted ${(R.liftHeight * 1000).toFixed(0)} mm and brought to the carry pose`
+        : `wrist ${maxWristErrDeg.toFixed(1)}° / ${maxWristErrMm.toFixed(1)} mm off (the cup tilts with it), hand ${maxObstacleMm.toFixed(1)} mm into a surface`,
       { ...errMeasures(), cupClearanceMm: +(minLiftClear * 1000).toFixed(1), carryErrorScore: +carryErr.toFixed(2) },
     );
   }
@@ -817,15 +818,19 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     maxWristErrDeg = Math.max(maxWristErrDeg, r.orientationErrorDeg);
     maxWristErrMm = Math.max(maxWristErrMm, r.positionError * 1000);
     blendHand(p, closedL, closedL, 1);
-    const cp = xMul(worldTransforms(skel, p)[hand.wrist], offset);
+    const w = worldTransforms(skel, p);
+    maxObstacleMm = Math.max(maxObstacleMm, handObstaclePenetration(skel, w, hand, surfaces) * 1000);
+    const cp = xMul(w[hand.wrist], offset);
     maxTilt = Math.max(maxTilt, Math.acos(clamp(upOf(cp)[2], -1, 1)) / DEG);
     minCarryClear = Math.min(minCarryClear, clearOfPlace(cp));
     push(p, { L: lf.feet.L.phase, R: lf.feet.R.phase }, cp);
   }
   {
-    // 1.2.0: the cup must not walk into the surface it is carried to (the transfer alone noticed it, one stage late)
-    const ok = maxWristErrDeg <= 5 && maxWristErrMm <= 2 && maxTilt <= 10 && minCarryClear > 0;
-    stage('carry-walk', true, f0, frames.length - 1, ok ? 'done' : 'failed', `${plan2.steps.length} steps carrying the cup; max tilt ${maxTilt.toFixed(1)}°`, {
+    // 1.2.0: neither the cup nor the hand may walk into a surface (the transfer alone noticed it, one stage late)
+    const ok = maxWristErrDeg <= 5 && maxWristErrMm <= 2 && maxTilt <= 10 && minCarryClear > 0 && maxObstacleMm <= 1;
+    const into = [...(minCarryClear <= 0 ? [`the cup ${(-minCarryClear * 1000).toFixed(1)} mm`] : []), ...(maxObstacleMm > 1 ? [`the hand ${maxObstacleMm.toFixed(1)} mm`] : [])].join(' and ');
+    const reason = `${plan2.steps.length} steps carrying the cup; max tilt ${maxTilt.toFixed(1)}°${into ? `; ${into} into a surface` : ''}`;
+    stage('carry-walk', true, f0, frames.length - 1, ok ? 'done' : 'failed', reason, {
       ...errMeasures(),
       steps: plan2.steps.length,
       cupTiltMaxDeg: +maxTilt.toFixed(2),
@@ -899,7 +904,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   let minPlaceClear = Infinity;
   for (let i = 0; i < nT; i++) {
     const u = (i + 1) / nT;
-    const p = armFrame(stand2, bodyPlace, ramp(u, 0, 1), anchors2, standPlace.heading, arcWrist(fromWrist, hoverWrist, 0.02, u), 1, { a: closedL, b: closedL, w: 1 }, obstaclesPlace);
+    const p = armFrame(stand2, bodyPlace, ramp(u, 0, 1), anchors2, standPlace.heading, arcWrist(fromWrist, hoverWrist, 0.02, u), 1, { a: closedL, b: closedL, w: 1 }, surfaces);
     const cp = xMul(worldTransforms(skel, p)[hand.wrist], offset);
     for (const q of cylinderBase(cp, radius, halfH)) minPlaceClear = Math.min(minPlaceClear, surfaceSdf(spec.placeOn, q, floor));
     push(p, planted, cp);
@@ -923,7 +928,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const nLo = n(T.lower);
   for (let i = 0; i < nLo; i++) {
     const u = (i + 1) / nLo;
-    const p = armFrame(stand2, bodyPlace, 1, anchors2, standPlace.heading, lineWrist(hoverWrist, restWrist, u), 1, { a: closedL, b: closedL, w: 1 }, obstaclesPlace);
+    const p = armFrame(stand2, bodyPlace, 1, anchors2, standPlace.heading, lineWrist(hoverWrist, restWrist, u), 1, { a: closedL, b: closedL, w: 1 }, surfaces);
     push(p, planted, xMul(worldTransforms(skel, p)[hand.wrist], offset));
   }
   attachEnd = frames.length - 1;
@@ -945,7 +950,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
   const nR = n(T.release);
   let penR = 0;
   for (let i = 0; i < nR; i++) {
-    const p = armFrame(stand2, bodyPlace, 1, anchors2, standPlace.heading, restActual, 1, { a: closedL, b: openL, w: smootherstep((i + 1) / nR) }, obstaclesPlace);
+    const p = armFrame(stand2, bodyPlace, 1, anchors2, standPlace.heading, restActual, 1, { a: closedL, b: openL, w: smootherstep((i + 1) / nR) }, surfaces);
     penR = Math.max(penR, ...Object.values(measureHand(skel, worldTransforms(skel, p), hand, grip.object.shape, placed)).map((c) => c.penetration));
     push(p, planted, placed);
   }
@@ -985,7 +990,7 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
           : u < above
             ? lineWrist(carryHere, aboveNeutral, (u - backAt) / (above - backAt))
             : lineWrist(aboveNeutral, neutralWrist, Math.min(1, (u - above) / (down - above)));
-    const ik = armFrame(neutral2, bodyPlace, 1 - ramp(u, 0.2, 0.6), anchors2, standPlace.heading, wrist, 1 - ramp(u, 0.8, 1), { a: openL, b: relaxed, w: ramp(u, 0.25, 0.9) }, obstaclesPlace);
+    const ik = armFrame(neutral2, bodyPlace, 1 - ramp(u, 0.2, 0.6), anchors2, standPlace.heading, wrist, 1 - ramp(u, 0.8, 1), { a: openL, b: relaxed, w: ramp(u, 0.25, 0.9) }, surfaces);
     push(ik, planted, placed);
   }
   stage(
@@ -994,7 +999,9 @@ export function cupScenario(skel: Skeleton, ground: number, spec: CupScenarioSpe
     f0,
     frames.length - 1,
     maxObstacleMm <= 1 ? 'done' : 'failed',
-    `hand backed off ${(R.backOff * 1000).toFixed(0)} mm and raised, arm returned to its standing pose`,
+    maxObstacleMm <= 1
+      ? `hand backed off ${(R.backOff * 1000).toFixed(0)} mm and raised, arm returned to its standing pose`
+      : `the hand enters a surface by ${maxObstacleMm.toFixed(1)} mm on the way back to the standing pose`,
     errMeasures(),
   );
   f0 = frames.length;

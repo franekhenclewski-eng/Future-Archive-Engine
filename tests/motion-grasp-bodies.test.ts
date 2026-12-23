@@ -9,7 +9,7 @@
 // The rig fixtures are skeleton-only (tests/fixtures/motion/README.md).
 import { describe, expect, it } from 'vitest';
 import { CUP_SPECS, fixtureSkeleton, type CupSpecId } from './motion-fixture.js';
-import { CUP_SCENARIO_GENERATOR_1_1, CUP_SCENARIO_RATIOS, cupScenario, type CupScenarioResult } from '../src/engines/motion/scenario.js';
+import { CUP_SCENARIO_GENERATOR_1_1, CUP_SCENARIO_RATIOS, cupScenario, referenceCupSpec, type CupScenarioResult, type CupScenarioSpec } from '../src/engines/motion/scenario.js';
 import { trackHash } from '../src/engines/motion/fingerprint.js';
 import { adductOutOfSupport, FINGERS, handFrame, openHandLocals, rigHand, type Finger } from '../src/engines/motion/grasp.js';
 import { KNEE_BEND, kneeBendFor, kneeBentPose } from '../src/engines/motion/interaction.js';
@@ -38,7 +38,7 @@ const STAGES = [
   'neutral',
 ];
 
-type Body = 'e2e-02-tall-heavy' | 'e2e-03-senior-petite';
+type Body = 'e2e-01-standard' | 'e2e-02-tall-heavy' | 'e2e-03-senior-petite';
 const runs: Record<string, CupScenarioResult> = {};
 const run = (id: Body, spec: CupSpecId = 'reference'): CupScenarioResult => {
   const { skel, ground } = fixtureSkeleton(id);
@@ -94,9 +94,8 @@ function segmentBoxDistance(s: Surface, a: V3, b: V3, floor: number): number {
  * minimum. Before 1.1.0 the stage measure sampled the bone heads only and reported 0 mm for a fingertip 1.6 mm into
  * the table edge on the e2e-03 approach.
  */
-function digitsIntoSurfacesMm(id: Body, specId: CupSpecId, r: CupScenarioResult, frames: [number, number]): number {
+function digitsIntoSurfacesMm(id: Body, spec: CupScenarioSpec, r: CupScenarioResult, frames: [number, number]): number {
   const { skel } = fixtureSkeleton(id);
-  const spec = CUP_SPECS[specId]();
   const floor = spec.floor ?? 0;
   const hand = rigHand(skel, spec.hand ?? 'R', jointAxes(skel));
   let deepest = 0;
@@ -114,8 +113,7 @@ function digitsIntoSurfacesMm(id: Body, specId: CupSpecId, r: CupScenarioResult,
 }
 
 /** The deepest the cup's base rim (16 points) goes into the surface it is carried to, from the lift to the hover, mm. */
-function cupIntoPlaceMm(specId: CupSpecId, r: CupScenarioResult): number {
-  const spec = CUP_SPECS[specId]();
+function cupIntoPlaceMm(spec: CupScenarioSpec, r: CupScenarioResult): number {
   const cup = r.track.objects.find((o) => o.shape.kind === 'cylinder')!;
   const shape = cup.shape as { radius: number; length: number };
   let deepest = -Infinity;
@@ -162,11 +160,11 @@ function checkComplete(id: Body, r: CupScenarioResult, spec: CupSpecId = 'refere
   for (const s of r.track.stages)
     if (s.measures?.handIntoSurfaceMm !== undefined) {
       expect(num(s.measures.handIntoSurfaceMm), s.name).toBeLessThanOrEqual(1);
-      expect(digitsIntoSurfacesMm(id, spec, r, s.frames!), s.name).toBeLessThanOrEqual(1);
+      expect(digitsIntoSurfacesMm(id, CUP_SPECS[spec](), r, s.frames!), s.name).toBeLessThanOrEqual(1);
     }
   expect(num(stageOf(r, 'grasp-choice').measures!.obstacleMm)).toBeLessThanOrEqual(1);
   expect(num(stageOf(r, 'contact').measures!.cupPenetrationMm)).toBeLessThanOrEqual(3);
-  expect(cupIntoPlaceMm(spec, r)).toBeLessThan(0);
+  expect(cupIntoPlaceMm(CUP_SPECS[spec](), r)).toBeLessThan(0);
   expect(r.track.generator).toBe(CUP_SCENARIO_GENERATOR_1_1);
 }
 
@@ -203,7 +201,7 @@ describe('cup scenario on e2e-02 (tall, heavy): knee bend and fingers out of the
   it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
     // same evidence as the e2e-01 reference hash (tests/motion-scenario.test.ts): if it fails on another machine, the
     // track is machine-dependent; record that in docs/motion/README.md instead of updating the hash
-    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('44a066a5c1bb725f8299d36c');
+    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('ea2fe9f09c8f6a5234c59fd4');
   });
 });
 
@@ -260,7 +258,50 @@ describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
   });
 
   it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
-    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('523f50be482b66b874b922b1');
+    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('f9fbfa12794b720f0a6a28a0');
+  });
+});
+
+describe('the carry walk fails for a hand and for a cup inside the surface it goes to (scenario 1.2.0)', () => {
+  const body = 'e2e-01-standard';
+  /** The reference cup taken to a small stand close beside the table's cup, so that the lifted hand is already at it. */
+  const taken = (stand: Pick<Surface, 'centre' | 'size' | 'height' | 'yaw'>, placeAt?: [number, number]) => {
+    const spec: CupScenarioSpec = { ...referenceCupSpec(), placeOn: { id: 'stand', kind: 'counter', ...stand }, ...(placeAt ? { placeAt } : {}) };
+    const { skel, ground } = fixtureSkeleton(body);
+    const r = cupScenario(skel, ground, spec);
+    const walk = stageOf(r, 'carry-walk');
+    // the hand and the cup against the stand once more, by box formulas of this test
+    const digitsMm = digitsIntoSurfacesMm(body, spec, r, walk.frames!),
+      cupMm = cupIntoPlaceMm(spec, r);
+    expect(num(walk.measures!.wristErrorDeg)).toBeLessThanOrEqual(5);
+    expect(num(walk.measures!.cupTiltMaxDeg)).toBeLessThanOrEqual(10);
+    expect(walk.status).toBe('failed');
+    expect(r.verdict.failedRequired.join('\n')).toMatch(/carry-walk/);
+    return { lift: stageOf(r, 'lift'), walk, digitsMm, cupMm };
+  };
+
+  it('for the hand alone: the fingertips go into the stand and the cup stays beside it', { timeout: 600_000 }, () => {
+    // both stages used to report handIntoSurfaceMm 0 without measuring, and were done
+    const { lift, walk, digitsMm, cupMm } = taken({ height: 1.1, size: [0.15, 0.15], yaw: 0, centre: [0.219, -1.42] }, [0.184, -1.42]);
+    expect(digitsMm).toBeGreaterThan(5);
+    expect(cupMm).toBeLessThan(-5);
+    // the stage samples 5 points of a bone, so it may read a little less than the exact depth of this test
+    expect(num(walk.measures!.handIntoSurfaceMm)).toBeGreaterThan(5);
+    expect(num(walk.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(digitsMm + 0.1);
+    expect(num(walk.measures!.cupClearanceMm)).toBeGreaterThan(5);
+    expect(walk.reason).toMatch(/; the hand \d+\.\d mm into a surface$/);
+    expect(lift.status).toBe('failed');
+    expect(lift.reason).toMatch(/hand \d+\.\d mm into a surface$/);
+  });
+
+  it('for the cup alone: the stand is under the cup before it can come up, and between the fingers', { timeout: 600_000 }, () => {
+    const { lift, walk, digitsMm, cupMm } = taken({ height: 1.02, size: [0.3, 0.3], yaw: Math.PI / 3, centre: [0.22, -1.174] });
+    expect(lift.status).toBe('done');
+    expect(digitsMm).toBeLessThanOrEqual(1);
+    expect(num(walk.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
+    expect(cupMm).toBeGreaterThan(20);
+    expect(num(walk.measures!.cupClearanceMm)).toBeLessThan(-20);
+    expect(walk.reason).toMatch(/; the cup \d+\.\d mm into a surface$/);
   });
 });
 
