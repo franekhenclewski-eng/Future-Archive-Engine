@@ -7,9 +7,10 @@
  *     the MTP line, reports a target beyond reach as a miss, the measured foot is the rig's own, and the sampled sole
  *     vertices are the corners of the drawn boot;
  *   - render_contract.py in bake-only mode (FAE_CYCLES_BAKE_ONLY=1: build, key, read the evaluated feet; no render) on a
- *     walk with a 90° corner, a walk with a look at a target and a seated character, measured with the CORE metrics
+ *     walk with a 90° corner, a steady walk, a walk with a look at a target and a seated character, measured with the CORE metrics
  *     (cyclesFootContact → measureContact) and on the tread of the boots (drawn_probe.py): the P0 limits hold on the
- *     drawn rig and mesh, and the head turns to the target while the character walks.
+ *     drawn rig and mesh, the knees are bent as planned and, on a steady walk, as those of recorded walkers, and the head
+ *     turns to the target while the character walks.
  * The contract side of the same path runs everywhere: tests/cycles-locomotion-contract.test.ts.
  */
 import { spawnSync } from 'node:child_process';
@@ -25,6 +26,7 @@ import { paths } from '../src/core/paths.js';
 import { actionWeight } from '../src/engines/character/gait/params.js';
 import { characters } from '../src/engines/character/index.js';
 import { build, THREE } from './helpers/character-harness.js';
+import { drawnKnees, kneesOffPlan } from './helpers/recorded-walkers.js';
 
 const cfg = loadRenderConfig();
 const blender = findBlender(cfg, process.env, 'production').install;
@@ -96,8 +98,8 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     }
   }
 
-  /** The P0 limits, on the bones and the lowest vertices (the metrics) and on the tread of the evaluated boots. */
-  function expectContact({ frames, report, drawn, contact: r }: ReturnType<typeof bake>) {
+  /** The P0 limits, on the bones and the lowest vertices (the metrics) and on the tread of the evaluated boots; the knees are bent as planned. */
+  function expectContact({ frames, report, drawn, plans, contact: r }: ReturnType<typeof bake>) {
     // the built rig is the measured one (no geometry mismatch), every ankle target is within reach, every action is drawn
     expect(report.warnings).toEqual([]);
     const at = (d: { max: number; worst?: unknown }) => `${d.max.toFixed(2)} mm at ${JSON.stringify(d.worst)}`;
@@ -112,6 +114,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     for (const [cast, d] of Object.entries(drawn)) {
       expect(report.motion[cast].legs).toMatchObject({ maxMissMm: 0, footSource: 'measured' });
       expect(report.footContact[cast]).toHaveLength(frames);
+      expect(kneesOffPlan(report.footContact[cast], plans.plans[cast])).toEqual([]);
       for (const side of ['L', 'R'] as const) {
         expect(d.sole[side].length, `${cast}.${side}`).toBeGreaterThan(0);
         // the tread that touches the floor stays where it touched it, through heel-off too
@@ -135,6 +138,17 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     ];
     const { spec, shotIndex } = lab(4.5, { cast: 'researcher', at: [-0.6, 0, -1.0], actions: [{ clip: 'walk', start: 0.3, speed: 1.1, path: path_ }] });
     expectContact(bake(spec, shotIndex));
+  }, 960_000);
+
+  it('the knees of a steady walk at 1 m/s are inside the range of recorded walkers', () => {
+    const { spec, shotIndex } = lab(6, { cast: 'researcher', at: [2.5, 0, -3], actions: [{ clip: 'walk', start: 0.3, speed: 1, path: [[2.5, 0, 2]] }] });
+    const b = bake(spec, shotIndex);
+    expectContact(b);
+    const plan = b.plans.plans.researcher;
+    expect(Math.abs(plan.walks[0].cruise - 1)).toBeLessThan(0.1);
+    const { compared, outside } = drawnKnees(b.report.footContact.researcher, plan, 1);
+    expect(compared).toBeGreaterThan(5);
+    expect(outside).toEqual([]);
   }, 960_000);
 
   it('a walking character looks at its target as in the Three.js runtime, and its boots do not scrub', () => {
