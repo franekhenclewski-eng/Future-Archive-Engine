@@ -360,19 +360,20 @@ validator refuses.
 ## Measured
 
 Largest value over every frame, in millimetres (2026-12-23, metrics 2.4.0, 24 fps, Blender 5.0.1). The shots are the staged
-cases of the tool, the three of `testbed-seated-posture` and the two of `testbed-generated-body` with a character. Every one
-is within the limits and no frame is missing. In Three.js a frame drawn on its own is the frame drawn in sequence
+cases of the tool, the three of `testbed-seated-posture`, the two of `testbed-generated-body` with a character, and four in
+which a character acts and walks or steps (`testbed-hybrid-control` S02, `testbed-production-film` S02, `testbed-tablet-grip`
+S04, `testbed-temporal-reference` S01). Every one is within the limits and no frame is missing. In Three.js a frame drawn on its own is the frame drawn in sequence
 (0.00 mm).
 
 | Drawn by | shots | drift | penetration | lift | IK error | swing drag | discontinuities | lock losses |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | limit | | 5 | 2 | 3 | 5 | 5 | 0 | 0 |
-| Three.js, procedural figures | 34 | 0.00 | 0.00 | 0.00 | 0.00 | 0.49 | 0 | 0 |
-| Three.js, identity models | 34 | 0.54 | 0.00 | 0.81 | 0.02 | 0.44 | 0 | 0 |
-| Cycles, evaluated mesh | 24 | 0.54 | 0.00 | 0.81 | 0.02 | 0.44 | 0 | 0 |
+| Three.js, procedural figures | 38 | 0.00 | 0.00 | 0.00 | 0.00 | 1.10 | 0 | 0 |
+| Three.js, identity models | 38 | 0.62 | 0.00 | 0.81 | 0.02 | 0.89 | 0 | 0 |
+| Cycles, evaluated mesh | 27 | 0.62 | 0.01 | 0.81 | 0.02 | 0.80 | 0 | 0 |
 
 - Cycles draws 19 of the 29 staged cases. `operate`, `examine`, `startle`, `recoil`, `crouch-inspect` and `kneel` are drawn
-  by Three.js only (`SUPPORTED_ACTIONS`); a production draws such a shot there.
+  by Three.js only (`SUPPORTED_ACTIONS`); a production draws such a shot there. `testbed-production-film` S02 is one of them.
 - **The same character in both renderers.** On the same plan, a point of the sole lies within 0.01 mm of the same place in
   Three.js (identity models) and in Cycles in every frame, and so do the ankles, the hips and the pelvis; a walk arrives at
   the same time. Compared in five shots: a walk (`testbed-hybrid-control` S02), a walk with a tablet (`testbed-tablet-grip`
