@@ -36,3 +36,10 @@ id = "generic-api-key"
     regexTarget = "match"
     paths = ['''(^|/)tests/cancel\.test\.ts$''']
     regexes = ["^token: '0f8fad5b-d9cb-469f-a165-70867728950e'$"]
+
+    [[rules.allowlists]]
+    description = "The UUID of a directory-lock fixture (another process of this host) in the generated-body test, not a credential"
+    condition = "AND"
+    regexTarget = "match"
+    paths = ['''(^|/)tests/generated-body-reuse\.test\.ts$''']
+    regexes = ["^token: '01234567-89ab-cdef-0123-456789abcdef'$"]
