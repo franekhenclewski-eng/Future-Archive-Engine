@@ -359,6 +359,10 @@ docs/character-visual/07-production-integration.md.
   - **`kneel`, `crouch-inspect` and `recoil`** are drawn: the pelvis, the legs and the feet are the shared plan's, the
     upper body has the numbers of the Three.js clips, except that the arms of a `recoil` stay clear of the helmet (the
     clip raises both gloves into it). A shot with one of them is no longer refused.
+  - The arms of a walk swing as in Three.js: one set of numbers (`WALK_UPPER` in `runtime/clips.ts` and `locomotion.py`,
+    held together by `tests/cycles-locomotion-contract.test.ts`). They swung by the speed relative to the cruise of the shot
+    with a front elbow of 52 degrees, there by the speed in m/s with 30 degrees: the front forearm hung up to 28 degrees
+    further forward.
   - The post tracks of a shot (`post.flash`, `post.glitch`, `post.fade`) reach the Cycles frames
     ([COLOR_MANAGEMENT.md](../COLOR_MANAGEMENT.md)).
   - The sampling pattern is named instead of left to the Blender version ([RENDERERS.md §4.1](../production/RENDERERS.md)).

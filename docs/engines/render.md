@@ -85,7 +85,7 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
 
 ## Changelog
 
-- 2.7.0 + contract 1.6.0 — locomotion 2.0.0 (design D1–D10, ADR-050).
+- 2.7.0 + contract 1.7.0 — locomotion 2.0.0 (design D1–D10, ADR-050). Contract 1.7.0 adds `objectsIn`.
   - The runtime payload carries `locomotion: { version, mode, plans }` (`shotLocomotion`, from `planShot` of the
     character engine, with the measured legs of identity models). In `plan` mode `runtime/character.ts` draws each
     planned character from its plan (`sampleAt`): root, pelvis and both two-segment feet; `runtime/legs.ts` reaches
@@ -137,6 +137,17 @@ what is drawn), `tests/floor-flush.test.ts` (paint and grating level with the fl
     one of them (`story/furniture.ts`), the story generator stages nobody there, and
     `tests/cast-clear-of-set.test.ts` looks at the feet and legs of every committed testbed on the drawn set and props,
     and at the room between two characters.
+  - What stands on a set's floor gives way to the shot (`objectsIn(envId, characters, at)`: the outlines as the shot has them,
+    one answer for the runtime and for the validator): a stool of the control room that nobody sits on is pushed aside when
+    someone stands in its place. The control room is entered at x = 2 on the top tier, where the shots and the floor table
+    have the entrance: a sliding door with a passage behind it, open when somebody comes through. The laboratory's entrance
+    door stands wide open beside its approach, and the outer desks of the control room's last row stand 35 cm further out.
+    `tests/cast-clear-of-set.test.ts` walks the cast of ARCHIVE 001–003 through all of it.
+  - The shadow maps of a set go to the lamps that light the ground under the action most (`ctx.shadowCasters`), as many as
+    before: the first lamp of a ceiling rig, one floodlight of the platform and one work light of the observatory had them
+    whatever the shot showed, and a runner at the other end of the corridor cast no shadow. `tests/set-shadows.test.ts`.
+  - A prop on open ground stands on the drawn ground and leans with it; its height counts from there, in the runtime and for
+    `@prop` targets (`tests/open-ground.test.ts`). It kept its height over the level of the pad and hovered over a dune.
   - Shot keys gain `loco` (see Cache): every key of a shot of a planned production changes once; a pinned
     production's keys change once by the constant `loco: { v: '1.0.0' }`.
 - 2.6.1 — Stage III Part VI (global stage 4), WP11 (ADR-037, activation of `frames.persist`). Contract unchanged.

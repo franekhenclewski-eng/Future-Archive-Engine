@@ -175,8 +175,8 @@ Status table. What matters when staging:
   or crouch must not overlap another one, a recoil must not begin during a kneel, and a kneel needs 0.8 s (more right after
   a step or another posture). The validator refuses the rest and names the time that would do.
 - Do not write `animation.contact`: the plan ignores it.
-- ARCHIVE 001–003 are pinned to legacy locomotion 1.0.0, with its foot sliding (`src/core/locomotion-pin.ts`), until the
-  locomotion extension unpins them. Do not change the pin or work around it while you make a film.
+- Every production is drawn with locomotion 2.0.0, ARCHIVE 001–003 too. Their finished films were made before that and keep
+  their sliding feet until a new final is rendered. Put no production on the pin (`src/core/locomotion-pin.ts`).
 - Never tune step length, speed or a limit to pass the `foot-contact` check. Find the cause.
 
 **Tablet grip.** `grip: "read" | "carry"` next to `holding: "tablet"` (or clipboard) selects how it is held, in both
