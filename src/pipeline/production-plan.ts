@@ -409,11 +409,11 @@ export function deriveSequences(spec: ProductionSpec, scenes: readonly SceneReco
   return out;
 }
 
-function point(shot: ShotSpec, field: string, ref: PointRef): V3 | null {
+function point(shot: ShotSpec, field: string, ref: PointRef, seed: number): V3 | null {
   try {
     if (typeof ref === 'string' && ref.startsWith('@')) {
       // a point of a prop or of the set has a fixed place; one on a character or a moving part only the runtime knows
-      const t = resolveTarget(shot.environment.template, ref, { props: shot.props, cast: shot.characters });
+      const t = resolveTarget(shot.environment.template, ref, { props: shot.props, cast: shot.characters, seed });
       return t.kind === 'static' ? (t.position as V3) : null;
     }
     return resolveAnchor(shot.environment.template, ref as V3 | string) as V3;
@@ -427,12 +427,12 @@ function point(shot: ShotSpec, field: string, ref: PointRef): V3 | null {
  * those that sit on a runtime target (`@cast…`, known only per frame in the runtime). Null for a camera that follows a
  * character (track, pov).
  */
-function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V3 }>; runtime: string[] } | null {
+function cameraEndPoints(shot: ShotSpec, seed: number): { points: Array<{ at: string; point: V3 }>; runtime: string[] } | null {
   const rig = shot.camera.rig;
   const points: Array<{ at: string; point: V3 }> = [];
   const runtime: string[] = [];
   const at = (name: string, ref: PointRef) => {
-    const p = point(shot, `camera.rig.${name}`, ref);
+    const p = point(shot, `camera.rig.${name}`, ref, seed);
     if (p) points.push({ at: name, point: p });
     else runtime.push(name);
   };
@@ -446,7 +446,7 @@ function cameraEndPoints(shot: ShotSpec): { points: Array<{ at: string; point: V
       at('to.position', rig.to.position);
       break;
     case 'orbit': {
-      const c = point(shot, 'camera.rig.center', rig.center);
+      const c = point(shot, 'camera.rig.center', rig.center, seed);
       if (!c) {
         runtime.push('fromAngle, toAngle');
         break;
@@ -469,7 +469,7 @@ function cameraPlan(shot: ShotSpec, quality: QualityName, look: ResolvedLook | u
   const cam = shot.camera;
   const range = lensGrammar[cam.size];
   if (!range) fail(shot.id, 'camera.size', `no lens grammar for "${cam.size}"`);
-  const ends = cameraEndPoints(shot);
+  const ends = cameraEndPoints(shot, seed);
   let belowFloor: CameraPlan['belowFloor'];
   if (ends === null) belowFloor = none('derived', 'floorAt', `a ${cam.rig.type} camera follows a character: its position is known only per frame in the runtime`);
   else {

@@ -60,7 +60,7 @@ export function groundIssues(spec: ProductionSpec): Issue[] {
         if (typeof ref === 'string' && ref.startsWith('@')) {
           if (legacy) return null;
           // a fixed target (a prop's point) is a place like an anchor; another character or a moving target is not
-          const t = resolveTarget(envId, ref, { props: shot.props, cast: shot.characters });
+          const t = resolveTarget(envId, ref, { props: shot.props, cast: shot.characters, ...(seed === undefined ? {} : { seed }) });
           return t.kind === 'static' ? (t.position as V3) : null;
         }
         return resolveAnchor(envId, ref as V3 | string) as V3;

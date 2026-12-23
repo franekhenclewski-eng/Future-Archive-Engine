@@ -282,7 +282,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
       const steps = (duration: number) => S05(corridor({ path: [[7.2, 0, -5]], speed: at(1.2) }, 'control-center', [7.2, 0.35, -1.6], duration));
       expect(steps(3.3)).toEqual([
         expect.stringMatching(
-          /^error: researcher: walk arrives at \d\.\d\ds, after the shot ends \(3\.\d\ds\), \+\d\.\d\ds from the \d\.\d\ds of its speeds alone: steps are walked at their own pace$/,
+          /^error: researcher: walk arrives at \d\.\d\ds, after the shot ends \(3\.\d\ds\), \+\d\.\d\ds from the \d\.\d\ds of its speeds alone: steps are walked at their own pace \(0\.\d\d m\/s\)$/,
         ),
       ]);
       expect(steps(12)).toEqual([later('steps are walked at their own pace \\(0\\.\\d\\d m/s\\)')]);
@@ -561,7 +561,7 @@ describe('@ targets: one table for the validator, the plan and the runtime', () 
     expect(resolveTarget('research-platform', '@probe', { ...at('probe', 'unit7'), cast: [{ cast: 'probe' }] })).toEqual({ kind: 'cast', cast: 'probe' });
     // the order the runtime builds in
     const main = fs.readFileSync('src/engines/render/runtime/main.ts', 'utf8');
-    const order = ['env(ctx);', 'for (const p of shot.props)', 'ctx.anchor(p.at)', 'addCharacter(ctx, c)'].map((x) => main.indexOf(x));
+    const order = ['env(ctx);', 'for (const p of shot.props)', 'ctx.placeProp(', 'addCharacter(ctx, c)'].map((x) => main.indexOf(x));
     expect(Math.min(...order)).toBeGreaterThan(0);
     expect(order).toEqual([...order].sort((x, y) => x - y));
   });

@@ -129,7 +129,7 @@ function inputsUntil(spec: ProductionSpec, shotIndex: number, horizon: number): 
   const envId = shot.environment.template;
   const floor = floorSampler(envId, shotSeed(spec.seed, shotIndex));
   const unresolved: ShotPlans['unresolved'] = [];
-  const ctx: TargetContext = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })) };
+  const ctx: TargetContext = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })), seed: shotSeed(spec.seed, shotIndex) };
   const inputs = shot.characters.map((c) => {
     const placement = c as CharacterPlacement;
     // the character as it is drawn: a generated body (cast[].body) has its own legs and foot

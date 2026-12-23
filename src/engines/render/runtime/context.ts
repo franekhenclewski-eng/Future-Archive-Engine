@@ -4,9 +4,10 @@
  * deterministic randomness and shared material/texture caches.
  */
 import * as THREE from 'three';
-import type { ShotSpec, Track, Vec3 } from '../../../core/schema.js';
+import type { PropPlacement, ShotSpec, Track, Vec3 } from '../../../core/schema.js';
 import { prng, sampleTrack } from '../../../core/math.js';
 import { environments, resolveAnchor } from '../library/catalog.js';
+import { alongSlope, restingPlace } from '../library/floors.js';
 import type { CharacterDef } from '../../character/characters.js';
 import type { CharacterPlan } from '../../character/gait/types.js';
 import { MaterialLibrary } from './materials.js';
@@ -158,6 +159,19 @@ export class BuildContext {
     }
     const v = resolveAnchor(this.envId, ref as Vec3 | string);
     return new THREE.Vector3(v[0], v[1], v[2]);
+  }
+
+  /** Put a prop where the spec places it: on open ground, on the drawn ground and along its slope (library/floors.ts restingPlace). */
+  placeProp(obj: THREE.Object3D, p: PropPlacement): void {
+    const at = this.anchor(p.at);
+    // (a prop at an `@` target stands on something: it is there already)
+    const seed = this.pinnedSet || (typeof p.at === 'string' && p.at.startsWith('@')) ? undefined : this.payload.seed;
+    const rest = restingPlace(this.envId, at.toArray(), seed);
+    obj.position.set(...rest.at);
+    obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...alongSlope([0, 1, 0], rest.slope)));
+    obj.rotateY(p.rotationY);
+    obj.scale.setScalar(p.scale);
+    this.scene.add(obj);
   }
 
   onUpdate(fn: Updater) {

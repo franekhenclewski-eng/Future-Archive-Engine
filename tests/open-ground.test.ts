@@ -12,21 +12,22 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { shotSeed } from '../src/core/math.js';
 import { paths } from '../src/core/paths.js';
-import { parseProductionSpec, type CharacterPlacement } from '../src/core/schema.js';
+import { parseProductionSpec, type CharacterPlacement, type PropPlacement } from '../src/core/schema.js';
 import { FOOT_CONTACT_LIMITS } from '../src/engines/character/contact-metrics.js';
 import { floorSampler, planShot } from '../src/engines/character/index.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
 import { FIT, MAX_TILT } from '../src/engines/character/gait/ground.js';
 import { sampleAt, type FloorSampler, type Side, type V3 } from '../src/engines/character/gait/index.js';
-import { environments, floorAt } from '../src/engines/render/index.js';
+import { environments, floorAt, resolveTarget } from '../src/engines/render/index.js';
 import { groundAt, stationTerrain } from '../src/engines/render/library/terrain.js';
 import { groundIssues } from '../src/engines/story/ground.js';
 import { locomotionIssues } from '../src/engines/story/locomotion.js';
 import { buildShot } from './helpers/character-harness.js';
-import { drawnSet } from './helpers/drawn-sets.js';
+import { builtShot, drawnSet } from './helpers/drawn-sets.js';
 import { drawnFoot } from './helpers/drawn-sole.js';
 import { straight, synthetic } from './helpers/gait-fixtures.js';
 import { runRuntime } from './helpers/runtime-foot-samples.js';
@@ -207,6 +208,56 @@ describe('the drawn feet on the steepest ground that a foot stands on', () => {
   ] as Array<[string, number, Actions]>)('%s: the six owner limits, and every vertex of the boots', { timeout: 180_000 }, (name, heading, actions) => {
     expect(Math.atan(Math.hypot(...rise)) / DEG).toBeGreaterThan(7.8);
     expectDrawnWithin(1001, name, STEEP, actions, 4, heading);
+  });
+});
+
+describe('a prop on open ground', () => {
+  const prop = (asset: string, at: PropPlacement['at'], rotationY = 0.7, scale = 1): PropPlacement => ({ id: asset, asset, at, rotationY, scale, params: {} });
+
+  // regression: a prop kept its authored height 0, and hovered over a dune or stood in it (a crate 0.75 m over the first of these points, with another seed)
+  it.each<V3>([
+    [48.57, 0, 18.54],
+    [24, 0, 18],
+    [100.6, 0, -46.7],
+    [0, 0, -14],
+  ])('a crate at (%f, %f, %f) stands on the ground under it, along its slope', { timeout: 60_000 }, async (...at) => {
+    const { scene } = await builtShot(SET, 1001, { props: [prop('crate', at)] });
+    const crate = scene.children[scene.children.length - 1];
+    const box = new THREE.Box3().setFromObject(crate.clone());
+    expect(box.max.y - box.min.y).toBeGreaterThan(0.6);
+    // the four corners of its underside (1.0 x 0.7 m) against the drawn ground under them
+    for (const [x, z] of [
+      [-0.45, -0.3],
+      [0.45, -0.3],
+      [-0.45, 0.3],
+      [0.45, 0.3],
+    ]) {
+      const p = crate.localToWorld(new THREE.Vector3(x, 0, z));
+      expect(Math.abs(p.y - floorAt(SET, p.x, p.z, 1001).y!), `corner ${x}, ${z}`).toBeLessThan(0.03);
+    }
+  });
+
+  it('has its target points where the runtime has them, for the plan and the validator too', { timeout: 60_000 }, async () => {
+    const props = [prop('unit7', [24, 0, 18], 0.7, 1.2), prop('teleprinter-note', '@unit7.plate')];
+    const ctx = await builtShot(SET, 7001, { props });
+    for (const ref of ['@unit7', '@unit7.core', '@unit7.plate', '@teleprinter-note']) {
+      const t = resolveTarget(SET, ref, { props, cast: [], seed: 7001 });
+      const drawn = ctx.anchor(ref);
+      expect(t.kind === 'static' && new THREE.Vector3(...t.position).distanceTo(drawn), ref).toBeLessThan(1e-6);
+    }
+    // the ground there is 32 cm higher than the level pad, and not level
+    const flat = resolveTarget(SET, '@unit7.core', { props, cast: [] });
+    expect(flat.kind === 'static' && ctx.anchor('@unit7.core').y - flat.position[1]).toBeGreaterThan(0.3);
+  });
+
+  it('keeps its authored place on a built floor and in a pinned set', async () => {
+    const at = async (envId: string, pinned: boolean, p: PropPlacement) => {
+      const { scene } = await builtShot(envId, 1001, { pinned, props: [p] });
+      const o = scene.children[scene.children.length - 1];
+      return [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z].map((x) => x + 0);
+    };
+    expect(await at('lab-interior', false, prop('crate', [0, 0.12, -2.6]))).toEqual([0, 0.12, -2.6, 0, expect.closeTo(0.7, 9), 0]);
+    expect(await at(SET, true, prop('crate', [24, 0, 18]))).toEqual([24, 0, 18, 0, expect.closeTo(0.7, 9), 0]);
   });
 });
 

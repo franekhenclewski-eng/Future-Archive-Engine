@@ -129,7 +129,7 @@ export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: 
   if (plans.unresolved.length) throw new UnsupportedShotError(plans.unresolved.map((u) => `${u.cast}: "${u.ref}": ${u.reason}`).join('; '));
   opts.plans?.(plans);
   const spf = Math.max(1, Math.round(opts.samplesPerFrame ?? 1));
-  const ctx = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })) };
+  const ctx = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })), seed: shotSeed(spec.seed, shotIndex) };
   return shot.characters.map((c) => {
     const def = castCharacter(spec, c.cast)!;
     const plan = plans.plans[c.cast];

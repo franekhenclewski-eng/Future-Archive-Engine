@@ -25,6 +25,7 @@
  *   ground   open terrain around `area`, drawn from the shot's seed (terrain.ts): with the seed the whole of it is floor,
  *            with a height and a slope at every point; without one only `area` is, which is level whatever the seed
  */
+import type { Vec3 } from '../../../core/schema.js';
 import { flightLength, stairTreads, type Flight } from './stairs.js';
 import { groundAt, stationTerrain, type Terrain } from './terrain.js';
 
@@ -311,13 +312,12 @@ export interface FloorHere {
   range: [number, number] | null;
   /** on a tread: from the foot of its flight to the top (a walk of legacy locomotion climbs them in a straight line) */
   flight?: [number, number];
-  /** open ground only (`SetFloor.ground`): its rise per metre toward +x and toward +z; [0, 0] where it is level */
   /** on a tread: the middle of its width, its width (m) and the line its steps go along, up or down (rad, 0 = along z) */
   steps?: { at: [number, number]; width: number; heading: number };
+  /** open ground only (`SetFloor.ground`): its rise per metre toward +x and toward +z; [0, 0] where it is level */
   slope?: [number, number];
 }
 
-/** The floor under (x, z) in set `envId`; `seed` of the shot (core/math.ts shotSeed): the open ground of a set has no height without it. */
 /** Where a tread is across its steps: a turned rectangle, or a box, whose steps go along z (observatory). */
 function acrossOf(s: Shape): FloorHere['steps'] {
   if ('turned' in s) return { at: [s.turned[0], s.turned[1]], width: s.turned[2], heading: s.turned[4] };
@@ -325,6 +325,7 @@ function acrossOf(s: Shape): FloorHere['steps'] {
   return undefined;
 }
 
+/** The floor under (x, z) in set `envId`; `seed` of the shot (core/math.ts shotSeed): the open ground of a set has no height without it. */
 export function floorAt(envId: string, x: number, z: number, seed?: number): FloorHere {
   const f = FLOORS[envId] ?? {};
   if (f.ground && seed !== undefined) {
@@ -336,14 +337,14 @@ export function floorAt(envId: string, x: number, z: number, seed?: number): Flo
   let surface = 'floor';
   for (const l of f.levels ?? []) if (l.y >= y && inShape(l.shape, x, z)) ((y = l.y), (surface = l.name));
   let flight: [number, number] | undefined;
-  for (const { name, treads } of f.stairs ?? [])
   let steps: FloorHere['steps'];
+  for (const { name, treads } of f.stairs ?? [])
     treads.forEach((tread, i) => {
       if (tread.y < y || !inShape(tread.shape, x, z)) return;
       ((y = tread.y), (surface = `${name}, tread ${i + 1}`));
       flight = [treads[0].y - (treads.length > 1 ? treads[1].y - treads[0].y : treads[0].y), treads[treads.length - 1].y];
-    });
       steps = acrossOf(tread.shape);
+    });
   return { y, surface, range: [y, y], ...(flight ? { flight } : {}), ...(steps ? { steps } : {}) };
 }
 
