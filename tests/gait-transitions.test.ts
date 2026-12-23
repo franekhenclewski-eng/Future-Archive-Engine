@@ -12,7 +12,7 @@ import { DEG } from '../src/engines/character/gait/frame.js';
 import { makeProfile, sAt, vAt } from '../src/engines/character/gait/profile.js';
 import { MAX_DORSIFLEXION, supportMargin } from '../src/engines/character/gait/acting.js';
 import { GRID_DT, PLAN_WALK, contactSchedule, rootAt, sampleAt, stepLength, type CharacterPlan, type Drawer, type V3 } from '../src/engines/character/gait/index.js';
-import { footOutline } from '../src/engines/character/gait/foot.js';
+import { footOutline, footPointsOf } from '../src/engines/character/gait/foot.js';
 import { hipJoints, kneeOf } from '../src/engines/character/gait/pelvis.js';
 import { characters } from '../src/engines/character/characters.js';
 import { planShot } from '../src/engines/character/locomotion-shot.js';
@@ -720,6 +720,51 @@ describe('kneeling and crouching', () => {
         expect(r.unmeasured, `${d} ${fps} fps`).toEqual(unmeasuredBody(p, d));
         expect(r.pass, `${d} ${fps} fps`).toBe(!r.unmeasured.length);
       }
+  });
+
+  // regression: the heel of a foot that stands on its toes until it lifts was down again at the instant it lifts: the foot lay
+  // flat for that instant (heel 0.21 m lower), and in the picture when a frame fell on it
+  it.each(bodies)('%s: no foot is elsewhere at the instant a phase begins or ends than just before and just after it', (body) => {
+    const cases: Record<string, SyntheticOpts['actions']> = {
+      'kneel, walk': [{ clip: 'kneel', start: 0.5, end: 4 }, { clip: 'walk', start: 4.4, speed: 1.1, path: [[1, 0, 1.5]] } as SyntheticOpts['actions'][number]],
+      'recoil, kneel': [
+        { clip: 'recoil', start: 0.4, end: 1.3 },
+        { clip: 'kneel', start: 1, end: 3.6 },
+        { clip: 'turn', start: 6, target: [2, 1.5, -1] },
+      ],
+      'walk, crouch': [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 0.5]] } as SyntheticOpts['actions'][number], { clip: 'crouch-inspect', start: 4, end: 6 }],
+    };
+    const checked = new Set<string>();
+    for (const [name, actions] of Object.entries(cases)) {
+      const p = plan(body, actions, 9);
+      for (const d of DRAWERS)
+        for (const st of p.stances)
+          for (const [at, t] of Object.entries({
+            hs: st.hs,
+            ff: st.ff,
+            ho: st.ho,
+            to: st.to,
+            ...Object.fromEntries(
+              (st.raise ?? []).flatMap((r) => [
+                ['t0', r.t0],
+                ['t1', r.t1],
+                ['t2', r.t2],
+                ['t3', r.t3],
+              ]),
+            ),
+          })) {
+            if (t < 1e-3 || t > 9 - 1e-3) continue;
+            checked.add(`${st.contact === 'toes' ? 'toes' : st.kind} ${at}`);
+            const points = (x: number) => {
+              const f = footPointsOf(sampleAt(p, x, d).feet[st.side], p.drawers[d].foot);
+              return [f.heel, f.ball, f.tip, f.ankle];
+            };
+            const [before, there, after] = [t - 1e-6, t, t + 1e-6].map(points);
+            const off = Math.max(...there.flatMap((v, k) => [before, after].map((o) => 1000 * Math.hypot(v[0] - o[k][0], v[1] - o[k][1], v[2] - o[k][2]))));
+            expect(off, `${name}, ${d}, ${st.side} ${st.kind} ${at} ${t} s (mm)`).toBeLessThan(0.01);
+          }
+    }
+    expect([...checked]).toEqual(expect.arrayContaining(['toes t3', 'toes to', 'walk ho', 'closing t0', 'closing t3', 'balance to', 'turn ho']));
   });
 
   it('a kneel or crouch that overlaps a walk is reported', () => {

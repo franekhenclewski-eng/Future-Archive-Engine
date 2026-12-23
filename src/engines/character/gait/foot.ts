@@ -56,9 +56,10 @@ export function raiseAt(st: Stance, t: number): number {
 
 /**
  * Whether a stance stands on its ball and tip at t, as contactSchedule (plan.ts) says: from the instant the heel begins to
- * rise, where its pitch is still 0, up to the instant it is down again.
+ * rise, where its pitch is still 0, up to the instant it is down again. A heel that stays up until the foot lifts (a kneel on
+ * the toes) is up at that instant too: the swing begins from there.
  */
-const isRaised = (st: Stance, t: number): boolean => (st.raise ?? []).some((r) => t >= r.t0 && t < r.t3);
+const isRaised = (st: Stance, t: number): boolean => (st.raise ?? []).some((r) => t >= r.t0 && (t < r.t3 || (t === r.t3 && r.t3 >= st.to)));
 
 /** Planned world positions of the contact points of a footprint. */
 export function plannedPoints(st: Stance, g: FootGeometry): Record<ContactPoint, V3> {
