@@ -60,11 +60,9 @@ describe('shadow maps of a set go to the lamps over the action', () => {
     expect(Math.abs(there.position.z + 11)).toBeLessThanOrEqual(1.7);
   });
 
-  it('a shot without characters and a pinned set keep the lamps they had', async () => {
+  it('a shot without characters keeps the lamps it had', async () => {
     const at = (scene: THREE.Scene) => casters(scene).map((l) => l.position.toArray());
-    const empty = at(await builtSet('research-platform'));
-    expect(empty).toEqual([[-11.5, 6, 9.5]]);
-    expect(at(await builtSet('research-platform', 7001, { pinned: true, characters: [walker([8, 0, -3])] }))).toEqual(empty);
+    expect(at(await builtSet('research-platform'))).toEqual([[-11.5, 6, 9.5]]);
     expect(at(await builtSet('service-corridor'))[0][2]).toBe(2.5);
   });
 });

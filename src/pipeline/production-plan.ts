@@ -29,12 +29,11 @@ import { buildTimeline, type TimelineShot } from '../core/timeline.js';
 import { hashOf, sortedJson } from '../core/canonical.js';
 import { shotSeed } from '../core/math.js';
 import { lensGrammar } from '../core/style.js';
-import { locomotionLabel, locomotionVersionFor, type LocomotionLabel } from '../core/locomotion-pin.js';
 import { loadRenderConfig, type RenderBackendName, type RenderConfig } from '../core/config.js';
 import { outDir } from '../core/paths.js';
 import { LOOK_LIBRARY_VERSION, resolveLook, type ResolvedLook } from '../core/look/index.js';
 import { environments, floorAt, isQualityName, QUALITY, QUALITY_ORDER, QUALITY_VERSIONS, resolveAnchor, resolveTarget, type QualityName } from '../engines/render/index.js';
-import { castCharacter, characters as characterLibrary, identityHash, type CharacterDef } from '../engines/character/index.js';
+import { castCharacter, characters as characterLibrary, identityHash, LOCOMOTION_LABEL, LOCOMOTION_VERSION, type CharacterDef } from '../engines/character/index.js';
 import { profileFor, renderSize } from '../engines/cycles/index.js';
 import { NOT_AUTOMATED, VIDEO_CHECKS } from '../engines/qc/index.js';
 import { backendChecks, cyclesCandidates } from './backends.js';
@@ -161,7 +160,7 @@ export interface ShotPlan {
   }>;
   animation: Planned<{
     /** what moves the characters and holds their feet (docs/FOOT_CONTACT.md) */
-    locomotion: Planned<LocomotionLabel>;
+    locomotion: Planned<typeof LOCOMOTION_LABEL>;
     actions: Array<{ cast: string; clip: string; start: number; end: number | null; target: PointRef | null; path: PointRef[] | null }>;
     tracks: Array<{ control: string; keys: number; from: number; to: number }>;
   }>;
@@ -364,8 +363,7 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
     const environment = { template, params: sortedCopy(shots[0].environment.params), version: env.version };
     // the configuration a scene is: its set, the visual fields of its shots with their place in the film (the runtime
     // seed follows it) and the frames each renders (a transition's handle is rendered), the cast they show and the
-    // production's visual settings (look, locomotion version, size and fps, seed; `animation.contact` draws nothing:
-    // locomotion 2.0.0 ignores it and a pinned production has model 1 only). Not a render-cache key: visualShotKey
+    // production's visual settings (look, locomotion version, size and fps, seed). Not a render-cache key: visualShotKey
     // stays that.
     const sceneKey = contentKey({
       v: 3,
@@ -375,7 +373,7 @@ export function deriveScenes(spec: ProductionSpec): SceneRecord[] {
         return { visual: visualShot(s), index: t.index, renderFrames: t.renderFrames };
       }),
       cast: members,
-      production: { look: spec.look ?? null, locomotion: locomotionVersionFor(spec.id), format: { width: spec.format.width, height: spec.format.height, fps: spec.format.fps }, seed: spec.seed },
+      production: { look: spec.look ?? null, locomotion: LOCOMOTION_VERSION, format: { width: spec.format.width, height: spec.format.height, fps: spec.format.fps }, seed: spec.seed },
     });
     return {
       id: `${template}#${n}`,
@@ -668,7 +666,7 @@ function manifest(spec: ProductionSpec, quality: QualityName, cfg: RenderConfig,
       ),
       animation: planned(
         {
-          locomotion: planned(locomotionLabel(spec.id), 'derived', 'locomotionLabel (src/core/locomotion-pin.ts)'),
+          locomotion: planned(LOCOMOTION_LABEL, 'derived', 'LOCOMOTION_LABEL (src/engines/character/gait/types.ts)'),
           actions: shot.characters.flatMap((c) =>
             c.actions.map((a) => ({
               cast: c.cast,

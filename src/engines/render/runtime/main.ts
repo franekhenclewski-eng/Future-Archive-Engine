@@ -441,7 +441,7 @@ function feet(frames: number[]): Record<string, FootContactSample[]> {
   });
   for (const f of frames) {
     step(f / current.fps);
-    for (const s of footSamplesOf(rigs, f, f / current.fps, {}, current.rig.camera.layers)) (out[s.cast] ??= []).push(s);
+    for (const s of footSamplesOf(rigs, f, f / current.fps, current.rig.camera.layers)) (out[s.cast] ??= []).push(s);
   }
   return out;
 }

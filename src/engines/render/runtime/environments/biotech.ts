@@ -66,7 +66,7 @@ export function buildBiotech(ctx: BuildContext) {
   // ------------------------------------------------------------------ shell
   const wall = M.surface('cleanPanel', { key: 'bioWall' });
   // floor safety line around the partition
-  const lineMat = () => M.plain('floorLine', { color: '#b38a2e', roughness: 0.5 });
+  const lineMat = M.plain('floorLine', { color: '#b38a2e', roughness: 0.5 });
   room(ctx, {
     x: X,
     z: Z,
@@ -77,9 +77,8 @@ export function buildBiotech(ctx: BuildContext) {
     skirting: M.plain('coving', { color: '#8d918c', roughness: 0.4 }),
     openings: [{ wall: 's', at: 9, width: 1.2, height: 2.2 }],
     floorTile: 3,
-    ...(ctx.pinnedSet ? {} : { floorPatches: [{ material: lineMat(), outline: patchOutline(0, PZ + 0.35, 12, 0.08) }] }),
+    floorPatches: [{ material: lineMat, outline: patchOutline(0, PZ + 0.35, 12, 0.08) }],
   });
-  if (ctx.pinnedSet) scene.add(mesh(new THREE.PlaneGeometry(12, 0.08), lineMat(), [0, 0.002, PZ + 0.35], [-Math.PI / 2, 0, 0]));
 
   // glass partition with mullions, airlock frame and a sliding glass door
   const frameMat = M.surface('brushedSteel');

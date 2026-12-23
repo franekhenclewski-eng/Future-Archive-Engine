@@ -1,13 +1,13 @@
 /**
  * Scene contract 2.0.0 (locomotion 2.0.0 in the Cycles backend), without Blender: the contract carries the shared
- * locomotion plan sampled per frame, the pins and targets the Cycles adapter refuses, the measured identity foot the
+ * locomotion plan sampled per frame, the targets the Cycles adapter refuses, the measured identity foot the
  * plan is built for, and the reader of Blender's drawn feet (cyclesFootContact). Blender's side: legs.py, run by
  * tests/cycles-locomotion-blender.test.ts where Blender is installed.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cyclesBlockers, profileFor, resolveCharacters, UnsupportedShotError, PY_DIR } from '../src/engines/cycles/index.js';
+import { cyclesBlockers, profileFor, resolveCharacters, PY_DIR } from '../src/engines/cycles/index.js';
 import { loadRenderConfig } from '../src/core/config.js';
 import { cyclesFootContact } from '../src/engines/cycles/render-shot.js';
 import { locomotionFrames, MOTION_BLUR_SAMPLES } from '../src/engines/cycles/contract.js';
@@ -20,12 +20,11 @@ import { paths } from '../src/core/paths.js';
 import { castCharacter, characters, contactSchedule, planShot, sampleAt, type ShotPlans } from '../src/engines/character/index.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { PLAN_WALK } from '../src/engines/character/gait/index.js';
-import { RUN_UPPER, WALK_UPPER, planWalkClip, runClip } from '../src/engines/character/runtime/clips.js';
+import { RUN_UPPER, WALK_UPPER, runClip, walkClip } from '../src/engines/character/runtime/clips.js';
 import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
 import { add3, qRotate } from '../src/engines/character/gait/frame.js';
 import { plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
 import { kneeOf } from '../src/engines/character/gait/pelvis.js';
-import { pinned } from './helpers/pinned.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(paths.root, dir, id, 'project.json'), 'utf8')));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -190,14 +189,6 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
     expect(cyclesBlockers(spec, moving).join(' ')).toMatch(/moving targets are runtime-only/);
   });
 
-  it('refuses a production pinned to legacy locomotion (as ARCHIVE 001 was)', () => {
-    const spec = load('projects', 'archive-001-the-last-signal');
-    const shot = spec.shots.find((s) => s.characters.length)!;
-    expect(pinned(spec.id, () => cyclesBlockers(spec, shot))).toContain(`${spec.id}: pinned to legacy locomotion; Cycles draws locomotion 2 only`);
-    expect(() => pinned(spec.id, () => resolveCharacters(spec, shot, 3))).toThrow(UnsupportedShotError);
-    expect(pinned(spec.id, () => planShot(spec, spec.shots.indexOf(shot))).mode).toBe('legacy');
-  });
-
   it('a run is in the frames as `pace`, and a walk has no such field (contract 2.1.0)', () => {
     const walk = [{ clip: 'walk', start: 0.3, path: [[1.6, 0, 2.8]], speed: 1.2 }];
     const { spec, shotIndex } = labShot(walk);
@@ -234,8 +225,8 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
       [WALK_UPPER.speed, 1],
       [2, 1],
     ]) {
-      expect(planWalkClip(0, speed, 0).r.chest[1] * deg).toBeCloseTo(WALK_UPPER.chest * share, 6); // the right arm in front
-      expect(planWalkClip(0.5, speed, 0).r.chest[1] * deg).toBeCloseTo(-WALK_UPPER.chest * share, 6);
+      expect(walkClip(0, speed, 0).r.chest[1] * deg).toBeCloseTo(WALK_UPPER.chest * share, 6); // the right arm in front
+      expect(walkClip(0.5, speed, 0).r.chest[1] * deg).toBeCloseTo(-WALK_UPPER.chest * share, 6);
     }
   });
 
@@ -250,10 +241,10 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
     expect(py).toMatch(/speed \/ WALK_UPPER\['speed'\]/);
     expect(py).toMatch(/WALK_UPPER\['arm'\] \* \(0\.25 \+ 0\.75 \* vn\)/);
     const deg = 180 / Math.PI;
-    const atStrike = planWalkClip(0, WALK_UPPER.speed, 0).r; // the left heel lands: the left arm is at the back, the right one in front
+    const atStrike = walkClip(0, WALK_UPPER.speed, 0).r; // the left heel lands: the left arm is at the back, the right one in front
     expect([atStrike.elbowL[0], atStrike.elbowR[0]].map((x) => -x * deg)).toEqual(WALK_UPPER.elbow.map((x) => expect.closeTo(x, 6)));
     expect(((atStrike.shoulderL[0] - atStrike.shoulderR[0]) / 2) * deg).toBeCloseTo(WALK_UPPER.arm, 6);
-    const still = planWalkClip(0, 0, 0).r;
+    const still = walkClip(0, 0, 0).r;
     expect(-still.elbowR[0] * deg).toBeCloseTo(WALK_UPPER.still, 6);
   });
 

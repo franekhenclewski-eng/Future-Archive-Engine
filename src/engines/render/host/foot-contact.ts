@@ -7,9 +7,7 @@
  * frame it renders, and a foot outside the set's floor table has no ground to be measured against. Whatever is missing
  * is listed in the report's `unmeasured` and fails.
  *
- * The windows a foot must hold come from the plan (`contactSchedule`), never from the body being measured. A production
- * pinned to legacy 1.0.0 has no plan: its windows are the model-1 clip windows the legacy controller publishes per frame
- * (a planted foot is flat on heel and ball), and it has no leg IK, so its IK error is not applicable.
+ * The windows a foot must hold come from the plan (`contactSchedule`), never from the body being measured.
  */
 import { contactSchedule, floorSampler, measureContact, summarizeContact, type ContactReport, type FootContactSample, type FootContactSummary } from '../../character/index.js';
 import type { RuntimeShot } from '../runtime/context.js';
@@ -18,7 +16,6 @@ import type { RuntimeShot } from '../runtime/context.js';
 export const FEET_ATTEMPTS = 2;
 
 type ContactSchedule = ReturnType<typeof contactSchedule>;
-type ContactWindow = ContactSchedule['windows'][number];
 
 /** What the measurement needs from a runtime session (RuntimeSession; tests pass a fake). */
 export interface FeetSource {
@@ -32,25 +29,6 @@ export function freshFrames(total: number, n = 12): number[] {
   const out = new Set<number>([0, total - 1]);
   for (let f = 0; f < total; f += n) out.add(f);
   return [...out].filter((f) => f >= 0 && f < total).sort((a, b) => a - b);
-}
-
-/** Windows of the legacy controller read from its published contact (consecutive frames with the same contact). */
-export function scheduleFromSamples(cast: string, samples: FootContactSample[], fps: number): ContactSchedule {
-  const windows: ContactWindow[] = [];
-  const frames = samples.filter((s) => s.cast === cast).sort((a, b) => a.frame - b.frame);
-  for (const side of ['L', 'R'] as const) {
-    let open: { t0: number; t1: number } | null = null;
-    for (const s of frames) {
-      const planted = s.feet[side].plan.contact.length > 0;
-      if (planted && open && Math.abs(s.t - open.t1 - 1 / fps) < 1e-6) open.t1 = s.t;
-      else {
-        if (open) windows.push({ side, t0: open.t0, t1: open.t1, stance: null, kind: 'FF-HO', active: ['heel', 'ball'], footprint: null });
-        open = planted ? { t0: s.t, t1: s.t } : null;
-      }
-    }
-    if (open) windows.push({ side, t0: open.t0, t1: open.t1, stance: null, kind: 'FF-HO', active: ['heel', 'ball'], footprint: null });
-  }
-  return { cast, version: '1.0.0', windows };
 }
 
 /**
@@ -116,10 +94,9 @@ async function measureOnce(src: FeetSource, payload: RuntimeShot, frames: number
   const casts = new Set([...payload.shot.characters.map((c) => c.cast), ...samples.map((s) => s.cast)]);
   const schedules: Record<string, ContactSchedule> = {};
   for (const cast of casts) {
-    if (loco.mode !== 'plan') schedules[cast] = scheduleFromSamples(cast, samples, fps);
-    else if (loco.plans[cast]) schedules[cast] = contactSchedule(loco.plans[cast]);
-    // a planned production without this character's plan: no window to hold, so the metrics report it as not measured
-    else schedules[cast] = { cast, version: '2.0.0', windows: [] };
+    if (loco.plans[cast]) schedules[cast] = contactSchedule(loco.plans[cast]);
+    // without this character's plan there is no window to hold, so the metrics report it as not measured
+    else schedules[cast] = { cast, version: loco.version, windows: [] };
   }
   const floor = floorSampler(payload.shot.environment.template, payload.seed);
   let subFrames = 0;

@@ -1,8 +1,8 @@
 /**
  * Foot-contact metrics: the six owner metrics of P0 foot sliding (docs/FOOT_CONTACT.md), and the drag of a swinging foot,
  * which none of the six sees. They are measured on per-frame samples of the drawn body against the contact windows of the
- * plan (or of the legacy schedule for a pinned production) — never against the model being measured. "Drawn" is meant
- * literally: a contact point is measured at the point fixed to the bone *and* at drawn sole vertices
+ * plan, never against the model being measured. "Drawn" is meant literally: a contact point is measured at the point
+ * fixed to the bone *and* at drawn sole vertices
  * (FootSampleSide.sole), so a boot that floats, slides or tilts on a correct skeleton fails, and a foot without drawn
  * vertices is not measured, which fails too. Where a boot has to be drawn is known from the plan alone: its pose of the
  * foot carries the sole vertices of the undeformed boot (FootGeometry.sole). A boot that stands still beside its leg has
@@ -12,7 +12,7 @@
  * | stance drift          | 5 mm  | 3-D distance of an active contact point, and of each drawn sole vertex it puts on the floor, from where it was when it first became active in this stance: the entry lasts over HS-FF, FF-HO, HO-TO and stand windows until a swing (or a gap) breaks the contact |
  * | ground penetration    | 2 mm  | largest depth of any drawn point of a foot below the floor under that point (not only of the lowest point: floors have levels), over all frames |
  * | unintended stance lift| 3 mm  | height above the floor of an active contact point and of the drawn sole vertices it puts on the floor (the 'all' rule: every listed point and vertex, so also one raised edge of a tilted sole) |
- * | IK foot-contact error | 5 mm  | 3-D distance of an active point, and of the drawn sole vertices it puts on the floor, from where the plan has them; in every frame, of a swinging foot too, also of the ankle, the knee and every drawn sole vertex (n/a without leg IK: legacy) |
+ * | IK foot-contact error | 5 mm  | 3-D distance of an active point, and of the drawn sole vertices it puts on the floor, from where the plan has them; in every frame, of a swinging foot too, also of the ankle, the knee and every drawn sole vertex |
  * | discontinuities       | 0     | root, pelvis, heading, ankles, contact points and leg joints: a jump of > 1 mm (or 0.5°) that survives bisection to 0.1 ms; without resampling, a frame step that differs from the planned step by > 2 mm |
  * | swing drag            | 5 mm  | horizontal travel of a swinging foot with its lowest drawn point < 1 mm over the floor, per swing: from each frame to the next one when it is that low in both, of the sole or bone point nearest to the lowest one (the limit is the one of the drift: a foot that slides on the floor slides, whatever the plan calls it) |
  * | unexplained lock loss | 0     | a stance frame > 3 mm above or > 2 mm below the floor, > 2 mm horizontal per frame, or > 5 mm from plan, without a reason code on its own foot and window that can explain this kind of loss (EXPLAINS) |
@@ -29,7 +29,7 @@
  * against the height at which the knee guard of the body rests on the floor (LegGeometry.knee).
  *
  * A pass needs measurements: whatever could not be measured (no samples, a cast member or a foot without a schedule,
- * frames outside it or not sampled, a schedule of another locomotion model, values that are not finite, a foot without
+ * frames outside it or not sampled, a schedule of another locomotion, values that are not finite, a foot without
  * drawn vertices, a foot outside the set's floor, no IK data on a planned body, a planned body whose schedule has no plan
  * or whose record has no sole, a reference that does not cover the samples) is listed in `unmeasured` and fails. So is a leg
  * that is not the measured one or does not hang from the hip of the plan (KNEE_DEG, LEG_MM): the pops of a knee are found
@@ -84,8 +84,6 @@ export const EXPLAINS: Record<ReasonCode, ReadonlySet<'lift' | 'sink' | 'slide' 
   'turn-step': new Set(['lift', 'slide'] as const),
   'authored-step': new Set(['lift', 'slide'] as const),
   'kneel-transition': new Set(['lift', 'slide'] as const),
-  settle: new Set(['lift', 'slide'] as const),
-  'start-step': new Set(['lift', 'slide'] as const),
 };
 
 /** Drawn sole vertices of one foot: the same vertices in every sample, so their paths show whether the picture of the boot stays where it stands. */
@@ -97,7 +95,7 @@ export interface FootSampleSide {
   ball: V3;
   tip: V3;
   ankle: V3;
-  /** null: legacy model 1 (no leg IK) */
+  /** null: the drawn leg has no target, so nothing says that it follows the plan (the foot is not measured) */
   ankleTarget: V3 | null;
   miss: number | null;
   /** lowest drawn vertex of the rear and the front half of the foot segment and of the toe segment; null: none is drawn */
@@ -124,7 +122,8 @@ export interface FootContactSample {
   cast: string;
   drawer: Drawer;
   backend: 'threejs' | 'cycles';
-  locomotion: '2.0.0' | '1.0.0';
+  /** the locomotion that drew it; another one than the schedule's is not measured */
+  locomotion: string;
   root: V3;
   heading: number;
   feet: Record<Side, FootSampleSide>;
@@ -234,7 +233,7 @@ export interface ContactReport {
 export interface FootContactSummary {
   version: string;
   backend: 'threejs' | 'cycles';
-  locomotion: '2.0.0' | '1.0.0';
+  locomotion: string;
   pass: boolean;
   maxMm: { drift: number; penetration: number; lift: number; ikError: number; drag: number };
   discontinuities: number;
@@ -558,7 +557,7 @@ function plannedSteps(plan: CharacterPlan, s: PlanSample, frame: number, drawer:
       plan: { phase: f.phase, contact: f.contact, ...(f.reason ? { reason: f.reason } : {}), ...f.planned },
     };
   }
-  return { frame, t: s.t, cast: plan.cast, drawer, backend, locomotion: '2.0.0', root: s.root, heading: s.heading, feet };
+  return { frame, t: s.t, cast: plan.cast, drawer, backend, locomotion: plan.version, root: s.root, heading: s.heading, feet };
 }
 
 const drawnPlans = new WeakMap<CharacterPlan, Map<string, FootContactSample>>();
@@ -743,9 +742,9 @@ export function measureFootContact(input: MeasureInput): ContactReport {
       if (frames.some((s) => !refs.has(`${cast}:${s.frame}`))) predicted = true;
     }
     // where the plan has the foot of a sample: the plan of the schedule itself, never what the measured body says of it
-    const planned = other || schedule?.version === '1.0.0' ? undefined : schedule?.plan;
+    const planned = other ? undefined : schedule?.plan;
     const wanted = (s: FootContactSample): FootContactSample | undefined => (planned ? plannedAt(planned, s) : refs.get(`${cast}:${s.frame}`));
-    if (schedule && !other && schedule.version !== '1.0.0') {
+    if (schedule && !other) {
       if (!planned && !input.reference) unmeasured.push(`${cast}: the schedule carries no plan to compare the drawn boots with`);
       const bodies = planned ? [...new Set(frames.map((s) => s.drawer))].filter((d) => !planned.drawers[d].foot.sole) : [];
       for (const d of bodies) unmeasured.push(`${cast}: the ${d} body was measured without its sole (npm run fae -- characters measure)`);
@@ -756,12 +755,12 @@ export function measureFootContact(input: MeasureInput): ContactReport {
     const elsewhen = frames.filter((s) => !(Math.abs(s.t - s.frame / input.fps) < 1e-6)).map((s) => s.frame);
     if (elsewhen.length) unmeasured.push(`${cast}: drawn at another time than that of the frame in frames ${frameList(elsewhen)}`);
 
-    // the times without a stance are the planned flights, and no others (legacy: its windows leave the time between two of them open)
+    // the times without a stance are the planned flights, and no others
     const seen: [number, number] = [frames[0].t, frames[frames.length - 1].t];
     const planFlights = (planned?.walks ?? []).flatMap((w) => w.run?.flights ?? []).filter(([t0, t1]) => t1 > seen[0] && t0 < seen[1]);
     /** the lowest drawn foot point over the floor per frame (mm) */
     const clear = new Map<number, number>();
-    if (schedule && schedule.version !== '1.0.0' && broken.length === 0) {
+    if (schedule && broken.length === 0) {
       flights.planned += planFlights.length;
       const air = airborne(schedule.windows, ...seen);
       const lost = air.filter(([a, b]) => !planFlights.some(([t0, t1]) => a >= t0 - 1e-6 && b <= t1 + 1e-6));
@@ -838,7 +837,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
         const ankleMm = f.ankleTarget ? d3(f.ankle, f.ankleTarget) * 1000 : null;
         if (ankleMm !== null) ankleErr.push({ v: ankleMm, cast, side, frame: s.frame, t: s.t, point: 'ankle' });
         // a planned body has a target in every frame, also of a swinging foot: without one its steps are not checked
-        else if (s.locomotion !== '1.0.0') noPlan.push(s.frame);
+        else noPlan.push(s.frame);
         const offSole = (group: keyof SolePoints, i: number): number => (boot?.[group][i] ? d3(f.sole![group][i], boot[group][i]) * 1000 : 0);
         if (want) {
           // the whole boot and the ankle in it, in a stance and in a swing
@@ -945,7 +944,7 @@ export function measureFootContact(input: MeasureInput): ContactReport {
               row.ikErrorMm = Math.max(row.ikErrorMm ?? 0, err);
             } else {
               onPlan = false;
-              if (s.locomotion !== '1.0.0' && noPlan[noPlan.length - 1] !== s.frame) noPlan.push(s.frame);
+              if (noPlan[noPlan.length - 1] !== s.frame) noPlan.push(s.frame);
             }
             const losses: Array<[LockLossFrame['kind'], number, number]> = [];
             if (above > LOCK_LOSS.aboveMm) losses.push(['lift', above, LOCK_LOSS.aboveMm]);
@@ -1184,7 +1183,7 @@ function discontinuitiesOf(
   return out;
 }
 
-export function summarize(r: ContactReport, meta: { backend: 'threejs' | 'cycles'; locomotion: '2.0.0' | '1.0.0'; report: string }): FootContactSummary {
+export function summarize(r: ContactReport, meta: { backend: 'threejs' | 'cycles'; locomotion: string; report: string }): FootContactSummary {
   return {
     version: CONTACT_METRICS_VERSION,
     backend: meta.backend,

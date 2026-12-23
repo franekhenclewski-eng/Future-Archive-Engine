@@ -32,7 +32,7 @@ import { FACING_LEAD, facing, meanFootYaw, turnInPlace, turnIntoWalk, turningAct
 import { fitSteps, issue, restore, scheduleWalk, snapshot, standsBehind, type Builder, type StepFit, type WalkPhase } from './steps.js';
 import { DRAWERS, pointKey, type Climb, type Drawer, type GridCurve, type PitchCurve, type PlanInput, type PlannedPathPiece, type PlannedWalk, type Side, type V3 } from './types.js';
 
-/** Authored walk speed when a walk has none (m/s): the legacy DEFAULT_WALK_SPEED (character/locomotion.ts). */
+/** Authored walk speed when a walk has none (m/s). */
 export const PLAN_DEFAULT_WALK_SPEED = 1.0;
 
 export interface WalkState {

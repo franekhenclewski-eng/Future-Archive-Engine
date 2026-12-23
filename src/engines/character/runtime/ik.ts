@@ -45,18 +45,6 @@ function armTo(chain: ArmChain, wristTarget: THREE.Vector3, swivel: number) {
   return { shoulder: qb, flex: elbowFlex, miss: Math.max(0, rawD - 0.995 * (u + f)) };
 }
 
-/** Legacy 1.0.0 (frozen): solve for the wrist reaching `wristTarget` (world). Returns how far the target was out of reach (m). */
-export function solveArm(chain: ArmChain, wristTarget: THREE.Vector3, weight: number, swivel = 0.35): number {
-  if (weight <= 0) return 0;
-  const { shoulder, elbow } = chain;
-  const to = armTo(chain, wristTarget, swivel);
-  shoulder.quaternion.slerp(to.shoulder, weight);
-  const ex = new THREE.Euler().setFromQuaternion(elbow.quaternion, 'YXZ');
-  ex.x = ex.x + (-to.flex - ex.x) * weight;
-  elbow.quaternion.setFromEuler(ex);
-  return to.miss;
-}
-
 /** The rotation from `from` to `q` as one turn: axis times angle (rad, at most π). */
 function turnFrom(from: THREE.Quaternion, q: THREE.Quaternion): THREE.Vector3 {
   const d = from.clone().invert().multiply(q);
@@ -70,10 +58,11 @@ function turnFrom(from: THREE.Quaternion, q: THREE.Quaternion): THREE.Vector3 {
 const armMiddle = (side: 1 | -1) => new THREE.Quaternion().setFromAxisAngle(Y, side * 1.05).multiply(new THREE.Quaternion().setFromAxisAngle(X, -0.8));
 
 /**
- * Locomotion 2.0.0: the arm goes from the pose it has to the one that reaches `wristTarget`, by `weight`. Between two
- * poses more than half a turn apart, the shorter way changes sides, and an arm on its way jumped to the other side of the
- * body (0.8 m in one frame, for a hand that let go of a target behind it). So both poses are taken as turns from the middle
- * of what the arm reaches (`armMiddle`), from where nothing it can do is half a turn away, and the turn is blended.
+ * The arm goes from the pose it has to the one that reaches `wristTarget` (world), by `weight`. Between two poses more than
+ * half a turn apart, the shorter way changes sides, and an arm on its way jumped to the other side of the body (0.8 m in one
+ * frame, for a hand that let go of a target behind it). So both poses are taken as turns from the middle of what the arm
+ * reaches (`armMiddle`), from where nothing it can do is half a turn away, and the turn is blended. Returns how far the
+ * target was out of reach (m).
  */
 export function layArm(chain: ArmChain, wristTarget: THREE.Vector3, weight: number, swivel = 0.35): number {
   if (weight <= 0) return 0;

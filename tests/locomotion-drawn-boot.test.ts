@@ -148,8 +148,6 @@ describe('a skinned identity model with a foot of its own', () => {
     const { foot: _foot, ...leg } = SKINNED_LEG;
     expect(() => build(walk('operator-hale'), { ...identity(), measurements: { c: leg } })).toThrow(/no measured foot .*\(estimated\)/);
     expect(() => build(walk('operator-hale'), { ...identity(), measurements: {} })).toThrow(/no measured foot .*\(procedural-fallback\)/);
-    // the pinned legacy path has no plan foot and keeps drawing the model
-    expect(() => build(walk('operator-hale'), { models: { c: skinnedModel() }, locomotion: 'legacy' })).not.toThrow();
   });
 });
 

@@ -40,7 +40,7 @@ vi.mock('../src/engines/character/index.js', async (original) => {
     if (!g || !drawn.withoutInputKeys) return def;
     return { ...def, cinematic: { ...def.cinematic!, generated: { ...g, generator: g.generator.replace(/\+.*$/, '') } } };
   };
-  return { ...real, castCharacter, planShot: ((...a) => (locomotion.fixed ? { version: '2.0.0', mode: 'plan', plans: {}, unresolved: [] } : real.planShot(...a))) as typeof real.planShot };
+  return { ...real, castCharacter, planShot: ((...a) => (locomotion.fixed ? { version: '2.0.0', plans: {}, unresolved: [] } : real.planShot(...a))) as typeof real.planShot };
 });
 
 const GEN_DIR = path.join(paths.root, 'src/engines/character/generation/blender');

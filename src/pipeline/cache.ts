@@ -40,16 +40,14 @@ export function visualShotKey(spec: ProductionSpec, shotId: string, runtimeHash:
   const cast = shot.characters.map((c) => castCharacter(spec, c.cast) ?? c.cast);
   // the runtime seed depends on the shot index (buildPayload)
   // locomotion (design D10): the per-cast plans the runtime draws, hashed here because the runtime bundle hash does not
-  // capture the node-side planner; a production pinned to legacy 1.0.0 has no plan. The retired `animation.contact`
-  // model only still counts for a pinned production (its keys stay as they were); the plan ignores it.
+  // capture the node-side planner
   const plan = planShot(spec, idx);
-  const loco = plan.mode === 'plan' ? { v: plan.version, plans: hashJson(plan.plans) } : { v: plan.version };
-  const contact = plan.mode === 'legacy' && (spec.animation?.contact === 2 || spec.animation?.contact === 3) ? { contact: spec.animation.contact } : {};
+  const loco = { v: plan.version, plans: hashJson(plan.plans) };
   // the quality profile's version only once it is not 1.0.0 (a changed tier re-renders; existing keys unchanged)
   const profile = QUALITY_VERSIONS[quality] !== '1.0.0' ? { profile: QUALITY_VERSIONS[quality] } : {};
   // the look of the whole production, which a shot does not carry (absent: existing keys unchanged)
   const look = spec.look ? { look: spec.look } : {};
-  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, ...contact, loco, ...profile, ...look };
+  const base = { v: 2, visual, renderFrames, cast, runtimeHash, quality, fps: spec.format.fps, seed: spec.seed, idx, loco, ...profile, ...look };
   return hashJson(backend ? { ...base, backend } : base);
 }
 

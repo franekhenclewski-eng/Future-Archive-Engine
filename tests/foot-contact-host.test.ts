@@ -1,9 +1,9 @@
 /**
  * The host side of the foot-contact measurement (render/host/foot-contact.ts) with a stand-in session: a FeetSource that
- * draws the node-harness rig instead of the browser page. It covers the fresh-frame choice, the legacy windows read
- * from the published contact, the new page before the fresh samples, the sub-frame bisection served through the session
- * (the measurement asks synchronously; the host fetches and runs it again), what is expected to be measured (every cast
- * member and frame of the payload), and what a measurement that fails or is aborted leaves behind.
+ * draws the node-harness rig instead of the browser page. It covers the fresh-frame choice, the new page before the fresh
+ * samples, the sub-frame bisection served through the session (the measurement asks synchronously; the host fetches and
+ * runs it again), what is expected to be measured (every cast member and frame of the payload), and what a measurement
+ * that fails or is aborted leaves behind.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -22,23 +22,26 @@ import { measureFootContact, type ContactReport, type FootContactSample } from '
 import { contactSchedule } from '../src/engines/character/gait/index.js';
 import { floorSampler } from '../src/engines/character/locomotion-shot.js';
 import { FOOT_CONTACT_LIMITS } from '../src/engines/character/index.js';
-import { FEET_ATTEMPTS, freshFrames, measureShotFeet, scheduleFromSamples, type FeetSource } from '../src/engines/render/host/foot-contact.js';
+import { FEET_ATTEMPTS, freshFrames, measureShotFeet, type FeetSource } from '../src/engines/render/host/foot-contact.js';
 import type { RuntimeShot } from '../src/engines/render/runtime/context.js';
-import { buildShot, type HarnessOpts } from './helpers/character-harness.js';
+import { buildShot, THREE, type HarnessOpts } from './helpers/character-harness.js';
 import { SCENARIOS } from './helpers/locomotion-scenarios.js';
-import { footSamplesOf } from './helpers/runtime-foot-samples.js';
+import { footSamplesOf, moveBoot, type DrawnDefect } from './helpers/runtime-foot-samples.js';
 
 const walk = SCENARIOS.find((s) => s.name === 'straight-1.0')!;
 const FPS = 30;
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-hide_banner', '-version']).status === 0;
 
 /** A session stand-in over the harness: `reload` builds a fresh rig, `feet` evaluates (fractional) frames on it. */
-function harnessSession(o: HarnessOpts & { until: number }) {
+function harnessSession(o: HarnessOpts & { until: number; defect?: DrawnDefect }) {
   const opts: HarnessOpts = { ...o, fps: FPS, horizon: o.until + 0.5 };
   let shot = buildShot(walk.chars, opts);
   const loco = (shot.ctx.payload as { locomotion: RuntimeShot['locomotion'] }).locomotion;
-  const fixed = { ...opts, ...(loco.mode === 'plan' ? { plans: loco.plans } : {}) };
-  const geometry = Object.fromEntries(Object.entries(loco.plans).map(([cast, p]) => [cast, p.drawers.procedural.foot]));
+  const fixed = { ...opts, plans: loco.plans };
+  const pose = (s: ReturnType<typeof buildShot>, t: number) => {
+    s.step(t);
+    if (o.defect) for (const rig of s.rigs) o.defect(rig, t);
+  };
   const stats = { loads: 0, calls: 0, requested: [] as number[] };
   const src: FeetSource = {
     reload: async () => {
@@ -50,8 +53,8 @@ function harnessSession(o: HarnessOpts & { until: number }) {
       const out: Record<string, FootContactSample[]> = {};
       for (const f of frames) {
         stats.requested.push(f);
-        shot.step(f / FPS);
-        for (const s of footSamplesOf(shot.rigs, f, f / FPS, geometry)) (out[s.cast] ??= []).push(s);
+        pose(shot, f / FPS);
+        for (const s of footSamplesOf(shot.rigs, f, f / FPS)) (out[s.cast] ??= []).push(s);
       }
       return out;
     },
@@ -62,10 +65,7 @@ function harnessSession(o: HarnessOpts & { until: number }) {
   const reference = (samples: FootContactSample[], fresh: FootContactSample[]): ContactReport => {
     const probe = buildShot(walk.chars, fixed);
     const floor = floorSampler('lab-interior');
-    const schedules =
-      loco.mode === 'plan'
-        ? Object.fromEntries(Object.entries(loco.plans).map(([cast, p]) => [cast, contactSchedule(p)]))
-        : Object.fromEntries([...new Set(samples.map((x) => x.cast))].map((cast) => [cast, scheduleFromSamples(cast, samples, FPS)]));
+    const schedules = Object.fromEntries(Object.entries(loco.plans).map(([cast, p]) => [cast, contactSchedule(p)]));
     return measureFootContact({
       samples,
       fresh,
@@ -76,8 +76,8 @@ function harnessSession(o: HarnessOpts & { until: number }) {
       // as the session does: the frame number t·fps goes to the page, which evaluates it at frame / fps
       resample: (t) => {
         const f = t * FPS;
-        probe.step(f / FPS);
-        return footSamplesOf(probe.rigs, f, f / FPS, geometry);
+        pose(probe, f / FPS);
+        return footSamplesOf(probe.rigs, f, f / FPS);
       },
     });
   };
@@ -99,9 +99,6 @@ async function measured(h: ReturnType<typeof harnessSession>, frames: number) {
   return { m, samples: seen[0], fresh: seen[1] };
 }
 
-const side = (contact: boolean) => ({ plan: { phase: contact ? 'FF' : 'swing', contact: contact ? ['heel', 'ball'] : [] } });
-const sample = (frame: number, L: boolean, R: boolean) => ({ frame, t: frame / FPS, cast: 'c', feet: { L: side(L), R: side(R) } }) as unknown as FootContactSample;
-
 describe('host foot-contact measurement (stand-in session)', () => {
   it('freshFrames: every 12th frame plus the first and the last', () => {
     expect(freshFrames(30)).toEqual([0, 12, 24, 29]);
@@ -109,22 +106,7 @@ describe('host foot-contact measurement (stand-in session)', () => {
     expect(freshFrames(1)).toEqual([0]);
   });
 
-  it('scheduleFromSamples: one window per run of consecutive planted frames, per side', () => {
-    const s = [sample(0, true, false), sample(1, true, false), sample(2, false, true), sample(3, false, true), sample(4, true, true), sample(6, true, false)];
-    const w = scheduleFromSamples('c', s, FPS);
-    expect(w.version).toBe('1.0.0');
-    const at = (side: 'L' | 'R') => w.windows.filter((x) => x.side === side).map((x) => [Math.round(x.t0 * FPS), Math.round(x.t1 * FPS)]);
-    // frame 5 is missing: a gap ends the window even when both neighbours are planted
-    expect(at('L')).toEqual([
-      [0, 1],
-      [4, 4],
-      [6, 6],
-    ]);
-    expect(at('R')).toEqual([[2, 4]]);
-    expect(w.windows.every((x) => x.kind === 'FF-HO' && x.active.join() === 'heel,ball')).toBe(true);
-  });
-
-  it('plan 2.0.0: every frame, one new page, the fresh frames in reverse; the owner limits hold', async () => {
+  it('every frame, one new page, the fresh frames in reverse; the owner limits hold', async () => {
     const frames = Math.floor(walk.until * FPS) + 1;
     const h = harnessSession({ until: walk.until });
     const { m, samples, fresh: freshSamples } = await measured(h, frames);
@@ -150,12 +132,15 @@ describe('host foot-contact measurement (stand-in session)', () => {
     expect(r).toEqual(h.reference(samples, freshSamples));
   }, 120_000);
 
-  it('legacy 1.0.0: windows from the published contact, no IK metric, the same discontinuities as a synchronous bisection', async () => {
+  it('a pop between two frames: the rounds of the host find it exactly as a synchronous bisection does', async () => {
     const frames = Math.floor(walk.until * FPS) + 1;
-    const h = harnessSession({ until: walk.until, locomotion: 'legacy' });
+    // the drawn left boot jumps 30 mm sideways, between frames 40 and 41, and stays there
+    const h = harnessSession({
+      until: walk.until,
+      defect: (rig, t) => moveBoot(rig, 'L', new THREE.Matrix4().makeTranslation(t > 40.4 / FPS ? 0.03 : 0, 0, 0)),
+    });
     const { m, samples, fresh } = await measured(h, frames);
     const r = m.report;
-    expect(r.ikError.n).toBe(0);
     expect(r.discontinuities.length).toBeGreaterThan(0);
     expect(m.subFrames).toBeGreaterThan(0);
     expect(h.stats.calls - 2).toBeLessThanOrEqual(20);
@@ -325,7 +310,6 @@ describe('a character shot records its foot contact (stand-in session)', () => {
   const kept = (rel: string) => JSON.parse(fs.readFileSync(path.join(outDir(spec.id).base, rel), 'utf8')) as Record<string, unknown>;
 
   it('measures after the last frame, writes the full report of its tier and returns the summary', async () => {
-    expect(payload.locomotion.mode).toBe('plan');
     const p = pageSession();
     const r = await renderKept(p.session, 'draft', 'key-draft');
     expect(p.stats.rendered).toBe(timing.renderFrames);

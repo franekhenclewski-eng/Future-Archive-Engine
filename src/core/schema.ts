@@ -458,15 +458,10 @@ export const ProductionSpec = z.object({
   structure: z.string().optional(),
   world: z.string().optional(),
   /**
-   * The foot contact model of legacy locomotion 1.0.0. Locomotion 2.0.0 ignores it (the plan holds every foot,
-   * docs/FOOT_CONTACT.md; the validator says so in a note), and a production pinned to legacy keeps model 1 (2 or 3 is
-   * an error). Kept so that a spec that sets it still parses. Optional and without a default on purpose: a spec without
-   * it parses exactly as before (scriptHash and approvals unchanged).
+   * Removed: `animation.contact` chose the foot contact model of the walk before locomotion 2.0.0, whose plan holds every
+   * foot (docs/FOOT_CONTACT.md). Refused by name, because an unknown top-level field is dropped without a message.
    */
-  animation: z
-    .object({ contact: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() })
-    .strict()
-    .optional(),
+  animation: z.undefined({ error: 'animation.contact was removed: locomotion 2.0.0 draws every film and holds every foot; delete the "animation" block' }).optional(),
   /**
    * Delivery file options. Optional and without a default: a spec without it delivers exactly as before.
    *   color     delivery colour pipeline (src/lib/media/encoding.ts DELIVERY_COLORS): 'legacy' (BT.601 pixels under a

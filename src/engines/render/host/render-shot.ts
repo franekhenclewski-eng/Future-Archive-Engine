@@ -238,13 +238,13 @@ export function buildPayload(
 }
 
 /**
- * The locomotion of a shot for the runtime (design §2.1): the plans of planShot (2.0.0), or legacy 1.0.0 for a pinned
- * production. planShot reads the measured legs and foot of the drawn identities itself, so a character plans the same
- * steps whether this host draws its identity model or its procedural body, and the same as every other reader.
+ * The locomotion of a shot for the runtime (design §2.1): the plans of planShot, which reads the measured legs and foot of
+ * the drawn identities itself, so a character plans the same steps whether this host draws its identity model or its
+ * procedural body, and the same as every other reader.
  */
 export function shotLocomotion(spec: ProductionSpec, shotIndex: number): RuntimeLocomotion {
-  const p = planShot(spec, shotIndex);
-  return { version: p.version, mode: p.mode, plans: p.plans };
+  const { version, plans } = planShot(spec, shotIndex);
+  return { version, plans };
 }
 
 /**

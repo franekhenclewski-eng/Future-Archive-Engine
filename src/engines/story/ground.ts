@@ -17,16 +17,10 @@
  * a fixed `@` target (a prop's point, resolveTarget) is checked like an anchor; `@cast…` and moving targets are not
  * positions of the character itself and are skipped. Tolerance: GROUND_TOLERANCE.
  *
- * Scope: this is what locomotion 2.0.0 draws. A production pinned to legacy locomotion (src/core/locomotion-pin.ts,
- * ARCHIVE 001–003) validates as it did when it was made: its walks keep the height interpolated between their points, which
- * has to be that of the floor all the way, on stairs any height of the flight will do, its `@` points are not checked, and
- * it stands at the height of its point, which on open ground is not that of the drawn one.
- *
  * Regression: the reference suite's S02 first placed the operator at y = 0 inside the control centre's +0.35 m tier
  * (docs/RENDER_BASELINE.md); nothing caught it.
  */
 import type { PointRef, ProductionSpec } from '../../core/schema.js';
-import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { shotSeed } from '../../core/math.js';
 import { floorAt, resolveAnchor, resolveTarget } from '../render/index.js';
 import type { Issue } from './text.js';
@@ -38,12 +32,12 @@ const STEP = 0.1;
 
 type V3 = [number, number, number];
 
-function check(envId: string, p: V3, legacy: boolean, seed?: number): string | null {
+function check(envId: string, p: V3, seed: number): string | null {
   const f = floorAt(envId, p[0], p[2], seed);
   const at = `(${p.map((v) => v.toFixed(2)).join(', ')})`;
   if (f.y === null || !f.range) return `stands outside the set's floor at ${at}`;
   // (open ground: anything between the nominal height and the drawn one)
-  const [lo, hi] = legacy && f.flight ? f.flight : f.slope ? [Math.min(0, f.y), Math.max(0, f.y)] : f.range;
+  const [lo, hi] = f.slope ? [Math.min(0, f.y), Math.max(0, f.y)] : f.range;
   if (p[1] < lo - GROUND_TOLERANCE) return `is ${(lo - p[1]).toFixed(2)} m inside the ${f.surface} at ${at} (floor there y = ${f.y})`;
   if (p[1] > hi + GROUND_TOLERANCE) return `floats ${(p[1] - hi).toFixed(2)} m above the ${f.surface} at ${at} (floor there y = ${f.y})`;
   return null;
@@ -51,16 +45,14 @@ function check(envId: string, p: V3, legacy: boolean, seed?: number): string | n
 
 export function groundIssues(spec: ProductionSpec): Issue[] {
   const out: Issue[] = [];
-  const legacy = locomotionModeFor(spec.id) === 'legacy';
   spec.shots.forEach((shot, index) => {
     const envId = shot.environment.template;
-    const seed = legacy ? undefined : shotSeed(spec.seed, index);
+    const seed = shotSeed(spec.seed, index);
     const pos = (ref: PointRef): V3 | null => {
       try {
         if (typeof ref === 'string' && ref.startsWith('@')) {
-          if (legacy) return null;
           // a fixed target (a prop's point) is a place like an anchor; another character or a moving target is not
-          const t = resolveTarget(envId, ref, { props: shot.props, cast: shot.characters, ...(seed === undefined ? {} : { seed }) });
+          const t = resolveTarget(envId, ref, { props: shot.props, cast: shot.characters, seed });
           return t.kind === 'static' ? (t.position as V3) : null;
         }
         return resolveAnchor(envId, ref as V3 | string) as V3;
@@ -76,31 +68,24 @@ export function groundIssues(spec: ProductionSpec): Issue[] {
         out.push({ severity: 'error', shot: shot.id, message: `character ${c.cast} ${msg}` });
       };
       const at = pos(c.at);
-      if (at) report(check(envId, at, legacy, seed));
+      if (at) report(check(envId, at, seed));
       for (const a of c.actions) {
         if (a.clip !== 'walk' || !a.path?.length) continue;
         const pts = [at, ...a.path.map(pos)].filter((p): p is V3 => p !== null);
         for (let i = 0; i < pts.length; i++) {
           if (i > 0) {
-            // the way in between, sample by sample: a floor at all, and for legacy its height against the interpolated one
+            // the way in between, sample by sample: a floor at all
             const [p, q] = [pts[i - 1], pts[i]];
             const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / STEP));
             for (let k = 1; k < n; k++) {
               const u = k / n;
-              const s: V3 = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u];
-              if (!legacy) {
-                if (floorAt(envId, s[0], s[2], seed).y !== null) continue;
-                report(`walks outside the set's floor at (${s[0].toFixed(2)}, ${s[2].toFixed(2)})`);
-                break;
-              }
-              const m = check(envId, s, true);
-              if (m) {
-                report(`walks through a level change: ${m.replace(/^is |^floats |^stands /, '')}`);
-                break;
-              }
+              const [x, z] = [p[0] + (q[0] - p[0]) * u, p[2] + (q[2] - p[2]) * u];
+              if (floorAt(envId, x, z, seed).y !== null) continue;
+              report(`walks outside the set's floor at (${x.toFixed(2)}, ${z.toFixed(2)})`);
+              break;
             }
           }
-          if (i > 0 || !at) report(check(envId, pts[i], legacy, seed));
+          if (i > 0 || !at) report(check(envId, pts[i], seed));
         }
       }
     }

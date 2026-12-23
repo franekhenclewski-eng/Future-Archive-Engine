@@ -9,12 +9,11 @@
  * validated, and its film on disk with the registered SHA-256. The version becomes approved, the version approved
  * before it superseded, and `approvals.film` in production.json stays the single slot that binds the approved film's
  * hash. A film with characters whose QC ran before the foot-contact check existed is refused like one from before the
- * production-readiness checks (a pinned production excepted). A production whose films were made before the catalogue (it has no versions) is approved as before: its last
- * film.
+ * production-readiness checks. A production whose films were made before the catalogue (it has no versions) is approved as
+ * before: its last film.
  */
 import fs from 'node:fs';
 import { compareSemVer } from '../../core/engine.js';
-import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { outDir, resolveRecordedPath } from '../../core/paths.js';
 import type { ProductionSpec } from '../../core/schema.js';
 import { validateSpec } from '../../engines/story/index.js';
@@ -100,9 +99,9 @@ export interface FilmApproval {
 /** The QC engine version that brought the foot-contact check: the verdict of an earlier one says nothing about the feet. */
 const FEET_JUDGED_SINCE = '2.6.0';
 
-/** Refuse a film with characters that no foot-contact check judged. A production pinned to legacy locomotion is only warned about by that check. */
+/** Refuse a film with characters that no foot-contact check judged. */
 function assertFeetJudged(film: string, spec: ProductionSpec, qcVersion: string | undefined): void {
-  if (locomotionModeFor(spec.id) === 'legacy' || !spec.shots.some((s) => s.characters.length > 0)) return;
+  if (!spec.shots.some((s) => s.characters.length > 0)) return;
   if (qcVersion && /^\d+\.\d+\.\d+$/.test(qcVersion) && compareSemVer(qcVersion, FEET_JUDGED_SINCE) >= 0) return;
   throw new Error(`${film} was judged by ${qcVersion ? `QC ${qcVersion}` : 'an unrecorded version of QC'}, before the foot-contact check (QC ${FEET_JUDGED_SINCE}): produce it again`);
 }

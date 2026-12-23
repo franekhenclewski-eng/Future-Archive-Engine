@@ -111,7 +111,7 @@ export function buildLab(ctx: BuildContext) {
   // corridor beyond the door: cold, empty, the way back to the ice
   const corridor = new THREE.Group();
   const corrMat = M.surface('concreteWall');
-  corridor.add(mesh(worldPlane(3, 5, 2), corrMat, [doorX, ctx.pinnedSet ? 0.001 : 0, Z0 - 2.5], [-Math.PI / 2, 0, 0]));
+  corridor.add(mesh(worldPlane(3, 5, 2), corrMat, [doorX, 0, Z0 - 2.5], [-Math.PI / 2, 0, 0]));
   corridor.add(mesh(worldPlane(5, 2.6, 2), corrMat, [doorX - 1.3, 1.3, Z0 - 2.5], [0, Math.PI / 2, 0]));
   corridor.add(mesh(worldPlane(5, 2.6, 2), corrMat, [doorX + 1.3, 1.3, Z0 - 2.5], [0, -Math.PI / 2, 0]));
   corridor.add(mesh(worldPlane(3, 2.6, 2), corrMat, [doorX, 1.3, Z0 - 5]));

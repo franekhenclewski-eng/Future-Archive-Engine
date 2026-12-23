@@ -1,7 +1,6 @@
 /**
- * Nobody stands in the furniture: over every committed production, no planned
- * foot and no leg of a character goes through something drawn, set or props (tests/helpers/cast-in-set.ts), and no two
- * characters are in each other's way.
+ * Nobody stands in the furniture: over every committed production, no planned foot and no leg of a character goes through
+ * something drawn, set or props (tests/helpers/cast-in-set.ts), and no two characters are in each other's way.
  *
  * Regression: the guard of testbed-hybrid-control S01 stood in the star of an operator's stool, and the operators of its
  * S03 and of testbed-production-film stood with their thighs 7 cm in the desk top. With him seated, the researcher of
@@ -15,7 +14,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseProductionSpec, type CharacterPlacement, type ProductionSpec } from '../src/core/schema.js';
-import { locomotionModeFor } from '../src/core/locomotion-pin.js';
 import { objectsIn, resolveAnchor } from '../src/engines/render/index.js';
 import { composeStory, STRUCTURES, WORLDS } from '../src/engines/story/index.js';
 import { furnitureIssues } from '../src/engines/story/furniture.js';
@@ -23,14 +21,13 @@ import { castInSet } from './helpers/cast-in-set.js';
 import { drawnSet } from './helpers/drawn-sets.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const committed = ['projects', 'testbeds'].flatMap((dir) =>
+const specs = ['projects', 'testbeds'].flatMap((dir) =>
   fs
     .readdirSync(path.join(ROOT, dir))
     .map((id) => path.join(ROOT, dir, id, 'project.json'))
     .filter((file) => fs.existsSync(file))
     .map((file) => parseProductionSpec(JSON.parse(fs.readFileSync(file, 'utf8')))),
 );
-const specs = committed.filter((spec) => locomotionModeFor(spec.id) === 'plan');
 /** Two suits closer than this look as if they touch (m). */
 const APART = 0.05;
 /**
@@ -109,9 +106,8 @@ describe('the validator names the furniture a foot stands in', () => {
     expect([seat(0.8, -4.15), seat(1.45, -4.15), seat(-0.8, -4.15)]).toEqual([false, true, true]);
   });
 
-  it('is silent for a production that is pinned to legacy locomotion, and for a shot that is refused already', () => {
+  it('is silent for a shot that is refused already', () => {
     const spec = guardAt([1.55, 0, -4.5]);
-    expect(furnitureIssues(spec, { pins: [spec.id] })).toEqual([]);
     expect(furnitureIssues(spec, { skip: new Set(['S01']) })).toEqual([]);
   });
 });

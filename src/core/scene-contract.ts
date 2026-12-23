@@ -154,7 +154,7 @@ export const LocomotionFrame = z.object({
       ankleTarget: Vec3,
       phase: z.enum(['HS', 'FF', 'HO', 'swing', 'stand']),
       contact: z.array(z.enum(['heel', 'ball', 'tip'])),
-      reason: z.enum(['out-of-reach', 'turn-step', 'authored-step', 'settle', 'kneel-transition', 'start-step']).optional(),
+      reason: z.enum(['out-of-reach', 'turn-step', 'authored-step', 'kneel-transition']).optional(),
     }),
   ),
   /** upper-body walk cycle (cycles; 1 cycle = 2 steps, a left heel strike at an integer) */

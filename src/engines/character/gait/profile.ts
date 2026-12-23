@@ -3,7 +3,7 @@
  *
  * Raised-cosine acceleration from rest over Ta starting at t_go, cruise at v′, raised-cosine deceleration over Td to
  * rest (acceleration is continuous; position is closed form per piece). A walk too short to reach v′ peaks at
- * D/Ta. R1: the root comes to rest at the arrival target T_arr — the authored `end`, else the legacy arrival
+ * D/Ta. R1: the root comes to rest at the arrival target T_arr — the authored `end`, else
  * start + L/v + 0.25 — by choosing v′ in v·arrivalScale (and ≤ the speed band's top); when no v′ in range reaches
  * T_arr, v′ is the bound and the difference is published as `arrivalShift`.
  *

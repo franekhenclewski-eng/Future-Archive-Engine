@@ -1,7 +1,7 @@
 /**
  * Postures other than standing, as plain geometry (no THREE): the locomotion plan places a seated character's feet with
- * it (gait/standing.ts; both renderers draw the plan), the legacy controller its legs (clips.sitClip), and staging
- * reads where the shoulder is when a character sits, all from the same numbers.
+ * it (gait/standing.ts; both renderers draw the plan), and staging reads where the shoulder is when a character sits, from
+ * the same numbers.
  *
  * Sitting (`sit` action, target = the seat point: its height is the sitting surface):
  *   - the hip joint sits HIP_ABOVE_SEAT·H above the sitting surface (soft tissue + pelvis, MakeHuman CC0 body:

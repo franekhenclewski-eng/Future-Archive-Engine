@@ -4,12 +4,24 @@
  */
 export { manifest } from './manifest.js';
 export { characters, OUTFIT_BASES, HEADGEAR, GEAR, type CharacterDef, type Outfit } from './characters.js';
-export { evaluateLocomotion, footstepTimes, legacyContactSchedule, legacyHeadingAt, STEP_LENGTH, DEFAULT_WALK_SPEED } from './locomotion.js';
 /** Locomotion 2.0.0: the contact-space plan (pure) and the plans of a shot (docs/FOOT_CONTACT.md). */
-export { planShot, planInputs, floorSampler, type ShotPlans, type PlanShotOptions } from './locomotion-shot.js';
+export { planShot, planInputs, floorSampler, type ShotPlans } from './locomotion-shot.js';
 /** The gait parameters and timing of the plan (motion's planFootsteps re-exports them). */
 export * as gaitParams from './gait/params.js';
-export { planShotCharacters, sampleAt, rootAt, footstepEvents, contactSchedule, speedBand, runLimits, PLAN_DEFAULT_WALK_SPEED, type CharacterPlan, type PlanSample } from './gait/index.js';
+export {
+  LOCOMOTION_VERSION,
+  LOCOMOTION_LABEL,
+  planShotCharacters,
+  sampleAt,
+  rootAt,
+  footstepEvents,
+  contactSchedule,
+  speedBand,
+  runLimits,
+  PLAN_DEFAULT_WALK_SPEED,
+  type CharacterPlan,
+  type PlanSample,
+} from './gait/index.js';
 /** The measured leg and foot a drawer gives the plan, the plan's foot reference points (Cycles draws and measures them) and the outline of a planned foot. */
 export { footOutline, footPointsOf, type MeasuredLeg } from './gait/index.js';
 /** The foot-contact metrics: the owner's limits, the summary a shot record carries, the primitives motion QC shares. */

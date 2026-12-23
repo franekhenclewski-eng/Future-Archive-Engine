@@ -88,11 +88,10 @@ export function buildControlCenter(ctx: BuildContext) {
     const plat = mesh(new THREE.BoxGeometry(16, y, depth), tierMat, [0, y / 2, z0 + depth / 2]);
     plat.receiveShadow = true;
     scene.add(plat);
-    // (the sets of the pinned films, ctx.pinnedSet, have the edge across the aisles too, and steps 27 cm deep that end 5 cm in front of it)
-    for (const [x0, x1] of ctx.pinnedSet ? [[-8, 8]] : CONTROL_EDGES) scene.add(bbox(x1 - x0, 0.04, 0.06, edgeMat, [(x0 + x1) / 2, y, z0 + 0.03], 0.004));
+    for (const [x0, x1] of CONTROL_EDGES) scene.add(bbox(x1 - x0, 0.04, 0.06, edgeMat, [(x0 + x1) / 2, y, z0 + 0.03], 0.004));
     scene.add(mesh(new THREE.BoxGeometry(16, 0.015, 0.01), stripMat, [0, y - 0.06, z0 - 0.002]));
     // steps at both aisles
-    for (const f of controlSteps(i)) stairs(ctx, edgeMat, ctx.pinnedSet ? { ...f, pinned: true } : f);
+    for (const f of controlSteps(i)) stairs(ctx, edgeMat, f);
     railing(
       ctx,
       M.plain('ctlRailing', { color: '#2b2f33', roughness: 0.35, metalness: 0.7 }),

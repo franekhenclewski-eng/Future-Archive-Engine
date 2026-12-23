@@ -45,7 +45,7 @@ import { sampleTrack } from '../core/math.js';
 import { hashOf } from '../core/canonical.js';
 import { resolveLook, resolveRig } from '../core/look/index.js';
 import { buildTimeline } from '../core/timeline.js';
-import { castCharacter, evaluateLocomotion, identityHash } from '../engines/character/index.js';
+import { castCharacter, identityHash, planShot, rootAt } from '../engines/character/index.js';
 import { cameraContinuity, type CameraContinuityResult, type CameraPose, type CheckResult } from '../engines/qc/index.js';
 import { buildPayload } from '../engines/render/host/index.js';
 import { QUALITY, resolveAnchor, type QualityProfile } from '../engines/render/index.js';
@@ -300,10 +300,8 @@ function lightTargets(spec: ProductionSpec, shot: ShotSpec): unknown {
   const aimed = (look?.lighting?.lights ?? []).filter((l) => l.type === 'spot' || l.type === 'directional').length;
   if (!look?.lighting || !aimed) return null;
   const env = shot.environment.template;
-  const placeOf = (cast: string): Vec3 | null => {
-    const c = shot.characters.find((x) => x.cast === cast);
-    return c ? (mm(evaluateLocomotion(env, c, 0, castCharacter(spec, cast)?.gait ?? 1).position) as Vec3) : null;
-  };
+  const { plans } = planShot(spec, spec.shots.indexOf(shot));
+  const placeOf = (cast: string): Vec3 | null => (plans[cast] ? (mm(rootAt(plans[cast], 0).position) as Vec3) : null);
   // a runtime target (`@<id>.<part>`) is resolved in the runtime only: its name, and the place of a cast member it names
   // (with the whole placement unless the part is the root, `feet`)
   const named = (ref: string) => {

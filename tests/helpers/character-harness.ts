@@ -1,11 +1,10 @@
 /**
  * Node harness for the runtime character controller (src/engines/character/runtime/character.ts `addCharacter`):
  * a mocked BuildContext, so every layer of the controller (idle, actions, locomotion, arm IK, look, face) runs exactly
- * as in the browser, without WebGL. Used by the purity, the legacy byte-exact and the locomotion runtime tests.
+ * as in the browser, without WebGL. Used by the purity and the locomotion runtime tests.
  *
- * Locomotion: `plan` (default, locomotion 2.0.0) builds every character's plan as planShot does (the same inputs:
- * floor sampler, points, targets, procedural and identity drawers, acting envelope, initial heading), `legacy` is the
- * pinned 1.0.0 controller.
+ * Every character's plan is built as planShot builds it (the same inputs: floor sampler, points, targets, procedural and
+ * identity drawers, acting envelope, initial heading).
  *
  * `@` targets: the harness builds no props, so a `@prop[.part]` target resolves from `targets` (fixed positions),
  * and a `@cast[.part]` target from another character built in the same harness context (`buildShot`).
@@ -22,6 +21,7 @@ import { floorSampler } from '../../src/engines/character/locomotion-shot.js';
 import {
   gaitBody,
   identityGeometry,
+  LOCOMOTION_VERSION,
   planShotCharacters,
   pointKey,
   proceduralGeometry,
@@ -48,8 +48,6 @@ export interface HarnessCharacter {
 
 export interface HarnessOpts {
   envId?: string;
-  /** locomotion 2.0.0 (the plan, default) or the pinned legacy 1.0.0 controller */
-  locomotion?: 'plan' | 'legacy';
   fps?: number;
   /** fixed positions of `@prop[.part]` targets (the harness builds no props) */
   targets?: Record<string, Vec3>;
@@ -64,9 +62,6 @@ export interface HarnessOpts {
   seed?: number;
   /** plans built before (harnessPlans of the same characters and options): reused instead of planning again */
   plans?: Record<string, CharacterPlan>;
-  /** the spec's `animation.contact` as the payload carried it before locomotion 2.0.0 (the old runtime chose its foot
-   *  contact model with it; the current runtime ignores it): lets a regression test run the old code's model 3 */
-  contact?: 2 | 3;
 }
 
 /** The plans of the harness characters, built from the same inputs as character/locomotion-shot.ts planInputs. */
@@ -137,8 +132,7 @@ export function buildShot(chars: HarnessCharacter[], o: HarnessOpts = {}) {
     scene: new THREE.Scene(),
     payload: {
       cast,
-      locomotion: o.locomotion === 'legacy' ? { version: '1.0.0', mode: 'legacy', plans: {} } : { version: '2.0.0', mode: 'plan', plans: o.plans ?? harnessPlans(chars, o) },
-      ...(o.contact ? { contact: o.contact } : {}),
+      locomotion: { version: LOCOMOTION_VERSION, plans: o.plans ?? harnessPlans(chars, o) },
       quality: { shadowMapSize: 512 },
       fps: o.fps ?? 30,
     },
@@ -180,8 +174,8 @@ export function build(c: HarnessCharacter, o: HarnessOpts = {}) {
 const r9 = (v: number) => Math.round(v * 1e9) / 1e9 + 0; // + 0: no −0 in the canonical form
 
 /**
- * The state of a rig after a step, as plain numbers: root position and heading, every joint's local position and
- * quaternion, and the published foot contact. Values are rounded to 1e-9 (nanometres, nanoradians) so the record
+ * The state of a rig after a step, as plain numbers: root position and heading, and every joint's local position and
+ * quaternion. Values are rounded to 1e-9 (nanometres, nanoradians) so the record
  * does not depend on the last bit of a transcendental function.
  */
 export function rigState(rig: ReturnType<typeof addCharacter>) {
@@ -193,7 +187,7 @@ export function rigState(rig: ReturnType<typeof addCharacter>) {
     joints[j] = [o.position.x, o.position.y, o.position.z, q.x, q.y, q.z, q.w].map(r9);
   }
   const p = rig.root.position;
-  return { root: [p.x, p.y, p.z, rig.root.rotation.y].map(r9), joints, contact: { ...(rig.root.userData.contact ?? {}) } };
+  return { root: [p.x, p.y, p.z, rig.root.rotation.y].map(r9), joints };
 }
 
 export function stateHash(state: unknown): string {

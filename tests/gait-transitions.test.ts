@@ -46,13 +46,12 @@ function expectClean(plan: CharacterPlan, mm = 1e-3) {
   }
 }
 
-/** Every spec in the repository, with its shots planned as if nothing were pinned to legacy. */
+/** Every spec in the repository. */
 const SPECS = ['projects', 'testbeds']
   .flatMap((d) => fs.readdirSync(d).map((n) => `${d}/${n}/project.json`))
   .filter((f) => fs.existsSync(f))
   .map((f) => JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, any>);
-const plansOf = (spec: ProductionSpec) =>
-  spec.shots.flatMap((s, i) => (s.characters.some((c) => c.actions.some((a) => a.clip === 'walk')) ? Object.values(planShot(spec, i, { pins: [] }).plans) : []));
+const plansOf = (spec: ProductionSpec) => spec.shots.flatMap((s, i) => (s.characters.some((c) => c.actions.some((a) => a.clip === 'walk')) ? Object.values(planShot(spec, i).plans) : []));
 
 describe('changing the walking speed', () => {
   const paced = (pace: Array<{ from: number; speed: number }>, extra: Partial<SyntheticOpts> = {}): SyntheticOpts => ({
@@ -277,7 +276,7 @@ describe('changing direction', () => {
   ])('%s %s: the turning rate has no step at the ends of a corner', (id, shot) => {
     const spec = parseProductionSpec(SPECS.find((s) => s.id === id)!);
     const i = spec.shots.findIndex((s) => s.id === shot);
-    const plans = Object.values(planShot(spec, i, { pins: [] }).plans);
+    const plans = Object.values(planShot(spec, i).plans);
     expect(plans).toHaveLength(2);
     for (const p of plans) {
       expect(p.walks[0].path.some((x) => x.kind === 'arc')).toBe(true);
@@ -457,7 +456,7 @@ describe('a body that moves off its feet', () => {
   const planOf = (id: string, shot: string) => {
     const spec = parseProductionSpec(SPECS.find((s) => s.id === id)!);
     const i = spec.shots.findIndex((s) => s.id === shot);
-    return { shot: spec.shots[i], plans: Object.values(planShot(spec, i, { pins: [] }).plans) };
+    return { shot: spec.shots[i], plans: Object.values(planShot(spec, i).plans) };
   };
 
   // regression: a recoil carries the hips 0.2 of the height back while both feet stood still, 276 to 294 mm behind the heels

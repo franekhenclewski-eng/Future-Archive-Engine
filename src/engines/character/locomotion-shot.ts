@@ -1,8 +1,7 @@
 /**
  * The locomotion plans of one shot (Node side, the code the validator and rendering use): resolves the spec into the
  * plan's injected inputs (floor sampler, points, targets, bodies, acting envelopes, horizon) and builds every
- * character's plan, other cast members' roots first (cast targets). A pinned production (src/core/locomotion-pin.ts)
- * keeps legacy locomotion 1.0.0 and gets no plans.
+ * character's plan, other cast members' roots first (cast targets).
  *
  * The plan's steps depend on the legs and the foot of the drawn body, so they are read here, from the measurements of
  * the character each cast member is drawn as (measurements.ts), and no caller passes them: the sound, the validator, the
@@ -15,26 +14,31 @@ import crypto from 'node:crypto';
 import type { CharacterPlacement, ProductionSpec, Vec3 } from '../../core/schema.js';
 import { shotEndSeconds } from '../../core/timeline.js';
 import { hashString, shotSeed } from '../../core/math.js';
-import { LEGACY_LOCOMOTION_PRODUCTIONS, locomotionModeFor, locomotionVersionFor } from '../../core/locomotion-pin.js';
 import { FLOORS, floorAt } from '../render/library/floors.js';
 import { resolveAnchor, resolveTarget, type TargetContext, type TargetResolution } from '../render/library/catalog.js';
 import { castCharacter } from './cast.js';
 import { measuredLegFor } from './measurements.js';
 import { actingEnvelope, castSeed } from './runtime/acting-pelvis.js';
-import { gaitBody, identityGeometry, planShotCharacters, pointKey, proceduralGeometry, type CharacterPlan, type FloorSampler, type PlanInput, type ResolvedTarget, type V3 } from './gait/index.js';
+import {
+  LOCOMOTION_VERSION,
+  gaitBody,
+  identityGeometry,
+  planShotCharacters,
+  pointKey,
+  proceduralGeometry,
+  type CharacterPlan,
+  type FloorSampler,
+  type PlanInput,
+  type ResolvedTarget,
+  type V3,
+} from './gait/index.js';
 
 export interface ShotPlans {
-  version: '2.0.0' | '1.0.0';
-  mode: 'plan' | 'legacy';
-  /** by cast id; empty for a pinned production */
+  version: typeof LOCOMOTION_VERSION;
+  /** by cast id */
   plans: Record<string, CharacterPlan>;
   /** `@` targets that could not be resolved, with the reason (the validator reports them; the plan skips them) */
   unresolved: Array<{ cast: string; ref: string; reason: string }>;
-}
-
-export interface PlanShotOptions {
-  /** the pinned productions (default: LEGACY_LOCOMOTION_PRODUCTIONS) */
-  pins?: readonly string[];
 }
 
 /**
@@ -180,12 +184,8 @@ function inputsUntil(spec: ProductionSpec, shotIndex: number, horizon: number): 
   return { inputs, unresolved };
 }
 
-/** The locomotion plans of shot `shotIndex` (none for a pinned production). */
-export function planShot(spec: ProductionSpec, shotIndex: number, opts: PlanShotOptions = {}): ShotPlans {
-  const pins = opts.pins ?? LEGACY_LOCOMOTION_PRODUCTIONS;
-  const version = locomotionVersionFor(spec.id, pins);
-  const mode = locomotionModeFor(spec.id, pins);
-  if (mode === 'legacy') return { version, mode, plans: {}, unresolved: [] };
+/** The locomotion plans of shot `shotIndex`. */
+export function planShot(spec: ProductionSpec, shotIndex: number): ShotPlans {
   const { plans, unresolved } = plansOf(spec, shotIndex);
-  return { version, mode, plans, unresolved };
+  return { version: LOCOMOTION_VERSION, plans, unresolved };
 }

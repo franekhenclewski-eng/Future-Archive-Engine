@@ -42,7 +42,7 @@ describe('D1: new-production defaults', () => {
     });
     const r = applyProductionDefaults(s);
     expect(s.delivery?.color).toBe('bt709@1.0.0');
-    // B: nothing is written, the locomotion plan holds the feet of every unpinned production
+    // B: nothing is written, the locomotion plan holds the feet of every production
     expect(s.animation).toBeUndefined();
     expect(r.applied.find((a) => a.option === 'B')).toMatchObject({ version: '2.0.0', changes: [] });
     // D: the lab interiors get the measured table, the exterior shot does not
@@ -62,14 +62,14 @@ describe('D1: new-production defaults', () => {
   });
 
   it('options are independent: a selection applies only those, and explicit spec values win', () => {
-    const s = fresh((x) => {
-      x.animation = { contact: 2 };
-    });
+    const s = fresh();
     const r = applyProductionDefaults(s, parseDefaultsSelection('a,b'));
     expect(s.delivery?.color).toBe('bt709@1.0.0');
-    expect(s.animation?.contact).toBe(2);
     expect(r.applied.find((a) => a.option === 'B')?.skipped).toMatch(/rule only/);
     expect(Object.keys(s.defaults!.options)).toEqual(['A', 'B']);
+    const own = fresh((x) => (x.delivery = { color: 'legacy' }));
+    expect(applyProductionDefaults(own, parseDefaultsSelection('a')).applied.find((a) => a.option === 'A')?.skipped).toMatch(/already sets/);
+    expect(own.delivery?.color).toBe('legacy');
     const none = fresh();
     applyProductionDefaults(none, parseDefaultsSelection('none'));
     expect(none.defaults).toBeUndefined();
@@ -98,13 +98,12 @@ describe('D1: new-production defaults', () => {
     expect(i.errors.join()).toMatch(/A: version 9\.9\.9/);
   });
 
-  it('a spec that recorded option B 1.0.0 (animation.contact 3) stays valid; an unknown version of B does not', () => {
+  it('a spec that recorded option B 1.0.0 (a foot contact model) stays valid; an unknown version of B does not', () => {
     const s = fresh((x) => {
-      x.animation = { contact: 3 };
       x.defaults = { profile: DEFAULTS_PROFILE, options: { B: '1.0.0' } };
     });
     expect(defaultsIssues(s).errors).toEqual([]);
-    expect(validateSpec(s).filter((i) => i.severity === 'error' && /defaults|contact/.test(i.message))).toEqual([]);
+    expect(validateSpec(s).filter((i) => i.severity === 'error' && /defaults/.test(i.message))).toEqual([]);
     s.defaults = { profile: DEFAULTS_PROFILE, options: { B: '3.0.0' } };
     expect(defaultsIssues(s).errors.join()).toMatch(/B: version 3\.0\.0 is unknown \(known: 1\.0\.0, 2\.0\.0\)/);
   });

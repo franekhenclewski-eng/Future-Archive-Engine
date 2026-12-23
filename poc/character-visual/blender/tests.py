@@ -344,7 +344,7 @@ def test_locomotion_drive_partial_walk():
     """A walk driven by an external track (scene contract) that ends mid-path, on a raised floor: the root follows
     the track (not stretched over the whole path) and planted feet stay on the floor. Regression: the drive was
     scaled by the distance driven, so a shot ending at 2 m of a 4.85 m path ran 2.4x ahead and the feet floated.
-    The ease-in drive matches the contract tracks (evaluateLocomotion)."""
+    The ease-in drive has the shape of the track that the contract gave the root when this was written."""
     if costume.ITER < 2:
         return 'skipped (FAE_CHAR_ITER=1)'
     import locomotion_v1 as LO

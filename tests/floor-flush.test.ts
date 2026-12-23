@@ -2,7 +2,7 @@
  * Paint, roads and gratings are level with the floor they are on (runtime/geometry.ts levelFloor), so that a character
  * can walk over them. Drawn 3 to 31 mm above the floor, as the sets had them, they were edges under a sole, and
  * every walk across the road line of array-exterior, the deck lines of research-platform or the grating of
- * service-corridor was refused. The films pinned to legacy locomotion keep the sets they were made with.
+ * service-corridor was refused.
  */
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -100,8 +100,8 @@ describe('levelFloor', () => {
   });
 });
 
-/** Points on what is painted or laid in the floor, its material, and its height in the sets of the pinned films (m). */
-const FLUSH: Array<{ env: string; what: string; at: XZ[]; material: string; pinned: number }> = [
+/** Points on what is painted or laid in the floor, and its material. */
+const FLUSH: Array<{ env: string; what: string; at: XZ[]; material: string }> = [
   {
     env: 'array-exterior',
     what: 'the road',
@@ -111,7 +111,6 @@ const FLUSH: Array<{ env: string; what: string; at: XZ[]; material: string; pinn
       [0, 26],
     ],
     material: 'road',
-    pinned: 0.01,
   },
   {
     env: 'array-exterior',
@@ -122,7 +121,6 @@ const FLUSH: Array<{ env: string; what: string; at: XZ[]; material: string; pinn
       [0.02, -23.2],
     ],
     material: 'roadLine',
-    pinned: 0.015,
   },
   {
     env: 'research-platform',
@@ -133,7 +131,6 @@ const FLUSH: Array<{ env: string; what: string; at: XZ[]; material: string; pinn
       [-0.5, 2.3],
     ],
     material: 'deckYellow',
-    pinned: 0.003,
   },
   {
     env: 'research-platform',
@@ -144,7 +141,6 @@ const FLUSH: Array<{ env: string; what: string; at: XZ[]; material: string; pinn
       [2.01, 8.2],
     ],
     material: 'deckYellow',
-    pinned: 0.003,
   },
   {
     env: 'service-corridor',
@@ -155,7 +151,6 @@ const FLUSH: Array<{ env: string; what: string; at: XZ[]; material: string; pinn
       [-1.23, -13.2],
     ],
     material: 'corLine',
-    pinned: 0.002,
   },
   {
     env: 'biotech-lab',
@@ -165,7 +160,6 @@ const FLUSH: Array<{ env: string; what: string; at: XZ[]; material: string; pinn
       [-4.1, -2.65],
     ],
     material: 'floorLine',
-    pinned: 0.002,
   },
   {
     env: 'lab-interior',
@@ -175,42 +169,35 @@ const FLUSH: Array<{ env: string; what: string; at: XZ[]; material: string; pinn
       [-2.9, -11.3],
     ],
     material: 'concreteWall',
-    pinned: 0.001,
   },
 ];
 
 const sets = new Map<string, Promise<DrawnSet>>();
-const setOf = (env: string, pinned = false): Promise<DrawnSet> => {
-  const key = `${env} ${pinned}`;
-  let s = sets.get(key);
-  if (!s) sets.set(key, (s = drawnSet(env, 7001, { pinned })));
+const setOf = (env: string): Promise<DrawnSet> => {
+  let s = sets.get(env);
+  if (!s) sets.set(env, (s = drawnSet(env, 7001)));
   return s;
 };
 
 describe('paint has no height', () => {
   it.each(FLUSH)(
     '$env: $what',
-    async ({ env, at, material, pinned }) => {
+    async ({ env, at, material }) => {
       for (const [x, z] of at) {
         // one surface at the height of the floor: nothing to step on, and nothing that flickers against it
         const near = (await setOf(env)).hits(x, z, 0.05).filter((h) => h.y > -0.015);
         expect([...new Set(near.map((h) => h.material))]).toEqual([material]);
         for (const h of near) expect(h.y).toBeCloseTo(0, 9);
         expect(floorAt(env, x, z).y).toBe(0);
-        // the pinned films are drawn as they were made
-        const film = (await setOf(env, true)).hits(x, z, 0.05).filter((h) => h.y > -0.015);
-        expect(film[0].material).toBe(material);
-        expect(film[0].y).toBeCloseTo(pinned, 6);
       }
     },
     60_000,
   );
 
   it('service-corridor: the grating lies in an opening of the floor, its bars level with it', async () => {
-    const near = async (x: number, z: number, pinned = false) => (await setOf('service-corridor', pinned)).hits(x, z, 0.05).filter((h) => h.y > -0.2);
+    const near = async (x: number, z: number) => (await setOf('service-corridor')).hits(x, z, 0.05).filter((h) => h.y > -0.2);
     const bar: XZ = [-1.5 + 0.045 * 20, -9.77]; // the 21st bar, between two cross bars
     expect((await near(...bar))[0].y).toBeCloseTo(0, 6);
-    expect((await near(...bar, true))[0].y).toBeCloseTo(0.031, 6);
     // between the bars: the dark sheet under them, no floor
     const gap = await near(bar[0] + 0.02, bar[1]);
     expect(gap[0].material).toBe('pit');

@@ -62,7 +62,7 @@ describe('the shaft of the procedural boot', () => {
       const c = name === 'kneel' ? CASES.find((x) => x.name === 'kneel')! : casesNamed(name)[0];
       const spec = specFor(c);
       const [shot] = spec.shots;
-      const { plans } = planShot(spec, 0, { pins: [] });
+      const { plans } = planShot(spec, 0);
       const end = shotEndSeconds(spec, 0);
       const chars = shot.characters.map((p) => ({ character: spec.cast.find((m) => m.id === p.cast)!.character, placement: p }));
       const s = buildShot(chars, { envId: shot.environment.template, plans, horizon: end + 1, fps: 30 });

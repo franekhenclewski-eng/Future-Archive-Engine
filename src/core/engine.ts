@@ -14,9 +14,8 @@
 export type EngineKind = 'engine' | 'integration';
 
 /**
- * How an engine is switched (ADR-048). The six mechanisms of the repository are these four switches, a feature
- * constant inside an engine (`EngineFeature`) and the production pin list (`core/locomotion-pin.ts`: productions that
- * keep an older behaviour of an engine; `activationReport` lists it as `production-pin`).
+ * How an engine is switched (ADR-048). The five mechanisms of the repository are these four switches and a feature
+ * constant inside an engine (`EngineFeature`).
  */
 export type EngineActivation =
   /** a required engine: always on; nothing switches it off */

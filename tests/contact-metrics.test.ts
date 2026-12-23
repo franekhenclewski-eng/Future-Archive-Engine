@@ -756,7 +756,7 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     ]) {
       const spec = parseProductionSpec(JSON.parse(fs.readFileSync(`projects/${dir}/project.json`, 'utf8')));
       const i = spec.shots.findIndex((s) => s.id === id);
-      plans.push(...Object.values(planShot(spec, i, { pins: [] }).plans));
+      plans.push(...Object.values(planShot(spec, i).plans));
     }
     expect(plans).toHaveLength(4);
     plans.push(

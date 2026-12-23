@@ -105,10 +105,10 @@ function gapBetween(a: THREE.Object3D, b: THREE.Object3D): number {
  * Every material in the feet and legs of the cast of shot `index`; `looks`: how many poses were looked at; `gap`: the
  * closest two of the cast come to each other (m, 0.1 at the most, 0 when one reaches into the other); `touching`: the times of that (s).
  */
-export async function castInSet(spec: ProductionSpec, index: number, opts: { pins?: readonly string[] } = {}): Promise<{ hits: CastInSet[]; looks: number; gap: number; touching: number[] }> {
+export async function castInSet(spec: ProductionSpec, index: number): Promise<{ hits: CastInSet[]; looks: number; gap: number; touching: number[] }> {
   const shot = spec.shots[index];
   const envId = shot.environment.template;
-  const { plans } = planShot(spec, index, opts);
+  const { plans } = planShot(spec, index);
   const set = await drawnSet(envId, spec.seed * 1000 + index + 1, { props: shot.props, characters: shot.characters });
   const targets: Record<string, Vec3> = {};
   for (const ref of shot.characters.flatMap((c) => c.actions.flatMap((a) => [a.target, ...(a.path ?? [])]))) {

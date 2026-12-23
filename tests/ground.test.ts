@@ -6,7 +6,6 @@ import { groundIssues } from '../src/engines/story/ground.js';
 import { locomotionIssues } from '../src/engines/story/locomotion.js';
 import { floorAt } from '../src/engines/render/library/floors.js';
 import { CONTROL_TIERS } from '../src/engines/render/library/floors.js';
-import { pinned } from './helpers/pinned.js';
 
 const suite = () => JSON.parse(fs.readFileSync('testbeds/testbed-reference-suite/project.json', 'utf8'));
 
@@ -31,9 +30,9 @@ describe('floor data', () => {
     const steps = (z: number) => ({ at: [0, expect.closeTo(z, 9)], width: 1, heading: 0 });
     expect([2.9, 2.65, 2.35, 2.05].map((z) => floorAt('observatory', 0, z))).toEqual([
       { y: 0, surface: 'floor', range: [0, 0] },
-      { y: 0.2, surface: 'platform steps, tread 1', range: [0.2, 0.2], flight: [0, 0.6], steps: steps(2.65) },
-      { y: 0.4, surface: 'platform steps, tread 2', range: [0.4, 0.4], flight: [0, 0.6], steps: steps(2.35) },
-      { y: 0.6, surface: 'platform steps, tread 3', range: [0.6, 0.6], flight: [0, 0.6], steps: steps(2.05) },
+      { y: 0.2, surface: 'platform steps, tread 1', range: [0.2, 0.2], steps: steps(2.65) },
+      { y: 0.4, surface: 'platform steps, tread 2', range: [0.4, 0.4], steps: steps(2.35) },
+      { y: 0.6, surface: 'platform steps, tread 3', range: [0.6, 0.6], steps: steps(2.05) },
     ]);
     expect(floorAt('control-center', 7.2, -3.8)).toMatchObject({ surface: 'steps to +0.35, tread 1' });
     expect(floorAt('control-center', 7.2, -3.8).y).toBeCloseTo(0.175, 9);
@@ -136,56 +135,27 @@ describe('ground validation', () => {
     expect(groundIssues(withOperator([2, 0.7, 8], [[2, 0.7, 3.4]]))).toEqual([]);
   });
 
-  it('a production pinned to legacy locomotion validates as when it was made: it walks through the interpolated heights of a flight (F10)', () => {
-    /** ARCHIVE 003 S01 with its first character led down the control centre's east aisle steps, under another id or its own */
-    const s01 = (id: string, edit: (c: any) => void) => {
-      const raw = JSON.parse(fs.readFileSync('projects/archive-003-the-third-signature/project.json', 'utf8'));
-      raw.id = id;
-      const shot = raw.shots.find((s: any) => s.id === 'S01');
-      expect(shot.environment.template).toBe('control-center');
-      edit(shot.characters[0]);
-      return pinned('archive-003-the-third-signature', () => groundIssues(parseProductionSpec(raw))).filter((i) => i.shot === 'S01');
+  // regression: the heights of a flight were interpolated, and a point between two treads was accepted (F10)
+  it('a point of a walk on a flight stands on a tread, in the protected films too', () => {
+    const raw = JSON.parse(fs.readFileSync('projects/archive-003-the-third-signature/project.json', 'utf8'));
+    const shot = raw.shots.find((s: any) => s.id === 'S01');
+    expect(shot.environment.template).toBe('control-center');
+    const down = (path: unknown[]) => {
+      Object.assign(shot.characters[0], { at: [7.2, 0.35, -3.0], actions: [{ clip: 'walk', start: 0, path }] });
+      return groundIssues(parseProductionSpec(raw)).filter((i) => i.shot === 'S01');
     };
-    const stairs = (c: any) => {
-      c.at = [7.2, 0.35, -3.0];
-      c.actions = [
-        {
-          clip: 'walk',
-          start: 0,
-          path: [
-            [7.2, 0.35, -3.4],
-            [7.2, 0, -4.0],
-            [7.2, 0, -4.6],
-          ],
-        },
-      ];
-    };
-    expect(s01('archive-003-the-third-signature', stairs)).toEqual([]);
-    // locomotion 2.0.0 stands on the treads themselves: a point between two of them is in the air
-    const plan = s01(
-      'a-new-film',
-      (c) => (
-        stairs(c),
-        (c.actions[0].path = [
-          [7.2, 0.245, -3.8],
-          [7.2, 0, -4.6],
-        ])
-      ),
-    );
-    expect(plan.map((i) => i.message)).toEqual([expect.stringMatching(/floats 0\.07 m above the steps to \+0\.35, tread 1/)]);
-    // the rules both share stay for a pinned production
-    expect(s01('archive-003-the-third-signature', (c) => ((c.at = [0, 0, 1.85]), (c.actions = [])))[0].message).toMatch(/0\.70 m inside the tier C/);
+    expect(down([[7.2, 0, -4.6]])).toEqual([]);
+    const between = down([
+      [7.2, 0.245, -3.8],
+      [7.2, 0, -4.6],
+    ]);
+    expect(between.map((i) => i.message)).toEqual([expect.stringMatching(/floats 0\.07 m above the steps to \+0\.35, tread 1/)]);
   });
 
-  it('checks a character placed at a fixed @ point, except in a pinned production (F10)', () => {
-    const placed = (id: string) => {
-      const raw = suite();
-      raw.id = id;
-      raw.shots[1].props = [...(raw.shots[1].props ?? []), { id: 'note9', asset: 'teleprinter-note', at: [0, 0, 1.85] }];
-      Object.assign(raw.shots[1].characters[0], { at: '@note9', actions: [] });
-      return pinned('archive-001-the-last-signal', () => groundIssues(parseProductionSpec(raw)));
-    };
-    expect(placed('a-new-film')[0].message).toMatch(/0\.70 m inside the tier C/);
-    expect(placed('archive-001-the-last-signal')).toEqual([]);
+  it('checks a character placed at a fixed @ point (F10)', () => {
+    const raw = suite();
+    raw.shots[1].props = [...(raw.shots[1].props ?? []), { id: 'note9', asset: 'teleprinter-note', at: [0, 0, 1.85] }];
+    Object.assign(raw.shots[1].characters[0], { at: '@note9', actions: [] });
+    expect(groundIssues(parseProductionSpec(raw))[0].message).toMatch(/0\.70 m inside the tier C/);
   });
 });

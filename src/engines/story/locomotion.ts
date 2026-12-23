@@ -1,7 +1,6 @@
 /**
- * Locomotion rules of the validator (locomotion 2.0.0, docs/FOOT_CONTACT.md). For a production that is not pinned to
- * legacy locomotion (src/core/locomotion-pin.ts) every shot is planned with `planShot`, the code rendering uses, and
- * the plan's findings become issues:
+ * Locomotion rules of the validator (docs/FOOT_CONTACT.md). Every shot is planned with `planShot`, the code rendering uses,
+ * and the plan's findings become issues:
  *
  *   error    a walk speed outside the character's walking band, or a run speed (`gait: 'run'`) outside its running band, which
  *            begins where the walking band ends and goes up to 3 m/s; a run on steps or open ground, or without room for
@@ -22,23 +21,16 @@
  *            slower than the turn; a change of speed more than 0.25 m away from its path point; a recoil without floor
  *            for its balance step; a sit that begins later or ends earlier than authored because of a walk, by more than
  *            one frame
- *   note     a cruise speed changed by more than 2 %, to keep the authored arrival or for whole steps; `animation.contact`
- *            (ignored)
- *
- * A pinned production keeps legacy locomotion 1.0.0 and only the pinned rules apply: legacy keeps contact model 1 and has
- * no `pace` and no `gait`.
+ *   note     a cruise speed changed by more than 2 %, to keep the authored arrival or for whole steps
  */
 import type { ProductionSpec } from '../../core/schema.js';
 import { shotEndSeconds } from '../../core/timeline.js';
-import { locomotionModeFor, LEGACY_LOCOMOTION_PRODUCTIONS } from '../../core/locomotion-pin.js';
 import { PLAN_DEFAULT_WALK_SPEED, planInputs, planShot, runLimits, speedBand, type CharacterPlan } from '../character/index.js';
 import type { Issue } from './text.js';
 
 export type LocomotionIssue = Omit<Issue, 'severity'> & { severity: Issue['severity'] | 'note' };
 
 export interface LocomotionIssueOptions {
-  /** the pinned productions (default: LEGACY_LOCOMOTION_PRODUCTIONS) */
-  pins?: readonly string[];
   /** shots not to plan (they have errors that make them unrenderable) */
   skip?: ReadonlySet<string>;
   /** filled with the plans of each planned shot, by its index, for the rules that read them after this one */
@@ -62,24 +54,7 @@ function bandOf(input: Parameters<typeof speedBand>[0]): { min: number; max: num
 }
 
 export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOptions = {}): LocomotionIssue[] {
-  const pins = opts.pins ?? LEGACY_LOCOMOTION_PRODUCTIONS;
   const out: LocomotionIssue[] = [];
-  const pinned = locomotionModeFor(spec.id, pins) === 'legacy';
-  const contact = spec.animation?.contact;
-  if (contact !== undefined) {
-    if (pinned && contact !== 1) out.push({ severity: 'error', message: `animation.contact ${contact} in a production pinned to legacy locomotion 1.0.0 (legacy keeps contact model 1)` });
-    if (!pinned) out.push({ severity: 'note', message: `animation.contact ${contact} is ignored since locomotion 2.0.0 (the plan locks every foot)` });
-  }
-  if (pinned) {
-    for (const shot of spec.shots)
-      for (const c of shot.characters) {
-        if (c.actions.some((a) => a.pace))
-          out.push({ severity: 'error', shot: shot.id, message: `${c.cast} walks with "pace" in a production pinned to legacy locomotion 1.0.0 (legacy walks at one speed)` });
-        if (c.actions.some((a) => a.gait)) out.push({ severity: 'error', shot: shot.id, message: `${c.cast} has a "gait" in a production pinned to legacy locomotion 1.0.0 (legacy only walks)` });
-      }
-    return out;
-  }
-
   const frame = 1 / spec.format.fps;
   spec.shots.forEach((shot, i) => {
     const S = shot.id;
@@ -95,7 +70,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
     let plans: Record<string, CharacterPlan>;
     try {
       inputs = planInputs(spec, i).inputs; // unresolvable `@` targets are reported by validateSpec's reference check
-      plans = planShot(spec, i, { pins }).plans;
+      plans = planShot(spec, i).plans;
       opts.plans?.set(i, plans);
     } catch (e) {
       push('error', `locomotion cannot be planned: ${(e as Error).message}`);

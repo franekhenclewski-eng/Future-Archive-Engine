@@ -92,30 +92,23 @@ export function buildArray(ctx: BuildContext) {
   const salt = M.surface('saltFlat', { repeat: [120, 120] });
   const road = M.plain('road', { color: '#3a3a3a', roughness: 0.85 });
   const roadLine = M.plain('roadLine', { color: '#c8b98a', roughness: 0.7 });
-  const track = () => M.plain('track', { color: '#7d776b', roughness: 0.95 });
+  const track = M.plain('track', { color: '#7d776b', roughness: 0.95 });
   const dashes: number[] = [];
   for (let z = 28; z > -26; z -= 4) dashes.push(z);
-  if (ctx.pinnedSet) {
-    const ground = mesh(new THREE.PlaneGeometry(900, 900), salt, [0, 0, 0], [-Math.PI / 2, 0, 0]);
-    ground.receiveShadow = true;
-    scene.add(ground);
-    scene.add(mesh(new THREE.PlaneGeometry(7, 60), road, [0, 0.01, 0], [-Math.PI / 2, 0, 0]));
-    for (const z of dashes) scene.add(mesh(new THREE.PlaneGeometry(0.15, 2), roadLine, [0, 0.015, z], [-Math.PI / 2, 0, 0]));
-  } else
-    // the road, its centre line and the service track to the dishes, all level with the salt
-    scene.add(
-      levelFloor({
-        x: [-450, 450],
-        z: [-450, 450],
-        tile: 900,
-        material: salt,
-        patches: [
-          { material: track(), outline: patchOutline(36, -55, 2.2, 100, -0.58) },
-          { material: road, outline: patchOutline(0, 0, 7, 60) },
-          ...dashes.map((z) => ({ material: roadLine, outline: patchOutline(0, z, 0.15, 2) })),
-        ],
-      }),
-    );
+  // the road, its centre line and the service track to the dishes, all level with the salt
+  scene.add(
+    levelFloor({
+      x: [-450, 450],
+      z: [-450, 450],
+      tile: 900,
+      material: salt,
+      patches: [
+        { material: track, outline: patchOutline(36, -55, 2.2, 100, -0.58) },
+        { material: road, outline: patchOutline(0, 0, 7, 60) },
+        ...dashes.map((z) => ({ material: roadLine, outline: patchOutline(0, z, 0.15, 2) })),
+      ],
+    }),
+  );
 
   // ------------------------------------------------------------------ facility building
   const facade = M.surface('facadePanel', { repeat: [6, 1] });
@@ -167,8 +160,6 @@ export function buildArray(ctx: BuildContext) {
     place(ctx, d.group, [10 + u * 55 + (rand() - 0.5) * 2, 0, -14 - u * 85]);
     dishes.push(d);
   }
-  // the service track to the dishes as the pinned film shows it: rolled about its length, not turned towards them
-  if (ctx.pinnedSet) scene.add(mesh(new THREE.PlaneGeometry(2.2, 100), track(), [36, 0.008, -55], [-Math.PI / 2, -0.58, 0]));
 
   // ------------------------------------------------------------------ road lights
   const poles: Array<{ l: THREE.SpotLight; lamp: THREE.Mesh; cone: THREE.Mesh }> = [];

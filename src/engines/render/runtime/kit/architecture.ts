@@ -265,12 +265,12 @@ export function railing(ctx: BuildContext, mat: THREE.Material, points: Array<[n
 }
 
 /** Straight stair flight (steps + stringers) from its base up: the treads of library/stairs.ts, which feet stand on. */
-export function stairs(ctx: BuildContext, mat: THREE.Material, { base, heading, rise, width, pinned }: Flight) {
+export function stairs(ctx: BuildContext, mat: THREE.Material, { base, heading, rise, width }: Flight) {
   const g = new THREE.Group();
   g.position.set(...base);
   g.rotation.y = heading;
-  for (const s of flightSteps(rise, pinned)) g.add(bbox(width, 0.04, s.to - s.from, mat, [0, s.y - 0.02, (s.from + s.to) / 2], 0.005));
-  const ahead = flightLength(rise, pinned);
+  for (const s of flightSteps(rise)) g.add(bbox(width, 0.04, s.to - s.from, mat, [0, s.y - 0.02, (s.from + s.to) / 2], 0.005));
+  const ahead = flightLength(rise);
   const len = Math.hypot(ahead, rise);
   for (const s of [-1, 1]) {
     const str = bbox(STRINGER, 0.22, len, mat, [(s * width) / 2, rise / 2, ahead / 2], 0.004);
@@ -283,10 +283,10 @@ export function stairs(ctx: BuildContext, mat: THREE.Material, { base, heading, 
 }
 
 /**
- * Open steel floor grating panel (instanced bars), lit from below shows through. The bars' tops are 15 mm over `center`.
- * `sides`: the frame has its left and right sides too, 3 cm outside `size`, for a grating that lies in an opening.
+ * Open steel floor grating panel (instanced bars) for an opening in the floor, lit from below shows through. The bars' tops
+ * are 15 mm over `center`; the left and right sides of the frame are 3 cm outside `size`.
  */
-export function grating(ctx: BuildContext, mat: THREE.Material, center: [number, number, number], size: [number, number], pitch = 0.05, opts: { sides?: boolean } = {}) {
+export function grating(ctx: BuildContext, mat: THREE.Material, center: [number, number, number], size: [number, number], pitch = 0.05) {
   const g = new THREE.Group();
   const nx = Math.floor(size[0] / pitch);
   const bars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.006, 0.03, size[1]), mat, nx);
@@ -298,13 +298,12 @@ export function grating(ctx: BuildContext, mat: THREE.Material, center: [number,
   for (let i = 0; i < nz; i++) cross.setMatrixAt(i, m.makeTranslation(0, 0.011, -size[1] / 2 + i * 0.1));
   g.add(cross);
   g.add(bbox(size[0], 0.05, 0.06, mat, [0, -0.01, -size[1] / 2], 0.004), bbox(size[0], 0.05, 0.06, mat, [0, -0.01, size[1] / 2], 0.004));
-  if (opts.sides)
-    // the right side reaches in to where the next bar would be
-    for (const [x0, x1] of [
-      [-size[0] / 2 - 0.03, -size[0] / 2],
-      [-size[0] / 2 + nx * pitch, size[0] / 2 + 0.03],
-    ])
-      g.add(bbox(x1 - x0, 0.05, size[1] + 0.06, mat, [(x0 + x1) / 2, -0.01, 0], 0.004));
+  // the right side reaches in to where the next bar would be
+  for (const [x0, x1] of [
+    [-size[0] / 2 - 0.03, -size[0] / 2],
+    [-size[0] / 2 + nx * pitch, size[0] / 2 + 0.03],
+  ])
+    g.add(bbox(x1 - x0, 0.05, size[1] + 0.06, mat, [(x0 + x1) / 2, -0.01, 0], 0.004));
   g.position.set(...center);
   ctx.shadows(g, true, true);
   ctx.scene.add(g);

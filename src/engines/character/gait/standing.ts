@@ -1,14 +1,13 @@
 /**
  * Standing: facing toward action targets, and turns in place.
  *
- * Root-turning actions are those the legacy `facing()` turns toward: every clip with a target except look,
- * look-around, walk and sit; `turn` takes 1.1 s, the others 0.8 s. The legacy formula (angleLerp toward the target
- * heading by weight·smoothstep(0, turnTime, u), where u starts no earlier than the last 0.6 s of the preceding walk) is
- * the authored heading. The root follows it as long as the hips can take the difference to the planted feet: at most
- * standTwistMax from their mean yaw and hipTwistMax from either foot. Feet never pivot. A turn beyond that is stepped:
- * pairs of turn steps (reason `turn-step`) with equal shares of the turn, at most maxTurnInPlace each and as many as keep
- * every planted leg within hipTwistMax, and the heading turns at an even rate with the steps, later than authored. A
- * turn that lags its authored heading by more than SLOW_TURN is reported (`turn-slow`).
+ * Root-turning actions are every clip with a target except look, look-around, walk and sit; `turn` takes 1.1 s, the
+ * others 0.8 s. The authored heading is angleLerp toward the target heading by weight·smoothstep(0, turnTime, u), where u
+ * starts no earlier than the last 0.6 s of the preceding walk. The root follows it as long as the hips can take the
+ * difference to the planted feet: at most standTwistMax from their mean yaw and hipTwistMax from either foot. Feet never
+ * pivot. A turn beyond that is stepped: pairs of turn steps (reason `turn-step`) with equal shares of the turn, at most
+ * maxTurnInPlace each and as many as keep every planted leg within hipTwistMax, and the heading turns at an even rate with
+ * the steps, later than authored. A turn that lags its authored heading by more than SLOW_TURN is reported (`turn-slow`).
  */
 import { smoothstep } from '../../../core/math.js';
 import { DEG, GRID_DT, headingTo, smoother, unwrapNear, wrap } from './frame.js';

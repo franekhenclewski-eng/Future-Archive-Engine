@@ -27,7 +27,6 @@ import { diskSummary, estimateFilm, loadBenchmarks, type RenderBenchmarks } from
 import { projectDir } from '../src/core/paths.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { clone, loadArchive001 } from './helpers.js';
-import { pinned } from './helpers/pinned.js';
 
 const TESTBED = 'testbed-hybrid-control';
 const loadTestbed = (id = TESTBED): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(projectDir(id), 'project.json'), 'utf8')));
@@ -150,7 +149,6 @@ describe('cycles: which shots it may draw', () => {
     const spec = loadArchive001(); // legacy cast: no cinematic build
     const shot = spec.shots.find((s) => s.characters.length)!;
     expect(cyclesBlockers(spec, shot).join(' ')).toMatch(/no cinematic build/);
-    expect(pinned(spec.id, () => cyclesBlockers(spec, shot)).join(' ')).toMatch(/pinned to legacy locomotion; Cycles draws locomotion 2 only/);
     const tb = loadTestbed();
     const s = clone(tb.shots[1]);
     s.characters[0].holding = 'flashlight';

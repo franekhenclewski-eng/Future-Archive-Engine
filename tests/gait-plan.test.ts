@@ -2,10 +2,10 @@
  * The contact-space locomotion plan (locomotion 2.0.0) as pure plan checks: footprints fixed during stance, contact
  * windows, start and stop steps, corners, turns in place, speeds, floor heights, body sizes and the two drawers. The
  * plan's own foot is measured with the six owner metrics (contact-metrics.ts); legs by analytic IK (gait-fixtures.ts).
- * The regressions at the end measure legacy (locomotion 1.0.0) with the same assertion: it fails there.
+ * The regressions at the end measure the motion they were found on with the same assertion: it fails there.
  */
 import { describe, expect, it } from 'vitest';
-import type { CharacterPlacement } from '../src/core/schema.js';
+import { smoothstep } from '../src/core/math.js';
 import { characters } from '../src/engines/character/characters.js';
 import { measureFootContact, type ContactReport } from '../src/engines/character/contact-metrics.js';
 import { DEG } from '../src/engines/character/gait/frame.js';
@@ -32,7 +32,6 @@ import {
   type V3,
 } from '../src/engines/character/gait/index.js';
 import { floorSampler } from '../src/engines/character/locomotion-shot.js';
-import { evaluateLocomotion, legacyHeadingAt } from '../src/engines/character/locomotion.js';
 import { flatFloor, planSample, planSamples, straight, synthetic, syntheticInput, unmeasuredBody, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
 const DRAWERS: Drawer[] = ['procedural', 'identity'];
@@ -213,7 +212,7 @@ describe('start and stop', () => {
     expect(rootAt(plan, plan.walks[0].tArrive + 0.5).position).toEqual([0, 0, 4]);
   });
 
-  it('a walk keeps its legacy arrival when the cruise can absorb the ramps (R1), else publishes the shift', () => {
+  it('a walk keeps its arrival (start + length / speed + 0.25 s) when the cruise can absorb the ramps (R1), else publishes the shift', () => {
     const plan = straight(4, 1.0, 0.5);
     expect(plan.walks[0].tArrive).toBeCloseTo(0.5 + 4 / 1.0 + 0.25, 9);
     expect(plan.walks[0].arrivalShift).toBe(0);
@@ -232,7 +231,7 @@ describe('start and stop', () => {
     const [w] = cut(3.4).walks;
     expect([w.cruiseRatio, w.arrivalShift]).toEqual([1, 0]);
     expect(w.asked).toBeCloseTo(4.75, 9);
-    // legacy at the cut: v·(t − 0.25)
+    // framed for the authored speed after a start of 0.5 s: v·(t − 0.25)
     expect(Math.abs(rootAt(cut(3.4), 3.4).position[2] - 2.65)).toBeLessThan(0.15);
     // one that arrives in the shot, on its last frame too, keeps its arrival
     for (const end of [4.75, 6, undefined]) expect(cut(end).walks[0].tArrive).toBeCloseTo(4.75, 9);
@@ -249,15 +248,8 @@ describe('corners and turns', () => {
     let rate = 0;
     for (let k = 1; k < plan.heading.v.length; k++) rate = Math.max(rate, Math.abs(plan.heading.v[k] - plan.heading.v[k - 1]) / GRID_DT);
     expect(rate).toBeLessThanOrEqual(omega * 1.001);
-    // legacy: the travel direction switches at the corner, box-filtered over ±0.2 s
-    const placement = syntheticInput(CORNER_62).placement;
-    let legacyRate = 0;
-    for (let t = 0.5; t < 5; t += GRID_DT) {
-      const a = legacyHeadingAt('lab-interior', placement, t, 1, () => undefined);
-      const b = legacyHeadingAt('lab-interior', placement, t + GRID_DT, 1, () => undefined);
-      legacyRate = Math.max(legacyRate, Math.abs(wrapA(b - a)) / GRID_DT);
-    }
-    expect(legacyRate).toBeGreaterThan(omega * 2);
+    // what this was found on: the direction of travel switched at the corner, smoothed over ±0.2 s
+    expect((62 * DEG) / 0.4).toBeGreaterThan(omega * 2);
   });
 
   it('a corner > 90° is a corner stop: two legs with turn steps between them, the root still while turning', () => {
@@ -470,7 +462,7 @@ describe('the hips and the feet in a turn (K10)', () => {
     expect(twist(plan)).toBeLessThanOrEqual(PLAN_WALK.hipTwistMax + 1e-3);
     expect(plan.issues.filter((i) => i.code === 'hip-twist')).toEqual([]);
     if (to !== null) expect(Math.abs(wrapA(rootAt(plan, plan.horizon).heading - to * DEG)) / DEG).toBeLessThan(0.1);
-    // C1: the turn rate never changes by more than a legacy facing turn of 180° starts with (6·Δ/T² = 1700°/s²)
+    // C1: the turn rate never changes by more than a facing turn of 180° over 0.8 s starts with (6·Δ/T² = 1700°/s²)
     let rate = 0;
     let change = 0;
     for (let k = 1; k * GRID_DT < plan.horizon; k++) {
@@ -838,8 +830,14 @@ describe('determinism', () => {
   });
 });
 
-describe('regressions (each assertion also measured on legacy, where it fails)', () => {
-  it('RC-04: the root speed changes by at most (π/2)·v′/Td/fps per frame at 24 fps (legacy stops dead)', () => {
+describe('regressions (each assertion also measured on the motion it was found on, where it fails)', () => {
+  /** That motion: half a second of start, then the authored speed `v` until the path ends, whatever the action's `end`. */
+  const deadStop = (t: number, v: number, length: number): V3 => {
+    const e = Math.max(0, t - 0.5);
+    return [0, 0, Math.min(length, e < 0.5 ? v * e * e : v * (e - 0.25))];
+  };
+
+  it('RC-04: the root speed changes by at most (π/2)·v′/Td/fps per frame at 24 fps (no dead stop)', () => {
     const fps = 24;
     const plan = straight(4, 1.0, 0.5);
     const w = plan.walks[0];
@@ -866,11 +864,10 @@ describe('regressions (each assertion also measured on legacy, where it fails)',
       expect(maxStep(speeds((t) => [0, 0, s(t - 0.5 - phase / fps, 0.3)]))).toBeGreaterThan(bound * 1.05);
       expect(maxStep(speeds((t) => [0, 0, s(t - 0.5 - phase / fps, ramp)]))).toBeLessThanOrEqual(bound * 1.05);
     }
-    const legacy = maxStep(speeds((t) => evaluateLocomotion('lab-interior', syntheticInput({ actions: [{ clip: 'walk', start: 0.5, speed: 1, path: [[0, 0, 4]] }] }).placement, t).position));
-    expect(legacy).toBeGreaterThan(bound * 3);
+    expect(maxStep(speeds((t) => deadStop(t, 1, 4)))).toBeGreaterThan(bound * 3);
   });
 
-  it('RC-05: a walk with `end` comes to rest at `end` at its last point; the root never glides after it (legacy glides)', () => {
+  it('RC-05: a walk with `end` comes to rest at `end` at its last point; the root never glides after it', () => {
     const opts: SyntheticOpts = { actions: [{ clip: 'walk', start: 0.5, end: 6.5, speed: 1, path: [[0, 0, 6]] }], horizon: 9 };
     const plan = synthetic(opts);
     expect(plan.walks[0].tArrive).toBeCloseTo(6.5, 9);
@@ -883,8 +880,7 @@ describe('regressions (each assertion also measured on legacy, where it fails)',
     };
     expect(glide((t) => rootAt(plan, t).position)).toBe(0);
     expect(rootAt(plan, 6.5).position).toEqual([0, 0, 6]);
-    const placement = syntheticInput(opts).placement as CharacterPlacement;
-    expect(glide((t) => evaluateLocomotion('lab-interior', placement, t).position)).toBeGreaterThan(0.2);
+    expect(glide((t) => deadStop(t, 1, 6))).toBeGreaterThan(0.2);
   });
 
   it('RC-18 and archive-001 S06: walk-end facing has no one-frame heading step; arrival keeps 3.38 s; the closing step yaws toward the core', () => {
@@ -892,11 +888,11 @@ describe('regressions (each assertion also measured on legacy, where it fails)',
     const plan = synthetic(S06);
     const w = plan.walks[0];
     expect(w.startTurn).toBe(0);
-    // the legacy arrival start + L/v + 0.25 = 3.378 s is kept (cruise 1.149·v)
+    // the arrival start + L/v + 0.25 = 3.378 s is kept (cruise 1.149·v)
     expect(w.tArrive).toBeCloseTo(Math.hypot(0.45, 2.35) / (0.85 * S06.gait!) + 0.25, 9);
     expect(Math.abs(w.tArrive - 3.38)).toBeLessThan(3e-3);
     expect(w.cruiseRatio).toBeLessThanOrEqual(PLAN_WALK.arrivalScale[1] + 1e-9);
-    // ω: the faster of walking turns and the legacy facing turn (smoothstep peak 1.5·Δ/0.8 s)
+    // ω: the faster of walking turns and the facing turn (smoothstep peak 1.5·Δ/0.8 s)
     const pathHeading = Math.atan2(0.45, -2.35);
     const toCore = Math.atan2(CORE[0] - 0.85, CORE[2] + 0.75);
     const omega = Math.max(PLAN_WALK.maxTurnWalking * DEG * cadence(w.cruise, plan.body.legLength), (1.5 * Math.abs(wrapA(toCore - pathHeading))) / 0.8);
@@ -906,9 +902,9 @@ describe('regressions (each assertion also measured on legacy, where it fails)',
       return m;
     };
     expect(step((t) => rootAt(plan, t).heading)).toBeLessThanOrEqual((omega / fps) * 1.05);
-    const placement = syntheticInput(S06).placement as CharacterPlacement;
-    const legacy = step((t) => legacyHeadingAt('lab-interior', placement, t, S06.gait!, (ref) => (ref === '@unit7.core' ? CORE : undefined)));
-    expect(legacy).toBeGreaterThan((omega / fps) * 2);
+    // what this was found on: a turn that had run for 0.6 s when the walk ended and let the heading follow it
+    const late = (t: number) => pathHeading + (t < w.tArrive ? 0 : wrapA(toCore - pathHeading) * smoothstep(0, 0.8, t - w.tArrive + 0.6));
+    expect(step(late)).toBeGreaterThan((omega / fps) * 2);
     // the closing footprints turn toward the core
     for (const s of plan.stances.filter((x) => x.kind === 'closing')) expect(Math.abs(wrapA(s.footprint.yaw - toCore))).toBeLessThan(Math.abs(wrapA(pathHeading - toCore)));
     expectClean(plan);

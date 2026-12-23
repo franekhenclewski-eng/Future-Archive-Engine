@@ -15,13 +15,11 @@
  * Proportions differ between the two skeletons, so end effectors are corrected with two-bone IK, and hands with an
  * active contact action put the index fingertip on the target. Held props are carried by the model's hand.
  *
- * Legs: under locomotion 2.0.0 (`apply(ik, sample, geometry)`) the model's legs follow the plan's `identity` drawer:
- * the hip centre on the identity pelvis, the ankles on the identity ankle targets (two-bone IK with the model's own bone
- * lengths), the foot at the sole orientation and the toes bent by the plan's β. The rest of the foot and toe bones comes
- * from the bind matrices, not from P0: the sole is level in the bind pose and the plan's foot is measured there, while P0
- * tilts it by one to seven degrees. The toes turn as one about the plan's MTP line, as in Blender (cycles/blender/legs.py),
- * not each about its own head. Under legacy 1.0.0 (`applyLegacy`, the frozen path) the ankles go where the procedural
- * ankles are, and the foot and toes keep their reference pose.
+ * Legs: the model's legs follow the plan's `identity` drawer: the hip centre on the identity pelvis, the ankles on the
+ * identity ankle targets (two-bone IK with the model's own bone lengths), the foot at the sole orientation and the toes
+ * bent by the plan's β. The rest of the foot and toe bones comes from the bind matrices, not from P0: the sole is level in
+ * the bind pose and the plan's foot is measured there, while P0 tilts it by one to seven degrees. The toes turn as one about
+ * the plan's MTP line, as in Blender (cycles/blender/legs.py), not each about its own head.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -53,7 +51,7 @@ export const BONE_MAP: Array<[JointName, string]> = [
   ['ankleL', 'foot.L'],
   ['ankleR', 'foot.R'],
 ];
-/** Toe bones of the model (MakeHuman: the proximal phalanx of each toe), bent by the plan's toe angle β in plan mode. */
+/** Toe bones of the model (MakeHuman: the proximal phalanx of each toe), bent by the plan's toe angle β. */
 export const TOE_BONES = (side: 'L' | 'R') => [1, 2, 3, 4, 5].map((i) => `toe${i}-1.${side}`);
 
 /** Procedural finger i (0 index … 3 little), phalanx j → MakeHuman finger{i+2}-{j+1}; thumb → finger1-{j+1}. */
@@ -145,25 +143,22 @@ export class SkinnedIdentity {
   private desiredRel = new Map<THREE.Bone, THREE.Quaternion>();
   /** every bone's rotation relative to the character root in P0 */
   private refRelQ = new Map<THREE.Bone, THREE.Quaternion>();
-  /** plan mode: the foot and the toes of each side in the bind pose */
+  /** the foot and the toes of each side in the bind pose */
   private readonly bindFoot: Record<'L' | 'R', { foot: BindRest; toes: BindRest[] }>;
   /**
-   * Plan mode: the lower bones of the thigh and the shin as the bind pose holds them in their parents. P0 stretches the
+   * The lower bones of the thigh and the shin as the bind pose holds them in their parents. P0 stretches the
    * thigh (each of its two bones hangs straight down), by 3 to 6 mm on the library's identities; the plan and the Cycles
    * adapter (legs.py) use the thigh of the bind pose, so a leg left in P0 bends its knee up to 9 mm too low in a kneel.
    */
   private readonly bindLimb = new Map<THREE.Bone, THREE.Quaternion>();
   private pelvisRest = new THREE.Vector3();
-  private ankleOffset: Record<'L' | 'R', THREE.Vector3> = { L: new THREE.Vector3(), R: new THREE.Vector3() };
   private propK?: { group: THREE.Object3D; side: 'L' | 'R'; k: THREE.Matrix4 };
   /** every bone's matrix relative to the model in P0, for exporting the pose to another backend (snapshot) */
   private refModel = new Map<THREE.Bone, THREE.Matrix4>();
   /** last frame's fingertip contact error per side (m), for diagnostics */
   readonly contactError: Record<'L' | 'R', number> = { L: 0, R: 0 };
-  /** the last plan-mode leg solve per side (world ankle target, achieved ankle, miss in m); null under legacy */
+  /** the last leg solve per side (world ankle target, achieved ankle, miss in m); null before the first frame */
   legs: Record<'L' | 'R', { target: THREE.Vector3; achieved: THREE.Vector3; miss: number }> | null = null;
-  /** skinned vertices by their dominant bone (built on first use), for the lowest point of a foot region */
-  private byDominant?: Map<string, { mesh: THREE.SkinnedMesh; idx: number[] }[]>;
 
   /**
    * `rig` must be in its rest pose (all joint rotations zero, fingers straight) when this is constructed: the rest
@@ -219,7 +214,6 @@ export class SkinnedIdentity {
       h.thumb.forEach((t, i) => link(t, thumbBone(side, i)));
     }
     this.pelvisRest.copy(this.relPos(rig.joints.pelvis));
-    for (const side of ['L', 'R'] as const) this.ankleOffset[side].copy(this.relPos(this.byName.get(`foot.${side}`)!)).sub(this.relPos(rig.joints[`ankle${side}`]));
     if (held) {
       // the prop keeps its offset from the procedural hand, re-based on the model's wrist (position) with the
       // procedural hand's orientation: K = wristRef⁻¹ · [wristRef.position, handRef.rotation] · handRef⁻¹ · prop
@@ -270,11 +264,10 @@ export class SkinnedIdentity {
   }
 
   /**
-   * Pose the model from the driver rig's current pose. Call after the rig has been posed for the frame. With a plan
-   * sample of the `identity` drawer (locomotion 2.0.0) the legs follow the plan; without one, the legacy path.
+   * Pose the model from the driver rig's current pose and the plan's sample of the `identity` drawer. Call after the rig
+   * has been posed for the frame.
    */
-  apply(ik: IkRequest[] = [], sample?: PlanSample, geometry?: DrawerGeometry) {
-    if (!sample || !geometry) return this.applyLegacy(ik);
+  apply(ik: IkRequest[], sample: PlanSample, geometry: DrawerGeometry) {
     const rig = this.rig;
     rig.root.updateMatrixWorld(true);
     const rootQ = rig.root.getWorldQuaternion(new THREE.Quaternion());
@@ -316,85 +309,19 @@ export class SkinnedIdentity {
     this.carryProp();
   }
 
-  /**
-   * A bone's rest rotation relative to the root, as the current pose uses it for the sole frame: of the bind pose for the
-   * foot and toe bones that follow a plan, of P0 for every other bone and under legacy.
-   */
-  restRel(name: string): THREE.Quaternion | undefined {
-    const b = this.byName.get(name);
-    if (!b) return undefined;
-    const planned = this.legs && [this.bindFoot.L, this.bindFoot.R].flatMap((s) => [s.foot, ...s.toes]).find((r) => r.bone === b);
-    return planned ? planned.rel : this.refRelQ.get(b);
-  }
-
-  /** Lowest world vertex (CPU-skinned, current pose) of the vertices bound mostly to one of `bones` (null: none). */
-  lowest(bones: string[]): [number, number, number] | null {
-    if (!this.byDominant) {
-      this.byDominant = new Map();
-      this.model.traverse((o) => {
-        const m = o as THREE.SkinnedMesh;
-        if (!m.isSkinnedMesh) return;
-        const si = m.geometry.attributes.skinIndex;
-        const sw = m.geometry.attributes.skinWeight;
-        const per = new Map<string, number[]>();
-        for (let i = 0; i < si.count; i++) {
-          let best = -1;
-          let w = -1;
-          for (let c = 0; c < 4; c++)
-            if (sw.getComponent(i, c) > w) {
-              w = sw.getComponent(i, c);
-              best = si.getComponent(i, c);
-            }
-          const name = m.skeleton.bones[best]?.name;
-          if (name) (per.get(name) ?? per.set(name, []).get(name)!).push(i);
-        }
-        for (const [name, idx] of per) (this.byDominant!.get(name) ?? this.byDominant!.set(name, []).get(name)!).push({ mesh: m, idx });
-      });
-    }
-    let low: [number, number, number] | null = null;
-    const v = new THREE.Vector3();
-    for (const name of bones) {
-      const b = this.byName.get(name);
-      for (const { mesh, idx } of (b && this.byDominant.get(b.name)) || []) {
-        mesh.updateWorldMatrix(true, false);
-        for (const i of idx) {
-          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
-          if (!low || v.y < low[1]) low = [v.x, v.y, v.z];
-        }
-      }
-    }
-    return low;
-  }
-
-  /** Legacy 1.0.0 (frozen): the model's ankles where the procedural ankles are. */
-  applyLegacy(ik: IkRequest[] = []) {
-    this.legs = null;
+  /** The upper body in the driver rig's current pose, with the held prop in its hand: the fit of a grip, before any frame. */
+  applyUpper() {
     const rig = this.rig;
     rig.root.updateMatrixWorld(true);
     const rootQ = rig.root.getWorldQuaternion(new THREE.Quaternion());
-    const rootInv = rootQ.clone().invert();
-    // 1. rotations, parents first
-    this.rotations(rootInv);
-    // 2. pelvis translation (the root bone follows the procedural pelvis: drop, bob, sway)
+    this.rotations(rootQ.clone().invert());
+    // the root bone follows the procedural pelvis
     const root = this.byName.get('root')!;
     const dPelvis = this.relPos(rig.joints.pelvis).sub(this.pelvisRest);
     const parentInv = root.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rootQ);
     const s = root.parent!.getWorldScale(new THREE.Vector3());
     root.position.copy(this.refPos.get(root)!).add(dPelvis.applyQuaternion(parentInv).divide(s));
     this.model.updateMatrixWorld(true);
-    // 3. legs: ankles where the procedural ankles are (feet planted), foot orientation restored
-    for (const side of ['L', 'R'] as const) {
-      const target = rig.joints[`ankle${side}`].getWorldPosition(new THREE.Vector3());
-      const off = this.ankleOffset[side]
-        .clone()
-        .applyQuaternion(relQuat(rig.joints[`ankle${side}`], rootInv))
-        .applyQuaternion(rootQ);
-      target.add(off);
-      this.twoBone(`upperleg01.${side}`, `lowerleg01.${side}`, `foot.${side}`, target, 1, new THREE.Vector3(0, 0, 1).applyQuaternion(rootQ));
-      this.restore(`foot.${side}`, rootQ);
-    }
-    // 4. arms with an active contact; 5. the held prop rides on the model's hand
-    this.arms(ik, rootQ);
     this.carryProp();
   }
 

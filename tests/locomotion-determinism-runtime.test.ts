@@ -4,9 +4,9 @@
  * freshly built rig, at 24/25/30/60 fps and for walks starting at 0, 0.013, 0.35, 0.5 and 1.0 s; and the same instant
  * at different frame rates is the same pose.
  *
- * Regression RC-06: under the old `animation.contact: 3` the controller kept plant caches keyed by `toFixed(5)` and fell
- * back to the current phase (`?? phase`), so sequential and fresh evaluation differed (28 of 32 cells, up to 1061.6 mm
- * at the ankle). The plan controller keeps no locomotion state; the old payload field is ignored.
+ * Regression RC-06: a controller that kept plant caches keyed by `toFixed(5)` and fell back to the current phase
+ * (`?? phase`) drew other frames in sequence than on their own (28 of 32 cells, up to 1061.6 mm at the ankle). The
+ * controller of the plan keeps no locomotion state.
  */
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../src/core/schema.js';
@@ -68,40 +68,39 @@ function shuffled(xs: number[], seed: number): number[] {
 }
 
 describe('locomotion 2.0.0 runtime determinism: order, fresh rig, frame rate', () => {
-  for (const contact of [undefined, 3] as const)
-    for (const start of STARTS)
-      it(`walk at ${start} s${contact ? ' (old animation.contact 3 in the payload)' : ''}: sequential = reverse = shuffled = fresh, all fps`, { timeout: 120_000 }, () => {
-        const chars = walker(start);
-        const plans = harnessPlans(chars, { horizon: UNTIL + 0.5 });
-        const o: HarnessOpts = { plans, contact, horizon: UNTIL + 0.5 };
-        const atSecond = new Map<number, number[]>();
-        let cells = 0;
-        let unequal = 0;
-        for (const fps of FPS) {
-          const frames = Array.from({ length: Math.floor(UNTIL * fps) + 1 }, (_, k) => k);
-          const seq = evaluate(chars, { ...o, fps }, frames, fps);
-          const rev = evaluate(chars, { ...o, fps }, [...frames].reverse(), fps);
-          const shuf = evaluate(chars, { ...o, fps }, shuffled(frames, 7 + fps), fps);
-          for (const f of frames) {
-            cells += 2;
-            if (!same(seq.get(f)!, rev.get(f)!)) unequal++;
-            if (!same(seq.get(f)!, shuf.get(f)!)) unequal++;
-          }
-          for (const f of frames.filter((k) => k % 7 === 0 || k === frames.length - 1)) {
-            cells++;
-            if (!same(seq.get(f)!, evaluate(chars, { ...o, fps }, [f], fps).get(f)!)) unequal++;
-          }
-          // the same instant at every frame rate (whole seconds are frames of all four)
-          for (let sec = 0; sec <= UNTIL; sec++) {
-            const state = seq.get(sec * fps)!;
-            const before = atSecond.get(sec);
-            if (before) {
-              cells++;
-              if (!same(before, state)) unequal++;
-            } else atSecond.set(sec, state);
-          }
+  for (const start of STARTS)
+    it(`walk at ${start} s: sequential = reverse = shuffled = fresh, all fps`, { timeout: 120_000 }, () => {
+      const chars = walker(start);
+      const plans = harnessPlans(chars, { horizon: UNTIL + 0.5 });
+      const o: HarnessOpts = { plans, horizon: UNTIL + 0.5 };
+      const atSecond = new Map<number, number[]>();
+      let cells = 0;
+      let unequal = 0;
+      for (const fps of FPS) {
+        const frames = Array.from({ length: Math.floor(UNTIL * fps) + 1 }, (_, k) => k);
+        const seq = evaluate(chars, { ...o, fps }, frames, fps);
+        const rev = evaluate(chars, { ...o, fps }, [...frames].reverse(), fps);
+        const shuf = evaluate(chars, { ...o, fps }, shuffled(frames, 7 + fps), fps);
+        for (const f of frames) {
+          cells += 2;
+          if (!same(seq.get(f)!, rev.get(f)!)) unequal++;
+          if (!same(seq.get(f)!, shuf.get(f)!)) unequal++;
         }
-        expect(cells).toBeGreaterThan(1000);
-        expect(unequal).toBe(0);
-      });
+        for (const f of frames.filter((k) => k % 7 === 0 || k === frames.length - 1)) {
+          cells++;
+          if (!same(seq.get(f)!, evaluate(chars, { ...o, fps }, [f], fps).get(f)!)) unequal++;
+        }
+        // the same instant at every frame rate (whole seconds are frames of all four)
+        for (let sec = 0; sec <= UNTIL; sec++) {
+          const state = seq.get(sec * fps)!;
+          const before = atSecond.get(sec);
+          if (before) {
+            cells++;
+            if (!same(before, state)) unequal++;
+          } else atSecond.set(sec, state);
+        }
+      }
+      expect(cells).toBeGreaterThan(1000);
+      expect(unequal).toBe(0);
+    });
 });

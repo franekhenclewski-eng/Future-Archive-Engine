@@ -149,11 +149,11 @@ describe('locomotion 2.0.0 runtime: targeted regressions', () => {
     expect(walking.elbow).toBeLessThan(45);
   });
 
-  it('M3: a planted foot never steps for one frame after a short turn, even with the old `animation.contact: 3`', { timeout: 60_000 }, () => {
+  it('M3: a planted foot never steps for one frame after a short turn', { timeout: 60_000 }, () => {
     const chars = [
       { character: 'operator-hale', placement: { cast: 'c', at: [0, 0, 0.5], rotationY: 0, actions: [{ clip: 'turn' as const, start: 0.3, target: [1.2, 1.5, 2.6] as [number, number, number] }] } },
     ];
-    const run = runRuntime(chars as never, { fps: 30, until: 4, contact: 3 });
+    const run = runRuntime(chars as never, { fps: 30, until: 4 });
     // per-frame horizontal step of every active contact point during its stance window
     let worst = 0;
     const bySide = { L: run.samples.map((s) => s.feet.L), R: run.samples.map((s) => s.feet.R) };

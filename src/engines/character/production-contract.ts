@@ -13,8 +13,8 @@
  */
 import { hashOf } from '../../core/canonical.js';
 import type { GateRecord } from '../../core/generation/artifact.js';
-import type { LocomotionLabel } from '../../core/locomotion-pin.js';
 import type { CharacterDef } from './characters.js';
+import { LOCOMOTION_LABEL } from './gait/types.js';
 import { identityHash } from './identity.js';
 
 export const CHARACTER_PRODUCTION_SCHEMA = 'fae.character.production/1' as const;
@@ -269,8 +269,8 @@ export interface CharacterProductionContract {
   hair: { threejs: string; cycles?: 'covered by the sealed-suit helmet'; dynamics: 'none'; upstream: readonly string[] };
   equipment: { headgear: string; gear: readonly string[]; helmet?: string; held: readonly string[] };
   visibility: { lod: 'none'; plan: 'off'; limitation: 'lod-none' };
-  /** `footContact`: the locomotion that holds the feet (`locomotionLabel`, docs/FOOT_CONTACT.md) */
-  collision: { footContact: LocomotionLabel; interactions: readonly string[]; upstream: readonly string[] };
+  /** `footContact`: the locomotion that holds the feet (docs/FOOT_CONTACT.md) */
+  collision: { footContact: typeof LOCOMOTION_LABEL; interactions: readonly string[]; upstream: readonly string[] };
   renderers: {
     threejs: { representation: 'procedural' | 'identity-model'; model?: string; modelReady?: boolean };
     cycles: { supported: boolean; reason?: string; identityAsset?: string; assetReady?: boolean };
@@ -301,7 +301,6 @@ export interface ContractInputs {
   held: readonly string[];
   /** grip contracts (`tablet-grip:read@1.0.0`) and the kinematic interactions of the run's actions (`kinematic:press`) */
   interactions: readonly string[];
-  footContact: LocomotionLabel;
   /** the validation-only engines behind each section */
   upstream: { animation: readonly UpstreamRef[]; deformation: readonly UpstreamRef[]; hair: readonly UpstreamRef[]; collision: readonly UpstreamRef[] };
   renderers: CharacterProductionContract['renderers'];
@@ -343,7 +342,7 @@ export function characterContract(i: ContractInputs): CharacterProductionContrac
     },
     equipment: { headgear: i.library.outfit.headgear, gear: [...i.library.outfit.gear], ...(cin ? { helmet: cin.helmet } : {}), held: i.held },
     visibility: { lod: 'none', plan: 'off', limitation: 'lod-none' },
-    collision: { footContact: i.footContact, interactions: i.interactions, upstream: refs(i.upstream.collision) },
+    collision: { footContact: LOCOMOTION_LABEL, interactions: i.interactions, upstream: refs(i.upstream.collision) },
     renderers: i.renderers,
     usedBy: i.usedBy,
     substitutions: i.substitutions,

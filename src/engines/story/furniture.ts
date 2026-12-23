@@ -6,13 +6,11 @@
  * Only the foot is judged, on the outlines of the table: legs against a desk top, and the props of a shot, are looked at
  * on the drawn set by tests/cast-clear-of-set.test.ts for every committed production.
  *
- * Scope: the productions drawn by locomotion 2.0.0 (src/core/locomotion-pin.ts). Regression: the guard of
- * testbed-hybrid-control S01 stood in the star of an operator's stool.
+ * Regression: the guard of testbed-hybrid-control S01 stood in the star of an operator's stool.
  */
 import type { ProductionSpec } from '../../core/schema.js';
 import { shotSeed } from '../../core/math.js';
 import { shotEndSeconds } from '../../core/timeline.js';
-import { locomotionModeFor, LEGACY_LOCOMOTION_PRODUCTIONS } from '../../core/locomotion-pin.js';
 import { footOutline, planShot, sampleAt, type CharacterPlan } from '../character/index.js';
 import { floorAt, inShape, objectsIn, resolveTarget, type SetObject } from '../render/index.js';
 import type { Issue } from './text.js';
@@ -38,8 +36,6 @@ function near({ shape: s }: SetObject, x: number, z: number): boolean {
 }
 
 export interface FurnitureIssueOptions {
-  /** the pinned productions (default: LEGACY_LOCOMOTION_PRODUCTIONS) */
-  pins?: readonly string[];
   /** shots not to look at (they have errors that make them unrenderable) */
   skip?: ReadonlySet<string>;
   /** plans that `locomotionIssues` made of this spec, by shot index; a shot without one is planned here */
@@ -47,8 +43,6 @@ export interface FurnitureIssueOptions {
 }
 
 export function furnitureIssues(spec: ProductionSpec, opts: FurnitureIssueOptions = {}): Issue[] {
-  const pins = opts.pins ?? LEGACY_LOCOMOTION_PRODUCTIONS;
-  if (locomotionModeFor(spec.id, pins) === 'legacy') return [];
   const out: Issue[] = [];
   spec.shots.forEach((shot, i) => {
     const envId = shot.environment.template;
@@ -62,7 +56,7 @@ export function furnitureIssues(spec: ProductionSpec, opts: FurnitureIssueOption
     if (!objects.length) return;
     let plans: Record<string, CharacterPlan>;
     try {
-      plans = opts.plans?.get(i) ?? planShot(spec, i, { pins }).plans;
+      plans = opts.plans?.get(i) ?? planShot(spec, i).plans;
     } catch {
       return; // reported by the locomotion rules
     }

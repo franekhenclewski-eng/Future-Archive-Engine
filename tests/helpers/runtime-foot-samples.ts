@@ -48,20 +48,19 @@ export function runRuntime(chars: HarnessCharacter[], o: HarnessOpts & { from?: 
   const samples: FootContactSample[] = [];
   const first = Math.round((o.from ?? 0) * fps);
   const last = Math.floor(o.until * fps + 1e-9);
-  const geometry = Object.fromEntries(Object.entries(plans).map(([cast, p]) => [cast, p.drawers.procedural.foot]));
   const pose = (s: ReturnType<typeof buildShot>, t: number) => {
     s.step(t);
     if (o.defect) for (const rig of s.rigs) o.defect(rig, t);
   };
   for (let f = first; f <= last; f++) {
     pose(shot, f / fps);
-    samples.push(...footSamplesOf(shot.rigs, f, f / fps, geometry));
+    samples.push(...footSamplesOf(shot.rigs, f, f / fps));
   }
   const opts = { ...o, plans };
   const at = (t: number, frame: number) => {
     const s = buildShot(chars, opts);
     pose(s, t);
-    return footSamplesOf(s.rigs, frame, t, geometry);
+    return footSamplesOf(s.rigs, frame, t);
   };
   const fresh: FootContactSample[] = [];
   const every = o.freshEvery ?? 12;
@@ -71,7 +70,7 @@ export function runRuntime(chars: HarnessCharacter[], o: HarnessOpts & { from?: 
   const probe = buildShot(chars, opts);
   const resample = (t: number) => {
     pose(probe, t);
-    return footSamplesOf(probe.rigs, t * fps, t, geometry);
+    return footSamplesOf(probe.rigs, t * fps, t);
   };
   const floor = floorSampler(envId, o.seed);
   const schedules = Object.fromEntries(Object.entries(plans).map(([cast, p]) => [cast, contactSchedule(p)]));

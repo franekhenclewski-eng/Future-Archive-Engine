@@ -5,9 +5,9 @@
  * What comes from where:
  *  - camera, lights, exposure, fog per frame: RuntimeSession.sample(frame) — exactly what Three.js renders;
  *  - the static set: RuntimeSession.exportSet(frame) → set.glb (environment + props, no characters or lights);
- *  - characters: the library definition (identity, cinematic build) + the shot's locomotion plan (planShot, scene
- *    contract 2.0.0), sampled per frame for the identity drawer: root, heading, pelvis, both feet and toes. The Three.js
- *    rig and the footstep audio read the same plan, so all three agree on where a character and each foot are.
+ *  - characters: the library definition (identity, cinematic build) + the shot's locomotion plan (planShot), sampled per
+ *    frame for the identity drawer: root, heading, pelvis, both feet and toes. The Three.js rig and the footstep audio read
+ *    the same plan, so all three agree on where a character and each foot are.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +15,6 @@ import type { ProductionSpec, ShotSpec } from '../../core/schema.js';
 import type { TimelineShot } from '../../core/timeline.js';
 import { SceneContract, SCENE_CONTRACT_VERSION, type ContractCharacter, type FrameSample, type LocomotionFrame, type RenderProfileSpec } from '../../core/scene-contract.js';
 import type { Vec3 } from '../../core/schema.js';
-import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { buildPayload, type RuntimeSession } from '../render/host/index.js';
 import { environments, resolveAnchor, resolveTarget, type QualityProfile } from '../render/index.js';
 import { grade } from '../../core/style.js';
@@ -35,12 +34,9 @@ export const SUPPORTED_HOLDING = ['none', 'tablet'] as const;
 /** Plan samples per frame when the shot has motion blur (a profile's motionBlur or a look's shutter): subframe keys. */
 export const MOTION_BLUR_SAMPLES = 4;
 
-const PINNED = 'pinned to legacy locomotion; Cycles draws locomotion 2 only';
-
 /** Why a shot cannot be rendered by the Cycles backend (empty = it can). Pure: used by the validator too. */
 export function cyclesBlockers(spec: ProductionSpec, shot: ShotSpec): string[] {
   const out: string[] = [];
-  if (shot.characters.length && locomotionModeFor(spec.id) === 'legacy') out.push(`${spec.id}: ${PINNED}`);
   const env = shot.environment.template;
   const ctx = { props: shot.props, cast: shot.characters.map((c) => ({ cast: c.cast, holding: c.holding })) };
   for (const c of shot.characters) {
@@ -125,7 +121,6 @@ export function resolveCharacters(spec: ProductionSpec, shot: ShotSpec, frames: 
   if (blockers.length) throw new UnsupportedShotError(blockers.join('; '));
   const shotIndex = spec.shots.findIndex((s) => s.id === shot.id);
   const plans = planShot(spec, shotIndex);
-  if (plans.mode !== 'plan') throw new UnsupportedShotError(`${spec.id}: ${PINNED}`);
   if (plans.unresolved.length) throw new UnsupportedShotError(plans.unresolved.map((u) => `${u.cast}: "${u.ref}": ${u.reason}`).join('; '));
   opts.plans?.(plans);
   const spf = Math.max(1, Math.round(opts.samplesPerFrame ?? 1));

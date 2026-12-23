@@ -47,8 +47,7 @@ export function buildCorridor(ctx: BuildContext) {
   const lowerPaint = M.surface('paintLower');
   const upperPaint = M.surface('concreteWall', { key: 'corUpper', color: '#b0ad9f' });
   const floorMat = M.surface('darkConcrete', { key: 'corFloor', color: '#8a8c86' });
-  const lineMat = () => M.plain('corLine', { color: '#b38a2e', roughness: 0.6 });
-  const pinned = ctx.pinnedSet;
+  const lineMat = M.plain('corLine', { color: '#b38a2e', roughness: 0.6 });
   room(ctx, {
     x: CX,
     z: CZ,
@@ -64,14 +63,10 @@ export function buildCorridor(ctx: BuildContext) {
     ],
     floorTile: 3,
     // the painted lines along both walls, and the opening that the grating lies in, level with the floor
-    ...(pinned
-      ? {}
-      : {
-          floorPatches: [
-            ...[-1.25, 1.25].map((x) => ({ material: lineMat(), outline: patchOutline(x, -9, 0.07, 26 - 2.6) })),
-            { material: null, outline: patchOutline(0, GRATING.z, GRATING.width, GRATING.depth) },
-          ],
-        }),
+    floorPatches: [
+      ...[-1.25, 1.25].map((x) => ({ material: lineMat, outline: patchOutline(x, -9, 0.07, 26 - 2.6) })),
+      { material: null, outline: patchOutline(0, GRATING.z, GRATING.width, GRATING.depth) },
+    ],
   });
   room(ctx, {
     x: RX,
@@ -82,15 +77,11 @@ export function buildCorridor(ctx: BuildContext) {
     wall: M.surface('concreteWall', { key: 'plantWall', color: '#8d8b82' }),
     openings: [{ wall: 'w', at: RZ[1] - -6.4, width: 1.1, height: 2.15 }],
   });
-  if (pinned) {
-    const paint = lineMat();
-    for (const x of [-1.25, 1.25]) scene.add(mesh(new THREE.PlaneGeometry(0.07, 26 - 2.6), paint, [x, 0.002, -9], [-Math.PI / 2, 0, 0]));
-  }
-  // grating section with under-floor light; the pinned film has it lying on the floor, 31 mm high
-  const sunk = pinned ? 0 : 0.031;
+  // grating section with under-floor light, let into the floor
+  const sunk = 0.031;
   const gratingMat = M.plain('grating', { color: '#3c3f3e', roughness: 0.5, metalness: 0.7 });
   scene.add(mesh(new THREE.PlaneGeometry(3.1, 2.3), M.plain('pit', { color: '#050606', roughness: 1 }), [0, 0.004 - sunk, GRATING.z], [-Math.PI / 2, 0, 0]));
-  grating(ctx, gratingMat, [0, 0.016 - sunk, GRATING.z], [3.0, 2.2], 0.045, { sides: !pinned });
+  grating(ctx, gratingMat, [0, 0.016 - sunk, GRATING.z], [3.0, 2.2], 0.045);
   const underLight = new THREE.PointLight('#bfe0ff', 0, 4, 2);
   underLight.position.set(0, -0.1 - sunk, GRATING.z);
   scene.add(underLight);

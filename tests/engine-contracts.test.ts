@@ -170,7 +170,7 @@ describe('engine activation (ADR-048)', () => {
 
   it('the activation report: one row per engine and per feature, its state now, from the manifests and the configuration only', () => {
     const rows = activationReport({ disabled: [], env: {} });
-    expect(rows.map((r) => r.id)).toEqual([...ENGINES.map((e) => e.id).slice(0, 3), 'character/production-appearance', 'character/locomotion', ...ENGINES.map((e) => e.id).slice(3)]);
+    expect(rows.map((r) => r.id)).toEqual([...ENGINES.map((e) => e.id).slice(0, 3), 'character/production-appearance', ...ENGINES.map((e) => e.id).slice(3)]);
     const by = Object.fromEntries(rows.map((r) => [r.id, r]));
     expect(by.story).toMatchObject({ switch: 'always', state: 'on', production: true });
     expect(by.models).toMatchObject({ switch: 'engines-config', state: 'on', production: true });
@@ -184,14 +184,6 @@ describe('engine activation (ADR-048)', () => {
       gate: 'docs/motion/README.md',
     });
     expect(by['character/production-appearance']).toMatchObject({ switch: 'constant', state: 'off', production: false, gate: 'docs/character-system/PRODUCTION_APPEARANCE.md' });
-    // the sixth mechanism: locomotion 2.0.0 is on in production, for every production the pin does not name
-    expect(by['character/locomotion']).toEqual({
-      id: 'character/locomotion',
-      switch: 'production-pin',
-      how: 'runs locomotion 2.0.0; pinned to 1.0.0: none (src/core/locomotion-pin.ts, narrowed by the owner only)',
-      state: 'on',
-      production: true,
-    });
     expect(rows.filter((r) => r.production === false).map((r) => r.id)).toEqual(['character/production-appearance', 'physics', 'deformation', 'motion', 'character-detail']);
 
     const env = { FAE_CYCLES: '1', FAE_MOTION: ' validation ', FAE_DEFORMATION: 'production-opt-in', FAE_GARMENT_PHYSICS: 'on' };

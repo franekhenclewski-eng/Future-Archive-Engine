@@ -568,7 +568,7 @@ export interface TargetContext {
   props: ReadonlyArray<{ id: string; asset: string; at: Vec3 | string; rotationY?: number; scale?: number }>;
   /** the cast members placed in the shot, with what they hold */
   cast: ReadonlyArray<{ cast: string; holding?: string }>;
-  /** the shot's seed (core/math.ts shotSeed), for the height of a prop on open ground; not of a production pinned to legacy */
+  /** the shot's seed (core/math.ts shotSeed), for the height of a prop on open ground */
   seed?: number;
 }
 

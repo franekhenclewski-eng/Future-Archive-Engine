@@ -14,15 +14,12 @@
  *   from the samples its render kept, so a Cycles shot that is still without a current record here has lost them and is
  *   rendered again. A record that is not evidence about the
  *   delivered frames fails too: one made with another version of the metrics (what passed then may not pass now), or by
- *   another backend than the one that drew the shot. So does motion of the other kind: legacy in a production that is
- *   not pinned to it, and anything else in one that is.
- * - `warn` (does not block): a production pinned to, and drawn with, legacy locomotion, until the locomotion extension
- *   unpins it and it is made again.
+ *   another backend than the one that drew the shot. So does another locomotion than the one that plans the feet now
+ *   (LOCOMOTION_VERSION): the feet of a film made before 2.0.0 slide.
  * - `pass`: every shot with characters is measured and within every limit, or no shot has a character.
  */
-import { locomotionVersionFor, LOCOMOTION_LEGACY_VERSION } from '../../core/locomotion-pin.js';
 import type { ProductionSpec } from '../../core/schema.js';
-import { CONTACT_METRICS_VERSION, CONTACT_VALUES, contactValueText, FOOT_CONTACT_LIMITS, footContactIssues, type FootContactSummary } from '../character/index.js';
+import { CONTACT_METRICS_VERSION, CONTACT_VALUES, contactValueText, FOOT_CONTACT_LIMITS, footContactIssues, LOCOMOTION_VERSION, type FootContactSummary } from '../character/index.js';
 import type { CheckResult } from './checks.js';
 
 /** Why one measurement does not pass (the Cycles adapter's warning says it with the same words). */
@@ -45,15 +42,13 @@ function notEvidence(f: FootContactSummary, drawnBy: string): string | undefined
 
 export function footContactCheck(spec: ProductionSpec, states: FootContactStates): CheckResult {
   const shots = spec.shots.filter((s) => s.characters.length > 0).map((s) => ({ id: s.id, footContact: states[s.id]?.footContact, drawnBy: states[s.id]?.backend ?? 'threejs' }));
-  const expected = locomotionVersionFor(spec.id);
-  const data = { locomotion: expected, limits: { ...FOOT_CONTACT_LIMITS }, shots: Object.fromEntries(shots.map((s) => [s.id, s.footContact ?? null])) };
+  const data = { locomotion: LOCOMOTION_VERSION, limits: { ...FOOT_CONTACT_LIMITS }, shots: Object.fromEntries(shots.map((s) => [s.id, s.footContact ?? null])) };
   const result = (status: CheckResult['status'], detail: string): CheckResult => ({
     id: 'foot-contact',
     title: TITLE,
     status,
     detail,
     data,
-    ...(status === 'warn' ? { blocksProduction: false } : {}),
   });
   if (!shots.length) return result('pass', 'no shot has a character');
 
@@ -65,30 +60,10 @@ export function footContactCheck(spec: ProductionSpec, states: FootContactStates
     const measure = open.length ? `. The next run measures ${open.join(', ')} again without rendering` : '';
     return result('fail', `${bad.map((b) => `${b.id} ${b.why}`).join('; ')}. Render again: ${ids.join(', ')} (--force=${ids.join(',')})${measure}`);
   };
-  const otherKind = shots
-    .filter((s) => s.footContact && s.footContact.locomotion !== expected)
-    .map((s) => ({ id: s.id, why: `drawn with locomotion ${s.footContact!.locomotion}, this production ${expected === LOCOMOTION_LEGACY_VERSION ? 'is pinned to' : 'uses'} ${expected}` }));
-
-  if (expected === LOCOMOTION_LEGACY_VERSION) {
-    if (otherKind.length) return again(otherKind);
-    const said = shots.map(({ id, footContact: f }) => {
-      if (!f) return `${id} not measured`;
-      // legacy has no leg IK, so there is no IK error to give; a record of older metrics has no swing drag
-      const values = CONTACT_VALUES.filter((v) => v.name !== 'IK contact error' && v.of(f) !== undefined).map((v) => `${v.name} ${contactValueText(v.of(f), v.unit)}`);
-      const notes = [
-        ...(f.version === CONTACT_METRICS_VERSION ? [] : [`metrics ${f.version}, now ${CONTACT_METRICS_VERSION}`]),
-        ...(f.unmeasured?.length ? [`not measured: ${f.unmeasured[0]}${f.unmeasured.length > 1 ? ` and ${f.unmeasured.length - 1} more` : ''}`] : []),
-      ];
-      return `${id}${notes.length ? ` (${notes.join('; ')})` : ''} ${values.join(', ')}`;
-    });
-    return result('warn', `pinned to legacy locomotion ${LOCOMOTION_LEGACY_VERSION} (its feet slide until it is unpinned): ${said.join('; ')}`);
-  }
-
   const bad: Array<{ id: string; why: string }> = [];
   for (const { id, footContact: f, drawnBy } of shots) {
-    const other = otherKind.find((o) => o.id === id);
     if (!f) bad.push({ id, why: 'no foot-contact measurement' });
-    else if (other) bad.push(other);
+    else if (f.locomotion !== LOCOMOTION_VERSION) bad.push({ id, why: `drawn with locomotion ${f.locomotion}, this production uses ${LOCOMOTION_VERSION}` });
     else {
       const why = notEvidence(f, drawnBy) ?? footContactIssues(f).join(', ');
       if (why) bad.push({ id, why: `${f.backend}: ${why}` });

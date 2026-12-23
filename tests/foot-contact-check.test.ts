@@ -1,7 +1,6 @@
 /**
- * The production QC check `foot-contact` (src/engines/qc/foot-contact-check.ts): what passes, what blocks and what a
- * pinned production says. That the QC stage calls it with the run's shot states is tested in
- * tests/qc-stage-characters.test.ts.
+ * The production QC check `foot-contact` (src/engines/qc/foot-contact-check.ts): what passes and what blocks.
+ * That the QC stage calls it with the run's shot states is tested in tests/qc-stage-characters.test.ts.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,12 +10,9 @@ import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js'
 import { CONTACT_METRICS_VERSION, FOOT_CONTACT_LIMITS, type FootContactSummary } from '../src/engines/character/index.js';
 import { determinismCheck } from '../src/engines/qc/checks.js';
 import { footContactCheck, productionBlockers, type FootContactStates } from '../src/engines/qc/index.js';
-import { pinned } from './helpers/pinned.js';
 
 const load = (dir: string, id: string): ProductionSpec => parseProductionSpec(JSON.parse(fs.readFileSync(path.join(dir, id, 'project.json'), 'utf8')));
 const free = load(paths.testbeds, 'testbed-temporal-reference');
-const legacy = load(paths.projects, 'archive-001-the-last-signal');
-const checkPinned = (...args: Parameters<typeof footContactCheck>) => pinned(legacy.id, () => footContactCheck(...args));
 const withCharacters = (spec: ProductionSpec) => spec.shots.filter((s) => s.characters.length).map((s) => s.id);
 
 /** A measurement exactly on every limit: the largest one that passes. */
@@ -36,7 +32,7 @@ const states = (spec: ProductionSpec, f: FootContactSummary): FootContactStates 
 const first = withCharacters(free)[0];
 const withFirst = (f: FootContactSummary | undefined): FootContactStates => ({ ...states(free, onLimit()), [first]: { footContact: f } });
 
-describe('foot-contact: a production on the locomotion plan', () => {
+describe('foot-contact', () => {
   it('passes when every shot with characters is measured and within the limits, on either backend', () => {
     for (const backend of ['threejs', 'cycles'] as const) {
       const r = footContactCheck(free, states(free, onLimit({ backend })));
@@ -81,7 +77,7 @@ describe('foot-contact: a production on the locomotion plan', () => {
     // regression: a reused shot kept the record of older metrics, which passed what the current ones fail
     ['a record of other contact metrics', { version: '2.0.0' }, new RegExp(`measured with contact metrics 2\\.0\\.0, this engine judges by ${CONTACT_METRICS_VERSION.replaceAll('.', '\\.')}`)],
     ['a record of another backend than the one that drew the shot', { backend: 'cycles' }, /cycles: measured on cycles, drawn by threejs/],
-    ['legacy motion in a production that is not pinned', { locomotion: '1.0.0' }, /drawn with locomotion 1\.0\.0, this production uses 2\.0\.0/],
+    ['the motion of an earlier locomotion, whatever its record says', { locomotion: '1.0.0' }, /drawn with locomotion 1\.0\.0, this production uses 2\.0\.0/],
   ];
   it.each(over)('fails and blocks on %s, whatever the record says of itself', (_name, part, message) => {
     const r = footContactCheck(free, withFirst(onLimit(part)));
@@ -117,48 +113,6 @@ describe('foot-contact: a production on the locomotion plan', () => {
     expect(detail({ [a]: {}, [b]: { footContact: onLimit({ version: '2.0.0' }) } })).toMatch(new RegExp(`The next run measures ${a}, ${b} again without rendering$`));
     // Cycles measures only what it draws, and a value over a limit needs new pictures
     expect(detail({ [a]: { backend: 'cycles' }, [b]: { footContact: onLimit({ pass: false }) } })).toMatch(new RegExp(`Render again: ${a}, ${b} \\(--force=${a},${b}\\)$`));
-  });
-});
-
-describe('foot-contact: a production pinned to legacy locomotion', () => {
-  const slides = onLimit({ locomotion: '1.0.0', pass: false, maxMm: { drift: 153.2, penetration: 14.3, lift: 32.4, ikError: 0, drag: 210.4 }, discontinuities: 4, unexplainedLockLoss: 61 });
-
-  it('warns with the measured values and does not block', () => {
-    const r = checkPinned(legacy, states(legacy, slides));
-    expect(r).toMatchObject({ status: 'warn', blocksProduction: false });
-    expect(r.detail).toMatch(/^pinned to legacy locomotion 1\.0\.0 \(its feet slide until it is unpinned\): /);
-    expect(r.detail).toContain(
-      `${withCharacters(legacy)[0]} stance drift 153.2 mm, ground penetration 14.3 mm, stance lift 32.4 mm, discontinuities 4, unexplained lock losses 61, fresh-frame mismatch 0.0 mm, swing drag 210.4 mm`,
-    );
-    expect(r.detail).not.toContain('IK');
-    expect(productionBlockers([r])).toEqual([]);
-    // what the record lacks is said, and does not block either
-    const old = checkPinned(legacy, states(legacy, { ...slides, version: '2.1.0', unmeasured: ['a', 'b'] }));
-    expect(old.detail).toContain(`(metrics 2.1.0, now ${CONTACT_METRICS_VERSION}; not measured: a and 1 more) stance drift`);
-    expect(productionBlockers([old])).toEqual([]);
-    // a record of metrics before 2.3.0 has no swing drag to give
-    const { drag: _drag, ...before } = slides.maxMm;
-    const older = checkPinned(legacy, states(legacy, { ...slides, version: '2.2.0', maxMm: before as typeof slides.maxMm }));
-    expect(older.detail).not.toMatch(/swing drag|not a number/);
-  });
-
-  // regression: a pinned production drawn with the plan was a warning only
-  it('fails and blocks when a shot was not drawn with legacy locomotion', () => {
-    const [id] = withCharacters(legacy);
-    const r = checkPinned(legacy, { ...states(legacy, slides), [id]: { footContact: onLimit() } });
-    expect(r.status).toBe('fail');
-    expect(r.detail).toContain(`${id} drawn with locomotion 2.0.0, this production is pinned to 1.0.0`);
-    expect(r.detail).toContain(`(--force=${id})`);
-    expect(productionBlockers([r])).toHaveLength(1);
-  });
-
-  it('says so when a shot was not measured, and still never passes', () => {
-    const r = checkPinned(legacy, {});
-    expect(r).toMatchObject({ status: 'warn', blocksProduction: false });
-    expect(r.detail).toContain(`${withCharacters(legacy)[0]} not measured`);
-    expect(checkPinned(legacy, states(legacy, { ...slides, pass: true, maxMm: { drift: 0, penetration: 0, lift: 0, ikError: 0, drag: 0 }, discontinuities: 0, unexplainedLockLoss: 0 })).status).toBe(
-      'warn',
-    );
   });
 });
 

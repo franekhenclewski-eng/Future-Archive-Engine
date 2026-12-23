@@ -14,8 +14,10 @@
  */
 import type { CharacterPlacement } from '../../../core/schema.js';
 
+/** The locomotion of every film: in the payload, the shot keys, the shot records and the reports. */
 export const LOCOMOTION_VERSION = '2.0.0';
-export const LEGACY_LOCOMOTION_VERSION = '1.0.0';
+/** How a report names it (production plan, character contracts). */
+export const LOCOMOTION_LABEL = `locomotion ${LOCOMOTION_VERSION} (plan)` as const;
 
 export type Side = 'L' | 'R';
 export const DRAWERS = ['procedural', 'identity'] as const;
@@ -25,9 +27,9 @@ export type Quat = [number, number, number, number];
 
 /**
  * Register §5 closed list of reason codes. The plan emits 'turn-step', 'authored-step' and 'kneel-transition' (the
- * solvers emit 'out-of-reach'); 'settle' and 'start-step' exist for the legacy schedule only.
+ * solvers emit 'out-of-reach').
  */
-export type ReasonCode = 'out-of-reach' | 'turn-step' | 'authored-step' | 'settle' | 'kneel-transition' | 'start-step';
+export type ReasonCode = 'out-of-reach' | 'turn-step' | 'authored-step' | 'kneel-transition';
 export type ContactPoint = 'heel' | 'ball' | 'tip';
 export type FootPhase = 'HS' | 'FF' | 'HO' | 'swing' | 'stand';
 

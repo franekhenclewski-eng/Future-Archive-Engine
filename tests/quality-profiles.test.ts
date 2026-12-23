@@ -117,7 +117,7 @@ describe('quality profiles: cache keys', () => {
       fps: spec.format.fps,
       seed: spec.seed,
       idx,
-      loco: { v: '2.0.0', plans: plan.mode === 'plan' && hashJson(plan.plans) },
+      loco: { v: '2.0.0', plans: hashJson(plan.plans) },
     });
     expect(before).toBe(legacy);
     vi.resetModules();

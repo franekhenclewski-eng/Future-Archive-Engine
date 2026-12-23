@@ -1,7 +1,7 @@
 /**
- * Foot-contact measurement of the drawn characters, in either renderer (locomotion 2.0.0).
+ * Foot-contact measurement of the drawn characters, in either renderer.
  *
- *   npx tsx src/cli/foot-contact.ts [--backend threejs|cycles] [--models] [--legacy] [--json out.json]
+ *   npx tsx src/cli/foot-contact.ts [--backend threejs|cycles] [--models] [--json out.json]
  *                                   [--case <substring> | --project <id> [--shots S01,S02]]
  *
  * Builds one shot per case in memory (the operator of testbed-material-parity in the laboratory, or on a tier of the
@@ -18,9 +18,8 @@
  * `--backend cycles`: Blender builds and keys the characters and reads the evaluated feet of every frame, without a
  * picture (engines/cycles/bake.ts), about a minute per shot. A shot that Cycles cannot draw is listed with the reason.
  *
- * `--legacy` also measures each case with the frozen legacy controller (1.0.0, what a pinned production draws), against
- * its own model-1 clip windows. Prints max / p50 / p99 per metric and whatever could not be measured. Exit code 1 if a
- * 2.0.0 case fails (a limit, or something not measured), 2 if nothing was measured (no such case, a refused spec).
+ * Prints max / p50 / p99 per metric and whatever could not be measured. Exit code 1 if a case fails (a limit, or something
+ * not measured), 2 if nothing was measured (no such case, a refused spec).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,7 +31,7 @@ import { buildTimeline } from '../core/timeline.js';
 import { paths } from '../core/paths.js';
 import { QUALITY } from '../engines/render/index.js';
 import { RuntimeSession, buildPayload, ensureRuntimeBuilt, measureShotFeet } from '../engines/render/host/index.js';
-import { FOOT_CONTACT_LIMITS, type ContactReport } from '../engines/character/index.js';
+import { FOOT_CONTACT_LIMITS, LOCOMOTION_VERSION, type ContactReport } from '../engines/character/index.js';
 import { bakeShotFeet, cyclesBlockers, findBlender } from '../engines/cycles/index.js';
 import { locomotionIssues, validateSpec } from '../engines/story/index.js';
 import { prepareIdentityModels, shotModels } from '../pipeline/identity-models.js';
@@ -216,14 +215,12 @@ export function subjectsOf(spec: ProductionSpec, shots?: readonly string[]): Sub
   return spec.shots.flatMap((s, shotIndex) => (s.characters.length && (!shots || shots.includes(s.id)) ? [{ name: `${spec.id} ${s.id}`, spec, shotIndex }] : []));
 }
 
-type Locomotion = '2.0.0' | '1.0.0';
 const BACKENDS = ['threejs', 'cycles'] as const;
 type Backend = (typeof BACKENDS)[number];
 
 export interface Row {
   case: string;
   backend: Backend;
-  locomotion: Locomotion;
   report: ContactReport;
   samples: number;
   subFrames: number;
@@ -233,13 +230,11 @@ const d = (x: { max: number; p50: number; p99: number; n: number }) => (x.n ? `$
 
 /** The printed table: one line per case, and one per thing that was not measured. */
 export function table(rows: readonly Row[]): string[] {
-  const out = [
-    `${'case'.padEnd(42)} ${'loco'.padEnd(6)} ${'drift'.padEnd(20)} ${'penetration'.padEnd(20)} ${'lift'.padEnd(20)} ${'IK error'.padEnd(20)} ${'drag'.padStart(5)} disc loss fresh  verdict`,
-  ];
+  const out = [`${'case'.padEnd(42)} ${'drift'.padEnd(20)} ${'penetration'.padEnd(20)} ${'lift'.padEnd(20)} ${'IK error'.padEnd(20)} ${'drag'.padStart(5)} disc loss fresh  verdict`];
   for (const r of rows) {
     const x = r.report;
     out.push(
-      `${r.case.padEnd(42)} ${r.locomotion.padEnd(6)} ${d(x.drift)} ${d(x.penetration)} ${d(x.lift)} ${d(x.ikError)} ${x.drag.max.toFixed(2).padStart(5)} ${String(x.discontinuities.length).padStart(4)} ${String(x.lockLoss.unexplained.length).padStart(4)} ${x.freshMismatchMm.toFixed(2).padStart(5)}  ${x.pass ? 'pass' : 'FAIL'}`,
+      `${r.case.padEnd(42)} ${d(x.drift)} ${d(x.penetration)} ${d(x.lift)} ${d(x.ikError)} ${x.drag.max.toFixed(2).padStart(5)} ${String(x.discontinuities.length).padStart(4)} ${String(x.lockLoss.unexplained.length).padStart(4)} ${x.freshMismatchMm.toFixed(2).padStart(5)}  ${x.pass ? 'pass' : 'FAIL'}`,
     );
     for (const f of x.flights.faults) out.push(`    flight ${f.t0.toFixed(2)}–${f.t1.toFixed(2)} s: ${f.kind} ${f.value.toFixed(2)}`);
     for (const u of x.unmeasured) out.push(`    not measured: ${u}`);
@@ -249,11 +244,11 @@ export function table(rows: readonly Row[]): string[] {
 
 /** What `--json` keeps of the rows. */
 export const exported = (rows: readonly Row[]) => ({
+  locomotion: LOCOMOTION_VERSION,
   limits: FOOT_CONTACT_LIMITS,
   rows: rows.map((r) => ({
     case: r.case,
     backend: r.backend,
-    locomotion: r.locomotion,
     samples: r.samples,
     subFrames: r.subFrames,
     pass: r.report.pass,
@@ -273,7 +268,7 @@ export const exported = (rows: readonly Row[]) => ({
 });
 
 /** The drawn feet in the browser runtime; `models`: the cinematic identities from their shared model. */
-async function measureThreejs(subjects: readonly Subject[], modes: readonly Locomotion[], models: boolean, log: Logger): Promise<Row[]> {
+async function measureThreejs(subjects: readonly Subject[], models: boolean, log: Logger): Promise<Row[]> {
   const rows: Row[] = [];
   await ensureRuntimeBuilt(log);
   const prepared = new Map<ProductionSpec, Record<string, string>>();
@@ -287,15 +282,13 @@ async function measureThreejs(subjects: readonly Subject[], modes: readonly Loco
     }
   const session = await RuntimeSession.open(QUALITY.draft, log);
   try {
-    for (const { name, spec, shotIndex } of subjects)
-      for (const locomotion of modes) {
-        const shot = spec.shots[shotIndex];
-        const payload = buildPayload(spec, shot, QUALITY.draft, shotModels(spec, shot.id, prepared.get(spec) ?? {}), 'raw');
-        if (locomotion === '1.0.0') payload.locomotion = { version: '1.0.0', mode: 'legacy', plans: {} };
-        await session.load(payload);
-        const m = await measureShotFeet(session, payload, buildTimeline(spec).shots[shotIndex].renderFrames);
-        rows.push({ case: name, backend: 'threejs', locomotion, report: m.report, samples: m.samples, subFrames: m.subFrames });
-      }
+    for (const { name, spec, shotIndex } of subjects) {
+      const shot = spec.shots[shotIndex];
+      const payload = buildPayload(spec, shot, QUALITY.draft, shotModels(spec, shot.id, prepared.get(spec) ?? {}), 'raw');
+      await session.load(payload);
+      const m = await measureShotFeet(session, payload, buildTimeline(spec).shots[shotIndex].renderFrames);
+      rows.push({ case: name, backend: 'threejs', report: m.report, samples: m.samples, subFrames: m.subFrames });
+    }
   } finally {
     await session.close();
   }
@@ -310,7 +303,7 @@ async function measureCycles(subjects: readonly Subject[], log: Logger): Promise
   for (const { name, spec, shotIndex } of subjects) {
     const m = await bakeShotFeet(spec, shotIndex, blender.install.path, { log });
     for (const w of m.warnings) log.warn(`${name}: ${w}`);
-    rows.push({ case: name, backend: 'cycles', locomotion: '2.0.0', report: m.report, samples: m.frames * spec.shots[shotIndex].characters.length, subFrames: 0 });
+    rows.push({ case: name, backend: 'cycles', report: m.report, samples: m.frames * spec.shots[shotIndex].characters.length, subFrames: 0 });
   }
   return rows;
 }
@@ -326,7 +319,6 @@ export async function main(argv: readonly string[]): Promise<number> {
     console.error(`unknown backend "${backend}" (${BACKENDS.join(', ')})`);
     return 2;
   }
-  const modes: Locomotion[] = argv.includes('--legacy') ? ['2.0.0', '1.0.0'] : ['2.0.0'];
   const log = new Logger('foot-contact');
   const wanted = project ? subjectsOf(loadSpec(project), arg('--shots')?.split(',')) : casesNamed(only).map((c): Subject => ({ name: c.name, spec: specFor(c), shotIndex: 0 }));
   if (!wanted.length) {
@@ -341,7 +333,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   }
   const blocked = backend === 'cycles' ? wanted.flatMap((s) => cyclesBlockers(s.spec, s.spec.shots[s.shotIndex]).map((why) => ({ s, why }))) : [];
   const subjects = wanted.filter((s) => !blocked.some((b) => b.s === s));
-  const rows = !subjects.length ? [] : backend === 'cycles' ? await measureCycles(subjects, log) : await measureThreejs(subjects, modes, argv.includes('--models'), log);
+  const rows = !subjects.length ? [] : backend === 'cycles' ? await measureCycles(subjects, log) : await measureThreejs(subjects, argv.includes('--models'), log);
   console.log(`\nfoot contact of the drawn feet, ${backend} (mm, max/p50/p99; disc = discontinuities, loss = unexplained lock loss, drag = slide of a swinging foot; fresh = sequential vs fresh)\n`);
   if (rows.length) console.log(table(rows).join('\n'));
   for (const b of blocked) console.log(`${b.s.name}: not drawn by Cycles: ${b.why}`);
@@ -349,7 +341,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     `\nlimits: drift ≤ ${FOOT_CONTACT_LIMITS.driftMm} mm, penetration ≤ ${FOOT_CONTACT_LIMITS.penetrationMm} mm, lift ≤ ${FOOT_CONTACT_LIMITS.liftMm} mm, IK error ≤ ${FOOT_CONTACT_LIMITS.ikErrorMm} mm, no discontinuity, no unexplained lock loss`,
   );
   if (json) fs.writeFileSync(json, JSON.stringify({ ...exported(rows), notDrawn: blocked.map((b) => ({ case: b.s.name, why: b.why })) }, null, 2));
-  return rows.some((r) => r.locomotion === '2.0.0' && !r.report.pass) ? 1 : 0;
+  return rows.some((r) => !r.report.pass) ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main(process.argv.slice(2)));

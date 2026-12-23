@@ -33,7 +33,6 @@ import { drawnFoot } from './helpers/drawn-sole.js';
 import { straight, synthetic } from './helpers/gait-fixtures.js';
 import { runRuntime } from './helpers/runtime-foot-samples.js';
 import { SKINNED_LEG, skinnedModel } from './helpers/skinned-rig.js';
-import { pinned } from './helpers/pinned.js';
 
 const SET = 'station-exterior';
 const SEEDS = [1001, 7001, 42001];
@@ -252,14 +251,10 @@ describe('a prop on open ground', () => {
     expect(flat.kind === 'static' && ctx.anchor('@unit7.core').y - flat.position[1]).toBeGreaterThan(0.3);
   });
 
-  it('keeps its authored place on a built floor and in a pinned set', async () => {
-    const at = async (envId: string, pinned: boolean, p: PropPlacement) => {
-      const { scene } = await builtShot(envId, 1001, { pinned, props: [p] });
-      const o = scene.children[scene.children.length - 1];
-      return [...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z].map((x) => x + 0);
-    };
-    expect(await at('lab-interior', false, prop('crate', [0, 0.12, -2.6]))).toEqual([0, 0.12, -2.6, 0, expect.closeTo(0.7, 9), 0]);
-    expect(await at(SET, true, prop('crate', [24, 0, 18]))).toEqual([24, 0, 18, 0, expect.closeTo(0.7, 9), 0]);
+  it('keeps its authored place on a built floor', async () => {
+    const { scene } = await builtShot('lab-interior', 1001, { props: [prop('crate', [0, 0.12, -2.6])] });
+    const o = scene.children[scene.children.length - 1];
+    expect([...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z].map((x) => x + 0)).toEqual([0, 0.12, -2.6, 0, expect.closeTo(0.7, 9), 0]);
   });
 
   // regression: the tipped chair of ARCHIVE 001 S10 tilted and lifted the group that placeProp then placed. The lift was always lost
@@ -325,9 +320,5 @@ describe('a production with a character in the dunes', () => {
     const far = production(steep);
     const said = locomotionIssues(far).filter((i) => i.severity === 'error' && i.shot === 'S01');
     expect(said.map((i) => i.message).join()).toMatch(/° steep \(a foot stands on 8° at most\)/);
-  });
-
-  it('is refused for a production pinned to legacy locomotion, which draws a character at the height of its point', () => {
-    expect(pinned('archive-001-the-last-signal', () => groundIssues(production('ridge', [], 'archive-001-the-last-signal'))).map((i) => i.message)[0]).toMatch(/stands outside the set's floor/);
   });
 });

@@ -175,7 +175,6 @@ export function measureKeptCyclesFeet(m: {
   if (!raw) return { missing: 'the report of its render has no foot samples' };
   const shotIndex = m.spec.shots.findIndex((s) => s.id === m.shot.id);
   const plans = planShot(m.spec, shotIndex);
-  if (plans.mode !== 'plan') return { missing: 'a production pinned to legacy locomotion has no plan to measure the feet against' };
   return {
     summary: measureCyclesFeet({
       raw,

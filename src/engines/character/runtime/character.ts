@@ -6,13 +6,11 @@
  * (outfits.ts) — all derived from CharacterDef so a character is identical in every shot.
  *
  * Animation is a deterministic function of shot time, layered per frame (docs/FOOT_CONTACT.md):
- *   idle (breath, weight shift) → actions (blended in/out) → walk cycle → seated layer → reach lean → held-prop grip
- *   → look-at → root, pelvis and legs → arm IK to targets (press/operate/reach/point) → face.
+ *   idle (breath, weight shift) → actions (blended in/out) → walk cycle → reach lean → held-prop grip → look-at → root,
+ *   pelvis and legs → arm IK to targets (press/operate/reach/point) → face.
  *
- * Locomotion 2.0.0 (every production not pinned in src/core/locomotion-pin.ts): the contact-space plan built node-side
- * (character/gait, `payload.locomotion.plans`) owns the root, the pelvis and the feet; the walk cycle drives the upper
- * body only and the legs are solved to the plan's ankle targets (legs.ts). Legacy 1.0.0 (pinned productions): the
- * frozen root, facing and walk-cycle layer of legacy-controller.ts with the clip's own legs.
+ * The contact-space locomotion plan built node-side (character/gait, `payload.locomotion.plans`) owns the root, the pelvis
+ * and the feet; the walk cycle drives the upper body only and the legs are solved to the plan's ankle targets (legs.ts).
  */
 import * as THREE from 'three';
 import type { CharacterPlacement } from '../../../core/schema.js';
@@ -23,10 +21,10 @@ import { glowSprite, lightCone, setConeOpacity } from '../../render/runtime/atmo
 import { labelTexture } from '../../render/runtime/textures.js';
 import { buildHand, GRIPS, type HandRig, type HandPose } from './hand.js';
 import { tabletGrip, type TabletGrip } from '../interaction.js';
-import { layArm, solveArm, type ArmChain } from './ik.js';
+import { layArm, type ArmChain } from './ik.js';
 import { SkinnedIdentity, hideProcedural } from './skinned.js';
 import { applyFit, fitTabletGrip, gripProbe, proceduralSurface, skinnedSurface, type HandFit } from './grip-fit.js';
-import { REACH_LEAN, reachLeanFactor, seatedLegs } from '../posture.js';
+import { REACH_LEAN, reachLeanFactor } from '../posture.js';
 import { gazeOver, gazeTurn } from '../gaze.js';
 import { CastStage, type CastReads } from './cast-stage.js';
 import { buildHair, buildHead, type Face } from './body.js';
@@ -34,8 +32,8 @@ import { dress, gear, headgear, shoe, type Tailor } from './outfits.js';
 import * as C from './clips.js';
 import { PROPORTIONS, girth, hipShare } from '../body-geometry.js';
 import { JOINTS, type JointName, type Pose } from './clips.js';
-import { LEGACY_LOCOMOTION_VERSION, LOCOMOTION_VERSION, proceduralGeometry, rootAt, sampleAt, type LegGeometry, type PlanSample, type V3 } from '../gait/index.js';
-import { legacyContact, legacyGait, legacyWeightOf, type LegacyGait } from './legacy-controller.js';
+import { rootAt, sampleAt, type LegGeometry, type PlanSample, type V3 } from '../gait/index.js';
+import { weightOf } from './acting-pelvis.js';
 import { solveLeg, type LegSolve } from './legs.js';
 
 /** Proportions as fractions of height H (docs/VISUAL_BIBLE.md §7): character/body-geometry.ts, shared with the planner. */
@@ -356,7 +354,7 @@ function applyPose(rig: Rig, pose: Pose) {
   if (held?.fit && (held.hand === 'L' ? pose.handL : pose.handR) === held.grip) applyFit(rig.hands[held.hand], held.fit);
 }
 
-/** smootherstep(0, 1, x): the C1 walk weight of the plan controller */
+/** smootherstep(0, 1, x): the C1 weight of the walk cycle */
 function smoother(x: number) {
   const u = clamp(x);
   return u * u * u * (u * (u * 6 - 15) + 10);
@@ -370,7 +368,7 @@ const vOffset = new THREE.Vector3();
 const vHip = new THREE.Vector3();
 
 /**
- * One frame's pose of the plan controller (locomotion 2.0.0): the clip pose for the upper body, the plan's pelvis
+ * One frame's pose: the clip pose for the upper body, the plan's pelvis
  * (hip centre, yaw and list relative to the heading; the clip's pelvis rotation moves to the spine so the upper body
  * keeps its world orientation) and the legs solved to the plan's ankle targets. The root must be set.
  */
@@ -439,7 +437,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
         board,
         pose: () => {
           rig.root.updateMatrixWorld(true);
-          skinned?.apply();
+          skinned?.applyUpper();
         },
         moveBoard: (dz) => {
           if (skinned) skinned.offsetProp(new THREE.Vector3(0, 0, dz));
@@ -472,34 +470,19 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   ctx.targets.set(`${id}.handL`, () => rig.hands.L.root.localToWorld(new THREE.Vector3(0, -0.06 * H, 0.02 * H)));
   ctx.targets.set(`${id}.feet`, () => rig.root.getWorldPosition(new THREE.Vector3()));
   if (rig.held) ctx.targets.set(`${id}.prop`, () => rig.held!.group.getWorldPosition(new THREE.Vector3()));
-  const envId = ctx.envId;
   const actions = [...placement.actions].sort((a, b) => a.start - b.start);
   const targetOf = (ref: unknown): THREE.Vector3 | undefined => (ref === undefined ? undefined : ctx.anchor(ref as never));
-  // locomotion: the contact-space plan 2.0.0 (one plan per character and shot, built node-side by planShot) or, for a
-  // production pinned to legacy 1.0.0 (src/core/locomotion-pin.ts), the frozen legacy controller
+  // the contact-space plan: one per character and shot, built node-side by planShot (character/locomotion-shot.ts)
   const loco = ctx.payload.locomotion;
   if (!loco) throw new Error('payload.locomotion missing (render/host buildPayload builds it)');
-  const plan = loco.mode === 'plan' ? loco.plans[placement.cast] : undefined;
-  if (loco.mode === 'plan' && !plan) throw new Error(`locomotion plan missing for cast "${placement.cast}"`);
-  // legacy seated posture: leg angles from the shared geometry (posture.ts), for this rig's proportions (the plan has
-  // the seat itself: the pelvis on it and a footprint for each foot)
-  const sitAction = plan ? undefined : actions.find((a) => a.clip === 'sit' && a.target !== undefined);
-  const seated = (() => {
-    if (!sitAction) return null;
-    const P = PROPORTIONS;
-    const seat = targetOf(sitAction.target)!.y;
-    const legs = seatedLegs({ hipHeight: (P.pelvis + P.hipY) * H, thigh: P.thigh * H, shin: P.shin * H, ankleHeight: P.ankle * H }, seat, H);
-    return { ...legs, drop: P.pelvis + P.hipY - legs.hipY / H };
-  })();
-  const weightOf = legacyWeightOf;
-  const legacyAt = plan ? null : legacyGait(envId, placement, castDef, actions, targetOf, seed);
-  const footGeometry = plan ? plan.drawers.procedural.foot : proceduralGeometry({ height: H, frame: castDef.frame, build: castDef.build, outfitBase: castDef.outfit.base }).foot;
-  rig.root.userData.locomotion = plan ? LOCOMOTION_VERSION : LEGACY_LOCOMOTION_VERSION;
-  rig.root.userData.footGeometry = footGeometry;
+  const plan = loco.plans[placement.cast];
+  if (!plan) throw new Error(`locomotion plan missing for cast "${placement.cast}"`);
+  rig.root.userData.locomotion = loco.version;
+  rig.root.userData.footGeometry = plan.drawers.procedural.foot;
   // the identity model's foot (what the foot-contact sampling measures on it, with userData.skinned)
-  if (skinned) rig.root.userData.identityFoot = plan ? plan.drawers.identity.foot : footGeometry;
+  if (skinned) rig.root.userData.identityFoot = plan.drawers.identity.foot;
   // the plan rolls the foot it was given: with any other foot than the model's own, the drawn boot hovers and slides
-  if (skinned && plan && plan.drawers.identity.foot.source !== 'measured')
+  if (skinned && plan.drawers.identity.foot.source !== 'measured')
     throw new Error(
       `${id}: the locomotion plan has no measured foot of the identity model that draws it (${plan.drawers.identity.foot.source}); measure the identity again (npm run fae -- characters measure)`,
     );
@@ -507,13 +490,13 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
   // the shoulder over which each action looks behind (gaze.ts): from the plan and the target as the set was built, so it is
   // the same at any time of the shot
   const lookOver = new Map<CharacterPlacement['actions'][number], 1 | -1>();
-  for (const a of plan ? actions : []) {
+  for (const a of actions) {
     if (a.target === undefined) continue;
     const other = typeof a.target === 'string' && a.target.startsWith('@') ? loco.plans[a.target.slice(1).split('.')[0]] : undefined;
     const fixed = other ? undefined : targetOf(a.target)!;
     lookOver.set(
       a,
-      gazeOver(plan!, a, (t) => {
+      gazeOver(plan, a, (t) => {
         if (fixed) return [fixed.x, fixed.z];
         const at = rootAt(other!, t).position;
         return [at[0], at[2]];
@@ -521,33 +504,10 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     );
   }
 
-  /** Pose the character at t. `reads`: its targets on other characters (plan mode, cast-stage.ts). */
+  /** Pose the character at t. `reads`: its targets on other characters (cast-stage.ts). */
   const poseAt = (t: number, reads: CastReads) => {
-    // the gait of this frame: root, heading, the walk cycle of the upper body (plan) or of the whole body (legacy)
-    let rootPos: V3;
-    let heading: number;
-    let walk: { pose: C.Pose; phase: number } | null = null;
-    let stepping = 0;
-    let sample: PlanSample | null = null;
-    let legacy: LegacyGait | null = null;
-    if (plan) {
-      sample = sampleAt(plan, t, 'procedural');
-      rootPos = sample.root;
-      heading = sample.heading;
-      if (sample.speed > 0) {
-        // C1 walk weight (the legacy clamp(speed / 0.5) has a kink): the clip drives the upper body only
-        stepping = smoother(sample.speed / 0.5);
-        const walking = C.planWalkClip(sample.cyclePhase, sample.speed, t, seed);
-        walk = { pose: sample.pace ? C.blendPose(walking, C.runClip(sample.cyclePhase, t, seed), sample.pace) : walking, phase: sample.cyclePhase };
-      }
-    } else {
-      legacy = legacyAt!(t);
-      rootPos = legacy.loco.position;
-      heading = legacy.heading;
-      walk = legacy.walk;
-      stepping = legacy.stepping;
-    }
-
+    const sample = sampleAt(plan, t, 'procedural');
+    const { root: rootPos, heading } = sample;
     let pose = C.idleClip(t, seed, 1);
     // what the head turns to, in the order the actions start
     const looks: Array<{ at: THREE.Vector3; w: number; over: 1 | -1 }> = [];
@@ -557,12 +517,8 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     // frame's rig (the M5 rule: the controller is a pure function of t; tests/character-purity.test.ts)
     const late: Array<() => void> = [];
     let lean = 0;
-    // feet that a clip deliberately takes off their plant (0..1 per foot): the kneeling leg, a squat on the toes
-    // (legacy published contact only; the plan schedules every foot)
-    const freed = { L: 0, R: 0 };
-    // how far the character sits: the plan's weight, which fades while it sits down and gets up; legacy: a state, fully
-    // seated inside [start, end)
-    const sitW = sample ? (sample.seat ?? 0) : seated && t >= sitAction!.start && (sitAction!.end === undefined || t < sitAction!.end) ? 1 : 0;
+    // how far the character sits: the plan's weight, which fades while it sits down and gets up
+    const sitW = sample.seat ?? 0;
 
     for (const a of actions) {
       const w = weightOf(a, t);
@@ -644,17 +600,12 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
           break;
         case 'crouch-inspect':
           pose = C.blendPose(pose, C.crouchClip(t), w);
-          freed.L = Math.max(freed.L, w);
-          freed.R = Math.max(freed.R, w);
           want(target);
           break;
         case 'kneel':
-          // a lunge: the left foot steps forward and the right knee goes down. Legacy: both feet leave their plants
-          // (the clip slides them there, it has no lifted step — docs/FOOT_CONTACT.md); the plan keeps the feet on
-          // their footprints and the legs follow the plan pelvis (which carries the clip's drop)
+          // a lunge: the left foot steps forward and the right knee goes down; the plan steps the feet, and the legs
+          // follow its pelvis (which carries the clip's drop)
           pose = C.blendPose(pose, C.kneelClip(t), w);
-          freed.L = Math.max(freed.L, w);
-          freed.R = Math.max(freed.R, w);
           want(target);
           break;
         case 'examine':
@@ -706,15 +657,17 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       if (target && IK_CLIPS.has(a.clip)) {
         // lean in when the target is beyond comfortable reach
         // (from where the plan has the hips when it seats them behind the root)
-        const [hx, hz] = sample ? [sample.pelvis.offset[0] * sitW, sample.pelvis.offset[2] * sitW] : [0, 0];
+        const [hx, hz] = [sample.pelvis.offset[0] * sitW, sample.pelvis.offset[2] * sitW];
         const d = Math.hypot(target.x - rootPos[0] - hx, target.z - rootPos[2] - hz);
         lean = Math.max(lean, w * reachLeanFactor(d, H) * REACH_LEAN.max); // posture.ts: shared with Blender and staging
       }
     }
-    // locomotion: the walk cycle (legacy: walking, or stepping while turning in place; plan: the upper body only)
-    if (walk) pose = C.blendPose(pose, walk.pose, stepping);
-    if (seated) pose = C.seatedLayer(pose, seated, sitW);
-    else if (sitW) {
+    // the walk cycle of the upper body, by a C1 weight
+    if (sample.speed > 0) {
+      const walk = C.walkClip(sample.cyclePhase, sample.speed, t, seed);
+      pose = C.blendPose(pose, sample.pace ? C.blendPose(walk, C.runClip(sample.cyclePhase, t, seed), sample.pace) : walk, smoother(sample.speed / 0.5));
+    }
+    if (sitW) {
       // the seat holds the pelvis level: a clip's pelvis rotation (the idle's weight shift from foot to foot) belongs to
       // a body on its feet, and applyPlanPose would put it into the spine
       pose = C.clonePose(pose);
@@ -722,10 +675,7 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
       pose.r.pelvis = [px * (1 - sitW), py * (1 - sitW), pz * (1 - sitW)];
     }
     // (sitting down and getting up, the trunk leans over the feet)
-    lean += sample?.lean ?? 0;
-    // where the feet are expected on the floor (published for the foot-contact measurement): the plan's schedule, or
-    // the legacy clip phase
-    rig.root.userData.contact = sample ? { L: sample.feet.L.phase !== 'swing', R: sample.feet.R.phase !== 'swing' } : legacyContact(legacy!, freed);
+    lean += sample.lean ?? 0;
     if (lean > 0) {
       // seated, the lean comes from the spine alone (the thighs rest on the seat)
       pose.r.spine[0] += lean * (0.6 + 0.35 * sitW);
@@ -739,9 +689,9 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     if (held) {
       const most = (clips: string[]) => Math.max(0, ...actions.filter((a) => clips.includes(a.clip)).map((a) => weightOf(a, t)));
       const [body, hands] = [most(['recoil', 'shield-eyes', 'listen', 'point', 'press', 'operate']), most(['examine', 'write'])];
-      // how much of the arm is the prop's: the clip takes it over, and gives it back, by its weight (legacy 1.0.0: at once,
-      // which moved the hand by up to 0.63 m in one frame)
-      const carry = plan ? (1 - body) * (1 - hands) : body <= 0.5 && hands <= 0.01 ? 1 : 0;
+      // how much of the arm is the prop's: the clip takes it over, and gives it back, by its weight (at once, the hand moved
+      // by up to 0.63 m in one frame)
+      const carry = (1 - body) * (1 - hands);
       if (held.hand === 'R') pose.handR = held.grip;
       else pose.handL = held.grip;
       const lay = (joints: Partial<Record<JointName, V3>>) => {
@@ -765,13 +715,11 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
         }
       }
     }
-    // one frame's full pose: root, joints and (plan) the pelvis and legs of the plan
+    // one frame's full pose: root, joints, and the pelvis and legs of the plan
     const pose3 = (p: C.Pose) => {
       rig.root.position.set(rootPos[0], rootPos[1], rootPos[2]);
       rig.root.rotation.y = heading;
-      if (sample) return applyPlanPose(rig, p, sample, plan!.drawers.procedural.leg);
-      applyPose(rig, p);
-      return null;
+      return applyPlanPose(rig, p, sample, plan.drawers.procedural.leg);
     };
     // pose probe for the late world reads: this frame's root and pose, before the look-at layer
     if (late.length) {
@@ -793,29 +741,19 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
         pose.r.neck[0] -= pitch * 0.25 * w;
       };
       const pitchTo = (d: { up: number; away: number }) => clamp(Math.atan2(d.up, d.away), -0.9, 0.7);
-      if (plan) {
-        // of targets whose actions overlap, the later one takes the head over by its weight, as in Cycles (render_contract.py
-        // intent); a target behind is looked at over one shoulder
-        let [yaw, pitch, held] = [0, 0, 0];
-        for (const l of looks) {
-          const d = from(l.at);
-          yaw += (gazeTurn(d.yaw, l.over, LOOK_YAW, d.away) - yaw) * l.w;
-          pitch += (pitchTo(d) - pitch) * l.w;
-          held += (1 - held) * l.w;
-        }
-        turnHead(yaw / held, pitch / held, held);
-      } else {
-        // legacy 1.0.0 (frozen): the last target, by the largest weight
-        const d = from(looks[looks.length - 1].at);
-        let yaw = d.yaw;
-        while (yaw > Math.PI) yaw -= Math.PI * 2;
-        while (yaw < -Math.PI) yaw += Math.PI * 2;
-        turnHead(clamp(yaw, -LOOK_YAW, LOOK_YAW), pitchTo(d), Math.max(...looks.map((l) => l.w)));
+      // of targets whose actions overlap, the later one takes the head over by its weight, as in Cycles (render_contract.py
+      // intent); a target behind is looked at over one shoulder
+      let [yaw, pitch, turned] = [0, 0, 0];
+      for (const l of looks) {
+        const d = from(l.at);
+        yaw += (gazeTurn(d.yaw, l.over, LOOK_YAW, d.away) - yaw) * l.w;
+        pitch += (pitchTo(d) - pitch) * l.w;
+        turned += (1 - turned) * l.w;
       }
+      turnHead(yaw / turned, pitch / turned, turned);
     }
-    const legs = pose3(pose);
-    rig.root.userData.legs = legs;
-    rig.root.userData.footPlan = sample ? sample.feet : null;
+    rig.root.userData.legs = pose3(pose);
+    rig.root.userData.footPlan = sample.feet;
     // arm IK post-pass (wrist targets derived from fingertip targets)
     if (ik.length) {
       rig.root.updateMatrixWorld(true);
@@ -827,16 +765,15 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
           const dir = r.point.clone().sub(sh).normalize();
           wrist = r.point.clone().addScaledVector(dir, -rig.hands[r.side].reach * 0.92);
         }
-        (plan ? layArm : solveArm)(chain, wrist, clamp(r.w));
+        layArm(chain, wrist, clamp(r.w));
       }
     }
     const ikReq = ik.map((r) => ({ side: r.side, point: r.point, w: clamp(r.w), reachTip: r.reachTip }));
     if (skinned) {
-      const idSample = plan ? sampleAt(plan, t, 'identity') : null;
-      if (plan && idSample) skinned.apply(ikReq, idSample, plan.drawers.identity);
-      else skinned.applyLegacy(ikReq);
+      const idSample = sampleAt(plan, t, 'identity');
+      skinned.apply(ikReq, idSample, plan.drawers.identity);
       // what the foot-contact sampling reads from the drawn (identity) body (render/runtime/feet.ts)
-      rig.root.userData.identityPlan = idSample ? idSample.feet : null;
+      rig.root.userData.identityPlan = idSample.feet;
       rig.root.userData.identityLegs = skinned.legs;
     }
     // face: expression + blinks (deterministic, ~every 3–5 s)
@@ -852,21 +789,18 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
     }
     if (held?.screen) held.screen.emissiveIntensity = 0.9 * ctx.controls.get(`${id}.screen`, 1);
   };
-  if (!plan)
-    ctx.onUpdate((t) => poseAt(t, new Map())); // (legacy: a target on another character is read as it stands)
-  else
-    CastStage.of(ctx).add({
-      cast: id,
-      refs: (t) => actions.filter((a) => typeof a.target === 'string' && a.target.startsWith('@') && weightOf(a, t) > 0).map((a) => a.target as string),
-      pose: poseAt,
-      standing: (ref, t) => {
-        const s = sampleAt(plan, t, 'procedural');
-        rig.root.position.set(...s.root);
-        rig.root.rotation.y = s.heading;
-        applyPlanPose(rig, C.restPose(), s, plan.drawers.procedural.leg);
-        return ctx.anchor(ref);
-      },
-    });
+  CastStage.of(ctx).add({
+    cast: id,
+    refs: (t) => actions.filter((a) => typeof a.target === 'string' && a.target.startsWith('@') && weightOf(a, t) > 0).map((a) => a.target as string),
+    pose: poseAt,
+    standing: (ref, t) => {
+      const s = sampleAt(plan, t, 'procedural');
+      rig.root.position.set(...s.root);
+      rig.root.rotation.y = s.heading;
+      applyPlanPose(rig, C.restPose(), s, plan.drawers.procedural.leg);
+      return ctx.anchor(ref);
+    },
+  });
   return rig;
 }
 

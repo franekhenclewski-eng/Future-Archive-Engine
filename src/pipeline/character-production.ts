@@ -30,7 +30,6 @@ import { paths } from '../core/paths.js';
 import type { GateRecord } from '../core/generation/artifact.js';
 import { Logger } from '../core/logger.js';
 import { PROTECTED_PRODUCTIONS } from '../core/delivery.js';
-import { locomotionLabel, locomotionModeFor } from '../core/locomotion-pin.js';
 import { cinematicIdentitiesEnabled, cyclesEnabled, loadRenderConfig, type RenderBackendName } from '../core/config.js';
 import {
   PRODUCTION_RENDERERS_DRAW_APPEARANCE,
@@ -271,12 +270,11 @@ interface Facts {
 
 /**
  * Why the feet of a drawn cinematic body cannot stand on the locomotion plan: the plan's foot is not measured on the build
- * that is drawn (character measurements.ts), so the boot would hover and slide. Undefined when it is, and in a production
- * pinned to legacy locomotion, which has no plan.
+ * that is drawn (character measurements.ts), so the boot would hover and slide. Undefined when it is.
  */
-function footRefusal(spec: ProductionSpec, m: CastMember, drawn: CharacterDef, shots: readonly string[]): CharacterRefusal | undefined {
+function footRefusal(m: CastMember, drawn: CharacterDef, shots: readonly string[]): CharacterRefusal | undefined {
   const source = cinematicFootSource(drawn);
-  if (!shots.length || !source || source === 'measured' || locomotionModeFor(spec.id) !== 'plan') return undefined;
+  if (!shots.length || !source || source === 'measured') return undefined;
   const of = m.body ? `the generated body ${m.body}` : `"${drawn.id}"`;
   const why = source === 'estimated' ? 'was measured on another build of it than the one that is drawn' : 'was never measured';
   return refusal(m.id, m.body ? 'cast[].body' : 'cast[].character', `the foot of ${of} ${why} (drawn from its cinematic body in ${shots.join(', ')})`);
@@ -417,7 +415,7 @@ function contractsOf(spec: ProductionSpec, run: Run, facts: Facts): { contracts:
     const usesModel = (shot: string) => run.backendOf(shot).backend === 'threejs' && !!facts.models[m.id];
     // an inspection does not know whether Blender can build a missing model (Three.js then draws the procedural figure)
     const fromBuild = members.filter((s) => run.backendOf(s.id).backend === 'cycles' || (usesModel(s.id) && (facts.mode === 'prepare' || identityAssetReady(model!)))).map((s) => s.id);
-    const foot = !m.body || facts.bodiesReady ? footRefusal(spec, m, drawn, fromBuild) : undefined;
+    const foot = !m.body || facts.bodiesReady ? footRefusal(m, drawn, fromBuild) : undefined;
     if (foot) issues.push(foot);
     const threejsShots = members.filter((s) => run.backendOf(s.id).backend === 'threejs').map((s) => s.id);
     const substitutions: Substitution[] = [];
@@ -468,7 +466,6 @@ function contractsOf(spec: ProductionSpec, run: Run, facts: Facts): { contracts:
       drawAppearance: PRODUCTION_RENDERERS_DRAW_APPEARANCE,
       held,
       interactions,
-      footContact: locomotionLabel(spec.id),
       upstream: { animation: upstreamOf('motion'), deformation: upstreamOf('deformation'), hair: upstreamOf('character-detail'), collision: upstreamOf('physics') },
       renderers: {
         threejs: {

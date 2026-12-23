@@ -131,7 +131,7 @@ describe('the drawn boots of the procedural rig', () => {
     const looks = meshes.map((m) => ({ m, material: m.material as THREE.Material, geometry: m.geometry }));
     const material = (change: Partial<THREE.MeshStandardMaterial>) => () => looks.forEach((l) => (l.m.material = Object.assign(l.material.clone(), change)));
     const measured = (layers?: THREE.Layers) => {
-      const { L, R } = footSamplesOf(shot.rigs, 0, 1, {}, layers)[0].feet;
+      const { L, R } = footSamplesOf(shot.rigs, 0, 1, layers)[0].feet;
       return [L, R].map((f) => Object.values(f.regionMin).filter(Boolean).length + Object.values(f.sole!).filter((g) => g.length).length + (f.meshMin && f.edges ? 1 : 0));
     };
     expect(measured()).toEqual([7, 7]);

@@ -42,8 +42,8 @@ export interface RuntimeShot {
   post?: 'full' | 'raw' | 'shadow-plate' | 'matte' | 'ungraded';
   /** look components of the shot (spec `look`, src/core/look); absent = the production look, unchanged */
   look?: ResolvedLook;
-  /** locomotion of the shot (render/host buildPayload → character/locomotion-shot.ts planShot): the contact-space
-   *  plan 2.0.0 of every character, or legacy 1.0.0 (no plans) for a production pinned in src/core/locomotion-pin.ts */
+  /** locomotion of the shot (render/host buildPayload → character/locomotion-shot.ts planShot): the contact-space plan
+   *  of every character */
   locomotion: RuntimeLocomotion;
   /** parity lighting experiments only (src/cli/parity.ts --lighting); never set by a production render */
   experiment?: LightingExperiment;
@@ -51,8 +51,7 @@ export interface RuntimeShot {
 
 /** The locomotion part of the payload (plans by cast id; plain JSON, `sampleAt` reads them in the browser). */
 export interface RuntimeLocomotion {
-  version: '2.0.0' | '1.0.0';
-  mode: 'plan' | 'legacy';
+  version: string;
   plans: Record<string, CharacterPlan>;
 }
 
@@ -137,15 +136,6 @@ export class BuildContext {
     this.materials = new MaterialLibrary(payload.seed, payload.quality.textureSize, renderer);
   }
 
-  /**
-   * The sets as they were drawn for the productions pinned to legacy locomotion (src/core/locomotion-pin.ts), pixel for
-   * pixel: paint and the corridor's grating raised a few millimetres above the floor. Everything else has them flush
-   * with it, which is what the floor table says (library/floors.ts). Goes with the pin.
-   */
-  get pinnedSet(): boolean {
-    return this.payload.locomotion?.mode === 'legacy';
-  }
-
   get shot() {
     return this.payload.shot;
   }
@@ -165,7 +155,7 @@ export class BuildContext {
   placeProp(obj: THREE.Object3D, p: PropPlacement): void {
     const at = this.anchor(p.at);
     // (a prop at an `@` target stands on something: it is there already)
-    const seed = this.pinnedSet || (typeof p.at === 'string' && p.at.startsWith('@')) ? undefined : this.payload.seed;
+    const seed = typeof p.at === 'string' && p.at.startsWith('@') ? undefined : this.payload.seed;
     const rest = restingPlace(this.envId, at.toArray(), seed);
     obj.position.set(...rest.at);
     obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...alongSlope([0, 1, 0], rest.slope)));
@@ -207,10 +197,10 @@ export class BuildContext {
 
   /**
    * The `n` of a set's equal lamps that carry the shadow maps: those that light the ground the characters stand and walk on
-   * most, so that their feet have a shadow to stand on. The first ones in a shot without characters, and in a pinned set.
+   * most, so that their feet have a shadow to stand on. The first ones in a shot without characters.
    */
   shadowCasters(lamps: readonly THREE.SpotLight[], n: number): THREE.SpotLight[] {
-    const points = this.pinnedSet ? [] : this.action;
+    const points = this.action;
     if (!points.length) return lamps.slice(0, n);
     const lit = (l: THREE.SpotLight) => {
       const axis = l.target.position.clone().sub(l.position).normalize();

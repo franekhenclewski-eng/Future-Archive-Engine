@@ -81,14 +81,14 @@ export const DEFAULT_OPTIONS: Record<DefaultOptionId, DefaultOption> = {
   },
   B: {
     id: 'B',
-    // 1.0.0 wrote animation.contact = 3 (foot contact model 3), which every production but the pinned ones now ignores
+    // 1.0.0 wrote animation.contact = 3 (foot contact model 3), which the schema refuses since that field was removed
     version: '2.0.0',
     previous: ['1.0.0'],
     title: 'Feet planted by locomotion 2.0.0',
-    effect: 'no value is written: the locomotion plan holds the feet of every production that is not pinned to legacy (docs/FOOT_CONTACT.md), and QC checks them (foot-contact)',
+    effect: 'no value is written: the locomotion plan holds the feet of every production (docs/FOOT_CONTACT.md), and QC checks them (foot-contact)',
     source: 'PART4_DECISIONS.md §B; ADR-050 (docs/production/adr/ADR-050-locomotion-plan.md)',
     apply() {
-      return { changes: [], skipped: 'rule only: locomotion 2.0.0 plants the feet, animation.contact is not used' };
+      return { changes: [], skipped: 'rule only: locomotion 2.0.0 plants the feet' };
     },
   },
   C: {

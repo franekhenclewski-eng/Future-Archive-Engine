@@ -14,11 +14,8 @@
  * HIP_ABOVE_SEAT·H above the seat, the standing hip→shoulder span on top), over the seat, while its sit lasts, and every
  * seat is checked: legs that cannot reach the floor (seatedLegs) and a seat height that differs from the seat prop
  * under it. Whether there is room and time to sit down and get up is the locomotion plan's finding (story/locomotion.ts).
- * A production pinned to legacy locomotion draws one seated posture and cuts to it: a second sit, a sit that starts or ends
- * inside the shot, a sit in a walk shot and a seat away from `at` are reported there.
  */
 import type { ProductionSpec } from '../core/schema.js';
-import { LEGACY_LOCOMOTION_PRODUCTIONS, locomotionModeFor } from '../core/locomotion-pin.js';
 import { resolveAnchor, props as propCatalog } from '../engines/render/index.js';
 import { characters, HIP_ABOVE_SEAT, leanedShoulderOffset, legChainFor, reachLean, seatedLegs, seatedShoulder, TORSO_PITCH_PER_LEAN, type CharacterDef } from '../engines/character/index.js';
 import { MEASUREMENTS_FILE, referenceMeasurements } from './reference-measurements.js';
@@ -53,18 +50,15 @@ export interface ReachIssue {
   message: string;
 }
 
-/** `pins`: the productions pinned to legacy locomotion (default: LEGACY_LOCOMOTION_PRODUCTIONS). */
-export function reachIssues(spec: ProductionSpec, pins: readonly string[] = LEGACY_LOCOMOTION_PRODUCTIONS): ReachIssue[] {
+export function reachIssues(spec: ProductionSpec): ReachIssue[] {
   const out: ReachIssue[] = [];
-  const legacy = locomotionModeFor(spec.id, pins) === 'legacy';
   for (const shot of spec.shots) {
     const env = shot.environment.template;
     for (const c of shot.characters) {
       const warn = (message: string) => out.push({ severity: 'warning', shot: shot.id, message });
       const sits = c.actions.filter((a) => a.clip === 'sit');
       const walking = c.actions.some((a) => a.clip === 'walk');
-      if (legacy && sits.length && walking) warn(`${c.cast}: sit and walk in the same shot — sitting down / standing up are not animated; split the shot`);
-      if (walking && (legacy || !sits.length)) continue; // position at the action time depends on the walk
+      if (walking && !sits.length) continue; // position at the action time depends on the walk
       const def = characters[spec.cast.find((m) => m.id === c.cast)?.character ?? ''];
       if (!def) continue;
       let at: number[];
@@ -79,7 +73,6 @@ export function reachIssues(spec: ProductionSpec, pins: readonly string[] = LEGA
       const body = measuredBody(def) ?? BODY;
       const m = referenceMeasurements(def);
       const standing = { x: at[0], z: at[2], shoulderY: at[1] + body.shoulderHeight * h, hipY: at[1] + legChain(def).hipHeight };
-      if (legacy && sits.length > 1) warn(`${c.cast}: ${sits.length} sit actions — one seated posture per shot is drawn (the first)`);
       // (a walk ends in front of the seat: its last point is on the seat's floor)
       const last = c.actions
         .filter((a) => a.path?.length)
@@ -94,7 +87,7 @@ export function reachIssues(spec: ProductionSpec, pins: readonly string[] = LEGA
         }
       }
       const seats: Array<typeof standing & { from: number; to: number }> = [];
-      for (const sit of legacy ? sits.slice(0, 1) : sits) {
+      for (const sit of sits) {
         if (sit.target === undefined) {
           warn(`${c.cast}: sit without a target — the target is the seat point (its height is the sitting surface)`);
           continue;
@@ -108,12 +101,6 @@ export function reachIssues(spec: ProductionSpec, pins: readonly string[] = LEGA
         const legs = legChain(def);
         const fit = seatedLegs(legs, seat[1] - floorY, h);
         if (fit.problem) warn(`${c.cast} (${h} m): ${fit.problem}`);
-        const off = Math.hypot(seat[0] - at[0], seat[2] - at[2]);
-        if (legacy && off > 0.05) warn(`${c.cast}: the sit target is ${off.toFixed(2)} m from \`at\` — \`at\` is the floor point under the seat`);
-        if (legacy && (sit.start > 0.01 || (sit.end !== undefined && sit.end < shot.duration - 0.01)))
-          warn(
-            `${c.cast}: the sit runs ${sit.start}–${sit.end ?? shot.duration} s of a ${shot.duration} s shot — sitting down and standing up are not animated (the pose cuts); seat the character for the whole shot`,
-          );
         // the seat prop under the sit target, if any: its sitting surface must match the target height
         for (const p of shot.props) {
           const surface = propCatalog[p.asset]?.seatHeight;
@@ -129,12 +116,12 @@ export function reachIssues(spec: ProductionSpec, pins: readonly string[] = LEGA
           if (Math.abs(want - seat[1]) > 0.02) warn(`${c.cast}: sit target height ${seat[1].toFixed(2)} m, but the ${p.asset} "${p.id}" seat is at ${want.toFixed(2)} m — use ${want.toFixed(2)}`);
         }
         seats.push({
-          x: legacy ? at[0] : seat[0],
-          z: legacy ? at[2] : seat[2],
+          x: seat[0],
+          z: seat[2],
           shoulderY: seatedShoulder(m ? m.shoulderHeight : body.shoulderHeight * h, legs.hipHeight, seat[1], h).y,
           hipY: seat[1] + HIP_ABOVE_SEAT * h,
-          from: legacy ? 0 : sit.start,
-          to: legacy ? Infinity : (sit.end ?? Infinity),
+          from: sit.start,
+          to: sit.end ?? Infinity,
         });
       }
       if (walking) continue; // where it stands and faces at the action time depends on the walk

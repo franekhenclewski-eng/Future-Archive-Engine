@@ -14,9 +14,7 @@
  * The heights are those the pictures show, because the foot-contact limits are millimetres (docs/FOOT_CONTACT.md): the
  * values are the builders' own (cited per set), and tests/floor-parity.test.ts casts rays on every built set and
  * compares. A builder that changes a raised surface changes it here. Paint, a road and a grating in its opening are flush
- * with the floor (runtime/geometry.ts levelFloor), so they are no levels. Only the productions pinned to legacy
- * locomotion are drawn with paint 2 to 15 mm and the grating 31 mm above the floor, as their films were
- * (BuildContext.pinnedSet); none of them has a character on it.
+ * with the floor (runtime/geometry.ts levelFloor), so they are no levels.
  *
  *   objects  what stands on the floor and leaves a shoe no room: the outline of its foot (floor to 8 cm), a stool with the
  *            whole of its star, a module on stilts with every stilt. The validator warns of a foot in one
@@ -341,8 +339,6 @@ export interface FloorHere {
   surface: string;
   /** heights accepted here: [y, y] on a level and on a tread */
   range: [number, number] | null;
-  /** on a tread: from the foot of its flight to the top (a walk of legacy locomotion climbs them in a straight line) */
-  flight?: [number, number];
   /** on a tread: the middle of its width, its width (m) and the line its steps go along, up or down (rad, 0 = along z) */
   steps?: { at: [number, number]; width: number; heading: number };
   /** open ground only (`SetFloor.ground`): its rise per metre toward +x and toward +z; [0, 0] where it is level */
@@ -367,16 +363,14 @@ export function floorAt(envId: string, x: number, z: number, seed?: number): Flo
   let y = 0;
   let surface = 'floor';
   for (const l of f.levels ?? []) if (l.y >= y && inShape(l.shape, x, z)) ((y = l.y), (surface = l.name));
-  let flight: [number, number] | undefined;
   let steps: FloorHere['steps'];
   for (const { name, treads } of f.stairs ?? [])
     treads.forEach((tread, i) => {
       if (tread.y < y || !inShape(tread.shape, x, z)) return;
       ((y = tread.y), (surface = `${name}, tread ${i + 1}`));
-      flight = [treads[0].y - (treads.length > 1 ? treads[1].y - treads[0].y : treads[0].y), treads[treads.length - 1].y];
       steps = acrossOf(tread.shape);
     });
-  return { y, surface, range: [y, y], ...(flight ? { flight } : {}), ...(steps ? { steps } : {}) };
+  return { y, surface, range: [y, y], ...(steps ? { steps } : {}) };
 }
 
 /**

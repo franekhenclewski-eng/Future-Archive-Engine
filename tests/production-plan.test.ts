@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { parseProductionSpec, type ProductionSpec } from '../src/core/schema.js';
 import { buildTimeline } from '../src/core/timeline.js';
 import { loadRenderConfig } from '../src/core/config.js';
@@ -34,7 +34,6 @@ import {
   plannedValues,
   productionPlan,
 } from '../src/pipeline/production-plan.js';
-import { pinned } from './helpers/pinned.js';
 
 const REPO = path.join(import.meta.dirname, '..');
 type Raw = Record<string, any>;
@@ -209,14 +208,23 @@ describe('scene keys', () => {
     expect(k['lab-interior#1']).toBe(base['lab-interior#1']);
   });
 
-  it('a scene key follows the locomotion that draws the feet, not the ignored contact model', () => {
+  it('a scene key follows the locomotion that draws the feet', async () => {
     const raw = read(TEMPORAL);
-    const keys = (r: Raw) => plan(r).scenes.map((s) => s.sceneKey);
-    expect(keys({ ...structuredClone(raw), animation: { contact: 3 } })).toEqual(keys(raw));
-    const archive = read('projects/archive-001-the-last-signal/project.json');
-    const legacy = pinned(archive.id, () => keys(archive));
-    const plan2 = keys(archive);
-    legacy.forEach((k, i) => expect(plan2[i]).not.toBe(k));
+    const keys = plan(raw).scenes.map((s) => s.sceneKey);
+    vi.resetModules();
+    vi.doMock('../src/engines/character/index.js', async (original) => ({
+      ...(await original<typeof import('../src/engines/character/index.js')>()),
+      LOCOMOTION_VERSION: '9.0.0',
+    }));
+    try {
+      const other = await import('../src/pipeline/production-plan.js');
+      const next = other.deriveScenes(spec(raw)).map((s) => s.sceneKey);
+      expect(next).toHaveLength(keys.length);
+      next.forEach((k, i) => expect(k).not.toBe(keys[i]));
+    } finally {
+      vi.doUnmock('../src/engines/character/index.js');
+      vi.resetModules();
+    }
   });
 
   it('a scene key does not depend on the output folder (where a generated body file lies)', () => {
@@ -364,16 +372,13 @@ describe('every number from its single source', () => {
 });
 
 describe('locomotion', () => {
-  it('names the locomotion that moves the characters: the plan, or legacy for a pinned production; animation.contact does not change it', () => {
+  it('names the locomotion that moves the characters', () => {
     const raw = read(TEMPORAL);
     const animation = plan(raw).shots[0].animation.value;
     expect(animation.locomotion).toMatchObject({ value: 'locomotion 2.0.0 (plan)', source: 'derived' });
     expect(Object.keys(animation)).not.toContain('contact');
-    raw.animation = { contact: 3 };
-    expect(plan(raw).shots[0].animation.value.locomotion.value).toBe('locomotion 2.0.0 (plan)');
     const archive = read(ARCHIVE_001);
     for (const s of plan(archive).shots) expect(s.animation.value.locomotion.value).toBe('locomotion 2.0.0 (plan)');
-    for (const s of pinned(archive.id, () => plan(archive)).shots) expect(s.animation.value.locomotion.value).toBe('legacy 1.0.0 (pinned)');
   });
 });
 

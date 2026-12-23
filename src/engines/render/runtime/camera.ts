@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import type { CameraSpec, PointRef } from '../../../core/schema.js';
 import type { BuildContext } from './context.js';
 import { ease, fbm1 } from '../../../core/math.js';
-import { evaluateLocomotion } from '../../character/locomotion.js';
 import { rootAt } from '../../character/gait/plan.js';
 
 // optics shared with the story engine's framing (src/core/framing.ts)
@@ -27,14 +26,10 @@ export function createCameraRig(ctx: BuildContext, spec: CameraSpec, aspect: num
   const tmpTarget = new THREE.Vector3();
 
   const subjectAt = (castId: string, t: number) => {
-    const placement = ctx.shot.characters.find((c) => c.cast === castId);
-    if (!placement) throw new Error(`Camera subject "${castId}" is not in the shot`);
-    // the root the controller draws: the locomotion plan (2.0.0), or the legacy root path (1.0.0)
-    const plan = ctx.payload.locomotion?.mode === 'plan' ? ctx.payload.locomotion.plans[castId] : undefined;
-    if (plan) return new THREE.Vector3(...rootAt(plan, Math.max(0, t)).position);
-    const gait = ctx.payload.cast[castId]?.gait ?? 1;
-    const s = evaluateLocomotion(ctx.envId, placement, Math.max(0, t), gait);
-    return new THREE.Vector3(...s.position);
+    // the root the controller draws
+    const plan = ctx.payload.locomotion.plans[castId];
+    if (!plan) throw new Error(`Camera subject "${castId}" is not in the shot`);
+    return new THREE.Vector3(...rootAt(plan, Math.max(0, t)).position);
   };
 
   const base = (t: number): { pos: THREE.Vector3; target: THREE.Vector3 } => {

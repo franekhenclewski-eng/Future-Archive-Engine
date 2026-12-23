@@ -10,25 +10,24 @@
  *   are chosen on the undeformed foot, once per rig. "Drawn" is what the renderer puts into the picture (`inPicture`). A
  *   region that is not drawn is null and its sole group empty: nothing stands in for it, and the metrics report the foot
  *   as not measured.
- * - Plan fields (phase, active points, planned positions): the plan sample of the frame (locomotion 2.0.0), or the
- *   legacy published contact (1.0.0: a planted foot is flat on heel and ball; no leg IK, so no target and no miss).
+ * - Plan fields (phase, active points, planned positions): the plan sample of the frame, as the controller drew it. A
+ *   character that was drawn without a plan has none: no active point, no target, and the metrics report it.
  */
 import * as THREE from 'three';
 import { chooseVertices, RIGID, type ChosenVertices, type RestVertex } from '../../character/gait/sole.js';
-import type { ContactPoint, FootGeometry, FootPose, Side, V3 } from '../../character/gait/types.js';
+import type { FootGeometry, FootPose, Side, V3 } from '../../character/gait/types.js';
 import type { FootContactSample, FootSampleSide } from '../../character/contact-metrics.js';
 
 /** What the controller publishes on the rig root (runtime/character.ts). */
 interface Published {
   cast: string;
-  locomotion: '2.0.0' | '1.0.0';
+  locomotion: string;
   footGeometry: FootGeometry;
   identityFoot?: FootGeometry;
   footPlan: Record<Side, FootPose> | null;
   identityPlan?: Record<Side, FootPose> | null;
   legs: Record<Side, { target: THREE.Vector3; achieved: THREE.Vector3; miss: number }> | null;
   identityLegs?: Record<Side, { target: THREE.Vector3; achieved: THREE.Vector3; miss: number }> | null;
-  contact: Record<Side, boolean>;
 }
 
 interface RigLike {
@@ -158,10 +157,9 @@ function pointsOf(ankle: THREE.Vector3, sole: THREE.Quaternion, toeQ: THREE.Quat
   return { heel: onFoot(g.heelPivot[0], g.heelPivot[1]), ball: onToe(g.ball[0], g.ball[1]), tip: onToe(g.tip[0], g.tip[1]), mtp };
 }
 
-function planFields(pose: FootPose | null | undefined, legacyContact: boolean): FootSampleSide['plan'] {
-  if (pose) return { phase: pose.phase, contact: [...pose.contact], ...(pose.reason ? { reason: pose.reason } : {}), ...pose.planned };
-  const contact: ContactPoint[] = legacyContact ? ['heel', 'ball'] : [];
-  return { phase: legacyContact ? 'FF' : 'swing', contact };
+function planFields(pose: FootPose | null | undefined): FootSampleSide['plan'] {
+  if (!pose) return { phase: 'swing', contact: [] };
+  return { phase: pose.phase, contact: [...pose.contact], ...(pose.reason ? { reason: pose.reason } : {}), ...pose.planned };
 }
 
 /** Samples of the procedural rig (drawer `procedural`). */
@@ -189,7 +187,7 @@ function proceduralSamples(rig: RigLike, u: Published, frame: number, t: number,
         ankle: v3(ankle),
         toe: v3(toeJ.getWorldPosition(new THREE.Vector3())),
       },
-      plan: planFields(u.footPlan?.[side], u.contact?.[side] ?? false),
+      plan: planFields(u.footPlan?.[side]),
     };
   }
   const r = rig.root.getWorldPosition(new THREE.Vector3());
@@ -269,7 +267,7 @@ function identitySamples(rig: RigLike, u: Published, idf: IdentityFeet, frame: n
       miss: leg ? leg.miss : null,
       ...drawnFields(drawn[side], layers),
       joints: { hip: at(b.hip), knee: at(b.knee), ankle: at(b.foot), toe: at(b.toe) },
-      plan: planFields(u.identityPlan?.[side], u.contact?.[side] ?? false),
+      plan: planFields(u.identityPlan?.[side]),
     };
   }
   const r = rig.root.getWorldPosition(new THREE.Vector3());
@@ -278,19 +276,13 @@ function identitySamples(rig: RigLike, u: Published, idf: IdentityFeet, frame: n
 
 /**
  * The samples of every character of the scene in its current (posed) state: the drawn body (the identity model when
- * the character has one, else the procedural rig). `geometry`: foot geometry by cast for a rig that publishes none;
- * `layers`: those of the shot's camera (default: a camera's own, layer 0).
+ * the character has one, else the procedural rig). `layers`: those of the shot's camera (default: a camera's own, layer 0).
  */
-export function footSamplesOf(rigs: RigLike[], frame: number, t: number, geometry: Record<string, FootGeometry> = {}, layers: THREE.Layers = new THREE.Layers()): FootContactSample[] {
+export function footSamplesOf(rigs: RigLike[], frame: number, t: number, layers: THREE.Layers = new THREE.Layers()): FootContactSample[] {
   const out: FootContactSample[] = [];
   for (const rig of rigs) {
     rig.root.updateMatrixWorld(true);
     const u = rig.root.userData as Published & { skinned?: IdentityFeet };
-    // a rig that publishes no foot geometry (a controller older than locomotion 2.0.0): the caller's
-    u.footGeometry ??= geometry[u.cast];
-    u.locomotion ??= '1.0.0';
-    u.footPlan ??= null;
-    u.legs ??= null;
     const s = u.skinned ? identitySamples(rig, u, u.skinned, frame, t, layers) : proceduralSamples(rig, u, frame, t, layers);
     if (s) out.push(s);
   }

@@ -23,7 +23,6 @@ import { locomotionIssues } from './locomotion.js';
 import { furnitureIssues } from './furniture.js';
 import { lookIssues } from '../../core/look/index.js';
 import { PROTECTED_PRODUCTIONS } from '../../core/delivery.js';
-import { locomotionModeFor } from '../../core/locomotion-pin.js';
 import { defaultsIssues } from '../../core/production-defaults.js';
 import { frontalFaceIssues } from './faces.js';
 import { DELIVERY_FPS, DELIVERY_LEVEL, frameMacroblocks } from '../../lib/media/encoding.js';
@@ -79,7 +78,6 @@ export function deliveryIssues(spec: Pick<ProductionSpec, 'id' | 'delivery'>, fi
  * on its current build. The measured foot can take a walk that passes here out of the rules, so the report says it.
  */
 function estimatedFeet(spec: ProductionSpec): string[] {
-  if (locomotionModeFor(spec.id) !== 'plan') return [];
   return spec.cast.flatMap((m) => {
     const source = cinematicFootSource(castCharacter(spec, m.id)!);
     if (!source || source === 'measured' || !spec.shots.some((s) => s.characters.some((c) => c.cast === m.id))) return [];
@@ -205,18 +203,16 @@ export function validateSpec(spec: ProductionSpec, opts: { quality?: QualityName
       }
     });
     // An id that is also a target of the set takes that target over (or, for a prop without target points, looks as if it
-    // did). Productions pinned to legacy locomotion keep the rules they were made with.
-    if (locomotionModeFor(spec.id) === 'plan') {
-      const inSet = (name: string) => {
-        try {
-          return !!resolveTarget(shot.environment.template, `@${name}`, { props: [], cast: [] });
-        } catch {
-          return false;
-        }
-      };
-      for (const [what, id] of [...shot.props.map((p) => ['prop', p.id]), ...shot.characters.map((c) => ['character', c.cast])])
-        if (inSet(id)) err(`${what} id "${id}" is also the target "@${id}" of the ${env.id} set: rename the ${what}`, S);
-    }
+    // did).
+    const inSet = (name: string) => {
+      try {
+        return !!resolveTarget(shot.environment.template, `@${name}`, { props: [], cast: [] });
+      } catch {
+        return false;
+      }
+    };
+    for (const [what, id] of [...shot.props.map((p) => ['prop', p.id]), ...shot.characters.map((c) => ['character', c.cast])])
+      if (inSet(id)) err(`${what} id "${id}" is also the target "@${id}" of the ${env.id} set: rename the ${what}`, S);
 
     for (const c of shot.characters) {
       if (!castIds.has(c.cast)) err(`character "${c.cast}" is not in the cast`, S);

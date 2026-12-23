@@ -16,7 +16,7 @@ import type { GridCurve, PlannedPathPiece, V3 } from './types.js';
 
 const G = 9.81;
 
-/** Points with segments shorter than 0.1 mm dropped (as legacy `buildSegments`). */
+/** Points with segments shorter than 0.1 mm dropped. */
 export function cleanPolyline(points: readonly V3[]): V3[] {
   const out: V3[] = [];
   for (const p of points) {

@@ -1,7 +1,6 @@
 /**
  * The validator's locomotion rules (src/engines/story/locomotion.ts, docs/FOOT_CONTACT.md) and the shared `@` target
- * contract (render/library/catalog.ts resolveTarget). An unpinned spec is planned as rendering plans it; a pinned one
- * (ARCHIVE 001–003) keeps legacy locomotion and validates as before.
+ * contract (render/library/catalog.ts resolveTarget). Every spec is planned as rendering plans it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,11 +11,10 @@ import { validateSpec } from '../src/engines/story/validate.js';
 import { locomotionIssues } from '../src/engines/story/locomotion.js';
 import { resolveTarget } from '../src/engines/render/index.js';
 import { CAST_TARGET_PARTS, ENV_TARGETS, PROP_TARGETS } from '../src/engines/render/library/catalog.js';
-import { pinned } from './helpers/pinned.js';
 
 const raw = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
 const FILM = 'testbeds/testbed-production-film';
-/** testbed-production-film (unpinned), changed by `edit` */
+/** testbed-production-film, changed by `edit` */
 function film(edit: (s: any) => void = () => {}): ProductionSpec {
   const s = raw(FILM);
   edit(s);
@@ -26,7 +24,7 @@ const shot = (s: any, id: string) => s.shots.find((x: any) => x.id === id);
 const researcher = (s: any, id: string) => shot(s, id).characters.find((c: any) => c.cast === 'researcher');
 const errors = (spec: ProductionSpec) => validateSpec(spec).filter((i) => i.severity === 'error');
 
-describe('locomotion validation: unpinned productions are planned', () => {
+describe('locomotion validation: productions are planned', () => {
   it('the production film validates with one locomotion warning: S02 arrives 0.22 s late (cruise capped at 1.15 × speed)', () => {
     const spec = film();
     expect(errors(spec)).toEqual([]);
@@ -200,15 +198,6 @@ describe('locomotion validation: unpinned productions are planned', () => {
       expect(() => paced((w) => (w.pace = [{ from: 0, speed: 1, gate: 'run' }]))).toThrow(/gate/);
       expect(() => paced((w) => (w.pace = [{ from: 0, speed: 1, gait: 'trot' }]))).toThrow(/gait/);
     });
-
-    it('refuses pace in a production pinned to legacy locomotion', () => {
-      const a = raw('projects/archive-001-the-last-signal');
-      const w = shot(a, 'S03').characters[0].actions.find((x: any) => x.clip === 'walk');
-      w.pace = [{ from: 0, speed: 1.1 }];
-      expect(locomotionIssues(parseProductionSpec(a), { pins: [a.id] }).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
-        'error S03 lead walks with "pace" in a production pinned to legacy locomotion 1.0.0 (legacy walks at one speed)',
-      ]);
-    });
   });
 
   describe('a run (`gait`)', () => {
@@ -322,15 +311,9 @@ describe('locomotion validation: unpinned productions are planned', () => {
       );
     });
 
-    it('refuses `gait` on another action and in a production pinned to legacy locomotion', () => {
+    it('refuses `gait` on another action', () => {
       const spec = film((s) => (researcher(s, 'S02').actions = [{ clip: 'look', start: 0, target: [0, 1, 0], gait: 'run' }]));
       expect(errors(spec).map((i) => i.message)).toContain('researcher look has a "gait" (only a walk has one)');
-      const a = raw('projects/archive-001-the-last-signal');
-      const w = shot(a, 'S03').characters[0].actions.find((x: any) => x.clip === 'walk');
-      w.gait = 'run';
-      expect(locomotionIssues(parseProductionSpec(a), { pins: [a.id] }).map((i) => `${i.severity} ${i.shot} ${i.message}`)).toEqual([
-        'error S03 lead has a "gait" in a production pinned to legacy locomotion 1.0.0 (legacy only walks)',
-      ]);
     });
   });
 
@@ -460,21 +443,10 @@ describe('locomotion validation: unpinned productions are planned', () => {
     });
     expect(locomotionIssues(look).filter((i) => i.shot === 'S05' && i.severity === 'error')).toEqual([]);
   });
-
-  it('animation.contact is a note in an unpinned production and an error (2 or 3) in a pinned one', () => {
-    const unpinned = film((s) => (s.animation = { contact: 3 }));
-    expect(errors(unpinned).filter((i) => /animation\.contact/.test(i.message))).toEqual([]);
-    expect(locomotionIssues(unpinned).filter((i) => /animation\.contact/.test(i.message))).toEqual([
-      { severity: 'note', message: 'animation.contact 3 is ignored since locomotion 2.0.0 (the plan locks every foot)' },
-    ]);
-    const a = raw('projects/archive-001-the-last-signal');
-    a.animation = { contact: 3 };
-    expect(pinned(a.id, () => errors(parseProductionSpec(a))).map((i) => i.message)).toEqual(['animation.contact 3 in a production pinned to legacy locomotion 1.0.0 (legacy keeps contact model 1)']);
-  });
 });
 
 describe('locomotion validation: the protected productions', () => {
-  // the cruise change that unpinning them made, and nothing else: the walks of 001 S03 and 003 S01 are cut before they
+  // the cruise change that the plan made in them, and nothing else: the walks of 001 S03 and 003 S01 are cut before they
   // arrive, and keep their speed
   const NOTES: Record<string, string[]> = {
     'archive-001-the-last-signal': ['S06 lead: walk at 0s cruises at 0.88 m/s, 14.9 % from its authored 0.77 m/s, to keep its arrival'],
@@ -483,13 +455,12 @@ describe('locomotion validation: the protected productions', () => {
   };
 
   for (const id of PROTECTED_PRODUCTIONS)
-    it(`${id}: no errors or warnings, only cruise notes; on the pin no locomotion rule would run`, () => {
+    it(`${id}: no errors or warnings, only cruise notes`, () => {
       const spec = parseProductionSpec(raw(path.join('projects', id)));
       expect(errors(spec)).toEqual([]);
       const issues = locomotionIssues(spec);
       expect(issues.filter((i) => i.severity !== 'note')).toEqual([]);
       expect(issues.map((i) => `${i.shot} ${i.message}`)).toEqual(NOTES[id]);
-      expect(locomotionIssues(spec, { pins: [id] })).toEqual([]);
     });
 });
 
