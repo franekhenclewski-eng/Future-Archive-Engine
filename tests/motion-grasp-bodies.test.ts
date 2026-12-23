@@ -201,7 +201,7 @@ describe('cup scenario on e2e-02 (tall, heavy): knee bend and fingers out of the
   it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
     // same evidence as the e2e-01 reference hash (tests/motion-scenario.test.ts): if it fails on another machine, the
     // track is machine-dependent; record that in docs/motion/README.md instead of updating the hash
-    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('ea2fe9f09c8f6a5234c59fd4');
+    expect(trackHash(run('e2e-02-tall-heavy').track)).toBe('c1f97d6384350a437072f13c');
   });
 });
 
@@ -216,23 +216,25 @@ describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
     expect(stageOf(r, 'closure').measures!.holds).toBe(true);
   });
 
-  it('raises the approach arc when a fingertip would cross the table edge on the 1.0.0 arc (scenario 1.1.0)', { timeout: 600_000 }, () => {
-    // on the 60 mm arc the middle fingertip passed 1.6 mm into the table's front edge (frame 94); the bone heads,
-    // all the 1.0.0 stage measure sampled, stayed clear. The least higher arc that keeps the digits out is 80 mm
-    const r = run('e2e-03-senior-petite');
+  it('raises the approach arc when a fingertip would cross the table edge on the 1.0.0 arc (scenario 1.1.0, 1.2.0)', { timeout: 600_000 }, () => {
+    // on the 60 mm arc the fingertips pass 8.2 mm into the desk's front edge; the bone heads, all the 1.0.0 stage measure
+    // sampled, stay clear. The higher arcs of 1.1.0, their middle half way, leave them 6.0 to 8.4 mm in it; since 1.2.0 the
+    // hand comes up before it goes forward, and the least arc that keeps the digits out is 80 mm
+    const r = run('e2e-03-senior-petite', 'moved');
     const m = stageOf(r, 'approach').measures!;
     expect(m.approachArcMm).toBe(80);
     expect(num(m.lowArcIntoSurfaceMm)).toBeGreaterThan(1);
     expect(num(m.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
-    expect(r.track.notes.join('\n')).toMatch(/approach 1\.1\.0: on the 60 mm arc the fingers went \d+\.\d mm into the table, so the hand rises on a 80 mm arc/);
+    expect(r.track.notes.join('\n')).toMatch(/approach 1\.2\.0: on the 60 mm arc the fingers went \d+\.\d mm into the table, so the hand rises on a 80 mm arc, up before it goes forward/);
     // e2e-02 keeps the 1.0.0 arc: its fingers stay out of the table on it
     expect(stageOf(run('e2e-02-tall-heavy'), 'approach').measures!.approachArcMm).toBeUndefined();
   });
 
   it.each(['reference', 'moved', 'left'] as const)('carries the cup over the edge of the higher surface (%s, scenario 1.2.0)', { timeout: 600_000 }, (spec) => {
-    // this body carries the cup lower than the tops it is taken to (0.90 m, 0.95 m). Under 1.1.0 the cup went into the
-    // edge at the end of the walk; from the 0.95 m shelf the transfer and the recovery failed as well (42 mm inside,
-    // the wrist 13.9° off, because the elbow stayed down and the forearm rose steeply)
+    // this body carries the cup as low as the tops it is taken to (0.90 m, 0.95 m) or lower. Under 1.1.0 the cup went into
+    // the edge at the end of the walk; from the 0.95 m shelf the transfer and the recovery failed as well (42 mm inside,
+    // the wrist 13.9° off, because the elbow stayed down and the forearm rose steeply). On straight legs it passes the
+    // 0.90 m edge by 4 to 5 mm, too near to walk by with a cup
     const r = run('e2e-03-senior-petite', spec);
     checkComplete('e2e-03-senior-petite', r, spec);
     const m = stageOf(r, 'carry-walk').measures!;
@@ -244,7 +246,7 @@ describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
     const cup = r.track.objects.find((o) => o.shape.kind === 'cylinder')!;
     const arrived = cup.poses[stageOf(r, 'carry-walk').frames![1]];
     expect(arrived.t[2] - (cup.shape as { length: number }).length / 2 - CUP_SPECS[spec]().placeOn.height).toBeCloseTo(CUP_SCENARIO_RATIOS.hover, 2);
-    expect(r.track.notes.join('\n')).toMatch(/carry 1\.2\.0: at the height of the carry the cup would come \d+\.\d mm into/);
+    expect(r.track.notes.join('\n')).toMatch(/carry 1\.2\.0: at the height of the carry the cup would come (\d+\.\d mm into|within \d+\.\d mm of) (counter-b|shelf) /);
   });
 
   it.each(['reference', 'moved', 'left'] as const)('has no QC finding before or after recovery (%s)', { timeout: 600_000 }, (spec) => {
@@ -258,7 +260,7 @@ describe('cup scenario on e2e-03 (senior, petite): large-diameter wrap', () => {
   });
 
   it('is the track recorded on the development machine (bit-identical)', { timeout: 600_000 }, () => {
-    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('f9fbfa12794b720f0a6a28a0');
+    expect(trackHash(run('e2e-03-senior-petite').track)).toBe('26c4c1848b2ad1bce319010c');
   });
 });
 
@@ -282,7 +284,7 @@ describe('the carry walk fails for a hand and for a cup inside the surface it go
 
   it('for the hand alone: the fingertips go into the stand and the cup stays beside it', { timeout: 600_000 }, () => {
     // both stages used to report handIntoSurfaceMm 0 without measuring, and were done
-    const { lift, walk, digitsMm, cupMm } = taken({ height: 1.1, size: [0.15, 0.15], yaw: 0, centre: [0.219, -1.42] }, [0.184, -1.42]);
+    const { lift, walk, digitsMm, cupMm } = taken({ height: 1.1, size: [0.15, 0.15], yaw: 0, centre: [0.219, -1.418] }, [0.184, -1.42]);
     expect(digitsMm).toBeGreaterThan(5);
     expect(cupMm).toBeLessThan(-5);
     // the stage samples 5 points of a bone, so it may read a little less than the exact depth of this test
@@ -295,13 +297,63 @@ describe('the carry walk fails for a hand and for a cup inside the surface it go
   });
 
   it('for the cup alone: the stand is under the cup before it can come up, and between the fingers', { timeout: 600_000 }, () => {
-    const { lift, walk, digitsMm, cupMm } = taken({ height: 1.02, size: [0.3, 0.3], yaw: Math.PI / 3, centre: [0.22, -1.174] });
+    const { lift, walk, digitsMm, cupMm } = taken({ height: 1.022, size: [0.3, 0.3], yaw: Math.PI / 3, centre: [0.22, -1.174] });
     expect(lift.status).toBe('done');
     expect(digitsMm).toBeLessThanOrEqual(1);
     expect(num(walk.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
     expect(cupMm).toBeGreaterThan(20);
     expect(num(walk.measures!.cupClearanceMm)).toBeLessThan(-20);
     expect(walk.reason).toMatch(/; the cup \d+\.\d mm into a surface$/);
+  });
+});
+
+describe('the way back of the emptied hand round a surface (scenario 1.2.0)', () => {
+  /** The reference scenario with the counter at another height and, beside the table, at another place. */
+  const counter = (height: number, centre?: [number, number]): CupScenarioSpec => {
+    const spec = referenceCupSpec();
+    return { ...spec, placeOn: { ...spec.placeOn, height, ...(centre ? { centre } : {}) } };
+  };
+  const placed = (id: Body, spec: CupScenarioSpec) => {
+    const { skel, ground } = fixtureSkeleton(id);
+    const r = cupScenario(skel, ground, spec);
+    const back = stageOf(r, 'recover');
+    return { r, back, digitsMm: back.frames ? digitsIntoSurfacesMm(id, spec, r, back.frames) : NaN };
+  };
+
+  // before: straight down over the standing pose, where the fingers of e2e-01 swept 19 mm into the edge of a 1.1 m counter
+  // and its standing hand hung 11 mm in the table
+  const cases: Array<[Body, string, CupScenarioSpec]> = [
+    ['e2e-01-standard', 'a counter of 1.1 m', counter(1.1)],
+    ['e2e-01-standard', 'a counter of 1.1 m right beside the table', counter(1.1, [0.92, -1.2])],
+    ['e2e-02-tall-heavy', 'a counter of 1.1 m right beside the table', counter(1.1, [0.92, -1.2])],
+    ['e2e-03-senior-petite', 'the counter right beside the table', counter(0.9, [0.92, -1.2])],
+  ];
+  it.each(cases)('%s, %s: every stage is done, the hand stays out of both surfaces and no joint pops or passes its range', { timeout: 600_000 }, (id, _, spec) => {
+    const { r, back, digitsMm } = placed(id, spec);
+    expect(r.track.stages.filter((s) => s.status !== 'done').map((s) => `${s.name}: ${s.reason}`)).toEqual([]);
+    expect(r.track.stages.map((s) => s.name)).toEqual(STAGES);
+    expect(num(back.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
+    expect(digitsMm).toBeLessThanOrEqual(1);
+    expect(r.qc.findings).toEqual([]);
+    expect(r.recovery?.qc.findings ?? []).toEqual([]);
+  });
+
+  it('e2e-03-senior-petite, a counter of 1.1 m: too high to carry the cup to, and the hand still finds its way back', { timeout: 600_000 }, () => {
+    const { r, back, digitsMm } = placed('e2e-03-senior-petite', counter(1.1));
+    // above that edge its wrist cannot keep the cup upright, and the stages of the cup say so
+    expect(r.track.stages.filter((s) => s.status !== 'done').map((s) => s.name)).toEqual(['carry-walk', 'place-transfer']);
+    expect(num(back.measures!.straightIntoSurfaceMm)).toBeGreaterThan(1);
+    expect(num(back.measures!.handIntoSurfaceMm)).toBeLessThanOrEqual(1);
+    expect(digitsMm).toBeLessThanOrEqual(1);
+  });
+
+  it('fails where the surfaces leave the standing hand no room, and says so', { timeout: 600_000 }, () => {
+    // the near side of this counter is reached only from where the table stands, up to 0.3 m aside
+    const { r, back, digitsMm } = placed('e2e-01-standard', counter(0.9, [0.92, -1.9]));
+    expect(digitsMm).toBeGreaterThan(1);
+    expect(back.status).toBe('failed');
+    expect(back.reason).toMatch(/^the standing hand itself is \d+\.\d mm inside a surface: no way back leads there$/);
+    expect(r.verdict.failedRequired.join('\n')).toMatch(/recover/);
   });
 });
 
