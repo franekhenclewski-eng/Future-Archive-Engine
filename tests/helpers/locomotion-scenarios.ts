@@ -1,7 +1,7 @@
 /**
  * Locomotion scenarios of the runtime tests (design §7.1, the node-harness column): small placements on the flat part
  * of lab-interior (x −3…3, z −1…5; the receiver platform is behind z −1.1), one copy of ARCHIVE 001 S06 with the pin
- * lifted, and walks over the steps of three sets. Each scenario is evaluated in the node harness with the drawn rig and
+ * lifted, walks over the steps of three sets, and runs. Each scenario is evaluated in the node harness with the drawn rig and
  * measured by contact-metrics.ts.
  */
 import type { CharacterPlacement, Vec3 } from '../../src/core/schema.js';
@@ -124,4 +124,20 @@ export const SCENARIOS: Scenario[] = [
   { name: 'tiers-up-long-boots', row: 13, envId: 'control-center', chars: one([walk(0, [[7.2, 0.7, 1.5]])], { at: [7.2, 0, -5.5], character: 'jonah-okafor' }), until: 11 },
   { name: 'telescope-up', row: 13, envId: 'observatory', chars: one([walk(0, [[0, 0.6, 1.62]])], { at: [0, 0, 4.6], rotationY: Math.PI }), until: 7 },
   { name: 'telescope-down', row: 13, envId: 'observatory', chars: one([walk(0, [[0, 0, 4.6]])], { at: [0, 0.6, 1.62] }), until: 7 },
+  // runs (row 14, the extension): a flight in every step, from standing to standing and between two walks, with short and long legs
+  { name: 'run-2.5', row: 14, envId: 'service-corridor', chars: one([{ ...walk(0, [[0, 0, -5]], 2.5), gait: 'run' }], { at: [0, 0, 3], rotationY: Math.PI }), until: 5.6 },
+  {
+    name: 'walk-run-walk',
+    row: 14,
+    envId: 'service-corridor',
+    chars: one([{ ...walk(0, [[0, 0, 0.6], [0, 0, -7], [0, 0, -9.4]], 1.2), pace: [{ from: 0, speed: 2.5, gait: 'run' }, { from: 1, speed: 1.2 }] }], { at: [0, 0, 3], rotationY: Math.PI, character: 'mira-solberg' }), // prettier-ignore
+    until: 8.4,
+  },
+  {
+    name: 'run-3.0-long-legs',
+    row: 14,
+    envId: 'service-corridor',
+    chars: one([{ ...walk(0, [[0, 0, -6]], 3), gait: 'run' }], { at: [0, 0, 3], rotationY: Math.PI, character: variant('operator-hale', 1.95, 1) }),
+    until: 5.6,
+  },
 ];

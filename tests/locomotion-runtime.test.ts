@@ -47,6 +47,8 @@ describe('locomotion 2.0.0 runtime: the six owner metrics on the drawn rig', () 
       const run = runRuntime(sc.chars, { envId: sc.envId ?? 'lab-interior', fps: 30, until: sc.until, targets: sc.targets });
       print(sc.name, run.report);
       expectOwnerLimits(run);
+      // (`pass` includes that every planned flight is one: no foot on the floor, the drawn pelvis falls)
+      expect(run.report.flights.planned > 0).toBe(sc.row === 14);
     });
 
   for (const fps of [24, 25, 60])
@@ -108,6 +110,43 @@ describe('locomotion 2.0.0 runtime: targeted regressions', () => {
       expect(pelvis * (e.side === 'L' ? -1 : 1)).toBeGreaterThan(1);
       expect(chest * (e.side === 'L' ? 1 : -1)).toBeGreaterThan(1);
     }
+  });
+
+  it('a run is drawn as one: elbows bent, the trunk leaning, the arms against the legs', { timeout: 60_000 }, () => {
+    const sc = SCENARIOS.find((s) => s.name === 'walk-run-walk')!;
+    const s = buildShot(sc.chars, { envId: sc.envId, horizon: sc.until + 0.5 });
+    const plan = (s.ctx.payload as { locomotion: { plans: Record<string, CharacterPlan> } }).locomotion.plans.c;
+    const { root, joints } = s.rigs[0];
+    const local = (j: keyof typeof joints) => root.worldToLocal(joints[j].getWorldPosition(new THREE.Vector3()));
+    /** bend of an elbow (degrees, 0 straight) */
+    const elbow = (side: 'L' | 'R') => {
+      const [a, b, c] = ([`shoulder${side}`, `elbow${side}`, `wrist${side}`] as const).map((j) => joints[j].getWorldPosition(new THREE.Vector3()));
+      return (b.clone().sub(a).angleTo(c.clone().sub(b)) * 180) / Math.PI;
+    };
+    const lean = () => {
+      const up = local('neck').sub(local('pelvis'));
+      return (Math.atan2(up.z, up.y) * 180) / Math.PI;
+    };
+    const { flights, changes } = plan.walks[0].run!;
+    expect(flights.length).toBeGreaterThanOrEqual(5);
+    // a stride before the run, walking
+    s.step(changes[0].t0 - 0.1);
+    const walking = { elbow: Math.max(elbow('L'), elbow('R')), lean: lean() };
+    // the middle of the run: every landing between the two changes of gait
+    const strikes = footstepEvents(plan).filter((e) => e.gait === 'run' && e.t > changes[0].t1 && e.t < changes[1].t0);
+    expect(strikes.length).toBeGreaterThanOrEqual(4);
+    for (const e of strikes) {
+      s.step(e.t);
+      const lead = (local('wristR').z - local('wristL').z) * (e.side === 'L' ? 1 : -1);
+      expect(lead, `${e.side} lands at ${e.t.toFixed(2)} s: the opposite wrist leads by ${(lead * 1000).toFixed(0)} mm`).toBeGreaterThan(0.1);
+      for (const side of ['L', 'R'] as const) {
+        expect(elbow(side)).toBeGreaterThan(60);
+        expect(elbow(side)).toBeLessThan(105);
+      }
+      expect(lean() - walking.lean).toBeGreaterThan(4);
+      expect(lean() - walking.lean).toBeLessThan(12);
+    }
+    expect(walking.elbow).toBeLessThan(45);
   });
 
   it('M3: a planted foot never steps for one frame after a short turn, even with the old `animation.contact: 3`', { timeout: 60_000 }, () => {
