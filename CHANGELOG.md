@@ -32,6 +32,10 @@ The plan:
 - **Turning is continuous:** the body eases into and out of a corner over 0.2 s (its turning rate jumped by up to 56°/s in
   one frame), the last turn step pushes off into the walk, and a walk off the body's heading leaves earlier: at once up to
   60°, after 0.96 s up to 110° (before: 1.9 to 2.9 s).
+- **No heel snaps off the floor.** The heel had 60 ms to rise before every step in place, however far it had to: at the steps
+  to and from a seat up to 31° (3.1 m/s, 78 mm in one frame of 24 fps), at a turn step out of a recoil 51° (6.2 m/s, 154 mm).
+  A heel that rises further now begins earlier, at most 133°/s on average (about 1.1 m/s); a foot in front of the hips is
+  lifted at 8°, and the push-off knows where the acting holds the hips.
 - **A swinging foot leaves the floor whatever its pitch.** A step onto or off the toes dragged the toe of the boot along
   the floor (a kneel 580 to 640 mm); now at most 2.3 mm.
 

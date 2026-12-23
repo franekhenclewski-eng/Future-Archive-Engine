@@ -96,6 +96,15 @@ body does:
 
 A planted foot never pivots: its yaw is fixed from heel strike to toe off, and the hips take the turn of the body.
 
+**A heel takes its time to rise.** A walk gives the heel a share of the stance. Before a step in place (a turn step, a step
+to or from a seat, a balance step, the step into a kneel) the heel rises 8° in 60 ms. When the leg must reach a foot that the
+hips have left behind, the heel rises further, and begins earlier in the same measure: never faster than 133°/s on average,
+and only as far as the time since the foot stood flat allows. The pelvis goes down by the rest. A foot in front of the hips
+is lifted at 8°, because a body that steps back does not leave over its toes (`raisePushOff` in `gait/pelvis.ts`, `leadHeels`
+in `gait/standing.ts`). The heel of a step in place therefore never rises faster than about 1.1 m/s; the tests hold it below
+1.15 m/s for every character, seat height and drawer. The foot-contact check has no limit for this: a fast heel over still
+toes slides, sinks and jumps nowhere, so none of its values sees it.
+
 ### Walks
 
 - **Speed.** `speed` × the character's `gait` (as legacy). Step length and cadence follow the speed and the leg length

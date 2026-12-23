@@ -101,7 +101,7 @@ function dropOver(d: Draft, t0: number, t1: number, stride: number): number {
   const inp = pelvisInputs(d);
   let drop = 0;
   for (const g of Object.values(d.input.drawers) as Array<PlanInput['drawers'][Drawer]>) {
-    const feet: FootContext = { stances: d.b.stances, foot: g.foot, pitch: { toeOff: raisePushOff(d.b, g, inp.heading, inp.root), heelStrike: d.b.heelStrike } };
+    const feet: FootContext = { stances: d.b.stances, foot: g.foot, pitch: { toeOff: raisePushOff(d.b, g, inp), heelStrike: d.b.heelStrike } };
     drop = Math.max(drop, reachDrop(inp, g, feet, t0, t1, stride));
   }
   return drop / d.input.body.height;

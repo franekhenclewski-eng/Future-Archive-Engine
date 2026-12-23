@@ -19,7 +19,7 @@ import { planShot } from '../src/engines/character/locomotion-shot.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
 import { actingEnvelope } from '../src/engines/character/runtime/acting-pelvis.js';
 import { solveLeg } from '../src/engines/character/runtime/legs.js';
-import { planSample, planSamples, synthetic, unmeasuredBody, type SyntheticOpts } from './helpers/gait-fixtures.js';
+import { STEP_HEEL_SPEED, heelRiseSpeeds, planSample, planSamples, synthetic, unmeasuredBody, type SyntheticOpts } from './helpers/gait-fixtures.js';
 
 const DRAWERS: Drawer[] = ['procedural', 'identity'];
 
@@ -529,6 +529,27 @@ describe('a body that moves off its feet', () => {
             expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 1000, `recoil at ${start.toFixed(2)}, ${s.kind}.${s.side} ${t.toFixed(3)}s`).toBeLessThan(0.1);
           }
     }
+  });
+
+  // regression: the push-off did not know that the recoil holds the hips 0.35 m back, and the heel had 60 ms to rise as far as it
+  // asked (51°): 154 mm in one frame of 25 fps
+  it('no heel snaps off the floor before a turn step that begins during a recoil, on either body', () => {
+    const steps = new Set<string>();
+    for (const off of [-150, -110, -75, 75, 110, 150])
+      for (let start = 1.9; start < 2.6; start += 0.1) {
+        const actions = [
+          { clip: 'turn', start: 0.3, target: [2 * Math.sin(off * DEG), 1.5, 2 * Math.cos(off * DEG)] },
+          { clip: 'recoil', start, end: start + 1.7 },
+          { clip: 'point', start: start + 2.2, end: start + 4.7, target: [0, 1.5, 2] },
+        ] as SyntheticOpts['actions'];
+        const plan = synthetic({ actions, horizon: 9, acting: actingEnvelope(actions, 9, 1.75, 0.3) });
+        for (const d of DRAWERS)
+          for (const r of heelRiseSpeeds(plan, d)) {
+            steps.add(r.step);
+            expect(r.speed, `${off}°, recoil at ${start.toFixed(1)}s, ${d} ${r.step} at ${r.at.toFixed(2)}s`).toBeLessThan(STEP_HEEL_SPEED);
+          }
+      }
+    expect([...steps]).toEqual(expect.arrayContaining(['turn->balance.R', 'balance->turn.R']));
   });
 
   it('a walk out of a recoil begins with the foot that stands behind', () => {

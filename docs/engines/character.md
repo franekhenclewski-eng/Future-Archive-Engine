@@ -99,6 +99,7 @@ Legacy locomotion: `tests/locomotion-legacy-runtime.test.ts` (byte-exact), `test
     input from the spec, reads the measured leg and foot itself (`measuredLegFor`) and keeps the last 64 plans by the hash of
     their inputs. `gait/profile.ts` has the speed levels of a walk (`pace`); `gait/acting.ts` plans balance steps, kneels and
     crouches; `gait/sitting.ts` plans every `sit` (`CharacterPlan.sits`; `PlanSample.seat`, the weight of the seat, and `lean`).
+    `leadHeels` (`gait/standing.ts`) starts a heel earlier that must rise further before a step in place.
     Issue codes: [../FOOT_CONTACT.md](../FOOT_CONTACT.md#what-the-validator-reports). `gaitParams` holds the gait parameters, moved
     from the motion engine with the same values.
   - **The body:** `body-geometry.ts` owns the proportions and boot dimensions and what `runtime/outfits.ts` draws around the
