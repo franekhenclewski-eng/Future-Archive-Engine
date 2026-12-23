@@ -10,7 +10,7 @@
  * (src/engines/character/contact-metrics.ts; render/host/foot-contact.ts): stance drift ≤ 5 mm, penetration ≤ 2 mm,
  * stance lift ≤ 3 mm, IK contact error ≤ 5 mm, no discontinuity, no unexplained lock loss, sequential = fresh. Cases:
  * standing, walking, turning in place, reach leans, backward movement, interaction, held tablet, crouch, kneel, raised
- * floors, headings and transitions. A case whose spec the validator refuses is not measured: its plan would be one that
+ * floors, steps up and down, headings and transitions. A case whose spec the validator refuses is not measured: its plan would be one that
  * no film can have.
  *
  * `--project` measures the shots with characters of a production or testbed as it is on disk instead of the cases.
@@ -66,6 +66,12 @@ const LAB: Place = { env: 'lab-interior', preset: 'work', at: [0, 0, 0.6] };
 /** The raised floors of the control centre: tier B between two desk rows, and tier C behind the last one. */
 const TIER_B: Place = { env: 'control-center', preset: 'operations', at: [0, 0.35, -2.4] };
 const TIER_C: Place = { env: 'control-center', preset: 'operations', at: [0, 0.7, 2.8] };
+/** The steps of the sets: from the floor to tier B and between the tiers, the telescope's, and the edge of the laboratory's platform. */
+const AISLE: Place = { env: 'control-center', preset: 'operations', at: [7.2, 0, -5] };
+const AISLE_TOP: Place = { env: 'control-center', preset: 'operations', at: [7.2, 0.7, 0.8] };
+const TELESCOPE: Place = { env: 'observatory', preset: 'observing', at: [0, 0.6, 1.62] };
+const TELESCOPE_FOOT: Place = { env: 'observatory', preset: 'observing', at: [0, 0, 4] };
+const LAB_PLATFORM: Place = { env: 'lab-interior', preset: 'work', at: [0, 0.12, -1.5] };
 /** A point `d` m ahead of the character of `place` at height y above its floor, for heading h. */
 const ahead = (place: Place, h: number, d: number, y: number): P3 => [place.at[0] + Math.sin(h) * d, place.at[1] + y, place.at[2] + Math.cos(h) * d];
 /** The path from the place through points (x, z) relative to it. */
@@ -96,6 +102,13 @@ export const CASES: readonly Case[] = [
   { name: 'walk 1.6 m across, raised floor +0.35 m', place: TIER_B, heading: Math.PI / 2, actions: [{ clip: 'walk', start: 0.3, path: path3(TIER_B, [1.6, 0]) }] },
   { name: 'kneel, raised floor +0.35 m', place: TIER_B, heading: Math.PI / 2, actions: [{ clip: 'kneel', start: 0.3 }] },
   { name: 'crouch-inspect, raised floor +0.7 m', place: TIER_C, actions: [{ clip: 'crouch-inspect', start: 0.3 }] },
+  // over steps: a print on every tread, in both directions
+  { name: 'steps up, 2 × 175 mm (floor to tier B)', place: AISLE, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [AISLE.at, [7.2, 0.35, -2.4]] }] },
+  { name: 'steps down, 2 × 175 mm (tier C to tier B)', place: AISLE_TOP, heading: Math.PI, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [AISLE_TOP.at, [7.2, 0.35, -2]] }] },
+  { name: 'steps up, 3 × 200 mm (to the telescope)', place: TELESCOPE_FOOT, heading: Math.PI, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [TELESCOPE_FOOT.at, TELESCOPE.at] }] },
+  { name: 'steps down, 3 × 200 mm (from the telescope)', place: TELESCOPE, duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: [TELESCOPE.at, TELESCOPE_FOOT.at] }] },
+  { name: 'step up, 120 mm (onto the laboratory platform)', heading: Math.PI, duration: 4, actions: [{ clip: 'walk', start: 0.3, path: [LAB.at, LAB_PLATFORM.at] }] },
+  { name: 'step down, 120 mm (off the laboratory platform)', place: LAB_PLATFORM, duration: 4, actions: [{ clip: 'walk', start: 0.3, path: [LAB_PLATFORM.at, LAB.at] }] },
   { name: 'walk 1.6 m, diagonal (45°)', heading: Math.PI / 4, actions: [{ clip: 'walk', start: 0.3, path: path3(LAB, [1.13, 1.13]) }] },
   { name: 'walk 3.2 m (long)', duration: 4.5, actions: [{ clip: 'walk', start: 0.3, path: path3(LAB, [0, 3.2]) }] },
   { name: 'walk with a bend (two segments)', duration: 4, actions: [{ clip: 'walk', start: 0.3, path: path3(LAB, [0, 1], [1.2, 1.8]) }] },

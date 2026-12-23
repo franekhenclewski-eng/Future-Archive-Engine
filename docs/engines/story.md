@@ -44,8 +44,11 @@ the validator's warning, every generated story, and the feet and legs of every c
   - `locomotion.ts`: the validator plans every shot of an unpinned production and reports what the plan cannot do as
     asked: speeds outside the character's band, an `end` it cannot meet, a later arrival, a cut corner, a turn toward a
     moving target ([../FOOT_CONTACT.md](../FOOT_CONTACT.md#what-the-validator-reports)).
-  - `ground.ts`: a walk on stairs or a slope is an error in every production (2.3.0 accepted it); a point given as a
-    fixed `@` target is checked like an anchor.
+  - `ground.ts`: a point given as a fixed `@` target is checked like an anchor. In a planned production every point of a
+    walk is on the floor there, a tread included, and the way between them has a floor. What steps on the way ask of the
+    legs is the plan's to say, with its reason: a riser above 200 mm, a tread that does not hold the ball of the foot, steps
+    crossed at an angle, a walk that starts, turns or ends on them, or up and down again without a place to stand. A pinned
+    production keeps the rule of 2.3.0 (any height within the steps).
   - `furniture.ts`: a warning for a planned foot in something that stands on the set's floor, with its name and place
     ("character security has a foot in the stool of the set at (0.76, -4.15), 0.0s"), from the outlines in the floor
     table. Pinned productions are not looked at.
@@ -79,7 +82,7 @@ the validator's warning, every generated story, and the feet and legs of every c
   defaults in a protected production, a held tablet or clipboard without a grip) and per-shot `look.inscatter`
   rules (decisions D1, D4).
 - 2.3.0 — ground validation (`ground.ts`): characters inside a raised surface, floating, outside the set, or walking
-  through a level change other than on stairs (since 2.7.0 on stairs as well) are errors; tolerance 3 cm. The composer reads the control centre's
+  through a level change other than on stairs are errors; tolerance 3 cm. The composer reads the control centre's
   tier heights from the shared floor data.
 - 2.2.0 — the validator and the composer accept an environment's published surfaces (`consoleKeyboard`, …) wherever an anchor is accepted.
 - 2.0.0 — nine structures, five worlds, critique and scoring, operator titles, LLM adapter (production upgrade).

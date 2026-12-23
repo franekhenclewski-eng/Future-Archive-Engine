@@ -139,12 +139,18 @@ Status table. What matters when staging:
 - A walk comes to rest at path length / speed + 0.25 s, or at the action's `end`. `fae validate` warns when the walk is
   too short for its speed and arrives later.
 - Give each walk a speed inside the character's band (from 0.3 m/s to about a brisk walk; the validator names the
-  band). There is no run, and no walk on stairs or slopes.
+  band). There is no run, and no walk on slopes.
+- Steps are walked, one foot on each (risers up to 0.2 m, treads that hold the ball of the foot): the aisles of the
+  control centre, the telescope of the observatory, the stairs of the research platform, the edge of the laboratory's
+  platform. Walk straight at them, give the start and the end of the walk at the heights of their floors, and leave about
+  0.5 m of level floor before the first and behind the last step. Each tread takes about 0.6 s, whatever the speed of
+  the walk; give the shot the time (`fae validate` names the arrival). A corner, a stop or a second character on the
+  steps does not work.
 - One walk can change its speed on the way, without a stop: `pace: [{ "from": 1, "speed": 1.3 }]` walks at 1.3 m/s from
   point 1 of `path` on. The change is a ramp of 0.5 to 0.9 s around that point, so leave about 0.6 m on both sides. Two
   walks one after the other stop between them.
 - Up to 90° a corner is walked as an arc; a sharper corner, or one between segments too short for an arc, is a stop and
-  a turn. A tight arc slows the whole leg of the walk: give a corner room.
+  a turn. The walk slows down around a corner without room and is at its own speed again behind it.
 - An action with a target turns the body (not `look`, `look-around`, `walk`, `sit`): up to 20° in the hips, more with
   turn steps. A body cannot turn toward a moving target; use `look`.
 - A walk that starts away from the character's facing turns in place first: not at all up to 60°, about 1 s up to 110°,
@@ -166,8 +172,8 @@ ARCHIVE 001–003). Name the grip whenever a shot may render in Cycles and the g
 
 **Ground height.** `fae validate` checks every character's `at` and walk path against the set's floor data
 (`render/library/floors.ts`): it reports a character inside a raised tier or platform, floating above the floor,
-outside the set, or walking through a level change, on stairs or on a slope. Put `at[1]` at the floor height of the
-surface the character stands on (control centre tier B 0.35, tier C 0.7; observatory platform 0.6). It also warns
+or outside the set, and what is wrong with a walk over steps. Put `at[1]` and the y of every path point at the floor
+height of the surface there (control centre tier B 0.35, tier C 0.7; observatory platform 0.6). It also warns
 "has a foot in the <object> of the set" when a planted or low foot is in a stool, desk, rack or crate of the set
 (`objects` of the same table): move the mark, never the furniture of a shared set. A leg or body against a desk top, the
 props of a shot and two characters closer than 5 cm are only in `tests/cast-clear-of-set.test.ts`, which looks at every

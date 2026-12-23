@@ -25,11 +25,18 @@ describe('foot-contact cases', () => {
     // later arrivals and slow turns are warnings of the validator; a floor the set does not have is not
     expect(plan.issues.filter((i) => ['off-floor', 'stairs', 'uneven-floor'].includes(i.code))).toEqual([]);
     expect(plan.stances.length).toBeGreaterThan(0);
-    for (const s of plan.stances) expect(s.footprint.origin[1]).toBe(y);
+    // on the level it stands on, or, over steps, on every level between the first and the last
+    const path = (c.actions.find((a) => a.clip === 'walk')?.path ?? []) as Array<[number, number, number]>;
+    const last = path.at(-1)?.[1] ?? y;
+    for (const s of plan.stances) expect(s.footprint.origin[1]).toBeCloseTo(floorAt(template, s.footprint.origin[0], s.footprint.origin[2]).y!, 6);
+    const heights = new Set(plan.stances.map((s) => Math.round(s.footprint.origin[1] * 1000)));
+    if (last === y) expect(heights).toEqual(new Set([Math.round(y * 1000)]));
+    else expect(heights.size).toBe(1 + Number(/(\d) ×/.exec(c.name)?.[1] ?? 1));
   });
 
-  it('has raised floors at both heights of the control centre', () => {
-    expect(new Set(CASES.map((c) => c.place?.at[1] ?? 0))).toEqual(new Set([0, 0.35, 0.7]));
+  it('has raised floors at both heights of the control centre, and steps of every kind in both directions', () => {
+    expect(new Set(casesNamed('raised').map((c) => c.place!.at[1]))).toEqual(new Set([0.35, 0.7]));
+    for (const mm of [120, 175, 200]) for (const way of ['up', 'down']) expect(CASES.filter((c) => new RegExp(`^steps? ${way}, .*${mm} mm`).test(c.name))).toHaveLength(1);
     expect(new Set(CASES.map((c) => c.name)).size).toBe(CASES.length);
   });
 

@@ -34,18 +34,28 @@ describe('locomotion validation: unpinned productions are planned', () => {
     expect(loco.filter((i) => i.severity === 'note').map((i) => i.message)).toEqual(['researcher: walk at 0s cruises at 1.06 m/s, 15.0 % from its authored 0.92 m/s, to keep its arrival']);
   });
 
-  it('refuses a walk down stairs (no stair gait; RC-15 accepted it before)', () => {
-    const spec = film((s) => {
+  /** the researcher of S02, `dur` seconds long, from `at` through `to` on the floor of the control centre */
+  const aisle = (at: [number, number, number], to: [number, number, number], dur = 9) =>
+    film((s) => {
       const r = researcher(s, 'S02');
-      r.at = [7.2, 0.35, -3.0];
-      r.actions[0].path = [
-        [7.2, 0.35, -3.3],
-        [7.2, 0, -4.6],
-      ];
+      shot(s, 'S02').duration = dur;
+      r.at = at;
+      r.actions = [{ clip: 'walk', start: 0, path: [to] }];
     });
-    expect(errors(spec).some((i) => i.shot === 'S02' && /stairs and slopes are not walkable/.test(i.message))).toBe(true);
-    // the plan refuses it too (the validator only plans shots without earlier errors)
-    expect(locomotionIssues(spec).some((i) => i.severity === 'error' && i.shot === 'S02' && /stairs and slopes are not walkable/.test(i.message))).toBe(true);
+
+  it('accepts a walk over the steps of an aisle, up and down, and names what it cannot walk', () => {
+    const S02 = (spec: ProductionSpec) =>
+      errors(spec)
+        .filter((i) => i.shot === 'S02')
+        .map((i) => i.message);
+    expect(S02(aisle([7.2, 0.35, -2.2], [7.2, 0, -5]))).toEqual([]);
+    expect(S02(aisle([7.2, 0, -5], [7.2, 0.35, -2.2]))).toEqual([]);
+    // off the front of the tier beside the steps: the reason alone, not what follows from it
+    expect(S02(aisle([5, 0.35, -2.2], [5, 0, -5]))).toEqual(['researcher: walk at 0s has a riser of 350 mm in its way (a step is at most 200 mm)']);
+    // a walk that ends on the steps has no place for both feet
+    expect(S02(aisle([7.2, 0, -5], [7.2, 0.175, -3.8]))).toContainEqual(
+      expect.stringMatching(/^researcher: footprint [LR] at \(7\.\d\d, -3\.80\) is partly inside a floor 175 mm higher \(a level edge under the foot\)$/),
+    );
   });
 
   it('refuses a footprint that is not on the floor with its whole sole (K1: both tips were 120 mm inside a platform, accepted with a warning)', () => {
@@ -63,7 +73,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
     expect(S05(lab(-0.8))).toEqual([]);
   });
 
-  it('refuses a walk down from the 0.12 m platform of the laboratory, and up onto it: no gait takes a step (LX-12)', () => {
+  it('accepts a walk down from the 0.12 m platform of the laboratory, and up onto it (LX-12: refused until the gait took steps)', () => {
     const walk = (from: [number, number, number], to: [number, number, number]) => {
       const spec = film((s) => {
         const s5 = shot(s, 'S05');
@@ -74,10 +84,11 @@ describe('locomotion validation: unpinned productions are planned', () => {
         .filter((i) => i.shot === 'S05')
         .map((i) => i.message);
     };
-    const level = [expect.stringMatching(/^character researcher walks through a level change: 0\.\d\d m above /)];
-    expect(walk([0, 0.12, -1.6], [0, 0, 0.4])).toEqual(level);
-    expect(walk([0, 0, 0.4], [0, 0.12, -1.6])).toEqual(level);
+    expect(walk([0, 0.12, -1.5], [0, 0, 1.2])).toEqual([]);
+    expect(walk([0, 0, 1.2], [0, 0.12, -1.6])).toEqual([]);
     expect(walk([0, 0, 0.4], [0, 0, -0.4])).toEqual([]);
+    // off its edge and to a stop 0.4 m behind it: no number of steps fits
+    expect(walk([0, 0.12, -1.5], [0, 0, -0.8])).toEqual([expect.stringMatching(/^researcher: walk at 0s \(0\.70 m\) cannot be stepped: its best fit needs 1\d\d % of the cadence of its speed$/)]);
   });
 
   it('refuses walk speeds outside the character band: 0.05 m/s (a shuffle) and 2.5 m/s (a run: there is no run gait)', () => {
@@ -99,7 +110,7 @@ describe('locomotion validation: unpinned productions are planned', () => {
 
   it('refuses a walk that would arrive after the shot ends where legacy arrived inside it', () => {
     const spec = film((s) => (shot(s, 'S02').duration = 2.2)); // legacy arrival 2.15 s ≤ 2.2 s < planned 2.37 s
-    expect(errors(spec).map((i) => i.message)).toContain('researcher: walk arrives at 2.37s, after the shot ends (2.20s); legacy locomotion arrived at 2.15s');
+    expect(errors(spec).map((i) => i.message)).toContain('researcher: walk arrives at 2.37s, after the shot ends (2.20s), +0.22s from its authored 2.15s');
     // a walk already cut mid-walk in legacy (arrival after the shot end there too) is not an error
     expect(errors(film((s) => (shot(s, 'S02').duration = 2.0)))).toEqual([]);
   });

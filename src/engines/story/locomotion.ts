@@ -3,10 +3,11 @@
  * legacy locomotion (src/core/locomotion-pin.ts) every shot is planned with `planShot`, the code rendering uses, and
  * the plan's findings become issues:
  *
- *   error    a walk speed outside the character's walking band; a walk on stairs or a slope (no stair gait exists);
+ *   error    a walk speed outside the character's walking band; steps on the way that no walk can take: crossed sideways,
+ *            too high, too shallow for a foot, or with the walk starting, turning or ending on them (gait/flight.ts);
  *            a foot that cannot be placed: a footprint or a swing over no floor, a level edge under a sole or in the
  *            way of a swing; a walk `end` the plan cannot meet; a walk that arrives after the shot ends
- *            where legacy arrived inside it; a root-turning action aimed at a moving target; a walk whose steps the
+ *            where its authored arrival is inside it; a root-turning action aimed at a moving target; a walk whose steps the
  *            legs cannot reach without crouching (a pelvis drop above maxDropFrac), or that no number of steps fits; a
  *            heading further from a planted foot than the hip turns (hipTwistMax); a change of speed (`pace`) without
  *            room for its ramp; a kneel or crouch that overlaps a walk, a sit or another kneel or crouch; a recoil that
@@ -16,7 +17,8 @@
  *            slower than the turn; a change of speed more than 0.25 m away from its path point; a recoil without floor
  *            for its balance step; a sit that begins later or ends earlier than authored because of a walk, by more than
  *            one frame
- *   note     a cruise speed changed by more than 2 % to keep the authored arrival; `animation.contact` (ignored)
+ *   note     a cruise speed changed by more than 2 %, to keep the authored arrival or for whole steps; `animation.contact`
+ *            (ignored)
  *
  * A pinned production keeps legacy locomotion 1.0.0 and only the pinned rules apply: legacy keeps contact model 1 and has
  * no `pace`.
@@ -118,11 +120,11 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             `${cast} walks at ${v.toFixed(2)} m/s from path point ${p.from} on (walk at ${a.start}s): outside the walking band ${band.min.toFixed(2)}–${band.max.toFixed(2)} m/s of this character (there is no run gait)`,
           );
         }
-      for (const iss of plan.issues)
+      // (a walk that cannot take its steps is planned without them: what its legs and feet do there is no finding of its own)
+      const blocked = plan.issues.some((i) => i.code === 'stairs');
+      for (const iss of plan.issues.filter((i) => !blocked || !['reach', 'uneven-floor'].includes(i.code)))
         switch (iss.code) {
           case 'stairs':
-            push('error', `${cast}: ${iss.detail}: stairs and slopes are not walkable (locomotion 2.0.0 has no stair gait)`);
-            break;
           case 'off-floor':
           case 'uneven-floor':
           case 'hip-twist':
@@ -161,17 +163,25 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             break; // speed-band (above, against the reach-limited band), arrival-shift (below, per walk)
         }
       for (const w of plan.walks) {
+        // slower than any speed it was given, on a path with an arc: its corner (over steps a walk has no arrival to keep)
+        const slowest = Math.min(...(w.ramps ?? []).map((r) => r.to));
+        const given = [w.speed, ...authored.flatMap((x) => (x.pace ?? []).map((p) => p.speed * input.castDef.gait))];
+        const corner = !w.climb && w.path.some((p) => p.kind === 'arc') && slowest < 0.85 * Math.min(...given) - EPS ? `: it slows down to ${slowest.toFixed(2)} m/s at a corner` : '';
         if (Math.abs(w.arrivalShift) > frame) {
           const a = authored.find((x) => x.end !== undefined && Math.abs(x.end - w.arrivalTarget) < EPS);
           if (a) push('error', `${cast}: walk at ${a.start}s cannot end at ${a.end}s (${w.arrivalShift > 0 ? 'earliest' : 'latest'} feasible end ${w.tArrive.toFixed(2)}s at a walking speed)`);
-          else push('warning', `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, ${w.arrivalShift >= 0 ? '+' : ''}${w.arrivalShift.toFixed(2)}s from its authored ${w.arrivalTarget.toFixed(2)}s`);
+          else
+            push(
+              'warning',
+              `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, ${w.arrivalShift >= 0 ? '+' : ''}${w.arrivalShift.toFixed(2)}s from its authored ${w.arrivalTarget.toFixed(2)}s${corner}`,
+            );
         }
         if (w.arrivalTarget <= end + EPS && w.tArrive > end + EPS)
-          push('error', `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, after the shot ends (${end.toFixed(2)}s); legacy locomotion arrived at ${w.arrivalTarget.toFixed(2)}s`);
+          push('error', `${cast}: walk arrives at ${w.tArrive.toFixed(2)}s, after the shot ends (${end.toFixed(2)}s), +${w.arrivalShift.toFixed(2)}s from its authored ${w.arrivalTarget.toFixed(2)}s`);
         if (Math.abs(w.cruiseRatio - 1) > CRUISE_NOTE)
           push(
             'note',
-            `${cast}: walk at ${w.start}s cruises at ${w.cruise.toFixed(2)} m/s, ${((w.cruiseRatio - 1) * 100).toFixed(1)} % from its authored ${w.speed.toFixed(2)} m/s, to keep its arrival`,
+            `${cast}: walk at ${w.start}s cruises at ${w.cruise.toFixed(2)} m/s, ${((w.cruiseRatio - 1) * 100).toFixed(1)} % from its authored ${w.speed.toFixed(2)} m/s, ${w.cruise > w.speed || Math.abs(w.arrivalShift) <= frame ? 'to keep its arrival' : 'for whole steps'}`,
           );
       }
     }
