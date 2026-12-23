@@ -2,7 +2,7 @@
   "$comment": "The names each engine's public entries export, per contract version (tests/engine-surface.test.ts, Stage III Part VI (global stage 4) X18). A removed name needs a major contract bump, an added one a minor bump; update this file in the same change as the bump.",
   "engines": {
     "story": {
-      "contract": "1.1.0",
+      "contract": "1.2.0",
       "entries": {
         "src/engines/story/index.ts": [
           "Critique",
@@ -24,6 +24,7 @@
           "generateStory",
           "identityIssues",
           "isLocalUrl",
+          "locomotionIssues",
           "manifest",
           "modelFromEnv",
           "parseProjectId",

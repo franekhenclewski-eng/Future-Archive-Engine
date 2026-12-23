@@ -31,7 +31,7 @@
 import type { ProductionSpec } from '../../core/schema.js';
 import { shotEndSeconds } from '../../core/timeline.js';
 import { locomotionModeFor, LEGACY_LOCOMOTION_PRODUCTIONS } from '../../core/locomotion-pin.js';
-import { PLAN_DEFAULT_WALK_SPEED, planInputs, planShot, runLimits, speedBand, type CharacterPlan, type PlannedWalk } from '../character/index.js';
+import { PLAN_DEFAULT_WALK_SPEED, planInputs, planShot, runLimits, speedBand, type CharacterPlan } from '../character/index.js';
 import type { Issue } from './text.js';
 
 export type LocomotionIssue = Omit<Issue, 'severity'> & { severity: Issue['severity'] | 'note' };
@@ -175,7 +175,7 @@ export function locomotionIssues(spec: ProductionSpec, opts: LocomotionIssueOpti
             break; // speed-band (above, against the reach-limited band), arrival-shift (below, per walk)
         }
       /** the authored walk a leg belongs to (one with sharp corners is planned leg by leg, with a stand between them) */
-      const walkOf = (w: PlannedWalk) => authored.filter((a) => a.start <= w.start + EPS).pop();
+      const walkOf = (w: CharacterPlan['walks'][number]) => authored.filter((a) => a.start <= w.start + EPS).pop();
       for (const w of plan.walks) {
         const walk = walkOf(w);
         const legs = plan.walks.filter((x) => x.start <= w.start + EPS && walkOf(x) === walk);
