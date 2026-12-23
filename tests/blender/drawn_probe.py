@@ -11,6 +11,7 @@ Per cast member:
   lowest       every frame: the lowest vertex of each boot above the floor (mm; below 0 = in the floor)
   knee.{L,R}   every frame: the lowest vertex of the leg above the floor (mm; the knee guard and the suit, without the boot)
   head         every frame: yaw of the head from the character's heading (degrees, > 0 = to the left) and its pitch (> 0 = up)
+  upper        every frame: where the joints of UPPER are, in the axes of the contract (m; x, up, z)
 """
 import json
 import math
@@ -26,6 +27,7 @@ import render_contract  # noqa: E402
 
 REPORT = sys.argv[sys.argv.index('--') + 1:][2]
 BANDS = {'mm05': 0.0005, 'mm2': 0.002}
+UPPER = ['spine05', 'neck01', 'upperarm01.L', 'lowerarm01.L', 'wrist.L', 'upperarm01.R', 'lowerarm01.R', 'wrist.R']
 bake = render_contract.bake_foot_contact
 
 
@@ -82,7 +84,7 @@ def probe(contract, rigs):
         frames = [e for e in c['locomotion']['frames'] if float(e['f']).is_integer()]
         legs = {s: leg_parts(rig, s) for s in 'LR'}
         rest = rig.data.bones['head'].matrix_local.to_3x3().inverted() @ Vector((0, -1, 0))  # the face, in the head bone
-        paths, low, knee, head = {'L': [], 'R': []}, {'L': [], 'R': []}, {'L': [], 'R': []}, []
+        paths, low, knee, head, upper = {'L': [], 'R': []}, {'L': [], 'R': []}, {'L': [], 'R': []}, [], []
         for e in frames:
             sc.frame_set(int(e['f']) + 1)
             dg = bpy.context.evaluated_depsgraph_get()
@@ -101,6 +103,9 @@ def probe(contract, rigs):
             face = (rig.matrix_world @ rig.evaluated_get(dg).pose.bones['head'].matrix).to_3x3() @ rest
             yaw = math.atan2(face.x, -face.y) - e['heading']
             head.append({'yaw': round(math.degrees(math.atan2(math.sin(yaw), math.cos(yaw))), 3), 'pitch': round(math.degrees(math.atan2(face.z, math.hypot(face.x, face.y))), 3)})
+            bones = rig.evaluated_get(dg).pose.bones
+            at = {n: rig.matrix_world @ bones[n].head for n in UPPER}
+            upper.append({n: [round(v.x, 5), round(v.z, 5), round(-v.y, 5)] for n, v in at.items()})
         stances = {'L': [], 'R': []}
         for s in 'LR':
             i = 0
@@ -111,7 +116,7 @@ def probe(contract, rigs):
                 if j > i:
                     stances[s].append({'frames': [int(frames[i]['f']), int(frames[j - 1]['f'])], **{k: travel(paths[s][i:j], b) for k, b in BANDS.items()}})
                 i = j + 1
-        out[c['cast']] = {'sole': stances, 'lowest': low, 'knee': knee, 'head': head}
+        out[c['cast']] = {'sole': stances, 'lowest': low, 'knee': knee, 'head': head, 'upper': upper}
     return out
 
 

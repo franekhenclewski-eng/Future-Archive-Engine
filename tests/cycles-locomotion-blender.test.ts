@@ -9,7 +9,8 @@
  *   - render_contract.py in bake-only mode (FAE_CYCLES_BAKE_ONLY=1: build, key, read the evaluated feet; no render) on a
  *     walk with a 90° corner, a walk with a look at a target and a seated character, measured with the CORE metrics
  *     (cyclesFootContact → measureContact) and on the tread of the boots (drawn_probe.py): the P0 limits hold on the
- *     drawn rig and mesh, and the head turns to the target while the character walks.
+ *     drawn rig and mesh, and the head turns to the target while the character walks;
+ *   - the same on a run: its flights are flights, and its arms, trunk and legs are those of the Three.js runtime.
  * The contract side of the same path runs everywhere: tests/cycles-locomotion-contract.test.ts.
  */
 import { spawnSync } from 'node:child_process';
@@ -50,6 +51,7 @@ interface Drawn {
   lowest: Record<'L' | 'R', number[]>;
   knee: Record<'L' | 'R', number[]>;
   head: Array<{ yaw: number; pitch: number }>;
+  upper: Array<Record<string, [number, number, number]>>;
 }
 
 describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
@@ -136,7 +138,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
    * body (its identity model). Regression: Blender bent the knee in the plane of the rest knee, 6 to 18 degrees beside
    * the foot, and drew it 59 mm (the walk below) and 148 mm (the kneel) away from the knee of the plan and of Three.js.
    */
-  async function expectOneLeg(spec: ProductionSpec, shotIndex: number, b: ReturnType<typeof bake>) {
+  async function expectOneLeg(spec: ProductionSpec, shotIndex: number, b: ReturnType<typeof bake>, each: (frame: number, joint: (name: string) => THREE.Vector3) => void = () => {}) {
     const c = spec.shots[shotIndex].characters[0];
     const def = castCharacter(spec, c.cast)!;
     const { glb } = await ensureIdentityAsset(def, blender!.path);
@@ -148,6 +150,7 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
       three.step(s.t);
       const [other] = footSamplesOf(three.rigs, s.frame, s.t);
       expect(other.drawer).toBe('identity');
+      each(s.frame, (name) => three.rigs[0].root.userData.skinned.bone(name)!.getWorldPosition(new THREE.Vector3()));
       for (const side of ['L', 'R'] as const)
         for (const j of ['hip', 'knee', 'ankle'] as const) {
           const [p, q] = [s.feet[side].joints[j], other.feet[side].joints[j]];
@@ -168,6 +171,46 @@ describe.skipIf(!ready)('locomotion 2.0.0 in Blender (legs.py)', () => {
     const { spec, shotIndex } = lab(4.5, { cast: 'researcher', at: [-0.6, 0, -1.0], actions: [{ clip: 'walk', start: 0.3, speed: 1.1, path: path_ }] });
     const b = bake(spec, shotIndex);
     await expectOneLeg(spec, shotIndex, b);
+    expectContact(b);
+  }, 960_000);
+
+  it('a run flies between its steps inside the P0 limits, with the legs, the arms and the trunk of Three.js', async () => {
+    // the researcher runs 5 m at 2.5 m/s, from standing to standing
+    const { spec, shotIndex } = lab(4, { cast: 'researcher', at: [1.6, 0, -1.0], actions: [{ clip: 'walk', start: 0.2, speed: 2.5, gait: 'run', path: [[1.6, 0, 4.0]] }] });
+    const b = bake(spec, shotIndex);
+    const { flights, changes } = b.plans.plans.researcher.walks[0].run!;
+    expect(flights.length).toBeGreaterThanOrEqual(3);
+    expect(b.contact.flights).toEqual({ planned: flights.length, faults: [] });
+    // no vertex of either boot touches the floor in the middle of a flight
+    for (const [from, to] of flights) {
+      const inside = b.drawn.researcher.lowest.L.map((_, f) => f).filter((f) => f / b.fps > from + 0.01 && f / b.fps < to - 0.01);
+      for (const f of inside) for (const side of ['L', 'R'] as const) expect(b.drawn.researcher.lowest[side][f], `${side}, frame ${f}`).toBeGreaterThan(2);
+    }
+    /** What the upper body does (the character faces +z): bend of the elbows and lean of the trunk (degrees), how far the right wrist is ahead (m) */
+    const deg = 180 / Math.PI;
+    const upper = (joint: (name: string) => THREE.Vector3) => {
+      const bend = (['L', 'R'] as const).map((s) => {
+        const [shoulder, elbow, wrist] = ['upperarm01', 'lowerarm01', 'wrist'].map((n) => joint(`${n}.${s}`));
+        return elbow.clone().sub(shoulder).angleTo(wrist.clone().sub(elbow)) * deg;
+      });
+      const trunk = joint('neck01').sub(joint('spine05'));
+      return { bend, lean: Math.atan2(trunk.z, trunk.y) * deg, ahead: joint('wrist.R').z - joint('wrist.L').z };
+    };
+    const apart = { bend: 0, lean: 0, ahead: 0 };
+    await expectOneLeg(spec, shotIndex, b, (frame, joint) => {
+      const t = frame / b.fps;
+      if (t < changes[0].t1 || t > changes[1].t0) return;
+      const [cycles, three] = [upper((n) => new THREE.Vector3(...b.drawn.researcher.upper[frame][n])), upper(joint)];
+      apart.bend = Math.max(apart.bend, ...cycles.bend.map((v, i) => Math.abs(v - three.bend[i])));
+      apart.lean = Math.max(apart.lean, Math.abs(cycles.lean - three.lean));
+      apart.ahead = Math.max(apart.ahead, Math.abs(cycles.ahead - three.ahead));
+      for (const v of cycles.bend) expect(v, `an elbow in frame ${frame}`).toBeGreaterThan(50);
+    });
+    const said = `between the renderers: elbows ${apart.bend.toFixed(1)} degrees, trunk ${apart.lean.toFixed(1)} degrees, wrists ${(apart.ahead * 1000).toFixed(0)} mm`;
+    console.log(said);
+    expect(apart.bend, said).toBeLessThanOrEqual(10);
+    expect(apart.lean, said).toBeLessThanOrEqual(5);
+    expect(apart.ahead, said).toBeLessThanOrEqual(0.1);
     expectContact(b);
   }, 960_000);
 
