@@ -59,8 +59,8 @@ e2e-02 had more pairs inside the hand than the old default (264 against 257 a fr
 
 ## Evidence
 
-- Whole tracks, every frame, three bodies: [TEMPORAL.md](../TEMPORAL.md) §12.9 (the default) and §12.5 (its first form),
-  `benchmarks/motion-track-part6b.json`.
+- Whole tracks, every frame, three bodies: [TEMPORAL.md](../TEMPORAL.md) §12.9 (the default) and §12.5 (its first
+  form), one more motion outside the rule §12.10, `benchmarks/motion-track-part6b.json`.
 - C10 and the garment gate: [CORRECTIVES.md](../CORRECTIVES.md), "Engine 0.7.0"; [PART2_INTEGRATION.md](../PART2_INTEGRATION.md);
   `benchmarks/c10-part6b.json`, `benchmarks/joint-volume-part6b.json`, `benchmarks/part2-gate-part6b.json`.
 - Tests: `tests/path-envelope.test.ts` (the step limit on random corrections with a budget for each point, holds,
@@ -79,8 +79,12 @@ e2e-02 had more pairs inside the hand than the old default (264 against 257 a fr
   contain nearly every step on which the envelope acts, so the whole tracks confirm the windows rather than testing
   them afresh. Independent of the windows were the thumb stage between them, the worst steps a track picks for clause
   5, and Blender (§12.2).
-- The rule compares with the old default on three tracks of one scenario. It says nothing of other motion, and the fact that
-  the largest change now equals the cap on all three shows that the cap is what limits it.
+- **On another motion one clause misses.** The cup scenario with another layout on e2e-01, solved only after the
+  decision, keeps every clause but one: the mean depth is 0.006 % above the yardstick (25.7655 against 25.7639 mm over
+  621 frames). It comes from the solve of the single pose, not from the envelope (§12.10). The rule's own three tracks
+  are not touched by it.
+- The rule compares with the old default on three tracks of one scenario. Beyond the motion above nothing else was
+  measured, and the fact that the largest change now equals the cap on all three shows that the cap is what limits it.
 - **Large steps are smaller, hardly fewer.** A jump of 26 mm that is held to 8 mm a step takes several steps. Steps
   above 8 mm fall from 22, 6 and 7 to none (e2e-02, e2e-03, e2e-01), but steps above 5 mm go from 48, 15 and 18 to 43,
   17 and 17, and above 1 mm from 165, 70 and 110 to 165, 78 and 115. Most of the additional small ones come from the

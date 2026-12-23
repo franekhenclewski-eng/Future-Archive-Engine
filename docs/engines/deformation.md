@@ -159,11 +159,11 @@ the CLI only): `benchSkinning`, `temporalSequence`, `interpolatePose`, `seededRa
   [ADR-052](../deformation/adr/ADR-052-correction-within-a-budget-of-the-motion.md): `config.temporal` has the value
   `path-envelope` and it is the default: on a track a vertex's correction changes from frame to frame by at most 0.8
   of the largest motion of the skin within 50 mm of it (0.25 mm where that is less), at most 8 mm, and not at all in a
-  hold; every frame that keeps this on its own keeps its correction bit for bit. H1 passes on the three measured
-  tracks. The value `key-blend` and `blendFrames` of 0.6.0 are gone; no released version had them. The thumb stage of
-  the default stack works on stretched skin only (`strain: 'stretch'`). A single pose is solved as before but for the
-  thumb stage. The behaviour of 0.6.0 stays selectable: `--temporal per-pose`, and `strain: 'both'` for the thumb
-  stage in the configuration.
+  hold; every frame that keeps this on its own keeps its correction bit for bit. H1 passes on the three tracks of its
+  rule; on one other motion one clause misses by 0.006 % (TEMPORAL.md §12.10). The value `key-blend` and `blendFrames`
+  of 0.6.0 are gone; no released version had them. The thumb stage of the default stack works on stretched skin only
+  (`strain: 'stretch'`). A single pose is solved as before but for the thumb stage. The behaviour of 0.6.0 stays
+  selectable: `--temporal per-pose`, and `strain: 'both'` for the thumb stage in the configuration.
 - 0.6.0, contract 2.1.0 (additive) — Stage III Part VI, [ADR-051](../deformation/adr/ADR-051-default-stack-and-opt-in-blend.md):
   a new default stack (`tension-relax` 2.0.0 at hips and shoulders and again at the thumb, `joint-volume` 1.1.0 at the
   shoulder, `skin-contact` 2.1.0) that never moves the head; `joint-volume` 1.1.0, whose weights fade to zero at the head;

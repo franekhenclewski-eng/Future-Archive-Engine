@@ -61,8 +61,9 @@ The largest change from frame to frame falls from 12.96, 25.85 and 17.48 mm to 8
 no more contact pairs, depth or folds than the stack of 0.5.0. **H1 passes for the default** on these three tracks, by
 the rule that the blend of 0.6.0 had missed ([TEMPORAL.md](TEMPORAL.md) §12). The thumb stage works on stretched skin
 only, which takes the additional pairs out of the held grip of e2e-02. The jumps are spread over several frames, so
-large steps are smaller but hardly fewer (§12.9), and contact between two frames is not solved (§12.6). The engine
-stays disabled by default.
+large steps are smaller but hardly fewer (§12.9), and contact between two frames is not solved (§12.6). On one motion
+outside the rule the mean contact depth is 0.006 % above the stack of 0.5.0, the other clauses hold (§12.10). The
+engine stays disabled by default.
 
 ## Documents
 

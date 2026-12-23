@@ -50,7 +50,8 @@ rule, unchanged, the first candidate passes on all three tracks: the largest cha
 mm to 8.00 mm with no more contact pairs, depth or folds, and **H1 passes** there. A review found that its one budget
 for the whole body lets a correction go on skin that stands still while another limb moves (§12.8). Candidate 4 gives
 every vertex the budget of the skin within 50 mm of it, passes the same rule and is the default on a track (§12.9).
-Large steps are smaller, hardly fewer, and between two frames contact is not solved (§12.6).
+Large steps are smaller, hardly fewer, and between two frames contact is not solved (§12.6). On a fourth motion, which
+is no part of the rule, all clauses but one hold; the mean depth is 0.006 % above the yardstick (§12.10).
 
 - Commands:
   - `npm run deformation -- temporal e2e-01-standard e2e-02-tall-heavy e2e-03-senior-petite --write docs/deformation/benchmarks/temporal.json`;
@@ -1981,7 +1982,8 @@ No renderer reads corrected skin yet; the one that will has to choose the rate.
 
 What H1 does not say: it holds for one scenario on three bodies at one frame rate, and large steps are smaller, hardly
 fewer (§12.9). The step limit holds for any motion, by construction; that the pairs, the depth and the folds do not
-rise with it is measured on these tracks only.
+rise with it is measured on these tracks. On one other motion, outside the rule, pairs and folds are lower as well,
+but the mean depth is above the yardstick by 0.006 % (§12.10).
 
 The thighs of the generated bodies overlap by 17 to 38 mm in the walk, because the gait takes its step width from the skeleton
 ([motion/README.md](../motion/README.md)). The contact corrective takes that up, and with the envelope it does so without a
@@ -2093,3 +2095,33 @@ the last 2.60 mm go in two frames.
 Looked at, flat-shaded, from the front and from the back, frames 116, 118, 122, 130, 140 and 150 of e2e-02: what is
 led on lies in the crease between the left thigh and the trunk. It can be seen beside the pose solved alone as a
 slightly wider crease in frames 118 to 130 and not at all in frame 150.
+
+### 12.10 A motion that no candidate was tried on
+
+The three tracks decide by the rule, and they are also the tracks on which the candidates were developed. So, after
+the decision, the same measures were taken on one more motion: e2e-01 through the cup scenario with another layout
+(another start and heading, a turned table, a higher counter on the other side; 621 frames, track
+`262b93b9dd224971e06b60dd`). The layout was written before any of its frames was solved, and no other was tried. It is
+no part of the rule and changes no decision.
+
+| | largest change, mm | pairs | outside the hands | depth, mm | depth, sum | folds | steps above 3b | clauses missed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| yardstick | 9.72 (f594) | 66863 | 1882 | 4.630 | 25.7639 | 9553 | 0 | — |
+| the default stack, per pose | 9.72 (f594) | 61215 | 1810 | 4.630 | 25.7655 | 9489 | 0 | 1, 3 (mean depth) |
+| the default | 8.00 (f594) | 61229 | 1824 | 4.630 | 25.7655 | 9487 | 0 | 3 (mean depth) |
+
+- **One clause misses.** The mean depth is 0.0000026 mm a frame above the yardstick, 0.006 % of it. If this motion
+  were one of the tracks of the rule, the default would not pass. The clause has no tolerance, and none is given here.
+  The difference comes from the stack that solves a single pose, not from the envelope: without the envelope the sum
+  is the same. It is the deepest contact of 19 frames, at the right arm, where the depth is above or below the
+  yardstick by 1.3 µm at most.
+- The other clauses hold: the largest change is lower, there are 5,634 pairs less, 58 of them outside the hands, 66
+  folds less, and nothing at the head. The criterion of §10.1 passes at the step of the largest change (sub-step ratio
+  0.11, relative gain 0.11), and no step goes against the added demand of §12.8.
+- The envelope acts on 24 frames, 50 vertex-frames, by at most 3.55 mm. It adds 14 pairs in four frames (412, 431, 442
+  and 448).
+- Steps above 1, 2, 5, 7 and 8 mm: 151, 47, 8, 1 and 1 with the yardstick, 157, 54, 5, 1 and 0 with the default; the
+  mean change is 0.680 and 0.704 mm. As on the three tracks, large steps are smaller, hardly fewer.
+
+So the step limit and the gains in pairs and folds carry over to a motion that was not used, and the depth is a tie,
+as on e2e-03, here on the wrong side by a hair. One more motion on one body is still a small sample.
