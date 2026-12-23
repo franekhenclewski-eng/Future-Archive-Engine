@@ -66,7 +66,7 @@ measurably from the others (spectral-centroid tests in `tests/audio-v2.test.ts`)
     `desert-wind`.
 - **Footsteps:** concrete, snow, `footstep-metal`, `footstep-tile`, `footstep-gravel`. They are triggered
   automatically by the heel strikes and scuffs of the locomotion plan, turn and balance steps included (a pinned production:
-  by the legacy walk solver), with per-step variation.
+  by the legacy walk solver), with per-step variation. A step of a run is louder and shorter than a walking one.
 - **Events:**
   - wind gust, static, signal burst/blip, relay click, flashlight click, typing, teleprinter, alarm, device
     charge, impact boom, whiteout ring, sting, sub drop, low whoosh, paper;
