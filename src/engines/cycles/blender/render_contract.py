@@ -466,7 +466,8 @@ def build_character(c, fps, contact_log):
         print(f"FAE_GRIP {c['cast']} " + ' '.join(f'{k}={v}' for k, v in gaps.items()), flush=True)
         c['_grip_gaps'] = gaps
     # the walk's upper body needs the speed relative to the cruise, the acceleration and the turn ahead
-    cruise = max([e['speed'] for e in frames] + [0.0])
+    # (the cruise of its walking frames: a run in the shot does not make the walk before it a slow one)
+    cruise = max([e['speed'] for e in frames if not e.get('pace')] + [0.0])
     times = [e['f'] / fps for e in frames]
     heading = [e['heading'] for e in frames]
 
@@ -496,7 +497,8 @@ def build_character(c, fps, contact_log):
             turn = heading[min(len(frames) - 1, i + ahead)] - heading[i]
             locomotion.walk_upper(rig, t, e['cyclePhase'], e['speed'] / max(cruise, 1e-6), accel=accel, turn=turn,
                                   pelvis_yaw=e['pelvis']['yaw'], pelvis_list=e['pelvis']['list'], prop_arm='L' if carry else None,
-                                  prop_grip=c.get('_grip'), prop_pose=c.get('_arm'), gaze=gaze)
+                                  prop_grip=c.get('_grip'), prop_pose=c.get('_arm'), gaze=gaze,
+                                  pace=e.get('pace', 0.0))
             if idle_pose is not None:
                 legs.apply_locals(rig, idle_pose, legs.pose_locals(rig), w)
         # sitting down and getting up, the trunk leans over the feet (gait/sitting.ts)

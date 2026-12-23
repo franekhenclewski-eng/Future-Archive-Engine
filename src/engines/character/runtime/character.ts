@@ -518,7 +518,8 @@ export function addCharacter(ctx: BuildContext, placement: CharacterPlacement) {
         stepping = smoother(sample.speed / 0.5);
         // (its arm and chest sines pass zero at phase 0 and peak a quarter cycle later; the plan's phase is 0 at a left
         // heel strike, where the arm opposite the landing foot is furthest ahead and the chest turned against the pelvis)
-        walk = { pose: C.walkClip(sample.cyclePhase + 0.25, sample.speed, t, seed), phase: sample.cyclePhase };
+        const walking = C.walkClip(sample.cyclePhase + 0.25, sample.speed, t, seed);
+        walk = { pose: sample.pace ? C.blendPose(walking, C.runClip(sample.cyclePhase, t, seed), sample.pace) : walking, phase: sample.cyclePhase };
       }
     } else {
       legacy = legacyAt!(t);

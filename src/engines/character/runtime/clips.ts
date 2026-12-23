@@ -6,6 +6,7 @@
  * Wrist twist: palm up = L +π/2 / R −π/2, palm down = L −π/2 / R +π/2 (neutral: palms face the body).
  */
 import { clamp, fbm1, smoothstep } from '../../../core/math.js';
+import { PLAN_RUN } from '../gait/params.js';
 import { GRIPS, blendHand, type HandPose } from './hand-poses.js';
 
 export type JointName =
@@ -164,6 +165,46 @@ export function walkClip(phase: number, speed: number, t: number, seed = 0): Pos
   p.r.neck[1] = -p.r.chest[1] * 0.6;
   p.r.head[1] = -p.r.chest[1] * 0.3 + fbm1(t * 0.4, seed + 3) * 0.06;
   p.r.head[0] = -p.r.spine[0] * 0.5;
+  return p;
+}
+
+/**
+ * The upper body of a run (degrees), in both renderers: locomotion.py RUN_UPPER has the same numbers
+ * (tests/cycles-locomotion-contract.test.ts). `arm`: swing of the upper arm to each side of the line of the trunk, opposite to
+ * the leg; `elbow`: its bend with the arm at the back and at the front; `inward`: the arms swing towards the middle in front;
+ * `curl`: closing of the hand (0 as it hangs in a walk, 1 a fist).
+ */
+export const RUN_UPPER = { lean: 8, arm: 30, elbow: [70, 95], inward: 12, curl: 0.45 } as const;
+
+/**
+ * The upper body of a run at cycle phase `phase` of the plan (0 = left heel strike, where the right arm is in front). The
+ * pelvis and legs are the plan's (applyPlanPose), so the clip leaves them alone. Blended with walkClip by the plan's `pace`.
+ */
+export function runClip(phase: number, t: number, seed = 0): Pose {
+  const p = restPose();
+  const R = RUN_UPPER;
+  const deg = Math.PI / 180;
+  const a = Math.PI * 2 * phase;
+  p.r.spine[0] = R.lean * deg;
+  // (against the pelvis, 1.6 times its turn: as Blender draws it from the pelvis of the plan)
+  p.r.chest[1] = 1.6 * PLAN_RUN.pelvisRotation * deg * Math.cos(a);
+  const arm = (side: 1 | -1) => {
+    /** 1: in front, -1: at the back */
+    const front = -side * Math.cos(a);
+    const bend = (R.elbow[0] + R.elbow[1]) / 2 + ((R.elbow[1] - R.elbow[0]) / 2) * front;
+    return { shoulder: [-R.arm * deg * front, -side * R.inward * deg, 0.11 * side] as [number, number, number], elbow: [-bend * deg, 0, 0] as [number, number, number] };
+  };
+  const [L, Rt] = [arm(1), arm(-1)];
+  p.r.shoulderL = L.shoulder;
+  p.r.shoulderR = Rt.shoulder;
+  p.r.elbowL = L.elbow;
+  p.r.elbowR = Rt.elbow;
+  p.handL = blendHand(GRIPS.relaxed, GRIPS.fist, R.curl);
+  p.handR = blendHand(GRIPS.relaxed, GRIPS.fist, R.curl);
+  // the head keeps its direction against the chest, and looks ahead over the lean
+  p.r.neck[1] = -p.r.chest[1] * 0.6;
+  p.r.head[1] = -p.r.chest[1] * 0.3 + fbm1(t * 0.4, seed + 3) * 0.03;
+  p.r.head[0] = -p.r.spine[0] * 0.8;
   return p;
 }
 

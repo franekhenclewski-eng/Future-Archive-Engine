@@ -19,7 +19,8 @@ import { buildTimeline } from '../src/core/timeline.js';
 import { paths } from '../src/core/paths.js';
 import { castCharacter, characters, contactSchedule, planShot, sampleAt, type ShotPlans } from '../src/engines/character/index.js';
 import { measuredLegFor } from '../src/engines/character/measurements.js';
-import { PLAN_WALK } from '../src/engines/character/gait/index.js';
+import { PLAN_RUN, PLAN_WALK } from '../src/engines/character/gait/index.js';
+import { RUN_UPPER, runClip } from '../src/engines/character/runtime/clips.js';
 import { ACTION_BLEND } from '../src/engines/character/gait/params.js';
 import { add3, qRotate } from '../src/engines/character/gait/frame.js';
 import { plannedSample, type FootContactSample } from '../src/engines/character/contact-metrics.js';
@@ -43,7 +44,7 @@ const framesOf = (spec: ProductionSpec, shotIndex: number) => buildTimeline(spec
 
 describe('scene contract 2.0.0: the locomotion plan replaces the root track', () => {
   it('is major 2 and every character carries the plan sampled per frame (drawer identity)', () => {
-    expect(SCENE_CONTRACT_VERSION).toBe('2.0.0');
+    expect(SCENE_CONTRACT_VERSION).toBe('2.1.0');
     const { spec, shotIndex } = labShot([{ clip: 'walk', start: 0.3, path: [[1.6, 0, 2.8]], speed: 1.2 }]);
     const shot = spec.shots[shotIndex];
     const frames = framesOf(spec, shotIndex);
@@ -194,6 +195,31 @@ describe('scene contract 2.0.0: the locomotion plan replaces the root track', ()
     expect(cyclesBlockers(spec, shot)).toContain(`${spec.id}: pinned to legacy locomotion; Cycles draws locomotion 2 only`);
     expect(() => resolveCharacters(spec, shot, 3)).toThrow(UnsupportedShotError);
     expect(planShot(spec, spec.shots.indexOf(shot)).mode).toBe('legacy');
+  });
+
+  it('a run is in the frames as `pace`, and a walk has no such field (contract 2.1.0)', () => {
+    const walk = [{ clip: 'walk', start: 0.3, path: [[1.6, 0, 2.8]], speed: 1.2 }];
+    const { spec, shotIndex } = labShot(walk);
+    for (const e of resolveCharacters(spec, spec.shots[shotIndex], 30)[0].locomotion.frames) expect(e).not.toHaveProperty('pace');
+    const bed = parseProductionSpec(JSON.parse(fs.readFileSync('testbeds/testbed-locomotion-extended/project.json', 'utf8')));
+    const i = bed.shots.findIndex((s) => s.characters.some((c) => c.actions.some((a) => a.pace?.some((p) => p.gait === 'run'))));
+    let plans: ShotPlans | undefined;
+    const [c] = resolveCharacters(bed, bed.shots[i], framesOf(bed, i), { plans: (p) => (plans = p) });
+    expect(ContractLocomotion.parse(c.locomotion)).toBeTruthy();
+    const plan = plans!.plans[c.cast]!;
+    c.locomotion.frames.forEach((e) => expect(e.pace ?? 0).toBeCloseTo(sampleAt(plan, e.f / bed.format.fps, 'identity').pace ?? 0, 6));
+    expect(c.locomotion.frames.some((e) => e.pace === 1)).toBe(true);
+    expect(c.locomotion.frames.some((e) => e.pace === undefined && e.speed > 1)).toBe(true);
+  });
+
+  it('Blender runs with the arms, elbows, lean and hands of the Three.js rig', () => {
+    const py = fs.readFileSync(path.join(PY_DIR, 'locomotion.py'), 'utf8');
+    const table = /^RUN_UPPER = (\{.*\})$/m.exec(py)![1];
+    expect(JSON.parse(table.replaceAll("'", '"'))).toEqual(RUN_UPPER);
+    // its chest turns 1.6 times the pelvis against it (1 back to the front, 0.6 over it), as runClip
+    expect(py).toMatch(/'spine04', \(0, 0, 1\), -yaw\)/);
+    expect(py).toMatch(/'spine02', \(0, 0, 1\), -0\.6 \* yaw\)/);
+    expect(runClip(0, 0).r.chest[1]).toBeCloseTo((1.6 * PLAN_RUN.pelvisRotation * Math.PI) / 180, 9);
   });
 
   it('legs.py measures the heel pivot at the plan heel-strike pitch and bends toes to the plan toe limit', () => {

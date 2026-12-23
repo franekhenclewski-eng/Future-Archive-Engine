@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { solveArm } from '../src/engines/character/runtime/ik.js';
-import { JOINTS, walkClip, idleClip, operateClip, recoilClip, EXPRESSIONS } from '../src/engines/character/runtime/clips.js';
+import { JOINTS, RUN_UPPER, runClip, walkClip, idleClip, operateClip, recoilClip, EXPRESSIONS } from '../src/engines/character/runtime/clips.js';
 import { GRIPS } from '../src/engines/character/runtime/hand.js';
 import { characters, OUTFIT_BASES, HEADGEAR, GEAR } from '../src/engines/character/characters.js';
 
@@ -52,7 +52,7 @@ describe('arm IK', () => {
 describe('animation clips', () => {
   it('produce finite poses over time', () => {
     for (let t = 0; t < 6; t += 0.37) {
-      for (const p of [walkClip(t * 0.8, 1, t), idleClip(t, 3), operateClip(t, 2), recoilClip(t, t)]) {
+      for (const p of [walkClip(t * 0.8, 1, t), runClip(t * 1.3, t), idleClip(t, 3), operateClip(t, 2), recoilClip(t, t)]) {
         for (const j of JOINTS) expect(p.r[j].every(Number.isFinite)).toBe(true);
         expect([...p.handL, ...p.handR].every((v) => Number.isFinite(v) && v >= -0.01 && v <= 1.2)).toBe(true);
       }
@@ -64,6 +64,18 @@ describe('animation clips', () => {
     expect(Math.sign(a.r.hipL[0])).toBe(-Math.sign(b.r.hipL[0]));
     const pushOff = [0.45, 0.5, 0.55].map((ph) => walkClip(ph, 1, 0).r.toeL[0]);
     expect(Math.min(...pushOff)).toBeLessThan(-0.1);
+  });
+  it('run: each arm swings 30 degrees to both sides of the trunk against the leg of its side, on elbows bent 70 to 95 degrees', () => {
+    const deg = (rad: number) => (rad * 180) / Math.PI;
+    // phase 0 is a left heel strike: the left leg and the right arm are in front (x < 0 swings a limb forward)
+    const [left, right] = [runClip(0, 0), runClip(0.5, 0)];
+    expect([left, right].map((p) => deg(p.r.shoulderR[0]))).toEqual([expect.closeTo(-30, 6), expect.closeTo(30, 6)]);
+    expect([left, right].map((p) => deg(p.r.shoulderL[0]))).toEqual([expect.closeTo(30, 6), expect.closeTo(-30, 6)]);
+    expect([left, right].map((p) => -deg(p.r.elbowR[0]))).toEqual([expect.closeTo(RUN_UPPER.elbow[1], 6), expect.closeTo(RUN_UPPER.elbow[0], 6)]);
+    expect(deg(left.r.spine[0])).toBeCloseTo(RUN_UPPER.lean, 6);
+    // the arms of the walk swing on the same side at the same phase of the plan (character.ts: a quarter cycle on), so the
+    // blend over a change of gait does not turn them round
+    expect(Math.sign(walkClip(0.25, 1.4, 0).r.shoulderR[0] - 0.04)).toBe(-1);
   });
   it('grips and expressions stay in range', () => {
     for (const g of Object.values(GRIPS)) expect(g.every((v) => v >= 0 && v <= 1)).toBe(true);
