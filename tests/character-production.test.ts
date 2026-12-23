@@ -643,7 +643,7 @@ describe('character production: upstream engines and limitations', () => {
       expect(text, f).not.toMatch(/engines\/(deformation|physics|motion|character-detail)\/|modes\.js/);
     const imports = [...contract.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
     expect(
-      imports.every((i) => i.startsWith('../../core/') || /^\.\/[a-z-]+\.js$/.test(i)),
+      imports.every((i) => i.startsWith('../../core/') || /^\.\/(gait\/)?[a-z-]+\.js$/.test(i)),
       imports.join(', '),
     ).toBe(true);
   });

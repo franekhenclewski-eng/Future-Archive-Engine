@@ -495,33 +495,48 @@ validator refuses.
 
 ## Measured
 
-Largest value over every frame, in millimetres (2026-12-23, metrics 2.4.0, Blender 5.0.1). The first 39 shots are at 24 fps:
-the staged cases of the tool, the three of `testbed-seated-posture`, the two of `testbed-generated-body` with a character, and
-five in which a character acts and walks or steps (`testbed-hybrid-control` S02 and S03, `testbed-production-film` S02,
-`testbed-tablet-grip` S04, `testbed-temporal-reference` S01). The last row has every character that Cycles draws, the three
-identities and the two generated bodies, in a kneel, a crouch and a recoil, each before and after a short walk, at 24, 25 and
-30 fps, on the level floor of the laboratory and on the raised tiers of the control centre. Every shot is within the limits
-and no frame is missing. In Three.js a frame drawn on its own is the frame drawn in sequence (0.00 mm).
+Largest value over every frame, in millimetres (2026-12-23, metrics 2.7.0, Blender 5.0.1): the 42 staged cases of the tool with run,
+steps, open ground and the straight walk joined. Every case is within the limits and no frame is missing. In Three.js a frame drawn on
+its own is the frame drawn in sequence (0.00 mm).
 
-| Drawn by | shots | drift | penetration | lift | IK error | swing drag | discontinuities | lock losses |
+| Drawn by | cases | drift | penetration | lift | IK error | swing drag | discontinuities | lock losses |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | limit | | 5 | 2 | 3 | 5 | 5 | 0 | 0 |
-| Three.js, procedural figures | 39 | 0.00 | 0.00 | 0.00 | 0.00 | 1.10 | 0 | 0 |
-| Three.js, identity models | 39 | 0.62 | 0.00 | 0.81 | 0.02 | 0.89 | 0 | 0 |
-| Cycles, evaluated mesh | 35 | 0.62 | 0.01 | 0.81 | 0.02 | 0.80 | 0 | 0 |
-| Cycles, kneel, crouch and recoil | 36 | 0.99 | 0.01 | 0.99 | 0.99 | 2.06 | 0 | 0 |
+| Three.js, procedural figures | 42 | 0.00 | 0.22 | 0.33 | 0.75 | 1.69 | 0 | 0 |
+| Three.js, identity models | 42 | 0.82 | 0.19 | 1.07 | 0.03 | 1.69 | 0 | 0 |
+| Cycles, evaluated mesh | 39 | 0.82 | 0.19 | 1.07 | 0.03 | 1.69 | 0 | 0 |
 
-- Cycles draws 26 of the 29 staged cases. `operate`, `examine` and `startle` are drawn by Three.js only
-  (`SUPPORTED_ACTIONS`); a production draws such a shot there. `testbed-production-film` S02 is one of them.
+The same values by what the character does, for the two that draw the identities; Three.js and Cycles agree within 0.01 mm in every
+cell, and the larger one is given:
+
+| Cases | number | drift | penetration | lift | IK error | swing drag |
+| --- | --- | --- | --- | --- | --- | --- |
+| standing, walks, turns, reaches, transitions on level floors and tiers | 23 (Cycles 20) | 0.58 | 0.00 | 0.84 | 0.03 | 0.25 |
+| kneel and crouch | 6 | 0.51 | 0.01 | 0.75 | 0.03 | 0.00 |
+| steps, up and down | 6 | 0.53 | 0.00 | 0.80 | 0.03 | 1.69 |
+| runs | 3 | 0.82 | 0.00 | 1.07 | 0.03 | 0.68 |
+| open ground | 4 | 0.58 | 0.19 | 0.83 | 0.03 | 0.31 |
+
+- **Procedural figures** stand exactly on the plan on every level floor and step (0.00 mm); what the table shows of them is the open
+  ground, where a flat sole lies on a surface that is not quite flat.
+- **What Cycles does not draw.** `operate`, `examine` and `startle` are drawn by Three.js only (`SUPPORTED_ACTIONS`); a production draws
+  such a shot there. `testbed-production-film` S02 is one of them.
 - **The same character in both renderers.** On the same plan, a point of the sole lies within 0.01 mm of the same place in
   Three.js (identity models) and in Cycles in every frame, and so do the ankles, the hips and the pelvis; a walk arrives at
-  the same time. Compared in five shots: a walk (`testbed-hybrid-control` S02), a walk with a tablet (`testbed-tablet-grip`
-  S04), two seated characters (`testbed-seated-posture` S01 and S03) and a generated body (`testbed-generated-body` S02). The
-  knees differ ([Known limitations](KNOWN_LIMITATIONS.md)).
-- **Generated bodies.** Both of `testbed-generated-body` stand within 0.03 mm of lift and 0.02 mm of IK error in both
-  renderers.
-- **A whole film.** The draft of `testbed-hybrid-control`, one shot in Three.js and two in Cycles, passes `foot-contact`:
-  drift 0.6, penetration 0.005, lift 0.6, IK error 0.014 and swing drag 0.8 mm, no discontinuity and no unexplained lock loss.
+  the same time. Compared in five shots before the straight walk: a walk (`testbed-hybrid-control` S02), a walk with a tablet
+  (`testbed-tablet-grip` S04), two seated characters (`testbed-seated-posture` S01 and S03) and a generated body
+  (`testbed-generated-body` S02). Both renderers draw the knees within 0.5° of the plan.
+- **Testbeds.** Every shot with a character of `testbed-locomotion-extended` and `testbed-seated-posture` in both renderers, of
+  `testbed-generated-body` in Cycles, of `testbed-hybrid-control` in the renderer that draws it, and of `testbed-material-parity` and
+  `testbed-temporal-reference` in Three.js with the identity models is within the limits: at most 0.83 mm of drift, 0.01 mm of
+  penetration, 1.07 mm of lift, 0.03 mm of IK error and 2.07 mm of swing drag. The seated characters and the generated bodies do not
+  drift at all (0.00 mm).
+- **More bodies and frame rates.** Every character that Cycles draws, the three identities and the two generated bodies, in a kneel, a
+  crouch and a recoil, each before and after a short walk, at 24, 25 and 30 fps, on the level floor of the laboratory and on the
+  raised tiers of the control centre (36 shots, metrics 2.4.0, before the straight walk): at most 0.99 mm of drift, lift and IK error,
+  0.01 mm of penetration, 2.06 mm of swing drag, no discontinuity and no lock loss.
+- **A whole film.** The draft of `testbed-hybrid-control`, one shot in Three.js and two in Cycles, passed `foot-contact` (metrics
+  2.4.0): drift 0.6, penetration 0.005, lift 0.6, IK error 0.014 and swing drag 0.8 mm, no discontinuity and no unexplained lock loss.
 
 ## Production QC: foot-contact
 
