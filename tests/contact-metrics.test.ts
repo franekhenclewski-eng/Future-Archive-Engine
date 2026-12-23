@@ -342,7 +342,7 @@ describe('lock loss, fresh mismatch, rows and the summary', () => {
     const r = measureOwn(samples(10));
     const s = summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'qc/foot-contact/S01.json' });
     expect(s).toEqual({
-      version: '2.5.0',
+      version: '2.7.0',
       backend: 'cycles',
       locomotion: '2.0.0',
       pass: true,
@@ -824,6 +824,29 @@ describe('no bypass: whole stances, whole feet, every channel, nothing unmeasure
     // regression: the shot record lost it, so nobody saw it outside the report file
     expect(summarize(r, { backend: 'cycles', locomotion: '2.0.0', report: 'x.json' })).toMatchObject({ pass: true, warnings: r.warnings });
     expect(measure(samples(30, (_s, _t, f) => ({ ...f, ankle: shift(f.ankle, [0, 0, 0.0019]) }))).warnings).toEqual([]);
+  });
+
+  // regression: metrics 2.5.0 passed a kneeling knee that hovered 9.6 mm over the floor in Blender, and one that slid 15 mm over it
+  it('a kneeling knee is a contact: it neither slides nor hovers nor sinks, and any knee is where the plan has it', () => {
+    const plan = synthetic({ actions: [{ clip: 'kneel', start: 0.4, end: 3 }], horizon: 5 });
+    const drawn = Array.from({ length: Math.floor(plan.horizon * FPS) }, (_, k) => plannedSample(plan, k / FPS, k, 'identity', 'cycles'));
+    // the drawn knee of one side by so much (m) in the frames from t0 on
+    const by = (side: Side, d: V3, t0 = 0) =>
+      measureFootContact({
+        samples: drawn.map((s) => (s.t >= t0 ? { ...s, feet: { ...s.feet, [side]: { ...s.feet[side], joints: { ...s.feet[side].joints, knee: shift(s.feet[side].joints.knee, d) } } } } : s)),
+        schedules: { [plan.cast]: contactSchedule(plan) },
+        floor: flat,
+        fps: FPS,
+      });
+    expect(by('R', [0, 0, 0])).toMatchObject({ drift: { violations: 0 }, lift: { violations: 0 }, penetration: { violations: 0 }, ikError: { violations: 0 } });
+    expect(by('R', [0, 0.0029, 0]).lift.violations).toBe(0);
+    expect(by('R', [0, 0.0031, 0]).lift.worst).toMatchObject({ side: 'R', point: 'knee' });
+    expect(by('R', [0, 0.0031, 0]).lift.violations).toBeGreaterThan(30);
+    expect(by('R', [0, -0.0021, 0]).penetration.worst).toMatchObject({ side: 'R', point: 'knee' });
+    expect(by('R', [0, 0, 0.0051], 2).drift.worst).toMatchObject({ side: 'R', point: 'knee' });
+    // the other knee stands: it has no floor to rest on, and is wrong only where the plan does not have it
+    expect(by('L', [0, 0.0049, 0])).toMatchObject({ lift: { violations: 0 }, ikError: { violations: 0 } });
+    expect(by('L', [0, 0.0051, 0]).ikError).toMatchObject({ violations: drawn.length, worst: { side: 'L', point: 'knee' } });
   });
 
   it('tilt is the roll of the sole (medial and lateral edge); heel against ball is pitch (K12)', () => {
