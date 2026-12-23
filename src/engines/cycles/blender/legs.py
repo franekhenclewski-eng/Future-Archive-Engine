@@ -8,8 +8,9 @@ angle and the ankle target. Blender plans nothing; this module puts the body exa
   pelvis  the armature object: its rotation is the plan's heading + pelvis yaw about Z and the pelvis list about the
           forward axis, its location puts the rest hip centre on the plan's hip centre (root + pelvis offset)
   legs    analytic two-bone IK in armature space (solve_leg): the knee lies in the plane of the hip, the ankle target
-          and the rest knee direction turned by the foot's yaw; the knee is a hinge, so aiming adds no twist; the
-          upperleg02/lowerleg02 twist bones stay at rest; the miss (target beyond reach) is returned, never hidden
+          and the way the foot points in the world, which is the plan's own plane (gait/pelvis.ts kneeOf) and that of
+          the Three.js runtime; the knee is a hinge, so aiming adds no twist; the upperleg02/lowerleg02 twist bones
+          stay at rest; the miss (target beyond reach) is returned, never hidden
   foot    the plan's sole orientation exactly (sole frame: x left, y up, z forward; origin = the ankle projected
           onto the sole plane at rest)
   toes    every proximal toe bone turns about one lateral line through the MTP joint (the head of MTP_TOE), so the
@@ -46,6 +47,8 @@ MESH_WEIGHT = 0.05
 S0 = Matrix(((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))
 # y-up world (the contract) -> Blender world: (x, y, z) -> (x, -z, y)
 Y_TO_Z = Matrix.Rotation(math.radians(90.0), 3, 'X')
+# the way the feet of the rest rig point (armature), and +z of the contract's world in Blender's
+FORWARD = Vector((0.0, -1.0, 0.0))
 SIDES = ('L', 'R')
 
 
@@ -100,18 +103,16 @@ class Rest:
             A = b[f'foot.{s}'].head_local.copy()
             hips.append(H)
             u0 = (A - H).normalized()
-            kv = K - H
-            v0 = kv - u0 * kv.dot(u0)  # the rest knee direction, off the hip-ankle line
-            if v0.length < 1e-6:
-                v0 = Vector((0.0, -1.0, 0.0))
-            v0.normalize()
-            n0 = v0.cross(u0).normalized()  # the knee hinge axis at rest
+            # the knee hinge at rest: across the way the foot points, which the front of the knee faces. The rest knee itself
+            # stands a few mm outwards or inwards of that plane (6 to 18 degrees about the hip-ankle line)
+            Ft0 = _frame(K - H, FORWARD.cross(u0))
+            n0 = Ft0.col[1].copy()
             toes = toe_roots(rig, s)
             self.side[s] = {
                 'H': H, 'K': K, 'A': A,
                 'l1': (K - H).length, 'l2': (A - K).length,
-                'v0': v0, 'n0': n0,
-                'Ft0': _frame(K - H, n0), 'Fs0': _frame(A - K, n0),
+                'n0': n0,
+                'Ft0': Ft0, 'Fs0': _frame(A - K, n0),
                 'hip': b[f'upperleg01.{s}'].matrix_local.copy(),
                 'knee': b[f'lowerleg01.{s}'].matrix_local.copy(),
                 'foot': b[f'foot.{s}'].matrix_local.copy(),
@@ -174,13 +175,15 @@ def solve_leg(rig, rest, s, ankle_w, sole_q, toe, obj=None):
         miss, d = lo - d, lo
     cos_a = max(-1.0, min(1.0, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))
     a = math.acos(cos_a)
-    # pole: the rest knee direction turned by the sole's yaw (the knee follows the foot, no extra twist)
-    f = R_sole @ Vector((0.0, 0.0, 1.0))
-    psi = math.atan2(f.x, -f.y)
-    pole = Matrix.Rotation(psi, 3, 'Z') @ r['v0']
+    # pole: the way the foot points on the floor of the world (kneeOf of gait/pelvis.ts, solveLeg of runtime/legs.ts)
+    f = Y_TO_Z @ quat_matrix(sole_q) @ Vector((0.0, 0.0, 1.0))
+    f.z = 0.0
+    if f.length < 1e-6:
+        f = FORWARD.copy()
+    pole = Rinv @ f.normalized()
     v = pole - u * pole.dot(u)
     if v.length < 1e-6:
-        v = Matrix.Rotation(psi, 3, 'Z') @ Vector((0.0, -1.0, 0.0))
+        v = Rinv @ FORWARD
         v = v - u * v.dot(u)
     v.normalize()
     t_dir = u * math.cos(a) + v * math.sin(a)

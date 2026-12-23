@@ -50,12 +50,6 @@ export interface LegGeometry {
   shin: number;
   /** height of the knee joint over the floor (m) when the drawn knee rests on it, in a kneel on the toes */
   knee: number;
-  /**
-   * How far the knee of the undeformed leg points outwards of its foot (rad). A renderer that keeps the rest direction of
-   * the knee (Blender, legs.py) draws it there, one that aims it along the sole (Three.js) at 0: a drawn knee outside of
-   * the two is wrong (contact-metrics.ts). Absent: the body was measured before this was.
-   */
-  kneeOut?: Record<Side, number>;
 }
 
 /**

@@ -1,9 +1,9 @@
 /**
  * What the picture of a character's feet is judged by, read from its finished asset (model.glb): where the sampled sole
- * vertices of each boot lie in the sole frame, and how far each knee points outwards of its foot. Both are taken in the bind
- * pose, in which the sole is level and the plan's foot is measured, by the rule every reader of a drawn foot uses
- * (gait/sole.ts). The locomotion plan carries them (gait/body.ts), and the foot-contact metrics compare the drawn boot and
- * the drawn knee of both renderers with them: a renderer that draws a boot away from its leg cannot be its own reference.
+ * vertices of each boot lie in the sole frame. They are taken in the bind pose, in which the sole is level and the plan's foot
+ * is measured, by the rule every reader of a drawn foot uses (gait/sole.ts). The locomotion plan carries them
+ * (gait/body.ts), and the foot-contact metrics compare the drawn boot of both renderers with them: a renderer that draws a
+ * boot away from its leg cannot be its own reference.
  */
 import { characterSystem } from '../character/index.js';
 import { elements, readGlb, type V } from './identity-knee.js';
@@ -15,8 +15,6 @@ type Side = (typeof SIDES)[number];
 export interface IdentitySole {
   /** per side and group the vertices' [x to the character's left, y up, z forward] from under the ankle (m) */
   sole: Record<Side, Record<'heel' | 'foot' | 'toe', V[]>>;
-  /** degrees */
-  kneeOut: Record<Side, number>;
 }
 
 const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits + 0;
@@ -41,9 +39,9 @@ export function identitySole(file: string, bytes: Uint8Array, foot: { ankleSole:
     if (!p) throw new Error(`${file}: no mesh is bound to ${name}`);
     return p;
   };
-  const out = { sole: {}, kneeOut: {} } as IdentitySole;
+  const out = { sole: {} } as IdentitySole;
   for (const side of SIDES) {
-    const [hip, knee, ankle] = ['upperleg01', 'lowerleg01', 'foot'].map((b) => head(`${b}.${side}`));
+    const ankle = head(`foot.${side}`);
     const rest: Array<Parameters<typeof chooseVertices>[0][number]> = [];
     for (const { pos, joints, weights, names } of skins) {
       const part = names.map((x) => (x === `foot.${side}` ? 1 : /^toe\d-\d\./.test(x) && x.endsWith(`.${side}`) ? 2 : 0));
@@ -58,13 +56,6 @@ export function identitySole(file: string, bytes: Uint8Array, foot: { ankleSole:
     if (sole.heel.length !== 2 || sole.foot.length !== 4 || sole.toe.length !== 4) throw new Error(`${file}: the ${side} boot has no sole with four corners per segment`);
     const at = (list: ReadonlyArray<{ p: V }>) => list.map(({ p }) => p.map((v) => round(v, 5)) as V);
     out.sole[side] = { heel: at(sole.heel), foot: at(sole.foot), toe: at(sole.toe) };
-    // the knee off the line from the hip to the ankle, along that line onto the horizontal (as the metrics read a drawn one)
-    const [u, k] = [ankle, knee].map((p) => p.map((v, c) => v - hip[c]) as V);
-    const along = (k[0] * u[0] + k[1] * u[1] + k[2] * u[2]) / (u[0] ** 2 + u[1] ** 2 + u[2] ** 2);
-    const off = k.map((v, c) => v - along * u[c]);
-    const [x, z] = [0, 2].map((c) => off[c] - (off[1] / u[1]) * u[c]);
-    // (a leg that is straight at rest: its knee points along the foot, as legs.py has it)
-    out.kneeOut[side] = Math.hypot(x, z) < 1e-5 ? 0 : round(((side === 'L' ? 1 : -1) * Math.atan2(x, z) * 180) / Math.PI, 2);
   }
   return out;
 }

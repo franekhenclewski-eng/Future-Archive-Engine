@@ -23,7 +23,7 @@ const { KNEE, SOLES } = vi.hoisted(() => {
       [0, 0.06],
       [0.1, 0.05],
     ] as Array<[number, number]>,
-    SOLES: { sole: { L: boot, R: boot }, kneeOut: { L: 1, R: 2 } },
+    SOLES: { sole: { L: boot, R: boot } },
   };
 });
 vi.mock('../src/engines/cycles/identity-knee.js', () => ({ identityKnee: () => KNEE }));

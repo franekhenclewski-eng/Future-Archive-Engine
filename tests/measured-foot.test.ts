@@ -77,7 +77,6 @@ describe('every reader plans the same measured foot', () => {
       thigh: rec.restLeg!.thigh,
       shin: rec.restLeg!.shin,
       knee: expect.any(Number),
-      kneeOut: { L: expect.closeTo((rec.kneeOut!.L * Math.PI) / 180, 12), R: expect.closeTo((rec.kneeOut!.R * Math.PI) / 180, 12) },
     });
 
     // the validator's inputs, the shot key's and the sound's plan, the Three.js host with and without identity models

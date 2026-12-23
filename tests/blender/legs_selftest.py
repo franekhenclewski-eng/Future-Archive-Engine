@@ -4,9 +4,9 @@ legs.py (src/engines/cycles/blender/legs.py) on a built cinematic rig:
 Run by tests/cycles-locomotion-blender.test.ts when the production Blender and the MakeHuman assets are installed.
 Prints PASS/FAIL <name> per test; exit 1 on any failure.
 
-  rest_identity     the rest pose's own targets give the rest pose (every basis the identity, no miss)
-  ik_exact          random reachable targets: the evaluated ankle is on its target, the foot has exactly the plan's sole
-                    orientation, the knee bends forward as a hinge and the twist bones stay at rest
+  rest_stance       the rest pose's own targets give the rest feet and hips; the knees go a few mm into the plane of the plan
+  ik_exact          random reachable targets: the evaluated ankle is on its target, the knee where the plan has it, the foot
+                    has exactly the plan's sole orientation, the knee is a hinge and the twist bones stay at rest
   toe_bend          the toe segment turns rigidly about the MTP line by the plan's toe angle
   out_of_reach      a target beyond the leg is reported as a miss of exactly the excess, never hidden
   measure           the measured foot and leg are plausible and the probe's reference points sit on the rest sole
@@ -88,27 +88,52 @@ def evaluated():
     return RIG.evaluated_get(dg).pose.bones, RIG.matrix_world.copy()
 
 
+def plan_knee(hip, ankle, sole, thigh, shin):
+    """The knee of the plan (kneeOf, src/engines/character/gait/pelvis.ts), written out here from the contract's values."""
+    w = ankle - hip
+    d = min(max(w.length, abs(thigh - shin) + 1e-9), thigh + shin)
+    w.normalize()
+    f = Quaternion((sole[3], sole[0], sole[1], sole[2])) @ Vector((0, 0, 1))
+    f = Vector((f.x, 0, f.z)).normalized()
+    n = (f - w * f.dot(w)).normalized()
+    c = max(-1.0, min(1.0, (thigh * thigh + d * d - shin * shin) / (2 * thigh * d)))
+    return hip + (w * c + n * math.sqrt(1 - c * c)) * thigh
+
+
 @test
-def rest_identity():
+def rest_stance():
+    """The rest stance: hips, ankles, feet and toes stay where they are; the knees move into the plane of the plan."""
     place()
+    rest_knee = {s: world_y_up(RIG.matrix_world @ REST.side[s]['K']) for s in 'LR'}
     for s in 'LR':
         ankle, q = rest_target(s)
         miss = legs.solve_leg(RIG, REST, s, ankle, q, 0.0)
         assert miss < 1e-7, f'{s}: miss {miss}'
-    worst = 0.0
-    for p in RIG.pose.bones:
-        d = max(abs(a - b) for ra, rb in zip(p.matrix_basis, Matrix.Identity(4)) for a, b in zip(ra, rb))
-        worst = max(worst, d)
-    assert worst < 1e-5, f'a basis is off the identity by {worst}'
-    return f'max basis deviation {worst:.2e}'
+    pb, mw = evaluated()
+    worst = moved = turned = 0.0
+    for b in RIG.data.bones:
+        delta = pb[b.name].matrix @ b.matrix_local.inverted()
+        if any(b.name.startswith(k) for k in ('upperleg', 'lowerleg')):
+            turned = max(turned, math.degrees(delta.to_quaternion().angle))
+            continue
+        worst = max(worst, max(abs(x - y) for ra, rb in zip(delta, Matrix.Identity(4)) for x, y in zip(ra, rb)))
+    for s in 'LR':
+        moved = max(moved, (world_y_up(mw @ pb[f'lowerleg01.{s}'].head) - rest_knee[s]).length)
+    assert worst < 1e-5, f'a bone beside the legs is off its rest by {worst}'
+    # the leg is nearly straight at rest, so its plane turns it by little, and it is not twisted
+    assert moved < 0.012 and turned < 2.0, f'the knee moves by {moved * 1000:.1f} mm, the leg turns by {turned:.2f} deg'
+    return f'max deviation {worst:.2e}, knees {moved * 1000:.1f} mm and {turned:.2f} deg from the rest rig'
 
 
 @test
 def ik_exact():
     rnd = random.Random(7)
-    worst_pos = worst_rot = worst_hinge = 0.0
-    for _ in range(40):
+    worst_pos = worst_rot = worst_hinge = worst_knee = 0.0
+    for k in range(40):
         place()
+        # the hips list by up to 6 degrees in a walk: the plane of the knee is upright in the world, not in the pelvis
+        RIG.rotation_euler.y = math.radians((k % 5 - 2) * 3)
+        bpy.context.view_layer.update()
         for s in 'LR':
             ankle, _q = rest_target(s)
             # within reach: up to 25 cm forward/back, 8 cm sideways, 22 cm up; pitch -30..45 deg, roll +-6 deg, yaw +-25
@@ -126,6 +151,8 @@ def ik_exact():
             pb, mw = evaluated()
             got = world_y_up(mw @ pb[f'foot.{s}'].head)
             worst_pos = max(worst_pos, (got - t).length)
+            knee = world_y_up(mw @ pb[f'lowerleg01.{s}'].head)
+            worst_knee = max(worst_knee, (knee - plan_knee(hip, t, q, REST.side[s]['l1'], REST.side[s]['l2'])).length)
             # foot orientation: the posed foot relative to its rest equals the sole rotation relative to the rest sole
             R_foot = (mw.to_3x3() @ pb[f'foot.{s}'].matrix.to_3x3() @ RIG.data.bones[f'foot.{s}'].matrix_local.to_3x3().inverted())
             # the plan: sole coordinates -> world is Y_TO_Z q; at rest they map to armature S0, so rest -> posed is
@@ -142,8 +169,9 @@ def ik_exact():
                 assert RIG.pose.bones[twist].matrix_basis == Matrix.Identity(4), f'{twist} is not at rest'
     assert worst_pos < 1e-5, f'ankle off its target by {worst_pos * 1000:.4f} mm'
     assert worst_rot < 0.01, f'foot orientation off the plan by {worst_rot:.4f} deg'
+    assert worst_knee < 1e-5, f'knee off the plan by {worst_knee * 1000:.2f} mm'
     assert worst_hinge < 0.05, f'shin leaves the knee hinge plane by {worst_hinge:.4f} deg'
-    return f'80 legs: ankle {worst_pos * 1000:.5f} mm, foot {worst_rot:.5f} deg, hinge {worst_hinge:.5f} deg'
+    return f'80 legs: ankle {worst_pos * 1000:.5f} mm, knee {worst_knee * 1000:.5f} mm, foot {worst_rot:.5f} deg, hinge {worst_hinge:.5f} deg'
 
 
 @test

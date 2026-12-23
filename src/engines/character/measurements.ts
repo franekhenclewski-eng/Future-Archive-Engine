@@ -16,7 +16,6 @@ import { paths } from '../../core/paths.js';
 import { PROPORTIONS } from './body-geometry.js';
 import { generatedBlendFile } from './cast.js';
 import { characters, type CharacterDef } from './characters.js';
-import { DEG } from './gait/frame.js';
 import type { FootGeometry, MeasuredLeg } from './gait/index.js';
 import { identityAssetName } from './identity-build.js';
 import { identityHash } from './identity.js';
@@ -75,12 +74,10 @@ export const ReferenceMeasurements = z.object({
    */
   knee: z.array(SolePoint).min(1).max(24).optional(),
   /**
-   * where the sampled sole vertices of each boot lie in the sole frame, [left, up, forward] (metres), and how far each knee
-   * points outwards of its foot at rest (degrees); cycles identity-sole.ts, read from the finished model. The foot-contact
-   * metrics judge the drawn boot and the drawn knee by them
+   * where the sampled sole vertices of each boot lie in the sole frame, [left, up, forward] (metres); cycles
+   * identity-sole.ts, read from the finished model. The foot-contact metrics judge the drawn boot by them
    */
   sole: z.object({ L: BootSole, R: BootSole }).optional(),
-  kneeOut: z.object({ L: z.number(), R: z.number() }).optional(),
 });
 export type ReferenceMeasurements = z.infer<typeof ReferenceMeasurements>;
 
@@ -169,7 +166,7 @@ function measuredRecord(def: CharacterDef, file: MeasurementsFile): { record: Me
 export function measuredLegFor(def: CharacterDef, file: MeasurementsFile = loadMeasurements()): MeasuredLeg | null {
   if (!def.cinematic) return null;
   const found = measuredRecord(def, file);
-  const { foot, restLeg, knee, sole, kneeOut } = found?.record.metres ?? {};
+  const { foot, restLeg, knee, sole } = found?.record.metres ?? {};
   if (!foot || !restLeg) return null;
   return {
     hipHeight: restLeg.hipHeight,
@@ -189,7 +186,6 @@ export function measuredLegFor(def: CharacterDef, file: MeasurementsFile = loadM
       ...(sole ? { sole } : {}),
     },
     ...(knee ? { knee } : {}),
-    ...(kneeOut ? { kneeOut: { L: kneeOut.L * DEG, R: kneeOut.R * DEG } } : {}),
     ...(found!.current ? {} : { otherBuild: true as const }),
   };
 }
@@ -226,8 +222,8 @@ export function legChainFor(def: CharacterDef, file?: MeasurementsFile): LegChai
 /**
  * What is wrong with the measurements of `defs` in `file` (default: the committed file and the library's cinematic
  * characters; a character drawn with a generated body is given as castCharacter resolves it): not measured, measured for
- * an older definition, taken before the plan's foot, legs, soles and knees were (`foot`, `restLeg`, `knee`, `sole`,
- * `kneeOut`), or taken from another build than the current one (`currentAsset`: identityAssetName). Only `file` is read:
+ * an older definition, taken before the plan's foot, legs, knees and soles were (`foot`, `restLeg`, `knee`, `sole`),
+ * or taken from another build than the current one (`currentAsset`: identityAssetName). Only `file` is read:
  * what a production measured beside a body on this machine does not answer for the committed measurements.
  */
 export function staleMeasurements(currentAsset: (def: CharacterDef) => string, file: MeasurementsFile = loadMeasurements(), defs: readonly CharacterDef[] = Object.values(characters)): string[] {
@@ -242,7 +238,7 @@ export function staleMeasurements(currentAsset: (def: CharacterDef) => string, f
       out.push(older ? `${name}: measured for identity ${older.identityHash}, now ${identityHash(d)}` : `${name}: not measured`);
       continue;
     }
-    const missing = (['foot', 'restLeg', 'knee', 'sole', 'kneeOut'] as const).filter((k) => !m.metres[k]);
+    const missing = (['foot', 'restLeg', 'knee', 'sole'] as const).filter((k) => !m.metres[k]);
     if (missing.length) out.push(`${name}: measured without ${missing.join(' and ')}`);
     const asset = currentAsset(d);
     if (m.asset !== asset) out.push(`${name}: measured on ${m.asset}, the current build is ${asset}`);
