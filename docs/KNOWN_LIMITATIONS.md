@@ -167,10 +167,13 @@ in the records: PASS, PARTIAL, FAIL, NOT TESTED, SKIPPED, BLOCKED.
 - A walk too short to absorb its acceleration arrives later than legacy, up to 0.27 s in the committed testbeds; the
   validator reports it.
 - A walk that starts more than 110° off the body's heading turns on the spot for 1.9 to 2.9 s first.
-- **Kneeling, crouching and the recoil are drawn by Three.js only;** Cycles refuses these clips. The knee rests on the
-  floor within 1 mm of the drawn trousers, pads or guards. When Cycles gets the kneel, its knee needs its own check:
-  `legs.py` bends the knee in the plane of the rest knee, 6° to 18° off the foot's direction, so the same pelvis height
-  puts the drawn knee 4 to 24 mm higher than in Three.js.
+- **A held kneel in Cycles has its knee above the floor.** Cycles draws the kneel, the crouch and the recoil since
+  2026-12-22, with both feet within the limits ([FOOT_CONTACT.md](FOOT_CONTACT.md#measured)). In Three.js the knee rests on
+  the floor within 1 mm of the drawn trousers, pads or guards. `legs.py` bends the knee in the plane of the rest knee, 6° to
+  18° off the foot's direction, so the same pelvis height leaves the drawn knee guard above the floor: 21.4 mm for the
+  researcher, 9.6 mm for the operator and the security officer, 7.7 and 4.9 mm for the two generated bodies of
+  `testbed-generated-body` (2026-12-23, 30 fps, the same before and after a walk).
+- On its way to a key 0.8 m high the researcher's forearm touches the side of her suit by 1 mm in two frames in Cycles.
 - **The two renderers bend an identity model's knee in different planes.** Three.js aims it over the foot, as the plan does;
   Blender keeps the angle that the knee and the foot have at rest (10° inwards for the operator and the security officer, 18°
   outwards for the researcher). On the same plan the hips, ankles and soles are drawn at the same place, within 0.01 mm; the
